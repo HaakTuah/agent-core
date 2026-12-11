@@ -5,7 +5,8 @@
 // so a project that takes the core runs each once. A mention of the script anywhere else in the file (a permission, a hook of another event or of
 // another matcher, the edit hook's line where the commit hook's is asked) is none, and the plugin's hook runs: a
 // matcher that only overlaps the plugin's runs a check twice, never none. Exits 0 to step aside, 1 for the plugin's
-// hook to run, and prints nothing; it reads no input, so the hook that runs after it gets the tool's. The working tree's
+// hook to run, and prints nothing; it reads no input, so the hook that runs after it gets the tool's. With --run (the
+// edit and commit hooks, #2616) it runs the hook itself where it does not step aside, and exits as the hook does. The working tree's
 // file is read through the one reader, so one that leads out of the project, or is no regular file, is none. Main's is
 // asked too, since the working tree is unreviewed: a session could write the entry there, or a hook that does nothing
 // but name the script, and the kit's hooks it names run only from main, once a session restarts; so a check runs twice
@@ -13,8 +14,10 @@
 // Claude Code runs the set it loaded at its start, so neither runs there until it restarts, as in a project without
 // the plugin. Deciding from the session's start instead would need a record kept across the hooks for that case alone.
 // Node's own modules and git-entry.mjs, own-read.mjs, revision.mjs and started.mjs beside it.
-//   node scripts/plugin-aside.mjs <event> <matcher, * where the plugin's hook has none> <script> [<argument>]
+//   node scripts/plugin-aside.mjs <event> <matcher, * where the plugin's hook has none> <script> [<argument> [--run]]
+import { spawnSync } from "node:child_process";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { gitSync } from "./git-entry.mjs";
 import { ownText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -46,8 +49,8 @@ export function commands(settings, event, matcher, script, arg = "") {
     .map(h => h.command));
 }
 
-if (started(import.meta.url)) {
-  const [event, matcher, script, arg] = process.argv.slice(2);
+// Whether the hook steps aside, as the file's head says.
+function aside(event, matcher, script, arg) {
   const project = process.env.CLAUDE_PROJECT_DIR || ".";
   const parsed = read => { try { return JSON.parse(read() ?? "null"); } catch { return null; } };
   const working = parsed(() => ownText(path.join(project, ".claude", "settings.json"), { root: project }));
@@ -62,5 +65,22 @@ if (started(import.meta.url)) {
   // (a command the working tree runs steps the hook aside only where main runs the very same one, so the hook Claude
   // Code loads is a reviewed one, never a working tree's that only names the script)
   const reviewed = new Set(commands(main, event, matcher, script, arg));
-  process.exitCode = event && matcher && commands(working, event, matcher, script, arg).some(c => reviewed.has(c)) ? 0 : 1;
+  return Boolean(event && matcher && commands(working, event, matcher, script, arg).some(c => reviewed.has(c)));
+}
+
+if (started(import.meta.url)) {
+  const [event, matcher, script, arg, run] = process.argv.slice(2);
+  if (run !== "--run") process.exitCode = aside(event, matcher, script, arg) ? 0 : 1;
+  else {
+    // (the edit and commit hooks, #2616: where the hook does not step aside, it runs here, in this process's stead, its
+    // HOOK_SECONDS this process's time up, so the time spent deciding counts in the hook's one budget, as the kit's form
+    // counts its own; a fault in deciding runs it too, never none)
+    let away = false;
+    try { away = aside(event, matcher, script, arg); } catch { away = false; }
+    if (away) process.exitCode = 0;
+    else {
+      const hook = spawnSync(process.execPath, [fileURLToPath(new URL(path.basename(script), import.meta.url)),...(arg ? [arg] : [])], { stdio: "inherit", env: { ...process.env, HOOK_SECONDS: String(Math.floor(process.uptime())) } });
+      process.exitCode = hook.status ?? 1;
+    }
+  }
 }

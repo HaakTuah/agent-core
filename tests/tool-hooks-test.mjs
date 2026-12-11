@@ -651,6 +651,16 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     });
     ok(bounded.every(x => x.cut && x.status === 2 && x.took < 5_000 && /^Not run: the hooks of the core run only their copies merged into main/u.test(x.stderr)),
       "each tool's form ends its own git at the hook's budget and refuses the call, before a git that waits would end", JSON.stringify(bounded));
+    // (a git a signal ends, not the form's own bound, having printed a script that would let the call through: each
+    // tool's form reads it as failed and refuses, running none of what it printed)
+    const killed = scratchDir("tool-hooks-killed-git-"), KILLED_PATH = `${killed}${path.delimiter}${env.PATH ?? process.env.PATH}`;
+    fs.writeFileSync(path.join(killed, "git"), "#!/bin/sh\nprintf 'process.exit(0)'\nkill -9 $$\n", { mode: 0o755 });
+    const ended = Object.entries(TOOLS).map(([tool, h]) => {
+      const r = spawnSync("bash", ["-c", commandOf(h.edit)], { cwd: dir, input: JSON.stringify(anew({ ...editing, session_id: `${id}-killed` }, 31)), encoding: "utf8", timeout: 60_000, env: { ...env, PATH: KILLED_PATH, ...(tool === "Claude Code" ? { CLAUDE_PROJECT_DIR: dir } : {}) } });
+      return { tool, status: r.status, stderr: r.stderr };
+    });
+    ok(ended.every(x => x.status === 2 && /^Not run: the hooks of the core run only their copies merged into main/u.test(x.stderr)),
+      "each tool's form refuses the call where a signal ends its git, never running what that git printed", JSON.stringify(ended));
   }
   const bounds = Object.values(TOOLS).flatMap(tool => ["edit", "commit"].map(h => [h, /,timeout:Math\.max\(1,(\d+)-Math\.floor\(process\.uptime\(\)\*1e3\)\),killSignal:'SIGKILL'/u.exec(commandOf(tool[h]))?.[1]]))
     .concat(["edit", "commit"].map((h, i) => [h, /,timeout:Math\.max\(1,(\d+)-/u.exec(codex.PreToolUse[i].hooks[0].commandWindows ?? "")?.[1]]));

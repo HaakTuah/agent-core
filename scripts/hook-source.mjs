@@ -63,7 +63,7 @@ const HERE = `(?:${esc("process.exit(0);")}|${REFUSED}|${esc("{if(process.cwd().
 // (each git it starts ended where it runs past the time the hook's own budget leaves, counted from node's start: the
 // edit and commit hooks' forms (#2616), an older kit's and the other hooks' with no bound)
 const BOUND = `(?:${esc(",timeout:Math.max(1,")}(?<bound>\\d{1,6})${esc("-Math.floor(process.uptime()*1e3)),killSignal:'SIGKILL'")})`;
-const GIT_OF = bound => esc("c=require\x28'child_process');f=require('fs');p=require('path');o=require('os');g=function(a){return(c.spawnSync\x28'git',a,{maxBuffer:1e8,cwd:p.dirname(process.execPath)") + bound + esc("}))};n=function(q){if(q.error)return(1);return(q.status)};");
+const GIT_OF = bound => esc("c=require\x28'child_process');f=require('fs');p=require('path');o=require('os');g=function(a){return(c.spawnSync\x28'git',a,{maxBuffer:1e8,cwd:p.dirname(process.execPath)") + bound + esc("}))};n=function(q){if(q.error)return(1);return(q.status===null?1:q.status)};");
 // (the project's root: git's, holding the tool's own file named, else nothing run; or, in Claude Code's, the folder it
 // names)
 const FILE_TEST = not => esc("if(f.existsSync(p.join(r") + "(?:,'\\.?[\\w-][\\w.-]*')+" + esc("))") + not + esc(")process.exit(0);");

@@ -59,10 +59,12 @@ const FROM_MAIN = /^bash -c 'f=\$\(git -C "\$\{CLAUDE_PROJECT_DIR:-\.\}" --no-re
 // repository holds)
 // (the edit and commit hooks' node form, #2616: the script it fetches, and the words it hands the copy it runs)
 const NODE_FROM_MAIN = /^node -e "[^"]*'refs\/remotes\/origin\/main:core\/scripts\/([\w.-]+)'\][^"]*\[p\.join\(d,'\1'\)((?:,'\w+')*)\],\{stdio:[^"]*"$/u;
+// (the node form's hooks run from the step-aside's own process, --run, so its time counts in the hook's budget)
 const want = (command, event, matcher) => {
-  const m = FROM_MAIN.exec(command) ?? NODE_FROM_MAIN.exec(command);
-  if (!m) return null;
-  const [script, args] = [m[1], m[2].replace(/,'(\w+)'/gu, " $1")];
+  const m = FROM_MAIN.exec(command), n = m ? null : NODE_FROM_MAIN.exec(command);
+  if (!m && !n) return null;
+  const [script, args] = [(m ?? n)[1], (m ?? n)[2].replace(/,'(\w+)'/gu, " $1")];
+  if (n) return `node "\${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs" ${event} '${matcher ?? "*"}' ${script}${args} --run`;
   return `node "\${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs" ${event} '${matcher ?? "*"}' ${script}${args} || ${script.endsWith(".sh") ? "bash" : "node"} "\${CLAUDE_PLUGIN_ROOT}/scripts/${script}"${args}${script === "work-saved.sh" ? " --plugin" : ""}`;
 };
 // (the quick check's stop hook runs the command the repository's main names, so the plugin carries none)
@@ -110,7 +112,7 @@ const quiet = ours.map(h => ({ at: h.at, r: run(h.command, kept, edit) })).filte
 ok(!quiet.length, "where the project's .claude/settings.json runs the core's scripts, on main and in the working tree, each hook steps aside, saying nothing", quiet.map(q => `${q.at}: ${q.r.status} ${q.r.stderr}`).join("; "));
 const bare = scratchDir("plugin-bare-");
 spawnSync("git", ["init", "-q"], { cwd: bare });
-const editHook = ours.find(h => h.command.endsWith(" edit")), refused = run(editHook.command, bare, edit);
+const editHook = ours.find(h => h.command.endsWith(" edit --run")), refused = run(editHook.command, bare, edit);
 // (the same settings in the working tree alone, unreviewed, as a session could write them, and main's with none)
 const unmerged = scratchDir("plugin-unmerged-");
 fs.mkdirSync(path.join(unmerged, ".claude"));
@@ -171,6 +173,21 @@ const asKit = spawnSync("bash", [path.join(root, "scripts/work-saved.sh"), "star
 ok(fs.existsSync(path.join(held, "ran")) && fs.existsSync(path.join(held, "ssh-ran")) && asKit.stdout.includes("run the quick check (node held-quick.mjs)"), "  all of which, run as a project's own hook (no --plugin), it does");
 const stops = ours.filter(h => h.event === "Stop").map(h => run(h.command, bare, JSON.stringify({ session_id: session, stop_hook_active: true })));
 ok(stops.length === 2 && stops.every(r => r.status === 0), "  the Stop hooks run there and let the session stop at a second stop in a row", stops.map(r => `${r.status} ${r.stderr}`).join("; "));
+// (--run, the edit and commit hooks', #2616: the step-aside and the modules it reads copied beside a probe that prints
+// what it is given and refuses, and a git on the path that takes two seconds: the probe runs in the step-aside's
+// stead, given the tool's input, its argument and the step-aside's time as HOOK_SECONDS, so the slow git counts in the
+// hook's budget, and the step-aside exits as it does)
+if (process.platform !== "win32") {
+  const beside = path.join(scratchDir("plugin-run-"), "scripts"), shim = scratchDir("plugin-slow-git-");
+  fs.mkdirSync(beside);
+  for (const f of ["plugin-aside.mjs", "git-entry.mjs", "own-read.mjs", "revision.mjs", "started.mjs", "own-mend.mjs", "guards.mjs", "tool-hooks.mjs"]) fs.copyFileSync(path.join(root, "scripts", f), path.join(beside, f));
+  fs.writeFileSync(path.join(beside, "probe.mjs"), 'import fs from "node:fs";\nprocess.stdout.write(JSON.stringify({ seconds: process.env.HOOK_SECONDS, args: process.argv.slice(2), input: fs.readFileSync(0, "utf8") }));\nprocess.exitCode = 2;\n');
+  fs.writeFileSync(path.join(shim, "git"), "#!/bin/sh\nsleep 2\nexit 1\n", { mode: 0o755 });
+  const ran = spawnSync(process.execPath, [path.join(beside, "plugin-aside.mjs"), "PreToolUse", "Bash", "probe.mjs", "commit", "--run"], { cwd: bare, input: edit, encoding: "utf8", timeout: 60_000, env: { ...process.env, CLAUDE_PROJECT_DIR: bare, PATH: `${shim}${path.delimiter}${process.env.PATH}` } });
+  const given = (() => { try { return JSON.parse(ran.stdout); } catch { return null; } })();
+  ok(ran.status === 2 && Number(given?.seconds) >= 2 && given.args.join(" ") === "commit" && given.input === edit,
+    "with --run the hook runs in the step-aside's stead, given the tool's input, its argument and the step-aside's time, which a slow git counts in, and the step-aside exits as the hook does", `${ran.status} ${ran.stdout} ${ran.stderr}`);
+}
 
 // ---- the marketplace ----
 const entry = market.plugins?.[0];
