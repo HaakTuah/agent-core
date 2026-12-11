@@ -14,8 +14,10 @@ export const ASKS_SINCE = "2026-12-12T00:00:00Z";
 // ("x@codex.example") nor another handle ("@codex-x"), which GitHub does not read as it
 const MENTION = /(?<![\w.-])@codex(?![\w-])/iu;
 const SECURITY = /(?<![\w.-])@codex\s+security\s+review\b/iu;
-// the lines that may follow the ask: the attribution line and the rule GitHub's footer puts above it
-const FOOTER = line => line === "---" || byAgent(line);
+// the lines that may follow the ask: the attribution line, ending at its link (byAgent reads a line's start alone,
+// which would let words follow the link), and the rule GitHub's footer puts above it
+const ATTRIBUTION = /^[\W_]*Generated (?:with|by) \[[^\]]+\]\([^)\s]+\)[\W_]*$/u;
+const FOOTER = line => line === "---" || ATTRIBUTION.test(line);
 
 // whether a session's body is the one ask the rule allows: `@codex review` alone on its first line, then the footer
 export function plainAsk(body) {
@@ -29,7 +31,7 @@ export function asked(body, comment = true) {
   if (!byAgent(text) || !MENTION.test(text)) return null;
   if (comment && SECURITY.test(text)) return "asks Codex for a security review, which runs by itself and is answered with a code review";
   if (comment && plainAsk(text)) return null;
-  return "mentions Codex outside a comment that is `@codex review` alone";
+  return "mentions Codex outside a comment that is its handle and the word review alone";
 }
 
 // the first break of a session's post on the pull request (its description, then its comments from the oldest), with
@@ -45,7 +47,7 @@ export function codexAsksWait(pull, comments, whose, since = ASKS_SINCE) {
   ];
   for (const p of posts) {
     const why = asked(p.body, p.comment);
-    if (why !== null) return own`a session's post (${p.where}) ${why} (tools/codex.md, "On GitHub"). Mend: edit it so it names no \`@codex\` (write "the Codex mention"), or ask its code review by a comment that is \`@codex review\` alone; a later commit's security check is the revision's reviewer's. The edit alone starts no run: the status is read again at the next push, posted review or Codex summary`;
+    if (why !== null) return own`a session's post (${p.where}) ${why} (tools/codex.md, "On GitHub"). Mend: edit it so it names no Codex handle (write "the Codex mention"), or ask its code review by a comment that is the handle and the word review alone, then the attribution line; a later commit's security check is the revision's reviewer's. The edit alone starts no run: the status is read again at the next push, posted review or Codex summary`;
   }
   return null;
 }
