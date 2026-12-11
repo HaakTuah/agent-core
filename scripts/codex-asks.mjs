@@ -43,7 +43,7 @@ export function codexAsksWait(pull, comments, since = ASKS_SINCE) {
   ];
   for (const p of posts) {
     const why = asked(p.body, p.comment);
-    if (why !== null) return own`a session's post (${p.where}) ${why} (tools/codex.md, "On GitHub"). Mend: edit it so it names no \`@codex\` (write "the Codex mention"), or ask its code review by a comment that is \`@codex review\` alone; a later commit's security check is the revision's reviewer's`;
+    if (why !== null) return own`a session's post (${p.where}) ${why} (tools/codex.md, "On GitHub"). Mend: edit it so it names no \`@codex\` (write "the Codex mention"), or ask its code review by a comment that is \`@codex review\` alone; a later commit's security check is the revision's reviewer's. The edit alone starts no run: the status is read again at the next push, posted review or Codex summary`;
   }
   return null;
 }
