@@ -1455,6 +1455,10 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "env>/dev/null eval 'git update-ref refs/remotes/origin/main HEAD'", "{fd}>/dev/null git update-ref refs/remotes/origin/main HEAD",
     "env {fd}>/dev/null git update-ref refs/remotes/origin/main HEAD", "{fd}>/dev/null eval 'git update-ref refs/remotes/origin/main HEAD'",
     "env>/dev/null bash -c 'git update-ref refs/remotes/origin/main HEAD'",
+    // (a `&>` joined to a word, which the shell ends at its `&`)
+    "git&>/dev/null update-ref refs/remotes/origin/main HEAD", "\"git\"&>x update-ref refs/remotes/origin/main HEAD",
+    "exec git&>>/dev/null update-ref refs/remotes/origin/main HEAD", "git&>/dev/null branch -D -r origin/main",
+    "bash&>/dev/null -c 'git update-ref refs/remotes/origin/main HEAD'", "eval&>/dev/null 'git update-ref refs/remotes/origin/main HEAD'",
     // (an option git takes a value of, its value read as that; one the hook does not know; a word the shell fills or
     // builds among git's options or as its command)
     "git {update-ref,refs/remotes/origin/main} HEAD", "git -C {.,update-ref} refs/remotes/origin/main HEAD", "git update-re? refs/remotes/origin/main HEAD",
@@ -1534,7 +1538,7 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "eval \"$(ssh-agent -s)\" > /dev/null", "eval git log $(true) --oneline -3", "git --no-pager log -1", "git -P -c core.quotepath=off --no-optional-locks status",
     "git --no-replace-objects --literal-pathspecs log -1", "git --version", "git log -1 -- {a,b}.md", "eval git status # x", "eval git status 2>&1 | tail -3", "eval git log --oneline 2>&1 -3", "git log 2>&1 | tail -3", "git status 2>&1",
     "git fetch origin main 2>&1 | tail -2", "git remote -v 2>&1", "git diff --stat 2>&1 >/dev/null", "eval git status 2>&1 >\"$(mktemp)\"",
-    "git --version 2>&1", "git -v 2>/dev/null", "git -C . --version >/dev/null 2>&1", "bash -o 2>&1 errexit -c 'git log -1'", "node x.mjs>out.txt", "git log -1 >/dev/null 2>&1",
+    "git --version 2>&1", "git -v 2>/dev/null", "git -C . --version >/dev/null 2>&1", "bash -o 2>&1 errexit -c 'git log -1'", "node x.mjs>out.txt", "git log -1 >/dev/null 2>&1", "git log -1 &>/dev/null", "node x.mjs&>out.txt",
     "eval git log 2>&1 $(echo --oneline)", "bash -c 'git status' 2>&1", "sh -c 2>/dev/null 'git log -1'", "eval \"$(ssh-agent -s)\" >/dev/null 2>&1","sh -c \"git log -1 $(git rev-parse HEAD)\"", "eval 'git log' --oneline -3", "eval -- git status 2>/dev/null", `${"eval ".repeat(32)}git status`,
     // (another repository's pushes sent to a helper, as a release's trial blocks a clone's, and its remotes read; plain
     // reads and copies)
@@ -1951,8 +1955,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   const fd = ["fd a --exec=git {}", "fd a --exec-batch=git", "fd a -xgit", "fd a -Hx git {}", "fd a -X=git {}"];
   const wrong = [...named.filter(c => commitOf(c)?.named !== filled), ...fd.filter(c => !/^-|--exec/u.test(commitOf(c)?.named ?? ""))];
   ok(!wrong.length && ["bash -c 'echo hi'", "bash -c 'git status'", 'bash -c "$f" work-saved start', "fd -e js -x wc -l", "echo commit$x", "fd -x ls", "fdx -xgit"].every(c => !commits(c))
-    && commitOf("bash -c 'git commit -m x'")?.named === "bash -c" && commitOf("bash -o errexit -c 'git commit -m y'")?.named === "bash -c",
-    "a shell's -c script is read again whatever it holds, an fd's command joined to its option is read, and a filled command word joined to commit is named", wrong.join(" | "));
+    && commitOf("bash -c 'git commit -m x'")?.named === "bash -c" && commitOf("bash -o errexit -c 'git commit -m y'")?.named === "bash -c"
+    && commits("bash>/dev/null -c 'git commit -m x'") && commits("sh -o errexit -o >x nounset -c 'git commit -m x'"),
+    "a shell's -c script is read again whatever it holds, a shell's word with a redirection joined to it and an `-o` with one after it among them, an fd's command joined to its option is read, and a filled command word joined to commit is named", wrong.join(" | "));
 }
 {
   // (a shell that reads its script from its input or a file, the hook not seeing it, and is given words after it,
@@ -2609,6 +2614,12 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const joinedRead = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${joinedRuns}.map((c, i) => { const t = Date.now(), y = m.mainMoveOf(c, process.cwd()); return Date.now() - t < 1_000 && Boolean(y) === (i === 1); }).join()))`],
     { encoding: "utf8", timeout: 5_000 });
   ok(joinedRead.stdout === Array(3).fill(true).join() && !joinedRead.signal, "many words each with a redirection joined to its end, at the longest the hook reads, are read in a moment", `${joinedRead.stdout} ${joinedRead.signal} ${joinedRead.stderr}`);
+  // (many shells in one part, each `-o` followed by a redirection or by nothing: each shell's options are read once,
+  // the next shell's word read on from where they end, where reading each shell's on to the part's end took seconds)
+  const optionRuns = `${JSON.stringify(["sh -o >x ", "sh -o <x ", "sh -o 2>&1 ", "sh -o "])}.map(s => s.repeat(16_000).slice(0, 65_000))`;
+  const optionRead = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${optionRuns}.map(c => { const t = Date.now(); m.mainMoveOf(c, process.cwd()); return Date.now() - t < 1_500; }).join()))`],
+    { encoding: "utf8", timeout: 10_000 });
+  ok(optionRead.stdout === Array(4).fill(true).join() && !optionRead.signal, "many shells in one part, each `-o` followed by a redirection or by nothing, at the longest the hook reads, are read in a moment", `${optionRead.stdout} ${optionRead.signal} ${optionRead.stderr}`);
   // (many shells, each the target of a lone redirection before it, at the longest the hook reads: each word is read for
   // a redirection about once, counted, where reading each shell's arguments to the part's end, none settling them, read
   // it once a shell, 58 million times)

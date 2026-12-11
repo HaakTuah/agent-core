@@ -185,7 +185,7 @@ const FD_JOINED = /^(--exec(?:-batch)?)=(.+)$|^-[A-WYZa-wyz]*([xX])=?(.*)$/su;
 const BLANK = /[ \t\n]/u, OPENS = /^\$?(['"])/u, BRACES = /\{[^{}]*(?:,|\.\.)|[*?]|\[[^[\]]*\]/u;
 // (a word that holds a redirection after its start (`x>f`, `"|">f`), marked where it is pushed: one whose text before
 // the `<` or `>` holds anything but a redirection's own fd and signs, or anything quoted or escaped), with where in the
-// word the first such sign stands, the shell's word ending there)
+// word the first such sign stands, the shell's word ending there, or at the unquoted `&` that opens a `&>` before it)
 function innerAt(words, cut, rest) {
   if (cut >= 0 && rest) words.inner.set(words.length, Math.max(0, cut));
 }
@@ -201,9 +201,12 @@ function builtMark(words, escaped, patterned) {
 const bareAt = (words, bare, cut) => void words.plain.set(words.length, Math.max(0, bare - cut));
 // (`bare`: where the word so far first holds something quoted or escaped, Infinity where nothing is)
 const innerOf = (ch, word, bare) => /[<>]/u.test(ch) && (/[^\d&<>|]/u.test(word) || (bare < Infinity && word !== ""));
+// (where the shell's word ends, read at `ch`, an unquoted character of the word so far: at an inner sign (innerOf), or
+// at the unquoted `&` just before it (`amp`) that opens a `&>`; -1 where `ch` is no inner sign)
+const cutOf = (ch, word, bare, amp) => (!innerOf(ch, word, bare) ? -1 : ch === ">" && amp === word.length - 1 ? amp : word.length);
 function wordsOf(part) {
   const words = [], slashed = part.includes("\\");
-  let word = "", quote = null, quoted = false, open = false, built = false, braced = false, fd = false, cut = -1, bare = Infinity;
+  let word = "", quote = null, quoted = false, open = false, built = false, braced = false, fd = false, cut = -1, amp = -1, bare = Infinity;
   Object.assign(words, { built: new Set(), escaped: new Set(), patterned: new Set(), literal: new Set(), inner: new Map(), plain: new Map(), fills: new Set() });
   const end = () => {
     const joins = fd && FD_JOINED.exec(word), rest = joins ? joins[2] ?? joins[4] : word, kept = rest || (quoted && !joins);
@@ -215,7 +218,7 @@ function wordsOf(part) {
     fd ||= FD.has(nameOf(word));
     word = "";
     quoted = built = braced = false;
-    cut = -1;
+    cut = amp = -1;
     bare = Infinity;
   };
   for (let k = 0; k < part.length; k++) {
@@ -224,7 +227,7 @@ function wordsOf(part) {
     else if (quote) { if (ch === quote) quote = null; else { literalAt(words, ch, quote); fillAt(words, ch, quote); word += ch; } }
     else if (opens) { [, quote] = opens; k += opens[0].length - 1; quoted = true; bare = Math.min(bare, word.length); built ||= opens[0] === "$'" && slashed; }
     else if (BLANK.test(ch)) end();
-    else { braced ||= /[{*?[]/u.test(ch); if (cut < 0 && innerOf(ch, word, bare)) cut = word.length; fillAt(words, ch, null); word += ch; }
+    else { braced ||= /[{*?[]/u.test(ch); if (cut < 0) cut = cutOf(ch, word, bare, amp); amp = ch === "&" ? word.length : -1; fillAt(words, ch, null); word += ch; }
   }
   end();
   words.open = open || quote !== null;
@@ -1782,8 +1785,9 @@ const headOf = (words, i) => (words.inner?.has(i) ? words[i].slice(0, words.inne
 // (whether a part holds a redirection joined to a word (`x>f`, `{fd}>f`) and a word, or the head of one (headOf), that
 // `test` takes: the hook does not part such a redirection from its word as the shell does, nor read a `{fd}>` as one,
 // so where the part names git, `eval` or a shell, the words each is given, and which word is the command, may not be
-// those the hook reads; read once a word)
-const gluedPart = (words, test) => words.inner?.size > 0 && words.some((_, k) => test(headOf(words, k)));
+// those the hook reads; read once a word. Words no reading marked (`inner` absent) are taken as holding one.)
+const gluedSome = words => !words.inner || words.inner.size > 0;
+const gluedPart = (words, test) => gluedSome(words) && words.some((_, k) => test(headOf(words, k)));
 const shellNamed = w => SHELLS.has(nameOf(w));
 // (a shell's options from `i`, its redirections passed over, `-o` and `+o` taking the next word that is no
 // redirection's: where they end (`j`), and whether `-c` is among them)
@@ -1801,12 +1805,13 @@ function shellOptions(words, i, out) {
 function scriptsOf(words) {
   const at = Object.assign(new Set(), { unsure: false });
   if (!words.some((_, i) => shellNamed(headOf(words, i)))) return at;
-  at.unsure = words.inner?.size > 0;
+  at.unsure = gluedSome(words);
   const out = redirectedOf(words);
   for (let i = 0; i < words.length; i++) {
-    if (!shellNamed(words[i]) || out.has(i)) continue;
+    if (!shellNamed(headOf(words, i)) || out.has(i)) continue;
     const { j, given } = shellOptions(words, i, out);
     if (given && j < words.length) at.add(j);
+    i = Math.max(i, j - 1);
   }
   return at;
 }
@@ -4474,7 +4479,7 @@ const roughHeld = (parts, said) => parts.some(words => words.rough) && HOLDS_SIG
 // at most once and in turn, the first refusal ending the reading, past TEXTS_MANY texts or twice the command's length
 // and TEXTS_ROOM refused, so the reading of texts within texts is bounded in all, in their count and their length.
 // A command the reader could not cut as the shell does, holding what may hold a sign it cut at, is refused (roughHeld).
-// Its parts are read on through their substitutions (goneOn), the texts they run too, to four times the command's
+// Its parts are read on through their substitutions and redirections' cuts (goneOn), the texts they run too, to four times the command's
 // length and a few thousand more in all, past it refused.)
 const TEXTS_MANY = 32, TEXTS_ROOM = 4096;
 const UNJOINED = "gives `eval` or a shell's script words the hook may not join as the shell does (a first word that starts with `-`, which a shell may take for an option of its own and leave out, a redirection joined to a word, a command the hook could not cut as the shell does, whose quotes may hold its signs otherwise, or one cut short where the shell goes on, at a `<(…)` or `>(…)` or at a substitution whose close the hook is not sure of, as in a command that holds anywhere a `#`, `case`, a `<<`, a `$'…'`, `$\"…\"` or `$[…]`, or a `${…}` it cannot read)";
