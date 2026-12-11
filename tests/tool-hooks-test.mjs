@@ -2620,13 +2620,13 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const optionRead = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${optionRuns}.map(c => { const t = Date.now(); m.mainMoveOf(c, process.cwd()); return Date.now() - t < 1_500; }).join()))`],
     { encoding: "utf8", timeout: 10_000 });
   ok(optionRead.stdout === Array(4).fill(true).join() && !optionRead.signal, "many shells in one part, each `-o` followed by a redirection or by nothing, at the longest the hook reads, are read in a moment", `${optionRead.stdout} ${optionRead.signal} ${optionRead.stderr}`);
-  // (one long word of redirection signs and digits alone, at the longest the hook reads, a guarded step after it:
+  // (one long word of redirection signs and digits alone, of 44,000 characters or more, a guarded step after it:
   // whether the word holds anything else is marked as each character joins it, where reading the whole word again at
   // each sign took seconds)
   const signRuns = `${JSON.stringify(["&>", ">&", "<&", "&<", "1&>", "2>&1", ">&1"])}.map(s => ("true " + s.repeat(22_000)).slice(0, 64_000) + "; git update-ref refs/remotes/origin/main HEAD")`;
   const signRead = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${signRuns}.map(c => { const t = Date.now(), y = m.mainMoveOf(c, process.cwd()); return Date.now() - t < 1_000 && Boolean(y); }).join()))`],
     { encoding: "utf8", timeout: 15_000 });
-  ok(signRead.stdout === Array(7).fill(true).join() && !signRead.signal, "one long word of redirection signs and digits alone, at the longest the hook reads, is read in a moment and the guarded step after it refused", `${signRead.stdout} ${signRead.signal} ${signRead.stderr}`);
+  ok(signRead.stdout === Array(7).fill(true).join() && !signRead.signal, "one long word of redirection signs and digits alone, of 44,000 characters or more, is read in a moment and the guarded step after it refused", `${signRead.stdout} ${signRead.signal} ${signRead.stderr}`);
   // (many shells, each the target of a lone redirection before it, at the longest the hook reads: each word is read for
   // a redirection about once, counted, where reading each shell's arguments to the part's end, none settling them, read
   // it once a shell, 58 million times)

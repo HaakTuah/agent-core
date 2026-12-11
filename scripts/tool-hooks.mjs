@@ -1791,7 +1791,7 @@ const headOf = (words, i) => (words.inner?.has(i) ? words[i].slice(0, words.inne
 // (whether a part holds a redirection joined to a word (`x>f`, `{fd}>f`) and a word, or the head of one (headOf), that
 // `test` takes: the hook does not part such a redirection from its word as the shell does, nor read a `{fd}>` as one,
 // so where the part names git, `eval` or a shell, the words each is given, and which word is the command, may not be
-// those the hook reads; read once a word. Words no reading marked (`inner` absent) are taken as holding one.)
+// those the hook reads; read once a word, as wordsOf marked them.)
 const gluedSome = words => words.inner.size > 0;
 const gluedPart = (words, test) => gluedSome(words) && words.some((_, k) => test(headOf(words, k)));
 const shellNamed = w => SHELLS.has(nameOf(w));
