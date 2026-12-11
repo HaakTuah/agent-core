@@ -2713,10 +2713,10 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "the strict scan's turns are counted steps, whatever is thrown after a step past the deadline leaves the reading past, and a git process still running at the deadline is ended there, past though the clock read after it lags", JSON.stringify([thrown, ended, endedByTime, endedLate]));
   // (each folder a path is read through is a counted step: one part of many redirections, each to a target of its own
   // (one read once a reading since #2578), after a few moves to folders that do not exist, each target read through
-  // each folder the part may stand in, is told past within it, where uncounted it reads on, a third of a second here,
-  // and is not)
+  // each folder the part may stand in, is told past within it, where uncounted it reads on, about a second here, ten
+  // times its bound, so no runner's speed fails it (#2606), and is not)
   const moves = Array.from({ length: 3 }, (_, i) => `cd q${i}/r/s/t`).join("; ");
-  const targets = Array.from({ length: 1500 }, (_, i) => ` >a${i}`).join("");
+  const targets = Array.from({ length: 4000 }, (_, i) => ` >a${i}`).join("");
   const throughFolders = readWithin(() => mainMoveOf(`${moves}; echo${targets}`, process.cwd()), 100);
   ok(throughFolders.past && throughFolders.value === null, "each folder a path is read through is a counted step of a reading", JSON.stringify(throughFolders));
   // (many shells, each the target of a lone redirection before it, at the longest the hook reads: each word is read for

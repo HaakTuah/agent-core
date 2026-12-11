@@ -4413,12 +4413,15 @@ const wordPaths = (words, heads, k, place) => {
 // (each path read from the disk once in a reading of one command, which changes nothing on the disk while it is read:
 // a command of many words naming the same file reads it once, where a read each took seconds on Windows, #2578)
 // (`reals`: the paths so read in the reading of one command by mainMoveOf, texts it runs within it included; null
-// outside one)
+// outside one; a path read once the reading has come past its deadline is not kept, so nothing read past it outlives
+// that reading, #2606)
 let reals = null;
 const realIn = p => {
   if (!reals) return real(p);
-  if (!reals.has(p)) reals.set(p, real(p));
-  return reals.get(p);
+  if (reals.has(p)) return reals.get(p);
+  const r = real(p);
+  if (!readHit) reals.set(p, r);
+  return r;
 };
 const lands = (words, heads, k, place) => wordPaths(words, heads, k, place).some(p => { const r = realIn(p); return place.places.some(at => within(at, p) || within(at, r)); });
 // (whether a word, so read, is a path the guard does not read: farPath)
