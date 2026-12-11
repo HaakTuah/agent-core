@@ -15,7 +15,7 @@ import { check, coreConfig } from "../scripts/licences.mjs";
 import { asOutput, done, ok } from "../scripts/licence-scan-stage.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { licenceUnread, licenceReads } from "../scripts/read-nothing.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 const says = (list, f) => list.filter((m) => m.startsWith(`${f} is a lock file of npm's that the licence config's "lockfiles" does not name`));
 const tracked = ["package.json", "package-lock.json", "app/package-lock.json", "app/npm-shrinkwrap.json", "tools/package-lock.json", "docs/npm-shrinkwrap.json", "mypackage-lock.json", "package-lock.json.bak", "core/package-lock.json", "web/Package-Lock.JSON"];
@@ -89,7 +89,7 @@ const config = { ships: [], lockfiles: ["package-lock.json", "app/package-lock.j
   try {
     const off = check({ ships: [], lockfiles: [] }, dir, null);
     ok(off.failures.length === 0 && off.reports.some((m) => m.includes("could not be listed")), "the check reports it, outside a git checkout", JSON.stringify(off));
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); }
   const core = fileURLToPath(new URL("..", import.meta.url));
   const added = check({ ships: [], lockfiles: [] }, core, "refs/heads/no-such-base", null), stood = check({ ships: [], lockfiles: [] }, core, "HEAD", null);
   ok(says(added.failures, ".packages/package-lock.json").length === 1 && says(stood.failures, ".packages/package-lock.json").length === 0 && says(stood.reports, ".packages/package-lock.json").length === 1,
@@ -118,7 +118,7 @@ const config = { ships: [], lockfiles: ["package-lock.json", "app/package-lock.j
     }
     const r = check({ ships: [], lockfiles: ["package-lock.json"], audit: "audit.json" }, dir, "HEAD", null);
     ok(![...r.failures, ...r.reports].some((m) => m.includes("stands beside it")), "a folder beside the lock file is no twin, in the shrinkwrap file's own name or in another case (on a case-insensitive file system the two are one name)", JSON.stringify(r));
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); }
 }
 
 // a base config whose list holds something other than text fails with its mend, not a TypeError from the check (#1352)

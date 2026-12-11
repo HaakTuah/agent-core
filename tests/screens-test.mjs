@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { lowered, parseConfig, parseFound, rewritten, verdict, where } from "../scripts/screens.mjs";
 import { CHECKS, MENDS } from "../scripts/screens-checks.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500).replace(/\n/g, "\n     ")}`}`); } };
@@ -170,7 +170,7 @@ try {
   ok(r.code === 1 && mended(r.out, { from: dir }) && r.out.includes("not inside the project"), "a config or file of findings outside the project is refused, with its mend", r.out);
   r = run(["found.json", "--bogus"]);
   ok(r.code === 1 && mended(r.out, { from: dir }), "an unknown argument fails, with its mend", r.out);
-} finally { fs.rmSync(dir, { recursive: true, force: true }); }
+} finally { removeScratch(dir); }
 
 console.log(`${count - failed} of ${count} passed`);
 if (failed) process.exitCode = 1;

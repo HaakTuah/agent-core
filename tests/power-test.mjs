@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { diskTree, gitTree, lightOf, powered, setOf } from "../scripts/power.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1600).replace(/\n/g, "\n     ")}`}`); } };
@@ -209,6 +209,6 @@ ok(subWhy.get("vendor/tool.md") === "runs" && subWhy.get("scripts/a\tb.sh") === 
   && lightOf([commit(subBase, sha(0)), commit(subMoved, subBase)], { setAt: (at) => setOf(gitTree(at, sub)), changed: subChanged }).length === 0,
   "read from a commit, a submodule's pointer joins the set beside a seed, whatever its name ends in, and a commit that moves it is not light; a name with a tab is read whole", JSON.stringify([...subWhy]));
 
-fs.rmSync(tmp, { recursive: true, force: true });
+removeScratch(tmp);
 console.log(`\n${count - failed} of ${count} passed`);
 process.exit(failed ? 1 : 0);

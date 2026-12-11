@@ -9,7 +9,7 @@ import path from "node:path";
 import { closes, currentText, CURRENT, doneMends, entryFaults, entryOf, isFeature, joined, MOST, ownerAt, PAGES, progressOf, provedFaults, queueAt, readItem, section, takesIt } from "../scripts/done-when.mjs";
 import { OWNER } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
 const ok = (cond, what, got) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}${cond || got === undefined ? "" : `\n     got: ${JSON.stringify(got).slice(0, 400)}`}`); if (!cond) failed++; };
@@ -160,7 +160,7 @@ try {
       ok(readItem("o/r", "#7")?.limited === true, "a read GitHub's rate limit refused is told from one that cannot be read");
     } finally { process.env.PATH = path0; }
   }
-} finally { fs.rmSync(dir, { recursive: true, force: true }); }
+} finally { removeScratch(dir); }
 
 // the idea forms: the core's own and the one the starter kit writes
 for (const form of [".github/ISSUE_TEMPLATE/feature_request.md", "setup/template/issue-idea.md.tmpl"]) {

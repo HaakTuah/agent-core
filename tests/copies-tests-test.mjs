@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { parserLeftOut } from "../scripts/packages.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { ofTest, standing, testFiles } from "../scripts/copies-tests.mjs";
 
 let failed = 0;
@@ -120,7 +120,7 @@ try {
   r = check({ COPIES_BASE: clean });
   ok(r.status === 1 && /^FAIL: a new copy: /m.test(r.out) && !/product code in a test/.test(r.out), "a config that names no tests reports no kind: the copy fails as any copy does", r.out);
 } finally {
-  fs.rmSync(dir, { recursive: true, force: true });
+  removeScratch(dir);
 }
 console.log(failed ? `${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);

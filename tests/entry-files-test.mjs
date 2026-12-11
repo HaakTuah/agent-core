@@ -12,7 +12,7 @@ import { yamlMark } from "../scripts/parse-yaml.mjs";
 import { LONGEST } from "../scripts/yaml-keys.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { followLinks, ruleFiles } from "../scripts/rule-files.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what) => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}`); } };
@@ -329,7 +329,7 @@ try {
     r = run({ ENTRY_BASE: "HEAD" });
     ok(r.status === 0 && r.out.includes("note") && r.out.includes(".kiro/steering/core.md stands here but is not read"), "against a base that held the same folder as a link leading nowhere, it is noted and fails nothing");
   } finally { fs.rmSync(away, { force: true }); fs.rmSync(`${away}.d`, { recursive: true, force: true }); }
-} finally { fs.rmSync(dir, { recursive: true, force: true }); }
+} finally { removeScratch(dir); }
 
 // (a base that held a file it did not read, past the bound or behind a submodule, and an AGENTS.md read in neither)
 const un = scratchDir("entry-files-unread-");
@@ -386,7 +386,7 @@ try {
     ok(u.out.includes(".agents/rules/core.md stands here but is not read, reached through the link `inner/rules/core.md`:") && !u.out.includes("`.agents`"),
       "a link that leads nowhere behind a link to a folder inside the project is named, and the folder's link, which is not why, is not", u.out);
   }
-} finally { fs.rmSync(un, { recursive: true, force: true }); }
+} finally { removeScratch(un); }
 
 // the starter kit's entry files pull in what its AGENTS.md names, each with its tool's part; and the core's own
 const kit = name => fs.readFileSync(path.join(root, "setup/template", name), "utf8");
@@ -432,7 +432,7 @@ ok(JSON.stringify(ruleFiles(rfRead, rfList).sort()) === JSON.stringify(["AGENTS.
     put(".kiro/steering/core.md", "---\ninclusion: manual\n---\n#[[file:core-manifest.md]]\n");
     r = unreached();
     ok(r.status === 1 && /^FAIL: .*pulls in none of `core\/floor\/security\.md`/mu.test(r.out), "and what the file pulls in is still checked, its lack failing", r.out);
-  } finally { fs.rmSync(bare, { recursive: true, force: true }); }
+  } finally { removeScratch(bare); }
 }
 
 console.log(`${count - failed} of ${count} passed`);

@@ -11,7 +11,7 @@ import { CORE } from "../scripts/core-address.mjs";
 import { ISSUES, TITLE, body, openIssue, pinOf, plan } from "../scripts/core-moved.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { ownerOf } from "../scripts/releases.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (!cond) { failed++; console.error(`FAIL: ${what}${detail && `\n     ${detail}`}`); } };
@@ -112,7 +112,7 @@ else {
   ok(r.status === 1 && r.calls === "", "a manifest without its pin fails before anything is asked");
   r = program(c1, "", "", ["--dry"], undefined, main, "", undefined, { [c3]: green });
   ok(r.status === 0 && r.out.includes("open") && !/gh (issue|api repos\/someone)/.test(r.calls), "--dry says what it would do and calls gh for nothing but the core's checks", r.calls);
-  fs.rmSync(main, { recursive: true, force: true });
+  removeScratch(main);
   // A project that follows the releases: the stand-in git answers every call alike, so the core it shows has no
   // release, and with none cut there is nothing to take, whatever main holds (the releases themselves: releases-test.mjs).
   r = program(A, B, "", [], "| *follows* | `releases` |");
@@ -137,7 +137,7 @@ else {
   ok(r.status === 0 && r.out.endsWith("changes nothing the project takes: nothing\n") && !/gh issue/.test(r.calls), "and opens none");
   r = program(r1, "", "", [], "| *follows* | `releases` |", core, takes("all"));
   ok(r.status === 0 && r.out.endsWith(": open\n") && /gh issue create/.test(r.calls), "where the project takes what it changed, the issue is opened", r.out);
-  fs.rmSync(core, { recursive: true, force: true });
+  removeScratch(core);
 }
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the core-moved check`);

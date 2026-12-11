@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -26,7 +26,7 @@ try {
   ok(says(path.join(link, "probe.mjs")) === "started", "and where its folder is reached through a link");
   ok(says("--preserve-symlinks-main", path.join(link, "probe.mjs")) === "started", "and where Node is told to keep the link's path");
   ok(says(path.join(real, "other.mjs")) === "imported" && says(path.join(link, "other.mjs")) === "imported", "a script another file imports knows that too");
-} finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+} finally { removeScratch(tmp); }
 // (helper-call.mjs, merge-report.mjs and reading.mjs each ask in a line of their own: a hook runs each as text, which imports nothing
 // beside it; reading-hook-test.mjs and reading-role-test.mjs hold reading.mjs's line. tool-hooks.mjs, which a hook runs
 // alone from a folder of its own, asks by its file's name, so its hooks run wherever it is started; tool-hooks-test.mjs

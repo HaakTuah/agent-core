@@ -18,7 +18,7 @@ import { coreIgnorer, coreReporter, named, progress, strykerPlugins } from "../s
 import { argsOf, asItStands, counted, dispatch, optionsOf, stopTests, strykers, testsFor, vitestAt, word } from "../scripts/stryker.mjs";
 import { handed } from "../scripts/stryker-vm.mjs";
 import { counted as countedFaults, faultsOf } from "../scripts/strength-report.mjs";
-import { linkedAway, inTime, scratchDir } from "../scripts/scratch-core.mjs";
+import { inTime, linkedAway, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500).replace(/\n/g, "\n     ")}`}`); } };
@@ -332,7 +332,7 @@ try {
     ok(vran.status === 0 && on(1, "Survived") && on(2, "Killed") && same(asked, ["run ./test/a.test.mjs"]),
       "tests vitest runs are each run through the project's vitest and measured", `${vran.stdout}${vran.stderr}\nasked: ${asked}`);
   } else console.log("note the run with Stryker itself needs --tool <its folder>, which the tests workflow gives where it installs Stryker");
-} finally { fs.rmSync(scratch, { recursive: true, force: true }); }
+} finally { removeScratch(scratch); }
 
 console.log(`${count - failed} of ${count} passed`);
 process.exitCode = failed ? 1 : 0;

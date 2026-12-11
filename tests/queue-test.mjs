@@ -9,7 +9,7 @@ import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { LARGEST, cleared, closedAt, command, fileAt, linesOf, placed, read, statesOf, unplaced } from "../scripts/queue.mjs";
-import { projectOf, scratchDir } from "../scripts/scratch-core.mjs";
+import { projectOf, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -195,7 +195,7 @@ try {
     let linked = null;
     try { fs.symlinkSync(path.join(away, "core-manifest.md"), "core-manifest.md"); linked = placed("core/"); } catch { /* (no links here: nothing to prove) */ }
     ok(linked === null || linked.file === "docs/PROGRESS.md", "a manifest reached through a link that leads out of the project is unread, its progress file then the starter kit's", JSON.stringify(linked));
-  } finally { process.chdir(was); if (repo === undefined) delete process.env.GITHUB_REPOSITORY; else process.env.GITHUB_REPOSITORY = repo; fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(away, { recursive: true, force: true }); }
+  } finally { process.chdir(was); if (repo === undefined) delete process.env.GITHUB_REPOSITORY; else process.env.GITHUB_REPOSITORY = repo; removeScratch(dir); fs.rmSync(away, { recursive: true, force: true }); }
 }
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the queue's reader`);

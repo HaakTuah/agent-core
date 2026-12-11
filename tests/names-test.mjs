@@ -12,7 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { DEEPEST, SEARCHED, brokenNames } from "../scripts/names.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
 const ok = (cond, what, detail = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) { failed++; if (detail) console.log(`     ${String(detail).split("\n").join("\n     ")}`); } };
@@ -114,7 +114,7 @@ try {
     t = check();
     ok(t.status === 0 && /srclink\/gone\.ts/.test(t.out) && !/out\/other\.json/.test(t.out), "a name past a tracked link leaves the names after it that git ignores read as ignored", t.out.slice(-600));
   }
-} finally { fs.rmSync(desc, { recursive: true, force: true }); }
+} finally { removeScratch(desc); }
 // the core's own run: there every name that stands nowhere fails, and no list is kept
 const coreDir = scratchDir("names-test-core-");
 try {
@@ -135,7 +135,7 @@ try {
   execFileSync("git", ["add", "-A"], { cwd: coreDir, stdio: "ignore" });
   const listless = spawnSync(process.execPath, [path.join(coreDir, "scripts/pointers.mjs"), "--core", "--write-names"], { cwd: coreDir, encoding: "utf8" });
   ok(listless.status === 1 && mended(listless.stdout + listless.stderr), "the core keeps no list of names", listless.stdout + listless.stderr);
-} finally { fs.rmSync(coreDir, { recursive: true, force: true }); }
+} finally { removeScratch(coreDir); }
 // each name is looked up once, not against every tracked path: 40,000 names that stand nowhere among 10,000 tracked
 // files are read in seconds (Codex's code review on #1195: they took a CPU for over 40 seconds)
 {

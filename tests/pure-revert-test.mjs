@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PASSED, proveRevert, staleRevert } from "../scripts/pure-revert.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let count = 0, failed = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200).replace(/\n/g, "\n     ")}`}`); } };
@@ -103,7 +103,7 @@ try { console.error = (...said) => { printed.push(said.join(" ")); }; refused = 
 ok(refused.pure === false && refusal.test(refused.why ?? "") && printed.length === 1 && printed[0] === `FAIL ${refused.why}`, "in a copy whose own settings name a program for git, the same revert is refused, the entry's refusal its reason, said once on its own line", `${JSON.stringify(refused)} ${JSON.stringify(printed)}`);
 const inHostile = spawnSync(process.execPath, [script], { cwd: hostile, env, encoding: "utf8" });
 ok(inHostile.status === 1 && /^ {2}NOT PURE git was not started in .*filter\.x\.clean.*Mend: /mu.test(inHostile.stdout), "run there, the script says the entry's refusal and its mend, and exits 1", `${inHostile.status} ${inHostile.stdout}${inHostile.stderr}`);
-for (const at of [plain, hostile]) fs.rmSync(at, { recursive: true, force: true });
+for (const at of [plain, hostile]) removeScratch(at);
 
 // main moves after the proof: the revert proved on the older main is no longer pure, and the push to main sets its
 // pass back to waiting, only where its newest security-review status is a pure revert's pass
@@ -125,7 +125,7 @@ const unread = spawnSync(process.execPath, [script, "--stale"], { input: "not js
 const stale = spawnSync(process.execPath, [script, "--stale"], { input: JSON.stringify([{ context: "security-review", state: "success", description: "a pure revert of the newest merge, abcdef1" }]), encoding: "utf8" });
 ok(stale.status === 0 && JSON.parse(stale.stdout).state === "pending", "given a pure revert's pass on its standard input, it prints the status that sets it back", `${stale.status} ${stale.stdout}${stale.stderr}`);
 ok(unread.status === 1 && /^FAIL .*Mend:/u.test(unread.stdout), "statuses it cannot read fail, with the mend, never pass in silence", `${unread.status} ${unread.stdout}`);
-fs.rmSync(outside, { recursive: true, force: true });
+removeScratch(outside);
 
 console.log(`${count - failed} of ${count} passed`);
 if (failed) process.exit(1);
