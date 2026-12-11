@@ -138,12 +138,13 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   const queue = more.queue === true && queueOnly(pull, files, more.copy);
   let verdict = judgeWith({ sha, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure: more.pure === true || queue, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
-  const every = everyAsked(pull) && !dependabots(pull, flat(commits), sha, more.merges);
-  verdict = floorTwo(verdict, { sha, pull, files, posted, late: posted.filter(late), review, bound, pure: more.pure === true || queue, copy: more.copy, power: more.power, every });
+  verdict = floorTwo(verdict, { sha, pull, files, posted, late: posted.filter(late), review, bound, pure: more.pure === true || queue, copy: more.copy, power: more.power, every: everyOf(pull, commits, sha, more.merges) });
   if (edited && !verdict.done && editedForHead(all, theirs, chain)) verdict = { ...verdict, why: EDITED };
   verdict = declaredClear(verdict, { sha, theirs, bound, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
   return warning ? { ...verdict, warning } : verdict;
 }
+// whether floorTwo asks review-every.mjs's count of a pull request: opened from its day, and not Dependabot's own (#2581)
+const everyOf = (pull, commits, sha, merges) => everyAsked(pull) && !dependabots(pull, flat(commits), sha, merges);
 // whether a waiting status names an edited review (#2291): where none counts, or where one edited names a commit that
 // stands for the head (`chain`, or any where it is not known) and none that counts does, so that a second round's edited
 // review is not given the head's mend

@@ -143,9 +143,7 @@ function withMarks(verdict, pull, list, commits, files, bound, merges, more, che
 // fixes lead from (as the design check is read: review-marks.mjs's designed), the revision's reviewer's, and, where
 // Codex's code review has not completed, a second posted, the one after the ready mark that judgeWith already asks
 function withEvery(verdict, { pull, list, review, commits, files, rules, bound, merges, copy, more, checked }) {
-  if (!verdict.done || !everyAsked(pull) || commits === undefined || files === undefined) return verdict;
-  if ((whole(pull, files) && !needs(pull, flat(files), rules, copy, more?.folders ?? [], more?.all === true)) || (more?.queue === true && queueOnly(pull, files, copy)) || more?.revert === true) return verdict;
-  if (dependabots(pull, flat(commits), verdict.sha, merges)) return verdict;
+  if (!verdict.done || !everyOf(pull, verdict.sha, { commits, files, rules, merges, copy, more })) return verdict;
   const chain = standsFrom(pull, flat(commits), verdict.sha, merges);
   const carried = standsFrom(pull, flat(commits), verdict.sha, merges, fixesOf(commits, checked));
   const posted = postedOf(list, pull, bound, more);
@@ -154,6 +152,13 @@ function withEvery(verdict, { pull, list, review, commits, files, rules, bound, 
   if (missing === null) return verdict;
   const why = missing === "posted" ? own`code review not posted. Mend: new comment opens: ${formOf("Code review")}` : own`second code review due. Mend: fallback posts: ${formOf("Code review")}`;
   return bound ? { sha: verdict.sha, done: false, why } : { sha: verdict.sha, done: true, why: `before this check came, so not waited for: ${why}` };
+}
+// whether withEvery asks its count of a pull request: opened from the count's day, its commits and files read, needing a
+// code review, and none of the kinds held as before
+function everyOf(pull, sha, { commits, files, rules, merges, copy, more }) {
+  if (!everyAsked(pull) || commits === undefined || files === undefined || more?.revert === true) return false;
+  if (whole(pull, files) && !needs(pull, flat(files), rules, copy, more?.folders ?? [], more?.all === true)) return false;
+  return !(more?.queue === true && queueOnly(pull, files, copy)) && !dependabots(pull, flat(commits), sha, merges);
 }
 // the whole SHAs a posted code review names, never a prefix: an old review naming the first characters of another
 // commit must not stand for this one; only from an account security-review.mjs counts (more: the accounts the
