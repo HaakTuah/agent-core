@@ -52,11 +52,11 @@
 //   The record is read for those two things alone, nothing of it kept or quoted. Any other session's call, a task that
 //   recurs, a moment it cannot read where no subscription stands, and an input or a record it cannot read go on.
 // A safety hook fails closed: where it cannot read what it guards (the tool's input, the files an edit names, a diff,
-// the terms file), it refuses, saying why, and the same call made again goes through, so a fault never locks a session;
-// where no mark can be kept, it refuses every time, naming the mend; so too where its own work ends on a fault, or the
-// edit hook's runs past its budget, inside the tool's timeout (BUDGET), since the tool lets a call through on any exit
-// but 2; and where the commit hook's work on a command comes past its deadline (READ_BUDGET) or its budget, or ends on a
-// fault on one that is not quiet (quietCall), or the work around it ends on a fault, it refuses every time. A hook of quality fails open: where the fault is the
+// the terms file), or its own work ends on a fault or runs past its budget, inside the tool's timeout (BUDGET), since the
+// tool lets a call through on any exit but 2, it refuses, saying why, and the same call made again goes through, so a
+// fault never locks a session; but where no mark can be kept, where the commit hook's work on a command comes past its
+// deadline (READ_BUDGET) or its budget, or ends on a fault on a command that is not quiet (quietCall), and where the
+// work around it ends on a fault, it refuses every time, naming the mend where it has one. A hook of quality fails open: where the fault is the
 // core's (no quick check named, its command not found, past its time), it lets the reply end, saying why, on
 // stdout, which Claude Code shows in its transcript view alone. A mark is an empty file in a private folder of the
 // user's own (under the temp folder, else its runtime or home folder, else the checkout's git folder), named by a hash
@@ -226,12 +226,13 @@ const readPast = () => { readHit = true; throw new ReadPast(); };
 const readStep = () => { if (readBy !== Infinity && (++readSteps & 1023) === 0 && Date.now() > readBy) readPast(); };
 const readNow = () => { if (readBy !== Infinity && Date.now() > readBy) readPast(); };
 // (`read`'s value, or `past` where a step of its reading came past `budget`; a reading within another keeps the nearer
-// bound, and one that comes past the outer's bound leaves the outer past too)
+// bound, and one that comes past the outer's bound, or past its own nearer one once the outer's has gone too, leaves the
+// outer past)
 export function readWithin(read, budget = READ_BUDGET) {
   const outer = readBy, hit = readHit;
   readBy = Math.min(outer, Date.now() + budget);
   readSteps = 0; readHit = false;
-  try { const value = read(); return readHit ? { value: null, past: true } : { value, past: false }; } catch (e) { if (e instanceof ReadPast || readHit) return { value: null, past: true }; throw e; } finally { readHit = hit || (readHit && readBy === outer && outer !== Infinity); readBy = outer; }
+  try { const value = read(); return readHit ? { value: null, past: true } : { value, past: false }; } catch (e) { if (e instanceof ReadPast || readHit) return { value: null, past: true }; throw e; } finally { readHit = hit || (readHit && outer !== Infinity && (readBy === outer || Date.now() > outer)); readBy = outer; }
 }
 function wordsOf(part) {
   const words = [], slashed = part.includes("\\");
@@ -4851,9 +4852,9 @@ const unread = why => `could not read what the tool passed it (${why})`;
 // A safety hook's own time, inside the tool's timeout for it (20 seconds for edit, 30 for commit, as the kit's settings
 // give every tool), since a run past that timeout, as any exit but 2, lets the call through: its work runs in a
 // process of its own (`--within`), ended at its budget, and the edit hook's that ends on a fault of the hook's (an error
-// thrown, any exit but 0 or 2) or passes it is asked about once, as an input the hook cannot read is; the commit hook's
-// that passes it is refused every time, as one past its deadline is (READ_BUDGET), and so is one that ends on a fault,
-// save on a quiet command (quietCall), asked about once. The stop hook, of
+// thrown, any exit but 0 or 2) or passes it is asked about once, as an input the hook cannot read is, as is the commit
+// hook's that ends on a fault on a quiet command (quietCall); the commit hook's that passes it is refused every time, as
+// one past its deadline is (READ_BUDGET), and so is one that ends on a fault on any other command. The stop hook, of
 // quality, and the message and check-in hooks, of cost, which fail open, run as they are.
 export const BUDGET = { edit: 15_000, commit: 25_000 };
 // (a call is known by its session and what it asks, the tool and its input, never by the id a tool gives each
@@ -4888,14 +4889,15 @@ function guarded(which, bytes) {
   // (the commit hook's work past its budget is refused every time, since what settles an ask is the session making the
   // call again, never a person, and so is a fault of its own, save on a quiet command (quietCall), which is asked once,
   // as the edit hook's is: a long call, which an allowed entry may match and run without the classifier, is never
-  // quiet; each refusal comes before git runs here, and the git that finds the folder of an ask's marks runs within
-  // ROOT_TIME, which the tool's timeout leaves, else the call is refused every time)
+  // quiet; each refusal comes before git runs here, and the git that finds the project's folder and that folder's place
+  // for marks runs within ROOT_TIME, which the tool's timeout leaves; past it, the ask's mark is kept where no project's
+  // folder is needed, keyed by no folder)
   if (which === "commit" && past) return say(2, readPastIn(BUDGET.commit));
   if (which === "commit" && !quietCall(bytes)) return say(2, `The core's commit hook ${why}, so it could not check this command, which may run git or another program, and refuses it every time (floor rules 1, 3 and 11): say so to whoever started you, who reports the fault to the core`);
-  const found = readWithin(() => rootOf({}), ROOT_TIME), root = found.value;
-  if (found.past) return say(2, `The core's ${which} hook ${why}, and git did not find the project's folder in time to keep a mark, so it could not check this call and refuses it every time (floor rules 1, 3 and 11): say so to whoever started you, who reports the fault to the core`);
+  const found = readWithin(() => { const at = rootOf({}); return { root: at, dir: marks(at) }; }, ROOT_TIME);
+  const { root, dir } = found.past || !found.value ? { root: null, dir: marks(null) } : found.value;
   const [session, call] = callOf(bytes ?? Buffer.alloc(0));
-  askOnce(marks(root), ["fault", which, root, session, call], `The core's ${which} hook ${why}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`);
+  askOnce(dir, ["fault", which, root, session, call], `The core's ${which} hook ${why}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`);
 }
 
 // The message hook (#2323): the calls of Claude Code that carry text to another session, by the tool's name, and the

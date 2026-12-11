@@ -607,16 +607,19 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     && faulted.slice(2).every(x => x.status === 2 && /may run git or another program, and refuses it every time/u.test(x.stderr)),
     "a fault of the commit hook's own is asked once on a quiet command and refused every time on any other", faulted.map(x => `${x.status} ${x.stderr}`).join(" / "));
   // (past its budget, or on a fault, the hook runs no git before it refuses, where no deadline of its work holds, and the
-  // git that finds the folder of an ask's marks is ended within ROOT_TIME, the call then refused every time: a git that
-  // leaves a mark and waits stands first on the path, a shell script, so not on Windows)
+  // git that finds the project's folder and its place for marks is ended within ROOT_TIME, the ask's mark then kept where
+  // no project's folder is needed, so the edit hook's fault and the commit hook's on a quiet command are still asked once,
+  // each before the git, which waits 5 seconds, would end: a git that leaves a mark and waits stands first on the path, a
+  // shell script, so not on Windows)
   if (process.platform !== "win32") {
     const slow = scratchDir("tool-hooks-slow-root-"), mark = path.join(slow, "ran"), PATH = `${slow}${path.delimiter}${env.PATH ?? process.env.PATH}`;
     fs.writeFileSync(path.join(slow, "git"), `#!/bin/sh\ntouch '${mark}'\nexec sleep 5\n`, { mode: 0o755 });
-    const slowly = (file, input) => spawnSync(process.execPath, [file, "commit"], { cwd: dir, input: JSON.stringify(input), encoding: "utf8", timeout: 60_000, env: { ...env, PATH, CLAUDE_PROJECT_DIR: dir } });
-    const looped = looper ? slowly(looper, anew(shelled, 14)) : null, gitRan = fs.existsSync(mark);
-    const quiet = commitThrower ? slowly(commitThrower, anew({ ...shelled, session_id: `${id}-slow-root` }, 15)) : null;
-    ok(looped?.status === 2 && !gitRan && quiet?.status === 2 && /git did not find the project's folder in time/u.test(quiet.stderr),
-      "past its budget the commit hook runs no git before it refuses, and a fault's ask whose git does not find the project's folder in time is refused every time", JSON.stringify([looped?.status, gitRan, quiet?.status, quiet?.stderr]));
+    const slowly = (file, h, input) => { const t = Date.now(), r = spawnSync(process.execPath, [file, h], { cwd: dir, input: JSON.stringify(input), encoding: "utf8", timeout: 60_000, env: { ...env, PATH, CLAUDE_PROJECT_DIR: dir } }); return { ...r, took: Date.now() - t }; };
+    const looped = looper ? slowly(looper, "commit", anew(shelled, 14)) : null, gitRan = fs.existsSync(mark);
+    const quietly = { ...shelled, session_id: `${id}-slow-root` }, editing = { ...edited, session_id: `${id}-slow-root` };
+    const asked = commitThrower && thrower ? [slowly(commitThrower, "commit", anew(quietly, 15)), slowly(commitThrower, "commit", anew(quietly, 16)), slowly(thrower, "edit", anew(editing, 17)), slowly(thrower, "edit", anew(editing, 18))] : [];
+    ok(looped?.status === 2 && !gitRan && asked.length === 4 && asked.every((x, i) => x.status === (i % 2 ? 0 : 2) && x.took < 5_000) && /could not check this call/u.test(asked[0].stderr) && /could not check this call/u.test(asked[2].stderr),
+      "past its budget the commit hook runs no git before it refuses, and a fault's ask whose git does not find the project's folder in time is asked once, in the edit hook and on a quiet command, before a git that waits would end", JSON.stringify([looped?.status, gitRan, asked.map(x => [x.status, x.took, x.stderr])]));
   }
   const timeouts = Object.values(TOOLS).flatMap(tool => ["edit", "commit"].map(h => [h, tool[h].hooks?.[0]?.timeout ?? tool[h].timeout ?? tool[h].action?.timeout]));
   ok(timeouts.every(([h, s]) => Number.isFinite(s) && BUDGET[h] <= (s - 5) * 1000), "each safety hook's budget stands at least 5 seconds inside every tool's timeout for it", JSON.stringify(timeouts));
@@ -2652,9 +2655,10 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   // (a reading past its own budget is told apart from one that read the command, in each reader, so that the hook refuses
   // it every time: a long word's characters and the commit reader's many empty parts at their 1024th counted step, the
   // guard's fewer parts at each, each a case that only its own step tells past; a short one the commit reader reads whole
-  // even past it, and the guard within it; a reading within another keeps the nearer bound; and the commit hook's one
+  // even past it, and the guard within it; a reading within another keeps the nearer bound, and leaves the outer past
+// where it comes past its own once the outer's has gone too; and the commit hook's one
   // deadline falls inside its own budget, with room to refuse)
-  const longRun = "git log -1 ".repeat(400), past = [readWithin(() => mainMoveOf(longRun, process.cwd()), -1), readWithin(() => commitOf(longRun), -1), readWithin(() => readWithin(() => commitOf(longRun), 60_000), -1),readWithin(() => { readWithin(() => commitOf(longRun), 60_000); return "read"; }, -1),readWithin(() => commitOf(";".repeat(2100)), -1), readWithin(() => mainMoveOf(";".repeat(600), process.cwd()), -1)];
+  const longRun = "git log -1 ".repeat(400), past = [readWithin(() => mainMoveOf(longRun, process.cwd()), -1), readWithin(() => commitOf(longRun), -1), readWithin(() => readWithin(() => commitOf(longRun), 60_000), -1),readWithin(() => { readWithin(() => commitOf(longRun), 60_000); return "read"; }, -1), readWithin(() => { readWithin(() => { const by = Date.now() + 40; while (Date.now() <= by); return commitOf(longRun); }, 5); return "read"; }, 20), readWithin(() => commitOf(";".repeat(2100)), -1), readWithin(() => mainMoveOf(";".repeat(600), process.cwd()), -1)];
   const kept = [readWithin(() => mainMoveOf("git log -1", process.cwd())), readWithin(() => commitOf("git status"), -1), readWithin(() => commitOf(longRun))];
   ok(past.every(r => r.past && r.value === null) && kept.every(r => !r.past && r.value === null) && READ_BUDGET + 4000 <= BUDGET.commit && /Split it/u.test(READ_PAST),
     "a reading past its own budget is told from one that read the command, in the guard of main's ref and in the commit reader, a reading within another keeping the nearer bound and leaving the outer past where it comes past the outer's, a short one is read within it, and the commit hook's deadline falls inside its own budget", JSON.stringify([past, kept]));
@@ -2670,16 +2674,22 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   // step past the deadline leaves the reading past; and a git process still running at the deadline is ended there, the
   // reading past, where a git that waits stands first on the path: a shell script, so not on Windows)
   const thrown = readWithin(() => { try { commitOf(longRun); } catch {} throw new Error("after"); }, -1);
-  let ended = { past: true }, endedLate = false;
+  // (and one ended by its time is past where the clock, read just after, does not yet show the deadline gone)
+  let ended = { past: true }, endedLate = false, endedByTime = { past: true };
   if (process.platform !== "win32") {
-    const slow = scratchDir("tool-hooks-slow-git-"), mark = path.join(slow, "lived"), PATH = process.env.PATH;
+    const slow = scratchDir("tool-hooks-slow-git-"), mark = path.join(slow, "lived"), PATH = process.env.PATH, clock = Date.now;
     fs.writeFileSync(path.join(slow, "git"), `#!/bin/sh\nsleep 2 </dev/null >/dev/null 2>&1\ntouch '${mark}'\n`, { mode: 0o755 });
     process.env.PATH = `${slow}${path.delimiter}${PATH}`;
-    try { ended = readWithin(() => mainFile(process.cwd(), "AGENTS.md"), 300); } finally { process.env.PATH = PATH; }
+    try {
+      ended = readWithin(() => mainFile(process.cwd(), "AGENTS.md"), 300);
+      const still = clock();
+      Date.now = () => still;
+      endedByTime = readWithin(() => mainFile(process.cwd(), "AGENTS.md"), 300);
+    } finally { process.env.PATH = PATH; Date.now = clock; }
     endedLate = fs.existsSync(mark);
   }
-  ok(readWithin(() => unreadOf(" ".repeat(2100)), -1).past && thrown.past && ended.past && !endedLate,
-    "the strict scan's turns are counted steps, whatever is thrown after a step past the deadline leaves the reading past, and a git process still running at the deadline is ended there", JSON.stringify([thrown, ended, endedLate]));
+  ok(readWithin(() => unreadOf(" ".repeat(2100)), -1).past && thrown.past && ended.past && endedByTime.past && !endedLate,
+    "the strict scan's turns are counted steps, whatever is thrown after a step past the deadline leaves the reading past, and a git process still running at the deadline is ended there, past though the clock read after it lags", JSON.stringify([thrown, ended, endedByTime, endedLate]));
   // (each folder a path is read through is a counted step: one part of many redirections after a few moves to folders
   // that do not exist, each target read through each folder the part may stand in, is told past within it, where
   // uncounted it reads on, about a second here, and is not)
