@@ -6,19 +6,13 @@ and the adviser it asks to read one: the kind `cloud`; the paths `setup/server.m
 agent tool's session, such as the cloud, a tool that runs the agents side by side on a machine of the owner's, or a
 plain terminal; what the tool inside does stands in its own part (`tasks/tools.md`, "Each tool's part").
 
-**A way of running sessions has a part of its own** (#397). By default each way the core is used with has a part
-below, under a heading that ends with its name in backticks, which a script takes for it, and says in this order, an
-item each: how a task is handed over (*Task:*), how a session's state is read (*State:*), how a review is asked there
-and whether the reviewer takes a brief (*Review:*), what the way installs (*Installs:*), and what of the floor it meets
-(*Floor:*). The agents inside read the same `AGENTS.md` and meet the same checks, so a part says only what lies around
-a session. Whoever adds or changes what the core says of a way writes it in its part, naming a product only as an
-example, and "not yet", with its issue, where the core has not read the way's documentation. The one condition that
-changes it: a way with no part, which a project names in its manifest's "Tools" table and reports to the core as its
-README says. A way is no agent tool: the core's list of its offers by tool leaves it out, and its part repeats
-nothing a tool's part or `tasks/reviews.md` says. Reason: the core had one page to set up a machine and a place in the order
-of ways, and no word on how a session is handed work, read or reviewed through each. Held, in part, by the tools'
-offer (`scripts/tools-offer.mjs`), which a part fails with a label left out or out of order; that each way has a part,
-by nothing yet.
+**A way of running sessions has a part of its own** (#397). By default each way has a part below, named in backticks.
+It says how a task is handed over (*Task:*), how a session's state is read (*State:*), how a review is asked and
+whether the reviewer takes a brief (*Review:*), what the way installs (*Installs:*) and what of the floor it meets
+(*Floor:*). A project using a way with no part names it in its manifest's "Tools" table and reports it to the core
+as its README says. Writing or changing a part is a task of kind `way`. A way is no agent tool. The agents inside
+read the same `AGENTS.md` and meet the same checks. Reason: how a session is handed work, read or reviewed depends
+on the way. Held in part by `scripts/tools-offer.mjs` for the labels.
 
 **A session's state is read where the way gives it** (#397). By default, where a way reports whether a session is
 working, blocked or waiting, the orchestrator reads that first, and writes it, on each wake, into a JSON file of each

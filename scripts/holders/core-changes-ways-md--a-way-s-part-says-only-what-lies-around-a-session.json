@@ -1,0 +1,6 @@
+{
+  "rule": "core-changes/ways.md: A way's part says only what lies around a session",
+  "holder": "check: scripts/tools-offer.mjs, in part",
+  "behind": ["#397.4"],
+  "number": "check fires; outcome: usable"
+}
