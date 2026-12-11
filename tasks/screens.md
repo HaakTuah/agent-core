@@ -163,7 +163,7 @@ that runs it, which the module leaves to the project: that pull request lists wh
 and from then on the check runs on every pull request that changes a screen, over only the screens it changes, at two
 or three of the *screen sizes*. Each reports first,
 and binds only where the *screen checks* say so and a session can mend what it finds ("Nothing locks a project" in the
-core's `AGENTS.md`). Each keeps a baseline that may not get worse, in the shape check's form (`tasks/code-shape.md`,
+core's `core-changes/projects.md`). Each keeps a baseline that may not get worse, in the shape check's form (`tasks/code-shape.md`,
 "Never worse"): the project's tool writes what it found, and `core/scripts/screens.mjs` holds that against the baseline
 and says the mend of each new finding. A reader is given pictures only for what a machine cannot judge. A finding the
 critique makes on a second pull request of the project's becomes a check: the session that meets it the second time

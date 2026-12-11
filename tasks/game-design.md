@@ -110,7 +110,7 @@ online; and `tasks/game-design.screen.md`, how a game played through a screen an
   rules it writes for itself, and whom each is about, this game, its kind or every game, is answered as the project's
   own rules are listed (`setup/rules/holders.md`, "A project's own rules name what holds them"). The one condition that
   changes it: a sync brings the core's rule for the kind, or for every game, written from a game's own once a second
-  game needed it, as the core's `AGENTS.md` says. Then the session that syncs takes out the game's own copy at that
+  game needed it, as the core's `core-changes/rules.md` says. Then the session that syncs takes out the game's own copy at that
   sync, in a pull request of its own beside the sync's, which stays pure, and points to the core's rule ("One fact, one
   place"). It does not mean the copy goes before the core's rule has reached the game, nor that what the game's rule
   held beyond the core's is dropped: that part stays the game's own. Reason: a rule kept in two places drifts apart.

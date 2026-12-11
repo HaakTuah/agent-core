@@ -166,6 +166,6 @@ file*, changes their order, names a milestone or starts builders on them; and by
   it would sync to), seen at a session's start, on an orchestrator's wake or when a branch takes a newer copy, the
   session that sees it syncs at once, a task in flight or not, and the builder of each task in flight (told by the
   orchestrator, where one runs) reads the floor again and meets it before its pull request merges. It does not mean that a check the newer copy brings is skipped, which runs as the base holds it
-  ("Nothing locks a project", in the core's `AGENTS.md`), nor that the rest of the rules are read again. Reason: a task
+  ("Nothing locks a project", the core's `core-changes/projects.md`), nor that the rest of the rules are read again. Reason: a task
   whose rules move under it is read and built twice, and the floor alone guards what cannot wait. Held by none: no
   check sees what a session read.
