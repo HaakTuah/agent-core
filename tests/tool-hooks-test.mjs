@@ -1434,8 +1434,13 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "eval echo '{' ';' git update-ref refs/remotes/origin/main HEAD # don't", "case x in x) eval echo '{' ';' git update-ref refs/remotes/origin/main HEAD;; esac",
     "case x in x) :;; esac; eval echo '{' ';' git update-ref refs/remotes/origin/main HEAD", "bash -c \"echo '{' ';' git update-ref refs/remotes/origin/main HEAD\" # don't",
     `${"eval ".repeat(33)}git status`, `${"eval ! ".repeat(22)}true; git update-ref refs/remotes/origin/main HEAD`,
-    // (a command the reader cut at each sign, where a quote or a backslash holds one, so that a command the shell runs
-    // stands hidden in another's words, with or without a text the shell runs)
+    // (a command the reader cut at each sign, where a quote, a backslash, a `${…}` or a `$[…]` holds one or may, so
+    // that a command the shell runs stands hidden in another's words, with or without a text the shell runs; whatever
+    // quote a `$` before it seems to open)
+    String.raw`X=\$'a\'';' git update-ref refs/remotes/origin/main HEAD # '`, String.raw`X=$$'a\'';' eval git update-ref refs/remotes/origin/main HEAD # '`,
+    String.raw`case x in x) :;; esac; Y=\$'a\' X='p;q' Z=\' git update-ref refs/remotes/origin/main HEAD`,
+    "X=${x:-;} git update-ref refs/remotes/origin/main HEAD # (", "case x in x) :;; esac; X=${x:-;} git update-ref refs/remotes/origin/main HEAD",
+    "X=${x:-)} eval git update-ref refs/remotes/origin/main HEAD # (", "X=$[1;2] git update-ref refs/remotes/origin/main HEAD # (",
     "X='a;b' eval git update-ref refs/remotes/origin/main HEAD # don't", "X=\"a(b\" eval git update-ref refs/remotes/origin/main HEAD # don't",
     "X=a\\;b eval git update-ref refs/remotes/origin/main HEAD # don't", "X=$'a;b' git update-ref refs/remotes/origin/main HEAD # don't",
     "2>'a;b' eval git update-ref refs/remotes/origin/main HEAD # don't", "X='a;b' bash -c 'git update-ref refs/remotes/origin/main HEAD' # don't",
@@ -1469,6 +1474,11 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
   const many = [`${"eval ".repeat(2000)}git update-ref refs/remotes/origin/main HEAD`, `${"eval ! ".repeat(400)}true`, `${"eval x 2>&1 ".repeat(1400)}true`, `${"eval : then ".repeat(40)}git status`,
     `${"eval ".repeat(31)}: ${"x ".repeat(60000)}; git update-ref refs/remotes/origin/main HEAD`].map(at);
   ok(many.every(why => /more texts the shell runs/u.test(why ?? "")), "texts run within texts two thousand deep, hundreds side by side in one part, or a few each nearly as long as a long command, are refused for their count or their length in all, each read at most once, the reading ending at the first refusal", many.map(why => why?.slice(0, 120)).join(" | "));
+  // (an everyday command the reader could not cut as the shell does, beside a quote, a backslash or a `${…}`, is refused
+  // saying its mend; one beside none of them, or one the reader cuts, goes through)
+  const everyday = ["git status # it's clean", "ls # don't", "npm test 2>&1 | tail -5 # don't", "case $x in a) echo 'a;b';; esac", "echo ${HOME} # (home)"].map(at);
+  ok(everyday.every(why => /could not be cut into its commands.*write it without the one or the other, or in commands of its own/u.test(why ?? "")) && !at("echo hi # (note)") && !at("git status # clean") && !at("echo 'a;b' # done"),
+    "an everyday command the reader could not cut as the shell does, holding a quote, a backslash or a `${…}`, is refused naming its mend; one holding none of them, or one the reader cuts, goes through", everyday.map(why => why?.slice(0, 80)).join(" | "));
   // (git's settings read from a device: no write there is one to them)
   const global = process.env.GIT_CONFIG_GLOBAL;
   process.env.GIT_CONFIG_GLOBAL = "/dev/null";
@@ -1499,13 +1509,13 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
       "bash -c 'cd /\"\"/host/share && git status'", "bash -c \"cd /''/host/share && git status\"", "eval 'cd /\"\"/host/share'; git status",
       "bash -c 'git -C /\"\"/host/share status'", "sh -c 'cd \\\\\\\\host\\\\share && git status'", "sh -c \"bash -c 'cd /\\\"\\\"/host/share'\""].map(c => farStart(shell(c), "commit", true))];
   // (texts the hook may not join as the shell does, or more than it reads, refused for that, side by side and nested)
-  const unread = ["eval - ls", "bash -c 'ls' # don't", `${"eval ".repeat(40)}ls`, `${"eval ! ".repeat(30)}ls`, `${"eval ! ".repeat(6)}true${" x".repeat(32000)}`].map(c => farStart(shell(c), "commit", true));
+  const unread = ["eval - ls", "bash -c 'ls' # don't", "X=${x:-;} cd /\"\"/host/share # (", `${"eval ".repeat(40)}ls`, `${"eval ! ".repeat(30)}ls`, `${"eval ! ".repeat(6)}true${" x".repeat(32000)}`].map(c => farStart(shell(c), "commit", true));
   const kept = [farStart(shell("git fetch https://example.com/o/r main"), "commit", true), farStart(shell("ls src//x"), "commit", true), farStart(shell("bash -c 'git status && ls src//x'"), "commit", true), farStart(shell(nested(8)), "commit", true), farStart(shell(nested(9)), "commit", true), farStart(file("C:\\p\\x"), "edit", true),
     farStart(file(own + path.sep + "x"), "edit", true), farStart({ cwd: own, tool_input: { command: "ls" } }, "commit", true),
     farStart({ tool_input: { command: "x", file_path: "//host/other/x" } }, "message", true), farStart(shell("git -C //host/share status"), "commit", false), farStart(file("//host/other/x"), "edit", false)];
   if (was === undefined) delete process.env.CLAUDE_PROJECT_DIR; else process.env.CLAUDE_PROJECT_DIR = was;
   ok(refused.every(w => /^Not run: .*another machine.*Name it by a drive's letter/u.test(w ?? "")) && kept.every(w => w === null)
-    && unread.every(w => /^Not run: the command (?:gives `eval`|holds more texts).*Write it plainly/u.test(w ?? "")),
+    && unread.every(w => /^Not run: the command (?:gives `eval`|holds more texts|could not be cut).*Write it plainly/u.test(w ?? "")),
     "on Windows, a call whose folder, edited file or command's word is a path on another machine outside the project's folder is refused before anything is read, and one whose texts the shell runs the hook may not read, saying so; elsewhere, and one in the project's folder, is not", JSON.stringify({ refused, kept, unread }));
 }
 {

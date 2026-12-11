@@ -3118,14 +3118,16 @@ function rootOf(input) {
 // command that begins so, outside the project's own folder (farPath): each word as the hook's own reader takes it, the
 // shell's quotes and escapes undone, given to `-C` or after an `=`, each text the shell runs (`sh -c`, `eval`) read so in
 // turn, as the commit guard reads it, and the command's text too, so one that only looks like such a path is refused
-// too, the texts read within the commit guard's bound (mainMoveOf's `read`). Null where none is; else why, as farWords
-// gives it.
+// too, the texts read within the commit guard's bound (mainMoveOf's `read`), and a command the reader could not cut as
+// the shell does refused where it holds what may hold a sign (roughHeld), as the commit guard refuses it. Null where
+// none is; else why, as farWords gives it.
 const FAR_WORD = /(?:^|[\s"'`=<>(){};&|]|-C)[\\/]{2}(?=[^\\/\s"'`])/u;
 const FAR_NAMED = "names a path on another machine (`\\\\host\\share`), which the hook does not follow";
 function farWords(command, far, read = textsBudget(command)) {
   try {
-    const said = joined(command);
-    for (const words of partsRead(said, said !== command)) {
+    const said = joined(command), parts = partsRead(said, said !== command);
+    if (roughHeld(parts, said)) return `${ROUGH_HELD.replace(/: write it.*$/u, "")}, so the hook cannot tell whether one ${FAR_NAMED}`;
+    for (const words of parts) {
       if (words.some(w => [w, w.replace(/^-C/u, ""), w.slice(w.indexOf("=") + 1)].some(far))) return FAR_NAMED;
       const texts = textsRun(words, headsOf(words), read.left);
       if (texts === null) return `${UNJOINED}, so the hook cannot tell whether one ${FAR_NAMED}`;
@@ -3148,7 +3150,7 @@ export function farStart(input, kind, windows = process.platform === "win32") {
   const command = input.tool_input?.command;
   const why = kind !== "edit" && typeof command === "string" ? (FAR_WORD.test(command) ? FAR_NAMED : farWords(command, far)) : null;
   if (why === FAR_NAMED) return `Not run: the command ${why}. ${mend}`;
-  if (why) return `Not run: the command ${why}. Write it plainly, with fewer texts the shell runs, and no path on another machine.`;
+  if (why) return `Not run: the command ${why}. Write it plainly: a \`case\`, a comment or a here-document in a command of its own, away from quotes, backslashes and \`\${…}\`, fewer texts the shell runs, and no path on another machine.`;
   return null;
 }
 
@@ -4354,41 +4356,27 @@ function mainPlace(parts, top, cwds, was, written) {
   const repos = was.repos ?? (() => held ??= top ? reposAt(top) : []);
   return { top, written, cwds, names, places: was.places ?? gitPlaces(top), repos, named: was.named || any(w => ELSEWHERE.test(w)), sends: was.sends || subs.some(s => MAIN_SENDS.has(s)), pushes: was.pushes || subs.includes("push"), moved: was.moved || any(w => MOVES.has(nameOf(w))), blind: was.blind || movesBlind(parts) };
 }
-// (whether a sign the reader cuts at, `;&|()`, a backtick or a new line, stands in a quote or after a backslash, or a
-// quote or backslash is left open at the text's end: where the reader could not cut a command as the shell does and
-// cut it at each sign, quoted or not (`rough`), the parts and words it reads are then not the shell's, a quote's or a
-// backslash's word cut in two and the words after it held in one; `$'…'` read as the shell reads it, its backslash
-// keeping its quote)
-const CUT_SIGN = /[;&|()`\n]/u;
-function signsHeld(text) {
-  let quote = null;
-  for (let k = 0; k < text.length; k++) {
-    const c = text[k];
-    if (c === "\\" && quote !== "'") {
-      if (CUT_SIGN.test(text[k + 1] ?? ";")) return true;
-      k++;
-    } else if (quote) {
-      if (c === (quote === '"' ? '"' : "'")) quote = null;
-      else if (CUT_SIGN.test(c)) return true;
-    } else if (c === "'" || c === '"') quote = c === "'" && text[k - 1] === "$" ? "$" : c;
-  }
-  return quote !== null;
-}
+// (whether the reader could not cut a command as the shell does, and cut it at each sign (`rough`), where the command
+// holds anything by which the shell may hold one of those signs within a word: a quote, a backslash, or a `${…}` or
+// `$[…]`. Its parts and words are then not the shell's, a held sign's word cut in two and the words after it held in
+// one, so a command the shell runs may stand hidden in another's; no second reading of quotes is trusted to tell)
+const HOLDS_SIGNS = /['"\\]|\$[{[]/u;
+const ROUGH_HELD = "could not be cut into its commands as the shell cuts it (a `case`, a comment or a here-document among them), and holds a quote, a backslash, a `${…}` or a `$[…]`, within which the shell may hold a sign the hook cut at, so a command the shell runs may stand hidden in another's words: write it without the one or the other, or in commands of its own";
+const roughHeld = (parts, said) => parts.some(words => words.rough) && HOLDS_SIGNS.test(said);
 // (the refusal's text where `text`, a command run from `cwd` in the project at `root`, may move that ref; null where
 // it does none of these. `outer`: what the command a text stands in already holds, as mainPlace gives it; `read`: how
 // many more texts run (textsRun) the whole command may hold, and how many of their characters in all, each text read
 // at most once and in turn, the first refusal ending the reading, past TEXTS_MANY texts or twice the command's length
 // and TEXTS_ROOM refused, so the reading of texts within texts is bounded in all, in their count and their length.
-// A command the reader could not cut as the shell does, a quote or a backslash holding a sign it cut at, is refused:
-// its words are not the shell's, so a command the shell runs may stand hidden in one.)
+// A command the reader could not cut as the shell does, holding what may hold a sign it cut at, is refused (roughHeld).)
 const TEXTS_MANY = 32, TEXTS_ROOM = 4096;
 const UNJOINED = "gives `eval` or a shell's script words the hook may not join as the shell does (a first word that starts with `-`, which a shell may take for an option of its own and leave out, a redirection joined to a word, or a command the hook could not cut as the shell does, whose quotes may hold its signs otherwise)";
-const MANY_TEXTS = `holds more texts the shell runs (\`eval\`, \`sh -c\`), within one another or not, than the hook reads (more than ${TEXTS_MANY}, or more of their words in all than twice the command's)`;
+const MANY_TEXTS = `holds more texts the shell runs (\`eval\`, \`sh -c\`), within one another or not, than the hook reads (more than ${TEXTS_MANY}, or more of their characters in all than twice the command's and ${TEXTS_ROOM} more)`;
 const textsBudget = text => ({ left: TEXTS_MANY, size: 2 * text.length + TEXTS_ROOM });
 const overBudget = (read, t) => --read.left < 0 || (read.size -= t.length) < 0;
 export function mainMoveOf(text, root, cwd = root, outer = NO_OUTER, read = textsBudget(text)) {
   const said = joined(text), parts = partsRead(said, said !== text), top = root ? realOf(root) : null, cwds = ledAll(parts, outer.cwds ?? [cwd ?? top]);
-  if (parts.some(words => words.rough) && signsHeld(said)) return mainRefusal("could not be cut into its commands as the shell cuts it (a `case`, a comment or a here-document among them), and a quote or a backslash holds a sign the hook cut at (`;`, `&`, `|`, `(`, `)`, a backtick or a new line), so a command the shell runs may stand hidden in another's words: write it without them, or in commands of its own");
+  if (roughHeld(parts, said)) return mainRefusal(ROUGH_HELD);
   if (cwds === null) return mainRefusal("moves from folder to folder more often than the hook follows");
   const place = mainPlace(parts, top, cwds, outer, outer.written ?? (root ? path.resolve(root) : null));
   for (const words of parts) {
