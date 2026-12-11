@@ -249,7 +249,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      that state makes due (`tasks/cleaning.md`).
    - **The screen checks,** where a project with a screen turns one on: `screens.mjs`, run by the project's own
      workflow after its own tool, which holds what that tool found against a baseline in the shape check's form, which
-     only shrinks (the *screen checks*; `tasks/screens.md`, "What holds it"). The core runs it nowhere by itself.
+     only shrinks (the *screen checks*; `kinds/screens.md`, "What holds it"). The core runs it nowhere by itself.
    - **The tests' strength:** `strength.mjs`, a step of the project's own job that runs its tests, with
      `STRENGTH_BASE` the pull request's base: it runs the project's mutation tool (the *mutation tool*, its own or
      one of the core's list, writing the report `strength-report.mjs` sets out for any tool) on the lines the pull
@@ -502,7 +502,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    not be general enough. Before it proposes one, a session reads the reasons behind the rule, which
    `core/scripts/reasons.mjs` prints in one step, and says which of them does not hold for the project, the pull request
    on its line "Reasons read:" (`setup/rules/updates.md`, its rule on a question or difference; #756).
-8. **A project in several repositories** takes the core once (`tasks/repositories.md`): a repository's manifest names
+8. **A project in several repositories** takes the core once (`kinds/repositories.md`): a repository's manifest names
    where its copy stands (`core/` as a rule, and so a project in one repository changes in nothing), and a repository
    that depends on a library of the project's that holds a copy takes the core with it, at the path the library brings
    it to, pinning no copy of its own; one sync, in the library. `scripts/core-path.mjs` reads the line, and prints, with
@@ -556,7 +556,7 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 
 | Slot | What the project fills in | Mark |
 | --- | --- | --- |
-| *owner's account* | the owner's GitHub login, in backticks: the owner's word (floor rule 4) and inbox (`roles/shared/inbox.md`); in a team's project one of its owners, who are each person the host lets write, and the one owner where the host's rights cannot be read (`roles/shared/teams.md`) | read: the repository's own account, where the host says a person holds it (`.github/workflows/core.yml`, `scripts/releases.mjs`); where an organisation holds it, the host names no one person, and the row is needed: the core workflow fails a manifest without it |
+| *owner's account* | the owner's GitHub login, in backticks: the owner's word (floor rule 4) and inbox (`roles/shared/inbox.md`); in a team's project one of its owners, who are each person the host lets write, and the one owner where the host's rights cannot be read (`kinds/teams.md`) | read: the repository's own account, where the host says a person holds it (`.github/workflows/core.yml`, `scripts/releases.mjs`); where an organisation holds it, the host names no one person, and the row is needed: the core workflow fails a manifest without it |
 | *shares its counts* | `yes`, in backticks, where a project of another owner's lets the core's state report read its counts though it gave the core's owner no access (`scripts/state-report.mjs`) | choice: left out, no |
 | *follows* | `main` or `releases`, in backticks: where its syncs take the core from ("How a project takes the core", point 1) | choice: left out, the releases where the core's owner is another, `main` otherwise |
 | *progress file* | the file that holds the queue: what is next and in flight, in order, nothing done (`roles/shared/inbox.md`) | choice: left out, `docs/PROGRESS.md`, which the starter kit writes |
@@ -594,12 +594,12 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 | *billed minutes* | `yes` or `no`, in backticks: whether the host bills the repository's runner minutes (`tasks/hosts.md`, "The merge line follows the host") | read: whether the repository is private (`scripts/merge-line.mjs`) |
 | *other builders*, *code reviewers*, *security reviewer* | rows of the *tools* table, "Builder", "Code reviewer" and "Security reviewer"; one still standing among the slots is read as that row | read: as the *tools* (`scripts/tools-read.mjs`) |
 | *speed budget* | what the project's users wait on, each with its number and the device it is measured on, and the command of its fixed run where the project has turned it on (`tasks/keeps-working.md`, "Speed has a budget that never gets worse") | choice: left out, what that rule names for the project's kind, each number the first one measured, and no fixed run, so nothing is measured by itself |
-| *direction* | the file that holds what the project's screens are held to: who uses it, its main size, what each screen is for, its mood, its references, what it uses and never uses, where its system's values and its reference screen stand, and, for a screen read from across a room, its distance (`tasks/screens.md`, points 1, 2 and 10) | choice: left out, `docs/direction.md`, written before its first screen |
-| *screen sizes* | the sizes its screens are used at, in pixels, the smallest first, a screen read from across a room among them (`tasks/screens.md`, point 10) | choice: left out, 360, 768 and 1280 wide |
-| *accessibility floor* | the numbers of the accessibility floor where the project tightens one (`tasks/screens.md`, point 9) | choice: left out, the module's own |
-| *desktop platforms* | the desktop platforms a program of the project's is made for (`tasks/screens.md`, point 15) | cannot be read: the build files that say it (a .NET project's target frameworks and runtime identifiers, a desktop shell's config) are read once the parser #486's record picked arrives (#501); left out, none |
-| *screen checks* | the config of the screen checks the project has turned on, in backticks, for `scripts/screens.mjs`, with the commands of its own tool that takes the pictures and runs each (`tasks/screens.md`, "What holds it") | choice: left out, `checks/screens.json` where it stands, and otherwise every check off |
-| *game page* | the page that says what a game of the project's is for (`tasks/game-design.md`, "Every game says what it is for, on one page"), and, where a game has them, the setting that lets its computer players know who is a person, where its given rules come from and its mode for the show, and the kinds it takes (`tasks/game-design.md`, "A game takes each kind that is true of it"): one for each game, or one with a section for each | choice: left out, `docs/game.md` |
+| *direction* | the file that holds what the project's screens are held to: who uses it, its main size, what each screen is for, its mood, its references, what it uses and never uses, where its system's values and its reference screen stand, and, for a screen read from across a room, its distance (`kinds/screens.md`, points 1, 2 and 10) | choice: left out, `docs/direction.md`, written before its first screen |
+| *screen sizes* | the sizes its screens are used at, in pixels, the smallest first, a screen read from across a room among them (`kinds/screens.md`, point 10) | choice: left out, 360, 768 and 1280 wide |
+| *accessibility floor* | the numbers of the accessibility floor where the project tightens one (`kinds/screens.md`, point 9) | choice: left out, the module's own |
+| *desktop platforms* | the desktop platforms a program of the project's is made for (`kinds/screens.md`, point 15) | cannot be read: the build files that say it (a .NET project's target frameworks and runtime identifiers, a desktop shell's config) are read once the parser #486's record picked arrives (#501); left out, none |
+| *screen checks* | the config of the screen checks the project has turned on, in backticks, for `scripts/screens.mjs`, with the commands of its own tool that takes the pictures and runs each (`kinds/screens.md`, "What holds it") | choice: left out, `checks/screens.json` where it stands, and otherwise every check off |
+| *game page* | the page that says what a game of the project's is for (`kinds/game/game-design.md`, "Every game says what it is for, on one page"), and, where a game has them, the setting that lets its computer players know who is a person, where its given rules come from and its mode for the show, and the kinds it takes (`kinds/game/game-design.md`, "A game takes each kind that is true of it"): one for each game, or one with a section for each | choice: left out, `docs/game.md` |
 | *computer players*, *measured players*, *what they are shown*, *use-against-ignore measurement*, *where the numbers go*, *where rules are taught* | a game's names for what `game-design.md` and its parts speak of | cannot be read: they name parts of a game's own code, which no script reads by meaning; left out, the module's own words, each found in the game's code by the session that needs it |
 
 ## The manifest's format
@@ -608,7 +608,7 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 # Core manifest
 
 Core: HaakTuah/agent-core at <full commit SHA>, copied whole under core/ (never edited here).
-<or, where a library carries the core (tasks/repositories.md): Core: HaakTuah/agent-core, carried by <library>/ under <library>/core/ (never edited here).>
+<or, where a library carries the core (kinds/repositories.md): Core: HaakTuah/agent-core, carried by <library>/ under <library>/core/ (never edited here).>
 <and, while that library's core is not yet proven for every agent tool: Floor copy: <folder>/>
 Paths: in the core's files, one into floor/, roles/, tasks/, tools/, scripts/, setup/ or archive/ is under core/; any other is ours.
 <where the "Core:" line names another path, "under core/" above names that path>
@@ -683,7 +683,7 @@ Not taken: <where it is a list: each module left out as `name.md` (its reason), 
   required, and branches not asked to be up to date, which floor rule 12 lets where users get a release, as the core's
   do (#733, #738).
 - Each project's ruleset on its default branch: deletions restricted, force pushes blocked; a pull request required, no
-  approvals (a team's project may ask some: `roles/shared/teams.md`); status checks required (the project's CI and `core / core`), branches up to date where every merge goes live (floor rule 12); where the repository has
+  approvals (a team's project may ask some: `kinds/teams.md`); status checks required (the project's CI and `core / core`), branches up to date where every merge goes live (floor rule 12); where the repository has
   them, code scanning results required from CodeQL, blocking on security alerts High or higher and alerts Errors, code
   quality results required at Errors, and Copilot's review requested automatically, advisory (core archive 130).
 - Each repository's Actions settings (Settings, Actions, General): "Require actions to be pinned to a full-length commit
@@ -731,7 +731,7 @@ Not taken: <where it is a list: each module left out as `name.md` (its reason), 
   layer knows no host"), and the host's own protection of `main` stands in for the ruleset above. Until a project there has run it and reported so, the core says of that host only that it
   "should work".
 - A team's project: the owners are each person the host lets write, and its admins or maintainers give the floor's
-  yeses (`roles/shared/teams.md`); nothing is kept in a list.
+  yeses (`kinds/teams.md`); nothing is kept in a list.
 - The stop switch, in each project: create the branch `agents-stop` (on GitHub, from any device) to stop its agents,
   and delete it to let them go on (`roles/shared/work-flow.md`). It stops only that repository's agents.
 - The machine where agents run side by side (floor rule 18): `setup/server.md`, read only when setting it up. How a

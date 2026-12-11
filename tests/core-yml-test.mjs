@@ -3,7 +3,7 @@
 // project whose copy and calls are as they should be, and on each fault the check names (a default branch of another
 // name, a difference from the floor or the review guidelines, a manifest without its one pin or one owner's account, a
 // pin off the core's main, a call pinned where its workflow differs or written in another form), and on where the copy
-// stands (tasks/repositories.md): at another path the manifest names, and carried by a library, its files committed or
+// stands (kinds/repositories.md): at another path the manifest names, and carried by a library, its files committed or
 // a submodule, with the floor's own copy it keeps until every tool has passed the staged cases. The copy's own faults
 // (an edit, a file added, a link, a submodule, one whose id is the copy's own tree; the executable bit no difference)
 // are pure-sync-test.mjs's, which runs this job on each; a report whose name git quotes is left out here as the copy
@@ -157,7 +157,7 @@ passes("a copy of a commit whose .gitattributes keeps the core's tests to it, wi
 fails("at that commit, a copy that holds the core's tests all the same", "core/ differs from the core at its pin", { "core-manifest.md": MANIFEST(E), "core/tests/one-test.mjs": "a test of the core's\n" }, { at: E });
 passes("a call in a comment, which is no call", { ".github/workflows/core.yml": `${CALLS()}# once: ${CORE}/.github/workflows/core.yml@main\n` });
 
-// where the copy stands (tasks/repositories.md): the path the manifest's line names, and a core a library carries
+// where the copy stands (kinds/repositories.md): the path the manifest's line names, and a core a library carries
 section = "places";
 const AT = (path, pin = B) => MANIFEST(pin).replace("copied whole under core/", `copied whole under ${path}`);
 const CARRIED = (lib, under, floorCopy = "floor-copy/") => MANIFEST().replace(/^Core: .*$/m, `Core: ${CORE}, carried by ${lib} under ${under} (never edited here).${floorCopy ? `\nFloor copy: ${floorCopy}` : ""}`);

@@ -39,7 +39,7 @@ fi
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
 g() { git --no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null -c submodule.recurse=false "$@"; }
 g rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
-# Where the core stands, as main's manifest names it (the core's tasks/repositories.md; scripts/core-path.mjs reads the
+# Where the core stands, as main's manifest names it (the core's kinds/repositories.md; scripts/core-path.mjs reads the
 # line alike): core/ as a rule, nothing in the core's own repository. At the start, a floor that cannot be read there
 # stops the session, and the floor's own copy, where a repository whose core a library carries keeps one, is held to it.
 at=""

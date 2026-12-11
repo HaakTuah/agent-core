@@ -1,4 +1,4 @@
-// Where a project's copy of the core stands (tasks/repositories.md, "The manifest says where the core's copy is"; #285):
+// Where a project's copy of the core stands (kinds/repositories.md, "The manifest says where the core's copy is"; #285):
 // read from its manifest's one `Core:` line, never assumed. Two forms:
 //
 //   Core: <the core's address> at <full SHA>, copied whole under <path>/ (never edited here).
@@ -200,7 +200,7 @@ export const UNREAD_STEP = ownMend`Not run: the hooks of the core run only their
  *  tool-commit, tool-stop, tool-message, tool-checkin }. Each reads its script
  *  from main's own tree, never the working tree's (floor rule 3); where a submodule carries the core, from the library's
  *  commit main pins, read in the superproject's own module repository (`git rev-parse --git-path modules/<library>`),
- *  never in the library's folder, which a branch can commit as it likes (#930). The start first stops a session whose floor cannot be read at the path (tasks/repositories.md, "A
+ *  never in the library's folder, which a branch can commit as it likes (#930). The start first stops a session whose floor cannot be read at the path (kinds/repositories.md, "A
  *  session that cannot read its floor does nothing else"), since there no script of the core's can run to say so. */
 export function hookCommands(core) {
   const dir = '"${CLAUDE_PROJECT_DIR:-.}"';

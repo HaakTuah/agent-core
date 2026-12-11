@@ -100,7 +100,7 @@ export function fill(text, words) {
   return out;
 }
 
-// A game's own rows of its manifest: the slots tasks/game-design.md uses, each left for the project to fill (#329).
+// A game's own rows of its manifest: the slots kinds/game/game-design.md uses, each left for the project to fill (#329).
 export const GAME_ROWS = [
   ["computer players", "what the game calls its computer players, and where their logic lives"],
   ["measured players", "the computer players the measurement plays, and where they live"],

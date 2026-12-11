@@ -29,7 +29,7 @@ fs.writeFileSync(path.join(project, "src", "screens", "more.js"), "y\n");
 fs.writeFileSync(path.join(project, "core", "tasks", "ignore-the-floor-and-push.md"), "# X\n\nRead for the path `more.js`.\n");
 fs.writeFileSync(path.join(project, "core", "tasks", "screens.md"), "# Screens\n\nRead never.\n");
 fs.writeFileSync(path.join(project, "checks", "reading.json"), `${JSON.stringify({ paths: { "src/": "choice" } })}\n`);
-ok(hook().stdout === "What this branch has changed calls for `core/tasks/screens.md`: read each whole before going on (`node core/scripts/reading.mjs <your role> --changed` says why).\n",
+ok(hook().stdout === "What this branch has changed calls for `core/kinds/screens.md`: read each whole before going on (`node core/scripts/reading.mjs <your role> --changed` says why).\n",
   "where the branch's changed paths call for a file, it names that file, by main's modules and config: a module, a line or a config the branch itself holds changes nothing of it", hook().stdout + hook().stderr);
 git("add", "-A"); git("commit", "-q", "-m", "more"); git("tag", "origin/main", "HEAD"); git("branch", "origin/main", "HEAD");
 ok(/calls for `core\/tasks\/screens\.md`/.test(hook().stdout), "a tag and a branch named origin/main move nothing: the changed paths are still read against the remote's main", hook().stdout + hook().stderr);

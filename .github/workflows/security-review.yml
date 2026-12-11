@@ -15,7 +15,7 @@
 # pure sync the job proved, which needs no review (floor rule 8).
 # Proof is the summary Codex's own app keeps on the pull request, saying its security review is completed, or a comment
 # that opens "Security review:" from the repository's owner, a person the host lets write (in a team's project, each
-# owner: roles/shared/teams.md; the job reads each such commenter's rights from GitHub, #412), or an account the caller
+# owner: kinds/teams.md; the job reads each such commenter's rights from GitHub, #412), or an account the caller
 # names (the input "reviewers"), which is how the fallback reviewer's or another reviewer's is posted
 # (tasks/reviews.md, point 3), and, in Codex's place, only one posted after the pull request was last marked ready, as
 # its events show, never one on the draft (#2497); a review of an

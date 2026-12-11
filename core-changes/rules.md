@@ -25,7 +25,7 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   condition that changes it: a second game needs the same rule, one that stands or one the owner has planned, and the
   idea's line joins `QUEUE.md` as any idea's does, on the owner's word. Then whoever builds that line writes the rule
   into the game module for the kind, or for every game, never for the game it came from, naming the kind, and the game's
-  own copy goes at its next sync, as the game module says of its sync (`tasks/game-design.md`). It does not mean a
+  own copy goes at its next sync, as the game module says of its sync (`kinds/game/game-design.md`). It does not mean a
   game's rule is taken from it before the owner's word, nor that a kind with one game gets a part in the core. Reason:
   two games each held rules true of their kind (on what a request to a model may imply, on how fast a computer player
   may react), and a new game of that kind would have had to find them again. Held by none yet.

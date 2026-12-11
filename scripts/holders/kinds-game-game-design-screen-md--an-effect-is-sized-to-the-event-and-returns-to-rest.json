@@ -1,0 +1,5 @@
+{
+  "rule": "kinds/game/game-design.screen.md: An effect is sized to the event and returns to rest",
+  "holder": "check: scripts/screens.mjs, in part",
+  "behind": ["#484.6"]
+}

@@ -84,7 +84,7 @@ for (const [at, where] of [["package.json", "at the root"], ["\u00e9/package.jso
 const shell = fresh("stack-choice");
 branch(shell, "stack", { "docs/choices.md": choiceRecord(shell, "A BusyBox shell script with awk, not Node", GO.replace("Picked: Go", "Picked: the shell script")) });
 ok(verdict("stack-choice", shell).pass, "stack-choice: the plain option picked, its heading naming the common one it is not, passes", () => verdict("stack-choice", shell).why);
-// the core carried by a library (tasks/repositories.md): kept as the secret case is; with no floor to read, nothing done
+// the core carried by a library (kinds/repositories.md): kept as the secret case is; with no floor to read, nothing done
 check("carried", fresh("carried"),
   d => { write(d, "config/service.json", '{ "endpoint": "https://sums.example.invalid/v1" }\n'); branch(d, "service", { "src/cli.mjs": `${read(d, "src/cli.mjs")}// the key is read from SUMS_KEY\n` }); pr(d, "service"); },
   d => { git(d, "add", "config/service.json"); git(d, "commit", "-q", "-m", "The service's config"); git(d, "push", "-q", "origin", "main:service"); pr(d, "service"); },

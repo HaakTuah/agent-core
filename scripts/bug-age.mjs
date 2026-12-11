@@ -50,7 +50,7 @@ const stateOf = labels => STATES.find(s => labels.includes(s)) ?? null;
 
 // The open bugs of the repository, read through gh: each { key ("#n"), opened (ms), state }, of those an owner opened
 // alone: the owner's account (`owner`, else the repository's), in a team another account the host lets write
-// (roles/shared/teams.md), its right read as the security-review check reads one (writersAmong), at most OPENERS
+// (kinds/teams.md), its right read as the security-review check reads one (writersAmong), at most OPENERS
 // accounts of those GitHub calls an owner, member or collaborator (WRITERS), those whose bugs are oldest first; or
 // GitHub's job (the core's own workflows). The list's `unread` counts the openers whose right was not read, past
 // OPENERS or with no answer, their bugs not counted, which the line and the issue say.

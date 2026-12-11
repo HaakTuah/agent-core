@@ -21,7 +21,7 @@ calls is neither run by it nor named the host's own.
 
 **Each host's part:** a thin part for what is the host's own: how a job is started on a schedule, how
 a review is asked for and read, issues and labels, statuses and checks, how it says who may write to the repository and
-who holds its higher right (`roles/shared/teams.md`), and how its own protection of `main` is set. Each names what stands in
+who holds its higher right (`kinds/teams.md`), and how its own protection of `main` is set. Each names what stands in
 inside the repository where the host has none, as GitHub's part does in "What stands in when a part of GitHub cannot be
 reached". A host's part is written when a project first needs it, never before: the session that meets a host with none
 files it with the core (`README.md`, "Reporting to the core"), saying what the host offers for each, and until it is

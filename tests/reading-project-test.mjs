@@ -43,7 +43,7 @@ fs.writeFileSync(path.join(project, ".github", "workflows", "ci.yml"), "on: push
 r = at("builder", "--changed", "HEAD~1");
 ok(r.status === 0 && /  core\/floor\/topics\/workflows\.md +the path \.github\/workflows\/ci\.yml\n/.test(r.out) && /  core\/tasks\/screens\.md +the path src\/screens\/home\.js, of the kind screen by the project's reading config\n/.test(r.out) && !/no path of this project's own has a kind/.test(r.out),
   "before the pull request is ready: what the paths changed since the base call for, a file not yet committed and the project's own paths too", r.out);
-ok(at("builder", "--changed", "HEAD~1", "--line").out.trim() === `${READ_LINE} \`core/tasks/screens.md\`, \`core/floor/topics/workflows.md\`` && at("builder", "--changed", "HEAD", "--path", "README.md", "--line").out.trim() === `${READ_LINE} \`core/floor/topics/workflows.md\``, "--line prints the line for the description", at("builder", "--changed", "HEAD~1", "--line").out);
+ok(at("builder", "--changed", "HEAD~1", "--line").out.trim() === `${READ_LINE} \`core/kinds/screens.md\`, \`core/floor/topics/workflows.md\`` && at("builder", "--changed", "HEAD", "--path", "README.md", "--line").out.trim() === `${READ_LINE} \`core/floor/topics/workflows.md\``, "--line prints the line for the description", at("builder", "--changed", "HEAD~1", "--line").out);
 // (a file moved out of a folder counts by the name it left, and the copy's own files by none)
 git("add", "-A"); git("commit", "-q", "-m", "a workflow");
 git("mv", ".github/workflows/ci.yml", "ci-moved.yml"); fs.writeFileSync(path.join(project, "core", "CLAUDE.md"), "x\n"); fs.writeFileSync(path.join(project, "core", ".node-version"), "1\n");

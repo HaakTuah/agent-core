@@ -20,7 +20,7 @@ export const texts = {
   "roles/shared/git.md": "# G\n\nRead at the start of every task.\n",
   "tasks/guidelines.md": "# G\n\nRead at its start by every reviewer.\n",
   "tasks/reviews.md": "# R\n\nRead when a PR is reviewed: the kind `review`.\n",
-  "tasks/screens.md": "# S\n\nRead when a screen changes: the kinds `screen` and `polish`.\n",
+  "kinds/screens.md": "# S\n\nRead when a screen changes: the kinds `screen` and `polish`.\n",
   "tasks/games.md": "# G\n\nRead before a polish task: the kind `polish`.\n",
   "tasks/updates.md": "# U\n\nRead for an update: the kind `update`; the paths `.github/dependabot.yml` and `package*lock.json`.\n",
   "tools/claude.md": "# C\n\nRead by the tool `claude` at the start of every task.\n",
@@ -40,7 +40,7 @@ run.at = (script, cwd, args, env = process.env) => { const r = spawnSync(process
  *  folders of `copy`), its manifest, a reading config that gives src/screens/ the kind screen, and the `files` given
  *  (path to text). Returns its folders, the environment git runs in, `git(...)` run in it and `at(...)`, the copy's
  *  reading.mjs run in it. */
-export function scratchProject(prefix, { copy = ["floor", "tasks", "roles", "scripts", ".packages", "core-changes"], files = {} } = {}) {
+export function scratchProject(prefix, { copy = ["floor", "tasks", "kinds", "roles", "scripts", ".packages", "core-changes"], files = {} } = {}) {
   const tmp = scratchDir(prefix), project = path.join(tmp, "project");
   const env = { ...withoutGitVars(), GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
   const git = (...args) => execFileSync("git", args, { cwd: project, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
