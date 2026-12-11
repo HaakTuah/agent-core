@@ -115,7 +115,7 @@ const builderKeys = blocks(fs.readFileSync(path.join(root, "roles/builder.md"), 
 const coreTags = new Proxy({}, { get: (_, f) => (f === "roles/builder.md" ? Object.fromEntries(builderKeys.map(k => [k, "core"])) : new Proxy({}, { get: () => "always" })) });
 const offCore = report({ tags: coreTags, profile: ["project"], md, manifest: "Floor: whole.\n" }).lines;
 const startSaid = /placeholder ([\d.]+) KB, not about it ([\d.]+) KB/u.exec(offCore.find(l => l.startsWith("start, builder: ")) ?? ""), renderSaid = /\(([\d.]+) KB of ([\d.]+) KB\)/u.exec(offCore.at(-1));
-ok(startSaid && renderSaid && Number(startSaid[2]) > 0 && Math.abs(Number(startSaid[1]) + Number(startSaid[2]) - Number(renderSaid[1])) <= 0.1 && Number(renderSaid[2]) === kb(offCore, "start, builder"),
+ok(startSaid && renderSaid && Number(startSaid[2]) > 0 && Math.abs(Math.round(10 * (Number(startSaid[1]) + Number(startSaid[2]))) - Math.round(10 * Number(renderSaid[1]))) <= 1 && Number(renderSaid[2]) === kb(offCore, "start, builder"),
   "the line of a rendering gives the same sums as the line of a builder's start, a block whose tag the project does not meet counted not about it", [offCore.find(l => l.startsWith("start, builder: ")), offCore.at(-1)].join("\n"));
 
 // ---- a builder's start against the mark past which a project's rules are rendered (#692, point 4) ----

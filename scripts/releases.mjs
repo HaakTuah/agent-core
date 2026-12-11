@@ -55,7 +55,7 @@ const LOGIN = /^[A-Za-z0-9-]+$/;
 // The repository's own account as the host gives it, { login, type } (type "User" where a person holds it, as GitHub
 // says), or null where it cannot be read: from the event GitHub's runner hands a workflow (GITHUB_EVENT_PATH), else
 // asked of gh for `repo` (owner/name: GITHUB_REPOSITORY, else origin's address on github.com). It reads, and never
-// guesses (core-changes/rules.md, "What can be read is never asked or declared"; #481).
+// guesses (tasks/rules.md, "What can be read is never asked or declared"; #481).
 export function hostAccount(env = process.env, ask = args => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 30000 })) {
   const said = o => (typeof o?.login === "string" && LOGIN.test(o.login) && typeof o?.type === "string" ? { login: o.login, type: o.type } : null);
   // (the event's own account, where the event is of the repository asked about: GITHUB_REPOSITORY, where it is set; the

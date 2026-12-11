@@ -28,7 +28,7 @@
 //            and not run. Where the base's manifest names in its row *test system* a system other than the one this
 //            runs on (tool-hooks.mjs, testsElsewhere), none is run: it says the tests run there alone and that the run
 //            the bug's builder records on the pull request shows its test fail on the base, and passes (tasks/tests.md, "Tests are asked only where they can run"). BUGS, the line --bugs wrote, names the issues in what it says.
-// How a test file runs is read, never guessed (core-changes/rules.md, "What can be read is never asked or declared"):
+// How a test file runs is read, never guessed (tasks/rules.md, "What can be read is never asked or declared"):
 // from the test script of the package.json at the base's root, as mutation-tools.mjs's testRunner reads it for the
 // *mutation tool*, as it stood before the pull request. Where it names no runner or node itself, each file ending .js,
 // .mjs or .cjs is run with `node <file>`; a file of another kind, or tests run by another runner (vitest, jest, pytest,

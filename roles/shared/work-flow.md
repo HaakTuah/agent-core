@@ -36,8 +36,8 @@ device to stop its agents and deletes to let them go on.
   builder its PR's description and newest `Next:`. The one condition that changes it: where
   `core/scripts/session-cost.mjs --context` says to hand over, or one that condensed several times cannot pick up from
   its hand-off, it stops at its next passed gate (a builder's: checks green, a review answered; an orchestrator's: a
-  wake's end), its hand-off current, for a fresh one. It does not mean it stops mid-step, nor that a builder no
-  orchestrator started stops. Reason: each fresh start costs more than condensing. Held, in part, by the kit's
+  wake's end), its hand-off current, for a fresh one. It does not mean that a builder no orchestrator started
+  stops. Reason: each fresh start costs more than condensing. Held, in part, by the kit's
   settings and `session-cost.mjs`.
 - A builder no orchestrator started, and the orchestrator on every wake, first syncs the core where it has moved
   (`core/scripts/core-moved.mjs --dry`, then `core/scripts/sync.mjs` and each step and difference it reports), between
