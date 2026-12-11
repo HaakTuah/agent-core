@@ -199,19 +199,28 @@ export function command(flag, at) {
 }
 const namesOf = lines => lines.map(l => l.issues.map(n => `#${n}`).join(" and ")).join(", ");
 
+// Whether a number has closed, as the list read a page at a time says and, where `at.confirm` is given, as the issue read
+// alone says too, each read once: a page that missed an open issue calls it closed in the list, never in both.
+function confirmed(got, at) {
+  const sure = new Map();
+  return n => got.closed(n) && (!at.confirm || (sure.has(n) ? sure.get(n) : sure.set(n, at.confirm(n)).get(n)));
+}
+
 // --clear: each line whose issues have all closed, each read alone where `at.confirm` is given, taken out; nothing
 // written where one cannot be read, and what it says it took out what it did.
 function clearing(FILE, got, at) {
-  const sure = new Map(), closed = n => got.closed(n) && (!at.confirm || (sure.has(n) ? sure.get(n) : sure.set(n, at.confirm(n)).get(n)));
+  const closed = confirmed(got, at);
   let done, text;
   try { done = read(got.text, closed).gone; text = cleared(got.text, closed); } catch (e) { return { status: 1, out: own`FAIL: the issues the queue names could not be read: ${e.message}. Mend: run it again; where gh is not signed in, sign it in, or set GH_TOKEN; where an issue's line stays, take it out by hand` }; }
   at.write(text);
   return { status: 0, out: done.length ? `${FILE}: took out the lines of ${namesOf(done)}, closed` : `${FILE}: no line of a closed issue` };
 }
 
-// --check: fails where a line of a closed issue stands, one --clear takes out, or one kept that only a hand does.
+// --check: fails where a line of a closed issue stands, one --clear takes out, or one kept that only a hand does; each
+// issue the list calls closed is read alone first, as --clear does, so that a page that missed an open issue fails nothing.
 function checking(FILE, got, at) {
   const out = at.project ? [] : formFails(FILE, got.text), clear = `run node ${at.project || ""}scripts/queue.mjs --clear`;
+  if (got.unread === undefined) try { got = { ...got, all: read(got.text, confirmed(got, at)) }; } catch (e) { got = { ...got, unread: e.message }; }
   if (got.unread !== undefined) out.push(`note the issues the queue names could not be read (${got.unread}), so no line of a closed issue was looked for; it fails nothing for it (#459)`);
   else {
     const { gone, stale } = got.all;

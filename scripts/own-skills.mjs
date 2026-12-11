@@ -20,6 +20,7 @@ import { own } from "./own-mend.mjs";
 import { readWithHidden } from "./hidden.mjs";
 import { ownText } from "./own-read.mjs";
 import { readSection } from "./own-modules.mjs";
+import { outSet } from "./reading.mjs";
 
 const written = (to, what) => own`${to} ${what}. Mend: run \`node scripts/own-skills.mjs --write\` and commit what it writes`;
 
@@ -27,7 +28,7 @@ const written = (to, what) => own`${to} ${what}. Mend: run \`node scripts/own-sk
 // null where it cannot be read as a plain file) }.
 export function read(root) {
   // (AGENTS.md with what a trial's setup moved of it to the hidden place: hidden.mjs)
-  const out = new Set([...readSection(readWithHidden(root, "AGENTS.md")).notTaken.keys()].map(f => path.posix.basename(f)));
+  const out = outSet([...readSection(readWithHidden(root, "AGENTS.md")).notTaken.keys()].map(f => path.posix.basename(f)));
   const want = rendered(root, "", out), stand = new Map();
   for (const { folder } of FORMS) {
     let names = [];
