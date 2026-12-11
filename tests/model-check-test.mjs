@@ -1,4 +1,4 @@
-// Tests of the checks that ask a small model (tasks/reviews.md, "A check that asks a small model is measured before it
+// Tests of the checks that ask a small model (core-changes/reviews.md, "A check that asks a small model is measured before it
 // binds"; #1119), with no model and no network: the model's answers are handed in. Each check of scripts/model-checks/
 // has a test set of both kinds and no stale measure, and is named among its rule's holders exactly while its measure
 // lets it fail; a check advises until a measure of it as it stands reaches its mark, and fails nothing where it did not
