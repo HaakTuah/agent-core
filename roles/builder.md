@@ -32,7 +32,7 @@ it needs (`tasks/ways.md`), getting the answers.
 (`roles/orchestrator.md`, "Hands over, gets back"); one no orchestrator started stops as now. By default one subscribed
 to its pull request's events is woken by them and sets no check-in (#2324). The one condition that changes it: where it
 has no subscription, it sets one check-in, at least 20 minutes out, set again until the pull request merges or closes.
-It does not mean the merge goes unreported, nor that an orchestrator's or an adviser's wake changes, nor a wait on the
+It does not mean that an orchestrator's or an adviser's wake changes, nor a wait on the
 owner's computer (floor rule 8). Reason: the lines behind it wait for the word, and each wake reads the session's
 whole context again. Held, in part, by Claude's hooks: at a stop, `scripts/merge-report.mjs`; before a one-shot
 check-in is set, `scripts/tool-hooks.mjs`, which refuses a builder's under 20 minutes out, and any while it holds a

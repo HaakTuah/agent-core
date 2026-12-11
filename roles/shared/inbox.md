@@ -42,7 +42,7 @@ Read at the start of every task.
     a builder builds from it, the older notes kept as the record. Reason: notes overturning notes leave no one text.
 - **The *progress file* holds order only**: each item's issue, who builds it and what it waits on, nothing done; a
   stage of the project's design needs no issue, says what is next and points to its PRs for the rest.
-  - Its one writer, the orchestrator or the design session, adds issues in a PR, the trust gate: no issue is built
+  - Its one writer, the orchestrator or the design session, adds issues in a PR: no issue is built
     before its line joins, save a bug ("Bugs don't wait"). Any other session changes only its own line; a closed
     issue's line stays, readers skip it, and the file's next PR takes it out. Bugs, tests, checks of standing rules and
     tasks the scheduled look opens need no word of the owner's.
@@ -76,5 +76,5 @@ Read at the start of every task.
   of its scope, the core where it holds in every project, so every session it reaches works by it; until its line
   merges it may stand in a hand-off, the account's memory or a tool's settings. Of a setting only the owner can give,
   the core says what it is and how it is given (`tools/claude-auto-mode.md`, `tasks/ways.md`). Nothing changes it. It
-  does not mean an order for now becomes a rule, nor that a session writes such a setting. Reason: the adviser's
+  does not mean that a session writes such a setting. Reason: the adviser's
   standing orders lived in its hand-off alone. Held by nothing yet.
