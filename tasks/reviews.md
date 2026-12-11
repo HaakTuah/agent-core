@@ -323,14 +323,17 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
       review where it does not start by itself (`tools/codex.md`), turns auto-merge on in the same step and goes on:
       that status holds every review the order names until each has answered, none blocking: Codex's code and security
       reviews and the revision's reviewer's posted ones, standing for the head, or, where Codex's has not completed, two
-      posted, one after the ready mark (point 2). It does not mean a gate is loosened, nor a PR pushed to or called on
-      to take it out of `clean`, nor this order for a sync or pure revert, merged by hand, or a PR that changes what
-      runs with power, whose own code can set the status, which keep the point before. Reason: eight ready PRs stood
-      `clean`, each waiting for the owner's merge by hand, since the host refuses auto-merge on a PR already `clean` and
+      posted that stand for it, one after the ready mark and, while Codex's runs, both after it began (point 2). It
+      does not mean a gate is loosened, nor a PR pushed to or called on to take it out of `clean`, nor this order for a
+      sync or pure revert, merged by hand, or a PR that changes what runs with power, whose own code can set the
+      status, which keep the point before. Reason: eight ready PRs stood `clean`, each waiting for the owner's merge by
+      hand, since the host refuses auto-merge on a PR already `clean` and
       auto mode a session's own merge; with every review held by a required check, auto-merge goes on while the check
       still holds. Held, in part, by the `security-review` status (`scripts/review-every.mjs`,
-      `scripts/security-review.mjs`, `scripts/code-review-wait.mjs`); that auto-merge goes on at the mark, and what is
-      got on the draft, by nothing yet.
+      `scripts/security-review.mjs`, `scripts/code-review-wait.mjs`); that auto-merge goes on at the mark, what is got
+      on the draft, that a PR that changes what runs with power keeps the point before and that a push turns auto-merge
+      off first (such a PR's own code can set the status), and that Codex's completed review counted is of the head and
+      one posted after the mark counts only where Codex hangs, by nothing yet.
     - A push after that turns auto-merge off first and, where that condition holds, on again once pushed, else once
       every review the order names has answered on the new head, none blocking; bringing the branch up to date with
       `main` keeps it on.

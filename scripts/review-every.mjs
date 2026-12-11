@@ -1,14 +1,15 @@
 // Every review of one kind a pull request asks, as the statuses count them (tasks/reviews.md, point 1, "One review
 // session a revision, Codex the second", and point 12, "Auto-merge goes on as a pull request is marked ready"; #2581):
-// Codex's, completed, and a posted one that stands for the head; or, where Codex's has not completed, two posted, one
-// of them after the pull request was last marked ready, the fallback reviewer's in Codex's place (#2497). The
+// Codex's, completed, and a posted one that stands for the head; or, where Codex's has not completed, two posted that
+// stand for it, one of them after the pull request was last marked ready, the fallback reviewer's in Codex's place
+// (#2497). The
 // security-review status counts security reviews so (review-two.mjs's floorTwo, which asks it of a pull request that
 // changes what runs with power whatever its age, floor rule 3's two), and the code-review status code reviews
 // (code-review-wait.mjs), each of a pull request opened on or after EVERY_SINCE that needs a review of the kind, save
 // Dependabot's own, whose one review floor rule 17 names. So the one status a ruleset requires holds every review a
-// builder would otherwise wait for before it turns auto-merge on, and auto-merge can go on at the ready mark. What it
-// does not hold: who posted each (one login may post both, #187), nor, of two posted, which commit the one that does not
-// stand for the head read. A part of both statuses that one who changes the count reads alone (#931). It reads; it writes
+// builder would otherwise wait for before it turns auto-merge on, and, of one that changes nothing that runs with
+// power, auto-merge can go on at the ready mark (one that does can set the status itself). What it does not hold: who
+// posted each (one login may post both, #187), nor that Codex's completed review is of the head. A part of both statuses that one who changes the count reads alone (#931). It reads; it writes
 // nothing. Node's own modules.
 
 // The day from which a pull request opened is asked the count: one opened before is not held (core-changes/projects.md,
@@ -18,7 +19,7 @@ export const everyAsked = (pull, since = EVERY_SINCE) => String(pull?.created_at
 
 // What is missing of the count, or null where it is kept: "posted" where no posted review stands for the head
 // (`standing`; any posted, where the caller reads no more), "second" where Codex's has not completed and fewer than two
-// are posted (`posted`), or none of them after the ready mark (`late`).
+// are posted (`posted`, which the statuses give as those that stand), or none of them after the ready mark (`late`).
 export function missingOf({ codexDone, posted, late = posted, standing = posted }) {
   if (standing.length === 0) return "posted";
   if (codexDone) return null;

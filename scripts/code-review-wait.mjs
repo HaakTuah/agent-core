@@ -142,14 +142,15 @@ function withMarks(verdict, pull, list, commits, files, bound, merges, more, che
 // count's day that needs a code review (not docs alone, queue-only, a pure revert or Dependabot's own), a posted code
 // review that names a commit of the head's chain or, declaring no blocking finding, one the pull request's checked
 // fixes lead from (as the design check is read: review-marks.mjs's designed), the revision's reviewer's, and, where
-// Codex's code review has not completed, a second posted, the one after the ready mark that judgeWith already asks
+// Codex's code review has not completed, a second posted that stands so too, the one after the ready mark that
+// judgeWith already asks
 function withEvery(verdict, { pull, list, review, commits, files, rules, bound, merges, copy, more, checked }) {
   if (!verdict.done || !everyOf(pull, verdict.sha, { commits, files, rules, merges, copy, more })) return verdict;
   const chain = standsFrom(pull, flat(commits), verdict.sha, merges);
   const carried = standsFrom(pull, flat(commits), verdict.sha, merges, fixesOf(commits, checked));
   const posted = postedOf(list, pull, bound, more);
   const standing = posted.filter((comment) => named(comment.body).some((at) => chain.has(at) || (carried.has(at) && blockingOf(comment.body) === 0)));
-  const missing = missingOf({ codexDone: review !== null && typeof review === "object" && review.status === "completed", posted, standing });
+  const missing = missingOf({ codexDone: review !== null && typeof review === "object" && review.status === "completed", posted: standing, standing });
   if (missing === null) return verdict;
   // (while Codex's runs on the head, the mend is to wait for it first, as point 2 says)
   const running = review !== null && typeof review === "object" && review.commit_sha === verdict.sha && RUNNING.includes(review.status);

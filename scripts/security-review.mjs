@@ -56,8 +56,9 @@
 // holds what comment-only.mjs printed on the head ("checked head" and its whole SHA: comments and steps' names alone,
 // rule 8's one). Of a pull request opened on or after review-every.mjs's EVERY_SINCE, save Dependabot's own, it asks
 // that count whatever the pull request changes, pins and comments alone too: the revision's reviewer's beside Codex's,
-// or two posted, one after its ready mark (tasks/reviews.md, point 1; #2581), so that it holds every security review
-// the pull request needs and auto-merge can go on at the ready mark. Given no list of the files (a workflow older than this script), it asks one review, as it did before
+// or two posted, one after its ready mark, each a review (never a note) that stands for the head, and, while Codex's
+// runs, posted after it began (tasks/reviews.md, point 1; #2581), so that it holds every security review the pull
+// request needs and, of one that changes nothing that runs with power, auto-merge can go on at the ready mark. Given no list of the files (a workflow older than this script), it asks one review, as it did before
 // it read them; a list GitHub cut short (3000 files) is read as one that changes what runs by itself. Of a pull request
 // that leaves this script alone and whose head does not hold it as the default branch does (BOUND=false, which the
 // workflow sets) and that the host says was opened before the script first came to the default branch, which stood before the
@@ -83,8 +84,8 @@
 // Last line: yes; the ruleset requires its status, and with auto-merge on nothing else stands between it and the merge.
 // Done: a ready pull request is merged neither before a security review has run on its head (Codex's, or one posted
 // after its ready mark by an account it counts; floor rule 3's two where what runs with power changed, and, of one
-// opened from review-every.mjs's day, Codex's and one posted, or two posted), nor while a blocking security finding is
-// open on it.
+// opened from review-every.mjs's day, Codex's and one posted, or two posted, each posted one a review standing for the
+// head), nor while a blocking security finding is open on it.
 // Usage:  node scripts/security-review.mjs <the pull request, as GitHub's API gives it> <its comments, the same>
 //           [<its review comments, the same> [<its commits, the same> [<its files, the same> [<the merges proved>]]]]
 //         ADVISORY=false for a status that waits; BOUND=false for a pull request from before the check, with SINCE
@@ -139,7 +140,7 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   const queue = more.queue === true && queueOnly(pull, files, more.copy);
   let verdict = judgeWith({ sha, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure: more.pure === true || queue, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
-  verdict = floorTwo(verdict, { sha, pull, files, posted, late: posted.filter(late), ever: all, everLate: all.filter(late), standing: forHead, review, bound, pure: more.pure === true || queue, copy: more.copy, power: more.power, every: everyOf(pull, commits, files, sha, more.merges) });
+  verdict = floorTwo(verdict, { sha, pull, files, posted, late: posted.filter(late), standing: forHead, review, bound, pure: more.pure === true || queue, copy: more.copy, power: more.power, every: everyOf(pull, commits, files, sha, more.merges) });
   if (edited && !verdict.done && editedForHead(all, theirs, chain)) verdict = { ...verdict, why: EDITED };
   verdict = declaredClear(verdict, { sha, theirs, bound, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
   return warning ? { ...verdict, warning } : verdict;

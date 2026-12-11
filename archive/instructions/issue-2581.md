@@ -11,7 +11,7 @@ The index, and how an item is written: `archive/instructions.md`.
         request already `clean` and auto mode refuses a session's own merge; a merge by hand checks nothing the gates
         have not, costs the owner's time, and runs against the core's aim, work that reaches its merge without the
         owner. It stands behind "Auto-merge goes on as a pull request is marked ready" in `tasks/reviews.md`. It widens
-        #2497's order to a pull request that waits on no review before its ready mark, the status holding the
-        revision's reviewer's posted reviews too; one that changes what runs with power keeps the order before, since
-        its own code can set the status (floor rule 3).
+        #2497's order: the status holds the revision's reviewer's posted reviews too, so they are no longer got on the
+        draft; #2497's exception for a pull request that changes what runs with power stands, since its own code can
+        set the status (floor rules 3 and 8).
         Changes: #2497.
