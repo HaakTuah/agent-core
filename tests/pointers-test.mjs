@@ -18,7 +18,7 @@ const here = fileURLToPath(new URL("../scripts/", import.meta.url));
 // record of the install and the package itself, from the core's own install, which its tests' job runs)
 const carry = core => {
   fs.mkdirSync(path.join(core, "scripts"), { recursive: true });
-  for (const f of ["pointers.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "names.mjs", "hidden.mjs", "reading.mjs"]) fs.copyFileSync(path.join(here, f), path.join(core, "scripts", f));
+  for (const f of ["pointers.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "names.mjs", "hidden.mjs", "reading.mjs", "moved.mjs", "moved.json"]) fs.copyFileSync(path.join(here, f), path.join(core, "scripts", f));
   for (const f of ["package.json", "package-lock.json", ".npmrc", "node_modules/.package-lock.json", "node_modules/marked"]) fs.cpSync(path.join(here, "../.packages", f), path.join(core, ".packages", f), { recursive: true });
 };
 const FILES = {
@@ -135,15 +135,21 @@ ok(r.code === 0 && ["#745", "1 to #9999", "1 to 9999999999"].every(a => r.out.in
 r = run(cites("As floor rule 19 says (core archive 999)."));
 ok(r.code === 0 && /note .*floor rule 19: no such rule in the floor/.test(r.out) && /note .*core archive 999: no such item in the archive/.test(r.out), "in a project, a floor rule or an archive item that is not there is listed, each named, and fails nothing: a sync never fails a project over a citation of its own");
 ok(/read and not found/.test(r.out) && !/\(2 in forms it cannot read/.test(r.out), "and it is listed as read and not found, not as a form it cannot read", r.out);
-// a file that only points: a pointer through it leads to what stands where it names
-const MOVED = { "core/modules/roles.md": "# Moved: Who does what\n\n[`tasks/roles.md`](../tasks/roles.md) holds these rules now: read it whole.\n\nNow in [`roles/orchestrator.md`](../roles/orchestrator.md): **The builders**.\n",
-  "core/tasks/roles.md": "# Who does what\n\n**The roles.** Text.\n", "core/roles/orchestrator.md": "# The orchestrator\n\n**The builders** are picked so:\n1. One.\n2. Two.\n",
-  "core/modules/git.md": "# Moved: Git\n\n[`roles/shared/git.md`](../roles/shared/git.md) holds these rules now: read it whole.\n", "core/roles/shared/git.md": "# Git\n\n- **Push after every commit,** always.\n\n1. One.\n2. Two.\n",
-  "core/floor/topics.md": "# Moved: the floor, by topic\n\n[`floor/topics/`](topics/) holds these rules now, a file a topic: read the one the task touches.\n", "core/floor/topics/licences.md": "# Licences\n\n**10. Licences.** Text.\n\n## Reporting\n\nText.\n" };
-r = run({ ...cites("As `core/modules/git.md`, \"Push after every commit\", says, with `core/modules/git.md`, point 2, and \"Reporting\" in `core/floor/topics.md`, and `core/floor/topics.md`, rule 10; and `core/modules/roles.md`, \"The builders\", point 2, with \"The roles\" in `core/modules/roles.md`; and `core/modules/roles.md`, point 2."), ...MOVED });
-ok(r.code === 0, "a pointer through a file that only points leads to the section or the point where it now stands, in the file it names or a folder's own files, and a rule it says went elsewhere is found there, its numbered points too, named with the rule or by the old file alone");
+// a path the core's rules left, where no file stands since release 10 (#2472): a pointer to it leads where the core's
+// map (scripts/moved.json) says it went, and is noted with that path, failing nothing
+const MOVED = { "core/tasks/roles.md": "# Who does what\n\n**The roles.** Text.\n", "core/roles/orchestrator.md": "# The orchestrator\n\n**The builders** are picked so:\n1. One.\n2. Two.\n",
+  "core/roles/shared/work-flow.md": "# How work flows\n\n- **Push after every commit,** always.\n\n1. One.\n2. Two.\n", "core/tasks/choices.md": "# Choices\n\n**A record.** Text.\n", "core/tasks/moves.md": "# Moves\n\n**A move's gates.** Text.\n",
+  "core/floor/topics/licences.md": "# Licences\n\n**10. Licences.** Text.\n\n## Reporting\n\nText.\n" };
+const left = files => Object.fromEntries(Object.entries(files).filter(([f]) => f !== "core/floor/topics.md"));
+r = run(left({ ...cites("As `core/modules/git.md`, \"Push after every commit\", says, with `core/modules/git.md`, point 2, and \"Reporting\" in `core/floor/topics.md`, and `core/floor/topics.md`, rule 10; and `core/modules/roles.md`, \"The builders\", point 2, with \"The roles\" in `core/modules/roles.md`; and `core/modules/roles.md`, point 2; and \"A move's gates\" in `core/modules/choices.md`."), ...MOVED }));
+const said = r.out.split("\n").filter(l => /path the core's rules left/.test(l));
+ok(r.code === 0 && said.some(l => /^note AGENTS\.md:\d+: `core\/modules\/git\.md` leads to a path the core's rules left, now core\/roles\/shared\/work-flow\.md \(the sync's step writes it so, so it fails nothing/.test(l)) && said.some(l => /`core\/floor\/topics\.md` .* now core\/floor\/topics\//.test(l)),
+  "a pointer to a path the rules left leads to the section or the point where it now stands, in the file the map names, a folder's own files or one that took a part of it, and a rule it says went elsewhere is found there, its numbered points too, each noted with its new path and failing nothing", r.out);
 r = run({ ...cites("As `core/modules/git.md`, \"Push once\", says, with `core/modules/git.md`, point 3, and `core/modules/roles.md`, point 9."), ...MOVED });
 ok(r.code === 1 && /"push once" is no heading or bold lead-in/i.test(r.out) && /point 3: no such numbered point/.test(r.out) && /point 9: no such numbered point/.test(r.out), "and one that stands in neither place still fails, named");
+r = run({ ...FILES, ...MOVED, "AGENTS.md": `${FILES["AGENTS.md"]}\nAs [the flow](core/modules/git.md) says.\n`, "CLAUDE.md": "# Claude\n\n@AGENTS.md\n@core/modules/claude.md\n", "README.md": "# A project\n\nIts flow: `core/modules/git.md`.\n" });
+ok(r.code === 0 && /the link to core\/modules\/git\.md leads to a path the core's rules left, now core\/roles\/shared\/work-flow\.md/.test(r.out) && /the import line @core\/modules\/claude\.md leads to a path the core's rules left, now core\/tools\/claude\.md/.test(r.out)
+  && /README\.md:3: `core\/modules\/git\.md` leads to a path the core's rules left/.test(r.out), "and a link, an import line or a name in a description that names one is noted so too", r.out);
 // an agent tool's files (#405): a broken pointer the pull request's base held there is noted and fails nothing, one it
 // did not hold fails, and with no base each is noted
 const tools = scratchDir("pointers-test-tools-");
@@ -264,12 +270,16 @@ try {
   const manifest = core("tasks/a.md", "# A module\n\nRead when a pull request changes the path `core-manifest.md`, `checks/core-reading.json`, or `core-manifests.md`.\n");
   ok(manifest.status === 1 && !/`core-manifest\.md`/.test(manifest.out) && !/`checks\//.test(manifest.out) && /`core-manifests\.md` is no tracked file/.test(manifest.out), "in the core's own run a project's manifest and its checks' records, which only a project has, are not looked for; a name beside them still is", manifest.out);
   put("tasks/a.md", "# A module\n\nNothing cited.\n");
-  // (a file that points from a path the rules left is read too: the path it names and its import line)
-  const points = core("modules/a.md", "# Moved: A module\n\n[`tasks/a.md`](../tasks/a.md) holds these rules now: read it whole.\n\n@../tasks/a.md\n");
-  ok(points.status === 0, "in the core's own run a file at a path the rules left is read: the path it names and its import line, each leading to a file", points.out);
-  const astray = core("modules/a.md", "# Moved: A module\n\n[`tasks/gone.md`](../tasks/gone.md) holds these rules now: read it whole.\n\n@../tasks/gone.md\n");
-  ok(astray.status === 1 && mended(astray.out) && /modules\/a\.md:3: `tasks\/gone\.md` is no tracked file or folder/.test(astray.out) && /modules\/a\.md:5: the import line @\.\.\/tasks\/gone\.md leads to no tracked file/.test(astray.out), "and one whose path or import line leads nowhere fails, each named", astray.out);
-  fs.rmSync(path.join(coreDir, "modules"), { recursive: true });
+  // (in the core's own run a pointer to a path the rules left fails, its mend naming the new path: #2472)
+  const astray = core("tasks/a.md", "# A module\n\nAs `core/modules/git.md` says.\n");
+  ok(astray.status === 1 && mended(astray.out) && /tasks\/a\.md:3: `core\/modules\/git\.md` leads to a path the core's rules left\. Mend: point it at roles\/shared\/work-flow\.md/.test(astray.out), "in the core's own run a pointer to a path the rules left fails, its mend naming where it went", astray.out);
+  // (a bare name that tracked files share, though an old path has it too, is unread as before, never taken for that
+  // path: #2472)
+  put("tasks/x/git.md", "# One\n");
+  put("setup/git.md", "# Two\n");
+  const shared = core("tasks/a.md", "# A module\n\nAs `git.md` says.\n");
+  ok(shared.status === 0 && !/rules left/.test(shared.out) && /`git\.md` \(2 files have that name\)/.test(shared.out), "a bare name that tracked files share is unread, not taken for the old path of that name", shared.out);
+  put("tasks/a.md", "# A module\n\nNothing cited.\n");
   const capital = core("tasks/a.md", "# A module\n\nFloor rule 16 says so (Core archive 998).\n");
   ok(capital.status === 1 && /floor rule 16/i.test(capital.out) && /core archive 998/i.test(capital.out), "a citation opening a sentence, \"Floor rule\" or \"Core archive\", is read too", capital.out);
   const backwards = core("tasks/a.md", "# A module\n\nAs core archive 1 to 0 says.\n");

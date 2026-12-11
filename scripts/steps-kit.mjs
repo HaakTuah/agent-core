@@ -9,7 +9,7 @@ import { CORE } from "./core-address.mjs";
 import { coreBeside, differences, fresh, kind, report as freshReport } from "./fresh.mjs";
 import { notes as manifestNotes } from "./manifest-reads.mjs";
 import { STEPS, configs, notDone, project, report } from "./steps.mjs";
-import { moved } from "./step-checks-moved.mjs";
+import { moved } from "./moved.mjs";
 import { hooksAt, readCore } from "./core-path.mjs";
 import { SKILLS } from "./core-owned.mjs";
 import { skillAt } from "./kit-skills.mjs";
@@ -61,7 +61,7 @@ export function kitIn(tmp) {
     fs.writeFileSync(path.join(dir, "checks/licences.json"), `${JSON.stringify(licences(o, () => false), null, 2)}\n`);
     // (the copy of the core the project holds, as far as its checks read it, its .gitignore too, which keeps the installed packages out of git as in a
     // synced project, where staging them cost a Windows runner over a minute; and the size marks the kit writes for it)
-    for (const part of ["floor", "modules", "roles", "tasks", "tools", "scripts", ".packages", "setup", ".gitignore"]) fs.cpSync(path.join(root, part), path.join(dir, at, part), { recursive: true });
+    for (const part of ["floor", "roles", "tasks", "tools", "scripts", ".packages", "setup", ".gitignore"]) fs.cpSync(path.join(root, part), path.join(dir, at, part), { recursive: true });
     if (submodule) {
       const lib = path.join(dir, library), git = (...args) => gitExec(["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always", ...args], { cwd: lib, stdio: "ignore" });
       git("init", "-q", "-b", "main");
