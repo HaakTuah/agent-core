@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/users-data.md: On a user's device, only what the product needs",
+  "mark": "check",
+  "by": "#1880",
+  "why": "#1880 (queued) item 1 fails each key or file the running product stored on the device that the map does not name, the rule's trigger read exactly, in part: whether the need named is true, and whether something beyond the need is stored only after the user said yes, stay a reading"
+}

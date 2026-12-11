@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/test-writing.md: A test that did not run is counted as not run",
+  "holder": "check: scripts/shape.mjs, in part",
+  "behind": ["#457.3"],
+  "number": "check fires; outcome: fast"
+}

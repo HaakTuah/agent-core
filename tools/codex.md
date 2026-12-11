@@ -1,6 +1,6 @@
 # Codex's part
 
-Read by a session of the tool `codex`, and by whoever hands Codex a task or asks it for a review.
+Read by a session of the tool `codex`, and by whoever hands Codex a task or a review.
 
 Asked for a review, by the first way there is (`tasks/reviews.md`, point 1):
 - *Side by side:* `codex exec "$(cat <the brief's file>)"` starts a fresh session, which takes the review's brief, read

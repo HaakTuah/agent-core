@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/keeps-working.md: A new version reaches its users, and a step of a release passes or fails",
+  "mark": "check",
+  "why": "a step that warns and goes on stands in the files as `continue-on-error` or a command ending `|| true` in a workflow that releases, which `scripts/step-checks-jobs.mjs` already reads job by job, local actions inlined, and a placeholder is readable once it takes a fixed mark; the trial of the update path after the release is the script \"The released product is checked where it runs\" asks, whose holder its text leaves to #1815, queued behind #2407",
+  "form": "\"a workflow that runs on a pushed tag or a `release` event holds no job or step with `continue-on-error` and no run command ending `|| true`, and its build fails where a file it packs holds the mark `PLACEHOLDER:`, the one way a placeholder is written\", which a check reads exactly; it changes what the rule asks (a fixed mark for a placeholder, and a release run outside such a workflow goes unread), so it goes to the owner (#1118, point 2); where users are told how a new version reaches them, and the trial of that path after the release, stay a reading until the check after the release is built"
+}

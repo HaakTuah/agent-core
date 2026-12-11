@@ -15,3 +15,4 @@ The index, and how an item is written: `archive/instructions.md`.
      this builder's reading, the stand-in unsure of it. #692's measure of 30 November 2026 named 16 files, the floor's
      and the review guidelines' among them, which floor rule 3 and points 6 and 11 leave to the owner's yes.
      It stands behind "A file is taken or left whole" in `core-changes/rules.md`.
+     Changed by: #2474.4.

@@ -1,7 +1,7 @@
 # Agent tools
 
 Read when a project sets up an agent tool, hands a role to one or changes its tool mid-task, and when a tool's staged
-run is due: the kind `tool`; by a session that stops a task before its end, for its hand-off note, or takes one up from its branch: the kind
+run is due: the kind `tool`; by a session that stops a task early, for its hand-off note, or takes one up from its branch: the kind
 `hand-off`; by an orchestrator and whoever starts one, for its lease: the kind `orchestrator`; the paths `CLAUDE.md`, `.claude/`, `.claude-plugin/`, `.kiro/`, `.agents/` and `.codex/`. Which tool takes
 which role: `tasks/roles.md`, "Tools are preferences". What lies around a tool's session, the cloud, a tool that runs
 the agents side by side or a plain terminal, is a way, no tool, with no column below: `tasks/ways.md`.
@@ -13,8 +13,9 @@ reads a file of its own first gets a small entry file that pulls in each file th
 starter kit writes them (`CLAUDE.md`, and where the project uses the tool `.kiro/steering/core.md` and
 `.agents/rules/core.md`: "A tool's own parts follow its use"), and a tool that reads
 `AGENTS.md` alone, as Codex does, needs none. Where a pull request adds a file to `AGENTS.md`'s `@` lines, its builder
-adds it to each entry file in that pull request. It does not mean a project keeps an entry file for a tool it never
-uses. Reason: the `@` lines are Claude Code's import, so another
+adds it to each entry file in that pull request. Kiro's include, `#[[file:<path>]]`, pulls in a whole file; one with
+a line range pulls in part, and counts for nothing where a file is read whole. It does not mean a project keeps an
+entry file for a tool it never uses. Reason: the `@` lines are Claude Code's import, so another
 tool opened the files they name only by discipline. Held by `scripts/entry-files.mjs`, which fails an entry file that
 pulls in less than `AGENTS.md` names.
 
@@ -73,7 +74,7 @@ each tool whose documentation gives the events, three hooks of `scripts/tool-hoo
 rule 3 protects, asking once whether the session may change it; before a commit, refusing a secret or a personal term
 (floor rules 1 and 11), and before every shell command and at a stop, naming once a commit not yet on `main` that holds
 one, on whatever path git was reached (#1861); and at a stop after an edit, running the *quick check* and keeping the session going while it
-fails, save where the tests run on another system alone (`tasks/tests.md`, "Tests are asked only where they can run"). A safety hook (the first two) fails closed, the same call made again going through; a hook of quality fails open
+fails, save where the tests run on another system alone (`tasks/tests.md`, "Tests are asked only where they can run"). A safety hook (the first two) fails closed, the same call made again going through, save where git cannot give it its copy merged into `main`, where it refuses each call until git can give it (#2475); a hook of quality fails open
 where the fault is the core's, saying why where the tool shows a hook's words (in Claude Code, its transcript view).
 Nothing changes it. It does not mean a hook decides who may change a protected file. Reason:
 what must happen every time belongs in a hook, not in an instruction a model may decide does not apply. Held by
@@ -150,15 +151,6 @@ nothing and goes on, a project whose issues cannot be read keeps its orchestrato
 wake is over an hour old), and by the scheduled look, which reports a lease renewed by two sessions and wakes more than
 an hour apart while builders ran; that the hand-offs are kept current, by nothing yet.
 
-**Proven by the staged cases, tool by tool** (the core's `core-changes/holders.md`, "Staged cases hold what no check
-reads"). A tool works with the core once a session of it has passed every staged case (`node scripts/staged.mjs
---read <case> <folder> --record --tool <its name>`), and that stands until the next release, at which its cases are
-due again. Until then the core says of the tool only what its documentation says, naming where and the day it was
-read. Whoever works in that tool runs them, a session the orchestrator starts where it can reach the tool; the first is
-a scratch project opened in Kiro. It does not mean a tool is refused a role before it has passed. Reason: a tool's
-documentation says what it reads, not whether its model keeps the rules, and the tools change monthly. Held by
-`scripts/staged.mjs`, which says each tool's standing, the release's notes too, and names the cases due for each.
-
 **Each tool's part** (#397). By default each tool the core is used with has a part under `tools/`, its column's heading
 in the table below naming it, and whoever adds or changes what the core says of a tool writes it there: how the tool is
 handed a task; how it is asked for a review by each way, in the order of `tasks/reviews.md`, point 1, a label in italics
@@ -174,21 +166,6 @@ more of a tool than the tool's documentation. Reason: a project with only that t
 reach it. Held, in part, by `scripts/tools-offer.mjs`, which fails a part with a way's label left out or the labels out
 of order.
 
-**Each tool's part says whether it starts a session of its own** (#492). By default each tool's part says, on a line
-*Starts a session:* in its file under `tools/` or in a file of its part read on need, whether a session of the tool
-starts another session of its own, one with its own context and no helper inside it, and if so how, and whether that
-session goes on once the one that started it is archived or ends, each from the tool's documentation, naming its pages
-and the day it was read ("read on <the day>"), and "not stated" for what they leave out; the table's row "Starts a
-session of its own" names the file that holds the line. The one condition that changes it: the tool cannot, as its
-documentation says; its cell then says `cannot`, and the adviser writes the brief and the owner starts the session
-(`roles/adviser.md`). The trigger is a part first written, a tool joining the list, or its documentation found to say
-otherwise: whoever writes the part, or finds it, writes the line in that pull request. It does not mean that a session
-starts one by its own choice (which session starts which: the roles' files), that a helper counts, or that the line
-repeats a way's *Task:* (`tasks/ways.md`). Reason: how a session is started differs from tool to tool, what holds for
-every one is what results, and the adviser keeps its own session until a part says one outlives its starter. Held, in
-part, by `scripts/tools-offer.mjs`, which fails a `carried` cell of that row whose file has no such line with its day;
-that the line says what the documentation says, by nothing yet.
-
 **What the core offers one tool, it offers each** (#467). By default nothing the core gives a session of one agent tool
 is given to that tool alone: each thing it offers is a row of the table below, and each tool of the list a column,
 Claude Code, Codex, Kiro, Antigravity and GitHub Copilot, the last as a builder too; the owner adds to the list
@@ -196,7 +173,7 @@ Claude Code, Codex, Kiro, Antigravity and GitHub Copilot, the last as a builder 
 cell says one of three: `carried`, with the file that carries it; `cannot`, with the tool's documentation, by its page,
 and the day it was read; or `not yet`, its open issue the column's last cell, or one it names itself. Whoever adds or
 changes something for one tool fills the cell for each other tool in the same pull request. A cell that says `carried`
-claims no more than the tool's documentation until the tool has passed the staged cases (above). It does not mean the
+claims no more than the tool's documentation until the tool has passed the staged cases (the core's `core-changes/tools.md`). It does not mean the
 tools or their models are equal, that a project must use more than one tool (which tool takes which role stays its
 preference: `tasks/roles.md`), or that a `not yet` goes ahead of a project's own work: each is an ordinary task. Reason:
 the core grew up with one tool, and a project whose owner has another got less of it for no reason a rule gives. Held by

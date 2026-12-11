@@ -1,6 +1,0 @@
-{
-  "rule": "roles/shared/work-flow.md: Ready pull requests merge in a line",
-  "mark": "check",
-  "why": "the host's merge queue keeps the line itself where it is on, which the rule already lets it; with none, scripts/merge-line.mjs measures the line after the fact, in the state report, and fails nothing",
-  "form": "\"in a repository an organisation owns, the merge queue is on for the default branch\", which the repository's answer (its owner's type) and the default branch's rules (owner-settings.mjs reads them; merge-line.mjs already finds the rule merge_queue there) read exactly; whether the owner's plan offers a queue no answer the core reads gives, so a refusal to turn it on is said, not failed, and in a repository a user owns, as the core's, it holds nothing; it changes what the rule asks (a project turns the queue on, where today it may, and the host, not the orchestrator, keeps the order), so it goes to the owner (#1118, point 2); with no queue, which pull request may be brought up to date first rests on which reviews answered with no finding open at the moment it was, and on whether a pull request was in a round of fixes then, which no check reads afterwards without guessing"
-}

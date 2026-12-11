@@ -3,6 +3,7 @@
   "holder": "check: GitHub's ruleset on the default branch, in part",
   "behind": [
     135,
-    "#2043.2"
+    "#2043.2",
+    "#2497"
   ]
 }

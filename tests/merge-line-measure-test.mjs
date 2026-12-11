@@ -1,7 +1,8 @@
 // Tests the merge line's measure (scripts/merge-line-measure.mjs; #702, #1345) through a stand-in for gh: each pull
 // request's turn the later of the merge before it and its last marking ready, the pushes whose checks ran counted once
 // each, the state report's line, a repository in no form refused, and --measure through merge-line.mjs reading the
-// count it is given. Run by the core's tests workflow (.github/workflows/tests.yml).
+// count it is given, and a lane's minutes from its opening to its first marking ready. Run by the core's tests
+// workflow (.github/workflows/tests.yml).
 //
 //   node tests/merge-line-measure-test.mjs
 import { Refused, json, line, measure } from "../scripts/merge-line-measure.mjs";
@@ -39,7 +40,8 @@ const measured = route => {
 };
 let m = measure({ repo: "o/n", count: 3, gh: measured });
 ok(m.read === 3 && m.minutes.join() === "19,30,30", "each merge's minutes run from its turn, the later of the merge before it and its last marking ready", JSON.stringify(m));
-ok(m.pushes.join() === "2,2,2", "the pushes whose checks ran are counted once each, from its opening to its merge, past a full page", JSON.stringify(m));
+ok(m.built.join() === "5,70", "a lane's minutes run from its opening to its first marking ready, of those that opened as drafts alone (new-lane.mjs)", JSON.stringify(m));
+ok(m.pushes.join() === "2,2,2","the pushes whose checks ran are counted once each, from its opening to its merge, past a full page", JSON.stringify(m));
 const all = measure({ repo: "o/n", count: 10, gh: measured });
 ok(all.read === 3 && all.minutes.join() === "19,30,30", "with fewer merged than asked, the oldest counts from its own marking ready", JSON.stringify(all));
 m = measure({ repo: "o/n", count: 2, gh: measured });

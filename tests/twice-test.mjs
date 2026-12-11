@@ -1,4 +1,4 @@
-// Tests what a project holds twice (scripts/twice.mjs; tasks/cleaning.md, "The reading asks what a project holds
+// Tests what a project holds twice (scripts/twice.mjs; tasks/core-reading.md, "The reading asks what a project holds
 // twice"; #1087): on a scratch project holding each kind exactly and nearly, with a scratch core of two commits fetched
 // beside it, it lists each, corrects with --fix only what is exact (Markdown equal to the core's, at the copy or an
 // earlier one, that no file names, taken out; the second of two calls the same in every input; a pointer to a file the

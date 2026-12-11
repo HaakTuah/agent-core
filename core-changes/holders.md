@@ -18,7 +18,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   (`; outcome: asked`, `fast`, `readable`, `usable` or `robust`), then `; rare harm` where it guards against rare and
   severe harm, as `scripts/holders/` keeps it under "number";
   "None" where it adds no rule. The rules that stood before are held the same way: `scripts/holders.mjs` lists each
-  rule with no holder in the core's monthly state report, until it gains one or goes on the owner's word, and a
+  rule with no holder in the core's monthly state report, until it gains one or a pruning takes it out, and a
   review's finding seen twice moves its rule up (`tasks/reviews.md`, point 8). A line that only points elsewhere or
   says what is protected, binding no one, is marked "describes" there and is not listed. It does not mean that a rule
   that stands with no holder fails, save by the next rule, or goes by itself, that a review is a holder, or that a
@@ -65,7 +65,8 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   the report's list, and by the step `scripts/steps.mjs` reads for the first list; the answers, by the report's lists
   of the rules not yet answered and of those to file, in part.
 - **A rule reaches a session at the latest moment early enough** (#692, point 8). By default whoever builds the change
-  to what sessions read (#692's, on a branch until point 13's trial finds it ahead), and after it whoever writes,
+  to what sessions read (#692's: points 2 to 5 each in the release after it merges, point 7 and point 8's moves beyond those
+  of 8 December after the further trial), and after it whoever writes,
   changes or moves a rule, gives each rule one of three moments: a session's start, only for point 7's three kinds
   (what cannot be undone once done, what lies in what a session does, what a product is for); a task that touches its
   path or kind of work, where a rule learned from its check would have the work done twice (how code is put together,
@@ -108,7 +109,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   in a script it runs or in its own lines of its workflow. The list names a check wrong on more of the pull requests it stopped
   than right, to be mended or to go, as a rule would, and one found weak on two pull requests or more over its last two
   prunings, to be weighed against a maintained tool or the host's own feature that does its work. Nothing changes it. It
-  does not mean a check goes by its count alone: the owner decides, as for a rule. Reason: as rules leave the reading
+  does not mean a check goes by its count alone: it is weighed with its rule's three questions, as a rule is. Reason: as rules leave the reading
   the checks carry more, a check that can be fooled lets a breach through unseen, and one family of review-status
   scripts took four rounds of hardening in a day. Held by `tests/check-cost-test.mjs` (the counts and the lines); that a
   pruning takes them, by its record.
@@ -154,31 +155,50 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   check sees how a session behaves, and the core's two staged runs, each of which changed it, were never run again
   when the rules or the models changed. Held by `tests/staged-first-test.mjs`, `tests/staged-second-test.mjs`, `tests/staged-third-test.mjs` and `tests/staged-steps-test.mjs`, with `scripts/staged/test-setup.mjs` (each case read as set, kept and broken;
   what is due; when the cases hold a release), in `.github/workflows/tests.yml`, and by the look's issue.
-- **Rules are pruned by their numbers** (#303). By default with every second monthly state report, and in a month whose
-  report a session of a newer generation of model takes than the last pruning's (`node scripts/pruning.mjs --due --model
-  <its id>`), the session that takes the report runs each staged case with the rules it holds taken out
+- **Rules are pruned by their numbers** (#303; #2407). By default with every second monthly state report, and in a
+  month whose report a session of a newer generation of model takes than the last pruning's (`node scripts/pruning.mjs
+  --due --model <its id>`), the session that takes the report runs each staged case with the rules it holds taken out
   (`scripts/pruning.mjs --set`, then `--read`), records the counts (`--record`) and adds as a note the list `node
-  scripts/pruning.mjs` prints, the record in a pull request of its own: the rules of the floor, the modules, `AGENTS.md`
-  and `core-changes/` whose number did not move since the last pruning, whose check no failed step of a pull request's
-  run shows firing, whose case passed without them, or whose number, a stand-in, moved at two prunings while its
-  outcome's direct measures did not. A rule fewer than twenty merged pull requests have come under since it joined is
-  "too early" and not judged, and one that guards against rare and severe harm, the floor's and any whose number says
-  so, is judged by its staged case alone, never listed for a check that did not fire. Ahead of all these, the list leads
-  with the rules `scripts/holders.mjs` counts as having no holder, worst first, a rule read at a role's or a tool's
-  start before one read on need, each with its proposal in `reports/unheld/`, a file for each rule (#545): a check or staged case that
-  could hold it, filed as a task; a move to a module read on need; that it goes; or, where it binds no one, that it
-  describes. The session gives one to each that has none, a check only where it never guesses and its upkeep pays, a
+  scripts/pruning.mjs` prints, the record in a pull request of its own. The list answers three questions of each rule of
+  the floor, the modules, `AGENTS.md` and `core-changes/`, each from a record, never a guess: does it change what
+  happens (its staged case fails without it, its check fired on a pull request in any span counted since the core's
+  start, or an issue marked `correction` names it on a line `Rule:` as one that would have prevented it, a record that
+  can say yes but never alone a no); does it reach the session when its case comes up (read at a
+  start, picked for the task by `scripts/reading.mjs`, said by a hook at the action, or by a check's failure that names
+  the mend), a rule that reaches no one at its moment changing nothing; and what it costs where it lives (the bytes read
+  at a role's start, those read on need times how often its file was picked, its check's run time, the bugs filed
+  against its check, script or test since the last pruning, and the review rounds its findings caused). A rule that
+  changes what happens and reaches the session stays, however rarely it fires; one that does but costs much where it
+  lives is made cheaper, moved from a start to a file read on need or its text made a check or a hook that says the
+  mend, and one read on need whose check costs is listed with its numbers, its check weighed as "The checks are watched
+  for what they cost" says; and one that changes nothing goes in two steps: read at a start, it first moves to a file read on need; read on
+  need, it goes where nothing changed after its move, kept in the archive with its reason and its last numbers, free
+  to return. A rule fewer than twenty merged pull requests have come under since it joined is "too early" and not
+  judged, nor is one whose record cannot answer the first question, one held by no check or staged case among them;
+  one that guards against rare and severe harm, the
+  floor's and any whose number says so, is judged by its staged case alone. Ahead of all these, the list leads with the
+  rules `scripts/holders.mjs` counts as having no holder, worst first, a rule read at a role's or a tool's start before
+  one read on need, each with its proposal in `reports/unheld/`, a file for each rule (#545): a check or staged case
+  that could hold it, filed as a task; a move to a module read on need; that it goes; or, where it binds no one, that
+  it describes. The session gives one to each that has none, a check only where it never guesses and its upkeep pays, a
   maintained tool where one reads the breach (#534) and a maintained linter's rule that can be switched on before a
   check written by hand, takes out those whose rule gained a holder, and files each check as an issue, which joins the
   queue as any check for a rule that stands does, worst first; a rule that guards against rare and severe harm is
-  proposed a holder, never to go. Nothing changes it. The owner decides which move or go, a few at a time, the numbers
-  read again before more go; the list gives each rule its step: a rule read at a role's start is at step 1, to move to a
-  module read on need, and one read on need at step 2, to go where nothing changed after its move, kept in the archive
-  with its reason and its last number, and free to return. It does not mean that a session removes or moves a rule by
-  its own choice, that a listed rule goes, or that a new rule waits for its check. Reason: the core tested that a rule
-  holds and never whether it is still needed, and an unneeded one costs every session that reads it; on 17 November
-  2026, 189 of its 310 rules were held by being read alone. Held by `scripts/pruning.mjs`, which makes the list, its
-  test reading that the rules with no holder lead it, and by the state report, which says when a pruning is due.
+  proposed a holder, never to go. The session decides from the list's answers and opens one pull request with the moves
+  and removals, a few at a time, the numbers read again before more go, listing each with the question that decided it
+  and its numbers; its design check reads each against the three questions, and the owner gets that full list once it
+  merges. Only a change the pruning makes to a rule of the floor or of the review guidelines (a move, a removal, its
+  text made a check or a hook) waits for the owner's yes, proposed in that pull request's description, as floor rule 3 asks it (`floor/topics/protected-files.md`). The one condition that changes it: a rule
+  the owner questions comes back at once, by a revert or its return from the archive, and its issue is marked
+  `correction` (`roles/shared/inbox.md`). It does not mean that a session removes or moves a rule by taste, only where
+  the records answer the three questions, that a listed rule goes, or that a new rule waits for its check. Reason: the
+  core tested that a rule holds and never whether it is still needed, a count that did not move flagged a rare but
+  valuable guard while where a rule lives went unweighed, and the list waited on the owner unanswered; on 17 November
+  2026, 189 of its 310 rules were held by being read alone, and in the seven days to 9 December 2026, 801 of its 1,263
+  file changes were scripts, tests and workflows. Held by `scripts/pruning.mjs`, which makes the list, its tests
+  reading that the rules with no holder lead it and that each rule's answers and step follow from the record
+  (`tests/pruning-questions-test.mjs`), and by the state report, which says when a pruning is due; that the owner gets
+  the list and a questioned rule comes back, by nothing yet.
 - **The archive keeps the reasoning; the owner's words stay here** (#252). By default each item of the core's archive
   stands in the core's own words (`archive/instructions/`: its date and source, what was asked, what was decided and
   what it stands behind), and that is what a project's copy carries and "core archive N" leads to; the record of the

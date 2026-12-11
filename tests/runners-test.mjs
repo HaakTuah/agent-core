@@ -1,4 +1,4 @@
-// Tests the reader of where a project's tests run and who pays (scripts/runners.mjs; tasks/tests.md, "The slow suites
+// Tests the reader of where a project's tests run and who pays (scripts/runners.mjs; tasks/test-runs.md, "The slow suites
 // run once per batch, wherever they run"; #733, point 6): each kind of project read from its workflows and its host, a
 // row of the manifest overriding a reading, the advice where a public repository takes a runner of its own, and a run
 // told no repository refused with its mend (mend.mjs). Run by the core's tests workflow (.github/workflows/tests.yml).
