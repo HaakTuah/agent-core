@@ -232,6 +232,9 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   fs.mkdirSync(spaced, { recursive: true });
   // (a path written into a command with "/" between its parts, as on Windows the shell would take a "\" as an escape)
   const sh = p => p.split(path.sep).join("/"), [dirSh, homeSh, spacedSh] = [dir, home, spaced].map(sh);
+  // (on Windows a command the reader could not cut as the shell does, a `$'…'` quote's say, holding a quote or a
+  // backslash, is refused before its commit is read, as it may hide a path on another machine: farStart, #2475)
+  const FAR_FIRST = /could not be cut into its commands[^]*path on another machine/u, farFirst = c => process.platform === "win32" && c.includes("$'");
   const away = [["GIT_INDEX_FILE=.git/other git commit -m x", /names GIT_INDEX_FILE/], ["export GIT_DIR=elsewhere/.git; git commit -m x", /names GIT_DIR/],
     ["git --git-dir=elsewhere/.git commit -m x", /names --git-dir/], ["git --work-tree ../elsewhere commit -m x", /names --work-tree/], [`git -C ${homeSh} commit -m x`, /names a folder outside the project's repository/],
     [`cd ${homeSh} && git commit -m x`, /names a folder outside/], [`{ pushd ${homeSh}; git commit -m x; }`, /names a folder outside/], [`git -C "${spacedSh}" commit -m x`, /names a folder outside/],
@@ -250,7 +253,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     [`cd ${homeSh} && watch "git commit -m x"`, /names a folder outside/], ['/bin/sh -c "cd ./elsewhere && git commit -m x"', /names sh -c/], ['/bin/sh -c "git -C elsewhere status && git commit -m x"', /names sh -c/], ["eval 'git commit -m x'", /names eval/],
     [`source <(echo 'cd ${homeSh}'); git commit -m x`, /names source/], [`if true; then . <(echo 'cd ${homeSh}'); fi; git commit -m x`, /names \./],
     ["git -c alias.ci=commit ci -m x", /names an alias set in the command/], ["git --config-env=Alias.ci=WHERE ci -m x", /names an alias/]];
-  const refused = away.map(([c, why]) => commit(c)).filter((r, i) => !(r.status === 2 && away[i][1].test(r.stderr) && /Commit from the project's own folder/.test(r.stderr)));
+  const refused = away.map(([c]) => commit(c)).filter((r, i) => !(r.status === 2 && (farFirst(away[i][0]) ? FAR_FIRST.test(r.stderr) : away[i][1].test(r.stderr) && /Commit from the project's own folder/.test(r.stderr))));
   r = commit(`git -C sub commit -m x && git -C ${dirSh} -C sub commit -m x && git commit -m "a; b" && env A=1 git -C sub commit -m x && git -C "back\\slash" commit -m x && git commit -m a\\;b && cd ./sub && git commit -m x && cd .. && git commit -m x`);
   const up = run(t.commit, { session_id: id, cwd: path.join(dir, "sub"), hook_event_name: "PreToolUse", tool_name: t.shell, tool_input: { command: "git -C .. commit -m x" } });
   const outside = run(t.commit, { session_id: id, cwd: home, hook_event_name: "PreToolUse", tool_name: t.shell, tool_input: { command: "git commit -m x" } });
@@ -312,7 +315,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   r = commit(`git commit -m 'for ${term}'`);
   ok(r.status === 2 && /the command itself/.test(r.stderr), `${tool}: and so is one in the command's message`, `${r.status} ${r.stderr}`);
   r = commit(`git commit -m $'\\x${key.charCodeAt(0).toString(16)}${key.slice(1)}'`);
-  ok(r.status === 2 && /the command itself \(its message, say\) holds a GitHub token/.test(r.stderr), `${tool}: and a secret spelt in a $'…' quote's codes, as the shell writes it`, `${r.status} ${r.stderr}`);
+  ok(r.status === 2 && (process.platform === "win32" ? FAR_FIRST : /the command itself \(its message, say\) holds a GitHub token/).test(r.stderr) && !r.stderr.includes(key.slice(4)), `${tool}: and a secret spelt in a $'…' quote's codes, as the shell writes it, never named`, `${r.status} ${r.stderr}`);
   git(dir, "reset", "-q", "notes.md");
   fs.writeFileSync(path.join(dir, `for-${term}.md`), `${key}\n`);
   git(dir, "add", `for-${term}.md`);
@@ -658,6 +661,15 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(/docs\/AGENTS\.md is a protected file/.test(dangling[0].stderr) && /\.github\/workflows\/x\.yml is a protected file/.test(dangling[1].stderr), "an edit through a link to a protected file not made yet is guarded as that file", dangling.map(x => `${x.status} ${x.stderr}`).join(" / "));
   fs.rmSync(path.join(dir, "later.md"));
   fs.rmSync(path.join(dir, ".gh"));
+  // (a link whose name holds a `\`, a character of a name but on Windows, to a protected folder, and a file not made yet
+  // under it: the path is cut into names where the system cuts it)
+  if (process.platform === "win32") console.log("not run: a link whose name holds a backslash: on Windows it cuts the path");
+  else {
+    fs.symlinkSync(".github", path.join(dir, "g\\h"));
+    r = run(t.edit, { session_id: `${id}-slashed`, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "g\\h", "workflows", "new.yml") } });
+    ok(r.status === 2 && /\.github\/workflows\/new\.yml is a protected file/.test(r.stderr), "an edit through a link whose name holds a backslash, to a file not made yet, is guarded as the file it would make", `${r.status} ${r.stderr}`);
+    fs.rmSync(path.join(dir, "g\\h"));
+  }
   // (and its target read from where its folder really lies, never from the folder's name: d -> x/y, x/y/L -> ../../...)
   fs.mkdirSync(path.join(dir, "x", "y"), { recursive: true });
   fs.symlinkSync(path.join("..", "..", ".github", "workflows", "w.yml"), path.join(dir, "x", "y", "L"));
@@ -1384,6 +1396,8 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
   // (in a project whose origin is on another machine, beside another repository; the user's folder of git's settings
   // as this run's own home gives it)
   const top = path.join(tmp, "main-ref-project"), other = path.join(tmp, "main-ref-other"), helper = path.join(tmp, "main-ref-helped"), mine = "~/.config/git", at = c => mainMoveOf(c, top);
+  // (each folder as a command writes it, "/" between its parts, as on Windows the shell takes a "\" as an escape)
+  const [topSh, otherSh, helperSh] = [top, other, helper].map(p => p.split(path.sep).join("/"));
   for (const d of [top, other, helper]) { fs.mkdirSync(d); git(d, "init", "-q", "-b", "main"); git(d, "remote", "add", "origin", "https://example.com/o/r.git"); }
   git(helper, "remote", "set-url", "--push", "origin", "no-push://x");
   const moves = ["git update-ref refs/remotes/origin/main HEAD", "git update-ref --stdin < x", "git -C . update-ref Refs/Remotes/origin/main HEAD", "git symbolic-ref refs/remotes/origin/main refs/heads/x",
@@ -1393,10 +1407,10 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "git -c url.a.insteadOf=b fetch origin main", "git -c http.proxy=http://127.0.0.1:9 fetch origin main", "GIT_CONFIG_GLOBAL=/tmp/g git fetch origin main", "https_proxy=http://127.0.0.1:9 git fetch origin main",
     "git remote set-url origin https://example.com/x", "git remote add other https://example.com/x", "git remote rename origin x",
     "echo 0000 > .git/refs/remotes/origin/main", "cp x .git/packed-refs", "rm .git/x.lock > .git/packed-refs", "cd .git && echo x > refs/remotes/origin/main", "echo x >> ~/.gitconfig", "printf x > ~/.config/git/config", "git --git-dir=.git status",
-    `mv ${top} /tmp/old`, "cd .. && mv main-ref-project old", "rm -rf .", "sh -c 'git update-ref refs/remotes/origin/main HEAD'", "eval 'git remote add x y'",
+    `mv ${topSh} /tmp/old`, "cd .. && mv main-ref-project old", "rm -rf .", "sh -c 'git update-ref refs/remotes/origin/main HEAD'", "eval 'git remote add x y'",
     // (a push into the project's own repository, where git fills a short name out to a remote's ref)
-    "git push . HEAD:origin/main", "git push . --delete origin/main", `git push ${top} HEAD:origin/main`, `git push file://${top} x`, `git -C ${other} push ${top} HEAD:origin/main`, "git push git://localhost/x HEAD:origin/main",
-    "git push --repo=. HEAD:origin/main", "git push --receive-pack=/tmp/p origin x", "git send-pack . HEAD:origin/main", "git daemon --enable=receive-pack", "git push ext::sh x", `git push ${other}-none x`, `git -C ${other}-none push`,
+    "git push . HEAD:origin/main", "git push . --delete origin/main", `git push ${topSh} HEAD:origin/main`, `git push file://${topSh} x`, `git -C ${otherSh} push ${topSh} HEAD:origin/main`, "git push git://localhost/x HEAD:origin/main",
+    "git push --repo=. HEAD:origin/main", "git push --receive-pack=/tmp/p origin x", "git send-pack . HEAD:origin/main", "git daemon --enable=receive-pack", "git push ext::sh x", `git push ${otherSh}-none x`, `git -C ${otherSh}-none push`,
     // (a long option by a start of its name)
     "git branch --rem --del origin/main", "git fetch --refm=+refs/heads/x:refs/remotes/origin/main origin", "git update-ref --std < x", "git init --sep=/tmp/g",
     // (settings and variables beside a push, an alias, the home folder)
@@ -1413,14 +1427,14 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     // (a path that lands in git's places from where a move led)
     `cd ${mine} && echo x > config`, "cd ~/.config && rm -rf git", `pushd ${mine}; sed -i s/a/b/ config`, `sh -c 'cd ${mine} && echo x > config'`, `cd ${mine} && sh -c 'echo x > config'`, "CDPATH=/tmp cd x && echo y > config",
     // (a folder's files copied over the project's; another repository named by a move, a setting of the user's, a push)
-    "cp -r /tmp/x/. .", "cp -rT /tmp/x .", `cd ${other} && git remote set-url origin /tmp/e`, `git -C ${other} config --global remote.origin.url /tmp/e`, `git -C ${other} remote add p ${top} && git -C ${other} push p x`,
-    `git -C ${other}-none remote set-url origin /tmp/e`,
+    "cp -r /tmp/x/. .", "cp -rT /tmp/x .", `cd ${otherSh} && git remote set-url origin /tmp/e`, `git -C ${otherSh} config --global remote.origin.url /tmp/e`, `git -C ${otherSh} remote add p ${topSh} && git -C ${otherSh} push p x`,
+    `git -C ${otherSh}-none remote set-url origin /tmp/e`,
     // (another repository's refs and remotes, but for pushes sent to a helper alone; a push through a remote a helper takes)
-    `git -C ${other} update-ref refs/remotes/origin/main HEAD`, `ls ${other} && git -C ${other} update-ref refs/remotes/origin/main HEAD 2>/dev/null || true`,
-    `ln -sfn /tmp/x /tmp/l; git -C ${other} remote set-url origin /tmp/e`, `sh -c 'git -C ${other} remote set-url origin /tmp/e'`,
-    `git -C ${other} remote set-url --push origin /tmp/bare`, `git -C ${other} remote set-url --push origin https://example.com/x`, `git -C ${other} remote set-url origin no-push://x`,
-    `git -C ${other} remote set-url --add --push origin no-push://x`, `git -C ${other} remote set-url --push origin no-push://x && git -C ${other} push x`,
-    `GIT_DIR=${other}/.git git remote set-url --push origin no-push://x`, `git remote set-url --push origin no-push://x`, `git -C ${helper} push origin x`, `git -C ${helper} push`,
+    `git -C ${otherSh} update-ref refs/remotes/origin/main HEAD`, `ls ${otherSh} && git -C ${otherSh} update-ref refs/remotes/origin/main HEAD 2>/dev/null || true`,
+    `ln -sfn /tmp/x /tmp/l; git -C ${otherSh} remote set-url origin /tmp/e`, `sh -c 'git -C ${otherSh} remote set-url origin /tmp/e'`,
+    `git -C ${otherSh} remote set-url --push origin /tmp/bare`, `git -C ${otherSh} remote set-url --push origin https://example.com/x`, `git -C ${otherSh} remote set-url origin no-push://x`,
+    `git -C ${otherSh} remote set-url --add --push origin no-push://x`, `git -C ${otherSh} remote set-url --push origin no-push://x && git -C ${otherSh} push x`,
+    `GIT_DIR=${otherSh}/.git git remote set-url --push origin no-push://x`, `git remote set-url --push origin no-push://x`, `git -C ${helperSh} push origin x`, `git -C ${helperSh} push`,
     // (a word that ends as git's settings do, where the hook cannot say where it lands; ssh's short form of this
     // machine's address; a setting written past what an option is given)
     "cd \"$D\" && echo x > gitconfig", "cd /etc && echo x > gitconfig", "echo x >> $XDG_CONFIG_HOME/git/config", "echo x > $(echo ~)/.config/git/config", "echo x > sub/.gitconfig",
@@ -1507,7 +1521,7 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "git symbolic-ref refs/@(remotes)/origin/ma@(in|x)", "git update-ref refs/@(remotes)/origin/main HEAD", "git update-ref refs/(remotes)/origin/main HEAD",
     // (the push address a helper takes, set where the words lead into the project; a fetch's mapping past an option and
     // its value, or past an option that takes none; a remote's symbolic ref written or deleted)
-    "git -C . remote set-url --push origin no-push://x", `git -C ${top} remote set-url --push origin no-push://x`, `cd ${other} && git -C ../main-ref-project remote set-url --push origin no-push://x`,
+    "git -C . remote set-url --push origin no-push://x", `git -C ${topSh} remote set-url --push origin no-push://x`, `cd ${otherSh} && git -C ../main-ref-project remote set-url --push origin no-push://x`,
     "git -C sub/.. remote set-url --push origin no-push://x", "git fetch --depth 1 origin x:refs/remotes/origin/main", "git pull --jobs origin x:refs/remotes/origin/main",
     "git fetch --recurse-submodules origin x:refs/remotes/origin/main", "git fetch -j 2 origin +x:refs/remotes/origin/main", "git fetch -- origin x:refs/remotes/origin/main",
     "git symbolic-ref -m r refs/remotes/origin/HEAD refs/remotes/origin/x", "git symbolic-ref --delete refs/remotes/origin/HEAD", "git symbolic-ref -qd refs/remotes/origin/HEAD", "git symbolic-ref --short refs/remotes/origin/HEAD refs/heads/x",
@@ -1567,10 +1581,10 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "eval git log 2>&1 $(echo --oneline)", "bash -c 'git status' 2>&1", "sh -c 2>/dev/null 'git log -1'", "eval \"$(ssh-agent -s)\" >/dev/null 2>&1","sh -c \"git log -1 $(git rev-parse HEAD)\"", "eval 'git log' --oneline -3", "eval -- git status 2>/dev/null", `${"eval ".repeat(32)}git status`,
     // (another repository's pushes sent to a helper, as a release's trial blocks a clone's, and its remotes read; plain
     // reads and copies)
-    `git -C ${other} remote set-url --push origin no-push://the-trial`, `git -C ${other} remote get-url --push origin`,
-    `git -C ${other} remote set-url --push origin no-push://the-trial 2>&1 | tail -3`, `ls ${other} && git -C ${other} remote set-url --push origin no-push://the-trial`,
+    `git -C ${otherSh} remote set-url --push origin no-push://the-trial`, `git -C ${otherSh} remote get-url --push origin`,
+    `git -C ${otherSh} remote set-url --push origin no-push://the-trial 2>&1 | tail -3`, `ls ${otherSh} && git -C ${otherSh} remote set-url --push origin no-push://the-trial`,
     "find . -path ./.git -prune -o -print", "du -sh .git", "tar --exclude=.git -cf /tmp/x.tar .", "rsync -a --exclude .git src/ /tmp/dst/", "tree -I .git", "cp /tmp/x .", "cp a.txt ..", "cp -r /tmp/x .", "mv /tmp/x .",
-    "git config remote.origin.url", "git config --get remote.origin.url", "git push", "git push origin HEAD:refs/heads/x", "git push origin --delete x", "git push -o ci.skip origin x", "git push https://github.com/o/r x", `git push ${other} x`, "git config core.autocrlf false",
+    "git config remote.origin.url", "git config --get remote.origin.url", "git push", "git push origin HEAD:refs/heads/x", "git push origin --delete x", "git push -o ci.skip origin x", "git push https://github.com/o/r x", `git push ${otherSh} x`, "git config core.autocrlf false",
     "GIT_TRACE=1 git fetch origin", "git init /tmp/new", "cd /tmp && echo x > config",
     // (a project's own file that only ends as git's settings do; ssh's short form with no user; a read past what an
     // option is given)
@@ -2645,6 +2659,13 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const optionRead = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${optionRuns}.map(c => { const t = Date.now(); m.mainMoveOf(c, process.cwd()); return Date.now() - t < 1_500; }).join()))`],
     { encoding: "utf8", timeout: 10_000 });
   ok(optionRead.stdout === Array(4).fill(true).join() && !optionRead.signal, "many shells in one part, each `-o` followed by a redirection or by nothing, at the longest the hook reads, are read in a moment", `${optionRead.stdout} ${optionRead.signal} ${optionRead.stderr}`);
+  // (a reading asks the disk about each path once, and about one of many folders that do not exist down from its root,
+  // so neither many words naming one file nor one word of many folders costs a read each, as on Windows, where each
+  // read is slow, they cost seconds; counted, so every system holds it)
+  const diskRuns = `["x " + "/a>".repeat(21_000), "sh -o >x ".repeat(16_000).slice(0, 65_000), "sh -o ".repeat(16_000).slice(0, 65_000)]`;
+  const diskRead = spawnSync(process.execPath, ["-e", `const fs = require("node:fs"), f = fs.realpathSync.native; let n = 0; fs.realpathSync.native = (...a) => (n++, f(...a)); import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${diskRuns}.map(c => { n = 0; m.mainMoveOf(c, process.cwd()); return n < 100 || n; }).join()))`],
+    { encoding: "utf8", timeout: 10_000 });
+  ok(diskRead.stdout === Array(3).fill(true).join(), "a reading asks the disk about each path once, and about one of many folders that do not exist in a read or two, at the longest the hook reads", `${diskRead.stdout} ${diskRead.signal} ${diskRead.stderr}`);
   // (one long word of redirection signs and digits alone, of 44,000 characters or more, a guarded step after it:
   // whether the word holds anything else is marked as each character joins it, where reading the whole word again at
   // each sign took seconds)
@@ -2661,7 +2682,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const longRun = "git log -1 ".repeat(400), past = [readWithin(() => mainMoveOf(longRun, process.cwd()), -1), readWithin(() => commitOf(longRun), -1), readWithin(() => readWithin(() => commitOf(longRun), 60_000), -1), readWithin(() => { readWithin(() => commitOf(longRun), 60_000); return "read"; }, -1), readWithin(() => { readWithin(() => commitOf(longRun), -1_000); return "read"; }, -1), readWithin(() => commitOf(";".repeat(2100)), -1), readWithin(() => mainMoveOf(";".repeat(600), process.cwd()), -1)];
   const kept = [readWithin(() => mainMoveOf("git log -1", process.cwd())), readWithin(() => commitOf("git status"), -1), readWithin(() => commitOf(longRun)), readWithin(() => { readWithin(() => commitOf(longRun), -1); return null; }, 60_000)];
   ok(past.every(r => r.past && r.value === null) && kept.every(r => !r.past && r.value === null) && READ_BUDGET + 4000 <= BUDGET.commit && /Split it/u.test(READ_PAST),
-    "a reading past its own budget is told from one that read the command, in the guard of main's ref and in the commit reader, a reading within another keeping the nearer bound and leaving the outer past where it comes past the outer's, a short one is read within it, and the commit hook's deadline falls inside its own budget", JSON.stringify([past, kept]));
+    "a reading past its own budget is told from one that read the command, in the guard of main's ref and in the commit reader, a reading within another keeping the nearer bound and leaving the outer past where it comes past its own once the outer's has gone too, but not while the outer's still stands, a short one is read within it, and the commit hook's deadline falls inside its own budget", JSON.stringify([past, kept]));
   // (each git process a reading starts reads the clock, so a costly step cannot run on past the deadline, and runs within
   // a bound in parts of a second, as the hook's own from its process's start is; and a step past it marks the reading
   // past for good, though a catch inside it swallow what it throws)
@@ -2690,11 +2711,13 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   }
   ok(readWithin(() => unreadOf(" ".repeat(2100)), -1).past && thrown.past && ended.past && endedByTime.past && !endedLate,
     "the strict scan's turns are counted steps, whatever is thrown after a step past the deadline leaves the reading past, and a git process still running at the deadline is ended there, past though the clock read after it lags", JSON.stringify([thrown, ended, endedByTime, endedLate]));
-  // (each folder a path is read through is a counted step: one part of many redirections after a few moves to folders
-  // that do not exist, each target read through each folder the part may stand in, is told past within it, where
-  // uncounted it reads on, about a second here, and is not)
+  // (each folder a path is read through is a counted step: one part of many redirections, each to a target of its own
+  // (one read once a reading since #2578), after a few moves to folders that do not exist, each target read through
+  // each folder the part may stand in, is told past within it, where uncounted it reads on, a third of a second here,
+  // and is not)
   const moves = Array.from({ length: 3 }, (_, i) => `cd q${i}/r/s/t`).join("; ");
-  const throughFolders = readWithin(() => mainMoveOf(`${moves}; echo${" >a".repeat(1500)}`, process.cwd()), 100);
+  const targets = Array.from({ length: 1500 }, (_, i) => ` >a${i}`).join("");
+  const throughFolders = readWithin(() => mainMoveOf(`${moves}; echo${targets}`, process.cwd()), 100);
   ok(throughFolders.past && throughFolders.value === null, "each folder a path is read through is a counted step of a reading", JSON.stringify(throughFolders));
   // (many shells, each the target of a lone redirection before it, at the longest the hook reads: each word is read for
   // a redirection about once, counted, where reading each shell's arguments to the part's end, none settling them, read

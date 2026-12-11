@@ -37,7 +37,7 @@
     "scripts/staged/steps.mjs": { "mark": 25857, "why": "the question of a split is asked in #1186" },
     "scripts/sync.mjs": { "mark": 22147, "why": "the question of a split is asked in #1250" },
     "scripts/pure-sync.mjs": { "mark": 22905, "why": "#1385: floor rule 8's proof is one run on one state: the opening reads the main it is checked against, the pins and the diff, and sets aside each file outside the copy (later, gone) for the proof of the core's own files and parts (provedOwned, provedGone), which reads that state and is what lets those files pass, and done gives the one verdict; a reader of the proof needs the opening every time, a reviewer of the gate reads it whole each time, and the file is 12% past the mark." },
-    "SECURITY.md": { "mark": 26852, "why": "the question of a split is asked in #1255" },
+    "SECURITY.md": { "mark": 61518, "why": "#1255: rule 5's list of inputs is most of the file, and floor topic 5 (floor/topics/input.md) has a project name its inputs in its SECURITY.md, under rule 5, each as an item of its own, which the core keeps and the sync's step for named inputs reads there (tests/own-inputs-test.mjs), so the list cannot move to a file of its own; the rest (rules 3, 6 and 17, the threat model, reporting a weakness) is under 5 KB and also read there; a session adding or changing a reader finds its item by the reader's name and reads that item alone." },
     "scripts/licences.mjs": { "mark": 52937, "why": "the question of a split is asked in #1151" },
     "scripts/packages.mjs": { "mark": 25772, "why": "the question of a split is asked in #1151" },
     "tests/exact-versions-test.mjs": { "mark": 20990, "why": "the question of a split is asked in #1151" },
