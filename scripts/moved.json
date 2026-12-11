@@ -8,7 +8,8 @@
   "modules/choices.md": {
     "to": "tasks/choices.md",
     "also": [
-      "tasks/moves.md"
+      "tasks/moves.md",
+      "setup/rules/moves.md"
     ]
   },
   "modules/claude.md": {
