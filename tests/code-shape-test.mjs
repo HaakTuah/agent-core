@@ -12,7 +12,7 @@ import { changedTogether, cycles, globals, imports, isModule, jsxIn, measure, to
 import { CORE } from "../scripts/core-address.mjs";
 import { copied, checkout, tmp, OWN_SCRIPT } from "../scripts/core-path-scratch.mjs";
 import { javascriptFunctions } from "../scripts/javascript-functions.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -177,10 +177,10 @@ try {
     const away = spawnSync(process.execPath, [path.join(here, "code-shape.mjs"), "--repo", vendored, "--json", out], { cwd: here, encoding: "utf8" });
     const w = away.status === 0 ? JSON.parse(fs.readFileSync(out, "utf8")) : null;
     ok(w?.files.code === 1, `with --repo, a copy of the core at the path its manifest names is left out (${away.stdout}${away.stderr})`);
-  } finally { fs.rmSync(vendored, { recursive: true, force: true }); }
+  } finally { removeScratch(vendored); }
   const bad = spawnSync(process.execPath, ["core/scripts/code-shape.mjs", "--depth", "two"], { cwd: dir, encoding: "utf8" });
   ok(bad.status === 1 && /FAIL: --depth takes a whole number/.test(bad.stderr), "an option of the wrong shape fails, saying which");
-} finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(outside, { recursive: true, force: true }); }
+} finally { removeScratch(dir); fs.rmSync(outside, { recursive: true, force: true }); }
 
 // ---- the core's own repository read as the core, whatever core-manifest.md stands at its root (#1475; core-itself-test.mjs) ----
 {

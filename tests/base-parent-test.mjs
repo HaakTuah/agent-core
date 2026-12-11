@@ -8,7 +8,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
-import { loadedBy, root, scratchDir, tally } from "../scripts/scratch-core.mjs";
+import { loadedBy, removeScratch, root, scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
 const tmp = scratchDir("base-parent-test-");
@@ -47,5 +47,5 @@ function merged(dir) {
   ok(signed.status === 0 && /nothing to verify/.test(signed.out) && !/^== Install/m.test(signed.out), "signatures: --base HEAD^1 on a merge reads the change against its first parent, the base, which changed no package file", signed.out);
 }
 
-fs.rmSync(tmp, { recursive: true, force: true });
+removeScratch(tmp);
 done("the base named as HEAD^1, the merge's first parent");

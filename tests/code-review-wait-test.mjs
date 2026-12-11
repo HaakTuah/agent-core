@@ -2,7 +2,7 @@
 // Tests for scripts/code-review-wait.mjs: a code review running on the head commit is waited for, a code review of that
 // commit, named by its whole SHA, posted by another reviewer ends the wait, and nothing else holds a pull request. Run by tests.yml.
 import { execFileSync, spawnSync } from "node:child_process";
-import { rmSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
@@ -11,7 +11,7 @@ import { UNREAD } from "../scripts/review-codex.mjs";
 import { status } from "../scripts/review-status.mjs";
 import { CONTEXT, judge } from "../scripts/code-review-wait.mjs";
 import { BLOCKS } from "../scripts/review-marks.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { checkout, copied, OWN_SCRIPT } from "../scripts/core-path-scratch.mjs";
 
 let failed = 0;
@@ -620,6 +620,6 @@ try {
   try { execFileSync(process.execPath, [script], { stdio: "ignore" }); } catch (e) { usage = e.status; }
   ok(usage === 2, "with no files named, it says how it is run");
 } finally {
-  rmSync(dir, { recursive: true, force: true });
+  removeScratch(dir);
 }
 process.exit(failed ? 1 : 0);

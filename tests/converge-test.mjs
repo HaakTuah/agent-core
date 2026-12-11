@@ -23,7 +23,7 @@ import { kind } from "../scripts/fresh.mjs";
 import { privateOf } from "../scripts/host-private.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { requiredOf } from "../scripts/schemas.mjs";
-import { scratch, projectOf } from "../scripts/scratch-core.mjs";
+import { projectOf, removeScratch, scratch } from "../scripts/scratch-core.mjs";
 import { project as held } from "../scripts/steps.mjs";
 
 let failed = 0, count = 0;
@@ -288,7 +288,7 @@ try {
   const asks = requiredOf("licences");
   ok(asks.required.includes("ships") && asks.required.includes("audit") && asks.keys.scan.required.includes("served"), "  the keys a check asks are read from its schema, at each depth and from its dependencies", JSON.stringify(asks));
 } finally {
-  fs.rmSync(tmp, { recursive: true, force: true });
+  removeScratch(tmp);
 }
 console.log(`${count - failed} of ${count} assertions on the one process passed`);
 if (failed) process.exitCode = 1;

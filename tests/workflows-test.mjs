@@ -17,7 +17,7 @@ import { readyOnlyHolds } from "../scripts/step-checks-ready.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { keysOnce } from "../scripts/step-checks-workflow-text.mjs";
 import { LONGEST, twice, uncommented } from "../scripts/yaml-keys.mjs";
-import { loadedBy, root as coreRoot, scratchDir } from "../scripts/scratch-core.mjs";
+import { loadedBy, removeScratch, root as coreRoot, scratchDir } from "../scripts/scratch-core.mjs";
 import { STAGES } from "../scripts/steps-stage.mjs";
 
 let failed = 0;
@@ -298,7 +298,7 @@ try {
   fs.rmSync(path.join(tmp, "core/.packages/node_modules"), { recursive: true, force: true });
   const u = keyRun([], { CORE_PACKAGES_UNREACHED: "1", ZIZMOR: "", ACTIONLINT: "" }), uOut = u.stdout + u.stderr;
   ok(u.status === 1 && /^::warning::The check for a file that is no YAML did not run, nor the one for a call a draft skips/m.test(uOut) && /d\.yml:2: pull_request_target/.test(uOut) && !/e\.yml|is not installed/.test(uOut) && mended(uOut), `where the install could not reach the registry, the calls a draft skips did not run, said as a warning, and a forbidden trigger still fails${u.status === 1 ? "" : `:\n${uOut}`}`);
-} finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+} finally { removeScratch(tmp); }
 // ---- a copy of the core at the path the manifest names (#918): the check leaves it out, and reads the project's own core/ ----
 const vend = scratchDir("workflows-vendored-");
 try {
@@ -324,7 +324,7 @@ try {
   const own = vRun();
   ok(inCopy.status === 0 && !/vendor\/core/u.test(inCopy.stdout + inCopy.stderr) && own.status === 1 && /^FAIL core\/tools\/action\.yml:2: pull_request_target/m.test(own.stdout) && !/vendor\/core\/tools/u.test(own.stdout),
     "run in a project whose manifest names the copy at another path, an action.yml in the copy is left out and the project's own core/ is read", `${inCopy.stdout}${inCopy.stderr}\n${own.stdout}${own.stderr}`);
-} finally { fs.rmSync(vend, { recursive: true, force: true }); }
+} finally { removeScratch(vend); }
 
 // ---- the copy told apart from the core's own repository, as core-path.mjs's copyAside does (#1350): where the check's
 // own scripts/core-path.mjs is tracked at the root, a core-manifest.md beside it names no copy, and nothing is left out ----
@@ -339,7 +339,7 @@ try {
   for (const args of [["init", "-q"], ["add", "-A", "-f"]]) execFileSync("git", args, { cwd: ownCore, stdio: "ignore" });
   const r = spawnSync(process.execPath, [path.join(ownCore, "scripts/workflows.mjs")], { cwd: ownCore, encoding: "utf8", env: { ...process.env, WORKFLOWS_BASE: "" } });
   ok(r.status === 1 && /^FAIL tools\/action\.yml:2: pull_request_target/m.test(r.stdout), "run in the core's own repository with a core-manifest.md at its root, the path that manifest names is read as its own", r.stdout + r.stderr);
-} finally { fs.rmSync(ownCore, { recursive: true, force: true }); }
+} finally { removeScratch(ownCore); }
 // ---- a pull request's run gives way to a newer one, and nothing else is cancelled (#388) ----
 // Each job of the core's that a pull request starts, its own or one a project calls, is in a group of the workflow and
 // the pull request, cancelled once a newer run starts for it; a run on main, a schedule or a start by hand is a group of

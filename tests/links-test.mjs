@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { baseTree, checkRules, compared, listed, lycheeReads, readable, reported, run, target } from "../scripts/links.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
 const ok = (cond, what, out = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) { failed++; if (out) console.log(String(out).slice(0, 2000)); } };
@@ -125,7 +125,7 @@ if (process.platform !== "win32") {
     r = check({ FAKE_LYCHEE_FAIL: "1", LYCHEE, POINTERS_BASE: "HEAD" });
     ok(r.code === 1 && /::warning::The pointer check could not run lychee on the rule files \(it ended with status 1: it broke\)/.test(r.out) && /the link to \.\.\/away\.md leads to no tracked file or folder/.test(r.out),
       "where lychee could not run, the check says why, and the core's own reading stands in", r.out);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); }
   // (a base whose rule file git archive would leave out, by export-ignore, or that is a link: it is read from git's own
   // blobs, so a broken link the base held is noted, never a crash; #582's review)
   const two = scratchDir("links-test-attrs-"), g2 = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: two, stdio: "ignore" });
@@ -150,7 +150,7 @@ if (process.platform !== "win32") {
       const tracked = new Set(["AGENTS.md", "docs", "guide/README.md", "docs/README.md"]), // (the path through the link counted as tracked, so the heading's own path alone can bring the file to the base)
       got = checkRules({ program: STANDIN, rules: ["AGENTS.md"], tracked, folders: new Set(["guide/"]), text: f => fs.readFileSync(f, "utf8"), base: execFileSync("git", ["rev-parse", "HEAD"], { cwd: three, encoding: "utf8" }).trim() });
       ok(!got.unread && got.fails.length === 0 && got.notes.some(n => /docs\/README\.md#gone .*as on the base/.test(n)), "a heading the base held, in a file under a linked folder that is no rule file, is noted, never failed as new", JSON.stringify(got));
-    } finally { process.chdir(back); fs.rmSync(three, { recursive: true, force: true }); }
+    } finally { process.chdir(back); removeScratch(three); }
     // (a link to a path the core's rules left, whose file the base held: in a project's run noted with its new path, never
     // failed as new; in the core's own, failed: #2472)
     const five = fs.realpathSync(scratchDir("links-test-left-")), g5 = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: five, stdio: "ignore" });
@@ -166,7 +166,7 @@ if (process.platform !== "win32") {
       ok(!project.unread && project.fails.length === 0 && project.notes.some(n => /AGENTS\.md:3: the link to core\/modules\/git\.md leads to a path the core's rules left, now core\/roles\/shared\/work-flow\.md/.test(n))
         && core.fails.some(n => /core\/modules\/git\.md leads to no tracked file/.test(n)) && none.fails.some(n => /core\/modules\/git\.md leads to no tracked file/.test(n)),
         "a link to a path the core's rules left is noted with its new path in a project's run, though the base held its file, and fails in the core's own, as one with no such path does", JSON.stringify([project, core, none]));
-    } finally { process.chdir(back); fs.rmSync(five, { recursive: true, force: true }); }
+    } finally { process.chdir(back); removeScratch(five); }
     // (a rule file the reader refuses, a link out of the project or one past its mebibyte, is left out of what lychee is
     // given, to the core's own reading, never thrown on)
     const four = fs.realpathSync(scratchDir("links-test-refused-")), away = scratchDir("links-test-away-");
@@ -177,7 +177,7 @@ if (process.platform !== "win32") {
       const rules = ["AGENTS.md", "OUT.md", "HUGE.md"], got = checkRules({ program: STANDIN, rules, tracked: new Set(rules), folders: new Set(), text: f => fs.readFileSync(f, "utf8"), base: "" });
       ok(JSON.stringify(got.read) === JSON.stringify(["AGENTS.md"]), "a rule file the reader refuses, a link out of the project or one past its bound, is not given to lychee, and nothing throws", JSON.stringify(got));
     } finally { process.chdir(back); for (const d of [four, away]) fs.rmSync(d, { recursive: true, force: true }); }
-  } finally { for (const d of [two, tools]) fs.rmSync(d, { recursive: true, force: true }); }
+  } finally { for (const d of [two, tools]) removeScratch(d); }
 }
 // (the base's files written from git's own blobs: a tree that names "..", a link inside the project and one out of it, a
 // linked folder and a page; nothing is written out of the folder, the links inside are read through, the one out is not;
@@ -198,7 +198,7 @@ if (process.platform !== "win32") {
     ok(was && at("AGENTS.md") && at("api.html") && at("link.md") && fs.readFileSync(path.join(was.dir, "link.md"), "utf8").includes("## Here") && !at("out.md") && at("docs/README.md") && fs.readFileSync(path.join(was.dir, "docs/README.md"), "utf8").includes("## There") && !fs.readdirSync(under).some(f => f === "evil.md") && !fs.existsSync(path.join(path.dirname(was.dir), "evil.md")) && was.tracked.has("AGENTS.md"),
       "the base's files are written from git's blobs: a page, a link inside the project and a file under a linked folder read through, a link out of it not, and nothing out of the folder for a tree that names \"..\"", JSON.stringify(was && fs.readdirSync(was.dir)));
     if (was) fs.rmSync(was.dir, { recursive: true, force: true });
-  } finally { process.chdir(path.dirname(fileURLToPath(import.meta.url))); for (const d of [repo, under]) fs.rmSync(d, { recursive: true, force: true }); }
+  } finally { process.chdir(path.dirname(fileURLToPath(import.meta.url))); for (const d of [repo, under]) removeScratch(d); }
 }
 // (lychee itself, where the job's set-up fetched it, never in a session: its command line and its report as the glue reads them)
 if (process.env.LYCHEE) {

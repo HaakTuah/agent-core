@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { faults, report, run as runTest, testsOf } from "../scripts/mutate.mjs";
-import { OWNER, linkedAway, scratchDir } from "../scripts/scratch-core.mjs";
+import { linkedAway, OWNER, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500).replace(/\n/g, "\n     ")}`}`); } };
@@ -166,7 +166,7 @@ try {
   const outside = spawnSync(process.execPath, [SCRIPT, "--report", out, "test/a-test.mjs"], { cwd: dir, encoding: "utf8" });
   const bare = spawnSync(process.execPath, [SCRIPT], { cwd: dir, encoding: "utf8" });
   ok(outside.status === 1 && mended(outside.stderr) && bare.status === 1 && mended(bare.stderr), "a file outside the code, and a run told no report, are refused with their mend", outside.stderr + bare.stderr);
-} finally { fs.rmSync(dir, { recursive: true, force: true }); }
+} finally { removeScratch(dir); }
 
 // ---- a test the run stops leaves no scratch folder behind (#934) ----
 // A test stopped with SIGKILL runs no handler, so its scratch folder stays until the next test starts and takes away
@@ -206,7 +206,7 @@ try {
   ok(!fs.existsSync(hosted.dir), "the next test to start takes it away, on a runner of one's own too", hosted.dir);
   running.child.kill("SIGKILL");
   await ended(running.child);
-  for (const dir of [running.dir, stopped.dir, foreign, hosted.dir]) fs.rmSync(dir, { recursive: true, force: true });
+  for (const dir of [running.dir, stopped.dir, foreign, hosted.dir]) removeScratch(dir);
 }
 
 // ---- no test makes its own folder under the temporary one (#965) ----

@@ -12,7 +12,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { check as licenceCheck } from "../scripts/licences.mjs";
 import { unauditedIn } from "../scripts/licence-scan.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 const OPEN = 'import { execFileSync, spawnSync } from "node:child_process";\n';
 const ENTRY = 'import { gitExec, gitSync } from "./git-entry.mjs";\n';
@@ -172,7 +172,7 @@ for (const [what, change] of [
     put("scripts/lib/run.mjs", `${OPEN}export const run = (args) => execFileSync("git", args);\n`);
     r = licenceCheck(config, dir, "HEAD", config);
     ok(r.failures.length === 1 && r.failures[0].startsWith("scripts/fetch.mjs: "), "a clone through an imported function that the pull request turns to git fails, the import read as the base held it", JSON.stringify(r));
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); }
 }
 
 done();

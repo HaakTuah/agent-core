@@ -8,7 +8,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { FEATURE, count, isNew, landed, rules, workflowText } from "../scripts/history-addresses.mjs";
 
 let failed = 0;
@@ -88,7 +88,7 @@ try {
   git(project, "branch", "-q", "-D", "main");
   ok(landed(project) === null && run("--since", before, "--fetched", bare).stdout === "", "a project with no main says nothing");
 } finally {
-  fs.rmSync(root, { recursive: true, force: true });
+  removeScratch(root);
 }
 console.log(failed ? `${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);

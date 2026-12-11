@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { check as licenceCheck } from "../scripts/licences.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 // A program a file downloads by its address is pinned by version and checksum (#488, point 5): read against the pull
 // request's base, a file that stood unpinned is reported, and one a pull request adds or unpins fails, saying the mend.
@@ -99,7 +99,7 @@ import { scratchDir } from "../scripts/scratch-core.mjs";
       { name: "moss words", licence: "CC-BY-4.0", kind: "data", ships: false, files: ["site/data.sh"] }]);
     r = licenceCheck(config, dir, "HEAD", config);
     ok(r.failures.length === 0 && pins(r).length === 0, "what no program could be, a key of GitHub's service or data, needs no pin", JSON.stringify(r));
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); }
 }
 
 
@@ -159,7 +159,7 @@ import { scratchDir } from "../scripts/scratch-core.mjs";
     r = licenceCheck(config, dir, "HEAD", config);
     ok(r.failures.length === 1 && r.failures[0].startsWith("scripts/get.sh: curl -fsSL \\ https://lichen.example"), "and so does a download whose address changed there", JSON.stringify(r));
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeScratch(dir);
   }
 }
 
@@ -193,7 +193,7 @@ const scratchRepo = (prefix) => {
     git("rm", "-rq", "tools/Package-Lock.json"); put("tools/Package-Lock.json", "{}"); git("commit", "-q", "-m", "a lock file where a folder stood");
     ok(said(licenceCheck(config, dir, "HEAD^1", config).failures), "and one where the base held a folder of that name fails");
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeScratch(dir);
   }
 }
 
@@ -220,7 +220,7 @@ const scratchRepo = (prefix) => {
     r = licenceCheck(upper, dir, "HEAD", upper);
     ok(!stands(r.failures, "package-lock.json") && stands(r.reports, "package-lock.json"), "a pair named by its other file stands at the base too", JSON.stringify(r));
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeScratch(dir);
   }
 }
 done();
