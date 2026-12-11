@@ -4895,7 +4895,7 @@ export const BUDGET = { edit: 15_000, commit: 25_000 };
 // process's own time up to its work; a budget gone before its work starts is one its work runs past, said so: bash
 // takes SECONDS from its environment where one is set there, so a tool's environment that sets it is named)
 export const spentOf = seconds => /^\d+$/u.test(seconds ?? "") ? (Number(seconds) + 1) * 1000 : 0;
-const spentBefore = which => `its command spent ${process.env.HOOK_SECONDS} seconds before it started (bash's SECONDS, or one the tool's environment sets) of its ${BUDGET[which] / 1000}`;
+const spentBefore = (which, spent) => `its command spent up to ${spent / 1000} seconds before it started, as its form tells it (HOOK_SECONDS: bash's SECONDS, which starts from one the tool's environment sets, or node's time up on Windows), of its ${BUDGET[which] / 1000}`;
 // (a call is known by its session and what it asks, the tool and its input, never by the id a tool gives each
 // invocation, so the same call made again finds its mark; by its bytes alone where they are no JSON object)
 function callOf(bytes) {
@@ -4926,7 +4926,7 @@ function quietCall(bytes) {
 // `early` where the budget was gone before it, `past` where it was gone before it ended, and `why` saying so)
 function workWithin(which, bytes) {
   const spent = spentOf(process.env.HOOK_SECONDS), left = Math.floor(BUDGET[which] - spent - performance.now());
-  if (left <= 0) return spent > 0 ? { early: true, past: true, why: `had no time left: ${spentBefore(which)} seconds` } : { past: true, why: `ran past its ${BUDGET[which] / 1000} seconds` };
+  if (left <= 0) return spent > 0 ? { early: true, past: true, why: `had no time left: ${spentBefore(which, spent)} seconds` } : { past: true, why: `ran past its ${BUDGET[which] / 1000} seconds` };
   const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), which, "--within"], { input: bytes ?? Buffer.alloc(0), timeout: left, killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024, stdio: "pipe" });
   if (!r.error && (r.status === 0 || r.status === 2)) { process.stdout.write(r.stdout); process.stderr.write(r.stderr); process.exitCode = r.status; return { done: true }; }
   const past = /** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === "ETIMEDOUT";

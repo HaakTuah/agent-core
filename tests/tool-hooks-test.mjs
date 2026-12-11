@@ -41,7 +41,7 @@ ok(new RegExp(`^(?:${TOOLS["Claude Code"].edit.matcher})$`).test("Write") && new
 
 const tmp = scratchDir("tool-hooks-test-");
 const remote = path.join(tmp, "remote.git"), home = path.join(tmp, "home");
-const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)|CLAUDE_PROJECT_DIR|CLAUDECODE|XDG_RUNTIME_DIR)$/i.test(name)));
+const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)|CLAUDE_PROJECT_DIR|CLAUDECODE|XDG_RUNTIME_DIR|HOOK_SECONDS)$/i.test(name)));
 const env = { ...outer, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1", XDG_CONFIG_HOME: home, HOME: home, TMPDIR: path.join(tmp, "marks") };
 fs.mkdirSync(env.TMPDIR);
 const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -619,8 +619,8 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const spending = (file, h, input, seconds) => { const t = Date.now(), r = spawnSync(process.execPath, [file, h], { cwd: dir, input: JSON.stringify(input), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir, HOOK_SECONDS: seconds } }); return { ...r, took: Date.now() - t }; };
   const spentCommit = { ...shelled, session_id: `${id}-spent`, tool_input: { command: "ls" } }, spentEdit = { ...edited, session_id: `${id}-spent` };
   const gone = [spending(hookFile, "commit", anew(spentCommit, 19), "24"), spending(hookFile, "commit", anew(spentCommit, 20), "24"), spending(hookFile, "edit", anew(spentEdit, 21), "14"), spending(hookFile, "edit", anew(spentEdit, 22), "14")];
-  ok(gone[0].status === 2 && gone[1].status === 2 && gone.slice(0, 2).every(x => /^Not run: the core's commit hook had no time left: its command spent 24 seconds before it started/u.test(x.stderr))
-    && gone[2].status === 2 && /^The core's edit hook had no time left: its command spent 14 seconds before it started/u.test(gone[2].stderr) && gone[3].status === 0,
+  ok(gone[0].status === 2 && gone[1].status === 2 && gone.slice(0, 2).every(x => /^Not run: the core's commit hook had no time left: its command spent up to 25 seconds before it started/u.test(x.stderr))
+    && gone[2].status === 2 && /^The core's edit hook had no time left: its command spent up to 15 seconds before it started/u.test(gone[2].stderr) && gone[3].status === 0,
     "a safety hook whose command spent its budget before it started refuses a command every time and asks an edit once, naming the time spent", gone.map(x => `${x.status} ${x.stderr}`).join(" / "));
   const looperWhole = copyOf("loops-whole", [["function commit(input) {", "function commit(input) { for (;;);"]]);
   const ranOn = looperWhole ? spending(looperWhole, "commit", anew({ ...spentCommit, session_id: `${id}-spent-on` }, 23), "22") : null;
