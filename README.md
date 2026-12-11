@@ -70,7 +70,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
 - **What holds each rule:** a check that fails where it is broken, a staged case, or the scheduled audit
   (`scripts/holders/`, an entry for each rule, which names too the archive's items behind it and the moment it reaches a session); the rules with none are listed in the core's monthly state report (`scripts/holders.mjs`).
   A project's own rules are read the same way, against its list `checks/holders.json`, and those with none listed in
-  its own monthly state report, failing nothing (`node core/scripts/holders.mjs --own`; `core-changes/holders.md`'s "A project's own
+  its own monthly state report, failing nothing (`node core/scripts/holders.mjs --own`; `setup/rules/holders.md`'s "A project's own
   rules name what holds them"), where the session that takes that report also answers whom each rule is about, in the
   list's "about", and files those about a kind or every project here. A check of the core's that read no file, or no package, of a
   project's says so in the sync's report (`scripts/read-nothing.mjs`; `core-changes/projects.md`, "A check that read nothing says
@@ -542,7 +542,7 @@ check a project runs that the list leaves out.
 
 Where projects differ only in a name, a path or an example, the core leaves a **slot**, in italics (*progress file*),
 and a manifest's row says what fills it. A task is a project's unit of work; the main lane is its queue.
-Each slot carries the mark the core's `core-changes/rules.md` asks ("What can be read is never asked or declared"), in the third
+Each slot carries the mark `tasks/rules.md` asks ("What can be read is never asked or declared"), in the third
 column; a row overrides what was read and the default alike, and a slot with no row takes them, so no row is asked
 for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit still writes its rows.
 
