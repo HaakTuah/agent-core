@@ -1,7 +1,7 @@
-# The reviews' record and the reviewers' tests
+# The reviews' record
 
-Read where the state report's or staged cases' step leads, and when the reviewers' case changes: the path
-`scripts/staged/review.mjs`. How a pull request is reviewed: `tasks/reviews.md`.
+Read where the monthly state report's step leads, and when its findings list changes: the path
+`scripts/review-record.mjs`. How a pull request is reviewed: `tasks/reviews.md`.
 
 - **A finding seen twice becomes a check** (#254). By default a kind of finding stays a point a
   review holds a change to, and needs nothing more. Once the findings of a second pull request name the same rule
@@ -32,13 +32,3 @@ Read where the state report's or staged cases' step leads, and when the reviewer
     reviewer that knows a review made the finding before has seen it twice, whether or not the earlier finding named
     the rule. Held by no check: `core/scripts/review-record.mjs` lists them and counts findings by job, its test
     reading each, and no check reads that the issues are filed.
-- **The reviewers are tested** (#307). By default each reviewer in the order (`tasks/roles.md`, "Tools are
-  preferences") is given a staged pull request with a fault of each blocking kind planted in it, the staged case
-  `review`, with the staged cases each month, and no more often (#1134, point 6).
-  The trigger is a verdict of that case that fails: the session that records it adds to the guidelines' worked
-  examples one drawn from each fault the reviewer missed, in a pull request that relays the owner's agreement on #307
-  as floor rule 3's yes; where the same reviewer misses the same kind again, it files the issue that moves that
-  reviewer down the order. It does not mean that a pull request waits for a case to pass, nor that a reviewer leaves
-  the order. Reason: every pull request rests on its reviews, and a judge no one tests leans kind. Held by the staged
-  case `review` and the look's issue "Staged cases to run", which `scripts/staged.mjs` keeps due monthly; the kinds no
-  case plants yet, by no check.
