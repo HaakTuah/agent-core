@@ -23,9 +23,9 @@ file holds 66 blocks; 62 are measured in the earlier records and the four below.
 The block "A reviewer does four jobs", whose "Held by" #2554's pull request changes to name `scripts/review-marks.mjs`,
 which now has the code-review status wait where a posted code review holds fewer lines `Job:` than the findings it
 declares. Its rule is the same, so the row is the earlier one's (`reports/2026-12-01-the-review-guidelines-measured.md`)
-under its new key, `bb675f2d1b` was `931d1d59ae`, and with its new holder. The check holds the lines' count, not whether each finding is filed
-under the right job, nor whether the reviewer looked for all four, so it holds the block in part, not whole. This
-record moves nothing.
+under its new key and with its new holder: `bb675f2d1b` was `931d1d59ae`. The check holds the lines' count, not
+whether each finding is filed under the right job, nor whether the reviewer looked for all four, so it holds the
+block in part, not whole. This record moves nothing.
 
 **Both counts** (#593, point 10): the file holds 66 blocks as #2554's pull request leaves it; 61 are measured in the
 earlier records, four in the section above and one below.
