@@ -1416,6 +1416,9 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "git -C $(case x in x) echo .;; esac) update-ref refs/remotes/origin/main x", "git update-ref $(true) $(case x in x) true;; esac) refs/remotes/origin/main x",
     "git update-ref \"$(case x in x) true;; esac)\" refs/remotes/origin/main x", "git update-ref $(cat <<'E'\n)\nE\n) refs/remotes/origin/main x",
     "git update-ref $(echo x # )\n) refs/remotes/origin/main x", "sh -c 'git update-ref $(case x in x) true;; esac) refs/remotes/origin/main x'",
+    // (and there, an alias set to the word `commit` or naming another: git's own next word is read, never the alias)
+    "git -c alias.x=update-ref x $(case x in x) true;; esac) refs/remotes/origin/main HEAD", "git -c alias.commit=update-ref commit $(case x in x) true;; esac) refs/remotes/origin/main HEAD",
+    "git --config-env=alias.x=E x $(case x in x) true;; esac) refs/remotes/origin/main HEAD",
     "git fetch . then +refs/heads/x:refs/remotes/origin/main", "git fetch . else +refs/heads/x:refs/remotes/origin/main", "git fetch . time +refs/heads/x:refs/remotes/origin/main",
     "git fetch . { +refs/heads/x:refs/remotes/origin/main", "git fetch . do +refs/heads/x:refs/remotes/origin/main", "git fetch origin ! x:refs/remotes/origin/main",
     "git symbolic-ref refs/@(remotes)/origin/ma@(in|x)", "git update-ref refs/@(remotes)/origin/main HEAD", "git update-ref refs/(remotes)/origin/main HEAD",
@@ -1443,6 +1446,10 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     `missed: ${missed.join(" | ")}; stopped: ${stopped.join(" | ")}`);
   const onward = [`${"echo $(true) ".repeat(2000)}; git update-ref refs/remotes/origin/main HEAD`, `${"git status $(true) ".repeat(4000)}`, `${"echo `true` ".repeat(2000)}`].map(at);
   ok(onward.every(why => /more substitutions/u.test(why ?? "")), "thousands of substitutions one after another are refused for their count, the reading on through them bounded in all", onward.join(" | "));
+  // (a git command, other than a commit, whose substitution's close the reader cannot place because of what the command
+  // holds elsewhere, as a here-document or a comment: refused, saying what places none and to give git its words alone)
+  const elsewhere = ["git tag -a v1 -m \"$(cat <<'EOF'\nx\nEOF\n)\"", "git log $(git merge-base HEAD origin/main)..HEAD # look"].map(at);
+  ok(elsewhere.every(why => /anywhere a `case`, a comment, a here-document.*in a command of its own/u.test(why ?? "")), "a git command beside what leaves its substitutions' closes unplaced is refused, naming what and its mend", elsewhere.join(" | "));
   // (git's settings read from a device: no write there is one to them)
   const global = process.env.GIT_CONFIG_GLOBAL;
   process.env.GIT_CONFIG_GLOBAL = "/dev/null";

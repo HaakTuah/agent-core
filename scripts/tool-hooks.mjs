@@ -4106,7 +4106,7 @@ const GIT_MOVES = [
   g => g.sub === "init" && g.args.some(w => longOpt(w, "separate-git-dir", "template")) && "moves git's own folder, or fills it from a template (`git init`)",
 ];
 const isText = (words, k) => words.texts?.has(k) ?? false;
-const UNREAD_WORDS = "gives git a word the hook may not read as the shell does (one it takes for the start of another command, such as `then` or `{`, or a `(` that goes on from a word, as a pattern's or a process's substitution's `<(` does, or a substitution whose close it cannot place, as one holding a `case`, a comment or a here-document), so it may not see what git is given";
+const UNREAD_WORDS = "gives git a word the hook may not read as the shell does (one it takes for the start of another command, such as `then` or `{`, or a `(` that goes on from a word, as a pattern's or a process's substitution's `<(` does, or a substitution, `$(…)` or a backtick's, whose close it cannot place, as it places none in a command that holds anywhere a `case`, a comment, a here-document, `$'…'`, `$\"…\"`, `$[…]` or a `${…}` it cannot read: give git its words in a command of its own, without these), so it may not see what git is given";
 // (an address git sends a push to only through a helper program: `x::y`, or a URL whose scheme git does not carry
 // itself, as `no-push://…`; with none installed the push fails)
 const helped = u => u.includes("::") || (/^[a-z][\w+.-]*:\/\//iu.test(u) && !AWAY.test(u) && !/^file:/iu.test(u));
@@ -4117,20 +4117,21 @@ const helped = u => u.includes("::") || (/^[a-z][\w+.-]*:\/\//iu.test(u) && !AWA
 // on the disk for it, which may change before git runs; its words read but for its redirections (`said`))
 const blocksPushes = g => g.dirs.length > 0 && !g.named && !g.place.pushes && !g.place.named && g.said.length === 4
   && g.said[0] === "set-url" && g.said[1] === "--push" && !g.said[2].startsWith("-") && helped(g.said[3]);
-// (the git at `i` of a part, where it starts a command, read for GIT_MOVES; refused where the hook's reader may not
-// read its words as the shell does: wherever the reader takes a word after it for the start of another command
-// (headsOf), which the shell may not, save the words git's own `bisect run` runs, or where its part, read on through
-// its substitutions (goneOn), is cut at a `(` that opens no `$(`, where the shell may go on with the same word, or
-// opens one whose close the reader is not sure of, so that the words after it are unknown, save to a `commit`, which
-// moves no ref but the branch it is on, whatever it is given)
-const unreadAt = (words, heads, i, o) => {
+// (whether the hook's reader may not read the words of the git at `i` as the shell does: wherever the reader takes a
+// word after it for the start of another command (headsOf), which the shell may not, save the words git's own `bisect
+// run` runs, or where its part, read on through its substitutions (goneOn), is cut at a `(` that opens no `$(`, where
+// the shell may go on with the same word, or opens one whose close the reader is not sure of, so that the words after
+// it are unknown, save where git's own next word is `commit`, which moves no ref but the branch it is on, whatever it
+// is given; that word itself, not the command an alias may make of it, which GIT_MOVES refuses on its own)
+const wordsUnread = (words, heads, i, o) => {
   const runs = words[o.end] === "bisect" && words[o.end + 1] === "run" ? o.end + 1 : words.length;
-  return (words.cut === "(" && !words.opens) || (words.unclosed && o.next !== "commit") || words.some((_, k) => k > i && k < runs && heads[k] !== heads[i]);
+  return (words.cut === "(" && !words.opens) || (words.unclosed && words[o.end] !== "commit") || words.some((_, k) => k > i && k < runs && heads[k] !== heads[i]);
 };
+// (the git at `i` of a part, where it starts a command, read for GIT_MOVES; refused where its words are unread)
 function gitMoveOf(words, heads, i, place) {
   if (!isGit(words[i]) || isText(words, i) || (heads[i] !== i && heads[i] >= 0)) return null;
   const o = optionsOf(words, i + 1);
-  if (unreadAt(words, heads, i, o)) return UNREAD_WORDS;
+  if (wordsUnread(words, heads, i, o)) return UNREAD_WORDS;
   const own = [...words.keys()].filter(k => k > o.end && heads[k] === heads[o.end] && !isText(words, k)), args = own.map(k => words[k]);
   const said = own.filter(k => redirectAt(words, k) === undefined).map(k => words[k]);
   const g = { sub: o.next, args, said, operands: args.filter(w => !w.startsWith("-")), before: words.slice(i + 1, o.end), dirs: o.dirs, named: o.named, place };
