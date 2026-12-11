@@ -57,10 +57,12 @@ const kit = json("setup/template/claude-settings.json.tmpl").hooks;
 const FROM_MAIN = /^bash -c 'f=\$\(git -C "\$\{CLAUDE_PROJECT_DIR:-\.\}" --no-replace-objects show refs\/remotes\/origin\/main:core\/scripts\/([\w.-]+) 2>\/dev\/null\) \|\| .*; (?:bash -c "\$f" work-saved|node --input-type=module -e "\$f"|(?:HOOK_SECONDS=\$SECONDS )?node "\$d\/[\w.-]+")((?: \w+)*)'$/u;
 // (the plugin's command for a kit's hook at an event: work-saved.sh told it runs from the plugin, so it runs nothing the
 // repository holds)
+// (the edit and commit hooks' node form, #2616: the script it fetches, and the words it hands the copy it runs)
+const NODE_FROM_MAIN = /^node -e "[^"]*'refs\/remotes\/origin\/main:core\/scripts\/([\w.-]+)'\][^"]*\[p\.join\(d,'\1'\)((?:,'\w+')*)\],\{stdio:[^"]*"$/u;
 const want = (command, event, matcher) => {
-  const m = FROM_MAIN.exec(command);
+  const m = FROM_MAIN.exec(command) ?? NODE_FROM_MAIN.exec(command);
   if (!m) return null;
-  const [, script, args] = m;
+  const [script, args] = [m[1], m[2].replace(/,'(\w+)'/gu, " $1")];
   return `node "\${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs" ${event} '${matcher ?? "*"}' ${script}${args} || ${script.endsWith(".sh") ? "bash" : "node"} "\${CLAUDE_PLUGIN_ROOT}/scripts/${script}"${args}${script === "work-saved.sh" ? " --plugin" : ""}`;
 };
 // (the quick check's stop hook runs the command the repository's main names, so the plugin carries none)
@@ -80,7 +82,7 @@ ok(ours.every(h => runs(core, ...h.command.split(" || ")[0].split(" ").slice(2).
 const mentioned = { permissions: { deny: ["Read(scripts/tool-hooks.mjs)", "Read(scripts/work-saved.sh)"] }, hooks: { Stop: [{ hooks: [{ type: "command", command: "node scripts/tool-hooks.mjs commit" }] }] } };
 ok(!runs(mentioned, "PreToolUse", "Bash", "tool-hooks.mjs", "commit") && !runs(mentioned, "SessionStart", "startup|resume", "work-saved.sh", "start"), "  a script named in a permission, or run at another event, does not step the plugin's hook aside");
 const EDITS = "Edit|Write|MultiEdit|NotebookEdit";
-const editOnly = { hooks: { PreToolUse: [{ matcher: EDITS, hooks: [{ type: "command", command: core.hooks.PreToolUse.flatMap(e => e.hooks).find(h => / edit'$/u.test(h.command)).command }] }] } };
+const editOnly = { hooks: { PreToolUse: [{ matcher: EDITS, hooks: [{ type: "command", command: core.hooks.PreToolUse.flatMap(e => e.hooks).find(h => /'edit'\],/u.test(h.command)).command }] }] } };
 ok(runs(editOnly, "PreToolUse", EDITS, "tool-hooks.mjs", "edit") && !runs(editOnly, "PreToolUse", "Bash", "tool-hooks.mjs", "commit"), "  the edit hook registered alone steps aside the plugin's edit hook, not its commit guard");
 const commitUnder = matcher => ({ hooks: { PreToolUse: [{ ...(matcher === undefined ? {} : { matcher }), hooks: [{ type: "command", command: "node scripts/tool-hooks.mjs commit" }] }] } });
 ok(!runs(commitUnder("Edit"), "PreToolUse", "Bash", "tool-hooks.mjs", "commit") && !runs(commitUnder("Bash|Edit"), "PreToolUse", "Bash", "tool-hooks.mjs", "commit")
@@ -123,7 +125,7 @@ fs.mkdirSync(path.join(noop, ".claude"));
 fs.copyFileSync(path.join(root, ".claude/settings.json"), path.join(noop, ".claude/settings.json"));
 gitIn(noop, "init", "-q"); gitIn(noop, "add", ".claude"); gitIn(noop, "commit", "-q", "-m", "the core's settings"); gitIn(noop, "update-ref", "refs/remotes/origin/main", "HEAD");
 const hollow = JSON.parse(fs.readFileSync(path.join(noop, ".claude/settings.json"), "utf8"));
-const swapped = hollow.hooks.PreToolUse.flatMap(g => g.hooks).filter(h => /scripts\/tool-hooks\.mjs\b.*\sedit['"]?$/u.test(h.command ?? ""));
+const swapped = hollow.hooks.PreToolUse.flatMap(g => g.hooks).filter(h => /scripts\/tool-hooks\.mjs\b.*'edit'\],/u.test(h.command ?? ""));
 for (const h of swapped) h.command = "true scripts/tool-hooks.mjs edit";
 fs.writeFileSync(path.join(noop, ".claude/settings.json"), JSON.stringify(hollow));
 const nothing = run(editHook.command, noop, edit);

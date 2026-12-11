@@ -23,6 +23,7 @@ import { ownText } from "./own-read.mjs";
 import { guardProcess, SAFE } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
+import { BUDGET } from "./tool-hooks.mjs";
 guardProcess();
 
 export const MANIFEST = "core-manifest.md", DEFAULT = "core/";
@@ -223,9 +224,30 @@ export function hookCommands(core) {
     // (the same script before a shell command: merge-report.mjs, COMMIT_COMMAND)
     "report-commit": `bash -c 'f=$(${read("merge-report.mjs")}) || exit 0; node --input-type=module -e "$f" commit'`,
     // (tool-hooks.mjs, past the command line Windows takes, written to a folder of the hook's own and run from there, told
-    // the whole seconds the command has spent before it, which its bounds in time count from: hook-source.mjs, RUN)
-    ...Object.fromEntries(["edit", "commit", "stop", "message", "checkin"].map(w => [`tool-${w}`, `bash -c 'f=$(${read("tool-hooks.mjs")}) || ${w === "stop" || w === "checkin" ? "exit 0" : refused}; d=$(mktemp -d) || exit 1; trap "rm -rf -- \\"\\$d\\"" EXIT; printf %s "$f" > "$d/tool-hooks.mjs"; HOOK_SECONDS=$SECONDS node "$d/tool-hooks.mjs" ${w}'`])),
+    // the whole seconds the command has spent before it, which its bounds in time count from: hook-source.mjs, RUN; the
+    // edit and commit hooks' by node itself, toolForm)
+    ...Object.fromEntries(["stop", "message", "checkin"].map(w => [`tool-${w}`, `bash -c 'f=$(${read("tool-hooks.mjs")}) || ${w === "stop" || w === "checkin" ? "exit 0" : refused}; d=$(mktemp -d) || exit 1; trap "rm -rf -- \\"\\$d\\"" EXIT; printf %s "$f" > "$d/tool-hooks.mjs"; HOOK_SECONDS=$SECONDS node "$d/tool-hooks.mjs" ${w}'`])),
+    ...Object.fromEntries(["edit", "commit"].map(w => [`tool-${w}`, toolForm(core, w)])),
   };
+}
+
+/** The command of tool-hooks.mjs's hook before an edit or a command (`edit`, `commit`), in Claude Code's settings for the
+ *  copy at `core.path`, as setup/template/claude-settings.json.tmpl writes it for core/ (#2616): node itself runs a
+ *  program written with no mark a shell reads inside double quotes, so no shell's count of seconds stands in it; each
+ *  git it starts is ended where it runs past the hook's own budget (tool-hooks.mjs, BUDGET), counted from node's start,
+ *  and then, as where git cannot give the script, the step is refused; where a library carries the core, the script is
+ *  read from the commit main pins, as hookCommands reads the others; main's copy is written to a folder of the hook's
+ *  own, run from there, told the whole seconds node has run before it, and the folder taken away (hook-source.mjs, the
+ *  node forms). */
+export function toolForm(core, which) {
+  const at = `${core.path}scripts/tool-hooks.mjs`;
+  const git = `c=require('child_process');f=require('fs');p=require('path');o=require('os');g=function(a){return(c.spawnSync('git',a,{maxBuffer:1e8,cwd:p.dirname(process.execPath),timeout:Math.max(1,${BUDGET[which]}-Math.floor(process.uptime()*1e3)),killSignal:'SIGKILL'}))};n=function(q){if(q.error)return(1);return(q.status)};`;
+  const fetch = `r=p.resolve(process.env.CLAUDE_PROJECT_DIR||'.');s=g(['-C',r,'--no-replace-objects','show','refs/remotes/origin/main:${at}']);`;
+  const lib = core.form === "carried" ? core.library.slice(0, -1) : null;
+  const pin = lib === null ? "" : `if(n(s)){u=g(['-C',r,'--no-replace-objects','rev-parse','refs/remotes/origin/main:${lib}']);if(n(u)===0){m=g(['-C',r,'rev-parse','--git-path','modules/${lib}']);if(n(m)===0)s=g(['-C',r,'--git-dir='+String(m.stdout).trim(),'--no-replace-objects','show',String(u.stdout).trim()+':${at.slice(core.library.length)}'])}}`;
+  const refused = `if(n(s)){console.error('${UNREAD_STEP.replaceAll(" ", "_")}'.split('_').join(String.fromCharCode(32)));process.exit(2)}`;
+  const run = `d=f.mkdtempSync(p.join(o.tmpdir(),'tmp.'));try{f.writeFileSync(p.join(d,'tool-hooks.mjs'),s.stdout);x=c.spawnSync(process.execPath,[p.join(d,'tool-hooks.mjs'),'${which}'],{stdio:'inherit',env:Object.assign({},process.env,{HOOK_SECONDS:String(Math.floor(process.uptime()))})})}finally{f.rmSync(d,{recursive:true,force:true})}process.exit(x.status===null?1:x.status)`;
+  return `node -e "${git}${fetch}${pin}${refused}${run}"`;
 }
 
 /** The text of Claude Code's settings as the starter kit writes it (core/), with its hooks' commands those for the

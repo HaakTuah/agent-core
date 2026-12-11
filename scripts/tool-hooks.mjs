@@ -4891,16 +4891,18 @@ const unread = why => `could not read what the tool passed it (${why})`;
 // process of its own (`--within`), ended at its budget, and the edit hook's that ends on a fault of the hook's (an error
 // thrown, any exit but 0 or 2) or passes it is asked about once, as an input the hook cannot read is, as is the commit
 // hook's that ends on a fault on a quiet command (quietCall); the commit hook's that passes it is refused every time, as
-// one past its deadline is (READ_BUDGET), and so is one that ends on a fault on any other command. The stop hook, of
+// one past its deadline is (READ_BUDGET), and so is one that ends on a fault on any other command; either hook's whose
+// budget the kit's form spent before its work started is refused every time. The stop hook, of
 // quality, and the message and check-in hooks, of cost, which fail open, run as they are.
 export const BUDGET = { edit: 15_000, commit: 25_000 };
 // (the budget counts from the start of the hook's command, not of this process: less the time the kit's form spent
 // before starting it, getting this file from main among it, as the form passes it (HOOK_SECONDS, whole seconds cut
 // down, so one more is counted; any other value counts none, and so a value can only shorten the budget), and this
-// process's own time up to its work; a budget gone before its work starts is one its work runs past, said so: bash
-// takes SECONDS from its environment where one is set there, so a tool's environment that sets it is named)
+// process's own time up to its work; a budget gone before its work starts is one its work runs past, said so: the
+// kit's form counts node's time up, which nothing in the tool's environment sets, and an older kit's form bash's
+// SECONDS, which bash takes from its environment where one is set there, so a tool's environment that sets it is named)
 export const spentOf = seconds => /^\d+$/u.test(seconds ?? "") ? (Number(seconds) + 1) * 1000 : 0;
-const spentBefore = (which, spent) => `its command spent up to ${spent / 1000} seconds before it started, as HOOK_SECONDS tells it (the kit form's count: bash's SECONDS, counted on from any the tool's environment sets, or node's time up on Windows; else a HOOK_SECONDS the tool's environment holds), of its ${BUDGET[which] / 1000}`;
+const spentBefore = (which, spent) => `its command spent up to ${spent / 1000} seconds before it started, as HOOK_SECONDS tells it (the kit form's count: node's time up, or in an older kit's form bash's SECONDS, counted on from any the tool's environment sets; else a HOOK_SECONDS the tool's environment holds), of its ${BUDGET[which] / 1000}`;
 // (a call is known by its session and what it asks, the tool and its input, never by the id a tool gives each
 // invocation, so the same call made again finds its mark; by its bytes alone where they are no JSON object)
 function callOf(bytes) {
@@ -4940,7 +4942,9 @@ function workWithin(which, bytes) {
 function guarded(which, bytes) {
   const { done, early, past, why } = workWithin(which, bytes);
   if (done) return;
-  if (which === "commit" && early) return say(2, `Not run: the core's commit hook ${why}, so it could not check this command, and refuses it every time (floor rules 1, 3 and 11). Where getting the hook from main takes so long, the repository is slow, and where the tool's environment sets SECONDS, that is the fault: say so to whoever started you.`);
+  // (a budget gone before the work starts is refused every time, the edit hook's too: the kit's form bounds its own git
+  // by the same budget, so a start that slow is one the form itself refuses had its git taken a moment more)
+  if (early) return say(2, `Not run: the core's ${which} hook ${why}, so it could not check this ${which === "edit" ? "edit" : "command"}, and refuses it every time (floor rules 1, 3 and 11). Getting the hook from main took that long, so the repository or the machine is slow; in an older kit's form, a SECONDS the tool's environment sets is the fault: say so to whoever started you.`);
   // (the commit hook's work past its budget is refused every time, since what settles an ask is the session making the
   // call again, never a person, and so is a fault of its own, save on a quiet command (quietCall), which is asked once,
   // as the edit hook's is: a long call, which an allowed entry may match and run without the classifier, is never

@@ -24,6 +24,7 @@ const inputsOf = text => Object.fromEntries([...String(/workflow_call:\n\s+input
 const kit = JSON.parse(fs.readFileSync(fileURLToPath(new URL("../setup/template/claude-settings.json.tmpl", import.meta.url)), "utf8")).hooks;
 const usual = hookCommands(readCore(copied()));
 ok(usual.helper === kit.PreToolUse[0].hooks[0].command && usual.stop === kit.Stop[0].hooks[0].command, "for core/, the helper's and the stop's commands are the starter kit's");
+ok(usual["tool-edit"] === kit.PreToolUse[1].hooks[0].command && usual["tool-commit"] === kit.PreToolUse[2].hooks[0].command, "  and so are the edit and commit hooks', in their node form (#2616)");
 {
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)$/i.test(k))),
     GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
@@ -31,6 +32,7 @@ ok(usual.helper === kit.PreToolUse[0].hooks[0].command && usual.stop === kit.Sto
   const lib = path.join(tmp, "the-library"), project = path.join(tmp, "a-project"), origin = path.join(tmp, "a-project.git");
   const put = (dir, f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
   put(lib, "core/scripts/work-saved.sh", "echo \"the hook of main's pin ran: $1\"\n");
+  put(lib, "core/scripts/tool-hooks.mjs", "console.log(`the hook of main's pin ran: ${process.argv[2]}`);\n");
   put(lib, "core/floor/security.md", "# The floor\n");
   put(lib, "core-manifest.md", copied());
   git(tmp, "init", "-q", "-b", "main", lib);
@@ -51,6 +53,9 @@ ok(usual.helper === kit.PreToolUse[0].hooks[0].command && usual.stop === kit.Sto
   fs.writeFileSync(path.join(project, "lib/core/scripts/work-saved.sh"), "echo the working tree ran\n");
   said = run(hooks.stop);
   ok(/the hook of main's pin ran: stop/.test(said) && !/working tree/.test(said), "and never the working tree's copy, edited", said);
+  fs.writeFileSync(path.join(project, "lib/core/scripts/tool-hooks.mjs"), "console.log('the working tree ran');\n");
+  said = run(hooks["tool-commit"]);
+  ok(/the hook of main's pin ran: commit/.test(said) && !/working tree/.test(said), "  and the commit hook's node form (#2616) runs the hook of that commit too, never the working tree's", said);
   // (a check run from the carried copy reads the project it stands in, not the library: projectAt)
   const at = projectAt(path.join(project, "lib", "core", "scripts"));
   // (a root compared as the file system finds it, however git and Node each spell it)

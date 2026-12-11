@@ -28,7 +28,7 @@ const template = f => JSON.parse(fs.readFileSync(fileURLToPath(new URL(`../setup
 // Each tool's three commands, as its file in the kit holds them.
 const claude = template("claude-settings.json.tmpl").hooks, codex = template("codex-hooks.json.tmpl").hooks;
 const kiro = template("kiro-hook.json.tmpl").hooks;
-const kiroOf = w => kiro.find(h => h.action.command.endsWith(`/tool-hooks.mjs" ${w}'`));
+const kiroOf = w => kiro.find(h => h.action.command.endsWith(`/tool-hooks.mjs" ${w}'`) || h.action.command.includes(`[p.join(d,'tool-hooks.mjs'),'${w}']`));
 const TOOLS = {
   "Claude Code": { edit: claude.PreToolUse[1], commit: claude.PreToolUse[2], stop: claude.Stop[0].hooks[2], editTool: "Edit", shell: "Bash" },
   Codex: { edit: codex.PreToolUse[0], commit: codex.PreToolUse[1], stop: codex.Stop[0].hooks[1], editTool: "apply_patch", shell: "Bash" },
@@ -610,7 +610,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     && faulted.slice(2).every(x => x.status === 2 && /may run git or another program, and refuses it every time/u.test(x.stderr)),
     "a fault of the commit hook's own is asked once on a quiet command and refused every time on any other", faulted.map(x => `${x.status} ${x.stderr}`).join(" / "));
   // (a safety hook's budget counts from the start of its command, the whole seconds the kit's form spent before it
-  // counted with one more: none left, the commit hook refuses every time and the edit hook asks once, naming the time
+  // counted with one more: none left, either hook refuses every time, naming the time
   // spent; a little left, work that runs on is ended there, not at the whole budget; a value no whole count of seconds
   // counts none)
   ok(spentOf("0") === 1000 && spentOf("12") === 13_000 && ["", "-1", "1.5", " 3", "3 ", "0x10", "1e3", "3\n", undefined].every(v => spentOf(v) === 0),
@@ -619,9 +619,9 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const spending = (file, h, input, seconds) => { const t = Date.now(), r = spawnSync(process.execPath, [file, h], { cwd: dir, input: JSON.stringify(input), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir, HOOK_SECONDS: seconds } }); return { ...r, took: Date.now() - t }; };
   const spentCommit = { ...shelled, session_id: `${id}-spent`, tool_input: { command: "ls" } }, spentEdit = { ...edited, session_id: `${id}-spent` };
   const gone = [spending(hookFile, "commit", anew(spentCommit, 19), "24"), spending(hookFile, "commit", anew(spentCommit, 20), "24"), spending(hookFile, "edit", anew(spentEdit, 21), "14"), spending(hookFile, "edit", anew(spentEdit, 22), "14")];
-  ok(gone[0].status === 2 && gone[1].status === 2 && gone.slice(0, 2).every(x => /^Not run: the core's commit hook had no time left: its command spent up to 25 seconds before it started/u.test(x.stderr))
-    && gone[2].status === 2 && /^The core's edit hook had no time left: its command spent up to 15 seconds before it started/u.test(gone[2].stderr) && gone[3].status === 0,
-    "a safety hook whose command spent its budget before it started refuses a command every time and asks an edit once, naming the time spent", gone.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  ok(gone.every(x => x.status === 2) && gone.slice(0, 2).every(x => /^Not run: the core's commit hook had no time left: its command spent up to 25 seconds before it started/u.test(x.stderr))
+    && gone.slice(2).every(x => /^Not run: the core's edit hook had no time left: its command spent up to 15 seconds before it started.*could not check this edit, and refuses it every time/u.test(x.stderr)),
+    "a safety hook whose command spent its budget before it started refuses a command and an edit every time, naming the time spent", gone.map(x => `${x.status} ${x.stderr}`).join(" / "));
   const looperWhole = copyOf("loops-whole", [["function commit(input) {", "function commit(input) { for (;;);"]]);
   const ranOn = looperWhole ? spending(looperWhole, "commit", anew({ ...spentCommit, session_id: `${id}-spent-on` }, 23), "22") : null;
   ok(ranOn?.status === 2 && /^Not run: checking the command took the core's commit hook longer than its 25 seconds/u.test(ranOn.stderr) && ranOn.took < 10_000,
@@ -642,7 +642,19 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     const asked = commitThrower && thrower ? [slowly(commitThrower, "commit", anew(quietly, 15)), slowly(commitThrower, "commit", anew(quietly, 16)), slowly(thrower, "edit", anew(editing, 17)), slowly(thrower, "edit", anew(editing, 18))] : [];
     ok(looped?.status === 2 && !gitRan && asked.length === 4 && asked.every((x, i) => x.status === (i % 2 ? 0 : 2) && x.took < 5_000) && /could not check this call/u.test(asked[0].stderr) && /could not check this call/u.test(asked[2].stderr),
       "past its budget the commit hook runs no git before it refuses, and a fault's ask whose git does not find the project's folder in time is asked once, in the edit hook and on a quiet command, before a git that waits would end", JSON.stringify([looped?.status, gitRan, asked.map(x => [x.status, x.took, x.stderr])]));
+    // (the kit's form bounds its own git by the hook's budget, #2616, and refuses the call past it: here a bound cut to
+    // a tenth, against a git that waits 5 seconds, in each tool's form)
+    const bounded = Object.entries(TOOLS).map(([tool, h]) => {
+      const form = commandOf(h.edit).replace(`,timeout:Math.max(1,${BUDGET.edit}-`, `,timeout:Math.max(1,${BUDGET.edit / 10}-`), at = Date.now();
+      const r = spawnSync("bash", ["-c", form], { cwd: dir, input: JSON.stringify(anew({ ...editing, session_id: `${id}-bounded` }, 30)), encoding: "utf8", timeout: 60_000, env: { ...env, PATH, ...(tool === "Claude Code" ? { CLAUDE_PROJECT_DIR: dir } : {}) } });
+      return { tool, cut: form !== commandOf(h.edit), status: r.status, took: Date.now() - at, stderr: r.stderr };
+    });
+    ok(bounded.every(x => x.cut && x.status === 2 && x.took < 5_000 && /^Not run: the hooks of the core run only their copies merged into main/u.test(x.stderr)),
+      "each tool's form ends its own git at the hook's budget and refuses the call, before a git that waits would end", JSON.stringify(bounded));
   }
+  const bounds = Object.values(TOOLS).flatMap(tool => ["edit", "commit"].map(h => [h, /,timeout:Math\.max\(1,(\d+)-Math\.floor\(process\.uptime\(\)\*1e3\)\),killSignal:'SIGKILL'/u.exec(commandOf(tool[h]))?.[1]]))
+    .concat(["edit", "commit"].map((h, i) => [h, /,timeout:Math\.max\(1,(\d+)-/u.exec(codex.PreToolUse[i].hooks[0].commandWindows ?? "")?.[1]]));
+  ok(bounds.every(([h, b]) => Number(b) === BUDGET[h]), "each tool's form, the Windows one too, bounds its git by the hook's own budget", JSON.stringify(bounds));
   const timeouts = Object.values(TOOLS).flatMap(tool => ["edit", "commit"].map(h => [h, tool[h].hooks?.[0]?.timeout ?? tool[h].timeout ?? tool[h].action?.timeout]));
   ok(timeouts.every(([h, s]) => Number.isFinite(s) && BUDGET[h] <= (s - 5) * 1000), "each safety hook's budget stands at least 5 seconds inside every tool's timeout for it", JSON.stringify(timeouts));
   const odd = [run(t.commit, { session_id: `${id}-nul`, cwd: `${dir}\0x`, tool_name: "Bash", tool_input: { command: "git commit -m x" } }), run(t.commit, { session_id: `${id}-nul`, cwd: `${dir}\0x`, tool_name: "Bash", tool_input: { command: "git commit -m x" } }),
