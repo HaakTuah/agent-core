@@ -11,6 +11,7 @@ import { flat } from "./review-codex.mjs";
 import { SHA } from "./review-stands.mjs";
 import { missingOf } from "./review-every.mjs";
 import { CHECKS } from "./review-status.mjs";
+import { postedKind } from "./review-comments.mjs";
 import { own } from "./own-mend.mjs";
 
 // floor rule 3's two, where what runs with power changed beyond its pins and no proof of comments alone is posted (a
@@ -22,21 +23,32 @@ const withPower = (file, copy, power) => (power instanceof Set ? [file.filename,
   : runs(file, copy) || (power === null && [file.filename, file.previous_filename].some((name) => typeof name === "string" && !aside(name, copy) && mayRun(name))));
 // and, given `every` (a pull request every review is asked of: review-every.mjs, #2581), the same count whatever it
 // changes: Codex's and the revision's reviewer's, or two posted, one after the ready mark
-export function floorTwo(verdict, { sha, pull, files, posted, late = posted, review, bound, pure, copy, power, every = false }) {
+export function floorTwo(verdict, given) {
+  const { sha, pull, files, posted, late = posted, review, bound, pure, copy, power, every = false } = given;
   if (!verdict.done || pure === true) return verdict;
-  const three = files !== undefined && (!whole(pull, files) || flat(files).some((file) => withPower(file, copy, power) && !pinsAlone(file))) && !posted.some((comment) => commentsAlone(comment.body, sha));
+  const three = asksTwo({ sha, pull, files, posted, copy, power });
   if (!three && !every) return verdict;
   const codexDone = review !== null && typeof review === "object" && review.status === "completed";
-  // (where Codex's has not run, two posted, one of them after the ready mark, `late`, in its place: #2497)
-  const missing = missingOf({ codexDone, posted, late });
+  // (where Codex's has not run, two posted, one of them after the ready mark, `late`, in its place: #2497; floor rule
+  // 3's two keep the count that stood)
+  const floor = three ? missingOf({ codexDone, posted, late }) : null;
+  const missing = floor ?? (every ? everyMissing(codexDone, given) : null);
   if (missing !== null) {
-    const why = three ? own`floor rule 3 asks two. Mend: the fallback reviewer reviews, posts the second, or comment-only.mjs's printout for ${sha.slice(0, 7)}`
+    const why = floor !== null ? own`floor rule 3 asks two. Mend: the fallback reviewer reviews, posts the second, or comment-only.mjs's printout for ${sha.slice(0, 7)}`
       : missing === "posted" ? own`Codex's alone ran. Mend: ${CHECKS}` : own`second review due. Mend: fallback ${CHECKS}`;
     // a pull request whose head does not hold this check as the default branch does stood before it came: reported
     return bound ? { sha, done: false, why } : { sha, done: true, why: `before this check came, so not waited for: ${why}` };
   }
   return three ? { ...verdict, why: `${verdict.why}; floor rule 3's two are there` } : verdict;
 }
+// whether floor rule 3 asks two: what runs with power changed beyond its pins (a list cut short counts so), and no
+// printout of comments alone is posted for the head
+const asksTwo = ({ sha, pull, files, posted, copy, power }) => files !== undefined && (!whole(pull, files) || flat(files).some((file) => withPower(file, copy, power) && !pinsAlone(file))) && !posted.some((comment) => commentsAlone(comment.body, sha));
+// what `every` asks (review-every.mjs's missingOf): reviews and never notes, one standing for the head (`standing`),
+// those posted before a stalled Codex's began counting among the two too (`ever`, `everLate`), the verdict before
+// floorTwo having asked one after it began
+const isReview = (comment) => postedKind(comment.body) === "security";
+const everyMissing = (codexDone, { posted, late = posted, ever = posted, everLate = late, standing = posted }) => missingOf({ codexDone, posted: ever.filter(isReview), late: everLate.filter(isReview), standing: standing.filter(isReview) });
 
 // whether a pull request's files are those of a queue-only one, which its caller proved with queue-only.mjs (#750): the
 // list whole, one file, Markdown, none of what runs by itself; scripts/code-review-wait.mjs reads it too

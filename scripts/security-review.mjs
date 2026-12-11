@@ -82,8 +82,9 @@
 //
 // Last line: yes; the ruleset requires its status, and with auto-merge on nothing else stands between it and the merge.
 // Done: a ready pull request is merged neither before a security review has run on its head (Codex's, or one posted
-// after its ready mark by an account it counts; floor rule 3's two where what runs with power changed), nor while a
-// blocking security finding is open on it.
+// after its ready mark by an account it counts; floor rule 3's two where what runs with power changed, and, of one
+// opened from review-every.mjs's day, Codex's and one posted, or two posted), nor while a blocking security finding is
+// open on it.
 // Usage:  node scripts/security-review.mjs <the pull request, as GitHub's API gives it> <its comments, the same>
 //           [<its review comments, the same> [<its commits, the same> [<its files, the same> [<the merges proved>]]]]
 //         ADVISORY=false for a status that waits; BOUND=false for a pull request from before the check, with SINCE
@@ -138,13 +139,14 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   const queue = more.queue === true && queueOnly(pull, files, more.copy);
   let verdict = judgeWith({ sha, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure: more.pure === true || queue, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
-  verdict = floorTwo(verdict, { sha, pull, files, posted, late: posted.filter(late), review, bound, pure: more.pure === true || queue, copy: more.copy, power: more.power, every: everyOf(pull, commits, sha, more.merges) });
+  verdict = floorTwo(verdict, { sha, pull, files, posted, late: posted.filter(late), ever: all, everLate: all.filter(late), standing: forHead, review, bound, pure: more.pure === true || queue, copy: more.copy, power: more.power, every: everyOf(pull, commits, files, sha, more.merges) });
   if (edited && !verdict.done && editedForHead(all, theirs, chain)) verdict = { ...verdict, why: EDITED };
   verdict = declaredClear(verdict, { sha, theirs, bound, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
   return warning ? { ...verdict, warning } : verdict;
 }
-// whether floorTwo asks review-every.mjs's count of a pull request: opened from its day, and not Dependabot's own (#2581)
-const everyOf = (pull, commits, sha, merges) => everyAsked(pull) && !dependabots(pull, flat(commits), sha, merges);
+// whether floorTwo asks review-every.mjs's count of a pull request: opened from its day, its commits and files given (a
+// caller older than the count gives neither, and is held as before), and not Dependabot's own (#2581)
+const everyOf = (pull, commits, files, sha, merges) => everyAsked(pull) && commits !== undefined && files !== undefined && !dependabots(pull, flat(commits), sha, merges);
 // whether a waiting status names an edited review (#2291): where none counts, or where one edited names a commit that
 // stands for the head (`chain`, or any where it is not known) and none that counts does, so that a second round's edited
 // review is not given the head's mend
@@ -304,7 +306,7 @@ function codexNotRun({ sha, short, review, pure, queue, reverted, forHead, poste
 // clean-merges.mjs proved the merge git makes of its parents, the second the default branch's (as it proves every
 // merge, #1858, point 2), so that nothing but the default branch enters it; at least one commit
 // Dependabot's, the head among them; code-review-wait.mjs reads it too, for the count review-every.mjs keeps (#2581)
-const its =(commit) => commit.author?.login === DEPENDABOT && commit.author.type === "Bot" && commit.committer?.login === "web-flow" && commit.commit?.verification?.verified === true;
+const its = (commit) => commit.author?.login === DEPENDABOT && commit.author.type === "Bot" && commit.committer?.login === "web-flow" && commit.commit?.verification?.verified === true;
 const hosts = (commit, proved) => proved.has(commit.sha) && Array.isArray(commit.parents) && commit.parents.length === 2 && commit.committer?.login === "web-flow" && commit.commit?.verification?.verified === true;
 export const dependabots = (pull, all, sha, merges) => {
   const proved = new Set(Array.isArray(merges) ? merges : []);

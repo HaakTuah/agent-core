@@ -7,9 +7,8 @@
 // (code-review-wait.mjs), each of a pull request opened on or after EVERY_SINCE that needs a review of the kind, save
 // Dependabot's own, whose one review floor rule 17 names. So the one status a ruleset requires holds every review a
 // builder would otherwise wait for before it turns auto-merge on, and auto-merge can go on at the ready mark. What it
-// does not hold: who posted each (one login may post both, #187), and, of security reviews, which commit a posted one
-// read beyond the one Codex's or another stands for the head on, which the code review the revision's reviewer gives
-// beside it shows. A part of both statuses that one who changes the count reads alone (#931). It reads; it writes
+// does not hold: who posted each (one login may post both, #187), nor, of two posted, which commit the one that does not
+// stand for the head read. A part of both statuses that one who changes the count reads alone (#931). It reads; it writes
 // nothing. Node's own modules.
 
 // The day from which a pull request opened is asked the count: one opened before is not held (core-changes/projects.md,

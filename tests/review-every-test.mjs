@@ -42,6 +42,18 @@ ok(is(sec(pull, [said(`Security review: of ${HEAD}`), said(`Security review: a s
 ok(is(sec(old, [summary(none, done)]), true, ""), "one opened before the day passes on Codex's alone, as before");
 ok(is(sec(pull, [summary(none, done)], {}, false), true, "before this check came, so not waited for"), "one whose head does not hold the check is reported, not held");
 ok(is(sec(pull, [summary(none, done)], { pure: true }), true, ""), "a pure revert, sync or queue-only one is held as before");
+ok(is(sec(pull, [summary(none, done), said(`Security review: none needed, of ${HEAD}`)]), false, "Codex's alone ran"), "a note that none is needed is no review");
+ok(is(sec(pull, [summary(none, done), said(`Security review: of ${OLD}`)]), false, "Codex's alone ran"), "one posted of a commit the head does not stand on is no review of the head");
+ok(is(sec(pull, [summary(none, done), said("Security review: no commit named")]), false, "Codex's alone ran"), "one that names no commit is no review of the head");
+ok(is(security(pull, [summary(none, done)], [], undefined, src, true, {}), true, ""), "given no commits (an older workflow), the count is not asked");
+{
+  // Codex's stalled: the draft's review, posted before it began, counts among the two once a second follows the ready mark
+  const stalled = { commit_sha: HEAD, status: "running" };
+  const ready = { ready: Date.parse("2026-12-12T10:45:00Z") };
+  const draft = said(`Security review: of ${HEAD}`, "2026-12-12T10:30:00Z");
+  ok(is(sec(pull, [summary(none, stalled), draft, said(`Security review: a second, of ${HEAD}`)], ready), true, ""), "a stalled Codex's: the draft's review and one after the ready mark pass it");
+  ok(sec(pull, [summary(none, stalled), draft], ready)?.done === false, "a stalled Codex's: the draft's review alone does not");
+}
 {
   const DEPENDABOT = { login: "dependabot[bot]", type: "Bot" };
   const bump = { ...opened(NEW), user: DEPENDABOT, head: { sha: HEAD, repo: { full_name: "o/r" } }, base: { repo: { full_name: "o/r", owner: { login: "someone" } } } };
@@ -53,7 +65,7 @@ ok(is(sec(pull, [summary(none, done)], { pure: true }), true, ""), "a pure rever
 const cr = (p, comments, files = src, more = {}, bound = true) => code({ ...p, changed_files: files.length }, comments, line, files, [], bound, undefined, null, more);
 ok(is(cr(pull, [summary(done, none)]), false, "code review not posted"), "Codex's code review alone holds a new pull request");
 ok(is(cr(pull, [summary(done, none), said(`Code review: of ${HEAD}`)]), true, ""), "with a posted one of the head beside it, it passes");
-ok(is(cr(pull, [summary(done, none), said(`Code review: of ${OLD}`)]), false, ""), "one posted of a commit the head does not stand on does not");
+ok(is(cr(pull, [summary(done, none), said(`Code review: of ${OLD}`)]), false, "code review not posted"), "one posted of a commit the head does not stand on does not");
 ok(is(cr(pull, [said(`Code review: of ${HEAD}`)]), false, "second code review due"), "with no Codex's, one posted holds it");
 ok(is(cr(pull, [said(`Code review: of ${HEAD}`), said(`Code review: a second, of ${HEAD}`, "2026-12-12T12:10:00Z")]), true, ""), "two posted pass it");
 ok(is(cr(old, [summary(done, none)]), true, ""), "one opened before the day passes on Codex's alone, as before");
@@ -61,9 +73,19 @@ ok(is(cr(pull, [summary(done, none)], src, {}, false), true, "before this check 
 ok(is(cr(pull, [summary(done, none)], src, { revert: true }), true, ""), "a pure revert is held as before");
 const docs = [{ filename: "docs/guide.md", status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" }];
 ok(is(cr(pull, [], docs), true, ""), "one that needs no code review is held to none");
+const queue = [{ filename: "QUEUE.md", status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" }];
+ok(is(cr(pull, [summary(done, none)], queue), true, ""), "a queue-only one is held as before");
+const runs = cr(pull, [summary({ commit_sha: HEAD, status: "running" }, none), said(`Code review: of ${HEAD}`)]);
+ok(is(runs, false, "Codex's runs"), "while Codex's code review runs, the mend says to wait for it", runs);
+{
+  const DEPENDABOT = { login: "dependabot[bot]", type: "Bot" };
+  const bump = { ...opened(NEW), user: DEPENDABOT, head: { sha: HEAD, repo: { full_name: "o/r" } }, base: { repo: { full_name: "o/r", owner: { login: "someone" } } }, changed_files: src.length };
+  const by = (sha) => ({ sha, author: DEPENDABOT, committer: { login: "web-flow" }, commit: { verification: { verified: true } } });
+  ok(is(code(bump, [summary(done, none)], [by(HEAD)], src, [], true, undefined, null, {}), true, ""), "Dependabot's own passes on Codex's code review alone");
+}
 
 // The statuses' words fit whole.
-const waits = [alone, sec(pull, [said(`Security review: of ${HEAD}`)]), cr(pull, [summary(done, none)]), cr(pull, [said(`Code review: of ${HEAD}`)])];
+const waits = [alone, sec(pull, [said(`Security review: of ${HEAD}`)]), cr(pull, [summary(done, none)]), cr(pull, [said(`Code review: of ${HEAD}`)]), runs];
 ok(waits.every((v) => [true, false].every((a) => `${a ? "Advisory: " : "Waiting: "}${v.why}`.length <= 140 && status(v, a).description.endsWith(v.why))), "each wait's words and mend fit the status whole, advisory or not", waits.map((v) => v.why));
 
 if (failed > 0) { console.error(`${failed} failed`); process.exit(1); }

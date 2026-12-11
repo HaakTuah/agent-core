@@ -407,10 +407,10 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      base, its pass set back to waiting at each push to `main` (#309); where the pull request changes what runs with power beyond its pins (`power.mjs`; where it read
      nothing, each workflow, each file that may run and each that runs by itself changed), both, or two such
      comments (floor rule 3), or one holding what `comment-only.mjs` printed on the head. Of a pull request opened from
-     12 December 2026, save Dependabot's own and one that passes with none, it asks those two whatever it changes,
-     Codex's and one posted, or two posted, one after its ready mark, and the `code-review` status below asks so of code
-     reviews, the posted one standing for the head (`review-every.mjs`; #2581), so that the builder turns auto-merge on
-     as it marks the pull request ready (`tasks/reviews.md`, point 12). Where a summary of Codex's is
+     12 December 2026, save Dependabot's own and one that passes with none, it asks two whatever it changes, Codex's and
+     one posted that stands for the head, never a note, or two posted, one after its ready mark, and the `code-review`
+     status below asks so of code reviews (`review-every.mjs`; #2581), so that the builder of one that changes nothing
+     that runs with power turns auto-merge on as it marks it ready (`tasks/reviews.md`, point 12). Where a summary of Codex's is
      there but its state cannot be read, a form nobody documents having changed, the status says so, the run warns, and
      the check waits or passes as it would with no summary (a summary whose first line itself changed is not known as
      one, and counts as none); its tests keep real summaries as GitHub's API gives them. It is advisory until the

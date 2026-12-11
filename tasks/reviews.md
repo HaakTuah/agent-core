@@ -309,31 +309,31 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
 12. **Review in the background.**
     - When the work is done, read the task's spec again: build what changed, or queue it if large.
     - Ask its reviews and mark it ready in `tasks/reviews.md`'s order (point 10). Fix all findings together.
-    - **Auto-merge goes on as a pull request is marked ready** (#2497, #2581). By default the builder turns it on in
-      the step that marks the PR ready, having asked Codex's code review where it does not start by itself
-      (`tools/codex.md`) and seen no check fail on `main`'s newest commit (`tasks/hosts.md`), and goes on: the host
-      merges once every check is green and, where asked, the branch is up to date, the `security-review` status holding
-      every review the order names until each has answered on the head, none blocking: Codex's code and security
-      reviews and the revision's reviewer's posted ones, or two posted, one after the ready mark, where Codex's has not
-      completed (point 2), and floor rule 3's two security reviews. Got on the draft's head first, since no status
-      reads them: the owner's yes where the PR waits on one, a project's design check, and, of a PR that changes what
-      runs with power (point 3), the revision's reviewer's security review of its whole diff, none blocking, since its
-      own code could set the status. The one condition that changes it: the host does not hold the reviews (its rules
-      for the default branch do not require the `security-review` status, or that check's caller leaves advisory on),
-      or the PR was opened before 12 December 2026; then auto-merge goes on only once every review the order names has
-      answered on the head commit, none blocking. It does not mean a gate is loosened, nor a PR pushed to or called on
-      to take it out of `clean`, nor this for a sync or pure revert, merged by hand (floor rule 8). Where the host
-      refuses auto-merge, the PR already `clean` or `unstable`, the builder merges it as floor rule 12 says, and where
-      its tool refuses that, names the merge to the owner on `Waits on:` (`tools/claude-auto-mode.md`); a check then
-      failing on `main` is its own while it runs (`tasks/test-runs.md`). Reason: eight ready PRs stood `clean`, each
-      waiting for the owner's merge by hand, since the host refuses auto-merge on a PR already `clean` and auto mode a
-      session's own merge; with every review held by a required check, auto-merge goes on while the check still holds.
-      Held, in part, by the `security-review` status (`scripts/review-every.mjs`, `scripts/security-review.mjs`,
-      `scripts/code-review-wait.mjs`); that auto-merge goes on at the mark, and what is got on the draft, by nothing
-      yet.
-    - A push after that turns auto-merge off first and on again once pushed, for a PR that changes what runs with power
-      only once the revision's reviewer's security review of the push has answered, none blocking; bringing the branch
-      up to date with `main` keeps it on.
+    - Once every review the order names has answered on the head commit, none blocking, turn on auto-merge (a sync or
+      pure revert is merged by hand: floor rule 8) and go on: GitHub merges when the checks are green and, where asked,
+      the branch is up to date. Where it refuses, the PR already `clean` or `unstable`, merge it yourself as floor rule
+      12 says, and where your tool refuses that, name the merge to the owner on `Waits on:` (`tools/claude-auto-mode.md`).
+      A check then failing on `main` is yours while you run (`tasks/test-runs.md`).
+    - **Auto-merge goes on as a pull request is marked ready** (#2497, #2581). By default it goes on as the point before
+      says. The one condition that changes it: the host holds the reviews, the rules it gives for the default branch
+      requiring the `security-review` status and that check's caller turning advisory off, as the core's do, and the PR
+      was opened from 12 December 2026 and changes nothing that runs with power (point 3). Then the builder gets on the
+      draft's head what no status reads: the owner's yes where the PR waits on one, and a project's design check. Then,
+      where no check failed on `main`'s newest commit (`tasks/hosts.md`), it marks the PR ready, asks Codex's code
+      review where it does not start by itself (`tools/codex.md`), turns auto-merge on in the same step and goes on:
+      that status holds every review the order names until each has answered, none blocking: Codex's code and security
+      reviews and the revision's reviewer's posted ones, standing for the head, or, where Codex's has not completed, two
+      posted, one after the ready mark (point 2). It does not mean a gate is loosened, nor a PR pushed to or called on
+      to take it out of `clean`, nor this order for a sync or pure revert, merged by hand, or a PR that changes what
+      runs with power, whose own code can set the status, which keep the point before. Reason: eight ready PRs stood
+      `clean`, each waiting for the owner's merge by hand, since the host refuses auto-merge on a PR already `clean` and
+      auto mode a session's own merge; with every review held by a required check, auto-merge goes on while the check
+      still holds. Held, in part, by the `security-review` status (`scripts/review-every.mjs`,
+      `scripts/security-review.mjs`, `scripts/code-review-wait.mjs`); that auto-merge goes on at the mark, and what is
+      got on the draft, by nothing yet.
+    - A push after that turns auto-merge off first and, where that condition holds, on again once pushed, else once
+      every review the order names has answered on the new head, none blocking; bringing the branch up to date with
+      `main` keeps it on.
     - **Each PR has the headings** "What the owner can try" (with whether the README is current) and "Readings taken",
       and ends, above its attribution line, with the line `scripts/session-cost.mjs` prints, never worked out by hand.
     - **An exemption leaves a mark:** where a rule lets a PR leave a thing out, its description says so in a word, so

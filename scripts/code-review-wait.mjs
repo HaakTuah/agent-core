@@ -61,7 +61,8 @@
 // Last line: yes; the `security-review` status waits for it, and with auto-merge on nothing else stands between it and
 // the merge.
 // Done: a ready pull request that needs a code review is merged neither before one has run on its head (Codex's, one
-// posted after its ready mark, or a check of a fix of a blocking finding of Codex's), nor while Codex's runs there
+// posted after its ready mark, or a check of a fix of a blocking finding of Codex's; of one opened from
+// review-every.mjs's day, Codex's and one posted that stands for the head, or two posted), nor while Codex's runs there
 // with none posted after the ready mark, nor while a blocking finding of Codex's code review is open on it.
 // Usage:  node scripts/code-review-wait.mjs <the pull request, as GitHub's API gives it> <its comments, the same>
 //           [<its commits, the same> <its files, the same> [<the merges clean-merges.mjs proved>]]
@@ -150,7 +151,10 @@ function withEvery(verdict, { pull, list, review, commits, files, rules, bound, 
   const standing = posted.filter((comment) => named(comment.body).some((at) => chain.has(at) || (carried.has(at) && blockingOf(comment.body) === 0)));
   const missing = missingOf({ codexDone: review !== null && typeof review === "object" && review.status === "completed", posted, standing });
   if (missing === null) return verdict;
-  const why = missing === "posted" ? own`code review not posted. Mend: new comment opens: ${formOf("Code review")}` : own`second code review due. Mend: fallback posts: ${formOf("Code review")}`;
+  // (while Codex's runs on the head, the mend is to wait for it first, as point 2 says)
+  const running = review !== null && typeof review === "object" && review.commit_sha === verdict.sha && RUNNING.includes(review.status);
+  const why = missing === "posted" ? own`code review not posted. Mend: new comment opens: ${formOf("Code review")}`
+    : running ? own`Codex's runs. Mend: wait, or fallback posts: ${formOf("Code review")}` : own`second code review due. Mend: fallback posts: ${formOf("Code review")}`;
   return bound ? { sha: verdict.sha, done: false, why } : { sha: verdict.sha, done: true, why: `before this check came, so not waited for: ${why}` };
 }
 // whether withEvery asks its count of a pull request: opened from the count's day, its commits and files read, needing a

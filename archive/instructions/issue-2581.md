@@ -10,5 +10,8 @@ The index, and how an item is written: `archive/instructions.md`.
         review passed, each waiting for the owner to merge it by hand, since the host refuses auto-merge on a pull
         request already `clean` and auto mode refuses a session's own merge; a merge by hand checks nothing the gates
         have not, costs the owner's time, and runs against the core's aim, work that reaches its merge without the
-        owner. It stands behind "Auto-merge goes on as a pull request is marked ready" in `tasks/reviews.md`.
+        owner. It stands behind "Auto-merge goes on as a pull request is marked ready" in `tasks/reviews.md`. It widens
+        #2497's order to a pull request that waits on no review before its ready mark, the status holding the
+        revision's reviewer's posted reviews too; one that changes what runs with power keeps the order before, since
+        its own code can set the status (floor rule 3).
         Changes: #2497.
