@@ -175,18 +175,27 @@ const stops = ours.filter(h => h.event === "Stop").map(h => run(h.command, bare,
 ok(stops.length === 2 && stops.every(r => r.status === 0), "  the Stop hooks run there and let the session stop at a second stop in a row", stops.map(r => `${r.status} ${r.stderr}`).join("; "));
 // (--run, the edit and commit hooks', #2616: the step-aside and the modules it reads copied beside a probe that prints
 // what it is given and refuses, and a git on the path that takes two seconds: the probe runs in the step-aside's
-// stead, given the tool's input, its argument and the step-aside's time as HOOK_SECONDS, so the slow git counts in the
-// hook's budget, and the step-aside exits as it does)
+// stead, given the tool's input, its argument, the tool's environment as the tool gave it (git's settings files and
+// folder among it, which the step-aside's own guard changes for itself) and the step-aside's time as HOOK_SECONDS, so
+// the slow git counts in the hook's budget, and the step-aside exits as it does)
 if (process.platform !== "win32") {
   const beside = path.join(scratchDir("plugin-run-"), "scripts"), shim = scratchDir("plugin-slow-git-");
   fs.mkdirSync(beside);
   for (const f of ["plugin-aside.mjs", "git-entry.mjs", "own-read.mjs", "revision.mjs", "started.mjs", "own-mend.mjs", "guards.mjs", "tool-hooks.mjs"]) fs.copyFileSync(path.join(root, "scripts", f), path.join(beside, f));
-  fs.writeFileSync(path.join(beside, "probe.mjs"), 'import fs from "node:fs";\nprocess.stdout.write(JSON.stringify({ seconds: process.env.HOOK_SECONDS, args: process.argv.slice(2), input: fs.readFileSync(0, "utf8") }));\nprocess.exitCode = 2;\n');
+  fs.writeFileSync(path.join(beside, "probe.mjs"), 'import fs from "node:fs";\nprocess.stdout.write(JSON.stringify({ env: process.env, args: process.argv.slice(2), input: fs.readFileSync(0, "utf8") }));\nprocess.exitCode = 2;\n');
   fs.writeFileSync(path.join(shim, "git"), "#!/bin/sh\nsleep 2\nexit 1\n", { mode: 0o755 });
-  const ran = spawnSync(process.execPath, [path.join(beside, "plugin-aside.mjs"), "PreToolUse", "Bash", "probe.mjs", "commit", "--run"], { cwd: bare, input: edit, encoding: "utf8", timeout: 60_000, env: { ...process.env, CLAUDE_PROJECT_DIR: bare, PATH: `${shim}${path.delimiter}${process.env.PATH}` } });
+  const tool = { ...process.env, CLAUDE_PROJECT_DIR: bare, PATH: `${shim}${path.delimiter}${process.env.PATH}`, GIT_CONFIG_GLOBAL: path.join(shim, "global"), GIT_CONFIG_SYSTEM: path.join(shim, "system"), GIT_DIR: path.join(bare, ".git") };
+  delete tool.HOOK_SECONDS;
+  const ran = spawnSync(process.execPath, [path.join(beside, "plugin-aside.mjs"), "PreToolUse", "Bash", "probe.mjs", "commit", "--run"], { cwd: bare, input: edit, encoding: "utf8", timeout: 60_000, env: tool });
   const given = (() => { try { return JSON.parse(ran.stdout); } catch { return null; } })();
-  ok(ran.status === 2 && Number(given?.seconds) >= 2 && given.args.join(" ") === "commit" && given.input === edit,
-    "with --run the hook runs in the step-aside's stead, given the tool's input, its argument and the step-aside's time, which a slow git counts in, and the step-aside exits as the hook does", `${ran.status} ${ran.stdout} ${ran.stderr}`);
+  const { HOOK_SECONDS: seconds, ...rest } = given?.env ?? {};
+  const same = Object.keys(rest).length === Object.keys(tool).length && Object.entries(tool).every(([k, v]) => rest[k] === v);
+  ok(ran.status === 2 && Number(seconds) >= 2 && same && given.args.join(" ") === "commit" && given.input === edit,
+    "with --run the hook runs in the step-aside's stead, given the tool's input, its argument, the tool's environment unchanged and the step-aside's time, which a slow git counts in, and the step-aside exits as the hook does", `${ran.status} ${ran.stdout} ${ran.stderr}`);
+  // (and where a module the deciding loads cannot be loaded, the hook runs all the same, never none)
+  fs.rmSync(path.join(beside, "own-read.mjs"));
+  const broken = spawnSync(process.execPath, [path.join(beside, "plugin-aside.mjs"), "PreToolUse", "Bash", "probe.mjs", "commit", "--run"], { cwd: bare, input: edit, encoding: "utf8", timeout: 60_000, env: tool });
+  ok(broken.status === 2 && broken.stdout.includes('"args":["commit"]'), "with --run, a module the step-aside cannot load runs the hook all the same", `${broken.status} ${broken.stdout} ${broken.stderr}`);
 }
 
 // ---- the marketplace ----
