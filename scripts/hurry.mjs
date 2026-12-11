@@ -1,5 +1,5 @@
 // What the selection (select.mjs) allows its reading, so that however many files a pull request changes, and however
-// large the project, the selection answers within SECURITY.md's 5 s, rule 5 (#881, #962): the characters of the changed
+// large the project, the selection answers within security/inputs.md's 5 s (#881, #962): the characters of the changed
 // files of code together, the time the readers take over them together, the time the linking takes, and the time the
 // whole run takes from the watch's start, the project's own files read too, past any of which the selection reads no
 // more and the whole suite runs, its answer where it cannot tell a file's reach. Each reader holds one file to 2 s on

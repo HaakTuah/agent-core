@@ -1,7 +1,7 @@
 // Tests the step of the tests a change can reach where a project's tests run in several jobs (#1361, point 4): each job
 // on pull requests that names a test of the project's own must select in that job, since the RUN its step writes holds
 // in its own job alone, or run only where the change touched its paths (#1361, point 25); where no job names one, a
-// job that selects is enough, as before; and the expression of the test names answers within 5 s (rule 5, SECURITY.md)
+// job that selects is enough, as before; and the expression of the test names answers within 5 s (security/inputs.md)
 // at 20,000 names and megabytes of text. On the project the starter kit writes in a scratch folder. Node's own modules
 // and git.
 //
@@ -135,7 +135,7 @@ let unread;
 try { unread = step.check(project(dir)); } catch (e) { unread = e; }
 ok(unread instanceof Unread && unread.message.includes(".github/workflows/ui.yml"), "a workflow the reader cannot read that names a test is said not read, never read as done", unread);
 
-// (rule 5, SECURITY.md: the expression of every test name, run on each `run:` and on the whole text of a workflow the
+// (security/inputs.md: the expression of every test name, run on each `run:` and on the whole text of a workflow the
 // reader cannot read, answers in 5 s at 20,000 names that share a prefix, beside a workflow of megabytes, built here)
 const MANY = 20000, shared = i => `tests/shared-prefix-of-a-long-name-${i}-test.mjs`;
 const blob = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: dir, input: "", encoding: "utf8" }).trim();

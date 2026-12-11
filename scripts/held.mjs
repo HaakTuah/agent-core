@@ -60,7 +60,7 @@ export function heldPackages(root, configs) {
 function otherVersions(root, lockPath, packages) {
   const seen = new Set(packages.map((p) => `${p.name.toLowerCase()}@${p.version.toLowerCase()}`));
   let all = [];
-  // (NuGet's lock file read up to the 256 MB the licence check reads of one: SECURITY.md)
+  // (NuGet's lock file read up to the 256 MB the licence check reads of one: security/inputs.md)
   try { all = lockPackages(readOwn(path.join(root, lockPath), { root, bound: 256 * MIB }), lockPath).packages; } catch { /* (read above, or said unread) */ }
   return all.filter((q) => !seen.has(`${q.id.toLowerCase()}@${q.version.toLowerCase()}`)).map((q) => ({ name: q.id, version: q.version, path: q.id, direct: false }));
 }

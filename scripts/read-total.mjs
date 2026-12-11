@@ -60,7 +60,7 @@ const safe = s => asText(String(s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2
 // 240 patterns run a tree past them though within the names, and the failure's mend says so. The core's rule files are
 // 44, about 330 KB in all, giving 92 names of which 32 kinds, among them 16 path patterns, and their tries take a few
 // percent of the steps (about 2.5% on the 426 paths of main's last 30 merged pull requests, on 19 November 2026, a share
-// that moves with them); at these limits the worst case reads in about 2 s, within the 5 s SECURITY.md allows.
+// that moves with them); at these limits the worst case reads in about 2 s, within the 5 s security/inputs.md allows.
 export const LIMITS = { bytes: 1 << 20, all: 8 << 20, files: 200, kinds: 100, names: 300, steps: STEPS };
 const TOO_MUCH = ownMend`the rule files' text is past the ${LIMITS.all / (1 << 20)} MB the total read reads. Mend: keep the rule files to what the core holds, a module for each subject`;
 // A name the tree is asked for is a path inside it: relative, with no empty, "." or ".." segment, so that no name a rule

@@ -1,5 +1,5 @@
 // Hostile tests of manifest-reads.mjs's notes, step-checks-modules.mjs, core-owned.mjs's stubs and the copy's modules
-// (SECURITY.md, rule 5; the cases each file tries stand in scripts/hostile.mjs, "what the tests of the readers of a
+// (security/inputs.md; the cases each file tries stand in scripts/hostile.mjs, "what the tests of the readers of a
 // project's configs share"). Run by the core's tests workflow (.github/workflows/tests.yml). Git and Node's own
 // modules.
 //

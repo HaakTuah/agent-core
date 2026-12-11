@@ -79,8 +79,8 @@ that only comments or a reply to a review's comment. The `deny` entries block a 
 deletion by a push or a host call, or a push on `agents-stop` or gh step that names it, a second line beside the host's
 protection, which alone holds `main`. Since every entry matches the command's words alone, which can carry more than its
 kind, the hook before a shell command (`scripts/tool-hooks.mjs`) refuses, in every mode, a step an allow entry matches
-that is not its kind's plain form, each refusal saying why and its mend; what it reads to tell so, `SECURITY.md`, rule
-5, lists. In Claude Code the same hook answers `allow`, where it says nothing else, for a command that is one such call
+that is not its kind's plain form, each refusal saying why and its mend; what it reads to tell so, `security/inputs.md`
+lists. In Claude Code the same hook answers `allow`, where it says nothing else, for a command that is one such call
 alone, written in its plain form, that an entry of `main`'s copy of the settings matches, in a repository of an account
 that copy names, the entries loaded or not; a call that only reads, and any other form, go on to the classifier. This is
 the core's trial (#2379), since the documentation does not say a hook's `allow` skips the classifier; a call it allowed

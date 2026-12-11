@@ -1,4 +1,4 @@
-// What the hostile tests of the core's own inputs share (SECURITY.md, rule 5; #359): a scratch folder that is removed
+// What the hostile tests of the core's own inputs share (security/inputs.md; #359): a scratch folder that is removed
 // when the test ends, a project written into it, a check's failures read for their mend, and a read timed against the
 // few seconds a hostile input may take; and, for the tests of what reads a project's configs
 // (tests/hostile-configs-*-test.mjs), the scratch project they share the setup of. Node's own modules, check-runs.mjs,
@@ -33,7 +33,7 @@ export const quick = (fn) => { const t = Date.now(); const r = fn(); return r &&
 // ---- what the tests of the readers of a project's configs share (tests/hostile-configs-*-test.mjs) ----
 // Hostile tests of one input the core names under floor rule 5 (floor/topics/input.md): a project's configs of the
 // core's checks (checks/copies.json, shape.json, sizes.json, licences.json), its core-manifest.md and its SECURITY.md's
-// rule 5, a file for each reader (SECURITY.md, rule 5, names them). Each reader is tried, as each case's shape allows,
+// rule 5, a file for each reader (security/inputs.md names them). Each reader is tried, as each case's shape allows,
 // with too long, the wrong type, markup, a path that leaves the project, a number out of range, and nothing at all; each
 // fails with its mend or reads the input as not there, and reads and writes nothing outside the project. Test data is
 // made up.

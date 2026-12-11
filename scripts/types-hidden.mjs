@@ -5,7 +5,7 @@
 //   job that installs them) or not (#1110);
 // - every path that leads outside the project's root (TYPES_ROOT) and the install, every link followed and no name's
 //   case folded, reads as not there, so that no file outside the project, a private one on a developer's machine above all, reaches
-//   the compiler, whose error in a project's file can print a value it read there (floor rule 1; SECURITY.md).
+//   the compiler, whose error in a project's file can print a value it read there (floor rule 1; security/inputs.md).
 // Every function node:fs and node:fs/promises export, and each function it carries (realpathSync.native among them), is
 // wrapped here before the checkers load, by walking the exports, so that a call of the file system a checker reaches,
 // sync, by callback, by promise or by stream, is held whichever it is; only those that take a descriptor alone are left

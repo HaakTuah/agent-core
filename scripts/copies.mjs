@@ -218,7 +218,7 @@ function once(files, placeOf) {
   return files.filter(f => kept.has(f));
 }
 // Where a file of the work tree leads, as once() reads it: a regular file of the project's own of at most `bound` bytes
-// (CODE of code, PROSE of prose, the bound SECURITY.md gives an agent tool's files), and at most TOTAL bytes of them in
+// (CODE of code, PROSE of prose, the bound security/inputs.md gives an agent tool's files), and at most TOTAL bytes of them in
 // each run, each file counted once however many links lead to it; one that leads out of the project, to a folder, a
 // device or a pipe, or past a bound, is unread, and counted in `unread`, which the check notes.
 const CODE = 1 << 23, PROSE = 1 << 20, TOTAL = 1 << 28, unread = new Set();

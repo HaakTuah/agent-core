@@ -20,7 +20,7 @@ export const SIGNIN = "The daily try reads none of the owner's private projects"
 export const LINE = "daily-try counts: ";
 export const SHA = /^[0-9a-f]{40}$/u;
 const DAY = /^\d{4}-\d\d-\d\d$/u;
-// The limits of what is read here (SECURITY.md, rule 5): a runner's line of counts of 4 KB, past which it is in no
+// The limits of what is read here (security/inputs.md): a runner's line of counts of 4 KB, past which it is in no
 // form, and 10,000 of each count in it (CHECKS_MAX: the most checks one runner's pair of runs may count in a class, so
 // no runner's line can push the sum past what formed reads and stop the filing for every project); a runner's job log
 // of 16 MB, past which its line is read as none; and 256 runners, GitHub's most for one matrix, the projects past them

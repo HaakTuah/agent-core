@@ -29,7 +29,7 @@ export const PARTS = ["Who uses it", "What it does", "What it is not", "What is 
 export const READ = 50;
 // The most bytes of a purpose page read: past them it is refused unread, a failure with its mend.
 export const PAGE_MOST = 1 << 20;
-// the page's faults a run prints, the rest counted in one line (SECURITY.md, 5)
+// the page's faults a run prints, the rest counted in one line (security/inputs.md)
 export const SHOWN = 12;
 const tooBig = text => text !== null && Buffer.byteLength(text) > PAGE_MOST;
 const lines = text => String(text ?? "").split(/\r\n|\r|\n/u);

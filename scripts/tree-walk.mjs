@@ -4,7 +4,7 @@
 // give the parser, a file's size, its time and its tree's nodes. Node's own modules only: none.
 
 /** The largest file each reader gives its grammar, in characters, by its language: one past it has no functions told,
- *  as a file the grammar cannot read whole has none. SECURITY.md, rule 5, asks a pull request's file read within 5 s,
+ *  as a file the grammar cannot read whole has none. security/inputs.md asks a pull request's file read within 5 s,
  *  process and parser started; at these sizes the densest text found (C#'s `f(a,a,…)`, after a chain of casts that
  *  parses just inside the budget, Python's `def f(): x = a,a,…`) takes up to about 3 s through the whole selection on a
  *  4-core 2.1 GHz Xeon, most of C#'s in the walk after the parse, which no budget stops: C#'s `f(a,a,…)` took 2.9 s in
@@ -23,7 +23,7 @@ export const budgetOf = src => Math.min(1000 + src.length / 250, 2000);
  *  its nodes, not its characters: C#'s braces nested as deep as the grammar goes, or `f(a,a,…)`, hold one to one and a
  *  half nodes for each character, ordinary code (this core's own scripts) about a quarter to a third, so that 500,000
  *  characters of it hold about 150,000 nodes, and a file of data (strings in an array) about half, so that 375,000
- *  characters of it hold 210,000. SECURITY.md, rule 5, names this number; the reader on a tree that holds it, the
+ *  characters of it hold 210,000. security/inputs.md names this number; the reader on a tree that holds it, the
  *  densest text found (C#'s `f(a,a,…)`), took about 1.5 s in all on a 4-core 2.1 GHz Xeon, 2 s at 300,000 nodes. */
 export const MOST_NODES = 250_000;
 

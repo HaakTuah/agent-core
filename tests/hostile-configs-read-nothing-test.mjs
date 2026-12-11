@@ -1,4 +1,4 @@
-// Hostile tests of read-nothing.mjs's readNothing (#459) (SECURITY.md, rule 5; the cases each file tries stand in
+// Hostile tests of read-nothing.mjs's readNothing (#459) (security/inputs.md; the cases each file tries stand in
 // scripts/hostile.mjs, "what the tests of the readers of a project's configs share"). Run by the core's tests workflow
 // (.github/workflows/tests.yml). Git and Node's own modules.
 //

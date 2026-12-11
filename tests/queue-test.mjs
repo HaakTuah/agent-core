@@ -75,7 +75,7 @@ ok(!states(11) && !states(150) && states(10) && states(9999) && asked.length ===
 const throws = gh => { try { statesOf("o/r", gh); return false; } catch { return true; } };
 ok(throws(() => { throw new Error("no network"); }), "where GitHub cannot answer, the reading throws, never guessing");
 
-// hostile input (SECURITY.md, rule 5): GitHub's answers and the file's text, each refused or read as data
+// hostile input (security/inputs.md): GitHub's answers and the file's text, each refused or read as data
 for (const answer of ["not json", "{}", "null", page([null]), page([{ number: "11", state: "open" }]), page([{ number: 11, state: "closed" }]), page([{ number: -1, state: "open" }]), page([{ number: 1.5, state: "open" }]), page([{ number: 2 ** 60, state: "open" }]), page([{ state: "open" }])])
   ok(throws(() => answer), `an answer of ${answer.slice(0, 40)} is refused, never read as open or closed`);
 ok(throws(route => (/page=(\d+)/u.exec(route)[1] <= 100 ? page(Array.from({ length: 100 }, (_, i) => open(i + 1))) : page([]))), "an answer that never ends is refused at 100 pages");

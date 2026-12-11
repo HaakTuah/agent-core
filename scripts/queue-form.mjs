@@ -8,7 +8,7 @@ import { own } from "./own-mend.mjs";
 // no issue first ("#n", as the readers read it, so no reader takes it as a line) or holds more cells than its header (a
 // note, which the file never holds). A cell is split at each "|", as queue.mjs's reader splits it, so a "|" inside a
 // cell makes a cell more and is read as out of form; each pattern reads a line in one pass, whatever it holds
-// (SECURITY.md, rule 5).
+// (security/inputs.md).
 const cellsOf = row => row.trim().replace(/^\|/u, "").replace(/\|$/u, "").split("|");
 export function unformed(text) {
   const all = String(text ?? "").split("\n").map(l => l.replace(/\r$/u, "")), out = [];

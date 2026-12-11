@@ -46,7 +46,7 @@ function cut(s, open) {
 
 /** Of `files`, the folders they lie in, for `listed`: { by, under, pace }, `by` each folder by its last part, `under`
  *  each folder's files at any depth. `pace` is asked for each folder and each file, and again by `listed`, so a path of
- *  many folders runs the whole suite at the budget (SECURITY.md, rule 5): a folder named by its last parts is matched
+ *  many folders runs the whole suite at the budget (security/inputs.md): a folder named by its last parts is matched
  *  where it is looked up, not each tail held, which took time in step with the cube of a path's depth. */
 export function folders(files, pace = () => {}) {
   const by = new Map(), under = new Map();

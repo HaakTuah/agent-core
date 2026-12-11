@@ -218,7 +218,7 @@ for (const name of ["game-one", "tool-two"]) {
   ok(threw instanceof Error, "a fork whose own answer cannot be read throws, never read as none or as the owner's", String(threw?.message ?? threw));
 }
 
-// the hostile cases of what the try reads (SECURITY.md, rule 5): GitHub's answers, the projects' verdicts and what
+// the hostile cases of what the try reads (security/inputs.md): GitHub's answers, the projects' verdicts and what
 // --list found (those of the runners' lines: tests/daily-try-file-test.mjs)
 {
   const envs = [{ SHA: "not one", FOUND: "1", PRIVATE: "0", RUN_ID: "1", RUN_ATTEMPT: "1" }, { SHA, FOUND: "1", PRIVATE: "2", RUN_ID: "1", RUN_ATTEMPT: "1" }, { SHA, FOUND: "1", PRIVATE: "0", RUN_ID: "1/../../x", RUN_ATTEMPT: "1" }, { SHA, FOUND: "-1", PRIVATE: "0", RUN_ID: "1", RUN_ATTEMPT: "1" }];

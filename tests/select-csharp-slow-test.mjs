@@ -1,6 +1,6 @@
 // Tests the selection's time on C# a pull request writes to be slow to read (scripts/select-csharp.mjs, through
 // scripts/select-reach.mjs; #675): each of the files and MSBuild texts below, hostile or only very long, ends in the time
-// SECURITY.md item 5 allows, as a selection or as the whole suite, or late. It reads none of the cases' fixture: each
+// security/inputs.md allows, as a selection or as the whole suite, or late. It reads none of the cases' fixture: each
 // builds its own base, config and tests. Split from tests/select-test.mjs (#1380), where the selection's other cases
 // stand. Needs the parser (node scripts/install.mjs parser). Run by the core's tests workflow
 // (.github/workflows/tests.yml).

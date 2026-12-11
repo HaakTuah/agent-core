@@ -46,7 +46,7 @@ ok(r.status === 0 && said() === "RUN=  \n", "select: an empty diff selects no te
 // (dense code of each kind found for each reader at the largest it takes: one long list, braces nested as deep as the
 // grammar goes, one call of many arguments, after a chain of casts too, a line of many statements, a tuple of many
 // names, and statements C# holds no such thing as, which its grammar recovers from at about 50 s a megabyte; each read
-// as the job reads it, the process, its parser's thread and the grammar started, stopped at SECURITY.md's 5 s; each
+// as the job reads it, the process, its parser's thread and the grammar started, stopped at security/inputs.md's 5 s; each
 // timed run with --first off, the tests the branch adds not run on its base, so that the readers alone are timed)
 const filled = (head, unit, tail, size) => `${head}${unit.repeat(Math.floor((size - head.length - tail.length) / unit.length))}${tail}`;
 const nested = size => { const d = Math.floor((size - 22) / 2); return `class C { void M() ${"{".repeat(d)}${"}".repeat(d)} }\n`; };

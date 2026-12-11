@@ -20,7 +20,7 @@ import { lockVersionWrong } from "./npm-lock.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
-// (a lock file, and a package list it names, read up to the 64 MB the licence check reads of a file: SECURITY.md)
+// (a lock file, and a package list it names, read up to the 64 MB the licence check reads of a file: security/inputs.md)
 const LOCK_MAX = 64 * MIB;
 const KINDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
 const own = (key) => key === "" || !`/${key}/`.includes("/node_modules/");

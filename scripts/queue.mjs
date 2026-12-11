@@ -8,7 +8,7 @@
 // waits on takes two forms (tasks/planning.md, "One at a time orders the merges, not the building"; #1180): "#n", a
 // line whose code it needs, which it starts after, and "after #n", a line it only merges after, which holds back no
 // start: each "#n" that follows the word "after" up to a ";" is of the second. Its
-// text and GitHub's answers are untrusted (SECURITY.md, rule 5): each is checked against its form, and only the
+// text and GitHub's answers are untrusted (security/inputs.md): each is checked against its form, and only the
 // repository's name reaches gh's route. Reads the issues through gh (GITHUB_REPOSITORY and
 // GH_TOKEN where GitHub's job sets them; else the repository origin names, or, in the core, its own address, and gh's
 // sign-in); writes the progress file with --clear alone.
@@ -39,7 +39,7 @@ import { own } from "./own-mend.mjs";
 guardProcess();
 
 export const FILE = "QUEUE.md";
-export const LARGEST = 1 << 20; // (bytes: a progress file past it is refused, never read; SECURITY.md, rule 5)
+export const LARGEST = 1 << 20; // (bytes: a progress file past it is refused, never read; security/inputs.md)
 const ROW = /^\|([^|]*)\|/u, ITEM = /^(\s*)(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?#(\d{1,9})\b/u;
 // The numbers what a line waits on names, a range "#a to #b" (at most a hundred wide) named whole, a number another
 // repository's name leads (`owner/name#n`) skipped.
@@ -232,7 +232,7 @@ function checking(FILE, got, at) {
 }
 
 // The progress file where the command runs: a project's, as its manifest names it; the core's own where none stands.
-// A project's slot is input (SECURITY.md, rule 5): a path taken only where it is a Markdown file inside the project,
+// A project's slot is input (security/inputs.md): a path taken only where it is a Markdown file inside the project,
 // out of .git and of `outside` (the core's copy, or the library that carries it), and no protected file (floor rule 3:
 // RULES, an agent tool's folder, and `rules`, the files its SECURITY.md adds); else null, which fails.
 const TOOLS = /^\.git(?:\/|$)|(?:^|\/)\.(?:codex|kiro|agents?)(?:\/|$)/iu;

@@ -109,7 +109,7 @@ ok(tasksOf([alert(13, "made-up-thing")], [pull("Bump the npm group across 1 dire
   ok(LABELS.includes("bug") && LABELS.includes("queued"), "it is filed as a bug, which needs no line in the queue");
 }
 
-// ---- hostile input (SECURITY.md, rule 5): a pull request's description and title of GitHub's most, within 5 s ----
+// ---- hostile input (security/inputs.md): a pull request's description and title of GitHub's most, within 5 s ----
 {
   const big = "Bumps " + "[".repeat(65530), many = Array.from({ length: 50 }, (_, i) => alert(100 + i, `made-up-${i}`));
   const pulls = Array.from({ length: 20 }, () => ({ ...pull("Bump " + "a ".repeat(150) + "from 1 to 2", `dependabot/pip/${"a-".repeat(150)}`), body: big }));
