@@ -1,6 +1,6 @@
 # What the tests cost
 
-Read when a test or a suite is added, changed or taken out, when the jobs that run them or a pull request's checks
+Read when a test or a suite is added, changed or taken out, when the jobs that run them or a PR's checks
 change, when a measurement may run an hour or more, and by the audit's reader (#275, #321): the kinds `test`,
 `workflow` and `audit`. How a test is written: `tasks/test-writing.md`; where they run and when, and what is
 measured of them: `tasks/test-runs.md`; how strong they are, and one taken out: `tasks/test-strength.md`. What every
