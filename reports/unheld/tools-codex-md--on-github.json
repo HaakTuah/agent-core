@@ -1,5 +1,6 @@
 {
   "rule": "tools/codex.md: On GitHub",
   "mark": "check",
+  "by": "#2545",
   "why": "it binds the sessions that post where Codex reads, so it does not only describe, as an earlier proposal read it: a session's comment or pull request description, told from the owner's own by its tool's attribution line (floor rule 4), that holds Codex's mention anywhere but in an ask whose text is the line `@codex review` followed only by that attribution line, and a comment that asks Codex for a security review, are read exactly from the pull request's comments and description, the rule as worded, in part: whether a mention was meant and what Codex answered stay unread"
 }

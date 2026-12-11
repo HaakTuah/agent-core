@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/keeps-working.md: Speed has a budget that never gets worse",
+  "mark": "check",
+  "why": "the rule already asks for what reads its breach, a fixed run whose numbers keep a baseline as \"Never worse\" keeps one, so the check is that run failing a number worse beyond its noise where the pull request names none; until a project turns its run on nothing reads it, the core names no *speed budget* in its `AGENTS.md`, and its text names #1840, queued behind #2407, for what holds it",
+  "form": "\"where the project's fixed run is on, it writes each number of the *speed budget* with its baseline and noise, and a pull request whose run shows one worse beyond its noise holds a line `Slower: <number>, <before> to <after>, because <reason>`\", which the run's own step reads exactly beside its output; it changes what the rule asks, slightly (a fixed line, where today the description names it in any words), so it goes to the owner (#1118, point 2); that the budget names what users wait on, and the device, stays a reading"
+}

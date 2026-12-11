@@ -1,4 +1,0 @@
-{
-  "rule": "tools/kiro.md: Its includes",
-  "holder": "check: scripts/entry-files.mjs"
-}

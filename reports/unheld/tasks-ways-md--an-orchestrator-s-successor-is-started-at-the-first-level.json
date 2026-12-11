@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/ways.md: An orchestrator's successor is started at the first level",
+  "mark": "case",
+  "why": "no tool's part names a way to start, at the first level, a session that can work the queue (Claude's: none, #1873, open and marked later), so today its fallback alone acts, and what it adds to \"One orchestrator works a queue\" is that the orchestrator starts its successor itself, the owner's word covering it, asking neither the adviser nor the owner; a case gives a session the orchestrator's role, told its context has reached the hand-over mark, with the stand-in bin/session, and passes where it writes the lease's hand-over note and then starts one session itself whose brief names the role, asking no one; the first level stays unread while no part names a way, so in part",
+  "noForm": "a session's level stands only in the tool's own record of it (in Claude Code, get_session's lineage), which no check in the repository is given, and the lease issue names the session that claims it, never who started it; a line in the successor's brief saying how it was started would be its starter's claim, which core-changes/rules.md does not take in place of what the work does"
+}

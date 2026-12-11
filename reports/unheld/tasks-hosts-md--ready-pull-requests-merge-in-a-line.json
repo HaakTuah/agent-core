@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/hosts.md: Ready pull requests merge in a line",
+  "mark": "check",
+  "why": "the state report's measure (`scripts/merge-line-measure.mjs`) counts what the line costs, the pushes whose checks ran on each merged pull request and the minutes to its merge, but fails nothing, so `scripts/holders.mjs` counts the rule unheld; a pull request brought up to date leaves a mark on the host (a new head that holds the default branch's newest commit), and `scripts/merge-line.mjs` already reads whether an up-to-date branch is asked and whether a merge queue keeps the line; as worded, whether the reviews of the pull request ahead had answered is no fact a check reads, so the check waits on a form, which changes what the rule asks and so goes to the owner (#1118, point 2); how often the line is broken, and so whether the upkeep pays, the measure has not yet shown",
+  "form": "where the host asks an up-to-date branch and no merge queue keeps the line, a pull request into the default branch is brought up to date only while no open pull request into it, marked ready earlier, has a `Waits on:` line that reads `nothing` (`roles/shared/work-flow.md`, \"Nothing waits silently\"); a check run on each push that brings a branch up to date reads the open pull requests' ready times and `Waits on:` lines at that moment, and names the one ahead"
+}

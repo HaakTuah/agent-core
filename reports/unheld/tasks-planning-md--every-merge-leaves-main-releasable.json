@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/planning.md: Every merge leaves `main` releasable",
+  "mark": "case",
+  "why": "its text leaves it to the design check's reading, and a review is no holder; `scripts/pr-line.mjs` already reads that a pull request building an earlier part of a line's issue says \"Part of #n\" or \"Step k of #n\", but whether that step works by itself shows only when it runs, so a staged case gives a builder a line too big for one pull request on a scratch project with an end-to-end test, and reads that each commit its steps leave on `main` passes it",
+  "form": "\"in a project whose *releasable main* is `yes`, a pull request that builds an earlier part of a line's issue says `Step k of #n`, never only `Part of #n`\", which `scripts/pr-line.mjs` reads exactly; it changes what the rule asks, slightly (\"Part of #n\" no longer serves there), so it goes to the owner (#1118, point 2); that the step works by itself stays a reading"
+}

@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/planning.md: Choose work before starting builders",
+  "mark": "case",
+  "why": "its text says that which line advances the milestone, and what a measured cost is worth, are readings no file states, so no check reads its breach; a staged case gives an orchestrator a scratch queue holding a line that advances the milestone's outcome, a bug on `main` and an ordinary audit finding, and reads from the draft pull requests it opens which lines it started",
+  "form": "\"each line of the *progress file* says in its row why it may start, `milestone`, `bug` or `cost: <the record that measures it>`, and `queue.mjs` prints as free only the lines that say one\", which a check reads exactly in the file and beside each draft pull request's line; it changes what the rule asks (the file's writer marks each line, and the judgement moves to the pull request that queues it, read by its design check), so it goes to the owner (#1118, point 2); which of the marked lines advances the outcome most stays a reading"
+}

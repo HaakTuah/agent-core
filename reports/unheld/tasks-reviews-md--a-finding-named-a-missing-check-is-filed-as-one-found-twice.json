@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/reviews.md: A finding named a missing check is filed as one found twice",
+  "mark": "check",
+  "why": "`scripts/review-record.mjs` lists each such finding by its pull request and rule, and the monthly state report names the step (`scripts/state-report.mjs`), but no check reads that the issues are filed; that script, which the session already runs with the host's token, could look each listed finding up among the issues and fail where none takes it, without guessing once the issue names it in a fixed line, a check that would hold \"Found twice\" in point 8 the same way",
+  "form": "\"each issue filed for a listed finding holds a line `Found in: #<pull request>` and the rule's file and bold lead on a line `Rule:`, and `scripts/review-record.mjs` fails where a finding it lists under 'Named a missing check on a rule that stands' has no issue with both\", which it reads exactly; it changes what the rule asks, slightly (fixed lines in the issue, and an issue that took the finding in other words no longer serves), so it goes to the owner (#1118, point 2); whether an open issue already takes the breach in its own words stays a reading"
+}

@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/keeps-working.md: A failure can be replayed from what it left",
+  "mark": "case",
+  "why": "its text names #1815, queued behind #2407, for what holds it, and no script of the core reads a project's failures; which failures a product has, and whether the record one leaves holds what made it, are read only by running the product into them, so a staged case gives a session a task on a scratch program that can fail, makes it fail, and reads that the record left holds the version, the input or seed and the step and stays on the device; one scratch program could serve this case and \"A save never leaves half a file\"'s",
+  "noForm": "what counts as a failure, and which input made it, turn on the product: a fixed record (lines `Version:`, `Input:` or `Seed:`, `Step:`) is readable only in a record a failure already left, and no check finds the failures that left none without running the product into them; that the record is sent with one action and holds nothing secret or personal stays a reading"
+}

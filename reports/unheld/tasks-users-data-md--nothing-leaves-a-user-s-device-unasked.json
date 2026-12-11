@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/users-data.md: Nothing leaves a user's device unasked",
+  "mark": "check",
+  "by": "#1880",
+  "why": "it guards against rare harm, so it gets a holder: the browser itself, a maintained tool, refuses a font, script or picture from any source a page's content security policy does not name, and #1880 (queued) item 2 is the check that the policy names only the product's own address and what the map names, with item 1 reading every address the running product contacted against the map; both read the breach exactly, in part, since a product that is no web page carries no such policy and is read by item 1 alone, and whether the need the map names is a true one stays a reading"
+}

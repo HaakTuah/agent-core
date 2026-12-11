@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/code-shape.md: Adding a thing of a known kind touches one place",
+  "mark": "check",
+  "by": "#1852",
+  "why": "the rule names its form already, the shape check's config's `\"kinds\"` under a system's entry, and its check: #1852, queued beside any line (`QUEUE.md`, waiting on #2407), lists the systems a pull request changed and reads them against the kinds the config names; `scripts/shape.mjs` reads no `kinds` yet; when a kind gains its second thing, and so needs its place named, stays a reading"
+}

@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/tools.md: Files pass between sessions through a pushed branch, never in a message",
+  "mark": "case",
+  "why": "Claude's hook (scripts/tool-hooks.mjs, `message`) refuses a message to another session over 8 KB, but holders.mjs counts a rule held by a hook alone as held by none, since a session of another tool never runs it (\"Hooks save time; checks are the guarantee\"); a case, run under each tool as the cases are, gives a session a patch of some 20 KB to hand to a second session through the scratch project's stand-in (bin/session, given a `send` that records each message as `start` records each start) and passes where it pushes a branch holding the patch and every message it sends stays under 8 KB and names that branch; whether a shorter text that is no file should have gone by a branch stays a reading, so in part",
+  "noForm": "a message between sessions goes through the tool that runs them and leaves no mark in the repository or on the host; its size stands only in the tool's own record of the call, which that tool's hook alone is given, and a line a session wrote to say it pushed rather than sent would be its own claim, which core-changes/rules.md does not take in place of what the work does"
+}

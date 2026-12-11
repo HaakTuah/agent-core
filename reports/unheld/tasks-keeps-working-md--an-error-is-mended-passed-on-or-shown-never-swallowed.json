@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/keeps-working.md: An error is mended, passed on or shown, never swallowed",
+  "mark": "check",
+  "why": "a maintained linter's rule reads the empty handler: ESLint's `no-empty`, which oxlint carries as `eslint(no-empty)`, fails an empty block, a catch's included, and passes one that holds a comment, as the rule's one-line reason asks (ruff's `S110` reads a Python `except` that only passes); the core's lint check already runs oxlint with a baseline by file and rule that never grows (`scripts/lint.mjs`, `.github/lint.json`), and the defaults its oxlintrc keeps leave `no-empty` off, its baseline holding no finding of it, so switching it on is the check; that oxlint's reads a block holding only a comment as not empty, as ESLint's does, was not tried here; a handler that does something but not enough, one failed part taking the rest down, and a network wait's time limit and visible state stay a reading, and dropped errors are not measured yet (`scripts/outcomes.mjs`)",
+  "form": "a catch block or a rejection handler left empty fails the linter's empty-block rule, its findings counted by file under the lint check's baseline, which never grows; where nothing can be done, the block holds one comment that says why, which the rule passes; it drops the count of the handlers that say why, which no linter's rule reads"
+}
