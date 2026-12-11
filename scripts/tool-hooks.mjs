@@ -208,10 +208,11 @@ const innerOf = (ch, word, bare, seen) => /[<>]/u.test(ch) && (seen.odd || (bare
 // (where the shell's word ends, read at `ch`, an unquoted character of the word so far: at an inner sign (innerOf), or
 // at the unquoted `&` just before it (`amp`) that opens a `&>`; -1 where `ch` is no inner sign)
 const cutOf = (ch, word, bare, amp, seen) => (!innerOf(ch, word, bare, seen) ? -1 : ch === ">" && amp === word.length - 1 ? amp : word.length);
-// The reading's own time: where reading a command's text, without what it asks of git or the disk, passes READ_BUDGET,
-// the hook refuses it every time (READ_PAST), since a call that runs past the hook's own budget is asked about once and
-// goes through when made again (guarded). Its steps are each word's characters and each part, the clock read every
-// 1024th; outside a reading (readWithin) there is no bound.
+// The reading's own time: where the commit reader's or the guard of main's ref's reading of a command (commitOf,
+// mainMoveOf), what they ask of the disk counted in it, passes READ_BUDGET, the hook refuses it every time (READ_PAST),
+// since a call that runs past the hook's own budget is asked about once and goes through when made again (guarded). Its
+// steps are each word's characters and each part, the clock read every 1024th; outside a reading (readWithin) there is
+// no bound.
 export const READ_BUDGET = 8_000;
 export const READ_PAST = `Not run: reading the command took the hook longer than its ${READ_BUDGET / 1000} seconds, so a guarded step in it could go unread (floor rules 1, 3 and 11). Split it into shorter commands, or write a long text with the editor's own tools.`;
 class ReadPast extends Error {}
