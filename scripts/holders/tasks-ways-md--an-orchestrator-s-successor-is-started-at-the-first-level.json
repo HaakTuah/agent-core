@@ -1,5 +1,6 @@
 {
   "rule": "tasks/ways.md: An orchestrator's successor is started at the first level",
   "behind": ["#1858.4"],
-  "number": "correction: does not work; outcome: robust"
+  "number": "correction: does not work; outcome: robust",
+  "noCheck": "a session's level stands only in the tool's own record of it, which no check in the repository is given; a staged case could hold it in part, as its proposal in reports/unheld/ says"
 }

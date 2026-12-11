@@ -17,7 +17,8 @@ Read in the core by the sessions that read `tasks/cleaning.md`, with it: the kin
   topic's opening names and that reads more only by opening it, by no more than the topic's opening and its pointer
   (#2311), while every role and every other kind of task reads less and the sum falls. It goes both ways: two
   files the same readers always open together are joined where the sum goes down by it, and a file of any size that
-  several kinds of task open is a candidate, the core's audit's reader being shown those most read first (`--candidates`).
+  several kinds of task open is a candidate, the core's audit's reader being shown those most read first (`--candidates`)
+  and saying of each whether a part is all most of its readers need.
   It does not mean reading is cut by keeping a session from what its task calls for, nor anything in a project, whose
   copy of the core changes only by a sync and whose own files "Size asks" (`tasks/cleaning.md`) holds, nor a split of a
   file whose lines are for two places, which the core's "A file is taken or left whole" (`core-changes/rules.md`)
