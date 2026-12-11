@@ -11,12 +11,12 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 | --- | --- | --- |
 | #1968 | rule builder; the rules that go or move first | |
 | #441, with #484's 6 to 10 | rule builder | |
-| #943, #1156, #1132, #1255, #1778's rest | builder; a split each, meaning kept; #1255 after #1161 | |
+| #1156, #1255, #1778's rest | builder; a split each, meaning kept; #1255 after #1161 | |
 | #692, points 2 to 5 | rule builder; rebuilt on `main` from the reading branch | |
 | #2472 | rule builder | |
 | #2265, point 1 | Opus at high | the splits |
-| #1968's checks, worst first, with #2544, #2545, #2546, #2548, #2554, #2555 | rule builder | #1968 |
-| #1528 | strongest builder | the rows above |
+| #1968's checks, worst first; #2544 to #2546, #2548, #2554, #2555 | rule builder | #1968 |
+| #1528 | strongest builder | rows above |
 
 ### Release 11's chain: #2537
 
