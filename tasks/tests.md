@@ -109,8 +109,9 @@ check here reads is the *shape check*'s config.
   same commit in the same job, which the record names: the session that meets it, or the audit's next cleaning task,
   mends it or takes it out, saying so under "Readings taken". It does not mean that a job is never run again: a job
   run again for a cause outside the tests (a runner lost, the network) says so in the pull request, and one on the
-  default branch is run again and filed as `tasks/test-runs.md` says of a check failed on the default branch. Reason: a test that fails at random teaches every session to run again rather than read. Held by the
-  audit, through the record.
+  default branch is run again and filed as `tasks/test-runs.md` says of a check failed on the default branch. Reason:
+  a test that fails at random teaches every session to run again rather than read. Held by the audit, through the
+  record.
 - **A check that fires names its rule, and the session it stopped says whether it fired rightly** (#692, point 12). By
   default a check of the core's that fails a pull request says, beside what is wrong and its mend, the rule it holds,
   whole, as `core/scripts/rule.mjs` gives it, so the session can judge the failure against what the rule is for. The
