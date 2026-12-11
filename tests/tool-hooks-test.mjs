@@ -636,6 +636,15 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(/docs\/AGENTS\.md is a protected file/.test(dangling[0].stderr) && /\.github\/workflows\/x\.yml is a protected file/.test(dangling[1].stderr), "an edit through a link to a protected file not made yet is guarded as that file", dangling.map(x => `${x.status} ${x.stderr}`).join(" / "));
   fs.rmSync(path.join(dir, "later.md"));
   fs.rmSync(path.join(dir, ".gh"));
+  // (a link whose name holds a `\`, a character of a name but on Windows, to a protected folder, and a file not made yet
+  // under it: the path is cut into names where the system cuts it)
+  if (process.platform === "win32") console.log("not run: a link whose name holds a backslash: on Windows it cuts the path");
+  else {
+    fs.symlinkSync(".github", path.join(dir, "g\\h"));
+    r = run(t.edit, { session_id: `${id}-slashed`, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "g\\h", "workflows", "new.yml") } });
+    ok(r.status === 2 && /\.github\/workflows\/new\.yml is a protected file/.test(r.stderr), "an edit through a link whose name holds a backslash, to a file not made yet, is guarded as the file it would make", `${r.status} ${r.stderr}`);
+    fs.rmSync(path.join(dir, "g\\h"));
+  }
   // (and its target read from where its folder really lies, never from the folder's name: d -> x/y, x/y/L -> ../../...)
   fs.mkdirSync(path.join(dir, "x", "y"), { recursive: true });
   fs.symlinkSync(path.join("..", "..", ".github", "workflows", "w.yml"), path.join(dir, "x", "y", "L"));

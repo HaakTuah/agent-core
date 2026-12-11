@@ -3238,11 +3238,13 @@ export function farStart(input, kind, windows = process.platform === "win32") {
 // far as the path exists, the rest as named (a link's target read from where its folder really lies); forty links
 // deep at most, as the system follows them. Read by the system's own resolver, which on Windows also writes a short
 // name (C:\Users\RUNNER~1, a temp folder's say) long, as git names the root: Node's own leaves it short (#2041). Where
-// the whole path does not exist, its folders are read down from its root to the first that does not, so a path of
-// many folders that do not exist costs a read or two, where reading up from its end cost one a folder (#2578).
+// the whole path does not exist, its folders are read down from its root to the first that does not, so a path costs a
+// read a folder that exists, and two, where reading up from its end cost one a folder, existing or not (#2578); its
+// names cut where the system cuts a path, a `\` a character of a name on any system but Windows.
+const NAMES_CUT = path.sep === "\\" ? /[\\/]+/u : /\/+/u;
 function real(p, depth = 0) {
   try { return fs.realpathSync.native(p); } catch {}
-  const { root } = path.parse(p), names = p.slice(root.length).split(/[\\/]+/u).filter(Boolean);
+  const { root } = path.parse(p), names = p.slice(root.length).split(NAMES_CUT).filter(Boolean);
   let at = root;
   for (const [i, name] of names.entries()) {
     const next = path.join(at, name), rest = names.slice(i + 1);
@@ -4333,7 +4335,8 @@ function ledAll(parts, starts) {
 }
 // (git's places: the files and folders of git's settings, and the folders git keeps the project's repository in, read
 // from its `.git` where that is a file, as a work tree's or a moved folder's is; each as named and as the disk holds it,
-// one named from a drive's root (`/etc/gitconfig`) on Windows on the project's drive too, where a command's own lands;
+// each also read from the project's root: one named from a root with no drive (`/etc/gitconfig`) so lies on Windows on
+// the project's drive too, and one a variable names relatively in the project's folder too, where a command's own lands;
 // never a device such as /dev/null, where git's settings may be set to be read from and a write changes nothing)
 function gitPlaces(top) {
   const home = os.homedir(), places = [path.join(home, ".gitconfig"), path.join(process.env.XDG_CONFIG_HOME || path.join(home, ".config"), "git"), "/etc/gitconfig", process.env.GIT_CONFIG_GLOBAL, process.env.GIT_CONFIG_SYSTEM].filter(p => p && !DEVICES.test(p));
