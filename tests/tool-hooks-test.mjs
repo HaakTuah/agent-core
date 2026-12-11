@@ -1405,6 +1405,12 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     // of zsh; and that grammar's words where the shell starts a command after them, as after a `}`, `fi` or `]]`)
     "git fetch . bisect run +refs/heads/x:refs/remotes/origin/main", "git fetch -o bisect run +refs/heads/x:refs/remotes/origin/main",
     "git -C . bisect run git update-ref refs/remotes/origin/main HEAD",
+    // (git's words after a substitution, `$(…)` or a backtick's, which the shell gives git with the words before it; a
+    // `(` that goes on from a word after one; and a process's substitution, `<(…)`)
+    "git update-ref $(true) refs/remotes/origin/main x", "git update-ref `true` refs/remotes/origin/main x", "git branch $(true) -r -d origin/main",
+    "git fetch . $(true) x:refs/remotes/origin/main", "git -C $(pwd) update-ref refs/remotes/origin/main HEAD", "git update-ref $(true)$(true) refs/remotes/origin/main x",
+    "git update-ref refs/$(echo)(remotes)/origin/main x", "git update-ref refs/`true`(remotes)/origin/main x", "git update-ref refs/$(echo)@(remotes)/origin/main x",
+    "git branch <(true) -r -d origin/main",
     "git fetch . then +refs/heads/x:refs/remotes/origin/main", "git fetch . else +refs/heads/x:refs/remotes/origin/main", "git fetch . time +refs/heads/x:refs/remotes/origin/main",
     "git fetch . { +refs/heads/x:refs/remotes/origin/main", "git fetch . do +refs/heads/x:refs/remotes/origin/main", "git fetch origin ! x:refs/remotes/origin/main",
     "git symbolic-ref refs/@(remotes)/origin/ma@(in|x)", "git update-ref refs/@(remotes)/origin/main HEAD", "git update-ref refs/(remotes)/origin/main HEAD",
@@ -1415,6 +1421,7 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "git commit -m \"read .git/config and git update-ref refs/remotes\"", "git add .gitignore && git commit -m x", "git push -u origin feature", "git -c fetch.recurseSubmodules=on-demand push", "git symbolic-ref -q HEAD",
     "git reflog show refs/remotes/origin/main", "cp README.md /tmp/x", "rm -rf node_modules", "rm -f .git/index.lock", "cd src && rm -rf ../dist", "bash -c 'git status'", "GIT_TERMINAL_PROMPT=0 git fetch origin main",
     "if git diff --quiet; then git status; fi", "for f in $(git ls-files); do echo $f; done", "git commit -m \"then do it\"", "git bisect run make test", "git -C . bisect run make test", "( git status )",
+    "git commit -m \"$(cat <<'EOF'\nthen do it\nEOF\n)\"", "git log $(git merge-base HEAD origin/main)..HEAD", "git diff `git rev-parse HEAD~1` -- x", "echo $(git rev-parse HEAD) done",
     // (another repository's pushes sent to a helper, as a release's trial blocks a clone's, and its remotes read; plain
     // reads and copies)
     `git -C ${other} remote set-url --push origin no-push://the-trial`, `git -C ${other} remote get-url --push origin`,
