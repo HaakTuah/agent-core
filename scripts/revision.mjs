@@ -156,16 +156,11 @@ export function stopped(r, where, within) {
 // environment or of the user's or the system's settings to run, core.fsmonitor off and no hooks. A repository's own
 // settings are held where git is started (git-entry.mjs). Once a process: a second call changes nothing.
 let processGuarded = false;
-let processGiven;
 export function guardProcess() {
   if (processGuarded) return;
   processGuarded = true;
-  processGiven = { ...process.env };
   for (const name of Object.keys(process.env)) if (elsewhere.test(name)) delete process.env[name];
   const env = gitEnv(process.env);
   for (const name of Object.keys(process.env)) if (!(name in env)) delete process.env[name];
   Object.assign(process.env, env);
 }
-// The environment the process was given, as it stood before the guard changed it (as it stands, where the guard has not
-// run), for a script that hands it on unchanged: plugin-aside.mjs, to the hook it runs.
-export const givenEnv = () => ({ ...(processGiven ?? process.env) });

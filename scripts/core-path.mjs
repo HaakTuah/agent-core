@@ -249,6 +249,21 @@ export function toolForm(core, which) {
   const run = `d=f.mkdtempSync(p.join(o.tmpdir(),'tmp.'));try{f.writeFileSync(p.join(d,'tool-hooks.mjs'),s.stdout);x=c.spawnSync(process.execPath,[p.join(d,'tool-hooks.mjs'),'${which}'],{stdio:'inherit',env:Object.assign({},process.env,{HOOK_SECONDS:String(Math.floor(process.uptime()))})})}finally{f.rmSync(d,{recursive:true,force:true})}process.exit(x.status===null?1:x.status)`;
   return `node -e "${git}${fetch}${pin}${refused}${run}"`;
 }
+// (git's start in the form's text is written with its parenthesis escaped, as hook-source.mjs's is, so the check that
+// no script starts git but through git-entry.mjs, tests/git-guard-test.mjs, does not read the text as one; the string is
+// the same)
+
+/** The plugin's command for the edit or commit hook, `which`, at its `matcher` (.claude-plugin/plugin.json; #2616): a
+ *  node program of node's own modules alone, as toolForm's is, that asks plugin-aside.mjs whether the project's settings
+ *  run the hook already, ending it past the hook's budget, and runs the plugin's copy of the hook unless it says so
+ *  (exit 0). So a fault in the step-aside, its modules failing to load among it, runs the hook, never none; the hook
+ *  gets the tool's input and environment as the tool gave them, and the whole seconds node has run as HOOK_SECONDS,
+ *  so the time spent deciding counts in its one budget. */
+export function pluginForm(matcher, which) {
+  const aside = `c=require('child_process');p=require('path');d=p.join(String(process.env.CLAUDE_PLUGIN_ROOT),'scripts');a=c.spawnSync(process.execPath,[p.join(d,'plugin-aside.mjs'),'PreToolUse','${matcher}','tool-hooks.mjs','${which}'],{stdio:'ignore',timeout:Math.max(1,${BUDGET[which]}-Math.floor(process.uptime()*1e3)),killSignal:'SIGKILL'});if(a.status===0)process.exit(0);`;
+  const run = `x=c.spawnSync(process.execPath,[p.join(d,'tool-hooks.mjs'),'${which}'],{stdio:'inherit',env:Object.assign({},process.env,{HOOK_SECONDS:String(Math.floor(process.uptime()))})});process.exit(x.status===null?1:x.status)`;
+  return `node -e "${aside}${run}"`;
+}
 
 /** The text of Claude Code's settings as the starter kit writes it (core/), with its hooks' commands those for the
  *  copy at `core.path` (hookCommands), as a project whose manifest names another path holds them; unchanged where the

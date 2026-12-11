@@ -46,7 +46,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" PreToolUse 'Edit|Write|MultiEdit|NotebookEdit' tool-hooks.mjs edit --run",
+            "command": "node -e \"c=require('child_process');p=require('path');d=p.join(String(process.env.CLAUDE_PLUGIN_ROOT),'scripts');a=c.spawnSync(process.execPath,[p.join(d,'plugin-aside.mjs'),'PreToolUse','Edit|Write|MultiEdit|NotebookEdit','tool-hooks.mjs','edit'],{stdio:'ignore',timeout:Math.max(1,15000-Math.floor(process.uptime()*1e3)),killSignal:'SIGKILL'});if(a.status===0)process.exit(0);x=c.spawnSync(process.execPath,[p.join(d,'tool-hooks.mjs'),'edit'],{stdio:'inherit',env:Object.assign({},process.env,{HOOK_SECONDS:String(Math.floor(process.uptime()))})});process.exit(x.status===null?1:x.status)\"",
             "timeout": 20
           }
         ]
@@ -56,7 +56,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" PreToolUse 'Bash' tool-hooks.mjs commit --run",
+            "command": "node -e \"c=require('child_process');p=require('path');d=p.join(String(process.env.CLAUDE_PLUGIN_ROOT),'scripts');a=c.spawnSync(process.execPath,[p.join(d,'plugin-aside.mjs'),'PreToolUse','Bash','tool-hooks.mjs','commit'],{stdio:'ignore',timeout:Math.max(1,25000-Math.floor(process.uptime()*1e3)),killSignal:'SIGKILL'});if(a.status===0)process.exit(0);x=c.spawnSync(process.execPath,[p.join(d,'tool-hooks.mjs'),'commit'],{stdio:'inherit',env:Object.assign({},process.env,{HOOK_SECONDS:String(Math.floor(process.uptime()))})});process.exit(x.status===null?1:x.status)\"",
             "timeout": 30
           },
           {
