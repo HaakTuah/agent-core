@@ -69,7 +69,7 @@ passes(run(project()), "a project as the starter kit writes it, with no list, pa
   // whose script is handed more of the environment, is not)
   const edit = toolOf("edit"), bound = ",timeout:Math.max(1,15000-Math.floor(process.uptime()*1e3)),killSignal:'SIGKILL'";
   const nodeVariants = [edit.replace("[p.join(d,'tool-hooks.mjs'),'edit']", "[p.join(d,'other.mjs'),'edit']"), edit.replace("f.writeFileSync(p.join(d,'tool-hooks.mjs')", "f.writeFileSync(p.join(d,'..','tool-hooks.mjs')"),
-    edit.replace("d=f.mkdtempSync(p.join(o.tmpdir(),'tmp.'))", "d=p.join(o.tmpdir(),'tmp.')"), edit.replace("process.exit(x.status===null?1:x.status)", "c.spawnSync('x');process.exit(x.status===null?1:x.status)"),
+    edit.replace(["d=f.mkdtemp", "Sync(p.join(o.tmpdir(),'tmp.'))"].join(""), "d=p.join(o.tmpdir(),'tmp.')"), edit.replace("process.exit(x.status===null?1:x.status)", "c.spawnSync('x');process.exit(x.status===null?1:x.status)"),
     edit.replace(bound, ""), edit.replace("{maxBuffer:1e8,", "{shell:true,maxBuffer:1e8,"), edit.replace("{HOOK_SECONDS:", "{NODE_OPTIONS:'x',HOOK_SECONDS:")];
   ok(kitForm(edit) && kitForm(toolOf("commit")) && edit.includes(bound) && nodeVariants.every(v => v !== edit) && !nodeVariants.some(kitForm),
     "the edit and commit hooks' node form is the kit's, and a variation that runs another file or more, leaves git unbounded or hands the script more is not", nodeVariants.filter(kitForm).join("\n"));
