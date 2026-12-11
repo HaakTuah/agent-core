@@ -210,29 +210,25 @@ const innerOf = (ch, word, bare, seen) => /[<>]/u.test(ch) && (seen.odd || (bare
 const cutOf = (ch, word, bare, amp, seen) => (!innerOf(ch, word, bare, seen) ? -1 : ch === ">" && amp === word.length - 1 ? amp : word.length);
 // The reading's own time: one deadline, READ_BUDGET from the start of the commit hook's process, inside its own budget
 // (BUDGET), for all its work on a command, what it asks of git and the disk counted in it; where a step of its work
-// comes past it, the work ends, since a call that runs past the hook's own budget is asked about once and goes through
-// when made again (guarded). The command is then refused every time (READ_PAST) where its own text made the work large,
-// longer than LONG_CALL or starting more than SPAWNS_FEW of git's processes; where it did not, as on a slow repository,
-// it is asked about once (commit). Its steps are each git process the work starts and each part the guard of main's ref
+// comes past it, the work ends and the command is refused every time (READ_PAST), since a call that runs past the hook's
+// own budget is asked about once and goes through when made again (guarded), and what settles that ask is the session
+// making the call, never a person. Its steps are each git process the work starts and each part the guard of main's ref
 // reads, the clock read at each, and each word's characters and each part, the clock read at each reading's 1024th and
 // every 1024th after. A step past the deadline marks the reading past for good, whatever catches what it throws; work
 // after its last step is bounded by the hook's own budget alone; outside a reading (readWithin) there is no bound.
-export const READ_BUDGET = 20_000, SPAWNS_FEW = 64;
-export const READ_PAST = `Not run: checking the command took the hook longer than its ${READ_BUDGET / 1000} seconds, so a guarded step in it could go unread (floor rules 1, 3 and 11). Split it into shorter commands, or write a long text with the editor's own tools.`;
-const READ_ONCE = `The core's commit hook took longer than its ${READ_BUDGET / 1000} seconds on this command, as on a slow repository, so it could not check all of it (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`;
+export const READ_BUDGET = 20_000;
+export const READ_PAST = `Not run: checking the command took the hook longer than its ${READ_BUDGET / 1000} seconds, so a guarded step in it could go unread (floor rules 1, 3 and 11). Split it into shorter commands, or write a long text with the editor's own tools; where a short command takes so long, the repository is slow: say so to whoever started you.`;
 class ReadPast extends Error {}
 let readBy = Infinity, readSteps = 0, readHit = false;
-export let readSpawns = 0;
 const readPast = () => { readHit = true; throw new ReadPast(); };
 const readStep = () => { if (readBy !== Infinity && (++readSteps & 1023) === 0 && Date.now() > readBy) readPast(); };
 const readNow = () => { if (readBy !== Infinity && Date.now() > readBy) readPast(); };
-const readSpawn = () => { if (readBy !== Infinity) { readSpawns++; readNow(); } };
 // (`read`'s value, or `past` where a step of its reading came past `budget`; a reading within another keeps the nearer
 // bound)
 export function readWithin(read, budget = READ_BUDGET) {
   const outer = readBy, hit = readHit;
   readBy = Math.min(outer, Date.now() + budget);
-  readSteps = 0; readSpawns = 0; readHit = false;
+  readSteps = 0; readHit = false;
   try { const value = read(); return readHit ? { value: null, past: true } : { value, past: false }; } catch (e) { if (e instanceof ReadPast) return { value: null, past: true }; throw e; } finally { readBy = outer; readHit = hit; }
 }
 function wordsOf(part) {
@@ -2881,7 +2877,7 @@ const say = (code, text) => { if (text) { said = true; (code ? process.stderr : 
 // helper and could wait past the hook's time, nor ask for a sign-in: an object it lacks reads as one it cannot read. A
 // git older than the setting that stops the fetch (2.44, and the fixes of 2024 brought back) is allowed no way to fetch.
 const HUSHED = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
-const runGit = (root, args, max, input) => (readSpawn(), spawnSync)("git",["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "diff.submodule=short", "-c", "core.quotePath=false", "-c", "log.showSignature=false", "-c", "i18n.logOutputEncoding=UTF-8", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], env: { ...process.env, ...HUSHED } });
+const runGit = (root, args, max, input) => (readNow(), spawnSync)("git",["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "diff.submodule=short", "-c", "core.quotePath=false", "-c", "log.showSignature=false", "-c", "i18n.logOutputEncoding=UTF-8", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], env: { ...process.env, ...HUSHED } });
 // (git's commands the hooks run that, in the forms they run them, with the settings above, run no program whatever the
 // repository sets: a blob's or a commit's text shown with no conversion, a listing of untracked files, refs, settings
 // and attributes)
@@ -4579,15 +4575,10 @@ function commitWork(input) {
   if (why) return say(2, why);
   if (!said && root !== null && process.env.CLAUDECODE === "1" && allowedKind(command, root) && !readHit) process.stdout.write(`${JSON.stringify(ALLOW)}\n`);
 }
-// (the commit hook's work, within the one deadline its process has from its start (READ_BUDGET): past it, a command whose
-// own text made the work large, longer than LONG_CALL or starting more than SPAWNS_FEW of git's processes, is refused
-// every time; another, which a slow repository makes so slow, is asked about once, as guarded asks of a call past the
-// hook's own budget)
+// (the commit hook's work, within the one deadline its process has from its start (READ_BUDGET), a command whose work
+// comes past it refused every time)
 function commit(input) {
-  if (!readWithin(() => commitWork(input), performance.timeOrigin + READ_BUDGET - Date.now()).past) return;
-  const command = input.tool_input?.command, root = rootOf(input);
-  if ((typeof command === "string" && command.length > LONG_CALL) || readSpawns > SPAWNS_FEW) return say(2, READ_PAST);
-  askOnce(marks(root), ["slow", root, sessionOf(input), JSON.stringify([input.tool_name ?? null, input.tool_input ?? null])], READ_ONCE);
+  if (readWithin(() => commitWork(input), performance.timeOrigin + READ_BUDGET - Date.now()).past) say(2, READ_PAST);
 }
 // Why a push in the command is not run: one sent from outside the project's repository, or one in the same command as
 // a run whose commits the hook reads only at the next; none where it may run.

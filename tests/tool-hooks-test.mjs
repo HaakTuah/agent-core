@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore, UNREAD_STEP } from "../scripts/core-path.mjs";
-import { BUDGET, READ_BUDGET, READ_PAST, SPAWNS_FEW, mainFile, readSpawns, readWithin, CHECKIN_MINUTES, CHECKIN_TOOLS, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, RECORD_LINE, RECORD_TIME, ROLE_RUN, builderOf, chainOf, checkinOf, commitOf, commits, copiesOf, cronOut, editedPaths, instantOf, recordSays, endedBy, farPath, farStart, found, allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, mainMoveOf, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf, untrackedLines, workOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, READ_BUDGET, READ_PAST, mainFile, readWithin, CHECKIN_MINUTES, CHECKIN_TOOLS, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, RECORD_LINE, RECORD_TIME, ROLE_RUN, builderOf, chainOf, checkinOf, commitOf, commits, copiesOf, cronOut, editedPaths, instantOf, recordSays, endedBy, farPath, farStart, found, allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, mainMoveOf, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf, untrackedLines, workOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -2636,13 +2636,13 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const kept = [readWithin(() => mainMoveOf("git log -1", process.cwd())), readWithin(() => commitOf("git status"), -1), readWithin(() => commitOf(longRun))];
   ok(past.every(r => r.past && r.value === null) && kept.every(r => !r.past && r.value === null) && READ_BUDGET + 4000 <= BUDGET.commit && /Split it/u.test(READ_PAST),
     "a reading past its own budget is told from one that read the command, in the guard of main's ref and in the commit reader, a reading within another keeping the nearer bound, a short one is read within it, and the commit hook's deadline falls inside its own budget", JSON.stringify([past, kept]));
-  // (each git process a reading starts reads the clock and is counted, so a costly step cannot run on past the deadline;
-  // and a step past it marks the reading past for good, though a catch inside it swallow what it throws)
-  const spawned = readWithin(() => mainFile(process.cwd(), "AGENTS.md"), -1), spawnedPast = readSpawns;
-  const twoSpawned = readWithin(() => [mainFile(process.cwd(), "AGENTS.md"), mainFile(process.cwd(), "README.md")]), spawnedKept = readSpawns;
+  // (each git process a reading starts reads the clock, so a costly step cannot run on past the deadline; and a step past
+  // it marks the reading past for good, though a catch inside it swallow what it throws)
+  const spawned = readWithin(() => mainFile(process.cwd(), "AGENTS.md"), -1);
+  const twoSpawned = readWithin(() => [mainFile(process.cwd(), "AGENTS.md"), mainFile(process.cwd(), "README.md")]);
   const swallowed = readWithin(() => { try { commitOf(longRun); } catch {} return "read"; }, -1);
-  ok(spawned.past && spawnedPast === 1 && !twoSpawned.past && spawnedKept === 2 && SPAWNS_FEW >= 3 * 19 && swallowed.past && swallowed.value === null,
-    "each git process a reading starts reads the clock and is counted, and a step past the deadline marks the reading past though a catch swallow what it throws", JSON.stringify([spawned, spawnedPast, twoSpawned.past, spawnedKept, swallowed]));
+  ok(spawned.past && spawned.value === null && !twoSpawned.past && swallowed.past && swallowed.value === null && /repository is slow/u.test(READ_PAST),
+    "each git process a reading starts reads the clock, and a step past the deadline marks the reading past though a catch swallow what it throws", JSON.stringify([spawned, twoSpawned.past, swallowed]));
   // (many shells, each the target of a lone redirection before it, at the longest the hook reads: each word is read for
   // a redirection about once, counted, where reading each shell's arguments to the part's end, none settling them, read
   // it once a shell, 58 million times)
