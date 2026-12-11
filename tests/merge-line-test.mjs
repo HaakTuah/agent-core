@@ -15,7 +15,7 @@ import { CORE } from "../scripts/core-address.mjs";
 import { cancel, coreOwn, facts, follows, main, override } from "../scripts/merge-line.mjs";
 import fs from "node:fs";
 import path from "node:path";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500)}`}`); } };
@@ -127,7 +127,7 @@ fs.writeFileSync(path.join(root, "AGENTS.md"), "the *users get*:\n`releases`, it
 ok(override(coreOwn(root), "users get", ["merges", "releases"]) === "releases", "the core reads its own *users get* from its AGENTS.md, across a line's end");
 fs.writeFileSync(path.join(root, "AGENTS.md"), "no such slot\n");
 ok(coreOwn(root) === null && coreOwn(path.join(root, "none")) === null, "and nothing where it names none, or outside the core");
-fs.rmSync(root, { recursive: true, force: true });
+removeScratch(root);
 
 // The cancelling: the front #1 (head a) and the next #2 (head b); runs queued of #1, #2, #3 (head c), main's, and a
 // push's; and, spared, a run on the front's branch at a newer head, one of a pull request into another branch, and a
