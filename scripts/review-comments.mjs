@@ -138,7 +138,7 @@ export function reviewEvents(issueComments, inline, owner) {
   return out;
 }
 
-// The rules a pull request's findings name (the core's tasks/reviews.md, point 8; #254): each on a line of its own
+// The rules a pull request's findings name (the core's tasks/review-record.md, "A finding seen twice becomes a check"; #254): each on a line of its own
 // that opens "Rule:", in a find of Codex's or a review posted by the owner's account, read as a key the same however it
 // is written: its backticks, bold and quotes, a closing stop, colon or comma (as rules.mjs's leadOf leaves them out of
 // a rule's own key) and a leading "core/" left out, its spaces made one, its case lowered and its control and format

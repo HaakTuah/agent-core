@@ -163,7 +163,7 @@ export function body({ core, month, measures, shape: shaped = null, wait = null,
     "", "**The evidence page**",
     "- Not written by GitHub's job, whose token may not read what its scripts read. A session where gh answers for the owner's account, in a full clone, runs `node scripts/evidence.mjs --write` and commits `EVIDENCE.md` in a pull request of its own (#1114).");
   lines.push("", "**What the reviews found twice**",
-    `- Not read by GitHub's job. The session that takes this report runs \`node ${scripts}/review-record.mjs --since ${before(month)}-01\` and, for each rule it lists under "Found twice", each finding it lists under "Named a missing check on a rule that stands" (#1120) and each it lists as named "by a posted review, so filed as an idea" that no open issue takes, files an issue as \`${scripts.replace(/scripts$/u, "tasks")}/reviews.md\`, point 8, says.`,
+    `- Not read by GitHub's job. The session that takes this report runs \`node ${scripts}/review-record.mjs --since ${before(month)}-01\` and, for each rule it lists under "Found twice", each finding it lists under "Named a missing check on a rule that stands" (#1120) and each it lists as named "by a posted review, so filed as an idea" that no open issue takes, files an issue as \`${scripts.replace(/scripts$/u, "tasks")}/review-record.md\`, "A finding seen twice becomes a check", says.`,
     "", "**The rounds of review**",
     `- Not read by GitHub's job. The same session adds, as a note, the last two lines that run printed under "Rounds of review": the median over the last 30 merged pull requests beside the last report's, and the five that took the most rounds.`,
     ...mergeLine(scripts, ready));

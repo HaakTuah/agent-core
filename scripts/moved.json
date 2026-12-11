@@ -65,7 +65,10 @@
     "to": "roles/shared/review-guidelines.md"
   },
   "modules/reviews.md": {
-    "to": "tasks/reviews.md"
+    "to": "tasks/reviews.md",
+    "also": [
+      "tasks/review-record.md"
+    ]
   },
   "modules/roles.md": {
     "to": "tasks/roles.md",

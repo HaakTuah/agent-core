@@ -9,21 +9,20 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #2466 | rule builder | |
 | #1968 | rule builder; the rules that go or move first | |
 | #441, with #484's 6 to 10 | rule builder | |
-| #943, #1156, #1132, #1255, #1778's rest | builder; a split each, meaning kept; #1255 after #1161 | |
+| #1156, #1255, #1778's rest | builder; a split each, meaning kept; #1255 after #1161 | |
 | #692, points 2 to 5 | rule builder; rebuilt on `main` from the reading branch | |
 | #2472 | rule builder | |
 | #2265, point 1 | Opus at high | the splits |
-| #1968's checks, worst first | rule builder | #1968 |
-| #1528 | strongest builder | the rows above |
+| #1968's checks | rule builder | #1968 |
+| #1528 | strongest builder | rows above |
 
 ### Release 11's chain: #2537
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #1118, #1113, #1116, #1119, #1121, #2023, #2343, #2256's 7, #2458's 1 | rule builder | |
+| #2544 to #2546, #2548, #2554, #2555, worst first; #1118, #1113, #1116, #1119, #1121, #2023, #2343, #2256's 7, #2458's 1 | rule builder | |
 | #692, points 8 to 12 | rule builder; a PR a point, in order; point 8's moves past 8 December's wait for 13's trial | |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #2537's 1, built |
 
@@ -87,7 +86,7 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 | #1534, #1503, #1484, #971, #1626, #1532 | rule builder; meaning kept; one at a time | after #1118's open batches |
 | #1847, #822, #805, #795, #815 | rule builder, #815 a step each | |
 | #2342, #2376 points 1, 3 to 6, #1844, #2424's 1 to 4, #2428 bar its last point, #2181, #2333's 1 to 4 | builder; meaning kept | #2181's 5: #2172; #2333's 3: #2265's 1 |
-| #2366, #1947, #2442, #2456, #2087, #1548 point 12, #2282's 3 to 6, 10, 12, 14 and 15, #2532, #2488 | builder; meaning kept | #1548's 12: #2391, #2411 |
+| #2366, #1947, #2442, #2456, #2087, #1548 point 12, #2282's 3 to 6, 10, 12, 14 and 15, #2532, #2488, #2557 | builder; meaning kept | #1548's 12: #2391, #2411; #2557: #2534 |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 
 ## Beside any line
