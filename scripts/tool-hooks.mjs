@@ -4371,11 +4371,13 @@ function textsRun(words, heads, most = Infinity) {
   }
   return texts;
 }
-// (the words the `eval` at `i` gives the shell to read, as textsRun says; null where it may not join them so)
+// (the words the `eval` at `i` gives the shell to read, as textsRun says; null where it may not join them so, or where
+// a part a redirection's cut gives it is cut short (cutShort) or opens a substitution, which the hook does not read on
+// through there, so that the words after it are unknown)
 function evalRun(words, i) {
   const said = [];
   let hidden = innerRedirect(words, i);
-  for (let part = words, k = i + 1; part; part = part.then, k = 0) for (; k < part.length; k++) {
+  for (let part = words, k = i + 1; part; part = part.then, k = 0) for (hidden ||= part !== words && (Boolean(part.opens) || cutShort(part)); k < part.length; k++) {
     hidden ||= innerRedirect(part, k);
     if (redirectAt(part, k) === undefined) said.push(part[k]);
   }
@@ -4426,7 +4428,7 @@ const roughHeld = (parts, said) => parts.some(words => words.rough) && HOLDS_SIG
 // Its parts are read on through their substitutions (goneOn), the texts they run too, to four times the command's
 // length and a few thousand more in all, past it refused.)
 const TEXTS_MANY = 32, TEXTS_ROOM = 4096;
-const UNJOINED = "gives `eval` or a shell's script words the hook may not join as the shell does (a first word that starts with `-`, which a shell may take for an option of its own and leave out, a redirection joined to a word, a command the hook could not cut as the shell does, whose quotes may hold its signs otherwise, or one cut short where the shell goes on, at a `<(…)` or `>(…)` or at a substitution whose close the hook is not sure of, as in a command that holds anywhere a `#`, `case`, a `<<`, a `$'…'` or `$\"…\"`)";
+const UNJOINED = "gives `eval` or a shell's script words the hook may not join as the shell does (a first word that starts with `-`, which a shell may take for an option of its own and leave out, a redirection joined to a word, a command the hook could not cut as the shell does, whose quotes may hold its signs otherwise, or one cut short where the shell goes on, at a `<(…)` or `>(…)` or at a substitution whose close the hook is not sure of, as in a command that holds anywhere a `#`, `case`, a `<<`, a `$'…'`, `$\"…\"` or `$[…]`, or a `${…}` it cannot read, or at one past a redirection's `&` (`2>&1`), which it does not read on through there)";
 const MANY_TEXTS = `holds more texts the shell runs (\`eval\`, \`sh -c\`), within one another or not, than the hook reads (more than ${TEXTS_MANY}, or more of their characters in all than twice the command's and ${TEXTS_ROOM} more)`;
 const textsBudget = text => ({ left: TEXTS_MANY, size: 2 * text.length + TEXTS_ROOM });
 const overBudget = (read, t) => --read.left < 0 || (read.size -= t.length) < 0;
