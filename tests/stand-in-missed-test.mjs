@@ -3,6 +3,7 @@
 // read from GitHub, through a stand-in for gh, hostile answers among them (floor/topics/input.md). Node's own modules only.
 //
 //   node tests/stand-in-missed-test.mjs
+import { OWNER } from "../scripts/core-address.mjs";
 import { LISTED, TITLE, body, dueIssue, labelsOf, missed } from "../scripts/stand-in-missed.mjs";
 
 let failed = 0, count = 0;
@@ -60,7 +61,7 @@ ok(long.split("\n").filter(l => l.startsWith("- #")).length === LISTED && long.i
   "past LISTED ideas the issue lists LISTED and counts the rest, well within GitHub's bound", long.slice(-300));
 
 // what is read from GitHub, through a stand-in for gh
-const comment = (issue, at, text, login = "HaakTuah") => ({ issue_url: `https://api.github.com/repos/o/r/issues/${issue}`, created_at: at, body: text, user: { login } });
+const comment = (issue, at, text, login = OWNER) => ({ issue_url: `https://api.github.com/repos/o/r/issues/${issue}`, created_at: at, body: text, user: { login } });
 const pages = rows => route => JSON.stringify(route.endsWith("page=1") ? rows : []);
 function ghOf({ comments, ideas, events = {} }) {
   const asked = [];
@@ -74,12 +75,12 @@ function ghOf({ comments, ideas, events = {} }) {
   };
   return { gh, asked };
 }
-const filed = (number, at, title = `Idea ${number}`, login = "HaakTuah") => ({ number, title, user: { login }, created_at: at });
+const filed = (number, at, title = `Idea ${number}`, login = OWNER) => ({ number, title, user: { login }, created_at: at });
 const labelled = (name, at, event = "labeled") => ({ event, label: { name }, created_at: at });
 const read = ghOf({
   comments: [comment("5", "2026-12-02T10:00:00Z", "**The stand-in's verdict: no, sure.**"), comment("13", "2026-12-01T09:00:00Z", "**The stand-in's verdict: later, sure.**"), comment("../../x", "2026-12-03T10:00:00Z", "**The stand-in's verdict: no, sure.**"), null],
   ideas: [
-    filed(10, "2026-12-01T08:00:00Z", "Idea\u0007‮​ 10", "haaktuah"),
+    filed(10, "2026-12-01T08:00:00Z", "Idea\u0007\u202e\u200b 10", OWNER.toLowerCase()),
     filed(11, "2026-12-01T20:00:00Z"),
     filed(13, "2026-11-01T08:00:00Z"),
     { ...filed(14, "2026-11-01T08:00:00Z", "A pull request"), pull_request: {} },
@@ -88,7 +89,7 @@ const read = ghOf({
   ],
   events: { 10: [labelled("enhancement", "2026-12-01T09:30:00Z"), labelled("bug", "2026-12-01T12:00:00Z")] },
 });
-const due = dueIssue({ repo: "o/r", owner: "HaakTuah" }, read.gh);
+const due = dueIssue({ repo: "o/r", owner: OWNER }, read.gh);
 const events = read.asked.filter(r => r.includes("/events")).map(r => r.split("/")[4]);
 ok(due.title === TITLE && due.owner === false && due.body?.includes("- #10 `Idea    10`: on the list since 2026-12-01") && !due.body.includes("A pull request") && !due.body.includes("no form"),
   "the look reads the comments and the open ideas, never a pull request or a number in no form; logins match whatever their case, a title's control and format characters taken out", JSON.stringify(due));
@@ -99,10 +100,10 @@ ok(labelsOf("o/r", ["10"], ghOf({ comments: [], ideas: [], events: { 10: [labell
 ok(labelsOf("o/r", ["10"], ghOf({ comments: [], ideas: [], events: { 10: [labelled("enhancement", "2026-11-01T09:30:00Z"), labelled("enhancement", "2026-12-01T12:00:00Z", "unlabeled"), labelled("enhancement", "2026-12-01T12:00:00Z")] } }).gh).get("10") === "2026-12-01T12:00:00Z",
   "the last label `enhancement` sets the idea's time, not the first");
 const relabelled = ghOf({ comments: [comment("5", "2026-12-02T10:00:00Z", "**The stand-in's verdict: no, sure.**")], ideas: [filed(10, "2026-12-01T08:00:00Z")], events: { 10: [labelled("enhancement", "2026-12-01T12:00:00Z")] } });
-ok(dueIssue({ repo: "o/r", owner: "HaakTuah" }, relabelled.gh).body === null, "an idea whose label came within the day of the call was not missed, and the look's issue closes");
+ok(dueIssue({ repo: "o/r", owner: OWNER }, relabelled.gh).body === null, "an idea whose label came within the day of the call was not missed, and the look's issue closes");
 
 const crowd = ghOf({ comments: [comment("5", "2026-12-20T10:00:00Z", "**The stand-in's verdict: no, sure.**")], ideas: Array.from({ length: 150 }, (_, k) => filed(100 + k, "2026-12-01T08:00:00Z")) });
-const crowded = dueIssue({ repo: "o/r", owner: "HaakTuah" }, crowd.gh);
+const crowded = dueIssue({ repo: "o/r", owner: OWNER }, crowd.gh);
 ok(crowd.asked.filter(r => r.includes("/events")).length === LISTED && crowded.body.includes("And 50 more a call may have missed, not listed"),
   "of more ideas missed than LISTED, only LISTED have their events read in one look, and the rest are counted", JSON.stringify(crowd.asked.length));
 ok(dueIssue({ repo: "o/r", owner: "someone-else" }, read.gh).body === null, "with no verdict of the owner's account, no call is read and the look's issue closes");
@@ -111,7 +112,7 @@ ok(broken.body === null && /could not be read: HTTP 502/.test(broken.unread ?? "
 const odd = dueIssue({ repo: "o/r" }, () => "{\"message\": \"Not Found\"}");
 ok(odd.body === null && /could not be read/.test(odd.unread ?? ""), "an answer that is no list is read as none, said, and closes nothing", JSON.stringify(odd));
 ok(dueIssue({ repo: "no repository" }, read.gh) === null, "a repository in no form reads nothing");
-ok(dueIssue({ repo: "o/r", owner: "HaakTuah", issues: false }, () => { throw new Error("read"); }) === null, "where the look reads no issues, it reads nothing and says nothing");
+ok(dueIssue({ repo: "o/r", owner: OWNER, issues: false }, () => { throw new Error("read"); }) === null, "where the look reads no issues, it reads nothing and says nothing");
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the ideas a call of the stand-in's missed`);
 process.exitCode = failed ? 1 : 0;
