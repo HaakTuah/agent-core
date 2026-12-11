@@ -61,7 +61,7 @@ ok(missing.status === 1 && missing.out.length === 0 && mended(missing.err.join("
 const made = scratchDir("own-modules-test-");
 try {
   const stand = (folder, ...files) => { fs.mkdirSync(path.join(made, folder), { recursive: true }); for (const f of files) fs.writeFileSync(path.join(made, folder, f), "x\n"); };
-  stand("tasks", "a.md", "b.txt"); stand("roles/shared", "c.md"); stand("tools");
+  stand("tasks", "a.md", "b.txt"); stand("roles/shared", "c.md"); stand("tools"); stand("kinds"); stand("kinds/game");
   fs.writeFileSync(path.join(made, "AGENTS.md"), agents("@tasks/a.md and `roles/shared/c.md`."));
   const fine = report(made);
   ok(fine.status === 0 && fine.err.length === 0 && fine.out.join() === "each of the 2 modules is taken here, or given its reason", `a root whose modules are all taken, only the Markdown files counted: ${fine.out}`);

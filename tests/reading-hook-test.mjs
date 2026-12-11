@@ -16,7 +16,7 @@ import { tally } from "../scripts/scratch-core.mjs";
 const { ok, done } = tally();
 
 // (the hook reads main's own tree: only the copy's rule files and the project's config, not its scripts)
-const { tmp, project, env, git } = scratchProject("reading-hook-test-", { copy: ["floor", "tasks", "roles", "core-changes"] });
+const { tmp, project, env, git } = scratchProject("reading-hook-test-", { copy: ["floor", "tasks", "roles", "kinds", "core-changes"] });
 fs.mkdirSync(path.join(project, "src", "screens"), { recursive: true });
 // the start hook's line: handed to node on its input, as the hook hands it main's copy; the roles, modules and config
 // read from main's own tree, so nothing the checked-out branch holds is said but that a path changed

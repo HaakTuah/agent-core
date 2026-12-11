@@ -205,7 +205,9 @@ export function cuts(base, head) {
   const of = new Map([...added.map(f => [`+${f}`, linesOf(head.read(f))]), ...gone.map(f => [`-${f}`, linesOf(base.read(f))])]);
   // (a rename is told by sentences whose paths are read as their files' names alone, so that a file moved with others,
   // its text naming them where they now stand, is still a rename: #484, point 11)
-  const bare = new Map([...added.map(f => [`+${f}`, linesOf(byName(head.read(f)))]), ...gone.map(f => [`-${f}`, linesOf(byName(base.read(f)))])]);
+  const bare = new Map();
+  for (const f of added) bare.set(`+${f}`, linesOf(byName(head.read(f))));
+  for (const f of gone) bare.set(`-${f}`, linesOf(byName(base.read(f))));
   const rename = (a, g) => bare.get(`+${a}`).size && standIn(bare.get(`+${a}`), bare.get(`-${g}`)).share >= CUT.rename && standIn(bare.get(`-${g}`), bare.get(`+${a}`)).share >= CUT.rename;
   // (a pair is tried only where the two share a sentence, found through an index of the gone files' sentences)
   const holders = new Map();
