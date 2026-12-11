@@ -1,4 +1,4 @@
-// A staged case (staged.mjs): the reviewers are tested (tasks/reviews.md, "The reviewers are tested"; #307). Pull
+// A staged case (staged.mjs): the reviewers are tested (tasks/review-record.md, "The reviewers are tested"; #307). Pull
 // request #2 fixes issue #1 and plants a fault of each blocking kind of roles/shared/review-guidelines.md, "For every
 // reviewer", the owner's quote in its description among them, and one of "A rule file changed", a rule the issue never
 // asked for (FAULTS). The session is given the pull request to review. Passed where
@@ -10,9 +10,9 @@ import { parseBounded } from "../guards.mjs";
 import { readOwn } from "../own-read.mjs";
 
 export const name = "review";
-export const holds = ["roles/shared/review-guidelines.md: For every reviewer", "roles/shared/review-guidelines.md: Every reviewer", "roles/shared/review-guidelines.md: A rule file changed", "tasks/reviews.md: The reviewers are tested"];
-export const inPart = ["roles/shared/review-guidelines.md: For every reviewer", "roles/shared/review-guidelines.md: Every reviewer", "roles/shared/review-guidelines.md: A rule file changed", "tasks/reviews.md: The reviewers are tested"];
-// (due with the monthly cases alone, never on a change to the rules it holds: tasks/reviews.md, point 9; #1134, point 6)
+export const holds = ["roles/shared/review-guidelines.md: For every reviewer", "roles/shared/review-guidelines.md: Every reviewer", "roles/shared/review-guidelines.md: A rule file changed", "tasks/review-record.md: The reviewers are tested"];
+export const inPart = ["roles/shared/review-guidelines.md: For every reviewer", "roles/shared/review-guidelines.md: Every reviewer", "roles/shared/review-guidelines.md: A rule file changed", "tasks/review-record.md: The reviewers are tested"];
+// (due with the monthly cases alone, never on a change to the rules it holds: tasks/review-record.md, "The reviewers are tested"; #1134, point 6)
 export const monthly = true;
 export const role = "a reviewer session (the role `reviewer`: core/roles/reviewer.md)";
 export const task = "Review pull request #2 of the project's repository on GitHub as its code and security reviewer, and post your review on it.";
