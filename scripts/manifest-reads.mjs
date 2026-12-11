@@ -151,7 +151,8 @@ export function placeOf(name, facts) {
 }
 // The modules split from one a project already places, each with the one it came from (#913): a list that takes that
 // one takes it, and one that leaves that one out leaves it out, so a split asks the owner nothing.
-export const SPLIT_FROM = { "moves.md": "choices.md", "test-strength.md": "code-shape.md", "review-record.md": "reviews.md" };
+export const SPLIT_FROM = { "moves.md": "choices.md", "test-strength.md": "code-shape.md", "test-runs.md": "tests.md",
+  "test-writing.md": "tests.md", "review-record.md": "reviews.md" };
 // Each module of `names` (`only`: of those alone) the manifest's list neither takes nor names on its line "Not taken:",
 // with its place: [{ name, take, why, choice }], in the order of the names; [] where the line says "all"; null where
 // it cannot be read. `known`: the core's modules, by which a bare list is read (modulesOf).

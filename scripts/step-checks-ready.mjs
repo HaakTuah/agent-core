@@ -12,7 +12,7 @@ import { draftHoles, foreignBreaks, reads11 } from "./workflows.mjs";
 import { onPullRequests, shown } from "./step-checks.mjs";
 
 // Each job of the project's own that starts a suite through the shape check on a pull request, as every suite is
-// started, starts once the pull request is marked ready and skips a draft (tasks/tests.md, "No test run on a draft";
+// started, starts once the pull request is marked ready and skips a draft (tasks/test-runs.md, "No test run on a draft";
 // #733, point 7): its trigger's types hold opened, synchronize, reopened and ready_for_review, and its job's `if:` skips
 // a draft: a condition of parts joined by && alone, one of them `!github.event.pull_request.draft` or
 // `github.event.pull_request.draft == false`, the others any, a status function such as `!cancelled()` among them,
@@ -99,7 +99,7 @@ function suitesWhenReady(p) {
       .filter(([, job]) => (Array.isArray(job?.steps) ? job.steps : []).some(st => typeof st?.run === "string" && suiteRun(st.run)) && !(ready && skipsDraft(job?.if)))
       .map(([name]) => `\`.github/workflows/${shown(file)}\`, its job \`${shown(name)}\``);
   });
-  return loose.length ? `In one small pull request, with floor rule 3's two security reviews, bring the project's own test workflow to \`core/tasks/tests.md\` as its kind reads it (${loose.join("; ")}): give its \`pull_request\` trigger the types opened, synchronize, reopened and ready_for_review, and have each job that starts a suite skip a draft (\`if: \${{ !github.event.pull_request.draft }}\`, or that beside other parts joined by && alone), the check the ruleset requires failing on a draft rather than skipped, since a required check whose job is skipped passes (the core's own \`tests.yml\` shows it); then give the runs on the default branch one concurrency group that does not cancel the run in progress, so a started run finishes and only a waiting one gives way to a newer merge's. Where \`node core/scripts/merge-line.mjs --repo <owner>/<name>\` says the project's users get a release and the host still asks an up-to-date branch, file the issue it names for the owner, labelled needs-owner; nothing waits on it.` : null;
+  return loose.length ? `In one small pull request, with floor rule 3's two security reviews, bring the project's own test workflow to \`core/tasks/test-runs.md\` as its kind reads it (${loose.join("; ")}): give its \`pull_request\` trigger the types opened, synchronize, reopened and ready_for_review, and have each job that starts a suite skip a draft (\`if: \${{ !github.event.pull_request.draft }}\`, or that beside other parts joined by && alone), the check the ruleset requires failing on a draft rather than skipped, since a required check whose job is skipped passes (the core's own \`tests.yml\` shows it); then give the runs on the default branch one concurrency group that does not cancel the run in progress, so a started run finishes and only a waiting one gives way to a newer merge's. Where \`node core/scripts/merge-line.mjs --repo <owner>/<name>\` says the project's users get a release and the host still asks an up-to-date branch, file the issue it names for the owner, labelled needs-owner; nothing waits on it.` : null;
 }
 
 // The files that hold only calls to the core's workflows, each job of each a call: a sync moves their pins, which

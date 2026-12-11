@@ -1,5 +1,5 @@
 {
-  "rule": "tasks/tests.md: A test asserts no time measured on a real clock",
+  "rule": "tasks/test-writing.md: A test asserts no time measured on a real clock",
   "holder": "audit",
   "behind": [257],
   "number": "findings; outcome: robust"

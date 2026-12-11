@@ -86,7 +86,7 @@ export const PACKAGE_FILES = [":(glob)**/package.json", ":(glob)**/pyproject.tom
 const JS_OWN = [["Math", ".", "random"], ["Date", ".", "now"], ["performance", ".", "now"], ["new", "Date", "(", ")"], ["crypto", ".", "randomUUID"], ["crypto", ".", "getRandomValues"], ["crypto", ".", "randomBytes"], ["crypto", ".", "randomInt"]]
   .map(run => ({ run, what: run.join("").replace("new", "new ") }));
 
-// What a test reaches that costs the most time (tasks/tests.md, "A test reaches a real clock or another process only
+// What a test reaches that costs the most time (tasks/test-writing.md, "A test reaches a real clock or another process only
 // where it guards it"; #457): a real clock (a sleep, a timed wait, a read of the time) and another process, each by
 // the language's own names, as runs of tokens it calls and as modules it imports; the config's "clocks" and
 // "processes" add names of a project's own. A test's code only, never what the helpers it imports reach.

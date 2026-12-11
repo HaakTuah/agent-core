@@ -1,4 +1,5 @@
 {
   "rule": "tasks/tests.md: A test that fails for no reason is mended or removed, never retried in silence",
-  "holder": "audit"
+  "holder": "audit",
+  "noCheck": "whether a job run again was run for a cause outside the tests, and said so, is the audit's reader's judgement, which no script can read from the diff"
 }
