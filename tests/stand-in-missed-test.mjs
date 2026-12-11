@@ -41,8 +41,9 @@ ok(nums(missed([idea("12", "not a time")], at2)) === "" && nums(missed(ideas, [c
 
 // the look's issue
 const said = body(missed(ideas, at2));
-ok(said.includes("#10 Idea 10: on the list since 2026-12-01, missed by the call whose verdict stands on #5 (2026-12-02)") && /Mend: call the stand-in with the list `node scripts\/stand-in-record\.mjs --open` gives, whole/.test(said),
-  "the look's issue names each idea missed, when it came onto the list and the call that missed it, and the mend", said);
+ok(said.includes("#10 Idea 10: on the list since 2026-12-01, missed by the call whose verdict stands on #5 (2026-12-02)") && /Mend: call the stand-in with the list `node scripts\/stand-in-record\.mjs --open` gives, whole/.test(said)
+  && !said.includes("core/scripts"),
+  "the look's issue names each idea missed, when it came onto the list and the call that missed it, and the mend, each command by its path in the repository it runs in", said);
 
 // what is read from GitHub, through a stand-in for gh
 const comment = (issue, at, text, login = "HaakTuah") => ({ issue_url: `https://api.github.com/repos/o/r/issues/${issue}`, created_at: at, body: text, user: { login } });

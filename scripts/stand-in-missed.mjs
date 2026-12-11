@@ -42,7 +42,7 @@ export function missed(ideas, comments, labelled = new Map()) {
 }
 
 export const body = found => [
-  `Open ideas that had stood a day on the stand-in's list when a call of its gave a verdict, and still hold none (roles/stand-in.md, "It searches the owner's reasoning"; \`node core/scripts/stand-in-missed.mjs\`):`,
+  `Open ideas that had stood a day on the stand-in's list when a call of its gave a verdict, and still hold none (roles/stand-in.md, "It searches the owner's reasoning"):`,
   ...found.map(f => `${entry(f)}: on the list since ${f.since.slice(0, 10)}, missed by the call whose verdict stands on #${f.call.issue} (${String(f.call.at).slice(0, 10)})`),
   ownMend`Mend: call the stand-in with the list \`node core/scripts/stand-in-record.mjs --open\` gives, whole, so that it posts its verdict on each`,
 ].join("\n");
