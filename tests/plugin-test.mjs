@@ -19,7 +19,7 @@ import path from "node:path";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { FORMS } from "../scripts/kit-skills.mjs";
 import { commands } from "../scripts/plugin-aside.mjs";
-import { pluginForm } from "../scripts/core-path.mjs";
+import { PLUGIN_ROOT_STEP, pluginForm } from "../scripts/core-path.mjs";
 const runs = (...a) => commands(...a).length > 0;
 import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
 
@@ -187,22 +187,27 @@ ok(stops.length === 2 && stops.every(r => r.status === 0), "  the Stop hooks run
 // step-aside's own guard changes for itself) and the program's time as HOOK_SECONDS, so the slow git counts in the
 // hook's budget, and the program exits as the hook does)
 if (process.platform !== "win32") {
-  const program = /^node -e "(.*)"$/u.exec(ours.find(h => h.command.includes("'tool-hooks.mjs','commit'")).command)[1];
+  const commit = ours.find(h => h.command.includes("'tool-hooks.mjs','commit'")).command;
+  const program = /^node -e "(.*)" "\$\{CLAUDE_PLUGIN_ROOT\}"$/u.exec(commit)[1];
   const ASIDE = ["plugin-aside.mjs", "git-entry.mjs", "own-read.mjs", "revision.mjs", "started.mjs", "own-mend.mjs", "guards.mjs"];
   // (the hook: the core's, which revision.mjs imports, with a first statement that answers where it runs as the hook)
   const probe = `if (process.argv[2] === "commit") { const fs = await import("node:fs"); fs.writeSync(1, JSON.stringify({ env: process.env, args: process.argv.slice(2), input: fs.readFileSync(0, "utf8") })); process.exit(2); }\n${fs.readFileSync(path.join(root, "scripts", "tool-hooks.mjs"), "utf8")}`;
   const shim = scratchDir("plugin-slow-git-");
   fs.writeFileSync(path.join(shim, "git"), "#!/bin/sh\nsleep 2\nexit 1\n", { mode: 0o755 });
-  const runWithout = gone => {
+  // (the plugin's folder is the program's argument, as the command's placeholder gives it; the environment's names an
+  // empty folder, so a program that read it would find no hook)
+  const runWithout = (gone, aside = null) => {
     const plug = scratchDir("plugin-run-"), beside = path.join(plug, "scripts");
     fs.mkdirSync(beside);
     for (const f of ASIDE.filter(f => f !== gone)) fs.copyFileSync(path.join(root, "scripts", f), path.join(beside, f));
+    if (aside !== null) fs.writeFileSync(path.join(beside, "plugin-aside.mjs"), aside);
     fs.writeFileSync(path.join(beside, "tool-hooks.mjs"), probe);
-    const tool = { ...process.env, CLAUDE_PLUGIN_ROOT: plug, CLAUDE_PROJECT_DIR: bare, PATH: `${shim}${path.delimiter}${process.env.PATH}`, GIT_CONFIG_GLOBAL: path.join(shim, "global"), GIT_CONFIG_SYSTEM: path.join(shim, "system"), GIT_DIR: path.join(bare, ".git") };
+    const tool = { ...process.env, CLAUDE_PLUGIN_ROOT: scratchDir("plugin-elsewhere-"), CLAUDE_PROJECT_DIR: bare, PATH: `${shim}${path.delimiter}${process.env.PATH}`, GIT_CONFIG_GLOBAL: path.join(shim, "global"), GIT_CONFIG_SYSTEM: path.join(shim, "system"), GIT_DIR: path.join(bare, ".git") };
     delete tool.HOOK_SECONDS;
-    const r = spawnSync(process.execPath, ["-e", program], { cwd: bare, input: edit, encoding: "utf8", timeout: 60_000, env: tool });
+    const r = spawnSync(process.execPath, ["-e", program, plug], { cwd: bare, input: edit, encoding: "utf8", timeout: 60_000, env: tool });
     return { tool, r, given: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
   };
+  const hookRan = ({ r, given: g }) => r.status === 2 && g?.args?.join(" ") === "commit" && g.input === edit;
   const { tool, r: ran, given } = runWithout(null);
   const { HOOK_SECONDS: seconds, ...rest } = given?.env ?? {};
   const same = Object.keys(rest).length === Object.keys(tool).length && Object.entries(tool).every(([k, v]) => rest[k] === v);
@@ -210,8 +215,25 @@ if (process.platform !== "win32") {
     "the plugin's commit hook runs the hook where the step-aside does not step aside, given the tool's input, its argument, the tool's environment unchanged and the time spent deciding, which a slow git counts in, and exits as the hook does", `${ran.status} ${ran.stdout} ${ran.stderr}`);
   // (and where any module the step-aside loads cannot be loaded, the step-aside itself among them, the hook runs all the
   // same, never none)
-  const unrun = ASIDE.filter(f => { const { r, given: g } = runWithout(f); return !(r.status === 2 && g?.args?.join(" ") === "commit" && g.input === edit); });
+  const unrun = ASIDE.filter(f => !hookRan(runWithout(f)));
   ok(!unrun.length, "  and where any module the step-aside loads is missing, the hook runs all the same", unrun.join(", "));
+  // (a step-aside ended by a signal, as the budget's bound ends one, or failing with a code of its own, runs it too)
+  const ended = { signal: "process.kill(process.pid, \"SIGKILL\");", code: "process.exit(3);" };
+  const unended = Object.keys(ended).filter(k => !hookRan(runWithout(null, ended[k])));
+  ok(!unended.length, "  and where the step-aside is ended by a signal or fails with a code of its own, the hook runs all the same", unended.join(", "));
+  // (run by a shell as the plugin holds it, where the plugin's folder it is given is empty or no absolute path, the step
+  // is refused, saying why, and nothing in the folder the hook runs in is run: here a step-aside that would step aside)
+  const here = scratchDir("plugin-relative-");
+  for (const planted of [path.join(here, "rel", "scripts"), path.join(here, "scripts")]) {
+    fs.mkdirSync(planted, { recursive: true });
+    fs.writeFileSync(path.join(planted, "plugin-aside.mjs"), "process.exit(0);\n");
+    fs.writeFileSync(path.join(planted, "tool-hooks.mjs"), probe);
+  }
+  const unrefused = ["rel", ""].filter(given => {
+    const r = spawnSync("sh", ["-c", commit], { cwd: here, input: edit, encoding: "utf8", timeout: 60_000, env: { ...process.env, CLAUDE_PLUGIN_ROOT: given } });
+    return !(r.status === 2 && r.stdout === "" && r.stderr.includes(PLUGIN_ROOT_STEP));
+  });
+  ok(!unrefused.length, "  and where the plugin's folder it is given is empty or no absolute path, the step is refused, saying why, and nothing beside it is run", unrefused.map(g => JSON.stringify(g)).join(", "));
 }
 
 // ---- the marketplace ----

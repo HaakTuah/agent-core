@@ -46,7 +46,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"c=require('child_process');p=require('path');d=p.join(String(process.env.CLAUDE_PLUGIN_ROOT),'scripts');a=c.spawnSync(process.execPath,[p.join(d,'plugin-aside.mjs'),'PreToolUse','Edit|Write|MultiEdit|NotebookEdit','tool-hooks.mjs','edit'],{stdio:'ignore',timeout:Math.max(1,15000-Math.floor(process.uptime()*1e3)),killSignal:'SIGKILL'});if(a.status===0)process.exit(0);x=c.spawnSync(process.execPath,[p.join(d,'tool-hooks.mjs'),'edit'],{stdio:'inherit',env:Object.assign({},process.env,{HOOK_SECONDS:String(Math.floor(process.uptime()))})});process.exit(x.status===null?1:x.status)\"",
+            "command": "node -e \"c=require('child_process');p=require('path');r=String(process.argv[1]);if(p.isAbsolute(r)===false){console.error('Not_run:_the_plugin_was_given_no_absolute_path_of_its_own_folder,_so_the_hook_cannot_be_found_and_the_step_is_refused._Mend:_the_owner_turns_the_plugin_off_and_on_again,_or_starts_a_fresh_session.'.split('_').join(String.fromCharCode(32)));process.exit(2)}d=p.join(r,'scripts');a=c.spawnSync(process.execPath,[p.join(d,'plugin-aside.mjs'),'PreToolUse','Edit|Write|MultiEdit|NotebookEdit','tool-hooks.mjs','edit'],{stdio:'ignore',timeout:Math.max(1,15000-Math.floor(process.uptime()*1e3)),killSignal:'SIGKILL'});if(a.status===0)process.exit(0);x=c.spawnSync(process.execPath,[p.join(d,'tool-hooks.mjs'),'edit'],{stdio:'inherit',env:Object.assign({},process.env,{HOOK_SECONDS:String(Math.floor(process.uptime()))})});process.exit(x.status===null?1:x.status)\" \"${CLAUDE_PLUGIN_ROOT}\"",
             "timeout": 20
           }
         ]
@@ -56,7 +56,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"c=require('child_process');p=require('path');d=p.join(String(process.env.CLAUDE_PLUGIN_ROOT),'scripts');a=c.spawnSync(process.execPath,[p.join(d,'plugin-aside.mjs'),'PreToolUse','Bash','tool-hooks.mjs','commit'],{stdio:'ignore',timeout:Math.max(1,25000-Math.floor(process.uptime()*1e3)),killSignal:'SIGKILL'});if(a.status===0)process.exit(0);x=c.spawnSync(process.execPath,[p.join(d,'tool-hooks.mjs'),'commit'],{stdio:'inherit',env:Object.assign({},process.env,{HOOK_SECONDS:String(Math.floor(process.uptime()))})});process.exit(x.status===null?1:x.status)\"",
+            "command": "node -e \"c=require('child_process');p=require('path');r=String(process.argv[1]);if(p.isAbsolute(r)===false){console.error('Not_run:_the_plugin_was_given_no_absolute_path_of_its_own_folder,_so_the_hook_cannot_be_found_and_the_step_is_refused._Mend:_the_owner_turns_the_plugin_off_and_on_again,_or_starts_a_fresh_session.'.split('_').join(String.fromCharCode(32)));process.exit(2)}d=p.join(r,'scripts');a=c.spawnSync(process.execPath,[p.join(d,'plugin-aside.mjs'),'PreToolUse','Bash','tool-hooks.mjs','commit'],{stdio:'ignore',timeout:Math.max(1,25000-Math.floor(process.uptime()*1e3)),killSignal:'SIGKILL'});if(a.status===0)process.exit(0);x=c.spawnSync(process.execPath,[p.join(d,'tool-hooks.mjs'),'commit'],{stdio:'inherit',env:Object.assign({},process.env,{HOOK_SECONDS:String(Math.floor(process.uptime()))})});process.exit(x.status===null?1:x.status)\" \"${CLAUDE_PLUGIN_ROOT}\"",
             "timeout": 30
           },
           {

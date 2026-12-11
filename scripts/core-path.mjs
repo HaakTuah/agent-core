@@ -241,28 +241,38 @@ export function hookCommands(core) {
  *  node forms). */
 export function toolForm(core, which) {
   const at = `${core.path}scripts/tool-hooks.mjs`;
-  const git = `c=require('child_process');f=require('fs');p=require('path');o=require('os');g=function(a){return(c.spawnSync\x28'git',a,{maxBuffer:1e8,cwd:p.dirname(process.execPath),timeout:Math.max(1,${BUDGET[which]}-Math.floor(process.uptime()*1e3)),killSignal:'SIGKILL'}))};n=function(q){if(q.error)return(1);return(q.status===null?1:q.status)};`;
+  // (git's start is written with its parenthesis escaped, as hook-source.mjs's is, so the check that no script starts
+  // git but through git-entry.mjs, tests/git-guard-test.mjs, does not read the text as one; the string is the same)
+  const git = `c=require('child_process');f=require('fs');p=require('path');o=require('os');g=function(a){return(c.spawnSync\x28'git',a,{maxBuffer:1e8,cwd:p.dirname(process.execPath),${bound(which)}}))};n=function(q){if(q.error)return(1);return(q.status===null?1:q.status)};`;
   const fetch = `r=p.resolve(process.env.CLAUDE_PROJECT_DIR||'.');s=g(['-C',r,'--no-replace-objects','show','refs/remotes/origin/main:${at}']);`;
   const lib = core.form === "carried" ? core.library.slice(0, -1) : null;
   const pin = lib === null ? "" : `if(n(s)){u=g(['-C',r,'--no-replace-objects','rev-parse','refs/remotes/origin/main:${lib}']);if(n(u)===0){m=g(['-C',r,'rev-parse','--git-path','modules/${lib}']);if(n(m)===0)s=g(['-C',r,'--git-dir='+String(m.stdout).trim(),'--no-replace-objects','show',String(u.stdout).trim()+':${at.slice(core.library.length)}'])}}`;
-  const refused = `if(n(s)){console.error('${UNREAD_STEP.replaceAll(" ", "_")}'.split('_').join(String.fromCharCode(32)));process.exit(2)}`;
-  const run = `d=f.mkdtempSync(p.join(o.tmpdir(),'tmp.'));try{f.writeFileSync(p.join(d,'tool-hooks.mjs'),s.stdout);x=c.spawnSync(process.execPath,[p.join(d,'tool-hooks.mjs'),'${which}'],{stdio:'inherit',env:Object.assign({},process.env,{HOOK_SECONDS:String(Math.floor(process.uptime()))})})}finally{f.rmSync(d,{recursive:true,force:true})}process.exit(x.status===null?1:x.status)`;
-  return `node -e "${git}${fetch}${pin}${refused}${run}"`;
+  const run = `d=f.mkdtempSync(p.join(o.tmpdir(),'tmp.'));try{f.writeFileSync(p.join(d,'tool-hooks.mjs'),s.stdout);${hookRun(which)}}finally{f.rmSync(d,{recursive:true,force:true})}${HOOK_EXIT}`;
+  return `node -e "${git}${fetch}${pin}if(n(s)){${refuse(UNREAD_STEP)}}${run}"`;
 }
-// (git's start in the form's text is written with its parenthesis escaped, as hook-source.mjs's is, so the check that
-// no script starts git but through git-entry.mjs, tests/git-guard-test.mjs, does not read the text as one; the string is
-// the same)
+
+// The pieces toolForm's and pluginForm's programs share: the bound that ends a program they start past the hook's
+// budget, counted from node's start; the run of the hook at d with the tool's input and environment and the whole
+// seconds node has run as HOOK_SECONDS; its exit as the program's; and a step refused with a message, written with no
+// mark a shell reads inside double quotes and no quote of node's.
+const bound = which => `timeout:Math.max(1,${BUDGET[which]}-Math.floor(process.uptime()*1e3)),killSignal:'SIGKILL'`;
+const hookRun = which => `x=c.spawnSync(process.execPath,[p.join(d,'tool-hooks.mjs'),'${which}'],{stdio:'inherit',env:Object.assign({},process.env,{HOOK_SECONDS:String(Math.floor(process.uptime()))})})`;
+const HOOK_EXIT = "process.exit(x.status===null?1:x.status)";
+const refuse = message => `console.error('${message.replaceAll(" ", "_")}'.split('_').join(String.fromCharCode(32)));process.exit(2)`;
+
+export const PLUGIN_ROOT_STEP = ownMend`Not run: the plugin was given no absolute path of its own folder, so the hook cannot be found and the step is refused. Mend: the owner turns the plugin off and on again, or starts a fresh session.`;
 
 /** The plugin's command for the edit or commit hook, `which`, at its `matcher` (.claude-plugin/plugin.json; #2616): a
  *  node program of node's own modules alone, as toolForm's is, that asks plugin-aside.mjs whether the project's settings
  *  run the hook already, ending it past the hook's budget, and runs the plugin's copy of the hook unless it says so
  *  (exit 0). So a fault in the step-aside, its modules failing to load among it, runs the hook, never none; the hook
  *  gets the tool's input and environment as the tool gave them, and the whole seconds node has run as HOOK_SECONDS,
- *  so the time spent deciding counts in its one budget. */
+ *  so the time spent deciding counts in its one budget. The plugin's folder is the program's one argument, and where it
+ *  is no absolute path the step is refused, so nothing is read from the folder the hook runs in. */
 export function pluginForm(matcher, which) {
-  const aside = `c=require('child_process');p=require('path');d=p.join(String(process.env.CLAUDE_PLUGIN_ROOT),'scripts');a=c.spawnSync(process.execPath,[p.join(d,'plugin-aside.mjs'),'PreToolUse','${matcher}','tool-hooks.mjs','${which}'],{stdio:'ignore',timeout:Math.max(1,${BUDGET[which]}-Math.floor(process.uptime()*1e3)),killSignal:'SIGKILL'});if(a.status===0)process.exit(0);`;
-  const run = `x=c.spawnSync(process.execPath,[p.join(d,'tool-hooks.mjs'),'${which}'],{stdio:'inherit',env:Object.assign({},process.env,{HOOK_SECONDS:String(Math.floor(process.uptime()))})});process.exit(x.status===null?1:x.status)`;
-  return `node -e "${aside}${run}"`;
+  const root = `c=require('child_process');p=require('path');r=String(process.argv[1]);if(p.isAbsolute(r)===false){${refuse(PLUGIN_ROOT_STEP)}}d=p.join(r,'scripts');`;
+  const aside = `a=c.spawnSync(process.execPath,[p.join(d,'plugin-aside.mjs'),'PreToolUse','${matcher}','tool-hooks.mjs','${which}'],{stdio:'ignore',${bound(which)}});if(a.status===0)process.exit(0);`;
+  return `node -e "${root}${aside}${hookRun(which)};${HOOK_EXIT}" "\${CLAUDE_PLUGIN_ROOT}"`;
 }
 
 /** The text of Claude Code's settings as the starter kit writes it (core/), with its hooks' commands those for the
