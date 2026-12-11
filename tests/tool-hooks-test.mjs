@@ -2636,13 +2636,27 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const kept = [readWithin(() => mainMoveOf("git log -1", process.cwd())), readWithin(() => commitOf("git status"), -1), readWithin(() => commitOf(longRun))];
   ok(past.every(r => r.past && r.value === null) && kept.every(r => !r.past && r.value === null) && READ_BUDGET + 4000 <= BUDGET.commit && /Split it/u.test(READ_PAST),
     "a reading past its own budget is told from one that read the command, in the guard of main's ref and in the commit reader, a reading within another keeping the nearer bound, a short one is read within it, and the commit hook's deadline falls inside its own budget", JSON.stringify([past, kept]));
-  // (each git process a reading starts reads the clock, so a costly step cannot run on past the deadline; and a step past
-  // it marks the reading past for good, though a catch inside it swallow what it throws)
+  // (each git process a reading starts reads the clock, so a costly step cannot run on past the deadline, and runs within
+  // a bound in parts of a second, as the hook's own from its process's start is; and a step past it marks the reading
+  // past for good, though a catch inside it swallow what it throws)
   const spawned = readWithin(() => mainFile(process.cwd(), "AGENTS.md"), -1);
-  const twoSpawned = readWithin(() => [mainFile(process.cwd(), "AGENTS.md"), mainFile(process.cwd(), "README.md")]);
+  const twoSpawned = readWithin(() => [mainFile(process.cwd(), "AGENTS.md"), mainFile(process.cwd(), "README.md")], READ_BUDGET + 0.5);
   const swallowed = readWithin(() => { try { commitOf(longRun); } catch {} return "read"; }, -1);
   ok(spawned.past && spawned.value === null && !twoSpawned.past && swallowed.past && swallowed.value === null && /repository is slow/u.test(READ_PAST),
     "each git process a reading starts reads the clock, and a step past the deadline marks the reading past though a catch swallow what it throws", JSON.stringify([spawned, twoSpawned.past, swallowed]));
+  // (the strict scan's turns are counted steps too, a text of blanks told past by them alone; whatever is thrown after a
+  // step past the deadline leaves the reading past; and a git process still running at the deadline is ended there, the
+  // reading past, where a git that waits stands first on the path: a shell script, so not on Windows)
+  const thrown = readWithin(() => { try { commitOf(longRun); } catch {} throw new Error("after"); }, -1);
+  let ended = { past: true };
+  if (process.platform !== "win32") {
+    const slow = scratchDir("tool-hooks-slow-git-"), PATH = process.env.PATH;
+    fs.writeFileSync(path.join(slow, "git"), "#!/bin/sh\nexec sleep 5\n", { mode: 0o755 });
+    process.env.PATH = `${slow}${path.delimiter}${PATH}`;
+    try { ended = readWithin(() => mainFile(process.cwd(), "AGENTS.md"), 300); } finally { process.env.PATH = PATH; }
+  }
+  ok(readWithin(() => unreadOf(" ".repeat(2100)), -1).past && thrown.past && ended.past,
+    "the strict scan's turns are counted steps, whatever is thrown after a step past the deadline leaves the reading past, and a git process still running at the deadline is ended there", JSON.stringify([thrown, ended]));
   // (many shells, each the target of a lone redirection before it, at the longest the hook reads: each word is read for
   // a redirection about once, counted, where reading each shell's arguments to the part's end, none settling them, read
   // it once a shell, 58 million times)

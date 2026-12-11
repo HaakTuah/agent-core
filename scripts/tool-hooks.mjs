@@ -212,10 +212,11 @@ const cutOf = (ch, word, bare, amp, seen) => (!innerOf(ch, word, bare, seen) ? -
 // (BUDGET), for all its work on a command, what it asks of git and the disk counted in it; where a step of its work
 // comes past it, the work ends and the command is refused every time (READ_PAST), since a call that runs past the hook's
 // own budget is asked about once and goes through when made again (guarded), and what settles that ask is the session
-// making the call, never a person. Its steps are each git process the work starts and each part the guard of main's ref
-// reads, the clock read at each, and each word's characters and each part, the clock read at each reading's 1024th and
-// every 1024th after. A step past the deadline marks the reading past for good, whatever catches what it throws; work
-// after its last step is bounded by the hook's own budget alone; outside a reading (readWithin) there is no bound.
+// making the call, never a person. Its steps are each git process the work starts, the clock read before it and the
+// process ended at the deadline, and each part the guard of main's ref reads, the clock read at each; and each word's
+// characters, each part and each turn of the strict scan, the clock read at each reading's 1024th and every 1024th after.
+// A step past the deadline marks the reading past for good, whatever catches what it throws or whatever is thrown after
+// it; work after its last step is bounded by the hook's own budget alone; outside a reading (readWithin) there is no bound.
 export const READ_BUDGET = 20_000;
 export const READ_PAST = `Not run: checking the command took the hook longer than its ${READ_BUDGET / 1000} seconds, so a guarded step in it could go unread (floor rules 1, 3 and 11). Split it into shorter commands, or write a long text with the editor's own tools; where a short command takes so long, the repository is slow: say so to whoever started you.`;
 class ReadPast extends Error {}
@@ -229,7 +230,7 @@ export function readWithin(read, budget = READ_BUDGET) {
   const outer = readBy, hit = readHit;
   readBy = Math.min(outer, Date.now() + budget);
   readSteps = 0; readHit = false;
-  try { const value = read(); return readHit ? { value: null, past: true } : { value, past: false }; } catch (e) { if (e instanceof ReadPast) return { value: null, past: true }; throw e; } finally { readBy = outer; readHit = hit; }
+  try { const value = read(); return readHit ? { value: null, past: true } : { value, past: false }; } catch (e) { if (e instanceof ReadPast || readHit) return { value: null, past: true }; throw e; } finally { readBy = outer; readHit = hit; }
 }
 function wordsOf(part) {
   const words = [], slashed = part.includes("\\");
@@ -676,6 +677,7 @@ function listOf(st, end) {
 function listIn(st, end) {
   let fed = false;
   while (st.i < st.s.length && st.unsure === null) {
+    readStep();
     const c = st.s[st.i], op = /^(?:\|\||&&|\|&|;;|;&|\||;|&)/u.exec(st.s.slice(st.i, st.i + 2))?.[0];
     if (skipped(st)) continue;
     if (c === "\n") { st.i++; heredocsAt(st); fed = false; }
@@ -2877,7 +2879,12 @@ const say = (code, text) => { if (text) { said = true; (code ? process.stderr : 
 // helper and could wait past the hook's time, nor ask for a sign-in: an object it lacks reads as one it cannot read. A
 // git older than the setting that stops the fetch (2.44, and the fixes of 2024 brought back) is allowed no way to fetch.
 const HUSHED = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
-const runGit = (root, args, max, input) => (readNow(), spawnSync)("git",["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "diff.submodule=short", "-c", "core.quotePath=false", "-c", "log.showSignature=false", "-c", "i18n.logOutputEncoding=UTF-8", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], env: { ...process.env, ...HUSHED } });
+function runGit(root, args, max, input) {
+  readNow();
+  const ran = spawnSync("git",["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "diff.submodule=short", "-c", "core.quotePath=false", "-c", "log.showSignature=false", "-c", "i18n.logOutputEncoding=UTF-8", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], env: { ...process.env, ...HUSHED }, timeout: readBy === Infinity ? undefined : Math.max(1, Math.ceil(readBy - Date.now()) + 1) });
+  readNow();
+  return ran;
+}
 // (git's commands the hooks run that, in the forms they run them, with the settings above, run no program whatever the
 // repository sets: a blob's or a commit's text shown with no conversion, a listing of untracked files, refs, settings
 // and attributes)
