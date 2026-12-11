@@ -165,6 +165,7 @@ const GIT_JOINED = /^--(?:git-dir|work-tree|namespace|super-prefix|config-env|ex
 const unknownOpt = w => !VALUED.has(w) && !GIT_PLAIN.has(w) && !GIT_JOINED.test(w);
 const UNKNOWN_OPT = "gives git an option before its command that the hook does not know, which git may take a value of, so its command may not be the word the hook reads: write git's options as git lists them";
 const FILLED_OPT = "gives git, among its options or as its command, a word the shell fills or builds (a variable, a substitution, braces, a pattern, a `$'…'`), of which the shell may make none, several or another word, so its command may not be the word the hook reads: write git's options and its command out";
+const REDIRECTED_OPT = "gives git a redirection among its options or before its command (`git 2>&1 log`), which the shell takes out of git's words, so its command may not be the word the hook reads: put the redirection after git's command";
 const ELSEWHERE = /^(?:GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE))\+?=/iu;
 const PARTS = /[;&|()`\n]/u;
 // (a part's words: split at a blank outside quotes, as the shell splits them (`BLANK`: a space, tab or line break,
@@ -1697,11 +1698,13 @@ function optionsOf(words, i) {
     attrs: givesAttrs(words.slice(i, j), configs), unread: optionsUnread(words, i, j) };
 }
 // (why git's options from `i` and its command word at `j` may not be the words the hook reads: one it does not know
-// (unknownOpt), or a word among them the shell fills or builds (braces, a pattern, a `$'…'`), which may make none or
-// several words of it, or another word than the hook reads; null where neither)
+// (unknownOpt), a word among them the shell fills or builds (braces, a pattern, a `$'…'`), which may make none or
+// several words of it, or another word than the hook reads, or a redirection, which the shell takes out of them, so
+// that git's command, or an option's value, is a word after the one read; null where none)
 function optionsUnread(words, i, j) {
   for (let k = i; k < j; k += VALUED.has(words[k]) ? 2 : 1) if (unknownOpt(words[k])) return UNKNOWN_OPT;
   for (let k = i; k <= j && k < words.length; k++) if (words.fills?.has(k) || words.built?.has(k)) return FILLED_OPT;
+  for (let k = i; k <= j && k < words.length; k++) if (redirectOf(words, k)) return REDIRECTED_OPT;
   return null;
 }
 const givesAttrs = (opts, configs) => opts.some(w => /^--attr-source(?:=|$)/u.test(w)) || configs.some(([, config]) => config !== undefined && ATTRS.test(config));
@@ -1749,14 +1752,32 @@ function wordAt(words, i, end, got) {
 // command it may be; read again too with `env`'s `\_` as the space it splits at)
 const JOINED_TEXT = new RegExp(`^(?:-[A-Za-z]*?[mS]|--[a-z][\\w-]*=|${REDIRECT.source.slice(1)})(?=\\S)`, "u");
 // (the script a shell is given by `-c` among its leading options, as any shell reads them, `-o` and `+o` taking the
-// next word: read again as a command of its own whatever it holds, since what it is given after it, "commit" say, may
-// fill it)
+// next word, its redirections and their targets passed over wherever they stand among them, as the shell takes them
+// out before it reads its words: read again as a command of its own whatever it holds, since what it is given after
+// it, "commit" say, may fill it. A shell that is a redirection's target runs nothing.)
+// (the words of a part a redirection takes out of a command's, as redirectAt reads them, its operator and the target
+// it takes; each part's read once, only a word that holds a `<` or `>` read for an operator)
+const REDIRECTED = new WeakMap();
+function redirectedOf(words) {
+  if (REDIRECTED.has(words)) return REDIRECTED.get(words);
+  const out = new Set(words.before && words.length ? [0] : []);
+  for (let k = 0; k < words.length; k++) {
+    const r = /[<>]/u.test(words[k]) ? redirectOf(words, k) : null;
+    if (r) out.add(k);
+    if (r && aloneAt(words, k, r) && k + 1 < words.length) out.add(k + 1);
+  }
+  REDIRECTED.set(words, out);
+  return out;
+}
+const skipsAt = (words, j, out) => (out.has(j) ? 1 : /^[-+][oO]$/u.test(words[j]) ? 2 : 1);
 function scriptsOf(words) {
   const at = new Set();
+  if (!words.some(w => SHELLS.has(nameOf(w)))) return at;
+  const out = redirectedOf(words);
   for (let i = 0; i < words.length; i++) {
-    if (!SHELLS.has(nameOf(words[i]))) continue;
+    if (!SHELLS.has(nameOf(words[i])) || out.has(i)) continue;
     let j = i + 1, given = false;
-    for (; j < words.length && /^[-+]/u.test(words[j]); j += /^[-+][oO]$/u.test(words[j]) ? 2 : 1) given ||= /^-[A-Zabd-z]*c[A-Za-z]*$/u.test(words[j]);
+    for (; j < words.length && (out.has(j) || /^[-+]/u.test(words[j])); j += skipsAt(words, j, out)) given ||= !out.has(j) && /^-[A-Zabd-z]*c[A-Za-z]*$/u.test(words[j]);
     if (given && j < words.length) at.add(j);
   }
   return at;
@@ -4236,8 +4257,8 @@ function gitMoveOf(words, heads, i, place) {
   if (unread) return unread;
   const own = [...words.keys()].filter(k => k > o.end && heads[k] === heads[o.end] && !isText(words, k)), args = own.map(k => words[k]);
   const said = own.filter(k => redirectAt(words, k) === undefined).map(k => words[k]);
-  const hidden = Boolean(words.opens || words.after || words.then || words.before) || !PLAIN_ENDS.has(words.cut) || [...words.keys()].some(k => k > o.end && (heads[k] !== heads[o.end] || isText(words, k)));
-  const g = { sub: o.next, args, said, hidden, operands: args.filter(w => !w.startsWith("-")), before: words.slice(i + 1, o.end), dirs: o.dirs, named: o.named, place };
+  const hidden = Boolean(words.opens || words.after || words.before) || !PLAIN_ENDS.has(words.cut) || [...words.keys()].some(k => k > o.end && (heads[k] !== heads[o.end] || isText(words, k)));
+  const g = { sub: o.next, args, said, hidden, operands: said.filter(w => !w.startsWith("-")), before: words.slice(i + 1, o.end), dirs: o.dirs, named: o.named, place };
   return GIT_MOVES.map(why => why(g)).find(Boolean) ?? null;
 }
 // (whether the word at `k` is an operand of a program that only reads, given to no redirection, what an option that
@@ -4347,7 +4368,7 @@ function partMoveOf(words, heads, place) {
 }
 const EVALS = new Set(["eval"]);
 // (the texts a part has the shell run: the script a shell is given, and the text an `eval` that starts a command runs,
-// every word after it to the part's end, the part a redirection's cut gives it (`then`) too, joined by a space as the
+// every word after it to the part's end, the parts a redirection's cut gives it too (goneOn), joined by a space as the
 // shell joins them before it reads them, its redirections and their targets left out, which the shell does not give it,
 // and a leading `--`, which bash and zsh leave out; null where the first word so read starts with `-`, which zsh may
 // take for an option of its own and leave out, or where the `eval` or a word after it holds a redirection after its
@@ -4371,18 +4392,12 @@ function textsRun(words, heads, most = Infinity) {
   }
   return texts;
 }
-// (the words the `eval` at `i` gives the shell to read, as textsRun says; null where it may not join them so, or where
-// a part a redirection's cut gives it is cut short (cutShort) or opens a substitution, which the hook does not read on
-// through there, so that the words after it are unknown)
+// (the words the `eval` at `i` gives the shell to read, as textsRun says, from its part as read on (goneOn); null where
+// it may not join them so)
 function evalRun(words, i) {
-  const said = [];
-  let hidden = innerRedirect(words, i);
-  for (let part = words, k = i + 1; part; part = part.then, k = 0) for (hidden ||= part !== words && (Boolean(part.opens) || cutShort(part)); k < part.length; k++) {
-    hidden ||= innerRedirect(part, k);
-    if (redirectAt(part, k) === undefined) said.push(part[k]);
-  }
-  const run = said[0] === "--" ? said.slice(1) : said;
-  return hidden || run[0]?.startsWith("-") ? null : run;
+  const at = [...words.keys()].filter(k => k > i && redirectAt(words, k) === undefined), run = at.map(k => words[k]);
+  if (run[0] === "--") run.shift();
+  return [...words.keys()].some(k => k >= i && innerRedirect(words, k)) || run[0]?.startsWith("-") ? null : run;
 }
 // (what a command holds for the reading of its parts: the project's folder and the names of it and of each folder it
 // lies in, the folders the command may stand in, git's places, the project's repository, read once and only where
@@ -4398,18 +4413,24 @@ function mainPlace(parts, top, cwds, was, written) {
   return { top, written, cwds, names, places: was.places ?? gitPlaces(top), repos, named: was.named || any(w => ELSEWHERE.test(w)), sends: was.sends || subs.some(s => MAIN_SENDS.has(s)), pushes: was.pushes || subs.includes("push"), moved: was.moved || any(w => MOVES.has(nameOf(w))), blind: was.blind || movesBlind(parts) };
 }
 // (a part's words read on through each substitution it opens, `$(…)` or a backtick's, into the part after its close,
-// and so on to a part that opens none, as the shell reads one command's words: each substitution read as a word the
-// shell fills (`$_`), joined to the text either side of it that no blank parts from it; cut as the last part read is,
-// and given its `then`; the part itself where it opens none. It goes on only from a substitution whose close the
-// reader is sure of (`closedBy`, as closesOf gives it); where it is not, the words read so far are told so (`unclosed`).
+// and through each cut that is a redirection's own (`2>&1`, `&>`, `>|`: its `then`), into the part it gives, and so on
+// to a part that does neither, as the shell reads one command's words: each substitution read as a word the shell fills
+// (`$_`), joined to the text either side of it that no blank parts from it, and a redirection's cut joined back into its
+// word; cut as the last part read is; the part itself where it does neither. Each part a cut gives is still read on its
+// own too, as a shell that takes `&>` for a background's `&` reads it. It goes on only from a substitution whose close
+// the reader is sure of (`closedBy`, as closesOf gives it); where it is not, the words read so far are told so (`unclosed`).
 // Each character read is taken from `onward.left`, shared by every part of the command, so the reading of all its
 // parts is bounded in all; null once it runs out)
 function goneOn(parts, p, onward) {
-  if (!parts[p].opens) return parts[p];
+  if (!parts[p].opens && !parts[p].then) return parts[p];
   let text = parts[p].text, last = parts[p];
-  while (last.opens && last.closedBy) [text, last] = [`${text}${last.cut === "`" ? "$" : ""}_${last.closedBy.text}`, last.closedBy];
+  for (;;) {
+    if (last.opens && last.closedBy) [text, last] = [`${text}${last.cut === "`" ? "$" : ""}_${last.closedBy.text}`, last.closedBy];
+    else if (last.then) [text, last] = [`${text}${last.cut}${last.then.text}`, last.then];
+    else break;
+  }
   if ((onward.left -= text.length) < 0) return null;
-  return Object.assign(wordsOf(text), { cut: last.cut, opens: last.opens, unclosed: last.opens, then: last.then, before: parts[p].before, dups: parts[p].dups, rough: parts[p].rough, text });
+  return Object.assign(wordsOf(text), { cut: last.cut, opens: last.opens, unclosed: last.opens, before: parts[p].before, dups: parts[p].dups, rough: parts[p].rough, text });
 }
 // (whether the reader could not cut a command as the shell does, and cut it at each sign (`rough`), where the command
 // holds anything by which the shell may hold one of those signs within a word: a quote, a backslash, or a `${…}` or
@@ -4428,7 +4449,7 @@ const roughHeld = (parts, said) => parts.some(words => words.rough) && HOLDS_SIG
 // Its parts are read on through their substitutions (goneOn), the texts they run too, to four times the command's
 // length and a few thousand more in all, past it refused.)
 const TEXTS_MANY = 32, TEXTS_ROOM = 4096;
-const UNJOINED = "gives `eval` or a shell's script words the hook may not join as the shell does (a first word that starts with `-`, which a shell may take for an option of its own and leave out, a redirection joined to a word, a command the hook could not cut as the shell does, whose quotes may hold its signs otherwise, or one cut short where the shell goes on, at a `<(…)` or `>(…)` or at a substitution whose close the hook is not sure of, as in a command that holds anywhere a `#`, `case`, a `<<`, a `$'…'`, `$\"…\"` or `$[…]`, or a `${…}` it cannot read, or at one past a redirection's `&` (`2>&1`), which it does not read on through there)";
+const UNJOINED = "gives `eval` or a shell's script words the hook may not join as the shell does (a first word that starts with `-`, which a shell may take for an option of its own and leave out, a redirection joined to a word, a command the hook could not cut as the shell does, whose quotes may hold its signs otherwise, or one cut short where the shell goes on, at a `<(…)` or `>(…)` or at a substitution whose close the hook is not sure of, as in a command that holds anywhere a `#`, `case`, a `<<`, a `$'…'`, `$\"…\"` or `$[…]`, or a `${…}` it cannot read)";
 const MANY_TEXTS = `holds more texts the shell runs (\`eval\`, \`sh -c\`), within one another or not, than the hook reads (more than ${TEXTS_MANY}, or more of their characters in all than twice the command's and ${TEXTS_ROOM} more)`;
 const textsBudget = text => ({ left: TEXTS_MANY, size: 2 * text.length + TEXTS_ROOM });
 const overBudget = (read, t) => --read.left < 0 || (read.size -= t.length) < 0;

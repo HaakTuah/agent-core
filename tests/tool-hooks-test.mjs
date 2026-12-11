@@ -1421,10 +1421,22 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "eval git fetch . $(true) x:refs/remotes/origin/main # x", "bash -c \"git update-ref $(true) refs/remotes/origin/main HEAD\" $'x'",
     "sh -c \"git update-ref $(true) refs/remotes/origin/main HEAD # x\"", "x=$(eval git update-ref $(true) refs/remotes/origin/main HEAD) # y",
     "eval git branch <(true) -r -d origin/main", "eval git update-ref >(true) refs/remotes/origin/main HEAD",
-    // (there too past a redirection's `&`, in the part it gives `eval`)
+    // (a command's words read on through a redirection's cut (`2>&1`, `&>`, `>|`), into the part it gives, as one
+    // command's: git's own, a shell's script and the text `eval` runs, a substitution there read on through too)
+    "git update-ref 2>&1 refs/remotes/origin/main HEAD", "git update-ref >&2 refs/remotes/origin/main HEAD", "git branch -r 2>&1 -d origin/main",
+    "git fetch . 2>&1 x:refs/remotes/origin/main", "git update-ref &>/dev/null refs/remotes/origin/main HEAD", "git update-ref >|x refs/remotes/origin/main HEAD",
+    "git update-ref 2>&1 >&2 refs/remotes/origin/main HEAD", "git update-ref 2>&- refs/remotes/origin/main HEAD", "git update-ref <&0 refs/remotes/origin/main HEAD",
+    "git update-ref 2>&1 $(true) x 2>&1 refs/remotes/origin/main HEAD", "x=$(git update-ref 2>&1 refs/remotes/origin/main HEAD)",
+    "bash -c 2>&1 \"git update-ref refs/remotes/origin/main HEAD\"", "bash 2>&1 -c \"git update-ref refs/remotes/origin/main HEAD\"",
+    "sh -c 2>/dev/null 'git update-ref refs/remotes/origin/main HEAD'", "sh 2> /dev/null -c 'git update-ref refs/remotes/origin/main HEAD'",
+    "bash -c 2>&1 \"eval git update-ref refs/remotes/origin/main HEAD\"", "eval git update-ref 2>&1 refs/remotes/origin/main HEAD",
     "eval git update-ref 2>&1 $(true) refs/remotes/origin/main HEAD", "eval git update-ref >&2 $(true) refs/remotes/origin/main HEAD # x",
     "eval git update-ref >&2 `true` refs/remotes/origin/main HEAD", "eval git branch -r 2>&1 <(true) -d origin/main",
     "eval git update-ref $(true) x 2>&1 $(true) refs/remotes/origin/main HEAD", "x=$(eval git update-ref 2>&1 $(true) refs/remotes/origin/main HEAD)",
+    "eval git update-ref &>/dev/null $(true) refs/remotes/origin/main HEAD", "eval git update-ref >|x $(true) refs/remotes/origin/main HEAD",
+    // (a redirection among git's options or before its command, which the shell takes out of git's words)
+    "git 2>&1 update-ref refs/remotes/origin/main HEAD", "git -C . 2>&1 update-ref refs/remotes/origin/main HEAD", "git > x update-ref refs/remotes/origin/main HEAD",
+    "git -C 2>/dev/null . update-ref refs/remotes/origin/main HEAD",
     // (an option git takes a value of, its value read as that; one the hook does not know; a word the shell fills or
     // builds among git's options or as its command)
     "git {update-ref,refs/remotes/origin/main} HEAD", "git -C {.,update-ref} refs/remotes/origin/main HEAD", "git update-re? refs/remotes/origin/main HEAD",
@@ -1502,7 +1514,9 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "if git symbolic-ref -q refs/remotes/origin/HEAD; then git status; fi", "! git symbolic-ref refs/remotes/origin/main", "git symbolic-ref refs/remotes/origin/HEAD | cat",
     "eval 'git symbolic-ref refs/remotes/origin/main'", "eval git status --short", "git symbolic-ref refs/remotes/origin/HEAD@x",
     "eval \"$(ssh-agent -s)\" > /dev/null", "eval git log $(true) --oneline -3", "git --no-pager log -1", "git -P -c core.quotepath=off --no-optional-locks status",
-    "git --no-replace-objects --literal-pathspecs log -1", "git --version", "git log -1 -- {a,b}.md", "eval git status # x", "eval git status 2>&1 | tail -3", "eval git log --oneline 2>&1 -3", "sh -c \"git log -1 $(git rev-parse HEAD)\"", "eval 'git log' --oneline -3", "eval -- git status 2>/dev/null", `${"eval ".repeat(32)}git status`,
+    "git --no-replace-objects --literal-pathspecs log -1", "git --version", "git log -1 -- {a,b}.md", "eval git status # x", "eval git status 2>&1 | tail -3", "eval git log --oneline 2>&1 -3", "git log 2>&1 | tail -3", "git status 2>&1",
+    "git fetch origin main 2>&1 | tail -2", "git remote -v 2>&1", "git diff --stat 2>&1 >/dev/null", "eval git status 2>&1 >\"$(mktemp)\"",
+    "eval git log 2>&1 $(echo --oneline)", "bash -c 'git status' 2>&1", "sh -c 2>/dev/null 'git log -1'", "eval \"$(ssh-agent -s)\" >/dev/null 2>&1","sh -c \"git log -1 $(git rev-parse HEAD)\"", "eval 'git log' --oneline -3", "eval -- git status 2>/dev/null", `${"eval ".repeat(32)}git status`,
     // (another repository's pushes sent to a helper, as a release's trial blocks a clone's, and its remotes read; plain
     // reads and copies)
     `git -C ${other} remote set-url --push origin no-push://the-trial`, `git -C ${other} remote get-url --push origin`,
