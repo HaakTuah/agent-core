@@ -23,6 +23,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { RETRIED } from "../scripts/removal-retries.mjs";
 import { PARTS_BY_USE } from "../scripts/converge.mjs";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { FORMS } from "../scripts/kit-skills.mjs";
@@ -154,7 +155,7 @@ try { fs.symlinkSync("nowhere", path.join(tmp, "probe")); } catch { canLink = fa
 // (each with the refusal it means, so that a case refused for another reason, its own check gone, fails: pure-sync.mjs's
 // words, and where the change lies under core/, core.yml's)
 const NOT_COPY = "is not a folder holding the core's tree", DIFFERS = "core/ differs", NO_FOLDER = "core/ is no folder";
-const removeCore = () => { git(p, "rm", "-q", "-r", "--cached", "core"); fs.rmSync(path.join(p, "core"), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); };
+const removeCore = () => { git(p, "rm", "-q", "-r", "--cached", "core"); fs.rmSync(path.join(p, "core"), { recursive: true, force: true, ...RETRIED }); };
 const outside = path.join(tmp, "same-outside.md");
 const tries = [
   ["a job added to a workflow", () => write(p, ".github/workflows/core.yml", calls.replace("jobs:\n", "jobs:\n  evil:\n    runs-on: ubuntu-latest\n    steps: [{run: \"echo evil\"}]\n")), "lines added or removed, not only a pin moved"],
@@ -428,6 +429,6 @@ for (const f of [PARTS_BY_USE, PARTS_BY_USE.replace("setup/sync-notes/", "script
 const BEFORE = commit("as before #2370");
 const toBefore = () => { git(p, "checkout", "-q", LEGIT, "--", "."); const r = node(p, "core/scripts/sync.mjs", BEFORE); return `${r.status}\n${r.out}`; };
 parts("a sync to a pin from before #2370 that keeps Kiro's parts, as that pin's kit wrote them into every project", () => {}, () => git(p, "checkout", "-q", kiroMain, "--", ".kiro"), true, /^0\n/u, toBefore);
-parts("  and one to that pin that takes them out", () => {}, () => fs.rmSync(path.join(p, ".kiro"), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }), false, NOT_TAKEN(STEERING), toBefore);
+parts("  and one to that pin that takes them out", () => {}, () => fs.rmSync(path.join(p, ".kiro"), { recursive: true, force: true, ...RETRIED }), false, NOT_TAKEN(STEERING), toBefore);
 
 finish("the sync and the proof that it is pure");

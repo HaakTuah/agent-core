@@ -58,6 +58,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { RETRIED } from "./removal-retries.mjs";
 import { DAY, classify, defaultRef, repoOf } from "./core-cost.mjs";
 import { changedOf, kindOf } from "./builder-trial.mjs";
 import { runsReader } from "./review-checks.mjs";
@@ -227,7 +228,7 @@ function newRepository(source, dest, { commits, branch, at, main }) {
     fs.rmSync(path.resolve(dest, git(dest, ["rev-parse", "--git-path", "FETCH_HEAD"])), { force: true });
     git(dest, ["update-ref", MAIN_REF, main]);
     if (git(dest, ["remote"]) || git(dest, ["for-each-ref", "--format=%(refname)"]) !== `refs/heads/${branch}\n${MAIN_REF}`) throw new Error(own`the new copy holds a remote or a ref beside ${branch} and origin/main. Mend: remove what git's own settings add to a new repository (a remote or a ref of its template), then run it again`);
-  } catch (e) { fs.rmSync(dest, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); throw e; }
+  } catch (e) { fs.rmSync(dest, { recursive: true, force: true, ...RETRIED }); throw e; }
 }
 
 /** The scratch copy at `dest`, a folder made here: a new repository holding `source`'s history up to `base` and nothing
@@ -240,7 +241,7 @@ export function cloneReplay(source, dest, { branch, base }) {
     const exclude = path.resolve(dest, git(dest, ["rev-parse", "--git-path", "info/exclude"]));
     fs.mkdirSync(path.dirname(exclude), { recursive: true });
     fs.appendFileSync(exclude, `${OWN_FILES.map(f => `/${f}`).join("\n")}\n`);
-  } catch (e) { fs.rmSync(dest, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); throw e; }
+  } catch (e) { fs.rmSync(dest, { recursive: true, force: true, ...RETRIED }); throw e; }
 }
 
 /** The clone the staged cases of a setup run from (security finding 2 of #2082's last reviews), at `dest`, a folder
@@ -260,7 +261,7 @@ export function madeStaged(source, dest, commit, tree) {
   let made = null;
   try { made = git(dest, ["--no-replace-objects", "rev-parse", "--verify", "--quiet", `${MAIN_REF}^{tree}`]); } catch { made = null; }
   if (made === tree) return null;
-  fs.rmSync(dest, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  fs.rmSync(dest, { recursive: true, force: true, ...RETRIED });
   return "the staged clone's origin/main does not hold the tree named";
 }
 
@@ -428,9 +429,9 @@ function makeCopy(root, dest, o, { branch, base, brief, record, what }) {
   let start, tree = null;
   // (a copy cloneReplay could not make it has removed, or never made where the folder stood already)
   try { cloneReplay(root, dest, { branch, base }); } catch (e) { fail(e.message); }
-  try { start = applySetup(dest, o.list); } catch (e) { fs.rmSync(dest, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); fail(e.message); }
+  try { start = applySetup(dest, o.list); } catch (e) { fs.rmSync(dest, { recursive: true, force: true, ...RETRIED }); fail(e.message); }
   try { tree = git(dest, ["--no-replace-objects", "rev-parse", "--verify", "--quiet", `${start}^{tree}`]); } catch { tree = null; }
-  if (base === o.trialStart && tree !== o.list.tree) { fs.rmSync(dest, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); fail(own`the copy's start does not hold setup ${o.setup}'s tree as ${SETUPS_FILE} on main names it, so the copy was removed. Mend: run it again from a clone of the core whose objects are whole (\`git fsck\`) and whose origin/main is main as it stands`); }
+  if (base === o.trialStart && tree !== o.list.tree) { fs.rmSync(dest, { recursive: true, force: true, ...RETRIED }); fail(own`the copy's start does not hold setup ${o.setup}'s tree as ${SETUPS_FILE} on main names it, so the copy was removed. Mend: run it again from a clone of the core whose objects are whole (\`git fsck\`) and whose origin/main is main as it stands`); }
   fs.writeFileSync(path.join(dest, "brief.md"), brief);
   fs.writeFileSync(path.join(dest, "replay.json"), `${JSON.stringify(recordOf({ ...o, ...record, base, start, brief: sha256(brief), made: new Date().toISOString() }), null, 2)}\n`);
   console.log([`Made ${dest}: a copy with no remote, on ${branch} at ${what}${start === base ? "" : `, the setup's list committed on it as ${start}`}; origin/main at ${start}, so its hooks print the setup's reading; brief.md and replay.json in it.`,

@@ -10,6 +10,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { RETRIED } from "../scripts/removal-retries.mjs";
 import { kitIn, only } from "../scripts/steps-kit.mjs";
 import { STEPS, notDone } from "../scripts/steps.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
@@ -120,7 +121,7 @@ let r;
   git("-c", "advice.addEmbeddedRepo=false", "add", "-A"); git("commit", "-qm", "a skill in a submodule");
   r = write();
   ok(r.status === 0 && !listed().some(e => e.name === "vendored"), "a skill in a submodule is not listed as the project's", `${r.stdout}${JSON.stringify(listed())}`);
-  back(); fs.rmSync(sub, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  back(); fs.rmSync(sub, { recursive: true, force: true, ...RETRIED });
   put(file, `${JSON.stringify({ ...before, agentTools: [...(before.agentTools ?? []), { kind: "skill", name: "release-notes" }] }, null, 2)}\n`);
   put(".claude/skills/release-notes/SKILL.md", "---\nname: release-notes\ndescription: Writes the release notes.\n---\nWrite the notes.\n");
   commit("a skill whose entry stands in a form the check refuses");

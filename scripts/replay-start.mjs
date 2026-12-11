@@ -10,6 +10,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { RETRIED } from "./removal-retries.mjs";
 import { leadsOut } from "./guards.mjs";
 import { own } from "./own-mend.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -123,5 +124,5 @@ export function remadeStart(source, base, list, tmp = os.tmpdir()) {
     fs.writeFileSync(path.resolve(dir, git(dir, ["rev-parse", "--git-path", "objects/info/alternates"])), `${objects}\n`);
     git(dir, ["checkout", "--quiet", "-b", "start", base]);
     return applySetup(dir, list);
-  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, ...RETRIED }); }
 }

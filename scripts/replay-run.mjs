@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { RETRIED } from "./removal-retries.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { leadsOut, parseBounded } from "./guards.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
@@ -120,7 +121,7 @@ export function checkRun(dir, sha, command) {
     return [{ conclusion: !r.error && r.status === 0 ? "success" : "failure" }];
   } catch (e) { if (e instanceof Unprepared) throw e; return [{ conclusion: "failure" }]; } finally {
     try { git(dir, ["worktree", "remove", "--force", at]); } catch { /* (removed below, and pruned) */ }
-    for (const made of [at, home]) fs.rmSync(made, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    for (const made of [at, home]) fs.rmSync(made, { recursive: true, force: true, ...RETRIED });
     try { git(dir, ["worktree", "prune"]); } catch { /* (nothing to prune) */ }
   }
 }

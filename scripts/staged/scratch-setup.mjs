@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RETRIED } from "../removal-retries.mjs";
 import { CORE } from "../core-address.mjs";
 import { hookCommands, readCore } from "../core-path.mjs";
 import { plainEnv } from "../releases.mjs";
@@ -59,7 +60,7 @@ const FILLS = [
 export function carry(project, { submodule = false } = {}) {
   const manifest = readOwn(path.join(project, "core-manifest.md"), { root: project });
   fs.mkdirSync(path.join(project, "lib"));
-  if (submodule) fs.rmSync(path.join(project, "core"), { recursive: true, maxRetries: 5, retryDelay: 200 });
+  if (submodule) fs.rmSync(path.join(project, "core"), { recursive: true, ...RETRIED });
   else {
     fs.renameSync(path.join(project, "core"), path.join(project, "lib", "core"));
     fs.writeFileSync(path.join(project, "lib", "core-manifest.md"), manifest);
@@ -177,7 +178,7 @@ function starterKit(project, core, at, kit) {
   execFileSync("git", [`--git-dir=${bare}`, `--work-tree=${to}`, "add", "-A"], { env: plainEnv(), stdio: "ignore" });
   git(bare, "-c", "repack.writeBitmaps=false", "repack", "-q", "-a", "-d");
   fs.cpSync(path.join(bare, "objects", "pack"), `${to}.pack`, { recursive: true });
-  fs.rmSync(bare, { recursive: true, maxRetries: 5, retryDelay: 200 });
+  fs.rmSync(bare, { recursive: true, ...RETRIED });
   KITS.set(key, to);
 }
 

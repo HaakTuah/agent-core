@@ -34,6 +34,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RETRIED } from "./removal-retries.mjs";
 import { CORE } from "./core-address.mjs";
 import { copyAside, underCopy } from "./core-path.mjs";
 import { leadsOut, logged, opener, withMark } from "./guards.mjs";
@@ -139,7 +140,7 @@ export function runEngine(dir, root, files, until = Infinity) {
       try { out = JSON.parse(r.stdout); } catch { return { failed: `the engine gave no answer it could read (exit ${r.status ?? r.signal ?? r.error?.code}): ${logged(String(r.stderr ?? "").trim().split("\n").pop() ?? "")}` }; }
       readAnswer(out, { findings, errors, scanned });
     }
-  } finally { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+  } finally { fs.rmSync(home, { recursive: true, force: true, ...RETRIED }); }
   return { findings, errors, scanned };
 }
 
@@ -209,7 +210,7 @@ function stoodAt(dir, root, base, files, until) {
     const counts = new Map(), texts = new Map();
     for (const f of got.findings) { const k = keyOf(tmp, f, texts); counts.set(k, (counts.get(k) ?? 0) + 1); }
     return counts;
-  } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true, ...RETRIED }); }
 }
 
 /** Each finding's verdict: a line to print, or a failure. With a base, a finding stood where the base held one of the

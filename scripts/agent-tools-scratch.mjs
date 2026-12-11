@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
+import { RETRIED } from "./removal-retries.mjs";
 import { scratchDir } from "./scratch-core.mjs";
 import { printed } from "./agent-tools.mjs";
 import { mended } from "./mend.mjs";
@@ -43,8 +44,8 @@ export function project(files = {}) {
 }
 export function change(dir, files) {
   for (const [file, text] of Object.entries(files)) {
-    if (text === null) fs.rmSync(path.join(dir, file), { force: true, recursive: true, maxRetries: 5, retryDelay: 200 });
-    else if (text?.[LINK] !== undefined) { fs.rmSync(path.join(dir, file), { force: true, recursive: true, maxRetries: 5, retryDelay: 200 }); fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.symlinkSync(text[LINK], path.join(dir, file)); }
+    if (text === null) fs.rmSync(path.join(dir, file), { force: true, recursive: true, ...RETRIED });
+    else if (text?.[LINK] !== undefined) { fs.rmSync(path.join(dir, file), { force: true, recursive: true, ...RETRIED }); fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.symlinkSync(text[LINK], path.join(dir, file)); }
     else { try { if (fs.lstatSync(path.join(dir, file)).isSymbolicLink()) fs.rmSync(path.join(dir, file)); } catch { /* (nothing there) */ } write(dir, file, typeof text === "string" ? text : JSON.stringify(text, null, 2)); }
   }
 }

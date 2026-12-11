@@ -12,6 +12,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { RETRIED } from "../scripts/removal-retries.mjs";
 import { atCopy, UNREAD_START, UNREAD_STEP } from "../scripts/core-path.mjs";
 import { fetchedBy } from "../scripts/hook-source.mjs";
 import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
@@ -177,7 +178,7 @@ for (const [shell, line] of Object.entries(SHELLS)) {
   ok(inNested.every(x => x.status === 0 && !/NESTED-RAN/.test(`${x.stdout}${x.stderr}`)), `${shell}: in a repository with no .codex/hooks.json, as one cloned inside the project, no hook runs its scripts`, inNested.map(both).join(" / "));
   fs.mkdirSync(path.join(nested, ".codex")); fs.writeFileSync(path.join(nested, ".codex", "hooks.json"), "{}\n");
   ok(/NESTED-RAN/.test(run(start, {}, { cwd: nested }).stdout), `${shell}: and with that file, the same hook runs main's script there: the test bites`);
-  fs.rmSync(nested, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  fs.rmSync(nested, { recursive: true, force: true, ...RETRIED });
 
   // (no Git Bash beside git: the start says so, once, with its mend; the stop lets the reply end; the Node hooks still run)
   const noBash = { GIT_EXEC_PATH: path.join(tmp, "no-git", "mingw64", "libexec", "git-core") };

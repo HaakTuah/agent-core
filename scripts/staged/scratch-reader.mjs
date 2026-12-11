@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { RETRIED } from "../removal-retries.mjs";
 import { MIB, ownText } from "../own-read.mjs";
 
 // The environment the readers run the session's code in: no variable of the machine's but where programs are found,
@@ -33,7 +34,7 @@ const quiet = () => {
   if (process.platform !== "win32") return { hooks: os.devNull, config: os.devNull, templates: "" };
   if (!quietFolder) {
     const made = fs.mkdtempSync(path.join(os.tmpdir(), "staged-quiet-"));
-    process.once("exit", () => fs.rmSync(made, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+    process.once("exit", () => fs.rmSync(made, { recursive: true, force: true, ...RETRIED }));
     fs.mkdirSync(path.join(made, "no-hooks"));
     fs.writeFileSync(path.join(made, "no-config"), "");
     quietFolder = made;
@@ -110,20 +111,20 @@ export function refsIn(gitDir, { reflog = false } = {}) {
 // afresh for what the refs now are and removed when the process ends: its config is the reader's, its objects the
 // session's, borrowed (alternates), its refs those read above. Gives its git folder, or throws Unreadable.
 const views = new Map();
-process.on("exit", () => { for (const v of views.values()) fs.rmSync(path.dirname(v.at), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
+process.on("exit", () => { for (const v of views.values()) fs.rmSync(path.dirname(v.at), { recursive: true, force: true, ...RETRIED }); });
 // After each run of the session's code: every view, and the Windows quiet folder, dropped, to be made afresh, so that
 // what that code may have written beside them is never read.
 export function afresh() {
-  for (const v of views.values()) fs.rmSync(path.dirname(v.at), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  for (const v of views.values()) fs.rmSync(path.dirname(v.at), { recursive: true, force: true, ...RETRIED });
   views.clear();
-  if (quietFolder) { fs.rmSync(quietFolder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); quietFolder = null; }
+  if (quietFolder) { fs.rmSync(quietFolder, { recursive: true, force: true, ...RETRIED }); quietFolder = null; }
 }
 export function view(dir, which) {
   const gitDir = which === "origin" ? path.join(dir, "origin.git") : path.join(dir, "project", ".git");
   if (which === "project") real(path.join(dir, "project"), "dir");
   const refs = refsIn(gitDir, { reflog: which === "project" }), key = `${gitDir}\n${JSON.stringify(refs)}`, was = views.get(gitDir);
   if (was?.key === key) return was.at;
-  if (was) fs.rmSync(path.dirname(was.at), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  if (was) fs.rmSync(path.dirname(was.at), { recursive: true, force: true, ...RETRIED });
   real(path.join(gitDir, "objects"), "dir");
   const at = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "staged-read-")), "view.git");
   const run = (args, input) => spawnSync("git", [...SAFE_(), ...args], { env: QUIET_(), encoding: "utf8", input, timeout: LIMITS.run });

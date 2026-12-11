@@ -17,6 +17,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RETRIED } from "./removal-retries.mjs";
 import { CORE } from "./core-address.mjs";
 import { parseBounded } from "./guards.mjs";
 import { coreText, ownText, readOwn } from "./own-read.mjs";
@@ -75,7 +76,7 @@ function sweep() {
       // (the mark itself, no link, of at most 300 bytes)
       const [, from, pid] = /^(.*):(\d+)$/.exec(ownText(mark, { root: dir, bound: 300, linked: false }) ?? "") ?? [];
       if (from !== host || !(Number(pid) > 0) || alive(Number(pid))) continue;
-      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      fs.rmSync(dir, { recursive: true, force: true, ...RETRIED });
     } catch { /* (not one of ours, already gone, or held a moment longer: left to the next start) */ }
   }
 }
@@ -96,7 +97,7 @@ export function scratchDir(prefix) {
 /** `dir` removed, tried again for a second or so where a program a test started still holds a file in it, as on Windows;
  *  one still held is left to the system's own cleaning, with one line on stderr, and is never the test's failure (#2584). */
 export function removeScratch(dir) {
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (e) { console.error(`the scratch folder ${dir} was left to the system's own cleaning: ${e?.code ?? e}`); }
+  try { fs.rmSync(dir, { recursive: true, force: true, ...RETRIED }); } catch (e) { console.error(`the scratch folder ${dir} was left to the system's own cleaning: ${e?.code ?? e}`); }
 }
 
 /** A link at `<dir>/<at>` that the system reads out of `dir`, through a folder link beside it, as the file "away" of a

@@ -23,6 +23,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { RETRIED } from "./removal-retries.mjs";
 import { copyTree } from "./copy-tree.mjs";
 import { CORE } from "./core-address.mjs";
 import { MANIFEST, readCore } from "./core-path.mjs";
@@ -229,7 +230,7 @@ export function attached(root, { fetched = null } = {}) {
       ["the sync", () => pureSync(root, at, bare, why, tmp, said)]];
     for (const [part, read] of parts) { try { read(); } catch (e) { said.unread(part, `it could not be read (${plain(firstLine(e.message), root)})`); } }
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    fs.rmSync(tmp, { recursive: true, force: true, ...RETRIED });
   }
   return found;
 }

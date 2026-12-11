@@ -29,6 +29,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { RETRIED } from "./removal-retries.mjs";
 import { CORE } from "./core-address.mjs";
 import { copyTree, recordModes } from "./copy-tree.mjs";
 import { readCore } from "./core-path.mjs";
@@ -204,7 +205,7 @@ function kitsOf(pins, tmp) {
     const to = path.join(kits, sha);
     fs.mkdirSync(to, { recursive: true });
     try { untar(to, inBare(tmp, ["archive", sha, "setup/template"], { encoding: "buffer", maxBuffer: 1 << 28 })); }
-    catch { fs.rmSync(to, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } // (a commit from before the starter kit: no kit to compare)
+    catch { fs.rmSync(to, { recursive: true, force: true, ...RETRIED }); } // (a commit from before the starter kit: no kit to compare)
   }
   return kits;
 }
@@ -248,7 +249,7 @@ function sync(tmp) {
   if (!past(pin, "refs/heads/main", tmp)) fail(ownMend`${pin} is not a commit of the core's main. Mend: give a commit the core's main holds (git log origin/main in a clone of the core), or give none to take what the manifest follows`);
   if (pin === old && !first) { samePin({ at, dir, pin, manifest }, tmp); return; }
 
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  fs.rmSync(dir, { recursive: true, force: true, ...RETRIED });
   fs.mkdirSync(dir, { recursive: true });
   untar(dir, inBare(tmp, ["archive", pin], { encoding: "buffer", maxBuffer: 1 << 28 }));
   fs.writeFileSync(manifest, text.replace(lineRe, line => line.replace(old, pin)));
@@ -327,6 +328,6 @@ if (started(import.meta.url)) {
     console.error(`FAIL: ${e instanceof Failure ? e.message : e.stack}`);
     process.exitCode = 1;
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    fs.rmSync(tmp, { recursive: true, force: true, ...RETRIED });
   }
 }

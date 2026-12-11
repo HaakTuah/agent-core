@@ -22,6 +22,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { RETRIED } from "./removal-retries.mjs";
 import { above, baselineAt, baselineOf, counted, Failed, fail, isCoreAt, paid, writeInside } from "./lint.mjs";
 import { guard } from "./mend.mjs";
 import { inProject, logged, parseBounded } from "./guards.mjs";
@@ -91,7 +92,7 @@ export function run(root, c) {
     if (!report || !Array.isArray(report.issues)) return { none: `knip gave no report (${r.error?.message || String(r.stderr).trim().split("\n")[0] || `status ${r.status}`})` };
     if (!report.issues.some(i => String(i.file).replace(/\\/gu, "/") === told)) return { none: `knip read none of the files the config names (it did not report ${told}, which exports a name nothing imports)` };
     return { report, told, files };
-  } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true, ...RETRIED }); }
 }
 
 const total = counts => Object.values(counts).reduce((s, k) => s + Object.values(k).reduce((a, n) => a + n, 0), 0);
