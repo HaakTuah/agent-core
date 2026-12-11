@@ -142,8 +142,8 @@ function templateOf(dir, d) {
   const at = `${dir}/${d.name}`, text = ownText(at, { root: dir, bound: TEMPLATE_MOST, linked: false });
   if (text === null) return { why: (fs.statSync(at, { throwIfNoEntry: false })?.size ?? 0) > TEMPLATE_MOST ? `longer than ${TEMPLATE_MOST} bytes` : "it could not be read" };
   const all = text.replace(/^\uFEFF/, "").split(/\r?\n/);
-  const body = from => { const text = all.slice(from).join("\n"); return { headings: headings(seen(text)).map(norm), replay: under(text, LIST.headings.replay) }; };
-  if (all[0]?.trimEnd() !== "---") return { labels: [], ...body(0) };
+  const body = (labels, from) => { const text = all.slice(from).join("\n"); return { labels, headings: headings(seen(text)).map(norm), replay: under(text, LIST.headings.replay) }; };
+  if (all[0]?.trimEnd() !== "---") return body([], 0);
   const close = all.findIndex((l, i) => i > 0 && l.trimEnd() === "---");
   if (close < 0) return { why: "its front matter has no closing ---" };
   let read;
@@ -151,7 +151,7 @@ function templateOf(dir, d) {
   try { read = parseYaml(all.slice(1, close).join("\n")); } catch (e) { const m = String(e.message); return { why: m.startsWith(UNINSTALLED) ? m.slice(UNINSTALLED.length) : m.split(". Mend: ")[0] }; }
   const names = labelsOf(read);
   if (!names) return { why: "its labels are neither a text nor a list of names" };
-  return { labels: names, ...body(close + 1) };
+  return body(names, close + 1);
 }
 
 // The label names a template's front matter, as YAML read it, gives (templateOf), in lower case: none where it has no
