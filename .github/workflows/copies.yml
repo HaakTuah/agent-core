@@ -16,7 +16,7 @@
 # that only shrinks), which holds a project that has not written its config yet to the starter kit's own, with the
 # pull request's base as its baseline; and the choice records' check (the core's tasks/choices.md: a record a pull
 # request adds is argued on its lines "Looked for:", "The blind pick:" and "The judgment:", one that stood before listed
-# and never failed); and the type check (the core's tasks/tests.md, "Types are checked where the language has a checker":
+# and never failed); and the type check (the core's tasks/test-runs.md, "Types are checked where the language has a checker":
 # TypeScript's compiler over the project's own code where the project holds .github/types.json, Pyright over its own
 # Python where it holds .github/types-python.json, both of which its sync writes, the errors of each held to a baseline
 # that only shrinks; with neither, or no checker installed, it says it did not run and passes). A project calls it (workflow_call) on every pull request and push to main, docs-only changes

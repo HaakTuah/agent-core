@@ -1,5 +1,5 @@
 {
-  "rule": "tasks/tests.md: Types are checked where the language has a checker",
+  "rule": "tasks/test-runs.md: Types are checked where the language has a checker",
   "holder": [
     "check: scripts/types.mjs, in part",
     "check: tests/types-test.mjs, in part",

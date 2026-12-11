@@ -122,7 +122,7 @@ export function verdict(results, { base, bugs = "the bug it closes" }) {
 
 // Whether the *shape check*'s baseline, its text at the base `was` and at HEAD `now`, only adds the entries that the
 // `not run:` lines of the test files `tests` need ("not run: <one of them> -> <what>", `true` under "listed" and a
-// reason under "grown"; tasks/tests.md, "A test that did not run is counted as not run"), at least one, all else in it
+// reason under "grown"; tasks/test-writing.md, "A test that did not run is counted as not run"), at least one, all else in it
 // as it was (#2403).
 export function skipsAlone(was, now, tests) {
   let b, h;

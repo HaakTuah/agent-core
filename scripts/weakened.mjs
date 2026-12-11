@@ -43,7 +43,7 @@ const LONG = 1000;
 // The mark a line skips a case by, as SKIP matches it, or null; the shape check reads it in each test's code too (the
 // reader "skips", shape-survey.mjs).
 export const skipOf = l => SKIP.exec(l.slice(0, LONG))?.[0] ?? null;
-// A line that prints the mark of a case that did not run, the opening of a string (tasks/tests.md, "A test that did not
+// A line that prints the mark of a case that did not run, the opening of a string (tasks/test-writing.md, "A test that did not
 // run is counted as not run"; #2019, point 1), read as a skip is.
 const SAID = new RegExp(`["'\`]${NOT_RUN}`, "u");
 const asserts = l => ASSERT.test(l.slice(0, LONG)), skips = l => skipOf(l) !== null || SAID.test(l.slice(0, LONG));

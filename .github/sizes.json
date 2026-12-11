@@ -231,10 +231,6 @@
       "mark": 28199,
       "why": "One script's cases (size.mjs) and the size.yml steps that run it, on the one scratch core it sets up; split, each file would write it again, adding to the suite's time (tasks/tests.md), and a session changing the script reads every case."
     },
-    "tasks/tests.md": {
-      "mark": 25951,
-      "why": "#943: the selection's rules apart from those of the suites' time and of the run of a tree that passed."
-    },
     "tests/select-csharp-compile-test.mjs": { "mark": 22990, "why": "#1401 added the cases of a target of messages; #1472 moved the cases of what git holds beside the texts to tests/select-csharp-held-test.mjs; what is left is the cases of an MSBuild file, whose helpers (reach, the fixtures) each file would write again." },
     "tests/select-test.mjs": {
       "mark": 34755,
