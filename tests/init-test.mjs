@@ -125,6 +125,7 @@ ok(fs.readFileSync(path.join(root, ".claude/settings.json"), "utf8") === fill(fr
   ok(p.allow.length > 0 && p.allow.every(e => /^Bash\(gh api (?:-X PUT )?repos\/an-owner\/\*\//.test(e)), "every allow entry is a call to a repository of the owner's account alone", p.allow.join("\n"));
   ok(!p.allow.some(e => /DELETE|PATCH|\/merge\b|-X POST|git /.test(e)), "no allow entry commits, pushes, edits, merges a pull request or deletes on the host", p.allow.join("\n"));
   ok(["Bash(git push * main)", "Bash(git push *:main)", "Bash(git push *agents-stop*)", "Bash(gh *agents-stop*)", "Bash(gh api *DELETE*heads/main*)"].every(e => p.deny.includes(e)), "a push to or deletion of main, and a step on agents-stop, are denied", p.deny.join("\n"));
+  ok(["Edit(//**/.git/**)", "Edit(//**/.git)"].every(e => p.deny.includes(e)), "Claude's file tools are denied any edit inside .git, and .git itself (floor/topics/protected-files.md, \"3. The protected files\"; #2546)", p.deny.join("\n"));
 }
 // (the *purpose page* of a project that starts from an outline: its headings are outline.mjs's parts, in order and no
 // other, and its reading finds each with nothing under it, so the session that plans writes each; a heading a template
