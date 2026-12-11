@@ -79,7 +79,7 @@ const labelled = (name, at, event = "labeled") => ({ event, label: { name }, cre
 const read = ghOf({
   comments: [comment("5", "2026-12-02T10:00:00Z", "**The stand-in's verdict: no, sure.**"), comment("13", "2026-12-01T09:00:00Z", "**The stand-in's verdict: later, sure.**"), comment("../../x", "2026-12-03T10:00:00Z", "**The stand-in's verdict: no, sure.**"), null],
   ideas: [
-    filed(10, "2026-12-01T08:00:00Z", "Idea\u0007 10", "haaktuah"),
+    filed(10, "2026-12-01T08:00:00Z", "Idea\u0007‮​ 10", "haaktuah"),
     filed(11, "2026-12-01T20:00:00Z"),
     filed(13, "2026-11-01T08:00:00Z"),
     { ...filed(14, "2026-11-01T08:00:00Z", "A pull request"), pull_request: {} },
@@ -90,8 +90,8 @@ const read = ghOf({
 });
 const due = dueIssue({ repo: "o/r", owner: "HaakTuah" }, read.gh);
 const events = read.asked.filter(r => r.includes("/events")).map(r => r.split("/")[4]);
-ok(due.title === TITLE && due.owner === false && due.body?.includes("- #10 `Idea  10`: on the list since 2026-12-01") && !due.body.includes("A pull request") && !due.body.includes("no form"),
-  "the look reads the comments and the open ideas, never a pull request or a number in no form; logins match whatever their case, a title's control characters taken out", JSON.stringify(due));
+ok(due.title === TITLE && due.owner === false && due.body?.includes("- #10 `Idea    10`: on the list since 2026-12-01") && !due.body.includes("A pull request") && !due.body.includes("no form"),
+  "the look reads the comments and the open ideas, never a pull request or a number in no form; logins match whatever their case, a title's control and format characters taken out", JSON.stringify(due));
 ok(events.join() === "10", "only the ideas a call missed by their filing or take-up have their events read: none of one that holds a verdict, one within the day, a pull request or a number in no form", JSON.stringify(read.asked));
 ok(!read.asked.some(r => r.includes("..")) && !due.body.includes("x ("), "a number in no form in a comment's address or an idea's names no route and reaches no body", JSON.stringify(read.asked));
 ok(labelsOf("o/r", ["10"], ghOf({ comments: [], ideas: [], events: { 10: [labelled("enhancement", "2026-12-01T09:30:00Z"), labelled("bug", "2026-12-01T12:00:00Z")] } }).gh).get("10") === "2026-12-01T09:30:00Z",

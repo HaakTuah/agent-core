@@ -61,6 +61,7 @@ ok(same(taken.none.map(x => x.issue), ["20"]) && same(taken.later.map(x => x.iss
 ok(entry(i("20", false)).includes("filed by another account") && !entry(i("7")).includes("another"), "another account's idea is printed marked, the owner's own not");
 ok(byAgent(`x${sig}`) && !byAgent("Go ahead.") && byAgent(`${"_ ".repeat(40000)}\n`.repeat(2)) === false, "an attribution line is told from the owner's own words, in time in step with the text");
 ok(plain("a\u001b[31mb\nc\u0085d") === "a [31mb c d" && plain(null) === "", "a title loses its control characters");
+ok(plain("a‮b⁦c​d﻿e") === "a b c d e", "a title loses its format characters as it loses controls");
 
 console.log(`\n${count - failed} of ${count} passed`);
 if (failed) process.exit(1);
