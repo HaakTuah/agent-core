@@ -244,6 +244,7 @@ console.log(String(process.env.CORE_PRINTER_MARK === undefined) + " " + seen.joi
   const FAILS = {
     "own-description.yml#The description has its parts, and where the rules change, what holds the change and what it asks": DRAFT,
     "own-description.yml#A pull request that changes the queue takes out the lines of closed issues (scripts/queue.mjs)": DRAFT,
+    "own-description.yml#A cut or a join of the rule files lowers the total read": DRAFT,
     "tests.yml#The staged cases, each read as set, kept and broken; what is due, and when they hold a release": "a staged case's failure is counted and fails the job at its end",
   };
   const AT = String.raw`(?:node\s+\S*?scripts/printer\.mjs"?|"\$\{(\w+)\[@\]\}")((?:\s+--[\w-]+)*)\s+(?:node|bash)\s+\S*?scripts/[\w.-]+\.(?:mjs|sh)`;

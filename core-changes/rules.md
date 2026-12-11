@@ -115,8 +115,8 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   the core alone in files a project reads and 14.1 KB for a project alone in files the core reads, while a condition
   inside a file would have every reader of it, and every check that reads the rules, read a template; and a split is
   weighed by what everyone reads as a whole (#469). Held, in part, by `scripts/applies.mjs`, which names each such file
-  with its places' bytes when the measure is taken, and its test, and by `read-total.mjs --compare` in the core's size
-  workflow, which fails a split by place where the two halves' sum does not go down or a reader loses a file it read;
+  with its places' bytes when the measure is taken, and its test, and by `read-total.mjs --compare` in the core's
+  `own-description.yml`, which fails a split by place where the two halves' sum does not go down or a reader loses a file it read;
   that the split is made, by the review guidelines ("A rule file changed").
 - **The floor's start file keeps what any task can break and no check catches then** (#692, point 6). By default a line
   of `floor/security.md` stays where every session reads it at its start. The one condition that changes it: whoever

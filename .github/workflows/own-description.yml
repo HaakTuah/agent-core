@@ -9,7 +9,10 @@
 # the owner's yes found word for word on its issue, from an account the host gives maintain or admin and edited, where
 # at all, by such accounts alone, which the script reads with this run's token (scripts/owner-yes.mjs; floor rule 3;
 # #549). One that changes QUEUE.md leaves no line of a closed issue there (scripts/queue.mjs; AGENTS.md, "The queue";
-# #750, point 1). On a draft it reports what it would fail and passes, so a draft's builder sees it early and is stopped
+# #750, point 1). One that cuts or joins the rule files fails where the total read, the core's half and a project's,
+# does not go down, a reader reads more (save in a split by place, #1778) or loses a file it read, save one the
+# description's line "Never needed:" names and says why of, the one line of it read (scripts/read-total.mjs; #469):
+# here, not in size.yml, so that a line written in an edit is read (#2561). On a draft it reports what it would fail and passes, so a draft's builder sees it early and is stopped
 # by nothing (#750, point 4). One that closes an issue labelled bug, or a feature's whose "Done when" names a test
 # written first as its proof, has the test files it adds or changes run on its base, where at least one must fail (the
 # job bugs; scripts/bug-fails-first.mjs; tasks/bugs.md, "A bug is made to happen before it is mended"; #1807;
@@ -81,7 +84,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2 # the merge commit and its parents: what the pull request changes is read against the base
+          fetch-depth: 0 # the merge commit against the base, and the history whose merged pull requests the total read reads
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version # the one exact Node ("Node" in the core's tasks/updates.md)
@@ -121,6 +124,15 @@ jobs:
           elif [ "$DRAFT" != true ]; then node scripts/printer.mjs node scripts/queue.mjs --check
           elif ! node scripts/printer.mjs node scripts/queue.mjs --check; then
             echo "::notice::A draft: the FAIL above is reported, not failed; it fails once the pull request is marked ready unless mended."
+          fi
+      - name: A cut or a join of the rule files lowers the total read
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }} # (read as data: only its line "Never needed:", for file names)
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          if [ "$DRAFT" != true ]; then node scripts/printer.mjs node scripts/read-total.mjs --compare HEAD^1
+          elif ! node scripts/printer.mjs node scripts/read-total.mjs --compare HEAD^1; then
+            echo "::notice::A draft: each FAIL above is reported, not failed; it fails once the pull request is marked ready unless mended."
           fi
       - name: A bug's test was seen to fail on its base, or no bug is closed (the job bugs)
         if: ${{ always() }}
