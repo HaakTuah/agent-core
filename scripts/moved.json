@@ -1,0 +1,96 @@
+{
+  "floor/topics.md": {
+    "to": "floor/topics/"
+  },
+  "modules/antigravity.md": {
+    "to": "tools/antigravity.md"
+  },
+  "modules/choices.md": {
+    "to": "tasks/choices.md",
+    "also": [
+      "tasks/moves.md"
+    ]
+  },
+  "modules/claude.md": {
+    "to": "tools/claude.md"
+  },
+  "modules/cleaning.md": {
+    "to": "tasks/cleaning.md"
+  },
+  "modules/code-shape.md": {
+    "to": "tasks/code-shape.md",
+    "also": [
+      "tasks/test-strength.md",
+      "tasks/bugs.md"
+    ]
+  },
+  "modules/codex.md": {
+    "to": "tools/codex.md"
+  },
+  "modules/copilot.md": {
+    "to": "tools/copilot.md"
+  },
+  "modules/game-design.md": {
+    "to": "tasks/game-design.md"
+  },
+  "modules/git.md": {
+    "to": "roles/shared/work-flow.md"
+  },
+  "modules/github-calls.md": {
+    "to": "tasks/github-calls.md"
+  },
+  "modules/helpers.md": {
+    "to": "tasks/helpers.md"
+  },
+  "modules/hosts.md": {
+    "to": "tasks/hosts.md"
+  },
+  "modules/how-to-work.md": {
+    "to": "roles/shared/how-to-work.md"
+  },
+  "modules/inbox.md": {
+    "to": "roles/shared/inbox.md"
+  },
+  "modules/kiro.md": {
+    "to": "tools/kiro.md"
+  },
+  "modules/orchestrating.md": {
+    "to": "roles/orchestrator.md"
+  },
+  "modules/other-builders.md": {
+    "to": "tools/other-builders.md"
+  },
+  "modules/review-guidelines.md": {
+    "to": "roles/shared/review-guidelines.md"
+  },
+  "modules/reviews.md": {
+    "to": "tasks/reviews.md"
+  },
+  "modules/roles.md": {
+    "to": "tasks/roles.md",
+    "apart": [
+      {
+        "lead": "The builders",
+        "to": "roles/orchestrator.md"
+      }
+    ]
+  },
+  "modules/screens.md": {
+    "to": "tasks/screens.md"
+  },
+  "modules/teams.md": {
+    "to": "roles/shared/teams.md"
+  },
+  "modules/tests.md": {
+    "to": "tasks/tests.md"
+  },
+  "modules/tools.md": {
+    "to": "tasks/tools.md"
+  },
+  "modules/updates.md": {
+    "to": "tasks/updates.md"
+  },
+  "modules/work-flow.md": {
+    "to": "roles/shared/work-flow.md"
+  }
+}
