@@ -196,11 +196,17 @@ const moved = s => s.hit >= CUT.lines && s.share >= CUT.share;
 // A text whose paths to a Markdown file are each cut to the file's name, its folders set aside.
 const byName = text => String(text ?? "").replace(/(?<![\w./-])(?:[\w.-]+\/)+(?=[\w.-]+\.md\b)/gu, "");
 
-// The files added and taken out that make a cut or a join: { added, gone, byPlace }, each [file], new or
-// dropped text left out (CUT), renames listed apart by their old names; `byPlace`, the files added whose folder is another place than the base's file that held
+// The files added and taken out that make a cut or a join: { added, gone, byPlace }, each [file], renames and new or
+// dropped text left out (CUT); `byPlace`, the files added whose folder is another place than the base's file that held
 // the most of their text (placeOf; #1778), never the entry file, which stands in no place's folder: a move out of it is
 // a cut held to every condition.
 export function cuts(base, head) {
+  const { added, gone, byPlace } = classify(base, head);
+  return { added, gone, byPlace };
+}
+
+// The same reading gives unmapped the old names of renamed files, so --compare reads the two trees only once.
+function classify(base, head) {
   const added = [...head.named].filter(f => !base.named.has(f)), gone = [...base.named].filter(f => !head.named.has(f));
   const of = new Map([...added.map(f => [`+${f}`, linesOf(head.read(f))]), ...gone.map(f => [`-${f}`, linesOf(base.read(f))])]);
   // (a rename is told by sentences whose paths are read as their files' names alone, so that a file moved with others,
@@ -306,7 +312,7 @@ export function conditions(base, head, body = "", agreed = AGREED, changes = cut
 // The modules whose rules moved, each with no entry in the head's `scripts/moved.json`
 // whose `to` stands, as a file the head's reading names or a folder that holds one: the paths a sync could not rewrite in
 // a project (core-changes/rules.md, "The rules for a kind of project stand in a folder of their own"; #484, point 11).
-export const unmapped = (base, head, map, { gone, renames } = cuts(base, head)) => [...gone, ...renames].filter(f => MODULES.includes(path.posix.dirname(f)))
+export const unmapped = (base, head, map, { gone, renames } = classify(base, head)) => [...gone, ...renames].filter(f => MODULES.includes(path.posix.dirname(f)))
   .filter(f => { const to = Object.hasOwn(map, f) ? map[f].to : ""; return !to || !(head.named.has(to) || [...head.named].some(h => h.startsWith(to.endsWith("/") ? to : `${to}/`))); })
   .sort();
 
@@ -360,7 +366,7 @@ if (guard(import.meta.url)) {
     const first = total(tree(rev), given), after = total(tree(), given, first), before = total(tree(rev), given, after);
     console.log(`the total read, each role's start, each kind of task and ${given.length} merged pull requests each read by its builder and its reviewer: ${kb(before.sum)} on the base, ${kb(after.sum)} here`);
     console.log(`a project's half, each role's start and each kind of task as a project's copy reads them: ${kb(before.project.sum)} on the base, ${kb(after.project.sum)} here; the two together ${kb(both(before))} on the base, ${kb(both(after))} here`);
-    const changes = cuts(before, after), lost = unmapped(before, after, movedMap(ROOT), changes);
+    const changes = classify(before, after), lost = unmapped(before, after, movedMap(ROOT), changes);
     for (const f of lost) console.error(safe(ownMend`FAIL: ${shown(f)}, a module the base held, stands no more, and scripts/moved.json leads nowhere from it, so a sync cannot rewrite a project's mentions of it. Mend: give it an entry there whose "to" names the file or folder that holds its rules now (core-changes/rules.md, "The rules for a kind of project stand in a folder of their own")`));
     const { cut, split, failures, admitted } = conditions(before, after, process.env.PR_BODY, AGREED, changes);
     if (!cut && lost.length) process.exit(1);
