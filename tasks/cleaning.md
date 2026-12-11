@@ -185,7 +185,7 @@ code is held to: `tasks/code-shape.md`; the reading of a project against the cor
   copy of the core changes only by a sync and whose own files "Size asks" holds, nor a split of a file whose lines are
   for two places, which the core's "A file is taken or left whole" (`core-changes/rules.md`) weighs by what the core
   and a project read together. Reason: the lowest total has an optimum, since each file opened is a call and one more
-  file a session can miss. Held by `read-total.mjs --compare` in the core's description workflow, which fails a cut or a join
+  file a session can miss. Held by `read-total.mjs --compare` in the core's `own-description.yml`, which fails a cut or a join
   where a condition fails, an agreed move where a role or another kind of task reads no less, and any pull request
   whose tree's path patterns run past the total read's budget of steps, and by the state report, which gives the sum
   beside the last one's.
