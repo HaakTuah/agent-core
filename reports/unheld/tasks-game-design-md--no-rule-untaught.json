@@ -1,6 +1,0 @@
-{
-  "rule": "tasks/game-design.md: No rule untaught",
-  "mark": "goes",
-  "why": "the owner's play finds it; no check reads a rule against its teaching without guessing",
-  "noForm": "whether *where rules are taught* holds every rule a player needs reads a rule's meaning against prose; a check could fail a pull request that changes the rules' code and leaves where rules are taught as it was, but one that changes no rule a player sees (a fix, a speed-up) would fail with it, so the check would guess; and whether the game shows a rule where and when a player could know it is play, which the critique reads"
-}

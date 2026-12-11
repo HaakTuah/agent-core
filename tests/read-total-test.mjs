@@ -3,7 +3,7 @@
 // makes a reader read more, that raises the sum, or that leaves a reader without a file it read fails, each saying its
 // mend, save a file the description says was never needed; a change that adds or takes out no file is no cut. A
 // project's half is read beside the core's, and a split by place is held to the two halves' sum and the third
-// condition alone (#1778). A module the base held that stands no more leads, by the moved map, to a file or folder that
+// condition alone (#1778). A module whose rules moved leads, by the moved map, to a file or folder that
 // stands, or is named (#484, point 11). And on
 // the core's own history and tree, the script runs and fails a call it does not know with its mend.
 //
@@ -85,6 +85,7 @@ ok(!got.cut && !got.failures.length, "a new module of new rules is no cut, thoug
 const { "kinds/screens.md": _screens, ...without } = core;
 got = conditions(...after(without));
 ok(!got.cut, "a module taken out whose text stands nowhere is no join", got.failures.join("\n"));
+ok(!unmapped(...after(without), {}).length, "a module retired with its rules needs no destination");
 got = conditions(...after({ ...without, "tasks/screen.md": core["kinds/screens.md"] }));
 ok(!got.cut && !got.failures.length, "a module renamed, its text as it stood, is no cut or join", got.failures.join("\n"));
 // (two modules moved to other folders together, the one's text naming the other where it now stands in a quarter of

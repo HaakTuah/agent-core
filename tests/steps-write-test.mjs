@@ -62,6 +62,23 @@ for (const l of WHOLE) {
   back();
 }
 
+// ---- the kinds' folder: either missing copies pattern alone is asked for and written once ----
+for (const missing of ["core/kinds/*.md", "core/kinds/game/*.md"]) {
+  const l = lead("11 December 2026, the rules for a kind"), f = "checks/copies.json", config = JSON.parse(read(f));
+  put(f, JSON.stringify({ ...config, prose: config.prose.filter(glob => glob !== missing) }));
+  commit(`missing ${missing}`);
+  const before = missed(l);
+  r = write();
+  const after = JSON.parse(read(f));
+  ok(before.length === 1 && JSON.stringify(before).includes(missing) && r.status === 0 && !missed(l).length &&
+    same({ ...after, prose: after.prose.slice().sort() }, { ...config, prose: config.prose.slice().sort() }),
+  `a partial migration adds only ${missing}`, `${r.stdout}${r.stderr}`);
+  commit("the missing pattern written");
+  r = write();
+  ok(r.status === 0 && !dirty(), `a second write after adding ${missing} changes nothing`, `${r.stdout}${r.stderr}`);
+  back();
+}
+
 // ---- the kinds' folder: a "Paths:" line in the project's own words left to the mend ----
 {
   const l = lead("11 December 2026, the rules for a kind"), own = "Paths: the core's files name their own folders, each under core/; any other path is ours.";

@@ -1,4 +1,5 @@
 {
   "rule": "tasks/hosts.md: Each host's part",
-  "behind": [236]
+  "behind": [236],
+  "noCheck": "the remote names the host but leaves no record of when the project first needed it or which stand-ins a session used"
 }

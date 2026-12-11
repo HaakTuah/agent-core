@@ -1,7 +1,0 @@
-{
-  "rule": "tasks/game-design.md: Standing measures from the simulations, for every game",
-  "mark": "check",
-  "by": "project",
-  "why": "a game's own measurement prints the five measures against their targets; the game project's check",
-  "form": "\"a pull request that changes a file of the folders the *game page* names as its rules holds the five lines the simulation printed, each `<measure>: <value> (target <target>)`, as its record of the run on the pull request's head, saved where the page names, gives them\", which a check on the changed paths, the description and that record reads exactly; it changes what the rule asks (the rules' folders and the record's place named, and fixed lines, where today the change reports in any words), so it goes to the owner (#1118, point 2); a change to the rules made outside those folders, and why a measure past its target is let stand, stay a reading"
-}

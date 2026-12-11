@@ -1,5 +1,6 @@
 {
   "rule": "tasks/users-data.md: Where a person can meet a language model in a product, the product says so once",
   "behind": ["#314"],
-  "number": "correction: looks wrong; outcome: usable"
+  "number": "correction: looks wrong; outcome: usable",
+  "noCheck": "a project's files need not mark where a person encounters a model or which words tell them so in the product"
 }

@@ -1,0 +1,6 @@
+{
+  "rule": "kinds/game/game-design.designed.md: Chance comes before the choice where it can",
+  "mark": "goes",
+  "why": "the design check reads it; no check can",
+  "form": "\"a pull request that adds or moves a call to the game's own source of chance, the one its seed drives, which the *game page* names, holds a line `Chance: before` or `Chance: after, answered by <lever>`\", which a check on the changed lines and the description reads exactly; it changes what the rule asks (a named source and a fixed line, where today the change says which holds in any words), so it goes to the owner (#1118, point 2); whether the draw truly comes before the choice, and whether the lever answers it, stay the design check's"
+}

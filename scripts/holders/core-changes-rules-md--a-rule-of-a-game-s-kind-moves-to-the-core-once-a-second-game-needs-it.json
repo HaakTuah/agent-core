@@ -1,5 +1,6 @@
 {
   "rule": "core-changes/rules.md: A rule of a game's kind moves to the core once a second game needs it",
   "behind": ["#459", "#484.7", "#484.8"],
-  "number": "correction: rule missing; outcome: asked"
+  "number": "correction: rule missing; outcome: asked",
+  "noCheck": "whether two games need the same rule depends on their designs, including what the owner plans for a game that has no files yet"
 }

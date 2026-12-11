@@ -1,6 +1,0 @@
-{
-  "rule": "tasks/game-design.md: Numbers are first guesses until play tunes them",
-  "mark": "goes",
-  "why": "a PR's list of first guesses cannot be read without guessing which numbers are new",
-  "form": "\"a game keeps each number it tunes in data files its manifest names, and a pull request that changes a value there names its key in its description under `First guesses:`, or under `Tuned by:` with the measured play that set it\", which a check reads exactly from the diff of those files and the description; it changes what the rule asks (numbers kept in named files and a fixed list, where today a change lists them in any words wherever the code holds them), so it goes to the owner (#1118, point 2); a number set in code outside those files, and whether reality or its causes fix a number, stay a reading"
-}

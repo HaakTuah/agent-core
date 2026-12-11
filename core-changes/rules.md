@@ -93,7 +93,7 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   one, nor that a kind with one project gets a module ("A rule of a game's kind moves to the core once a second game
   needs it"). Reason: nearly every module holds for any application, and a layout that keeps the few that do not among
   them makes a project name what it leaves out, where it could name what it is. Held, in part, by `scripts/read-total.mjs
-  --compare`, which fails a module the base held that stands no more where `scripts/moved.json` leads nowhere from it;
+  --compare`, which fails a module whose rules moved by a rename or join where `scripts/moved.json` leads nowhere from it;
   whether a module binds only a kind, by the design check's reading alone.
 - **Rules are rendered for a project only where the layout is not enough** (#692, point 4). By default a project's
   sessions read the core's rule files as its copy under `core/` holds them ("A file is taken or left whole") and look
