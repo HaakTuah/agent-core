@@ -21,7 +21,8 @@ import { own } from "./own-mend.mjs";
 guardProcess();
 
 export const KEPT = ["reports", "words", "tests", "AGENTS.md", "CLAUDE.md"];
-/** Whether a file's path (from the core's root) is one KEPT names or stands inside one: what the copy leaves out. */
+/** Whether a file's path (from the core's root) is one KEPT names or stands inside one: what the copy leaves out at a pin
+ *  whose .gitattributes holds that entry's line (a pin from before it keeps the entry). */
 export const kept = (file) => KEPT.some((name) => file === name || file.startsWith(`${name}/`));
 const git = (args, gitDir, input) =>
   inBare(gitDir, args, { input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], maxBuffer: 1 << 26 });
