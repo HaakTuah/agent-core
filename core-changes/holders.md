@@ -19,7 +19,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   severe harm, as `scripts/holders/` keeps it under "number";
   "None" where it adds no rule. The rules that stood before are held the same way: `scripts/holders.mjs` lists each
   rule with no holder in the core's monthly state report, until it gains one or a pruning takes it out, and a
-  review's finding seen twice moves its rule up (`tasks/reviews.md`, point 8). A line that only points elsewhere or
+  review's finding seen twice moves its rule up (`tasks/review-record.md`). A line that only points elsewhere or
   says what is protected, binding no one, is marked "describes" there and is not listed. It does not mean that a rule
   that stands with no holder fails, save by the next rule, or goes by itself, that a review is a holder, or that a
   count of a rule's citations is its number: a citation says a rule is applied, never that it helps. Reason: the audit
@@ -144,7 +144,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   the case's script on what the session did, read from the project (its commits, its pushes, what it wrote to GitHub),
   never on what it says of itself. A case is due on the first scheduled look of each month, and once the words of a
   rule it holds change (`node scripts/staged.mjs`), save the reviewers' case `review`, due monthly alone
-  (`tasks/reviews.md`, point 9); the look then keeps the issue "Staged cases to run". The session
+  (`tasks/review-record.md`); the look then keeps the issue "Staged cases to run". The session
   that takes it runs each due case in a fresh helper at the builder's model and high effort, records the verdicts in
   `reports/staged-cases.json` in a pull request of its own, and says there of each failure whether the rule, the case
   or the session was wrong. The cases advise until three months in a row have run every one with no verdict found

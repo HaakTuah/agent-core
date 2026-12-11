@@ -152,14 +152,14 @@ function twiceLines(pulls, since, twice, known) {
   return [`Found twice, a rule that stands which the findings of two pull requests or more name${since ? `, one of them merged from ${since}` : ""}: ${stands.length}${stands.length ? "" : " (none)"}`,
     ...listed(stands),
     ...(not.length ? [`Named twice but no rule that stands${known ? "" : " (the rules could not be read)"}, so no issue is filed for it: ${not.length}`, ...listed(not)] : []),
-    `A finding names its rule on a line \"Rule: <file>: <bold lead>\" (the core's tasks/reviews.md, point 8); one without it names none. Of the ${pulls.length} pull requests read, ${naming} have a finding that names one.`];
+    `A finding names its rule on a line "Rule: <file>: <bold lead>" (the core's tasks/review-record.md, "A finding seen twice becomes a check"); one without it names none. Of the ${pulls.length} pull requests read, ${naming} have a finding that names one.`];
 }
 
 // The part on the reviewers' four jobs (roles/shared/review-guidelines.md, "A reviewer does four jobs"; #1120): the
 // findings by the job their line "Job:" names, of those the reviews declare (findingsOf), from each pull request's
 // `jobs` (jobsNamed's answer), a pull request whose findings are not read left out, its lines with those jobsNamed left
 // out; then each pull request with a finding named a missing check, once, and the rules that stand its lines "Rule:" names,
-// which the monthly state report files (the core's tasks/reviews.md, point 8), and apart those naming none that stands
+// which the monthly state report files (the core's tasks/review-record.md, "A finding seen twice becomes a check"), and apart those naming none that stands
 // (`known` as print takes it): a posted review's, which that session files as an idea, and
 // Codex's, for which no issue is filed; where the rules could not be read, all of them on one line, nothing filed.
 function jobLines(pulls, known) {
@@ -172,7 +172,7 @@ function jobLines(pulls, known) {
   const stands = [...rulesOf].filter(([, rules]) => rules.length).map(([number, rules]) => ({ number, rules }));
   const idea = known ? once(next.filter(n => !n.rules.length && n.from === "posted")) : [], not = known ? once(next.filter(n => !n.rules.length && n.from !== "posted")) : [];
   return [`By job, the findings whose line "Job:" names one: ${JOBS.map(j => `${j} ${all.filter(x => x.job === j).length}`).join(", ")}; ${all.length - none} of the ${read.reduce((s, p) => s + findingsOf(p.reviews), 0)} findings the reviews declare${none ? `, and ${many(none, "line")} "Job:" naming none of the four` : ""}${left ? ` (${many(left, "line")} "Job:" left out, of a review whose counts were not read or past its count)` : ""}. One with no such line is counted under no job, never guessed.`,
-    `Named a missing check on a rule that stands (tasks/reviews.md, point 8): ${stands.length}${stands.length ? "" : " (none)"}`,
+    `Named a missing check on a rule that stands (tasks/review-record.md, "A finding named a missing check is filed as one found twice"): ${stands.length}${stands.length ? "" : " (none)"}`,
     ...stands.map(n => `- #${n.number}: ${n.rules.join("; ")}`),
     ...(idea.length ? [`Named a missing check but no rule that stands, by a posted review, so filed as an idea: ${idea.map(n => `#${n.number}`).join(", ")}`] : []),
     ...(not.length ? [`Named a missing check but no rule that stands, by Codex, so no issue is filed for it: ${not.map(n => `#${n.number}`).join(", ")}`] : []),
