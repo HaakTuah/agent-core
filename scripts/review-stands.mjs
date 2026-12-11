@@ -5,7 +5,7 @@
 // code-review-wait.mjs, clean-merges.mjs and review-rounds.mjs read it too. It reads; it writes nothing. Node's own
 // modules.
 import { flat } from "./review-codex.mjs";
-import { blockingOf } from "./review-lines.mjs";
+import { blockingOf, firstLine } from "./review-lines.mjs";
 
 export const SHA = /^[0-9a-f]{40}$/u;
 // what follows a review's commit where it stands for the head, as a status says it: updates from main alone, or light
@@ -27,8 +27,10 @@ export function forTheHead(pull, commits, sha, merges, posted, light) {
   const lightly = chain !== undefined && forHead.length > 0 && !forHead.some((comment) => named(comment.body).some((at) => chain.has(at)));
   return { chain, stand, forHead, cut, lightly };
 }
-// the commits a comment names by their whole SHA, all forty characters (a shorter one can be made to match another)
-export const named = (body) => (typeof body === "string" ? body.match(/(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/giu) ?? [] : []).map((at) => at.toLowerCase());
+// the commits a comment names by their whole SHA, all forty characters (a shorter one can be made to match another),
+// on its first line alone, as a posted review's form writes the commit it read (review-marks.mjs's formOf): a commit
+// named further down, as a diff's base, is none it read
+export const named = (body) => (typeof body === "string" ? firstLine(body).match(/(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/giu) ?? [] : []).map((at) => at.toLowerCase());
 // whether the list of commits proves nothing (#2420): a count that is no whole number of at least none, or a list shorter
 // than the pull request's count, which the host cut short; clean-merges.mjs reads it too
 export const listCutShort = (pull, commits) => !Number.isInteger(pull.commits) || pull.commits < 0 || commits.length < pull.commits;

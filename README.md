@@ -400,7 +400,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      `clean-merges.mjs` on the head's commits, #323), or, where it declared no blocking finding, light commits of the
      pull request's own, each touching nothing that runs with power (`power.mjs`, run in the head's clone; #1134), and
      the status says so, any other later commit needing such a
-     comment naming the head, or the merge where that stops, by its whole SHA; a pure sync passes with none where no review starts by itself, the check running
+     comment naming the head, or the merge where that stops, by its whole SHA on its first line; a pure sync passes with none where no review starts by itself, the check running
      `pure-sync.mjs` on its head, and so does a pull request of the *progress file* alone that a job of the caller's proves with
      `queue-only.mjs`, whose token may read issues, handing the head to the input `queue` (the core's own caller does;
      #750), and a pure revert of the newest merge, the check running `pure-revert.mjs` on a head of one commit on its
@@ -425,10 +425,10 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      and gets none by itself (floor rule 8) says so in such a comment.
      Beside it, in the same job, the status `code-review` waits while Codex's code review runs on the head commit, until
      it finishes or a comment that opens "Code review:", from an account the security review counts, names that commit
-     by its whole SHA (`tasks/reviews.md`, point 2), and while a pull request that needs a code review (not docs alone,
-     nor a sync's shape) has had none on its head, or on a commit only such updates from `main` follow, or, where it
-     found nothing blocking, the pull request's own commits after it that a review checked and found nothing blocking
-     in (#1134); while the newest
+     by its whole SHA on its first line, where its form writes it (`tasks/reviews.md`, point 2), and while a pull request
+     that needs a code review (not docs alone, nor a sync's shape) has had none on its head, or on a commit only such
+     updates from `main` follow, or, where it found nothing blocking, the pull request's own commits after it that a
+     review checked and found nothing blocking in (#1134); while the newest
      "Security review:", "Code review:" or "Design check:" posted from 18 November lacks its lines "Blocking findings:"
      and "Other findings:", or, posted from 20 November, its line "Score:" (`tasks/reviews.md`, point 3), or, a "Code
      review:" posted from 30 November, its line "Stance: adversarial." or "Stance: regular."; while such a
