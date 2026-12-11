@@ -1,0 +1,70 @@
+#!/usr/bin/env node
+// Tests for scripts/review-every.mjs, as the security-review and code-review statuses read it (#2581): a pull request
+// opened on or after EVERY_SINCE waits until every review it needs has answered, Codex's and a posted one, or two
+// posted; one opened before, Dependabot's own and one that needs no review of the kind are held as before. Run by
+// tests.yml.
+import { EVERY_SINCE, everyAsked, missingOf } from "../scripts/review-every.mjs";
+import { judge as security } from "../scripts/security-review.mjs";
+import { judge as code } from "../scripts/code-review-wait.mjs";
+import { status } from "../scripts/review-status.mjs";
+
+let failed = 0;
+const ok = (cond, what, got) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}${cond || got === undefined ? "" : ` (got: ${JSON.stringify(got)})`}`); if (!cond) failed++; };
+const HEAD = "a".repeat(40), OLD = "b".repeat(40);
+const NEW = "2026-12-12T10:00:00Z", BEFORE = "2026-12-11T10:00:00Z";
+const commit = (sha, ...parents) => ({ sha, parents: parents.map((p) => ({ sha: p })) });
+const line = [commit(OLD, "8".repeat(40)), commit(HEAD, OLD)];
+const src = [{ filename: "src/x.js", status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" }];
+const opened = (at, files = src, extra = {}) => ({ state: "open", draft: false, created_at: at, head: { sha: HEAD }, base: { repo: { owner: { login: "someone" } } }, commits: line.length, changed_files: files.length, ...extra });
+const pull = opened(NEW), old = opened(BEFORE);
+const summary = (codeReview, securityReview) => ({
+  user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, author_association: "NONE", updated_at: "2026-12-12T11:00:00Z",
+  body: `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 ${JSON.stringify({ code_review: codeReview, security_review: securityReview })} -->\n<details>the table</details>`,
+});
+const done = { commit_sha: HEAD, has_any_findings: null, has_unresolved_findings: null, status: "completed" };
+const none = { commit_sha: null, status: null };
+const said = (first, at = "2026-12-12T12:00:00Z") => ({ user: { login: "someone", type: "User" }, author_association: "OWNER", created_at: at, updated_at: at, body: `${first}\nBlocking findings: 0.\nOther findings: 0.\nStance: regular.\nScore: 9 of 10.` });
+const is = (verdict, isDone, words) => verdict?.sha === HEAD && verdict.done === isDone && verdict.why.includes(words);
+
+// The count itself.
+ok(everyAsked({ created_at: EVERY_SINCE }) && everyAsked({ created_at: NEW }) && !everyAsked({ created_at: BEFORE }) && !everyAsked({}) && !everyAsked(null), "asked of a pull request opened on or after the day, never of one before or of unknown age");
+ok(missingOf({ codexDone: true, posted: [] }) === "posted" && missingOf({ codexDone: true, posted: [1] }) === null && missingOf({ codexDone: false, posted: [1] }) === "second"
+  && missingOf({ codexDone: false, posted: [1, 2], late: [] }) === "second" && missingOf({ codexDone: false, posted: [1, 2], late: [2] }) === null && missingOf({ codexDone: true, posted: [1], standing: [] }) === "posted",
+  "Codex's and one posted that stands, or two posted with one after the ready mark; anything less is missing");
+
+// Security reviews (security-review.mjs, through review-two.mjs's floorTwo).
+const sec = (p, comments, more = {}, bound = true) => security(p, comments, [], line, p.changed_files === undefined ? undefined : src, bound, more);
+const alone = sec(pull, [summary(none, done)]);
+ok(is(alone, false, "Codex's alone ran"), "Codex's security review alone holds a new pull request", alone);
+ok(is(sec(pull, [summary(none, done), said(`Security review: of ${HEAD}`)]), true, ""), "with a posted one beside it, it passes");
+ok(is(sec(pull, [said(`Security review: of ${HEAD}`)]), false, "second review due"), "with no Codex's, one posted holds it");
+ok(is(sec(pull, [said(`Security review: of ${HEAD}`), said(`Security review: a second, of ${HEAD}`, "2026-12-12T12:10:00Z")]), true, ""), "two posted pass it");
+ok(is(sec(old, [summary(none, done)]), true, ""), "one opened before the day passes on Codex's alone, as before");
+ok(is(sec(pull, [summary(none, done)], {}, false), true, "before this check came, so not waited for"), "one whose head does not hold the check is reported, not held");
+ok(is(sec(pull, [summary(none, done)], { pure: true }), true, ""), "a pure revert, sync or queue-only one is held as before");
+{
+  const DEPENDABOT = { login: "dependabot[bot]", type: "Bot" };
+  const bump = { ...opened(NEW), user: DEPENDABOT, head: { sha: HEAD, repo: { full_name: "o/r" } }, base: { repo: { full_name: "o/r", owner: { login: "someone" } } } };
+  const by = (sha) => ({ sha, author: DEPENDABOT, committer: { login: "web-flow" }, commit: { verification: { verified: true } } });
+  ok(is(security(bump, [summary(none, done)], [], [by(HEAD)], undefined), true, ""), "Dependabot's own passes on Codex's alone: floor rule 17 names one review");
+}
+
+// Code reviews (code-review-wait.mjs's withEvery).
+const cr = (p, comments, files = src, more = {}, bound = true) => code({ ...p, changed_files: files.length }, comments, line, files, [], bound, undefined, null, more);
+ok(is(cr(pull, [summary(done, none)]), false, "code review not posted"), "Codex's code review alone holds a new pull request");
+ok(is(cr(pull, [summary(done, none), said(`Code review: of ${HEAD}`)]), true, ""), "with a posted one of the head beside it, it passes");
+ok(is(cr(pull, [summary(done, none), said(`Code review: of ${OLD}`)]), false, ""), "one posted of a commit the head does not stand on does not");
+ok(is(cr(pull, [said(`Code review: of ${HEAD}`)]), false, "second code review due"), "with no Codex's, one posted holds it");
+ok(is(cr(pull, [said(`Code review: of ${HEAD}`), said(`Code review: a second, of ${HEAD}`, "2026-12-12T12:10:00Z")]), true, ""), "two posted pass it");
+ok(is(cr(old, [summary(done, none)]), true, ""), "one opened before the day passes on Codex's alone, as before");
+ok(is(cr(pull, [summary(done, none)], src, {}, false), true, "before this check came, so not waited for"), "one whose head does not hold the check is reported, not held");
+ok(is(cr(pull, [summary(done, none)], src, { revert: true }), true, ""), "a pure revert is held as before");
+const docs = [{ filename: "docs/guide.md", status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" }];
+ok(is(cr(pull, [], docs), true, ""), "one that needs no code review is held to none");
+
+// The statuses' words fit whole.
+const waits = [alone, sec(pull, [said(`Security review: of ${HEAD}`)]), cr(pull, [summary(done, none)]), cr(pull, [said(`Code review: of ${HEAD}`)])];
+ok(waits.every((v) => [true, false].every((a) => `${a ? "Advisory: " : "Waiting: "}${v.why}`.length <= 140 && status(v, a).description.endsWith(v.why))), "each wait's words and mend fit the status whole, advisory or not", waits.map((v) => v.why));
+
+if (failed > 0) { console.error(`${failed} failed`); process.exit(1); }
+console.log("all passed");

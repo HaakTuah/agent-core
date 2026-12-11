@@ -1,4 +1,5 @@
-// Floor rule 3's count for the security-review check (security-review.mjs, beside this file): whether a pull request
+// Floor rule 3's count for the security-review check (security-review.mjs, beside this file), which it asks too of
+// every pull request review-every.mjs names (#2581): whether a pull request
 // changes what runs with power beyond its pins, so that it asks two security reviews, with what that reads: the list
 // of files whole, what runs by itself with the copy of the core aside, a file that only moves pins, a posted
 // printout of comments alone, the queue-only shape, and what power.mjs wrote of light commits and paths with power.
@@ -8,6 +9,8 @@ import { RUNS } from "./runs-by-itself.mjs";
 import { mayRun } from "./power.mjs";
 import { flat } from "./review-codex.mjs";
 import { SHA } from "./review-stands.mjs";
+import { missingOf } from "./review-every.mjs";
+import { CHECKS } from "./review-status.mjs";
 import { own } from "./own-mend.mjs";
 
 // floor rule 3's two, where what runs with power changed beyond its pins and no proof of comments alone is posted (a
@@ -17,16 +20,22 @@ import { own } from "./own-mend.mjs";
 // default branch whose core is older), what runs by itself alone, as that core reads it
 const withPower = (file, copy, power) => (power instanceof Set ? [file.filename, file.previous_filename].some((name) => typeof name === "string" && power.has(name))
   : runs(file, copy) || (power === null && [file.filename, file.previous_filename].some((name) => typeof name === "string" && !aside(name, copy) && mayRun(name))));
-export function floorTwo(verdict, { sha, pull, files, posted, late = posted, review, bound, pure, copy, power }) {
-  if (!(verdict.done && pure !== true && files !== undefined && (!whole(pull, files) || flat(files).some((file) => withPower(file, copy, power) && !pinsAlone(file))) && !posted.some((comment) => commentsAlone(comment.body, sha)))) return verdict;
+// and, given `every` (a pull request every review is asked of: review-every.mjs, #2581), the same count whatever it
+// changes: Codex's and the revision's reviewer's, or two posted, one after the ready mark
+export function floorTwo(verdict, { sha, pull, files, posted, late = posted, review, bound, pure, copy, power, every = false }) {
+  if (!verdict.done || pure === true) return verdict;
+  const three = files !== undefined && (!whole(pull, files) || flat(files).some((file) => withPower(file, copy, power) && !pinsAlone(file))) && !posted.some((comment) => commentsAlone(comment.body, sha));
+  if (!three && !every) return verdict;
   const codexDone = review !== null && typeof review === "object" && review.status === "completed";
   // (where Codex's has not run, two posted, one of them after the ready mark, `late`, in its place: #2497)
-  if ((codexDone ? 1 : 0) + posted.length < 2 || (!codexDone && late.length === 0)) {
-    const why = own`floor rule 3 asks two. Mend: the fallback reviewer reviews, posts the second, or comment-only.mjs's printout for ${sha.slice(0, 7)}`;
+  const missing = missingOf({ codexDone, posted, late });
+  if (missing !== null) {
+    const why = three ? own`floor rule 3 asks two. Mend: the fallback reviewer reviews, posts the second, or comment-only.mjs's printout for ${sha.slice(0, 7)}`
+      : missing === "posted" ? own`Codex's alone ran. Mend: ${CHECKS}` : own`second review due. Mend: fallback ${CHECKS}`;
     // a pull request whose head does not hold this check as the default branch does stood before it came: reported
     return bound ? { sha, done: false, why } : { sha, done: true, why: `before this check came, so not waited for: ${why}` };
   }
-  return { ...verdict, why: `${verdict.why}; floor rule 3's two are there` };
+  return three ? { ...verdict, why: `${verdict.why}; floor rule 3's two are there` } : verdict;
 }
 
 // whether a pull request's files are those of a queue-only one, which its caller proved with queue-only.mjs (#750): the

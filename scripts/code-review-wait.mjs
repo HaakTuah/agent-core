@@ -48,7 +48,10 @@
 // of a routine pull request's from 5 December 2026: tasks/reviews.md, point 3), the newest
 // posted code review its stance (#1118), and, in the core's own
 // repository, a design-checked pull request's design check of its head; a review counts for these only as the
-// security-review status counts one (REVIEWERS, RIGHTS). It prints, as JSON, the commit to
+// security-review status counts one (REVIEWERS, RIGHTS). Of a pull request opened on or after review-every.mjs's
+// EVERY_SINCE that needs a code review, save Dependabot's own, it waits last for the count that file keeps: a posted
+// code review that stands for the head, the revision's reviewer's, beside Codex's, or two posted where Codex's has not
+// completed (withEvery; #2581). It prints, as JSON, the commit to
 // mark, the status to give it, named "code-review", and the verdict (done, why), which the security-review status,
 // required where this one is not, waits on too (review-status.mjs, withCode; #1339), or {} for a pull request that
 // is closed or a draft. While
@@ -80,7 +83,8 @@ import { WRITERS, asPosted, counted, reviewersOf, unreadBy, writersOf } from "./
 import { named, standsFrom, unproved } from "./review-stands.mjs";
 import { pinsAlone, queueOnly, whole } from "./review-two.mjs";
 import { RIGHTS_UNREAD, status } from "./review-status.mjs";
-import { afterReady, boundOf, eventsOf, readyOf } from "./security-review.mjs";
+import { afterReady, boundOf, dependabots, eventsOf, readyOf } from "./security-review.mjs";
+import { everyAsked, missingOf } from "./review-every.mjs";
 import { guard } from "./mend.mjs";
 import { PASSED } from "./pure-revert.mjs";
 import { own } from "./own-mend.mjs";
@@ -113,7 +117,8 @@ export function judge(pull, comments, commits, files, rules = [], bound = true, 
   const held = [...chain].find((at) => open.has(at));
   const checked = new Set([...checkedOf(flat(comments), read.state, pull, bound, more), ...nitFixes(flat(comments), commits, pull, bound, more, clearOf(flat(comments), read.state?.code_review, pull, bound, more, barred), barred)]);
   for (const at of barred) if (at !== sha) checked.delete(at);
-  const verdict = withMarks(judgeWith(sha, flat(comments), read.state?.code_review, pull, commits, files, rules, bound, merges, copy, more, checked, barred, open, held), pull, flat(comments), commits, files, bound, merges, more, checked);
+  const marked = withMarks(judgeWith(sha, flat(comments), read.state?.code_review, pull, commits, files, rules, bound, merges, copy, more, checked, barred, open, held), pull, flat(comments), commits, files, bound, merges, more, checked);
+  const verdict = withEvery(marked, { pull, list: flat(comments), review: read.state?.code_review, commits, files, rules, bound, merges, copy, more, checked });
   // (a summary whose state cannot be read is no review of Codex's, running or done: the check warns, and goes on)
   return read.unread ? { ...verdict, warning: UNREAD } : verdict;
 }
@@ -130,6 +135,24 @@ function withMarks(verdict, pull, list, commits, files, bound, merges, more, che
   const whose = counted(pull, more?.reviewers, writersOf(more?.rights));
   const why = marksWait({ pull, comments: list, files: files === undefined ? undefined : flat(files), chain, carried, whose, core, bound, commits: commits === undefined ? undefined : flat(commits) });
   if (why === null) return verdict;
+  return bound ? { sha: verdict.sha, done: false, why } : { sha: verdict.sha, done: true, why: `before this check came, so not waited for: ${why}` };
+}
+// every code review the pull request asks (review-every.mjs; #2581), once the rest has passed: of one opened from the
+// count's day that needs a code review (not docs alone, queue-only, a pure revert or Dependabot's own), a posted code
+// review that names a commit of the head's chain or, declaring no blocking finding, one the pull request's checked
+// fixes lead from (as the design check is read: review-marks.mjs's designed), the revision's reviewer's, and, where
+// Codex's code review has not completed, a second posted, the one after the ready mark that judgeWith already asks
+function withEvery(verdict, { pull, list, review, commits, files, rules, bound, merges, copy, more, checked }) {
+  if (!verdict.done || !everyAsked(pull) || commits === undefined || files === undefined) return verdict;
+  if ((whole(pull, files) && !needs(pull, flat(files), rules, copy, more?.folders ?? [], more?.all === true)) || (more?.queue === true && queueOnly(pull, files, copy)) || more?.revert === true) return verdict;
+  if (dependabots(pull, flat(commits), verdict.sha, merges)) return verdict;
+  const chain = standsFrom(pull, flat(commits), verdict.sha, merges);
+  const carried = standsFrom(pull, flat(commits), verdict.sha, merges, fixesOf(commits, checked));
+  const posted = postedOf(list, pull, bound, more);
+  const standing = posted.filter((comment) => named(comment.body).some((at) => chain.has(at) || (carried.has(at) && blockingOf(comment.body) === 0)));
+  const missing = missingOf({ codexDone: review !== null && typeof review === "object" && review.status === "completed", posted, standing });
+  if (missing === null) return verdict;
+  const why = missing === "posted" ? own`code review not posted. Mend: new comment opens: ${formOf("Code review")}` : own`second code review due. Mend: fallback posts: ${formOf("Code review")}`;
   return bound ? { sha: verdict.sha, done: false, why } : { sha: verdict.sha, done: true, why: `before this check came, so not waited for: ${why}` };
 }
 // the whole SHAs a posted code review names, never a prefix: an old review naming the first characters of another

@@ -54,7 +54,10 @@
 // place, each changed line a `uses:` line whose whole SHA moved and that differs in nothing else but the note after it,
 // a version's word: an action's version, rule 17, or a sync's calls to the core's workflows), or where a posted review
 // holds what comment-only.mjs printed on the head ("checked head" and its whole SHA: comments and steps' names alone,
-// rule 8's one). Given no list of the files (a workflow older than this script), it asks one review, as it did before
+// rule 8's one). Of a pull request opened on or after review-every.mjs's EVERY_SINCE, save Dependabot's own, it asks
+// that count whatever the pull request changes, pins and comments alone too: the revision's reviewer's beside Codex's,
+// or two posted, one after its ready mark (tasks/reviews.md, point 1; #2581), so that it holds every security review
+// the pull request needs and auto-merge can go on at the ready mark. Given no list of the files (a workflow older than this script), it asks one review, as it did before
 // it read them; a list GitHub cut short (3000 files) is read as one that changes what runs by itself. Of a pull request
 // that leaves this script alone and whose head does not hold it as the default branch does (BOUND=false, which the
 // workflow sets) and that the host says was opened before the script first came to the default branch, which stood before the
@@ -101,6 +104,7 @@ import { FINDING, RUNNING, UNREAD, codex, codexs, flat, newest, noneOpen } from 
 import { POSTED, postedBy, reviewersOf, unreadBy } from "./review-writers.mjs";
 import { SHA, forTheHead, named, since, standsFrom } from "./review-stands.mjs";
 import { floorTwo, lightOf, powerFilesOf, queueOnly } from "./review-two.mjs";
+import { everyAsked } from "./review-every.mjs";
 import { CHECKS, HIDDEN, mendsFor, RIGHTS_UNREAD, status, withCode } from "./review-status.mjs";
 import { blocksWait } from "./review-marks.mjs";
 import { PASSED } from "./pure-revert.mjs";
@@ -134,7 +138,8 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   const queue = more.queue === true && queueOnly(pull, files, more.copy);
   let verdict = judgeWith({ sha, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure: more.pure === true || queue, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
-  verdict = floorTwo(verdict, { sha, pull, files, posted, late: posted.filter(late), review, bound, pure: more.pure === true || queue, copy: more.copy, power: more.power });
+  const every = everyAsked(pull) && !dependabots(pull, flat(commits), sha, more.merges);
+  verdict = floorTwo(verdict, { sha, pull, files, posted, late: posted.filter(late), review, bound, pure: more.pure === true || queue, copy: more.copy, power: more.power, every });
   if (edited && !verdict.done && editedForHead(all, theirs, chain)) verdict = { ...verdict, why: EDITED };
   verdict = declaredClear(verdict, { sha, theirs, bound, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
   return warning ? { ...verdict, warning } : verdict;
@@ -297,10 +302,10 @@ function codexNotRun({ sha, short, review, pure, queue, reverted, forHead, poste
 // it and signed by GitHub, or the host's update of the branch (#1858, point 1): a merge GitHub made and signed that
 // clean-merges.mjs proved the merge git makes of its parents, the second the default branch's (as it proves every
 // merge, #1858, point 2), so that nothing but the default branch enters it; at least one commit
-// Dependabot's, the head among them
-const its = (commit) => commit.author?.login === DEPENDABOT && commit.author.type === "Bot" && commit.committer?.login === "web-flow" && commit.commit?.verification?.verified === true;
+// Dependabot's, the head among them; code-review-wait.mjs reads it too, for the count review-every.mjs keeps (#2581)
+const its =(commit) => commit.author?.login === DEPENDABOT && commit.author.type === "Bot" && commit.committer?.login === "web-flow" && commit.commit?.verification?.verified === true;
 const hosts = (commit, proved) => proved.has(commit.sha) && Array.isArray(commit.parents) && commit.parents.length === 2 && commit.committer?.login === "web-flow" && commit.commit?.verification?.verified === true;
-const dependabots = (pull, all, sha, merges) => {
+export const dependabots = (pull, all, sha, merges) => {
   const proved = new Set(Array.isArray(merges) ? merges : []);
   return pull.user?.login === DEPENDABOT && pull.user.type === "Bot" && typeof pull.head.repo?.full_name === "string" && pull.head.repo.full_name === pull.base?.repo?.full_name
     && all.some(its) && all.every((commit) => its(commit) || hosts(commit, proved)) && all.some((commit) => commit.sha === sha);
