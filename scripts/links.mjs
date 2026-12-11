@@ -144,7 +144,7 @@ export function baseTree(sha, under, paths) {
 // project's, those the base (a commit's SHA) held are noted, read the same way from its files in a folder of this run's
 // own; with no base (null), or one whose links could not be read, each is noted. In a project's, a link to a path the
 // core's rules left is noted with its new path, whatever the base held (`left`: that path, or null; pointers.mjs, #2472).
-export function checkRules({ program, rules, tracked, folders, text, base, left = () => null }) {
+export function checkRules({ program, rules, tracked, folders, text, base, left = /** @type {(to: string) => string | null} */ (() => null) }) {
   const read = rules.filter(f => lycheeReads(f) && readable(ownText(f, { bytes: true })));
   const head = run({ program, root: fs.realpathSync("."), files: read, tracked, folders, text });
   const gone = base === "" || head.unread ? [] : head.found.filter(f => f.kind === "file" && left(f.to));
