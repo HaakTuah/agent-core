@@ -105,7 +105,7 @@ if (link) {
   const moved = checkOf({ file: "docs/choices.md", text: old }, folder.at, folder.dir);
   ok(atCommit(folder.at, "docs/choices.md", folder.dir) === LINK && moved[1] === false && /^The base held the records as a link/.test(moved[0][0]) && /listed, not failed: "old"/.test(moved[0].join("\n")),
     "records under a folder that was a link at the base read as a link, and those that stood there are listed, not failed", moved[0].join("\n"));
-  for (const r of [agents, folder]) fs.rmSync(r.dir, { recursive: true, force: true });
+  for (const r of [agents, folder]) removeScratch(r.dir);
 }
 
 {

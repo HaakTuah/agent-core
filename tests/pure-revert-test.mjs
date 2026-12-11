@@ -103,7 +103,7 @@ try { console.error = (...said) => { printed.push(said.join(" ")); }; refused = 
 ok(refused.pure === false && refusal.test(refused.why ?? "") && printed.length === 1 && printed[0] === `FAIL ${refused.why}`, "in a copy whose own settings name a program for git, the same revert is refused, the entry's refusal its reason, said once on its own line", `${JSON.stringify(refused)} ${JSON.stringify(printed)}`);
 const inHostile = spawnSync(process.execPath, [script], { cwd: hostile, env, encoding: "utf8" });
 ok(inHostile.status === 1 && /^ {2}NOT PURE git was not started in .*filter\.x\.clean.*Mend: /mu.test(inHostile.stdout), "run there, the script says the entry's refusal and its mend, and exits 1", `${inHostile.status} ${inHostile.stdout}${inHostile.stderr}`);
-for (const at of [plain, hostile]) fs.rmSync(at, { recursive: true, force: true });
+for (const at of [plain, hostile]) removeScratch(at);
 
 // main moves after the proof: the revert proved on the older main is no longer pure, and the push to main sets its
 // pass back to waiting, only where its newest security-review status is a pure revert's pass

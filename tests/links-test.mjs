@@ -177,7 +177,7 @@ if (process.platform !== "win32") {
       const rules = ["AGENTS.md", "OUT.md", "HUGE.md"], got = checkRules({ program: STANDIN, rules, tracked: new Set(rules), folders: new Set(), text: f => fs.readFileSync(f, "utf8"), base: "" });
       ok(JSON.stringify(got.read) === JSON.stringify(["AGENTS.md"]), "a rule file the reader refuses, a link out of the project or one past its bound, is not given to lychee, and nothing throws", JSON.stringify(got));
     } finally { process.chdir(back); for (const d of [four, away]) fs.rmSync(d, { recursive: true, force: true }); }
-  } finally { for (const d of [two, tools]) fs.rmSync(d, { recursive: true, force: true }); }
+  } finally { for (const d of [two, tools]) removeScratch(d); }
 }
 // (the base's files written from git's own blobs: a tree that names "..", a link inside the project and one out of it, a
 // linked folder and a page; nothing is written out of the folder, the links inside are read through, the one out is not;
@@ -198,7 +198,7 @@ if (process.platform !== "win32") {
     ok(was && at("AGENTS.md") && at("api.html") && at("link.md") && fs.readFileSync(path.join(was.dir, "link.md"), "utf8").includes("## Here") && !at("out.md") && at("docs/README.md") && fs.readFileSync(path.join(was.dir, "docs/README.md"), "utf8").includes("## There") && !fs.readdirSync(under).some(f => f === "evil.md") && !fs.existsSync(path.join(path.dirname(was.dir), "evil.md")) && was.tracked.has("AGENTS.md"),
       "the base's files are written from git's blobs: a page, a link inside the project and a file under a linked folder read through, a link out of it not, and nothing out of the folder for a tree that names \"..\"", JSON.stringify(was && fs.readdirSync(was.dir)));
     if (was) fs.rmSync(was.dir, { recursive: true, force: true });
-  } finally { process.chdir(path.dirname(fileURLToPath(import.meta.url))); for (const d of [repo, under]) fs.rmSync(d, { recursive: true, force: true }); }
+  } finally { process.chdir(path.dirname(fileURLToPath(import.meta.url))); for (const d of [repo, under]) removeScratch(d); }
 }
 // (lychee itself, where the job's set-up fetched it, never in a session: its command line and its report as the glue reads them)
 if (process.env.LYCHEE) {
