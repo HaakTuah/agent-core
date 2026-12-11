@@ -43,6 +43,18 @@ const writes = (answer) => answer !== null && typeof answer === "object" && type
   && (answer.user.permissions === undefined || answer.user.permissions?.push === true);
 export const writersOf = (rights) => new Set(flat(rights).filter(writes).map((answer) => answer.user.login.toLowerCase()));
 
+// The posted reviews of `kind` (a pattern of a body's opening) that name no account counted only because the host's
+// answer on their poster's rights is not among `rights` (#792): a person's account GitHub gives a say in the repository,
+// not counted, with no answer read, so that a status can say the rights went unread and not only that no review is posted.
+// None where no rights were given: nothing was asked of the host then.
+export function unreadBy(pull, list, kind, reviewers, rights) {
+  if (!Array.isArray(rights)) return [];
+  const whose = counted(pull, reviewers, writersOf(rights));
+  const read = new Set(flat(rights).map((answer) => answer.user?.login).filter((login) => typeof login === "string").map((login) => login.toLowerCase()));
+  return list.filter((comment) => typeof comment.body === "string" && kind.test(comment.body) && WRITERS.includes(comment.author_association)
+    && comment.user?.type === "User" && typeof comment.user.login === "string" && LOGIN.test(comment.user.login) && !whose(comment.user) && !read.has(comment.user.login.toLowerCase()));
+}
+
 // Of `logins`, those the host lets write, each right read through `right(login)`, at most `most`: { writers, unread },
 // the logins past `most` and those whose right could not be read counted in `unread`, each read as no right to write.
 export function writersAmong(logins, right, most) {
