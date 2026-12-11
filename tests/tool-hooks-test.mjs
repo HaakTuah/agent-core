@@ -1411,6 +1411,11 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "git fetch . $(true) x:refs/remotes/origin/main", "git -C $(pwd) update-ref refs/remotes/origin/main HEAD", "git update-ref $(true)$(true) refs/remotes/origin/main x",
     "git update-ref refs/$(echo)(remotes)/origin/main x", "git update-ref refs/`true`(remotes)/origin/main x", "git update-ref refs/$(echo)@(remotes)/origin/main x",
     "git branch <(true) -r -d origin/main",
+    // (a substitution whose close the reader is not sure of, the words after it unknown)
+    "git update-ref $(case x in x) true;; esac) refs/remotes/origin/main x", "git branch $(case x in x) true;; esac) -r -d origin/main",
+    "git -C $(case x in x) echo .;; esac) update-ref refs/remotes/origin/main x", "git update-ref $(true) $(case x in x) true;; esac) refs/remotes/origin/main x",
+    "git update-ref \"$(case x in x) true;; esac)\" refs/remotes/origin/main x", "git update-ref $(cat <<'E'\n)\nE\n) refs/remotes/origin/main x",
+    "git update-ref $(echo x # )\n) refs/remotes/origin/main x", "sh -c 'git update-ref $(case x in x) true;; esac) refs/remotes/origin/main x'",
     "git fetch . then +refs/heads/x:refs/remotes/origin/main", "git fetch . else +refs/heads/x:refs/remotes/origin/main", "git fetch . time +refs/heads/x:refs/remotes/origin/main",
     "git fetch . { +refs/heads/x:refs/remotes/origin/main", "git fetch . do +refs/heads/x:refs/remotes/origin/main", "git fetch origin ! x:refs/remotes/origin/main",
     "git symbolic-ref refs/@(remotes)/origin/ma@(in|x)", "git update-ref refs/@(remotes)/origin/main HEAD", "git update-ref refs/(remotes)/origin/main HEAD",
@@ -1436,6 +1441,8 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
   const missed = moves.filter(c => !at(c)), stopped = keeps.filter(c => at(c));
   ok(!missed.length && !stopped.length && /git fetch origin main/u.test(at(moves[0])), "a command that may move the ref the hooks take their script from is refused, saying its mend; a fetch from origin, a push of a branch and reads of git's folder go through",
     `missed: ${missed.join(" | ")}; stopped: ${stopped.join(" | ")}`);
+  const onward = [`${"echo $(true) ".repeat(2000)}; git update-ref refs/remotes/origin/main HEAD`, `${"git status $(true) ".repeat(4000)}`, `${"echo `true` ".repeat(2000)}`].map(at);
+  ok(onward.every(why => /more substitutions/u.test(why ?? "")), "thousands of substitutions one after another are refused for their count, the reading on through them bounded in all", onward.join(" | "));
   // (git's settings read from a device: no write there is one to them)
   const global = process.env.GIT_CONFIG_GLOBAL;
   process.env.GIT_CONFIG_GLOBAL = "/dev/null";

@@ -4106,7 +4106,7 @@ const GIT_MOVES = [
   g => g.sub === "init" && g.args.some(w => longOpt(w, "separate-git-dir", "template")) && "moves git's own folder, or fills it from a template (`git init`)",
 ];
 const isText = (words, k) => words.texts?.has(k) ?? false;
-const UNREAD_WORDS = "gives git a word the hook may not read as the shell does (one it takes for the start of another command, such as `then` or `{`, or a `(` that goes on from a word, as a pattern's or a process's substitution's `<(` does), so it may not see what git is given";
+const UNREAD_WORDS = "gives git a word the hook may not read as the shell does (one it takes for the start of another command, such as `then` or `{`, or a `(` that goes on from a word, as a pattern's or a process's substitution's `<(` does, or a substitution whose close it cannot place, as one holding a `case`, a comment or a here-document), so it may not see what git is given";
 // (an address git sends a push to only through a helper program: `x::y`, or a URL whose scheme git does not carry
 // itself, as `no-push://…`; with none installed the push fails)
 const helped = u => u.includes("::") || (/^[a-z][\w+.-]*:\/\//iu.test(u) && !AWAY.test(u) && !/^file:/iu.test(u));
@@ -4120,11 +4120,17 @@ const blocksPushes = g => g.dirs.length > 0 && !g.named && !g.place.pushes && !g
 // (the git at `i` of a part, where it starts a command, read for GIT_MOVES; refused where the hook's reader may not
 // read its words as the shell does: wherever the reader takes a word after it for the start of another command
 // (headsOf), which the shell may not, save the words git's own `bisect run` runs, or where its part, read on through
-// its substitutions (goneOn), is cut at a `(` that opens no `$(`, where the shell may go on with the same word)
+// its substitutions (goneOn), is cut at a `(` that opens no `$(`, where the shell may go on with the same word, or
+// opens one whose close the reader is not sure of, so that the words after it are unknown, save to a `commit`, which
+// moves no ref but the branch it is on, whatever it is given)
+const unreadAt = (words, heads, i, o) => {
+  const runs = words[o.end] === "bisect" && words[o.end + 1] === "run" ? o.end + 1 : words.length;
+  return (words.cut === "(" && !words.opens) || (words.unclosed && o.next !== "commit") || words.some((_, k) => k > i && k < runs && heads[k] !== heads[i]);
+};
 function gitMoveOf(words, heads, i, place) {
   if (!isGit(words[i]) || isText(words, i) || (heads[i] !== i && heads[i] >= 0)) return null;
-  const o = optionsOf(words, i + 1), runs = words[o.end] === "bisect" && words[o.end + 1] === "run" ? o.end + 1 : words.length;
-  if ((words.cut === "(" && !words.opens) || words.some((_, k) => k > i && k < runs && heads[k] !== heads[i])) return UNREAD_WORDS;
+  const o = optionsOf(words, i + 1);
+  if (unreadAt(words, heads, i, o)) return UNREAD_WORDS;
   const own = [...words.keys()].filter(k => k > o.end && heads[k] === heads[o.end] && !isText(words, k)), args = own.map(k => words[k]);
   const said = own.filter(k => redirectAt(words, k) === undefined).map(k => words[k]);
   const g = { sub: o.next, args, said, operands: args.filter(w => !w.startsWith("-")), before: words.slice(i + 1, o.end), dirs: o.dirs, named: o.named, place };
@@ -4254,25 +4260,29 @@ function mainPlace(parts, top, cwds, was) {
 // (a part's words read on through each substitution it opens, `$(…)` or a backtick's, into the part after its close,
 // and so on to a part that opens none, as the shell reads one command's words: each substitution read as a word the
 // shell fills (`$_`), joined to the text either side of it that no blank parts from it; cut as the last part read is,
-// and given its `then`; the part itself where it opens none)
-function goneOn(parts, p) {
+// and given its `then`; the part itself where it opens none. It goes on only from a substitution whose close the
+// reader is sure of (`closedBy`, as closesOf gives it); where it is not, the words read so far are told so (`unclosed`).
+// Each character read is taken from `onward.left`, shared by every part of the command, so the reading of all its
+// parts is bounded in all; null once it runs out)
+function goneOn(parts, p, onward) {
   if (!parts[p].opens) return parts[p];
   let text = parts[p].text, last = parts[p];
-  for (let q = p + 1, depth = 1; q < parts.length && last.opens; q++) {
-    if (parts[q].closes) depth--;
-    if (depth > 0) { if (parts[q].opens) depth++; continue; }
-    [text, last, depth] = [`${text}${last.cut === "`" ? "$" : ""}_${parts[q].text}`, parts[q], 1];
-  }
-  return Object.assign(wordsOf(text), { cut: last.cut, opens: last.opens, then: last.then, before: parts[p].before, dups: parts[p].dups, text });
+  while (last.opens && last.closedBy) [text, last] = [`${text}${last.cut === "`" ? "$" : ""}_${last.closedBy.text}`, last.closedBy];
+  if ((onward.left -= text.length) < 0) return null;
+  return Object.assign(wordsOf(text), { cut: last.cut, opens: last.opens, unclosed: last.opens, then: last.then, before: parts[p].before, dups: parts[p].dups, text });
 }
 // (the refusal's text where `text`, a command run from `cwd` in the project at `root`, may move that ref; null where
-// it does none of these. `outer`: what the command a text stands in already holds, as mainPlace gives it.)
+// it does none of these. `outer`: what the command a text stands in already holds, as mainPlace gives it. Its parts
+// are read on through their substitutions (goneOn) to four times the command's length and a few thousand more in all,
+// past it refused.)
 export function mainMoveOf(text, root, cwd = root, outer = NO_OUTER) {
   const said = joined(text), parts = partsRead(said, said !== text), top = root ? realOf(root) : null, cwds = ledAll(parts, outer.cwds ?? [cwd ?? top]);
   if (cwds === null) return mainRefusal("moves from folder to folder more often than the hook follows");
-  const place = mainPlace(parts, top, cwds, outer);
+  const place = mainPlace(parts, top, cwds, outer), onward = { left: 4 * said.length + 4096 };
   for (const [p, words] of parts.entries()) {
-    const heads = headsOf(words), read = goneOn(parts, p), readHeads = read === words ? heads : headsOf(read);
+    const heads = headsOf(words), read = goneOn(parts, p, onward);
+    if (read === null) return mainRefusal("holds more substitutions (`$(…)`, a backtick's), one after another or within one another, than the hook reads on through");
+    const readHeads = read === words ? heads : headsOf(read);
     const why = read.map((_, i) => gitMoveOf(read, readHeads, i, place)).find(Boolean) ?? partMoveOf(words, heads, place);
     if (why) return mainRefusal(why);
     const inner = textsRun(words, heads).map(k => mainMoveOf(words[k], root, cwd, place)).find(Boolean);
