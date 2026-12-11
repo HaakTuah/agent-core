@@ -83,9 +83,6 @@ code is held to: `tasks/code-shape.md`; the reading of a project against the cor
        file and line ("Code is written for a person to read").
     13. Which interfaces, layers or generics have a single use outside a declared boundary, and which behaviours are
        spread over a chain of classes ("No layer without a second use", "Calls go one way through a hierarchy")?
-  - **In the core's own repository** the reader is also given what `scripts/read-total.mjs --candidates` prints: the
-    files several kinds of task open, most read first. It says of each whether a part is all most of its readers need,
-    as "A cut or a join lowers the total read" asks.
   - **A limit on its own proposals:** beyond the auditor's, it proposes one too where a finding costs work today.
   - The tests are audited by the same reader. Where the project names a *mutation tool*, the session that takes the
     audit's task runs it on the whole codebase, outside the suite and on a machine where the project's tests may run

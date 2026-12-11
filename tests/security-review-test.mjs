@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { CODE_SINCE, UNREAD, beganOf } from "../scripts/review-codex.mjs";
+import { CODE_SINCE, UNREAD, beganOf, codexState } from "../scripts/review-codex.mjs";
 import { reviewersOf } from "../scripts/review-writers.mjs";
 import { named } from "../scripts/review-stands.mjs";
 import { commentsAlone, pinsAlone, powerFilesOf } from "../scripts/review-two.mjs";
@@ -50,6 +50,8 @@ const NOT_FOUND = `Codex open finding hidden. ${CHECKS}`;
 const posting = (kind, sha, blocking, other) => form(kind).split(NEW_LINE).map((line) => line.replace("<whole SHA>", sha).replace("N.", `${blocking}.`).replace("M.", `${other}.`)).join("\n");
 ok(["Security", "Code"].every((kind) => { const body = posting(kind, HEAD, 2, 0); return postedKind(body) === kind.toLowerCase() && named(body).includes(HEAD) && blockingOf(body) === 2 && otherOf(body) === 0; })
   && form("Security").split(NEW_LINE).length === 3, "a review posted as each mend's form says is read whole: its kind, the head's whole SHA, its blocking and its other findings");
+ok(named(`\n\nSecurity review: ${HEAD}\nBlocking findings: 0.`).includes(HEAD) && named(`Security review: the fallback reviewer's\nBlocking findings: 0.\nThe diff from ${HEAD}.`).length === 0,
+  "a review names the commit it read on its first line that is not blank; a commit named further down, as a diff's base, is none it read");
 const is = (verdict, isDone, words) => verdict?.sha === HEAD && verdict.done === isDone && verdict.why.includes(words);
 
 // Two summaries Codex's app really posted on this repository's pull requests, byte for byte as GitHub's API gives them
@@ -109,7 +111,25 @@ const early = said("Security review: none needed", "OWNER", "2026-11-12T09:00:00
 // address aside: its security review's row says when it began, 08:06:33, before the summary last changed, 08:06:47
 const REAL_RUNNING = "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {\"code_review\":{\"commit_sha\":\"8668a53e4e473afb6673643f34871dcbe11d841c\",\"has_any_findings\":null,\"has_unresolved_findings\":null,\"status\":\"running\"},\"security_review\":{\"commit_sha\":\"8668a53e4e473afb6673643f34871dcbe11d841c\",\"has_any_findings\":null,\"has_unresolved_findings\":null,\"status\":\"running\"}} -->\n<!-- codex-security-review:v1 {\"blockingSeverityThreshold\":\"P0\",\"headSha\":\"8668a53e4e473afb6673643f34871dcbe11d841c\",\"mergeGateEnabled\":false,\"pullRequestNumber\":291,\"repository\":\"<the core>\",\"status\":\"running\"} -->\n<details>\n<summary><strong>Codex Review Summary</strong>: 🔄 Running</summary>\n\nThis comment shows the latest Codex review activity on this pull request.\n\n| Review | Status | Commit | Review trigger |\n| --- | --- | --- | --- |\n| 📝 **Code Review** | 🔄 **Running** since <relative-time datetime=\"2026-11-15T08:06:44.569268Z\">2026-11-15T08:06:44.569268Z</relative-time> | `8668a53` | Manual request |\n| 🔒 **Security Review** | 🔄 **Running** since <relative-time datetime=\"2026-11-15T08:06:33.856908Z\">2026-11-15T08:06:33.856908Z</relative-time> | `8668a53` | Draft marked ready |\n\n\n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\" or \"@codex security review\".\n\nCodex reacts with 👀 while any review is running, comments if it has suggestions, and reacts with 👍 once all reviews finish with no findings.\n\n</details>\n\n</details>".replaceAll("<the core>", CORE);
 const live = (body = REAL_RUNNING, at = "2026-11-15T08:06:47Z") => [real(brace(body), at)];
-ok(beganOf({ body: REAL_RUNNING, at: "2026-11-15T08:06:47Z" }, CODE_SINCE) === Date.parse("2026-11-15T08:06:44.569268Z") && beganOf({ body: REAL_RUNNING, at: "2026-11-15T08:06:47Z" }) === Date.parse("2026-11-15T08:06:33.856908Z"), "in a real summary, the code review's row gives when it began, as the security review's row gives its own (#2581)");
+ok(beganOf(codexState(live()), CODE_SINCE) === Date.parse("2026-11-15T08:06:44.569268Z") && beganOf(codexState(live())) === Date.parse("2026-11-15T08:06:33.856908Z"), "in a real summary, the code review's row gives when it began, as the security review's row gives its own (#2581)");
+// a row gives its time only where its commit is the one the summary's state gives that review: the first such row; where
+// none is, or the state names no commit, the summary's last change is when it began
+const ROW_BEFORE = "| 🔒 **Security Review** | 🔄 **Running** since <relative-time datetime=\"2026-11-15T08:00:00Z\">2026-11-15T08:00:00Z</relative-time> | `1234567` | Manual request |\n";
+const rowFirst = REAL_RUNNING.replace("| 📝 **Code Review** |", `${ROW_BEFORE}| 📝 **Code Review** |`), rowOther = REAL_RUNNING.replace("`8668a53` | Draft marked ready", "`1234567` | Draft marked ready");
+const noCommit = REAL_RUNNING.replace("\"security_review\":{\"commit_sha\":\"8668a53e4e473afb6673643f34871dcbe11d841c\",", "\"security_review\":{");
+ok(rowFirst.includes(ROW_BEFORE) && beganOf(codexState(live(rowFirst))) === Date.parse("2026-11-15T08:06:33.856908Z")
+  && rowOther !== REAL_RUNNING && beganOf(codexState(live(rowOther))) === Date.parse("2026-11-15T08:06:47Z") && beganOf(codexState(live(rowOther)), CODE_SINCE) === Date.parse("2026-11-15T08:06:44.569268Z")
+  && noCommit !== REAL_RUNNING && beganOf(codexState(live(noCommit))) === Date.parse("2026-11-15T08:06:47Z"),
+  "a running review's row gives when it began only where its commit is the one the summary's state gives that review, else the summary's last change does");
+// the edges: the state's commit in capitals, a commit cell of all forty characters, two rows of the commit (the first
+// read), and a commit that is no text
+const WHOLE = "8668a53e4e473afb6673643f34871dcbe11d841c", twoRows = REAL_RUNNING.replace("| 📝 **Code Review** |", `${ROW_BEFORE.replace("`1234567`", "`8668a53`")}| 📝 **Code Review** |`);
+const asRead = (body, change) => { const read = codexState(live(body)); change?.(read.state.security_review); return read; };
+ok(beganOf(asRead(REAL_RUNNING, (review) => { review.commit_sha = WHOLE.toUpperCase(); })) === Date.parse("2026-11-15T08:06:33.856908Z")
+  && beganOf(codexState(live(REAL_RUNNING.replace("`8668a53` | Draft marked ready", `\`${WHOLE}\` | Draft marked ready`)))) === Date.parse("2026-11-15T08:06:33.856908Z")
+  && twoRows !== REAL_RUNNING && beganOf(codexState(live(twoRows))) === Date.parse("2026-11-15T08:00:00Z")
+  && [42, null, ["8668a53"], { sha: WHOLE }].every((sha) => beganOf(asRead(REAL_RUNNING, (review) => { review.commit_sha = sha; })) === Date.parse("2026-11-15T08:06:47Z")),
+  "a row of the state's commit is read whatever the case of the state's SHA and however much of it the row gives, the first such row; a commit that is no text gives none");
 const at = (time) => said("Security review: the fallback reviewer's", "OWNER", `2026-11-15T${time}Z`);
 ok(is(judge(pull, [...live(), at("08:06:40")]), true, "is posted") && is(judge(pull, [...live(), at("08:06:30")]), false, BEFORE) && judge(pull, live()).warning === undefined, "a real running summary: a review posted after its security review's row says it began, though before the summary last changed, ends the wait; one posted before it does not");
 ok(is(judge(pull, [...live(REAL_RUNNING.replace('datetime="2026-11-15T08:06:33', 'datetime="2026-11-15T09:06:33')), at("08:06:50")]), true, "is posted") && is(judge(pull, [...live(REAL_RUNNING.replace('datetime="2026-11-15T08:06:33', 'datetime="2026-11-15T09:06:33')), at("08:06:40")]), false, BEFORE), "a row's time later than the summary's last change is not read: the last change is");

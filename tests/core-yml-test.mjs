@@ -77,6 +77,20 @@ write(theCore, ".gitattributes", `${fs.readFileSync(path.join(theCore, ".gitattr
 git(theCore, "add", "-A");
 git(theCore, "commit", "-q", "-m", "E");
 const E = git(theCore, "rev-parse", "HEAD");
+// F: top-level files whose names are near the core's own rule files' (#2611), so each guard of the loop in core.yml that
+// keeps them apart is held: the dot read as a dot (AGENTS_md, AGENTSxmd) and the line matched whole (AGENTS.mdx)
+const near = ["AGENTS_md", "AGENTSxmd", "AGENTS.mdx"];
+for (const name of near) write(theCore, name, "a file of the core's, kept in the copy\n");
+git(theCore, "add", "-A");
+git(theCore, "commit", "-q", "-m", "F");
+const F = git(theCore, "rev-parse", "HEAD");
+// G: a .gitattributes with a line for a near name and none for AGENTS.md or CLAUDE.md, which the copy then holds: the
+// line is read as a fixed string, never a pattern in which the dot stands for any letter
+write(theCore, ".gitattributes", fs.readFileSync(path.join(theCore, ".gitattributes"), "utf8").split("\n").filter(line => !/^\/(?:AGENTS|CLAUDE)\.md export-ignore$/.test(line)).concat("/AGENTSxmd export-ignore", "").join("\n"));
+git(theCore, "rm", "-q", "--", ...near);
+git(theCore, "add", "-A");
+git(theCore, "commit", "-q", "-m", "G");
+const G = git(theCore, "rev-parse", "HEAD");
 const workflow = git(theCore, "show", `${B}:.github/workflows/core.yml`);
 
 const MANIFEST = (pin = B, more = "") => `# Core manifest\n\nCore: ${CORE} at ${pin}, copied whole under core/ (never edited here).\nFloor: whole. Modules: all.\n\n## Slots\n| Slot | Here |\n| --- | --- |\n| *owner's account* | \`${OWNER}\` |\n${more}`;
@@ -155,6 +169,12 @@ if (D) {
 } else if (inPart("faults")) console.log("note a name holding a tab cannot be made here (Windows), so that case is not tried");
 passes("a copy of a commit whose .gitattributes keeps the core's tests to it, without them (#527)", { "core-manifest.md": MANIFEST(E) }, { at: E, then: dir => ok(!fs.existsSync(path.join(dir, "core", "tests")), "  (the copy holds no tests/)") });
 fails("at that commit, a copy that holds the core's tests all the same", "core/ differs from the core at its pin", { "core-manifest.md": MANIFEST(E), "core/tests/one-test.mjs": "a test of the core's\n" }, { at: E });
+fails("at a pin whose .gitattributes holds the lines, a copy that holds the core's CLAUDE.md all the same", "core/ differs from the core at its pin", { "core/CLAUDE.md": "the core's own rule file\n" });
+fails("and one that holds its AGENTS.md", "core/ differs from the core at its pin", { "core/AGENTS.md": "the core's own rule file\n" });
+passes("a copy of a commit with top-level files named near the core's rule files (AGENTS_md, AGENTSxmd, AGENTS.mdx), which the copy keeps (#2611)", { "core-manifest.md": MANIFEST(F) }, { at: F });
+for (const name of near) fails(`at that commit, a copy without ${name}`, "core/ differs from the core at its pin", { "core-manifest.md": MANIFEST(F) }, { at: F, without: name });
+passes("a copy of a commit whose .gitattributes has a line for a near name (/AGENTSxmd) and none for AGENTS.md, which the copy then holds (#2611)", { "core-manifest.md": MANIFEST(G) }, { at: G });
+fails("at that commit, a copy without AGENTS.md", "core/ differs from the core at its pin", { "core-manifest.md": MANIFEST(G) }, { at: G, without: "AGENTS.md" });
 passes("a call in a comment, which is no call", { ".github/workflows/core.yml": `${CALLS()}# once: ${CORE}/.github/workflows/core.yml@main\n` });
 
 // where the copy stands (kinds/repositories.md): the path the manifest's line names, and a core a library carries

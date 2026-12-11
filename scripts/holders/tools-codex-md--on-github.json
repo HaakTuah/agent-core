@@ -1,4 +1,5 @@
 {
   "rule": "tools/codex.md: On GitHub",
+  "holder": "check: scripts/code-review-wait.mjs, in part",
   "behind": [169]
 }

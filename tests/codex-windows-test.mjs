@@ -12,6 +12,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { RETRIED } from "../scripts/removal-retries.mjs";
 import { atCopy, UNREAD_START, UNREAD_STEP } from "../scripts/core-path.mjs";
 import { fetchedBy } from "../scripts/hook-source.mjs";
 import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
@@ -43,7 +44,7 @@ const changed = [
   [edit, "{stdio:'inherit'", "{shell:true,stdio:'inherit'"], [start, "console.log('Not_run:", "console.log(r+'Not_run:"],
   [start, "('Not_run:", "(require('child_process').execSync('x'),'Not_run:"], [start, "Not_run:_the", "Not_run: the"], [start, "Not_run:_the", "Not_run:”;x;“the"],
   [edit, "C:\\Windows\\System32\\cmd.exe", "cmd.exe"], [edit, "set NoDefaultCurrentDirectoryInExePath=1&&", ""],
-  [stop, "[p.dirname(h),process.env.PATH]", "[process.env.PATH,p.dirname(h)]"],
+  [stop, "[p.dirname(h),process.env.PATH]", "[process.env.PATH,p.dirname(h)]"], [edit, "HOOK_SECONDS:String(Math.floor(process.uptime()))", "NODE_OPTIONS:'x'"],
 // (each change made at every place its text stands, one at a time, so each line the start prints is read; one whose
 // text stands nowhere is the command unchanged, which fails)
 ].flatMap(([h, from, to]) => {
@@ -51,7 +52,10 @@ const changed = [
   return parts.length < 2 ? [h.commandWindows] : parts.slice(1).map((_, i) => parts.slice(0, i + 1).join(from) + to + parts.slice(i + 1).join(from));
 });
 ok(changed.every(c => fetchedBy(c) === null) && fetchedBy(`${edit.commandWindows} & x`) === null,
-  "and none changed: git started from another folder, another program, another spelling of the path, a shell, each line the start prints changed to run or read or hold a space, cmd.exe by another name or without its variable, the Git Bash put last on the path", changed.map(fetchedBy).join(", "));
+  "and none changed: git started from another folder, another program, another spelling of the path, a shell, each line the start prints changed to run or read or hold a space, cmd.exe by another name or without its variable, the Git Bash put last on the path, another variable set for the script", changed.map(fetchedBy).join(", "));
+// (an older kit's form, which tells the script no time spent before it, is read as the kit's still)
+const older = edit.commandWindows.replace(",HOOK_SECONDS:String(Math.floor(process.uptime()))", "");
+ok(older !== edit.commandWindows && fetchedBy(older) === "core/scripts/tool-hooks.mjs", "an older kit's Windows command, which tells the script no time spent before it, is read as the kit's form", older.slice(-200));
 
 // ---- run ----
 const tmp = scratchDir("codex-windows-test-");
@@ -177,7 +181,7 @@ for (const [shell, line] of Object.entries(SHELLS)) {
   ok(inNested.every(x => x.status === 0 && !/NESTED-RAN/.test(`${x.stdout}${x.stderr}`)), `${shell}: in a repository with no .codex/hooks.json, as one cloned inside the project, no hook runs its scripts`, inNested.map(both).join(" / "));
   fs.mkdirSync(path.join(nested, ".codex")); fs.writeFileSync(path.join(nested, ".codex", "hooks.json"), "{}\n");
   ok(/NESTED-RAN/.test(run(start, {}, { cwd: nested }).stdout), `${shell}: and with that file, the same hook runs main's script there: the test bites`);
-  fs.rmSync(nested, { recursive: true, force: true });
+  fs.rmSync(nested, { recursive: true, force: true, ...RETRIED });
 
   // (no Git Bash beside git: the start says so, once, with its mend; the stop lets the reply end; the Node hooks still run)
   const noBash = { GIT_EXEC_PATH: path.join(tmp, "no-git", "mingw64", "libexec", "git-core") };

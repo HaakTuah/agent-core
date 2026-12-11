@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { KEPT, copyTree, coreIsFolder, entries, executable, recordModes } from "../scripts/copy-tree.mjs";
+import { KEPT, copyTree, kept, coreIsFolder, entries, executable, recordModes } from "../scripts/copy-tree.mjs";
 import { untar } from "../scripts/releases.mjs";
 import { install } from "../scripts/sync.mjs";
 import { linkedAway, inTime, scratchDir } from "../scripts/scratch-core.mjs";
@@ -176,13 +176,13 @@ ok(!folder("160000", inner), "a submodule's pointer named core, whose id is a tr
 ok(!folder("100644", blob) && !folder("120000", blob), "nor a file or a link named core");
 ok(!coreIsFolder(git(core, "commit-tree", plain, "-m", "none"), repo), "nor a commit with no core at all");
 
-// one list, read in two places: core.yml's loop names the folders KEPT names, in its order, and each line of the core's
-// own .gitattributes that keeps a folder here names one of them (else every project's check of its copy fails)
+// one list, read in two places: core.yml's loop names the entries KEPT names, in its order, and each line of the core's
+// own .gitattributes that keeps an entry here names one of them (else every project's check of its copy fails)
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const loop = fs.readFileSync(path.join(root, ".github/workflows/core.yml"), "utf8").match(/^\s*for kept in ([^;]*); do$/m);
-ok(loop && loop[1].trim() === KEPT.join(" "), "core.yml's loop names exactly the folders copy-tree.mjs keeps out", loop ? loop[1] : "no loop found");
+ok(loop && loop[1].trim() === KEPT.join(" "), "core.yml's loop names exactly the entries copy-tree.mjs keeps out", loop ? loop[1] : "no loop found");
 const lines = fs.readFileSync(path.join(root, ".gitattributes"), "utf8").split("\n").filter((line) => !/^[ \t\r]*#/.test(line) && /export-ignore/.test(line)); // (a comment, which git reads as none, may name it: "#" after spaces, tabs or carriage returns alone, as git skips them)
-ok(lines.every((line) => KEPT.some((name) => line === `/${name} export-ignore`)), "each export-ignore line of the core's .gitattributes names a folder both know, spelled as both read it", lines.join(" | "));
+ok(lines.every((line) => KEPT.some((name) => line === `/${name} export-ignore`)), "each export-ignore line of the core's .gitattributes names an entry both know, spelled as both read it", lines.join(" | "));
 // the core's own tests stand in tests/, which the copy leaves out (#527): one anywhere else would travel into every
 // project's copy, so every file a test's name ends in is under it, and tests/ holds nothing a project runs
 const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
@@ -191,7 +191,7 @@ ok(lines.includes("/tests export-ignore") && astray.length === 0, "every test of
 // no file Claude Code loads by itself, with what it imports, the first time a session reads a file in its folder (a
 // CLAUDE.md, a CLAUDE.local.md, an AGENTS.md where that folder has no CLAUDE.md, a rule of .claude/rules/) stands in the
 // copy: under a project's core/ it would bring the core's own rules, which bind no project, into its sessions (#2590)
-const loaded = tracked.filter((file) => /(?:^|\/)(?:CLAUDE|CLAUDE\.local|AGENTS)\.md$|(?:^|\/)\.claude\/rules\//.test(file) && !KEPT.some((k) => file === k || file.startsWith(`${k}/`)));
+const loaded = tracked.filter((file) => /(?:^|\/)(?:CLAUDE|CLAUDE\.local|AGENTS)\.md$|(?:^|\/)\.claude\/rules\//.test(file) && !kept(file));
 ok(lines.includes("/AGENTS.md export-ignore") && lines.includes("/CLAUDE.md export-ignore") && loaded.length === 0, "no rule file Claude Code loads by itself stands in the copy (#2590)", loaded.join(" "));
 // (and the other way round: a file of another name under tests/, which a script a project runs might import, would be
 // missing from every copy, #614; but tests/mutation/, which pins the core's own mutation tool for its own workflow

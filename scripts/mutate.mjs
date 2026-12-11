@@ -27,6 +27,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { RETRIED } from "./removal-retries.mjs";
 import { OTHER, tokens } from "./code-shape.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { andHidden } from "./hidden.mjs";
@@ -225,7 +226,7 @@ export function copyOf(dir) {
     noLinkOnTheWay(dir, f);
     // (a file that replaced a folder of HEAD's: the copy's folder goes first; no link stands on its way, and taking a
     // folder away removes the links in it, never what they lead to)
-    try { if (fs.lstatSync(to).isDirectory()) fs.rmSync(to, { recursive: true, force: true }); } catch { /* (nothing there) */ }
+    try { if (fs.lstatSync(to).isDirectory()) fs.rmSync(to, { recursive: true, force: true, ...RETRIED }); } catch { /* (nothing there) */ }
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.copyFileSync(from, to);
   }
@@ -331,7 +332,7 @@ export function report(texts, jobs) {
 export function takeAway(copies, scratch, links = linked, root = ".") {
   for (const to of links.splice(0)) unlink(to);
   for (const dir of copies.splice(0)) try { git(["worktree", "remove", "--force", dir], root); } catch { /* (taken away below) */ }
-  fs.rmSync(scratch, { recursive: true, force: true });
+  fs.rmSync(scratch, { recursive: true, force: true, ...RETRIED });
   try { git(["worktree", "prune"], root); } catch { /* (nothing to prune) */ }
 }
 

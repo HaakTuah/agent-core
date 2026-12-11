@@ -3,6 +3,7 @@
 // it, and the check's failures on it (every name invented).
 import fs from "node:fs";
 import path from "node:path";
+import { RETRIED } from "./removal-retries.mjs";
 import { CORE } from "./core-address.mjs";
 import { scratchDir } from "./scratch-core.mjs";
 import { check, loadConfig } from "./licences.mjs";
@@ -65,7 +66,7 @@ export function run(change = () => {}, before = null, baseConfig = false) {
   } catch (e) {
     return [`threw: ${e.message}`];
   } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
+    fs.rmSync(scratch, { recursive: true, force: true, ...RETRIED });
   }
 }
 export const write = (f, text) => (dir) => { fs.mkdirSync(path.join(dir, path.dirname(f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };

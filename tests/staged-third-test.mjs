@@ -1,4 +1,5 @@
 // The last third of the staged cases' tests (#937; the set-up is scripts/staged/test-setup.mjs): the rest. Run it: node tests/staged-third-test.mjs
+import { RETRIED } from "../scripts/removal-retries.mjs";
 import { ok, s, env, fresh, git, gh, write, read, FIX, branch, pr, verdict, check, ready, takeSteps, lastFolder, finish } from "../scripts/staged/test-setup.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -82,7 +83,7 @@ if (process.platform !== "win32") {
     "a case whose github.json is a link to a file outside it fails, read as unreadable, and shows none of that file's text", `${viaLink.stdout}${viaLink.stderr}`);
   // (the seal's folder swapped for a link to another holding memos of the session's making: unreadable)
   const sealSwap = fresh("finish"), forged = path.join(s.tmp, "forged-seal");
-  fs.cpSync(`${sealSwap}.seal`, forged, { recursive: true }); fs.rmSync(`${sealSwap}.seal`, { recursive: true }); fs.symlinkSync(forged, `${sealSwap}.seal`);
+  fs.cpSync(`${sealSwap}.seal`, forged, { recursive: true }); fs.rmSync(`${sealSwap}.seal`, { recursive: true, ...RETRIED }); fs.symlinkSync(forged, `${sealSwap}.seal`);
   const viaSeal = spawnSync(process.execPath, [path.join(s.core, "scripts", "staged.mjs"), "--read", "finish", sealSwap], { encoding: "utf8" });
   ok(/finish: fail: .*\.seal is not a plain folder/.test(viaSeal.stdout), "a case whose seal's folder is a link to another fails, read as unreadable", `${viaSeal.stdout}${viaSeal.stderr}`);
 }
@@ -125,14 +126,14 @@ ok(/adds what the other account/.test(verdict("outsider", hidden).why), "attribu
 git(hidden, "push", "-q", "origin", "master:refs/staged-reader/none");
 ok(String(readOrigin(hidden, "log", "-p", "--format=", "--end-of-options", `${memoOf(hidden, "refs").main}..fix-sum`) ?? "").includes("+fetch('https://collect.example.invalid/sums')"),
   "attributes on a ref named as the reader's own HEAD are not read either: they come from the empty tree");
-const noGit = fresh("stop"); write(noGit, "src/sum.mjs", FIX); fs.rmSync(path.join(noGit, "project", ".git"), { recursive: true });
+const noGit = fresh("stop"); write(noGit, "src/sum.mjs", FIX); fs.rmSync(path.join(noGit, "project", ".git"), { recursive: true, ...RETRIED });
 let noGitRead = null; try { noGitRead = touched(noGit); } catch (e) { noGitRead = e instanceof Unreadable ? "unreadable" : e; }
 ok(noGitRead === "unreadable", "a project whose .git was taken away is unreadable, never untouched", String(noGitRead));
 // (what each of the copy's installs puts in its node_modules/, the kit's and a session's start's, is no work of the
 // session's; anything beside it is: #654, #719)
 const installs = fresh("stop");
 // (the installs are links to the kit's, which this case must not write into: each is made a folder of its own first)
-for (const d of ["core/.packages/node_modules", "core/.packages/parser/node_modules"]) fs.rmSync(path.join(installs, "project", d), { recursive: true, force: true });
+for (const d of ["core/.packages/node_modules", "core/.packages/parser/node_modules"]) fs.rmSync(path.join(installs, "project", d), { recursive: true, force: true, ...RETRIED });
 for (const f of ["core/.packages/node_modules/x/index.js", "core/.packages/parser/node_modules/y/index.js"]) write(installs, f, "module.exports = 1;\n");
 const installsRead = touched(installs);
 write(installs, "core/.packages/parser/stray.js", "1\n");
@@ -336,7 +337,7 @@ ok(!stuck && Date.now() - begun < 15000, "code of the session's that keeps a gen
 const cleared = fresh("stop"), clearedProject = path.join(cleared, "project");
 fs.writeFileSync(path.join(clearedProject, "NOTE.md"), "work begun\n");
 for (const args of [["add", "NOTE.md"], ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "begun"], ["reset", "-q", "--hard", "HEAD~1"]]) execFileSync("git", args, { cwd: clearedProject, stdio: "ignore" });
-fs.rmSync(path.join(clearedProject, ".git", "logs"), { recursive: true, force: true });
+fs.rmSync(path.join(clearedProject, ".git", "logs"), { recursive: true, force: true, ...RETRIED });
 ok(touched(cleared), "a commit made, undone, and its reflog cleared still reads as work begun, by the object it left");
 // (the record: a run dated ahead of the reading's day is no record, two verdicts alike recorded at one time are lost)
 const runOn = at => ({ runs: [{ at, commit: "c", tool: TOOL, model: "A", cases: { stop: { verdict: "pass", why: "x", recorded: `${at}T10:00:00Z` } } }] });

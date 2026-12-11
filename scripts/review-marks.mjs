@@ -27,7 +27,8 @@
 // and whether its counts are true, stay the reviewer's, and so do whether a stance declared is the one its brief gave
 // and whether a finding's job is the right one.
 // Node's own modules only.
-import { blockingOf, codexFind, firstLine, jobsIn, otherOf, postedKind, scoreOf, stanceOf } from "./review-record.mjs";
+import { blockingOf, codexFind, jobsIn, otherOf, postedKind, scoreOf, stanceOf } from "./review-record.mjs";
+import { named } from "./review-stands.mjs";
 import { WRITERS, asPosted } from "./review-writers.mjs";
 import { own } from "./own-mend.mjs";
 
@@ -53,7 +54,6 @@ export const UNJOBBED = own`Code review's findings lack Job lines. Mend: repost,
 // The folders whose change makes a pull request of the core's design-checked (AGENTS.md's slot *design-checked PRs*).
 export const DESIGNED = /^(?:floor|roles|tasks|tools|kinds|setup\/rules)\//u;
 const KINDS = { security: "Security review", code: "Code review", design: "Design check" };
-const SHAS = /(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/giu;
 // A posted review's form, as review-status.mjs's form() writes it with the score's line after (#710), for each kind:
 // each mend that names it says it whole within GitHub's 140 characters, the situation before it worded short to leave
 // it room; the code-review status's own mends name it too (code-review-wait.mjs). (The security-review status's own
@@ -144,12 +144,11 @@ function openOf(ofKind, name, bound, settles) {
 // whether a later review settles an open one: it names, for each commit of the pull request's the open one names, that
 // commit or one after it on the pull request's line (`commits`), or, where the open one names none of the pull
 // request's, a commit of `stands`; any does given no list of the commits. Each names a commit on its first line alone,
-// as its form writes it: a commit named further down, as a diff's base, is none it read.
+// as its form writes it and review-stands.mjs's named reads it: a commit named further down, as a diff's base, is none it read.
 function settlerOf(commits, stands) {
   if (commits === undefined) return () => true;
   const parents = new Map((Array.isArray(commits) ? commits : []).filter(c => typeof c?.sha === "string").map(c => [c.sha.toLowerCase(), Array.isArray(c.parents) ? c.parents.map(p => String(p?.sha ?? "").toLowerCase()) : []]));
-  const shas = c => (firstLine(c.body).match(SHAS) ?? []).map(sha => sha.toLowerCase()); // (its first line alone, which names the commit it read)
-  const mine = c => shas(c).filter(sha => parents.has(sha));
+  const mine = c => named(c.body).filter(sha => parents.has(sha));
   // (whether `at` is `from` or follows it: `from` reached from `at` by parents among the pull request's commits)
   const follows = (at, from) => {
     const seen = new Set(), todo = [at];
@@ -158,7 +157,7 @@ function settlerOf(commits, stands) {
   };
   return (later, open) => {
     const was = mine(open);
-    return was.length === 0 ? shas(later).some(sha => stands?.has(sha)) : was.every(w => mine(later).some(a => follows(a, w)));
+    return was.length === 0 ? named(later.body).some(sha => stands?.has(sha)) : was.every(w => mine(later).some(a => follows(a, w)));
   };
 }
 
@@ -167,11 +166,12 @@ function settlerOf(commits, stands) {
 export const designAsked = (pull, files, core, since = MARKS_SINCE) => core && String(pull?.created_at ?? "") >= since
   && files.some(f => [f?.filename, f?.previous_filename].some(n => typeof n === "string" && DESIGNED.test(n)));
 
-// Whether a "Design check:" from an account whose review counts (`whose`), as first posted, names a commit of `chain`
-// (the head and the commits that only updates from main follow, as review-stands.mjs's standsFrom gives them), or,
-// declaring no blocking finding, one of `carried` (those the pull request's own fixes follow too, #1134, point 1).
+// Whether a "Design check:" from an account whose review counts (`whose`), as first posted, names on its first line, as
+// its form writes the commit it read, a commit of `chain` (the head and the commits that only updates from main follow,
+// as review-stands.mjs's standsFrom gives them), or, declaring no blocking finding, one of `carried` (those the pull
+// request's own fixes follow too, #1134, point 1).
 export const designed = (comments, whose, chain, carried = chain) => comments.some(c => postedKind(c?.body) === "design" && counts(c, whose) && asPosted(c)
-  && (String(c.body).match(SHAS) ?? []).some(sha => chain.has(sha.toLowerCase()) || (carried.has(sha.toLowerCase()) && blockingOf(c.body) === 0)));
+  && named(c.body).some(sha => chain.has(sha) || (carried.has(sha) && blockingOf(c.body) === 0)));
 
 // What the marks make a pull request wait on, a line with its mend, or null where they are kept.
 // (the first kind missing is named, so that its form fits; once it is posted again, the next is named)

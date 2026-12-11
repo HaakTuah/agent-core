@@ -24,7 +24,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      of its notes, the rest named and asked nothing; in time, the job's 5 minutes, a 1 MB page read within 5 s; hostile tests:
      `tests/pr-outline-test.mjs`.
    - the comments and reviews on a pull request, their bodies and authors: read by the security-review check and the
-     code-review wait (`scripts/security-review.mjs`, with the five parts beside it that one who changes one reads alone, `scripts/review-codex.mjs`, `scripts/review-writers.mjs`, `scripts/review-stands.mjs`, `scripts/review-two.mjs` and `scripts/review-status.mjs`, and `scripts/code-review-wait.mjs`) and the size check's reader of a
+     code-review wait (`scripts/security-review.mjs`, with the five parts beside it that one who changes one reads alone, `scripts/review-codex.mjs`, `scripts/review-writers.mjs`, `scripts/review-stands.mjs`, `scripts/review-two.mjs` and `scripts/review-status.mjs`, and `scripts/code-review-wait.mjs`, with its reader of Codex's mentions, `scripts/codex-asks.mjs`) and the size check's reader of a
      "Leanness check:" answer (`scripts/size.mjs`), with the descriptions of merged pull requests by the tools reader
      (`scripts/tools-read.mjs`) and the order of checks and reviews through it (`scripts/stage-order.mjs`), and, of any
      pull request's, by the scheduled look's reader of late review findings (`scripts/look.mjs`, its reader
@@ -436,7 +436,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      placed against the files it includes; to tell whether the folder a command starts in is git's own program folder,
      the hook runs `git --exec-path` once, in the system's temporary folder with nothing from the command, and reads
      that folder's real path; what a safety
-     hook (edit, commit) cannot read, or where its own work throws, it refuses once, and the stop hook lets the reply
+     hook (edit, commit) cannot read it refuses once; where its own work throws, the edit hook refuses once and the
+     commit hook every time, save on a command that only reads or prints, refused once; and the stop hook lets the reply
      end; limits: 64 MB of the input
      (`HOOK_BYTES`, written again from the shared reader's `STDIN`) and 200 deep (`DEEPEST`, from `scripts/guards.mjs`),
      a test holding each in step, past either an input it cannot read; 64 KB of a command and 32 commits or folders on
@@ -449,8 +450,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      it, or one that is no regular file, skipped, which the pull request's checks read, and a copy of LICENSE or NOTICE past it read
      as none; 32 made commits a call (`MADE`), the rest at the next; 1 MB of the terms file, read the same way, a link
      followed, else one it cannot read; 15 s of a safety hook's own work before an edit and 25 s before a command
-     (`BUDGET`), each at least 5 s inside every tool's timeout for the hook, a test holding them there, past which,
-     its work ended, it refuses once; and of the quick check, `main`'s command, 240 s and 16 MB of its output
+     (`BUDGET`), counted from the start of the hook's command, the whole seconds the kit's form tells it spent before
+     it with one more, each at least 5 s inside every tool's timeout for the hook, a test holding them there, past which,
+     its work ended, the edit hook refuses once and the commit hook every time; and of the quick check, `main`'s command, 240 s and 16 MB of its output
      (`QUICK_TIME`), past which the reply ends unchecked; 8 KB of a message's text (`MESSAGE_BYTES`), past which it is refused every time; of the record the check-in hook
      reads, 64 MB (`RECORD_BYTES`), past which it is not read, 4,194,304 characters of a line (`RECORD_LINE`), past
      which the line is skipped, and 5 s of reading it, asked before each line parsed (`RECORD_TIME`), past which the

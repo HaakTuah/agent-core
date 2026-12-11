@@ -54,7 +54,7 @@ ok(typeof plugin.hooks === "object" && !Array.isArray(plugin.hooks), "  its hook
 
 // ---- the hooks: the starter kit's, from the plugin's copy ----
 const kit = json("setup/template/claude-settings.json.tmpl").hooks;
-const FROM_MAIN = /^bash -c 'f=\$\(git -C "\$\{CLAUDE_PROJECT_DIR:-\.\}" --no-replace-objects show refs\/remotes\/origin\/main:core\/scripts\/([\w.-]+) 2>\/dev\/null\) \|\| .*; (?:bash -c "\$f" work-saved|node --input-type=module -e "\$f"|node "\$d\/[\w.-]+")((?: \w+)*)'$/u;
+const FROM_MAIN = /^bash -c 'f=\$\(git -C "\$\{CLAUDE_PROJECT_DIR:-\.\}" --no-replace-objects show refs\/remotes\/origin\/main:core\/scripts\/([\w.-]+) 2>\/dev\/null\) \|\| .*; (?:bash -c "\$f" work-saved|node --input-type=module -e "\$f"|(?:HOOK_SECONDS=\$SECONDS )?node "\$d\/[\w.-]+")((?: \w+)*)'$/u;
 // (the plugin's command for a kit's hook at an event: work-saved.sh told it runs from the plugin, so it runs nothing the
 // repository holds)
 const want = (command, event, matcher) => {

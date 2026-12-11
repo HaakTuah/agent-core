@@ -11,10 +11,11 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RETRIED } from "../scripts/removal-retries.mjs";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore, UNREAD_STEP } from "../scripts/core-path.mjs";
-import { BUDGET, READ_BUDGET, READ_PAST, mainFile, readWithin, CHECKIN_MINUTES, CHECKIN_TOOLS, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, RECORD_LINE, RECORD_TIME, ROLE_RUN, builderOf, chainOf, checkinOf, commitOf, commits, copiesOf, cronOut, editedPaths, instantOf, recordSays, endedBy, farPath, farStart, found, allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, mainMoveOf, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf, untrackedLines, workOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, READ_BUDGET, READ_PAST, mainFile, readWithin, spentOf, CHECKIN_MINUTES, CHECKIN_TOOLS, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, RECORD_LINE, RECORD_TIME, ROLE_RUN, builderOf, chainOf, checkinOf, commitOf, commits, copiesOf, cronOut, editedPaths, instantOf, recordSays, endedBy, farPath, farStart, found, allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, mainMoveOf, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf, untrackedLines, workOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -41,7 +42,7 @@ ok(new RegExp(`^(?:${TOOLS["Claude Code"].edit.matcher})$`).test("Write") && new
 
 const tmp = scratchDir("tool-hooks-test-");
 const remote = path.join(tmp, "remote.git"), home = path.join(tmp, "home");
-const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)|CLAUDE_PROJECT_DIR|CLAUDECODE|XDG_RUNTIME_DIR)$/i.test(name)));
+const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)|CLAUDE_PROJECT_DIR|CLAUDECODE|XDG_RUNTIME_DIR|HOOK_SECONDS)$/i.test(name)));
 const env = { ...outer, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1", XDG_CONFIG_HOME: home, HOME: home, TMPDIR: path.join(tmp, "marks") };
 fs.mkdirSync(env.TMPDIR);
 const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -112,7 +113,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     fs.rmSync(own);
     r = edit("SECURITY.md");
     ok(r.status === 2 && /is a protected file/.test(r.stderr) && fs.statSync(own).isDirectory(), `${tool}: the checkout's own git folder keeps the marks where nothing else can`, `${r.status} ${r.stderr}`);
-    fs.rmSync(own, { recursive: true });
+    fs.rmSync(own, { recursive: true, ...RETRIED });
     fs.rmSync(cache);
     fs.renameSync(`${cache}.aside`, cache);
     fs.chmodSync(shared, 0o700);
@@ -364,7 +365,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(r.status === 2 && /NOTICE:\d holds a personal term/.test(r.stderr), `${tool}: and so is one where the index's copy has four, the working tree's one`, `${r.status} ${r.stderr}`);
   git(dir, "rm", "-q", "-f", "--cached", "NOTICE");
   fs.rmSync(path.join(dir, "NOTICE"));
-  fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+  fs.rmSync(path.join(home, "agent-core"), { recursive: true, ...RETRIED });
   fs.mkdirSync(path.join(home, "agent-core", "personal-terms"), { recursive: true });
   r = commit("git commit -m 'unread'");
   ok(r.status === 2 && /could not read the owner's file of personal terms \(\$XDG_CONFIG_HOME\/agent-core\/personal-terms/.test(r.stderr) && !r.stderr.includes(home), `${tool}: a terms file that cannot be read is refused once, saying so, the home folder not spelt out`, `${r.status} ${r.stderr}`);
@@ -376,7 +377,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(r.status === 2 && /big\.js:150001 holds a GitHub token/.test(r.stderr), `${tool}: while the terms cannot be read, a secret is still refused, every time, in a large diff too`, `${r.status} ${r.stderr}`);
   git(dir, "rm", "-q", "--cached", "big.js");
   fs.rmSync(path.join(dir, "big.js"));
-  fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+  fs.rmSync(path.join(home, "agent-core"), { recursive: true, ...RETRIED });
   // the commits made where the gate on the command's text did not read them (a script's, a program's; #1861): each read
   // as made before the next command, whatever it is, and at the stop; one holding a secret or a term named once a session
   const madeOne = (file, text, message = "made") => { fs.writeFileSync(path.join(dir, file), text); git(dir, "add", file); git(dir, "commit", "-q", "-m", message); return git(dir, "rev-parse", "HEAD").trim(); };
@@ -492,7 +493,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(r.status === 2 && /side\.js:2 holds a GitHub token/.test(r.stderr) && !/other\.js|side\.js:1/.test(r.stderr), `${tool}: a merge's own line is read, against every parent, and named with its line`, `${r.status} ${r.stderr}`);
   git(dir, "reset", "-q", "--hard", base);
   git(dir, "branch", "-q", "-D", `side-${id}`);
-  fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+  fs.rmSync(path.join(home, "agent-core"), { recursive: true, ...RETRIED });
 }
 
 // A script past the command line every system takes still runs (#2041): main's copy grown past 128 KB, Linux's cap on one
@@ -598,7 +599,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   fs.mkdirSync(allowing);
   fs.writeFileSync(path.join(allowing, "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(gh api repos/o/*)"] } }));
   const held = commitThrower ? [direct(commitThrower, "commit", anew(padded, 5)), direct(commitThrower, "commit", anew(padded, 6))] : [];
-  fs.rmSync(allowing, { recursive: true });
+  fs.rmSync(allowing, { recursive: true, ...RETRIED });
   ok(held.length === 2 && held.every(x => x.status === 2 && /stopped on a fault of its own, so it could not check this command, which may run git or another program, and refuses it every time/u.test(x.stderr)),
     "a long call an allowed entry may match, which the commit hook could not check for a fault of its own, is refused every time, not once", held.map(x => `${x.status} ${x.stderr}`).join(" / "));
   // (a fault of the commit hook's own on a command that may run git or another program, unread, is refused every time,
@@ -609,6 +610,25 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(faulted.length === 8 && faulted[0].status === 2 && /stopped on a fault of its own, so it could not check this call/u.test(faulted[0].stderr) && faulted[1].status === 0
     && faulted.slice(2).every(x => x.status === 2 && /may run git or another program, and refuses it every time/u.test(x.stderr)),
     "a fault of the commit hook's own is asked once on a quiet command and refused every time on any other", faulted.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  // (a safety hook's budget counts from the start of its command, the whole seconds the kit's form spent before it
+  // counted with one more: none left, the commit hook refuses every time and the edit hook asks once, naming the time
+  // spent; a little left, work that runs on is ended there, not at the whole budget; a value no whole count of seconds
+  // counts none)
+  ok(spentOf("0") === 1000 && spentOf("12") === 13_000 && ["", "-1", "1.5", " 3", "3 ", "0x10", "1e3", "3\n", undefined].every(v => spentOf(v) === 0),
+    "the seconds a hook's command spent before it are read as whole seconds alone, with one more counted");
+  const hookFile = fileURLToPath(new URL("../scripts/tool-hooks.mjs", import.meta.url));
+  const spending = (file, h, input, seconds) => { const t = Date.now(), r = spawnSync(process.execPath, [file, h], { cwd: dir, input: JSON.stringify(input), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir, HOOK_SECONDS: seconds } }); return { ...r, took: Date.now() - t }; };
+  const spentCommit = { ...shelled, session_id: `${id}-spent`, tool_input: { command: "ls" } }, spentEdit = { ...edited, session_id: `${id}-spent` };
+  const gone = [spending(hookFile, "commit", anew(spentCommit, 19), "24"), spending(hookFile, "commit", anew(spentCommit, 20), "24"), spending(hookFile, "edit", anew(spentEdit, 21), "14"), spending(hookFile, "edit", anew(spentEdit, 22), "14")];
+  ok(gone[0].status === 2 && gone[1].status === 2 && gone.slice(0, 2).every(x => /^Not run: the core's commit hook had no time left: its command spent up to 25 seconds before it started/u.test(x.stderr))
+    && gone[2].status === 2 && /^The core's edit hook had no time left: its command spent up to 15 seconds before it started/u.test(gone[2].stderr) && gone[3].status === 0,
+    "a safety hook whose command spent its budget before it started refuses a command every time and asks an edit once, naming the time spent", gone.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  const looperWhole = copyOf("loops-whole", [["function commit(input) {", "function commit(input) { for (;;);"]]);
+  const ranOn = looperWhole ? spending(looperWhole, "commit", anew({ ...spentCommit, session_id: `${id}-spent-on` }, 23), "22") : null;
+  ok(ranOn?.status === 2 && /^Not run: checking the command took the core's commit hook longer than its 25 seconds/u.test(ranOn.stderr) && ranOn.took < 10_000,
+    "the commit hook's work is ended at what its budget leaves after the time its command spent before it, not at the whole budget", JSON.stringify(ranOn && [ranOn.status, ranOn.took, ranOn.stderr]));
+  const unspent = ["-3", "x", "1e9", ""].map((s, i) => spending(hookFile, "commit", anew({ ...spentCommit, session_id: `${id}-unspent-${i}` }, 24 + i), s));
+  ok(unspent.every(x => x.status === 0), "a value of the time spent that is no whole count of seconds counts none", unspent.map(x => `${x.status} ${x.stderr}`).join(" / "));
   // (past its budget, or on a fault, the hook runs no git before it refuses, where no deadline of its work holds, and the
   // git that finds the project's folder and its place for marks is ended within ROOT_TIME, the ask's mark then kept where
   // no project's folder is needed, so the edit hook's fault and the commit hook's on a quiet command are still asked once,
@@ -677,7 +697,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   r = run(t.edit, { session_id: `${id}-through`, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "d", "L") } });
   ok(r.status === 2 && /\.github\/workflows\/w\.yml is a protected file/.test(r.stderr), "a dangling link reached through a linked folder is guarded as the file a write would make", `${r.status} ${r.stderr}`);
   fs.rmSync(path.join(dir, "d"));
-  fs.rmSync(path.join(dir, "x"), { recursive: true });
+  fs.rmSync(path.join(dir, "x"), { recursive: true, ...RETRIED });
   // (a path that names the project by its short name, as Windows writes a temp folder or a long user's name, RUNNER~1
   // say, is the file it opens, git naming the root by its long one: #2041)
   const short = process.platform === "win32" ? spawnSync("cmd.exe", ["/d", "/c", `for %I in ("${dir}") do @echo %~sI`], { encoding: "utf8", windowsVerbatimArguments: true }).stdout?.trim() : "";
@@ -728,7 +748,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     execFileSync("mkfifo", [path.join(home, "agent-core", "personal-terms")]);
     r = commit("git commit --allow-empty -m 'piped'");
     ok(r.status === 2 && /could not read the owner's file of personal terms/.test(r.stderr), "a pipe in the terms file's place is refused once, never waited on", `${r.status} ${r.signal} ${r.stderr}`);
-    fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+    fs.rmSync(path.join(home, "agent-core"), { recursive: true, ...RETRIED });
     // (a link in its place is followed: to a device, refused once as no file, never read to the hook's
     // time; to a file of the owner's, read, its term found)
     fs.mkdirSync(path.join(home, "agent-core"), { recursive: true });
@@ -740,7 +760,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     const kept = commit("git commit --allow-empty -m 'near lindqvistbay'");
     ok(r.status === 2 && !r.signal && /could not read the owner's file of personal terms/.test(r.stderr) && kept.status === 2 && /personal term/.test(kept.stderr),
       "a terms file that links to a device that never ends is refused once in a moment; one that links to a file is read", `${r.status} ${r.signal} ${r.stderr} / ${kept.status} ${kept.stderr}`);
-    fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+    fs.rmSync(path.join(home, "agent-core"), { recursive: true, ...RETRIED });
     fs.rmSync(path.join(home, "terms-kept"));
   }
   // (nor does a terms file past 1 MB: it is refused once as one it cannot read)
@@ -748,7 +768,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   fs.writeFileSync(path.join(home, "agent-core", "personal-terms"), "filler\n".repeat(200_000));
   r = commit("git commit --allow-empty -m 'large terms'");
   ok(r.status === 2 && /could not read the owner's file of personal terms/.test(r.stderr), "a terms file past 1 MB is refused once, never read whole", `${r.status} ${r.stderr}`);
-  fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+  fs.rmSync(path.join(home, "agent-core"), { recursive: true, ...RETRIED });
   run(t.edit, { session_id: id, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "app.js") } });
   quick("No row names the quick check.\n");
   r = stop();
@@ -817,7 +837,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const made = git(dir, "rev-parse", "HEAD").trim(), later = commit("ls");
   ok(staged.status === 2 && /LICENSE:1 holds a personal term/.test(staged.stderr) && later.status === 2 && later.stderr.includes(made.slice(0, 12)) && /LICENSE:1 holds a personal term/.test(later.stderr),
     "a LICENSE past 4 MB is read as none, so a term in its copyright line is refused, as a commit adds it and as one made", `${staged.status} ${staged.stderr} / ${later.status} ${later.stderr}`);
-  fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+  fs.rmSync(path.join(home, "agent-core"), { recursive: true, ...RETRIED });
 }
 
 // A command that pushes, or holds a text the hook cannot tell from a script that would (a grep's pattern piped on), and
@@ -842,7 +862,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   fs.mkdirSync(nest); git(nest, "init", "-q"); fs.mkdirSync(path.join(dir, "sub"), { recursive: true });
   const inside = from(path.join(dir, ".git"), "echo x > notes.txt && git push"), tree = from(dir, "echo x > notes.txt && git push");
   const nested = from(nest, "echo x > notes.txt && git push"), below = from(path.join(dir, "sub"), "echo x > notes.txt && git push");
-  fs.rmSync(nest, { recursive: true, force: true });
+  fs.rmSync(nest, { recursive: true, force: true, ...RETRIED });
   ok([inside, nested].every(r => r.status === 2 && /^Not run: the command pushes/u.test(r.stderr)) && tree.status === 0 && below.status === 0,
     "a file written beside a push from inside git's folder, or from a repository made there, is refused, and from the work tree or a folder of it goes through",
     [inside, nested, tree, below].map(r => `${r.status} ${r.stderr}`).join(" / "));
@@ -857,7 +877,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   fs.rmSync(path.join(dir, ".git", ".git"));
   fs.mkdirSync(nest); git(nest, "init", "-q"); git(nest, "config", "core.worktree", dir);
   const worked = from(nest, "echo x > notes.txt && git push");
-  fs.rmSync(nest, { recursive: true, force: true });
+  fs.rmSync(nest, { recursive: true, force: true, ...RETRIED });
   fs.symlinkSync(path.join(dir, ".git", "hooks"), path.join(dir, "h")); fs.symlinkSync(path.join(dir, ".git", "config"), path.join(dir, "c"));
   fs.symlinkSync(path.join(dir, ".git"), path.join(dir, "g")); fs.symlinkSync(path.join(dir, ".git", "hooks"), path.join(dir, "sub", "h"));
   fs.linkSync(path.join(dir, ".git", "config"), path.join(dir, "hard"));
@@ -875,11 +895,11 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     "echo x > m/hooks/pre-push && git -C \"$PWD/m\" push", "echo x > m/hooks/pre-push && git -C ~/m push",
     "echo x > q/r/h2/pre-push && git -C up/../r push", "echo x > q/r/h2/pre-push && git -C up -C .. -C r push"].map(c => from(dir, c));
   fs.rmSync(path.join(dir, "up"));
-  fs.renameSync(path.join(dir, "q", "r"), inner); fs.rmSync(path.join(dir, "q"), { recursive: true }); fs.rmSync(path.join(dir, "m"), { recursive: true });
+  fs.renameSync(path.join(dir, "q", "r"), inner); fs.rmSync(path.join(dir, "q"), { recursive: true, ...RETRIED }); fs.rmSync(path.join(dir, "m"), { recursive: true, ...RETRIED });
   elsewhere.push(...["cd ./inner && echo x > h2/pre-push && git push", "echo x > inner/h2/pre-push && git -C inner push",
     "git checkout HEAD~1 -- lk && echo x > lk/pre-push && git push", "git restore --source=HEAD~1 lk && echo x > lk/pre-push && git push", "git co HEAD~1 -- lk && echo x > lk/pre-push && git push",
     `${Array.from({ length: 9 }, (_, k) => `cd ./d${k}`).join(" && ")} && echo x > notes.txt && git push`].map(c => from(dir, c)));
-  fs.rmSync(inner, { recursive: true, force: true });
+  fs.rmSync(inner, { recursive: true, force: true, ...RETRIED });
   git(dir, "config", "--unset", "core.hooksPath");
   const unhooked = from(dir, "echo x > tools/h/pre-push && git push");
   const renamed = path.join(tmp, "renamed");
@@ -1017,7 +1037,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
       return open(file, ...rest);
     };
     try { got = read(); } finally { fs.openSync = open; }
-    fs.rmSync(path.join(dir, "lnk"), { recursive: !swapped || held }); if (swapped && !held) fs.rmSync(path.join(dir, "lnk-was"), { recursive: true });
+    fs.rmSync(path.join(dir, "lnk"), { recursive: !swapped || held, ...RETRIED }); if (swapped && !held) fs.rmSync(path.join(dir, "lnk-was"), { recursive: true, ...RETRIED });
     return [swapped, got, held];
   };
   git(dir, "update-index", "--add", "--cacheinfo", `100644,${empty},lnk/s.txt`);
@@ -1160,7 +1180,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   if (!(gone.status === 2 && /^Not run: the command pushes from/u.test(gone.stderr))) astray.push(["a push of a branch holding a gitlink from one that holds none", gone]);
   ok(!astray.length, "a push that would follow a nested repository's gitlink is refused, however it is asked for and whatever the branch out holds; one that does not, or only checks it, goes through",
     astray.map(([c, r]) => `${c}: ${r.status} ${r.stderr}`).join(" / "));
-  fs.rmSync(nest, { recursive: true, force: true }); git(dir, "branch", "-q", "-D", "nested");
+  fs.rmSync(nest, { recursive: true, force: true, ...RETRIED }); git(dir, "branch", "-q", "-D", "nested");
   ok(!runs.some(Boolean) && moved.status === 0 && dirty.status === 0 && stopped.status === 0,
     "a repository nested in the work tree runs no program its own settings name under the hook's reads: a made commit that moves it, and the diffs of a commit and a stop while it is changed",
     `${runs.join(" ")} / ${[moved, dirty, stopped].map(r => `${r.status} ${r.stderr}`).join(" / ")}`);
@@ -1240,7 +1260,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     if (!step(r, what)) stepped.push([`${c} (husky's hooks' folder)`, r]);
   }
   asked.push(["git commit -qm x && git push (husky's hooks' folder)", hook("git commit -qm x && git push"), "a hook"]);
-  git(dir, "config", "--unset", "core.hooksPath"); fs.rmSync(path.join(dir, ".husky"), { recursive: true });
+  git(dir, "config", "--unset", "core.hooksPath"); fs.rmSync(path.join(dir, ".husky"), { recursive: true, ...RETRIED });
   for (const [key, value, c, what, alike] of [["filter.x.smudge", "tools/f", "git checkout -q f && git push", "a filter", "git add z && git push"],
     ["filter.x.clean", "tools/f", "git add z && git push", "a filter", "git fetch -q && git push"], ["merge.x.driver", "tools/d", "git merge -q --no-edit f && git push", "a merge's driver", "git add z && git push"],
     ["diff.x.textconv", "tools/c", "git diff && git push", "a diff's program", "git status && git push"], ["tag.gpgSign", "true", "git tag v9 && git push", "a program that signs", "git tag -l && git push"],
@@ -1279,6 +1299,9 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   // reads as in the work tree on every system)
   const walked = [["C:\\work\\repo\\.husky", path.win32], ["\\\\server\\share\\repo\\.husky", path.win32], ["/work/repo/.husky", path.posix], ["/work/a\\b", path.posix]].map(([p, paths]) => [p, chainOf(p, paths)]);
   ok(walked.every(([p, places]) => places.length === 1 && places[0] === p), "a path walked from a drive's root, a share's or /, with no link on its way, ends where it names, a \\ in a POSIX name kept", JSON.stringify(walked));
+  // (each place of a path walked is a step of the reading it is walked in, so a walk of many comes past a deadline gone)
+  const walkedLong = readWithin(() => chainOf(path.join(dir, ...Array(3000).fill("a"))), -1);
+  ok(walkedLong.past, "a path's places walked within a reading are steps of it, so its deadline ends a long walk", JSON.stringify(walkedLong));
   // (a file the configuration includes, not there yet, that the command writes before its commit or step)
   git(dir, "config", "include.path", "../inc.cfg");
   asked.push(...["echo x > inc.cfg && git commit -qm x && git push", "echo x >> ./inc.cfg; git commit -qm x && git push"]
@@ -1349,14 +1372,14 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   set([["submodule.recurse", "true"]], () => { const r = hook("git checkout -q main && git push"); if (!deep(r)) wrong.push(["git checkout (submodules followed)", r]); });
   set([["submodule.recurse", "true"]], () => { const r = hook("git checkout -q main && git push --no-recurse-submodules"); if (!step(r, "a submodule's own hook")) wrong.push(["git checkout (submodules followed, not pushed)", r]); });
   pass("git log -1 && git push", "a submodule's hook"); pass("git checkout -q main && git push", "a submodule's hook, submodules not followed");
-  fs.rmSync(path.join(dir, ".git", "modules"), { recursive: true });
+  fs.rmSync(path.join(dir, ".git", "modules"), { recursive: true, ...RETRIED });
   // (a submodule whose git folder lies in the work tree, as `.gitmodules` places it, and one whose settings include a file)
   fs.writeFileSync(path.join(dir, ".gitmodules"), "[submodule \"s\"]\n\tpath = s\n\turl = ./s\n");
   fs.mkdirSync(path.join(dir, "s", ".git", "hooks"), { recursive: true }); fs.writeFileSync(path.join(dir, "s", ".git", "hooks", "pre-push"), "#!/bin/sh\n", { mode: 0o755 });
   for (const c of ["git checkout --recurse-submodules main && git push", "git pull --recurse-submodules && git push"]) { const r = hook(c); if (!step(r, "a submodule's own hook")) wrong.push([`${c} (in the work tree)`, r]); }
-  fs.rmSync(path.join(dir, "s", ".git", "hooks"), { recursive: true }); fs.writeFileSync(path.join(dir, "s", ".git", "config"), "[include]\n\tpath = ../x.cfg\n");
+  fs.rmSync(path.join(dir, "s", ".git", "hooks"), { recursive: true, ...RETRIED }); fs.writeFileSync(path.join(dir, "s", ".git", "config"), "[include]\n\tpath = ../x.cfg\n");
   { const r = hook("git checkout --recurse-submodules main && git push"); if (!step(r, "a submodule's own hook")) wrong.push(["a submodule's settings that include a file", r]); }
-  fs.rmSync(path.join(dir, "s"), { recursive: true }); fs.rmSync(path.join(dir, ".gitmodules"));
+  fs.rmSync(path.join(dir, "s"), { recursive: true, ...RETRIED }); fs.rmSync(path.join(dir, ".gitmodules"));
   for (const c of ["git ci -m x && git push", "git x && git push"]) {
     const r = hook(c);
     if (r.status !== 2 || !r.stderr.includes("not git's own (an alias") || r.stderr.includes("a program that signs")) wrong.push([c, r]);
@@ -2634,7 +2657,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const free = ["git -c core.editor=vi status && git push", "git -c fetch.recurseSubmodules=on-demand push", "gh api repos/o/r/issues -X POST -f title=\"Hook: a push beside a commit\" -F body=@b.md", "git commit -m x && git push"]
     .map(c => [c, hook(c)]).filter(([, r]) => r.status !== 0);
   const still = ["git -c core.editor=vi commit -q && git push", "gh api repos/o/r/issues -X POST -f title=\"$(git push)\""].map(c => [c, hook(c)]).filter(([, r]) => r.status !== 2);
-  fs.rmSync(path.join(dir, ".git", "modules"), { recursive: true, force: true });
+  fs.rmSync(path.join(dir, ".git", "modules"), { recursive: true, force: true, ...RETRIED });
   ok(told.status === 2 && /in another, with literal words\.$/u.test(told.stderr.trim()) && !subs.length && !free.length && !still.length,
     "the class rule's refusal names its mend; an editor's setting before a step that opens none and a push in a field's text go through; a setting that follows submodules, in any spelling, is read",
     [`${told.status} ${told.stderr}`, ...[...subs, ...free, ...still].map(([c, r]) => `${c}: ${r.status} ${r.stderr}`)].join(" / "));
@@ -2731,10 +2754,10 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "the strict scan's turns are counted steps, whatever is thrown after a step past the deadline leaves the reading past, and a git process still running at the deadline is ended there, past though the clock read after it lags", JSON.stringify([thrown, ended, endedByTime, endedLate]));
   // (each folder a path is read through is a counted step: one part of many redirections, each to a target of its own
   // (one read once a reading since #2578), after a few moves to folders that do not exist, each target read through
-  // each folder the part may stand in, is told past within it, where uncounted it reads on, a third of a second here,
-  // and is not)
+  // each folder the part may stand in, is told past within it, where uncounted it reads on, about a second here, ten
+  // times its bound, so no runner's speed fails it (#2606), and is not)
   const moves = Array.from({ length: 3 }, (_, i) => `cd q${i}/r/s/t`).join("; ");
-  const targets = Array.from({ length: 1500 }, (_, i) => ` >a${i}`).join("");
+  const targets = Array.from({ length: 4000 }, (_, i) => ` >a${i}`).join("");
   const throughFolders = readWithin(() => mainMoveOf(`${moves}; echo${targets}`, process.cwd()), 100);
   ok(throughFolders.past && throughFolders.value === null, "each folder a path is read through is a counted step of a reading", JSON.stringify(throughFolders));
   // (many shells, each the target of a lone redirection before it, at the longest the hook reads: each word is read for

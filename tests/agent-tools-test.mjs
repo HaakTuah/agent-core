@@ -7,6 +7,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import path from "node:path";
 import fs from "node:fs";
+import { RETRIED } from "../scripts/removal-retries.mjs";
 import { kitHooks } from "../scripts/agent-tools.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { hookCommands, hooksAt, readCore } from "../scripts/core-path.mjs";
@@ -60,6 +61,10 @@ passes(run(project()), "a project as the starter kit writes it, with no list, pa
   const edit = hookCommands(readCore(`Core: ${CORE}, carried by lib/ under lib/core/ (never edited here).\n`))["tool-edit"];
   const written = [edit.replace('node "$d/tool-hooks.mjs"', 'node "$d/other.mjs"'), edit.replace('> "$d/tool-hooks.mjs"', '> "$d/../tool-hooks.mjs"'), edit.replace("d=$(mktemp -d)", "d=$(echo x)"), edit.replace(" EXIT;", " EXIT; rm -rf x;")];
   ok(kitForm(edit) && written.every(v => v !== edit) && !written.some(kitForm), "and one that writes main's copy into a folder of its own and runs it there is, a variation that runs another file or more not", written.filter(kitForm).join("\n"));
+  // (it tells the script the seconds spent before it, which an older kit's form does not: both are the kit's, one that
+  // sets anything else before the script not)
+  const told = edit.replace("HOOK_SECONDS=$SECONDS ", ""), setting = [edit.replace("HOOK_SECONDS=$SECONDS ", "PATH=. "), edit.replace("HOOK_SECONDS=$SECONDS ", "HOOK_SECONDS=$SECONDS NODE_OPTIONS=x ")];
+  ok(told !== edit && kitForm(told) && setting.every(v => v !== edit) && !setting.some(kitForm), "an older kit's form, which tells the script no time spent, is the kit's, and one that sets anything else before it is not", [told, ...setting].join("\n"));
   // (a core a library carries: the same)
   const carried = `Core: ${CORE}, carried by lib/ under lib/core/ (never edited here).\n`, forCarried = JSON.parse(hooksAt(KIT, readCore(carried))), commandsFor = hookCommands(readCore(carried));
   passes(run(project({ "core-manifest.md": carried, ".claude/settings.json": forCarried, "checks/licences.json": empty })), "for a core a library carries, the commands core-path.mjs gives for it are the kit's own");
@@ -104,7 +109,7 @@ passes(run(project()), "a project as the starter kit writes it, with no list, pa
     };
     // (the submodule's files left out of the working tree, as a checkout that brings in no submodule leaves them: the check
     // reads the commit main pins, never the folder; its module repository stays where git keeps it)
-    const bare = dir => { for (const f of fs.readdirSync(path.join(dir, "lib"))) fs.rmSync(path.join(dir, "lib", f), { recursive: true, force: true }); return dir; };
+    const bare = dir => { for (const f of fs.readdirSync(path.join(dir, "lib"))) fs.rmSync(path.join(dir, "lib", f), { recursive: true, force: true, ...RETRIED }); return dir; };
     const first = git(lib, "rev-parse", "HEAD~2");
     const pinned = () => { const dir = carriedProject(); bump(dir, first); return dir; };
     passes(run(bare(bump(pinned(), plainAgain))), "a carried core whose pinned commit holds the hooks' scripts as plain files passes");
@@ -115,7 +120,7 @@ passes(run(project()), "a project as the starter kit writes it, with no list, pa
     const stood = run(standing);
     ok(stood.status === 0 && stood.out.includes(SAYS), "one the base held is noted, not failed", stood.out);
     const away = bare(bump(pinned(), linkedScript));
-    fs.rmSync(path.join(away, ".git", "modules", "lib"), { recursive: true, force: true });
+    fs.rmSync(path.join(away, ".git", "modules", "lib"), { recursive: true, force: true, ...RETRIED });
     const unread = run(away);
     ok(unread.status === 0 && unread.out.includes("not read:") && unread.out.includes("git submodule update --init lib"), "where the submodule's repository is not at hand, the file is said not read, never failed", unread.out);
     // (git refusing to start in the submodule's repository, here for a setting outside the list in its own settings, is

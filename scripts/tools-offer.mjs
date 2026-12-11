@@ -1,4 +1,4 @@
-// What the core offers one agent tool, it offers each (tasks/tools.md, "What the core offers one tool, it offers each";
+// What the core offers one agent tool, it offers each (core-changes/tools.md, "What the core offers one tool, it offers each";
 // #467): the table, in whichever file of tasks/ or core-changes/ holds it and one alone (PLACE; #692, point 5), has a
 // row for each thing the core offers and a column for each tool of the list
 // (staged-tools.json, beside this file), and each cell says one of three: "carried: " and the file that carries it,
