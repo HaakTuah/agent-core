@@ -123,10 +123,12 @@ try {
     const stubbed = converged("CLAUDE.md", `# C\n\n@core/modules/claude.md\n@core/modules/x.md\n\n${want.slice(5)}`, want, [], () => true, stub);
     ok(stubbed.text === `# C\n\n@core/modules/x.md\n\n${want.slice(5)}` && /held @core\/modules\/claude\.md outside/.test(stubbed.left ?? ""),
       "  an import of a moved stub whose target the part imports is taken out and named, one whose target it does not, kept (#1272, point 2)", JSON.stringify(stubbed));
-    // (a stub is its pointers alone: one that holds a line of its own beside them is read as no stub, so it is kept)
-    const pointer = "# Moved: Claude's part\n\n[`tools/claude.md`](../tools/claude.md) holds these rules now: read it whole.\n\n@../tools/claude.md\n";
-    ok(JSON.stringify(stubOf(() => pointer, ".", "core/modules/claude.md")) === '["core/tools/claude.md"]' && stubOf(() => `${pointer}\nNever push on a Friday.\n`, ".", "core/modules/claude.md") === null,
-      "  a moved stub is read as one only where it holds its pointers and nothing else", String(stubOf(() => `${pointer}\nNever push on a Friday.\n`, ".", "core/modules/claude.md")));
+    // (what a path the rules left leads to is read from the map, as paths from the rule file's folder; a path the map
+    // does not hold, and one out of the checkout, lead nowhere: #2472)
+    const leads = g => ({ "core/modules/claude.md": ["core/tools/claude.md"] })[g] ?? [];
+    ok(JSON.stringify(stubOf(leads, ".", "core/modules/claude.md")) === '["core/tools/claude.md"]' && JSON.stringify(stubOf(leads, "docs", "../core/modules/claude.md")) === '["../core/tools/claude.md"]'
+      && stubOf(leads, ".", "core/modules/x.md") === null && stubOf(() => ["core/tools/claude.md"], ".", "../core/modules/claude.md") === null,
+      "  a path the rules left leads where the map says, from the rule file's folder; one the map does not hold, or out of the checkout, nowhere", String(stubOf(leads, ".", "core/modules/x.md")));
   }
   ok(partIn("@a.md\n\n@b.md\n", new Set(["@a.md", "@b.md"])) === "many" && partIn(`${BEGIN}\n${BEGIN}\n${END}\n`, new Set()) === "many", "  where it cannot tell which run of imports is the core's, it says so, and takes none");
   git(p.dir, "checkout", "-q", "--", ".");

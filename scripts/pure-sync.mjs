@@ -44,6 +44,7 @@ import { PARTS_BY_USE, asEarlier, everyTool, plan, unformed } from "./converge.m
 import { BLOCKS, CORE_YML, whole } from "./core-owned.mjs";
 import { WORKFLOW } from "./power.mjs";
 import { fresh, kind } from "./fresh.mjs";
+import { MOVED, leadsFrom, movedOf } from "./moved.mjs";
 import { FOLDERS, FORMS, toolPart, toolSkill } from "./kit-skills.mjs";
 import { bareModules } from "./reading.mjs";
 import { privateOf } from "./host-private.mjs";
@@ -229,15 +230,15 @@ function provedOwned(dir) {
     // core at the pin, since the project here is written without it; any other, from the project; each path asked once)
     const seen = new Map(), there = (f) => { if (!f.startsWith(at)) return existsSync(join(base_, f)); try { inBare(dir, ["cat-file", "-e", `${pin}:${f.slice(at.length)}`]); return true; } catch { return false; } };
     const exists = (f) => { if (!seen.has(f)) seen.set(f, there(f)); return seen.get(f); };
-    // (a moved stub's text, read as the sync reads it, from the core at the pin; a path outside the copy is no stub, nor
-    // one the pin's tree, listed once, does not hold, so a project's many imports start no process each)
-    let pinned;
-    const stubText = (g) => {
-      pinned ??= new Set(inBare(dir, ["ls-tree", "-r", "-z", "--name-only", pin], { maxBuffer: 1 << 26 }).toString().split("\0"));
-      if (!g.startsWith(at) || !pinned.has(g.slice(at.length))) return null;
-      try { return inBare(dir, ["show", `${pin}:${g.slice(at.length)}`], { maxBuffer: 1 << 26 }).toString(); } catch { return null; }
+    // (where a path the core's rules left leads, read as the sync reads it, from the core's map at the pin, read once; a
+    // path outside the copy leads nowhere, and so does any where the pin holds no map)
+    let map;
+    const leads = (g) => {
+      if (!g.startsWith(at)) return [];
+      if (map === undefined) { try { map = movedOf(inBare(dir, ["show", `${pin}:${MOVED}`], { maxBuffer: 1 << 20 }).toString()); } catch { map = {}; } }
+      return leadsFrom(g.slice(at.length), map).map((t) => `${at}${t}`);
     };
-    const { write, remove } = plan(p, kit, [every, ...older.flatMap((at) => asEarlier(p, join(at, "setup", "template"), k, { kitOnly: true }))], { exists, stubText });
+    const { write, remove } = plan(p, kit, [every, ...older.flatMap((at) => asEarlier(p, join(at, "setup", "template"), k, { kitOnly: true }))], { exists, leads });
     provedGone(dir, write, remove, new Set(every.map(([to]) => to)));
     const onMain = (f) => { try { raw(["cat-file", "-e", `${base}:${f}`]); return true; } catch { return false; } };
     for (const f of later) {

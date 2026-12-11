@@ -165,6 +165,8 @@ const GIT_JOINED = /^--(?:git-dir|work-tree|namespace|super-prefix|config-env|ex
 const unknownOpt = w => !VALUED.has(w) && !GIT_PLAIN.has(w) && !GIT_JOINED.test(w);
 const UNKNOWN_OPT = "gives git an option before its command that the hook does not know, which git may take a value of, so its command may not be the word the hook reads: write git's options as git lists them";
 const FILLED_OPT = "gives git, among its options or as its command, a word the shell fills or builds (a variable, a substitution, braces, a pattern, a `$'…'`), of which the shell may make none, several or another word, so its command may not be the word the hook reads: write git's options and its command out";
+const REDIRECTED_OPT = "gives git a redirection among its options or before its command (`git 2>&1 log`), which the shell takes out of git's words, so its command may not be the word the hook reads: put the redirection after git's command";
+const GLUED_GIT = "names git in a command that holds a redirection joined to the end of a word, git's own or another's (`git log>f`, `env>f git log`), which the shell parts from the word, so git's words, or its own, may not be those the hook reads: put a blank before the redirection, and give it no `{name}`";
 const ELSEWHERE = /^(?:GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE))\+?=/iu;
 const PARTS = /[;&|()`\n]/u;
 // (a part's words: split at a blank outside quotes, as the shell splits them (`BLANK`: a space, tab or line break,
@@ -182,9 +184,10 @@ const escapes = (part, k, quote) => part[k] === "\\" && quote !== "'" && (quote 
 const FD_JOINED = /^(--exec(?:-batch)?)=(.+)$|^-[A-WYZa-wyz]*([xX])=?(.*)$/su;
 const BLANK = /[ \t\n]/u, OPENS = /^\$?(['"])/u, BRACES = /\{[^{}]*(?:,|\.\.)|[*?]|\[[^[\]]*\]/u;
 // (a word that holds a redirection after its start (`x>f`, `"|">f`), marked where it is pushed: one whose text before
-// the `<` or `>` holds anything but a redirection's own fd and signs, or anything quoted or escaped)
-function innerAt(words, inner, rest) {
-  if (inner && rest) words.inner.add(words.length);
+// the `<` or `>` holds anything but a redirection's own fd and signs, or anything quoted or escaped), with where in the
+// word the first such sign stands, the shell's word ending there, or at the unquoted `&` that opens a `&>` before it)
+function innerAt(words, cut, rest) {
+  if (cut >= 0 && rest) words.inner.set(words.length, Math.max(0, cut));
 }
 // (marks the word being pushed as `built` where a $'…' quote (`escaped`) or a pattern or braces build it, and as
 // `escaped` or `patterned` too by which does, both where both do)
@@ -196,31 +199,41 @@ function builtMark(words, escaped, patterned) {
 // (the word being pushed's unquoted start, `plain`, from where it first holds something quoted or escaped (`bare`) and
 // what a joined fd option took off its front)
 const bareAt = (words, bare, cut) => void words.plain.set(words.length, Math.max(0, bare - cut));
+// (whether the word so far holds anything but digits and signs, `seen.odd`, marked as each character joins it, `ch`
+// where the word `grew`, where reading the whole word again at each sign took seconds for a long word of signs alone)
+const oddAt = (seen, ch, grew) => void (seen.odd ||= grew && /[^\d&<>|]/u.test(ch));
 // (`bare`: where the word so far first holds something quoted or escaped, Infinity where nothing is)
-const innerOf = (ch, word, bare) => /[<>]/u.test(ch) && (/[^\d&<>|]/u.test(word) || (bare < Infinity && word !== ""));
+const innerOf = (ch, word, bare, seen) => /[<>]/u.test(ch) && (seen.odd || (bare < Infinity && word !== ""));
+// (where the shell's word ends, read at `ch`, an unquoted character of the word so far: at an inner sign (innerOf), or
+// at the unquoted `&` just before it (`amp`) that opens a `&>`; -1 where `ch` is no inner sign)
+const cutOf = (ch, word, bare, amp, seen) => (!innerOf(ch, word, bare, seen) ? -1 : ch === ">" && amp === word.length - 1 ? amp : word.length);
 function wordsOf(part) {
   const words = [], slashed = part.includes("\\");
-  let word = "", quote = null, quoted = false, open = false, built = false, braced = false, fd = false, inner = false, bare = Infinity;
-  Object.assign(words, { built: new Set(), escaped: new Set(), patterned: new Set(), literal: new Set(), inner: new Set(), plain: new Map(), fills: new Set() });
+  let word = "", quote = null, quoted = false, open = false, built = false, braced = false, fd = false, cut = -1, amp = -1, bare = Infinity;
+  const seen = { odd: false };
+  Object.assign(words, { built: new Set(), escaped: new Set(), patterned: new Set(), literal: new Set(), inner: new Map(), plain: new Map(), fills: new Set() });
   const end = () => {
     const joins = fd && FD_JOINED.exec(word), rest = joins ? joins[2] ?? joins[4] : word, kept = rest || (quoted && !joins);
     if (joins) words.push(joins[1] ?? `-${joins[3]}`);
     if (kept) builtMark(words, built, braced && BRACES.test(word));
-    innerAt(words, inner, rest);
+    innerAt(words, cut < 0 ? cut : cut - (word.length - rest.length), rest);
     bareAt(words, bare, word.length - rest.length);
     if (kept) words.push(rest);
     fd ||= FD.has(nameOf(word));
     word = "";
-    quoted = built = braced = inner = false;
+    quoted = built = braced = false;
+    cut = amp = -1;
     bare = Infinity;
+    seen.odd = false;
   };
   for (let k = 0; k < part.length; k++) {
-    const ch = part[k], opens = quote === null && OPENS.exec(part.slice(k, k + 2));
+    const ch = part[k], opens = quote === null && OPENS.exec(part.slice(k, k + 2)), was = word.length;
     if (escapes(part, k, quote)) { open ||= k + 1 === part.length; literalAt(words, part[k + 1], "'"); bare = Math.min(bare, word.length); word += part[++k] ?? ""; }
     else if (quote) { if (ch === quote) quote = null; else { literalAt(words, ch, quote); fillAt(words, ch, quote); word += ch; } }
     else if (opens) { [, quote] = opens; k += opens[0].length - 1; quoted = true; bare = Math.min(bare, word.length); built ||= opens[0] === "$'" && slashed; }
     else if (BLANK.test(ch)) end();
-    else { braced ||= /[{*?[]/u.test(ch); inner ||= innerOf(ch, word, bare); fillAt(words, ch, null); word += ch; }
+    else { braced ||= /[{*?[]/u.test(ch); if (cut < 0) cut = cutOf(ch, word, bare, amp, seen); amp = ch === "&" ? word.length : -1; fillAt(words, ch, null); word += ch; }
+    oddAt(seen, part[k], word.length > was);
   }
   end();
   words.open = open || quote !== null;
@@ -1697,11 +1710,17 @@ function optionsOf(words, i) {
     attrs: givesAttrs(words.slice(i, j), configs), unread: optionsUnread(words, i, j) };
 }
 // (why git's options from `i` and its command word at `j` may not be the words the hook reads: one it does not know
-// (unknownOpt), or a word among them the shell fills or builds (braces, a pattern, a `$'…'`), which may make none or
-// several words of it, or another word than the hook reads; null where neither)
+// (unknownOpt), a word among them the shell fills or builds (braces, a pattern, a `$'…'`), which may make none or
+// several words of it, or another word than the hook reads, or a redirection with a word of git's after it, which the
+// shell takes out of them, so that git's command, or an option's value, is a word after the one read; null where none.
+// A git given no command, only redirections after its options (`git --version 2>&1`), is read as it stands.)
 function optionsUnread(words, i, j) {
   for (let k = i; k < j; k += VALUED.has(words[k]) ? 2 : 1) if (unknownOpt(words[k])) return UNKNOWN_OPT;
   for (let k = i; k <= j && k < words.length; k++) if (words.fills?.has(k) || words.built?.has(k)) return FILLED_OPT;
+  const out = redirectedOf(words);
+  let last = words.length - 1;
+  while (last >= 0 && out.has(last)) last--;
+  for (let k = i; k <= j && k < last; k++) if (redirectOf(words, k)) return REDIRECTED_OPT;
   return null;
 }
 const givesAttrs = (opts, configs) => opts.some(w => /^--attr-source(?:=|$)/u.test(w)) || configs.some(([, config]) => config !== undefined && ATTRS.test(config));
@@ -1749,15 +1768,56 @@ function wordAt(words, i, end, got) {
 // command it may be; read again too with `env`'s `\_` as the space it splits at)
 const JOINED_TEXT = new RegExp(`^(?:-[A-Za-z]*?[mS]|--[a-z][\\w-]*=|${REDIRECT.source.slice(1)})(?=\\S)`, "u");
 // (the script a shell is given by `-c` among its leading options, as any shell reads them, `-o` and `+o` taking the
-// next word: read again as a command of its own whatever it holds, since what it is given after it, "commit" say, may
-// fill it)
+// next word, its redirections and their targets passed over wherever they stand among them, as the shell takes them
+// out before it reads its words: read again as a command of its own whatever it holds, since what it is given after
+// it, "commit" say, may fill it. A shell that is a redirection's target runs nothing.)
+// (the words of a part a redirection takes out of a command's, as redirectAt reads them, its operator and the target
+// it takes; each part's read once, only a word that holds a `<` or `>` read for an operator)
+const REDIRECTED = new WeakMap();
+function redirectedOf(words) {
+  if (REDIRECTED.has(words)) return REDIRECTED.get(words);
+  const out = new Set(words.before && words.length ? [0] : []);
+  for (let k = 0; k < words.length; k++) {
+    const r = /[<>]/u.test(words[k]) ? redirectOf(words, k) : null;
+    if (r) out.add(k);
+    if (r && aloneAt(words, k, r) && k + 1 < words.length) out.add(k + 1);
+  }
+  REDIRECTED.set(words, out);
+  return out;
+}
+// (a word as the shell may take it for a command's name: the text before a redirection joined to its end (`bash>f`),
+// which the shell parts from it, where wordsOf marks one (`inner`), else the word)
+const headOf = (words, i) => (words.inner?.has(i) ? words[i].slice(0, words.inner.get(i)) : words[i]);
+// (whether a part holds a redirection joined to a word (`x>f`, `{fd}>f`) and a word, or the head of one (headOf), that
+// `test` takes: the hook does not part such a redirection from its word as the shell does, nor read a `{fd}>` as one,
+// so where the part names git, `eval` or a shell, the words each is given, and which word is the command, may not be
+// those the hook reads; read once a word, as wordsOf marked them.)
+const gluedSome = words => words.inner.size > 0;
+const gluedPart = (words, test) => gluedSome(words) && words.some((_, k) => test(headOf(words, k)));
+const shellNamed = w => SHELLS.has(nameOf(w));
+// (a shell's options from `i`, its redirections passed over, `-o` and `+o` taking the next word that is no
+// redirection's: where they end (`j`), and whether `-c` is among them)
+function shellOptions(words, i, out) {
+  let j = i + 1, given = false;
+  for (; j < words.length && (out.has(j) || /^[-+]/u.test(words[j])); j++) {
+    if (out.has(j)) continue;
+    given ||= /^-[A-Zabd-z]*c[A-Za-z]*$/u.test(words[j]);
+    if (/^[-+][oO]$/u.test(words[j])) for (j++; out.has(j); j++);
+  }
+  return { j, given };
+}
+// (the scripts as the comment above says; `unsure` where the part holds a redirection joined to a word (gluedPart),
+// which textsRun refuses)
 function scriptsOf(words) {
-  const at = new Set();
+  const at = Object.assign(new Set(), { unsure: false });
+  if (!words.some((_, i) => shellNamed(headOf(words, i)))) return at;
+  at.unsure = gluedSome(words);
+  const out = redirectedOf(words);
   for (let i = 0; i < words.length; i++) {
-    if (!SHELLS.has(nameOf(words[i]))) continue;
-    let j = i + 1, given = false;
-    for (; j < words.length && /^[-+]/u.test(words[j]); j += /^[-+][oO]$/u.test(words[j]) ? 2 : 1) given ||= /^-[A-Zabd-z]*c[A-Za-z]*$/u.test(words[j]);
+    if (!shellNamed(headOf(words, i)) || out.has(i)) continue;
+    const { j, given } = shellOptions(words, i, out);
     if (given && j < words.length) at.add(j);
+    i = Math.max(i, j - 1);
   }
   return at;
 }
@@ -3174,18 +3234,27 @@ export function farStart(input, kind, windows = process.platform === "win32") {
   return null;
 }
 
+// The names of a path after its root, cut where the system cuts a path: a `\` a character of a name on any system but
+// Windows (`paths` the system's path rules).
+const namesOf = (p, paths = path) => p.slice(paths.parse(p).root.length).split(paths.sep === "/" ? /\/+/u : /[\\/]+/u).filter(Boolean);
+
 // A path with its links followed (the file an edit through a link writes), a link to what does not exist yet too, as
 // far as the path exists, the rest as named (a link's target read from where its folder really lies); forty links
 // deep at most, as the system follows them. Read by the system's own resolver, which on Windows also writes a short
-// name (C:\Users\RUNNER~1, a temp folder's say) long, as git names the root: Node's own leaves it short (#2041).
+// name (C:\Users\RUNNER~1, a temp folder's say) long, as git names the root: Node's own leaves it short (#2041). Where
+// the whole path does not exist, its folders are read down from its root to the first that does not, so a path costs a
+// read a folder that exists, and two, where reading up from its end cost one a folder, existing or not (#2578).
 function real(p, depth = 0) {
-  const rest = [];
-  for (let at = p; ; at = path.dirname(at)) {
-    try { return path.join(fs.realpathSync.native(at), ...rest); } catch {}
-    try { if (depth < 40 && fs.lstatSync(at).isSymbolicLink()) return real(path.join(path.resolve(fs.realpathSync.native(path.dirname(at)), fs.readlinkSync(at)), ...rest), depth + 1); } catch {}
-    if (path.dirname(at) === at) return p;
-    rest.unshift(path.basename(at));
+  try { return fs.realpathSync.native(p); } catch {}
+  const { root } = path.parse(p), names = namesOf(p);
+  let at = root;
+  for (const [i, name] of names.entries()) {
+    const next = path.join(at, name), rest = names.slice(i + 1);
+    try { fs.realpathSync.native(next); at = next; continue; } catch {}
+    try { if (depth < 40 && fs.lstatSync(next).isSymbolicLink()) return real(path.join(path.resolve(fs.realpathSync.native(at), fs.readlinkSync(next)), ...rest), depth + 1); } catch {}
+    try { return path.join(fs.realpathSync.native(at), name, ...rest); } catch { return p; }
   }
+  return p;
 }
 
 // A path from the project's root, "/" between its parts, links followed, or null where it lies outside it.
@@ -3950,8 +4019,8 @@ const treeOf = (top, dirs) => {
 // where it ends; `..` taken after the links before it, as the disk takes it; 40 links at most; a root, a drive's or a
 // share's, taken whole before the walk, so it is never joined again; `paths` the system's path rules)
 export function chainOf(p, paths = path) {
-  const places = [], partsOf = q => q.slice(paths.parse(q).root.length).split(paths.sep === "/" ? /\/+/u : /[\\/]+/u).filter(Boolean);
-  let at = paths.parse(p).root, rest = partsOf(p), links = 0;
+  const places = [];
+  let at = paths.parse(p).root, rest = namesOf(p, paths), links = 0;
   while (rest.length) {
     const part = rest.shift();
     if (part === ".") continue;
@@ -3962,7 +4031,7 @@ export function chainOf(p, paths = path) {
     if (++links > 40) break;
     places.push(next);
     if (paths.parse(to).root) at = paths.resolve(at, paths.parse(to).root);
-    rest = [...partsOf(to), ...rest];
+    rest = [...namesOf(to, paths), ...rest];
   }
   return [...places, at];
 }
@@ -4236,8 +4305,8 @@ function gitMoveOf(words, heads, i, place) {
   if (unread) return unread;
   const own = [...words.keys()].filter(k => k > o.end && heads[k] === heads[o.end] && !isText(words, k)), args = own.map(k => words[k]);
   const said = own.filter(k => redirectAt(words, k) === undefined).map(k => words[k]);
-  const hidden = Boolean(words.opens || words.after || words.then || words.before) || !PLAIN_ENDS.has(words.cut) || [...words.keys()].some(k => k > o.end && (heads[k] !== heads[o.end] || isText(words, k)));
-  const g = { sub: o.next, args, said, hidden, operands: args.filter(w => !w.startsWith("-")), before: words.slice(i + 1, o.end), dirs: o.dirs, named: o.named, place };
+  const hidden = Boolean(words.opens || words.after || words.before) || !PLAIN_ENDS.has(words.cut) || [...words.keys()].some(k => k > o.end && (heads[k] !== heads[o.end] || isText(words, k)));
+  const g = { sub: o.next, args, said, hidden, operands: said.filter(w => !w.startsWith("-")), before: words.slice(i + 1, o.end), dirs: o.dirs, named: o.named, place };
   return GIT_MOVES.map(why => why(g)).find(Boolean) ?? null;
 }
 // (whether the word at `k` is an operand of a program that only reads, given to no redirection, what an option that
@@ -4267,7 +4336,9 @@ function ledAll(parts, starts) {
   return dirs;
 }
 // (git's places: the files and folders of git's settings, and the folders git keeps the project's repository in, read
-// from its `.git` where that is a file, as a work tree's or a moved folder's is; each as named and as the disk holds it;
+// from its `.git` where that is a file, as a work tree's or a moved folder's is; each as named and as the disk holds it,
+// each also read from the project's root: one named from a root with no drive (`/etc/gitconfig`) so lies on Windows on
+// the project's drive too, and one a variable names relatively in the project's folder too, where a command's own lands;
 // never a device such as /dev/null, where git's settings may be set to be read from and a write changes nothing)
 function gitPlaces(top) {
   const home = os.homedir(), places = [path.join(home, ".gitconfig"), path.join(process.env.XDG_CONFIG_HOME || path.join(home, ".config"), "git"), "/etc/gitconfig", process.env.GIT_CONFIG_GLOBAL, process.env.GIT_CONFIG_SYSTEM].filter(p => p && !DEVICES.test(p));
@@ -4278,7 +4349,7 @@ function gitPlaces(top) {
       places.push(own, path.resolve(own, fs.readFileSync(path.join(own, "commondir"), "utf8").trim()));
     } catch {}
   }
-  return [...new Set(places.flatMap(p => [path.resolve(p), real(path.resolve(p))]))];
+  return [...new Set(places.flatMap(p => [path.resolve(p), ...(top ? [path.resolve(top, p)] : [])]).flatMap(p => [p, real(p)]))];
 }
 // (whether an edit's file, as named or as the disk holds it, links followed, lies in a folder named `.git`, is a
 // `.gitconfig` or lies in one of git's places; a file that only ends as git's settings do (`templates/gitconfig`,
@@ -4300,7 +4371,17 @@ const wordPaths = (words, heads, k, place) => {
   const t = homeOf(pathIn(words[k]));
   return t === "" || t.startsWith("-") || (heads[k] === k && !/[\\/]/u.test(t)) ? [] : place.cwds.map(d => path.resolve(d, t));
 };
-const lands = (words, heads, k, place) => wordPaths(words, heads, k, place).some(p => { const r = real(p); return place.places.some(at => within(at, p) || within(at, r)); });
+// (each path read from the disk once in a reading of one command, which changes nothing on the disk while it is read:
+// a command of many words naming the same file reads it once, where a read each took seconds on Windows, #2578)
+// (`reals`: the paths so read in the reading of one command by mainMoveOf, texts it runs within it included; null
+// outside one)
+let reals = null;
+const realIn = p => {
+  if (!reals) return real(p);
+  if (!reals.has(p)) reals.set(p, real(p));
+  return reals.get(p);
+};
+const lands = (words, heads, k, place) => wordPaths(words, heads, k, place).some(p => { const r = realIn(p); return place.places.some(at => within(at, p) || within(at, r)); });
 // (whether a word, so read, is a path the guard does not read: farPath)
 const farWord = (words, heads, k, place) => wordPaths(words, heads, k, place).some(p => farPath(p, place.top));
 // (whether a word names git's own folder or a file of its settings without landing there: a folder `.git`, a
@@ -4347,21 +4428,21 @@ function partMoveOf(words, heads, place) {
 }
 const EVALS = new Set(["eval"]);
 // (the texts a part has the shell run: the script a shell is given, and the text an `eval` that starts a command runs,
-// every word after it to the part's end, the part a redirection's cut gives it (`then`) too, joined by a space as the
+// every word after it to the part's end, the parts a redirection's cut gives it too (goneOn), joined by a space as the
 // shell joins them before it reads them, its redirections and their targets left out, which the shell does not give it,
 // and a leading `--`, which bash and zsh leave out; null where the first word so read starts with `-`, which zsh may
-// take for an option of its own and leave out, or where the `eval` or a word after it holds a redirection after its
-// start (`eval>f`, `{fd}>f`), which the hook does not part from the word, and where a part runs any text whose words
-// the hook may not have whole (`cutShort`): one whose command was cut at each sign, quoted or not (`rough`), whose
-// words the shell's quotes may hold otherwise, one read on to a substitution whose close the reader is not sure of
-// (`unclosed`), or one cut at a `(` that opens no `$(`, where the shell goes on with the same word (`<(…)`); read no
-// further once more than `most` are found)
-const innerRedirect = (words, k) => words.inner?.has(k) ?? false;
-const startsEval = (words, heads, i, w = words[i]) => heads[i] === i && EVALS.has(nameOf(innerRedirect(words, i) ? w.slice(0, w.search(/[<>]/u)) : w));
+// take for an option of its own and leave out, or where a part that names `eval` or a shell anywhere holds a
+// redirection joined to a word (gluedPart: `eval>f`, `{fd}>f eval …`), which the hook does not part from the word, and
+// where a part runs any text whose words the hook may not have whole (`cutShort`): one whose command was cut at each
+// sign, quoted or not (`rough`), whose words the shell's quotes may hold otherwise, one read on to a substitution whose
+// close the reader is not sure of (`unclosed`), or one cut at a `(` that opens no `$(`, where the shell goes on with
+// the same word (`<(…)`); read no further once more than `most` are found)
+const evalNamed = w => EVALS.has(nameOf(w));
+const startsEval = (words, heads, i) => heads[i] === i && evalNamed(words[i]);
 const cutShort = words => Boolean(words.rough || words.unclosed || (words.cut === "(" && !words.opens));
 function textsRun(words, heads, most = Infinity) {
   const scripts = scriptsOf(words), texts = words.filter((_, k) => scripts.has(k)), short = cutShort(words);
-  if (short && texts.length) return null;
+  if ((short && texts.length) || scripts.unsure || gluedPart(words, evalNamed)) return null;
   for (const i of words.keys()) {
     if (texts.length > most) break;
     if (!startsEval(words, heads, i)) continue;
@@ -4371,18 +4452,12 @@ function textsRun(words, heads, most = Infinity) {
   }
   return texts;
 }
-// (the words the `eval` at `i` gives the shell to read, as textsRun says; null where it may not join them so, or where
-// a part a redirection's cut gives it is cut short (cutShort) or opens a substitution, which the hook does not read on
-// through there, so that the words after it are unknown)
+// (the words the `eval` at `i` gives the shell to read, as textsRun says, from its part as read on (goneOn); null where
+// it may not join them so)
 function evalRun(words, i) {
-  const said = [];
-  let hidden = innerRedirect(words, i);
-  for (let part = words, k = i + 1; part; part = part.then, k = 0) for (hidden ||= part !== words && (Boolean(part.opens) || cutShort(part)); k < part.length; k++) {
-    hidden ||= innerRedirect(part, k);
-    if (redirectAt(part, k) === undefined) said.push(part[k]);
-  }
-  const run = said[0] === "--" ? said.slice(1) : said;
-  return hidden || run[0]?.startsWith("-") ? null : run;
+  const at = [...words.keys()].filter(k => k > i && redirectAt(words, k) === undefined), run = at.map(k => words[k]);
+  if (run[0] === "--") run.shift();
+  return run[0]?.startsWith("-") ? null : run;
 }
 // (what a command holds for the reading of its parts: the project's folder and the names of it and of each folder it
 // lies in, the folders the command may stand in, git's places, the project's repository, read once and only where
@@ -4398,18 +4473,24 @@ function mainPlace(parts, top, cwds, was, written) {
   return { top, written, cwds, names, places: was.places ?? gitPlaces(top), repos, named: was.named || any(w => ELSEWHERE.test(w)), sends: was.sends || subs.some(s => MAIN_SENDS.has(s)), pushes: was.pushes || subs.includes("push"), moved: was.moved || any(w => MOVES.has(nameOf(w))), blind: was.blind || movesBlind(parts) };
 }
 // (a part's words read on through each substitution it opens, `$(…)` or a backtick's, into the part after its close,
-// and so on to a part that opens none, as the shell reads one command's words: each substitution read as a word the
-// shell fills (`$_`), joined to the text either side of it that no blank parts from it; cut as the last part read is,
-// and given its `then`; the part itself where it opens none. It goes on only from a substitution whose close the
-// reader is sure of (`closedBy`, as closesOf gives it); where it is not, the words read so far are told so (`unclosed`).
+// and through each cut that is a redirection's own (`2>&1`, `&>`, `>|`: its `then`), into the part it gives, and so on
+// to a part that does neither, as the shell reads one command's words: each substitution read as a word the shell fills
+// (`$_`), joined to the text either side of it that no blank parts from it, and a redirection's cut joined back into its
+// word; cut as the last part read is; the part itself where it does neither. Each part a cut gives is still read on its
+// own too, as a shell that takes `&>` for a background's `&` reads it. It goes on only from a substitution whose close
+// the reader is sure of (`closedBy`, as closesOf gives it); where it is not, the words read so far are told so (`unclosed`).
 // Each character read is taken from `onward.left`, shared by every part of the command, so the reading of all its
 // parts is bounded in all; null once it runs out)
 function goneOn(parts, p, onward) {
-  if (!parts[p].opens) return parts[p];
+  if (!parts[p].opens && !parts[p].then) return parts[p];
   let text = parts[p].text, last = parts[p];
-  while (last.opens && last.closedBy) [text, last] = [`${text}${last.cut === "`" ? "$" : ""}_${last.closedBy.text}`, last.closedBy];
+  for (;;) {
+    if (last.opens && last.closedBy) [text, last] = [`${text}${last.cut === "`" ? "$" : ""}_${last.closedBy.text}`, last.closedBy];
+    else if (last.then) [text, last] = [`${text}${last.cut}${last.then.text}`, last.then];
+    else break;
+  }
   if ((onward.left -= text.length) < 0) return null;
-  return Object.assign(wordsOf(text), { cut: last.cut, opens: last.opens, unclosed: last.opens, then: last.then, before: parts[p].before, dups: parts[p].dups, rough: parts[p].rough, text });
+  return Object.assign(wordsOf(text), { cut: last.cut, opens: last.opens, unclosed: last.opens, before: parts[p].before, dups: parts[p].dups, rough: parts[p].rough, text });
 }
 // (whether the reader could not cut a command as the shell does, and cut it at each sign (`rough`), where the command
 // holds anything by which the shell may hold one of those signs within a word: a quote, a backslash, or a `${…}` or
@@ -4425,10 +4506,10 @@ const roughHeld = (parts, said) => parts.some(words => words.rough) && HOLDS_SIG
 // at most once and in turn, the first refusal ending the reading, past TEXTS_MANY texts or twice the command's length
 // and TEXTS_ROOM refused, so the reading of texts within texts is bounded in all, in their count and their length.
 // A command the reader could not cut as the shell does, holding what may hold a sign it cut at, is refused (roughHeld).
-// Its parts are read on through their substitutions (goneOn), the texts they run too, to four times the command's
+// Its parts are read on through their substitutions and redirections' cuts (goneOn), the texts they run too, to four times the command's
 // length and a few thousand more in all, past it refused.)
 const TEXTS_MANY = 32, TEXTS_ROOM = 4096;
-const UNJOINED = "gives `eval` or a shell's script words the hook may not join as the shell does (a first word that starts with `-`, which a shell may take for an option of its own and leave out, a redirection joined to a word, a command the hook could not cut as the shell does, whose quotes may hold its signs otherwise, or one cut short where the shell goes on, at a `<(…)` or `>(…)` or at a substitution whose close the hook is not sure of, as in a command that holds anywhere a `#`, `case`, a `<<`, a `$'…'`, `$\"…\"` or `$[…]`, or a `${…}` it cannot read, or at one past a redirection's `&` (`2>&1`), which it does not read on through there)";
+const UNJOINED = "gives `eval` or a shell's script words the hook may not join as the shell does (a first word that starts with `-`, which a shell may take for an option of its own and leave out, a redirection joined to a word, a command the hook could not cut as the shell does, whose quotes may hold its signs otherwise, or one cut short where the shell goes on, at a `<(…)` or `>(…)` or at a substitution whose close the hook is not sure of, as in a command that holds anywhere a `#`, `case`, a `<<`, a `$'…'`, `$\"…\"` or `$[…]`, or a `${…}` it cannot read)";
 const MANY_TEXTS = `holds more texts the shell runs (\`eval\`, \`sh -c\`), within one another or not, than the hook reads (more than ${TEXTS_MANY}, or more of their characters in all than twice the command's and ${TEXTS_ROOM} more)`;
 const textsBudget = text => ({ left: TEXTS_MANY, size: 2 * text.length + TEXTS_ROOM });
 const overBudget = (read, t) => --read.left < 0 || (read.size -= t.length) < 0;
@@ -4437,11 +4518,16 @@ const overBudget = (read, t) => --read.left < 0 || (read.size -= t.length) < 0;
 // reading's bound in all, that; null where it does neither)
 function partRead(parts, p, place, onward) {
   const words = parts[p], heads = headsOf(words), gone = goneOn(parts, p, onward);
-  if (gone === null) return { why: "holds more substitutions (`$(…)`, a backtick's), one after another or within one another, than the hook reads on through" };
+  if (gone === null) return { why: "holds more substitutions (`$(…)`, a backtick's) or redirections' cuts (`2>&1`), one after another or within one another, than the hook reads on through" };
   const goneHeads = gone === words ? heads : headsOf(gone);
-  return { words: gone, heads: goneHeads, why: gone.map((_, i) => gitMoveOf(gone, goneHeads, i, place)).find(Boolean) ?? partMoveOf(words, heads, place) };
+  return { words: gone, heads: goneHeads, why: (gluedPart(gone, isGit) ? GLUED_GIT : null) ?? gone.map((_, i) => gitMoveOf(gone, goneHeads, i, place)).find(Boolean) ?? partMoveOf(words, heads, place) };
 }
 export function mainMoveOf(text, root, cwd = root, outer = NO_OUTER, read = textsBudget(text)) {
+  if (reals) return mainMoveRead(text, root, cwd, outer, read);
+  reals = new Map();
+  try { return mainMoveRead(text, root, cwd, outer, read); } finally { reals = null; }
+}
+function mainMoveRead(text, root, cwd, outer, read) {
   const said = joined(text), parts = partsRead(said, said !== text), top = root ? realOf(root) : null, cwds = ledAll(parts, outer.cwds ?? [cwd ?? top]);
   if (roughHeld(parts, said)) return mainRefusal(ROUGH_HELD);
   if (cwds === null) return mainRefusal("moves from folder to folder more often than the hook follows");

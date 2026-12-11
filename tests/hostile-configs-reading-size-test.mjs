@@ -23,7 +23,14 @@ for (const f of ["../outside/x", "/etc/passwd", "C:\\x", "<script>x</script>"]) 
   r = sizes(marks({ read: { [f]: 5 } }));
   ok(fails(r) && r.out.includes("is no tracked file"), `reading-size.mjs: refuses with its mend a file read named ${f}, never counting it`);
 }
-ok(fails(sizes(marks({ past: { "../outside/x": 1 } }))), "reading-size.mjs: refuses with its mend a file past the split mark named outside the project");
+// (a path under the copy that the core's rules left is noted with the path it now has, never failed, as a project's
+// marks hold it until the sync's step writes it once the sync merges; an old path of the copy the map does not hold
+// fails as any other: #2472)
+r = sizes(marks({ read: { "a.md": 20000, "core/modules/how-to-work.md": 20000 } }));
+ok(r.status === 0 && r.out.includes('note core/modules/how-to-work.md is listed under "read"') && r.out.includes("now core/roles/shared/how-to-work.md"), "reading-size.mjs: a path the core's rules left, under \"read\", is noted with its new one and fails nothing", r.out);
+r = sizes(marks({ read: { "a.md": 20000, "core/modules/none.md": 20000 } }));
+ok(fails(r) && r.out.includes("core/modules/none.md is listed under \"read\"") && r.out.includes("is no tracked file"), "reading-size.mjs: a path under the copy that its map does not hold, under \"read\", fails as before", r.out);
+ok(fails(sizes(marks({ past: { "../outside/x": 1 } }))),"reading-size.mjs: refuses with its mend a file past the split mark named outside the project");
 // (a line of "past" as { "mark", "why" } (#469): a mark out of range or missing, a why of the wrong type, each refused;
 // a why too long or of markup is text, printed by no failure, and the line is read as any other)
 for (const [line, what] of [[{ mark: 0, why: "x" }, "a mark of 0"], [{ mark: -1, why: "x" }, "a mark of -1"], [{ mark: 1.5, why: "x" }, "a mark of 1.5"], [{ why: "x" }, "no mark"],

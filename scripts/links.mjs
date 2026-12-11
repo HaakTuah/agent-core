@@ -142,10 +142,18 @@ export function baseTree(sha, under, paths) {
 // could not run, else { read, count, fails, notes }, `read` the files it read (the rest, no Markdown, no UTF-8 or
 // refused by the reader, are left to the core's own reading). In the core's run (`base` ""), each finding fails; in a
 // project's, those the base (a commit's SHA) held are noted, read the same way from its files in a folder of this run's
-// own; with no base (null), or one whose links could not be read, each is noted.
-export function checkRules({ program, rules, tracked, folders, text, base }) {
+// own; with no base (null), or one whose links could not be read, each is noted. In a project's, a link to a path the
+// core's rules left is noted with its new path, whatever the base held (`left`: that path, or null; pointers.mjs, #2472).
+export function checkRules({ program, rules, tracked, folders, text, base, left = /** @type {(to: string) => string | null} */ (() => null) }) {
   const read = rules.filter(f => lycheeReads(f) && readable(ownText(f, { bytes: true })));
   const head = run({ program, root: fs.realpathSync("."), files: read, tracked, folders, text });
+  const gone = base === "" || head.unread ? [] : head.found.filter(f => f.kind === "file" && left(f.to));
+  if (!gone.length) return checked(program, read, head, base);
+  const r = checked(program, read, { ...head, found: head.found.filter(f => !gone.includes(f)) }, base);
+  return { ...r, notes: [...gone.map(f => own`${f.file}:${f.line}: the link to ${f.to} leads to a path the core's rules left, now ${left(f.to)}, so it fails nothing. Mend: point it at ${left(f.to)}, as the sync's step does`), ...r.notes] };
+}
+// checkRules on lychee's findings `head`, the links of a path the rules left taken out.
+function checked(program, read, head, base) {
   if (head.unread || !head.found.length || !base) return { read, ...head, ...(head.unread ? {} : compared(head.found, base === "" ? [] : null)) };
   let was = null;
   try {
