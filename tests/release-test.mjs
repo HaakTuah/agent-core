@@ -13,7 +13,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { OWN, STOP, costed, decide, held, inTheCore, next, older, stopSwitch, tagged, told, tried, whyNot } from "../scripts/release.mjs";
 import { fullRun } from "../scripts/full-tests.mjs";
-import { cutWay, kept as keptInCore, shipped, stays } from "../scripts/release-way.mjs";
+import { cutWay, shipped, stays } from "../scripts/release-way.mjs";
+import { kept as keptInCore } from "../scripts/copy-tree.mjs";
 import { matters } from "../scripts/releases.mjs";
 import { ownMendOf } from "../scripts/own-mend.mjs";
 import { TRIAL, trialRecord } from "../scripts/release-trial.mjs";
@@ -277,7 +278,7 @@ ok(JSON.stringify(release.on.push) === JSON.stringify({ branches: ["main"], path
   const root = path.resolve(fileURLToPath(new URL("..", import.meta.url))), listed = git(root, "ls-files", "-z").split("\0").filter(Boolean);
   const wider = listed.filter(f => stays(f) && matters(f, null) && !keptInCore(f)), narrower = listed.filter(f => !stays(f) && !matters(f, null) && !/^scripts\/[^/]+-test\.mjs$/.test(f));
   const imports = listed.filter(f => !stays(f) && /\.mjs$/.test(f)).flatMap(f => [...fs.readFileSync(path.join(root, f), "utf8").matchAll(/(?:from|import\()\s*["'](\.[^"']*)["']/g)].map(m => [f, path.posix.join(path.posix.dirname(f), m[1])])).filter(([, to]) => stays(to));
-  ok(stays("tests/x") && stays("reports/a.json") && stays("words/a.md") && stays("AGENTS.md") && stays("CLAUDE.md") && !stays("setup/CLAUDE.md") && !stays("AGENTS.mdx") &&stays(".github/ISSUE_TEMPLATE/f.yml") && stays("QUEUE.md") && stays(".github/workflows/tests.yml")
+  ok(stays("tests/x") && stays("reports/a.json") && stays("words/a.md") && stays("AGENTS.md") && stays("CLAUDE.md") && !stays("setup/CLAUDE.md") && !stays("AGENTS.mdx") && stays(".github/ISSUE_TEMPLATE/f.yml") && stays("QUEUE.md") && stays(".github/workflows/tests.yml")
     && ["scripts/x-test.mjs", "testsuite/x.mjs", "archive/instructions.md", "choices/x.md", "inventory/jobs/050-release.md", "scripts/holders/x.json", ".github/shape-baseline.json", ".github/workflows/core.yml", "docs/QUEUE.md"].every(f => !stays(f))
     && listed.length > 100 && listed.some(f => !stays(f) && /\.mjs$/.test(f)) && !wider.length && !narrower.length && !imports.length,
     "the way counts every file of the copy's tree as shipping but the folders and files kept in the core, its issue forms and its own files, which the sync's list of what never matters leaves out too; no script that ships imports one it leaves out (#2416, point 3)",

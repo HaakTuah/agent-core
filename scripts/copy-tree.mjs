@@ -3,7 +3,7 @@
 // `/tests export-ignore`, `/AGENTS.md export-ignore` and `/CLAUDE.md export-ignore`, which `git archive` obeys when the
 // sync makes the copy; #252, #527, #2590). A pin from before such a line keeps that entry, and so does any other
 // spelling of the line: each is read as a whole line, byte for byte, as
-// core.yml reads it (`grep -x`). Only these names are read, the same list as core.yml's (copy-tree-test.mjs holds the
+// core.yml reads it (`grep -x -F`). Only these names are read, the same list as core.yml's (copy-tree-test.mjs holds the
 // two and .gitattributes to it), so a line for another entry needs both changed first. Built in the repository whose git folder is
 // `gitDir` (a bare repository's own folder, or a clone's .git), from the pin's own entries: each call names that folder
 // outright, as releases.mjs says a bare repository must be. And how two trees are compared, here and in core.yml alike
@@ -21,15 +21,17 @@ import { own } from "./own-mend.mjs";
 guardProcess();
 
 export const KEPT = ["reports", "words", "tests", "AGENTS.md", "CLAUDE.md"];
+/** Whether a file's path (from the core's root) is one KEPT names or stands inside one: what the copy leaves out. */
+export const kept = (file) => KEPT.some((name) => file === name || file.startsWith(`${name}/`));
 const git = (args, gitDir, input) =>
   inBare(gitDir, args, { input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], maxBuffer: 1 << 26 });
 
 export function copyTree(pin, gitDir) {
   let attributes = "";
   try { attributes = git(["show", `${pin}:.gitattributes`], gitDir); } catch { /* (none at that pin) */ }
-  const lines = attributes.split("\n"), kept = KEPT.filter((name) => lines.includes(`/${name} export-ignore`));
-  if (!kept.length) return git(["rev-parse", `${pin}^{tree}`], gitDir).trim();
-  const entries = git(["ls-tree", "-z", pin], gitDir).split("\0").filter((entry) => entry && !kept.includes(entry.slice(entry.indexOf("\t") + 1)));
+  const lines = attributes.split("\n"), ignored = KEPT.filter((name) => lines.includes(`/${name} export-ignore`));
+  if (!ignored.length) return git(["rev-parse", `${pin}^{tree}`], gitDir).trim();
+  const entries = git(["ls-tree", "-z", pin], gitDir).split("\0").filter((entry) => entry && !ignored.includes(entry.slice(entry.indexOf("\t") + 1)));
   return git(["mktree", "-z"], gitDir, entries.map((entry) => `${entry}\0`).join("")).trim();
 }
 
