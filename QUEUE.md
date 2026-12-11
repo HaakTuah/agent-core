@@ -5,15 +5,15 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 
 ## In order
 
-### Release 10's must-haves: #2474
+### #2581 first, then release 10's must-haves: #2474
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
+| #2581 | rule builder; two security reviews | |
 | #1968 | rule builder; the rules that go or move first | |
 | #441, with #484's 6 to 10 | rule builder | |
-| #1156, #1255, #1778's rest | builder; a split each, meaning kept; #1255 after #1161 | |
+| #1778's rest | builder; a split, meaning kept | |
 | #692, points 2 to 5 | rule builder; rebuilt on `main` from the reading branch | |
-| #2472 | rule builder | |
 | #2265, point 1 | Opus at high | the splits |
 | #1968's checks | rule builder | #1968 |
 | #1528 | strongest builder | rows above |
@@ -53,7 +53,7 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 | #2350 | rule builder; two security reviews | #2251 |
 | #1758 | builder on Opus at high; a step a PR, in order; two security reviews | |
 | #204 | builder; it changes what a builder and the orchestrator read at their start | |
-| #1161, #1176, #1178, #2529 | builder; one PR | |
+| #2529 | builder | |
 | #1822, #2224 | rule builder at high; two security reviews | |
 
 ### Reviews, lanes and the adviser
@@ -75,7 +75,7 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #2535, #2352 | builder | |
+| #2535, #2352, #1992 | builder | |
 | #812 | builder; on Sonnet | |
 | #593, points 6, 7 widened, 10 and 11 | rule builder | #593's points 1 to 3 |
 | #308, #457 | rule builder | |
@@ -86,7 +86,7 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 | #1534, #1503, #1484, #971, #1626, #1532 | rule builder; meaning kept; one at a time | after #1118's open batches |
 | #1847, #822, #805, #795, #815 | rule builder, #815 a step each | |
 | #2342, #2376 points 1, 3 to 6, #1844, #2424's 1 to 4, #2428 bar its last point, #2181, #2333's 1 to 4 | builder; meaning kept | #2181's 5: #2172; #2333's 3: #2265's 1 |
-| #2366, #1947, #2442, #2456, #2087, #1548 point 12, #2282's 3 to 6, 10, 12, 14 and 15, #2532, #2488, #2557 | builder; meaning kept | #1548's 12: #2391, #2411; #2557: #2534 |
+| #2366, #1947, #2442, #2456, #2087, #1548 point 12, #2282's 3 to 6, 10, 12, 14 and 15, #2532, #2488, #2557 | builder; meaning kept | #1548's 12: #2391, #2411 |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 
 ## Beside any line

@@ -170,6 +170,36 @@ ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One
       "an issue labelled bug (its label in any case) with none of its template's headings is listed, one in a comment or of another template's counting for none; one with no assignee too; another kind and another account's issue are not read", JSON.stringify(listed));
     ok(/\.github\/ISSUE_TEMPLATE\//.test(listed?.what) && /assign it to the owner's account/.test(listed?.what), "its mend names the templates' folder and the assignee to set");
     ok(check({ owner, have: all, issues: [issue(51, "No headings.", ["bug"])] }).every(f => !f.what.startsWith("The headings of its template")), "where no template gives the label, no heading is asked");
+    // (a bug says how to make it happen, under its template's heading, in words other than the template's own)
+    const asks = path.join(tmp, "asks");
+    fs.mkdirSync(asks);
+    fs.writeFileSync(path.join(asks, "bug.md"), `---\nlabels: bug\n---\n**What happened**\nIn plain words.\n\n**${LIST.headings.replay}**\nThe steps, or the record to replay.\n<!-- a comment is not read -->\n\n**Where**\nThe version.\n`);
+    const replay = templatesIn(asks), fresh = "2026-12-12T09:00:00Z";
+    ok([...(replay.prompts.get("bug") ?? [])].join() === "The steps, or the record to replay.", "a template's own words under the heading are read, its comments left out", JSON.stringify([...replay.prompts]));
+    const steps = (number, body, extra = {}) => issue(number, body, ["bug"], { created_at: fresh, ...extra });
+    const told = check({ owner, have: all, templates: replay, issues: [
+      steps(60, `**What happened**\nIt broke.\n\n**${LIST.headings.replay}**\nRun the look twice.\n\n**Where**\nmain`),
+      steps(61, `**What happened**\nIt broke.\n\n**${LIST.headings.replay}**\nNone found: it came once.`),
+      steps(62, "**What happened**\nIt broke."),
+      steps(63, `**What happened**\nIt broke.\n\n### ${LIST.headings.replay}:\n\n**Where**\nmain`),
+      steps(64, `**What happened**\nIt broke.\n\n**${LIST.headings.replay}**\nThe steps, or the record to replay.\n\n**Where**\nmain`),
+      steps(65, `**What happened**\nIt broke.\n\n**${LIST.headings.replay}**\n<!--\nRun the look.\n-->\nFound while: a task`),
+      steps(66, "**What happened**\nIt broke.", { created_at: "2026-12-11T23:59:59Z" }),
+      steps(67, "**What happened**\nIt broke.", { user: other }),
+      issue(68, "**What happened**\nIt broke.", ["enhancement"], { created_at: fresh }),
+      steps(69, "**What happened**\nIt broke.", { labels: L("queued", "by:builder", "Bug") }),
+      steps(70, `**What happened**\nIt broke.\n\n**${LIST.headings.replay}**\n\`\`\`\nnode scripts/look.mjs\n# twice\n\`\`\`\n\n**Where**\nmain`),
+      steps(71, `**What happened**\nIt broke.\n\n\`\`\`\n**${LIST.headings.replay}**\nRun the look.\n\`\`\``),
+      steps(72, `**What happened**\nIt broke.\n\n**${LIST.headings.replay}**\n\n**Found while:** a task`),
+      steps(73, `**What happened**\nIt broke.\n\n**${LIST.headings.replay}**\n\`\`\`\n\n\`\`\`\n\n**Where**\nmain`),
+      steps(74, `**What happened**\nIt broke.\n\n**${LIST.headings.replay}**\n~~~\n# node scripts/look.mjs\n~~~`),
+    ] }).find(f => f.what.startsWith("The steps, or the record to replay"));
+    ok(told?.items.join() === `#62 (no heading "${LIST.headings.replay}"),#63 (nothing under it but its template's words),#64 (nothing under it but its template's words),#65 (nothing under it but its template's words),#69 (no heading "${LIST.headings.replay}"),#71 (no heading "${LIST.headings.replay}"),#72 (nothing under it but its template's words),#73 (nothing under it but its template's words)`,
+      "a bug filed since the day with no heading that asks how to make it happen (one in a fenced block counting for none), nothing under it, an empty fenced block, only the template's words, or only a comment before its \"Found while:\" line, in bold or not, is listed; steps, in a fenced block too, even one line of it like a heading, or a word that none were found, pass; one filed before, another account's and another kind are not read", JSON.stringify(told));
+    ok(/core\/tasks\/bugs\.md/.test(told?.what) && /say so there/.test(told?.what), "its mend names the rule and lets a writer who found no steps say so");
+    ok(check({ owner, have: all, templates, issues: [steps(62, "**What happened**\nIt broke.")] }).every(f => !f.what.startsWith("The steps, or the record")), "where the bug template holds no such heading, none is asked");
+    for (const at of [".github/ISSUE_TEMPLATE/bug_report.md", "setup/template/issue-bug.md.tmpl"])
+      ok(fs.readFileSync(at, "utf8").includes(`**${LIST.headings.replay}**`), `the bug template ${at} holds the heading that asks how to make it happen, which the check reads`);
   } finally { removeScratch(tmp); }
 }
 
