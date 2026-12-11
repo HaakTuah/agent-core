@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LIST, NO_TESTS, NPMRC, fillable, folderOf, leftFor, lineOf, named, packageList, readProject, rowFor, setUp, testRunner, written } from "../scripts/mutation-tools.mjs";
-import { scratch, scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { licenceOk, policy } from "../scripts/licences.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { toolOf } from "../scripts/strength.mjs";
@@ -221,7 +221,7 @@ try {
   r = run("--wrte");
   ok(r.status === 1 && /Mend: /.test(r.stderr), "an unknown argument fails with its mend", r.stderr);
 } finally {
-  fs.rmSync(dir, { recursive: true, force: true });
+  removeScratch(dir);
 }
 
 // ---- a project's own tool (#2265, point 6): in a project of C#, Python and PowerShell, the row's mend offers the
@@ -241,7 +241,7 @@ try {
     const r = spawnSync(process.execPath, [SCRIPT, "--write"], { cwd: own, encoding: "utf8" });
     ok(r.status === 0 && fs.readFileSync(path.join(own, "core-manifest.md"), "utf8") === ownRow && named({ root: own, manifest: ownRow }) === null && !fs.existsSync(path.join(own, "checks/mutation")),
       "a row that names the project's own tool stays under --write, and the step asks nothing of it", r.stdout + r.stderr);
-  } finally { fs.rmSync(own, { recursive: true, force: true }); }
+  } finally { removeScratch(own); }
 }
 
 // ---- the round trip (#1108): in a project the starter kit writes of each kind the upgrade test holds, once it holds code and

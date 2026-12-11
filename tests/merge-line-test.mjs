@@ -15,7 +15,7 @@ import { CORE } from "../scripts/core-address.mjs";
 import { cancel, coreOwn, facts, follows, main, override } from "../scripts/merge-line.mjs";
 import fs from "node:fs";
 import path from "node:path";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500)}`}`); } };
@@ -92,19 +92,36 @@ ok(f.newest.state === null && /read them before a merge/.test(follows(f)), "chec
 f = facts({ repo: "o/n", gh: host({ rules: [], newest: runsOf(["failure"]) }) });
 ok(f.users === "merges" && f.newest.state === "failed" && /published on a merge alone/.test(follows(f)) && /no pull request but its fix merges/.test(follows(f)) && /auto-merge off on every other open pull request/.test(follows(f)), "where users get each merge, a failed check on the newest commit stops every merge but the fix all the same", follows(f));
 // In the core a run of its release workflow that failed in its cut alone is no check of the commit, so a cut refused
-// never reads as a red main, its Windows test counted as any check, and a run whose jobs cannot be read counted too;
-// in a project its own release workflow is one of its checks (#2355).
+// never reads as a red main (#2355); nor does one that failed in its jobs on Windows alone, a platform its pull requests
+// do not test on, which is said, with the bug to file and no release cut (#2600); a job failed on another platform, a
+// job with no labels and a run whose jobs cannot be read are counted as any check is; in a project its own release
+// workflow is one of its checks.
 const cutRefused = { total_count: 2, workflow_runs: [{ name: "tests", path: ".github/workflows/tests.yml", status: "completed", conclusion: "success" }, { id: 77, name: "release", path: ".github/workflows/release.yml", status: "completed", conclusion: "failure" }] };
-const ran = (test, cut) => [{ name: "upgrade (windows-latest, older-pre, main)", status: "completed", conclusion: test }, { name: "release", status: "completed", conclusion: cut }];
+const ran = (test, cut, labels = ["windows-latest"]) => [{ name: "upgrade (windows-latest, older-pre, main)", labels, status: "completed", conclusion: test }, { name: "release", labels: ["ubuntu-latest"], status: "completed", conclusion: cut }];
 const asCore = gh => route => gh(route.replace(`repos/${CORE}`, "repos/o/n"));
 // (no trial runs: release-due-test.mjs reads trialRuns itself)
 const quiet = () => ({ runs: false, said: "Not due" });
 const inCore = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused, jobs: { 77: ran("success", "failure") } })), trial: quiet });
 const testFailed = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused, jobs: { 77: ran("failure", "skipped") } })), trial: quiet });
+const bothFailed = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused, jobs: { 77: ran("failure", "failure") } })), trial: quiet });
+const elsewhere = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused, jobs: { 77: ran("failure", "skipped", ["ubuntu-latest"]) } })), trial: quiet });
+const mixed = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused, jobs: { 77: [...ran("failure", "skipped"), { name: "main", labels: ["ubuntu-latest"], status: "completed", conclusion: "failure" }] } })), trial: quiet });
+const unlabelled = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused, jobs: { 77: ran("failure", "skipped", null) } })), trial: quiet });
 const jobsUnread = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused })), trial: quiet });
 const inProject = facts({ repo: "o/n", manifest: releases, gh: host({ rules: [], newest: cutRefused, jobs: { 77: ran("success", "failure") } }) });
-ok(inCore.newest.state === "passed" && testFailed.newest.state === "failed" && jobsUnread.newest.state === "failed" && inProject.newest.state === "failed" && /release: failure/.test(inProject.said.at(-1)),
-  "a cut refused on the core's main is no failed check there, where its Windows test failed is, as a run whose jobs cannot be read, and a project's own release run", `${inCore.said.at(-1)} | ${testFailed.said.at(-1)} | ${jobsUnread.said.at(-1)} | ${inProject.said.at(-1)}`);
+const winProject = facts({ repo: "o/n", manifest: releases, gh: host({ rules: [], newest: cutRefused, jobs: { 77: ran("failure", "skipped") } }) });
+ok(inCore.newest.state === "passed" && !inCore.newest.aside.length && !/set aside/.test(inCore.said.at(-1)) && !/holds no merge/.test(follows(inCore))
+  && jobsUnread.newest.state === "failed" && inProject.newest.state === "failed" && /release: failure/.test(inProject.said.at(-1)),
+  "a cut refused on the core's main is no failed check there, where a run whose jobs cannot be read is, and a project's own release run", `${inCore.said.at(-1)} | ${jobsUnread.said.at(-1)} | ${inProject.said.at(-1)}`);
+ok(testFailed.newest.state === "passed" && bothFailed.newest.state === "passed"
+  && /set aside, holding no merge but every release, a check failed only on Windows[^]*upgrade \(windows-latest, older-pre, main\): failure/.test(testFailed.said.at(-1))
+  && /holds no merge, but no release is cut until it passes; file it as a bug at once/.test(follows(testFailed)) && /lane of its own ahead of the other bugs/.test(follows(bothFailed))
+  && !/no pull request but its fix merges/.test(follows(testFailed)),
+  "the core's upgrade test failed on Windows alone, with or without its cut, holds no merge, and the merge line says to file it and that no release is cut (#2600)", `${testFailed.said.at(-1)} | ${follows(testFailed)}`);
+ok(elsewhere.newest.state === "failed" && unlabelled.newest.state === "failed" && winProject.newest.state === "failed" && !winProject.newest.aside.length
+  && mixed.newest.state === "failed" && !mixed.newest.aside.length && !/holds no merge/.test(follows(mixed))
+  && /no pull request but its fix merges/.test(follows(elsewhere)) && !/holds no merge/.test(follows(elsewhere)),
+  "a job of the core's release run failed on a platform the pull requests test on, alone or beside one on Windows, or with no labels read, holds merges, as a project's release run failed on Windows does", `${elsewhere.said.at(-1)} | ${mixed.said.at(-1)} | ${unlabelled.said.at(-1)} | ${winProject.said.at(-1)}`);
 // While a release's trial runs, or that cannot be read, a pull request that changes a workflow waits in the core's
 // line, read at main's newest commit as the host gives it; in a project nothing is read of it (#2445).
 const heads = [];
@@ -127,7 +144,7 @@ fs.writeFileSync(path.join(root, "AGENTS.md"), "the *users get*:\n`releases`, it
 ok(override(coreOwn(root), "users get", ["merges", "releases"]) === "releases", "the core reads its own *users get* from its AGENTS.md, across a line's end");
 fs.writeFileSync(path.join(root, "AGENTS.md"), "no such slot\n");
 ok(coreOwn(root) === null && coreOwn(path.join(root, "none")) === null, "and nothing where it names none, or outside the core");
-fs.rmSync(root, { recursive: true, force: true });
+removeScratch(root);
 
 // The cancelling: the front #1 (head a) and the next #2 (head b); runs queued of #1, #2, #3 (head c), main's, and a
 // push's; and, spared, a run on the front's branch at a newer head, one of a pull request into another branch, and a

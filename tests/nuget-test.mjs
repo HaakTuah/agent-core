@@ -15,7 +15,7 @@ import { fetchAll } from "../scripts/nuget-fetch.mjs";
 import { packagesOf } from "../scripts/lookup.mjs";
 import { mended, unmended } from "../scripts/mend.mjs";
 import { parserLeftOut } from "../scripts/packages.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 // (each failure the check gives in this test, read as it prints it, for its mend; the last assertion says which did not
 // say one)
@@ -59,7 +59,7 @@ try {
     const got = await fetchAll(mixed, vendorRoot, ["src/App/packages.lock.json"], bareFetch, [], {}).then(() => "read", (e) => e.message);
     ok(got === "read" && packagesOf(mixed, vendorRoot, null, true).head.length === 1, "the fetch before the restore and the lookup of a new package read a source of the project's own named core/ as the check does, the copy being elsewhere", String(got));
   } finally { fs.rmSync(bareFetch, { recursive: true, force: true }); }
-} finally { fs.rmSync(vendorRoot, { recursive: true, force: true }); fs.rmSync(bareRoot, { recursive: true, force: true }); }
+} finally { removeScratch(vendorRoot); removeScratch(bareRoot); }
 ok(["http://pkgs.example.com/", "https://user:word@pkgs.example.com/", "https://pkgs.example.com/v3?key=1", "https://pkgs.example.com/a b", "https://-pkgs.example.com/", "https://169.254.169.254/", "https://localhost/", "https://pkgs..example.com/", "https://pkgs.example.com/a/../b", "../out/", "/abs/", "vendor", "./", "./vendor/", "vendor//x/", "vendor/../x/", ".git/", ".../", "core/", "Core/scripts/", "-x/", "--source/", REGISTRY, REGISTRY.toUpperCase(), 5, "vendor/\n--source\nhttps://pkgs.example.com/"]
   .every(s => throws(() => nugetConfig({ nuget: { sources: [s] } }))) && throws(() => nugetConfig({ nuget: { sources: "vendor/" } })) && throws(() => nugetConfig({ nuget: { sources: ["vendor/", "vendor/"] } })),
   "a source is an https address of a named host, with no sign-in or question in it, or a folder inside the project that is not the core's copy or git's own; never the registry again, never one twice, never a word a restore could read as an option");

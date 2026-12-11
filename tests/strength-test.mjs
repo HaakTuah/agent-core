@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { baselineOf, changedLines, filesArg, headerName, linesArg, runTool, source, toolOf, toTool } from "../scripts/strength.mjs";
 import { Refused } from "../scripts/strength-report.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500).replace(/\n/g, "\n     ")}`}`); } };
@@ -213,7 +213,7 @@ try {
   }
   r = run([], { STRENGTH_BASE: "no-such-branch" });
   ok(r.status === 1 && mended(r.stderr), "a base that is no commit here is refused, with its mend", r.stderr);
-} finally { fs.rmSync(dir, { recursive: true, force: true }); }
+} finally { removeScratch(dir); }
 
 console.log(`\n${count - failed} of ${count} passed`);
 if (failed) process.exitCode = 1;

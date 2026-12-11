@@ -13,7 +13,7 @@ import { BOUND, standing } from "../scripts/shape-files.mjs";
 import { fileURLToPath } from "node:url";
 import { mended as mendedFrom } from "../scripts/mend.mjs";
 import { checkout, copied, OWN_SCRIPT } from "../scripts/core-path-scratch.mjs";
-import { projectOf, scratchDir, tally } from "../scripts/scratch-core.mjs";
+import { projectOf, removeScratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { config, csLong, long, same, two, fn, nested, loose, listed, stale, dn, paired, pairs } from "../scripts/shape-scratch.mjs";
 
 const { ok, done } = tally();
@@ -317,7 +317,7 @@ ok(["../shape.json", "checks/../../shape.json", "/etc/shape.json", "C:/shape.jso
   for (const a of [["init", "-q"], ["add", "shape.json"]]) execFileSync("git", a, { cwd: bare });
   const said = spawnSync(process.execPath, ["core/scripts/shape.mjs", "shape.json", "--first"], { cwd: bare, encoding: "utf8", env: { ...process.env, SHAPE_BASE: "" } });
   ok(said.status === 0 && /^::warning::The config's shape was not checked: the package ajv is not installed.*\. Mend: /m.test(said.stdout), "and the check says so as a warning, with its mend, and goes on", `${said.stdout}${said.stderr}`);
-  fs.rmSync(bare, { recursive: true, force: true });
+  removeScratch(bare);
 }
 
 // (a file of code past the bound the check reads is refused, never passed over as if it were not there)

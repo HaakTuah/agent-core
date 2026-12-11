@@ -11,7 +11,7 @@ import { DAYS, LISTED, TITLE, TRIPPED, due, look, report, signs, tripped, trippe
 import { MEASURES, MOST, parse, records } from "../scripts/choices-records.mjs";
 import { rulesOf } from "../scripts/dose.mjs";
 import { DUE } from "../scripts/look.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -130,7 +130,7 @@ putIn("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.jso
 putIn("docs/choices.md", sign("`files > 0`"));
 ok(signs({ manifest: "", root: measuredProject }).body === null && /reads no file of code here/.test(signs({ manifest: "", root: measuredProject }).unread ?? ""),
   "where the shape check reads no file of code (a project in another language), a measure is said unread, never a sign that silently cannot trip");
-fs.rmSync(measuredProject, { recursive: true, force: true });
+removeScratch(measuredProject);
 const many = parse(Array.from({ length: 5000 }, (_, i) => `## Choice: c${i}\nTrips when: \`files > 1\`, \`nothing > 1\`\n`).join(""));
 const long = trippedBody("docs/choices.md", tripped(many, reads), many, "core/");
 ok(long.length < 20000 && long.split("\n").filter(l => l.startsWith("- `c")).length === 2 * LISTED && /- and 4970 more: `node core\/scripts\/choices\.mjs` lists them/.test(long),
@@ -144,7 +144,7 @@ const ownRecords = parse(records(rulesOf(null, path.join(here, "..")).rules, pat
 ok(!ownSigns.unread && ownRecords.records.some(rec => rec.conditions.length) && ownRecords.records.every(rec => !rec.unknown.length),
   "the core's own records name a measure the look reads, and every condition they write reads (whether one holds is the look's to say, never a test's: a sign that trips fails no pull request)", JSON.stringify(ownSigns));
 
-fs.rmSync(tmp, { recursive: true, force: true });
+removeScratch(tmp);
 
 console.log(`\n${count - failed} of ${count} passed`);
 if (failed) process.exitCode = 1;

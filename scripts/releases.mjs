@@ -197,8 +197,8 @@ export function greenMain(dir, ask = route => execFileSync("gh", ["api", route],
 export const OWN = ".github/workflows/release.yml";
 
 // The job of the release workflow that cuts: in the core, where `main`'s checks are read, a run of it whose failed
-// jobs are this one alone is set aside, a cut refused, its other jobs, the Windows test among them, counted as any
-// check is (#2355).
+// jobs are this one alone is set aside, a cut refused (#2355); its other jobs are counted as any check is, save that
+// the merge line also sets aside its jobs on Windows, a platform the pull requests do not test on (#2600).
 export const CUT_JOB = "release";
 
 // Why a release may not stand on a commit yet, each reason a line, from GitHub's list of the workflow runs that the

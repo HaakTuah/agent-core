@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { RECORD, due, main, record, said } from "../scripts/core-reading.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { ROOT, rulesAt, rulesWithHidden, takenRules, rules } from "../scripts/rules.mjs";
-import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
 const ID = n => String(n).repeat(40);
@@ -229,6 +229,6 @@ const commits = {
   // (the command's own exit code and failure line, which only a process shows)
   const wrong = spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/core-reading.mjs", import.meta.url)), "--all"], { cwd: here, encoding: "utf8" });
   ok(wrong.status === 1 && mended(wrong.stderr.trim()), "an option it does not know fails, with its mend", wrong.stderr);
-  fs.rmSync(here, { recursive: true, force: true });
+  removeScratch(here);
 }
 done("what rulesAt reads once and what it reads each time, and what a reading against the core finds due");

@@ -96,8 +96,8 @@ of these rules read the *shape check*'s config.
   it followed as "A correction is marked" says (`roles/shared/inbox.md`), narrowed and fixed as "The default branch is
   tested at its newest commit", above, says. It does not mean a check is run until it passes, nor a second run where the
   mend names something to change, nor a retry the host's workflows make by themselves, which would hide what a second
-  run counts; nor that other lanes stop while the default branch is red: they go on, and only merges wait
-  (`tasks/hosts.md`). Reason: on 17 November 2026 a suite failed on the core's default branch for a fetch that failed,
+  run counts; nor that other lanes stop while the default branch is red: they go on, and only merges wait, save where
+  it failed only on a platform the pull requests do not test on (`tasks/hosts.md`). Reason: on 17 November 2026 a suite failed on the core's default branch for a fetch that failed,
   its mend said to run it again, and no session was left to read it, while a release waits on a green default branch; a
   second run that hides an unsteady test is only a stopgap, and such a test is mended once it is counted. Held by the
   scheduled look, which keeps an issue open while a check on the default branch's newest commit has failed

@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { auditDue, auditIsDue, auditOf, BATCH, cleaningDue, DAYS, DEBT, fileOf, MOVED, named, reading, rulesOf, STANDARD, stateOf, TITLES, worstFirst } from "../scripts/dose.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { shallowCopy } from "../scripts/scratch-shallow.mjs";
 
 let failed = 0, count = 0;
@@ -92,7 +92,7 @@ ok(/a cleaning batch is done/.test(auditIsDue({ manifest, at: now, root: dir }).
   const gap = cleaningDue({ manifest, at: new Date().toISOString(), root: cut }), cli = spawnSync(process.execPath, [script], { cwd: cut, encoding: "utf8", env: { ...process.env, SHAPE_BASE: "" } });
   ok(gap.body === null && /shallow/.test(gap.unread) && /boundary/.test(gap.unread) && !/Mend:/.test(gap.unread), "in a shallow clone the cleaning task is left unread, not counted from the part the clone holds", gap.unread);
   ok(cli.status === 1 && mended(`${cli.stdout}${cli.stderr}`) && /git fetch --unshallow/.test(cli.stderr), "and the script fails there, saying the mend", `${cli.stdout}${cli.stderr}`);
-  fs.rmSync(cut, { recursive: true, force: true });
+  removeScratch(cut);
 }
 put("core-manifest.md", `${manifest}| *dose* | \`in standard\` |\n`);
 run(script, ["--audited"]);

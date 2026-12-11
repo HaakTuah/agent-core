@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { exactPath, forget, ignoredAt, ignoredDone, objectAt, settle, settleIgnored, textAt } from "../scripts/git-objects.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what) => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}`); } };
@@ -236,6 +236,6 @@ ok(unasked === undefined && tookMs < 30_000, `a repository whose settings the en
 ok(["a", "d/f", ".claude/settings.json", "a b", "a\\b", "..a", "a..", ".x/y."].every(exactPath), "a path of plain steps is exact");
 ok(["", ":a", "a//b", "/a", "a/", "./a", "a/./b", "../a", "a/../b", "a/..", "a\nb", "a\rb"].every(p => !exactPath(p)), "a path with an empty step, a . or .. step, magic or a line's end is not");
 
-fs.rmSync(base, { recursive: true, force: true });
+removeScratch(base);
 console.log(`${count - failed} of ${count} passed`);
 process.exit(failed ? 1 : 0);

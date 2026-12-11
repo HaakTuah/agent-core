@@ -15,7 +15,7 @@ import { places, rewritten, writersGiven } from "../scripts/step-checks-modules.
 import modules from "../scripts/steps/160-the-modules-a-project-takes.mjs";
 import { writable } from "../scripts/step-writers.mjs";
 import { REPORTS, writersAsked } from "../scripts/sync.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, more = "") => { count++; if (!cond) { failed++; console.error(`FAIL: ${what}${more ? `\n${more}` : ""}`); } };
@@ -192,7 +192,7 @@ try {
   r = spawnSync(process.execPath, ["core/scripts/manifest-reads.mjs"], { cwd: root, encoding: "utf8" });
   ok(r.status === 0 && /^note the manifest could not be read/m.test(r.stdout) && !r.stdout.includes(root) && !r.stdout.includes(fs.realpathSync(root)), "no manifest at all is a note, never a failure, naming the file from the project's root, never by its place on this machine", r.stdout + r.stderr);
 } finally {
-  fs.rmSync(root, { recursive: true, force: true });
+  removeScratch(root);
 }
 
 // the core's own repository
@@ -206,7 +206,7 @@ ok(self.status === 0, "each slot of the core's own README carries its mark", sel
     execFileSync("git", ["init", "-q"], { cwd: dir, stdio: "ignore" });
     const r = spawnSync(process.execPath, [path.join(dir, "scripts/manifest-reads.mjs"), "--core"], { encoding: "utf8" });
     ok(r.status === 1 && /\*large file\* carries none of the three marks/.test(r.stderr) && mended(r.stderr), "the core's README with a slot's mark taken out fails, saying its mend", r.stdout + r.stderr);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); }
 }
 
 { // the core's own, its README no regular file of its own: fails, saying its mend, and reads nothing through it
@@ -226,7 +226,7 @@ ok(self.status === 0, "each slot of the core's own README carries its mark", sel
     fs.rmSync(path.join(dir, "README.md"), { force: true }); fs.mkdirSync(path.join(dir, "README.md"));
     r = run();
     ok(r.status === 1 && /README\.md is no regular file/.test(r.stderr) && mended(r.stderr), "and so does one that is a folder", r.stdout + r.stderr);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); }
 }
 
 console.log(`${count - failed} of ${count} passed`);

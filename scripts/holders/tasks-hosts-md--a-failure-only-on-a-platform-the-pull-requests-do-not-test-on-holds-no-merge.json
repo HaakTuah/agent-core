@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/hosts.md: A failure only on a platform the pull requests do not test on holds no merge",
+  "holder": ["check: scripts/merge-line.mjs, in part", "check: tests/merge-line-test.mjs, in part", "check: tests/look-test.mjs, in part", "check: .github/workflows/release.yml, in part"],
+  "behind": ["#2600"],
+  "number": "findings; outcome: fast"
+}

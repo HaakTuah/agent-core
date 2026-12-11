@@ -4,12 +4,12 @@
 // live call, no real package): what a lock file holds, what is new, the lookup, and every lock entry from npm's registry.
 // The check run on a project, in a scratch repository, is lookup-run-test.mjs's. Run: node tests/lookup-test.mjs
 import { execFileSync } from "node:child_process";
-import { rmSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { lookUp, newPackages, npmPackages, nugetPackages, run, sourceFaults, YOUNG } from "../scripts/lookup.mjs";
 import { INVENTED_SUM, NOW, ago, asked, get, tgz } from "../scripts/lookup-stage.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { if (!cond) { failed++; console.error(`FAIL ${what}`); } };
@@ -179,7 +179,7 @@ ok(r.failures.length === 1 && /outside the registry/u.test(r.failures[0]), "NuGe
     put({ ...old, "node_modules/tidy-moss-format/node_modules/tidy-moss-helper": { version: "1.1.0", inBundle: true }, "node_modules/own-moss": { version: "1.0.0", resolved: "file:vendor/own-moss-1.0.0.tgz", integrity: INVENTED_SUM } });
     r = await run(config, { root: at, base, get, now: NOW });
     ok(r.code === 0 && !r.lines.some((l) => /tidy-moss-helper|own-moss/u.test(l) && /integrity|not npm.s registry/u.test(l)), `a package inside another's file, and a packed file of the project's own, pass (${r.lines})`);
-  } finally { rmSync(at, { recursive: true, force: true }); }
+  } finally { removeScratch(at); }
 }
 
 // ---- An address with a sign-in in it, the sign-in made up and built from pieces as the test runs: the source is named

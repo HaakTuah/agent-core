@@ -18,7 +18,7 @@ import { EDITED, boundOf, judge, readyOf } from "../scripts/security-review.mjs"
 import { BLOCKS } from "../scripts/review-marks.mjs";
 import { blockingOf, otherOf, postedKind } from "../scripts/review-record.mjs";
 import { judge as codeReview } from "../scripts/code-review-wait.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { checkout, copied as manifestAt, OWN_SCRIPT } from "../scripts/core-path-scratch.mjs";
 
 let failed = 0;
@@ -560,6 +560,6 @@ try {
   try { execFileSync(process.execPath, [script], { stdio: "ignore" }); } catch (e) { usage = e.status; }
   ok(usage === 2, "with no files named, it says how it is run");
 } finally {
-  rmSync(dir, { recursive: true, force: true });
+  removeScratch(dir);
 }
 process.exit(failed ? 1 : 0);

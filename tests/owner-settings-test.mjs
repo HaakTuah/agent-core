@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SETTINGS, checklist, forReport, idsAt, readHost, statesOf } from "../scripts/owner-settings.mjs";
 import { CORE } from "../scripts/core-address.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -160,7 +160,7 @@ try {
   r = run("--since", "abc");
   ok(r.status === 1 && /^FAIL: [^\n]*Mend: /.test(r.out), "a wrong call fails, saying its mend", r.out);
   ok(g(root, "status", "--porcelain") === status, "it writes nothing in the project");
-} finally { fs.rmSync(at, { recursive: true, force: true }); }
+} finally { removeScratch(at); }
 
 console.log(`\n${count - failed} of ${count} passed`);
 if (failed) process.exit(1);

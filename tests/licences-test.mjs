@@ -14,7 +14,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
 const ok = (cond, what, more = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) { failed++; if (more) console.log(more); } };
@@ -96,7 +96,7 @@ ok(lines.length === 2 && lines[0].startsWith("allow-licenses=0BSD,") && lines[1]
     ok(JSON.stringify(coreConfig(join(dir, "none.json"))) === "{}" && /cannot be read as JSON\. Mend: /u.test(refuses("{")) && /no npm package name.*\. Mend: /u.test(refuses('{"data":["Not A Name"]}'))
       && /no npm package name/u.test(refuses('{"accepted":[{"package":7}]}')) && refuses('{"data":["x"],"accepted":[{"entry":"e"}]}') === "",
       "the core's own config is none where it is not there, and refused, saying its mend, where it cannot be read or names what is no package");
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); }
 }
 const npmrc = ["registry=https://mossgrip.example/", "replace-registry-host=always", "@x:registry = https://mossgrip.example/", '"registry"=https://mossgrip.example/', '"replace-registry-host"=always', "${KEY}=https://mossgrip.example/"];
 ok(JSON.stringify(registryOverrides(npmrc.join("\n"))) === JSON.stringify(npmrc) && registryOverrides("fund=false\naudit=false\n# registry=x\n; registry=x\n").length === 0
@@ -157,7 +157,7 @@ ok(!ships.has("MS-PL") && policy().allowedFor("x", false).has("MS-PL") && movedO
     ok(kept.failures.length === 0 && kept.reports.length === 1 && swapped.reports.length === 0 && swapped.failures.some((f) => f.includes("compat@1.0.0")), "an alias the base shipped is reported; one moved to another package of the same version fails, known by what it is", JSON.stringify([kept, swapped]));
     const none = check(config, dir, null);
     ok(none.reports.length === 1 && none.reports[0].includes("no base to read") && none.failures.length === 0, "with no base to read (a checkout of one commit), it is reported and passes, as it passed before: no sync fails a project over it", JSON.stringify(none));
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); }
 }
 
 // the week's wait in the package manager's own settings (#488, point 3): min-release-age in each .npmrc that keeps
@@ -191,7 +191,7 @@ ok(registryOverrides("ignore-scripts=true\nmin-release-age=7\n").length === 0 &&
     writeFileSync(join(dir, ".npmrc"), "ignore-scripts=true\n");
     r = check(config, dir, "HEAD", config);
     ok(r.failures.some((m) => m.includes("min-release-age")), "an .npmrc the base did not hold, added without the wait, fails", JSON.stringify(r));
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); }
 }
 
 // the project's files the check reads: each a regular file of its own, read to a bound (own-read.mjs's ownText),
@@ -246,7 +246,7 @@ ok(registryOverrides("ignore-scripts=true\nmin-release-age=7\n").length === 0 &&
     let config = "";
     try { loadConfig(join(dir, "linked.json"), dir); } catch (e) { config = e.message; }
     ok(!links || (config.includes("reached through a link that leads out of the project") && config.includes("Mend:")), "a config reached through a link that leads out of the project is refused unread, with its mend", config);
-  } finally { rmSync(dir, { recursive: true, force: true }); rmSync(away, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); rmSync(away, { recursive: true, force: true }); }
 }
 
 // the config's form (#530): its schema, read by ajv, and the check's own checks of it, which read it where ajv is not
@@ -277,7 +277,7 @@ ok(registryOverrides("ignore-scripts=true\nmin-release-age=7\n").length === 0 &&
       ok(!apart.length && passed > 10 && passed < configs.length - 100, `the config's schema and the check's own checks of its form refuse the same ${configs.length - passed} of ${configs.length} configs, each saying its mend, and pass the same ${passed}`,
         apart.slice(0, 5).map((x) => JSON.stringify(x)).join("\n"));
     }
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); }
 }
 
 // The checks run beside the licence check (#1093, point 2) read against the base the job names (LOOKUP_BASE), as the
@@ -314,7 +314,7 @@ ok(registryOverrides("ignore-scripts=true\nmin-release-age=7\n").length === 0 &&
     ok(lacking.failed && /^FAIL: the lookup of the packages new to the project cannot run: the job names the pull request's base \(LOOKUP_BASE\), and its checkout does not hold that commit\. Mend: /mu.test(lacking.out), "a base the job names that its checkout does not hold fails the lookup, saying its mend", lacking.out);
   } finally {
     for (const [k, v] of [["GITHUB_EVENT_NAME", was.event], ["LOOKUP_BASE", was.base]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
-    rmSync(dir, { recursive: true, force: true });
+    removeScratch(dir);
   }
 }
 
@@ -373,7 +373,7 @@ ok(registryOverrides("ignore-scripts=true\nmin-release-age=7\n").length === 0 &&
       if (!off(run(packages, { data: ["moss-words"] }, [w]))) unknown.push([`a workspace at ${w}, given a registry address`]);
     }
     ok(unknown.length === 0, 'a bundled entry with no registry archive above it, in a folder of the project\'s own, an alias, or one that is not bundled and names no registry address, matches no "data"', unknown.map(([what]) => what).join("; "));
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); }
 }
 
 process.exit(failed ? 1 : 0);
