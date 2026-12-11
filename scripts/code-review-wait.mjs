@@ -156,7 +156,7 @@ function withEvery(verdict, { pull, list, review, began, commits, files, rules, 
   const missing = missingOf({ codexDone: review !== null && typeof review === "object" && review.status === "completed", posted: standing, late: standing.filter((comment) => inPlace.includes(comment)), standing });
   if (missing === null) return verdict;
   // (while Codex's runs, on any commit, the mend is to wait for it first, as point 2 says, and as the security side's)
-  const why = running ? own`Codex's runs. Mend: ${WAIT.code / 60000}m past start, posts: ${formOf("Code review")}`
+  const why = running ? own`Codex's runs. Mend: start+${WAIT.code / 60000}m, fallback posts: ${formOf("Code review")}`
     : missing === "posted" ? own`code review not posted. Mend: new comment opens: ${formOf("Code review")}` : own`second code review due. Mend: fallback posts: ${formOf("Code review")}`;
   return bound ? { sha: verdict.sha, done: false, why } : { sha: verdict.sha, done: true, why: `before this check came, so not waited for: ${why}` };
 }

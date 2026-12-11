@@ -54,7 +54,7 @@ ok(is(security(pull, [summary(none, done)], [], undefined, src, true, {}), true,
   const ready = { ready: Date.parse("2026-12-12T10:45:00Z") };
   const draft = said(`Security review: of ${HEAD}`, "2026-12-12T10:30:00Z");
   const after = said(`Security review: a second, of ${HEAD}`);
-  ok(is(sec(pull, [summary(none, running), draft, after], ready), false, "Codex's runs. Mend: 30m past start"), "while Codex's runs, the draft's review, posted before it began, is not among the two, and the words say to wait");
+  ok(is(sec(pull, [summary(none, running), draft, after], ready), false, "Codex's runs. Mend: start+30m"), "while Codex's runs, the draft's review, posted before it began, is not among the two, and the words say to wait");
   ok(is(sec(pull, [summary(none, running), said(`Security review: of ${HEAD}`, "2026-12-12T11:30:00Z"), after], ready), true, ""), "two of the head after it began, one after the ready mark, pass it");
   ok(is(sec(pull, [summary(none, running), said(`Security review: of ${HEAD}`, "2026-12-12T11:30:00Z"), said("Security review: a second, no commit named")], ready), false, "Codex's runs"), "a second that names no commit is not among the two");
   ok(is(sec(pull, [summary(none, running), said(`Security review: none needed, of ${HEAD}`, "2026-12-12T11:30:00Z")], ready), false, "Codex's runs"), "with Codex's running and only a note, the words say to wait for it");
@@ -69,9 +69,12 @@ ok(is(security(pull, [summary(none, done)], [], undefined, src, true, {}), true,
   const soon = [said(`Security review: of ${HEAD}`, "2026-12-12T10:05:00Z"), said(`Security review: a second, of ${HEAD}`, "2026-12-12T10:20:00Z")];
   ok(is(sec(pull, [ancient, ...soon], { ready: Date.parse("2026-12-12T09:00:00Z") }), false, "Codex's runs"), "a row's time before the pull request was opened is taken as its opening, so the wait still runs from there");
   const older = { commit_sha: OLD, status: "running" };
-  ok(is(sec(pull, [summary(none, older), draft, after], ready), false, "Codex's runs. Mend: 30m past start"), "while Codex's runs on an earlier commit, the words still say to wait for it");
+  ok(is(sec(pull, [summary(none, older), draft, after], ready), false, "Codex's runs. Mend: start+30m"), "while Codex's runs on an earlier commit, the words still say to wait for it");
   const workflow = [{ filename: ".github/workflows/x.yml", status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" }];
   ok(is(security(old, [summary(none, running), ...early], [], line, workflow, true, ready), true, "floor rule 3's two are there"), "floor rule 3's own two, of one opened before the day, are not held to the wait");
+  const power = (comments) => security(pull, [summary(none, running), ...comments], [], line, workflow, true, ready);
+  ok(is(power([early[0]]), false, "Codex's runs. Mend: start+30m") && is(power(early), false, "Codex's runs. Mend: start+30m"), "of one opened from the day that changes what runs with power, two posted inside the wait hold it, and the words, with one or two, name the wait");
+  ok(is(power([early[0], said(`Security review: a second, of ${HEAD}`, "2026-12-12T11:30:00Z")]), true, "floor rule 3's two are there"), "and one in Codex's place once the wait has passed lets it pass");
 }
 {
   const DEPENDABOT = { login: "dependabot[bot]", type: "Bot" };
@@ -124,7 +127,7 @@ ok(is(runs, false, "Codex's runs"), "while Codex's code review runs, the mend sa
   const ancient = { ...running, body: running.body.replace("the table", "\n| 📝 **Code Review** | 🔄 **Running** since <relative-time datetime=\"0000-01-01T00:00:00Z\">") };
   const soon = [said(`Code review: of ${HEAD}`, "2026-12-12T10:05:00Z"), said(`Code review: a second, of ${HEAD}`, "2026-12-12T10:15:00Z")];
   const older = summary({ commit_sha: OLD, status: "running" }, none);
-  ok(is(cr(pull, [older, said(`Code review: of ${HEAD}`, "2026-12-12T10:30:00Z"), after], src, ready), false, "Codex's runs. Mend: 20m past start"), "while Codex's runs on an earlier commit, the words still say to wait for it");
+  ok(is(cr(pull, [older, said(`Code review: of ${HEAD}`, "2026-12-12T10:30:00Z"), after], src, ready), false, "Codex's runs. Mend: start+20m, fallback posts"), "while Codex's runs on an earlier commit, the words still say to wait for it");
   ok(is(cr(pull, [ancient, ...soon], src, { ready: Date.parse("2026-12-12T09:00:00Z") }), false, "Codex's runs"), "a row's time before the pull request was opened is taken as its opening, so the wait still runs from there");
   ok(is(cr(pull, [running, said(`Code review: of ${HEAD}`, "2026-12-12T10:30:00Z")], src, { ready: Date.parse("2026-12-12T10:20:00Z") }), false, "Codex's runs"), "a review after the ready mark but before it began leaves the words to wait for it");
 }

@@ -50,8 +50,8 @@ export const beganOf = (read, row = SINCE) => {
 export const WAIT = { code: 20 * 60000, security: 30 * 60000 };
 // whether a review of Codex's runs (`review`, its state), and, while it does, the posted that count, posted after it
 // began (`began`, beganOf's, never before the pull request was opened, `opened`, where that is read; a time that
-// cannot be read taken as the newest, so none is), and of them those that may
-// stand in its place, posted once `wait` had passed since (#2581); else all, both
+// cannot be read taken as the newest, so none is), and of them those that may stand in its place, posted once `wait`
+// had passed since (#2581); else all, both
 export function sinceBegun(posted, review, began, wait, opened) {
   const running = review !== null && typeof review === "object" && RUNNING.includes(review.status);
   if (!running) return { running, posted, inPlace: posted };

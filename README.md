@@ -408,20 +408,21 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      nothing, each workflow, each file that may run and each that runs by itself changed), both, or two such
      comments (floor rule 3), or one holding what `comment-only.mjs` printed on the head. Of a pull request opened from
      12 December 2026, save Dependabot's own and one that passes with none, it asks two whatever it changes, Codex's and
-     one posted that stands for the head, never a note, or two posted that stand so, one after its ready mark and,
-     while Codex's runs, both after it began and the one in its place past point 3's wait (point 2's for code reviews),
-     and the `code-review` status below asks so of code reviews (`review-every.mjs`; #2581), so that the builder of one
-     that changes nothing that runs with power turns auto-merge on as it marks it ready (`tasks/reviews.md`, point 12).
-     Where a summary of Codex's is there but its state cannot be read, a form nobody documents having changed, the
-     status says so, the run warns, and the check waits or passes as it would with no summary (a summary whose first
-     line itself changed is not known as one, and counts as none); its tests keep real summaries as GitHub's API gives
-     them. It is advisory until the project's owner turns that off (the input `advisory`) and requires the status in the project's ruleset, as the
-     core's own waits, to be required once its ruleset names it (#320): until then the status always passes and says
-     what the check would have done. Where every review is posted (none starts by itself, as through a plug-in), the
-     *owner's account*'s counts with nothing to set, and the status proves that a review was posted for the head after
-     its ready mark, not who made it, since builder and reviewer may post under one login. Dependabot's own pull request passes it (floor
-     rule 17), brought up to date by the host's merge of `main` too (`tasks/updates.md`), save while the `code-review` status below waits (#1339); one that needs no security review and gets
-     none by itself (floor rule 8) says so in such a comment.
+     one posted that stands for the head, never a note, or two posted that stand so, one after its ready mark and, while
+     Codex's runs, both after it began and the one in its place past point 3's wait (point 2's for code reviews), and
+     the `code-review` status below asks so of code reviews (`review-every.mjs`; #2581), so that the builder of one that
+     changes nothing that runs with power turns auto-merge on as it marks it ready (`tasks/reviews.md`, point 12). Where
+     a summary of Codex's is there but its state cannot be read, a form nobody documents having changed, the status says
+     so, the run warns, and the check waits or passes as it would with no summary (a summary whose first line itself
+     changed is not known as one, and counts as none); its tests keep real summaries as GitHub's API gives them. It is
+     advisory until the project's owner turns that off (the input `advisory`) and requires the status in the project's
+     ruleset, as the core's own waits, to be required once its ruleset names it (#320): until then the status always
+     passes and says what the check would have done. Where every review is posted (none starts by itself, as through a
+     plug-in), the *owner's account*'s counts with nothing to set, and the status proves that a review was posted for
+     the head after its ready mark, not who made it, since builder and reviewer may post under one login. Dependabot's
+     own pull request passes it (floor rule 17), brought up to date by the host's merge of `main` too
+     (`tasks/updates.md`), save while the `code-review` status below waits (#1339); one that needs no security review
+     and gets none by itself (floor rule 8) says so in such a comment.
      Beside it, in the same job, the status `code-review` waits while Codex's code review runs on the head commit, until
      it finishes or a comment that opens "Code review:", from an account the security review counts, names that commit
      by its whole SHA (`tasks/reviews.md`, point 2), and while a pull request that needs a code review (not docs alone,

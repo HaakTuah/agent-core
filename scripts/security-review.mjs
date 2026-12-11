@@ -19,12 +19,12 @@
 // needed, naming the head, and the status says when the review it passes on saw an earlier commit than the head. Given
 // too the merges scripts/clean-merges.mjs proved, the tree of each the merge git makes of its two parents (#323), an
 // update from main is only such a merge: one whose tree carries a change of its own, or that git cannot make without
-// a conflict, needs a review naming it or a later commit, and the status names it. Where
-// Codex's summary says its security review is running, only such a comment posted after it began ends the wait for it,
-// and of review-every.mjs's count the one in its place only past point 3's wait (that review is waited for: core
-// archive 206), never one posted before, a note that none is needed among them: it
-// began when the summary's row for it says it has run since, where that time can be read and is no later than the
-// summary's last change, and otherwise at that last change, the latest it can have begun. Where a push starts it again,
+// a conflict, needs a review naming it or a later commit, and the status names it. Where Codex's summary says its
+// security review is running (that review is waited for: core archive 206), only such a comment posted after it began
+// ends the wait for it, never one posted before, a note that none is needed among them, and of review-every.mjs's count
+// the one in its place only past point 3's wait: it began when the summary's row for it says it has run since, where
+// that time can be read and is no later than the summary's last change, and otherwise at that last change, the latest
+// it can have begun, never before the pull request was opened. Where a push starts it again,
 // a review posted before that counts no longer while it runs; where Codex does not start it on a push, the later commit
 // needs a posted review naming the head, as above. Where Codex's summary says a finding of its security review is open,
 // the check waits until such a comment is posted after Codex's newest security finding, and after Codex's summary last
@@ -134,8 +134,9 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   const list = flat(comments);
   const { all, edited, theirs } = postedBy(pull, list, bound, more.reviewers, more.rights);
   const read = codex(list), review = read.review, warning = read.unread ? UNREAD : undefined;
-  // (while Codex's own runs, only a review posted after it began counts, and one in its place only past point 3's wait;
-  // a summary's last change that cannot be read is taken as the newest, so nothing is posted after it)
+  // (while Codex's own runs, only a review posted after it began counts, and of review-every.mjs's count one in its
+  // place only past point 3's wait, which floor rule 3's two do not ask; a begin time that cannot be read is taken as
+  // the newest, so nothing is posted after it)
   const { running, posted, inPlace } = sinceBegun(all, review, read.began, WAIT.security, Date.parse(pull.created_at));
   const changed = Number.isFinite(read.changed) ? read.changed : Infinity;
   const { chain, stand, forHead, cut, lightly } = forTheHead(pull, commits, sha, more.merges, posted, more.light);
