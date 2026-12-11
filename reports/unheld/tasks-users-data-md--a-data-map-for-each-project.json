@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/users-data.md: A data map for each project",
+  "mark": "check",
+  "by": "#1880",
+  "why": "#1880 (queued), item 1, is a script of the core that sets what a project's own tool found while running its product (every address contacted, every key or file stored on the device) against the map and fails an address or a key it does not name, with its mend; it reads the map's addresses and device keys exactly, in part, since the kinds of personal data, why each is kept and for how long stay a reading; #1880's text places the map in the project's threat model, where the rule now names docs/users-data.md, so the check reads it there"
+}

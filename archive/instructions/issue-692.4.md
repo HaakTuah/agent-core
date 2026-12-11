@@ -11,3 +11,4 @@ The index, and how an item is written: `archive/instructions.md`.
      which the owner gave as a first guess and did not number. #692's measure of 28 November 2026 found 19%, so nothing
      is rendered. It stands behind "Rules are rendered for a project only where the layout is not enough" in
      `core-changes/rules.md`.
+     Changed by: #2474.4.

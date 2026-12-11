@@ -62,8 +62,9 @@ ok(written.length === FORMS.length && FORMS.every(f => written.some(([to]) => to
 ok(written.every(([to, text]) => SKILLS.test(to) && whole(to) && text.startsWith("---\nname: core-tasks-reviews\ndescription: \"Read ") && text.endsWith(`${SKILL_MARK}\n`) && text.includes("`core/tasks/reviews.md`")),
   "  each the core's whole file, its name the folder's, its body pointing to the module in the copy, its last line the core's mark", written[0][1]);
 ok(![".claude/skills/mine/SKILL.md", ".github/skills/core-tasks-reviews/SKILL.md", ".claude/skills/core-tasks-reviews/other.md"].some(f => SKILLS.test(f) || whole(f)), "  a project's own skill, a folder no form writes and another file of a skill's folder are not the core's");
-const here = rendered(root, "");
-ok(here.size === modules.length * FORMS.length && here.get(".claude/skills/core-tasks-reviews/SKILL.md")?.includes("Read `tasks/reviews.md` whole"),
+const here = rendered(root, ""), ours = modules.filter(m => !m.file.startsWith(`${THERE}/`));
+ok(ours.length < modules.length && ![...here.keys()].some(f => f.includes("core-setup-rules-")), "none for a module of a project's own place, though the core holds some (#692, point 2)", modules.length - ours.length);
+ok(here.size === ours.length * FORMS.length &&here.get(".claude/skills/core-tasks-reviews/SKILL.md")?.includes("Read `tasks/reviews.md` whole"),
   "rendered from the core's own files, each points to the module where the core stands", [...here.keys()].length);
 ok([...here.values()].every(t => t.includes("whole, from the core's root, three folders above the one this file stands in,") && !t.includes("project's root")) && written[0][1].includes("whole, from the project's root,"),
   "  from the core's root, three folders above the skill's, which reads true in the core's plugin too; a project's from its root", here.get(".claude/skills/core-tasks-reviews/SKILL.md")?.split("\n")[6]);

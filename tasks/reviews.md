@@ -1,8 +1,7 @@
 # Reviews
 
-Read when a PR is reviewed, by its builder before it is marked ready (`roles/builder.md`), by the session that takes
-the monthly state report, for point 8, by the one that runs the staged cases, for point 9, and by whoever adds or
-changes a check that asks a model, for point 11: the kind `review`; the paths `scripts/stage-order.mjs`,
+Read when a PR is reviewed, by the session that takes the monthly state report, for point 8, by the one that runs the
+staged cases, for point 9, and by whoever adds or changes a check that asks a model, for point 11: the kind `review`; the paths `scripts/stage-order.mjs`,
 `scripts/model-check.mjs` and `scripts/model-checks/`. What reviewers judge by: `roles/shared/review-guidelines.md`.
 
 **Which:**
@@ -36,8 +35,9 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
      leanness check comes each revision (points 4 and 7), nor that a project without Claude goes without: the tool
      `tasks/roles.md` names next takes the session. Reason: from 30 November to 1 December 2026, 1,234 Claude review
      reports stood on 127 of the core's 131 merged pull requests, in no cost line, 39 of them over the 13 revisions of
-     #1907; one Claude security review stays, since Claude's flagged blockers Codex missed on 137. Held by nothing yet:
-     builder and reviewers post under one login (#187).
+     #1907; one Claude security review stays, since Claude's flagged blockers Codex missed on 137. Held, in part, by
+     `core/scripts/review-sessions.mjs`, which the scheduled look runs on each day's merges (#2466); that each verdict
+     comes from a fresh session, by nothing yet: builder and reviewers post under one login (#187).
    - **A review's stance follows the kind of change** (#397). By default the code review's brief is regular, a review
      against the guidelines; where the PR does the *hard work*, its brief says adversarial
      (`roles/shared/review-guidelines.md`, "Its stance is its brief's"). Only where the code reviewer takes a brief: a
@@ -313,8 +313,8 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
     before hold nothing blocking on that head. The builder runs the script at its task's start or, at the latest, before it asks its first
     review, and follows the order it prints; the owner's word, said in person, for now or as the pace, overrides it. It
     does not mean that a review that starts by itself is not waited for and read (floor rule 8), that a stage is left
-    out, that the host's run stops being the proof floor rule 12 gates on (it runs once, when the pull request is ready:
-    `tasks/tests.md`, "No test run on a draft"), that what is short is written in the repository, nor that an owner is
+    out, that the host's run stops being the proof floor rule 12 gates on (it runs once, when the PR is ready:
+    `tasks/test-runs.md`, "No test run on a draft"), that what is short is written in the repository, nor that an owner is
     asked it. Reason: one project runs in many set-ups, and an order fixed in its repository, or waiting for its owner
     to say what is short, is wrong for all but one. Held, in part, by `core/scripts/stage-order.mjs` and its test, each
     input read from a set-up made for it; that a builder follows the order, by nothing yet, the review record's counts
@@ -350,7 +350,7 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
       pure revert is merged by hand: floor rule 8) and go on: GitHub merges when the checks are green and, where asked,
       the branch is up to date. Where it refuses, the PR already `clean` or `unstable`, merge it yourself as floor rule
       12 says, and where your tool refuses that, name the merge to the owner on `Waits on:` (`tools/claude-auto-mode.md`).
-      A check that then fails on `main` is yours while you run (`tasks/tests.md`).
+      A check then failing on `main` is yours while you run (`tasks/test-runs.md`).
     - **Auto-merge goes on as a pull request is marked ready** (#2497). By default it goes on as the point before
       says. The one condition that changes it: the host holds the reviews, the rules it gives for the default branch
       requiring the `security-review` status and that check's caller turning advisory off, as the core's do, and the PR

@@ -306,19 +306,27 @@ export function listOf(line) {
   return items.length && (ticks || items.every(i => i.name)) ? { head, list, tail, ticks, items } : null;
 }
 
-// The names of the core's modules in the copy at `home`, as `<name>.md`.
-export const namesAt = home => MODULES.flatMap(d => realFiles(home, d, new Set()));
+// A module's part: a file `<module>.<part>.md` beside its module `<module>.md`, which no manifest need name: a project
+// takes it and leaves it out with its module, and leaves it out alone where its line "Not taken:" names it (#441; #484,
+// point 6). moduleOf gives the module a file's name is of: its own name where it is no part.
+export const moduleOf = name => String(name).replace(/^([\w-]+)\.[\w-]+\.md$/u, "$1.md");
+const unparted = name => moduleOf(name) === name;
+// The names of the core's modules in the copy at `home`, as `<name>.md`, their parts not among them.
+export const namesAt = home => MODULES.flatMap(d => realFiles(home, d, new Set())).filter(unparted);
 // The names of the core's modules in a library `lib` (gather's), the known set of a caller that has read the core already:
 // the start hook runs this file from stdin, where no folder beside it stands to be read.
-export const knownOf = lib => Object.keys(lib.modules).filter(f => MODULES.some(d => f.startsWith(`${d}/`))).map(f => path.posix.basename(f));
+export const knownOf = lib => Object.keys(lib.modules).filter(f => MODULES.some(d => f.startsWith(`${d}/`))).map(f => path.posix.basename(f)).filter(unparted);
 const CORE_HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // The modules a project's manifest leaves out, by their names: its "Modules:" line is a list that does not name the
 // module, and its "Not taken:" line does. Where the line says "all", or cannot be read, none is left out: in doubt a
 // module is taken. `known`: the core's modules, by which a bare list is read (modulesOf), by default those of the copy
-// this script stands in (never the default where the script runs from node's input, as the start hook's does).
+// this script stands in (never the default where the script runs from node's input, as the start hook's does). The set
+// it gives holds a module's part too where it holds the module: `has` answers for the part, which it does not list.
+class LeftOut extends Set { has(name) { return super.has(name) || super.has(moduleOf(name)); } }
+export const outSet = (names = []) => new LeftOut(names);
 export function leftOut(manifest, known = namesAt(CORE_HOME)) {
   const { taken, notTaken } = modulesOf(manifest ?? "", known);
-  return new Set(taken instanceof Set && taken.size ? [...notTaken.keys()].filter(n => !taken.has(n)) : []);
+  return outSet(taken instanceof Set && taken.size ? [...notTaken.keys()].filter(n => !taken.has(n)) : []);
 }
 // Whether a manifest's "Modules:" line, as modulesOf reads it, is bare: neither "all" nor naming a module in backticks.
 // The core's process has read such a line otherwise at one pin than at another (before #2264, as naming no module), so

@@ -1,4 +1,4 @@
-// What a pull request waits on (tasks/tests.md, "What a push waits on has a time mark"; #321), for every project
+// What a pull request waits on (tasks/test-runs.md, "What a push waits on has a time mark"; #321), for every project
 // that takes the core: of the pull requests merged last, the time the checks of each one's last push took, from the
 // first check's start to the last one's end, and their median, held to the mark the shape check's config gives under
 // "wait" (shape.mjs, beside this file, which lets the mark rise only as a suite's does); and, from the same checks, the

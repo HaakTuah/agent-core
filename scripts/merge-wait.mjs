@@ -1,4 +1,4 @@
-// The wait from ready to merge (tasks/tests.md, "Ready work has a time mark"; #2217), for every project that takes the
+// The wait from ready to merge (tasks/test-runs.md, "Ready work has a time mark"; #2217), for every project that takes the
 // core: of the last merged pull requests into the default branch, the hours from each one's last marking ready (its
 // opening, where it was never a draft) to its merge, their median and 90th percentile, and the pull requests open when
 // it is read, ready and draft apart; the median held to the mark the shape check's config gives under "merge-wait" (8
@@ -186,7 +186,7 @@ export function body(m, mark, splits) {
   const slowest = [...splits].sort((a, b) => b.p.hours - a.p.hours).slice(0, SLOWEST);
   const parts = s => Object.entries(s).filter(([, h]) => h > 0).map(([k, h]) => `${k === "rest" ? "the rest" : HELD[k]} ${h} h`).join(", ");
   return [
-    "While this issue stands open, the orchestrator starts no new lane: it keeps its builders on the work in flight, reviews answered, fixes made and the line kept, until the median is back under the mark (`roles/orchestrator.md`, \"A new lane only where it merges sooner\"; `tasks/tests.md`, \"Ready work has a time mark\"). A bug's fix does not wait.",
+    "While this issue stands open, the orchestrator starts no new lane: it keeps its builders on the work in flight, reviews answered, fixes made and the line kept, until the median is back under the mark (`roles/orchestrator.md`, \"A new lane only where it merges sooner\"; `tasks/test-runs.md`, \"Ready work has a time mark\"). A bug's fix does not wait.",
     "",
     line(m, mark),
     "",

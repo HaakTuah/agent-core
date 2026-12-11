@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/users-data.md: The map is told to users",
+  "mark": "check",
+  "why": "as worded the note stands \"where they find it\", in no file a check can name, so no check reads its breach; with the note's file named on the map, a check beside #1880's item 1 reads exactly a pull request that changes docs/users-data.md and not that file, in part, since whether the note says what the map says stays a reading; no issue builds it yet",
+  "form": "\"the map's first line names the file of the note users read (`Told to users in: <path>`), and a pull request that changes the map changes that file\", which a check of the pull request's changed paths reads exactly; it changes what the rule asks (a fixed line naming the note's file, where today the note stands anywhere users find it), so it goes to the owner (#1118, point 2)"
+}

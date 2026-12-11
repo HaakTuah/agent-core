@@ -1,0 +1,4 @@
+{
+  "rule": "tasks/game-design.designed.md: Reality first",
+  "behind": [102, 104, "#484.6"]
+}

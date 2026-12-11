@@ -1,6 +1,6 @@
 {
   "rule": "core-changes/holders.md: Rules are pruned by their numbers",
-  "holder": ["check: tests/pruning-test.mjs, in part", "check: tests/pruning-unheld-test.mjs, in part"],
-  "behind": [249, 254, "#887"],
+  "holder": ["check: tests/pruning-test.mjs, in part", "check: tests/pruning-unheld-test.mjs, in part", "check: tests/pruning-questions-test.mjs, in part"],
+  "behind": [249, 254, "#887", "#2407"],
   "number": "correction: misread; outcome: asked"
 }

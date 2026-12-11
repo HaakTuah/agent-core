@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/users-data.md: Collect nothing by default",
+  "mark": "check",
+  "by": "#1880",
+  "why": "it guards against rare harm, so it gets a holder: #1880 (queued) item 3 asks, through item 1's check, the test that deleting a person's data does delete it wherever the map lists data kept, and item 1 fails an address or a device key the map does not name, so data sent or stored with no line on the map is read exactly where it leaves by a new address or lands in a new key; in part, since personal data sent to an address the map already names, whether what is kept is the least that does the job, and how long it is kept stay a reading"
+}

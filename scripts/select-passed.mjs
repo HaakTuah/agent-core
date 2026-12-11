@@ -1,4 +1,4 @@
-// Whether a tree that passed whole is run again (select.mjs; tasks/tests.md, "A tree that passed is not run again";
+// Whether a tree that passed whole is run again (select.mjs; tasks/test-runs.md, "A tree that passed is not run again";
 // #457): the question of whether the tree HEAD holds passed whole on the pull request it merges, and the one question
 // asked of the host, whether a check passed on a commit. Split from the selection so that what changes this is read
 // apart from what a change selects (#943). Reads only, but for that one question to the host (GITHUB_API_URL, the

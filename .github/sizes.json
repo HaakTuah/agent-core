@@ -41,7 +41,7 @@
     "scripts/licences.mjs": { "mark": 52937, "why": "the question of a split is asked in #1151" },
     "scripts/packages.mjs": { "mark": 25772, "why": "the question of a split is asked in #1151" },
     "tests/exact-versions-test.mjs": { "mark": 20990, "why": "the question of a split is asked in #1151" },
-    "tasks/cleaning.md": { "mark": 23083, "why": "the question of a split is asked in #1132" },
+    "tasks/cleaning.md": { "mark": 20820, "why": "#1132 took out the reading of a project against the core (tasks/core-reading.md); the split by place of #1778 takes its lines for the core alone out next" },
     "tasks/code-shape.md": { "mark": 23610, "why": "#1853: the rules on tests' strength and on a part whose gaps repeat stand in tasks/test-strength.md and tasks/bugs.md; what stays is the rules between systems and inside one, read together for the kinds system and port and before a session writes more than about 50 lines for one job, and no reader was found who reads one part without the other." },
     "tasks/reviews.md": { "mark": 21736, "why": "the question of a split is asked in #1156" },
     "tasks/tools.md": { "mark": 21896, "why": "the question of a split is asked in #1778" },
@@ -98,10 +98,6 @@
     "choices/030-one-parser-tree-sitter-carried-in-the-copy.md": {
       "mark": 22196,
       "why": "#870: a choice record is one argued text, its trial and its options read together; it was split from CHOICES.md, whole as it stood."
-    },
-    "tasks/game-design.md": {
-      "mark": 25119,
-      "why": "#441: the game rules split into a base and a file for each kind (#484, points 6 and 7)."
     },
     "tests/upgrade-test.mjs": {
       "mark": 123905,
@@ -235,10 +231,6 @@
     "tests/size-test.mjs": {
       "mark": 28199,
       "why": "One script's cases (size.mjs) and the size.yml steps that run it, on the one scratch core it sets up; split, each file would write it again, adding to the suite's time (tasks/tests.md), and a session changing the script reads every case."
-    },
-    "tasks/tests.md": {
-      "mark": 25951,
-      "why": "#943: the selection's rules apart from those of the suites' time and of the run of a tree that passed."
     },
     "tests/select-csharp-compile-test.mjs": { "mark": 22990, "why": "#1401 added the cases of a target of messages; #1472 moved the cases of what git holds beside the texts to tests/select-csharp-held-test.mjs; what is left is the cases of an MSBuild file, whose helpers (reach, the fixtures) each file would write again." },
     "tests/select-test.mjs": {

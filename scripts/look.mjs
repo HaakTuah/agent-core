@@ -16,7 +16,7 @@
 //     a line whose pull request is still open, the two changing a file in common; and, in the same issue, a pull request off
 //     the default branch, one that merges into a branch other than the default one (#1118).
 //   - Checks failed on the default branch's newest commit, as GitHub lists that commit's latest check runs, so that
-//     a failure no session saw is still shown (#542; tasks/tests.md, "A check that fails on the default branch has an
+//     a failure no session saw is still shown (#542; tasks/test-runs.md, "A check that fails on the default branch has an
 //     owner").
 //   - Late review findings to answer (review-marks.mjs; tasks/reviews.md, "A late review is still read"): Codex's
 //     findings inline of the last LATE_DAYS days made after their pull request merged, with no reply from an account
@@ -45,6 +45,8 @@
 //   - Bugs left open past the mark (bug-age.mjs; #2222): while an open bug stands past the shape check's mark "bug-age"
 //     in days with no fix in flight, as the open pull requests listed above show, and a state that does not say it
 //     waits, in the core and in every project, oldest first, those that wait apart.
+//   - Reviews past one session a revision (review-sessions.mjs; #2466): of the pull requests merged over the last day, a
+//     revision with more code or security verdicts than tasks/reviews.md, point 1, gives, and a design check repeated.
 //   - The orchestrator's lease (lease.mjs; #1106), where one stands: renewed by two sessions, or its holder's wakes more
 //     than an hour apart while builders ran; and a commit of its holder's session that changes more than the progress
 //     file (built-itself.mjs; #1118).
@@ -92,6 +94,7 @@ import { dueIssue as builtItself } from "./built-itself.mjs";
 import { dueIssue as stagedCases } from "./staged.mjs";
 import { dueIssue as mergeWaitDue, reportLine as readyLine } from "./merge-wait.mjs";
 import { dueIssue as bugAgeDue, reportLine as bugsLine } from "./bug-age.mjs";
+import { dueIssue as reviewSessions } from "./review-sessions.mjs";
 import { line as blindLine, reader as blindSample, shareNow, TITLE as BLIND } from "./blind-sample.mjs";
 import { ownReport } from "./holders.mjs";
 import { before as monthBefore, copies, monthOf, pushWait, readCounts, shape, body as stateReport, TITLE as REPORT } from "./state-report.mjs";
@@ -130,10 +133,10 @@ const ownHeld = scripts => { try { return ownReport(process.cwd(), scripts); } c
 // (look-split.mjs); the pass over
 // the choices that are hard to undo and a sign of theirs that has tripped (choices.mjs); and the cleaning and the audit
 // the dose makes due (dose.mjs); the blind sample (blind-sample.mjs), whose draw is laid out on the first run of
-// each month; the wait from ready to merge past its mark (merge-wait.mjs; #2217); and the bugs left open past theirs (bug-age.mjs; #2222). One that says `owner`, true or false, has its issue's state label kept to it:
+// each month; the wait from ready to merge past its mark (merge-wait.mjs; #2217); and the bugs left open past theirs (bug-age.mjs; #2222); and the day's reviews past one session a revision (review-sessions.mjs; #2466). One that says `owner`, true or false, has its issue's state label kept to it:
 // needs-owner where true, else queued; one that gives `requeue`, the key of a line of its lists, has it put back to
 // queued where an update brings a key the issue did not hold (`updating`).
-export const DUE = [stagedCases, capPassed, trialDue, leaseDue, builtItself, splitAsked, choicesDue, signs, cleaningDue, auditIsDue, blindSample, mergeWaitDue, bugAgeDue];
+export const DUE = [stagedCases, capPassed, trialDue, leaseDue, builtItself, splitAsked, choicesDue, signs, cleaningDue, auditIsDue, blindSample, mergeWaitDue, bugAgeDue, reviewSessions];
 
 // What the look gives each reader of what is due: its repository, manifest, time, the owner's account, the open pull
 // requests it listed (null where it could not) and whether it reads the issues (`issues`, its reach; else the inbox's

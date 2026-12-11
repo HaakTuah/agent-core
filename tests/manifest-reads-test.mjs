@@ -178,7 +178,7 @@ try {
   const start = (modules, more = "") => { fs.writeFileSync(path.join(root, "core-manifest.md"), manifest(modules, more)); return spawnSync(process.execPath, ["core/scripts/manifest-reads.mjs"], { cwd: root, encoding: "utf8" }); };
   let r = start("`how-to-work.md`, `inbox.md`");
   ok(r.status === 0 && /^note core-manifest.md: core\/tools\/codex\.md is neither/m.test(r.stdout) && !/no row for/.test(r.stdout) && /nothing fails over them/.test(r.stdout), "in a project it prints each note and exits 0, and asks no slot for a row", r.stdout + r.stderr);
-  const others = ["roles/shared", "tasks", "tools"].flatMap(d => fs.readdirSync(path.join(core, d))).filter(f => f !== "game-design.md").map(f => `\`${f}\``).join(", ");
+  const others = moduleNames(core).filter(f => f !== "game-design.md").map(f => `\`${f}\``).join(", ");
   r = start(others, "Not taken: `game-design.md` (no game here).\n");
   ok(r.status === 0 && /^ok /m.test(r.stdout), "a list of each module but one left out with its reason has no note", r.stdout + r.stderr);
   r = start("all");

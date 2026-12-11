@@ -20,7 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { logged, unrooted } from "./guards.mjs";
-import { MODULES, listOf, modulesOf, namesAt, namesIn, real, realFiles, regular } from "./reading.mjs";
+import { MODULES, listOf, moduleOf, modulesOf, namesAt, namesIn, real, realFiles, regular } from "./reading.mjs";
 import { FILES as KIT_FILES } from "./kit-files.mjs";
 import { SKILLS } from "./core-owned.mjs";
 import { copyOf, manifestRead, projectAt, readCore } from "./core-path.mjs";
@@ -151,7 +151,8 @@ export function placeOf(name, facts) {
 }
 // The modules split from one a project already places, each with the one it came from (#913): a list that takes that
 // one takes it, and one that leaves that one out leaves it out, so a split asks the owner nothing.
-export const SPLIT_FROM = { "moves.md": "choices.md", "test-strength.md": "code-shape.md" };
+export const SPLIT_FROM = { "moves.md": "choices.md", "test-strength.md": "code-shape.md", "test-runs.md": "tests.md",
+  "test-writing.md": "tests.md" };
 // Each module of `names` (`only`: of those alone) the manifest's list neither takes nor names on its line "Not taken:",
 // with its place: [{ name, take, why, choice }], in the order of the names; [] where the line says "all"; null where
 // it cannot be read. `known`: the core's modules, by which a bare list is read (modulesOf).
@@ -202,7 +203,8 @@ export function placed(manifest, places) {
 // neither takes nor leaves out; a name the core moved (`movedTo`, as modulesOf takes it) says where its text went.
 export function notes({ manifest, moduleTexts, where = {}, movedTo = {} }) {
   const out = [];
-  const names = Object.keys(moduleTexts).sort();
+  // (a module's part, which goes with its module, is never asked of the list: reading.mjs, moduleOf)
+  const names = Object.keys(moduleTexts).filter(n => moduleOf(n) === n).sort();
   const { taken, notTaken, line } = modulesOf(manifest, names, movedTo);
   if (taken === null) out.push(`core-manifest.md: its "Modules:" line (${line ? `"${line}"` : "none found"}) is neither "all" nor a list of the core's modules, each as \`<name>.md\` in backticks or by its bare name, parted by commas, so the modules it takes cannot be read; write it as the README's "The manifest's format" has it ("Modules: all." or a list)`);
   if (taken instanceof Set) {

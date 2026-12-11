@@ -7,7 +7,7 @@ under `core/`. Its header gives its options, and it ends by listing what is left
 one verdict, `attached: yes` or what stands in the way (`scripts/attached.mjs`; #1113). The reading of
 the project against the core stands in its way in no repository: in an empty one the kit records it, since nothing of
 the project's own stands to be read; in one that holds anything it is due, listed apart as the project's agents'
-first task, in the way of nothing (the reading: `tasks/cleaning.md`).
+first task, in the way of nothing (the reading: `tasks/core-reading.md`).
 It needs git 2.31 or later, and stops on an older one before it writes.
 What each file is for: `README.md`, "How a project takes the core".
 
