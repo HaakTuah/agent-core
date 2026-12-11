@@ -41,7 +41,6 @@
     "scripts/licences.mjs": { "mark": 52937, "why": "the question of a split is asked in #1151" },
     "scripts/packages.mjs": { "mark": 25772, "why": "the question of a split is asked in #1151" },
     "tests/exact-versions-test.mjs": { "mark": 20990, "why": "the question of a split is asked in #1151" },
-    "tasks/cleaning.md": { "mark": 20820, "why": "#1132 took out the reading of a project against the core (tasks/core-reading.md); the split by place of #1778 takes its lines for the core alone out next" },
     "tasks/code-shape.md": { "mark": 23610, "why": "#1853: the rules on tests' strength and on a part whose gaps repeat stand in tasks/test-strength.md and tasks/bugs.md; what stays is the rules between systems and inside one, read together for the kinds system and port and before a session writes more than about 50 lines for one job, and no reader was found who reads one part without the other." },
     "tasks/reviews.md": { "mark": 21736, "why": "the question of a split is asked in #1156" },
     "tasks/tools.md": { "mark": 21896, "why": "the question of a split is asked in #1778" },
