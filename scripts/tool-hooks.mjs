@@ -3126,7 +3126,7 @@ const FAR_NAMED = "names a path on another machine (`\\\\host\\share`), which th
 function farWords(command, far, read = textsBudget(command)) {
   try {
     const said = joined(command), parts = partsRead(said, said !== command);
-    if (roughHeld(parts, said)) return `${ROUGH_HELD.replace(/: write it.*$/u, "")}, so the hook cannot tell whether one ${FAR_NAMED}`;
+    if (roughHeld(parts, said)) return `${ROUGH_WHY}, so the hook cannot tell whether one ${FAR_NAMED}`;
     for (const words of parts) {
       if (words.some(w => [w, w.replace(/^-C/u, ""), w.slice(w.indexOf("=") + 1)].some(far))) return FAR_NAMED;
       const texts = textsRun(words, headsOf(words), read.left);
@@ -4361,7 +4361,8 @@ function mainPlace(parts, top, cwds, was, written) {
 // `$[…]`. Its parts and words are then not the shell's, a held sign's word cut in two and the words after it held in
 // one, so a command the shell runs may stand hidden in another's; no second reading of quotes is trusted to tell)
 const HOLDS_SIGNS = /['"\\]|\$[{[]/u;
-const ROUGH_HELD = "could not be cut into its commands as the shell cuts it (a `case`, a comment or a here-document among them), and holds a quote, a backslash, a `${…}` or a `$[…]`, within which the shell may hold a sign the hook cut at, so a command the shell runs may stand hidden in another's words: write it without the one or the other, or in commands of its own";
+const ROUGH_WHY = "could not be cut into its commands as the shell cuts it (a `case`, a comment or a here-document among them), and holds a quote, a backslash, a `${…}` or a `$[…]`, within which the shell may hold a sign the hook cut at, so a command the shell runs may stand hidden in another's words";
+const ROUGH_HELD = `${ROUGH_WHY}: write it without the one or the other, or in commands of its own`;
 const roughHeld = (parts, said) => parts.some(words => words.rough) && HOLDS_SIGNS.test(said);
 // (the refusal's text where `text`, a command run from `cwd` in the project at `root`, may move that ref; null where
 // it does none of these. `outer`: what the command a text stands in already holds, as mainPlace gives it; `read`: how
