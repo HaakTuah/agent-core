@@ -14,6 +14,9 @@
 //     template that gives that label (.github/ISSUE_TEMPLATE/, read as text: a Markdown heading or a line wholly in
 //     bold, never what it says), or with no assignee (#554; whether it was searched for first stays unread), and each
 //     template it could not read, with why, so no kind of issue goes unasked in silence;
+//   - from REPLAY_SINCE, an open bug the owner's account filed with no text under its template's heading that asks how
+//     to make it happen (labels.json's "replay") other than the template's own (tasks/bugs.md, "A bug report says how
+//     to make it happen"; a writer who found no steps says so there, and whether the steps replay stays unread);
 //   - an open issue labelled `correction` that the owner's account filed without the lines that name the pull request
 //     it corrects and its kind, in its body or a note of that account (outcomes.mjs, beside this file, counts them);
 //   - a queued issue whose newest verdict is the stand-in's sure yes, with no note in the owner's voice after it,
@@ -61,6 +64,8 @@ const OWN_VOICE = ["by:owner", "by:chat", "by:design"];
 // this file, and never before SINCE. Labels are read on every open issue.
 export const SINCE = "2026-11-16T00:00:00Z";
 export const cameOn = dates => [SINCE, ...String(dates ?? "").split("\n").map(d => d.trim()).filter(d => timeOf(d) !== null).map(d => new Date(timeOf(d)).toISOString().replace(/\.\d{3}Z$/, "Z"))].sort().at(-1);
+// The day a bug was first asked how to make it happen: one filed before stands as it was written.
+export const REPLAY_SINCE = "2026-12-12T00:00:00Z";
 // "Several" notes newer than an issue's current text: the issue's own count (#244, part F) was three to six.
 export const SEVERAL = 3;
 
@@ -99,15 +104,29 @@ export const TEMPLATED = ["enhancement", "bug"];
 // gives none, so no heading is asked.
 export const TEMPLATE_MOST = 64 * 1024;
 export function templatesIn(dir = ".github/ISSUE_TEMPLATE") {
-  const labels = new Map(), unread = [];
+  const labels = new Map(), prompts = new Map(), unread = [];
   let entries = [];
-  try { entries = fs.readdirSync(dir, { withFileTypes: true }).filter(d => d.name.endsWith(".md")).sort((a, b) => a.name.localeCompare(b.name)); } catch { return { labels, unread }; }
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }).filter(d => d.name.endsWith(".md")).sort((a, b) => a.name.localeCompare(b.name)); } catch { return { labels, prompts, unread }; }
   for (const d of entries) {
     const got = templateOf(dir, d);
     if (got.why) { unread.push(`${d.name} (${got.why})`); continue; }
-    for (const l of got.labels) labels.set(l, new Set([...(labels.get(l) ?? []), ...got.headings]));
+    for (const l of got.labels) {
+      labels.set(l, new Set([...(labels.get(l) ?? []), ...got.headings]));
+      if (got.replay !== null) prompts.set(l, new Set([...(prompts.get(l) ?? []), got.replay]));
+    }
   }
-  return { labels, unread };
+  return { labels, prompts, unread };
+}
+
+// The text under a heading of a body (its lines that stand, joined by one space) up to the next heading or "Found
+// while:" line: "" where none stands there, null where the heading is not there. `prompts` in templatesIn's answer is
+// this, of each template's own heading that asks how to make it happen, by its labels, so a bug that keeps only the
+// template's words is read as saying nothing.
+export function under(body, name) {
+  const all = lines(body), at = all.findIndex(l => { const h = heading(l); return Boolean(h) && norm(h) === norm(name); });
+  if (at < 0) return null;
+  const rest = all.slice(at + 1), end = rest.findIndex(l => Boolean(heading(l)) || l.startsWith(LIST.headings.found));
+  return (end < 0 ? rest : rest.slice(0, end)).filter(Boolean).join(" ").replace(/\s+/g, " ");
 }
 
 // (parse-yaml.mjs's words where the YAML package is not installed, before its own reason and mend)
@@ -119,7 +138,8 @@ function templateOf(dir, d) {
   const at = `${dir}/${d.name}`, text = ownText(at, { root: dir, bound: TEMPLATE_MOST, linked: false });
   if (text === null) return { why: (fs.statSync(at, { throwIfNoEntry: false })?.size ?? 0) > TEMPLATE_MOST ? `longer than ${TEMPLATE_MOST} bytes` : "it could not be read" };
   const all = text.replace(/^\uFEFF/, "").split(/\r?\n/);
-  if (all[0]?.trimEnd() !== "---") return { labels: [], headings: headings(seen(all.join("\n"))).map(norm) };
+  const body = from => { const text = seen(all.slice(from).join("\n")); return { headings: headings(text).map(norm), replay: under(text, LIST.headings.replay) }; };
+  if (all[0]?.trimEnd() !== "---") return { labels: [], ...body(0) };
   const close = all.findIndex((l, i) => i > 0 && l.trimEnd() === "---");
   if (close < 0) return { why: "its front matter has no closing ---" };
   let read;
@@ -127,7 +147,7 @@ function templateOf(dir, d) {
   try { read = parseYaml(all.slice(1, close).join("\n")); } catch (e) { const m = String(e.message); return { why: m.startsWith(UNINSTALLED) ? m.slice(UNINSTALLED.length) : m.split(". Mend: ")[0] }; }
   const names = labelsOf(read);
   if (!names) return { why: "its labels are neither a text nor a list of names" };
-  return { labels: names, headings: headings(seen(all.slice(close + 1).join("\n"))).map(norm) };
+  return { labels: names, ...body(close + 1) };
 }
 
 // The label names a template's front matter, as YAML read it, gives (templateOf), in lower case: none where it has no
@@ -177,7 +197,7 @@ export function check({ issues, comments = [], notes = new Map(), owner, have, s
   const count = (i, list) => names(i).filter(n => list.includes(n)).length;
   const fresh = at => String(at ?? "") >= since;
   const ctx = { issues, comments, notes, have, mine, names, count, fresh, templates };
-  const found = [listedLabels, stateLabels, senderLabels, templateHeadings, unreadTemplates, foundLines, commentOpeners, strayViewItems, ...(core ? [] : [standInMarks]), verdictSureness, standInNo, currentTexts]
+  const found = [listedLabels, stateLabels, senderLabels, templateHeadings, replaySteps, unreadTemplates, foundLines, commentOpeners, strayViewItems, ...(core ? [] : [standInMarks]), verdictSureness, standInNo, currentTexts]
     .map(part => part(ctx)).filter(f => f.items.length);
   return [...found, ...unmarked(issues, comments, mine, names)];
 }
@@ -208,6 +228,18 @@ function templateHeadings({ issues, mine, names, templates }) {
   return { what: `The headings of its template (.github/ISSUE_TEMPLATE/, the one whose labels give it ${TEMPLATED.join(" or ")}) and the owner's account as its assignee, on each open issue the owner's account filed with either label (core/roles/shared/inbox.md, "Issues are the way in"): edit the issue to set its text under those headings, and assign it to the owner's account`,
     items: issues.filter(i => mine(i.user) && kinds(i).length && (bare(i) || unassigned(i)))
       .map(i => `#${i.number} (${[bare(i) && "no heading of its template", unassigned(i) && "no assignee"].filter(Boolean).join(", ")})`) };
+}
+
+// (asked only where the bug template holds the heading, as templateHeadings asks no heading where no template gives one)
+function replaySteps({ issues, mine, names, fresh, templates }) {
+  const asked = templates.labels.get("bug")?.has(norm(LIST.headings.replay)) ?? false, prompts = templates.prompts?.get("bug") ?? new Set();
+  const lacks = i => {
+    const said = under(seen(i.body), LIST.headings.replay);
+    return said === null ? `no heading "${LIST.headings.replay}"` : !said || prompts.has(said) ? "nothing under it but its template's words" : null;
+  };
+  const bug = i => names(i).some(n => n.toLowerCase() === "bug") && fresh(i.created_at) && String(i.created_at ?? "") >= REPLAY_SINCE;
+  return { what: `The steps, or the record to replay, that make it happen again, under the heading "${LIST.headings.replay}" of its template, on each open bug the owner's account filed since ${REPLAY_SINCE.slice(0, 10)} (core/tasks/bugs.md, "A bug report says how to make it happen"): edit the issue to write them there, or, where none were found, say so there`,
+    items: asked ? issues.filter(i => mine(i.user) && bug(i) && lacks(i)).map(i => `#${i.number} (${lacks(i)})`) : [] };
 }
 
 function unreadTemplates({ templates }) {
@@ -298,7 +330,7 @@ function currentTexts({ issues, notes, mine, names }) {
 export const report = (found, repo) => found.length
   ? [`The labels and openers in ${repo} (core/scripts/labels.mjs): ${found.length} kind(s) to mend, each a task an agent takes alone; nothing fails or waits on it.`,
     ...found.map(f => `- ${f.what}: ${f.items.join(", ")}.`)].join("\n")
-  : `The labels and openers in ${repo}: every label of the list stands, each open issue has its state and sender, each idea or bug the owner's account filed a heading of its template and an assignee, and each agent's item and comment since the rule came opens as the list says.`;
+  : `The labels and openers in ${repo}: every label of the list stands, each open issue has its state and sender, each idea or bug the owner's account filed a heading of its template and an assignee, each such bug how to make it happen, and each agent's item and comment since the rule came opens as the list says.`;
 
 // The day the rule came for the copy here, as git's history holds it: the day the copy gained this file (the core's own
 // path, or a project's copy), never before SINCE. A shallow clone shows its oldest commits adding every file: an add
