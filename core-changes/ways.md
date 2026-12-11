@@ -6,9 +6,9 @@ and `setup/server.md`.
 **A way's part says only what lies around a session** (#397). Whoever adds or changes what the core says of a way
 writes it in its part, naming a product only as an example and "not yet" with its issue where the core has not read
 the way's documentation. End the heading with the way's name in backticks. Give each label one item in the order
-`tasks/ways.md` lists them. A way's part repeats nothing a tool's part or `tasks/reviews.md` says. Reason: the
-agents inside follow the same rules. Held in part by `scripts/tools-offer.mjs` for the heading and labels.
-No check yet reads whether each way has a part.
+`tasks/ways.md` lists them. Nothing changes it. A way's part repeats nothing a tool's part or `tasks/reviews.md`
+says. Reason: the agents inside follow the same rules. Held in part by `scripts/tools-offer.mjs` for the heading
+and labels. No check yet reads whether each way has a part.
 
 **What a way installs is listed** (#397). By default a hook or a setting a way writes into an agent tool's own folder
 is named on its part's line *Installs:*, in backticks as the agent-tools check names it (`hook Stop: <its command>`);

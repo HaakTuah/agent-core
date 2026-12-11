@@ -9,10 +9,10 @@ plain terminal; what the tool inside does stands in its own part (`tasks/tools.m
 **A way of running sessions has a part of its own** (#397). By default each way has a part below, named in backticks.
 It says how a task is handed over (*Task:*), how a session's state is read (*State:*), how a review is asked and
 whether the reviewer takes a brief (*Review:*), what the way installs (*Installs:*) and what of the floor it meets
-(*Floor:*). A project using a way with no part names it in its manifest's "Tools" table and reports it to the core
-as its README says. Writing or changing a part is a task of kind `way`. A way is no agent tool. The agents inside
-read the same `AGENTS.md` and meet the same checks. Reason: how a session is handed work, read or reviewed depends
-on the way. Held in part by `scripts/tools-offer.mjs` for the labels.
+(*Floor:*). The one condition that changes it: a way with no part, which a project names in its manifest's "Tools"
+table and reports to the core as its README says. Writing or changing a part is a task of kind `way`. A way is no
+agent tool. The agents inside read the same `AGENTS.md` and meet the same checks. Reason: hand-off, state and review
+vary by way. Held in part by `scripts/tools-offer.mjs` for the labels.
 
 **A session's state is read where the way gives it** (#397). By default, where a way reports whether a session is
 working, blocked or waiting, the orchestrator reads that first, and writes it, on each wake, into a JSON file of each
