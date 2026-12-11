@@ -46,8 +46,8 @@ ready", `tasks/reviews.md`): its builder reads the checks of the default branch'
 prints them) and, where none failed, merges it or turns auto-merge on, as `tasks/reviews.md`, "Review in the
 background", says. Where one
 failed, no pull request but its fix merges, save a test that reaches the network whose failure the network alone caused, run again once
-and filed (`tasks/tests.md`, "A test that reaches the network runs once per batch"), and save a failure only on a
-platform the pull requests do not test on (the rule below), never a check that guards against harm (floor rule 14): the session that reads it so, a builder before its merge or the orchestrator on its wake, turns
+and filed (`tasks/tests.md`, "A test that reaches the network runs once per batch"), and save the failure the rule
+below sets aside, never a check that guards against harm (floor rule 14): the session that reads it so, a builder before its merge or the orchestrator on its wake, turns
 auto-merge off on every other open pull request (`tasks/github-calls.md`) and gives the fix the first lane, or takes it
 as a bug ("Bugs don't wait") where no open pull request says it fixes it. A release is cut, and a build published, only
 where every check on the default branch's newest commit passed, or, for the core's own release, on the commit of it its
