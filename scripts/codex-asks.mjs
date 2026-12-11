@@ -33,12 +33,14 @@ export function asked(body, comment = true) {
 }
 
 // the first break of a session's post on the pull request (its description, then its comments from the oldest), with
-// its mend, or null; only a post by an account that may write counts as a session's, and none made before `since`
-export function codexAsksWait(pull, comments, since = ASKS_SINCE) {
+// its mend, or null; only a post by an account `whose` counts (code-review-wait.mjs's: the owner's, those named and
+// those the host lets write, never a member's that may only read) is a session's, and none made before `since`
+export function codexAsksWait(pull, comments, whose, since = ASKS_SINCE) {
+  const counts = user => typeof whose === "function" && whose(user) === true;
   const posts = [
-    ...(String(pull?.created_at ?? "") >= since ? [{ where: "its description", body: pull?.body, comment: false }] : []),
+    ...(String(pull?.created_at ?? "") >= since && counts(pull?.user) ? [{ where: "its description", body: pull?.body, comment: false }] : []),
     ...(Array.isArray(comments) ? comments : [])
-      .filter(c => c && typeof c.body === "string" && WRITERS.includes(c.author_association) && String(c.created_at ?? "") >= since)
+      .filter(c => c && typeof c.body === "string" && WRITERS.includes(c.author_association) && counts(c.user) && String(c.created_at ?? "") >= since)
       .map(c => ({ where: `comment ${Number.isSafeInteger(c.id) ? c.id : "(no id)"}`, body: c.body, comment: true })),
   ];
   for (const p of posts) {
