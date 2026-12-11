@@ -27,8 +27,8 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   Where it is not of `main`, or does not follow the newest release, the workflow cuts nothing and says the mend, a trial
   on a newer commit. Where its workflows differ from those of `main`'s newest commit, GitHub lets the workflow's token
   create no tag on it, through git or its refs API (#2413); then, where nothing that ships to a project changed since
-  (only the workflows and `QUEUE.md` on the core's list of its own files, `OWN_FILES`, its issue forms, and the folders
-  `reports/`, `words/` and `tests/`, as `stays` in `scripts/release-way.mjs` reads them; its archive, choice records
+  (only the workflows and `QUEUE.md` on the core's list of its own files, `OWN_FILES`, its issue forms, the folders
+  `reports/`, `words/` and `tests/`, and `AGENTS.md` and `CLAUDE.md`, as `stays` in `scripts/release-way.mjs` reads them; its archive, choice records
   and holders' entries ship; #2416, point 7), the tag stands on `main`'s newest
   commit, every check its push started passed, which ships the same as the commit tried; where something that ships
   changed too, the workflow says so before the cut and cuts nothing, and a renewed trial on `main`'s newest commit is
@@ -183,15 +183,18 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
 - **Taking the core is measured at each release** (#1113). By default the builder of a release's trial ("Each release
   is tried on a real project first") runs `node scripts/adoption.mjs --at <the commit tried>` from a clone of the core,
   which gives two numbers beside the newest release's: the seconds from an empty repository to the copy's verdict, the
-  starter kit run in one, and the bytes a builder reads at its start; it gives its lines in the trial's record pull
-  request, and where either number grew, the owner is told so with the release. Nothing changes it. The trigger is the
-  trial. It does not mean a release waits on the numbers, that a number that grew fails anything, or that what a
+  starter kit run in one, and the bytes a builder reads at its start; it gives what that prints to the trial's record
+  (`release.mjs --trial`, `--adoption`), in its pull request, and where either number grew, the owner is told so with
+  the release. Nothing changes it. The trigger is the
+  trial. It does not mean a release waits on what the numbers are, that a number that grew fails anything, or that what a
   builder reads at its start is held by more than its cap (`scripts/size.mjs`); only a verdict other than
   `attached: yes`, or a run past ten minutes, fails the script. Reason: the owner set release 7's goal as a core a
   project takes in ten minutes with one command, its sessions reading little at their start, and no one measured
   either. Held by `tests/upgrade-test.mjs`, which runs the script on the commit under test beside the release
   before it and reads its verdict, seconds and bytes, and `tests/init-test.mjs`, the kit's verdict in an empty
-  repository and in one that holds a file or a commit; that the trial runs it, by nothing yet.
+  repository and in one that holds a file or a commit; that the trial runs it, by `scripts/trial-adoption.mjs`, without
+  whose numbers for the commit tried no record is written, and a record from 12 December 2026 on holds the cut, the cut
+  naming a number that grew; that the owner is told, by nothing yet.
 - **The core's state report reads the projects that take it:** each month the session that takes
   the core's state report, where gh answers for the owner's account, adds to it what `node scripts/state-report.mjs --projects` prints:
   the counts of each project whose manifest names this core and that is the owner's, or whose owner gave the core's

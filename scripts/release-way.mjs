@@ -11,12 +11,13 @@ export const WORKFLOWS = ".github/workflows";
 // The core's own issue forms, which no project reads.
 export const FORMS = ".github/ISSUE_TEMPLATE/";
 
-// A file that does not ship to a project: the folders .gitattributes keeps in the core alone (copy-tree.mjs, KEPT), the
-// core's own issue forms and its own files (releases.mjs, OWN_FILES). Every other file of the copy's tree ships,
-// whatever it is named (a script named like a test, a record under archive/ or scripts/holders/ included): where the
-// workflows differ the tag stands on main's newest on its push's checks alone, so what is left out here is only what
-// no file that ships imports (tests/release-test.mjs ties the two; #2416, point 3).
-export const stays = f => KEPT.some(k => f.startsWith(`${k}/`)) || f.startsWith(FORMS) || OWN_FILES.includes(f);
+// A file that does not ship to a project: the folders and files .gitattributes keeps in the core alone (copy-tree.mjs,
+// KEPT; `kept`), the core's own issue forms and its own files (releases.mjs, OWN_FILES). Every other file of the copy's
+// tree ships, whatever it is named (a script named like a test, a record under archive/ or scripts/holders/ included):
+// where the workflows differ the tag stands on main's newest on its push's checks alone, so what is left out here is
+// only what no file that ships imports (tests/release-test.mjs ties the two; #2416, point 3).
+export const kept = f => KEPT.some(k => f === k || f.startsWith(`${k}/`));
+export const stays = f => kept(f) || f.startsWith(FORMS) || OWN_FILES.includes(f);
 
 // What of what ships to a project changed from `from` to `to`, each file by its name, a removed or renamed one by both;
 // null where git cannot say, never an all-clear. `git` runs git in a repository that holds both commits and gives what

@@ -1,6 +1,0 @@
-{
-  "rule": "tasks/bugs.md: A bug report says how to make it happen",
-  "mark": "check",
-  "why": "the bug templates already ask each part (the project's `setup/template/issue-bug.md.tmpl` under \"What happened\", \"How to make it happen\", \"What was expected\" and \"Where\"), and `scripts/labels.mjs`, run at each sync and on the scheduled look, already reports a `bug` issue the owner's account filed with none of its template's headings; asking each of those headings, with text under it, is a small change to that reader and never guesses; whether the steps replay stays a reading, and the rule reaches the filer through the template, not through `tasks/bugs.md`, which is read when a bug is mended",
-  "form": "a `bug` issue the owner's account files holds each heading of its template that asks what came, how to make it happen, what was expected and the version, each with text under it, \"none found\" where the writer found no steps; `scripts/labels.mjs` reads it as it reads today that some heading stands, and an issue another account filed stays data, unasked"
-}

@@ -461,6 +461,23 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
     && is(had([...ran, reviewed, trial(`${["@", "codex"].join("")} review${signed}`, "2026-12-12T09:00:00Z")]), true, "a code review has run")
     && is(had([...ran, reviewed, trial(`${["@", "codex"].join("")} security review${signed}`, "2026-12-11T09:00:00Z")]), true, "a code review has run"),
   "from the check's day a session's post asking Codex for a security review holds the pull request, saying its mend; the bare ask, and a post before that day, do not", misasked.why);
+  // from the check's day each finding a posted code review declares ends with a line "Job:" naming one of the four
+  // jobs (the guidelines' "A reviewer does four jobs"; #2554)
+  const jobbed = (body, when = "2026-12-12T09:00:00Z") => now(body, "OWNER", when);
+  const two = `Code review: of ${HEAD}\nStance: regular.\nBlocking findings: 0.\nOther findings: 2.\nScore: 9 of 10.\n1. A thing.\nJob: asked\n2. Another.`;
+  const short = had([...ran, jobbed(two)]);
+  ok(is(short, false, "lack Job lines") && mended(`FAIL ${short.why}`) && [true, false].every(a => status(short, a).description === `${a ? "Advisory" : "Waiting"}: ${short.why}` && status(short, a).description.length <= 140)
+    && is(had([...ran, jobbed(`${two}\nJob: holds no job`)]), false, "lack Job lines") && is(had([...ran, jobbed(`${two}\n> Job: unforeseen`)]), false, "lack Job lines")
+    && is(had([...ran, jobbed(two, "2026-12-12T00:00:00Z")]), false, "lack Job lines")
+    && is(had([...ran, jobbed(two.replace("Blocking findings: 0.\nOther findings: 2.", "Blocking findings: 1.\nOther findings: 1."))]), false, "lack Job lines")
+    && is(had([...ran, jobbed(`${two}\nJob: next check, as on #12`), jobbed(two, "2026-12-12T10:00:00Z")]), false, "lack Job lines"),
+    "if the newest code review posted from the check's day holds fewer lines \"Job:\" naming one of the four jobs than the findings it declares, one naming none or quoted not counted, the status waits, from the first moment of that day, its mend whole in the status within GitHub's 140 characters", short.why);
+  ok(is(had([...ran, jobbed(`${two}\nJob: **unchecked rule**`)]), true, "a code review has run") && is(had([...ran, jobbed(two, "2026-12-11T23:59:59Z")]), true, "a code review has run")
+    && is(had([...ran, jobbed(`Code review: of ${HEAD}\nStance: regular.\n${lines}`)]), true, "a code review has run")
+    && is(had([...ran, jobbed(`Code review: of ${HEAD}\nStance: regular.\n${lines}`), jobbed(`Security review: ${HEAD}\nBlocking findings: 0.\nOther findings: 2.\nScore: 9 of 10.\n1. A thing.`)]), true, "a code review has run")
+    && is(had([...ran, jobbed(two), jobbed(`${two}\nJob: unforeseen`, "2026-12-12T10:00:00Z")]), true, "a code review has run")
+    && is(had([...ran, { ...jobbed(two), user: { login: "stranger", type: "User" } }]), true, "a code review has run"),
+    "one whose every finding names its job, in bold too, or a newer one that does, keeps it; one posted before the check's day, one declaring no finding, a security review and another account's review are not asked it");
 }
 const proved = (comments, merges, commits = updated) => judge({ commits: commits.length, changed_files: 1, ...pull }, comments, commits, code, [], true, merges);
 const stopped = proved([summary({ ...done, commit_sha: OLD })], [HEAD]);

@@ -1,6 +1,0 @@
-{
-  "rule": "floor/topics/protected-files.md: 3. The protected files",
-  "mark": "check",
-  "by": "#2546",
-  "why": "apart from \"The owner's yes in the PR\", held on its own, its text is the line that `.claude/settings.json` runs what Claude Code starts by itself from its copy on `main` and denies Claude's file tools any edit inside `.git`; both stand in the kit's settings (`setup/template/claude-settings.json.tmpl`: each hook runs `refs/remotes/origin/main`'s copy, and its `deny` holds `Edit(//**/.git/**)` and `Edit(//**/.git)`, as `.claude/settings.json` does); `scripts/agent-tools.mjs` already fails a hook not in the kit's form, such as one that runs the working tree's copy (tests/agent-tools-source-test.mjs, line 17), and tests/init-test.mjs (line 127) reads that five of the kit's deny entries stand, all on pushes to `main` and on `agents-stop`, but not the two that deny edits inside `.git`, which only tests/steps-fresh-test.mjs (line 125) names, for a project's settings that lack one; widening init-test.mjs's line to those two, and naming both checks in a holder entry, holds the line exactly, with no new script to keep"
-}

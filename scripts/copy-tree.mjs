@@ -1,9 +1,10 @@
-// The tree a project's copy of the core must be: the core's at a pin, without the folders that commit's own
-// .gitattributes keeps in the core alone (the lines `/reports export-ignore`, `/words export-ignore` and
-// `/tests export-ignore`, which `git archive` obeys when the sync makes the copy; #252, #527). A pin from before such a
-// line keeps that folder, and so does any other spelling of the line: each is read as a whole line, byte for byte, as
+// The tree a project's copy of the core must be: the core's at a pin, without the folders and files at its top that
+// commit's own .gitattributes keeps in the core alone (the lines `/reports export-ignore`, `/words export-ignore`,
+// `/tests export-ignore`, `/AGENTS.md export-ignore` and `/CLAUDE.md export-ignore`, which `git archive` obeys when the
+// sync makes the copy; #252, #527, #2590). A pin from before such a line keeps that entry, and so does any other
+// spelling of the line: each is read as a whole line, byte for byte, as
 // core.yml reads it (`grep -x`). Only these names are read, the same list as core.yml's (copy-tree-test.mjs holds the
-// two and .gitattributes to it), so a line for another folder needs both changed first. Built in the repository whose git folder is
+// two and .gitattributes to it), so a line for another entry needs both changed first. Built in the repository whose git folder is
 // `gitDir` (a bare repository's own folder, or a clone's .git), from the pin's own entries: each call names that folder
 // outright, as releases.mjs says a bare repository must be. And how two trees are compared, here and in core.yml alike
 // (core archive 201): entry by entry, by git's object ids and types, so a file's content, a link and a submodule each
@@ -19,7 +20,7 @@ import { gitExec } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
 guardProcess();
 
-export const KEPT = ["reports", "words", "tests"];
+export const KEPT = ["reports", "words", "tests", "AGENTS.md", "CLAUDE.md"];
 const git = (args, gitDir, input) =>
   inBare(gitDir, args, { input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], maxBuffer: 1 << 26 });
 

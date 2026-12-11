@@ -93,8 +93,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
 1. **An exact copy under `core/`** (or the folder the manifest's `Core:` line names, or carried by a library of the
    project's: point 8), pinned to one commit of this repository and never edited by hand: everything but
    `reports/`, the dated reports of this repository's own changes, `words/`, the record of the owner's word behind the
-   archive, and `tests/`, the tests of the core's own scripts, which stay here alone (`.gitattributes`; core archive
-   165; #252; #527). The packages of other publishers its scripts run are never in the copy: its
+   archive, `tests/`, the tests of the core's own scripts, and the core's own `AGENTS.md` and `CLAUDE.md`, which stay
+   here alone (`.gitattributes`; core archive 165; #252; #527; #2590). The packages of other publishers its scripts run are never in the copy: its
    `.packages/package-lock.json` names each, at one exact version, and `core/scripts/install.mjs` installs them from
    npm's registry into `core/.packages/node_modules/`, which the copy's `.gitignore` keeps out of git (a dot folder, so
    that no workspace pattern of the project's own package list takes the copy's package list in): the sync runs it after
@@ -473,10 +473,11 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    - **Another tool's session** reads what `AGENTS.md` names through its own entry file, and runs the work-saved
      hook and `tool-hooks.mjs`'s where its tool has the events (Kiro and Codex, from the hook files the starter kit
      writes); no rule rests on a hook alone (`tasks/tools.md`).
-   - **The copy's own files** (`core/AGENTS.md`, `core/CLAUDE.md`, `core/.github/`, `core/.claude/`) are this
-     repository's, not the project's: its issue templates and settings are its own, written for its *owner's account*.
-     A tool that loads a rule file of any folder it works in (`tasks/tools.md`) finds `core/AGENTS.md` opening with
-     that.
+   - **The copy's own files** (`core/.github/`, `core/.claude/`) are this repository's, not the project's: its issue
+     templates and settings are its own, written for its *owner's account*. The core's `AGENTS.md` and `CLAUDE.md`,
+     which bind no project, stay out of the copy (point 1): a tool that loads a rule file of any folder it works in
+     (`tasks/tools.md`), as Claude Code does the first time a session reads a file there, would load them whole into
+     every project session that opens a file under `core/` (#2590).
 6. **What only it has** stays in its own rule files: what it is, its commands, its queue, its own rules, with pointers
    into `core/`.
 7. **Where a module's rule does not fit it,** its manifest lists the difference under "Differences" (core archive 161):
@@ -803,7 +804,7 @@ address, until the core's owner types another name there by hand (floor rule 11)
 
 ## This repository
 
-How it takes its own core, and how changes are made here: `AGENTS.md`; the order of its own work: `QUEUE.md`; its
+How it takes its own core, and how changes are made here: `AGENTS.md`, in this repository alone (a copy leaves it out: `.gitattributes`; #2590); the order of its own work: `QUEUE.md`; its
 choices that are hard to undo: `CHOICES.md`, each a file of `choices/` (`node scripts/choices.mjs` reads them); its parts, and what else does each: `INVENTORY.md`, each part a file of `inventory/` (`node scripts/inventory.mjs` reads it
 whole); what its own scripts read of its effect, written again each month: `EVIDENCE.md` (`node scripts/evidence.mjs`);
 its security: `SECURITY.md`.

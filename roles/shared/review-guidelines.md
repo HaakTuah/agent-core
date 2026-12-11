@@ -22,8 +22,8 @@ project's own guidelines, its `SECURITY.md` and the floor.
   `tasks/reviews.md`, point 8). Each finding ends with a line `Job:`, after any line `Rule:`, naming the first of
   these it fits, `next check` before all (`Job: next check, as on #12`, naming the earlier pull request where it knows
   it). Nothing changes it. It does not mean a reviewer stands in for a check, nor that a check removes the need for
-  review. Reason: as rules move into checks, a reviewer's work is what checks cannot do. Held by no check;
-  `core/scripts/review-record.mjs` counts findings by that line.
+  review. Reason: as rules move into checks, a reviewer's work is what checks cannot do. Held, in part, by
+  `core/scripts/review-marks.mjs`, of a posted code review; `core/scripts/review-record.mjs` counts findings by that line.
 - **Its stance is its brief's** (#397). By default a reviewer reviews against these guidelines. Where its brief says
   adversarial, it also looks for an input or a sequence that breaks the change, and argues that the approach is wrong,
   each a finding. Either way a posted code review says "Stance: adversarial." or "Stance:
