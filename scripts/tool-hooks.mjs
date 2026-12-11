@@ -226,12 +226,12 @@ const readPast = () => { readHit = true; throw new ReadPast(); };
 const readStep = () => { if (readBy !== Infinity && (++readSteps & 1023) === 0 && Date.now() > readBy) readPast(); };
 const readNow = () => { if (readBy !== Infinity && Date.now() > readBy) readPast(); };
 // (`read`'s value, or `past` where a step of its reading came past `budget`; a reading within another keeps the nearer
-// bound)
+// bound, and one that comes past the outer's bound leaves the outer past too)
 export function readWithin(read, budget = READ_BUDGET) {
   const outer = readBy, hit = readHit;
   readBy = Math.min(outer, Date.now() + budget);
   readSteps = 0; readHit = false;
-  try { const value = read(); return readHit ? { value: null, past: true } : { value, past: false }; } catch (e) { if (e instanceof ReadPast || readHit) return { value: null, past: true }; throw e; } finally { readBy = outer; readHit = hit; }
+  try { const value = read(); return readHit ? { value: null, past: true } : { value, past: false }; } catch (e) { if (e instanceof ReadPast || readHit) return { value: null, past: true }; throw e; } finally { readHit = hit || (readHit && readBy === outer && outer !== Infinity); readBy = outer; }
 }
 function wordsOf(part) {
   const words = [], slashed = part.includes("\\");
