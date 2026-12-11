@@ -41,9 +41,10 @@ export function floorTwo(verdict, given) {
   return three ? { ...verdict, why: `${verdict.why}; floor rule 3's two are there` } : verdict;
 }
 // the words of what `every` misses: no posted review of the head beside Codex's completed one, none at all where
-// Codex's has not completed, or the second, which, while Codex's runs (`running`), is to wait for it first (point 2)
-const everyWhy = (missing, codexDone, running) => missing !== "posted"
-  ? (running ? own`Codex's runs. Mend: wait, or fallback ${CHECKS}` : own`second review due. Mend: fallback ${CHECKS}`)
+// Codex's has not completed, or the second; while Codex's runs (`running`), any of them is to wait for it first, the
+// fallback's past point 3's wait (review-codex.mjs's WAIT)
+const everyWhy = (missing, codexDone, running) => running ? own`Codex's runs: past 30 min, fallback ${CHECKS}`
+  : missing !== "posted" ? own`second review due. Mend: fallback ${CHECKS}`
   : codexDone ? own`Codex's alone ran. Mend: ${CHECKS}` : own`security review not posted. Mend: ${CHECKS}`;
 // whether floor rule 3 asks two: what runs with power changed beyond its pins (a list cut short counts so), and no
 // printout of comments alone is posted for the head

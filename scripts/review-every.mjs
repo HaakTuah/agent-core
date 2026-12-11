@@ -2,7 +2,9 @@
 // session a revision, Codex the second", and point 12, "Auto-merge goes on as a pull request is marked ready"; #2581):
 // Codex's, completed, and a posted one that stands for the head; or, where Codex's has not completed, two posted that
 // stand for it, one of them after the pull request was last marked ready, the fallback reviewer's in Codex's place
-// (#2497), and, while Codex's runs, both posted after it began (the callers filter them so). The security-review status
+// (#2497), and, while Codex's runs, both posted after it began, the one in its place once the wait for Codex's has
+// passed (tasks/reviews.md, points 2 and 3; the callers filter them so: review-codex.mjs's sinceBegun). The
+// security-review status
 // counts security reviews so (review-two.mjs's floorTwo, which asks it of a pull request that changes what runs with
 // power whatever its age, floor rule 3's two), and the code-review status code reviews (code-review-wait.mjs), each of
 // a pull request opened on or after EVERY_SINCE that needs a review of the kind, save Dependabot's own, whose one
@@ -10,7 +12,8 @@
 // for before it turns auto-merge on, and, of one that changes nothing that runs with power, auto-merge can go on at
 // the ready mark (one that does can set the status itself). What it does not hold: who posted each (one login may post
 // both, #187), nor that Codex's completed review is of the head, since a later commit is the posted one's to review
-// (floor rule 8: nothing is reviewed twice). A part of both statuses that one who changes the count reads alone (#931). It reads; it writes nothing. Node's own modules.
+// (floor rule 8: nothing is reviewed twice). A part of both statuses that one who changes the count reads alone
+// (#931). It reads; it writes nothing. Node's own modules.
 
 // The day from which a pull request opened is asked the count: one opened before is not held (core-changes/projects.md,
 // "Nothing locks a project").

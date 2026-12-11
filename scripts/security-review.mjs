@@ -57,9 +57,11 @@
 // rule 8's one). Of a pull request opened on or after review-every.mjs's EVERY_SINCE, save Dependabot's own, it asks
 // that count whatever the pull request changes, pins and comments alone too: the revision's reviewer's beside Codex's,
 // or two posted, one after its ready mark, each a review (never a note) that stands for the head, and, while Codex's
-// runs, posted after it began (tasks/reviews.md, point 1; #2581), so that it holds every security review the pull
-// request needs and, of one that changes nothing that runs with power, auto-merge can go on at the ready mark. Given
-// no list of the files (a workflow older than this script), it asks one review, as it did before it read them; a list GitHub cut short (3000 files) is read as one that changes what runs by itself. Of a pull request
+// runs, posted after it began and the one in its place past point 3's wait (tasks/reviews.md, point 1; #2581), so
+// that it holds every security review the pull request needs and, of one that changes nothing that runs with power,
+// auto-merge can go on at the ready mark. Given no list of the files (a workflow older than this script), it asks one
+// review, as it did before it read them; a list GitHub cut short (3000 files) is read as one that changes what runs
+// by itself. Of a pull request
 // that leaves this script alone and whose head does not hold it as the default branch does (BOUND=false, which the
 // workflow sets) and that the host says was opened before the script first came to the default branch, which stood before the
 // check came, it says the second is missing and never waits for it, and so it
@@ -102,7 +104,7 @@ import path from "node:path";
 import { copyHeld } from "./core-path.mjs";
 import { guard } from "./mend.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
-import { FINDING, RUNNING, UNREAD, codex, codexs, flat, newest, noneOpen } from "./review-codex.mjs";
+import { FINDING, RUNNING, UNREAD, WAIT, codex, codexs, flat, newest, noneOpen, sinceBegun } from "./review-codex.mjs";
 import { POSTED, postedBy, reviewersOf, unreadBy } from "./review-writers.mjs";
 import { SHA, forTheHead, named, since, standsFrom } from "./review-stands.mjs";
 import { floorTwo, lightOf, powerFilesOf, queueOnly } from "./review-two.mjs";
@@ -131,16 +133,19 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   const list = flat(comments);
   const { all, edited, theirs } = postedBy(pull, list, bound, more.reviewers, more.rights);
   const read = codex(list), review = read.review, warning = read.unread ? UNREAD : undefined;
-  const { running, posted, changed } = sinceBegun(all, read);
+  // (while Codex's own runs, only a review posted after it began counts, and one in its place only past point 3's wait;
+  // a summary's last change that cannot be read is taken as the newest, so nothing is posted after it)
+  const { running, posted, inPlace } = sinceBegun(all, review, read.began, WAIT.security);
+  const changed = Number.isFinite(read.changed) ? read.changed : Infinity;
   const { chain, stand, forHead, cut, lightly } = forTheHead(pull, commits, sha, more.merges, posted, more.light);
   // (a posted review stands in for Codex's only where it came after the pull request was last marked ready: #2497)
   const late = afterReady(more.ready);
   const lost = lostReview(pull, list, more, sha, late);
   // (a pull request proved queue-only by its caller, #750, counts as one only where its files show the one Markdown file)
-  const queue = more.queue === true && queueOnly(pull, files, more.copy);
-  let verdict = judgeWith({ sha, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure: more.pure === true || queue, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost });
+  const queue = more.queue === true && queueOnly(pull, files, more.copy), pure = more.pure === true || queue;
+  let verdict = judgeWith({ sha, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
-  verdict = floorTwo(verdict, { sha, pull, files, posted, late: posted.filter(late), standing: forHead, review, running, bound, pure: more.pure === true || queue, copy: more.copy, power: more.power, every: everyOf(pull, commits, files, sha, more.merges) });
+  verdict = floorTwo(verdict, { sha, pull, files, posted, late: inPlace.filter(late), standing: forHead, review, running, bound, pure, copy: more.copy, power: more.power, every: everyOf(pull, commits, files, sha, more.merges) });
   if (edited && !verdict.done && editedForHead(all, theirs, chain)) verdict = { ...verdict, why: EDITED };
   verdict = declaredClear(verdict, { sha, theirs, bound, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
   return warning ? { ...verdict, warning } : verdict;
@@ -199,18 +204,6 @@ export function eventsOf(file, bound) {
 // posted on the draft never does (tasks/reviews.md, "Auto-merge goes on as a pull request is marked ready"); a time that
 // cannot be read is none after it
 export const afterReady = (ready) => (comment) => ready === undefined || (Date.parse(comment.created_at) || -Infinity) > ready;
-// whether Codex's own review runs, the posted reviews that count while it does, and when its summary last changed
-function sinceBegun(all, read) {
-  const review = read.review;
-  // while Codex's own runs, only a review posted after it began counts (a time that cannot be read is taken as the
-  // newest, so nothing is posted after it)
-  const running = review !== null && typeof review === "object" && RUNNING.includes(review.status);
-  const began = Number.isFinite(read.began) ? read.began : Infinity;
-  const posted = running ? all.filter((comment) => (Date.parse(comment.created_at) || -Infinity) > began) : all;
-  // (a summary's last change that cannot be read is taken as the newest, as above)
-  const changed = Number.isFinite(read.changed) ? read.changed : Infinity;
-  return { running, posted, changed };
-}
 // Codex's own running, begun after every review posted, is waited for
 function begunAfter(verdict, { sha, running, all, posted, bound }) {
   if (!(running && !verdict.done && all.length > 0 && posted.length === 0)) return verdict;

@@ -323,8 +323,8 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
       review where it does not start by itself (`tools/codex.md`), turns auto-merge on in the same step and goes on:
       that status holds every review the order names until each has answered, none blocking: Codex's code and security
       reviews and the revision's reviewer's posted ones, standing for the head, or, where Codex's has not completed, two
-      posted that stand for it, one after the ready mark and, while Codex's runs, both after it began (point 2). It
-      does not mean a gate is loosened, nor a PR pushed to or called on to take it out of `clean`, nor this order for a
+      posted that stand for it, one after the ready mark and, while Codex's runs, both after it began, the one in its
+      place past its wait (points 2 and 3). It does not mean a gate is loosened, nor a PR pushed to or called on to take it out of `clean`, nor this order for a
       sync or pure revert, merged by hand, or a PR that changes what runs with power, whose own code can set the
       status, which keep the point before. Reason: eight ready PRs stood `clean`, each waiting for the owner's merge by
       hand, since the host refuses auto-merge on a PR already `clean` and

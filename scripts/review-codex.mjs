@@ -33,16 +33,30 @@ export function codexState(comments) {
   }
   return {};
 }
-// the row of the summary's table for its security review, while it runs: "🔄 **Running** since" the time it began
-const SINCE = /^\| 🔒 \*\*Security Review\*\* \| 🔄 \*\*Running\*\* since <relative-time datetime="([0-9T:.Z-]{1,40})">/mu;
+// the row of the summary's table for its security review, while it runs: "🔄 **Running** since" the time it began, a
+// whole time as ISO 8601 writes it in UTC (a part of one, such as a year, would read as earlier than it is)
+const AT = String.raw`([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z)`;
+const SINCE = new RegExp(String.raw`^\| 🔒 \*\*Security Review\*\* \| 🔄 \*\*Running\*\* since <relative-time datetime="${AT}">`, "mu");
 // and its code review's (#2581)
-export const CODE_SINCE = /^\| 📝 \*\*Code Review\*\* \| 🔄 \*\*Running\*\* since <relative-time datetime="([0-9T:.Z-]{1,40})">/mu;
+export const CODE_SINCE = new RegExp(String.raw`^\| 📝 \*\*Code Review\*\* \| 🔄 \*\*Running\*\* since <relative-time datetime="${AT}">`, "mu");
 // when a review of Codex's began, from codexState's reading, as a number (NaN where no time can be read): its row's
 // time, where that is no later than the summary's last change, or else that change
 export const beganOf = (read, row = SINCE) => {
   const changed = Date.parse(read.at), since = Date.parse(row.exec(read.body ?? "")?.[1]);
   return since <= changed ? since : changed;
 };
+// how long a running review of Codex's is waited for before a posted one stands in its place, in milliseconds: its code
+// review's 20 minutes (tasks/reviews.md, point 2), its security review's 30 (point 3)
+export const WAIT = { code: 20 * 60000, security: 30 * 60000 };
+// whether a review of Codex's runs (`review`, its state), and, while it does, the posted that count, posted after it
+// began (`began`, beganOf's; a time that cannot be read taken as the newest, so none is), and of them those that may
+// stand in its place, posted once `wait` had passed since (#2581); else all, both
+export function sinceBegun(posted, review, began, wait) {
+  const running = review !== null && typeof review === "object" && RUNNING.includes(review.status);
+  if (!running) return { running, posted, inPlace: posted };
+  const at = Number.isFinite(began) ? began : Infinity, time = (comment) => Date.parse(comment.created_at) || -Infinity;
+  return { running, posted: posted.filter((comment) => time(comment) > at), inPlace: posted.filter((comment) => time(comment) >= at + wait) };
+}
 // of its security review: { review, began }, review undefined where there is none it can read, or { unread: true };
 // began is beganOf's; changed is the summary's last change (NaN where it cannot be read)
 export function codex(comments) {
