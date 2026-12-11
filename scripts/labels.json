@@ -42,6 +42,7 @@
     "view": "The session's view (not a decision)",
     "found": "Found while:",
     "current": "This is the issue's current text.",
-    "reasons": "The rule's reasons"
+    "reasons": "The rule's reasons",
+    "replay": "How to make it happen"
   }
 }

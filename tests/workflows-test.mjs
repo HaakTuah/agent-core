@@ -901,4 +901,26 @@ function nugetStepCases(run) {
     "the daily look's checkout holds the whole history its readers count, keeping no token (#1426)", JSON.stringify(checkouts.map(s => s.with)));
 }
 
+// ---- a description is read as it stands (#2561) ----
+// Each step of the core's own workflows that reads a pull request's description or title runs again when it is edited,
+// since a run reads the text of the event that started it (roles/shared/work-flow.md: the description is written in one
+// edit after the last push); and size.yml, whose checks read none of it, does not run on an edit.
+{
+  const TEXT = /github\.event\.pull_request\.(body|title)\b/u;
+  const readers = [], unread = [];
+  for (const file of fs.readdirSync(wfDir).filter((f) => /\.ya?ml$/u.test(f))) {
+    const wf = parseYaml(fs.readFileSync(path.join(wfDir, file), "utf8"));
+    if (!wf?.on || typeof wf.on !== "object" || !("pull_request" in wf.on)) continue;
+    const types = wf.on.pull_request?.types ?? ["opened", "synchronize", "reopened"];
+    for (const [id, job] of Object.entries(wf.jobs ?? {})) for (const step of job.steps ?? []) {
+      if (!TEXT.test(JSON.stringify(step.env ?? {}))) continue;
+      readers.push(`${file}/${id}`);
+      if (!types.includes("edited")) unread.push(`${file}/${id}: ${step.name}`);
+    }
+  }
+  const size = parseYaml(fs.readFileSync(path.join(wfDir, "size.yml"), "utf8"));
+  ok(readers.length > 0 && !unread.length && !(size.on.pull_request?.types ?? []).includes("edited"),
+    "a step that reads the description runs again on its edit, and size.yml, which reads none of it, runs on pushes alone", unread.join("; ") || readers.join(", "));
+}
+
 process.exit(failed ? 1 : 0);

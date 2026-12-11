@@ -21,7 +21,7 @@ permissions:
 jobs:
   own-look:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15 # (about twice the slowest: the look took 4.5 to 5 minutes and was cut at its 5 on 9 and 10 December 2026, and the stand-in's missed calls add about 3, 158 s on 11 December; #2544)
     permissions:
       contents: read # the default branch's files, which the steps and the look read
       issues: write # the look's issues and its record, the labels of the core's list it makes (#1092), and the open bugs' age

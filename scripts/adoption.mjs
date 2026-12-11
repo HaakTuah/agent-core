@@ -5,7 +5,8 @@
 // reads at its start, as that commit's size.mjs counts them. Each commit is run from a worktree of this clone, so its
 // own scripts are what is timed. It writes nothing in the clone but the worktrees it takes out again. It fails where
 // the commit's verdict is not `attached: yes`, or the run passes ten minutes; a number that grew past the newest
-// release's it names, and fails nothing on it. Git and Node's own modules only.
+// release's it names, and fails nothing on it. Its last line, ANSWER's, is what a trial's record takes of it (#1113).
+// Git and Node's own modules only.
 //
 //   node scripts/adoption.mjs [--at <commit>] [--against <commit>]
 //       --at       the commit measured; left out, this clone's HEAD
@@ -73,14 +74,22 @@ export function measure(sha, tmp) {
   }
 }
 
+// Which of the two numbers grew past `before`'s, or null where there is none to stand beside.
+// (the seconds of one run move with the machine by more than a tenth: a fifth past the release's is named as grown)
+const grewOf = (now, before) => (before ? [now.seconds > before.seconds * 1.2 && "the seconds", now.bytes && before.bytes && now.bytes > before.bytes && "the bytes"].filter(Boolean) : null);
+
+// The line a trial's record reads (release-trial.mjs, --adoption; #1113): ANSWER and the measured commit's numbers as
+// JSON, `beside` naming what it stood beside and `grew` what grew past it, each null where it stood beside nothing.
+export const ANSWER = "adoption answer: ";
+export const answerOf = (now, before, name) => `${ANSWER}${JSON.stringify({ commit: now.sha, verdict: now.verdict ?? null, seconds: now.seconds, bytes: now.bytes ?? null, beside: before ? String(name) : null, grew: grewOf(now, before) })}`;
+
 // The lines it prints, and whether the measured commit passes: `now` and `before` (null where there is none) as
 // measure() gives them, `name` naming the second.
 export function said(now, before, name) {
   const of = m => `${m.verdict ?? "no verdict"} in ${m.seconds} s from an empty repository; a builder reads ${m.bytes ?? "an uncounted number of"} bytes at its start`;
   const lines = [`taking the core at ${now.sha.slice(0, 7)}: ${of(now)}${now.wrong ? `; ${now.wrong}` : ""}`];
   if (before) lines.push(`beside ${name} (${before.sha.slice(0, 7)}): ${of(before)}${before.wrong ? `; ${before.wrong}` : ""}`);
-  // (the seconds of one run move with the machine by more than a tenth: a fifth past the release's is named as grown)
-  const grew = before ? [now.seconds > before.seconds * 1.2 && "the seconds", now.bytes && before.bytes && now.bytes > before.bytes && "the bytes"].filter(Boolean) : [];
+  const grew = grewOf(now, before) ?? [];
   if (before) lines.push(grew.length ? `grew: ${grew.join(" and ")}, to be named to the owner with the release` : "neither grew");
   const passes = !now.wrong && now.verdict === "attached: yes" && now.seconds <= LIMIT;
   if (!passes) lines.push(own`FAIL: taking the core at ${now.sha.slice(0, 7)} does not end with attached: yes within ${LIMIT / 60} minutes. Mend: run the starter kit in an empty repository (node <a clone of the core>/scripts/init.mjs --owner <login>) and mend what its verdict names`);
@@ -103,7 +112,7 @@ function run(argv) {
   try {
     const now = measure(at, tmp), before = against && against !== at ? measure(against, tmp) : null;
     const { lines, passes } = said(now, before, newest?.name ?? o.against);
-    console.log(lines.join("\n"));
+    console.log([...lines, answerOf(now, before, newest?.name ?? o.against)].join("\n"));
     if (!passes) process.exitCode = 1;
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
