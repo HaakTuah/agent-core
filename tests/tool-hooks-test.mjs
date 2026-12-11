@@ -1400,6 +1400,52 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     // machine's address; a setting written past what an option is given)
     "cd \"$D\" && echo x > gitconfig", "cd /etc && echo x > gitconfig", "echo x >> $XDG_CONFIG_HOME/git/config", "echo x > $(echo ~)/.config/git/config", "echo x > sub/.gitconfig",
     "git push localhost:x/y z", "git config --type path remote.origin.url /tmp/e",
+    // (a word given to git that the hook's reader takes for a command's start, one of the shell's grammar or git's own
+    // `bisect run` given as git's words; a `(` that goes on from one of git's words, as in a pattern of bash's extglob or
+    // of zsh)
+    "git fetch . bisect run +refs/heads/x:refs/remotes/origin/main", "git fetch -o bisect run +refs/heads/x:refs/remotes/origin/main",
+    "git -C . bisect run git update-ref refs/remotes/origin/main HEAD",
+    // (git's words after a substitution, `$(…)` or a backtick's, which the shell gives git with the words before it; a
+    // `(` that goes on from a word after one; and a process's substitution, `<(…)`)
+    "git update-ref $(true) refs/remotes/origin/main x", "git update-ref `true` refs/remotes/origin/main x", "git branch $(true) -r -d origin/main",
+    "git fetch . $(true) x:refs/remotes/origin/main", "git -C $(pwd) update-ref refs/remotes/origin/main HEAD", "git update-ref $(true)$(true) refs/remotes/origin/main x",
+    "git update-ref refs/$(echo)(remotes)/origin/main x", "git update-ref refs/`true`(remotes)/origin/main x", "git update-ref refs/$(echo)@(remotes)/origin/main x",
+    "git branch <(true) -r -d origin/main",
+    // (and so in the text `eval` or a shell's script is given, read on past its substitutions as the shell reads it)
+    "eval git update-ref $(true) refs/remotes/origin/main HEAD", "eval git update-ref `true` refs/remotes/origin/main HEAD", "eval \"git update-ref\" $(true) refs/remotes/origin/main HEAD",
+    "eval \"git update-ref $(true) refs/remotes/origin/main HEAD\"", "sh -c \"git update-ref $(true) refs/remotes/origin/main HEAD\"", "bash -c \"git update-ref $(true) refs/remotes/origin/main HEAD\"",
+    "eval git branch $(true) -r -d origin/main", "eval git fetch . $(true) x:refs/remotes/origin/main", "eval git --shallow-file x update-ref $(true) refs/remotes/origin/main HEAD",
+    // (and there cut short: at a substitution whose close the reader is not sure of, or at a `<(…)` or `>(…)`)
+    "eval git update-ref $(true) refs/remotes/origin/main $'HEAD'", "eval git update-ref $(true) refs/remotes/origin/main HEAD # x",
+    "eval git update-ref $(true) refs/remotes/origin/main HEAD <<<x", "eval git update-ref `true` refs/remotes/origin/main HEAD # x",
+    "eval git fetch . $(true) x:refs/remotes/origin/main # x", "bash -c \"git update-ref $(true) refs/remotes/origin/main HEAD\" $'x'",
+    "sh -c \"git update-ref $(true) refs/remotes/origin/main HEAD # x\"", "x=$(eval git update-ref $(true) refs/remotes/origin/main HEAD) # y",
+    "eval git branch <(true) -r -d origin/main", "eval git update-ref >(true) refs/remotes/origin/main HEAD",
+    // (there too past a redirection's `&`, in the part it gives `eval`)
+    "eval git update-ref 2>&1 $(true) refs/remotes/origin/main HEAD", "eval git update-ref >&2 $(true) refs/remotes/origin/main HEAD # x",
+    "eval git update-ref >&2 `true` refs/remotes/origin/main HEAD", "eval git branch -r 2>&1 <(true) -d origin/main",
+    "eval git update-ref $(true) x 2>&1 $(true) refs/remotes/origin/main HEAD", "x=$(eval git update-ref 2>&1 $(true) refs/remotes/origin/main HEAD)",
+    // (an option git takes a value of, its value read as that; one the hook does not know; a word the shell fills or
+    // builds among git's options or as its command)
+    "git {update-ref,refs/remotes/origin/main} HEAD", "git -C {.,update-ref} refs/remotes/origin/main HEAD", "git update-re? refs/remotes/origin/main HEAD",
+    "git $'update-ref' refs/remotes/origin/main HEAD",
+    "git --shallow-file x update-ref refs/remotes/origin/main HEAD", "git --no-such-option x update-ref refs/remotes/origin/main HEAD", "git --shallow-file=x update-ref refs/remotes/origin/main HEAD",
+    "git -- update-ref refs/remotes/origin/main HEAD", "eval git --no-such-option x update-ref refs/remotes/origin/main HEAD",
+    "git $(true) update-ref refs/remotes/origin/main HEAD", "git $(echo update-ref) refs/remotes/origin/main HEAD", "git -C $(true) . update-ref refs/remotes/origin/main HEAD",
+    "git -c $(true) a=b update-ref refs/remotes/origin/main HEAD", "git --shallow-file $(true) x update-ref refs/remotes/origin/main HEAD",
+    "git --shallow-file x $(true) update-ref refs/remotes/origin/main HEAD", "git $U refs/remotes/origin/main HEAD", "eval git $(true) update-ref refs/remotes/origin/main HEAD",
+    // (a substitution whose close the reader is not sure of, the words after it unknown)
+    "git update-ref $(case x in x) true;; esac) refs/remotes/origin/main x", "git branch $(case x in x) true;; esac) -r -d origin/main",
+    "git --shallow-file commit update-ref $(case x in x) true;; esac) refs/remotes/origin/main HEAD",
+    "git -C $(case x in x) echo .;; esac) update-ref refs/remotes/origin/main x", "git update-ref $(true) $(case x in x) true;; esac) refs/remotes/origin/main x",
+    "git update-ref \"$(case x in x) true;; esac)\" refs/remotes/origin/main x", "git update-ref $(cat <<'E'\n)\nE\n) refs/remotes/origin/main x",
+    "git update-ref $(echo x # )\n) refs/remotes/origin/main x", "sh -c 'git update-ref $(case x in x) true;; esac) refs/remotes/origin/main x'",
+    // (and there, an alias set to the word `commit` or naming another: git's own next word is read, never the alias)
+    "git -c alias.x=update-ref x $(case x in x) true;; esac) refs/remotes/origin/main HEAD", "git -c alias.commit=update-ref commit $(case x in x) true;; esac) refs/remotes/origin/main HEAD",
+    "git --config-env=alias.x=E x $(case x in x) true;; esac) refs/remotes/origin/main HEAD",
+    "git fetch . then +refs/heads/x:refs/remotes/origin/main", "git fetch . else +refs/heads/x:refs/remotes/origin/main", "git fetch . time +refs/heads/x:refs/remotes/origin/main",
+    "git fetch . { +refs/heads/x:refs/remotes/origin/main", "git fetch . do +refs/heads/x:refs/remotes/origin/main", "git fetch origin ! x:refs/remotes/origin/main",
+    "git symbolic-ref refs/@(remotes)/origin/ma@(in|x)", "git update-ref refs/@(remotes)/origin/main HEAD", "git update-ref refs/(remotes)/origin/main HEAD",
     // (the push address a helper takes, set where the words lead into the project; a fetch's mapping past an option and
     // its value, or past an option that takes none; a remote's symbolic ref written or deleted)
     "git -C . remote set-url --push origin no-push://x", `git -C ${top} remote set-url --push origin no-push://x`, `cd ${other} && git -C ../main-ref-project remote set-url --push origin no-push://x`,
@@ -1451,9 +1497,12 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "git config user.name x", "git remote -v", "git remote", "git remote get-url origin", "git branch -r", "git branch -D feature", "cat .git/config", "ls .git/hooks", "git status && git log --oneline -3",
     "git commit -m \"read .git/config and git update-ref refs/remotes\"", "git add .gitignore && git commit -m x", "git push -u origin feature", "git -c fetch.recurseSubmodules=on-demand push", "git symbolic-ref -q HEAD",
     "git reflog show refs/remotes/origin/main", "cp README.md /tmp/x", "rm -rf node_modules", "rm -f .git/index.lock", "cd src && rm -rf ../dist", "bash -c 'git status'", "GIT_TERMINAL_PROMPT=0 git fetch origin main",
+    "if git diff --quiet; then git status; fi", "for f in $(git ls-files); do echo $f; done", "git commit -m \"then do it\"", "git bisect run make test", "git -C . bisect run make test", "( git status )",
+    "git commit -m \"$(cat <<'EOF'\nthen do it\nEOF\n)\"", "git log $(git merge-base HEAD origin/main)..HEAD", "git diff `git rev-parse HEAD~1` -- x", "echo $(git rev-parse HEAD) done",
     "if git symbolic-ref -q refs/remotes/origin/HEAD; then git status; fi", "! git symbolic-ref refs/remotes/origin/main", "git symbolic-ref refs/remotes/origin/HEAD | cat",
     "eval 'git symbolic-ref refs/remotes/origin/main'", "eval git status --short", "git symbolic-ref refs/remotes/origin/HEAD@x",
-    "eval \"$(ssh-agent -s)\" > /dev/null", "eval 'git log' --oneline -3", "eval -- git status 2>/dev/null", `${"eval ".repeat(32)}git status`,
+    "eval \"$(ssh-agent -s)\" > /dev/null", "eval git log $(true) --oneline -3", "git --no-pager log -1", "git -P -c core.quotepath=off --no-optional-locks status",
+    "git --no-replace-objects --literal-pathspecs log -1", "git --version", "git log -1 -- {a,b}.md", "eval git status # x", "eval git status 2>&1 | tail -3", "eval git log --oneline 2>&1 -3", "sh -c \"git log -1 $(git rev-parse HEAD)\"", "eval 'git log' --oneline -3", "eval -- git status 2>/dev/null", `${"eval ".repeat(32)}git status`,
     // (another repository's pushes sent to a helper, as a release's trial blocks a clone's, and its remotes read; plain
     // reads and copies)
     `git -C ${other} remote set-url --push origin no-push://the-trial`, `git -C ${other} remote get-url --push origin`,
@@ -1471,6 +1520,12 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
   const missed = moves.filter(c => !at(c)), stopped = keeps.filter(c => at(c));
   ok(!missed.length && !stopped.length && /git fetch origin main/u.test(at(moves[0])), "a command that may move the ref the hooks take their script from is refused, saying its mend; a fetch from origin, a push of a branch and reads of git's folder go through",
     `missed: ${missed.join(" | ")}; stopped: ${stopped.join(" | ")}`);
+  const onward = [`${"echo $(true) ".repeat(2000)}; git update-ref refs/remotes/origin/main HEAD`, `${"git status $(true) ".repeat(4000)}`, `${"echo `true` ".repeat(2000)}`].map(at);
+  ok(onward.every(why => /more substitutions/u.test(why ?? "")), "thousands of substitutions one after another are refused for their count, the reading on through them bounded in all", onward.join(" | "));
+  // (a git command, other than a commit, whose substitution's close the reader cannot place because of what the command
+  // holds elsewhere, as a here-document or a comment: refused, saying what places none and to give git its words alone)
+  const elsewhere = ["git tag -a v1 -m \"$(cat <<'EOF'\nx\nEOF\n)\"", "git log $(git merge-base HEAD origin/main)..HEAD # look"].map(at);
+  ok(elsewhere.every(why => /anywhere, quoted or not, a `#`, `case`, even within a word, a `<<`.*a backtick's substitution and a `\$\(…\)` one, the one within the other: give git its words in a command of its own/u.test(why ?? "")), "a git command beside what leaves its substitutions' closes unplaced is refused, naming what and its mend", elsewhere.join(" | "));
   const many = [`${"eval ".repeat(2000)}git update-ref refs/remotes/origin/main HEAD`, `${"eval ! ".repeat(400)}true`, `${"eval x 2>&1 ".repeat(1400)}true`, `${"eval : then ".repeat(40)}git status`,
     `${"eval ".repeat(31)}: ${"x ".repeat(60000)}; git update-ref refs/remotes/origin/main HEAD`].map(at);
   ok(many.every(why => /more texts the shell runs/u.test(why ?? "")), "texts run within texts two thousand deep, hundreds side by side in one part, or a few each nearly as long as a long command, are refused for their count or their length in all, each read at most once, the reading ending at the first refusal", many.map(why => why?.slice(0, 120)).join(" | "));
@@ -1571,6 +1626,7 @@ ok(JSON.stringify(termsOf(" A b \r\n\n c\n")) === '["a b","c"]' && found("nothin
 const slow = `git${"\t-C\t--=!".repeat(5000)}`;
 ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-pager commit -am 'x'") && commits("(git commit)") && !commits("git log --grep commit")
   && commits("git --git-dir .git --work-tree . commit -m x") && commits("/usr/bin/git commit -m x") && !commits("git --git-dir commit status")
+  && commits("git --shallow-file x commit -m y") && !commits("git --shallow-file commit status")
   && !commits("echo git commit-tree") && !commits(slow) && commits('git -C "a b" commit -m x') && commits("{ cd x; git commit; }")
   && !commits("pushd x; popd") && !commits("bash -c 'npm test'") && commits("bash -c 'git commit -m x'") && commits(`watch "git commit -m x"`) && commits('watch "eval x commit"') && !commits("git add . && npm test") && !commits("source x") && commits("git add . && git commit -m x") && commitOf("git add . && git commit -m x").named === null && commitOf("bash build.sh -c && git commit -m x").named === "bash's script given arguments"
   && commitOf("sh <<<'' s.sh x; git commit -m y")?.named === "sh's script given arguments"
@@ -2401,6 +2457,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "echo a | xargs env git push", "echo x | xargs -a \"$(x)\" git status && git push", "git push origin [m]ain", "git push origin {-n,main}",
     "printf x | sh < /dev/stdin && git commit -m x", "git commit -m x && sh 3< f", "gh api -H \"$(x)\" repos/o/r/issues -f title=x",
     "a=(x) b=(git) && $b push",
+    // (a push after git's options that take a value, each read as one; an option of git's the hook does not know)
+    "git --shallow-file x push origin $(echo x)", "git --attr-source x push origin $(echo x)", "git --no-such-option x commit -m y", "git --no-such-option status",
     // (a wrapper's option that takes a value, or one that takes none, before a write; a write in a shell's program text)
     "exec -a x gh api -X PUT repos/o/r/contents/a -F content=@p", "command -p gh api -X PUT repos/o/r/contents/a -F content=@p",
     "taskset -c 0-1 gh api -X PUT repos/o/r/contents/a -F content=@p", "sh -c 'gh api -X PUT repos/o/r/contents/a -F content=@p'",
@@ -2443,7 +2501,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "gh api repos/o/r/issues/1/comments -F body=@/tmp/c.md", "gh api -X POST repos/o/r/actions/runs/1/rerun-failed-jobs",
     "gh api 'repos/o/r/pulls?state=open&per_page=100&page=1' --jq '.[].number'", "node scripts/size.mjs && node tests/holders-test.mjs",
     "git fetch origin main && git rebase origin/main", "git fetch -q origin main && git merge origin/main && git push",
-    "git log --oneline -3 && git status", "git diff --stat origin/main...HEAD", "node scripts/queue.mjs --clear", "node scripts/session-cost.mjs",
+    "git log --oneline -3 && git status", "git --no-pager diff --stat && git -P log -1 && git --no-optional-locks status", "git diff --stat origin/main...HEAD", "node scripts/queue.mjs --clear", "node scripts/session-cost.mjs",
     "node core/scripts/before-ready.mjs", "git ls-remote origin refs/heads/agents-stop", "cd /home/user/agent-core && git push -u origin claude/x",
     "git add scripts/a.mjs tests/b.mjs && git commit -m \"Hook: x\" -m \"Next: review\" && git push",
     // (a test's brackets, an array, an xargs that runs no git or only stages, a shell given a file, a read's built header,
