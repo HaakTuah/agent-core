@@ -4,7 +4,7 @@
 // live call, no real package): what a lock file holds, what is new, the lookup, and every lock entry from npm's registry.
 // The check run on a project, in a scratch repository, is lookup-run-test.mjs's. Run: node tests/lookup-test.mjs
 import { execFileSync } from "node:child_process";
-import { rmSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { lookUp, newPackages, npmPackages, nugetPackages, run, sourceFaults, YOUNG } from "../scripts/lookup.mjs";
 import { INVENTED_SUM, NOW, ago, asked, get, tgz } from "../scripts/lookup-stage.mjs";
