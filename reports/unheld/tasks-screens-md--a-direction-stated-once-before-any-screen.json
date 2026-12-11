@@ -1,7 +1,0 @@
-{
-  "rule": "tasks/screens.md: A direction, stated once, before any screen",
-  "mark": "check",
-  "by": "project",
-  "why": "the *direction*'s file is read exactly where the manifest names it, but the rule lists what it says in any words, so a check of its parts waits on its form; the samples and the owner's choice among them stay a reading",
-  "form": "\"the *direction* holds the headings `## Who uses it`, `## Main size`, naming one of the *screen sizes*, `## Screens`, `## Mood`, three words, `## References`, and `## Type`, `## Colour`, `## Shape`, `## Motion` and `## Background`, each of the last five with a line `Uses:` and a line `Never uses:`\", which a check of the *screen checks*, off until the project names it, reads exactly with `scripts/screens.mjs`, failing a run that lists a screen while the file the manifest names is missing or lacks one of them; it changes what the rule asks (fixed headings and lines, where today the direction says these in any words), so it goes to the owner (#1118, point 2); the samples shown, the owner's choice and the reference screen stay a reading"
-}

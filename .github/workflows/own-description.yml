@@ -107,8 +107,8 @@ jobs:
         run: |
           # (a diff that cannot be read counts as a change: each heading is asked for, never waived)
           parts=""
-          if ! git diff --quiet HEAD^1 HEAD -- floor modules roles tasks tools AGENTS.md core-changes; then parts="What holds it"; fi
-          if ! git diff --quiet HEAD^1 HEAD -- floor modules roles tasks tools scripts setup .github/workflows; then
+          if ! git diff --quiet HEAD^1 HEAD -- floor modules roles tasks tools kinds AGENTS.md core-changes; then parts="What holds it"; fi
+          if ! git diff --quiet HEAD^1 HEAD -- floor modules roles tasks tools kinds scripts setup .github/workflows; then
             parts="${parts:+$parts|}What it asks of a project"
           fi
           if [ "$DRAFT" != true ]; then node scripts/printer.mjs node scripts/pr-description.mjs "+$parts"

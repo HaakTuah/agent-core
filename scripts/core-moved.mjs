@@ -81,7 +81,7 @@ export function openIssue(lines) {
 }
 
 // The pin of the project's own copy; null, said, where a library carries the core, which moves with the library, whose
-// own repository keeps this issue (tasks/repositories.md).
+// own repository keeps this issue (kinds/repositories.md).
 function pinHere(manifest, fail) {
   const line = readCore(manifest);
   if (line.wrong) fail(line.wrong);

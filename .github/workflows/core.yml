@@ -1,5 +1,5 @@
 # The copy of the core ("How a project takes the core" in README.md, points 1 and 5), for every project that takes it:
-# fails a change whose copy (core/, or the path its core-manifest.md's "Core:" line names: tasks/repositories.md) is not
+# fails a change whose copy (core/, or the path its core-manifest.md's "Core:" line names: kinds/repositories.md) is not
 # this repository, whole and unchanged, at the commit its core-manifest.md pins (a folder, compared as scripts/copy-tree.mjs compares: core archive 201), whose pin, or the pin of a call to one of its
 # workflows, is not a commit of this repository's main (so what a project takes passed the core's reviews; floor rule 8;
 # the call to this workflow itself: scripts/pure-sync.mjs), or whose calls to the core's workflows are pinned to a
@@ -157,7 +157,7 @@ jobs:
           fi
           case "/$at" in */.git/*|*/node_modules/*) echo "FAIL core-manifest.md names the core under $at, where no checkout holds the files. Mend: name a folder of the repository's own files (core/ as a rule)."; exit 1 ;; esac
           if [ -n "$library" ]; then
-            # (a carried core: tasks/repositories.md. Its files are in the checkout, the library's folder committed or a
+            # (a carried core: kinds/repositories.md. Its files are in the checkout, the library's folder committed or a
             # submodule; never ones an install writes)
             [[ "$at" == "$library"?* ]] || { echo "FAIL core-manifest.md: the core is carried by $library, and $at is no folder inside it. Mend: name the folder of the library that holds the core, as the library's own manifest names it."; exit 1; }
             lib=${library%/} kind=$(git ls-tree HEAD -- "$lib" | cut -d ' ' -f 1-2)
@@ -288,7 +288,7 @@ jobs:
           FLOOR: ${{ steps.pin.outputs.floor }}
         run: |
           set -euo pipefail
-          # (tasks/repositories.md, "Proven tool by tool". The core's main's record of the staged cases and its list of
+          # (kinds/repositories.md, "Proven tool by tool". The core's main's record of the staged cases and its list of
           # the agent tools they run in, read as data: each tool named there, and its last verdict of each of the two; a
           # tool that has never run them has not passed)
           record='{"runs":[]}' tools='{"tools":[]}'
@@ -331,7 +331,7 @@ jobs:
       # The core's other checks that need no secret, where the caller's inputs name them (#376): each step runs the copy's
       # scripts/checks.mjs, which holds their steps, only once this check has proved the copy the core, and then even
       # where one of them before it failed, so every failure is said. The package checks run last, the NuGet check after all: it runs the pull request's build files.
-      - name: Where the core's copy stands, for the checks of its scripts (core-manifest.md's "Core:" line; the core's tasks/repositories.md)
+      - name: Where the core's copy stands, for the checks of its scripts (core-manifest.md's "Core:" line; the core's kinds/repositories.md)
         id: core-at
         # (only where every step of this check passed: a copy not proved the core runs nothing here)
         if: ${{ success() && (inputs.copies != '' || inputs.description || inputs.signatures != '' || inputs.nuget != '') }}

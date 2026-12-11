@@ -1,0 +1,4 @@
+{
+  "rule": "kinds/game/game-design.md: Every stage is a game",
+  "behind": [204, "#484.11"]
+}

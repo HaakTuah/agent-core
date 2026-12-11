@@ -3,7 +3,8 @@
 // makes a reader read more, that raises the sum, or that leaves a reader without a file it read fails, each saying its
 // mend, save a file the description says was never needed; a change that adds or takes out no file is no cut. A
 // project's half is read beside the core's, and a split by place is held to the two halves' sum and the third
-// condition alone (#1778). And on
+// condition alone (#1778). A module whose rules moved leads, by the moved map, to a file or folder that
+// stands, or is named (#484, point 11). And on
 // the core's own history and tree, the script runs and fails a call it does not know with its mend.
 //
 //   node tests/read-total-test.mjs
@@ -14,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { inTime, linkedAway, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { FLOOR, MAKE, START } from "../scripts/reading.mjs";
-import { OPEN, candidates, conditions, cuts, placeOf, tasks, total } from "../scripts/read-total.mjs";
+import { OPEN, candidates, conditions, cuts, placeOf, tasks, total, unmapped } from "../scripts/read-total.mjs";
 
 let count = 0, failed = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -34,15 +35,15 @@ const core = {
   "roles/builder.md": `# B\n\nRead at the start by the role \`builder\`.\n\n**${START}** \`roles/shared/work.md\`.\n`,
   "roles/reviewer.md": `# R\n\nRead at its start by the role \`reviewer\`.\n\n**${START}** \`roles/shared/work.md\`.\n`,
   "roles/shared/work.md": text("# W\n\nRead at the start of every task.", "work", 40),
-  "tasks/screens.md": text("# S\n\nRead when a screen changes: the kinds `screen` and `polish`.", "screens", 120),
+  "kinds/screens.md": text("# S\n\nRead when a screen changes: the kinds `screen` and `polish`.", "screens", 120),
 };
 // (the cut: a part of the screens module only a polish task needs moves to a module of its own)
-const cut = { ...core, "tasks/screens.md": text("# S\n\nRead when a screen changes: the kind `screen`.", "screens", 60), "tasks/polish.md": text("# P\n\nRead before a polish task: the kind `polish`.", "screens", 40, 60) };
+const cut = { ...core, "kinds/screens.md": text("# S\n\nRead when a screen changes: the kind `screen`.", "screens", 60), "tasks/polish.md": text("# P\n\nRead before a polish task: the kind `polish`.", "screens", 40, 60) };
 const given = [{ id: "aaaaaaa", paths: ["src/a.js"] }, { id: "bbbbbbb", paths: ["src/b.js"] }];
 const before = total(memory(core), given);
 const after = texts => { const head = total(memory(texts), given, before); return [total(memory(core), given, head), head]; };
 
-let got = conditions(...after(cut), "Never needed: `tasks/screens.md`, for a polish task, whose part moved to `tasks/polish.md`.");
+let got = conditions(...after(cut), "Never needed: `kinds/screens.md`, for a polish task, whose part moved to `tasks/polish.md`.");
 ok(got.cut && !got.failures.length, "a cut that lets a polish task read less, no reader reading more, passes the three conditions", got.failures.join("\n"));
 ok(before.readers.get("a builder's task of the kind polish").cost > total(memory(cut), given).readers.get("a builder's task of the kind polish").cost, "the kind that needed only a part reads less after the cut");
 // (a tree's readers try their paths on the path patterns within the steps it is given, its own (#673): past them it
@@ -62,30 +63,46 @@ ok(got.cut && got.failures.some(f => /the total read does not go down/.test(f)) 
   `a split that every reader opens whole reads more by its open (${OPEN} bytes), raising the sum: it fails, saying the mend`, got.failures.join("\n"));
 
 // (a cut that leaves a kind without a file it read, which still stands)
-const dropped = { ...core, "tasks/screens.md": text("# S\n\nRead when a screen changes: the kind `screen`.", "screens", 110), "tasks/new.md": text("# N\n\nRead for a polish task: the kind `polish`.", "screens", 10, 110) };
+const dropped = { ...core, "kinds/screens.md": text("# S\n\nRead when a screen changes: the kind `screen`.", "screens", 110), "tasks/new.md": text("# N\n\nRead for a polish task: the kind `polish`.", "screens", 10, 110) };
 got = conditions(...after(dropped));
-ok(got.failures.some(f => /the kind polish no longer reads tasks\/screens\.md.*Never needed:/.test(f)) && said(got.failures), "a kind that loses a file it read, which still stands, fails, saying the mend", got.failures.join("\n"));
-got = conditions(...after(dropped), "Readings taken\n\nNever needed: `tasks/screens.md`, since a polish task changes no screen's rules.\n");
+ok(got.failures.some(f => /the kind polish no longer reads kinds\/screens\.md.*Never needed:/.test(f)) && said(got.failures), "a kind that loses a file it read, which still stands, fails, saying the mend", got.failures.join("\n"));
+got = conditions(...after(dropped), "Readings taken\n\nNever needed: `kinds/screens.md`, since a polish task changes no screen's rules.\n");
 ok(!got.failures.some(f => /no longer reads/.test(f)), "a file the description says was never needed, on its line `Never needed:`, is no loss", got.failures.join("\n"));
-got = conditions(...after(dropped), "Never needed: `tasks/screens.md`\n");
-ok(got.failures.some(f => /the kind polish no longer reads tasks\/screens\.md/.test(f)), "a line `Never needed:` that names the file and says no why is no line", got.failures.join("\n"));
+got = conditions(...after(dropped), "Never needed: `kinds/screens.md`\n");
+ok(got.failures.some(f => /the kind polish no longer reads kinds\/screens\.md/.test(f)), "a line `Never needed:` that names the file and says no why is no line", got.failures.join("\n"));
 
 // (a cut that drops a kind's last module: the kind is still read, on both sides, and its loss is seen)
-const gone = { ...core, "tasks/screens.md": text("# S\n\nRead when a screen changes: the kind `screen`.", "screens", 110), "tasks/screen-more.md": text("# M\n\nRead when a screen changes: the kind `screen`.", "screens", 10, 110) };
+const gone = { ...core, "kinds/screens.md": text("# S\n\nRead when a screen changes: the kind `screen`.", "screens", 110), "tasks/screen-more.md": text("# M\n\nRead when a screen changes: the kind `screen`.", "screens", 10, 110) };
 got = conditions(...after(gone));
-ok(got.cut && got.failures.some(f => /the kind polish no longer reads tasks\/screens\.md/.test(f)), "a kind whose last module no longer names it is read all the same, and loses what it read", got.failures.join("\n"));
+ok(got.cut && got.failures.some(f => /the kind polish no longer reads kinds\/screens\.md/.test(f)), "a kind whose last module no longer names it is read all the same, and loses what it read", got.failures.join("\n"));
 
 // (what is no cut or join: text that moves between files that both stand, a new file of new rules, a file of rules taken
 // out whose text stands nowhere, and a rename)
-got = conditions(...after({ ...core, "tasks/screens.md": text("# S\n\nRead when a screen changes: the kinds `screen` and `polish`.", "screens", 300) }));
+got = conditions(...after({ ...core, "kinds/screens.md": text("# S\n\nRead when a screen changes: the kinds `screen` and `polish`.", "screens", 300) }));
 ok(!got.cut && !got.failures.length, "a change that adds or takes out no file the reading script names is no cut, and holds to nothing");
 got = conditions(...after({ ...core, "tasks/games.md": text("# G\n\nRead when a game's rule changes: the kind `game`.", "games", 50) }));
 ok(!got.cut && !got.failures.length, "a new module of new rules is no cut, though the total read rises", got.failures.join("\n"));
-const { "tasks/screens.md": _screens, ...without } = core;
+const { "kinds/screens.md": _screens, ...without } = core;
 got = conditions(...after(without));
 ok(!got.cut, "a module taken out whose text stands nowhere is no join", got.failures.join("\n"));
-got = conditions(...after({ ...without, "tasks/screen.md": core["tasks/screens.md"] }));
+ok(!unmapped(...after(without), {}).length, "a module retired with its rules needs no destination");
+got = conditions(...after({ ...without, "tasks/screen.md": core["kinds/screens.md"] }));
 ok(!got.cut && !got.failures.length, "a module renamed, its text as it stood, is no cut or join", got.failures.join("\n"));
+// (two modules moved to other folders together, the one's text naming the other where it now stands in a quarter of
+// its rules: a rename each, its paths read as the files' names; #484, point 11)
+const naming = at => `# G\n\nRead when a game's rule changes: the kind \`game\`.\n\n${rules("games", 12)}\n${Array.from({ length: 4 }, (_, i) => `- A rule of games, number ${12 + i}, held to what \`${at}/screens.md\` says at some length.`).join("\n")}\n`;
+const movedBase = total(memory({ ...without, "tasks/screens.md": core["kinds/screens.md"], "tasks/games.md": naming("tasks") }), given);
+const movedCuts = cuts(movedBase, total(memory({ ...without, "kinds/screens.md": core["kinds/screens.md"], "kinds/game/games.md": naming("kinds") }), given, movedBase));
+ok(!movedCuts.added.length && !movedCuts.gone.length, "modules moved together, the one naming the other by its new folder, are renames and no cut or join", JSON.stringify(movedCuts));
+const reworded = cuts(movedBase, total(memory({ ...without, "kinds/screens.md": core["kinds/screens.md"], "kinds/game/games.md": naming("kinds").replace(/held to what/gu, "bound by what") }), given, movedBase));
+ok(reworded.added.includes("kinds/game/games.md"), "but one whose sentences change beyond their paths is still a cut", JSON.stringify(reworded));
+// (a module the base held that stands no more: held to an entry of the moved map whose `to` stands; #484, point 11)
+const movedHead = total(memory({ ...without, "kinds/screens.md": core["kinds/screens.md"], "kinds/game/games.md": naming("kinds") }), given, movedBase);
+const map = { "tasks/screens.md": { to: "kinds/screens.md" }, "tasks/games.md": { to: "kinds/game/" } };
+ok(!unmapped(movedBase, movedHead, map).length, "modules moved, each with an entry of the moved map leading to a file or folder that stands, all lead somewhere");
+ok(unmapped(movedBase, movedHead, { "tasks/screens.md": map["tasks/screens.md"] }).join() === "tasks/games.md", "one moved with no entry leads nowhere, and is named");
+ok(unmapped(movedBase, movedHead, { ...map, "tasks/games.md": { to: "kinds/games.md" } }).join() === "tasks/games.md", "one whose entry leads to a file that does not stand leads nowhere");
+ok(!unmapped(movedBase, movedBase, {}).length, "a change that takes out no module needs no entry");
 got = conditions(...after({ ...without, "tasks/screens-a.md": text("# A\n\nRead when a screen changes: the kinds `screen` and `polish`.", "screens", 60), "tasks/screens-b.md": text("# B\n\nRead when a screen changes: the kinds `screen` and `polish`.", "screens", 60, 60) }));
 ok(got.cut && got.failures.some(f => /does not go down/.test(f)), "a module cut in two that every reader opens both of is a cut, and fails", got.failures.join("\n"));
 
@@ -100,7 +117,7 @@ ok(entryBefore.readers.get("the role builder, at its start").files.includes("AGE
   "AGENTS.md is read by every reader, and a rule moved out of it to a module read on need is a cut that lowers the sum");
 
 const ranked = candidates(memory(core), given);
-ok(ranked.length === 1 && ranked[0][0] === "tasks/screens.md" && JSON.stringify(ranked[0][1]) === JSON.stringify(["polish", "screen"]) && ranked[0][2] === 2 * Buffer.byteLength(core["tasks/screens.md"]),
+ok(ranked.length === 1 && ranked[0][0] === "kinds/screens.md" && JSON.stringify(ranked[0][1]) === JSON.stringify(["polish", "screen"]) && ranked[0][2] === 2 * Buffer.byteLength(core["kinds/screens.md"]),
   "a file two kinds of task open is a candidate, with its kinds and what the readers read of it", JSON.stringify(ranked));
 
 // (a project's half (#1778): the core's own folder, 60 rules of which the last 20 a project reads, sent there by a
@@ -174,7 +191,7 @@ ok(bad.status === 1 && mended(bad.stderr) && noBase.status === 1 && mended(noBas
 // (in a project, whose copy of the core it stands in, it reads nothing, says so, and decides nothing)
 const proj = scratchDir("read-total-"), copy = path.join(proj, "core/scripts");
 fs.mkdirSync(copy, { recursive: true });
-for (const f of ["read-total.mjs", "reading.mjs", "file-size.mjs", "guards.mjs", "own-mend.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "started.mjs", "mend.mjs", "own-read.mjs", "pull-number.mjs"]) fs.copyFileSync(fileURLToPath(new URL(`../scripts/${f}`, import.meta.url)), path.join(copy, f));
+for (const f of ["read-total.mjs", "reading.mjs", "file-size.mjs", "guards.mjs", "own-mend.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "started.mjs", "mend.mjs", "own-read.mjs", "pull-number.mjs", "moved.mjs"]) fs.copyFileSync(fileURLToPath(new URL(`../scripts/${f}`, import.meta.url)), path.join(copy, f));
 execFileSync("git", ["init", "-q"], { cwd: proj });
 const inProject = spawnSync(process.execPath, [path.join(copy, "read-total.mjs"), "--compare", "HEAD"], { cwd: proj, encoding: "utf8" });
 removeScratch(proj);

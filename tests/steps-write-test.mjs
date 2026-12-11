@@ -1,7 +1,7 @@
 // Tests the steps' writers (steps.mjs --write, step-writers.mjs; #1091) on a project the starter kit of this commit
 // writes in a scratch folder, committed: each step a writer does whole, taken out, reads done after `--write`, the
 // project's rule files keeping their words, a baseline skipped by the size marks; the step of the rules' move and that of the agent tools' files written as far
-// as they are exact, the rest left to their mends; a file with changes not yet committed (but the pins a sync moved), a writer that cannot run, a
+// as they are exact, the rest left to their mends, a "Paths:" line of the project's own words among them; a file with changes not yet committed (but the pins a sync moved), a writer that cannot run, a
 // step the manifest declares undone on purpose, a file git ignores and a run outside the copy write nothing; `--aside` sets what it
 // wrote aside in a stash, which brings it back; and the key merge of the checks' configs (#1095, point 5). Node's own modules and git.
 //
@@ -44,7 +44,7 @@ ok(r.status === 0 && r.stdout.startsWith("No step left a script could write") &&
 
 // ---- each step a writer does whole, taken out: done after --write, the rule files' words kept ----
 const lead = n => STEPS.find(s => s.lead.startsWith(n)).lead;
-const WHOLE = ["14 November 2026, the size marks' total", "16 November 2026, how code is put together", "18 November 2026, the shape check reads C#", "19 November 2026, the shape check reads the functions of JavaScript", "19 November 2026, the shape check reads the functions of Python", "19 November 2026, a project's own rules", "20 November 2026, no workflow holds a line break", "24 November 2026, the size marks read what", "1 December 2026, the project's own code has its types checked"].map(lead);
+const WHOLE = ["14 November 2026, the size marks' total", "16 November 2026, how code is put together", "18 November 2026, the shape check reads C#", "19 November 2026, the shape check reads the functions of JavaScript", "19 November 2026, the shape check reads the functions of Python", "19 November 2026, a project's own rules", "20 November 2026, no workflow holds a line break", "24 November 2026, the size marks read what", "1 December 2026, the project's own code has its types checked", "11 December 2026, the rules for a kind of project"].map(lead);
 ok(WHOLE.every(l => STEPS.find(s => s.lead === l).write && STAGES[l]), "each step a writer does whole has its writer and its stage", WHOLE.join("\n"));
 for (const l of WHOLE) {
   STAGES[l].stage(dir);
@@ -59,6 +59,33 @@ for (const l of WHOLE) {
   const scan = STEPS.find(s => s.lead === l).write !== writeShape || line.includes(`the step is done; left to the project: ${scanMend("checks/shape-baseline.json")}.`);
   ok(before === 1 && r.status === 0 && !missed(l).length && line && r.stdout.includes("the step is done") && wordsKept(rules, ruleTexts(dir)) && skipped && scan,
     `"${l}", taken out, is written by --write: it reads done after it, no rule file's words changed, a baseline skipped by the size marks, and each shape baseline's writer's line naming what a project's own scan of paths does about it`, () => `${r.stdout}${r.stderr}\n---\n${report(notDone(dir))}`);
+  back();
+}
+
+// ---- the kinds' folder: either missing copies pattern alone is asked for and written once ----
+for (const missing of ["core/kinds/*.md", "core/kinds/game/*.md"]) {
+  const l = lead("11 December 2026, the rules for a kind"), f = "checks/copies.json", config = JSON.parse(read(f));
+  put(f, JSON.stringify({ ...config, prose: config.prose.filter(glob => glob !== missing) }));
+  commit(`missing ${missing}`);
+  const before = missed(l);
+  r = write();
+  const after = JSON.parse(read(f));
+  ok(before.length === 1 && JSON.stringify(before).includes(missing) && r.status === 0 && !missed(l).length &&
+    same({ ...after, prose: after.prose.slice().sort() }, { ...config, prose: config.prose.slice().sort() }),
+  `a partial migration adds only ${missing}`, `${r.stdout}${r.stderr}`);
+  commit("the missing pattern written");
+  r = write();
+  ok(r.status === 0 && !dirty(), `a second write after adding ${missing} changes nothing`, `${r.stdout}${r.stderr}`);
+  back();
+}
+
+// ---- the kinds' folder: a "Paths:" line in the project's own words left to the mend ----
+{
+  const l = lead("11 December 2026, the rules for a kind"), own = "Paths: the core's files name their own folders, each under core/; any other path is ours.";
+  put("core-manifest.md", read("core-manifest.md").replace(/^Paths: .*$/mu, own));
+  commit("a Paths line in the project's own words");
+  r = write();
+  ok(missed(l).length === 1 && read("core-manifest.md").includes(own), 'a "Paths:" line in the project\'s own words is left as it stands, the step still asked', `${r.stdout}${r.stderr}`);
   back();
 }
 

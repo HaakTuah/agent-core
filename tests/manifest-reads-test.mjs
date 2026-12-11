@@ -171,7 +171,7 @@ const root = scratchDir("manifest-reads-");
 const core = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 try {
   fs.mkdirSync(path.join(root, "core"));
-  for (const d of ["scripts", ".packages", "roles", "tasks", "tools", "floor"]) fs.cpSync(path.join(core, d), path.join(root, "core", d), { recursive: true });
+  for (const d of ["scripts", ".packages", "roles", "tasks", "tools", "kinds", "floor"]) fs.cpSync(path.join(core, d), path.join(root, "core", d), { recursive: true });
   fs.copyFileSync(path.join(core, "README.md"), path.join(root, "core/README.md"));
   const git = (...a) => execFileSync("git", a, { cwd: root, stdio: "ignore" });
   git("init", "-q");

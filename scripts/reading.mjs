@@ -43,8 +43,9 @@ export const READ_LINE = "Read for it:";
 // A description as text: one that is none (left out, or of another type) is read as empty, never as its String().
 export const textOf = body => (typeof body === "string" ? body : "");
 // The folders of the units a task calls for or a role's file names, each file saying when it is read: who (a role's
-// shared files, a tool's part) or when (a kind of task, a topic of the floor).
-export const UNITS = ["roles/shared", "tasks", "tools", "floor/topics", "core-changes", "setup/rules"];
+// shared files, a tool's part) or when (a kind of task, a topic of the floor, a kind of project: kinds/, its games in
+// kinds/game/; #484, point 11).
+export const UNITS = ["roles/shared", "tasks", "tools", "kinds", "kinds/game", "floor/topics", "core-changes", "setup/rules"];
 // Of those, the folder of the core's own rules for one kind of change, read in the core's own repository alone: a
 // project's copy carries them as the core's text until none holds a line a project reads, and a project's session is
 // never called to them (#1202; #692, point 2).
@@ -55,7 +56,7 @@ export const HERE = "core-changes";
 // points 2 and 5).
 export const THERE = "setup/rules";
 // Of those, the folders of the modules: the units a project takes or leaves out by name, each name standing once.
-export const MODULES = ["roles/shared", "tasks", "tools"];
+export const MODULES = ["roles/shared", "tasks", "tools", "kinds", "kinds/game"];
 // What a path any project may hold is of, whatever its folders: a lock file of any package manager is an update, pip's by its name: a hashed `requirements.txt` or PEP 751's `pylock.toml` and `pylock.<name>.toml`, not a `requirements-*.txt` a hand writes; Gradle's `gradle.lockfile` and SwiftPM's `Package.resolved`, each by its whole name, and Gradle's `settings-` and `buildscript-` ones by their ending `-gradle.lockfile`. The
 // patterns stand here once, and each file an update calls names the kind alone.
 export const KINDS_BY_PATH = ["*.lock", "*.lockb", "*.lock.json", "*-lock.json", "*-lock.yaml", "*-shrinkwrap.json", "go.sum", "requirements.txt", "pylock.toml", "pylock.*.toml", "gradle.lockfile", "*-gradle.lockfile", "Package.resolved"].map(pattern => ({ path: pattern, kind: "update" }));
@@ -609,7 +610,7 @@ export function hookLine(dir, ms = 8000) {
   // (main tracking both the core's script and a manifest with a "Core:" line is said, never read as the core in silence: core-both.mjs, #1843)
   const both = own && /^Core: /mu.test(read("core-manifest.md") ?? "") ? ownMend`Note: main tracks scripts/core-path.mjs, which marks the core's own repository, and core-manifest.md with a "Core:" line, which marks a project, so this branch is read as the core. Mend: take scripts/core-path.mjs out of the project's own files (core-both.mjs).` : null;
   // (the core's files from main's tree, or, where a library's submodule carries the core, from the library's commit main
-  // pins, in the submodule's own repository: tasks/repositories.md)
+  // pins, in the submodule's own repository: kinds/repositories.md)
   const inCore = treeOf(dir, manifest, prefix);
   const list = folder => (inCore("ls-tree", "--name-only", folder) ?? "").split("\n").filter(f => /^[a-z0-9-]+\.md$/u.test(f)).map(f => `${folder}/${f}`);
   const core = gather(f => inCore("show", null, f), list);

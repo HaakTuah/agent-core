@@ -33,3 +33,17 @@ earlier records, four in the section above and one below.
 | Key | Bytes | First words | Held whole, with its mend, before the review, by | What a reviewer keeps | Verdict |
 | --- | --- | --- | --- | --- | --- |
 | `bb675f2d1b` | 1040 | - **A reviewer does four jobs** (#1120). By default ever… | none (`review-marks.mjs` waits on a code review with fewer lines `Job:` than findings, in part) | whether the change does what its issue asks; any new way in; no check can read | stays |
+
+## Taken again the same day, for #484
+
+The heading of "A screen changed", whose pointer #484's pull request (#2626) changes from `tasks/screens.md` to
+`kinds/screens.md`, where that pull request moves the module (#484, point 11). Its words are the same, so the row is
+the earlier one's (`reports/2026-11-30-the-review-guidelines-measured.md`) under its new key: `f6ffe1beff` was
+`ee16d29b16`. This record moves nothing.
+
+**Both counts** (#593, point 10): the file holds 66 blocks as #2626 leaves it; 65 are measured in the earlier records
+and the sections above, and one below.
+
+| Key | Bytes | First words | Held whole, with its mend, before the review, by | What a reviewer keeps | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| `f6ffe1beff` | 43 | **A screen changed** (`kinds/screens.md`):… | (a heading) | — | stays, with its lines |

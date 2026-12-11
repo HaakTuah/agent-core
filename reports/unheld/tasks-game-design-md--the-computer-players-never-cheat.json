@@ -1,7 +1,0 @@
-{
-  "rule": "tasks/game-design.md: The computer players never cheat",
-  "mark": "check",
-  "by": "project",
-  "why": "a game's own test that compares what the computer players are shown with what the game shows a person, the one that holds \"Readable by every player\"",
-  "form": "\"the folder of the computer players' code, which the *game page* names, imports nothing outside itself but the type of *what they are shown* and the files the page lists beside it\", which a check of that folder's imports reads exactly, beside the test that holds \"Readable by every player\"; it changes what the rule asks (a structure of the code, where today the rule names none), so it goes to the owner (#1118, point 2); knowledge handed in another way, a value smuggled into a field the type allows, stays a reading"
-}

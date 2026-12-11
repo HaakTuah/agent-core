@@ -55,7 +55,7 @@ touches none of these has nothing here to act on.
   or character is a model. The trigger is a change that lets a language model answer a person: its builder adds the
   line. It does not mean a label on each participant or character, nor text that does not fit the product's look.
   Reason: a person is owed knowing that a model may answer them, and a notice that shouts distracts from the product.
-  Held by the critique of `tasks/screens.md` where a project takes it; elsewhere, by nothing yet.
+  Held by the critique of `kinds/screens.md` where a project takes it; elsewhere, by nothing yet.
 
 What a leak or loss of users' data asks: floor rule 1. None of this is a legal conclusion, and none of it has a
 session refuse a design of the owner's.

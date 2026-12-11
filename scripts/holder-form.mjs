@@ -45,7 +45,7 @@ const FORM = /^(?:(check): (.+?)|(audit)|(describes))(, in part)?$/u;
 export const HOOKS = new Set(["scripts/work-saved.sh", "scripts/helper-call.mjs", "scripts/merge-report.mjs", "scripts/tool-hooks.mjs", "setup/template/claude-settings.json.tmpl"]);
 export const hook = x => x.kind === "check" && HOOKS.has(x.by);
 // The names of a check that are paths, read as there or not (the core's list; a project's passes its own).
-export const PATHS = /^(?:scripts|tests|\.github|setup|floor|roles|tasks|tools)\//u;
+export const PATHS = /^(?:scripts|tests|\.github|setup|floor|roles|tasks|tools|kinds)\//u;
 // Of them, the paths of what may fail a step, a script, a test, a workflow or a setup file, for pr-form.mjs's
 // "Reading only:", where a rule file named as a check holds nothing (#1708, point 3).
 export const CHECKS = /^(?:scripts|tests|\.github|setup)\//u;

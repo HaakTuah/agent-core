@@ -165,7 +165,7 @@ ok(nugetMend.includes("`config/licences.json` has a \"nuget\" part") && !/checks
     && !now.includes("core/scripts/shape.mjs"),
     "a project whose code holds no file the shape check's readers know is said to have the shape check read nothing, with the rules holders.json says it holds; a file of code there makes it read", report(before));
   // (a rule of a module the manifest leaves out is not named among those a check holds there)
-  ok(all?.holds.some(k => k.startsWith("tasks/repositories.md:")) && without && !without.holds.some(k => k.startsWith("tasks/repositories.md:")) && without.holds.length === all.holds.filter(k => !k.startsWith("tasks/repositories.md:")).length,
+  ok(all?.holds.some(k => k.startsWith("kinds/repositories.md:")) && without && !without.holds.some(k => k.startsWith("kinds/repositories.md:")) && without.holds.length === all.holds.filter(k => !k.startsWith("kinds/repositories.md:")).length,
     "a rule of a module the manifest leaves out is not named among those a check that read nothing holds", JSON.stringify({ all, without }));
 }
 

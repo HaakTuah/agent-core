@@ -1,0 +1,7 @@
+{
+  "rule": "kinds/game/game-design.md: No feature only people use",
+  "mark": "check",
+  "by": "project",
+  "why": "the use-against-ignore measurement reads it: the game project's",
+  "form": "with \"Using a feature must pay\"'s form (its file in reports/unheld/): \"each `Feature:` line's measurement shows the *measured players* using it where it fits at least once and it working at least once, save a feature under `Pays later: <stage>`, which passes until that stage\", which a check reads exactly from the same line and the record; it changes what the rule asks with that one, so it goes to the owner (#1118, point 2); whether every feature a person can use is named stays a reading"
+}

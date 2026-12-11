@@ -1,6 +1,6 @@
 {
   "rule": "roles/shared/work-flow.md: The polish lane",
   "mark": "move",
-  "why": "binds only where people use the project through a screen: to `tasks/screens.md`",
+  "why": "binds only where people use the project through a screen: to `kinds/screens.md`",
   "form": "its \"each is its own small PR, with a before-and-after picture\" held as \"a pull request labelled `polish` holds at least two pictures in its description\", which a check on the description reads exactly from its image links; it changes what the rule asks (a polish pull request carries a label, where today nothing marks one), so it goes to the owner (#1118, point 2); whether the pull request is small and holds one find alone, whether a picture shows the screen before and after, that its behaviour is unchanged, that the find came from every screen at each size, and that the lane never goes ahead of the main lane stay a reading"
 }

@@ -1,4 +1,4 @@
-// Tests of where a project's copy of the core stands (core-path.mjs; tasks/repositories.md, "The manifest says where
+// Tests of where a project's copy of the core stands (core-path.mjs; kinds/repositories.md, "The manifest says where
 // the core's copy is"): the manifest's "Core:" line read in both forms, each fault with its mend, the floor's own
 // copy, the carried core read from its library's manifest, the path the reading script reads alone (reading.mjs's
 // pathIn, which imports nothing) held to it, and the script run from a project's root. Node's own modules only.

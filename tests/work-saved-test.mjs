@@ -434,7 +434,7 @@ fs.mkdirSync(bare);
 git(bare, "init", "-q", "-b", "main");
 ok(hook("stop", bare).status === 0 && hook("stop", path.join(tmp, "nowhere")).status === 0, "where main holds no copy, or there is no folder, the reply ends");
 
-// Where the core stands (the core's tasks/repositories.md): a project in one repository, its floor under core/, hears
+// Where the core stands (the core's kinds/repositories.md): a project in one repository, its floor under core/, hears
 // nothing of it; one whose core a library carries is stopped where the floor cannot be read at the manifest's path, and
 // told where the floor's own copy it keeps differs from it.
 ok(!/STOP|floor's own copy/.test(hook("start", project).stdout), "a project whose floor stands under core/ hears nothing of where the core stands");

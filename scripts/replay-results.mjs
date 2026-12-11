@@ -16,9 +16,9 @@ import { MIB, ownText } from "./own-read.mjs";
 import { FAMILIES, answersIn } from "./session-cost.mjs";
 import { ID, SETUPS, WORD } from "./replay-record.mjs";
 
-/** The rule files measure 9 counts, as the plan's setups name them at *S*: the files of floor/, roles/, tasks/, tools/
+/** The rule files measure 9 counts, as the plan's setups name them at *S*: the files of floor/, roles/, tasks/, tools/, kinds/
  *  and core-changes/, AGENTS.md and CLAUDE.md. */
-export const RULE_FILES = /^(?:(?:floor|roles|tasks|tools|core-changes)\/[\w./-]+\.md|AGENTS\.md|CLAUDE\.md)$/u;
+export const RULE_FILES = /^(?:(?:floor|roles|tasks|tools|kinds|core-changes)\/[\w./-]+\.md|AGENTS\.md|CLAUDE\.md)$/u;
 /** The bounds of what is read: records a build, each record's size, the depth of imports from the entry file. */
 export const LIMITS = { records: 64, bytes: 64 * MIB, imports: 5 };
 // (the tools whose input names a file the session opened)

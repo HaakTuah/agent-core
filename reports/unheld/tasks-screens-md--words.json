@@ -1,7 +1,0 @@
-{
-  "rule": "tasks/screens.md: Words",
-  "mark": "check",
-  "by": "project",
-  "why": "the list of words on every screen is given to a reader to judge, and `scripts/screens.mjs` does not read it (its checks: `scripts/screens-checks.mjs`); a second name for a thing is read exactly once the project names each thing's one name and the names it refuses, which the rule does not ask",
-  "form": "\"the *direction* holds a heading `## Names`, a line for each thing the screens name: `<its one name> (not <a name refused>, …)`\", which a check `words` of the *screen checks*, off until the project names it, reads exactly with `scripts/screens.mjs` against the list of words of each screen its run lists, failing a refused name on one, in part; it changes what the rule asks (a list of names kept, where today one name for each thing is read from the screens), so it goes to the owner (#1118, point 2); a button that says what it does, an error in the user's words, a way back and help changed with its feature stay the critic's and the critique's reading"
-}
