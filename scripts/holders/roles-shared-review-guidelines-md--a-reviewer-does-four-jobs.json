@@ -1,5 +1,6 @@
 {
   "rule": "roles/shared/review-guidelines.md: A reviewer does four jobs",
+  "holder": "check: scripts/review-marks.mjs, in part",
   "behind": ["#1120"],
   "number": "correction: does not work; outcome: robust"
 }

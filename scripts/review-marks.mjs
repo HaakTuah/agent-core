@@ -8,7 +8,9 @@
 //     of its own (scoreOf; roles/shared/review-guidelines.md, "Every reviewer"; #710), save from ROUTINE_SINCE on a
 //     routine pull request, each of its posted code reviews saying "Stance: regular." (#2043, point 2), and, of a code review posted on
 //     or after STANCE_SINCE, its stance on a line of its own, "Stance: adversarial." or "Stance: regular." (stanceOf;
-//     the guidelines' "Its stance is its brief's"); a note that none is needed declares nothing, and Codex's app,
+//     the guidelines' "Its stance is its brief's"), and, of a code review posted on or after JOBS_SINCE, a line "Job:"
+//     naming one of the four jobs for each finding it declares (unjobbed; the guidelines' "A reviewer does four jobs";
+//     #2554); a note that none is needed declares nothing, and Codex's app,
 //     which posts in its own form under an account of its own, is not read here. Where that newest declares blocking
 //     findings, or was edited since it was posted, the status waits until a new review of the push declares none
 //     (blocksWait).
@@ -22,9 +24,10 @@
 //     (look.mjs, beside this file); a posted review's findings, written in its comment's text, are no check's to read.
 // The first two are read by code-review-wait.mjs, beside this file, into the code-review status, and the newest
 // security review's blocking count by security-review.mjs into its own. What a review says,
-// and whether its counts are true, stay the reviewer's, and so does whether a stance declared is the one its brief gave.
+// and whether its counts are true, stay the reviewer's, and so do whether a stance declared is the one its brief gave
+// and whether a finding's job is the right one.
 // Node's own modules only.
-import { blockingOf, codexFind, firstLine, otherOf, postedKind, scoreOf, stanceOf } from "./review-record.mjs";
+import { blockingOf, codexFind, firstLine, jobsIn, otherOf, postedKind, scoreOf, stanceOf } from "./review-record.mjs";
 import { WRITERS, asPosted } from "./review-writers.mjs";
 import { own } from "./own-mend.mjs";
 
@@ -42,6 +45,11 @@ export const STANCE_SINCE = "2026-11-30T00:00:00Z";
 // What the code-review status says where the newest posted code review declares no stance, its mend within GitHub's
 // 140 characters with "Advisory: " or "Waiting: " before it.
 export const UNSTANCED = own`Code review declares no stance. Mend: repost it with a line "Stance: regular." or "Stance: adversarial."`;
+// The day from which a posted code review is asked a line "Job:" for each finding it declares (the guidelines' "A
+// reviewer does four jobs"; #2554): reviews posted before the check came are not held.
+export const JOBS_SINCE = "2026-12-12T00:00:00Z";
+// What the code-review status says where it holds too few, its mend within GitHub's 140 characters as UNSTANCED's.
+export const UNJOBBED = own`Code review's findings lack Job lines. Mend: repost, each finding ending "Job: asked", unforeseen, unchecked rule or next check`;
 // The folders whose change makes a pull request of the core's design-checked (AGENTS.md's slot *design-checked PRs*).
 export const DESIGNED = /^(?:floor|roles|tasks|tools|setup\/rules)\//u;
 const KINDS = { security: "Security review", code: "Code review", design: "Design check" };
@@ -72,6 +80,17 @@ export function undeclared(comments, whose, since = MARKS_SINCE, scored = SCORE_
 export const unstanced = (comments, whose, since = STANCE_SINCE) => {
   const code = newestOf(comments, whose, since).get("code");
   return code !== undefined && stanceOf(code.body) === null;
+};
+
+// Whether the newest posted code review among `comments` by an account whose review counts (`whose`), posted on or
+// after `since`, holds fewer lines "Job:" naming one of the four jobs (jobsIn, review-comments.mjs, which reads no
+// quoted or fenced line) than the blocking and other findings it declares: the guidelines' "Each finding ends with a
+// line `Job:`". One whose counts cannot be read is undeclared's to name. Left to reviews: whether a finding's job is
+// the right one, and whether the reviewer looked for all four.
+export const unjobbed = (comments, whose, since = JOBS_SINCE) => {
+  const code = newestOf(comments, whose, since).get("code");
+  const n = code === undefined ? null : [blockingOf(code.body), otherOf(code.body)];
+  return n !== null && !n.includes(null) && jobsIn(code.body).filter(j => j.job).length < n[0] + n[1];
 };
 
 // Of the posted reviews among `comments` by an account whose review counts (`whose`), posted on or after `since`, the
@@ -160,6 +179,7 @@ export function marksWait({ pull, comments, files, chain, carried, whose, core, 
   const missing = undeclared(comments, whose);
   if (missing.length) return own`${missing[0]} lacks lines. Mend: repost: ${formOf(missing[0])}`;
   if (unstanced(comments, whose)) return UNSTANCED;
+  if (unjobbed(comments, whose)) return UNJOBBED;
   if (files !== undefined && chain !== undefined && designAsked(pull, files, core) && !designed(comments, whose, chain, carried ?? chain)) return own`no design check. Mend: new comment opens:${formOf(KINDS.design)}`;
   return blocksWait(comments, whose, { bound, stands: chain, commits: chain === undefined ? undefined : commits });
 }
