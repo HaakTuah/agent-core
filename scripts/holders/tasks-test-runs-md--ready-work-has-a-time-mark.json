@@ -1,5 +1,5 @@
 {
-  "rule": "tasks/tests.md: Ready work has a time mark",
+  "rule": "tasks/test-runs.md: Ready work has a time mark",
   "behind": [
     "#2217"
   ],

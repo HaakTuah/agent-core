@@ -1,4 +1,4 @@
-// Where a project's tests run and who pays for them (tasks/tests.md, "The slow suites run once per batch, wherever
+// Where a project's tests run and who pays for them (tasks/test-runs.md, "The slow suites run once per batch, wherever
 // they run"; #733, point 6), read and never asked (tasks/rules.md, "What can be read is never asked or
 // declared"). From the project's workflows (.github/workflows/, a folder that is no link, each a file of bytes of at
 // most LONGEST bytes that leads nowhere outside the checkout; what is not is said not read) it reads the jobs on a pull
@@ -174,7 +174,7 @@ function unseen(job, read, seen) {
 // A workflow's jobs, as a list; none where it holds no mapping of them.
 const jobsOf = wf => (wf?.jobs && typeof wf.jobs === "object" ? Object.values(wf.jobs) : []);
 
-// The platforms of the host's runners a job runs on, each once, as `linux`, `windows` or `macos` (tasks/tests.md, "The
+// The platforms of the host's runners a job runs on, each once, as `linux`, `windows` or `macos` (tasks/test-runs.md, "The
 // slow suites run once per batch, wherever they run"; #2216), read exactly: its runs-on the host's own labels, or
 // `${{ matrix.<key> }}` whose values the matrix lists plainly, an `include` a list and no `exclude`; null where it
 // runs on a runner of the owner's own or one not read so, as a matrix an expression chooses by the event.
@@ -257,8 +257,8 @@ export function main(argv, { gh = ghApi, say = console.log } = {}) {
   const manifest = rulesFile() === MANIFEST ? readOwn(MANIFEST) : coreOwn();
   const r = read({ repo, manifest, gh });
   say([`Where ${repo}'s tests run and who pays:`, ...r.said.map(s => `- ${s}`),
-    r.cadence === "merge" ? `The slow and platform suites run ${r.when}, and in full before each release (the core's tasks/tests.md).`
-      : `A pull request runs the fast suites its change reaches; the slow and platform suites run at the default branch's newest commit ${r.when}, and in full before each release (the core's tasks/tests.md).`,
+    r.cadence === "merge" ? `The slow and platform suites run ${r.when}, and in full before each release (the core's tasks/test-runs.md).`
+      : `A pull request runs the fast suites its change reaches; the slow and platform suites run at the default branch's newest commit ${r.when}, and in full before each release (the core's tasks/tests.md and tasks/test-runs.md).`,
     ...r.advice ? [r.advice] : []].join("\n"));
   return 0;
 }

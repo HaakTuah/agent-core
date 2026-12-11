@@ -20,7 +20,7 @@ guardProcess();
 export const LATE_DAYS = 7, LATE_PULLS = 30, LATE_PAGES = 50;
 
 // The conclusions of a check run that count as failed on the default branch's newest commit, as merge-line.mjs's `held`
-// reads them: any that is not a pass. A newer merge cancels only a run still waiting (tasks/tests.md, "The default
+// reads them: any that is not a pass. A newer merge cancels only a run still waiting (tasks/test-runs.md, "The default
 // branch is tested at its newest commit"), which belongs to an older commit, so a run cancelled on the newest one was
 // cut short by hand or by its time: that commit is left untested, and the look asks for a run again (#817).
 export const FAILED = ["failure", "timed_out", "startup_failure", "action_required", "cancelled"];
@@ -38,7 +38,7 @@ export function redBody(runs, branch, aside = []) {
   const sha = String(red[0].head_sha ?? "");
   const at = /^[0-9a-f]{40}$/u.test(sha) ? `, \`${sha.slice(0, 7)}\`` : "";
   const link = r => (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:actions\/runs\/\d+\/job\/\d+|runs\/\d+)$/u.test(String(r.html_url ?? "")) ? ` (${r.html_url})` : "");
-  return [`Checks failed on the newest commit of \`${plain(branch).replace(/`/g, "'")}\`${at} (\`core/scripts/look.mjs\`). Each has an owner, who reads its mend and runs it again once where the mend says so, as \`core/tasks/tests.md\`, "A check that fails on the default branch has an owner", says. This closes once none of that branch's newest commit has failed.`,
+  return [`Checks failed on the newest commit of \`${plain(branch).replace(/`/g, "'")}\`${at} (\`core/scripts/look.mjs\`). Each has an owner, who reads its mend and runs it again once where the mend says so, as \`core/tasks/test-runs.md\`, "A check that fails on the default branch has an owner", says. This closes once none of that branch's newest commit has failed.`,
     "", ...red.map(r => `- \`${plain(r.name).replace(/`/g, "'")}\`: ${r.conclusion}${link(r)}.`)].join("\n");
 }
 

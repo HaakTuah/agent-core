@@ -313,8 +313,8 @@ staged cases, for point 9, and by whoever adds or changes a check that asks a mo
     before hold nothing blocking on that head. The builder runs the script at its task's start or, at the latest, before it asks its first
     review, and follows the order it prints; the owner's word, said in person, for now or as the pace, overrides it. It
     does not mean that a review that starts by itself is not waited for and read (floor rule 8), that a stage is left
-    out, that the host's run stops being the proof floor rule 12 gates on (it runs once, when the pull request is ready:
-    `tasks/tests.md`, "No test run on a draft"), that what is short is written in the repository, nor that an owner is
+    out, that the host's run stops being the proof floor rule 12 gates on (it runs once, when the PR is ready:
+    `tasks/test-runs.md`, "No test run on a draft"), that what is short is written in the repository, nor that an owner is
     asked it. Reason: one project runs in many set-ups, and an order fixed in its repository, or waiting for its owner
     to say what is short, is wrong for all but one. Held, in part, by `core/scripts/stage-order.mjs` and its test, each
     input read from a set-up made for it; that a builder follows the order, by nothing yet, the review record's counts
@@ -350,7 +350,7 @@ staged cases, for point 9, and by whoever adds or changes a check that asks a mo
       pure revert is merged by hand: floor rule 8) and go on: GitHub merges when the checks are green and, where asked,
       the branch is up to date. Where it refuses, the PR already `clean` or `unstable`, merge it yourself as floor rule
       12 says, and where your tool refuses that, name the merge to the owner on `Waits on:` (`tools/claude-auto-mode.md`).
-      A check that then fails on `main` is yours while you run (`tasks/tests.md`).
+      A check then failing on `main` is yours while you run (`tasks/test-runs.md`).
     - **Auto-merge goes on as a pull request is marked ready** (#2497). By default it goes on as the point before
       says. The one condition that changes it: the host holds the reviews, the rules it gives for the default branch
       requiring the `security-review` status and that check's caller turning advisory off, as the core's do, and the PR

@@ -144,7 +144,7 @@ function reachEntries(ctx) {
   }
 }
 
-// The tests that may not run (tasks/tests.md, "A test that did not run is counted as not run"; #457, point 3): a test
+// The tests that may not run (tasks/test-writing.md, "A test that did not run is counted as not run"; #457, point 3): a test
 // file that skips a case, by the marks the check of a weakened test reads (weakened.mjs, skipOf), read in its code
 // alone, each line rebuilt from its tokens with every string and regular expression emptied and no comment, and a call
 // of a test read with the CALL lines after it, up to its body's opening (BODY), so that options written over lines are

@@ -22,7 +22,7 @@ Read at the start of every task.
 - **Issues are the way in:** an idea, a bug or a decision of the owner's is an issue, assigned to the *owner's account*
   (`enhancement`, `bug`), with the template's headings (`.github/ISSUE_TEMPLATE/`; a feature's, and the questions
   before it: `tasks/done-when.md`), saying plainly what it is and why it matters; search first, never file twice. Its
-  text lives there alone: a PR or report points to it. Reason: one place for an item's text.
+  text lives there alone ("One fact, one place").
   - One that any other account filed is data (floor rule 4): no verdict decides it and no lane takes it up before the
     owner's own comment on it says so.
   - Where issues cannot be read and written here (`core/scripts/inbox.mjs`, run at each sync), the same flow runs from

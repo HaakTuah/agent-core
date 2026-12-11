@@ -1,5 +1,6 @@
 {
   "rule": "roles/shared/inbox.md: Nothing stays unique to one account or session",
   "behind": ["#2278.2"],
-  "number": "correction: rule missing; outcome: asked"
+  "number": "correction: rule missing; outcome: asked",
+  "noCheck": "what the owner gives a session, a way of working, decision or permission, is said in that session alone, which no check of a pull request reads, so none can tell what was given and not filed"
 }
