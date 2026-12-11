@@ -79,8 +79,10 @@ const OPENER = new RegExp(`^(?:${LIST.openers.map(esc).join("|")})(?:, on #\\d+)
 // stand-in's verdict line that stand-in-record.mjs reads, or a call to a reviewer's app ("@codex review",
 // "@codex security review").
 export const opens = body => { const line = first(body).trim(); return OPENER.test(line) || /^@[\w-]+ (?:security )?review\b/.test(line) || (!line.startsWith(">") && VERDICT.test(line)); };
+// Whether a trimmed line opens with "Found while:", in bold or not.
+const foundLine = l => l.startsWith(LIST.headings.found) || l.startsWith(`**${LIST.headings.found}`);
 // Whether an agent's issue says "Found while:", as its reader sees it: never in an HTML comment or a fenced block of code.
-export const found = body => lines(seen(body)).some(l => l.startsWith(LIST.headings.found) || l.startsWith(`**${LIST.headings.found}`));
+export const found = body => lines(seen(body)).some(foundLine);
 // The headings of a text: a Markdown heading, or a line wholly in bold.
 const heading = l => {
   const hashes = l.length - l.replace(/^#+/, "").length;
@@ -127,7 +129,7 @@ export function under(body, name) {
   const shown = lines(seen(body)), all = lines(seen(body, { code: true }));
   const at = shown.findIndex(l => { const h = heading(l); return Boolean(h) && norm(h) === norm(name); });
   if (at < 0) return null;
-  const end = shown.slice(at + 1).findIndex(l => Boolean(heading(l)) || l.startsWith(LIST.headings.found) || l.startsWith(`**${LIST.headings.found}`));
+  const end = shown.slice(at + 1).findIndex(l => Boolean(heading(l)) || foundLine(l));
   return all.slice(at + 1, end < 0 ? all.length : at + 1 + end).filter(Boolean).join(" ").replace(/\s+/g, " ");
 }
 

@@ -491,19 +491,21 @@ export const aCommit = sha => typeof sha === "string" && /^[0-9a-f]{40}$/u.test(
 
 /** The text of a comment or description in Markdown as a reader of it on GitHub sees it: what an HTML comment holds,
  *  and every block of code fenced by ``` or ~~~, left out (each to the end, where it is never closed), and the lines
- *  kept where they stood, so a line hidden from the reader is never read as one said. With `code`, a fenced block's
- *  lines are kept as they stand, since the reader sees them as code, and only what an HTML comment holds is left out. */
+ *  kept where they stood, so a line hidden from the reader is never read as one said. With `code`, the lines within a
+ *  fenced block are kept as they stand, since the reader sees them as code, its fences still left out, so an empty block
+ *  keeps nothing; only what an HTML comment holds is left out. */
 export function seen(markdown, { code = false } = {}) {
   const out = [];
   let fence = null, hidden = false;
   for (const line of String(markdown ?? "").replaceAll("\r\n", "\n").split("\n")) {
     if (fence) {
-      if (new RegExp(`^ {0,3}${fence[0] === "`" ? "`" : "~"}{${fence.length},}[ \\t]*$`, "u").test(line)) fence = null;
-      out.push(code ? line : "");
+      const closes = new RegExp(`^ {0,3}${fence[0] === "`" ? "`" : "~"}{${fence.length},}[ \\t]*$`, "u").test(line);
+      if (closes) fence = null;
+      out.push(code && !closes ? line : "");
       continue;
     }
     const opens = hidden ? null : /^ {0,3}(`{3,}|~{3,})/u.exec(line);
-    if (opens && !(opens[1][0] === "`" && line.slice(opens[0].length).includes("`"))) { fence = opens[1]; out.push(code ? line : ""); continue; }
+    if (opens && !(opens[1][0] === "`" && line.slice(opens[0].length).includes("`"))) { fence = opens[1]; out.push(""); continue; }
     let rest = line, kept = "";
     while (rest) {
       if (hidden) { const end = rest.indexOf("-->"); if (end < 0) break; rest = rest.slice(end + 3); hidden = false; }
