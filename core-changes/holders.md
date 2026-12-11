@@ -111,6 +111,11 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   line a check holds whole, each check holding a line's form and the reviewer its truth. Held by
   `tests/start-measured-test.mjs`, which fails a line no record measures; that a line leaves only on the owner's yes,
   by `scripts/pr-description.mjs`, in part; that a reviewer reads a weakened check first, by nothing yet.
+- **The core reports the share a check holds** (#459, point 3; #925). By default the core's monthly report of the
+  projects carries each project's "rules held by a check" as numbers alone. In its own report the core gives how many
+  of its own rules a check holds whole, those of `AGENTS.md` and `core-changes/`, beside the floor's and the modules'.
+  Nothing changes it. The share is no target. Reason: a count of the core alone hides how much of what binds a project
+  a check holds there. Held by `tests/state-report-test.mjs` and `tests/holders-own-test.mjs`.
 - **Staged cases hold what no check reads** (#235). By default a rule is held by a check; where none
   can read its breach exactly, since the breach lies in what a session does, a staged case holds it: a scratch project
   (`scripts/staged/`) in which a fresh session is given a task where the rule is easy to break, passed or failed by
