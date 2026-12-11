@@ -28,8 +28,9 @@
 //                                     workflows are not those of main's newest commit, --head, on that commit where
 //                                     nothing that ships changed since and the checks in --head-runs, the same answer
 //                                     for it, have passed (tagged); without the five it cuts nothing
-//   node scripts/release.mjs --trial <sha> [--repo <owner>/<name>]... [<before> <after> --sync <reading> --draft <reading>]...
-//                                     writes the trial's record for the commit <sha>: for each project tried, the file
+//   node scripts/release.mjs --trial <sha> --adoption <measure> [--repo <owner>/<name>]... [<before> <after> --sync <reading> --draft <reading>]...
+//                                     writes the trial's record for the commit <sha>, with what adoption.mjs --at <sha>
+//                                     printed, outside every repository (#1113): for each project tried, the file
 //                                     check.mjs --verdicts wrote before the update and the one after, each outside
 //                                     every repository, counted, and after them, with --sync, which each pair needs, the file with what
 //                                     pure-sync.mjs --trial <sha> printed of its sync, read as a reading that holds no
