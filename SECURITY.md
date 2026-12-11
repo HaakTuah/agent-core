@@ -436,8 +436,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      placed against the files it includes; to tell whether the folder a command starts in is git's own program folder,
      the hook runs `git --exec-path` once, in the system's temporary folder with nothing from the command, and reads
      that folder's real path; what a safety
-     hook (edit, commit) cannot read, or where its own work throws, the edit hook refuses once and the commit hook every
-     time, save on a command that only reads or prints, refused once, and the stop hook lets the reply
+     hook (edit, commit) cannot read it refuses once; where its own work throws, the edit hook refuses once and the
+     commit hook every time, save on a command that only reads or prints, refused once; and the stop hook lets the reply
      end; limits: 64 MB of the input
      (`HOOK_BYTES`, written again from the shared reader's `STDIN`) and 200 deep (`DEEPEST`, from `scripts/guards.mjs`),
      a test holding each in step, past either an input it cannot read; 64 KB of a command and 32 commits or folders on
