@@ -319,7 +319,8 @@ for (const rf of RULES) {
           if (/^reports(\/|$)/.test(p)) { broken.push(ownMend`${where}: \`${f.file}\` is in no project's copy of the core. Mend: point to what a project's copy holds, or say it without the path`); continue; }
         }
         const same = files.has(p) || dirs.has(p + '/') || p.includes('/') ? [] : tracked.filter(t => t.endsWith('/' + p)), gone = leftKey(p);
-        if (!files.has(p) && !dirs.has(p + '/') && same.length !== 1 && gone !== null) {
+        // (a bare name that tracked files share is unread, as before, never taken for an old path of that name)
+        if (!files.has(p) && !dirs.has(p + '/') && !same.length && gone !== null) {
           leftFound(`${where}: \`${f.file}\``, `${HOME}${MOVED[gone].to}`);
           if (CORE || (!titles.length && !nums.length)) continue;
           file = `${HOME}${gone}`;

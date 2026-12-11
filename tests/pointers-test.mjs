@@ -273,6 +273,12 @@ try {
   // (in the core's own run a pointer to a path the rules left fails, its mend naming the new path: #2472)
   const astray = core("tasks/a.md", "# A module\n\nAs `core/modules/git.md` says.\n");
   ok(astray.status === 1 && mended(astray.out) && /tasks\/a\.md:3: `core\/modules\/git\.md` leads to a path the core's rules left\. Mend: point it at roles\/shared\/work-flow\.md/.test(astray.out), "in the core's own run a pointer to a path the rules left fails, its mend naming where it went", astray.out);
+  // (a bare name that tracked files share, though an old path has it too, is unread as before, never taken for that
+  // path: #2472)
+  put("tasks/x/git.md", "# One\n");
+  put("setup/git.md", "# Two\n");
+  const shared = core("tasks/a.md", "# A module\n\nAs `git.md` says.\n");
+  ok(shared.status === 0 && !/rules left/.test(shared.out) && /`git\.md` \(2 files have that name\)/.test(shared.out), "a bare name that tracked files share is unread, not taken for the old path of that name", shared.out);
   put("tasks/a.md", "# A module\n\nNothing cited.\n");
   const capital = core("tasks/a.md", "# A module\n\nFloor rule 16 says so (Core archive 998).\n");
   ok(capital.status === 1 && /floor rule 16/i.test(capital.out) && /core archive 998/i.test(capital.out), "a citation opening a sentence, \"Floor rule\" or \"Core archive\", is read too", capital.out);
