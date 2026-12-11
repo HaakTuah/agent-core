@@ -99,7 +99,9 @@ function newestOf(repo, branch, gh) {
 }
 
 // Whether a job ran on Windows, by the runner labels the host lists for it: the core's other platform, which its pull
-// requests do not test on (choice 090; .github/workflows/tests.yml).
+// requests do not test on (choice 090; .github/workflows/tests.yml). It sets a job aside by platform alone, which holds
+// while the release workflow's only job on Windows is its upgrade test, no check that guards against harm (floor rule
+// 14): one added there on Windows would be set aside too, so that addition reads this again.
 const onWindows = j => Array.isArray(j?.labels) && j.labels.some(l => /^windows/iu.test(String(l)));
 
 // { list, aside }: `list` without the runs of the core's release workflow whose failed jobs are its cut (releases.mjs,
