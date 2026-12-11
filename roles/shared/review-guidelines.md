@@ -14,12 +14,12 @@ project's own guidelines, its `SECURITY.md` and the floor.
 - **A finding names its rule** (#254): every reviewer ends each finding that the change breaks a
   written rule with a line `Rule:` and the rule's file and bold lead (`Rule: floor/security.md: 1. Nothing secret in
   the repository`); a plain bug's has none. It does not mean one without it blocks less. Reason: what reviews find
-  twice is counted only so (`tasks/review-record.md`). Held by no check.
+  twice is counted only so (`tasks/reviews.md`, point 8). Held by no check.
 - **A reviewer does four jobs** (#1120). By default every reviewer looks for: that the change does what its issue's
   current text sets out and no more (`asked`); what no rule foresaw, a new kind of fault, a way in, a design that will
   cost later (`unforeseen`); a broken written rule no check holds, of those the task touches alone (`unchecked rule`);
   where the next check goes, a finding it knows a review made before, named a missing check (`next check`;
-  `tasks/review-record.md`). Each finding ends with a line `Job:`, after any line `Rule:`, naming the first of
+  `tasks/reviews.md`, point 8). Each finding ends with a line `Job:`, after any line `Rule:`, naming the first of
   these it fits, `next check` before all (`Job: next check, as on #12`, naming the earlier pull request where it knows
   it). Nothing changes it. It does not mean a reviewer stands in for a check, nor that a check removes the need for
   review. Reason: as rules move into checks, a reviewer's work is what checks cannot do. Held by no check;
