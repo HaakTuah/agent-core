@@ -167,11 +167,12 @@ function settlerOf(commits, stands) {
 export const designAsked = (pull, files, core, since = MARKS_SINCE) => core && String(pull?.created_at ?? "") >= since
   && files.some(f => [f?.filename, f?.previous_filename].some(n => typeof n === "string" && DESIGNED.test(n)));
 
-// Whether a "Design check:" from an account whose review counts (`whose`), as first posted, names a commit of `chain`
-// (the head and the commits that only updates from main follow, as review-stands.mjs's standsFrom gives them), or,
-// declaring no blocking finding, one of `carried` (those the pull request's own fixes follow too, #1134, point 1).
+// Whether a "Design check:" from an account whose review counts (`whose`), as first posted, names on its first line, as
+// its form writes the commit it read, a commit of `chain` (the head and the commits that only updates from main follow,
+// as review-stands.mjs's standsFrom gives them), or, declaring no blocking finding, one of `carried` (those the pull
+// request's own fixes follow too, #1134, point 1).
 export const designed = (comments, whose, chain, carried = chain) => comments.some(c => postedKind(c?.body) === "design" && counts(c, whose) && asPosted(c)
-  && (String(c.body).match(SHAS) ?? []).some(sha => chain.has(sha.toLowerCase()) || (carried.has(sha.toLowerCase()) && blockingOf(c.body) === 0)));
+  && (firstLine(c.body).match(SHAS) ?? []).some(sha => chain.has(sha.toLowerCase()) || (carried.has(sha.toLowerCase()) && blockingOf(c.body) === 0)));
 
 // What the marks make a pull request wait on, a line with its mend, or null where they are kept.
 // (the first kind missing is named, so that its form fits; once it is posted again, the next is named)

@@ -19,7 +19,7 @@ import { aLogin, aRepository, oneLine, parseBounded } from "./guards.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { timeOf } from "./moment.mjs";
 import { LOOK_HOURS } from "./lease.mjs";
-import { RECEIPT, REVIEWED, blockingOf, codexFind, firstLine, postedKind } from "./review-comments.mjs";
+import { RECEIPT, REVIEWED, blockingOf, codexFind, postedKind } from "./review-comments.mjs";
 import { codexState, codexs } from "./review-codex.mjs";
 import { named } from "./review-stands.mjs";
 import { started } from "./started.mjs";
@@ -53,7 +53,7 @@ function counted(issueComments, owner) {
   for (const c of posted) {
     const kind = postedKind(c.body);
     if (kind === "design") { if (passed) designs++; if (blockingOf(c.body) === 0) passed = true; continue; }
-    const sha = (kind === "code" || kind === "security") && named(firstLine(c.body))[0];
+    const sha = (kind === "code" || kind === "security") && named(c.body)[0];
     if (!sha) continue;
     const r = per.get(sha) ?? { sha, code: 0, security: 0 };
     r[kind]++;

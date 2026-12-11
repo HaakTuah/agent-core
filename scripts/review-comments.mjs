@@ -124,7 +124,7 @@ export function reviewEvents(issueComments, inline, owner) {
   const out = [];
   for (const c of issueComments) {
     const kind = mine(c) ? postedKind(c.body) : null;
-    if (["security", "code", "design"].includes(kind)) out.push({ sha: named(firstLine(c.body))[0], at: c.at, blocking: blockingOf(c.body) > 0, answered: blockingOf(c.body) !== null, files: findingPaths(c.body) });
+    if (["security", "code", "design"].includes(kind)) out.push({ sha: named(c.body)[0], at: c.at, blocking: blockingOf(c.body) > 0, answered: blockingOf(c.body) !== null, files: findingPaths(c.body) });
     else if (mine(c) && lines(seen(c.body)).some(l => l.trim() === "@codex review")) out.push({ at: c.at, blocking: false, asked: true });
     else if (codexs(c) && RECEIPT.test(c.body)) out.push({ sha: REVIEWED.exec(c.body)?.[1], at: c.at, blocking: false, answered: true });
   }

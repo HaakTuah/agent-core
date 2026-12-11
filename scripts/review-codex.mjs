@@ -38,16 +38,17 @@ export function codexState(comments) {
 // commit it runs on, the first characters of its SHA, in the next cell
 const AT = String.raw`([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z)`;
 const ON = String.raw`">[^|\n]*\| \x60([0-9a-f]{7,40})\x60 \|`;
-const SINCE = new RegExp(String.raw`^\| 🔒 \*\*Security Review\*\* \| 🔄 \*\*Running\*\* since <relative-time datetime="${AT}${ON}`, "gmu");
+const SINCE = new RegExp(String.raw`^\| 🔒 \*\*Security Review\*\* \| 🔄 \*\*Running\*\* since <relative-time datetime="${AT}${ON}`, "mu");
 // and its code review's (#2581)
-export const CODE_SINCE = new RegExp(String.raw`^\| 📝 \*\*Code Review\*\* \| 🔄 \*\*Running\*\* since <relative-time datetime="${AT}${ON}`, "gmu");
+export const CODE_SINCE = new RegExp(String.raw`^\| 📝 \*\*Code Review\*\* \| 🔄 \*\*Running\*\* since <relative-time datetime="${AT}${ON}`, "mu");
 // when a review of Codex's began, from codexState's reading, as a number (NaN where no time can be read): the time of
 // the first row of its kind whose commit is the one the summary's state gives that review, where that is no later than
-// the summary's last change, or else that change
+// the summary's last change, or else that change; the review is its code review's where `row` is CODE_SINCE, else its
+// security review's (each row is matched by a copy of its own, so the patterns keep no state between calls)
 export const beganOf = (read, row = SINCE) => {
   const review = row === CODE_SINCE ? read.state?.code_review : read.state?.security_review;
   const on = typeof review?.commit_sha === "string" ? review.commit_sha.toLowerCase() : null;
-  const mine = on === null ? undefined : [...String(read.body ?? "").matchAll(row)].find((match) => on.startsWith(match[2]));
+  const mine = on === null ? undefined : [...String(read.body ?? "").matchAll(new RegExp(row.source, "gmu"))].find((match) => on.startsWith(match[2]));
   const changed = Date.parse(read.at), since = Date.parse(mine?.[1]);
   return since <= changed ? since : changed;
 };

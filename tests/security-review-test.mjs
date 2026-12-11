@@ -121,6 +121,15 @@ ok(rowFirst.includes(ROW_BEFORE) && beganOf(codexState(live(rowFirst))) === Date
   && rowOther !== REAL_RUNNING && beganOf(codexState(live(rowOther))) === Date.parse("2026-11-15T08:06:47Z") && beganOf(codexState(live(rowOther)), CODE_SINCE) === Date.parse("2026-11-15T08:06:44.569268Z")
   && noCommit !== REAL_RUNNING && beganOf(codexState(live(noCommit))) === Date.parse("2026-11-15T08:06:47Z"),
   "a running review's row gives when it began only where its commit is the one the summary's state gives that review, else the summary's last change does");
+// the edges: the state's commit in capitals, a commit cell of all forty characters, two rows of the commit (the first
+// read), and a commit that is no text
+const WHOLE = "8668a53e4e473afb6673643f34871dcbe11d841c", twoRows = REAL_RUNNING.replace("| 📝 **Code Review** |", `${ROW_BEFORE.replace("`1234567`", "`8668a53`")}| 📝 **Code Review** |`);
+const asRead = (body, change) => { const read = codexState(live(body)); change?.(read.state.security_review); return read; };
+ok(beganOf(asRead(REAL_RUNNING, (review) => { review.commit_sha = WHOLE.toUpperCase(); })) === Date.parse("2026-11-15T08:06:33.856908Z")
+  && beganOf(codexState(live(REAL_RUNNING.replace("`8668a53` | Draft marked ready", `\`${WHOLE}\` | Draft marked ready`)))) === Date.parse("2026-11-15T08:06:33.856908Z")
+  && twoRows !== REAL_RUNNING && beganOf(codexState(live(twoRows))) === Date.parse("2026-11-15T08:00:00Z")
+  && [42, null, ["8668a53"], { sha: WHOLE }].every((sha) => beganOf(asRead(REAL_RUNNING, (review) => { review.commit_sha = sha; })) === Date.parse("2026-11-15T08:06:47Z")),
+  "a row of the state's commit is read whatever the case of the state's SHA and however much of it the row gives, the first such row; a commit that is no text gives none");
 const at = (time) => said("Security review: the fallback reviewer's", "OWNER", `2026-11-15T${time}Z`);
 ok(is(judge(pull, [...live(), at("08:06:40")]), true, "is posted") && is(judge(pull, [...live(), at("08:06:30")]), false, BEFORE) && judge(pull, live()).warning === undefined, "a real running summary: a review posted after its security review's row says it began, though before the summary last changed, ends the wait; one posted before it does not");
 ok(is(judge(pull, [...live(REAL_RUNNING.replace('datetime="2026-11-15T08:06:33', 'datetime="2026-11-15T09:06:33')), at("08:06:50")]), true, "is posted") && is(judge(pull, [...live(REAL_RUNNING.replace('datetime="2026-11-15T08:06:33', 'datetime="2026-11-15T09:06:33')), at("08:06:40")]), false, BEFORE), "a row's time later than the summary's last change is not read: the last change is");

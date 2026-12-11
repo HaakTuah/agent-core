@@ -339,6 +339,8 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
   ok(is(had(ran, line, tasks, core), false, "no design check") && mended(`FAIL ${had(ran, line, tasks, core).why}`), "if a pull request of the core that changes tasks/ has no design check of its head, the status waits, saying its mend");
   ok(is(had([...ran, now(`Design check: ${HEAD}\n${lines}`)], line, tasks, core), true, "a code review has run") && is(had([...ran, now(`Design check: ${OLD}\n${lines}`)], updated, tasks, core), true, "a code review has run"),
     "a design check naming the head, or a commit only updates from main follow, settles it");
+  ok(is(had([...ran, now(`Design check: the change\n${lines}\nThe diff of ${HEAD}.`)], line, tasks, core), false, "no design check"),
+    "one that names the head only below its first line, where its form writes the commit it read, does not");
   const blocked = "Blocking findings: 1.\nNo other finding.";
   ok(is(had([...ran, now(`Design check: ${OLD}\n${blocked}`)], line, tasks, core), false, "no design check") && is(had([...ran, { ...now(`Design check: ${HEAD}\n${lines}`), updated_at: "2026-11-18T11:00:00Z" }], line, tasks, core), false, "no design check"),
     "one of an earlier commit with a blocking finding and the builder's after it, or one edited since it was posted, does not");

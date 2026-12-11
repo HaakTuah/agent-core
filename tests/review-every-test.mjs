@@ -118,7 +118,7 @@ ok(is(runs, false, "Codex's runs"), "while Codex's code review runs, the mend sa
   ok(is(cr(pull, [running, said(`Code review: of ${HEAD}`, "2026-12-12T11:00:00Z"), after], src, ready), false, "Codex's runs"), "one posted at the very time it began is not after it");
   const unread = { ...running, updated_at: undefined };
   ok(is(cr(pull, [unread, said(`Code review: of ${HEAD}`, "2026-12-12T11:30:00Z"), after], src, ready), false, "Codex's runs"), "while it runs with no time read, nothing posted counts");
-  const partial = { ...running, body: running.body.replace("the table", "\n| 📝 **Code Review** | 🔄 **Running** since <relative-time datetime=\"2026-12-12\">") };
+  const partial = { ...running, body: running.body.replace("the table", "\n| 📝 **Code Review** | 🔄 **Running** since <relative-time datetime=\"2026-12-12\">2026-12-12</relative-time> | `" + HEAD.slice(0, 7) + "` | Manual request |") };
   ok(is(cr(pull, [partial, said(`Code review: of ${HEAD}`, "2026-12-12T10:30:00Z"), after], src, ready), false, "Codex's runs"), "a row with a date and no time is not read: the summary's last change stands");
   const later = { ...running, body: running.body.replace("the table", "\n| 📝 **Code Review** | 🔄 **Running** since <relative-time datetime=\"2026-12-12T13:00:00Z\">2026-12-12T13:00:00Z</relative-time> | `" + HEAD.slice(0, 7) + "` | Manual request |") };
   ok(is(cr(pull, [later, said(`Code review: of ${HEAD}`, "2026-12-12T11:30:00Z"), after], src, ready), true, ""), "a row's time past the summary's last change is capped at it");
