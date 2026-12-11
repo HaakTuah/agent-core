@@ -36,19 +36,14 @@ ok(said.length === BIG + 1 && ms < 5000, `manifest-reads.mjs: notes reads a mani
   [said, ms] = timed(() => thrown(() => rewritten(many, { except: ["done-when.md", "planning.md", "repositories.md"] })));
   ok(!said.startsWith("raw") && ms < 5000, `step-checks-modules.mjs: rewritten writes ${BIG} names, half of them moved, in ${ms} ms`);
 }
-// (a stub imported in many spellings, read once; a link open for 1 MB: #1272)
+// (a path the rules left, imported in many spellings and leading to many paths, looked up once: #1272, #2472)
 {
-  const stub = `# Moved: x\n\n${Array.from({ length: 4 * BIG }, (_, i) => `@../t${i}.md`).join("\n")}`, want = `# C\n\n${BEGIN}\n@AGENTS.md\n${END}\n`;
+  const to = Array.from({ length: 4 * BIG }, (_, i) => `core/t${i}.md`), want = `# C\n\n${BEGIN}\n@AGENTS.md\n${END}\n`;
   const rule = `${Array.from({ length: BIG }, (_, i) => `@core/${"./".repeat(i % 50)}modules/${"x/../".repeat(Math.floor(i / 50) % 20)}claude.md`).join("\n")}\n${"@core/modules/claude.md\n".repeat(BIG)}${want}`;
   let reads = 0;
-  const seen = new Map(), at = f => stubOf(g => { reads += 1; return g === "core/modules/claude.md" ? stub : null; }, ".", f, seen);
+  const seen = new Map(), at = f => stubOf(g => { reads += 1; return g === "core/modules/claude.md" ? to : []; }, ".", f, seen);
   [said, ms] = timed(() => thrown(() => converged("CLAUDE.md", rule, want, [], () => true, at)));
-  ok(!said.startsWith("raw") && reads === 1 && ms < 5000, `core-owned.mjs: ${2 * BIG} imports of a stub of ${4 * BIG} links read in ${ms} ms`);
-  for (const open of ["Now in [`x`](", "[`x`]("]) {
-    const long = `# Moved: x\n\n${open}${"a".repeat(1 << 20)} holds these rules now\n`;
-    [said, ms] = timed(() => thrown(() => stubOf(() => long, ".", "x.md")));
-    ok(!said.startsWith("raw") && ms < 5000, `core-owned.mjs: a stub's link "${open}" open for 1 MB read in ${ms} ms`);
-  }
+  ok(!said.startsWith("raw") && reads === 1 && ms < 5000, `core-owned.mjs: ${2 * BIG} imports of a path leading to ${4 * BIG} paths looked up in ${ms} ms`);
 }
 // (a number has no place in the manifest's lines this reader reads: no case of one out of range applies)
 // (a module of the copy that is a link, and a manifest that is one, to a pipe, are read as no module and as unread)

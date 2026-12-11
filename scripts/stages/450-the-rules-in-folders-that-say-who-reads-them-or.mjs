@@ -16,7 +16,8 @@ export default {
     // (a dated record of the project's own, which names an old path and stays as it stands)
     write(dir, "docs/records/2026-01-05.md", "# 5 January 2026\n\nRead that day: `core/modules/git.md`.\n");
     write(dir, "core-manifest.md", read(dir, "core-manifest.md").replace(/^(Paths:.*?)tasks\/, tools\/, /m, "$1"));
-    write(dir, "checks/copies.json", read(dir, "checks/copies.json").split(`${MOVED_GLOB}, ${MOVED_GLOBS}`).join(MOVED_GLOB));
+    // (the kit wrote the old pattern beside the new ones before release 10, and the new ones alone since: #2472)
+    write(dir, "checks/copies.json", read(dir, "checks/copies.json").split(`${MOVED_GLOB}, ${MOVED_GLOBS}`).join(MOVED_GLOBS).split(MOVED_GLOBS).join(MOVED_GLOB));
     // (the size marks reading the two old paths that now lead to one file, under "read": #1247, point 4)
     write(dir, "checks/sizes.json", read(dir, "checks/sizes.json").replace('"core/roles/shared/work-flow.md": 20480', '"core/modules/work-flow.md": 20480,\n    "core/modules/git.md": 20480'));
   },

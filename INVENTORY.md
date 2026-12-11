@@ -85,8 +85,6 @@ What is no part of the core, each with why; every other tracked file is claimed 
   `.agents/rules/core.md`, `.kiro/steering/core.md`, `.claude/skills/`, `.agents/skills/`, `.kiro/skills/`: the rule
   text, and the entry files and skills that pull it into each tool, read as content; weighed as
   one mechanism above, "The rule text", whose form is #534's.
-- `modules/`: the pointers left at the rules' old paths, each naming where its file now stands, until the second release
-  after 16 November 2026 (`README.md`).
 - `setup/owner-guide.md`, `setup/server.md`, `setup/starter-kit.md`: guides for the owner and for a project's set-up,
   read as content.
 - `.github/ISSUE_TEMPLATE/`: the core's own issue forms and `config.yml`, the setting with which the host offers them:

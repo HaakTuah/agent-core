@@ -25,7 +25,7 @@ import { FILES as KIT_FILES } from "./kit-files.mjs";
 import { SKILLS } from "./core-owned.mjs";
 import { copyOf, manifestRead, projectAt, readCore } from "./core-path.mjs";
 import { ownText } from "./own-read.mjs";
-import { movedModules } from "./step-checks-moved.mjs";
+import { movedModules } from "./moved.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
