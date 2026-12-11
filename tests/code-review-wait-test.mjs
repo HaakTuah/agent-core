@@ -461,6 +461,7 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
   ok(is(short, false, "lack Job lines") && mended(`FAIL ${short.why}`) && [true, false].every(a => status(short, a).description === `${a ? "Advisory" : "Waiting"}: ${short.why}` && status(short, a).description.length <= 140)
     && is(had([...ran, jobbed(`${two}\nJob: holds no job`)]), false, "lack Job lines") && is(had([...ran, jobbed(`${two}\n> Job: unforeseen`)]), false, "lack Job lines")
     && is(had([...ran, jobbed(two, "2026-12-12T00:00:00Z")]), false, "lack Job lines")
+    && is(had([...ran, jobbed(two.replace("Blocking findings: 0.\nOther findings: 2.", "Blocking findings: 1.\nOther findings: 1."))]), false, "lack Job lines")
     && is(had([...ran, jobbed(`${two}\nJob: next check, as on #12`), jobbed(two, "2026-12-12T10:00:00Z")]), false, "lack Job lines"),
     "if the newest code review posted from the check's day holds fewer lines \"Job:\" naming one of the four jobs than the findings it declares, one naming none or quoted not counted, the status waits, from the first moment of that day, its mend whole in the status within GitHub's 140 characters", short.why);
   ok(is(had([...ran, jobbed(`${two}\nJob: **unchecked rule**`)]), true, "a code review has run") && is(had([...ran, jobbed(two, "2026-12-11T23:59:59Z")]), true, "a code review has run")

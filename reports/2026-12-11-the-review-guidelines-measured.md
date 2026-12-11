@@ -17,3 +17,16 @@ file holds 66 blocks; 62 are measured in the earlier records and the four below.
 | `f65627e8d6` | 305 | - Blocking: a rule written or changed that fails the cor… | none | no check can read | stays |
 | `42b59a523f` | 206 | - Blocking: a rule or a slot that takes a fact about a p… | none | no check can read | stays |
 | `b52ede4c2c` | 128 | - A finding: proof asked beyond what a thing costs other… | none | no check can read | stays |
+
+## Taken again the same day, for #2554
+
+The block "A reviewer does four jobs", whose "Held by" #2554's pull request changes to name `scripts/review-marks.mjs`,
+which now has the code-review status wait where a posted code review holds fewer lines `Job:` than the findings it
+declares. Its rule is the same, so the row is the earlier one's (`reports/2026-12-01-the-review-guidelines-measured.md`)
+under its new key: `bb675f2d1b` was `931d1d59ae`. The check holds the lines' count, not whether each finding is filed
+under the right job, nor whether the reviewer looked for all four, so it holds the block in part, not whole. This
+record moves nothing.
+
+| Key | Bytes | First words | Held whole, with its mend, before the review, by | What a reviewer keeps | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| `bb675f2d1b` | 1040 | - **A reviewer does four jobs** (#1120). By default ever… | none (`review-marks.mjs` waits on a code review with fewer lines `Job:` than findings, in part) | whether the change does what its issue asks; any new way in; no check can read | stays |
