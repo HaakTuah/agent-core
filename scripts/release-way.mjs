@@ -4,7 +4,7 @@
 // than main's newest, the tag stands on main's newest instead where nothing that ships to a project changed between
 // the two, and a renewed trial on main's newest is due where something did. Read by the cut (release.mjs, beside this
 // file) and by the count of a trial due (release-due.mjs). Git and Node's own modules only.
-import { KEPT } from "./copy-tree.mjs";
+import { kept } from "./copy-tree.mjs";
 import { OWN_FILES } from "./releases.mjs";
 
 export const WORKFLOWS = ".github/workflows";
@@ -16,7 +16,6 @@ export const FORMS = ".github/ISSUE_TEMPLATE/";
 // tree ships, whatever it is named (a script named like a test, a record under archive/ or scripts/holders/ included):
 // where the workflows differ the tag stands on main's newest on its push's checks alone, so what is left out here is
 // only what no file that ships imports (tests/release-test.mjs ties the two; #2416, point 3).
-export const kept = f => KEPT.some(k => f === k || f.startsWith(`${k}/`));
 export const stays = f => kept(f) || f.startsWith(FORMS) || OWN_FILES.includes(f);
 
 // What of what ships to a project changed from `from` to `to`, each file by its name, a removed or renamed one by both;
