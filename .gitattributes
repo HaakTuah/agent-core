@@ -3,9 +3,13 @@
 * -text
 # What stays in this repository alone: `git archive`, which makes each project's copy (scripts/sync.mjs), leaves it
 # out, and core.yml and scripts/copy-tree.mjs compare a copy with the core without it. Both read these lines, each
-# spelled exactly so and named in both: another folder kept here needs both changed first, or every project's check of
-# its copy fails. The dated reports, and the record of the owner's word behind the archive (#252); the core's own
-# tests, which no project runs (#527).
+# spelled exactly so and named in both: another folder or file kept here needs both changed first, or every project's
+# check of its copy fails. The dated reports, and the record of the owner's word behind the archive (#252); the core's
+# own tests, which no project runs (#527); the core's own rule files, which bind no project and which Claude Code
+# would load whole, through core/CLAUDE.md or, where none stands, core/AGENTS.md, the first time a project's session
+# reads a file under core/ (#2590).
 /reports export-ignore
 /words export-ignore
 /tests export-ignore
+/AGENTS.md export-ignore
+/CLAUDE.md export-ignore
