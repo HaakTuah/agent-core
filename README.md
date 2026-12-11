@@ -400,7 +400,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      `clean-merges.mjs` on the head's commits, #323), or, where it declared no blocking finding, light commits of the
      pull request's own, each touching nothing that runs with power (`power.mjs`, run in the head's clone; #1134), and
      the status says so, any other later commit needing such a
-     comment naming the head, or the merge where that stops, by its whole SHA; a pure sync passes with none where no review starts by itself, the check running
+     comment naming the head, or the merge where that stops, by its whole SHA on its first line; a pure sync passes with none where no review starts by itself, the check running
      `pure-sync.mjs` on its head, and so does a pull request of the *progress file* alone that a job of the caller's proves with
      `queue-only.mjs`, whose token may read issues, handing the head to the input `queue` (the core's own caller does;
      #750), and a pure revert of the newest merge, the check running `pure-revert.mjs` on a head of one commit on its
