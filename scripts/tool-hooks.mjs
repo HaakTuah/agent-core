@@ -155,6 +155,14 @@ export const SECRETS = [
 // The variables a session's environment already holds are kept: the session's own git takes them too, so the commit
 // read is the one made.
 const VALUED = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source", "--shallow-file"]);
+// (git's options before its command that take no value, its own list (git.c), and those of VALUED joined to theirs
+// (`--git-dir=…`); any other is one the hook does not know (`unknownOpt`), which git may take a value of, and is refused
+// where git's command is read, since git stops at one it does not know too)
+const GIT_PLAIN = new Set(["-p", "--paginate", "-P", "--no-pager", "--no-replace-objects", "--bare", "--literal-pathspecs", "--no-literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs", "--no-optional-locks", "--no-advice", "--no-lazy-fetch", "--html-path", "--man-path", "--info-path", "-h", "--help", "-v", "--version"]);
+const GIT_JOINED = /^--(?:git-dir|work-tree|namespace|super-prefix|config-env|exec-path|list-cmds|attr-source)=/u;
+const unknownOpt = w => !VALUED.has(w) && !GIT_PLAIN.has(w) && !GIT_JOINED.test(w);
+const UNKNOWN_OPT = "gives git an option before its command that the hook does not know, which git may take a value of, so its command may not be the word the hook reads: write git's options as git lists them";
+const FILLED_OPT = "gives git, among its options or as its command, a word the shell fills (a variable, a substitution), of which the shell may make none or several words, so its command may not be the word the hook reads: write git's options and its command out";
 const ELSEWHERE = /^(?:GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE))\+?=/iu;
 const PARTS = /[;&|()`\n]/u;
 // (a part's words: split at a blank outside quotes, as the shell splits them (`BLANK`: a space, tab or line break,
@@ -932,12 +940,14 @@ function pastWrapper(words, at) {
 // (a word a wrapper takes as its own: an option, env's assignment, or a time or a number)
 const wrapperWord = (wrapper, x) => /^-/u.test(x) || (wrapper === "env" && ASSIGNED.test(x))
   || (/^(?:timeout|nice|chrt|taskset)$/u.test(wrapper) && /^[\d.]+[smhd]?$|^0x[\da-f]+$|^-?\d+$|^\d[\d,-]*$/iu.test(x));
-// (git's command word, past its own options; `unread` where one of them, or the command word, the shell builds)
+// (git's command word, past its own options; `unread` where one of them, or the command word, the shell builds, or
+// where one is an option the hook does not know (unknownOpt))
 function gitOf(words, at) {
   for (let k = at + 1; k < words.length; k++) {
     const w = words[k];
     if (w.lit === null) return { unread: "git's command word, or an option before it, that the shell builds" };
     if (VALUED.has(w.lit)) { k++; if (words[k]?.lit === null) return { unread: "an option of git's that the shell builds" }; continue; }
+    if (w.lit.startsWith("-") && unknownOpt(w.lit)) return { unread: "an option of git's before its command that the hook does not know, which git may take a value of", mend: "Write git's options as git lists them." };
     if (w.lit.startsWith("-")) continue;
     return { sub: w.lit, from: k };
   }
@@ -1223,7 +1233,7 @@ function xargsShort(words, k, replace) {
 }
 function gitRead(words, at, found) {
   const g = gitOf(words, at);
-  if (g.unread) return found.unread.push({ kind: "self", why: g.unread });
+  if (g.unread) return found.unread.push({ kind: "self", why: g.unread, mend: g.mend });
   if (g.sub === "push" || g.sub === "send-pack") {
     const builtWord = words.slice(g.from + 1).some(w => w.lit === null && (w.split || w.pre === "" || w.pre.startsWith("-")));
     if (builtWord) found.unread.push({ kind: "self", why: "a push's option or target that the shell builds", mend: "Push with literal words: `git push -u origin HEAD` pushes the branch at hand." });
@@ -1682,7 +1692,14 @@ function optionsOf(words, i) {
     else if (words[j] === "-C" && j + 1 < words.length) dirs.push(words[j + 1]);
   }
   return { next: aliased ? "commit" : words[j], end: j, built: builtIn(words, i, j), named, dirs, signs: configs.some(signing),
-    attrs: givesAttrs(words.slice(i, j), configs) };
+    attrs: givesAttrs(words.slice(i, j), configs), unread: optionsUnread(words, i, j) };
+}
+// (why git's options from `i` and its command word at `j` may not be the words the hook reads: one it does not know
+// (unknownOpt), or a word among them the shell fills, which may make none or several words of it; null where neither)
+function optionsUnread(words, i, j) {
+  for (let k = i; k < j; k += VALUED.has(words[k]) ? 2 : 1) if (unknownOpt(words[k])) return UNKNOWN_OPT;
+  for (let k = i; k <= j && k < words.length; k++) if (words.fills?.has(k)) return FILLED_OPT;
+  return null;
 }
 const givesAttrs = (opts, configs) => opts.some(w => /^--attr-source(?:=|$)/u.test(w)) || configs.some(([, config]) => config !== undefined && ATTRS.test(config));
 // (a setting given on git's command line that changes where it reads its attributes from, or brings in a file of
@@ -4201,16 +4218,19 @@ const symbolicRead = g => g.sub === "symbolic-ref" && !g.hidden && g.said.filter
 // run` runs, or where its part, read on through its substitutions (goneOn), is cut at a `(` that opens no `$(`, where
 // the shell may go on with the same word, or opens one whose close the reader is not sure of, so that the words after
 // it are unknown, save where git's own next word is `commit`, which moves no ref but the branch it is on, whatever it
-// is given; that word itself, not the command an alias may make of it, which GIT_MOVES refuses on its own)
+// is given; that word itself, not the command an alias may make of it, which GIT_MOVES refuses on its own. Why, where
+// it may not: first where its options are not read (optionsOf's `unread`), then UNREAD_WORDS; null where it may)
 const wordsUnread = (words, heads, i, o) => {
   const runs = words[o.end] === "bisect" && words[o.end + 1] === "run" ? o.end + 1 : words.length;
-  return (words.cut === "(" && !words.opens) || (words.unclosed && words[o.end] !== "commit") || words.some((_, k) => k > i && k < runs && heads[k] !== heads[i]);
+  const unread = (words.cut === "(" && !words.opens) || (words.unclosed && words[o.end] !== "commit") || words.some((_, k) => k > i && k < runs && heads[k] !== heads[i]);
+  return o.unread ?? (unread ? UNREAD_WORDS : null);
 };
-// (the git at `i` of a part, where it starts a command, read for GIT_MOVES; refused where its words are unread)
+// (the git at `i` of a part, where it starts a command, read for GIT_MOVES; refused where its options or its words are
+// unread)
 function gitMoveOf(words, heads, i, place) {
   if (!isGit(words[i]) || isText(words, i) || (heads[i] !== i && heads[i] >= 0)) return null;
-  const o = optionsOf(words, i + 1);
-  if (wordsUnread(words, heads, i, o)) return UNREAD_WORDS;
+  const o = optionsOf(words, i + 1), unread = wordsUnread(words, heads, i, o);
+  if (unread) return unread;
   const own = [...words.keys()].filter(k => k > o.end && heads[k] === heads[o.end] && !isText(words, k)), args = own.map(k => words[k]);
   const said = own.filter(k => redirectAt(words, k) === undefined).map(k => words[k]);
   const hidden = Boolean(words.opens || words.after || words.then || words.before) || !PLAIN_ENDS.has(words.cut) || [...words.keys()].some(k => k > o.end && (heads[k] !== heads[o.end] || isText(words, k)));

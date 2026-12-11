@@ -1415,8 +1415,13 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "eval git update-ref $(true) refs/remotes/origin/main HEAD", "eval git update-ref `true` refs/remotes/origin/main HEAD", "eval \"git update-ref\" $(true) refs/remotes/origin/main HEAD",
     "eval \"git update-ref $(true) refs/remotes/origin/main HEAD\"", "sh -c \"git update-ref $(true) refs/remotes/origin/main HEAD\"", "bash -c \"git update-ref $(true) refs/remotes/origin/main HEAD\"",
     "eval git branch $(true) -r -d origin/main", "eval git fetch . $(true) x:refs/remotes/origin/main", "eval git --shallow-file x update-ref $(true) refs/remotes/origin/main HEAD",
-    // (an option git takes a value of, its value read as that)
-    "git --shallow-file x update-ref refs/remotes/origin/main HEAD",
+    // (an option git takes a value of, its value read as that; one the hook does not know; a word the shell fills among
+    // git's options or as its command)
+    "git --shallow-file x update-ref refs/remotes/origin/main HEAD", "git --no-such-option x update-ref refs/remotes/origin/main HEAD", "git --shallow-file=x update-ref refs/remotes/origin/main HEAD",
+    "git -- update-ref refs/remotes/origin/main HEAD", "eval git --no-such-option x update-ref refs/remotes/origin/main HEAD",
+    "git $(true) update-ref refs/remotes/origin/main HEAD", "git $(echo update-ref) refs/remotes/origin/main HEAD", "git -C $(true) . update-ref refs/remotes/origin/main HEAD",
+    "git -c $(true) a=b update-ref refs/remotes/origin/main HEAD", "git --shallow-file $(true) x update-ref refs/remotes/origin/main HEAD",
+    "git --shallow-file x $(true) update-ref refs/remotes/origin/main HEAD", "git $U refs/remotes/origin/main HEAD", "eval git $(true) update-ref refs/remotes/origin/main HEAD",
     // (a substitution whose close the reader is not sure of, the words after it unknown)
     "git update-ref $(case x in x) true;; esac) refs/remotes/origin/main x", "git branch $(case x in x) true;; esac) -r -d origin/main",
     "git --shallow-file commit update-ref $(case x in x) true;; esac) refs/remotes/origin/main HEAD",
@@ -1484,7 +1489,8 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "git commit -m \"$(cat <<'EOF'\nthen do it\nEOF\n)\"", "git log $(git merge-base HEAD origin/main)..HEAD", "git diff `git rev-parse HEAD~1` -- x", "echo $(git rev-parse HEAD) done",
     "if git symbolic-ref -q refs/remotes/origin/HEAD; then git status; fi", "! git symbolic-ref refs/remotes/origin/main", "git symbolic-ref refs/remotes/origin/HEAD | cat",
     "eval 'git symbolic-ref refs/remotes/origin/main'", "eval git status --short", "git symbolic-ref refs/remotes/origin/HEAD@x",
-    "eval \"$(ssh-agent -s)\" > /dev/null", "eval git log $(true) --oneline -3", "sh -c \"git log -1 $(git rev-parse HEAD)\"", "eval 'git log' --oneline -3", "eval -- git status 2>/dev/null", `${"eval ".repeat(32)}git status`,
+    "eval \"$(ssh-agent -s)\" > /dev/null", "eval git log $(true) --oneline -3", "git --no-pager log -1", "git -P -c core.quotepath=off --no-optional-locks status",
+    "git --no-replace-objects --literal-pathspecs log -1", "git --version", "sh -c \"git log -1 $(git rev-parse HEAD)\"", "eval 'git log' --oneline -3", "eval -- git status 2>/dev/null", `${"eval ".repeat(32)}git status`,
     // (another repository's pushes sent to a helper, as a release's trial blocks a clone's, and its remotes read; plain
     // reads and copies)
     `git -C ${other} remote set-url --push origin no-push://the-trial`, `git -C ${other} remote get-url --push origin`,
@@ -2439,8 +2445,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "echo a | xargs env git push", "echo x | xargs -a \"$(x)\" git status && git push", "git push origin [m]ain", "git push origin {-n,main}",
     "printf x | sh < /dev/stdin && git commit -m x", "git commit -m x && sh 3< f", "gh api -H \"$(x)\" repos/o/r/issues -f title=x",
     "a=(x) b=(git) && $b push",
-    // (a push after git's options that take a value, each read as one)
-    "git --shallow-file x push origin $(echo x)", "git --attr-source x push origin $(echo x)",
+    // (a push after git's options that take a value, each read as one; an option of git's the hook does not know)
+    "git --shallow-file x push origin $(echo x)", "git --attr-source x push origin $(echo x)", "git --no-such-option x commit -m y", "git --no-such-option status",
     // (a wrapper's option that takes a value, or one that takes none, before a write; a write in a shell's program text)
     "exec -a x gh api -X PUT repos/o/r/contents/a -F content=@p", "command -p gh api -X PUT repos/o/r/contents/a -F content=@p",
     "taskset -c 0-1 gh api -X PUT repos/o/r/contents/a -F content=@p", "sh -c 'gh api -X PUT repos/o/r/contents/a -F content=@p'",
@@ -2483,7 +2489,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "gh api repos/o/r/issues/1/comments -F body=@/tmp/c.md", "gh api -X POST repos/o/r/actions/runs/1/rerun-failed-jobs",
     "gh api 'repos/o/r/pulls?state=open&per_page=100&page=1' --jq '.[].number'", "node scripts/size.mjs && node tests/holders-test.mjs",
     "git fetch origin main && git rebase origin/main", "git fetch -q origin main && git merge origin/main && git push",
-    "git log --oneline -3 && git status", "git diff --stat origin/main...HEAD", "node scripts/queue.mjs --clear", "node scripts/session-cost.mjs",
+    "git log --oneline -3 && git status", "git --no-pager diff --stat && git -P log -1 && git --no-optional-locks status", "git diff --stat origin/main...HEAD", "node scripts/queue.mjs --clear", "node scripts/session-cost.mjs",
     "node core/scripts/before-ready.mjs", "git ls-remote origin refs/heads/agents-stop", "cd /home/user/agent-core && git push -u origin claude/x",
     "git add scripts/a.mjs tests/b.mjs && git commit -m \"Hook: x\" -m \"Next: review\" && git push",
     // (a test's brackets, an array, an xargs that runs no git or only stages, a shell given a file, a read's built header,
