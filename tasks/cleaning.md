@@ -155,7 +155,7 @@ code is held to: `tasks/code-shape.md`; the reading of a project against the cor
   comes. A split leaves no reader reading more: where whoever reads one part needs the other every time, it is no
   split. A dated record (the reports) is cut by month where it is cut at all, those that stand kept as they are. It
   does not mean a file is cut to meet a number, nor that the caps on what a role reads at its start go, where size is
-  the cost itself (the core's `AGENTS.md`, on its size caps), nor that a line of `"past"` that stood is written again
+  the cost itself (the core's `core-changes/rules.md`, "The size caps keep the rules lean and decide nothing else"), nor that a line of `"past"` that stood is written again
   before its file is next changed, nor that the pull request that changes it fails for it (#1413, point 6): a question
   it leaves open the scheduled look keeps as a task, as it keeps a cap the default branch stands past. Reason: a mark on
   size is a weak sign that a file holds two things, and files were cut where nothing was gained; failing a pull request
