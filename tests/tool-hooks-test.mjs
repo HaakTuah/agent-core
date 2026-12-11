@@ -1421,10 +1421,44 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "eval git fetch . $(true) x:refs/remotes/origin/main # x", "bash -c \"git update-ref $(true) refs/remotes/origin/main HEAD\" $'x'",
     "sh -c \"git update-ref $(true) refs/remotes/origin/main HEAD # x\"", "x=$(eval git update-ref $(true) refs/remotes/origin/main HEAD) # y",
     "eval git branch <(true) -r -d origin/main", "eval git update-ref >(true) refs/remotes/origin/main HEAD",
-    // (there too past a redirection's `&`, in the part it gives `eval`)
+    // (a command's words read on through a redirection's cut (`2>&1`, `&>`, `>|`), into the part it gives, as one
+    // command's: git's own, a shell's script and the text `eval` runs, a substitution there read on through too)
+    "git update-ref 2>&1 refs/remotes/origin/main HEAD", "git update-ref >&2 refs/remotes/origin/main HEAD", "git branch -r 2>&1 -d origin/main",
+    "git fetch . 2>&1 x:refs/remotes/origin/main", "git update-ref &>/dev/null refs/remotes/origin/main HEAD", "git update-ref >|x refs/remotes/origin/main HEAD",
+    "git update-ref 2>&1 >&2 refs/remotes/origin/main HEAD", "git update-ref 2>&- refs/remotes/origin/main HEAD", "git update-ref <&0 refs/remotes/origin/main HEAD",
+    "git update-ref 2>&1 $(true) x 2>&1 refs/remotes/origin/main HEAD", "x=$(git update-ref 2>&1 refs/remotes/origin/main HEAD)",
+    "bash -c 2>&1 \"git update-ref refs/remotes/origin/main HEAD\"", "bash 2>&1 -c \"git update-ref refs/remotes/origin/main HEAD\"",
+    "sh -c 2>/dev/null 'git update-ref refs/remotes/origin/main HEAD'", "sh 2> /dev/null -c 'git update-ref refs/remotes/origin/main HEAD'",
+    "bash -c 2>&1 \"eval git update-ref refs/remotes/origin/main HEAD\"", "eval git update-ref 2>&1 refs/remotes/origin/main HEAD",
     "eval git update-ref 2>&1 $(true) refs/remotes/origin/main HEAD", "eval git update-ref >&2 $(true) refs/remotes/origin/main HEAD # x",
     "eval git update-ref >&2 `true` refs/remotes/origin/main HEAD", "eval git branch -r 2>&1 <(true) -d origin/main",
     "eval git update-ref $(true) x 2>&1 $(true) refs/remotes/origin/main HEAD", "x=$(eval git update-ref 2>&1 $(true) refs/remotes/origin/main HEAD)",
+    "eval git update-ref &>/dev/null $(true) refs/remotes/origin/main HEAD", "eval git update-ref >|x $(true) refs/remotes/origin/main HEAD",
+    // (a redirection among git's options or before its command, which the shell takes out of git's words)
+    "git 2>&1 update-ref refs/remotes/origin/main HEAD", "git -C . 2>&1 update-ref refs/remotes/origin/main HEAD", "git > x update-ref refs/remotes/origin/main HEAD",
+    "git -C 2>/dev/null . update-ref refs/remotes/origin/main HEAD",
+    // (a redirection joined to the end of a word of git's, or of git's own, which the shell parts from the word)
+    "git update-ref>&2 refs/remotes/origin/main HEAD", "git update-ref<&0 -d refs/remotes/origin/main", "git branch>/dev/null -rd origin/main",
+    "git>&2 update-ref refs/remotes/origin/main HEAD", "git -C . update-ref>x refs/remotes/origin/main HEAD", "git branch -r --delete>x origin/main",
+    "git config>&2 remote.origin.fetch +refs/heads/x:refs/remotes/origin/main", "x=$(git update-ref>&2 refs/remotes/origin/main HEAD)",
+    // (and to a shell's word, an option of its or its script; and a redirection between a shell's `-o` and its value)
+    "bash>/dev/null -c 'git update-ref refs/remotes/origin/main HEAD'", "bash -c>/dev/null 'git update-ref refs/remotes/origin/main HEAD'",
+    "sh -o errexit -c>&2 'git update-ref refs/remotes/origin/main HEAD'", "bash -o 2>&1 errexit -c \"git update-ref refs/remotes/origin/main HEAD\"",
+    "sh +o > /dev/null errexit -c 'git update-ref refs/remotes/origin/main HEAD'", "bash -c -o 2>&1 errexit \"git update-ref refs/remotes/origin/main HEAD\"",
+    "zsh -o 2>&1 2>&1 errexit -c 'git update-ref refs/remotes/origin/main HEAD'",
+    // (and to any word of a command that names git, `eval` or a shell, a `{name}` an fd's, and to a redirection's target)
+    "bash -o {fd}>/dev/null errexit -c 'git update-ref refs/remotes/origin/main HEAD'", "bash +O {fd}>/dev/null extglob -c 'git update-ref refs/remotes/origin/main HEAD'",
+    "bash > x> y -c 'git update-ref refs/remotes/origin/main HEAD'", "sh 2> x> y -c 'git update-ref refs/remotes/origin/main HEAD'",
+    "bash -o > x> y errexit -c 'git update-ref refs/remotes/origin/main HEAD'", "env>/dev/null git update-ref refs/remotes/origin/main HEAD",
+    "timeout>/dev/null 5 git update-ref refs/remotes/origin/main HEAD", "if true; then>/dev/null git update-ref refs/remotes/origin/main HEAD; fi",
+    "{>/dev/null git update-ref refs/remotes/origin/main HEAD; }", "!>/dev/null git update-ref refs/remotes/origin/main HEAD",
+    "env>/dev/null eval 'git update-ref refs/remotes/origin/main HEAD'", "{fd}>/dev/null git update-ref refs/remotes/origin/main HEAD",
+    "env {fd}>/dev/null git update-ref refs/remotes/origin/main HEAD", "{fd}>/dev/null eval 'git update-ref refs/remotes/origin/main HEAD'",
+    "env>/dev/null bash -c 'git update-ref refs/remotes/origin/main HEAD'",
+    // (a `&>` joined to a word, which the shell ends at its `&`)
+    "git&>/dev/null update-ref refs/remotes/origin/main HEAD", "\"git\"&>x update-ref refs/remotes/origin/main HEAD",
+    "exec git&>>/dev/null update-ref refs/remotes/origin/main HEAD", "git&>/dev/null branch -D -r origin/main",
+    "bash&>/dev/null -c 'git update-ref refs/remotes/origin/main HEAD'", "eval&>/dev/null 'git update-ref refs/remotes/origin/main HEAD'",
     // (an option git takes a value of, its value read as that; one the hook does not know; a word the shell fills or
     // builds among git's options or as its command)
     "git {update-ref,refs/remotes/origin/main} HEAD", "git -C {.,update-ref} refs/remotes/origin/main HEAD", "git update-re? refs/remotes/origin/main HEAD",
@@ -1502,7 +1536,10 @@ ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add
     "if git symbolic-ref -q refs/remotes/origin/HEAD; then git status; fi", "! git symbolic-ref refs/remotes/origin/main", "git symbolic-ref refs/remotes/origin/HEAD | cat",
     "eval 'git symbolic-ref refs/remotes/origin/main'", "eval git status --short", "git symbolic-ref refs/remotes/origin/HEAD@x",
     "eval \"$(ssh-agent -s)\" > /dev/null", "eval git log $(true) --oneline -3", "git --no-pager log -1", "git -P -c core.quotepath=off --no-optional-locks status",
-    "git --no-replace-objects --literal-pathspecs log -1", "git --version", "git log -1 -- {a,b}.md", "eval git status # x", "eval git status 2>&1 | tail -3", "eval git log --oneline 2>&1 -3", "sh -c \"git log -1 $(git rev-parse HEAD)\"", "eval 'git log' --oneline -3", "eval -- git status 2>/dev/null", `${"eval ".repeat(32)}git status`,
+    "git --no-replace-objects --literal-pathspecs log -1", "git --version", "git log -1 -- {a,b}.md", "eval git status # x", "eval git status 2>&1 | tail -3", "eval git log --oneline 2>&1 -3", "git log 2>&1 | tail -3", "git status 2>&1",
+    "git fetch origin main 2>&1 | tail -2", "git remote -v 2>&1", "git diff --stat 2>&1 >/dev/null", "eval git status 2>&1 >\"$(mktemp)\"",
+    "git --version 2>&1", "git -v 2>/dev/null", "git -C . --version >/dev/null 2>&1", "bash -o 2>&1 errexit -c 'git log -1'", "node x.mjs>out.txt", "git log -1 >/dev/null 2>&1", "git log -1 &>/dev/null", "node x.mjs&>out.txt",
+    "eval git log 2>&1 $(echo --oneline)", "bash -c 'git status' 2>&1", "sh -c 2>/dev/null 'git log -1'", "eval \"$(ssh-agent -s)\" >/dev/null 2>&1","sh -c \"git log -1 $(git rev-parse HEAD)\"", "eval 'git log' --oneline -3", "eval -- git status 2>/dev/null", `${"eval ".repeat(32)}git status`,
     // (another repository's pushes sent to a helper, as a release's trial blocks a clone's, and its remotes read; plain
     // reads and copies)
     `git -C ${other} remote set-url --push origin no-push://the-trial`, `git -C ${other} remote get-url --push origin`,
@@ -1918,8 +1955,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   const fd = ["fd a --exec=git {}", "fd a --exec-batch=git", "fd a -xgit", "fd a -Hx git {}", "fd a -X=git {}"];
   const wrong = [...named.filter(c => commitOf(c)?.named !== filled), ...fd.filter(c => !/^-|--exec/u.test(commitOf(c)?.named ?? ""))];
   ok(!wrong.length && ["bash -c 'echo hi'", "bash -c 'git status'", 'bash -c "$f" work-saved start', "fd -e js -x wc -l", "echo commit$x", "fd -x ls", "fdx -xgit"].every(c => !commits(c))
-    && commitOf("bash -c 'git commit -m x'")?.named === "bash -c" && commitOf("bash -o errexit -c 'git commit -m y'")?.named === "bash -c",
-    "a shell's -c script is read again whatever it holds, an fd's command joined to its option is read, and a filled command word joined to commit is named", wrong.join(" | "));
+    && commitOf("bash -c 'git commit -m x'")?.named === "bash -c" && commitOf("bash -o errexit -c 'git commit -m y'")?.named === "bash -c"
+    && commits("bash>/dev/null -c git${IFS}commit") && commits("sh -o errexit -o >x nounset -c 'git commit -m x'"),
+    "a shell's -c script is read again whatever it holds, a shell's word with a redirection joined to it and an `-o` with one after it among them, an fd's command joined to its option is read, and a filled command word joined to commit is named", wrong.join(" | "));
 }
 {
   // (a shell that reads its script from its input or a file, the hook not seeing it, and is given words after it,
@@ -2569,6 +2607,26 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const shells = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${chained}.map(c => { const t = Date.now(), y = m.commits(c); return Date.now() - t < 1_000 && y; }).join()))`],
     { encoding: "utf8", timeout: 5_000 });
   ok(shells.stdout === Array(5).fill(true).join() && !shells.signal, "many shells in parts a redirection cut, at the longest the hook reads, are read in a moment", `${shells.stdout} ${shells.signal} ${shells.stderr}`);
+  // (many words each with a redirection joined to its end, at the longest the hook reads: where in each word the first
+  // such sign stands is marked once, as the word is read, where reading each word's start again for each sign took
+  // seconds)
+  const joinedRuns = `${JSON.stringify(["echo ", "git log ", "x "])}.map(s => s + "/a>".repeat(21_000))`;
+  const joinedRead = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${joinedRuns}.map((c, i) => { const t = Date.now(), y = m.mainMoveOf(c, process.cwd()); return Date.now() - t < 1_000 && Boolean(y) === (i === 1); }).join()))`],
+    { encoding: "utf8", timeout: 5_000 });
+  ok(joinedRead.stdout === Array(3).fill(true).join() && !joinedRead.signal, "many words each with a redirection joined to its end, at the longest the hook reads, are read in a moment", `${joinedRead.stdout} ${joinedRead.signal} ${joinedRead.stderr}`);
+  // (many shells in one part, each `-o` followed by a redirection or by nothing: each shell's options are read once,
+  // the next shell's word read on from where they end, where reading each shell's on to the part's end took seconds)
+  const optionRuns = `${JSON.stringify(["sh -o >x ", "sh -o <x ", "sh -o 2>&1 ", "sh -o "])}.map(s => s.repeat(16_000).slice(0, 65_000))`;
+  const optionRead = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${optionRuns}.map(c => { const t = Date.now(); m.mainMoveOf(c, process.cwd()); return Date.now() - t < 1_500; }).join()))`],
+    { encoding: "utf8", timeout: 10_000 });
+  ok(optionRead.stdout === Array(4).fill(true).join() && !optionRead.signal, "many shells in one part, each `-o` followed by a redirection or by nothing, at the longest the hook reads, are read in a moment", `${optionRead.stdout} ${optionRead.signal} ${optionRead.stderr}`);
+  // (one long word of redirection signs and digits alone, of 44,000 characters or more, a guarded step after it:
+  // whether the word holds anything else is marked as each character joins it, where reading the whole word again at
+  // each sign took seconds)
+  const signRuns = `${JSON.stringify(["&>", ">&", "<&", "&<", "1&>", "2>&1", ">&1"])}.map(s => ("true " + s.repeat(22_000)).slice(0, 64_000) + "; git update-ref refs/remotes/origin/main HEAD")`;
+  const signRead = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${signRuns}.map(c => { const t = Date.now(), y = m.mainMoveOf(c, process.cwd()); return Date.now() - t < 1_000 && Boolean(y); }).join()))`],
+    { encoding: "utf8", timeout: 15_000 });
+  ok(signRead.stdout === Array(7).fill(true).join() && !signRead.signal, "one long word of redirection signs and digits alone, of 44,000 characters or more, is read in a moment and the guarded step after it refused", `${signRead.stdout} ${signRead.signal} ${signRead.stderr}`);
   // (many shells, each the target of a lone redirection before it, at the longest the hook reads: each word is read for
   // a redirection about once, counted, where reading each shell's arguments to the part's end, none settling them, read
   // it once a shell, 58 million times)
