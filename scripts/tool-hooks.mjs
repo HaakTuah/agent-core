@@ -1664,8 +1664,8 @@ const textGiven = (prev, program, w, own) => OWNED.has(program) && !OPTION.test(
   || (program === "gh" && FIELD_OPTS.test(prev) && (own ? /^[\w.[\]-]+=[^$]*$/u : /^[\w.[\]-]+=[^$`]*$/u).test(w)));
 // (gh's options whose word is a field, `key=value`, sent to the host as data: one with no `$` where gh is its part's
 // own command word, under no wrapper or runner the hook reads, since a backtick left in a word is one the shell does
-// not run (one it runs opens a part of its own); one with no `$` or backtick wherever gh stands (#2619). Routes the
-// hook does not read that may still hand gh's words to a shell had them with a `;` before, and are #2625's)
+// not run (one it runs opens a part of its own); one with no `$` or backtick wherever gh stands (#2619). Routes that
+// may still hand gh's words to a shell stood before this reading, and are #2625's)
 const FIELD_OPTS = /^(?:-[fF]|--field|--raw-field)$/u;
 const ownHead = (ats, at) => at >= 0 && ats.heads[at] === at && !ats.heads.wrapped.has(at);
 const scriptPushes = (words, i, ats, subs, near) => {
