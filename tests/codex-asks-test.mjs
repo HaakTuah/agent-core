@@ -42,7 +42,14 @@ ok(codexAsksWait(pull(), [comment(4, `${HANDLE} security review${FOOTER}`, befor
 "a post before the check came, one by an account that may not write, and one that is no text are not read");
 ok(/comment \(no id\)/u.test(codexAsksWait(pull(), [{ ...comment("x", `Asked ${HANDLE}.${FOOTER}`) }]) ?? "") && codexAsksWait(undefined, undefined) === null,
   "a comment with no number is named so, and nothing given is nothing to wait on");
-ok(ASKS_SINCE === "2026-12-12T00:00:00Z" && codexAsksWait(pull(), [comment(9, `Asked ${HANDLE}.${FOOTER}`, ASKS_SINCE)]) !== null, "the check reads posts from its start on");
+ok(ASKS_SINCE === "2026-12-12T00:00:00Z" && codexAsksWait(pull(), [comment(9, `Asked ${HANDLE}.${FOOTER}`, ASKS_SINCE)]) !== null
+  && /its description/u.test(codexAsksWait(pull(`Asked ${HANDLE}.${FOOTER}`, ASKS_SINCE), []) ?? ""), "the check reads posts and descriptions from its start on");
+ok(/security review/u.test(asked(`Thanks.\n${HANDLE} security review${FOOTER}`) ?? "") && /outside a comment/u.test(asked(`Asked ${HANDLE}.${FOOTER}`) ?? ""),
+  "a security ask below a first line is still named as one, and a stray mention says it stands outside the ask");
+ok(/its description/u.test(codexAsksWait(pull(`${HANDLE} review${FOOTER}`), []) ?? "") && codexAsksWait({ body: `Asked ${HANDLE}.${FOOTER}` }, []) === null
+  && /comment 10/u.test(codexAsksWait(null, [comment(10, `Asked ${HANDLE}.${FOOTER}`)]) ?? "")
+  && codexAsksWait(pull(), [{ id: 11, body: `Asked ${HANDLE}.${FOOTER}`, author_association: "OWNER" }]) === null,
+"a description that is the bare ask still fails; one or a comment with no time is not read; no pull request leaves the comments read");
 
 console.log(`\n${count - failed}/${count} passed`);
 if (failed) process.exit(1);
