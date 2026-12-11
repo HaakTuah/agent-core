@@ -1,4 +1,4 @@
 {
   "rule": "kinds/game/game-design.screen.md: Sound has jobs",
-  "behind": [242, "#484.6"]
+  "behind": [242, "#484.6", "#484.11"]
 }

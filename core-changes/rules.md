@@ -66,7 +66,8 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   read where its fact is, by the review guidelines ("A rule file changed").
 - **Where a file stands says whom it is for** (#692, point 2). By default each rule file of the core stands in one of
   three places, told apart by folder: what every project and the core read (`floor/`, `roles/`, `tasks/` and `tools/`,
-  the folder for a kind of project that #484's point 11 makes among them); what a project reads and the core does not
+  and `kinds/`, the folder for a kind of project: "The rules for a kind of project stand in a folder of their own");
+  what a project reads and the core does not
   (`setup/`: how a project takes the core in and keeps in step with it, and how the machine its agents run on is set
   up, its rule files in `setup/rules/`, which the reading script reads in a project alone); and what the core alone
   reads (`core-changes/`). Whoever adds a rule file to the core, or moves one, puts it in
@@ -80,6 +81,18 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   project takes (`tasks/tools.md`, `tasks/ways.md`, `tasks/cleaning.md` among them), and where a file stood told no
   reader whether it was for them. Held, in part, by `scripts/reading.mjs --check`, which fails a file whose folder and
   opening disagree.
+- **The rules for a kind of project stand in a folder of their own** (#484, point 11). By default a module of the
+  core that any application reads stands in `tasks/` or `roles/shared/`, and one that holds only for a kind of project
+  stands in `kinds/`: a project used through a screen (`screens.md`), one in more than one repository
+  (`repositories.md`), a team's (`teams.md`), and a game, whose base and a part for each kind of game stand in
+  `kinds/game/`. Nothing changes it. The trigger is a module added or moved: whoever adds or moves it puts it in `tasks/`
+  or `roles/shared/` where any application can need it, and in `kinds/` where only a kind of project can, the name it
+  had kept and `scripts/moved.json` given its old path, so that a sync rewrites a project's own mentions of it. It does
+  not mean that a module's words change in the move, nor that a kind is forced on a project whose owner says it is not
+  one, nor that a kind with one project gets a module ("A rule of a game's kind moves to the core once a second game
+  needs it"). Reason: nearly every module holds for any application, and a layout that keeps the few that do not among
+  them makes a project name what it leaves out, where it could name what it is. Held by nothing yet: whether a module
+  binds only a kind is the design check's reading.
 - **Rules are rendered for a project only where the layout is not enough** (#692, point 4). By default a project's
   sessions read the core's rule files as its copy under `core/` holds them ("A file is taken or left whole") and look
   each placeholder up in the manifest. The one condition that changes it: the measure of what a session reads

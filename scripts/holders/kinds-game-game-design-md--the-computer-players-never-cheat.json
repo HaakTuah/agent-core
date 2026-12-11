@@ -1,4 +1,4 @@
 {
   "rule": "kinds/game/game-design.md: The computer players never cheat",
-  "behind": [87, 114]
+  "behind": [87, 114, "#484.11"]
 }

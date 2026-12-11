@@ -33,23 +33,25 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   a rule, could the owner be harmed or something be lost for good? Then it is floor. Its three files:
   `security.md`, whose opening says what it and the folder `topics/` hold and when each is read, and `threat-model.md`, the
   shared threat model.
-- **The modules** (`roles/shared/`, `tasks/`, `tools/`): everything else the projects share, one file per thing a reader
+- **The modules** (`roles/shared/`, `tasks/`, `tools/`, `kinds/`): everything else the projects share, one file per thing a reader
   looks up, in a folder whose name says who reads it or when, each saying in its opening line when it is read, in words
   a script matches: a kind of task, a path, a tool. `roles/shared/` holds what more than one role reads at its start
   (`how-to-work.md`, `inbox.md`, `work-flow.md`, which holds the rules on git since the two were always read together,
-  `review-guidelines.md` and, read in a team's project, `teams.md`); `tools/` each agent tool's part, read when that
+  and `review-guidelines.md`); `tools/` each agent tool's part, read when that
   tool is asked (`claude.md`, `codex.md`, `copilot.md`, `kiro.md`, `antigravity.md`, and `other-builders.md` for every
-  tool but Claude); `tasks/` what a task calls for (`roles.md`, `helpers.md`, `reviews.md`, `review-record.md`, `tools.md`,
-  `ways.md`, `github-calls.md`, `hosts.md`, `repositories.md`, `updates.md`, `choices.md`, `moves.md`, `code-shape.md`, `tests.md`,
+  tool but Claude); `tasks/` what a task calls for in any application (`roles.md`, `helpers.md`, `reviews.md`, `review-record.md`, `tools.md`,
+  `ways.md`, `github-calls.md`, `hosts.md`, `updates.md`, `choices.md`, `moves.md`, `code-shape.md`, `tests.md`,
   `test-runs.md`, `test-writing.md`, `test-strength.md`, `cleaning.md`; for a rule written or changed, `rules.md`; for a reading of a project against the core, `core-reading.md`; for a bug mended, `bugs.md`; for a queue planned, `planning.md`; for a change its users will notice,
   `done-when.md`; for what is released, saved, done with an error or made faster, `keeps-working.md`; for what a
-  product does with its users' data, `users-data.md`; for a project people use through a screen, `screens.md`; and,
-  for games only, `game-design.md`, with a part beside it for each kind of game). A manifest takes or leaves out a
-  module by its file's name, which stands once across the three folders; a module's part, `<module>.<part>.md`, goes
-  with its module, and is left out alone where "Modules:" is a list and "Not taken:" names it. The paths the rules left (`modules/`, `floor/topics.md`) hold no file since release 10:
-  the sync's step of 16 November 2026 writes each that a project's own files name as the path its rules went to, by
-  the map `scripts/moved.json` (#2472).
-- **Where a file stands says whom it is for** (#692, point 2): `floor/`, `roles/`, `tasks/` and `tools/` hold what
+  product does with its users' data, `users-data.md`); `kinds/` what binds only a kind of project (#484, point 11): for
+  a project people use through a screen, `screens.md`; for one in more than one repository, `repositories.md`; for a
+  team's, `teams.md`; and, for games only, `kinds/game/`, its base `game-design.md` with a part beside it for each kind
+  of game. A manifest takes or leaves out a
+  module by its file's name, which stands once across the folders; a module's part, `<module>.<part>.md`, goes
+  with its module, and is left out alone where "Modules:" is a list and "Not taken:" names it. The paths the rules left (`modules/`, `floor/topics.md`, and
+  the four modules' that moved to `kinds/`) hold no file: the sync's step of 16 November 2026 writes each that a
+  project's own files name as the path its rules went to, by the map `scripts/moved.json` (#2472).
+- **Where a file stands says whom it is for** (#692, point 2): `floor/`, `roles/`, `tasks/`, `tools/` and `kinds/` hold what
   every project and the core read, `setup/` what a project reads and the core does not, its rule files in
   `setup/rules/`, which the reading script reads in a project alone, and `core-changes/` what the core alone reads, which the copy leaves out once no file there holds a line a project reads (#692, point 5; the
   core's `core-changes/rules.md`, "Where a file stands says whom it is for").

@@ -1,4 +1,4 @@
 {
   "rule": "kinds/screens.md",
-  "behind": [230]
+  "behind": [230, "#484.11"]
 }

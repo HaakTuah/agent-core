@@ -1,5 +1,5 @@
 {
   "rule": "kinds/game/game-design.md: A game whose rules are given is built as given",
-  "behind": ["#484.1"],
+  "behind": ["#484.1", "#484.11"],
   "number": "correction: misread; outcome: asked"
 }

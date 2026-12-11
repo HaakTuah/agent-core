@@ -1,4 +1,4 @@
 {
   "rule": "kinds/game/game-design.md: Players always play the newest version",
-  "behind": [109, 115, 117, "#733.8"]
+  "behind": [109, 115, 117, "#733.8", "#484.11"]
 }

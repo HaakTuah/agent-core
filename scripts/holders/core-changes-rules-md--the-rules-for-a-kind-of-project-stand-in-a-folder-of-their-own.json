@@ -1,0 +1,5 @@
+{
+  "rule": "core-changes/rules.md: The rules for a kind of project stand in a folder of their own",
+  "behind": ["#484.7", "#484.11"],
+  "number": "correction: rule missing; outcome: readable"
+}

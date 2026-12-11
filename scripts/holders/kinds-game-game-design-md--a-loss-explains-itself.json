@@ -1,4 +1,4 @@
 {
   "rule": "kinds/game/game-design.md: A loss explains itself",
-  "behind": [242]
+  "behind": [242, "#484.11"]
 }

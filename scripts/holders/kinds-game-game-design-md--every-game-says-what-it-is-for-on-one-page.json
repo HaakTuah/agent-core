@@ -1,4 +1,4 @@
 {
   "rule": "kinds/game/game-design.md: Every game says what it is for, on one page",
-  "behind": [242]
+  "behind": [242, "#484.11"]
 }

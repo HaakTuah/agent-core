@@ -1,4 +1,5 @@
 {
   "rule": "kinds/screens.md: Real content and every state",
-  "holder": "check: scripts/screens.mjs, in part"
+  "holder": "check: scripts/screens.mjs, in part",
+  "behind": ["#484.11"]
 }
