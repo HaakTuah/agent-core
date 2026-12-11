@@ -14,7 +14,7 @@ and whether the reviewer takes a brief (*Review:*), what the way installs (*Inst
 a session. Whoever adds or changes what the core says of a way writes it in its part, naming a product only as an
 example, and "not yet", with its issue, where the core has not read the way's documentation. The one condition that
 changes it: a way with no part, which a project names in its manifest's "Tools" table and reports to the core as its
-README says. A way is no agent tool: it gets no column in the core's own table of what it offers each tool, and its part repeats
+README says. A way is no agent tool: the core's list of its offers by tool leaves it out, and its part repeats
 nothing a tool's part or `tasks/reviews.md` says. Reason: the core had one page to set up a machine and a place in the order
 of ways, and no word on how a session is handed work, read or reviewed through each. Held, in part, by the tools'
 offer (`scripts/tools-offer.mjs`), which a part fails with a label left out or out of order; that each way has a part,
