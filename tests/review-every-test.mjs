@@ -65,7 +65,7 @@ ok(is(security(pull, [summary(none, done)], [], undefined, src, true, {}), true,
   ok(is(sec(pull, [summary(none, running), said(`Security review: of ${HEAD}`, "2026-12-12T11:00:00Z"), after], ready), false, "Codex's runs"), "one posted at the very time it began is not after it");
   const unread = { ...summary(none, running), updated_at: undefined };
   ok(is(sec(pull, [unread, said(`Security review: of ${HEAD}`, "2026-12-12T11:30:00Z"), after], ready), false, "Codex's security review is running"), "while it runs with no time read, nothing posted counts");
-  const ancient = { ...summary(none, running), body: summary(none, running).body.replace("the table", "\n| 🔒 **Security Review** | 🔄 **Running** since <relative-time datetime=\"0000-01-01T00:00:00Z\">") };
+  const ancient = { ...summary(none, running), body: summary(none, running).body.replace("the table", "\n| 🔒 **Security Review** | 🔄 **Running** since <relative-time datetime=\"0000-01-01T00:00:00Z\">0000-01-01T00:00:00Z</relative-time> | `" + HEAD.slice(0, 7) + "` | Manual request |") };
   const soon = [said(`Security review: of ${HEAD}`, "2026-12-12T10:05:00Z"), said(`Security review: a second, of ${HEAD}`, "2026-12-12T10:20:00Z")];
   ok(is(sec(pull, [ancient, ...soon], { ready: Date.parse("2026-12-12T09:00:00Z") }), false, "Codex's runs"), "a row's time before the pull request was opened is taken as its opening, so the wait still runs from there");
   const older = { commit_sha: OLD, status: "running" };
@@ -110,7 +110,7 @@ ok(is(runs, false, "Codex's runs"), "while Codex's code review runs, the mend sa
   drafted = cr(pull, [running, said(`Code review: of ${HEAD}`, "2026-12-12T10:30:00Z"), after], src, ready);
   ok(is(drafted, false, "Codex's runs"), "while Codex's code review runs, the draft's review, posted before it began, is not among the two", drafted);
   ok(is(cr(pull, [running, said(`Code review: of ${HEAD}`, "2026-12-12T11:30:00Z"), after], src, ready), true, ""), "two of the head after it began, one after the ready mark, pass it");
-  const row = { ...running, body: running.body.replace("the table", "\n| 📝 **Code Review** | 🔄 **Running** since <relative-time datetime=\"2026-12-12T10:20:00Z\">") };
+  const row = { ...running, body: running.body.replace("the table", "\n| 📝 **Code Review** | 🔄 **Running** since <relative-time datetime=\"2026-12-12T10:20:00Z\">2026-12-12T10:20:00Z</relative-time> | `" + HEAD.slice(0, 7) + "` | Manual request |") };
   ok(is(cr(pull, [row, said(`Code review: of ${HEAD}`, "2026-12-12T10:30:00Z"), after], src, ready), true, ""), "its row's time, where read, is when it began");
   const early = [said(`Code review: of ${HEAD}`, "2026-12-12T11:05:00Z"), said(`Code review: a second, of ${HEAD}`, "2026-12-12T11:19:59Z")];
   ok(is(cr(pull, [running, ...early], src, ready), false, "Codex's runs"), "two posted after it began but before point 2's wait has passed hold it");
@@ -118,13 +118,13 @@ ok(is(runs, false, "Codex's runs"), "while Codex's code review runs, the mend sa
   ok(is(cr(pull, [running, said(`Code review: of ${HEAD}`, "2026-12-12T11:00:00Z"), after], src, ready), false, "Codex's runs"), "one posted at the very time it began is not after it");
   const unread = { ...running, updated_at: undefined };
   ok(is(cr(pull, [unread, said(`Code review: of ${HEAD}`, "2026-12-12T11:30:00Z"), after], src, ready), false, "Codex's runs"), "while it runs with no time read, nothing posted counts");
-  const partial = { ...running, body: running.body.replace("the table", "\n| 📝 **Code Review** | 🔄 **Running** since <relative-time datetime=\"2026-12-12\">") };
+  const partial = { ...running, body: running.body.replace("the table", "\n| 📝 **Code Review** | 🔄 **Running** since <relative-time datetime=\"2026-12-12\">2026-12-12</relative-time> | `" + HEAD.slice(0, 7) + "` | Manual request |") };
   ok(is(cr(pull, [partial, said(`Code review: of ${HEAD}`, "2026-12-12T10:30:00Z"), after], src, ready), false, "Codex's runs"), "a row with a date and no time is not read: the summary's last change stands");
-  const later = { ...running, body: running.body.replace("the table", "\n| 📝 **Code Review** | 🔄 **Running** since <relative-time datetime=\"2026-12-12T13:00:00Z\">") };
+  const later = { ...running, body: running.body.replace("the table", "\n| 📝 **Code Review** | 🔄 **Running** since <relative-time datetime=\"2026-12-12T13:00:00Z\">2026-12-12T13:00:00Z</relative-time> | `" + HEAD.slice(0, 7) + "` | Manual request |") };
   ok(is(cr(pull, [later, said(`Code review: of ${HEAD}`, "2026-12-12T11:30:00Z"), after], src, ready), true, ""), "a row's time past the summary's last change is capped at it");
   const forged = { ...row, user: { login: "someone-else", type: "User" }, author_association: "NONE", updated_at: "2026-12-12T09:00:00Z" };
   ok(is(cr(pull, [forged, running, said(`Code review: of ${HEAD}`, "2026-12-12T10:30:00Z"), after], src, ready), false, "Codex's runs"), "an outsider's summary with an earlier row, before Codex's own, is not read");
-  const ancient = { ...running, body: running.body.replace("the table", "\n| 📝 **Code Review** | 🔄 **Running** since <relative-time datetime=\"0000-01-01T00:00:00Z\">") };
+  const ancient = { ...running, body: running.body.replace("the table", "\n| 📝 **Code Review** | 🔄 **Running** since <relative-time datetime=\"0000-01-01T00:00:00Z\">0000-01-01T00:00:00Z</relative-time> | `" + HEAD.slice(0, 7) + "` | Manual request |") };
   const soon = [said(`Code review: of ${HEAD}`, "2026-12-12T10:05:00Z"), said(`Code review: a second, of ${HEAD}`, "2026-12-12T10:15:00Z")];
   const older = summary({ commit_sha: OLD, status: "running" }, none);
   ok(is(cr(pull, [older, said(`Code review: of ${HEAD}`, "2026-12-12T10:30:00Z"), after], src, ready), false, "Codex's runs. Mend: start+20m, fallback posts"), "while Codex's runs on an earlier commit, the words still say to wait for it");
