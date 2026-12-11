@@ -820,8 +820,10 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   fs.rmSync(path.join(home, "agent-core"), { recursive: true });
 }
 
-// A command that pushes and runs what the first look cannot follow is refused, saying to push in a command of its own,
-// since what it commits would be read only after the push; one that pushes plainly, or runs a program, goes through.
+// A command that pushes, or holds a text the hook cannot tell from a script that would (a grep's pattern piped on), and
+// runs what the first look cannot follow is refused, saying to push in a command of its own or give the text from a
+// file, since what it commits would be read only after the push; one that pushes plainly, a field gh sends as data, or
+// a program, goes through.
 // The hook's own git fetches nothing a partial clone lacks: a made commit whose parent's file was never fetched is
 // asked once, as one it cannot read, and the file stays unfetched (fetching runs the repository's own settings).
 {
@@ -831,7 +833,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     "PATH=.:$PATH grep x && git push", "npm test && git push", "grep -no '^a [A-Za-z]*' f | tr a b"].map(c => [c, hook(dir, c)]).filter(([, r]) => !(r.status === 2 && /^Not run: the command pushes, or holds a text that would push .+, and runs .+push in the next.+from a file/su.test(r.stderr)));
   const passed = ["git push -u origin main", "git add -A && git commit -m x && git push -u origin main", "npm test", "bash s.sh",
     "gh api repos/o/r/issues/1/comments -f 'body=see `git status` here'"].map(c => [c, hook(dir, c)]).filter(([, r]) => r.status !== 0);
-  ok(!refused.length && !passed.length, "a command that pushes and runs a shell's script the hook does not read, or a command under another's name, or a program, is refused, saying to push alone; a plain push, and a program or a script with no push, go through",
+  ok(!refused.length && !passed.length, "a command that pushes, or holds a text it cannot tell from a script that would, and runs a shell's script the hook does not read, or a command under another's name, or a program, is refused, saying to push alone or give the text from a file; a plain push, a field gh sends as data, and a program or a script with no push, go through",
     [...refused, ...passed].map(([c, r]) => `${c}: ${r.status} ${r.stderr}`).join(" / "));
   // (a file written beside a push where the shell starts in git's folder, as an earlier command may leave it, is refused;
   // the same from the work tree goes through)
@@ -2464,7 +2466,8 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
 }
 // A field gh sends as data, its backticks left in the word (#2619): where gh is its part's own command word, the shell
 // runs none of them (one it runs opens a part of its own), so nothing pushes; one the shell runs, one before a shell or
-// a runner that hands gh's words to a shell, and a `$`, are read as before.
+// a runner that hands gh's words to a shell, and a `$`, are read as before (`parallel` and `env` hold the part's own
+// head; `eval`, `watch` and `sh -c` are caught by readings of their own, and keep that so).
 {
   const field = ["gh api repos/o/r/issues/1/comments -f 'body=a `git push` b'", "gh api repos/o/r/issues/1/comments -f \"body=see \\`git status\\` here\"",
     "gh api repos/o/r/issues/1/comments --raw-field 'body=`git push origin HEAD`'", "gh api repos/o/r/issues/1/comments -F 'body=x `git push` y'",
