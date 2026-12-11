@@ -3234,17 +3234,19 @@ export function farStart(input, kind, windows = process.platform === "win32") {
   return null;
 }
 
+// The names of a path after its root, cut where the system cuts a path: a `\` a character of a name on any system but
+// Windows (`paths` the system's path rules).
+const namesOf = (p, paths = path) => p.slice(paths.parse(p).root.length).split(paths.sep === "/" ? /\/+/u : /[\\/]+/u).filter(Boolean);
+
 // A path with its links followed (the file an edit through a link writes), a link to what does not exist yet too, as
 // far as the path exists, the rest as named (a link's target read from where its folder really lies); forty links
 // deep at most, as the system follows them. Read by the system's own resolver, which on Windows also writes a short
 // name (C:\Users\RUNNER~1, a temp folder's say) long, as git names the root: Node's own leaves it short (#2041). Where
 // the whole path does not exist, its folders are read down from its root to the first that does not, so a path costs a
-// read a folder that exists, and two, where reading up from its end cost one a folder, existing or not (#2578); its
-// names cut where the system cuts a path, a `\` a character of a name on any system but Windows.
-const NAMES_CUT = path.sep === "\\" ? /[\\/]+/u : /\/+/u;
+// read a folder that exists, and two, where reading up from its end cost one a folder, existing or not (#2578).
 function real(p, depth = 0) {
   try { return fs.realpathSync.native(p); } catch {}
-  const { root } = path.parse(p), names = p.slice(root.length).split(NAMES_CUT).filter(Boolean);
+  const { root } = path.parse(p), names = namesOf(p);
   let at = root;
   for (const [i, name] of names.entries()) {
     const next = path.join(at, name), rest = names.slice(i + 1);
@@ -4017,8 +4019,8 @@ const treeOf = (top, dirs) => {
 // where it ends; `..` taken after the links before it, as the disk takes it; 40 links at most; a root, a drive's or a
 // share's, taken whole before the walk, so it is never joined again; `paths` the system's path rules)
 export function chainOf(p, paths = path) {
-  const places = [], partsOf = q => q.slice(paths.parse(q).root.length).split(paths.sep === "/" ? /\/+/u : /[\\/]+/u).filter(Boolean);
-  let at = paths.parse(p).root, rest = partsOf(p), links = 0;
+  const places = [];
+  let at = paths.parse(p).root, rest = namesOf(p, paths), links = 0;
   while (rest.length) {
     const part = rest.shift();
     if (part === ".") continue;
@@ -4029,7 +4031,7 @@ export function chainOf(p, paths = path) {
     if (++links > 40) break;
     places.push(next);
     if (paths.parse(to).root) at = paths.resolve(at, paths.parse(to).root);
-    rest = [...partsOf(to), ...rest];
+    rest = [...namesOf(to, paths), ...rest];
   }
   return [...places, at];
 }
