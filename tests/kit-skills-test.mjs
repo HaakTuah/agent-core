@@ -11,6 +11,7 @@
 //   node tests/kit-skills-test.mjs
 import fs from "node:fs";
 import path from "node:path";
+import { generalManifest } from "../scripts/stage-helpers.mjs";
 import { SKILLS, SKILL_MARK, whole } from "../scripts/core-owned.mjs";
 import { kits, plan } from "../scripts/converge.mjs";
 import { project as held } from "../scripts/steps.mjs";
@@ -122,7 +123,7 @@ fs.mkdirSync(at(".claude/skills/mine"), { recursive: true });
 fs.writeFileSync(at(".claude/skills/mine/SKILL.md"), "---\nname: mine\ndescription: \"The project's own.\"\n---\nIts own.\n");
 fs.writeFileSync(at(".agents/skills/core-tasks-bugs/SKILL.md"), "---\nname: core-tasks-bugs\ndescription: \"Changed by the project.\"\n---\nIts own words.\n");
 const manifest = fs.readFileSync(at("core-manifest.md"), "utf8");
-fs.writeFileSync(at("core-manifest.md"), manifest.replace("`bugs.md`, ", "").replace("Not taken: ", "Not taken: `bugs.md` (a test leaves it out), "));
+fs.writeFileSync(at("core-manifest.md"), generalManifest(manifest).replace("`bugs.md`, ", "").replace("Not taken: ", "Not taken: `bugs.md` (a test leaves it out), "));
 commit(p.dir, "the project leaves a module out, and has a skill of its own");
 const second = converge(p.dir);
 const gone = second.remove.filter(to => SKILLS.test(to)).sort();

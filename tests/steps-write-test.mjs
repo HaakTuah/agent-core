@@ -44,7 +44,7 @@ ok(r.status === 0 && r.stdout.startsWith("No step left a script could write") &&
 
 // ---- each step a writer does whole, taken out: done after --write, the rule files' words kept ----
 const lead = n => STEPS.find(s => s.lead.startsWith(n)).lead;
-const WHOLE = ["14 November 2026, the size marks' total", "16 November 2026, how code is put together", "18 November 2026, the shape check reads C#", "19 November 2026, the shape check reads the functions of JavaScript", "19 November 2026, the shape check reads the functions of Python", "19 November 2026, a project's own rules", "20 November 2026, no workflow holds a line break", "24 November 2026, the size marks read what", "1 December 2026, the project's own code has its types checked", "11 December 2026, the rules for a kind of project"].map(lead);
+const WHOLE = ["14 November 2026, the size marks' total", "16 November 2026, how code is put together", "18 November 2026, the shape check reads C#", "19 November 2026, the shape check reads the functions of JavaScript", "19 November 2026, the shape check reads the functions of Python", "19 November 2026, a project's own rules", "20 November 2026, no workflow holds a line break", "24 November 2026, the size marks read what", "1 December 2026, the project's own code has its types checked", "11 December 2026, the rules for a kind of project", "11 December 2026, the kinds of a project"].map(lead);
 ok(WHOLE.every(l => STEPS.find(s => s.lead === l).write && STAGES[l]), "each step a writer does whole has its writer and its stage", WHOLE.join("\n"));
 for (const l of WHOLE) {
   STAGES[l].stage(dir);
@@ -60,6 +60,28 @@ for (const l of WHOLE) {
   ok(before === 1 && r.status === 0 && !missed(l).length && line && r.stdout.includes("the step is done") && wordsKept(rules, ruleTexts(dir)) && skipped && scan,
     `"${l}", taken out, is written by --write: it reads done after it, no rule file's words changed, a baseline skipped by the size marks, and each shape baseline's writer's line naming what a project's own scan of paths does about it`, () => `${r.stdout}${r.stderr}\n---\n${report(notDone(dir))}`);
   back();
+}
+
+// An old kit and a project with an explicit general exclusion both report step 880 successfully. Only the first
+// can be changed without losing the project's choices.
+{
+  const l = lead("11 December 2026, the kinds of a project"), f = "core-manifest.md";
+  for (const custom of [false, true]) {
+    STAGES[l].stage(dir);
+    if (custom) put(f, read(f).replace("`users-data.md`, ", "").replace("Not taken: ", "Not taken: `users-data.md` (no users), "));
+    commit("the old manifest");
+    const was = read(f), before = missed(l);
+    const check = spawnSync(process.execPath, ["core/scripts/steps.mjs"], { cwd: dir, encoding: "utf8" });
+    const manifest = spawnSync(process.execPath, ["core/scripts/manifest-reads.mjs"], { cwd: dir, encoding: "utf8" });
+    const once = write(), after = read(f), twice = write();
+    ok(before.length === 1 && before[0].work && !before[0].unread && check.status === 0 && check.stdout.includes(l) &&
+      manifest.status === 0 && manifest.stdout.startsWith("ok ") && once.status === 0 && twice.status === 0 && read(f) === after &&
+      (custom ? after === was && check.stdout.includes("Keep the old form") && missed(l).length === 1
+        : check.stdout.includes("Kinds: screens, repositories, teams.") && after.includes("Floor: whole. Kinds: screens, repositories, teams.") && !missed(l).length),
+    `a legacy manifest, ${custom ? "with its own exclusion" : "as the earlier kit wrote it"}: a nonblocking report and only a lossless write, once`,
+    () => `${manifest.stdout}\n${check.stdout}\n${once.stdout}\n${twice.stdout}`);
+    back();
+  }
 }
 
 // ---- the kinds' folder: either missing copies pattern alone is asked for and written once ----

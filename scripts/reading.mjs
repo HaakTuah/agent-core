@@ -261,11 +261,10 @@ export function library(dir, prefix) {
   return { ...lib, links: [...links].sort() };
 }
 
-// How a manifest's lines "Modules:" and "Not taken:" are read, here because this script stands alone (it imports no
+// How a manifest's lines "Kinds:", "Modules:" and "Not taken:" are read, here because this script stands alone (it imports no
 // script of the core: a check runs it from a copy it does not trust), and manifest-reads.mjs and the sync's steps read
-// the lines through these (#2264). The sync's proof takes each form of both lines but a bare "Modules:" list to read
-// here as the core's process read it at any pin (pure-sync.mjs, the gate before its proofs; `bareModules`, #2370): a
-// change to how one is read changes that proof.
+// the lines through these (#2264). The sync's proof relies on "all" and backtick lists reading here as the core's
+// process read them at any pin (pure-sync.mjs, the gate before its proofs, `bareModules`, #2370).
 // The modules a text names in backticks, as `<name>.md`.
 export const namesIn = text => [...text.matchAll(/`(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?`/gu)].map(m => `${m[1]}.md`);
 // The modules the manifest's line "Not taken:" leaves out, each with its reason ("" where it names none).
@@ -273,6 +272,27 @@ function notTakenOf(manifest) {
   const notTaken = new Map(), nt = /^Not taken:\s*(?!\s)(.*)$/mu.exec(String(manifest))?.[1] ?? "";
   for (const m of nt.matchAll(/`(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?`(?:\s*\(([^)]*)\))?/gu)) notTaken.set(`${m[1]}.md`, (m[2] ?? "").trim());
   return notTaken;
+}
+
+// The project's kinds (#484.11), apart from the kinds of a task. A new manifest names the ones it takes. Each
+// general module, even one added since the line was written, comes with the floor. An unreadable line excludes
+// nothing. Read only the header, never a mention of a kind in the project's notes.
+export const PROJECT_KINDS = { screens: "screens.md", game: "game-design.md", repositories: "repositories.md", teams: "teams.md" };
+export function projectKinds(manifest) {
+  const header = String(manifest).split(/^## /mu, 1)[0];
+  if (/\bModules:/u.test(header)) return undefined;
+  const lines = [...header.matchAll(/^(?:Floor: whole\. )?Kinds:[ \t]*(.*)$/gmu)];
+  if (!lines.length) return undefined;
+  const line = lines[0][1].trim().replace(/\.$/u, "");
+  const names = line === "none" ? [] : line.split(",").map(n => n.trim());
+  return lines.length === 1 && names.every(k => Object.hasOwn(PROJECT_KINDS, k)) ? new Set(names) : null;
+}
+export const kindsLine = kinds => Object.keys(PROJECT_KINDS).filter(k => kinds.has(k)).join(", ") || "none";
+function byKind(kinds, known) {
+  const notTaken = new Map();
+  if (kinds) for (const [k, name] of Object.entries(PROJECT_KINDS)) if (!kinds.has(k)) notTaken.set(name, `the project does not name ${k}`);
+  const taken = kinds && new Set((known ?? namesAt(CORE_HOME)).filter(n => !notTaken.has(moduleOf(n))));
+  return { taken, notTaken, kinds, line: kinds ? kindsLine(kinds) : "", unknown: [] };
 }
 
 // What the manifest's "Modules:" line takes: "all", the names of a list, or null where it is neither. And the modules
@@ -284,6 +304,9 @@ function notTakenOf(manifest) {
 // list as taking no module (#1259, point 1).
 export function modulesOf(manifest, known = null, movedTo = {}) {
   const at = /\bModules:\s*([^\n]*)/u.exec(String(manifest)), line = at?.[1].trim() ?? "";
+  // (an existing "Modules:" declaration keeps its meaning, even where the project mentions kinds elsewhere)
+  const kinds = projectKinds(manifest);
+  if (kinds !== undefined) return byKind(kinds, known);
   const list = at ? listOf(`Modules: ${line}`) : null, items = list?.items ?? [], read = n => known?.includes(n) || Object.hasOwn(movedTo, n);
   const bare = !line.includes("`") && known && list ? items.map(i => i.name) : null;
   const taken = /^all\b/iu.test(line) ? "all" : namesIn(line).length ? new Set(namesIn(line))
@@ -318,7 +341,8 @@ export const namesAt = home => MODULES.flatMap(d => realFiles(home, d, new Set()
 // the start hook runs this file from stdin, where no folder beside it stands to be read.
 export const knownOf = lib => Object.keys(lib.modules).filter(f => MODULES.some(d => f.startsWith(`${d}/`))).map(f => path.posix.basename(f)).filter(unparted);
 const CORE_HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-// The modules a project's manifest leaves out, by their names: its "Modules:" line is a list that does not name the
+// The modules a project's manifest leaves out, by their names: a kind that its "Kinds:" line does not name, or in the
+// old form, its "Modules:" line is a list that does not name the
 // module, and its "Not taken:" line does. Where the line says "all", or cannot be read, none is left out: in doubt a
 // module is taken. `known`: the core's modules, by which a bare list is read (modulesOf), by default those of the copy
 // this script stands in (never the default where the script runs from node's input, as the start hook's does). The set
@@ -326,13 +350,14 @@ const CORE_HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 class LeftOut extends Set { has(name) { return super.has(name) || super.has(moduleOf(name)); } }
 export const outSet = (names = []) => new LeftOut(names);
 export function leftOut(manifest, known = namesAt(CORE_HOME)) {
-  const { taken, notTaken } = modulesOf(manifest ?? "", known);
+  const { taken, notTaken, kinds } = modulesOf(manifest ?? "", known);
+  if (kinds) return outSet(notTaken.keys());
   return outSet(taken instanceof Set && taken.size ? [...notTaken.keys()].filter(n => !taken.has(n)) : []);
 }
-// Whether a manifest's "Modules:" line, as modulesOf reads it, is bare: neither "all" nor naming a module in backticks.
+// Whether the manifest uses "Kinds:" or a bare "Modules:" list. Older pins read neither as excluding modules.
 // The core's process has read such a line otherwise at one pin than at another (before #2264, as naming no module), so
 // what it leaves out is not the same at every pin (pure-sync.mjs, the gate before its proofs; #2370).
-export const bareModules = manifest => (({ line }) => line !== "" && !/^all\b/iu.test(line) && !line.includes("`"))(modulesOf(manifest ?? ""));
+export const bareModules = manifest => (({ line, kinds }) => kinds !== undefined || line !== "" && !/^all\b/iu.test(line) && !line.includes("`"))(modulesOf(manifest ?? "", []));
 // The core's roles and units without the modules a project leaves out; a topic of the floor is never left out. In a
 // project (`prefix`, the path of its copy), the core's own rules (HERE) are left out too, and in the core a project's
 // (THERE).

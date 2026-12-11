@@ -58,10 +58,13 @@ import { fill, oneJob, readyOnly } from "../scripts/kit-files.mjs";
 import { TOOL_PARTS } from "../scripts/kit-tool-parts.mjs";
 import { ghStandIn, hostSays, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 import { where } from "../scripts/shape.mjs";
-import { STAGES, hidden as hiddenByStage } from "../scripts/steps-stage.mjs";
+import { STAGES, hidden as hiddenByStage, withKindsStep } from "../scripts/steps-stage.mjs";
+import modulesStep from "../scripts/steps/160-the-modules-a-project-takes.mjs";
+import kindsStep from "../scripts/steps/880-the-kinds-of-a-project.mjs";
+import { keepLegacy } from "../scripts/stages/880-the-kinds-of-a-project.mjs";
 import { ruleTexts, wordsKept } from "../scripts/steps-kit.mjs";
 import { BLOCKS, SKILLS, blockOf, whole } from "../scripts/core-owned.mjs";
-import { FORMS, toolPart, toolSkill } from "../scripts/kit-skills.mjs";
+import { FORMS, nameOf, toolPart, toolSkill } from "../scripts/kit-skills.mjs";
 import { configs } from "../scripts/check-configs.mjs";
 import { copyAt } from "../scripts/workflow-calls.mjs";
 import { importsOf, projectFilesByContent, readProject } from "../scripts/nuget.mjs";
@@ -593,6 +596,26 @@ const copiesIn = p => fs.existsSync(path.join(p.dir, ".github/workflows/copies.y
 const ran = (results, file, step) => results.some(([where, r]) => where.startsWith(`${file}/`) && r.steps.some(x => x.ran && (x.name === step || (x.out ?? "").split(/\r?\n/).includes(`== ${step}`))));
 const jobRan = (results, file) => results.some(([where, r]) => where.startsWith(`${file}/`) && r.ran);
 
+// The original kit's choices, before seed takes Copilot out (#484, point 11). Exercise the writer on the clean
+// list as well as the mend on the seeded project. The new kit's defaults must not replace a project's choices.
+const CHOICES = /^Floor: whole\. (?:Modules|Kinds): .*(?:\r?\nNot taken: .*)?$/mu;
+function migrateKinds(p, from) {
+  const at = path.join(p.dir, "core-manifest.md"), manifest = () => fs.readFileSync(at, "utf8");
+  const clean = manifest().replace(keepLegacy, "None.");
+  const kit = fs.readFileSync(path.join(p.newDir, "core-manifest.md"), "utf8").match(CHOICES)?.[0];
+  ok(kit === "Floor: whole. Kinds: none.", `${p.name}: today's kit takes no kinds for this project`, kit);
+  if (starts.includes(from.tag) && p.choices.includes("Modules:")) {
+    fs.writeFileSync(at, clean.replace(CHOICES, () => p.choices));
+    STAGES[modulesStep.lead].mend(p.dir);
+    const before = leftOut(manifest()), wrote = kindsStep.write(read(p.dir), new Set());
+    const now = manifest(), after = leftOut(now);
+    ok(wrote.includes("core-manifest.md") && now.match(CHOICES)?.[0] === "Floor: whole. Kinds: screens, repositories, teams."
+      && before.size === 1 && before.has("game-design.md") && after.size === 1 && after.has("game-design.md") && !kindsStep.write(read(p.dir), new Set()).length,
+      `${p.name}: the kinds writer keeps all and only the old kit's choices and writes once`, now.match(CHOICES)?.[0]);
+  }
+  fs.writeFileSync(at, clean.replace(CHOICES, () => kit));
+}
+
 function upgrade(p, from, ownChanges, expect) {
   // (a workflow of its own that runs a check of its copy with no install step before it, the case of #1079: it passed
   // before that release and failed after it, though every check of the core passed)
@@ -621,6 +644,10 @@ function upgrade(p, from, ownChanges, expect) {
   const hadFolder = fs.existsSync(path.join(p.dir, "core", FOLDER));
   const s = node(p.dir, "core/scripts/sync.mjs");
   ok(s.status === 0 && s.out.includes(carrying), `${p.name}: its own sync script takes the release that carries the change, ${carrying}`, s.out);
+  if (starts.includes(from.tag) && p.choices.includes("Modules:")) {
+    ok(reported(s.out).includes(kindsStep.lead) && read(p.dir).manifest.match(CHOICES)?.[0] === lf(p.seededChoices),
+      `${p.name}: the sync reports the new kinds step and keeps the old module lines`, s.out);
+  }
   // (a copy that held no folder of the notes reads its asks from their file alone: across the move it prints the notice,
   // which sends the session to the folder; #750, point 1)
   ok(hadFolder || s.out.includes(NOTICE), `${p.name}: its own sync script, which reads the notes' file alone, prints the notice that sends the session to the notes' folder`, s.out);
@@ -633,6 +660,12 @@ function upgrade(p, from, ownChanges, expect) {
     `${p.name}: the sync run again at the new pin, as its step asks, takes it through the one process, which then writes nothing and leaves nothing`, `${again.out}\n---\n${after.out}`);
   const unlike = unlikeNew(p);
   ok(!unlike.length, `${p.name}: and each whole file of the core's and the core's part of each rule file then stands as the starter kit writes them in a new repository of its kind`, unlike.join("\n"));
+  // The earlier kit took three kinds the new one leaves out here. Their skills are extra to those compared above.
+  if (starts.includes(from.tag) && p.choices.includes("Modules:")) {
+    const skills = FORMS.filter(f => !f.tool).flatMap(f => ["screens", "repositories", "teams"].map(k => f.to(nameOf(`kinds/${k}.md`))));
+    const wrong = skills.filter(file => !fs.existsSync(path.join(p.dir, file)) || fs.existsSync(path.join(p.newDir, file)));
+    ok(!wrong.length, `${p.name}: the sync keeps each kind's skill where the earlier kit took it, and a new project leaves it out`, wrong.join("\n"));
+  }
   // (each tool's file for a module read on need is among those whole files; that the kit writes some in each tool's
   // folder at all is asked here, #1116, "What holds it"; and none in the folder of a tool the project does not use,
   // Kiro's, #2370)
@@ -822,7 +855,15 @@ function upgrade(p, from, ownChanges, expect) {
   ok(asked.includes(PYTHON_LEAD) === seeded, `${p.name}: with Python of its own and no config of Python's type check, Python's step is ${seeded ? "" : "not "}reported, as its manifest ${seeded ? "takes" : "leaves out"} tests.md`, r.out);
   ok(r.status === 0 && asked.every(lead => STAGES[lead] && (lead === PYTHON_LEAD || (added.includes(lead) ? STAGES[lead].asked : pending.includes(lead)))), `${p.name}: after the sync, the steps not done are those the release adds that it asks of every project, or not done before it, or Python's (${asked.length})`, r.out);
   const unmended = git(p.dir, "rev-parse", "HEAD");
-  for (const lead of asked) STAGES[lead].mend(p.dir);
+  for (const lead of asked) {
+    const before = lead === kindsStep.lead && leftOut(read(p.dir).manifest);
+    STAGES[lead].mend(p.dir);
+    if (before) {
+      const now = read(p.dir).manifest, after = leftOut(now);
+      ok(before.size === after.size && [...before].every(name => after.has(name)) && (!before.has("copilot.md") || now.includes(keepLegacy)),
+        `${p.name}: the kinds mend keeps each exclusion, including a tool the new line cannot leave out`, now.match(CHOICES)?.[0]);
+    }
+  }
   if (asked.length) {
     git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", "what the release asks of every project");
     // (the mend is a pull request of the project's own: it passes the copies workflow, where the checks that read a
@@ -877,16 +918,16 @@ function upgrade(p, from, ownChanges, expect) {
   // a file of the copy changed, each read not attached, naming its cause and its mend
   const attached = () => node(p.dir, "core/scripts/attached.mjs");
   // (made whole as its mends say, on a branch of its own: each file the starter kit writes that it lacks, and its
-  // manifest's lines of modules, as the kit writes them in a new repository of its kind)
+  // manifest's kinds and their skills, as the kit writes them in a new repository of its kind)
   git(p.dir, "checkout", "-q", "-B", "whole");
   let a = attached();
-  const kitLine = re => fs.readFileSync(path.join(p.newDir, "core-manifest.md"), "utf8").match(re)?.[0];
-  const manifestAt = path.join(p.dir, "core-manifest.md"), modules = /^.*\bModules: .*$/mu, notTaken = /^Not taken: .*$/mu;
-  fs.writeFileSync(manifestAt, fs.readFileSync(manifestAt, "utf8").replace(modules, () => kitLine(modules)).replace(notTaken, () => kitLine(notTaken)));
+  migrateKinds(p, from);
   for (const [, file] of a.out.matchAll(/^- beside a fresh start: ([^:\n]+): missing /gmu)) {
     fs.mkdirSync(path.dirname(path.join(p.dir, file)), { recursive: true });
     fs.copyFileSync(path.join(p.newDir, file), path.join(p.dir, file));
   }
+  const refresh = node(p.dir, "core/scripts/converge.mjs", "--write");
+  ok(refresh.status === 0, `${p.name}: the one process writes the skills for the kit's kinds`, refresh.out);
   // (a project the newest release's kit wrote may lack nothing, so the commit is made only where something was written, #1300)
   git(p.dir, "add", "-A"); if (git(p.dir, "status", "--porcelain")) git(p.dir, "commit", "-q", "-m", "made whole as attached.mjs says");
   const unmade = a.out;
@@ -913,12 +954,13 @@ function upgrade(p, from, ownChanges, expect) {
   a = attached();
   ok(a.status === 0 && !/^- beside a fresh start: AGENTS\.md/mu.test(a.out), `${p.name}: and that mend made, AGENTS.md is in the way no more`, a.out);
   clean();
-  git(p.dir, "checkout", "-q", "main");
+  // Stage on this branch, where the kinds step is done rather than declared under Differences.
   for (const lead of added) {
     STAGES[lead].stage(p.dir);
     r = stepsIn(p.dir);
-    ok(JSON.stringify(reported(r.out)) === JSON.stringify([lead]), `${p.name}: "${lead}", added since ${from.tag} and taken out, is reported`, r.out);
-    STAGES[lead].mend(p.dir);
+    const expected = withKindsStep([lead]);
+    ok(JSON.stringify(reported(r.out)) === JSON.stringify(expected), `${p.name}: "${lead}", added since ${from.tag} and taken out, is reported`, r.out);
+    for (const step of expected) STAGES[step].mend(p.dir);
     r = stepsIn(p.dir);
     ok(r.out.includes("Every step a check reads is done"), `${p.name}: and its mend as written makes it done`, r.out);
     clean();
@@ -930,7 +972,8 @@ function upgrade(p, from, ownChanges, expect) {
   for (const lead of out) STAGES[lead].stage(p.dir);
   r = stepsIn(p.dir);
   // (a step whose stage says that another taken out beside it, or several together, hides it, as no shape check's config leaves the run of a bug's test on its base unasked, is not among those)
-  const shown = STEP_LEADS.filter(l => out.includes(l) && !hiddenByStage(l, out));
+  const staged = withKindsStep(out);
+  const shown = STEP_LEADS.filter(l => staged.includes(l) && !hiddenByStage(l, staged));
   ok(JSON.stringify(reported(r.out)) === JSON.stringify(shown), `${p.name}: steps taken out at random are reported, exactly those (${out.length})`, `missing: ${shown.filter(l => !reported(r.out).includes(l)).join("; ") || "none"}\nextra: ${reported(r.out).filter(l => !shown.includes(l)).join("; ") || "none"}\n${out.join("\n")}\n---\n${r.out}`);
   // (#1091: the steps' writers on them, committed, as a sync finds a project: each step a writer says is done reads
   // done, no step reads undone that did not before, and no rule file's words changed)
@@ -945,6 +988,7 @@ function upgrade(p, from, ownChanges, expect) {
     `${p.name}: --write on them writes ${wrote.length} whole, each reading done after it, no other step undone and no rule file's words changed`, `${w.out}\n---\n${r.out}`);
   git(p.dir, "reset", "-q", "--hard", "HEAD~1");
   clean();
+  git(p.dir, "checkout", "-q", "main");
 
   // where issues answer as switched off, the owner's inbox is the folder: a task given, queued, built and closed there,
   // each in a pull request of its own and merged, with no check failing (core archive 216). On Linux alone, since the
@@ -1155,7 +1199,10 @@ function seed(p, eol) {
   write(p.dir, "src/b/y.js", `import { x } from "../a/x.js";${eol}export const y = () => x;${eol}`);
   write(p.dir, "src/tall.js", `export function tall(a) {${eol}${`  a += 1;${eol}`.repeat(70)}  return a;${eol}}${eol}`);
   const manifest = path.join(p.dir, "core-manifest.md");
-  fs.writeFileSync(manifest, fs.readFileSync(manifest, "utf8").replace(/^(Floor: whole\. Modules: .*?)`copilot\.md`, /m, "$1"));
+  const original = fs.readFileSync(manifest, "utf8"), seeded = original.replace(/^(Floor: whole\. Modules: .*?)`copilot\.md`, /m, "$1");
+  p.choices = original.match(CHOICES)[0];
+  p.seededChoices = seeded.match(CHOICES)[0];
+  fs.writeFileSync(manifest, seeded);
   // its own suite, filtered as "12 November 2026, a sync and the project's own suites" asks: the copy, the manifest and
   // each file that holds only calls to the core's workflows, by its exact path, left out
   git(p.dir, "add", "-A");
