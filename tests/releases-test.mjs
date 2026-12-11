@@ -102,8 +102,12 @@ const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDi
 // (#925), read as data and never run)
 const runs = [...walk(path.join(repo, "scripts")).filter(f => !/^scripts\/(?:[^/]+-test\.mjs|holders\/[^/]+\.json)$/.test(path.relative(repo, f).split(path.sep).join("/"))), ...walk(path.join(repo, "setup", "template")),
   ...fs.readdirSync(path.join(repo, ".github", "workflows")).filter(f => !OWN_FILES.includes(`.github/workflows/${f}`)).map(f => path.join(repo, ".github", "workflows", f))];
-const naming = runs.flatMap(f => fs.readFileSync(f, "utf8").split("\n").map((l, i) => [l, `${path.relative(repo, f)}:${i + 1}`]))
-  .filter(([l]) => /-test\.mjs/.test(l) && !/^\s*(\/\/|#|\*)/.test(l)).map(([, at]) => at);
+// (one line is passed over, word for word, and any change to it is read again: the pruning's testOf, which builds the
+// name of a check's test only to find the bugs whose text names it, never reading or running the file, so a release
+// that changes a test changes nothing it does (#2407))
+const NAMES_ONLY = { "scripts/pruning-questions.mjs": "export const testOf = check => { const m = /^scripts\\/(.+)\\.mjs$/u.exec(check); return m ? `tests/${m[1]}-test.mjs` : null; };" };
+const naming = runs.flatMap(f => fs.readFileSync(f, "utf8").split("\n").map((l, i) => [l, path.relative(repo, f).split(path.sep).join("/"), i + 1]))
+  .filter(([l, f]) => /-test\.mjs/.test(l) && !/^\s*(\/\/|#|\*)/.test(l) && NAMES_ONLY[f] !== l).map(([, f, i]) => `${f}:${i}`);
 ok(!naming.length, "nothing a project runs names a test of the core's own scripts, outside a comment", `${naming.join(", ")}\n     Mend: a project runs no test of the core's: move what it needs into a script without -test in its name, or take ${"`scripts/*-test.mjs`"} off the list of what never matters (matters in releases.mjs)`);
 // (and that each of the core's own workflows on the list is one no project can call: it exists, has no workflow_call
 // trigger, and no file of the starter kit names it; one left off it matters, as anything in doubt does)

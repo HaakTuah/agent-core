@@ -21,6 +21,9 @@ ok(faults(agents("@tasks/a.md\n\nRead when needed: `tasks/b.md` and `tasks/c.md`
 ok(faults(agents("@tasks/a.md\n\nNot taken, each for its reason:\n\n- `tasks/b.md`: it governs games.\n- `tasks/c.md`: no\n  screen here."), MODULES).length === 0, "a module not taken, with its reason, a reason going on in an indented line, passes");
 const crlf = faults(agents("@tasks/a.md\n\nRead when needed: `tasks/b.md` and `tasks/c.md`.").replace(/\n/gu, "\r\n"), MODULES);
 ok(crlf.length === 0, `line ends of Windows are read as Unix's: ${crlf.join("; ")}`);
+// (a module's part, `<module>.<part>.md`, goes with its module unnamed; one whose module is no module fails: #441)
+const parted = faults(agents("@tasks/a.md\n\nNot taken, each for its reason:\n\n- `tasks/b.md`: it governs games.\n- `tasks/c.md`: no screen."), [...MODULES, "tasks/b.online.md", "tasks/e.extra.md"]);
+ok(parted.length === 1 && has(parted, "tasks/e.extra.md is neither taken nor given a reason"), "a module's part goes with its module, named nowhere; one beside no module is held as a module");
 
 let f = faults(agents("@tasks/a.md\n\nRead when needed: `tasks/b.md`."), MODULES);
 ok(f.length === 1 && has(f, "tasks/c.md is neither taken nor given a reason"), "a module named only outside the section fails");

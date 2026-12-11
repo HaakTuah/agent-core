@@ -1,6 +1,6 @@
 ---
 name: core-tools-codex
-description: "Read by a session of the tool `codex`, and by whoever hands Codex a task or asks it for a review."
+description: "Read by a session of the tool `codex`, and by whoever hands Codex a task or a review."
 ---
 # The core's `tools/codex.md`
 

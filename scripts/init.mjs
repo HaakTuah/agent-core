@@ -305,7 +305,7 @@ function unheld(here) {
 
 // One command takes the core in, ending with the copy's one verdict (attached.mjs; #1113). A repository that held
 // nothing of its own (`unheld`, above) has nothing to read against the core, so its reading is recorded as made
-// today (core-reading.mjs; tasks/cleaning.md, "A project is read against the core once, then for what each release
+// today (core-reading.mjs; tasks/core-reading.md, "A project is read against the core once, then for what each release
 // changes"), and staged with the rest. Each runs with the project's own git settings that run a command turned off, as
 // every call the kit makes in the project does (guarded(), above).
 function verdict(here, empty) {
