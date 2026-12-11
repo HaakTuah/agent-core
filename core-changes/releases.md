@@ -18,7 +18,8 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   session starts a cut or holds one by its own choice, nor that a cut refused is a check of the commit it runs on: in
   the core its job alone is set aside where `main`'s checks are read (`scripts/merge-line.mjs`,
   `scripts/look-checks.mjs`), its own run saying the mend and its daily run trying again, its Windows test owned as any
-  check (`tasks/tests.md`), a run of that test again running the cut after it on the same criteria. Reason: a cut that waited
+  check (`tasks/tests.md`), a failure of it holding no merge but every release (`tasks/hosts.md`, #2600), a run of
+  that test again running the cut after it on the same criteria. Reason: a cut that waited
   once its criteria held held back every fix in the batch and added no check (#2242). Held by `tests/release-test.mjs`,
   `tests/merge-line-test.mjs` and `tests/look-test.mjs`. `node scripts/release.mjs` says what the next one would carry. **A release is cut from the commit its trial tried** (#1413, point 3). By default the `release`
   workflow tags the commit of `main` that the trial's record on `main`'s newest commit names, where every check on it
