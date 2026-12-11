@@ -449,7 +449,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      it, or one that is no regular file, skipped, which the pull request's checks read, and a copy of LICENSE or NOTICE past it read
      as none; 32 made commits a call (`MADE`), the rest at the next; 1 MB of the terms file, read the same way, a link
      followed, else one it cannot read; 15 s of a safety hook's own work before an edit and 25 s before a command
-     (`BUDGET`), each at least 5 s inside every tool's timeout for the hook, a test holding them there, past which,
+     (`BUDGET`), counted from the start of the hook's command, the whole seconds the kit's form tells it spent before
+     it with one more, each at least 5 s inside every tool's timeout for the hook, a test holding them there, past which,
      its work ended, it refuses once; and of the quick check, `main`'s command, 240 s and 16 MB of its output
      (`QUICK_TIME`), past which the reply ends unchecked; 8 KB of a message's text (`MESSAGE_BYTES`), past which it is refused every time; of the record the check-in hook
      reads, 64 MB (`RECORD_BYTES`), past which it is not read, 4,194,304 characters of a line (`RECORD_LINE`), past

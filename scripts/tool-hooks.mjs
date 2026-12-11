@@ -52,7 +52,8 @@
 //   The record is read for those two things alone, nothing of it kept or quoted. Any other session's call, a task that
 //   recurs, a moment it cannot read where no subscription stands, and an input or a record it cannot read go on.
 // A safety hook fails closed: where it cannot read what it guards (the tool's input, the files an edit names, a diff,
-// the terms file), or its own work ends on a fault or runs past its budget, inside the tool's timeout (BUDGET), since the
+// the terms file), or its own work ends on a fault or runs past its budget, which counts from the start of the hook's
+// command, inside the tool's timeout (BUDGET), since the
 // tool lets a call through on any exit but 2, it refuses, saying why, and the same call made again goes through, so a
 // fault never locks a session; but where no mark can be kept, where the commit hook's work on a command comes past its
 // deadline (READ_BUDGET) or its budget, or ends on a fault on a command that is not quiet (quietCall), and where the
@@ -4066,6 +4067,7 @@ export function chainOf(p, paths = path) {
     if (part === "..") { at = paths.dirname(at); continue; }
     const next = paths.join(at, part);
     let to;
+    readStep();
     try { to = fs.readlinkSync(next); } catch { at = next; continue; }
     if (++links > 40) break;
     places.push(next);
@@ -4887,6 +4889,13 @@ const unread = why => `could not read what the tool passed it (${why})`;
 // one past its deadline is (READ_BUDGET), and so is one that ends on a fault on any other command. The stop hook, of
 // quality, and the message and check-in hooks, of cost, which fail open, run as they are.
 export const BUDGET = { edit: 15_000, commit: 25_000 };
+// (the budget counts from the start of the hook's command, not of this process: less the time the kit's form spent
+// before starting it, getting this file from main among it, as the form passes it (HOOK_SECONDS, whole seconds cut
+// down, so one more is counted; any other value counts none, and so a value can only shorten the budget), and this
+// process's own time up to its work; a budget gone before its work starts is one its work runs past, said so: bash
+// takes SECONDS from its environment where one is set there, so a tool's environment that sets it is named)
+export const spentOf = seconds => /^\d+$/u.test(seconds ?? "") ? (Number(seconds) + 1) * 1000 : 0;
+const spentBefore = which => `its command spent ${process.env.HOOK_SECONDS} seconds before it started (bash's SECONDS, or one the tool's environment sets) of its ${BUDGET[which] / 1000}`;
 // (a call is known by its session and what it asks, the tool and its input, never by the id a tool gives each
 // invocation, so the same call made again finds its mark; by its bytes alone where they are no JSON object)
 function callOf(bytes) {
@@ -4913,10 +4922,20 @@ function quietCall(bytes) {
     && command.split(/[;&|\n]+/u).every(part => { const head = part.trim().split(/\s+/u)[0]; return head === "" || QUIET_HEADS.has(head); })
     && /[^\s;&|]/u.test(command);
 }
+// (the hook's work run within what its budget leaves, its verdict handed on where it ends with one; else how it ended:
+// `early` where the budget was gone before it, `past` where it was gone before it ended, and `why` saying so)
+function workWithin(which, bytes) {
+  const spent = spentOf(process.env.HOOK_SECONDS), left = Math.floor(BUDGET[which] - spent - performance.now());
+  if (left <= 0) return spent > 0 ? { early: true, past: true, why: `had no time left: ${spentBefore(which)} seconds` } : { past: true, why: `ran past its ${BUDGET[which] / 1000} seconds` };
+  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), which, "--within"], { input: bytes ?? Buffer.alloc(0), timeout: left, killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024, stdio: "pipe" });
+  if (!r.error && (r.status === 0 || r.status === 2)) { process.stdout.write(r.stdout); process.stderr.write(r.stderr); process.exitCode = r.status; return { done: true }; }
+  const past = /** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === "ETIMEDOUT";
+  return { past, why: past ? `ran past its ${BUDGET[which] / 1000} seconds` : "stopped on a fault of its own" };
+}
 function guarded(which, bytes) {
-  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), which, "--within"], { input: bytes ?? Buffer.alloc(0), timeout: BUDGET[which], killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024, stdio: "pipe" });
-  if (!r.error && (r.status === 0 || r.status === 2)) { process.stdout.write(r.stdout); process.stderr.write(r.stderr); process.exitCode = r.status; return; }
-  const past = /** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === "ETIMEDOUT", why = past ? `ran past its ${BUDGET[which] / 1000} seconds` : "stopped on a fault of its own";
+  const { done, early, past, why } = workWithin(which, bytes);
+  if (done) return;
+  if (which === "commit" && early) return say(2, `Not run: the core's commit hook ${why}, so it could not check this command, and refuses it every time (floor rules 1, 3 and 11). Where getting the hook from main takes so long, the repository is slow, and where the tool's environment sets SECONDS, that is the fault: say so to whoever started you.`);
   // (the commit hook's work past its budget is refused every time, since what settles an ask is the session making the
   // call again, never a person, and so is a fault of its own, save on a quiet command (quietCall), which is asked once,
   // as the edit hook's is: a long call, which an allowed entry may match and run without the classifier, is never

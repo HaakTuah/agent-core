@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore, UNREAD_STEP } from "../scripts/core-path.mjs";
-import { BUDGET, READ_BUDGET, READ_PAST, mainFile, readWithin, CHECKIN_MINUTES, CHECKIN_TOOLS, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, RECORD_LINE, RECORD_TIME, ROLE_RUN, builderOf, chainOf, checkinOf, commitOf, commits, copiesOf, cronOut, editedPaths, instantOf, recordSays, endedBy, farPath, farStart, found, allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, mainMoveOf, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf, untrackedLines, workOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, READ_BUDGET, READ_PAST, mainFile, readWithin, spentOf, CHECKIN_MINUTES, CHECKIN_TOOLS, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, RECORD_LINE, RECORD_TIME, ROLE_RUN, builderOf, chainOf, checkinOf, commitOf, commits, copiesOf, cronOut, editedPaths, instantOf, recordSays, endedBy, farPath, farStart, found, allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, mainMoveOf, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf, untrackedLines, workOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -609,6 +609,25 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(faulted.length === 8 && faulted[0].status === 2 && /stopped on a fault of its own, so it could not check this call/u.test(faulted[0].stderr) && faulted[1].status === 0
     && faulted.slice(2).every(x => x.status === 2 && /may run git or another program, and refuses it every time/u.test(x.stderr)),
     "a fault of the commit hook's own is asked once on a quiet command and refused every time on any other", faulted.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  // (a safety hook's budget counts from the start of its command, the whole seconds the kit's form spent before it
+  // counted with one more: none left, the commit hook refuses every time and the edit hook asks once, naming the time
+  // spent; a little left, work that runs on is ended there, not at the whole budget; a value no whole count of seconds
+  // counts none)
+  ok(spentOf("0") === 1000 && spentOf("12") === 13_000 && ["", "-1", "1.5", " 3", "3 ", "0x10", "1e3", "3\n", undefined].every(v => spentOf(v) === 0),
+    "the seconds a hook's command spent before it are read as whole seconds alone, with one more counted");
+  const hookFile = fileURLToPath(new URL("../scripts/tool-hooks.mjs", import.meta.url));
+  const spending = (file, h, input, seconds) => { const t = Date.now(), r = spawnSync(process.execPath, [file, h], { cwd: dir, input: JSON.stringify(input), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir, HOOK_SECONDS: seconds } }); return { ...r, took: Date.now() - t }; };
+  const spentCommit = { ...shelled, session_id: `${id}-spent`, tool_input: { command: "ls" } }, spentEdit = { ...edited, session_id: `${id}-spent` };
+  const gone = [spending(hookFile, "commit", anew(spentCommit, 19), "24"), spending(hookFile, "commit", anew(spentCommit, 20), "24"), spending(hookFile, "edit", anew(spentEdit, 21), "14"), spending(hookFile, "edit", anew(spentEdit, 22), "14")];
+  ok(gone[0].status === 2 && gone[1].status === 2 && gone.slice(0, 2).every(x => /^Not run: the core's commit hook had no time left: its command spent 24 seconds before it started/u.test(x.stderr))
+    && gone[2].status === 2 && /^The core's edit hook had no time left: its command spent 14 seconds before it started/u.test(gone[2].stderr) && gone[3].status === 0,
+    "a safety hook whose command spent its budget before it started refuses a command every time and asks an edit once, naming the time spent", gone.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  const looperWhole = copyOf("loops-whole", [["function commit(input) {", "function commit(input) { for (;;);"]]);
+  const ranOn = looperWhole ? spending(looperWhole, "commit", anew({ ...spentCommit, session_id: `${id}-spent-on` }, 23), "22") : null;
+  ok(ranOn?.status === 2 && /^Not run: checking the command took the core's commit hook longer than its 25 seconds/u.test(ranOn.stderr) && ranOn.took < 10_000,
+    "the commit hook's work is ended at what its budget leaves after the time its command spent before it, not at the whole budget", JSON.stringify(ranOn && [ranOn.status, ranOn.took, ranOn.stderr]));
+  const unspent = ["-3", "x", "1e9", ""].map((s, i) => spending(hookFile, "commit", anew({ ...spentCommit, session_id: `${id}-unspent-${i}` }, 24 + i), s));
+  ok(unspent.every(x => x.status === 0), "a value of the time spent that is no whole count of seconds counts none", unspent.map(x => `${x.status} ${x.stderr}`).join(" / "));
   // (past its budget, or on a fault, the hook runs no git before it refuses, where no deadline of its work holds, and the
   // git that finds the project's folder and its place for marks is ended within ROOT_TIME, the ask's mark then kept where
   // no project's folder is needed, so the edit hook's fault and the commit hook's on a quiet command are still asked once,
@@ -1276,6 +1295,9 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   // reads as in the work tree on every system)
   const walked = [["C:\\work\\repo\\.husky", path.win32], ["\\\\server\\share\\repo\\.husky", path.win32], ["/work/repo/.husky", path.posix], ["/work/a\\b", path.posix]].map(([p, paths]) => [p, chainOf(p, paths)]);
   ok(walked.every(([p, places]) => places.length === 1 && places[0] === p), "a path walked from a drive's root, a share's or /, with no link on its way, ends where it names, a \\ in a POSIX name kept", JSON.stringify(walked));
+  // (each place of a path walked is a step of the reading it is walked in, so a walk of many comes past a deadline gone)
+  const walkedLong = readWithin(() => chainOf(path.join(dir, ...Array(3000).fill("a"))), -1);
+  ok(walkedLong.past, "a path's places walked within a reading are steps of it, so its deadline ends a long walk", JSON.stringify(walkedLong));
   // (a file the configuration includes, not there yet, that the command writes before its commit or step)
   git(dir, "config", "include.path", "../inc.cfg");
   asked.push(...["echo x > inc.cfg && git commit -qm x && git push", "echo x >> ./inc.cfg; git commit -qm x && git push"]
