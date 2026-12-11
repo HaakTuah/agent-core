@@ -15,7 +15,7 @@ import { COMMAND } from "../scripts/helper-call.mjs";
 import { linked, named, options } from "../scripts/init.mjs";
 import { said } from "../scripts/adoption.mjs";
 import { FILES, files, fill, GAME_ROWS, licences, modules, READ, READY_ONLY, sizes, startOf, TEMPLATES } from "../scripts/kit-files.mjs";
-import { scratch, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratch, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { evaluate } from "../scripts/workflow-run.mjs";
 import { mended } from "../scripts/mend.mjs";
@@ -360,7 +360,7 @@ if (p.status === 0) {
     const scratchTmp = fs.mkdtempSync(path.join(tmp, "copies-tmp-"));
     const r = spawnSync(process.execPath, ["scripts/copies.mjs", config], { cwd: core, env: { ...env, COPIES_BASE: "main", TMPDIR: scratchTmp, TEMP: scratchTmp, TMP: scratchTmp }, encoding: "utf8" });
     const left = fs.readdirSync(scratchTmp);
-    fs.rmSync(scratchTmp, { recursive: true, force: true });
+    removeScratch(scratchTmp);
     return { status: r.status, out: r.stdout + r.stderr + (left.length ? `\nleft in its temporary folder: ${left.join(", ")}` : ""), left: left.length };
   };
   git(core, "mv", "roles/shared/how-to-work.md", "elsewhere.md");

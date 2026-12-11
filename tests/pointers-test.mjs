@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { markdownReader } from "../scripts/markdown.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
 const ok = (cond, what, detail = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${what}${!cond && detail ? `\n     ${detail}` : ""}`); if (!cond) failed++; };
@@ -40,7 +40,7 @@ function run(files, { installed = true, prepare, heap } = {}) {
     prepare?.(dir);
     const r = spawnSync(process.execPath, [...(heap ? [`--max-old-space-size=${heap}`] : []), path.join(dir, "core/scripts/pointers.mjs")], { cwd: dir, encoding: "utf8", timeout: 120000 });
     return { code: r.status, out: r.stdout + r.stderr };
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); }
 }
 const crlf = files => Object.fromEntries(Object.entries(files).map(([f, text]) => [f, text.replaceAll("\n", "\r\n")]));
 const broken = { ...FILES, "AGENTS.md": FILES["AGENTS.md"].replace("Running it", "Shipping it") };
@@ -246,7 +246,7 @@ try {
     ok(["docs/chain/mid.md", "docs/chain/end.md", ".agent/rules/c.md"].every(f => keys.includes(f)) && !keys.includes("docs/big/huge.md"),
       "at a commit, a broken pointer in a tool's file reached through a chain of links is keyed by each link of it, and one in a file past the bound is not read", `${at.stdout}${at.stderr}`);
   }
-} finally { fs.rmSync(tools, { recursive: true, force: true }); }
+} finally { removeScratch(tools); }
 // the core's own run: there it fails
 const coreDir = scratchDir("pointers-test-core-");
 try {
@@ -301,7 +301,7 @@ try {
   // (the core's own agent tools' files are read too, and there a broken pointer fails)
   const steering = core(".agents/rules/core.md", "# The core, for a tool\n\nAs \"Running it\" in `tasks/a.md` says.\n");
   ok(steering.status === 1 && mended(steering.out) && /FAIL: a broken pointer: \.agents\/rules\/core\.md:3: "running it" is no heading/.test(steering.out), "in the core's own run an agent tool's file is read, and a broken pointer in it fails", steering.out);
-} finally { fs.rmSync(coreDir, { recursive: true, force: true }); }
+} finally { removeScratch(coreDir); }
 // ---- what the check reads of Markdown (markdown.mjs, on the installed package; #530's held-out cases) ----
 {
   const readMarkdown = await markdownReader();

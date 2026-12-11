@@ -12,7 +12,7 @@ import { LINK, argued, atCommit, baseRecords, checkOf } from "../scripts/choices
 import { ARGUED, UNREAD, parse } from "../scripts/choices-records.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -83,7 +83,7 @@ ok(checkOf({ file: "records.md", unread: "a link" }, linkedAt, hist)[1] === fals
 fs.renameSync(path.join(hist, "core-manifest.md"), path.join(hist, "manifest-target.md")); fs.symlinkSync("manifest-target.md", path.join(hist, "core-manifest.md"));
 h("add", "-A"); h("commit", "-q", "-m", "a linked manifest"); const manifestLinked = h("rev-parse", "HEAD").trim();
 ok(baseRecords(manifestLinked, hist) === LINK && /^The base held the records as a link/.test(checkOf({ file: "records.md", text: half }, manifestLinked, hist)[0][0]), "and so do records named by a manifest that was a link at the base");
-fs.rmSync(hist, { recursive: true, force: true });
+removeScratch(hist);
 // the two cases a link must not reach (#541's review): an AGENTS.md that is a link, where no manifest names the records,
 // still has them read at the kit's path, so an unargued record the change adds fails; and records under a folder that
 // was a link at the base read as a link, so the records that stood there are listed, not failed
@@ -135,7 +135,7 @@ if (link) {
   ok(argued(recorded, "").gapless.length === 1, "a stack's record of a choice already made, as a first audit writes it, is asked the line all the same");
   fails(`${old}\n${recorded}`, "and the check fails it without the line, saying its mend");
   passes(`${old}\n${recorded}- ${UNREAD} none.\n`, "and passes it with the line");
-  fs.rmSync(hist2, { recursive: true, force: true });
+  removeScratch(hist2);
 }
 
 console.log(`\n${count - failed} of ${count} passed`);

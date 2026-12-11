@@ -12,7 +12,7 @@ import { MOST, POINTER, parse, records, wholeOf } from "../scripts/choices-recor
 import { rulesOf } from "../scripts/dose.mjs";
 import { PART, folderFaults } from "../scripts/choices-folder.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -112,7 +112,7 @@ let link = true;
     fs.rmSync(path.join(dir, "choices"), { recursive: true }); write("elsewhere/010-a.md", rec("a")); fs.symlinkSync("elsewhere", path.join(dir, "choices")); g("add", "-A"); g("commit", "-q", "-m", "a linked folder");
     ok(baseRecords(g("rev-parse", "HEAD").trim(), dir) === LINK && /no plain folder/.test(records(rules, dir).unread ?? ""), "a folder that is a link is read neither at the base nor here");
   }
-  fs.rmSync(dir, { recursive: true, force: true });
+  removeScratch(dir);
 }
 // the core's own records: the form holds, and the folder is read in the order of its files' names as the file stood before
 ok(folderFaults("CHOICES.md", path.join(here, "..")).length === 0 && parse(records(rulesOf(null, path.join(here, "..")).rules, path.join(here, "..")).text ?? "").records.length > 0,

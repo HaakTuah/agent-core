@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore, UNREAD_STEP } from "../scripts/core-path.mjs";
 import { BUDGET, CHECKIN_MINUTES, CHECKIN_TOOLS, CHECK_FILES, DEEPEST, HOOK_BYTES, MESSAGE_BYTES, RECORD_LINE, RECORD_TIME, ROLE_RUN, builderOf, chainOf, checkinOf, commitOf, commits, copiesOf, cronOut, editedPaths, instantOf, recordSays, endedBy, farPath, farStart, found, allowedCallOf, allowedHeadIn, heard, heldLine, isProgram, mainMoveOf, manifestOf, messageBytes, protectedPath, quickOf, readings, termsOf, testsElsewhere, unreadOf, untrackedLines, workOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
@@ -3046,6 +3046,6 @@ const readPlaced = f => fs.readFileSync(path.join(coreRoot, f), "utf8");
 const table = readPlaced(tableFiles(placed, readPlaced)[0]);
 ok(/^\| The hooks before an edit of a protected file, before a commit and at a stop[^|\n]* \| carried: [^|]*tool-hooks\.mjs[^|]* \| carried: `setup\/template\/codex-hooks\.json\.tmpl`[^|]* \| carried: [^|]*`setup\/template\/kiro-hook\.json\.tmpl`[^|]* \|/mu.test(table), "the tool table carries the hooks for Claude Code, Codex and Kiro");
 
-fs.rmSync(tmp, { recursive: true, force: true });
+removeScratch(tmp);
 console.log(`${failed ? "FAIL" : "ok  "} ${count - failed} of ${count} assertions on the hooks that hold what must hold every time`);
 if (failed) process.exit(1);

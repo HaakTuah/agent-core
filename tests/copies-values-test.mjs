@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { parserLeftOut } from "../scripts/packages.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { pinsIn, patternsIn, widens } from "../scripts/copies-values.mjs";
 import { MARK } from "../scripts/core-owned.mjs";
 
@@ -194,7 +194,7 @@ try {
   r = check({ COPIES_BASE: base });
   ok(r.status === 1 && mended(r.out) && /"twice"/.test(r.out), "a reason left empty fails the config's shape, with its mend", r.out);
 } finally {
-  fs.rmSync(dir, { recursive: true, force: true });
+  removeScratch(dir);
 }
 console.log(failed ? `${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);

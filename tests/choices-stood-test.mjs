@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { argued } from "../scripts/choices-check.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -56,7 +56,7 @@ try {
   fs.writeFileSync(path.join(hist, "docs/choices.md"), `${signed}\n${unsigned}\n${argue}`);
   c = check(stood);
   ok(c.status === 0 && !/FAIL/.test(c.out), "one that stood unsigned at the base fails nothing in a later change", c.out);
-} finally { fs.rmSync(hist, { recursive: true, force: true }); }
+} finally { removeScratch(hist); }
 
 console.log(`\n${count - failed} of ${count} passed`);
 if (failed) process.exitCode = 1;

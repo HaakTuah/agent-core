@@ -17,7 +17,7 @@ import { failures, mended } from "../scripts/mend.mjs";
 
 // (what a run says where it failed nothing: a warning that says its mend, as a failure would; where it failed, told())
 const told = out => (failures(out).length ? mended(out, { from: projectOf() }) : /^::warning::[^\n]*Mend: \S+\s+\S/mu.test(out));
-import { npmWithCache, scratchDir, projectOf } from "../scripts/scratch-core.mjs";
+import { npmWithCache, projectOf, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 let failed = 0;
@@ -700,6 +700,6 @@ try {
   // (a stray file in the link's target, which the link's refusal names before anything is read through it)
   refuses(".packages is a link, named before what stands where it points", () => { fs.renameSync(pk, moved); fs.writeFileSync(path.join(moved, "stray"), "\n"); fs.symlinkSync(moved, pk, "junction"); }, () => { fs.unlinkSync(pk); fs.rmSync(path.join(moved, "stray")); fs.renameSync(moved, pk); }, /\.packages is a link(?![^]*"stray")/u);
   ok(!fs.existsSync(path.join(moved, "node_modules")) && fs.existsSync(path.join(pk, "package-lock.json")), "and nothing is installed through it");
-} finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+} finally { removeScratch(tmp); }
 
 process.exit(failed ? 1 : 0);

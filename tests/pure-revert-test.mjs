@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PASSED, proveRevert, staleRevert } from "../scripts/pure-revert.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let count = 0, failed = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200).replace(/\n/g, "\n     ")}`}`); } };
@@ -125,7 +125,7 @@ const unread = spawnSync(process.execPath, [script, "--stale"], { input: "not js
 const stale = spawnSync(process.execPath, [script, "--stale"], { input: JSON.stringify([{ context: "security-review", state: "success", description: "a pure revert of the newest merge, abcdef1" }]), encoding: "utf8" });
 ok(stale.status === 0 && JSON.parse(stale.stdout).state === "pending", "given a pure revert's pass on its standard input, it prints the status that sets it back", `${stale.status} ${stale.stdout}${stale.stderr}`);
 ok(unread.status === 1 && /^FAIL .*Mend:/u.test(unread.stdout), "statuses it cannot read fail, with the mend, never pass in silence", `${unread.status} ${unread.stdout}`);
-fs.rmSync(outside, { recursive: true, force: true });
+removeScratch(outside);
 
 console.log(`${count - failed} of ${count} passed`);
 if (failed) process.exit(1);

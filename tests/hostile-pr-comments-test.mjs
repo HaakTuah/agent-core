@@ -27,7 +27,7 @@ import { answered as answeredBy, capsOf, raised as raisedBy, whoseOf } from "../
 // (the size check counts an answer from the repository's owner, "someone" here, with no right read)
 const owner = whoseOf("someone", []), answered = (comments) => answeredBy(comments, owner), raised = (base, head, comments) => raisedBy(base, head, comments, capsOf(head), owner);
 import { NONE, said as toolsSaid, tally } from "../scripts/tools-read.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -187,7 +187,7 @@ function runReview(script, commentsText) {
     fs.writeFileSync(path.join(tmp, "pull.json"), "{}");
     if (commentsText !== null) fs.writeFileSync(path.join(tmp, "comments.json"), commentsText);
     return spawnSync(process.execPath, [fileURLToPath(new URL(`./${script}`, new URL("../scripts/", import.meta.url))), "pull.json", "comments.json"], { cwd: tmp, encoding: "utf8", timeout: 20000 });
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally { removeScratch(tmp); }
 }
 
 // the size check run with --raise on a scratch base and comments: its base the one lower step, unless one is named
@@ -197,7 +197,7 @@ function runSize(baseFile, commentsText) {
     fs.writeFileSync(path.join(tmp, "base.mjs"), base);
     fs.writeFileSync(path.join(tmp, "comments.json"), commentsText);
     return spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/size.mjs", import.meta.url)), "--raise", baseFile ?? "base.mjs", "comments.json"], { cwd: tmp, encoding: "utf8", timeout: 20000, env: { ...process.env, OWNER: "someone" } });
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally { removeScratch(tmp); }
 }
 
 // the tools reader: what a pull request's description, reviews and comments name as their tool (#481)

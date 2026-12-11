@@ -14,7 +14,7 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500).replace(/\n/g, "\n     ")}`}`); } };
@@ -68,7 +68,7 @@ else {
   const none = spawnSync("bash", [script], { encoding: "utf8", env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
   ok(none.status === 1 && mended(none.stderr), "given no script, it fails and says how it is given one", none.stderr);
   ok(fs.readdirSync(temps).length === 0, "it leaves no file of its own behind, whether the step passed, failed or never ran", fs.readdirSync(temps).join(", "));
-  fs.rmSync(tmp, { recursive: true, force: true });
+  removeScratch(tmp);
 
   // (under the cut itself, as the core's suites run each step on Linux: nothing outside answers, loopback does)
   if (process.env.CORE_OFFLINE !== "1") console.log("note this test does not run under the cut here, so whether it stands is read where the core's suites run it on Linux");

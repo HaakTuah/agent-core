@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { RUNS_TOO } from "../scripts/runs-by-itself.mjs";
 import { RULES, folded, inToolFolder, ruleByName, placeAt, readAt, ruleFiles, toolFiles, toolFolders, wayLinks } from "../scripts/rule-files.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { ownHolders } from "../scripts/holders-own.mjs";
 import { ruleTexts } from "../scripts/steps-kit.mjs";
 
@@ -58,7 +58,7 @@ const repo = prefix => {
       "an entry file or a floor file that is a link is a rule file with the file it leads to, in the work tree and at a commit, where the tools' files are read (as the code-review wait reads them), and the floor's target not without them");
     const plain = toolFiles(f => (tree.includes(f) ? "" : null), d => tree.filter(f => f.startsWith(`${d}/`)));
     ok(plain.join() === "CLAUDE.md,.agent/rules/c.md", "a reader that says nothing of where a path leads lists each folder as it is named, as before");
-  } finally { process.chdir(was); fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(away, { recursive: true, force: true }); }
+  } finally { process.chdir(was); removeScratch(dir); fs.rmSync(away, { recursive: true, force: true }); }
 }
 
 // ---- a tool's folder that leads to the project's root, and a file added where a folder leads ----
@@ -77,7 +77,7 @@ const repo = prefix => {
     ok(["README.md", "QUEUE.md"].every(f => here.includes(f) && at.includes(f)), `a tool's folder that is a link to the project's root lists the files there, in the work tree and at a commit (${here.join(", ")})`);
     ok(folders.includes("") && folders.includes("docs/steer") && inToolFolder("docs/steer/new.md", ["docs/steer"]) && inToolFolder("x/new.md", [""]) && !inToolFolder("docs/steerage.md", ["docs/steer"]),
       "and a file a pull request adds where a tool's folder leads lies in a tool's folder before any list holds it, as the code-review wait reads it");
-  } finally { process.chdir(was); fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { process.chdir(was); removeScratch(dir); }
 }
 
 // ---- an entry file reached through a link into a submodule ----
@@ -95,7 +95,7 @@ const repo = prefix => {
     refused(run({ ENTRY_BASE: "HEAD" }), "an entry file reached through a link into a submodule, checked out, fails, saying its mend, its text unread");
     fs.rmSync(path.join(dir, "vendor/kiro/steering"), { recursive: true });
     refused(run({ ENTRY_BASE: "HEAD" }), "and so does one through a link into a submodule not checked out");
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); }
 }
 
 // ---- an entry file inside a submodule ----
@@ -116,7 +116,7 @@ const repo = prefix => {
     git("commit", "-qm", "submodule");
     const r = run({ ENTRY_BASE: "HEAD" });
     ok(r.status === 0 && r.out.includes("note") && r.out.includes(".kiro/steering/core.md stands here but is not read"), "against a base that held the same submodule, it is noted and fails nothing");
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); }
 }
 
 // ---- each link of a chain, and each on the way to a tool's folder ----
@@ -141,7 +141,7 @@ const repo = prefix => {
     const own = ownHolders(dir).rules.map(r => r.file);
     ok(own.includes("docs/k/steering/a.md") && own.includes("docs/end.md"), `the project's own rules are read where a tool's linked folder leads (holders-own.mjs: ${own.join(", ")})`);
     ok(Object.keys(ruleTexts(dir)).includes("docs/k/steering/a.md"), "and the steps' tests read the rule files' words there too (steps-kit.mjs)");
-  } finally { process.chdir(was); fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { process.chdir(was); removeScratch(dir); }
 }
 
 // ---- a rule file by its name: every agent tool's own folder ----
@@ -189,7 +189,7 @@ ok(inToolFolder("docs/steer/x.md", ["Docs/Steer"]) && inToolFolder("DOCS/STEER",
     ok(r.status === 0 && r.out.includes("note") && said(r, ".agent/rules"), "against a base that held it so, it is noted and fails nothing", r.out);
     r = run({ ENTRY_BASE: head });
     ok(r.status === 1 && said(r, ".agent/rules"), "against a base that held it in its own tree, it fails", r.out);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); }
 }
 
 // ---- what a commit's tree holds at a path (placeAt's held and place), on a tree given as git lists it ----

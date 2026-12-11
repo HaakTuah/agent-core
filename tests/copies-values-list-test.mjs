@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { parserLeftOut } from "../scripts/packages.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { keyOf } from "../scripts/copies-values.mjs";
 
 let failed = 0;
@@ -120,7 +120,7 @@ try {
   r = run("", { COPIES_BASE: pinned });
   ok(r.status === 0, "a sync that moves the manifest's pin passes against a base with the list", r.out);
 } finally {
-  fs.rmSync(dir, { recursive: true, force: true });
+  removeScratch(dir);
 }
 console.log(failed ? `${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);

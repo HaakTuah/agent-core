@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { baseTree, checkRules, compared, listed, lycheeReads, readable, reported, run, target } from "../scripts/links.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
 const ok = (cond, what, out = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) { failed++; if (out) console.log(String(out).slice(0, 2000)); } };
@@ -125,7 +125,7 @@ if (process.platform !== "win32") {
     r = check({ FAKE_LYCHEE_FAIL: "1", LYCHEE, POINTERS_BASE: "HEAD" });
     ok(r.code === 1 && /::warning::The pointer check could not run lychee on the rule files \(it ended with status 1: it broke\)/.test(r.out) && /the link to \.\.\/away\.md leads to no tracked file or folder/.test(r.out),
       "where lychee could not run, the check says why, and the core's own reading stands in", r.out);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); }
   // (a base whose rule file git archive would leave out, by export-ignore, or that is a link: it is read from git's own
   // blobs, so a broken link the base held is noted, never a crash; #582's review)
   const two = scratchDir("links-test-attrs-"), g2 = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: two, stdio: "ignore" });

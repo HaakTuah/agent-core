@@ -14,7 +14,7 @@ import { LIST, SENDERS, SEVERAL, SINCE, STATES, byAgent, cameOn, check, found, o
 import { SENDERS as FILE_SENDERS, STATES as FILE_STATES } from "../scripts/inbox.mjs";
 import { LABEL as LEASE } from "../scripts/lease.mjs";
 import { shapeFaults } from "../scripts/schemas.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -170,7 +170,7 @@ ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One
       "an issue labelled bug (its label in any case) with none of its template's headings is listed, one in a comment or of another template's counting for none; one with no assignee too; another kind and another account's issue are not read", JSON.stringify(listed));
     ok(/\.github\/ISSUE_TEMPLATE\//.test(listed?.what) && /assign it to the owner's account/.test(listed?.what), "its mend names the templates' folder and the assignee to set");
     ok(check({ owner, have: all, issues: [issue(51, "No headings.", ["bug"])] }).every(f => !f.what.startsWith("The headings of its template")), "where no template gives the label, no heading is asked");
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally { removeScratch(tmp); }
 }
 
 const yes = note("2026-11-14T05:00:00Z", "**The stand-in's verdict: yes, sure.** Cheap and exact.");
@@ -259,7 +259,7 @@ if (process.platform !== "win32") {
     spawnSync("git", ["remote", "set-url", "origin", "https://github.com/someone/a-game"], { cwd: repo });
     const bad = spawnSync(process.execPath, [script, "--since", "soon"], { cwd: repo, env, encoding: "utf8" });
     ok(bad.status === 1 && /--since needs a date/.test(bad.stderr), "a wrong option fails, saying what it takes");
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally { removeScratch(tmp); }
 }
 
 // The day the rule came for the copy here (sinceHere): from git's history, in a shallow clone and with no git at all.
@@ -288,7 +288,7 @@ if (process.platform !== "win32") {
     fs.mkdirSync(noGit);
     fs.symlinkSync(process.execPath, path.join(noGit, "node"));
     ok(since(full, { PATH: noGit }) === SINCE, "where git cannot start, the rule's own day", since(full, { PATH: noGit }));
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally { removeScratch(tmp); }
 }
 
 console.log(`\n${count - failed} of ${count} passed`);

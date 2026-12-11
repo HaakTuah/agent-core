@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { FOLDER, answer, asked, granted, items, namesNoHost, repoOf, report, whoOf } from "../scripts/inbox.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -169,7 +169,7 @@ ${gh}
     const routes = new Set(calls.map(c => c[1]));
     ok(calls.length > 10 && calls.every(c => c.length === 2 && c[0] === "api" && /^[\w./-]+$/.test(c[1]) && !c[1].startsWith("-")) && routes.has("user") && routes.has("repos/someone/a-game"),
       "every request the runs sent GitHub is a GET: `gh api <route>` and nothing more, never a method, a field or a body", calls.map(c => c.join(" ")).join("\n"));
-  } finally { fs.rmSync(at, { recursive: true, force: true }); }
+  } finally { removeScratch(at); }
 }
 
 console.log(`\n${count - failed} of ${count} passed`);
