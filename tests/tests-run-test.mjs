@@ -7,6 +7,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { report } from "../scripts/tests-named.mjs";
 import { MAP, NETWORK, partsCarried, plan, problems, readMap, runIn } from "../scripts/tests-run.mjs";
@@ -70,14 +71,16 @@ ok(problems(readMap(fs.readFileSync(path.join(root, MAP), "utf8")), fs.readdirSy
 // ---- the cleanup is never the suite's failure (#2584): a folder still held is left, with one line, and the suite passes ----
 // (a removal Windows refuses, EPERM, as one a program still holds open does there; the same on every system, by a stand-in
 // for the removal in a process of its own)
-const held = scratchDir("tests-run-held-"), gone = scratchDir("tests-run-gone-");
+// (a "-held-" folder is refused always; a "-slow-" one until the removal is asked to try again, as one freed a moment later)
+const held = scratchDir("tests-run-held-"), slow = scratchDir("tests-run-slow-"), gone = scratchDir("tests-run-gone-"), stub = scratchDir("tests-run-stub-");
 fs.writeFileSync(path.join(held, "open.txt"), "held\n");
-fs.writeFileSync(path.join(held, "refuse.mjs"), "import fs from 'node:fs';\nimport { syncBuiltinESMExports } from 'node:module';\nconst real = fs.rmSync;\nfs.rmSync = (dir, ...rest) => { if (String(dir).includes('-held-')) throw Object.assign(new Error('EPERM, Permission denied'), { code: 'EPERM', syscall: 'rm' }); return real(dir, ...rest); };\nsyncBuiltinESMExports();\n");
-const remove = (...dirs) => spawnSync(process.execPath, ["--import", path.join(held, "refuse.mjs"), "--input-type=module", "-e", `import { removeScratch } from ${JSON.stringify(new URL("../scripts/scratch-core.mjs", import.meta.url).href)}; for (const d of ${JSON.stringify(dirs)}) removeScratch(d);`], { encoding: "utf8" });
-const refused = remove(held), freed = remove(gone, path.join(gone, "never-made"));
+fs.writeFileSync(path.join(stub, "refuse.mjs"), "import fs from 'node:fs';\nimport { syncBuiltinESMExports } from 'node:module';\nconst real = fs.rmSync;\nfs.rmSync = (dir, opts = {}) => { const d = String(dir); if (d.includes('-held-') || (d.includes('-slow-') && !(opts.maxRetries >= 1))) throw Object.assign(new Error('EPERM, Permission denied'), { code: 'EPERM', syscall: 'rm' }); return real(dir, opts); };\nsyncBuiltinESMExports();\n");
+const remove = (...dirs) => spawnSync(process.execPath, ["--import", pathToFileURL(path.join(stub, "refuse.mjs")).href, "--input-type=module", "-e", `import { removeScratch } from ${JSON.stringify(pathToFileURL(path.join(root, "scripts/scratch-core.mjs")).href)}; for (const d of ${JSON.stringify(dirs)}) removeScratch(d);`], { encoding: "utf8" });
+const refused = remove(held), freed = remove(slow, gone, path.join(gone, "never-made"));
 ok(refused.status === 0 && refused.stderr.trim().split("\n").length === 1 && refused.stderr.includes("EPERM") && fs.existsSync(path.join(held, "open.txt")),
   "a folder the system refuses to remove is left, with one line on stderr, and the process exits 0", refused.stderr);
-ok(freed.status === 0 && freed.stderr === "" && !fs.existsSync(gone), "a folder that can be removed, or that is not there, is removed or passed over with no line", freed.stderr);
+ok(freed.status === 0 && freed.stderr === "" && !fs.existsSync(slow) && !fs.existsSync(gone),
+  "a folder freed on a later try, one that can be removed at once and one that is not there are each removed or passed over with no line", freed.stderr);
 
 // ---- what holds it: a test added runs, in its part, with no change under .github/ ----
 const made = scratchDir("tests-run-");
