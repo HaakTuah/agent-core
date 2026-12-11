@@ -40,6 +40,7 @@ import { ownText } from "./own-read.mjs";
 import { ASK, entryFor, markOf, unanswered } from "./split-mark.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { moved } from "./moved.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
@@ -80,10 +81,16 @@ const kb = n => (n / 1024).toFixed(1);
 const ofCore = coreItself(".") ? [] : [copyOf("."), ...[floorCopy(".")].filter(Boolean)];
 const skip = [...ofCore, ...(marks.skip ?? [])];
 const fail = [], notes = [], asked = [];
+// (a path under the copy that the core's rules left, as its map holds them (moved.mjs), to the path it now has: noted,
+// never failed, since the sync's step writes it so only once the sync's pull request merges (step-writers.mjs,
+// writeMoved; #2472); the core's own repository, which holds no copy, has none)
+const MOVED = ofCore.length ? moved() : {}, copy = ofCore[0];
+const leftTo = f => (copy && f.startsWith(copy) && Object.hasOwn(MOVED, f.slice(copy.length)) ? `${copy}${MOVED[f.slice(copy.length)]}` : null);
 
 // the files every session reads; their total, the project's own alone (the core's copy left out)
 let total = 0, core = 0;
 for (const [f, mark] of Object.entries(marks.read)) {
+  if (!tracked.has(f) && leftTo(f)) { notes.push(ownMend`${f} is listed under "read" in ${MARKS} at a path the core's rules left, now ${leftTo(f)}, so it is not counted and fails nothing. Mend: name it ${leftTo(f)} there, as the sync's step does once the sync merges`); continue; }
   if (!tracked.has(f)) { fail.push(ownMend`${f} is listed under "read" in ${MARKS} but is no tracked file. Mend: in ${MARKS}, name it as it now stands, or take it out where no session reads it`); continue; }
   // (a device, a pipe or a folder, or a link to one, is never read: a device can be endless, and a pipe never ends; nor
   // is a link that leads out of the project, to no file of its own; #446)

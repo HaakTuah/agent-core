@@ -98,15 +98,19 @@ import { copyHeld } from "./core-path.mjs";
 import { guard } from "./mend.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { FINDING, RUNNING, UNREAD, codex, codexs, flat, newest, noneOpen } from "./review-codex.mjs";
-import { postedBy, reviewersOf } from "./review-writers.mjs";
+import { POSTED, postedBy, reviewersOf, unreadBy } from "./review-writers.mjs";
 import { SHA, forTheHead, named, since, standsFrom } from "./review-stands.mjs";
 import { floorTwo, lightOf, powerFilesOf, queueOnly } from "./review-two.mjs";
-import { CHECKS, HIDDEN, mendsFor, status, withCode } from "./review-status.mjs";
+import { CHECKS, HIDDEN, mendsFor, RIGHTS_UNREAD, status, withCode } from "./review-status.mjs";
 import { blocksWait } from "./review-marks.mjs";
 import { PASSED } from "./pure-revert.mjs";
 import { own } from "./own-mend.mjs";
 
 export const DEPENDABOT = "dependabot[bot]";
+
+// whether a review of the head, posted after the ready mark (`late`), was not counted since its poster's rights went
+// unread, which a waiting status says (#792)
+const lostReview = (pull, list, more, sha, late) => unreadBy(pull, list, POSTED, more.reviewers, more.rights).some((comment) => late(comment) && named(comment.body).includes(sha));
 
 // { sha, done, why }, or undefined for a pull request with nothing to mark (closed, a draft, no commit to name). more:
 // { reviewers, the accounts besides the repository's owner whose posted review counts; rights, GitHub's answers on
@@ -125,9 +129,10 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   const { chain, stand, forHead, cut, lightly } = forTheHead(pull, commits, sha, more.merges, posted, more.light);
   // (a posted review stands in for Codex's only where it came after the pull request was last marked ready: #2497)
   const late = afterReady(more.ready);
+  const lost = lostReview(pull, list, more, sha, late);
   // (a pull request proved queue-only by its caller, #750, counts as one only where its files show the one Markdown file)
   const queue = more.queue === true && queueOnly(pull, files, more.copy);
-  let verdict = judgeWith({ sha, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure: more.pure === true || queue, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read) });
+  let verdict = judgeWith({ sha, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure: more.pure === true || queue, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
   verdict = floorTwo(verdict, { sha, pull, files, posted, late: posted.filter(late), review, bound, pure: more.pure === true || queue, copy: more.copy, power: more.power });
   if (edited && !verdict.done && editedForHead(all, theirs, chain)) verdict = { ...verdict, why: EDITED };
@@ -269,7 +274,7 @@ function codexFound({ sha, short, list, reviewComments, settles, ever: posted, c
 // why a head proved queue-only, a pure revert (naming the merge it undoes, where given) or a pure sync needs no review
 const pureWhy = (queue, reverted) => queue ? "queue-only, as queue-only.mjs proves: no review needed, none begun by itself yet (floor rule 8)" : reverted ? `${PASSED}${typeof reverted === "string" ? `, ${reverted.slice(0, 7)}` : ""}, as pure-revert.mjs proves: no review needed, none begun by itself yet (floor rule 8)` : "a pure sync, as pure-sync.mjs proves: no review needed, none begun by itself yet (floor rule 8)";
 
-function codexNotRun({ sha, short, review, pure, queue, reverted, forHead, postedWhy, pull, commits, posted, drafted, cut, merges, hold, notGits, mends }) {
+function codexNotRun({ sha, short, review, pure, queue, reverted, forHead, postedWhy, pull, commits, posted, drafted, cut, merges, hold, notGits, mends, lost }) {
   // a pure sync, as pure-sync.mjs proved it, needs no review where none has begun by itself (floor rule 8): one that
   // has, Codex's running, is waited for as above
   if (pure && !(review !== null && typeof review === "object" && RUNNING.includes(review.status))) return { sha, done: true, why: pureWhy(queue, reverted) };
@@ -277,6 +282,9 @@ function codexNotRun({ sha, short, review, pure, queue, reverted, forHead, poste
   // Dependabot's own, with no review of Codex's begun on it: the floor holds it another way (rule 17)
   const all = flat(commits);
   if (dependabots(pull, all, sha, merges) && !(review !== null && typeof review === "object" && typeof review.status === "string")) return { sha, done: true, why: "Dependabot's own, which floor rule 17 holds" };
+  // (a review of the head whose poster's rights went unread says so, with the mend that clears it: #792)
+  // (it waits whatever `bound` says, as the line below does: a review not counted must not pass an older pull request)
+  if (lost) return { sha, done: false, why: RIGHTS_UNREAD };
   // (one naming a commit that only a merge from main git would not make follows: that merge named, #323)
   const loose = cut === undefined ? undefined : standsFrom(pull, all, sha);
   if (cut !== undefined && posted.some((comment) => named(comment.body).some((at) => loose.has(at)))) return hold(own`merge ${cut.slice(0, 7)} unproved. Mend: ${mends.post}`, `a security review saw an earlier commit${notGits}`);

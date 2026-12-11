@@ -96,3 +96,11 @@ owner's word, took `QUEUE.md` 1,024 bytes past the mark. A fresh leanness check 
 of sure room (comment 7593393112): "one PR a point" twice, which the header's new sentence says once, and a row's "as
 its design check states", which `AGENTS.md`, "The queue", asks of every such change; all three go with the lines. It
 found 316 doubtful bytes, which stay: release 10's measure, tiers, reasons in cells and the tables' markup.
+
+The core's part of a project builder's start (`PROJECT`), raised one step on 11 December 2026, from 38 KB to
+39 KB (#692, points 2 to 5, its second pull request, #2560), for the skills' lines of the two files it adds,
+`tasks/rules.md` and `setup/rules/holders.md`, read on need, which took the start 169 bytes past the mark. A
+fresh leanness check read the start's files and the skills' list whole and found 107 bytes of sure room, made:
+"the trust gate" and "an order for now becomes a rule, nor" in `roles/shared/inbox.md`, "it stops mid-step, nor"
+in `roles/shared/work-flow.md` and "the merge goes unreported, nor" in `roles/builder.md`, each a second statement
+of what its reader has read. Its doubtful trims stay; one step leaves the start 62 bytes past 38 KB.

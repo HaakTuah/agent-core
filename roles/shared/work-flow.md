@@ -25,7 +25,7 @@ device to stop its agents and deletes to let them go on.
 - Started task by task, stop when your task is merged, saying in your last message what merged and what is next (with
   no orchestrator, also that it can be archived); otherwise carry on with the next task.
 - Before that message, on a machine that outlives the session, clean up what you made: push what later work needs,
-  stop what you started, and remove your own worktree or clone, scratch files and local branches, save what holds
+  stop what you started, and remove your worktree or clone, scratch files and local branches, save what holds
   anything uncommitted or unpushed, which you push or leave and name in the message.
 - A session runs the *quick check* before its first change, save where the manifest's row *test system* names a system
   other than its own (`tasks/tests.md`, "Tests are asked only where they can run"); any failure there is a bug outside
@@ -36,14 +36,14 @@ device to stop its agents and deletes to let them go on.
   builder its PR's description and newest `Next:`. The one condition that changes it: where
   `core/scripts/session-cost.mjs --context` says to hand over, or one that condensed several times cannot pick up from
   its hand-off, it stops at its next passed gate (a builder's: checks green, a review answered; an orchestrator's: a
-  wake's end), its hand-off current, for a fresh one. It does not mean it stops mid-step, nor that a builder no
-  orchestrator started stops. Reason: each fresh start costs more than condensing. Held, in part, by the kit's
+  wake's end), its hand-off current, for a fresh one. It does not mean that a builder no orchestrator started
+  stops. Reason: each fresh start costs more than condensing. Held, in part, by the kit's
   settings and `session-cost.mjs`.
 - A builder no orchestrator started, and the orchestrator on every wake, first syncs the core where it has moved
   (`core/scripts/core-moved.mjs --dry`, then `core/scripts/sync.mjs` and each step and difference it reports), between
-  tasks, a floor change at once (`tasks/planning.md`); where checks cost money, not on a day a sync PR was already
+  tasks, a floor change at once (`tasks/planning.md`); where checks cost money, not on a day a sync PR was
   opened. Then both read what reviews left after a merge (`tasks/reviews.md`, point 2), and take up a check failed on
-  `main`'s newest commit that no running session owns (`tasks/tests.md`).
+  `main`'s newest commit that no running session owns (`tasks/test-runs.md`).
 
 ## Git and GitHub
 

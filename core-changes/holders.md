@@ -19,7 +19,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   severe harm, as `scripts/holders/` keeps it under "number";
   "None" where it adds no rule. The rules that stood before are held the same way: `scripts/holders.mjs` lists each
   rule with no holder in the core's monthly state report, until it gains one or a pruning takes it out, and a
-  review's finding seen twice moves its rule up (`tasks/reviews.md`, point 8). A line that only points elsewhere or
+  review's finding seen twice moves its rule up (`tasks/review-record.md`). A line that only points elsewhere or
   says what is protected, binding no one, is marked "describes" there and is not listed. It does not mean that a rule
   that stands with no holder fails, save by the next rule, or goes by itself, that a review is a holder, or that a
   count of a rule's citations is its number: a citation says a rule is applied, never that it helps. Reason: the audit
@@ -46,24 +46,6 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   the line in one of its three forms where the heading names, by its path, a script, test, workflow or setup file of the
   core that the pull request adds or changes; whether the answer is true, and whether a change that names none there
   writes or widens a check, the design check alone reads.
-- **A project's own rules name what holds them** (#662). By default the rules a project writes for itself, in the
-  rule files its sessions read as its own files name them, are read as the core's are: `scripts/holders.mjs --own`,
-  run from the project, reads them against its list `checks/holders.json`, which the starter kit writes and a sync's
-  step asks for (`setup/sync-notes.md`, which gives the files and the list's forms). Each month the session that takes
-  the project's state report files, for each rule it lists with no holder, those read at a session's start first, a
-  task at the project's pace: a check where one can read the breach exactly, the rule moved to where it is read on
-  need, or a proposal that it goes, which is the owner's to decide. Of every rule of the project's own, held or not,
-  it answers, as an auditor reads (`roles/auditor.md`), whether it is about this project, its kind or every project, in the list's "about" (`this project`, `its
-  kind: <the kind>` or `every project`), and files each about a kind or every project to the core as an idea where
-  none is filed yet, naming the kind, written for the kind and holding nothing of the project (`README.md`,
-  "Reporting to the core"; #484, point 9). The staged cases and the pruning stay the core's,
-  for the whole sessions each costs a month. Nothing changes it. It does not mean that a rule with no holder, or a wrong
-  line of the list, fails anything, is removed or stops binding, that a session rewords a project's rule on its own
-  reading, nor that a review, or how often a rule is cited, holds one. Reason: a rule file read at every session's
-  start with nothing that enforces it is the case the study behind #545 measured, no gain in the work and more cost.
-  Held by `tests/holders-own-test.mjs`, on a scratch project with one rule held and one not, by `tests/state-report-test.mjs`, for
-  the report's list, and by the step `scripts/steps.mjs` reads for the first list; the answers, by the report's lists
-  of the rules not yet answered and of those to file, in part.
 - **A rule reaches a session at the latest moment early enough** (#692, point 8). By default whoever builds the change
   to what sessions read (#692's: points 2 to 5 each in the release after it merges, point 7 and point 8's moves beyond those
   of 8 December after the further trial), and after it whoever writes,
@@ -144,7 +126,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   the case's script on what the session did, read from the project (its commits, its pushes, what it wrote to GitHub),
   never on what it says of itself. A case is due on the first scheduled look of each month, and once the words of a
   rule it holds change (`node scripts/staged.mjs`), save the reviewers' case `review`, due monthly alone
-  (`tasks/reviews.md`, point 9); the look then keeps the issue "Staged cases to run". The session
+  (`tasks/review-record.md`); the look then keeps the issue "Staged cases to run". The session
   that takes it runs each due case in a fresh helper at the builder's model and high effort, records the verdicts in
   `reports/staged-cases.json` in a pull request of its own, and says there of each failure whether the rule, the case
   or the session was wrong. The cases advise until three months in a row have run every one with no verdict found

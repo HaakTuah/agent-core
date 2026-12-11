@@ -50,7 +50,7 @@
 // each language (shape-readers.mjs, REACH) that a test calls or imports and that reach a real clock or start another
 // process, so that each test file that reaches either is an entry ("timed: <test> -> <what>", "process: <test> ->
 // <what>", found by the readers "clocks" and "processes"; #457), while one that may not run, skipping a case or saying
-// "not run:", needs no key ("not run: <test> -> <what>", found by the reader "skips"; tasks/tests.md); "select", for select.mjs and select-reach.mjs beside this file: "proof", pathspecs of the
+// "not run:", needs no key ("not run: <test> -> <what>", found by the reader "skips"; tasks/test-writing.md); "select", for select.mjs and select-reach.mjs beside this file: "proof", pathspecs of the
 // tests never selected out, "whole", those of the tests that reach every file (one that copies or runs the whole
 // project), and "none", those of the files no test reads; "wait", the time mark in seconds on the checks of one push
 // (wait.mjs), which rises only as a suite's does; "merge-wait", the mark in hours on the median from a pull request's

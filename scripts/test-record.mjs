@@ -1,5 +1,5 @@
-// What each test is worth (tasks/tests.md, "Each test is measured" and "A test keeps its place by one of three";
-// #275), for every project that takes the core, read at its audit (tasks/cleaning.md), whose report shows the table
+// What each test is worth (tasks/test-runs.md, "Each test is measured", and tasks/tests.md, "A test keeps its place by
+// one of three"; #275), for every project that takes the core, read at its audit (tasks/cleaning.md), whose report shows the table
 // this prints. For each test file: how long it takes (the median of its runs), how often it failed for a real reason
 // and when last, how often it failed for no reason (it failed, and passed, on the same commit in the same job), what it
 // alone catches of the faults put in on purpose (a mutation report whose faults name every test that caught them:
@@ -8,7 +8,7 @@
 // another process (the shape check's entries of the readers "screens", "clocks" and "processes"), with the share of the
 // tests' time each of those three takes (#457), and the cases it passed, failed and did not run, summed over the runs
 // read, a case a JUnit report marks <skipped> counted as not run, never as passed, and a run of which no case ran
-// counted in no time nor failure (tasks/tests.md, "A test that did not run is counted as not run"; #457, point 3).
+// counted in no time nor failure (tasks/test-writing.md, "A test that did not run is counted as not run"; #457, point 3).
 // A test that none of the three keeps (it alone catches a fault, it
 // guards a stated rule, it failed for a real reason) is proposed for removal or for merging with its neighbour; the reader of the
 // audit decides, never by coverage alone, and one whose faults are not counted yet is never proposed. A test that
@@ -200,7 +200,7 @@ export function table(rows) {
 // ---- reading the project ----
 
 // Whether a test's opening line, a comment, names a rule file (a path ending .md) or an issue (#n): what the test
-// says it guards (tasks/tests.md, "A new test says what it guards").
+// says it guards (tasks/test-writing.md, "A new test says what it guards").
 export const saysWhatItGuards = text => {
   const first = String(text).split(/\r?\n/u).find(l => l.trim()) ?? "";
   return /^\s*(\/\/|#|\/\*|<!--|"{3}|'{3})/u.test(first) && /(#\d+\b|[\w./-]+\.md\b)/u.test(first);

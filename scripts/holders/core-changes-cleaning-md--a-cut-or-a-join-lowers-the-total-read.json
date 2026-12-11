@@ -1,0 +1,6 @@
+{
+  "rule": "core-changes/cleaning.md: A cut or a join lowers the total read",
+  "holder": "check: scripts/read-total.mjs, in part",
+  "behind": ["#469", "#2141", "#2311"],
+  "number": "check fires; outcome: fast"
+}

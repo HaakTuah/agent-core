@@ -140,7 +140,7 @@ export function selectionRuns(p) {
 }
 
 // Whether each job that runs the selection on a push, in a workflow a pull request runs too, gives it --passed, the name
-// of the check that gates the tests (core/tasks/tests.md, "A tree that passed is not run again"); null where it does,
+// of the check that gates the tests (core/tasks/test-runs.md, "A tree that passed is not run again"); null where it does,
 // or where no such job selects (the step of the tests a change can reach asks that first); else the mend.
 // (the step that selects gives --passed; and every step that reads RUN after it runs nothing on "none", so that no
 // runner is handed that word or an empty list, which it would read as every test. Only shapes that can be read to be

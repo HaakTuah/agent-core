@@ -1,4 +1,4 @@
-// The reason a pull request gives for a rule only a reading holds (#896, part 1; core-changes/rules.md, "A rule is written
+// The reason a pull request gives for a rule only a reading holds (#896, part 1; tasks/rules.md, "A rule is written
 // in the form a check can hold"; #887): in the core's own repository, each rule of the floor, the modules, its AGENTS.md
 // or core-changes/ that the pull request adds or whose own text it changes, and that no check or staged case holds at
 // its head (scripts/holders/, as holders.mjs reads them), is named on a line "Reading only: <its lead>: <why>" under
@@ -50,7 +50,7 @@ export function formMend(body, asked) {
   const given = r => { const lead = `${words(r.lead)}:`; return lines.some(l => l.startsWith(lead) && (l.slice(lead.length).match(/\p{L}{2,}/gu) ?? []).length >= 2); };
   const lacking = asked.filter(r => !given(r));
   if (!lacking.length) return null;
-  return ownMend`${lacking.length} rule${lacking.length === 1 ? "" : "s"} this pull request adds or changes ${lacking.length === 1 ? "is" : "are"} held by a reading alone, with no line "${READING}" under "${HOLDS}" that opens with ${lacking.length === 1 ? "its" : "each one's"} lead and a colon, then why: ${lacking.map(r => `"${r.key}"`).join("; ")}. Mend: write each in a form whose breach a check reads without guessing and name that check in its entry of scripts/holders/ (by the path of a script, test, workflow or setup file, or by a setting holder-form.mjs's SETTINGS lists); or, where that form would change what the rule asks or protects a great deal, or none exists, add${part === null ? ` the heading "## ${HOLDS}" and,` : ""} under "${HOLDS}", a line "${READING} <the rule's lead>: <why>" for each (core-changes/rules.md, "A rule is written in the form a check can hold")`;
+  return ownMend`${lacking.length} rule${lacking.length === 1 ? "" : "s"} this pull request adds or changes ${lacking.length === 1 ? "is" : "are"} held by a reading alone, with no line "${READING}" under "${HOLDS}" that opens with ${lacking.length === 1 ? "its" : "each one's"} lead and a colon, then why: ${lacking.map(r => `"${r.key}"`).join("; ")}. Mend: write each in a form whose breach a check reads without guessing and name that check in its entry of scripts/holders/ (by the path of a script, test, workflow or setup file, or by a setting holder-form.mjs's SETTINGS lists); or, where that form would change what the rule asks or protects a great deal, or none exists, add${part === null ? ` the heading "## ${HOLDS}" and,` : ""} under "${HOLDS}", a line "${READING} <the rule's lead>: <why>" for each (tasks/rules.md, "A rule is written in the form a check can hold")`;
 }
 
 export const READS_FROM = "Reads from:";

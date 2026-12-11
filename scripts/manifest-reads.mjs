@@ -1,5 +1,5 @@
 // The manifest against the modules, and the README's table of slots against its marks (#157, #481; core-changes/projects.md, "Nothing
-// locks a project", and core-changes/rules.md, "What can be read is never asked or declared"). A project's `core-manifest.md` names every
+// locks a project", and tasks/rules.md, "What can be read is never asked or declared"). A project's `core-manifest.md` names every
 // module of the core in its "Modules:" line, where that is a list and not "all", takes or leaves out with a reason. It
 // REPORTS and never fails in a project: a list that was missing before this check came is no breach of the project's
 // own, and each note says the line to add. The copies workflow runs it, a step of a job that already runs, so no job
@@ -25,7 +25,7 @@ import { FILES as KIT_FILES } from "./kit-files.mjs";
 import { SKILLS } from "./core-owned.mjs";
 import { copyOf, manifestRead, projectAt, readCore } from "./core-path.mjs";
 import { ownText } from "./own-read.mjs";
-import { movedModules } from "./step-checks-moved.mjs";
+import { movedModules } from "./moved.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -78,7 +78,7 @@ export function markGaps(readme, stands) {
   const out = [];
   for (const [name, { mark }] of slots) {
     const gap = markGap(mark, stands);
-    if (gap) out.push(own`README.md, "Slots": *${name}* ${gap}. Mend: give its row's third column "read:" and its reader where a script reads it, else "choice:" or "cannot be read:" with the reason, each with its default ("left out, ..."), as core-changes/rules.md, "What can be read is never asked or declared", says`);
+    if (gap) out.push(own`README.md, "Slots": *${name}* ${gap}. Mend: give its row's third column "read:" and its reader where a script reads it, else "choice:" or "cannot be read:" with the reason, each with its default ("left out, ..."), as tasks/rules.md, "What can be read is never asked or declared", says`);
   }
   return out;
 }
@@ -151,7 +151,8 @@ export function placeOf(name, facts) {
 }
 // The modules split from one a project already places, each with the one it came from (#913): a list that takes that
 // one takes it, and one that leaves that one out leaves it out, so a split asks the owner nothing.
-export const SPLIT_FROM = { "moves.md": "choices.md", "test-strength.md": "code-shape.md" };
+export const SPLIT_FROM = { "moves.md": "choices.md", "test-strength.md": "code-shape.md", "test-runs.md": "tests.md",
+  "test-writing.md": "tests.md", "review-record.md": "reviews.md" };
 // Each module of `names` (`only`: of those alone) the manifest's list neither takes nor names on its line "Not taken:",
 // with its place: [{ name, take, why, choice }], in the order of the names; [] where the line says "all"; null where
 // it cannot be read. `known`: the core's modules, by which a bare list is read (modulesOf).

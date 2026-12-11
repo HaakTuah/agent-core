@@ -42,15 +42,18 @@ const RUN = env => `(?:${env}(?:bash -c "\\$f"|node --input-type=module -e "\\$f
 // runs it, by node itself or, the work-saved hook, by the Git Bash beside git (`git --exec-path`), the folder taken away
 // when it ends; where node runs a script that starts bash (the quick check's stop), that Git Bash, if there is one, goes
 // first on its path. Where it cannot, it ends with nothing run, perhaps after a line it prints (the start's, too, where it
-// runs outside a repository in Windows' own folder, as cmd.exe does where a project is on a network path): words and "_" for each space,
+// runs outside a repository in Windows' own folder, as cmd.exe does where a project is on a network path), or, where
+// git cannot read the repository or main's copy before an edit or a command, refuses the call, its line on the error
+// stream (REFUSED): words and "_" for each space,
 // in a quote of JavaScript's own that none of its marks ends. It ends by handing node's exit code on, which PowerShell's
 // -Command would otherwise give as 1 (cmd hands those words to node, which reads none of them). Only the path fetched,
 // the file's name, the words after it and that line change. (Three of its "(" are written \x28, so that no check
 // reading the code's text takes these words for a script that starts a program or writes a file.)
 const esc = text => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 const SAID = "(?:\\{console\\.log\\('[\\w.,:;/()-]*'\\.split\\('_'\\)\\.join\\(String\\.fromCharCode\\(32\\)\\)\\);process\\.exit\\(0\\)\\}|process\\.exit\\(0\\);)";
-// (outside a repository it ends, the start saying so in a line where it runs in Windows' own folder)
-const HERE = `(?:${esc("process.exit(0);")}|${esc("{if(process.cwd().toLowerCase()===String(process.env.SystemRoot).toLowerCase())console.log('")}[\\w.,:;/()-]*${esc("'.split('_').join(String.fromCharCode(32)));process.exit(0)}")})`;
+const REFUSED = "\\{console\\.error\\('[\\w.,:;/()-]*'\\.split\\('_'\\)\\.join\\(String\\.fromCharCode\\(32\\)\\)\\);process\\.exit\\(2\\)\\}";
+// (outside a repository it ends, the start saying so in a line where it runs in Windows' own folder, or refuses)
+const HERE = `(?:${esc("process.exit(0);")}|${REFUSED}|${esc("{if(process.cwd().toLowerCase()===String(process.env.SystemRoot).toLowerCase())console.log('")}[\\w.,:;/()-]*${esc("'.split('_').join(String.fromCharCode(32)));process.exit(0)}")})`;
 const NODE_HEAD = esc("C:\\Windows\\System32\\cmd.exe /d /s /c \"set NoDefaultCurrentDirectoryInExePath=1&&node -e c=require\x28'child_process');f=require('fs');p=require('path');o=require('os');g=function(a){return(c.spawnSync\x28'git',a,{maxBuffer:1e8,cwd:p.dirname(process.execPath)}))};n=function(q){if(q.error)return(1);return(q.status)};t=g(['-C',process.cwd(),'rev-parse','--show-toplevel']);if(n(t))") + HERE + esc("r=String(t.stdout).trim();if(f.existsSync(p.join(r,'.codex','hooks.json'))===false)process.exit(0);s=g(['-C',r,'--no-replace-objects','show','refs/remotes/origin/main:")
   + `(?<fetched>${FETCHED})` + esc("']);if(n(s))");
 const GIT_BASH = esc("e=g(['--exec-path']);w=String(e.stdout).trim();b=p.join(w,'..','..','..','bin','bash');h=[b+'.exe',b].filter(function(q){return(f.existsSync(q))})[0];k=n(e);if(p.isAbsolute(w)===false)k=1;if(h===undefined)k=1;if(k)");
@@ -58,10 +61,16 @@ const ON_PATH = esc("e=g(['--exec-path']);w=String(e.stdout).trim();b=p.join(w,'
 const nodeRun = (program, env = "Object.assign({},process.env,{CLAUDE_PROJECT_DIR:r})") => esc("d=f.mkdtempSync(p.join(o.tmpdir(),'tmp.'));try{f.writeFileSync\x28p.join(d,'") + "(?<run>[\\w-][\\w.-]*)"
   + esc(`'),s.stdout);x=c.spawnSync(${program},[p.join(d,'`) + "\\k<run>'\\)((?:,'[\\w.-]+')*)"
   + esc(`],{stdio:'inherit',env:${env}})}finally{f.rmSync(d,{recursive:true,force:true})}process.exit(x.status===null?1:x.status)\" ; exit $LASTEXITCODE`);
+// Where main's copy, or in Codex's and Kiro's form the repository, cannot be read: the hook ends, letting its call
+// through, perhaps after a line it prints, or refuses the call, saying why on its error stream (#2475); in bash, and in
+// the Windows form, its words as SAID's are.
+const LINE = `"[^"'$\`\\\\]*"`;
+const REFUSES = `\\{ echo ${LINE} >&2; exit 2; \\}`;
+const UNREAD = `(?:exit 0|\\{ echo ${LINE}; exit 0; \\}|${REFUSES})`;
 const KIT_FORMS = [
-  new RegExp(`^bash -c '(?:${FLOOR_TEST})?${kitFetch("\\$\\{CLAUDE_PROJECT_DIR:-\\.\\}", `(?:${PIN_FALLBACK})?`)} \\|\\| (?:exit 0|\\{ echo "[^"'$\`\\\\]*"; exit 0; \\}); ${RUN("")}'$`, "u"),
-  new RegExp(`^bash -c 'r=\\$\\(git rev-parse --show-toplevel 2>/dev/null\\) \\|\\| exit 0; (?:\\[ (?:! )?-f "\\$r/${KIT_PATH}" \\] \\|\\| exit 0; )+${kitFetch("\\$r")} \\|\\| exit 0; ${RUN('CLAUDE_PROJECT_DIR="\\$r" ')}'$`, "u"),
-  new RegExp(`^${NODE_HEAD}${esc("process.exit(0);")}${nodeRun("process.execPath")}$`, "u"),
+  new RegExp(`^bash -c '(?:${FLOOR_TEST})?${kitFetch("\\$\\{CLAUDE_PROJECT_DIR:-\\.\\}", `(?:${PIN_FALLBACK})?`)} \\|\\| ${UNREAD}; ${RUN("")}'$`, "u"),
+  new RegExp(`^bash -c 'r=\\$\\(git rev-parse --show-toplevel 2>/dev/null\\) \\|\\| (?:exit 0|${REFUSES}); (?:\\[ (?:! )?-f "\\$r/${KIT_PATH}" \\] \\|\\| exit 0; )+${kitFetch("\\$r")} \\|\\| ${UNREAD}; ${RUN('CLAUDE_PROJECT_DIR="\\$r" ')}'$`, "u"),
+  new RegExp(`^${NODE_HEAD}(?:${esc("process.exit(0);")}|${REFUSED})${nodeRun("process.execPath")}$`, "u"),
   new RegExp(`^${NODE_HEAD}${esc("process.exit(0);")}${ON_PATH}${nodeRun("process.execPath", "v")}$`, "u"),
   new RegExp(`^${NODE_HEAD}${SAID}${GIT_BASH}${SAID}${nodeRun("h")}$`, "u"),
 ];

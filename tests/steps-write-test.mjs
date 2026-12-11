@@ -80,15 +80,16 @@ for (const l of WHOLE) {
 // "Paths:" line of releases 1 to 5, all written; the cases that need judgement left to the mend ----
 {
   const l = lead("16 November 2026, the rules in folders"), agents = read("AGENTS.md"), copies = read("checks/copies.json"), manifest = read("core-manifest.md");
-  ok(agents.includes("@core/roles/shared/how-to-work.md") && copies.includes(`${MOVED_GLOB}, ${MOVED_GLOBS}`) && /^Paths: .*$/mu.test(manifest), "the kit's project names how-to-work.md, the copies config's patterns and the manifest's line the case moves");
+  // (the kit writes the new patterns alone since release 10, where no file stands in the old folder: #2472)
+  ok(agents.includes("@core/roles/shared/how-to-work.md") && copies.includes(MOVED_GLOBS) && !copies.includes(MOVED_GLOB) && /^Paths: .*$/mu.test(manifest), "the kit's project names how-to-work.md, the copies config's new patterns alone and the manifest's line the case moves");
   put("AGENTS.md", agents.replace("<!-- The core's part:", "@core/modules/how-to-work.md\n<!-- The core's part:"));
-  put("checks/copies.json", copies.split(`${MOVED_GLOB}, ${MOVED_GLOBS}`).join(MOVED_GLOB));
+  put("checks/copies.json", copies.split(MOVED_GLOBS).join(MOVED_GLOB));
   put("core-manifest.md", manifest.replace(/^Paths: .*$/mu, OLD_PATHS));
   commit("the paths before the move");
   const before = missed(l).length;
   r = write();
-  ok(before === 1 && !missed(l).length && read("AGENTS.md") === agents && read("checks/copies.json") === copies && read("core-manifest.md") === manifest,
-    "the rules' move, where each path leads to one file: --write writes each as the kit does now, and the step reads done", () => `${r.stdout}${r.stderr}\n---\n${report(notDone(dir))}`);
+  ok(before === 1 && !missed(l).length && read("AGENTS.md") === agents && read("checks/copies.json") === copies.split(MOVED_GLOBS).join(`${MOVED_GLOB}, ${MOVED_GLOBS}`) && read("core-manifest.md") === manifest,
+    "the rules' move, where each path leads to one file: --write writes each as the kit does now, the old pattern left beside the new, and the step reads done", () => `${r.stdout}${r.stderr}\n---\n${report(notDone(dir))}`);
   back();
   // (the step's own stage: two old paths that lead to one file, a rule that left its file, and a "Paths:" line in no
   // kit's words; the rule file written as the step's mend writes it, each path on its own, even marked generated, but

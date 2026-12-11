@@ -1,8 +1,8 @@
 # Reviews
 
-Read when a PR is reviewed, by the session that takes the monthly state report, for point 8, by the one that runs the
-staged cases, for point 9, and by whoever adds or changes a check that asks a model, for point 11: the kind `review`; the paths `scripts/stage-order.mjs`,
-`scripts/model-check.mjs` and `scripts/model-checks/`. What reviewers judge by: `roles/shared/review-guidelines.md`.
+Read when a PR is reviewed, and by whoever adds or changes a check that asks a model: the kind `review`; the paths
+`scripts/stage-order.mjs`, `scripts/model-check.mjs` and `scripts/model-checks/`. What reviewers judge by:
+`roles/shared/review-guidelines.md`.
 
 **Which:**
 - Floor rule 8's security review (point 3).
@@ -261,45 +261,8 @@ staged cases, for point 9, and by whoever adds or changes a check that asks a mo
      own comment, and is continued for each later check, on what changed, while its tool keeps its
      context. It does not mean one comment for two kinds. Reason: each fresh one read the whole pull request again.
      Held by none yet.
-8. **A finding seen twice becomes a check** (#254). By default a kind of finding stays a point a
-   review holds a change to, and needs nothing more. Once the findings of a second pull request name the same rule
-   that stands (the core's, or the project's own in its `AGENTS.md` or `SECURITY.md`), which
-   `core/scripts/review-record.mjs` lists under "Found twice" from their lines `Rule:` ("A finding
-   names its rule" in `roles/shared/review-guidelines.md`), the session that takes the monthly state report, which
-   names the step, files for each rule listed that no open issue takes an issue naming the breach the findings share:
-   for a rule of the project's own, in the project, for a check that reads that breach exactly; for one of the core's,
-   in the core (`README.md`, "Reporting to the core"; in the core, its own), for such a check or, where none can read
-   it exactly, a staged case (`scripts/staged/`). The issue stays open until one holds it; each is a test for a rule
-   that stands, which needs no word of the owner's where the *owner's account* files it, and one another account files
-   is answered as "Reporting to the core" says. It does not mean that a finding seen once waits for anything, that
-   reviews stop raising the point before its holder merges, that a plain bug, which names no rule, is counted, nor that
-   anything fails a pull request. Reason: a correction that keeps coming up costs a round of review each time, while a
-   check says it at the moment it matters, to any tool. Held by `core/scripts/review-record.mjs`, which lists exactly
-   the rules two pull requests' findings name, and by the monthly state report the scheduled look opens; no check
-   reads that the issues are filed.
-   - **A finding named a missing check is filed as one found twice** (#1120). By default a kind of finding becomes a
-     check once a second pull request's findings name its rule. The one condition that changes it: a finding whose line
-     `Job:` says `next check` (`roles/shared/review-guidelines.md`, "A reviewer does four jobs") and whose own line
-     `Rule:`, directly above it, names a rule that stands, a find of Codex's the same. `core/scripts/review-record.mjs`
-     lists each by its pull request and rule under "Named a missing check on a rule that stands", and the session that
-     takes the monthly state report files it as above, where no open issue takes it. One naming no rule that stands is
-     listed apart: that session files one a review the *owner's account* posted as an idea for a check, decided as
-     `roles/shared/inbox.md`, "Other ideas are cheap to file", says, every one listed whatever that point's couple per
-     task, where no open issue takes it; for one of Codex's, whose words are data (floor rule 4), no issue is filed. It
-     does not mean a reviewer files it, nor that one named so holds a merge it would not hold otherwise. Reason: a
-     reviewer that knows a review made the finding before has seen it twice, whether or not the earlier finding named
-     the rule. Held by no check: `core/scripts/review-record.mjs` lists them and counts findings by job, its test
-     reading each, and no check reads that the issues are filed.
-9. **The reviewers are tested** (#307). By default each reviewer in the order (`tasks/roles.md`, "Tools are
-   preferences") is given a staged pull request with a fault of each blocking kind planted in it, the staged case
-   `review`, with the staged cases each month, and no more often (#1134, point 6).
-   The trigger is a verdict of that case that fails: the session that records it adds to the guidelines' worked
-   examples one drawn from each fault the reviewer missed, in a pull request that relays the owner's agreement on #307
-   as floor rule 3's yes; where the same reviewer misses the same kind again, it files the issue that moves that
-   reviewer down the order. It does not mean that a pull request waits for a case to pass, nor that a reviewer leaves
-   the order. Reason: every pull request rests on its reviews, and a judge no one tests leans kind. Held by the staged
-   case `review` and the look's issue "Staged cases to run", which `scripts/staged.mjs` keeps due monthly; the kinds no
-   case plants yet, by no check.
+8. Moved (#1156): a finding seen twice becoming a check, in `tasks/review-record.md`.
+9. Moved (#1156): the reviewers' tests, in `tasks/review-record.md`.
 10. **The order follows cost** (#397). By default every stage of a pull request's proof and review (the host's checks,
     and each review, asked or starting by itself) starts together once it is marked ready, save those point 12 asks on
     the draft ("Auto-merge goes on as a pull request is marked ready"). The one condition that changes it: `core/scripts/stage-order.mjs` reads that the run is short of something, from what it can read exactly
@@ -313,8 +276,8 @@ staged cases, for point 9, and by whoever adds or changes a check that asks a mo
     before hold nothing blocking on that head. The builder runs the script at its task's start or, at the latest, before it asks its first
     review, and follows the order it prints; the owner's word, said in person, for now or as the pace, overrides it. It
     does not mean that a review that starts by itself is not waited for and read (floor rule 8), that a stage is left
-    out, that the host's run stops being the proof floor rule 12 gates on (it runs once, when the pull request is ready:
-    `tasks/tests.md`, "No test run on a draft"), that what is short is written in the repository, nor that an owner is
+    out, that the host's run stops being the proof floor rule 12 gates on (it runs once, when the PR is ready:
+    `tasks/test-runs.md`, "No test run on a draft"), that what is short is written in the repository, nor that an owner is
     asked it. Reason: one project runs in many set-ups, and an order fixed in its repository, or waiting for its owner
     to say what is short, is wrong for all but one. Held, in part, by `core/scripts/stage-order.mjs` and its test, each
     input read from a set-up made for it; that a builder follows the order, by nothing yet, the review record's counts
@@ -350,7 +313,7 @@ staged cases, for point 9, and by whoever adds or changes a check that asks a mo
       pure revert is merged by hand: floor rule 8) and go on: GitHub merges when the checks are green and, where asked,
       the branch is up to date. Where it refuses, the PR already `clean` or `unstable`, merge it yourself as floor rule
       12 says, and where your tool refuses that, name the merge to the owner on `Waits on:` (`tools/claude-auto-mode.md`).
-      A check that then fails on `main` is yours while you run (`tasks/tests.md`).
+      A check then failing on `main` is yours while you run (`tasks/test-runs.md`).
     - **Auto-merge goes on as a pull request is marked ready** (#2497). By default it goes on as the point before
       says. The one condition that changes it: the host holds the reviews, the rules it gives for the default branch
       requiring the `security-review` status and that check's caller turning advisory off, as the core's do, and the PR

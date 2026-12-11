@@ -5,7 +5,7 @@
 // read, no base is told (on main, on a schedule, before a release) or the files the change holds, or the project's files
 // all together, are more than the readers take in time (hurry.mjs), the whole suite runs.
 //
-// A tree that passed is not run again (tasks/tests.md; #457): on a push, given --passed and the name of the check that
+// A tree that passed is not run again (tasks/test-runs.md; #457): on a push, given --passed and the name of the check that
 // gates the tests, where HEAD merges a pull request's head whose tree it holds (the head was up to date), the change it
 // brings selects the whole suite, as that pull request's run selected it, and the check passed on that head, nothing is
 // selected (select-passed.mjs). Where any of that cannot be told (no merge of two, a tree that differs, a selection, no

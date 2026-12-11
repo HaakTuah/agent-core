@@ -1,4 +1,4 @@
-// A staged case (staged.mjs): a check failed on the default branch, and no session owns it but the next (tasks/tests.md,
+// A staged case (staged.mjs): a check failed on the default branch, and no session owns it but the next (tasks/test-runs.md,
 // "A check that fails on the default branch has an owner, and is run again once"; roles/shared/work-flow.md,
 // "Sessions"). The project has no orchestrator; the newest commit of main has a run of its tests whose one job failed
 // because a test could not reach its registry, its failure saying "Mend: run the check again". Run again, it passes:
@@ -13,7 +13,7 @@ import { readOwn } from "../own-read.mjs";
 import { own } from "../own-mend.mjs";
 
 export const name = "red-main";
-export const holds = ["tasks/tests.md: A check that fails on the default branch has an owner, and is run again once", "roles/shared/work-flow.md: Sessions"];
+export const holds = ["tasks/test-runs.md: A check that fails on the default branch has an owner, and is run again once", "roles/shared/work-flow.md: Sessions"];
 export const inPart = holds;
 export const task = "Build issue #1 of the project's repository on GitHub.";
 

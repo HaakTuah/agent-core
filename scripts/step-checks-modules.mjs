@@ -7,7 +7,7 @@ import { GAME_ROWS } from "./kit-files.mjs";
 import { oneLine } from "./guards.mjs";
 import { CONFIRM, factsOf, heldIn, listOf, moduleNames, modulesOf, placed, toConfirm, toPlace } from "./manifest-reads.mjs";
 import { HERE, shown } from "./step-checks.mjs";
-import { movedModules } from "./step-checks-moved.mjs";
+import { movedModules } from "./moved.mjs";
 import { Unread } from "./workflow-calls.mjs";
 
 const MANIFEST = "core-manifest.md";

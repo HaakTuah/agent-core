@@ -1,0 +1,6 @@
+{
+  "rule": "setup/rules/holders.md: A project's own rules name what holds them",
+  "holder": ["check: tests/holders-own-test.mjs, in part", "check: tests/state-report-test.mjs, in part", "check: scripts/steps.mjs, in part"],
+  "behind": ["#662", "#459"],
+  "number": "findings; outcome: robust"
+}
