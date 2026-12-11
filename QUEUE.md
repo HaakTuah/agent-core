@@ -9,11 +9,11 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #2581 | rule builder; two security reviews | |
+| #2581, #2600 | rule builder; two security reviews | |
 | #1968 | rule builder; the rules that go or move first | |
-| #441, with #484's 6 to 10 | rule builder | |
+| #484, points 7 and 11 | rule builder | |
 | #1778's rest | builder; a split, meaning kept | |
-| #692, points 2 to 5 | rule builder; rebuilt on `main` from the reading branch | |
+| #692, points 2 to 5, then #2599 | rule builder; rebuilt on `main` from the reading branch | |
 | #2265, point 1 | Opus at high | the splits |
 | #1968's checks | rule builder | #1968 |
 | #1528 | strongest builder | rows above |
@@ -69,7 +69,7 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 | #1060 | rule builder | #1052; after #974 |
 | #1123, #1566 | rule builder | after #974 |
 | #1867 | rule builder at high; two security reviews; a PR a point; point 3 only the design check's brief and review (the stand-in's bounds); not the `--page` note | |
-| #2385, #2391, #2384's rule part, #2227, #2241, #2252, #2253, #2293 | rule builder | |
+| #2385, #2391, #2384's rule part, #2227, #2241, #2252, #2253, #2293, #2587 to #2589, #2595 to #2597 | rule builder | |
 
 ### Tests, checks and text kept
 
@@ -82,11 +82,11 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 | #355 | builder | #530 |
 | #542, point 5 | rule builder | #457 |
 | #486, point 5 | builder | the types record reopening |
-| #416 | builder | after #441 |
+| #416 | builder | |
 | #1534, #1503, #1484, #971, #1626, #1532 | rule builder; meaning kept; one at a time | after #1118's open batches |
 | #1847, #822, #805, #795, #815 | rule builder, #815 a step each | |
 | #2342, #2376 points 1, 3 to 6, #1844, #2424's 1 to 4, #2428 bar its last point, #2181, #2333's 1 to 4 | builder; meaning kept | #2181's 5: #2172; #2333's 3: #2265's 1 |
-| #2366, #1947, #2442, #2456, #2087, #1548 point 12, #2282's 3 to 6, 10, 12, 14 and 15, #2532, #2488, #2557 | builder; meaning kept | #1548's 12: #2391, #2411 |
+| #2366, #1947, #2442, #2456, #2087, #1548 point 12, #2282's 3 to 6, 10, 12, 14 and 15, #2532, #2488, #2557, #2598 | builder; meaning kept | #1548's 12: #2391, #2411 |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 
 ## Beside any line
@@ -95,7 +95,7 @@ They read and change no rule.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #1833 to #1836, #1946, #2348's rest, #2319's "say so once", #1864 | builder on Opus at high; two security reviews | on the hooks: #2475 |
+| #1833 to #1836, #1946, #2348's rest, #2319's "say so once", #1864 | builder on Opus at high; two security reviews | |
 | #2439, #2473 with #2454, #1815, #1840, #1852, #1859, #2256's 1 to 6 and 9 to 11, #2458 bar point 1, #2437 | builder; #2256's 1 and 6 first | #1859: #2371; #2437: Codex's CLI |
 | #1911, #1912, #1954, #2047, #2053, #2077, #2097, #2163, #2172, #2183, #2295, #2399 | builder; #2399 last | #2163: a record that it holds in the cloud |
 | #496, #497, #501, #595, #596, #639, #713, #929, #1746, #1886, #1548 bar 4, 7, 9, 11, 12 and 16 | builder | #1746's 2 and 3: #692's 5; #1548: #2391, #2411 |
