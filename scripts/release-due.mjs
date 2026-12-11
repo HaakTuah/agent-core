@@ -13,7 +13,7 @@
 // From the commit a trial tries to its cut, a trial runs, and a pull request that changes a workflow waits (trialRuns,
 // which the merge line prints: merge-line.mjs; #2445). The scheduled look keeps the issue TITLE while one is due (look.mjs, `dueIssue`), a task
 // the orchestrator gives a lane like any other. In the core alone: a project cuts no release. QUEUE.md's text and
-// GitHub's answers are untrusted (security/inputs.md): each is checked against its form, a version of the file past
+// GitHub's answers are untrusted (SECURITY.md, rule 5): each is checked against its form, a version of the file past
 // LARGEST bytes is refused unread, and only the repository's name, a date, an issue's number, a commit's whole SHA and a
 // login each in its form reach gh's route. Git and Node's own modules, and gh.
 //

@@ -66,7 +66,7 @@ export function corePath(root = ".") {
  *  slots reads it by manifestRead, and fails where it was not read, rather than read it as none (save the suites'
  *  selection, which runs the whole suite then, and the AGENTS.md that dose.mjs and shape.mjs read in the core's own
  *  repository, which holds no manifest). Given `{ linked: false }`, as the suites' selection reads its rules file, a
- *  link itself is no regular file, whatever it leads to; the manifest's other readers follow one (security/inputs.md). */
+ *  link itself is no regular file, whatever it leads to; the manifest's other readers follow one (SECURITY.md, rule 5). */
 export const manifestText = (file, options) => manifestRead(file, options).text;
 /** The manifest at `file` as manifestText reads it, `{ text, unread }`: `unread`, where it stands but was not read, the
  *  failure with its mend, else null. */

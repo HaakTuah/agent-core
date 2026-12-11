@@ -93,7 +93,7 @@ if (AT !== null && !/^[0-9a-f]{40}$/u.test(AT ?? "")) { console.error(ownMend`FA
 // the same bound as the work tree's, a larger file as empty there too)
 const BOUND = 1 << 20, place = AT ? placeAt(AT) : null, atCommit = AT ? readAt(AT, place) : null, atBounded = AT ? readAt(AT, place, { bound: BOUND }) : null;
 // (in the work tree, a file is read as ownText reads it: a regular file of the project's own, of at most the mebibyte
-// security/inputs.md gives an agent tool's files, a link inside the project followed; anything else reads as empty, and a rule
+// SECURITY.md gives an agent tool's files, a link inside the project followed; anything else reads as empty, and a rule
 // file so is failed below)
 const own = f => ownText(f, { bound: BOUND });
 const text = f => (ALONE.has(f) ? "" : AT ? atBounded(f) ?? "" : own(f) ?? "");

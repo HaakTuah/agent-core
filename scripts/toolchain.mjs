@@ -275,7 +275,7 @@ export function npmFetched({ project = process.cwd(), folder = NPM_LOCK, home = 
   if (!liesOutside(project, root)) return [ownMend`NOT FETCHED: npm ${version} (its folder, ${root}, would stand inside the project, or where a link on its way leads cannot be told). Mend: run this with a home folder outside the project, reached through no link that leads nowhere.`];
   const exported = `for the trial's runs: export PATH=${quoted(binOf(root))}:"$PATH"`;
   // (a folder fetched before is trusted as the machine's own npm is, but only where each program it links gives the
-  // lock's version: security/inputs.md says so)
+  // lock's version: SECURITY.md says so)
   if (npmSays(root, npm, env) === version) return [`toolchain: npm ${version} present in ${root} (the machine's own is ${own}); ${exported}`];
   const failed = installNpm(npm, root, folder, own, env);
   return [failed ? `NOT FETCHED: npm ${version} (the machine's own is ${own}; ${failed}` : `toolchain: npm ${version} installed in ${root} from the core's lock file, checked by its integrity (the machine's own is ${own}); ${exported}`];

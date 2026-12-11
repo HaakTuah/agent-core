@@ -61,7 +61,7 @@ export const AGENTS = "AGENTS.md";
 // nested mapping, an escape, a plain value run onto a second line, say), so that no form beyond these is left to read.
 // The other keys are read as YAML reads them.
 // (front matter is a few lines; the YAML reader's time grows faster than its length, so it is given at most this many
-// characters, well within the 5 seconds of security/inputs.md)
+// characters, well within the 5 seconds of SECURITY.md's rule 5)
 const FRONT_MOST = 4 * 1024;
 const front = (text, key) => {
   const f = fenced(text);
@@ -162,7 +162,7 @@ export const ENTRY = [
     off: text => loadsBy(text, "trigger", v => v === "always_on", `set trigger: always_on in its front matter, once, or, where it has none, open the file with ---, trigger: always_on, --- on three lines`) },
 ];
 
-// The most bytes of an entry file or AGENTS.md read, here and at the base alike (security/inputs.md, the 1 MB of a tool's files).
+// The most bytes of an entry file or AGENTS.md read, here and at the base alike (SECURITY.md, the 1 MB of a tool's files).
 const BOUND = 1 << 20;
 // Whether anything stands at the path: a link that leads nowhere included, a folder on its way that is a link
 // leading nowhere or out of the project, and a submodule at the path or on its way, behind which no check can see what

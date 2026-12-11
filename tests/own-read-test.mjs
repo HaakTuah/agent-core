@@ -1,4 +1,4 @@
-// Tests of the one reader of the core's scripts (scripts/own-read.mjs; #1579), its hostile tests (security/inputs.md):
+// Tests of the one reader of the core's scripts (scripts/own-read.mjs; #1579), its hostile tests (SECURITY.md, rule 5):
 // a file of the folder named read whole, and each hostile case refused with nothing of it used: too long (a byte past
 // its bound), the wrong type (a folder, a device, a pipe), a file path out of the folder (a link, a `..` after one),
 // nothing at all (none there, a link that leads nowhere, no path), each in time; readOwn's errors as fs.readFileSync's,

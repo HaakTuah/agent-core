@@ -1,7 +1,7 @@
 // Checks the description check's lines "Number:" against the entries of scripts/holders/ whose number a pull request
 // adds or changes (scripts/pr-number.mjs's entriesMend and entriesChanged; #1138, part 3), git given as a stand-in that
 // answers as git does, so no process is started; and the hostile tests of that reader of what a pull request changes
-// (security/inputs.md): links, a git out of its form, the most it is handed, timed. Run by the core's tests workflow
+// (SECURITY.md, rule 5): links, a git out of its form, the most it is handed, timed. Run by the core's tests workflow
 // (.github/workflows/tests.yml).
 //
 //   node tests/pr-description-entries-test.mjs
@@ -59,7 +59,7 @@ ok(JSON.stringify(movedRead?.changed.map(c => c.rule).sort()) === JSON.stringify
 const broken = entriesChanged(".", fake(base, { ...head, [at("renum.json")]: "{ not json" }));
 ok(!broken.changed.some(c => c.rule === "AGENTS.md: Renum"), "an entry that cannot be read as JSON is read as holding no number (holders.mjs names it)");
 
-// ---- what a pull request could make of it (security/inputs.md) ----
+// ---- what a pull request could make of it (SECURITY.md, rule 5) ----
 let asked = "";
 const odd = entriesChanged(".", fake(base, { ...head, [at("link.json")]: ["120000", "blob"], [at("sub.json")]: ["160000", "commit"] }, { "cat-file": (a, input) => { asked = input; return fake(base, head)(a, input); } }));
 const oddMend = odd && entriesMend(holds(`Number: ${F}`), [], standing, odd.odd), oddAlone = odd && entriesMend("No part.", [], standing, odd.odd);
@@ -76,7 +76,7 @@ const unread = [
 ];
 for (const [what, git] of unread) ok(entriesChanged(".", git) === null, `where ${what}, the change is said unread, failing nothing`);
 // (the most a pull request could hand the reader: twenty thousand entries a side, and one entry of 15 MB, under the
-// ENTRIES_MAX git hands over, each read within the 5 s security/inputs.md allows, git asked four times at most whatever the count)
+// ENTRIES_MAX git hands over, each read within the 5 s SECURITY.md allows, git asked four times at most whatever the count)
 const many = n => Object.fromEntries(Array.from({ length: n }, (_, k) => [at(`e${k}.json`), entry(`AGENTS.md: Rule ${k}`, k % 2 ? F : C)]));
 const big = { [at("big.json")]: entry(`AGENTS.md: ${"x".repeat(15 * 1024 * 1024)}`, R) };
 for (const [what, b, h] of [["twenty thousand entries a side", many(20000), { ...many(20000), [at("e1.json")]: entry("AGENTS.md: Rule 1", R) }], ["an entry of 15 MB", {}, big]]) {

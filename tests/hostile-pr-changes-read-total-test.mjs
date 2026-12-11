@@ -56,7 +56,7 @@ const { tmp, p, NAMES, run, lines, link, outside } = prProject("read-total");
 
 // read-total.mjs's reader of the working tree, as the size workflow reads a fork's checkout (#469): a link to a pipe, to
 // a device or out of the tree, a file past its limit in bytes, and more files or kinds than it reads; each is
-// read as no file or refused with its mend, within the 5 s security/inputs.md allows
+// read as no file or refused with its mend, within the 5 s SECURITY.md allows
 {
   const dir = path.join(tmp, "read-total"), put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
   put("floor/security.md", "# F\n");

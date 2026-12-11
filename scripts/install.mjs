@@ -36,7 +36,7 @@ guard(import.meta.url); // (an error it does not catch fails with its mend: mend
 const root = fileURLToPath(new URL("../", import.meta.url));
 // (the folder of the core's own package list, lock file and .npmrc, where npm runs and so reads that .npmrc alone)
 const packages = path.join(root, ".packages");
-// (a lock file read up to the 64 MB the licence check reads of one: security/inputs.md)
+// (a lock file read up to the 64 MB the licence check reads of one: SECURITY.md)
 const LOCK_MAX = 64 * MIB;
 // (the folders of the npm installs below .packages/, each with its own package list, lock file and .npmrc)
 const NESTED = Object.values(INSTALLS).filter(f => f.startsWith(".packages/")).map(f => f.slice(".packages/".length));

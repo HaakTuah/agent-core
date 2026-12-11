@@ -1,4 +1,4 @@
-// Hostile tests of copies.mjs, run from a scratch project's copy of the core (security/inputs.md; the cases each file
+// Hostile tests of copies.mjs, run from a scratch project's copy of the core (SECURITY.md, rule 5; the cases each file
 // tries stand in scripts/hostile.mjs, "what the tests of the readers of a project's configs share"). Run by the core's
 // tests workflow (.github/workflows/tests.yml). Git and Node's own modules.
 //

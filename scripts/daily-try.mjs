@@ -51,7 +51,7 @@ guardProcess();
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MINUTES = 25;
-// The limits of what the runners read (security/inputs.md): a manifest of 1 MB, GitHub's own for a file's content,
+// The limits of what the runners read (SECURITY.md, rule 5): a manifest of 1 MB, GitHub's own for a file's content,
 // past which a repository is no project of the core's; and a file of verdicts of 16 MB, past which it is read as none
 // written. Those of the runners' lines: daily-try-file.mjs.
 const MANIFEST_MAX = 1 << 20, VERDICTS_MAX = 16 << 20;

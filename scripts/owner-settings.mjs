@@ -32,7 +32,7 @@ guardProcess();
 
 export const SETTINGS = parseBounded(coreText("scripts/owner-settings.json"));
 const LIST = "scripts/owner-settings.json";
-// The most of an answer of GitHub's read (each of at most five reads, 30 s each; security/inputs.md).
+// The most of an answer of GitHub's read (each of at most five reads, 30 s each; SECURITY.md, rule 5).
 const ANSWER_MOST = 16 << 20;
 
 // A name GitHub gives (a branch, a required check), as it is printed: a text alone, never markup or a line of its own

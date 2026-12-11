@@ -4,7 +4,7 @@
 // runs a suite on a platform but the project's one, or a suite the shape check's config names "slow", is named, the
 // slow one wherever its job runs; a job whose condition does more than skip a draft, or whose suite step has one, is
 // left to the session, and one whose runner is the owner's or an expression gives counts for no platform; the row *test platform* overrides the one
-// platform read; and a long line is read within 5 s (security/inputs.md). On a project held in memory, its workflows
+// platform read; and a long line is read within 5 s (rule 5, SECURITY.md). On a project held in memory, its workflows
 // read by the core's YAML reader.
 //
 //   node tests/steps-batch-test.mjs

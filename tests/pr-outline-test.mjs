@@ -64,7 +64,7 @@ const twelve = new Set([...before11, "#13"]);
 check({}, { read: counted, already: twelve });
 ok(asked.includes("#13") && !asked.includes("#12"), "a task the run read before is read again at no cost, and counts in the dozen", asked);
 
-// ---- the purpose page at the head is untrusted input (security/inputs.md), each case refused with nothing of it used ----
+// ---- the purpose page at the head is untrusted input (SECURITY.md, 5), each case refused with nothing of it used ----
 const hostile = (text, what, wanted) => {
   const [r, ms] = timed(() => check({}, { read: () => ({ body: done }), pageAt: () => text }));
   ok(ms < 5000 && wanted(r), `${what}, within 5 s (${ms} ms)`, r);

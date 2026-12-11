@@ -8,7 +8,7 @@
 // the lines as queue.mjs reads them, the pull requests of this repository's own branches as look-pulls.mjs gives them,
 // each joined to its line by the issues its description names as its own (owner-yes.mjs's issuesOf), and the files
 // each changes as GitHub lists them, and the branch each merges into beside the default one, as the pull request gives
-// both. What the host returns is data (security/inputs.md): a number is read only as a
+// both. What the host returns is data (SECURITY.md, rule 5): a number is read only as a
 // whole number and a file's name is quoted, made plain, and never read, run or followed. It reads and writes nothing
 // else, and fails nothing: what it cannot read leaves its issue as it stands, said.
 

@@ -60,7 +60,7 @@ export function entriesMend(body, changed, standing, odd = []) {
   return faults.length ? own`${faults.join("; ")}. Mend: ${links.length ? `${ODD_MEND}; and ` : ""}under "${HOLDS}", give each rule whose entry's "number" this pull request adds or changes a line "Number: <its number>" of its own, the number word for word as its entry in scripts/holders/ holds it, and make each other line "Number:" the number of the rule it stands for as its entry holds it` : null;
 }
 
-// The most of git's answer the entries are read from (security/inputs.md): a tree's list, or all its entries' text
+// The most of git's answer the entries are read from (SECURITY.md, rule 5): a tree's list, or all its entries' text
 // together, past which git stops and the change is said unread, failing nothing.
 export const ENTRIES_MAX = 1 << 24;
 const LIST = "scripts/holders/";

@@ -418,7 +418,7 @@ pushed("one whose pull request is closed is read", pull([[{ "b.md": `x ${term}\n
 pushed("one whose pull request is into another branch is read", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, true, { base: { ref: "other" } }] } }, r => failsHere(r) && r.out.includes("no open pull request"));
 pushed("one whose pull request cannot be read is read", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, true, { unread: true }] } }, r => failsHere(r) && r.out.includes("#7 could not be read"));
 pushed("one GitHub stays unsure of is read once the tries run out", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, null] }, more: nap }, r => failsHere(r) && r.out.includes("had not yet said whether pull request #7 merges"));
-// GitHub's answers on a branch's pull requests are data (security/inputs.md): an answer past 1 MB, nested past 200,
+// GitHub's answers on a branch's pull requests are data (SECURITY.md, rule 5): an answer past 1 MB, nested past 200,
 // not one JSON value, or not of its shape is refused, and the push is read here, never left to a pull request; each
 // case's answer would otherwise leave it to #7, as the same answers laid out otherwise do, and each is read in 5 s.
 {

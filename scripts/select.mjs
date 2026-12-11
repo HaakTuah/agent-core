@@ -96,7 +96,7 @@ function baseOf() {
 }
 
 // The shape check's config, or null where it is not there, is reached through a link, is no regular file, is past a
-// mebibyte or cannot be read (the whole suite then runs; security/inputs.md).
+// mebibyte or cannot be read (the whole suite then runs; SECURITY.md, rule 5).
 function configOf(at) {
   try {
     const text = ownText(notLinked(at), { linked: false });
@@ -107,7 +107,7 @@ function configOf(at) {
 const standsAt = file => { try { fs.lstatSync(file); return true; } catch { return false; } };
 
 // What the change from `from` selects, or the whole suite where the files it changes, or the project's files all
-// together, are too many or too slow to read within the time security/inputs.md allows (hurry.mjs; #881, #962).
+// together, are too many or too slow to read within the time rule 5 of SECURITY.md allows (hurry.mjs; #881, #962).
 function selectedFrom(from, { now, config, failed }) {
   const changed = changedSince(from), watch = hurry({ files: new Set(changed) });
   try { return selection({ changed, texts: now.texts, tests: now.tests, ...pick(survey(now.texts, config, now.tests, watch)), unread: unreadConftests(now.texts), failed, config, watch, before: f => textAt(from, f), copy: copyFolder(), pinned: pinMovesOnly(from, changed) }); }
@@ -141,7 +141,7 @@ async function main(argv) {
   // (the core's own repository reads its slots from AGENTS.md, whatever manifest stands at its root: core-path.mjs)
   // (a regular file of at most a mebibyte, read by the manifest's reader, which here refuses a link where the manifest's
   // other readers follow one: a link that stands there, leading anywhere or nowhere, is read as no rules file, and no
-  // other is looked for, and the whole suite runs; security/inputs.md)
+  // other is looked for, and the whole suite runs; SECURITY.md, rule 5)
   const read = rulesRead(named);
   const at = named ?? where(read.text), base = baseOf(), config = configOf(at);
   const now = config ? standing(config) : null, failed = readFailed(opts["--failed"]);

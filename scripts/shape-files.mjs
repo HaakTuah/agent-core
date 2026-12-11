@@ -50,7 +50,7 @@ export const codeListed = (config, root = ".") => ownListed([...config.code, ...
 export const testsListed = (config, root = ".") => ownListed(config.tests, root).filter(onDiskIn(root));
 
 // The most bytes of a file the check reads, its config, its baseline and each file of code or packages (a lock file may
-// run to megabytes): the 64 MB of a file the steps read (security/inputs.md); one past it in the working folder is refused.
+// run to megabytes): the 64 MB of a file the steps read (SECURITY.md, rule 5); one past it in the working folder is refused.
 export const BOUND = 64 * MIB;
 
 // The project's files as they stand in the working folder: { texts, tests }, never through a link.

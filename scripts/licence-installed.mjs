@@ -149,7 +149,7 @@ function lockIn(dir) {
   // (an install reads the shrinkwrap file of the two, and the licence check the one its config names: only one may stand)
   if (second) throw new Error(ownMend`both npm-shrinkwrap.json and package-lock.json stand in the folder. Mend: delete one, keeping the file the project installs from`);
   let lock;
-  // (a lock file read up to the 64 MB the licence check reads of one: security/inputs.md)
+  // (a lock file read up to the 64 MB the licence check reads of one: SECURITY.md)
   try { lock = parseBounded(readOwn(join(dir, name), { root: dir, bound: 64 * MIB })); } catch { throw new Error(ownMend`cannot read ${name} as JSON, nested no deeper than ${DEEPEST} objects and lists. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`); }
   const wrong = lockVersionWrong(lock, name);
   if (wrong) throw new Error(wrong);

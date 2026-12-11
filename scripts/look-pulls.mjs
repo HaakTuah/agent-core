@@ -58,7 +58,7 @@ export function noticesOf(opened, owner, right) {
 }
 
 // The progress file the manifest's slot names (the core's QUEUE.md here), placed and read as queue.mjs's own reader
-// takes it, a plain Markdown file inside the project, no larger than it reads (security/inputs.md): { file, text }, or
+// takes it, a plain Markdown file inside the project, no larger than it reads (SECURITY.md, rule 5): { file, text }, or
 // { file, unread }, why it was not read; `read` the text of the file placed. It throws where the manifest cannot be read.
 export const fromDisk = f => { try { return readOwn(f, { bound: LARGEST }); } catch (e) { if (e.code === "ENOENT") return ""; throw e; } };
 export function progressRead(manifest, read = fromDisk) {

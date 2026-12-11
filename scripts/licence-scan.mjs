@@ -79,7 +79,7 @@ const NOTICE = /\/\*!|@license|SPDX-License-Identifier|Copyright\s+(\(c\)|©|\d{
 const EXACT = /^((?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*)@(\d+\.\d+\.\d+)$/iu;
 export const LOCKFILE = /(^|\/)(package-lock|npm-shrinkwrap)\.json$/iu;
 const EXACT_CASE = new RegExp(LOCKFILE.source, "u");
-// (a file, a lock file among them, read up to the 64 MB the licence check reads of one: security/inputs.md)
+// (a file, a lock file among them, read up to the 64 MB the licence check reads of one: SECURITY.md)
 const FILE_MAX = 64 * MIB;
 /** A tracked file's text, a link's that of the file it leads to, read as the link's own, where that lies inside the
  *  project; a link that leads out of it, or nowhere, or a file past FILE_MAX, is not read and fails, since what it holds

@@ -7,7 +7,7 @@
 // findings are (lint.mjs, whose counting and baseline it takes), save a package a file imports that cannot be found,
 // which is not counted: the compiler is shown none of the project's own packages (types-hidden.mjs), so that the count
 // is the same whether they are installed where it runs (at a sync, by hand, in a job) or not, nor any file outside the
-// project's root and its own install, so that no value of one reaches its report (security/inputs.md):
+// project's root and its own install, so that no value of one reaches its report (SECURITY.md):
 // - never worse: a count above the baseline's, or a code in a file the baseline does not hold it in, fails, naming each
 //   error and the mend, save where it moved with a file; `--write` lowers the baseline (refused where the errors stand
 //   above it, so it only shrinks); and, where the workflow gives the branch a pull request merges into (TYPES_BASE), a
@@ -106,7 +106,7 @@ export const LANGUAGES = {
 };
 const languageOf = c => LANGUAGES[c.language ?? "typescript"];
 // (the compiler's run bounded, so that code too large to check in the copies step's time is said not to be checked
-// rather than failing every check of that step; security/inputs.md)
+// rather than failing every check of that step; SECURITY.md)
 export const LIMIT = 180_000;
 
 /** The compiler's output read: its errors as { file: { code: [{ line, message }] } }, each file's path from `root` with
