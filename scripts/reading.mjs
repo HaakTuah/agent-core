@@ -43,7 +43,8 @@ export const READ_LINE = "Read for it:";
 // A description as text: one that is none (left out, or of another type) is read as empty, never as its String().
 export const textOf = body => (typeof body === "string" ? body : "");
 // The folders of the units a task calls for or a role's file names, each file saying when it is read: who (a role's
-// shared files, a tool's part) or when (a kind of task, a topic of the floor).
+// shared files, a tool's part) or when (a kind of task, a topic of the floor, a kind of project: kinds/, its games in
+// kinds/game/; #484, point 11).
 export const UNITS = ["roles/shared", "tasks", "tools", "kinds", "kinds/game", "floor/topics", "core-changes", "setup/rules"];
 // Of those, the folder of the core's own rules for one kind of change, read in the core's own repository alone: a
 // project's copy carries them as the core's text until none holds a line a project reads, and a project's session is

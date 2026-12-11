@@ -203,7 +203,7 @@ export function pointed(rule, text, all) {
   return out;
 }
 
-const OWN_PATH = /`((?:floor|roles|tasks|tools|scripts|setup|archive|core-changes)\/[^`]*)`/gu;
+const OWN_PATH = /`((?:floor|roles|tasks|tools|kinds|scripts|setup|archive|core-changes)\/[^`]*)`/gu;
 /** The rule whole: `rule` of rules.mjs, given `titles` (titlesOf), the slots' `values` (a Map, name to what fills it,
  *  or null), the manifest's `names` (namesOf), in a project the `copy` its manifest names (else ""), and, where `all`
  *  (the rules of rules.mjs) is given, each rule its text names, in its running text or a citation, given whole after
