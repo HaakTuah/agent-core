@@ -5,7 +5,8 @@
   `scripts/queue-only.mjs`, `scripts/security-review-host.mjs`, `scripts/security-review-record.mjs`,
   `tests/security-review-workflow-test.mjs`, `tests/security-review-record-run-test.mjs`, `tests/comment-only-run-test.mjs`, `tests/nit-fix-test.mjs`: give each pull request's
   head the statuses that say whether its security review has run and a running code review has finished, and, of one
-  opened from review-every.mjs's day, whether every review of each kind it asks stands for the head (#2581), prove a sync
+  opened from review-every.mjs's day, whether every review of each kind it asks has answered, each posted one standing
+  for the head (#2581), prove a sync
   or a revert pure or a pull request queue-only, read which later commits touch nothing that runs with power or only a nit's places (#2048), and compare the status with the host's own record of reviews and rights (#626).
   *Runs:* the runners, with the host's statuses, and the recorder by hand or at the core's monthly state report.
   *Else:* the host's required reviews, dropped on fact: they wait for a person's approval;
