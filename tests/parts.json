@@ -102,6 +102,7 @@
     "tests/stryker-test.mjs": "rest",
     "tests/stand-in-missed-test.mjs": "rest",
     "tests/stand-in-record-test.mjs": "rest",
+    "tests/codex-asks-test.mjs": "rest",
     "tests/review-record-test.mjs": "rest",
     "tests/cheaper-trial-test.mjs": "rest",
     "tests/review-rounds-test.mjs": "rest",

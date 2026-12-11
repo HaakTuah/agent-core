@@ -24,7 +24,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      of its notes, the rest named and asked nothing; in time, the job's 5 minutes, a 1 MB page read within 5 s; hostile tests:
      `tests/pr-outline-test.mjs`.
    - the comments and reviews on a pull request, their bodies and authors: read by the security-review check and the
-     code-review wait (`scripts/security-review.mjs`, with the five parts beside it that one who changes one reads alone, `scripts/review-codex.mjs`, `scripts/review-writers.mjs`, `scripts/review-stands.mjs`, `scripts/review-two.mjs` and `scripts/review-status.mjs`, and `scripts/code-review-wait.mjs`) and the size check's reader of a
+     code-review wait (`scripts/security-review.mjs`, with the five parts beside it that one who changes one reads alone, `scripts/review-codex.mjs`, `scripts/review-writers.mjs`, `scripts/review-stands.mjs`, `scripts/review-two.mjs` and `scripts/review-status.mjs`, and `scripts/code-review-wait.mjs`, with its reader of Codex's mentions, `scripts/codex-asks.mjs`) and the size check's reader of a
      "Leanness check:" answer (`scripts/size.mjs`), with the descriptions of merged pull requests by the tools reader
      (`scripts/tools-read.mjs`) and the order of checks and reviews through it (`scripts/stage-order.mjs`), and, of any
      pull request's, by the scheduled look's reader of late review findings (`scripts/look.mjs`, its reader

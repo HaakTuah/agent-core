@@ -80,6 +80,7 @@ import { copyHeld, coreItself } from "./core-path.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { PROVED, RECEIPT, REVIEWED, blockingOf, codexFind, postedKind } from "./review-comments.mjs";
 import { formOf, marksWait } from "./review-marks.mjs";
+import { codexAsksWait } from "./codex-asks.mjs";
 import { folded, inToolFolder, ruleByName, ruleFiles, toolFolders, wayLinks } from "./rule-files.mjs";
 import { CODE_SINCE, RUNNING, UNREAD, WAIT, beganOf, codexState, codexs, newest, sinceBegun } from "./review-codex.mjs";
 import { WRITERS, asPosted, counted, reviewersOf, unreadBy, writersOf } from "./review-writers.mjs";
@@ -136,7 +137,7 @@ function withMarks(verdict, pull, list, commits, files, bound, merges, more, che
   const carried = commits === undefined ? undefined : standsFrom(pull, flat(commits), verdict.sha, merges, fixesOf(commits, checked));
   const core = String(pull.base?.repo?.full_name).toLowerCase() === CORE.toLowerCase();
   const whose = counted(pull, more?.reviewers, writersOf(more?.rights));
-  const why = marksWait({ pull, comments: list, files: files === undefined ? undefined : flat(files), chain, carried, whose, core, bound, commits: commits === undefined ? undefined : flat(commits) });
+  const why = marksWait({ pull, comments: list, files: files === undefined ? undefined : flat(files), chain, carried, whose, core, bound, commits: commits === undefined ? undefined : flat(commits) }) ?? codexAsksWait(pull, list, whose);
   if (why === null) return verdict;
   return bound ? { sha: verdict.sha, done: false, why } : { sha: verdict.sha, done: true, why: `before this check came, so not waited for: ${why}` };
 }
