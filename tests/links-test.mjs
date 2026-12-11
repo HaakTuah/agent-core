@@ -150,7 +150,7 @@ if (process.platform !== "win32") {
       const tracked = new Set(["AGENTS.md", "docs", "guide/README.md", "docs/README.md"]), // (the path through the link counted as tracked, so the heading's own path alone can bring the file to the base)
       got = checkRules({ program: STANDIN, rules: ["AGENTS.md"], tracked, folders: new Set(["guide/"]), text: f => fs.readFileSync(f, "utf8"), base: execFileSync("git", ["rev-parse", "HEAD"], { cwd: three, encoding: "utf8" }).trim() });
       ok(!got.unread && got.fails.length === 0 && got.notes.some(n => /docs\/README\.md#gone .*as on the base/.test(n)), "a heading the base held, in a file under a linked folder that is no rule file, is noted, never failed as new", JSON.stringify(got));
-    } finally { process.chdir(back); fs.rmSync(three, { recursive: true, force: true }); }
+    } finally { process.chdir(back); removeScratch(three); }
     // (a link to a path the core's rules left, whose file the base held: in a project's run noted with its new path, never
     // failed as new; in the core's own, failed: #2472)
     const five = fs.realpathSync(scratchDir("links-test-left-")), g5 = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: five, stdio: "ignore" });
@@ -166,7 +166,7 @@ if (process.platform !== "win32") {
       ok(!project.unread && project.fails.length === 0 && project.notes.some(n => /AGENTS\.md:3: the link to core\/modules\/git\.md leads to a path the core's rules left, now core\/roles\/shared\/work-flow\.md/.test(n))
         && core.fails.some(n => /core\/modules\/git\.md leads to no tracked file/.test(n)) && none.fails.some(n => /core\/modules\/git\.md leads to no tracked file/.test(n)),
         "a link to a path the core's rules left is noted with its new path in a project's run, though the base held its file, and fails in the core's own, as one with no such path does", JSON.stringify([project, core, none]));
-    } finally { process.chdir(back); fs.rmSync(five, { recursive: true, force: true }); }
+    } finally { process.chdir(back); removeScratch(five); }
     // (a rule file the reader refuses, a link out of the project or one past its mebibyte, is left out of what lychee is
     // given, to the core's own reading, never thrown on)
     const four = fs.realpathSync(scratchDir("links-test-refused-")), away = scratchDir("links-test-away-");

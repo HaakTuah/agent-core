@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
 import { notDone, STEPS } from "../scripts/steps.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { if (!cond) { failed++; console.error(`FAIL ${what}`); } };
@@ -253,7 +253,7 @@ try {
   ok(notDone(tmp, step).length === 0, "and with a lookup of each folder's config from the root, before them, the step is done");
   nugetJob("node core/scripts/exact-versions.mjs c.json", "node core/scripts/lookup.mjs c.json # waits & sees");
   ok(notDone(tmp, step).length === 0, "an ampersand in a comment does not send the lookup to the background");
-} finally { rmSync(tmp, { recursive: true, force: true }); }
+} finally { removeScratch(tmp); }
 
 console.log(failed ? `${failed} failing` : "ok   the lookup step");
 process.exit(failed ? 1 : 0);

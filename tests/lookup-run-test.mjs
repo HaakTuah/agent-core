@@ -9,7 +9,7 @@ import { basename, join } from "node:path";
 import { alongside } from "../scripts/licences.mjs";
 import { namedBase, run } from "../scripts/lookup.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { INVENTED_SUM, NOW, asked, get, tgz } from "../scripts/lookup-stage.mjs";
 
 let failed = 0, r;
@@ -78,7 +78,7 @@ try {
   writeFileSync(join(tmp, "package-lock.json"), "{ not json");
   r = await run(config, { root: tmp, base, get, now: NOW });
   ok(r.code === 1 && mended(r.lines.join("\n")) && !/not json/u.test(r.lines.join("\n")), `a lock file that cannot be read fails, saying the mend and quoting none of it (${r.lines})`);
-} finally { rmSync(tmp, { recursive: true, force: true }); }
+} finally { removeScratch(tmp); }
 
 // ---- PyPI's lock form on a project (#716): a config that names a requirements file under "pypi"
 {
@@ -165,7 +165,7 @@ try {
     writeFileSync(join(ptmp, "requirements.txt"), "loose-moss>=1.0\n");
     r = await run(config, { root: ptmp, base, get: npmGet, now: NOW });
     ok(r.code === 1 && mended(r.lines.join("\n")) && /requirements\.txt, line 1: a package not at one exact version/u.test(r.lines.join("\n")), `a file not in PyPI's lock form fails, saying the mend (${r.lines})`);
-  } finally { rmSync(ptmp, { recursive: true, force: true }); }
+  } finally { removeScratch(ptmp); }
 }
 
 // ---- The base named HEAD^1 (#1231): the merge's first parent, taken only where HEAD is a merge
@@ -203,7 +203,7 @@ try {
     for (const other of ["HEAD^2", "HEAD~1", "--all", "main", "HEAD^1 "]) ok(named(other) === null, `a base named ${JSON.stringify(other)}, neither a commit nor HEAD^1, is not taken`);
   } finally {
     for (const [k, v] of [["GITHUB_EVENT_NAME", was.event], ["LOOKUP_BASE", was.base], ["CORE_OFFLINE", was.offline]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
-    rmSync(dir, { recursive: true, force: true });
+    removeScratch(dir);
   }
 }
 
