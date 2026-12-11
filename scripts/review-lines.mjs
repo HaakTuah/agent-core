@@ -6,6 +6,8 @@ import { seen } from "./guards.mjs";
 
 // A comment's text as its lines, each carriage return taken out (the web editor ends a line with one before the line feed).
 export const lines = body => String(body ?? "").replaceAll("\r", "").split("\n");
+// (the first line that is not blank: a posted review's, which names its kind and the commit it read)
+export const firstLine = body => lines(body).find(l => l.trim()) ?? "";
 
 // The one count that the lines of a posted review matching `count` (its number) or `none` (zero) declare, or null where
 // none declares it or they disagree.

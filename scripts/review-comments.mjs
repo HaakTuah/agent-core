@@ -5,7 +5,7 @@
 // (rulesNamed), the job each names (jobsNamed; #1120), whether a posted review names a file of the change (showsRead; #2386) and the pull request a bug names (broughtBy). Split from review-record.mjs, whose counts, report and reads
 // of GitHub it keeps; nothing here changed in the split. It reads; it writes nothing. Node's own modules.
 import { seen } from "./guards.mjs";
-import { blockingOf, lines, otherOf, scoreOf } from "./review-lines.mjs";
+import { blockingOf, firstLine, lines, otherOf, scoreOf } from "./review-lines.mjs";
 import { FINDING, codexState, codexs } from "./review-codex.mjs";
 import { named } from "./review-stands.mjs";
 
@@ -15,8 +15,7 @@ export const RECEIPT = /^<!-- codex-review-receipt:v1 -->/u;
 export const REVIEWED = /^\*\*Reviewed commit:\*\* `([0-9a-f]{7,40})`/mu; // (the commit a receipt of Codex's names, as its app writes it)
 const BADGE = /!\[(P[0-3]) Badge\]/u;
 
-// (the first line that is not blank: a posted review's, which names its kind and the commit it read)
-export const firstLine = body => lines(body).find(l => l.trim()) ?? "";
+export { firstLine };
 
 /** The line a nit's fix's note carries, which scripts/nit-fix.mjs prints and code-review-wait.mjs reads: [the line,
  * HEAD, the commit the findings were made on] (tasks/reviews.md, "A fix of a nit gets no new review"; #2048). */

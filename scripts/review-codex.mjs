@@ -34,15 +34,21 @@ export function codexState(comments) {
   return {};
 }
 // the row of the summary's table for its security review, while it runs: "🔄 **Running** since" the time it began, a
-// whole time as ISO 8601 writes it in UTC (a part of one, such as a year, would read as earlier than it is)
+// whole time as ISO 8601 writes it in UTC (a part of one, such as a year, would read as earlier than it is), and the
+// commit it runs on, the first characters of its SHA, in the next cell
 const AT = String.raw`([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z)`;
-const SINCE = new RegExp(String.raw`^\| 🔒 \*\*Security Review\*\* \| 🔄 \*\*Running\*\* since <relative-time datetime="${AT}">`, "mu");
+const ON = String.raw`">[^|\n]*\| \x60([0-9a-f]{7,40})\x60 \|`;
+const SINCE = new RegExp(String.raw`^\| 🔒 \*\*Security Review\*\* \| 🔄 \*\*Running\*\* since <relative-time datetime="${AT}${ON}`, "gmu");
 // and its code review's (#2581)
-export const CODE_SINCE = new RegExp(String.raw`^\| 📝 \*\*Code Review\*\* \| 🔄 \*\*Running\*\* since <relative-time datetime="${AT}">`, "mu");
-// when a review of Codex's began, from codexState's reading, as a number (NaN where no time can be read): its row's
-// time, where that is no later than the summary's last change, or else that change
+export const CODE_SINCE = new RegExp(String.raw`^\| 📝 \*\*Code Review\*\* \| 🔄 \*\*Running\*\* since <relative-time datetime="${AT}${ON}`, "gmu");
+// when a review of Codex's began, from codexState's reading, as a number (NaN where no time can be read): the time of
+// the first row of its kind whose commit is the one the summary's state gives that review, where that is no later than
+// the summary's last change, or else that change
 export const beganOf = (read, row = SINCE) => {
-  const changed = Date.parse(read.at), since = Date.parse(row.exec(read.body ?? "")?.[1]);
+  const review = row === CODE_SINCE ? read.state?.code_review : read.state?.security_review;
+  const on = typeof review?.commit_sha === "string" ? review.commit_sha.toLowerCase() : null;
+  const mine = on === null ? undefined : [...String(read.body ?? "").matchAll(row)].find((match) => on.startsWith(match[2]));
+  const changed = Date.parse(read.at), since = Date.parse(mine?.[1]);
   return since <= changed ? since : changed;
 };
 // how long a running review of Codex's is waited for before a posted one stands in its place, in milliseconds: its code
