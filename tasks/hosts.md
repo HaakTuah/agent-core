@@ -71,7 +71,8 @@ fails on the default branch's newest commit only on a platform its pull requests
 on a schedule alone (in the core, the Windows suites of `tests.yml` and the Windows upgrade test of `release.yml`), the
 other pull requests merge as they would: whoever finds it files it as a bug at once, or adds to the one that stands,
 and it is fixed in a lane of its own ahead of the other bugs. The one condition that changes it: where the same check
-fails on a platform the pull requests do test on, it holds merges as the rule above says. It does not mean such a
+fails on a platform the pull requests do test on, it holds merges as the rule above says. The trigger is that failure,
+read on the commit's checks, in what the merge line prints or in the scheduled look's issue. It does not mean such a
 failure waits, nor that the scheduled look stops counting it, nor that a release is cut or a build published from a
 commit whose checks failed on any platform: none is until every check on the default branch's newest commit has passed
 again, that platform's included (floor rule 12). Reason: such suites show a fault only after its merge, and on 11
