@@ -11,7 +11,7 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 | --- | --- | --- |
 | #2581, #2600 | rule builder; two security reviews | |
 | #1968 | rule builder; the rules that go or move first | |
-| #484, points 6 to 10 | rule builder | |
+| #484, points 7 and 11 | rule builder | |
 | #1778's rest | builder; a split, meaning kept | |
 | #692, points 2 to 5, then #2599 | rule builder; rebuilt on `main` from the reading branch | |
 | #2265, point 1 | Opus at high | the splits |
