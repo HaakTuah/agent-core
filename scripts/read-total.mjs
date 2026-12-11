@@ -10,7 +10,8 @@
 // agreed to, .github/read-total.json, every role's start and every other kind then reading less; #2141, #2311), and none loses a file that
 // still stands, save one a line `Never needed:` of the description (PR_BODY) names and says why; a split by place
 // (cuts below) is held to the sum and the last alone (core-changes/rules.md, "A file is taken or left whole"); a move
-// between two files that both stand is not seen, and stays with the reviews. --candidates lists the files several kinds open, most read first, for the core's audit.
+// between two files that both stand is not seen, and stays with the reviews. On any change, it also fails a module the
+// base named that stands no more where scripts/moved.json leads nowhere from it (unmapped below). --candidates lists the files several kinds open, most read first, for the core's audit.
 // It reads the core's own repository alone: in a project's copy it says so and decides nothing. It reads only, git's
 // settings that run commands off; what it reads of a pull request is data, held to LIMITS, its names printed safe.
 //
@@ -22,7 +23,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { counted } from "./file-size.mjs";
-import { FLOOR, FLOOR_WHEN, HERE, STEPS, budget, gather, kindsOf, reading, shown, taken, textOf } from "./reading.mjs";
+import { FLOOR, FLOOR_WHEN, HERE, MODULES, STEPS, budget, gather, kindsOf, reading, shown, taken, textOf } from "./reading.mjs";
+import { movedMap } from "./moved.mjs";
 import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
@@ -298,6 +300,13 @@ export function conditions(base, head, body = "", agreed = AGREED) {
   }
   return { cut: true, split, failures: [...failures, ...noLess(pairs, admitted)], admitted: [...admitted] };
 }
+// The modules the base's reading named that the head's does not, each with no entry in the head's `scripts/moved.json`
+// whose `to` stands, as a file the head's reading names or a folder that holds one: the paths a sync could not rewrite in
+// a project (core-changes/rules.md, "The rules for a kind of project stand in a folder of their own"; #484, point 11).
+export const unmapped = (base, head, map) => [...base.named].filter(f => MODULES.includes(path.posix.dirname(f)) && !head.named.has(f))
+  .filter(f => { const to = Object.hasOwn(map, f) ? map[f].to : ""; return !to || !(head.named.has(to) || [...head.named].some(h => h.startsWith(to.endsWith("/") ? to : `${to}/`))); })
+  .sort();
+
 // In an agreed move, one where a reader reads more by an agreed topic, every role's start and every other kind of task
 // reads less, not merely no more (#2311).
 const noLess = (pairs, admitted) => (admitted.size ? pairs : []).filter(([name, b, h]) => !MERGED.test(name) && !admitted.has(name) && h.cost === b.cost)
@@ -348,10 +357,13 @@ if (guard(import.meta.url)) {
     const first = total(tree(rev), given), after = total(tree(), given, first), before = total(tree(rev), given, after);
     console.log(`the total read, each role's start, each kind of task and ${given.length} merged pull requests each read by its builder and its reviewer: ${kb(before.sum)} on the base, ${kb(after.sum)} here`);
     console.log(`a project's half, each role's start and each kind of task as a project's copy reads them: ${kb(before.project.sum)} on the base, ${kb(after.project.sum)} here; the two together ${kb(both(before))} on the base, ${kb(both(after))} here`);
+    const lost = unmapped(before, after, movedMap(ROOT));
+    for (const f of lost) console.error(safe(ownMend`FAIL: ${shown(f)}, a module the base held, stands no more, and scripts/moved.json leads nowhere from it, so a sync cannot rewrite a project's mentions of it. Mend: give it an entry there whose "to" names the file or folder that holds its rules now (core-changes/rules.md, "The rules for a kind of project stand in a folder of their own")`));
     const { cut, split, failures, admitted } = conditions(before, after, process.env.PR_BODY);
+    if (!cut && lost.length) process.exit(1);
     if (!cut) { console.log("ok   no file the reading script names is added with text the base held, or taken out with its text standing in another: no cut or join to hold to the three conditions"); process.exit(0); }
     for (const f of failures) console.error(safe(`FAIL: ${f}`));
-    if (failures.length) process.exit(1);
+    if (failures.length || lost.length) process.exit(1);
     console.log(split
       ? "ok   a split by place: the two halves' sum goes down, and no reader loses a file it read"
       : admitted.length

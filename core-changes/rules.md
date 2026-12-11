@@ -82,17 +82,19 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   reader whether it was for them. Held, in part, by `scripts/reading.mjs --check`, which fails a file whose folder and
   opening disagree.
 - **The rules for a kind of project stand in a folder of their own** (#484, point 11). By default a module of the
-  core that any application reads stands in `tasks/` or `roles/shared/`, and one that holds only for a kind of project
-  stands in `kinds/`: a project used through a screen (`screens.md`), one in more than one repository
-  (`repositories.md`), a team's (`teams.md`), and a game, whose base and a part for each kind of game stand in
-  `kinds/game/`. Nothing changes it. The trigger is a module added or moved: whoever adds or moves it puts it in `tasks/`
-  or `roles/shared/` where any application can need it, and in `kinds/` where only a kind of project can, the name it
-  had kept and `scripts/moved.json` given its old path, so that a sync rewrites a project's own mentions of it. It does
+  core that holds only for a kind of project stands in `kinds/`: a project used through a screen (`screens.md`), one in
+  more than one repository (`repositories.md`), a team's (`teams.md`), and a game, whose base and a part for each kind
+  of game stand in `kinds/game/`; any other stands where "Where a file stands says whom it is for" puts it, in
+  `roles/shared/`, `tasks/` or `tools/` by who reads it. Nothing changes it. The trigger is a module added or moved:
+  whoever adds or moves it puts it in `kinds/` where only a kind of project can need it, and where that rule says where
+  any application can, the name it had kept and `scripts/moved.json` given its old path, so that a sync rewrites a
+  project's own mentions of it. It does
   not mean that a module's words change in the move, nor that a kind is forced on a project whose owner says it is not
   one, nor that a kind with one project gets a module ("A rule of a game's kind moves to the core once a second game
   needs it"). Reason: nearly every module holds for any application, and a layout that keeps the few that do not among
-  them makes a project name what it leaves out, where it could name what it is. Held by nothing yet: whether a module
-  binds only a kind is the design check's reading.
+  them makes a project name what it leaves out, where it could name what it is. Held, in part, by `scripts/read-total.mjs
+  --compare`, which fails a module the base held that stands no more where `scripts/moved.json` leads nowhere from it;
+  whether a module binds only a kind, by the design check's reading alone.
 - **Rules are rendered for a project only where the layout is not enough** (#692, point 4). By default a project's
   sessions read the core's rule files as its copy under `core/` holds them ("A file is taken or left whole") and look
   each placeholder up in the manifest. The one condition that changes it: the measure of what a session reads

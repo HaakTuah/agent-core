@@ -3,7 +3,8 @@
 // makes a reader read more, that raises the sum, or that leaves a reader without a file it read fails, each saying its
 // mend, save a file the description says was never needed; a change that adds or takes out no file is no cut. A
 // project's half is read beside the core's, and a split by place is held to the two halves' sum and the third
-// condition alone (#1778). And on
+// condition alone (#1778). A module the base held that stands no more leads, by the moved map, to a file or folder that
+// stands, or is named (#484, point 11). And on
 // the core's own history and tree, the script runs and fails a call it does not know with its mend.
 //
 //   node tests/read-total-test.mjs
@@ -14,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { inTime, linkedAway, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { FLOOR, MAKE, START } from "../scripts/reading.mjs";
-import { OPEN, candidates, conditions, cuts, placeOf, tasks, total } from "../scripts/read-total.mjs";
+import { OPEN, candidates, conditions, cuts, placeOf, tasks, total, unmapped } from "../scripts/read-total.mjs";
 
 let count = 0, failed = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -94,6 +95,13 @@ const movedCuts = cuts(movedBase, total(memory({ ...without, "kinds/screens.md":
 ok(!movedCuts.added.length && !movedCuts.gone.length, "modules moved together, the one naming the other by its new folder, are renames and no cut or join", JSON.stringify(movedCuts));
 const reworded = cuts(movedBase, total(memory({ ...without, "kinds/screens.md": core["kinds/screens.md"], "kinds/game/games.md": naming("kinds").replace(/held to what/gu, "bound by what") }), given, movedBase));
 ok(reworded.added.includes("kinds/game/games.md"), "but one whose sentences change beyond their paths is still a cut", JSON.stringify(reworded));
+// (a module the base held that stands no more: held to an entry of the moved map whose `to` stands; #484, point 11)
+const movedHead = total(memory({ ...without, "kinds/screens.md": core["kinds/screens.md"], "kinds/game/games.md": naming("kinds") }), given, movedBase);
+const map = { "tasks/screens.md": { to: "kinds/screens.md" }, "tasks/games.md": { to: "kinds/game/" } };
+ok(!unmapped(movedBase, movedHead, map).length, "modules moved, each with an entry of the moved map leading to a file or folder that stands, all lead somewhere");
+ok(unmapped(movedBase, movedHead, { "tasks/screens.md": map["tasks/screens.md"] }).join() === "tasks/games.md", "one moved with no entry leads nowhere, and is named");
+ok(unmapped(movedBase, movedHead, { ...map, "tasks/games.md": { to: "kinds/games.md" } }).join() === "tasks/games.md", "one whose entry leads to a file that does not stand leads nowhere");
+ok(!unmapped(movedBase, movedBase, {}).length, "a change that takes out no module needs no entry");
 got = conditions(...after({ ...without, "tasks/screens-a.md": text("# A\n\nRead when a screen changes: the kinds `screen` and `polish`.", "screens", 60), "tasks/screens-b.md": text("# B\n\nRead when a screen changes: the kinds `screen` and `polish`.", "screens", 60, 60) }));
 ok(got.cut && got.failures.some(f => /does not go down/.test(f)), "a module cut in two that every reader opens both of is a cut, and fails", got.failures.join("\n"));
 
@@ -182,7 +190,7 @@ ok(bad.status === 1 && mended(bad.stderr) && noBase.status === 1 && mended(noBas
 // (in a project, whose copy of the core it stands in, it reads nothing, says so, and decides nothing)
 const proj = scratchDir("read-total-"), copy = path.join(proj, "core/scripts");
 fs.mkdirSync(copy, { recursive: true });
-for (const f of ["read-total.mjs", "reading.mjs", "file-size.mjs", "guards.mjs", "own-mend.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "started.mjs", "mend.mjs", "own-read.mjs", "pull-number.mjs"]) fs.copyFileSync(fileURLToPath(new URL(`../scripts/${f}`, import.meta.url)), path.join(copy, f));
+for (const f of ["read-total.mjs", "reading.mjs", "file-size.mjs", "guards.mjs", "own-mend.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "started.mjs", "mend.mjs", "own-read.mjs", "pull-number.mjs", "moved.mjs"]) fs.copyFileSync(fileURLToPath(new URL(`../scripts/${f}`, import.meta.url)), path.join(copy, f));
 execFileSync("git", ["init", "-q"], { cwd: proj });
 const inProject = spawnSync(process.execPath, [path.join(copy, "read-total.mjs"), "--compare", "HEAD"], { cwd: proj, encoding: "utf8" });
 removeScratch(proj);
