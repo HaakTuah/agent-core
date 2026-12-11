@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/keeps-working.md: The product shows its version, and says what changed",
+  "mark": "check",
+  "why": "the version shown is what \"The released product is checked where it runs\" already asks its script to read (\"is the new version\"), so that script can read without guessing that the version stands where users see it once the project names where; the line of what changed is readable only in a fixed place, which the form gives; its text names #1815, queued behind #2407, for what holds it",
+  "form": "\"each release a project cuts has, under its version in a changes file the manifest names, at least one line, and the product shows its version and that line where users see it\", which a step of the release reads exactly in the file and the check after the release in what runs; it changes what the rule asks, slightly (a line for every release, where today only one a user would notice needs one, and a named file), so it goes to the owner (#1118, point 2); whether the line says what a user would notice stays a reading"
+}

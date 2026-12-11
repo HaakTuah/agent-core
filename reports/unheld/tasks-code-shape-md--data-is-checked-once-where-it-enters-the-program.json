@@ -1,0 +1,7 @@
+{
+  "rule": "tasks/code-shape.md: Data is checked once, where it enters the program",
+  "mark": "check",
+  "by": "#1852",
+  "why": "#1852, queued beside any line (`QUEUE.md`, waiting on #2407), checks, where a language allows one, that only a system's entrance, which the shape check's config names, reads raw input; that the systems behind it do not check the data again is a reading a check cannot make without guessing, and stays the reviews', as the rule says",
+  "form": "data from a file, the network, a person or a model is read only in the entrance of a system the shape check's config names, by the calls the check lists for each language; a read anywhere else fails, naming the call and its system's entrance"
+}

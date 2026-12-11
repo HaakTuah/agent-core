@@ -1,0 +1,7 @@
+{
+  "rule": "tasks/keeps-working.md: Saved data outlives every version",
+  "mark": "check",
+  "by": "#1815",
+  "why": "its number says rare harm, so it is proposed a holder; the rule names #1815, queued beside any line (`QUEUE.md`, waiting on #2407); its samples are files and its releases are tags, so a check reads without a guess that each released version has a sample of each format, unchanged since the commit that added it, and that the format's test opens each; whether a sample was written by its build and not by a test, whether an older version keeps the keys it does not know, and that no update deletes what a user made stay a reading, the second a test of the project's own where it has one",
+  "form": "each format of saved data is named in the manifest with its folder of samples, one file for each released version, named by that version and unchanged since the commit that added it, and its test prints each file it opened; a check reads that each release tag has its sample, that none changed after it was added, and that the test's run names every one"
+}

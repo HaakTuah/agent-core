@@ -35,8 +35,9 @@ staged cases, for point 9, and by whoever adds or changes a check that asks a mo
      leanness check comes each revision (points 4 and 7), nor that a project without Claude goes without: the tool
      `tasks/roles.md` names next takes the session. Reason: from 30 November to 1 December 2026, 1,234 Claude review
      reports stood on 127 of the core's 131 merged pull requests, in no cost line, 39 of them over the 13 revisions of
-     #1907; one Claude security review stays, since Claude's flagged blockers Codex missed on 137. Held by nothing yet:
-     builder and reviewers post under one login (#187).
+     #1907; one Claude security review stays, since Claude's flagged blockers Codex missed on 137. Held, in part, by
+     `core/scripts/review-sessions.mjs`, which the scheduled look runs on each day's merges (#2466); that each verdict
+     comes from a fresh session, by nothing yet: builder and reviewers post under one login (#187).
    - **A review's stance follows the kind of change** (#397). By default the code review's brief is regular, a review
      against the guidelines; where the PR does the *hard work*, its brief says adversarial
      (`roles/shared/review-guidelines.md`, "Its stance is its brief's"). Only where the code reviewer takes a brief: a

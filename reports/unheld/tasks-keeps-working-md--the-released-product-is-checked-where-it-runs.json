@@ -1,0 +1,7 @@
+{
+  "rule": "tasks/keeps-working.md: The released product is checked where it runs",
+  "mark": "check",
+  "by": "#1815",
+  "why": "the rule names #1815, queued beside any line (`QUEUE.md`, waiting on #2407); a release and a run of the job that checks it are both facts of the host, so a check reads, of each release, that such a run started after it and that a failed one filed a `bug` issue, without a guess; whether the path it walks is the main one, and whether it opens saved data from before, stay a reading of its script",
+  "form": "the manifest names the job that checks the released product, and each release is followed by a run of it, started after the release's time, a failed run filing a `bug` issue that names the release; a check reads the releases against the job's runs and the issues"
+}
