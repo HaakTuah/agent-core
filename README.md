@@ -425,10 +425,10 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      and gets none by itself (floor rule 8) says so in such a comment.
      Beside it, in the same job, the status `code-review` waits while Codex's code review runs on the head commit, until
      it finishes or a comment that opens "Code review:", from an account the security review counts, names that commit
-     by its whole SHA (`tasks/reviews.md`, point 2), and while a pull request that needs a code review (not docs alone,
-     nor a sync's shape) has had none on its head, or on a commit only such updates from `main` follow, or, where it
-     found nothing blocking, the pull request's own commits after it that a review checked and found nothing blocking
-     in (#1134); while the newest
+     by its whole SHA on its first line, where its form writes it (`tasks/reviews.md`, point 2), and while a pull request
+     that needs a code review (not docs alone, nor a sync's shape) has had none on its head, or on a commit only such
+     updates from `main` follow, or, where it found nothing blocking, the pull request's own commits after it that a
+     review checked and found nothing blocking in (#1134); while the newest
      "Security review:", "Code review:" or "Design check:" posted from 18 November lacks its lines "Blocking findings:"
      and "Other findings:", or, posted from 20 November, its line "Score:" (`tasks/reviews.md`, point 3), or, a "Code
      review:" posted from 30 November, its line "Stance: adversarial." or "Stance: regular."; while such a
