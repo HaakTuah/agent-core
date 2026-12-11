@@ -1793,7 +1793,7 @@ function shellOptions(words, i, out) {
   return { j, given, joined: joined || innerRedirect(words, j) };
 }
 function scriptsOf(words) {
-  const at = new Set();
+  const at = Object.assign(new Set(), { unsure: false });
   if (!words.some((_, i) => shellNamed(words, i))) return at;
   const out = redirectedOf(words);
   for (let i = 0; i < words.length; i++) {
