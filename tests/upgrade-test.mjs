@@ -52,6 +52,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RETRIED } from "../scripts/removal-retries.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { fill, oneJob, readyOnly } from "../scripts/kit-files.mjs";
 import { TOOL_PARTS } from "../scripts/kit-tool-parts.mjs";
@@ -201,7 +202,7 @@ if (!history || !releases.length) {
 }
 git(theCore, "checkout", "-q", "-B", "main", tip);
 // (the commit under test is the clone's own, with what its working folder holds that is not committed yet)
-for (const e of fs.readdirSync(theCore)) if (e !== ".git") fs.rmSync(path.join(theCore, e), { recursive: true, force: true });
+for (const e of fs.readdirSync(theCore)) if (e !== ".git") fs.rmSync(path.join(theCore, e), { recursive: true, force: true, ...RETRIED });
 fs.cpSync(root, theCore, { recursive: true, filter: src => !["/.git", "/node_modules"].some(x => slash(src).endsWith(x)) });
 git(theCore, "add", "-A");
 if (git(theCore, "status", "--porcelain")) git(theCore, "commit", "-q", "-m", "the core as it stands");
@@ -437,14 +438,14 @@ fs.mkdirSync(installedOnce.temp);
   fs.writeFileSync(path.join(pkgs, "package-lock.json"), "1");
   const inst = `on: push\njobs:\n  j:\n    env:\n      CORE_AT: core/\n    steps:\n      - run: cd core && node scripts/install.mjs\n      - run: test -f core/.packages/node_modules/p/i.js\n`;
   const installs = new Map();
-  const withInstall = () => { fs.rmSync(path.join(pkgs, "node_modules"), { recursive: true, force: true }); return go(inst, { installed: { store: installs, temp: shared } }); };
+  const withInstall = () => { fs.rmSync(path.join(pkgs, "node_modules"), { recursive: true, force: true, ...RETRIED }); return go(inst, { installed: { store: installs, temp: shared } }); };
   const i1 = withInstall(), i2 = withInstall();
   fs.writeFileSync(path.join(pkgs, "package-lock.json"), "2");
   const i3 = withInstall();
   const ran = fs.readFileSync(count, "utf8").split("\n").filter(l => l === "install").length;
   ok(ran === 2 && i1.passed && i2.passed && i3.passed, "an install step runs once for each set of lock files, and the job after it finds the packages in its own workspace", String(ran));
   // (and anew once a file its script tests for stands, as the type checkers' install hangs on the project's config, #1110)
-  const tests = inst.replace("- run: cd core", "- run: if [ -f flag-1110 ]; then :; fi; cd core"), withFlag = () => { fs.rmSync(path.join(pkgs, "node_modules"), { recursive: true, force: true }); return go(tests, { installed: { store: installs, temp: shared } }); };
+  const tests = inst.replace("- run: cd core", "- run: if [ -f flag-1110 ]; then :; fi; cd core"), withFlag = () => { fs.rmSync(path.join(pkgs, "node_modules"), { recursive: true, force: true, ...RETRIED }); return go(tests, { installed: { store: installs, temp: shared } }); };
   const f1 = withFlag(); fs.writeFileSync(path.join(dir, "flag-1110"), ""); const f2 = withFlag(), f3 = withFlag();
   const ranFlag = fs.readFileSync(count, "utf8").split("\n").filter(l => l === "install").length - ran;
   ok(ranFlag === 2 && f1.passed && f2.passed && f3.passed, "and anew once a file its script tests for stands", String(ranFlag));
@@ -676,7 +677,7 @@ function upgrade(p, from, ownChanges, expect) {
     git(runner, "checkout", "-q", syncHead);
     const run = spawnSync(path.join(runner, "core/scripts/work-saved.sh"), ["none"], { cwd: runner, env: { ...env, CLAUDE_PROJECT_DIR: runner }, encoding: "utf8" });
     ok(run.status === 0, `${p.name}: and a job that runs core/scripts/work-saved.sh by its path, in a clone of it, runs it`, `${run.error ?? ""}${run.stdout}${run.stderr}`);
-    fs.rmSync(runner, { recursive: true, force: true });
+    fs.rmSync(runner, { recursive: true, force: true, ...RETRIED });
   }
   const pure = provePure(p);
   ok(readPure(p.dir, main0, syncHead, pure), `${p.name}: the sync is pure, as pure-sync.mjs reads it from the release it moves to, whatever modes git here records, save the parts of a tool's own it takes out`, pure.out);
@@ -867,7 +868,7 @@ function upgrade(p, from, ownChanges, expect) {
   }
   // (the Python taken out again, with what its step wrote, so that the project's later pull requests, whose licence scan
   // asks it named, read as before)
-  for (const f of ["src/py", PYTHON_STEP.config, PYTHON_STEP.baseline]) fs.rmSync(path.join(p.dir, f), { recursive: true, force: true });
+  for (const f of ["src/py", PYTHON_STEP.config, PYTHON_STEP.baseline]) fs.rmSync(path.join(p.dir, f), { recursive: true, force: true, ...RETRIED });
   git(p.dir, "add", "-A");
   if (git(p.dir, "status", "--porcelain")) git(p.dir, "commit", "-q", "-m", "the Python taken out again");
   r = stepsIn(p.dir);
@@ -1282,7 +1283,7 @@ function readersAgainstTools(p) {
   againstBash(p, dir);
   if (dotnet && sdk) againstSdk(p, dir);
   else if (dotnet) console.log(`note ${p.name}: no .NET SDK here, so its build files are not read against the SDK's`);
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, ...RETRIED });
 }
 
 // ---- git: each entry of the index, read as git holds it ----
@@ -1516,10 +1517,10 @@ if (synced) {
   ok(fs.existsSync(path.join(probe, "core/.packages/package.json")) && clean.status === 0 && found.status !== 0 && /No workspaces found/u.test(found.out),
     `${synced.name}: a project whose own workspaces are "*", "**" and "core/*" takes in nothing of its synced copy, and its own npm ci passes with no step taken`, `${clean.out}\n${found.out}`);
   fs.copyFileSync(path.join(probe, "core/.packages/package.json"), path.join(probe, "core/package.json"));
-  fs.rmSync(path.join(probe, "node_modules"), { recursive: true, force: true });
+  fs.rmSync(path.join(probe, "node_modules"), { recursive: true, force: true, ...RETRIED });
   const taken = ci();
   ok(taken.status !== 0, "where the copy's package list stood in core/ itself, those workspaces would take it in, and the project's own npm ci would fail", taken.out);
-  fs.rmSync(probe, { recursive: true, force: true });
+  fs.rmSync(probe, { recursive: true, force: true, ...RETRIED });
 }
 
 // A release that brings nothing a project takes asks no sync of it (#242, #342): with the copy it has just taken, the

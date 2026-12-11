@@ -37,6 +37,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { RETRIED } from "./removal-retries.mjs";
 import { calledKeys, closing, gates, movesForward, ownFailed, ownJobs, proves, readable, syncCalls, triggered, unrunWhy } from "./check-calls.mjs";
 import { standIns } from "./check-actions.mjs";
 import { CORE, CORE_SOURCE } from "./core-address.mjs";
@@ -123,7 +124,7 @@ function main() {
   const p = { ...project(o), own: o.own, ownRepository: o.ownRepository, verdicts: o.verdicts === null ? null : path.resolve(o.verdicts) };
   if (p.verdicts !== null) outside(p, o.verdicts);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "core-check-"));
-  process.on("exit", () => { try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* (left to the system's own cleaning) */ } });
+  process.on("exit", () => { try { fs.rmSync(tmp, { recursive: true, force: true, ...RETRIED }); } catch { /* (left to the system's own cleaning) */ } });
   const counts = runAll(p, runner(p, tmp), calledJobs(p, tmp), tmp);
   if (p.verdicts !== null) writeVerdicts(p, o.verdicts);
   if (!counts.failed && !counts.ran && !counts.unrun) fail("no check of the core ran on this change.", "call the core's workflows in the base the change merges into, as the starter kit writes them.");

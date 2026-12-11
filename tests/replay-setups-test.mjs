@@ -12,6 +12,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { RETRIED } from "../scripts/removal-retries.mjs";
 import { root, scratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { rulesOf, rulesWithHidden } from "../scripts/rules.mjs";
@@ -354,7 +355,7 @@ write(dirB, "replay.json", JSON.stringify(recordB));
 fs.mkdirSync(path.join(lines, "B-line-12.old"));
 write(path.join(lines, "B-line-12.old"), "replay.json", JSON.stringify({ ...recordB, base: start }));
 const stray = readFolder(lines, copyB, null, () => [{ conclusion: "success" }], "node -e 0", { lists });
-fs.rmSync(path.join(lines, "B-line-12.old"), { recursive: true });
+fs.rmSync(path.join(lines, "B-line-12.old"), { recursive: true, ...RETRIED });
 ok(stray.rows.length === 2 && same(stray.unread, ["B-line-12.old (its replay.json names another setup, pull request or line than its folder)"]),
   "a folder not named for its record is not read, and voids no other build", JSON.stringify(stray));
 

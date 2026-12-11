@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { RETRIED } from "./removal-retries.mjs";
 import { UNRUN_WORDS } from "./mend.mjs";
 import { MIB, ownText } from "./own-read.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
@@ -275,7 +276,7 @@ function runMatrixJob(rt, job, id, top, matrix, results) {
     // (with sayUnread, a combination this cannot run as GitHub would is unread alone, the others kept)
     if (!rt.sayUnread) throw e;
     Object.assign(result, { ran: false, passed: false, unread: e.message, declared: {} });
-  } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true, ...RETRIED }); }
 }
 
 // The system a job's `runs-on` names where it is not `platform` (process.platform's), or null (#1245, point 8): Windows

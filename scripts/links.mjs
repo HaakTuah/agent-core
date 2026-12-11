@@ -11,6 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RETRIED } from "./removal-retries.mjs";
 import { inProject } from "./guards.mjs";
 import { readAt } from "./rule-files.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
@@ -103,7 +104,7 @@ export function run({ program, root, files, ...at }) {
     if (r.status !== 0 && r.status !== 2) return { unread: why(r) };
     const headings = reported(r.stdout, { root, ...at });
     return headings ? { found: [...found, ...headings], count } : { unread: "its report was no JSON it writes" };
-  } finally { fs.rmSync(away, { recursive: true, force: true }); }
+  } finally { fs.rmSync(away, { recursive: true, force: true, ...RETRIED }); }
 }
 
 // The base's files (`sha`) that run() reads in a folder of this run's own, written from git's own blobs, so that no
@@ -134,7 +135,7 @@ export function baseTree(sha, under, paths) {
     }
     const read = readAt(sha);
     for (const f of [...linked.map(m => m[3]), ...paths.filter(safe)]) { if (fs.existsSync(path.join(dir, f))) continue; const t = read(f); if (t !== null) put(f, t); }
-  } catch { fs.rmSync(dir, { recursive: true, force: true }); return null; }
+  } catch { fs.rmSync(dir, { recursive: true, force: true, ...RETRIED }); return null; }
   return { dir, tracked, folders: new Set([...tracked].flatMap(f => f.split("/").slice(0, -1).map((_, i, p) => `${p.slice(0, i + 1).join("/")}/`))) };
 }
 
@@ -165,7 +166,7 @@ function checked(program, read, head, base) {
     // (a base whose links could not be read decides nothing: each finding is noted, so that nothing locks a project)
     const notes = compared(head.found, null).notes.map(n => n.replace("with no base to read against", "the base unread"));
     return { read, count: head.count, fails: [], notes: [own`the rule files' links at the pull request's base could not be read${r?.unread ? ` by lychee (${r.unread})` : ""}, so each broken link below is only noted. Mend: run this job again; if it says so again, file it as a fault`, ...notes] };
-  } finally { if (was) fs.rmSync(was.dir, { recursive: true, force: true }); }
+  } finally { if (was) fs.rmSync(was.dir, { recursive: true, force: true, ...RETRIED }); }
 }
 
 // A finding's words, the file, the line and the link, then the mend.
