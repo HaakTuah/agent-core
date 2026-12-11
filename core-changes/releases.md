@@ -186,7 +186,7 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   starter kit run in one, and the bytes a builder reads at its start; it gives what that prints to the trial's record
   (`release.mjs --trial`, `--adoption`), in its pull request, and where either number grew, the owner is told so with
   the release. Nothing changes it. The trigger is the
-  trial. It does not mean a release waits on the numbers, that a number that grew fails anything, or that what a
+  trial. It does not mean a release waits on what the numbers are, that a number that grew fails anything, or that what a
   builder reads at its start is held by more than its cap (`scripts/size.mjs`); only a verdict other than
   `attached: yes`, or a run past ten minutes, fails the script. Reason: the owner set release 7's goal as a core a
   project takes in ten minutes with one command, its sessions reading little at their start, and no one measured

@@ -30,7 +30,9 @@ ok(JSON.stringify(grown) === JSON.stringify({ commit: TRIED, verdict: "attached:
 const printed = `taking the core at ${TRIED.slice(0, 7)}: attached: yes in 9 s\nneither grew\n${answerOf(now, before, "release-9")}\n`;
 const read = adoptionAnswerOf(printed, TRIED);
 ok(JSON.stringify(read) === JSON.stringify({ adoption: { verdict: "attached: yes", seconds: 9, bytes: 40000, beside: "release-9", grew: ["the seconds", "the bytes"] } })
-  && JSON.stringify(adoptionAnswerOf(answerOf({ ...now, verdict: null, bytes: null }, null), TRIED).adoption) === JSON.stringify({ verdict: null, seconds: 9, bytes: null, beside: null, grew: null }),
+  && JSON.stringify(adoptionAnswerOf(answerOf({ ...now, verdict: null, bytes: null }, null), TRIED).adoption) === JSON.stringify({ verdict: null, seconds: 9, bytes: null, beside: null, grew: null })
+  // (a verdict other than attached: yes fails the script but is recorded all the same: a release waits on no number)
+  && adoptionAnswerOf(answerOf({ ...now, verdict: "attached: no, the copy's checks fail" }, before, "release-9"), TRIED).adoption?.verdict === "attached: no, the copy's checks fail",
   "what adoption.mjs printed is read from its last answer line, for the commit tried, as the record's numbers", JSON.stringify(read));
 
 const line = o => `${ANSWER}${JSON.stringify({ ...grown, ...o })}`;
