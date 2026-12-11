@@ -1,4 +1,5 @@
 {
   "rule": "floor/topics/protected-files.md: 3. The protected files",
-  "holder": ["check: scripts/agent-tools.mjs, in part", "check: tests/init-test.mjs, in part"]
+  "holder": ["check: scripts/agent-tools.mjs, in part", "check: tests/init-test.mjs, in part"],
+  "number": "check fires; outcome: robust; rare harm"
 }
