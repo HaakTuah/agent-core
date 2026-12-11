@@ -8,7 +8,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
-import { MOVED_GLOB, NEW_GLOBS, moved } from "../scripts/step-checks-moved.mjs";
+import { MOVED_GLOB, NEW_GLOBS } from "../scripts/step-checks-moved.mjs";
+import { leadsFrom, moved, movedMap, movedOf } from "../scripts/moved.mjs";
 import { STEPS, notDone, project, report } from "../scripts/steps.mjs";
 import { PIN, kitIn } from "../scripts/steps-kit.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
@@ -121,11 +122,19 @@ for (const f of ["tests/hostile/link.test.mjs", "src/peer.mjs"]) fs.rmSync(path.
   ok(said.includes("`vendor/core/modules/work-flow.md` is now `vendor/core/roles/shared/work-flow.md` (in `AGENTS.md`)") && said.includes('after the pattern "vendor/core/modules/*.md" add the patterns "vendor/core/floor/topics/*.md", "vendor/core/roles/*.md"') && said.includes("`core/notes.md`") && said.includes("`core/AGENTS.md`") && !/(?<![\w/-])core\//.test(said.replaceAll("`core/notes.md`", "").replaceAll("`core/AGENTS.md`", "")),
     "where the copy stands at another path, the step reads a copies config's patterns at it and names the files and patterns by it, and a file of the project's own that stands at core/ by its own name", said);
 }
-// the files that point from the paths the rules left: each names a file or a folder the core holds, and what one says
-// stands elsewhere than the rest of it stands there
+// the map of the paths the rules left: no file stands at one since release 10 (#2472); each leads to a file or a folder
+// the core holds, and what one says stands elsewhere than the rest of it stands there
 const coreRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const there = to => fs.existsSync(path.join(coreRoot, to)) && fs.statSync(path.join(coreRoot, to)).isDirectory() === to.endsWith("/");
-ok(Object.keys(moved()).length > 0 && Object.values(moved()).every(there) && Object.values(moved.apart()).flat().every(a => there(a.to) && withHidden(coreRoot, a.to).includes(`**${a.lead}**`)),
-  "each file at a path the rules left names a file or a folder that stands, and a rule it says stands elsewhere stands there", JSON.stringify([moved(), moved.apart()]));
+ok(Object.keys(moved()).length > 0 && Object.keys(moved()).every(old => !fs.existsSync(path.join(coreRoot, old))) && Object.keys(movedMap()).every(old => leadsFrom(old).every(there))
+  && Object.values(moved.apart()).flat().every(a => withHidden(coreRoot, a.to).includes(`**${a.lead}**`)),
+  "no file stands at a path the rules left, each leads to a file or a folder that stands, and a rule it says stands elsewhere stands there", JSON.stringify([moved(), moved.apart()]));
+// (the map is the core's own, yet read as data: what is no object, and an entry whose path climbs out or is no path, is
+// let go; a lead past its bound too)
+const kept = movedOf(JSON.stringify({ "modules/a.md": { to: "tasks/a.md", also: ["../x.md", "tasks/b.md"], apart: [{ lead: "A rule", to: "roles/x.md" }, { lead: "*", to: "roles/y.md" }, { lead: "x".repeat(81), to: "roles/z.md" }] },
+  "../out.md": { to: "tasks/a.md" }, "modules/b.md": { to: "/etc/passwd" }, "modules/c.md": { to: "tasks/../../c.md" }, "modules/d.md": "tasks/d.md" }));
+ok(JSON.stringify(kept) === JSON.stringify({ "modules/a.md": { to: "tasks/a.md", apart: [{ to: "roles/x.md", lead: "A rule" }], also: ["tasks/b.md"] } })
+  && [movedOf("not json"), movedOf("[1]"), movedOf("null"), movedOf("\"x\"")].every(m => JSON.stringify(m) === "{}") && leadsFrom("constructor", movedOf("{}")).length === 0,
+  "the map lets go what is no object, a path that climbs out or is no path, and a lead past its bound", JSON.stringify(kept));
 
 done("steps-files");

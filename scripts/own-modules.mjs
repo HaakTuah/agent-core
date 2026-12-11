@@ -32,12 +32,12 @@ const BULLET = new RegExp(`^- \`((?:${AT})\\/[^\`\\s/]+\\.md)\`:(.*)$`, "u");
 export function readSection(agents) {
   const lines = String(agents).split(/\r?\n/u);
   const start = lines.indexOf(SECTION);
-  if (start < 0) return { error: own`AGENTS.md has no section "${SECTION.slice(3)}", which names the modules this repository takes. Mend: put the section back, naming each module of modules/ or listing it under "Not taken" with its reason` };
+  if (start < 0) return { error: own`AGENTS.md has no section "${SECTION.slice(3)}", which names the modules this repository takes. Mend: put the section back, naming each module of roles/shared/, tasks/ or tools/ or listing it under "Not taken" with its reason` };
   let end = lines.findIndex((l, i) => i > start && l.startsWith("## "));
   if (end < 0) end = lines.length;
   const section = lines.slice(start + 1, end);
   const found = [];
-  // the "Not taken" list: the bullets right after its line, each `modules/<name>`: its reason, a reason going on in
+  // the "Not taken" list: the bullets right after its line, each `<folder>/<name>`: its reason, a reason going on in
   // lines indented by two spaces
   const notTaken = new Map(), inList = new Set();
   const head = section.findIndex(l => NOT_TAKEN.test(l));

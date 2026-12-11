@@ -69,7 +69,7 @@ console.log(JSON.stringify({ error_map: errors })); process.exit(Object.keys(err
 `;
 const carry = core => {
   fs.mkdirSync(path.join(core, "scripts"), { recursive: true });
-  for (const s of ["pointers.mjs", "hidden.mjs", "reading.mjs", "names.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs"]) fs.copyFileSync(path.join(here, s), path.join(core, "scripts", s));
+  for (const s of ["pointers.mjs", "hidden.mjs", "reading.mjs", "names.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "moved.mjs", "moved.json"]) fs.copyFileSync(path.join(here, s), path.join(core, "scripts", s));
   for (const s of ["package.json", "package-lock.json", ".npmrc", "node_modules/.package-lock.json", "node_modules/marked"]) fs.cpSync(path.join(here, "../.packages", s), path.join(core, ".packages", s), { recursive: true });
 };
 const AGENTS = "# A project\n\n## Where things are\n\nIts rules: `SECURITY.md`, and [the developing notes](docs/developing.md#running-it).\n";
@@ -151,6 +151,22 @@ if (process.platform !== "win32") {
       got = checkRules({ program: STANDIN, rules: ["AGENTS.md"], tracked, folders: new Set(["guide/"]), text: f => fs.readFileSync(f, "utf8"), base: execFileSync("git", ["rev-parse", "HEAD"], { cwd: three, encoding: "utf8" }).trim() });
       ok(!got.unread && got.fails.length === 0 && got.notes.some(n => /docs\/README\.md#gone .*as on the base/.test(n)), "a heading the base held, in a file under a linked folder that is no rule file, is noted, never failed as new", JSON.stringify(got));
     } finally { process.chdir(back); fs.rmSync(three, { recursive: true, force: true }); }
+    // (a link to a path the core's rules left, whose file the base held: in a project's run noted with its new path, never
+    // failed as new; in the core's own, failed: #2472)
+    const five = fs.realpathSync(scratchDir("links-test-left-")), g5 = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: five, stdio: "ignore" });
+    try {
+      fs.mkdirSync(path.join(five, "core/modules"), { recursive: true });
+      fs.writeFileSync(path.join(five, "core/modules/git.md"), "# Moved: Git\n");
+      fs.writeFileSync(path.join(five, "AGENTS.md"), "# A\n\nSee [the flow](core/modules/git.md).\n");
+      g5("init", "-q"); g5("add", "-A"); g5("commit", "-q", "-m", "base"); g5("rm", "-q", "core/modules/git.md");
+      process.chdir(five);
+      const sha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: five, encoding: "utf8" }).trim(), left = to => (to === "core/modules/git.md" ? "core/roles/shared/work-flow.md" : null);
+      const at = (base, given = left) => checkRules({ program: STANDIN, rules: ["AGENTS.md"], tracked: new Set(["AGENTS.md"]), folders: new Set(), text: f => fs.readFileSync(f, "utf8"), base, left: given });
+      const project = at(sha), core = at(""), none = at(sha, () => null);
+      ok(!project.unread && project.fails.length === 0 && project.notes.some(n => /AGENTS\.md:3: the link to core\/modules\/git\.md leads to a path the core's rules left, now core\/roles\/shared\/work-flow\.md/.test(n))
+        && core.fails.some(n => /core\/modules\/git\.md leads to no tracked file/.test(n)) && none.fails.some(n => /core\/modules\/git\.md leads to no tracked file/.test(n)),
+        "a link to a path the core's rules left is noted with its new path in a project's run, though the base held its file, and fails in the core's own, as one with no such path does", JSON.stringify([project, core, none]));
+    } finally { process.chdir(back); fs.rmSync(five, { recursive: true, force: true }); }
     // (a rule file the reader refuses, a link out of the project or one past its mebibyte, is left out of what lychee is
     // given, to the core's own reading, never thrown on)
     const four = fs.realpathSync(scratchDir("links-test-refused-")), away = scratchDir("links-test-away-");

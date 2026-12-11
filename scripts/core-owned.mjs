@@ -65,24 +65,17 @@ export function partIn(text, kitLines) {
   return core.length === 1 ? core[0] : core.length ? "many" : null;
 }
 
-// What a moved stub of the core's leads to (a file whose first line opens "# Moved:"; its "holds these rules now" link,
-// each "Now in" link and each import it holds), as imports in a rule file of the folder `from` name them: the import `f`
-// there names the stub; `read` gives a file's text from the project's root, null where it is none. Null where it is no
-// stub, or holds a line beside its title and pointers (#1272, point 2). `seen` keeps each file's answer, so that a file
-// many imports name is read once.
-export function stubOf(read, from, f, seen = new Map()) {
+// What a path the core's rules left leads to (moved.mjs, `leadsFrom`), as imports in a rule file of the folder `from`
+// name them: the import `f` there names the old path; `leads` gives, for a path from the project's root, the paths from
+// the project's root its rules went to, none where it is no old path of the copy's (#1272, point 2; #2472). Null where
+// it leads nowhere. `seen` keeps each path's answer, so that a path many imports name is looked up once.
+export function stubOf(leads, from, f, seen = new Map()) {
   const at = path.posix.normalize(path.posix.join(from, f)), key = `${from}\n${at}`;
-  if (!seen.has(key)) seen.set(key, leadsTo(at.startsWith("../") || path.posix.isAbsolute(at) ? null : read(at), at, from));
+  if (!seen.has(key)) {
+    const to = at.startsWith("../") || path.posix.isAbsolute(at) ? [] : leads(at) ?? [];
+    seen.set(key, to.length ? [...new Set(to.map(t => path.posix.relative(from, t)))] : null);
+  }
   return seen.get(key);
-}
-function leadsTo(text, at, from) {
-  if (!text || !/^# Moved:/u.test(text)) return null;
-  const pointers = [/^\[`[^`\s]+`\]\(([^)\s#]+)(?:#[^)\s]*)?\) holds these rules now/u, /^Now in \[`[^`\s]+`\]\(([^)\s#]+)(?:#[^)\s]*)?\)/u, /^@(\S+)$/u];
-  // (a stub holds its pointers and nothing else: one with none, or a line of its own beside them, is no stub, its import kept)
-  const lines = text.split(/\r?\n/u).slice(1).filter(l => l.trim());
-  if (!lines.length || !lines.every(l => pointers.some(r => r.test(l)))) return null;
-  const links = lines.map(l => pointers.map(r => r.exec(l)?.[1]).find(Boolean));
-  return [...new Set(links.map(l => path.posix.relative(from, path.posix.join(path.posix.dirname(at), l))))];
 }
 
 // One file after the process, from what stands, `now` (null where nothing does), the kit's text `want` and the earlier
@@ -111,8 +104,8 @@ export const dropped = (to, now, older) => whole(to) && ((marked(to) && /^# The 
 // the part, an import line the part holds is taken out, so none stands twice, and so is one an earlier kit wrote whose
 // path (`there`, from the rule file's folder) is not there, an import of an earlier layout that the part replaces, as
 // in a run of imports that holds a line of the project's own, which is no part of the core's (#1246, point 4); and so is
-// one of a moved stub (`stub`: what it leads to, from the rule file's folder) whose every target the part imports, which
-// it replaces (#1272, point 2).
+// one of a path the core's rules left (`stub`: what it leads to, from the rule file's folder) whose every target the
+// part imports, which it replaces (#1272, point 2).
 function partConverged(now, want, older, there, stub) {
   const part = blockOf(want);
   if (part === null) return {};

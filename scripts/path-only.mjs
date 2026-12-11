@@ -72,7 +72,7 @@ const escape = s => s.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 const FIXED = p => p.split("/").some(part => part.startsWith(".") || part.endsWith(".") || /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?$/iu.test(part)) || /^(?:AGENTS|CLAUDE|GEMINI|REVIEW|SECURITY)\.md$|^(?:LICENSE|NOTICE)(?:\.\w+)?$/iu.test(p.split("/").at(-1));
 // (the core's own top folders that a project's copy carries, a fixed list no pull request steers: a path a rule writes
 // under one names the core's file; reports/, tests/ and words/ stay out of the copy, .gitattributes)
-export const OWN = ["archive", "inventory", "modules", "roles", "scripts", "setup", "tasks", "tools"];
+export const OWN = ["archive", "inventory", "roles", "scripts", "setup", "tasks", "tools"];
 const own = p => OWN.includes(p.split("/")[0]) && p.includes("/");
 const SAFE = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/u;
 export function spellings(moves) {

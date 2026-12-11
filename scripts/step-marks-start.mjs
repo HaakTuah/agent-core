@@ -5,7 +5,8 @@
 import { marksConfig } from "./check-configs.mjs";
 import { BLOCKS } from "./core-owned.mjs";
 import { pulledIn } from "./kit-files.mjs";
-import { cut, moved } from "./step-checks-moved.mjs";
+import { cut } from "./step-checks-moved.mjs";
+import { moved } from "./moved.mjs";
 import { copyAt } from "./workflow-calls.mjs";
 import { marksWritten } from "./step-writers.mjs";
 import { shown } from "./step-checks.mjs";

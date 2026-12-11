@@ -7,39 +7,15 @@ import { BEGIN, BLOCKS, END } from "./core-owned.mjs";
 import { atCopy } from "./core-path.mjs";
 import { linksIn, ruleFiles } from "./rule-files.mjs";
 import { copyAt } from "./workflow-calls.mjs";
-import { realFiles, regular } from "./reading.mjs";
-import { HERE, shown } from "./step-checks.mjs";
+import { moved } from "./moved.mjs";
+import { shown } from "./step-checks.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
-// The core's files that moved to folders that say who reads them or when (#304, point 8), old path to new, as the
-// files that point from the old paths say it themselves: each says, under its title, which file or folder "holds these
-// rules now", as a link whose text is the path from the core's root, in backticks.
-export function moved(core = HERE) {
-  const out = {};
-  // (each read as reading.mjs reads the copy's files: a regular file, no link at any depth followed)
-  for (const old of [...realFiles(core, "modules", new Set()).map(f => `modules/${f}`), "floor/topics.md"]) {
-    const text = regular(core, old);
-    if (text === null) continue;
-    const to = /^\[`([^`\s]+)`\]\([^)\s]+\) holds these rules now/mu.exec(text)?.[1];
-    if (to) out[old] = to;
-  }
-  return out;
-}
-// The modules that left modules/, by their old name, each to the path its text went to: { "<name>.md": path }, which
-// names a manifest's "Modules:" line may still hold (#1259, point 1).
-export const movedModules = (core = HERE) => Object.fromEntries(Object.entries(moved(core)).filter(([old]) => old.startsWith("modules/")).map(([old, to]) => [old.slice("modules/".length), to]));
-// What a file at an old path says stands elsewhere than the rest of it, in its lines "Now in [`<path>`](..): **<lead>**.":
-// { old path: [{ lead, to }] }.
-moved.apart = (core = HERE) => Object.fromEntries(Object.keys(moved(core)).map(old => {
-  const text = regular(core, old) ?? ""; // (gone since it was listed: none)
-  return [old, [...text.matchAll(/^Now in \[`([^`\s]+)`\]\([^)\s]+\): \*\*([^*]+?)\*\*\.$/gmu)].map(m => ({ to: m[1], lead: m[2] }))];
-}).filter(([, parts]) => parts.length));
-
 // The folder of the modules as a copies config's pattern names it, and the patterns of the folders the rules stand in
-// now, which join it: the copies check lets a config read more, never less, so the old pattern stays while the files
-// that point stand at the old paths.
+// now, which join it: the copies check lets a config read more, never less, so the old pattern stays where a project
+// holds it, reading nothing since the files that pointed went.
 export const MOVED_GLOB = '"core/modules/*.md"', NEW_GLOBS = ['"core/floor/topics/*.md"', '"core/roles/*.md"', '"core/roles/shared/*.md"', '"core/tasks/*.md"', '"core/tools/*.md"'], MOVED_GLOBS = NEW_GLOBS.join(", ");
 
 // A dated record of the project's own, which stays as it stands: a file of prose (.md or .txt) whose name opens with a
