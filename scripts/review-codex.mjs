@@ -1,5 +1,5 @@
 // How the security-review check (security-review.mjs, beside this file) reads Codex's own app on a pull request: who
-// Codex is, the summary its app keeps and the state in it, its security review's running row, the words for a review
+// Codex is, the summary its app keeps and the state in it, its reviews' running rows, the words for a review
 // under way, how a finding of its security review opens, and whether a completed review leaves a finding open. A part
 // of the check that one who changes it reads alone (#931); code-review-wait.mjs, review-comments.mjs,
 // security-review-host.mjs and security-review-record.mjs read it too. It reads; it writes nothing. Node's own modules.
@@ -35,14 +35,20 @@ export function codexState(comments) {
 }
 // the row of the summary's table for its security review, while it runs: "🔄 **Running** since" the time it began
 const SINCE = /^\| 🔒 \*\*Security Review\*\* \| 🔄 \*\*Running\*\* since <relative-time datetime="([0-9T:.Z-]{1,40})">/mu;
+// and its code review's (#2581)
+export const CODE_SINCE = /^\| 📝 \*\*Code Review\*\* \| 🔄 \*\*Running\*\* since <relative-time datetime="([0-9T:.Z-]{1,40})">/mu;
+// when a review of Codex's began, from codexState's reading, as a number (NaN where no time can be read): its row's
+// time, where that is no later than the summary's last change, or else that change
+export const beganOf = (read, row = SINCE) => {
+  const changed = Date.parse(read.at), since = Date.parse(row.exec(read.body ?? "")?.[1]);
+  return since <= changed ? since : changed;
+};
 // of its security review: { review, began }, review undefined where there is none it can read, or { unread: true };
-// began is when the review began as a number (NaN where no time can be read): its row's time, where that is no later
-// than the summary's last change, or else that change; changed is that last change (NaN where it cannot be read)
+// began is beganOf's; changed is the summary's last change (NaN where it cannot be read)
 export function codex(comments) {
   const read = codexState(comments);
   if (!read.state) return read;
-  const changed = Date.parse(read.at), since = Date.parse(SINCE.exec(read.body)?.[1]);
-  return { review: read.state.security_review, began: since <= changed ? since : changed, changed };
+  return { review: read.state.security_review, began: beganOf(read), changed: Date.parse(read.at) };
 }
 // what the check says where Codex's summary is there but cannot be read: a warning beside the status, which waits or
 // passes as it would with no summary at all

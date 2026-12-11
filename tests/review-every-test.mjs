@@ -53,9 +53,9 @@ ok(is(security(pull, [summary(none, done)], [], undefined, src, true, {}), true,
   const ready = { ready: Date.parse("2026-12-12T10:45:00Z") };
   const draft = said(`Security review: of ${HEAD}`, "2026-12-12T10:30:00Z");
   const after = said(`Security review: a second, of ${HEAD}`);
-  ok(is(sec(pull, [summary(none, running), draft, after], ready), false, "second review due"), "while Codex's runs, the draft's review, posted before it began, is not among the two");
+  ok(is(sec(pull, [summary(none, running), draft, after], ready), false, "Codex's runs. Mend: wait"), "while Codex's runs, the draft's review, posted before it began, is not among the two, and the words say to wait");
   ok(is(sec(pull, [summary(none, running), said(`Security review: of ${HEAD}`, "2026-12-12T11:30:00Z"), after], ready), true, ""), "two of the head after it began, one after the ready mark, pass it");
-  ok(is(sec(pull, [summary(none, running), said(`Security review: of ${HEAD}`, "2026-12-12T11:30:00Z"), said("Security review: a second, no commit named")], ready), false, "second review due"), "a second that names no commit is not among the two");
+  ok(is(sec(pull, [summary(none, running), said(`Security review: of ${HEAD}`, "2026-12-12T11:30:00Z"), said("Security review: a second, no commit named")], ready), false, "Codex's runs"), "a second that names no commit is not among the two");
   ok(is(sec(pull, [summary(none, running), said(`Security review: none needed, of ${HEAD}`, "2026-12-12T11:30:00Z")], ready), false, "security review not posted"), "with Codex's not completed and only a note, the words say none is posted");
 }
 {
@@ -82,6 +82,18 @@ const queue = [{ filename: "QUEUE.md", status: "modified", patch: "@@ -1 +1 @@\n
 ok(is(cr(pull, [summary(done, none)], queue), true, ""), "a queue-only one is held as before");
 const runs = cr(pull, [summary({ commit_sha: HEAD, status: "running" }, none), said(`Code review: of ${HEAD}`)]);
 ok(is(runs, false, "Codex's runs"), "while Codex's code review runs, the mend says to wait for it", runs);
+{
+  // While Codex's code review runs, only code reviews posted after it began count (its row's time, else the summary's
+  // last change: 11:00 here), as on the security side
+  const running = summary({ commit_sha: HEAD, status: "running" }, none);
+  const ready = { ready: Date.parse("2026-12-12T10:45:00Z") };
+  const after = said(`Code review: a second, of ${HEAD}`);
+  const drafted = cr(pull, [running, said(`Code review: of ${HEAD}`, "2026-12-12T10:30:00Z"), after], src, ready);
+  ok(is(drafted, false, "Codex's runs"), "while Codex's code review runs, the draft's review, posted before it began, is not among the two", drafted);
+  ok(is(cr(pull, [running, said(`Code review: of ${HEAD}`, "2026-12-12T11:30:00Z"), after], src, ready), true, ""), "two of the head after it began, one after the ready mark, pass it");
+  const row = { ...running, body: running.body.replace("the table", "\n| 📝 **Code Review** | 🔄 **Running** since <relative-time datetime=\"2026-12-12T10:20:00Z\">") };
+  ok(is(cr(pull, [row, said(`Code review: of ${HEAD}`, "2026-12-12T10:30:00Z"), after], src, ready), true, ""), "its row's time, where read, is when it began");
+}
 {
   const DEPENDABOT = { login: "dependabot[bot]", type: "Bot" };
   const bump = { ...opened(NEW), user: DEPENDABOT, head: { sha: HEAD, repo: { full_name: "o/r" } }, base: { repo: { full_name: "o/r", owner: { login: "someone" } } }, changed_files: src.length };

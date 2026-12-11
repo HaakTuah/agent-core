@@ -62,8 +62,9 @@
 // the merge.
 // Done: a ready pull request that needs a code review is merged neither before one has run on its head (Codex's, one
 // posted after its ready mark, or a check of a fix of a blocking finding of Codex's; of one opened from
-// review-every.mjs's day, Codex's and one posted that stands for the head, or two posted), nor while Codex's runs there
-// with none posted after the ready mark, nor while a blocking finding of Codex's code review is open on it.
+// review-every.mjs's day, Codex's and one posted that stands for the head, or two posted that stand so, one after its
+// ready mark and, while Codex's runs, both after it began), nor while Codex's runs there with none posted after the
+// ready mark, nor while a blocking finding of Codex's code review is open on it.
 // Usage:  node scripts/code-review-wait.mjs <the pull request, as GitHub's API gives it> <its comments, the same>
 //           [<its commits, the same> <its files, the same> [<the merges clean-merges.mjs proved>]]
 //         ADVISORY=false for a status that waits; BOUND=false and SINCE for a pull request from before the check; RUN_URL for
@@ -79,7 +80,7 @@ import { MIB, readOwn } from "./own-read.mjs";
 import { PROVED, RECEIPT, REVIEWED, blockingOf, codexFind, postedKind } from "./review-comments.mjs";
 import { formOf, marksWait } from "./review-marks.mjs";
 import { folded, inToolFolder, ruleByName, ruleFiles, toolFolders, wayLinks } from "./rule-files.mjs";
-import { RUNNING, UNREAD, codexState, codexs, newest } from "./review-codex.mjs";
+import { CODE_SINCE, RUNNING, UNREAD, beganOf, codexState, codexs, newest } from "./review-codex.mjs";
 import { WRITERS, asPosted, counted, reviewersOf, unreadBy, writersOf } from "./review-writers.mjs";
 import { named, standsFrom, unproved } from "./review-stands.mjs";
 import { pinsAlone, queueOnly, whole } from "./review-two.mjs";
@@ -119,7 +120,7 @@ export function judge(pull, comments, commits, files, rules = [], bound = true, 
   const checked = new Set([...checkedOf(flat(comments), read.state, pull, bound, more), ...nitFixes(flat(comments), commits, pull, bound, more, clearOf(flat(comments), read.state?.code_review, pull, bound, more, barred), barred)]);
   for (const at of barred) if (at !== sha) checked.delete(at);
   const marked = withMarks(judgeWith(sha, flat(comments), read.state?.code_review, pull, commits, files, rules, bound, merges, copy, more, checked, barred, open, held), pull, flat(comments), commits, files, bound, merges, more, checked);
-  const verdict = withEvery(marked, { pull, list: flat(comments), review: read.state?.code_review, commits, files, rules, bound, merges, copy, more, checked });
+  const verdict = withEvery(marked, { pull, list: flat(comments), review: read.state?.code_review, began: beganOf(read, CODE_SINCE), commits, files, rules, bound, merges, copy, more, checked });
   // (a summary whose state cannot be read is no review of Codex's, running or done: the check warns, and goes on)
   return read.unread ? { ...verdict, warning: UNREAD } : verdict;
 }
@@ -143,21 +144,28 @@ function withMarks(verdict, pull, list, commits, files, bound, merges, more, che
 // review that names a commit of the head's chain or, declaring no blocking finding, one the pull request's checked
 // fixes lead from (as the design check is read: review-marks.mjs's designed), the revision's reviewer's, and, where
 // Codex's code review has not completed, a second posted that stands so too, the one after the ready mark that
-// judgeWith already asks
-function withEvery(verdict, { pull, list, review, commits, files, rules, bound, merges, copy, more, checked }) {
+// judgeWith already asks; while Codex's runs, each posted after it began (began: beganOf's, a time that cannot be read
+// taken as the newest, so nothing is posted after it), as the security-review status counts its own
+function withEvery(verdict, { pull, list, review, began, commits, files, rules, bound, merges, copy, more, checked }) {
   if (!verdict.done || !everyOf(pull, verdict.sha, { commits, files, rules, merges, copy, more })) return verdict;
   const chain = standsFrom(pull, flat(commits), verdict.sha, merges);
   const carried = standsFrom(pull, flat(commits), verdict.sha, merges, fixesOf(commits, checked));
-  const posted = postedOf(list, pull, bound, more);
-  const standing = posted.filter((comment) => named(comment.body).some((at) => chain.has(at) || (carried.has(at) && blockingOf(comment.body) === 0)));
+  const runs = review !== null && typeof review === "object" && RUNNING.includes(review.status);
+  const standing = sinceBegun(postedOf(list, pull, bound, more), runs, began).filter((comment) => named(comment.body).some((at) => chain.has(at) || (carried.has(at) && blockingOf(comment.body) === 0)));
   const missing = missingOf({ codexDone: review !== null && typeof review === "object" && review.status === "completed", posted: standing, standing });
   if (missing === null) return verdict;
   // (while Codex's runs on the head, the mend is to wait for it first, as point 2 says)
-  const running = review !== null && typeof review === "object" && review.commit_sha === verdict.sha && RUNNING.includes(review.status);
+  const running = runs && review.commit_sha === verdict.sha;
   const why = missing === "posted" ? own`code review not posted. Mend: new comment opens: ${formOf("Code review")}`
     : running ? own`Codex's runs. Mend: wait, or fallback posts: ${formOf("Code review")}` : own`second code review due. Mend: fallback posts: ${formOf("Code review")}`;
   return bound ? { sha: verdict.sha, done: false, why } : { sha: verdict.sha, done: true, why: `before this check came, so not waited for: ${why}` };
 }
+// of the posted, while Codex's runs (`runs`), those posted after it began (`began`, a time that cannot be read taken as
+// the newest), else all
+const sinceBegun = (posted, runs, began) => {
+  const after = Number.isFinite(began) ? began : Infinity;
+  return runs ? posted.filter((comment) => (Date.parse(comment.created_at) || -Infinity) > after) : posted;
+};
 // whether withEvery asks its count of a pull request: opened from the count's day, its commits and files read, needing a
 // code review, and none of the kinds held as before
 function everyOf(pull, sha, { commits, files, rules, merges, copy, more }) {
