@@ -828,8 +828,9 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const dir = project("window"), t = TOOLS["Claude Code"];
   const hook = (cwd, command) => spawnSync("bash", ["-c", commandOf(t.commit)], { cwd, input: JSON.stringify({ session_id: "window", cwd, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: cwd } });
   const refused = ["bash s.sh && git push", "sh < s.sh; git push -u origin main", "sort --compress-program=sh f && git push", "f() { bash \"$@\"; }; f s.sh && git push",
-    "PATH=.:$PATH grep x && git push", "npm test && git push"].map(c => [c, hook(dir, c)]).filter(([, r]) => !(r.status === 2 && /^Not run: the command pushes and runs .+push in the next/su.test(r.stderr)));
-  const passed = ["git push -u origin main", "git add -A && git commit -m x && git push -u origin main", "npm test", "bash s.sh"].map(c => [c, hook(dir, c)]).filter(([, r]) => r.status !== 0);
+    "PATH=.:$PATH grep x && git push", "npm test && git push", "grep -no '^a [A-Za-z]*' f | tr a b"].map(c => [c, hook(dir, c)]).filter(([, r]) => !(r.status === 2 && /^Not run: the command pushes, or holds a text that would push .+, and runs .+push in the next.+from a file/su.test(r.stderr)));
+  const passed = ["git push -u origin main", "git add -A && git commit -m x && git push -u origin main", "npm test", "bash s.sh",
+    "gh api repos/o/r/issues/1/comments -f 'body=see `git status` here'"].map(c => [c, hook(dir, c)]).filter(([, r]) => r.status !== 0);
   ok(!refused.length && !passed.length, "a command that pushes and runs a shell's script the hook does not read, or a command under another's name, or a program, is refused, saying to push alone; a plain push, and a program or a script with no push, go through",
     [...refused, ...passed].map(([c, r]) => `${c}: ${r.status} ${r.stderr}`).join(" / "));
   // (a file written beside a push where the shell starts in git's folder, as an earlier command may leave it, is refused;
@@ -2460,6 +2461,20 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   const own = execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim();
   wrong.push(...["npm test && env ./*-p*", "npm test && nice ./*sh", "npm test && env *-p*"].filter(c => !commitOf(c, false, own)?.pushed || commitOf(c)?.pushed));
   ok(!wrong.length, "a command under another's name the command sets up is named where a commit word may reach it, and where it pushes, so is a shell's script the hook does not read; the forms alike, a plain push and `push` in a message's or another option's joined text are read as before", wrong.join(" | "));
+}
+// A field gh sends as data, its backticks left in the word (#2619): where gh is its part's own command word, the shell
+// runs none of them (one it runs opens a part of its own), so nothing pushes; one the shell runs, one before a shell or
+// a runner that hands gh's words to a shell, and a `$`, are read as before.
+{
+  const field = ["gh api repos/o/r/issues/1/comments -f 'body=a `git push` b'", "gh api repos/o/r/issues/1/comments -f \"body=see \\`git status\\` here\"",
+    "gh api repos/o/r/issues/1/comments --raw-field 'body=`git push origin HEAD`'", "gh api repos/o/r/issues/1/comments -F 'body=x `git push` y'",
+    "gh api repos/o/r/issues/1/comments --field 'body=`git push`'", "env gh api repos/o/r/issues/1/comments -F body=@c.md"].filter(c => commitOf(c)?.pushed);
+  const run = ["gh api repos/o/r/issues/1/comments -f \"body=`git push`\"", "gh api repos/o/r/issues/1/comments -f body=`git push`",
+    "eval gh api repos/o/r/issues/1/comments -f 'body=`git push`'", "parallel gh api repos/o/r/issues/1/comments -f 'body=`git push`' ::: 1",
+    "watch gh api repos/o/r/issues/1/comments -f 'body=`git push`'", "sh -c \"gh api repos/o/r/issues/1/comments -f 'body=\\`git push\\`'\"",
+    "env gh api repos/o/r/issues/1/comments -f 'body=`git push`'", "gh api repos/o/r/issues/1/comments -f 'body=$(git push)'"].filter(c => !commitOf(c)?.pushed);
+  ok(!field.length && !run.length, "a backtick left in a field gh sends as data, gh its part's own command word, pushes nothing; one the shell runs, one gh is handed through a wrapper or a shell, and a `$`, still push",
+    [...field, ...run].join(" | "));
 }
 ok(["echo commit -m x | xargs git", "ls | xargs -n1 git -C sub", "parallel git ::: commit", "parallel git :::: cmds", "parallel git ::: status", "echo commit | xargs -I{} git {} -m x",
   "echo commit | xargs -I % git % -m x", "echo commit | xargs -i git {} -m x", "echo commit | xargs --replace git {} -m x", "echo commit | xargs -0I add git add -m x",

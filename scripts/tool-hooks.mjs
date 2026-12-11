@@ -21,7 +21,8 @@
 //   git was reached: a script, a program, a form of command the text gate does not follow; and so is each commit of a
 //   release trial's clone, which a command that runs the core's trial-commit.mjs names or the script adds as it runs,
 //   read the same way, the clone kept from then on (clonesOf, keptClones; #2368). Since that reading comes
-//   only at the next command, a command that pushes and runs anything but git's own that stage, commit and push, a
+//   only at the next command, a command that pushes, or holds a text the hook cannot tell from a script that would,
+//   and runs anything but git's own that stage, commit and push, a
 //   move and a word that only prints, reads or tests (a program, a script, a wrapper, an assignment, a setting or an
 //   option of git's that runs a program, a write into git's files) is refused, saying to push in a command of its own.
 //   A step an entry of the project's allowed calls matches runs only in its kind's plain form, a file it sends read as
@@ -1632,7 +1633,7 @@ const runsPast = (words, heads, i, optsOnly) => !DATA.has(nameOf(words[heads[i]]
 // watch …`, `sudo -u x -g gh watch …`))
 const valuedAt = (words, heads, i) => heads.wrapped.has(heads[i]) && OWNED.has(programName(words, i)) && /^-/u.test(words[i - 1] ?? "");
 function programsOf(words, heads) {
-  const at = Object.assign([], { valued: new Set() });
+  const at = Object.assign([], { valued: new Set(), heads });
   for (let i = 0, optsOnly = true; i < words.length; i++) {
     const head = heads[i], before = at[i - 1] ?? -1, past = head >= 0 && head !== i;
     if (!past) optsOnly = true;
@@ -1659,15 +1660,18 @@ const scriptOf = (w, program, short) => {
   if (short?.test(w)) return w.replace(short, "");
   return OWNED.has(program) && OPTION.test(w) ? null : w;
 };
-const textGiven = (prev, program, w) => OWNED.has(program) && !OPTION.test(w) && (TEXT_OPTS.test(prev) || TEXTS.test(prev) || TEXT_FULL.test(prev)
-  || (program === "gh" && FIELD_OPTS.test(prev) && /^[\w.[\]-]+=[^$`]*$/u.test(w)));
-// (gh's options whose word is a field, `key=value`, sent to the host as data)
+const textGiven = (prev, program, w, own) => OWNED.has(program) && !OPTION.test(w) && (TEXT_OPTS.test(prev) || TEXTS.test(prev) || TEXT_FULL.test(prev)
+  || (program === "gh" && FIELD_OPTS.test(prev) && (own ? /^[\w.[\]-]+=[^$]*$/u : /^[\w.[\]-]+=[^$`]*$/u).test(w)));
+// (gh's options whose word is a field, `key=value`, sent to the host as data: one with no `$` where gh is its part's
+// own command word, nothing before it that may hand its words to a shell, since a backtick left in a word is one the
+// shell does not run (one it runs opens a part of its own); one with no `$` or backtick wherever gh stands (#2619))
 const FIELD_OPTS = /^(?:-[fF]|--field|--raw-field)$/u;
+const ownHead = (ats, at) => at >= 0 && ats.heads[at] === at && !ats.heads.wrapped.has(at);
 const scriptPushes = (words, i, ats, subs, near) => {
   const w = words[i].replace(/\\_/gu, " ");
   if (!/[\s$`\\*?[{]|git-/u.test(w.replace(/["']/gu, "")) || !/p|git|[\\*?[{$`]/u.test(w)) return false;
   const at = ats[i], program = ats.valued.has(at) ? "" : programName(words, at), script = scriptOf(w, program, shortOf(words, at, program, subs));
-  return script !== null && !textGiven(words[i - 1] ?? "", program, w)
+  return script !== null && !textGiven(words[i - 1] ?? "", program, w, ownHead(ats, at))
     && [...new Set(readsAs(script))].some(t => PUSH_WORD.test(t) || builtPushes(t, near));
 };
 // (a word the shell fills from a variable or a substitution where git could stand, a command's word or one after a
@@ -4624,7 +4628,7 @@ function commit(input) {
 function pushOf(root, command, at, made) {
   const sent = sentOff(root, command, at);
   if (sent || !made?.pushed) return sent;
-  return `Not run: the command pushes and runs ${made.named}, so what that commits would be read only at the next command, after the push (floor rules 1 and 11). Run it in a command of its own, then push in the next, once the hook has read what it committed; where git runs it for the push itself, push without it.`;
+  return `Not run: the command pushes, or holds a text that would push where a shell ran it (a push's words, a backtick, a \`$\` or a pattern the shell may fill, read as a script wherever the hook cannot tell it is data), and runs ${made.named}, so what that commits would be read only at the next command, after the push (floor rules 1 and 11). Run it in a command of its own, then push in the next, once the hook has read what it committed; where git runs it for the push itself, push without it; where it pushes nothing, give such a text from a file (\`gh api … -F body=@<file>\`, \`grep -f <file>\`).`;
 }
 
 // A commit whose additions cannot be read: asked once where the commit is all the command does and it runs nothing as
