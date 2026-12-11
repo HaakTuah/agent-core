@@ -114,8 +114,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      personal terms' take-out (`scripts/issue-terms.mjs`, which edits only an
      insider's text), the orchestrator's lease (`scripts/lease.mjs`, at each wake and in the look), the ideas a call of the
      stand-in's missed (`scripts/stand-in-missed.mjs`, in the look: of every comment its issue, time, body and whether
-     the owner's account wrote it; of the open ideas their number, above 0, title, opener and filing, never a pull
-     request's; and the `labeled` events of those that lack a verdict), and the age of the
+     the owner's account wrote it, a comment whose issue's number is in no form dropped; of the open ideas their number,
+     above 0, title, opener and filing, never a pull request's; and the events of at most 100 of those a call missed by
+     their filing or take-up, of which it keeps the last label `enhancement`'s time; each title written into the look's
+     issue as a span of code, no more than 100 of them), and the age of the
      open bugs (`scripts/bug-age.mjs`, in the look: of each open bug its number, above 0, opening time, labels and
      opener alone, one counted only where an owner or GitHub's job opened it, the right of at most 10 other openers
      GitHub calls the repository's, each a person's login, read as the security-review check reads one, oldest bug
