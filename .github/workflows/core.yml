@@ -237,19 +237,19 @@ jobs:
           # (how the copy is mended: written again by the sync, or, carried, taken again as the library holds it)
           again="write it whole at the pin again, from a clone of the core (node <the clone>/scripts/sync.mjs $PIN); a change to the core is made in the core's own repository."
           [ -z "$LIBRARY" ] || again="take the library's files under $LIBRARY again as its own repository holds them, whose sync writes its copy; a change to the core is made in the core's own repository."
-          # (what the core keeps to itself is no part of a copy: its own .gitattributes says which folder)
+          # (what the core keeps to itself is no part of a copy: its own .gitattributes says which folder or file)
           # (the copy a folder, and entry by entry as the core's scripts/copy-tree.mjs compares, which says why; each path
           # quoted as git quotes it, so none prints raw or passes for two entries)
           entries() { git -C "$1" -c core.quotePath=true ls-tree -r --full-tree "$2" | sed 's/^100755 blob /100644 blob /'; }
-          # (the pin's tree without each top-level entry its .gitattributes keeps in the core, reports, words and tests,
-          # built as scripts/copy-tree.mjs builds it, from the same list, so that no name inside such a folder, however
-          # git quotes it, is taken for part of the copy)
+          # (the pin's tree without each top-level entry its .gitattributes keeps in the core, reports, words, tests and
+          # the core's own AGENTS.md and CLAUDE.md, built as scripts/copy-tree.mjs builds it, from the same list, so that
+          # no name inside such a folder, however git quotes it, is taken for part of the copy)
           tree=$PIN
-          for kept in reports words tests; do
-            if grep -q -s -x "/$kept export-ignore" .core-at-pin/.gitattributes; then
-              # (the whole entry matched, its name after the first tab exactly that folder's; grep's "none left" is no
-              # fault, any other failure is)
-              tree=$(git -C .core-at-pin ls-tree -z "$tree" | { grep -z -v -x -e "[^"$'\t'"]*"$'\t'"$kept" || [ $? -eq 1 ]; } | git -C .core-at-pin mktree -z)
+          for kept in reports words tests AGENTS.md CLAUDE.md; do
+            if grep -q -s -x -F "/$kept export-ignore" .core-at-pin/.gitattributes; then
+              # (the whole entry matched, its name after the first tab exactly that entry's, a dot in it a dot; grep's
+              # "none left" is no fault, any other failure is)
+              tree=$(git -C .core-at-pin ls-tree -z "$tree" | { grep -z -v -x -e "[^"$'\t'"]*"$'\t'"${kept//./\\.}" || [ $? -eq 1 ]; } | git -C .core-at-pin mktree -z)
             fi
           done
           rev=${COPY%%:*} dir=${COPY#*:} want=$(entries .core-at-pin "$tree") id=$(git -C "$SRC" rev-parse -q --verify "$COPY" || true)

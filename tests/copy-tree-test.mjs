@@ -76,8 +76,19 @@ const wordsOnly = commit("* -text\n/words export-ignore\n");
 ok(copyTree(wordsOnly, repo) === archived(wordsOnly) && paths(copyTree(wordsOnly, repo)).includes("reports/one.md"), "a pin with the words line alone: that folder out, reports kept");
 // the core's tests (#527): known before any pin holds their line, so a pin without it keeps them, as every release did
 ok(paths(bothTree).includes("tests/one-test.mjs"), "a pin without the tests line keeps tests/ (#527)");
+// the core's own rule files (#2590): out at the top alone, as git archive leaves them, a rule file deeper down and a
+// name that only starts the same kept; a pin without their lines keeps them
+write("AGENTS.md", "# The core's own\n");
+write("CLAUDE.md", "@AGENTS.md\n");
+write("setup/CLAUDE.md", "a rule file deeper down stays\n");
+write("AGENTS.mdx", "a name that only starts the same stays\n");
+const ruleFiles = commit("* -text\n/reports export-ignore\n/words export-ignore\n/tests export-ignore\n/AGENTS.md export-ignore\n/CLAUDE.md export-ignore\n");
+const ruleTree = copyTree(ruleFiles, repo);
+ok(ruleTree === archived(ruleFiles) && !paths(ruleTree).some((p) => p === "AGENTS.md" || p === "CLAUDE.md") && ["setup/CLAUDE.md", "AGENTS.mdx"].every((p) => paths(ruleTree).includes(p)),
+  "a pin with the rule files' lines: neither at the top, exactly as git archive copies, the one deeper down and the near name kept (#2590)", `${ruleTree} against ${archived(ruleFiles)}`);
 const all = commit("* -text\n/reports export-ignore\n/words export-ignore\n/tests export-ignore\n");
 const allTree = copyTree(all, repo);
+ok(["AGENTS.md", "CLAUDE.md"].every((p) => paths(allTree).includes(p)), "a pin without the rule files' lines keeps both (#2590)");
 ok(allTree === archived(all) && !paths(allTree).some((p) => /^(reports|words|tests)\//.test(p)), "a pin with the tests line too: none of the three, exactly as git archive copies (#527)", `${allTree} against ${archived(all)}`);
 
 // any other spelling of the line: the whole tree, so only a copy that still holds the folder can equal it
@@ -177,6 +188,11 @@ ok(lines.every((line) => KEPT.some((name) => line === `/${name} export-ignore`))
 const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
 const astray = tracked.filter((file) => /-test\.mjs$/.test(file) && !file.startsWith("tests/"));
 ok(lines.includes("/tests export-ignore") && astray.length === 0, "every test of the core's own scripts is under tests/, which the copy leaves out (#527)", astray.join(" "));
+// no file Claude Code loads by itself, with what it imports, the first time a session reads a file in its folder (a
+// CLAUDE.md, a CLAUDE.local.md, an AGENTS.md where that folder has no CLAUDE.md, a rule of .claude/rules/) stands in the
+// copy: under a project's core/ it would bring the core's own rules, which bind no project, into its sessions (#2590)
+const loaded = tracked.filter((file) => /(?:^|\/)(?:CLAUDE|CLAUDE\.local|AGENTS)\.md$|(?:^|\/)\.claude\/rules\//.test(file) && !KEPT.some((k) => file === k || file.startsWith(`${k}/`)));
+ok(lines.includes("/AGENTS.md export-ignore") && lines.includes("/CLAUDE.md export-ignore") && loaded.length === 0, "no rule file Claude Code loads by itself stands in the copy (#2590)", loaded.join(" "));
 // (and the other way round: a file of another name under tests/, which a script a project runs might import, would be
 // missing from every copy, #614; but tests/mutation/, which pins the core's own mutation tool for its own workflow
 // (#581), holds its package files and no code a script could import, and so do tests/lint/, which pins its linter

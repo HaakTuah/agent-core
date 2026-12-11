@@ -1,7 +1,7 @@
 # agent-core
 
-In a project, this file is its copy of the core's (`core/AGENTS.md`) and none of the project's: a session working there
-follows the project's own `AGENTS.md`, and reads this one only as the core's text (`README.md`, "The copy's own files").
+This file is the core's own, which a project's copy of the core leaves out: a session working in a project follows the
+project's own `AGENTS.md` (`README.md`, "The copy's own files").
 
 The shared core of the owner's agent-built projects: a floor every project takes whole and modules each project picks
 (`README.md`).
