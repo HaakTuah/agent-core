@@ -11,7 +11,7 @@ import { mended } from "../scripts/mend.mjs";
 import { report } from "../scripts/tests-named.mjs";
 import { MAP, NETWORK, partsCarried, plan, problems, readMap, runIn } from "../scripts/tests-run.mjs";
 import { WORKFLOW } from "../scripts/tests-parts.mjs";
-import { root, scratchDir } from "../scripts/scratch-core.mjs";
+import { removeScratch, root, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what) => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}`); } };
@@ -66,6 +66,18 @@ const said = problems(bad, files, carried);
 ok(said.length === 5 && ["gone-test.mjs is no test", "z-test.mjs is given the part nowhere", "k-test.mjs is given the part network", "its \"default\", network", "a-test.mjs, under \"linux\""].every(w => said.some(p => p.includes(w)))
   && mended(said.map(p => `FAIL: ${p}`).join("\n")), "a map line for a file not there, a part no job carries, the part network as a test's or the default, and a file of \"linux\" with no part each fail with its mend", said.join(" | "));
 ok(problems(readMap(fs.readFileSync(path.join(root, MAP), "utf8")), fs.readdirSync(path.join(root, "tests")), carried).length === 0, "the core's own map has nothing wrong");
+
+// ---- the cleanup is never the suite's failure (#2584): a folder still held is left, with one line, and the suite passes ----
+// (a removal Windows refuses, EPERM, as one a program still holds open does there; the same on every system, by a stand-in
+// for the removal in a process of its own)
+const held = scratchDir("tests-run-held-"), gone = scratchDir("tests-run-gone-");
+fs.writeFileSync(path.join(held, "open.txt"), "held\n");
+fs.writeFileSync(path.join(held, "refuse.mjs"), "import fs from 'node:fs';\nimport { syncBuiltinESMExports } from 'node:module';\nconst real = fs.rmSync;\nfs.rmSync = (dir, ...rest) => { if (String(dir).includes('-held-')) throw Object.assign(new Error('EPERM, Permission denied'), { code: 'EPERM', syscall: 'rm' }); return real(dir, ...rest); };\nsyncBuiltinESMExports();\n");
+const remove = (...dirs) => spawnSync(process.execPath, ["--import", path.join(held, "refuse.mjs"), "--input-type=module", "-e", `import { removeScratch } from ${JSON.stringify(new URL("../scripts/scratch-core.mjs", import.meta.url).href)}; for (const d of ${JSON.stringify(dirs)}) removeScratch(d);`], { encoding: "utf8" });
+const refused = remove(held), freed = remove(gone, path.join(gone, "never-made"));
+ok(refused.status === 0 && refused.stderr.trim().split("\n").length === 1 && refused.stderr.includes("EPERM") && fs.existsSync(path.join(held, "open.txt")),
+  "a folder the system refuses to remove is left, with one line on stderr, and the process exits 0", refused.stderr);
+ok(freed.status === 0 && freed.stderr === "" && !fs.existsSync(gone), "a folder that can be removed, or that is not there, is removed or passed over with no line", freed.stderr);
 
 // ---- what holds it: a test added runs, in its part, with no change under .github/ ----
 const made = scratchDir("tests-run-");
@@ -124,7 +136,7 @@ try {
   ok(noMap.status === 1 && mended(noMap.stderr, { from: made }), "where the map cannot be read it fails, saying its mend", noMap.stderr);
   const noParts = runner(" ");
   ok(noParts.status === 1 && mended(noParts.stderr, { from: made }), "and so where it is given no parts", noParts.stderr);
-} finally { fs.rmSync(made, { recursive: true, force: true }); }
+} finally { removeScratch(made); }
 
 console.log(`${count - failed} of ${count} passed`);
 if (failed) process.exitCode = 1;
