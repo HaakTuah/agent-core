@@ -199,14 +199,18 @@ function builtMark(words, escaped, patterned) {
 // (the word being pushed's unquoted start, `plain`, from where it first holds something quoted or escaped (`bare`) and
 // what a joined fd option took off its front)
 const bareAt = (words, bare, cut) => void words.plain.set(words.length, Math.max(0, bare - cut));
+// (whether the word so far holds anything but digits and signs, `seen.odd`, marked as each character joins it, `ch`
+// where the word `grew`, where reading the whole word again at each sign took seconds for a long word of signs alone)
+const oddAt = (seen, ch, grew) => void (seen.odd ||= grew && /[^\d&<>|]/u.test(ch));
 // (`bare`: where the word so far first holds something quoted or escaped, Infinity where nothing is)
-const innerOf = (ch, word, bare) => /[<>]/u.test(ch) && (/[^\d&<>|]/u.test(word) || (bare < Infinity && word !== ""));
+const innerOf = (ch, word, bare, seen) => /[<>]/u.test(ch) && (seen.odd || (bare < Infinity && word !== ""));
 // (where the shell's word ends, read at `ch`, an unquoted character of the word so far: at an inner sign (innerOf), or
 // at the unquoted `&` just before it (`amp`) that opens a `&>`; -1 where `ch` is no inner sign)
-const cutOf = (ch, word, bare, amp) => (!innerOf(ch, word, bare) ? -1 : ch === ">" && amp === word.length - 1 ? amp : word.length);
+const cutOf = (ch, word, bare, amp, seen) => (!innerOf(ch, word, bare, seen) ? -1 : ch === ">" && amp === word.length - 1 ? amp : word.length);
 function wordsOf(part) {
   const words = [], slashed = part.includes("\\");
   let word = "", quote = null, quoted = false, open = false, built = false, braced = false, fd = false, cut = -1, amp = -1, bare = Infinity;
+  const seen = { odd: false };
   Object.assign(words, { built: new Set(), escaped: new Set(), patterned: new Set(), literal: new Set(), inner: new Map(), plain: new Map(), fills: new Set() });
   const end = () => {
     const joins = fd && FD_JOINED.exec(word), rest = joins ? joins[2] ?? joins[4] : word, kept = rest || (quoted && !joins);
@@ -220,14 +224,16 @@ function wordsOf(part) {
     quoted = built = braced = false;
     cut = amp = -1;
     bare = Infinity;
+    seen.odd = false;
   };
   for (let k = 0; k < part.length; k++) {
-    const ch = part[k], opens = quote === null && OPENS.exec(part.slice(k, k + 2));
+    const ch = part[k], opens = quote === null && OPENS.exec(part.slice(k, k + 2)), was = word.length;
     if (escapes(part, k, quote)) { open ||= k + 1 === part.length; literalAt(words, part[k + 1], "'"); bare = Math.min(bare, word.length); word += part[++k] ?? ""; }
     else if (quote) { if (ch === quote) quote = null; else { literalAt(words, ch, quote); fillAt(words, ch, quote); word += ch; } }
     else if (opens) { [, quote] = opens; k += opens[0].length - 1; quoted = true; bare = Math.min(bare, word.length); built ||= opens[0] === "$'" && slashed; }
     else if (BLANK.test(ch)) end();
-    else { braced ||= /[{*?[]/u.test(ch); if (cut < 0) cut = cutOf(ch, word, bare, amp); amp = ch === "&" ? word.length : -1; fillAt(words, ch, null); word += ch; }
+    else { braced ||= /[{*?[]/u.test(ch); if (cut < 0) cut = cutOf(ch, word, bare, amp, seen); amp = ch === "&" ? word.length : -1; fillAt(words, ch, null); word += ch; }
+    oddAt(seen, part[k], word.length > was);
   }
   end();
   words.open = open || quote !== null;
@@ -1786,7 +1792,7 @@ const headOf = (words, i) => (words.inner?.has(i) ? words[i].slice(0, words.inne
 // `test` takes: the hook does not part such a redirection from its word as the shell does, nor read a `{fd}>` as one,
 // so where the part names git, `eval` or a shell, the words each is given, and which word is the command, may not be
 // those the hook reads; read once a word. Words no reading marked (`inner` absent) are taken as holding one.)
-const gluedSome = words => !words.inner || words.inner.size > 0;
+const gluedSome = words => words.inner.size > 0;
 const gluedPart = (words, test) => gluedSome(words) && words.some((_, k) => test(headOf(words, k)));
 const shellNamed = w => SHELLS.has(nameOf(w));
 // (a shell's options from `i`, its redirections passed over, `-o` and `+o` taking the next word that is no
