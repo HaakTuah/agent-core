@@ -46,8 +46,8 @@ ready", `tasks/reviews.md`): its builder reads the checks of the default branch'
 prints them) and, where none failed, merges it or turns auto-merge on, as `tasks/reviews.md`, "Review in the
 background", says. Where one
 failed, no pull request but its fix merges, save a test that reaches the network whose failure the network alone caused, run again once
-and filed (`tasks/tests.md`, "A test that reaches the network runs once per batch"), never a check that guards against
-harm (floor rule 14): the session that reads it so, a builder before its merge or the orchestrator on its wake, turns
+and filed (`tasks/tests.md`, "A test that reaches the network runs once per batch"), and save a failure only on a
+platform the pull requests do not test on (the rule below), never a check that guards against harm (floor rule 14): the session that reads it so, a builder before its merge or the orchestrator on its wake, turns
 auto-merge off on every other open pull request (`tasks/github-calls.md`) and gives the fix the first lane, or takes it
 as a bug ("Bugs don't wait") where no open pull request says it fixes it. A release is cut, and a build published, only
 where every check on the default branch's newest commit passed, or, for the core's own release, on the commit of it its
@@ -65,6 +65,22 @@ costs the users one run's wait. Held by the release workflow, which cuts none fr
 it; by the step of the sync notes, for a project's publishing; by the host's ruleset, as its owner sets it; a red
 default branch fixed first, by nothing yet: a check that failed each pull request while it is red would fail its fix
 too, and auto-merge already on merges a pull request that went green before the default branch went red.
+
+**A failure only on a platform the pull requests do not test on holds no merge** (#2600). By default, where a check
+fails on the default branch's newest commit only on a platform its pull requests do not test on, its suites there run
+on a schedule alone (in the core, the Windows suites of `tests.yml` and the Windows upgrade test of `release.yml`), the
+other pull requests merge as they would: whoever finds it files it as a bug at once, or adds to the one that stands,
+and it is fixed in a lane of its own ahead of the other bugs. The one condition that changes it: where the same check
+fails on a platform the pull requests do test on, it holds merges as the rule above says. It does not mean such a
+failure waits, nor that the scheduled look stops counting it, nor that a release is cut or a build published from a
+commit whose checks failed on any platform: none is until every check on the default branch's newest commit has passed
+again, that platform's included (floor rule 12). Reason: such suites show a fault only after its merge, and on 11
+December 2026 three faults seen only on Windows held every merge of the core for three and a half hours. Held by
+`core/scripts/merge-line.mjs`, which reads the runs a push started, never a suite a schedule alone runs, and in the
+core sets aside its release workflow's jobs on Windows, saying so, with `tests/merge-line-test.mjs`; by the release
+workflow, which cuts none from a commit with a failed check (the core's `release.yml`); by the scheduled look's issue,
+which lists every failure and says which hold merges (`core/scripts/look.mjs`); the bug filed and its lane, by nothing
+yet.
 
 **Ready pull requests merge in a line.** By default only the first whose reviews answered, none blocking, is brought up
 to date; one in a round of fixes keeps its place and lets the next go first. The orchestrator keeps the order; with
