@@ -1,5 +1,6 @@
 {
   "rule": "tasks/ways.md: A session the core starts runs under the project's settings",
+  "holder": "check: scripts/session-watch.mjs, in part",
   "behind": ["#2322"],
   "number": "correction: rule missing; outcome: fast"
 }

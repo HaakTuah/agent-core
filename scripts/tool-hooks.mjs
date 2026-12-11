@@ -3234,18 +3234,27 @@ export function farStart(input, kind, windows = process.platform === "win32") {
   return null;
 }
 
+// The names of a path after its root, cut where the system cuts a path: a `\` a character of a name on any system but
+// Windows (`paths` the system's path rules).
+const namesOf = (p, paths = path) => p.slice(paths.parse(p).root.length).split(paths.sep === "/" ? /\/+/u : /[\\/]+/u).filter(Boolean);
+
 // A path with its links followed (the file an edit through a link writes), a link to what does not exist yet too, as
 // far as the path exists, the rest as named (a link's target read from where its folder really lies); forty links
 // deep at most, as the system follows them. Read by the system's own resolver, which on Windows also writes a short
-// name (C:\Users\RUNNER~1, a temp folder's say) long, as git names the root: Node's own leaves it short (#2041).
+// name (C:\Users\RUNNER~1, a temp folder's say) long, as git names the root: Node's own leaves it short (#2041). Where
+// the whole path does not exist, its folders are read down from its root to the first that does not, so a path costs a
+// read a folder that exists, and two, where reading up from its end cost one a folder, existing or not (#2578).
 function real(p, depth = 0) {
-  const rest = [];
-  for (let at = p; ; at = path.dirname(at)) {
-    try { return path.join(fs.realpathSync.native(at), ...rest); } catch {}
-    try { if (depth < 40 && fs.lstatSync(at).isSymbolicLink()) return real(path.join(path.resolve(fs.realpathSync.native(path.dirname(at)), fs.readlinkSync(at)), ...rest), depth + 1); } catch {}
-    if (path.dirname(at) === at) return p;
-    rest.unshift(path.basename(at));
+  try { return fs.realpathSync.native(p); } catch {}
+  const { root } = path.parse(p), names = namesOf(p);
+  let at = root;
+  for (const [i, name] of names.entries()) {
+    const next = path.join(at, name), rest = names.slice(i + 1);
+    try { fs.realpathSync.native(next); at = next; continue; } catch {}
+    try { if (depth < 40 && fs.lstatSync(next).isSymbolicLink()) return real(path.join(path.resolve(fs.realpathSync.native(at), fs.readlinkSync(next)), ...rest), depth + 1); } catch {}
+    try { return path.join(fs.realpathSync.native(at), name, ...rest); } catch { return p; }
   }
+  return p;
 }
 
 // A path from the project's root, "/" between its parts, links followed, or null where it lies outside it.
@@ -4010,8 +4019,8 @@ const treeOf = (top, dirs) => {
 // where it ends; `..` taken after the links before it, as the disk takes it; 40 links at most; a root, a drive's or a
 // share's, taken whole before the walk, so it is never joined again; `paths` the system's path rules)
 export function chainOf(p, paths = path) {
-  const places = [], partsOf = q => q.slice(paths.parse(q).root.length).split(paths.sep === "/" ? /\/+/u : /[\\/]+/u).filter(Boolean);
-  let at = paths.parse(p).root, rest = partsOf(p), links = 0;
+  const places = [];
+  let at = paths.parse(p).root, rest = namesOf(p, paths), links = 0;
   while (rest.length) {
     const part = rest.shift();
     if (part === ".") continue;
@@ -4022,7 +4031,7 @@ export function chainOf(p, paths = path) {
     if (++links > 40) break;
     places.push(next);
     if (paths.parse(to).root) at = paths.resolve(at, paths.parse(to).root);
-    rest = [...partsOf(to), ...rest];
+    rest = [...namesOf(to, paths), ...rest];
   }
   return [...places, at];
 }
@@ -4327,7 +4336,9 @@ function ledAll(parts, starts) {
   return dirs;
 }
 // (git's places: the files and folders of git's settings, and the folders git keeps the project's repository in, read
-// from its `.git` where that is a file, as a work tree's or a moved folder's is; each as named and as the disk holds it;
+// from its `.git` where that is a file, as a work tree's or a moved folder's is; each as named and as the disk holds it,
+// each also read from the project's root: one named from a root with no drive (`/etc/gitconfig`) so lies on Windows on
+// the project's drive too, and one a variable names relatively in the project's folder too, where a command's own lands;
 // never a device such as /dev/null, where git's settings may be set to be read from and a write changes nothing)
 function gitPlaces(top) {
   const home = os.homedir(), places = [path.join(home, ".gitconfig"), path.join(process.env.XDG_CONFIG_HOME || path.join(home, ".config"), "git"), "/etc/gitconfig", process.env.GIT_CONFIG_GLOBAL, process.env.GIT_CONFIG_SYSTEM].filter(p => p && !DEVICES.test(p));
@@ -4338,7 +4349,7 @@ function gitPlaces(top) {
       places.push(own, path.resolve(own, fs.readFileSync(path.join(own, "commondir"), "utf8").trim()));
     } catch {}
   }
-  return [...new Set(places.flatMap(p => [path.resolve(p), real(path.resolve(p))]))];
+  return [...new Set(places.flatMap(p => [path.resolve(p), ...(top ? [path.resolve(top, p)] : [])]).flatMap(p => [p, real(p)]))];
 }
 // (whether an edit's file, as named or as the disk holds it, links followed, lies in a folder named `.git`, is a
 // `.gitconfig` or lies in one of git's places; a file that only ends as git's settings do (`templates/gitconfig`,
@@ -4360,7 +4371,17 @@ const wordPaths = (words, heads, k, place) => {
   const t = homeOf(pathIn(words[k]));
   return t === "" || t.startsWith("-") || (heads[k] === k && !/[\\/]/u.test(t)) ? [] : place.cwds.map(d => path.resolve(d, t));
 };
-const lands = (words, heads, k, place) => wordPaths(words, heads, k, place).some(p => { const r = real(p); return place.places.some(at => within(at, p) || within(at, r)); });
+// (each path read from the disk once in a reading of one command, which changes nothing on the disk while it is read:
+// a command of many words naming the same file reads it once, where a read each took seconds on Windows, #2578)
+// (`reals`: the paths so read in the reading of one command by mainMoveOf, texts it runs within it included; null
+// outside one)
+let reals = null;
+const realIn = p => {
+  if (!reals) return real(p);
+  if (!reals.has(p)) reals.set(p, real(p));
+  return reals.get(p);
+};
+const lands = (words, heads, k, place) => wordPaths(words, heads, k, place).some(p => { const r = realIn(p); return place.places.some(at => within(at, p) || within(at, r)); });
 // (whether a word, so read, is a path the guard does not read: farPath)
 const farWord = (words, heads, k, place) => wordPaths(words, heads, k, place).some(p => farPath(p, place.top));
 // (whether a word names git's own folder or a file of its settings without landing there: a folder `.git`, a
@@ -4502,6 +4523,11 @@ function partRead(parts, p, place, onward) {
   return { words: gone, heads: goneHeads, why: (gluedPart(gone, isGit) ? GLUED_GIT : null) ?? gone.map((_, i) => gitMoveOf(gone, goneHeads, i, place)).find(Boolean) ?? partMoveOf(words, heads, place) };
 }
 export function mainMoveOf(text, root, cwd = root, outer = NO_OUTER, read = textsBudget(text)) {
+  if (reals) return mainMoveRead(text, root, cwd, outer, read);
+  reals = new Map();
+  try { return mainMoveRead(text, root, cwd, outer, read); } finally { reals = null; }
+}
+function mainMoveRead(text, root, cwd, outer, read) {
   const said = joined(text), parts = partsRead(said, said !== text), top = root ? realOf(root) : null, cwds = ledAll(parts, outer.cwds ?? [cwd ?? top]);
   if (roughHeld(parts, said)) return mainRefusal(ROUGH_HELD);
   if (cwds === null) return mainRefusal("moves from folder to folder more often than the hook follows");

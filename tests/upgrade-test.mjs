@@ -70,6 +70,7 @@ import { ASIDE } from "../scripts/sync-pins.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { licenceOk } from "../scripts/licences.mjs";
 import { compared } from "../scripts/release-trial.mjs";
+import { adoptionAnswerOf } from "../scripts/trial-adoption.mjs";
 import { evaluate, pathsLetThrough, runWorkflow } from "../scripts/workflow-run.mjs";
 import { eventFile } from "../scripts/check.mjs";
 import typesStep from "../scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs";
@@ -226,6 +227,8 @@ if (inPart("newer", KIND_JS)) {
   const m = node(theCore, path.join(theCore, "scripts", "adoption.mjs"));
   const line = /^taking the core at ([0-9a-f]{7}): attached: yes in [\d.]+ s from an empty repository; a builder reads \d+ bytes at its start$/mu.exec(m.out);
   ok(m.status === 0 && line?.[1] === head.slice(0, 7) && m.out.includes(`\nbeside ${starts.at(-1)} (`) && /^(neither grew|grew: .*)$/mu.test(m.out) && git(theCore, "worktree", "list").split("\n").length === 1, `taking the core at the commit under test ends with attached: yes, timed and its builder's start read beside ${starts.at(-1)}'s, the worktrees taken out again`, m.out);
+  const { adoption } = adoptionAnswerOf(m.out, head);
+  ok(adoption?.verdict === "attached: yes" && adoption.beside === String(starts.at(-1)) && Array.isArray(adoption.grew), "its last line is what a release's trial records of it, read by the trial's own reader (#1113)", m.out);
   console.log(m.out.trim());
 }
 
