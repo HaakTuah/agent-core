@@ -5,7 +5,8 @@
     "check: scripts/tools-offer.mjs, in part"
   ],
   "behind": [
-    "#1115"
+    "#1115",
+    "#2577"
   ],
   "number": "check fires; outcome: robust; rare harm"
 }

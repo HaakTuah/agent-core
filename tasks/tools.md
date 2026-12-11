@@ -74,10 +74,11 @@ each tool whose documentation gives the events, three hooks of `scripts/tool-hoo
 rule 3 protects, asking once whether the session may change it; before a commit, refusing a secret or a personal term
 (floor rules 1 and 11), and before every shell command and at a stop, naming once a commit not yet on `main` that holds
 one, on whatever path git was reached (#1861); and at a stop after an edit, running the *quick check* and keeping the session going while it
-fails, save where the tests run on another system alone (`tasks/tests.md`, "Tests are asked only where they can run"). A safety hook (the first two) fails closed, the same call made again going through, save where git cannot give it its copy merged into `main`, where it refuses each call until git can give it (#2475); a hook of quality fails open
+fails, save where the tests run on another system alone (`tasks/tests.md`, "Tests are asked only where they can run"). A safety hook (the first two) fails closed, the same call made again going through, save where git cannot give it its copy merged into `main`, where it refuses each call until git can give it (#2475), and save the commit hook's check of a command that runs past its time, or that ends on a fault of its own where it cannot plainly see that the command runs only programs that read or print, which it refuses every time (#2577); a hook of quality fails open
 where the fault is the core's, saying why where the tool shows a hook's words (in Claude Code, its transcript view).
 Nothing changes it. It does not mean a hook decides who may change a protected file. Reason:
-what must happen every time belongs in a hook, not in an instruction a model may decide does not apply. Held by
+what must happen every time belongs in a hook, not in an instruction a model may decide does not apply; and what
+settles an ask is the session making the call again, never a person, so a check that could not finish settles nothing. Held by
 `tests/tool-hooks-test.mjs`, each hook run through each tool's command, failing and passing, and the table's check.
 
 **A change of tool loses nothing.** The state of a task is in the repository and never only in a
