@@ -1,4 +1,4 @@
-// Tests the check of what the core offers each agent tool (scripts/tools-offer.mjs; tasks/tools.md, "What the core
+// Tests the check of what the core offers each agent tool (scripts/tools-offer.mjs; core-changes/tools.md, "What the core
 // offers one tool, it offers each"; #467): the core's own table passes, and each kind of wrong cell, a tool with no
 // column, a file no cell names, a map with no day, a session of its own whose file says no day (#492), a helper that reads a page for another session whose file says none (#2306) and a part that leaves out a way a review is asked, or names the ways
 // out of order (#397), fails, saying its mend; and so does a part of tasks/ways.md out of its form (#397); and the table

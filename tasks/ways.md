@@ -14,8 +14,8 @@ and whether the reviewer takes a brief (*Review:*), what the way installs (*Inst
 a session. Whoever adds or changes what the core says of a way writes it in its part, naming a product only as an
 example, and "not yet", with its issue, where the core has not read the way's documentation. The one condition that
 changes it: a way with no part, which a project names in its manifest's "Tools" table and reports to the core as its
-README says. A way is no agent tool: it gets no column in the table of `tasks/tools.md`, and its part repeats nothing
-a tool's part or `tasks/reviews.md` says. Reason: the core had one page to set up a machine and a place in the order
+README says. A way is no agent tool: the core's list of its offers by tool leaves it out, and its part repeats
+nothing a tool's part or `tasks/reviews.md` says. Reason: the core had one page to set up a machine and a place in the order
 of ways, and no word on how a session is handed work, read or reviewed through each. Held, in part, by the tools'
 offer (`scripts/tools-offer.mjs`), which a part fails with a label left out or out of order; that each way has a part,
 by nothing yet.
@@ -36,7 +36,7 @@ level, the child of no session, its first message the successor's brief, started
 word that started the work on the queue covers each successor. The one condition that changes it: where the tool's part
 names no way to start, at the first level, a session that can work the queue (the repository, and the tools that start,
 read and message sessions), the orchestrator starts its successor by the tool's own way of starting a session
-(`tasks/tools.md`, its table), as "One orchestrator works a queue" says of whoever starts one. It does not mean the
+(its part's line *Starts a session:*), as "One orchestrator works a queue" says of whoever starts one. It does not mean the
 adviser or the owner is asked for a successor, nor that a builder or a reviewer is started so. Reason: on 30 November 2026 an orchestrator stood at level 7 of the 8 Claude Code
 allows to sessions started by sessions and could not start its successor, and the work would have stopped but for the
 adviser. Held by nothing yet.
@@ -53,7 +53,7 @@ address is a scheme, a public host and a path and nothing else, no question quot
 any part, nor a question holds anything taken from a project, its sessions or its data (a path of its files, a file's
 or a branch's name, an identifier of its own, a line of its code, data or output, anything a person wrote there; a
 name a public package or tool itself gives is not such): by a helper that holds no tool but the read, the one its
-tool's part names on its line *Reads a page for another session:* (`tasks/tools.md`, its table), briefed with the
+tool's part names on its line *Reads a page for another session:*, briefed with the
 address, the questions and these limits alone: it reads that address and no other, neither one it links to nor a
 redirect's target its tool hands back, which it names, and answers each question in at most 50 words, no sentence or
 passage of the text read among them (a name, a number, a version or one command as that text gives it is none). The
