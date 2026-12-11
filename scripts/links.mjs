@@ -150,7 +150,7 @@ export function checkRules({ program, rules, tracked, folders, text, base, left 
   const gone = base === "" || head.unread ? [] : head.found.filter(f => f.kind === "file" && left(f.to));
   if (!gone.length) return checked(program, read, head, base);
   const r = checked(program, read, { ...head, found: head.found.filter(f => !gone.includes(f)) }, base);
-  return { ...r, notes: [...gone.map(f => `${f.file}:${f.line}: the link to ${f.to} leads to a path the core's rules left, now ${left(f.to)}, so it fails nothing. Mend: the sync's step writes it so`), ...r.notes] };
+  return { ...r, notes: [...gone.map(f => own`${f.file}:${f.line}: the link to ${f.to} leads to a path the core's rules left, now ${left(f.to)}, so it fails nothing. Mend: point it at ${left(f.to)}, as the sync's step does`), ...r.notes] };
 }
 // checkRules on lychee's findings `head`, the links of a path the rules left taken out.
 function checked(program, read, head, base) {
