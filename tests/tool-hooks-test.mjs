@@ -2629,11 +2629,11 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   ok(signRead.stdout === Array(7).fill(true).join() && !signRead.signal, "one long word of redirection signs and digits alone, of 44,000 characters or more, is read in a moment and the guarded step after it refused", `${signRead.stdout} ${signRead.signal} ${signRead.stderr}`);
   // (a reading past its own budget is told apart from one that read the command, in each reader, at its first word or
   // its first part, so that the hook refuses it every time; a short one is read whole within it; a reading within
-  // another keeps the nearer bound; and both readings of one call fit in the hook's own budget for it)
+  // another keeps the nearer bound; and the commit hook's one deadline falls inside its own budget, with room to refuse)
   const longRun = "git log -1 ".repeat(400), past = [readWithin(() => mainMoveOf(longRun, process.cwd()), -1), readWithin(() => commitOf(longRun), -1), readWithin(() => readWithin(() => commitOf(longRun), 60_000), -1).value];
   const kept = [readWithin(() => mainMoveOf("git log -1", process.cwd()), -1), readWithin(() => commitOf("git status"), -1), readWithin(() => commitOf(longRun))];
-  ok(past.every(r => r.past && r.value === null) && kept.every(r => !r.past && r.value === null) && 2 * READ_BUDGET < BUDGET.commit && /Split it/u.test(READ_PAST),
-    "a reading past its own budget is told from one that read the command, in the guard of main's ref and in the commit reader, a reading within another keeping the nearer bound, and a short one is read within it", JSON.stringify([past, kept]));
+  ok(past.every(r => r.past && r.value === null) && kept.every(r => !r.past && r.value === null) && READ_BUDGET + 4000 <= BUDGET.commit && /Split it/u.test(READ_PAST),
+    "a reading past its own budget is told from one that read the command, in the guard of main's ref and in the commit reader, a reading within another keeping the nearer bound, a short one is read within it, and the commit hook's deadline falls inside its own budget", JSON.stringify([past, kept]));
   // (many shells, each the target of a lone redirection before it, at the longest the hook reads: each word is read for
   // a redirection about once, counted, where reading each shell's arguments to the part's end, none settling them, read
   // it once a shell, 58 million times)

@@ -53,8 +53,8 @@
 //   recurs, a moment it cannot read where no subscription stands, and an input or a record it cannot read go on.
 // A safety hook fails closed: where it cannot read what it guards (the tool's input, the files an edit names, a diff,
 // the terms file), it refuses, saying why, and the same call made again goes through, so a fault never locks a session;
-// where no mark can be kept, it refuses every time, naming the mend, and where its reading of a command alone runs past
-// READ_BUDGET; so too where its own work ends on a fault or runs past its budget, inside the tool's timeout (BUDGET),
+// where no mark can be kept, it refuses every time, naming the mend, and where the commit hook's reading of a command
+// comes past its deadline (READ_BUDGET); so too where its own work ends on a fault or runs past its budget, inside the tool's timeout (BUDGET),
 // since the tool lets a call through on any exit but 2, and where the work around it ends on a fault, it refuses every
 // time. A hook of quality fails open: where the fault is the
 // core's (no quick check named, its command not found, past its time), it lets the reply end, saying why, on
@@ -208,12 +208,13 @@ const innerOf = (ch, word, bare, seen) => /[<>]/u.test(ch) && (seen.odd || (bare
 // (where the shell's word ends, read at `ch`, an unquoted character of the word so far: at an inner sign (innerOf), or
 // at the unquoted `&` just before it (`amp`) that opens a `&>`; -1 where `ch` is no inner sign)
 const cutOf = (ch, word, bare, amp, seen) => (!innerOf(ch, word, bare, seen) ? -1 : ch === ">" && amp === word.length - 1 ? amp : word.length);
-// The reading's own time: where the commit reader's or the guard of main's ref's reading of a command (commitOf,
-// mainMoveOf), what they ask of the disk counted in it, passes READ_BUDGET, the hook refuses it every time (READ_PAST),
-// since a call that runs past the hook's own budget is asked about once and goes through when made again (guarded). Its
-// steps are each word's characters and each part, the clock read every 1024th; outside a reading (readWithin) there is
-// no bound.
-export const READ_BUDGET = 8_000;
+// The reading's own time: one deadline, READ_BUDGET from the start of the commit hook's process, inside its own budget
+// (BUDGET), for all its work on a command, what it asks of git and the disk counted in it; where a step of its reading
+// of the command's text comes past it, the hook refuses the command every time (READ_PAST), since a call that runs past
+// the hook's own budget is asked about once and goes through when made again (guarded). Its steps are each word's
+// characters, each part and each part the guard of main's ref reads, the clock read every 1024th; outside a reading
+// (readWithin) there is no bound.
+export const READ_BUDGET = 20_000;
 export const READ_PAST = `Not run: reading the command took the hook longer than its ${READ_BUDGET / 1000} seconds, so a guarded step in it could go unread (floor rules 1, 3 and 11). Split it into shorter commands, or write a long text with the editor's own tools.`;
 class ReadPast extends Error {}
 let readBy = Infinity, readSteps = 0;
@@ -4558,16 +4559,19 @@ const oneOperand = (words, heads, i) => {
 const laterOf = (root, made, command, input) => runsBefore(root, made, command, startOf(input)) || unreadText(command);
 // (then, where nothing else refused it, a step an allowed entry matches that is not its kind's plain form: allowedCallOf;
 // and where the command is an allowed kind's plain form alone, in Claude Code, the answer `allow`: allowedKind)
-function commit(input) {
+function commitWork(input) {
   const far = farStart(input, "commit");
   if (far) return say(2, far);
   commitChecks(input);
   const command = input.tool_input?.command;
   if (process.exitCode === 2 || typeof command !== "string") return;
-  const root = rootOf(input), moved = root === null ? { value: null, past: false } : readWithin(() => mainMoveOf(command, root, startOf(input)));
-  const why = moved.past ? READ_PAST : moved.value ?? allowedCallOf(command, startOf(input), root ?? fromOf(input));
+  const root = rootOf(input), why = (root === null ? null : mainMoveOf(command, root, startOf(input))) ?? allowedCallOf(command, startOf(input), root ?? fromOf(input));
   if (why) return say(2, why);
   if (!said && root !== null && process.env.CLAUDECODE === "1" && allowedKind(command, root)) process.stdout.write(`${JSON.stringify(ALLOW)}\n`);
+}
+// (the commit hook's work, within the one deadline its process has from its start (READ_BUDGET), past it refused)
+function commit(input) {
+  if (readWithin(() => commitWork(input), performance.timeOrigin + READ_BUDGET - Date.now()).past) say(2, READ_PAST);
 }
 // Why a push in the command is not run: one sent from outside the project's repository, or one in the same command as
 // a run whose commits the hook reads only at the next; none where it may run.
@@ -4598,14 +4602,6 @@ function madeRunsAll(root, made, command) {
   return commitRuns(root, made, hooksOf(root, common), madeRuns(made, stepsIn(command).runs), setOf(root), [top, common]);
 }
 
-// (the commit a command `made`, read within the reading's budget (readWithin), and the `root` to check it in: past the
-// budget, refused, and no root, so nothing more is checked)
-function madeWithin(input, early, command) {
-  const { away, folders } = placeOf(input, early, command);
-  const reading = readWithin(() => commitOf(command, away, startOf(input), early, folders));
-  if (reading.past) say(2, READ_PAST);
-  return { made: reading.value, root: reading.past ? null : early };
-}
 function commitChecks(input) {
   const early = rootOf(input);
   if (early !== null && madeAll(early, input)) return;
@@ -4613,8 +4609,9 @@ function commitChecks(input) {
   if (typeof command === "string" && command.length > LONGEST && command.replace(/[\\'"\n]/gu, "").includes("commit")) {
     return say(2, `Not committed: the command is longer than the ${LONGEST / 1024} KB the hook reads in its time, so a commit in it could go unread (floor rules 1 and 11). Commit with a shorter command, a long message from a file (\`git commit -F <file>\`).`);
   }
+  const { away, folders } = placeOf(input, early, command);
   if (typeof command !== "string") return;
-  const { made, root } = madeWithin(input, early, command);
+  const made = commitOf(command, away, startOf(input), early, folders), root = early;
   if (root === null) return;
   const sent = pushOf(root, command, startOf(input), made);
   if (sent) return say(2, sent);
