@@ -222,9 +222,9 @@ export function hookCommands(core) {
     report: `bash -c 'f=$(${read("merge-report.mjs")}) || exit 0; node --input-type=module -e "$f"'`,
     // (the same script before a shell command: merge-report.mjs, COMMIT_COMMAND)
     "report-commit": `bash -c 'f=$(${read("merge-report.mjs")}) || exit 0; node --input-type=module -e "$f" commit'`,
-    // (tool-hooks.mjs, past the command line Windows takes, written to a folder of the hook's own and run from there:
-    // hook-source.mjs, RUN)
-    ...Object.fromEntries(["edit", "commit", "stop", "message", "checkin"].map(w => [`tool-${w}`, `bash -c 'f=$(${read("tool-hooks.mjs")}) || ${w === "stop" || w === "checkin" ? "exit 0" : refused}; d=$(mktemp -d) || exit 1; trap "rm -rf -- \\"\\$d\\"" EXIT; printf %s "$f" > "$d/tool-hooks.mjs"; node "$d/tool-hooks.mjs" ${w}'`])),
+    // (tool-hooks.mjs, past the command line Windows takes, written to a folder of the hook's own and run from there, told
+    // the whole seconds the command has spent before it, which its bounds in time count from: hook-source.mjs, RUN)
+    ...Object.fromEntries(["edit", "commit", "stop", "message", "checkin"].map(w => [`tool-${w}`, `bash -c 'f=$(${read("tool-hooks.mjs")}) || ${w === "stop" || w === "checkin" ? "exit 0" : refused}; d=$(mktemp -d) || exit 1; trap "rm -rf -- \\"\\$d\\"" EXIT; printf %s "$f" > "$d/tool-hooks.mjs"; HOOK_SECONDS=$SECONDS node "$d/tool-hooks.mjs" ${w}'`])),
   };
 }
 

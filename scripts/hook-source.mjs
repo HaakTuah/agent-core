@@ -32,8 +32,9 @@ const PIN_FALLBACK = ` \\|\\| \\{ s=\\$\\(git -C "\\$\\{CLAUDE_PROJECT_DIR:-\\.\
 // How the fetched "$f" is run: handed to bash or to node as its text, or, for a script past the command line Windows
 // takes (32,767 characters, all its words together; tool-hooks.mjs), written to a file in a new folder of the hook's own
 // (mktemp -d, which only its user can open), run from there and the folder taken away when the hook ends, its input
-// left to the script; `env` is what is set before it.
-const RUN = env => `(?:${env}(?:bash -c "\\$f"|node --input-type=module -e "\\$f")${KIT_ARGS}|d=\\$\\(mktemp -d\\) \\|\\| exit 1; trap "rm -rf -- \\\\"\\\\\\$d\\\\"" EXIT; printf %s "\\$f" > "\\$d/(?<run>[\\w-][\\w.-]*)"; ${env}node "\\$d/\\k<run>"${KIT_ARGS})`;
+// left to the script, perhaps told the whole seconds the command has spent before it (bash's SECONDS; tool-hooks.mjs,
+// BUDGET), which an older kit's form does not tell; `env` is what is set before it.
+const RUN = env => `(?:${env}(?:bash -c "\\$f"|node --input-type=module -e "\\$f")${KIT_ARGS}|d=\\$\\(mktemp -d\\) \\|\\| exit 1; trap "rm -rf -- \\\\"\\\\\\$d\\\\"" EXIT; printf %s "\\$f" > "\\$d/(?<run>[\\w-][\\w.-]*)"; ${env}(?:HOOK_SECONDS=\\$SECONDS )?node "\\$d/\\k<run>"${KIT_ARGS})`;
 // The kit's form of a Codex hook's command on Windows ("commandWindows" in setup/template/codex-hooks.json.tmpl; #2277),
 // which needs no bash: Windows' own cmd.exe, named by its full path, which sets a variable of its own and starts a
 // node -e program written with no space and no mark that cmd, Windows PowerShell or PowerShell 7 reads, so each passes
@@ -58,9 +59,11 @@ const NODE_HEAD = esc("C:\\Windows\\System32\\cmd.exe /d /s /c \"set NoDefaultCu
   + `(?<fetched>${FETCHED})` + esc("']);if(n(s))");
 const GIT_BASH = esc("e=g(['--exec-path']);w=String(e.stdout).trim();b=p.join(w,'..','..','..','bin','bash');h=[b+'.exe',b].filter(function(q){return(f.existsSync(q))})[0];k=n(e);if(p.isAbsolute(w)===false)k=1;if(h===undefined)k=1;if(k)");
 const ON_PATH = esc("e=g(['--exec-path']);w=String(e.stdout).trim();b=p.join(w,'..','..','..','bin','bash');h=[b+'.exe',b].filter(function(q){return(f.existsSync(q))})[0];k=n(e);if(p.isAbsolute(w)===false)k=1;if(h===undefined)k=1;v=Object.assign({},process.env,{CLAUDE_PROJECT_DIR:r});if(k===0){Object.keys(v).filter(function(y){return(y.toUpperCase()==='PATH')}).forEach(function(y){delete(v[y])});v.PATH=[p.dirname(h),process.env.PATH].filter(Boolean).join(p.delimiter)}");
-const nodeRun = (program, env = "Object.assign({},process.env,{CLAUDE_PROJECT_DIR:r})") => esc("d=f.mkdtempSync(p.join(o.tmpdir(),'tmp.'));try{f.writeFileSync\x28p.join(d,'") + "(?<run>[\\w-][\\w.-]*)"
+// (the script's environment: the project's folder, and perhaps, as RUN's, the whole seconds node has run before it)
+const PROJECT_ENV = esc("Object.assign({},process.env,{CLAUDE_PROJECT_DIR:r") + `(?:${esc(",HOOK_SECONDS:String(Math.floor(process.uptime()))")})?` + esc("})");
+const nodeRun = (program, env = PROJECT_ENV) => esc("d=f.mkdtempSync(p.join(o.tmpdir(),'tmp.'));try{f.writeFileSync\x28p.join(d,'") + "(?<run>[\\w-][\\w.-]*)"
   + esc(`'),s.stdout);x=c.spawnSync(${program},[p.join(d,'`) + "\\k<run>'\\)((?:,'[\\w.-]+')*)"
-  + esc(`],{stdio:'inherit',env:${env}})}finally{f.rmSync(d,{recursive:true,force:true})}process.exit(x.status===null?1:x.status)\" ; exit $LASTEXITCODE`);
+  + esc("],{stdio:'inherit',env:") + env + esc(`})}finally{f.rmSync(d,{recursive:true,force:true})}process.exit(x.status===null?1:x.status)\" ; exit $LASTEXITCODE`);
 // Where main's copy, or in Codex's and Kiro's form the repository, cannot be read: the hook ends, letting its call
 // through, perhaps after a line it prints, or refuses the call, saying why on its error stream (#2475); in bash, and in
 // the Windows form, its words as SAID's are.
