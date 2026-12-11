@@ -354,7 +354,7 @@ write(dirB, "replay.json", JSON.stringify(recordB));
 fs.mkdirSync(path.join(lines, "B-line-12.old"));
 write(path.join(lines, "B-line-12.old"), "replay.json", JSON.stringify({ ...recordB, base: start }));
 const stray = readFolder(lines, copyB, null, () => [{ conclusion: "success" }], "node -e 0", { lists });
-fs.rmSync(path.join(lines, "B-line-12.old"), { recursive: true });
+fs.rmSync(path.join(lines, "B-line-12.old"), { recursive: true, maxRetries: 5, retryDelay: 200 });
 ok(stray.rows.length === 2 && same(stray.unread, ["B-line-12.old (its replay.json names another setup, pull request or line than its folder)"]),
   "a folder not named for its record is not read, and voids no other build", JSON.stringify(stray));
 

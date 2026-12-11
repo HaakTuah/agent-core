@@ -104,7 +104,7 @@ passes(run(project()), "a project as the starter kit writes it, with no list, pa
     };
     // (the submodule's files left out of the working tree, as a checkout that brings in no submodule leaves them: the check
     // reads the commit main pins, never the folder; its module repository stays where git keeps it)
-    const bare = dir => { for (const f of fs.readdirSync(path.join(dir, "lib"))) fs.rmSync(path.join(dir, "lib", f), { recursive: true, force: true }); return dir; };
+    const bare = dir => { for (const f of fs.readdirSync(path.join(dir, "lib"))) fs.rmSync(path.join(dir, "lib", f), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); return dir; };
     const first = git(lib, "rev-parse", "HEAD~2");
     const pinned = () => { const dir = carriedProject(); bump(dir, first); return dir; };
     passes(run(bare(bump(pinned(), plainAgain))), "a carried core whose pinned commit holds the hooks' scripts as plain files passes");
@@ -115,7 +115,7 @@ passes(run(project()), "a project as the starter kit writes it, with no list, pa
     const stood = run(standing);
     ok(stood.status === 0 && stood.out.includes(SAYS), "one the base held is noted, not failed", stood.out);
     const away = bare(bump(pinned(), linkedScript));
-    fs.rmSync(path.join(away, ".git", "modules", "lib"), { recursive: true, force: true });
+    fs.rmSync(path.join(away, ".git", "modules", "lib"), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     const unread = run(away);
     ok(unread.status === 0 && unread.out.includes("not read:") && unread.out.includes("git submodule update --init lib"), "where the submodule's repository is not at hand, the file is said not read, never failed", unread.out);
     // (git refusing to start in the submodule's repository, here for a setting outside the list in its own settings, is

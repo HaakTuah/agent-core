@@ -185,7 +185,7 @@ ok(kitHooks.every(c => { const x = inNested(c); return x.status === 0 && !/NESTE
   "in a repository that holds no such hook file, as one cloned inside the project, neither Kiro's two hooks nor Codex's two run its script");
 const unguarded = kiroStop.replace('[ -f "$r/.kiro/hooks/work-saved.json" ] || exit 0; ', "");
 ok(unguarded !== kiroStop && /NESTED-RAN/.test(inNested(unguarded).stderr), "and without the guard, the same hook would have run it: the test bites");
-fs.rmSync(nested, { recursive: true, force: true });
+fs.rmSync(nested, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 // the core's own hooks, which a project carries in its copy under core/: they run in no repository with a manifest
 const own = file => JSON.parse(fs.readFileSync(fileURLToPath(new URL(`../${file}`, import.meta.url)), "utf8"));
 const ownHooks = [...own(".kiro/hooks/work-saved.json").hooks.map(h => h.action.command), ...["SessionStart", "Stop"].map(e => own(".codex/hooks.json").hooks[e][0].hooks[0].command)];
@@ -341,7 +341,7 @@ ok(r.status === 2 && /a detached HEAD holds 1 commit\(s\) on no remote branch/.t
     r = hook("stop", thin);
     const shallow = git(thin, "rev-parse", "--is-shallow-repository").trim();
     ok(shallow === "true" && r.status === 0 && snapshot(thin) === thinBefore, "so does a shallow, partial clone in that state, and nothing is written into it", `${shallow} ${r.status} ${r.stderr}`);
-    fs.rmSync(thin, { recursive: true, force: true });
+    fs.rmSync(thin, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
   git(fresh, "checkout", "-q", "main");
   git(fresh, "reset", "-q", "--hard", tip);
@@ -454,7 +454,7 @@ ok(!/STOP|floor's own copy/.test(hook("start", project).stdout), "a project whos
   const start = () => spawnSync("sh", ["-c", command("start").replace("core/scripts/work-saved.sh", "lib/core/scripts/work-saved.sh")], { input: "{}", encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: carried } }).stdout;
   let said = start();
   ok(!/STOP|floor's own copy/.test(said), "a carried core whose floor stands at the manifest's path, its own copy the same: nothing is said of it", said);
-  fs.rmSync(path.join(carried, "lib/core/floor"), { recursive: true });
+  fs.rmSync(path.join(carried, "lib/core/floor"), { recursive: true, maxRetries: 5, retryDelay: 200 });
   said = start();
   ok(/^STOP: the floor cannot be read at lib\/core\/floor\/security\.md.*Do nothing else in this session until it is mended\. Mend: /m.test(said), "a floor that cannot be read at the manifest's path stops the session, saying the mend", said);
   git(carried, "checkout", "-q", "--", "lib");
@@ -507,7 +507,7 @@ ok(!/STOP|floor's own copy/.test(hook("start", project).stdout), "a project whos
   const kept = path.join(tmp, "kept");
   fs.mkdirSync(kept);
   fs.writeFileSync(path.join(kept, "unpushed.txt"), "work\n");
-  fs.rmSync(npmAt("node_modules"), { recursive: true, force: true });
+  fs.rmSync(npmAt("node_modules"), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   fs.symlinkSync(kept, npmAt("node_modules"), "junction");
   said = hook("start", pkg).stdout;
   ok(fs.existsSync(path.join(kept, "unpushed.txt")) && /packages are not installed: core\/\.packages\/node_modules is a link.*Mend: /.test(said), "a copy's node_modules that is a link is never replaced, and what it points at is kept", said);

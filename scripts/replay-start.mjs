@@ -123,5 +123,5 @@ export function remadeStart(source, base, list, tmp = os.tmpdir()) {
     fs.writeFileSync(path.resolve(dir, git(dir, ["rev-parse", "--git-path", "objects/info/alternates"])), `${objects}\n`);
     git(dir, ["checkout", "--quiet", "-b", "start", base]);
     return applySetup(dir, list);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 }

@@ -146,7 +146,7 @@ ok(nugetMend.includes("`config/licences.json` has a \"nuget\" part") && !/checks
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-C", path.join(bare, "ln", "nested.js"), "commit", "-q", "-m", "x"]);
   ok(readNothing(bare, withTool, withConfig({ code: ["ln/"], tests: [] })).some(n => n.script === "scripts/shape.mjs"),
     `the shape check is said to read nothing where its only files of code are ${linked ? "a link, " : ""}a nested repository and one gone from the disk, which it does not read`);
-  fs.rmSync(path.join(bare, "ln"), { recursive: true, force: true });
+  fs.rmSync(path.join(bare, "ln"), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   execFileSync("git", ["add", "-A"], { cwd: bare });
   // (where which checks read nothing cannot be read, the report says so, never that every check read something)
   const unreadNothing = Object.assign([], { nothing: null, nothingWhy: "a reason" });

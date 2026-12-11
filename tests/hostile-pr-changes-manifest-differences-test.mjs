@@ -25,7 +25,7 @@ const { tmp, git, run, lines, link } = prProject("manifest-differences");
   fs.mkdirSync(d);
   const g = (...args) => git(d, ...args);
   const manifest = (...lines) => `# Core manifest\n\n## Differences\n\n${lines.join("\n")}\n`;
-  const put = text => { fs.rmSync(path.join(d, "core-manifest.md"), { recursive: true, force: true }); if (text !== null) fs.writeFileSync(path.join(d, "core-manifest.md"), text); };
+  const put = text => { fs.rmSync(path.join(d, "core-manifest.md"), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); if (text !== null) fs.writeFileSync(path.join(d, "core-manifest.md"), text); };
   const commit = () => { g("add", "-A"); g("commit", "-q", "--allow-empty", "-m", "x"); };
   g("init", "-q", "-b", "main");
   put(manifest("None.")); commit();
@@ -36,7 +36,7 @@ const { tmp, git, run, lines, link } = prProject("manifest-differences");
   // the wrong type: a folder, then a submodule, where the manifest stands
   put(null); fs.mkdirSync(path.join(d, "core-manifest.md")); fs.writeFileSync(path.join(d, "core-manifest.md", "x"), "- a difference\n"); commit();
   ok(differencesAdded(d) === UNREADABLE, "pr-description: a folder named core-manifest.md is unreadable");
-  fs.rmSync(path.join(d, "core-manifest.md"), { recursive: true, force: true }); g("add", "-A");
+  fs.rmSync(path.join(d, "core-manifest.md"), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); g("add", "-A");
   g("update-index", "--add", "--cacheinfo", `160000,${g("rev-parse", "HEAD")},core-manifest.md`); g("commit", "-q", "-m", "x");
   ok(differencesAdded(d) === UNREADABLE, "pr-description: a submodule named core-manifest.md is unreadable");
   // a link: made one to a file that holds a new difference, then only that file changed; both are unreadable, never
@@ -48,11 +48,11 @@ const { tmp, git, run, lines, link } = prProject("manifest-differences");
   ok(linked === UNREADABLE && mended(`FAIL ${reasonsMend("", linked)}`) && /a link/u.test(reasonsMend("", linked)), "pr-description: core-manifest.md made a link is unreadable and fails with its mend, naming a link");
   fs.writeFileSync(path.join(d, "docs", "m.md"), manifest("- a difference behind a link", "- another, only the target changed")); commit();
   ok(differencesAdded(d) === UNREADABLE, "pr-description: a link whose target alone changes is unreadable");
-  g("rm", "-q", "core-manifest.md"); fs.rmSync(path.join(d, "docs"), { recursive: true }); put(manifest("None.")); commit();
+  g("rm", "-q", "core-manifest.md"); fs.rmSync(path.join(d, "docs"), { recursive: true, maxRetries: 5, retryDelay: 200 }); put(manifest("None.")); commit();
   // run from a folder below the checkout's root: the manifest at the root is still read
   put(manifest("- a difference read from below the root")); fs.mkdirSync(path.join(d, "sub")); fs.writeFileSync(path.join(d, "sub", "x"), "x\n"); commit();
   ok(differencesAdded(path.join(d, "sub")).join() === "- a difference read from below the root", "pr-description: run from a folder below the root, the root's manifest is read, never taken for absent");
-  fs.rmSync(path.join(d, "sub"), { recursive: true }); put(manifest("None.")); commit();
+  fs.rmSync(path.join(d, "sub"), { recursive: true, maxRetries: 5, retryDelay: 200 }); put(manifest("None.")); commit();
   // markup: a difference that holds a runner's command and control characters is read as one line added, and quoted
   // in the mend with none of them able to open a line
   put(manifest("- ::error::x\u0085\u2028::warning::y\u001b[2J")); commit();

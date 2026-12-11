@@ -139,7 +139,7 @@ export function runEngine(dir, root, files, until = Infinity) {
       try { out = JSON.parse(r.stdout); } catch { return { failed: `the engine gave no answer it could read (exit ${r.status ?? r.signal ?? r.error?.code}): ${logged(String(r.stderr ?? "").trim().split("\n").pop() ?? "")}` }; }
       readAnswer(out, { findings, errors, scanned });
     }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+  } finally { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
   return { findings, errors, scanned };
 }
 
@@ -209,7 +209,7 @@ function stoodAt(dir, root, base, files, until) {
     const counts = new Map(), texts = new Map();
     for (const f of got.findings) { const k = keyOf(tmp, f, texts); counts.set(k, (counts.get(k) ?? 0) + 1); }
     return counts;
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 }
 
 /** Each finding's verdict: a line to print, or a failure. With a base, a finding stood where the base held one of the

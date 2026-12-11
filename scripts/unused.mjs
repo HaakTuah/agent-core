@@ -91,7 +91,7 @@ export function run(root, c) {
     if (!report || !Array.isArray(report.issues)) return { none: `knip gave no report (${r.error?.message || String(r.stderr).trim().split("\n")[0] || `status ${r.status}`})` };
     if (!report.issues.some(i => String(i.file).replace(/\\/gu, "/") === told)) return { none: `knip read none of the files the config names (it did not report ${told}, which exports a name nothing imports)` };
     return { report, told, files };
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 }
 
 const total = counts => Object.values(counts).reduce((s, k) => s + Object.values(k).reduce((a, n) => a + n, 0), 0);

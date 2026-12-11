@@ -59,7 +59,7 @@ const FILLS = [
 export function carry(project, { submodule = false } = {}) {
   const manifest = readOwn(path.join(project, "core-manifest.md"), { root: project });
   fs.mkdirSync(path.join(project, "lib"));
-  if (submodule) fs.rmSync(path.join(project, "core"), { recursive: true });
+  if (submodule) fs.rmSync(path.join(project, "core"), { recursive: true, maxRetries: 5, retryDelay: 200 });
   else {
     fs.renameSync(path.join(project, "core"), path.join(project, "lib", "core"));
     fs.writeFileSync(path.join(project, "lib", "core-manifest.md"), manifest);
@@ -177,7 +177,7 @@ function starterKit(project, core, at, kit) {
   execFileSync("git", [`--git-dir=${bare}`, `--work-tree=${to}`, "add", "-A"], { env: plainEnv(), stdio: "ignore" });
   git(bare, "-c", "repack.writeBitmaps=false", "repack", "-q", "-a", "-d");
   fs.cpSync(path.join(bare, "objects", "pack"), `${to}.pack`, { recursive: true });
-  fs.rmSync(bare, { recursive: true });
+  fs.rmSync(bare, { recursive: true, maxRetries: 5, retryDelay: 200 });
   KITS.set(key, to);
 }
 

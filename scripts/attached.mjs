@@ -229,7 +229,7 @@ export function attached(root, { fetched = null } = {}) {
       ["the sync", () => pureSync(root, at, bare, why, tmp, said)]];
     for (const [part, read] of parts) { try { read(); } catch (e) { said.unread(part, `it could not be read (${plain(firstLine(e.message), root)})`); } }
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
   return found;
 }

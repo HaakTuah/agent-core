@@ -43,8 +43,8 @@ export function project(files = {}) {
 }
 export function change(dir, files) {
   for (const [file, text] of Object.entries(files)) {
-    if (text === null) fs.rmSync(path.join(dir, file), { force: true, recursive: true });
-    else if (text?.[LINK] !== undefined) { fs.rmSync(path.join(dir, file), { force: true, recursive: true }); fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.symlinkSync(text[LINK], path.join(dir, file)); }
+    if (text === null) fs.rmSync(path.join(dir, file), { force: true, recursive: true, maxRetries: 5, retryDelay: 200 });
+    else if (text?.[LINK] !== undefined) { fs.rmSync(path.join(dir, file), { force: true, recursive: true, maxRetries: 5, retryDelay: 200 }); fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.symlinkSync(text[LINK], path.join(dir, file)); }
     else { try { if (fs.lstatSync(path.join(dir, file)).isSymbolicLink()) fs.rmSync(path.join(dir, file)); } catch { /* (nothing there) */ } write(dir, file, typeof text === "string" ? text : JSON.stringify(text, null, 2)); }
   }
 }
