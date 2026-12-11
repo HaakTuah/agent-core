@@ -42,7 +42,7 @@ ok(matches(deep, near, spent) && spent.over && spent.left === 0 && matches("a", 
 // every kind of try, and making a pattern ready, spends it, so a reading of many stops at it; a reading's own budget is
 // never another's)
 const changes = [".github/workflows/ci.yml", "README.md"], exactly = calledByPaths(lib, changes, own), cutOff = calledByPaths(lib, changes, own, budget(MAKE));
-ok(eq(exactly, [{ file: "floor/topics/workflows.md", why: "the path .github/workflows/ci.yml" }]) && exactly.every(c => cutOff.some(d => d.file === c.file)) && eq(cutOff.map(c => c.file).sort(), ["floor/topics/workflows.md", "tasks/games.md", "kinds/screens.md", "tasks/updates.md"]) && cutOff.every(c => c.why.startsWith(PAST)),
+ok(eq(exactly, [{ file: "floor/topics/workflows.md", why: "the path .github/workflows/ci.yml" }]) && exactly.every(c => cutOff.some(d => d.file === c.file)) && eq(cutOff.map(c => c.file).sort(), ["floor/topics/workflows.md", "kinds/screens.md", "tasks/games.md", "tasks/updates.md"]) && cutOff.every(c => c.why.startsWith(PAST)),
   "a reading past its budget calls each module a path pattern or its kind names, the files it would call among them, each saying why", JSON.stringify(cutOff));
 const ofOne = paths => ({ roles: {}, modules: { "tasks/one.md": { start: false, kinds: [], paths, tools: [], others: [], roles: [] } } });
 const kindsOfTry = { "a folder": [i => `d${i}/`, j => `e${j}/x.js`], "a name exactly": [i => `n${i}.md`, j => `p/longer${j}.js`], "a pattern's ends": [i => `a${i}*z`, j => `b${j}`],
