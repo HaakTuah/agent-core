@@ -289,7 +289,7 @@ export function conditions(base, head, body = "", agreed = AGREED) {
       else failures.push(ownMend`${shown(name)} reads more after this cut or join: ${kb(b.bytes)} in ${b.opens} files before, ${kb(h.bytes)} in ${h.opens} after. Mend: move what it reads back where it read it, or cut along another seam, so that no reader reads more`);
     }
     const lost = b.files.filter(f => head.named.has(f) && !h.files.includes(f) && !never.has(f));
-    if (lost.length) failures.push(ownMend`${shown(name)} no longer reads ${list(lost)}, which it read before and which still stands. Mend: have the reading script call it for that reader again, or, where that reader never needed it, add to the description a line \`Never needed:\` naming it in backticks and saying why, then push`);
+    if (lost.length) failures.push(ownMend`${shown(name)} no longer reads ${list(lost)}, which it read before and which still stands. Mend: have the reading script call it for that reader again, or, where that reader never needed it, add to the description a line \`Never needed:\` naming it in backticks and saying why: an edit of the description runs this check again`);
   }
   return { cut: true, split, failures: [...failures, ...noLess(pairs, admitted)], admitted: [...admitted] };
 }

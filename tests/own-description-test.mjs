@@ -1,6 +1,7 @@
 // The draft and ready branches of this repository's description check (.github/workflows/own-description.yml), its
-// own shell run as GitHub runs it (workflow-run.mjs) on scratch pull requests (#809): each of its two checks, the
-// description's (scripts/pr-description.mjs) and the queue's (scripts/queue.mjs), fails a ready pull request where
+// own shell run as GitHub runs it (workflow-run.mjs) on scratch pull requests (#809): each of its three checks, the
+// description's (scripts/pr-description.mjs), the queue's (scripts/queue.mjs) and the total read's
+// (scripts/read-total.mjs, here so that an edit of the description runs it again: #2561), fails a ready pull request where
 // its script fails, and on a draft reports the failure, says so and passes; where its script passes, neither branch
 // fails or says so; the queue's runs only where QUEUE.md changed; and the description's is asked for the parts the
 // changed paths call for; and the job bugs, which runs a bug's tests on its base, fails the check unless it passed,
@@ -40,6 +41,7 @@ for (const f of loadedBy("printer.mjs")) write(`scripts/${f}`, fs.readFileSync(p
 write("scripts/install.mjs", "");
 write("scripts/pr-description.mjs", standIn("description", "DESCRIPTION_EXIT"));
 write("scripts/queue.mjs", standIn("queue", "QUEUE_EXIT"));
+write("scripts/read-total.mjs", standIn("total", "TOTAL_EXIT"));
 // (the bug's check: --bugs writes the bugs the case sets to its output, --run fails as the case sets)
 write("scripts/bug-fails-first.mjs", `import fs from "node:fs";
 const args = process.argv.slice(2);
@@ -59,18 +61,18 @@ const change = (file) => { git("checkout", "-q", "--detach", BASE); write(file, 
 const HEADS = { floor: change("floor/security.md"), agents: change("AGENTS.md"), "core-changes": change("core-changes/x.md"), scripts: change("scripts/other.mjs"), notes: change("notes.txt"), queue: change("QUEUE.md") };
 
 // ---- one run of the workflow on a pull request: its head, whether it is a draft, which scripts fail ----
-function run({ head, draft, description = 0, queue = 0, login = "someone", bugs = "", runExit = 0 }) {
+function run({ head, draft, description = 0, queue = 0, total = 0, login = "someone", bugs = "", runExit = 0 }) {
   git("checkout", "-q", "--detach", HEADS[head]);
   fs.writeFileSync(log, "");
   const github = { event_name: "pull_request", repository: "someone/project", token: "a-read-only-token", run_id: "1",
     event: { pull_request: { number: 1, draft, body: "the description", created_at: "2026-11-23T00:00:00Z", base: { sha: BASE }, user: { login } } } };
   const jobs = runWorkflow(WORKFLOW, { github, temp: tmp, workspace: () => repo,
-    base: { ...env, STAND_IN_LOG: log, DESCRIPTION_EXIT: String(description), QUEUE_EXIT: String(queue), BUGS_FOUND: bugs, RUN_EXIT: String(runExit) },
+    base: { ...env, STAND_IN_LOG: log, DESCRIPTION_EXIT: String(description), QUEUE_EXIT: String(queue), TOTAL_EXIT: String(total), BUGS_FOUND: bugs, RUN_EXIT: String(runExit) },
     uses: { "actions/checkout": checkoutStandIn(env, tmp), "actions/setup-node": () => {} } });
   const job = jobs.find((j) => j.job === "own-description"), bugJob = jobs.find((j) => j.job === "bugs");
   const step = (word) => job.steps.find((s) => s.name.includes(word));
   const calls = fs.readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
-  return { job, bugJob, description: step("The description has its parts"), queue: step("takes out the lines of closed issues"), bug: step("A bug's test was seen to fail"), calls };
+  return { job, bugJob, description: step("The description has its parts"), queue: step("takes out the lines of closed issues"), total: step("lowers the total read"), bug: step("A bug's test was seen to fail"), calls };
 }
 const NOTICE = "::notice::A draft:";
 const detail = (r) => [...(r.bugJob?.steps ?? []), ...r.job.steps].map((s) => `${s.name}: ${s.ran ? (s.passed ? "passed" : "failed") : "not run"}\n${s.out}`).join("\n");
@@ -112,6 +114,21 @@ for (const draft of [false, true]) {
 for (const draft of [false, true]) {
   const r = run({ head: "notes", draft, queue: 1 });
   ok(r.job.passed && r.queue.passed && r.queue.out.includes("ok   the queue is not changed") && !r.calls.some(([n]) => n === "queue"), `one that leaves the queue as it was passes ${draft ? "on a draft" : "ready"}, its script not run`, detail(r));
+}
+
+// ---- the total read's check (#2561) ----
+{
+  const r = run({ head: "notes", draft: false, total: 1 });
+  ok(!r.job.passed && r.total.ran && !r.total.passed && !r.total.out.includes(NOTICE), "a ready pull request whose cut or join fails the total read fails the job, at its step, with no draft's notice", detail(r));
+  ok(r.calls.some(([n, ...a]) => n === "total" && a.join(" ") === "--compare HEAD^1"), "the total read is run against the merge's base", JSON.stringify(r.calls));
+}
+{
+  const r = run({ head: "notes", draft: true, total: 1 });
+  ok(r.job.passed && r.total.passed && r.total.out.includes("FAIL total") && r.total.out.includes(NOTICE), "a draft's: the failure is printed, the draft's notice said, and the step and the job pass", detail(r));
+}
+for (const draft of [false, true]) {
+  const r = run({ head: "notes", draft });
+  ok(r.job.passed && r.total.passed && !r.total.out.includes(NOTICE), `one whose total read passes passes ${draft ? "on a draft" : "ready"}, with no notice`, detail(r));
 }
 
 // ---- the parts the description is asked for, by the paths changed ----
