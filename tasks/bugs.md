@@ -47,8 +47,8 @@ of them.
 - **A bug report says how to make it happen** (#308, point 7). By default whoever files a bug writes, under the bug
   template's headings, the product's version, the steps or the record to replay, what was expected and what came.
   Nothing changes it. The trigger is a bug filed. It does not mean a report waits for steps its writer cannot find: it
-  says so. Reason: a bug no one can make happen is mended on a guess. Held by nothing yet: a template asks, and no check
-  reads whether steps replay.
+  says so. Reason: a bug no one can make happen is mended on a guess. Held, in part, by `scripts/labels.mjs`, which lists a
+  bug filed with nothing under its template's heading for the steps; whether they replay, and the rest, no check reads.
 - **A part whose gaps repeat is read for its whole input** (#593). By default a bug is mended at its cause (#308). The
   trigger is the third bug filed against one part that was a kind of input, of project or of platform the part did not
   read, counted from the issues labelled `bug` that name the part's files: the builder that mends it lists every kind

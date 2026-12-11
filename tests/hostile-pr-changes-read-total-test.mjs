@@ -54,7 +54,7 @@ const { tmp, p, NAMES, run, lines, link, outside } = prProject("read-total");
   ok(!run(base).cut && !run({}).failures.some(f => !mended(`FAIL: ${f}`)) && JSON.stringify(cuts(total(memory({}), []), total(memory({}), []))) === JSON.stringify({ added: [], gone: [], byPlace: [] }), "read-total: nothing at all is no cut, and each failure on an empty tree says its mend");
 }
 
-// read-total.mjs's reader of the working tree, as the size workflow reads a fork's checkout (#469): a link to a pipe, to
+// read-total.mjs's reader of the working tree, as own-description.yml reads a fork's checkout (#469): a link to a pipe, to
 // a device or out of the tree, a file past its limit in bytes, and more files or kinds than it reads; each is
 // read as no file or refused with its mend, within the 5 s SECURITY.md allows
 {

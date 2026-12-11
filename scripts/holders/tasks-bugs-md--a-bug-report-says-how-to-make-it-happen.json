@@ -1,5 +1,6 @@
 {
   "rule": "tasks/bugs.md: A bug report says how to make it happen",
+  "holder": "check: scripts/labels.mjs, in part",
   "behind": [
     "#308"
   ],
