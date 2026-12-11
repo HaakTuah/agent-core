@@ -565,9 +565,10 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(deep[0].status === 0 && deep[1].status === 2 && /passed it \(one nested past 200 deep\)/.test(deep[1].stderr) && deep[2].status === 0 && deep[3].status === 0 && deep[4].status === 0 && DEEPEST === GUARDS_DEEPEST
     && deeper[0].status === 2 && /passed it \(one nested past 200 deep\)/.test(deeper[0].stderr) && deeper[1].status === 0,
     "an input nested DEEPEST deep is read, one nested deeper is refused once, however deep, brackets in a string count for nothing, a closing one goes a level back, and DEEPEST is the core's own (scripts/guards.mjs)", [...deep, ...deeper].map(x => `${x.status} ${x.stderr.slice(0, 300)}`).join(" / "));
-  // (a safety hook whose own work ends on a fault, an error thrown or a run past its budget, asks once, as one it cannot
-  // read, never letting the call through as any exit but 2 would: copies of the hook made to throw and to run without
-  // end, its budget cut to a second, each run as the tools run it, from a file of its own; the budgets stand inside
+  // (a safety hook whose own work ends on a fault, an error thrown, asks once, as one it cannot read, and the commit hook
+  // whose work runs past its budget refuses every time, as one past its deadline does, never letting the call through as
+  // any exit but 2 would: copies of the hook made to throw and to run without end, its budget cut to a second, each run
+  // as the tools run it, from a file of its own; the budgets stand inside
   // every tool's timeout; and two inputs that threw before: a session that is no string, and a folder git cannot start in)
   const copyOf = (name, swaps) => {
     let text = fs.readFileSync(fileURLToPath(new URL("../scripts/tool-hooks.mjs", import.meta.url)), "utf8");
@@ -578,24 +579,25 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   };
   const thrower = copyOf("throws", [["function edit(input) {", "function edit(input) { throw new Error(\"a fault\");"]]);
   const looper = copyOf("loops", [["function commit(input) {", "function commit(input) { for (;;);"], ["commit: 25_000 }", "commit: 1_000 }"]]);
+  const commitThrower = copyOf("commit-throws", [["function commit(input) {", "function commit(input) { throw new Error(\"a fault\");"]]);
   const direct = (file, h, input) => spawnSync(process.execPath, [file, h], { cwd: dir, input: JSON.stringify(input), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
   const edited = { session_id: `${id}-thrown`, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "app.js") } };
   const shelled = { session_id: `${id}-looped`, cwd: dir, tool_name: "Bash", tool_input: { command: "ls" } };
   const anew = (input, n) => ({ ...input, tool_use_id: `toolu_${n}` }); // (each invocation's own id, as Claude Code gives it)
   const ended = thrower && looper ? [direct(thrower, "edit", anew(edited, 1)), direct(thrower, "edit", anew(edited, 2)), direct(looper, "commit", anew(shelled, 3)), direct(looper, "commit", anew(shelled, 4))] : [];
   ok(ended.length === 4 && ended[0].status === 2 && /^The core's edit hook stopped on a fault of its own, so it could not check this call/u.test(ended[0].stderr) && ended[1].status === 0
-    && ended[2].status === 2 && /^The core's commit hook ran past its 1 seconds, so it could not check this call/u.test(ended[2].stderr) && ended[3].status === 0,
-    "a safety hook whose work throws, or runs past its budget, refuses once, then lets the same call through, made again with an id of its own, ended at its budget", `${ended.map(x => `${x.status} ${x.stderr}`).join(" / ")}`);
-  // (a long call an allowed entry's first words begin, which a padded call may make run past its budget, refused every
-  // time, as the allowed entry would run it without the classifier: #2259)
+    && ended.slice(2).every(x => x.status === 2 && /^Not run: checking the command took the core's commit hook longer than its 1 seconds/u.test(x.stderr)),
+    "a safety hook whose work throws refuses once, then lets the same call through, made again with an id of its own, and the commit hook whose work runs past its budget, ended there, refuses every time", `${ended.map(x => `${x.status} ${x.stderr}`).join(" / ")}`);
+  // (a long call an allowed entry's first words begin, which the commit hook could not check, refused every time, as the
+  // allowed entry would run it without the classifier, though a fault of the hook's own stopped it: #2259)
   const padded = { session_id: `${id}-padded`, cwd: dir, tool_name: "Bash", tool_input: { command: `gh api repos/o/r/issues/1/comments -f body=${"x".repeat(5000)}` } };
   const allowing = path.join(dir, ".claude");
   fs.mkdirSync(allowing);
   fs.writeFileSync(path.join(allowing, "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(gh api repos/o/*)"] } }));
-  const held = looper ? [direct(looper, "commit", anew(padded, 5)), direct(looper, "commit", anew(padded, 6))] : [];
+  const held = commitThrower ? [direct(commitThrower, "commit", anew(padded, 5)), direct(commitThrower, "commit", anew(padded, 6))] : [];
   fs.rmSync(allowing, { recursive: true });
-  ok(held.length === 2 && held.every(x => x.status === 2 && /ran past its 1 seconds, on a command an entry the repository's settings allow/u.test(x.stderr)),
-    "a long call an allowed entry may match, which the commit hook could not check in its time, is refused every time, not once", held.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  ok(held.length === 2 && held.every(x => x.status === 2 && /stopped on a fault of its own, on a command an entry the repository's settings allow/u.test(x.stderr)),
+    "a long call an allowed entry may match, which the commit hook could not check for a fault of its own, is refused every time, not once", held.map(x => `${x.status} ${x.stderr}`).join(" / "));
   const timeouts = Object.values(TOOLS).flatMap(tool => ["edit", "commit"].map(h => [h, tool[h].hooks?.[0]?.timeout ?? tool[h].timeout ?? tool[h].action?.timeout]));
   ok(timeouts.every(([h, s]) => Number.isFinite(s) && BUDGET[h] <= (s - 5) * 1000), "each safety hook's budget stands at least 5 seconds inside every tool's timeout for it", JSON.stringify(timeouts));
   const odd = [run(t.commit, { session_id: `${id}-nul`, cwd: `${dir}\0x`, tool_name: "Bash", tool_input: { command: "git commit -m x" } }), run(t.commit, { session_id: `${id}-nul`, cwd: `${dir}\0x`, tool_name: "Bash", tool_input: { command: "git commit -m x" } }),
@@ -2657,6 +2659,12 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   }
   ok(readWithin(() => unreadOf(" ".repeat(2100)), -1).past && thrown.past && ended.past,
     "the strict scan's turns are counted steps, whatever is thrown after a step past the deadline leaves the reading past, and a git process still running at the deadline is ended there", JSON.stringify([thrown, ended]));
+  // (each folder a path is read through is a counted step: one part of many redirections after a few moves to folders
+  // that do not exist, each target read through each folder the part may stand in, is told past within it, where
+  // uncounted it reads on, about a second here, and is not)
+  const moves = Array.from({ length: 3 }, (_, i) => `cd q${i}/r/s/t`).join("; ");
+  const throughFolders = readWithin(() => mainMoveOf(`${moves}; echo${" >a".repeat(1500)}`, process.cwd()), 100);
+  ok(throughFolders.past && throughFolders.value === null, "each folder a path is read through is a counted step of a reading", JSON.stringify(throughFolders));
   // (many shells, each the target of a lone redirection before it, at the longest the hook reads: each word is read for
   // a redirection about once, counted, where reading each shell's arguments to the part's end, none settling them, read
   // it once a shell, 58 million times)

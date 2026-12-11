@@ -53,10 +53,10 @@
 //   recurs, a moment it cannot read where no subscription stands, and an input or a record it cannot read go on.
 // A safety hook fails closed: where it cannot read what it guards (the tool's input, the files an edit names, a diff,
 // the terms file), it refuses, saying why, and the same call made again goes through, so a fault never locks a session;
-// where no mark can be kept, it refuses every time, naming the mend, and where the commit hook's reading of a command
-// comes past its deadline (READ_BUDGET); so too where its own work ends on a fault or runs past its budget, inside the tool's timeout (BUDGET),
-// since the tool lets a call through on any exit but 2, and where the work around it ends on a fault, it refuses every
-// time. A hook of quality fails open: where the fault is the
+// where no mark can be kept, it refuses every time, naming the mend; so too where its own work ends on a fault, or the
+// edit hook's runs past its budget, inside the tool's timeout (BUDGET), since the tool lets a call through on any exit
+// but 2; and where the commit hook's work on a command comes past its deadline (READ_BUDGET) or its budget, or the work
+// around it ends on a fault, it refuses every time. A hook of quality fails open: where the fault is the
 // core's (no quick check named, its command not found, past its time), it lets the reply end, saying why, on
 // stdout, which Claude Code shows in its transcript view alone. A mark is an empty file in a private folder of the
 // user's own (under the temp folder, else its runtime or home folder, else the checkout's git folder), named by a hash
@@ -210,15 +210,16 @@ const innerOf = (ch, word, bare, seen) => /[<>]/u.test(ch) && (seen.odd || (bare
 const cutOf = (ch, word, bare, amp, seen) => (!innerOf(ch, word, bare, seen) ? -1 : ch === ">" && amp === word.length - 1 ? amp : word.length);
 // The reading's own time: one deadline, READ_BUDGET from the start of the commit hook's process, inside its own budget
 // (BUDGET), for all its work on a command, what it asks of git and the disk counted in it; where a step of its work
-// comes past it, the work ends and the command is refused every time (READ_PAST), since a call that runs past the hook's
-// own budget is asked about once and goes through when made again (guarded), and what settles that ask is the session
-// making the call, never a person. Its steps are each git process the work starts, the clock read before it and the
-// process ended at the deadline, and each part the guard of main's ref reads, the clock read at each; and each word's
-// characters, each part and each turn of the strict scan, the clock read at each reading's 1024th and every 1024th after.
-// A step past the deadline marks the reading past for good, whatever catches what it throws or whatever is thrown after
-// it; work after its last step is bounded by the hook's own budget alone; outside a reading (readWithin) there is no bound.
+// comes past it, the work ends and the command is refused every time (READ_PAST), as it is where the work runs past the
+// hook's own budget (guarded), since what would settle an ask is the session making the call again, never a person. Its
+// steps are each git process the work starts, the clock read before and after it and the process ended at the deadline,
+// and each part the guard of main's ref reads, the clock read at each; and each word's characters, each part, each turn
+// of the strict scan and each folder a path is read through, the clock read at each reading's 1024th and every 1024th
+// after. A step past the deadline marks the reading past for good, whatever catches what it throws or whatever is thrown
+// after it; work after its last step is bounded by the hook's own budget; outside a reading (readWithin) there is no bound.
 export const READ_BUDGET = 20_000;
-export const READ_PAST = `Not run: checking the command took the hook longer than its ${READ_BUDGET / 1000} seconds, so a guarded step in it could go unread (floor rules 1, 3 and 11). Split it into shorter commands, or write a long text with the editor's own tools; where a short command takes so long, the repository is slow: say so to whoever started you.`;
+const readPastIn = ms => `Not run: checking the command took the core's commit hook longer than its ${ms / 1000} seconds, so a guarded step in it could go unread (floor rules 1, 3 and 11). Split it into shorter commands, or write a long text with the editor's own tools; where a short command takes so long, the repository is slow: say so to whoever started you.`;
+export const READ_PAST = readPastIn(READ_BUDGET);
 class ReadPast extends Error {}
 let readBy = Infinity, readSteps = 0, readHit = false;
 const readPast = () => { readHit = true; throw new ReadPast(); };
@@ -3270,10 +3271,12 @@ export function farStart(input, kind, windows = process.platform === "win32") {
 // A path with its links followed (the file an edit through a link writes), a link to what does not exist yet too, as
 // far as the path exists, the rest as named (a link's target read from where its folder really lies); forty links
 // deep at most, as the system follows them. Read by the system's own resolver, which on Windows also writes a short
-// name (C:\Users\RUNNER~1, a temp folder's say) long, as git names the root: Node's own leaves it short (#2041).
+// name (C:\Users\RUNNER~1, a temp folder's say) long, as git names the root: Node's own leaves it short (#2041). Each
+// folder it reads is a counted step of a reading (READ_BUDGET).
 function real(p, depth = 0) {
   const rest = [];
   for (let at = p; ; at = path.dirname(at)) {
+    readStep();
     try { return path.join(fs.realpathSync.native(at), ...rest); } catch {}
     try { if (depth < 40 && fs.lstatSync(at).isSymbolicLink()) return real(path.join(path.resolve(fs.realpathSync.native(path.dirname(at)), fs.readlinkSync(at)), ...rest), depth + 1); } catch {}
     if (path.dirname(at) === at) return p;
@@ -4846,8 +4849,9 @@ const unread = why => `could not read what the tool passed it (${why})`;
 
 // A safety hook's own time, inside the tool's timeout for it (20 seconds for edit, 30 for commit, as the kit's settings
 // give every tool), since a run past that timeout, as any exit but 2, lets the call through: its work runs in a
-// process of its own (`--within`), ended at its budget, and one that passes it or ends on a fault of the hook's (an
-// error thrown, any exit but 0 or 2) is asked about once, as an input the hook cannot read is. The stop hook, of
+// process of its own (`--within`), ended at its budget, and one that ends on a fault of the hook's (an error thrown, any
+// exit but 0 or 2), or the edit hook's that passes it, is asked about once, as an input the hook cannot read is; the
+// commit hook's that passes it is refused every time, as one past its deadline is (READ_BUDGET). The stop hook, of
 // quality, and the message and check-in hooks, of cost, which fail open, run as they are.
 export const BUDGET = { edit: 15_000, commit: 25_000 };
 // (a call is known by its session and what it asks, the tool and its input, never by the id a tool gives each
@@ -4862,10 +4866,12 @@ const LONG_CALL = 4096;
 function guarded(which, bytes) {
   const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), which, "--within"], { input: bytes ?? Buffer.alloc(0), timeout: BUDGET[which], killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024, stdio: "pipe" });
   if (!r.error && (r.status === 0 || r.status === 2)) { process.stdout.write(r.stdout); process.stderr.write(r.stderr); process.exitCode = r.status; return; }
-  const root = rootOf({}), why = /** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === "ETIMEDOUT" ? `ran past its ${BUDGET[which] / 1000} seconds` : "stopped on a fault of its own";
-  // (a call an allowed entry may match runs without the classifier, so where the hook could not check a long one, which
-  // a padded call may make it, it is refused every time; a short one, where a slow repository or a fault of the hook's
-  // own is the likely cause, is asked once)
+  const root = rootOf({}), past = /** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === "ETIMEDOUT", why = past ? `ran past its ${BUDGET[which] / 1000} seconds` : "stopped on a fault of its own";
+  // (the commit hook's work past its budget is refused every time, since what settles an ask is the session making the
+  // call again, never a person; a call an allowed entry may match runs without the classifier, so where the hook could
+  // not check a long one, which a padded call may make it, it is refused every time; a fault of the hook's own on a
+  // short one is asked once)
+  if (which === "commit" && past) return say(2, readPastIn(BUDGET.commit));
   if (which === "commit" && (bytes?.length ?? 0) > LONG_CALL && allowedHeadIn(bytes.toString("utf8"), root ?? fromOf({}))) return say(2, allowedFault(why));
   const [session, call] = callOf(bytes ?? Buffer.alloc(0));
   askOnce(marks(root), ["fault", which, root, session, call], `The core's ${which} hook ${why}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`);
