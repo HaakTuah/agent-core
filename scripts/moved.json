@@ -82,7 +82,11 @@
     "to": "roles/shared/teams.md"
   },
   "modules/tests.md": {
-    "to": "tasks/tests.md"
+    "to": "tasks/tests.md",
+    "also": [
+      "tasks/test-runs.md",
+      "tasks/test-writing.md"
+    ]
   },
   "modules/tools.md": {
     "to": "tasks/tools.md"
