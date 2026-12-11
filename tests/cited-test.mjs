@@ -91,6 +91,13 @@ ok(out[0].startsWith("- Read: the descriptions of 1 pull requests merged in 2026
   && out.includes("- orchestrator: no text."), "the lines say, for each role, its texts, the rules cited, its start reading not cited and the most cited", out.join("\n"));
 const notRead = report({ repo: "o/n", month: "2026-10", gh: () => { throw new Error("403"); } });
 ok(notRead.length === 1 && /^- Not read: GitHub did not answer .* `pull-requests: read`/u.test(notRead[0]), "where GitHub does not answer, one line says so and why");
+// (hostile answers: one nested past what the core reads, one that is no list, a row that is none, and texts of another type)
+const answering = (pulls, comments = "[]") => r => (r.includes("/pulls?") ? pulls : comments);
+const hostile = [answering("[".repeat(300) + "]".repeat(300)), answering('{"message":"x"}'), answering("[null]"), answering("[]", '{"a":1}')]
+  .map(g => report({ repo: "o/n", month: "2026-10", gh: g }));
+ok(hostile.every(h => h.length === 1 && h[0].startsWith("- Not read: GitHub did not answer")), "an answer nested too deep, one that is no list or holds a row that is none, is read as no answer, in one line", JSON.stringify(hostile));
+const odd = texts("o/n", "2026-10", answering(JSON.stringify([{ ...pull(7, "2026-10-03T00:00:00Z"), body: { a: "floor rule 4" } }]), JSON.stringify([{ ...comment("2026-10-05T00:00:00Z"), body: 11 }])));
+ok(odd.pulls === 1 && odd.comments === 0 && odd.items.every(i => !citedIn(i.text, m).size), "a description or comment of another type than text cites nothing and opens as no role", JSON.stringify(odd));
 const core = rules(), start = startRules(core);
 ok(ROLES.every(r => start.get(r).size > 0) && [...start.get("builder")].some(k => k.startsWith("floor/security.md: ")), "the core's roles each read rules at their start, the floor among them");
 
