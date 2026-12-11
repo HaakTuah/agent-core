@@ -118,15 +118,17 @@ export function templatesIn(dir = ".github/ISSUE_TEMPLATE") {
   return { labels, prompts, unread };
 }
 
-// The text under a heading of a body (its lines that stand, joined by one space) up to the next heading or "Found
-// while:" line: "" where none stands there, null where the heading is not there. `prompts` in templatesIn's answer is
-// this, of each template's own heading that asks how to make it happen, by its labels, so a bug that keeps only the
-// template's words is read as saying nothing.
+// The text under a heading of a body as its reader sees it (its lines that stand, a fenced block's among them, joined
+// by one space) up to the next heading or "Found while:" line, neither read in a fenced block or an HTML comment: ""
+// where none stands there, null where the heading is not there. `prompts` in templatesIn's answer is this, of each
+// template's own heading that asks how to make it happen, by its labels, so a bug that keeps only the template's words
+// is read as saying nothing.
 export function under(body, name) {
-  const all = lines(body), at = all.findIndex(l => { const h = heading(l); return Boolean(h) && norm(h) === norm(name); });
+  const shown = lines(seen(body)), all = lines(seen(body, { code: true }));
+  const at = shown.findIndex(l => { const h = heading(l); return Boolean(h) && norm(h) === norm(name); });
   if (at < 0) return null;
-  const rest = all.slice(at + 1), end = rest.findIndex(l => Boolean(heading(l)) || l.startsWith(LIST.headings.found));
-  return (end < 0 ? rest : rest.slice(0, end)).filter(Boolean).join(" ").replace(/\s+/g, " ");
+  const end = shown.slice(at + 1).findIndex(l => Boolean(heading(l)) || l.startsWith(LIST.headings.found) || l.startsWith(`**${LIST.headings.found}`));
+  return all.slice(at + 1, end < 0 ? all.length : at + 1 + end).filter(Boolean).join(" ").replace(/\s+/g, " ");
 }
 
 // (parse-yaml.mjs's words where the YAML package is not installed, before its own reason and mend)
@@ -138,7 +140,7 @@ function templateOf(dir, d) {
   const at = `${dir}/${d.name}`, text = ownText(at, { root: dir, bound: TEMPLATE_MOST, linked: false });
   if (text === null) return { why: (fs.statSync(at, { throwIfNoEntry: false })?.size ?? 0) > TEMPLATE_MOST ? `longer than ${TEMPLATE_MOST} bytes` : "it could not be read" };
   const all = text.replace(/^\uFEFF/, "").split(/\r?\n/);
-  const body = from => { const text = seen(all.slice(from).join("\n")); return { headings: headings(text).map(norm), replay: under(text, LIST.headings.replay) }; };
+  const body = from => { const text = all.slice(from).join("\n"); return { headings: headings(seen(text)).map(norm), replay: under(text, LIST.headings.replay) }; };
   if (all[0]?.trimEnd() !== "---") return { labels: [], ...body(0) };
   const close = all.findIndex((l, i) => i > 0 && l.trimEnd() === "---");
   if (close < 0) return { why: "its front matter has no closing ---" };
@@ -234,12 +236,12 @@ function templateHeadings({ issues, mine, names, templates }) {
 function replaySteps({ issues, mine, names, fresh, templates }) {
   const asked = templates.labels.get("bug")?.has(norm(LIST.headings.replay)) ?? false, prompts = templates.prompts?.get("bug") ?? new Set();
   const lacks = i => {
-    const said = under(seen(i.body), LIST.headings.replay);
+    const said = under(i.body, LIST.headings.replay);
     return said === null ? `no heading "${LIST.headings.replay}"` : !said || prompts.has(said) ? "nothing under it but its template's words" : null;
   };
   const bug = i => names(i).some(n => n.toLowerCase() === "bug") && fresh(i.created_at) && String(i.created_at ?? "") >= REPLAY_SINCE;
   return { what: `The steps, or the record to replay, that make it happen again, under the heading "${LIST.headings.replay}" of its template, on each open bug the owner's account filed since ${REPLAY_SINCE.slice(0, 10)} (core/tasks/bugs.md, "A bug report says how to make it happen"): edit the issue to write them there, or, where none were found, say so there`,
-    items: asked ? issues.filter(i => mine(i.user) && bug(i) && lacks(i)).map(i => `#${i.number} (${lacks(i)})`) : [] };
+    items: asked ? issues.filter(i => mine(i.user) && bug(i)).flatMap(i => { const why = lacks(i); return why ? [`#${i.number} (${why})`] : []; }) : [] };
 }
 
 function unreadTemplates({ templates }) {

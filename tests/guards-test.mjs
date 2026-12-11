@@ -128,6 +128,8 @@ const text = "Shown first\n<!-- hidden one -->\n```\nhidden in a fence\n```\n~~~
 const read = seen(text).split("\n");
 ok(read.length === text.split("\n").length && read.filter(l => l.trim()).join("|") === "Shown first|shown |shown again", "a Markdown text is read as its reader sees it: no line of an HTML comment or a fenced block, the lines kept where they stood", JSON.stringify(read));
 ok(seen("``` not a fence `\nshown").includes("shown") && seen("```\nhidden").trim() === "", "a fence never closed hides to the end; a line of backticks with one after it opens none");
+const coded = seen(text, { code: true }).split("\n");
+ok(coded.length === text.split("\n").length && coded.filter(l => l.trim()).join("|") === "Shown first|```|hidden in a fence|```|~~~~|hidden too|~~~|still hidden|~~~~|shown |shown again", "with code, a fenced block's lines are kept as they stand and an HTML comment's still left out", JSON.stringify(coded));
 
 // (an address with a sign-in in it, the sign-in made up and built from pieces as the test runs: the user and the
 // password cut out wherever the address stands, as the last "@" before its path ends them; nothing else touched)
