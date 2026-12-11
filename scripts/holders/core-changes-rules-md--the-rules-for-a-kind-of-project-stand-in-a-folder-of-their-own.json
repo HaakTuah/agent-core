@@ -1,5 +1,6 @@
 {
   "rule": "core-changes/rules.md: The rules for a kind of project stand in a folder of their own",
   "behind": ["#484.7", "#484.11"],
-  "number": "correction: rule missing; outcome: readable"
+  "number": "correction: rule missing; outcome: readable",
+  "noCheck": "whether a module holds only for a kind of project, or for any application, is a judgement of what its rules ask, which no script can read without guessing"
 }
