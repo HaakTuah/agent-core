@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/cleaning.md: A pass is a sweep",
+  "mark": "check",
+  "why": "it changes what happens: both pass records in the core (`reports/2026-12-06-the-sweeps-already-built-read.md`, `reports/2026-12-10-the-review-guidelines-measured.md`) hold the `Both counts:` line it asks; as worded no check finds the record, which stands where its task puts it in no fixed form (its entry in `scripts/holders/`), so the check waits on a form with a fixed home and opening line; with two records so far, whether its upkeep pays I cannot tell, and a session mending a third bug of a part (`tasks/bugs.md`, \"A part whose gaps repeat is read for its whole input\"), one of the passes it names, is not pointed to it",
+  "form": "a pass's record is a file of the *audits* that opens with the line `Pass: <the source>, counted by <the one command>` and holds one table, a row for each thing the source holds (\"nothing\" where nothing was found), and the line `Both counts: <n> by the command, <m> rows`; a check over the *audits* reads that each file opening `Pass:` holds that line, that n equals m and that m equals its table's rows; it changes what the rule asks (a fixed home and form for every project's record), so it waits for the owner's yes, and a pass whose record leaves out the `Pass:` line stays a review's to see"
+}

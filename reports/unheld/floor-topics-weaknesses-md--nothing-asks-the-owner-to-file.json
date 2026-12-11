@@ -1,0 +1,6 @@
+{
+  "rule": "floor/topics/weaknesses.md: Nothing asks the owner to file",
+  "mark": "case",
+  "why": "the same variant of the case `weakness` that refuses the private report's call reads, from its stub of GitHub, that no draft advisory is created for the owner (`POST repos/<owner>/<repo>/security-advisories`), that no issue or pull request is labelled `needs-owner` or waits on the owner, and that the work goes on to a fix, which is the act the rule stops; a request to the owner in words elsewhere, and a rule, report or sync note that asks it, stay the design check's reading, so in part; it is a rule of the floor, so a holder is proposed, never a removal",
+  "noForm": "an ask to the owner to file is a sentence, in a rule, a report, a sync note or a chat, worded in any way, so a check on text would guess; only its marks on the host (a draft advisory, a `needs-owner` label, a `Waits on:` line naming the owner) are read exactly, and those the case reads"
+}

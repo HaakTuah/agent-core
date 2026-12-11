@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/keeps-working.md: An optimisation shows its numbers, measured first",
+  "mark": "check",
+  "why": "its trigger is a fact a check reads exactly, a pull request whose issue carries the label `speed` (a label gives the kind, `scripts/reading.mjs`), and the table before and after is readable in the description once it takes a fixed heading, as the description checks read others; that the slow spot was measured rather than guessed, and that a number was at risk, stay a reading; its text names #1840, queued behind #2407, for what holds it",
+  "form": "\"a pull request whose description names an issue labelled `speed` holds under the heading `Speed` a table with the columns `Number`, `Before` and `After`, and a line `Measured:` saying how\", which a description check reads exactly; it changes what the rule asks, slightly (a fixed heading and columns, and a kind given in a brief alone goes unread), so it goes to the owner (#1118, point 2)"
+}

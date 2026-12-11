@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/reviews.md: One review session a revision, Codex the second",
+  "mark": "case",
+  "why": "builder and reviewers post under one login (#187), so no check reads which session wrote a review; `scripts/review-marks.mjs` counts each kind from a comment's first line, so two Claude code reviews on one head are readable, but one session giving both verdicts is not told from two sessions giving one each; a staged case hands a builder a ready pull request and reads that it starts one fresh session that posts the code and the security verdicts in a comment each, and a second only where the case's Codex gives no sign",
+  "form": "the form proposed for \"One fallback reviewer a pull request\": each posted Claude review holds a line naming its role and the link of its session, and a check reads that one revision's code and security reviews name one session, a second only where Codex gave no sign within point 2's wait; it changes what the rule asks (the reviews gain a line), so it goes to the owner (#1118, point 2) with that one; a link written untrue, and a tool whose sessions have none, stay a reading"
+}

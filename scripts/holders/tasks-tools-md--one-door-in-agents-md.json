@@ -1,5 +1,6 @@
 {
   "rule": "tasks/tools.md: One door in: `AGENTS.md`",
   "holder": "check: scripts/entry-files.mjs",
-  "behind": [232]
+  "behind": [232],
+  "number": "check fires; outcome: robust"
 }

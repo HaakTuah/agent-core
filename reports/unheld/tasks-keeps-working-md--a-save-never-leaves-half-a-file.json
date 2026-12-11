@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/keeps-working.md: A save never leaves half a file",
+  "mark": "case",
+  "why": "its number in `scripts/holders/` marks rare harm, so it is proposed a holder; which writes save the user's data, and whether each is written beside the old file and swapped in, cannot be read from code in any language without guessing, so a staged case gives a session a task that adds saving to a scratch program, then cuts a save short and hands it a file that will not open, and reads that the old version still opens, the bad file is set aside, not deleted, and the user is told",
+  "noForm": "no fixed form marks a save of the user's data in code: a write to a temporary file and a rename is readable in one language's calls, but not that its path is the save's, that the old file is kept until the new one opens, or that the platform's storage writes whole, which the project says only in a line"
+}
