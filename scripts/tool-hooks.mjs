@@ -55,8 +55,8 @@
 // the terms file), it refuses, saying why, and the same call made again goes through, so a fault never locks a session;
 // where no mark can be kept, it refuses every time, naming the mend; so too where its own work ends on a fault, or the
 // edit hook's runs past its budget, inside the tool's timeout (BUDGET), since the tool lets a call through on any exit
-// but 2; and where the commit hook's work on a command comes past its deadline (READ_BUDGET) or its budget, or the work
-// around it ends on a fault, it refuses every time. A hook of quality fails open: where the fault is the
+// but 2; and where the commit hook's work on a command comes past its deadline (READ_BUDGET) or its budget, or ends on a
+// fault on one that is not quiet (quietCall), or the work around it ends on a fault, it refuses every time. A hook of quality fails open: where the fault is the
 // core's (no quick check named, its command not found, past its time), it lets the reply end, saying why, on
 // stdout, which Claude Code shows in its transcript view alone. A mark is an empty file in a private folder of the
 // user's own (under the temp folder, else its runtime or home folder, else the checkout's git folder), named by a hash
@@ -4849,9 +4849,10 @@ const unread = why => `could not read what the tool passed it (${why})`;
 
 // A safety hook's own time, inside the tool's timeout for it (20 seconds for edit, 30 for commit, as the kit's settings
 // give every tool), since a run past that timeout, as any exit but 2, lets the call through: its work runs in a
-// process of its own (`--within`), ended at its budget, and one that ends on a fault of the hook's (an error thrown, any
-// exit but 0 or 2), or the edit hook's that passes it, is asked about once, as an input the hook cannot read is; the
-// commit hook's that passes it is refused every time, as one past its deadline is (READ_BUDGET). The stop hook, of
+// process of its own (`--within`), ended at its budget, and the edit hook's that ends on a fault of the hook's (an error
+// thrown, any exit but 0 or 2) or passes it is asked about once, as an input the hook cannot read is; the commit hook's
+// that passes it is refused every time, as one past its deadline is (READ_BUDGET), and so is one that ends on a fault,
+// save on a quiet command (quietCall), asked about once. The stop hook, of
 // quality, and the message and check-in hooks, of cost, which fail open, run as they are.
 export const BUDGET = { edit: 15_000, commit: 25_000 };
 // (a call is known by its session and what it asks, the tool and its input, never by the id a tool gives each
@@ -4863,16 +4864,30 @@ function callOf(bytes) {
   return [sessionOf(input), createHash("sha256").update(JSON.stringify([input.tool_name ?? null, input.tool_input ?? null])).digest("hex")];
 }
 const LONG_CALL = 4096;
+// (a command that runs no program but one that only reads or prints, and writes nothing: each of its parts one of
+// QUIET_HEADS with plain words, nothing the shell expands, builds, quotes or redirects; a fault of the commit hook's own
+// on any other is refused every time, since what settles an ask is the session making the call again, never a person,
+// and git, eval, a shell or a program that runs one may stand in it, its name built where the hook cannot see it)
+const QUIET_HEADS = new Set(["cat", "echo", "false", "grep", "head", "ls", "printf", "pwd", "stat", "tail", "true", "wc"]);
+function quietCall(bytes) {
+  if (!bytes || bytes.length > 2 * LONG_CALL) return false;
+  let command;
+  try { command = JSON.parse(bytes.toString("utf8"))?.tool_input?.command; } catch { return false; }
+  return typeof command === "string" && command.length <= LONG_CALL && /^[\w \t\n.,:/@+;&|-]*$/u.test(command)
+    && command.split(/[;&|\n]+/u).every(part => { const head = part.trim().split(/\s+/u)[0]; return head === "" || QUIET_HEADS.has(head); })
+    && /[^\s;&|]/u.test(command);
+}
 function guarded(which, bytes) {
   const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), which, "--within"], { input: bytes ?? Buffer.alloc(0), timeout: BUDGET[which], killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024, stdio: "pipe" });
   if (!r.error && (r.status === 0 || r.status === 2)) { process.stdout.write(r.stdout); process.stderr.write(r.stderr); process.exitCode = r.status; return; }
   const root = rootOf({}), past = /** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === "ETIMEDOUT", why = past ? `ran past its ${BUDGET[which] / 1000} seconds` : "stopped on a fault of its own";
   // (the commit hook's work past its budget is refused every time, since what settles an ask is the session making the
   // call again, never a person; a call an allowed entry may match runs without the classifier, so where the hook could
-  // not check a long one, which a padded call may make it, it is refused every time; a fault of the hook's own on a
-  // short one is asked once)
+  // not check a long one, which a padded call may make it, it is refused every time; a fault of the commit hook's own
+  // is refused every time too, save on a quiet command (quietCall), which is asked once, as the edit hook's is)
   if (which === "commit" && past) return say(2, readPastIn(BUDGET.commit));
   if (which === "commit" && (bytes?.length ?? 0) > LONG_CALL && allowedHeadIn(bytes.toString("utf8"), root ?? fromOf({}))) return say(2, allowedFault(why));
+  if (which === "commit" && !quietCall(bytes)) return say(2, `The core's commit hook ${why}, so it could not check this command, which may run git or another program, and refuses it every time (floor rules 1, 3 and 11): say so to whoever started you, who reports the fault to the core`);
   const [session, call] = callOf(bytes ?? Buffer.alloc(0));
   askOnce(marks(root), ["fault", which, root, session, call], `The core's ${which} hook ${why}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`);
 }

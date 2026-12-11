@@ -565,7 +565,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(deep[0].status === 0 && deep[1].status === 2 && /passed it \(one nested past 200 deep\)/.test(deep[1].stderr) && deep[2].status === 0 && deep[3].status === 0 && deep[4].status === 0 && DEEPEST === GUARDS_DEEPEST
     && deeper[0].status === 2 && /passed it \(one nested past 200 deep\)/.test(deeper[0].stderr) && deeper[1].status === 0,
     "an input nested DEEPEST deep is read, one nested deeper is refused once, however deep, brackets in a string count for nothing, a closing one goes a level back, and DEEPEST is the core's own (scripts/guards.mjs)", [...deep, ...deeper].map(x => `${x.status} ${x.stderr.slice(0, 300)}`).join(" / "));
-  // (a safety hook whose own work ends on a fault, an error thrown, asks once, as one it cannot read, and the commit hook
+  // (the edit hook whose own work ends on a fault, an error thrown, asks once, as one it cannot read, and the commit hook
   // whose work runs past its budget refuses every time, as one past its deadline does, never letting the call through as
   // any exit but 2 would: copies of the hook made to throw and to run without end, its budget cut to a second, each run
   // as the tools run it, from a file of its own; the budgets stand inside
@@ -598,12 +598,20 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   fs.rmSync(allowing, { recursive: true });
   ok(held.length === 2 && held.every(x => x.status === 2 && /stopped on a fault of its own, on a command an entry the repository's settings allow/u.test(x.stderr)),
     "a long call an allowed entry may match, which the commit hook could not check for a fault of its own, is refused every time, not once", held.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  // (a fault of the commit hook's own on a command that may run git or another program, unread, is refused every time,
+  // since only the session making the call again would settle an ask; on a quiet one, of programs that only read or
+  // print, with nothing the shell expands or redirects, it is asked once)
+  const shell = (command, n) => direct(commitThrower, "commit", anew({ ...shelled, session_id: `${id}-faulted`, tool_input: { command } }, n));
+  const faulted = commitThrower ? [shell("ls | wc -l", 7), shell("ls | wc -l", 8), shell("git status", 9), shell("git status", 10), shell("ls > out", 11), shell("ls $HOME", 12), shell("ec''ho x", 13)] : [];
+  ok(faulted.length === 7 && faulted[0].status === 2 && /stopped on a fault of its own, so it could not check this call/u.test(faulted[0].stderr) && faulted[1].status === 0
+    && faulted.slice(2).every(x => x.status === 2 && /may run git or another program, and refuses it every time/u.test(x.stderr)),
+    "a fault of the commit hook's own is asked once on a quiet command and refused every time on any other", faulted.map(x => `${x.status} ${x.stderr}`).join(" / "));
   const timeouts = Object.values(TOOLS).flatMap(tool => ["edit", "commit"].map(h => [h, tool[h].hooks?.[0]?.timeout ?? tool[h].timeout ?? tool[h].action?.timeout]));
   ok(timeouts.every(([h, s]) => Number.isFinite(s) && BUDGET[h] <= (s - 5) * 1000), "each safety hook's budget stands at least 5 seconds inside every tool's timeout for it", JSON.stringify(timeouts));
   const odd = [run(t.commit, { session_id: `${id}-nul`, cwd: `${dir}\0x`, tool_name: "Bash", tool_input: { command: "git commit -m x" } }), run(t.commit, { session_id: `${id}-nul`, cwd: `${dir}\0x`, tool_name: "Bash", tool_input: { command: "git commit -m x" } }),
     run(t.edit, { session_id: { toString: 1 }, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "docs", "AGENTS.md") } })];
-  ok(odd[0].status === 2 && /stopped on a fault of its own/u.test(odd[0].stderr) && odd[1].status === 0 && odd[2].status === 2 && /docs\/AGENTS\.md is a protected file/u.test(odd[2].stderr),
-    "a folder with a NUL in it, which git cannot start in, is asked once; a session's id that is no string is read as none, and a protected file is still asked", odd.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  ok(odd.every(x => x.status === 2) && odd.slice(0, 2).every(x => /stopped on a fault of its own, so it could not check this command/u.test(x.stderr)) && /docs\/AGENTS\.md is a protected file/u.test(odd[2].stderr),
+    "a commit in a folder with a NUL in it, which git cannot start in, is refused every time; a session's id that is no string is read as none, and a protected file is still asked", odd.map(x => `${x.status} ${x.stderr}`).join(" / "));
   // (a fault in the work around the guarded run, where no mark is kept, refuses every time; a session's id that is a
   // number is its own session, as a string's is, never the day's that every session shares)
   const outer = copyOf("outer", [["function guarded(which, bytes) {", "function guarded(which, bytes) { throw new Error(\"a fault\");"]]);
