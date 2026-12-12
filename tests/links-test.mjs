@@ -198,6 +198,23 @@ if (process.platform !== "win32") {
     ok(was && at("AGENTS.md") && at("api.html") && at("link.md") && fs.readFileSync(path.join(was.dir, "link.md"), "utf8").includes("## Here") && !at("out.md") && at("docs/README.md") && fs.readFileSync(path.join(was.dir, "docs/README.md"), "utf8").includes("## There") && !fs.readdirSync(under).some(f => f === "evil.md") && !fs.existsSync(path.join(path.dirname(was.dir), "evil.md")) && was.tracked.has("AGENTS.md"),
       "the base's files are written from git's blobs: a page, a link inside the project and a file under a linked folder read through, a link out of it not, and nothing out of the folder for a tree that names \"..\"", JSON.stringify(was && fs.readdirSync(was.dir)));
     if (was) fs.rmSync(was.dir, { recursive: true, force: true });
+    // The base's folder index alone must fit in a small heap, even with many files under the same deep path (#2431).
+    // Git holds the paths without checking them out, so this exercises the index independent of the OS path limit.
+    const deep = "d/".repeat(400), empty = blob("");
+    const paths = ["root.txt", "d/a.txt", ...Array.from({ length: 800 }, (_, i) => `${deep}f${i}.txt`), `${deep}sub/b.txt`];
+    gi(["update-index", "--add", "--index-info"], paths.map(f => `100644 ${empty} 0\t${f}\n`).join(""));
+    const result = spawnSync(process.execPath, ["--max-old-space-size=64", "--input-type=module", "-", repo, under, gi(["write-tree"])], {
+      cwd: here, encoding: "utf8", input: `
+        import { baseTree } from "./links.mjs";
+        const [repo, under, tree] = process.argv.slice(2);
+        process.chdir(repo);
+        const { folders } = baseTree(tree, under, []);
+        console.log(JSON.stringify([...folders]));
+      `,
+    });
+    const folders = new Set(result.status === 0 ? JSON.parse(result.stdout) : []);
+    ok(folders.size === 401 && folders.has("d/") && folders.has(deep) && folders.has(`${deep}sub/`),
+      "the base indexes 800 files 400 folders deep and a nested sibling in a 64 MiB heap, omitting the root", result.stderr);
   } finally { process.chdir(path.dirname(fileURLToPath(import.meta.url))); for (const d of [repo, under]) removeScratch(d); }
 }
 // (lychee itself, where the job's set-up fetched it, never in a session: its command line and its report as the glue reads them)
