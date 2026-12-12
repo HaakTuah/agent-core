@@ -295,7 +295,9 @@ const brought = (p) => (p.by ?? []).map(said).join(", ");
 // Where a package was first published under YOUNG days before `now`, what is wrong and its mend: for one the project
 // names, take another or wait; for one another brings, hold what brings it or take a version of that which does not.
 function tooYoung(p, facts, now) {
-  const age = Math.floor((now - facts.first) / DAY), until = day(facts.first + YOUNG * DAY), by = brought(p);
+  const age = Math.floor((now - facts.first) / DAY);
+  // Round only the advice up to the first UTC midnight at or after the cutoff.
+  const until = day(Math.ceil((facts.first + YOUNG * DAY) / DAY) * DAY), by = brought(p);
   if (age >= YOUNG) return null;
   const mend = p.direct ? `take a package that does the job and was first published ${YOUNG} days ago or more, or wait until ${until} to add this one`
     : `hold the change that brings it${by ? ` (to ${by})` : ""} until ${until}, or take a version of ${by || "what brings it"} that does not bring it`;
