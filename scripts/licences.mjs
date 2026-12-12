@@ -818,7 +818,7 @@ function summaryOf(ctx, packages, entries, scanned, failing) {
  * of such a one). It lets through, too, those the core's own config (`core`) names so, since the review reads every
  * lock file a pull request changes, the core's copy among them, and the core's own lock files are held under the core's
  * config in the core's own repository, the copy held to it byte for byte (#1310): a sync never fails on what the
- * project did not change ("Nothing locks a project" in the core's AGENTS.md). A package of the project's own of such a
+ * project did not change (core-changes/projects.md of the core, "Nothing locks a project"). A package of the project's own of such a
  * name is still held by this check to the project's config, in each lock file it names; the review matches a name
  * whatever its version, so each one it does not name is said (licence-locks.mjs, beside this file; #1316).
  */
@@ -878,7 +878,7 @@ if (guard(import.meta.url)) {
 // (lookup.mjs: npm's, and PyPI's for a file the config names under "pypi"), run beside the licence check on the config at `configPath`, each printing its lines: whether either
 // failed. The base is the one the job names (LOOKUP_BASE), else the merge's first parent. What stood there before the
 // exact-versions check came is reported, never failed, and a pull request whose checkout holds no base has its lookup
-// said as a warning that it did not run, failing nothing ("Nothing locks a project" in the core's AGENTS.md), save
+// said as a warning that it did not run, failing nothing (core-changes/projects.md of the core, "Nothing locks a project"), save
 // where the job names a base its checkout lacks, as the core's licences.yml does, which fails as lookup.mjs does.
 export async function alongside(configPath, root) {
   const { report } = await import("./exact-versions.mjs");

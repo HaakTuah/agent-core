@@ -2,8 +2,8 @@
 // check of a screen names it in its config, and its own tool, which the core leaves to it, writes what it found; this
 // script holds that against the check's baseline, in the shape check's form (shape.mjs, beside this file; its
 // `unclaimed`), so nothing gets worse. A finding no listed entry covers is new: one of a check the config marks
-// "binds" fails, saying its mend, and one of a check that "reports" is said and fails nothing ("Nothing locks a
-// project" in the core's AGENTS.md), each with its check's own mend (MENDS). A listed entry may shrink and may not
+// "binds" fails, saying its mend, and one of a check that "reports" is said and fails nothing (core-changes/projects.md
+// of the core, "Nothing locks a project"), each with its check's own mend (MENDS). A listed entry may shrink and may not
 // grow, and one of a binding check that a run of its screen no longer finds fails until --write lowers the baseline;
 // a run covers only the screens a pull request changes, so an entry of a screen not run is never read as gone.
 // Against the pull request's base (SCREENS_BASE, set by the project's workflow) an entry may join the baseline only
