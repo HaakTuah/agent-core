@@ -158,7 +158,7 @@ ok(tagged.status === 1 && tagged.out.includes(`${SIDE} is not a commit of the co
   const missing = () => git(p, "rm", "-q", "--ignore-unmatch", "--", skill);
   const otherwise = () => { write(p, skill, "a skill's text the kit never wrote\n"); git(p, "add", "--", skill); };
   const synced = (modules, onMain = missing) => {
-    const listed = text => text.replace("Modules: all.", `Modules: ${modules}.`);
+    const listed = text => text.replace("Modules: all.", modules === null ? "Kinds: screens, game, repositories, teams." : `Modules: ${modules}.`);
     git(p, "checkout", "-q", "-B", "main-listed", base);
     write(p, "core-manifest.md", listed(read(p, "core-manifest.md")));
     onMain();
@@ -170,6 +170,9 @@ ok(tagged.status === 1 && tagged.out.includes(`${SIDE} is not a commit of the co
     git(p, "commit", "-q", "-am", "the sync, the skill written");
     return pure();
   };
+  const kinds = synced(null);
+  ok(kinds.status === 1 && kinds.out.includes(`NOT PURE ${skill}: a skill, where the manifest uses "Kinds:"`) && !kinds.out.includes("bare list"),
+    "a skill the sync writes on a Kinds line is not proved, with the reason for that line", kinds.out);
   const theSkillAlone = run => run.status === 1 && run.out.split("\n").filter(l => l.includes("NOT PURE")).join("\n") === run.out.split("\n").find(l => l.startsWith(`  NOT PURE ${skill}: a skill, where the manifest's "Modules:" line is a bare list`));
   for (const [onMain, what, proved] of [[missing, "writes", true], [otherwise, "changes", false]]) {
     const bare = synced("builder", onMain), ticked = synced("`builder`", onMain);

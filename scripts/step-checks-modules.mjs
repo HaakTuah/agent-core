@@ -16,6 +16,7 @@ const MANIFEST = "core-manifest.md";
 // project takes as a module, a role's), out (that module stands on the line "Not taken:", where the owner left it) }
 // (#1259, point 1).
 function movedOn(manifest, known, movedTo) {
+  if (modulesOf(manifest, known).kinds !== undefined) return [];
   const at = String(manifest).split(/\r?\n/u).find(l => /\bModules:/u.test(l)), list = at === undefined ? null : listOf(at), { notTaken } = modulesOf(manifest);
   return (list?.items ?? []).filter(i => i.name && !known.includes(i.name) && Object.hasOwn(movedTo, i.name)).map(i => {
     const module = heldIn(movedTo[i.name], known);
@@ -57,6 +58,7 @@ export function places(p, { only = null, except = [] } = {}) {
   const facts = factsOf({ manifest: p.manifest, files: p.files, gameSlots: GAME_ROWS.map(([slot]) => slot), writers: writersGiven() });
   const known = moduleNames(HERE), manifest = unmoved(p.manifest, movedIn(p, known));
   const left = toPlace(manifest, known.filter(n => !except.includes(n)), facts, only, known);
+  if (left === null && modulesOf(p.manifest, known).kinds === null) return []; // (the Kinds step reports an unreadable line)
   if (left === null) {
     const { line, unknown } = modulesOf(p.manifest, known, movedModules());
     const none = unknown.length ? ` (${unknown.map(n => `\`${shown(n)}\``).join(", ")} ${unknown.length > 1 ? "are" : "is"} no module of the core)` : "";

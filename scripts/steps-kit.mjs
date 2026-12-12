@@ -159,7 +159,7 @@ export const NPX = ["np", "x"].join(""), CURL = ["cu", "rl"].join("");
 // The project's rule files and the files its agent tools take their instructions from, each with its text, as a step's
 // writer must leave their words (rule-files.mjs; #1091); and whether a text after the writers kept the words of a text
 // before them: the same, but for the paths into the copy (core/...), which a writer moves, and the manifest's "Paths:"
-// line and its lines of modules ("Modules:", "Not taken:", "Modules to confirm:"), which it writes as the starter kit
+// line and its lines of modules ("Kinds:", "Modules:", "Not taken:", "Modules to confirm:"), which it writes as the starter kit
 // does (#1094).
 export function ruleTexts(dir) {
   const p = project(dir);
@@ -168,7 +168,7 @@ export function ruleTexts(dir) {
 }
 export const wordsKept = (before, after) => {
   // (the module lines read past in the manifest alone, where the writers write them)
-  const modules = text => text.replace(/^(.*\bModules: ).*$/mu, "$1-").replace(/\r?\n(?:\r?\n)?(?:Not taken|Modules to confirm): [^\r\n]*/gu, "");
+  const modules = text => text.replace(/^(.*\b)(?:Kinds|Modules): .*$/mu, "$1-").replace(/\r?\n(?:\r?\n)?(?:Not taken|Modules to confirm): [^\r\n]*/gu, "");
   // (a pointer's path read as one word; and a pull-in of the core's files read once where one above pulls in the same
   // file, each old path read as the file it now is, since the rules' move makes two that lead to one file one: #1248,
   // point 5. A pull-in of another file, dropped or added, still reads as words changed)

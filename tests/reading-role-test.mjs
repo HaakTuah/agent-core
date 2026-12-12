@@ -56,6 +56,17 @@ ok(eq(calledByPaths(lib, ["src/screens/home.js"], own).map(c => c.file), ["kinds
 const listOf = "Floor: whole. Modules: `screens.md`, `updates`.\nNot taken: `games.md` (no game here), `kinds/screens.md` (named above all the same).\n";
 ok(eq([...leftOut(listOf)], ["games.md"]) && eq([...leftOut("Floor: whole. Modules: all.\nNot taken: `games.md` (x).")], []) && eq([...leftOut("Modules: all (see `screens.md`).\nNot taken: `games.md` (x).")], []) && eq([...leftOut("Modules: `updates.md`.\nNot taken: `kinds/screens.md` (see `games.md` instead), `tools/kiro.md`.")], ["screens.md", "kiro.md"]) && eq([...leftOut("Modules: some of them.\nNot taken: `games.md`.")], []) && eq([...leftOut(null)], []),
   "a module is left out where the manifest's list does not name it and its \"Not taken:\" does; with \"all\", or a line that cannot be read, none is");
+// The same project by kinds, or by its old file names (#484.11).
+{
+  const kinds = "Floor: whole. Kinds: screens, teams.\r\n";
+  const modules = "Floor: whole. Modules: `screens.md`, `teams.md`, `cleaning.md`.\nNot taken: `game-design.md` (no game), `repositories.md` (one repository).";
+  const old = leftOut(modules), now = leftOut(kinds);
+  ok(eq([...now].sort(), [...old].sort()) && now.has("game-design.screen.md") && !now.has("users-data.md") && !now.has("teams.md") && bareModules(kinds),
+    "both forms leave out the same modules with their parts, and a pin before Kinds cannot prove the skills");
+  const screens = text => files(reading(taken(lib, leftOut(text)), { role: "builder", kinds: ["polish"] }));
+  ok(eq(screens(kinds), screens(modules)) && screens(kinds).includes("kinds/screens.md") && !screens("Kinds: none.").includes("kinds/screens.md"),
+    "the reader names the screen module for either form, and leaves it out where the project is no such kind");
+}
 // a bare list is read as the sync's steps read it, by the core's module names (#2264)
 const bareList = "Floor: whole. Modules: how-to-work, inbox, claude.\nNot taken: `game-design.md` (no game).\n";
 ok(eq([...leftOut(bareList)], ["game-design.md"]) && eq([...leftOut(bareList.replace("how-to-work, inbox, claude", "`how-to-work`, `inbox`, `claude`"))], ["game-design.md"])

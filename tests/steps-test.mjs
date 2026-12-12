@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { differences, fresh } from "../scripts/fresh.mjs";
 import { FOLDER, NOTES, NOTICE, POINTER, entries, notes as notesWhole } from "../scripts/sync-notes.mjs";
-import { STAGES, hidden } from "../scripts/steps-stage.mjs";
+import { STAGES, hidden, withKindsStep } from "../scripts/steps-stage.mjs";
 import { only, heldKitIn } from "../scripts/steps-kit.mjs";
 import { COST, STEPS, leads, notDone, project, report } from "../scripts/steps.mjs";
 import { shapeReadsParsed, shapeWritten } from "../scripts/step-checks-shape.mjs";
@@ -75,10 +75,11 @@ const pairs = Object.fromEntries(Object.entries({ "a-private-npm-game": { packag
 const dir = dirs["a-dotnet-project"];
 for (const step of STEPS.filter(s => s.check)) {
   STAGES[step.lead].stage(dir);
-  const missed = notDone(dir);
-  ok(missed.length === 1 && missed[0].lead === step.lead && missed[0].mend.length > 20 && missed[0].cost === step.cost, `taken out, "${step.lead}" is reported, alone, with its mend and cost`, report(missed));
-  STAGES[step.lead].mend(dir);
-  const mended = notDone(dir, STAGES[step.lead].after ? STEPS : only(step.lead));
+  const missed = notDone(dir), expected = withKindsStep([step.lead]);
+  ok(missed.length === expected.length && missed.every((m, i) => m.lead === expected[i] && m.mend.length > 20 && m.cost === only(m.lead)[0].cost),
+    `taken out, ${expected.join(" and ")} reported, alone, with each mend and cost`, report(missed));
+  for (const lead of expected) STAGES[lead].mend(dir);
+  const mended = notDone(dir, STAGES[step.lead].after ? STEPS : STEPS.filter(s => expected.includes(s.lead)));
   ok(!mended.length, `and its mend as written makes it done`, report(mended));
   STAGES[step.lead].after?.(dir);
 }

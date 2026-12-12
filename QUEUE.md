@@ -5,16 +5,12 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 
 ## In order
 
-### #2581 first, then release 10's must-haves: #2474
+### Release 10's remaining work (#2474)
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #2581, #2600 | rule builder; two security reviews | |
 | #1968 | rule builder; the rules that go or move first | |
-| #484, points 7 and 11 | rule builder | |
-| #1778's rest | builder; a split, meaning kept | |
 | #692, points 2 to 5, then #2599 | rule builder; rebuilt on `main` from the reading branch | |
-| #2265, point 1 | Opus at high | the splits |
 | #1968's checks | rule builder | #1968 |
 | #1528 | strongest builder | rows above |
 
@@ -25,6 +21,8 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 | #2544 to #2546, #2548, #2554, #2555, worst first; #1118, #1113, #1116, #1119, #1121, #2023, #2343, #2256's 7, #2458's 1 | rule builder | |
 | #692, points 8 to 12 | rule builder; a PR a point, in order; point 8's moves past 8 December's wait for 13's trial | |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #2537's 1, built |
+| #1778, part on start files | builder; a split, meaning kept | |
+| #2265, point 1 | Opus at high | the splits and a trial verdict to include point 7 |
 
 ### What sessions read, models and tools
 

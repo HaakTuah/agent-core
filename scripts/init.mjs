@@ -15,7 +15,7 @@
 //
 //   node <the clone>/scripts/init.mjs --owner <login> [--name <the project's name>] [--at <full SHA>]
 //                                     [--npm <the folder of package-lock.json>] [--nuget <the folder of the solution>]
-//                                     [--private] [--game] [--pages <its build workflow's name>] [--versions] [--outline]
+//                                     [--private] [--game] [--writers <n>] [--pages <its build workflow's name>] [--versions] [--outline]
 //
 //   --owner    the owner's GitHub login: the *owner's account* (floor rule 4), the issue forms' assignee
 //   --name     the project's name in its rule files; left out, its folder's
@@ -28,6 +28,7 @@
 //              steps of core.yml's one job, and each pull-request check started only once a pull request is
 //              no draft (kit-files.mjs, oneJob and READY_ONLY)
 //   --game     a game: the module game-design.md with the others
+//   --writers  how many people the host lets write, as for sync.mjs
 //   --pages    (with --game) a game served by GitHub Pages: its preview.yml, which calls the core's once the build of
 //              that name has run on a pull request (README.md, point 5, "A game served by GitHub Pages")
 //   --versions it has versions Dependabot cannot see: its versions.yml, monthly, with the config checks/versions.json
@@ -41,7 +42,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { sizeOf } from "./file-size.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
-import { toolsUsed } from "./manifest-reads.mjs";
+import { kindsOfProject, toolsUsed } from "./manifest-reads.mjs";
+import { writersGiven } from "./step-checks-modules.mjs";
 import { everyInstall, guardedStep } from "./packages.mjs";
 import { MODULES } from "./reading.mjs";
 import { plainEnv, untar } from "./releases.mjs";
@@ -51,7 +53,7 @@ import { privateOf } from "./host-private.mjs";
 import { guardProcess, guardedEnv } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { LIST as MUTATION, leftFor, readProject, rowFor, setUp } from "./mutation-tools.mjs";
-import { BUILD, BUILD_FORM, Failure, TEMPLATES, VERSIONS, VERSIONS_START, fail, files, licences, sizes, startOf, withTool } from "./kit-files.mjs";
+import { BUILD, BUILD_FORM, KINDS_HEADER, Failure, TEMPLATES, VERSIONS, VERSIONS_START, fail, files, licences, sizes, startOf, withTool } from "./kit-files.mjs";
 import { own } from "./own-mend.mjs";
 guardProcess();
 
@@ -97,7 +99,7 @@ export function linked(root, to) {
 // before it reaches a file: a login, a commit, a folder inside the project, a name on one line.
 export function options(argv) {
   const o = {};
-  const VALUE = { "--owner": "owner", "--name": "name", "--npm": "packages", "--nuget": "nuget", "--at": "at", "--pages": "pages" };
+  const VALUE = { "--writers": "writers", "--owner": "owner", "--name": "name", "--npm": "packages", "--nuget": "nuget", "--at": "at", "--pages": "pages" };
   const FLAG = { "--private": "private", "--game": "game", "--versions": "versions", "--outline": "outline", "--no-verdict": "noVerdict" };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -106,6 +108,7 @@ export function options(argv) {
     else fail(`unknown argument: ${a}`);
   }
   if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(o.owner ?? "")) fail("--owner <login>: the owner's GitHub login (letters, digits and hyphens)");
+  if (o.writers !== undefined) o.writers = writerCount(o.writers);
   if (o.at !== undefined && !/^[0-9a-f]{40}$/.test(o.at)) fail("--at <full SHA>: the core's commit as 40 hex characters");
   if (o.name !== undefined && !named(o.name)) fail(`--name: ${NAME}`);
   o.name = o.name?.normalize("NFC");
@@ -116,6 +119,11 @@ export function options(argv) {
     if (!/^(\.|[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*)$/.test(o[key])) fail(`${flag} <folder>: a folder inside the project, from its root (. for the root itself)`);
   }
   return o;
+}
+
+// The same count as a sync's. Refuse a bad value before the kit writes the project.
+function writerCount(value) {
+  return writersGiven(["--writers", value]) ?? fail("--writers <n>: the number of people the host lets write, from 1 to 999999");
 }
 
 // A game's previews and the versions check, where asked (#1095, point 6): the build's name held to its form, for a game
@@ -278,7 +286,9 @@ function init(argv) {
   }
   // (the tools the project uses already, of those the kit has own parts for, as its own files say: #2370; one it takes
   // up later gets its parts at the next sync or run of the process, once its files or its manifest's "Tools" table say so)
-  o.tools = toolsUsed({ files: raw(["ls-files", "--cached", "--others", "--exclude-standard", "-z"], here, guarded()).split("\0").filter(Boolean) });
+  const held = raw(["ls-files", "--cached", "--others", "--exclude-standard", "-z"], here, guarded()).split("\0").filter(Boolean);
+  o.tools = toolsUsed({ files: held });
+  o.kinds = kindsOfProject({ files: held, game: o.game, writers: o.writers });
   const pin = pinOf(o);
   const moduleNames = modulesAt(pin);
   // (the manifest's row *mutation tool*, from the core's list for the code and tests the project holds already; #1107)
@@ -289,6 +299,8 @@ function init(argv) {
   // (each tool's file for a module read on need, from the core's own files at the pin; #1116, point 1)
   const listAt = folder => { try { return git(["ls-tree", "--name-only", `${pin}:${folder}`], ROOT).split("\n").filter(n => n.endsWith(".md")).map(n => `${folder}/${n}`); } catch { return []; } };
   const out = files(o, pin, moduleNames, read, { list: listAt, read: f => raw(["show", `${pin}:${f}`], ROOT) });
+  const kinds = KINDS_HEADER.exec(out.find(([to]) => to === "core-manifest.md")?.[1]);
+  if (kinds) console.log(`${kinds[0]}${o.writers ? "" : " No host writer count given (--writers), so teams is not inferred."}`);
   refuseTaken(here, out);
   const empty = unheld(here);
   sayLeft(o, pin, out, writeKit(o, here, pin, out));

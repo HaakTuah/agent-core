@@ -16,6 +16,7 @@
 //   node tests/converge-test.mjs
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { generalManifest } from "../scripts/stage-helpers.mjs";
 import path from "node:path";
 import { BEGIN, END, converged, partIn, stubOf } from "../scripts/core-owned.mjs";
 import { kits, merged, plan } from "../scripts/converge.mjs";
@@ -194,10 +195,10 @@ try {
     commit(t.dir, "the kit");
     const HEAD = "| Role | Preferred | When it is not at hand |\n| --- | --- | --- |\n", manifest = read(t.dir, "core-manifest.md");
     const rows = text => write(t.dir, "core-manifest.md", manifest.replace(HEAD, HEAD + text));
-    // (the list of modules names no tool in use: the kit's own list, which every project starts from)
-    write(t.dir, "core-manifest.md", manifest.replace(/^(Floor: whole\. Modules: `[^`]+`)/m, "$1, `kiro.md`, `antigravity.md`"));
+    // (the old list names the tools but says nothing about which are in use)
+    write(t.dir, "core-manifest.md", generalManifest(manifest));
     const listed = converge(t.dir, "--write");
-    ok(listed.status === 0 && listed.out.includes("nothing to write") && !has(".kiro") && !has(".agents/rules"), "  nor one whose list of modules names the tools' modules, which says nothing of the tools it uses", listed.out);
+    ok(["kiro.md", "antigravity.md"].every(n => read(t.dir, "core-manifest.md").includes(n)) && listed.status === 0 && listed.out.includes("nothing to write") && !has(".kiro") && !has(".agents/rules"), "  nor one whose list of modules names the tools' modules, which says nothing of the tools it uses", listed.out);
     rows("| builder | KIRO, then Claude | Claude |\n| reviewer | Antigravityplus | kirotool |\n");
     const taken = converge(t.dir, "--write");
     ok(taken.status === 0 && KIRO.every(f => has(f) && taken.out.includes(f)) && !has(RULE),
