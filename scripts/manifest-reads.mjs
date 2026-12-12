@@ -114,8 +114,8 @@ const kitWrites = f => kitFiles.has(f) || SKILLS.test(f);
 // rule-files.mjs (FOLDERS, TOOL_FILES) and agent-tools-entries.mjs (SKILL_FOLDERS).
 const ANYWHERE = new Set(["antigravity.md"]);
 const holds = (n, f) => TOOL_FOLDERS[n].some(t => {
-  const at = ANYWHERE.has(n) ? ["", ...f.split("/").slice(0, -1).map((_, i, a) => `${a.slice(0, i + 1).join("/")}/`)] : [""];
-  return at.some(dir => t.endsWith("/") ? f.startsWith(dir + t) : f === dir + t);
+  if (t.endsWith("/")) return f.startsWith(t) || (ANYWHERE.has(n) && f.includes(`/${t}`));
+  return f === t || (ANYWHERE.has(n) && f.endsWith(`/${t}`));
 });
 export function factsOf({ manifest, files = [], gameSlots = [], writers = null }) {
   const slots = new Set(rows(section(String(manifest ?? "").split(/\r?\n/u), "## Slots")).flatMap(([first]) => italics(first)));
