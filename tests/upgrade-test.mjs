@@ -1070,7 +1070,12 @@ function nugetInPrivate(p) {
   ok(nuget(pr(kit, projectFile)), `${p.name}: one that changes a project file starts it`);
   const before = pr(kit, projectFile);
   fs.rmSync(wf);
-  fs.writeFileSync(manifest, fs.readFileSync(manifest, "utf8").replace(/^## Differences\r?\nNone\.\r?\n/m, d => `${d.split(/\r?\n/)[0]}\n- "13 November 2026, the NuGet check" and ".github/workflows/nuget.yml": not taken, on the owner's word; the project's own build job restores with --locked-mode and runs core/scripts/nuget.mjs after it.\n`));
+  // The old kit can already have a difference for its module choices (#484). Add the refusal beside it.
+  const held = read(p.dir).differences.filter(line => line.trim() !== "None.");
+  const refusal = `- "13 November 2026, the NuGet check" and ".github/workflows/nuget.yml": not taken, on the owner's word; the project's own build job restores with --locked-mode and runs core/scripts/nuget.mjs after it.`;
+  fs.writeFileSync(manifest, fs.readFileSync(manifest, "utf8").replace(/^## Differences(\r?\n)(?:(?:\r?\n)*None\.(?:\r?\n|$))?/mu, (_, eol) => `## Differences${eol}${refusal}${eol}`));
+  const listed = read(p.dir).differences;
+  ok(listed.includes(refusal) && held.every(line => listed.includes(line)), `${p.name}: declining NuGet keeps the project's other differences`, listed.join("\n"));
   const declined = commit("the NuGet check declined");
   const r = node(p.dir, "core/scripts/steps.mjs"), after = pr(declined, projectFile);
   ok(r.out.includes("Every step a check reads is done") && !/nuget\.yml/.test(fresh()), `${p.name}: its owner declining the NuGet check in "Differences", no step and no difference is reported for it`, `${r.out}\n${fresh()}`);

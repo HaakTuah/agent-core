@@ -281,7 +281,7 @@ export const PROJECT_KINDS = { screens: "screens.md", game: "game-design.md", re
 export function projectKinds(manifest) {
   const header = String(manifest).split(/^## /mu, 1)[0];
   if (/\bModules:/u.test(header)) return undefined;
-  const lines = [...header.matchAll(/^(?:Floor: whole\. )?Kinds:[ \t]*(.*)$/gmu)];
+  const lines = [...header.matchAll(/^(?:Floor: whole\. )?Kinds:(.*)$/gmu)];
   if (!lines.length) return undefined;
   const line = lines[0][1].trim().replace(/\.$/u, "");
   const names = line === "none" ? [] : line.split(",").map(n => n.trim());
@@ -351,7 +351,7 @@ class LeftOut extends Set { has(name) { return super.has(name) || super.has(modu
 export const outSet = (names = []) => new LeftOut(names);
 export function leftOut(manifest, known = namesAt(CORE_HOME)) {
   const { taken, notTaken, kinds } = modulesOf(manifest ?? "", known);
-  if (kinds) return outSet(notTaken.keys());
+  if (kinds) return outSet([...notTaken.keys()]);
   return outSet(taken instanceof Set && taken.size ? [...notTaken.keys()].filter(n => !taken.has(n)) : []);
 }
 // Whether the manifest uses "Kinds:" or a bare "Modules:" list. Older pins read neither as excluding modules.
