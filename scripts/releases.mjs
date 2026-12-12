@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { CORE, OWNER } from "./core-address.mjs";
 import { readCore } from "./core-path.mjs";
-import { aRepository, logged } from "./guards.mjs";
+import { aRepository, logged, parseBounded } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
 import { ownText } from "./own-read.mjs";
 import { MODULES, THERE, leftOut } from "./reading.mjs";
@@ -182,7 +182,7 @@ export function jumped(old, dir) {
 // `dir` holds refs/heads/main in a bare repository or a work tree. Unreadable history throws.
 export function greenMain(dir, ask = route => execFileSync("gh", ["api", route, "--jq", RUN_FIELDS], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 30000 }), depth = 30) {
   const shas = git(["rev-list", "--first-parent", "-n", String(depth), "refs/heads/main"], gitDirOf(dir)).split("\n").filter(x => SHA.test(x));
-  const read = query => JSON.parse(ask(`repos/${CORE}/actions/runs${query}`));
+  const read = query => parseBounded(ask(`repos/${CORE}/actions/runs${query}`));
   for (const [i, sha] of shas.entries()) {
     const at = `?head_sha=${sha}&branch=main`;
     try {
