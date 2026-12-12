@@ -12,7 +12,7 @@ import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { SCRIPT, git, env, KIT } from "../scripts/agent-tools-scratch.mjs";
-import { listing } from "../scripts/agent-tools-listing.mjs";
+import { listing, prefetch, textOf, texts } from "../scripts/agent-tools-listing.mjs";
 import { afresh } from "../scripts/agent-tools.mjs";
 
 const { ok, done } = tally();
@@ -26,11 +26,11 @@ function big(files) {
   git(dir, "init", "-q", "-b", "main");
   const all = new Map([[".claude/settings.json", KIT], ["checks/licences.json", JSON.stringify({ lockfiles: [] })], ["README.md", "a\n"], ...Object.entries(files)]);
   const commit = (ref, message, map, from) => {
-    let s = `commit ${ref}\ncommitter t <t@example.invalid> 1700000000 +0000\ndata ${message.length}\n${message}\n${from ? `from ${from}\n` : ""}deleteall\n`;
+    let s = `commit ${ref}\ncommitter t <t@example.invalid> 1700000000 +0000\ndata ${message.length}\n${message}\n${from ? `from ${from}\n` : "deleteall\n"}`;
     for (const [at, text] of map) s += typeof text === "object" ? `M 120000 inline ${at}\ndata ${text.link.length}\n${text.link}\n` : `M 100644 inline ${at}\ndata ${Buffer.byteLength(text)}\n${text}\n`;
     return s;
   };
-  const head = new Map(all).set("README.md", "b\n");
+  const head = new Map([["README.md", "b\n"]]);
   execFileSync("git", ["fast-import", "--quiet"], { cwd: dir, env, input: commit("refs/heads/main", "base", all) + commit("refs/heads/change", "change", head, "refs/heads/main"), maxBuffer: 1 << 28 });
   const merge = git(dir, "commit-tree", git(dir, "rev-parse", "change^{tree}"), "-p", "main", "-p", "change", "-m", "merge");
   // (the merge is checked out, but a path past WORKTREE_PATH characters stays in the index and the commit, unwritten as a
@@ -72,6 +72,30 @@ for (const [n, what] of [[300, "a path 300 folders deep, a file on each"], [1500
   for (let i = 0; i < 20000; i++) files[`.claude/agents/g${i % 50}/a${i}.md`] = `# a${i}\n`;
   const r = ran(big(files));
   ok(clean(r) && r.seconds < 12, `20,000 Markdown files below agents are read in seconds (${r.seconds.toFixed(1)} s)`, `status ${r.status}: ${r.out.slice(0, 300)}`);
+}
+// (#2460: one batch of bodies alone is larger than the heap, and larger than the whole cache)
+{
+  const files = {};
+  for (let i = 0; i < 4096; i++) files[`.claude/agents/g${i % 50}/a${i}.md`] = `# a${i}\n`.padEnd(24 * 1024, "x");
+  const r = ran(big(files), 80);
+  ok(clean(r) && r.seconds < 12, `4,096 distinct 24 KiB agent files are read in an 80 MiB heap in seconds (${r.seconds.toFixed(1)} s)`, `status ${r.status}: ${r.out.slice(0, 300)}`);
+}
+{
+  const full = "a".repeat(65536), files = { a: full, b: full, c: full + "x", d: "é\n\0z", e: "" };
+  const dir = big(files);
+  afresh();
+  for (const rev of ["HEAD", "main"]) {
+    prefetch(dir, rev, Object.keys(files));
+    ok(Object.entries(files).every(([name, text]) => textOf(dir, rev, name) === text), `the batch at ${rev} reads a repeated blob, one beyond the cache limit, UTF-8 with a NUL and an empty file exactly`);
+  }
+  ok(texts.size === 3, "the cache counts each blob within its limit once across paths and commits", texts.size);
+  afresh();
+  git(dir, "replace", git(dir, "rev-parse", "HEAD:a"), git(dir, "rev-parse", "HEAD:d"));
+  const single = textOf(dir, "HEAD", "a");
+  prefetch(dir, "main", ["b", "README.md"]);
+  prefetch(dir, "HEAD", ["README.md"]);
+  ok(single === files.d && textOf(dir, "main", "b") === full, "a path read with git's replacement never supplies a batch's unreplaced object");
+  ok(textOf(dir, "main", "README.md") === "a\n" && textOf(dir, "HEAD", "README.md") === "b\n", "the same path with changed contents is read separately");
 }
 // (what git ignores of them is still left unread where it is asked together with the rest, and a file the project tracks
 // is read, whatever a .gitignore names)
