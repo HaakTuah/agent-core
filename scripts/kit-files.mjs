@@ -10,7 +10,7 @@ import { MARK, marked } from "./core-owned.mjs";
 import { NO_TESTS, lineOf } from "./mutation-tools.mjs";
 import { onNeed, skillFiles } from "./kit-skills.mjs";
 import { TOOL_PARTS } from "./kit-tool-parts.mjs";
-import { leftOut, moduleOf } from "./reading.mjs";
+import { kindsLine, leftOut, moduleOf } from "./reading.mjs";
 import { PAGE, PARTS } from "./outline.mjs";
 
 export const TEMPLATES = "setup/template";
@@ -85,12 +85,17 @@ export const READ = ["AGENTS.md", "CLAUDE.md", "docs/PROGRESS.md", "core-manifes
   "core/roles/shared/inbox.md", "core/roles/shared/work-flow.md", "core/tools/claude.md", "core/tools/other-builders.md"];
 const KB = 1024;
 
-// The modules a project takes, as its manifest lists them: all of them for a game, and for any other project each but
+// The kit's own headers, for setup and the migration from an earlier pin.
+export const KINDS_HEADER = /^Floor: whole\. Kinds: .*$/mu;
+export const MODULE_LINES = /^Floor: whole\. Modules: .*(?:\r?\nNot taken: .*)?$/mu;
+// For templates at an earlier pin, the modules a project takes, as its manifest lists them: all of them for a game, and for any other project each but
 // the games' own, by name, read from the core's own folder so the list is the core's at that commit; a module's part is
 // never listed, going with its module (reading.mjs, moduleOf).
 export function modules(names, game) {
   return game ? "all" : names.filter(n => n !== "game-design.md" && moduleOf(n) === n).sort().map(n => `\`${n}\``).join(", ");
 }
+
+export const declined = game => game ? "" : "\nNot taken: `game-design.md` (the project is no game).";
 
 // A template's text with its words filled in; one left unfilled is a fault of the kit, and fails.
 export function fill(text, words) {
@@ -100,7 +105,7 @@ export function fill(text, words) {
   return out;
 }
 
-// A game's own rows of its manifest: the slots tasks/game-design.md uses, each left for the project to fill (#329).
+// A game's own rows of its manifest: the slots kinds/game/game-design.md uses, each left for the project to fill (#329).
 export const GAME_ROWS = [
   ["computer players", "what the game calls its computer players, and where their logic lives"],
   ["measured players", "the computer players the measurement plays, and where they live"],
@@ -116,7 +121,8 @@ export const GAME_ROWS = [
 // each module read on need (#1116, point 1), a tool's own form only where the project uses the tool. `read` gives a template's text by its name under setup/template/ (the
 // program reads it from the pinned commit).
 export function files(o, pin, moduleNames, read, core = null) {
-  const words = { owner: o.owner, project: o.name, core: CORE, pin, npm: o.packages, nuget: o.nuget, modules: modules(moduleNames, o.game), declined: o.game ? "" : "\nNot taken: `game-design.md` (the project is no game).",
+  const words = { owner: o.owner, project: o.name, core: CORE, pin, npm: o.packages, nuget: o.nuget, modules: modules(moduleNames, o.game), declined: declined(o.game),
+    kinds: kindsLine(o.kinds ?? new Set(o.game ? ["game"] : [])),
     games: o.game ? GAME_ROWS.map(([slot, what]) => `\n| *${slot}* | FILL IN: ${what} |`).join("") : "",
     // (the mutation tool the core's list gives the project's code and tests, read by the kit; #1107)
     mutation: lineOf(o.mutation ?? { none: NO_TESTS }),

@@ -20,3 +20,10 @@ Read in a project by whoever writes or changes a rule of its own, or takes its s
   Held by `tests/holders-own-test.mjs`, on a scratch project with one rule held and one not, by `tests/state-report-test.mjs`, for
   the report's list, and by the step `scripts/steps.mjs` reads for the first list; the answers, by the report's lists
   of the rules not yet answered and of those to file, in part.
+- **The share a check holds is reported** (#459, point 3). By default a project's monthly state report counts its own
+  rules by what holds them. The session that takes it gives, on its line "rules held by a check", how many of the
+  project's own rules a check holds whole and how many of the core's it takes, as the core's list maps them, counting
+  none whose every check read nothing there ("A check that read nothing says so"). Nothing changes it. It does not
+  mean the share is a target, nor that a check the core's list names (a ruleset of the host's) is read as set up in
+  the project. Reason: the owner sees how much of what binds a project a check holds there, which a count of the core
+  alone hides. Held by `tests/state-report-test.mjs` and `tests/holders-own-test.mjs`.

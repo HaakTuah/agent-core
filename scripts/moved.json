@@ -32,7 +32,7 @@
     "to": "tools/copilot.md"
   },
   "modules/game-design.md": {
-    "to": "tasks/game-design.md"
+    "to": "kinds/game/game-design.md"
   },
   "modules/git.md": {
     "to": "roles/shared/work-flow.md"
@@ -80,10 +80,10 @@
     ]
   },
   "modules/screens.md": {
-    "to": "tasks/screens.md"
+    "to": "kinds/screens.md"
   },
   "modules/teams.md": {
-    "to": "roles/shared/teams.md"
+    "to": "kinds/teams.md"
   },
   "modules/tests.md": {
     "to": "tasks/tests.md",
@@ -100,5 +100,29 @@
   },
   "modules/work-flow.md": {
     "to": "roles/shared/work-flow.md"
+  },
+  "roles/shared/teams.md": {
+    "to": "kinds/teams.md"
+  },
+  "tasks/game-design.designed.md": {
+    "to": "kinds/game/game-design.designed.md"
+  },
+  "tasks/game-design.md": {
+    "to": "kinds/game/game-design.md"
+  },
+  "tasks/game-design.model-players.md": {
+    "to": "kinds/game/game-design.model-players.md"
+  },
+  "tasks/game-design.online.md": {
+    "to": "kinds/game/game-design.online.md"
+  },
+  "tasks/game-design.screen.md": {
+    "to": "kinds/game/game-design.screen.md"
+  },
+  "tasks/repositories.md": {
+    "to": "kinds/repositories.md"
+  },
+  "tasks/screens.md": {
+    "to": "kinds/screens.md"
   }
 }

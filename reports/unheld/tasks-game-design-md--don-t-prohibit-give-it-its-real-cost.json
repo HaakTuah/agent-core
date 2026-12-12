@@ -1,6 +1,0 @@
-{
-  "rule": "tasks/game-design.md: Don't prohibit; give it its real cost",
-  "mark": "goes",
-  "why": "a design value the owner judges in play; no check or case reads it",
-  "noForm": "whether an action is one a player could realistically take, and whether its cost is the real one, is a judgement of the game's world; no check tells a rule that forbids a play from one that prices it without reading what the play means"
-}

@@ -1,7 +1,7 @@
 # What holds a rule, and the records
 
 Read in the core by whoever writes or changes a rule, what holds one, an archive item or a record's entry, or takes a
-state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `roles/`, `tasks/`, `tools/`, `AGENTS.md`,
+state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `roles/`, `tasks/`, `tools/`, `kinds/`, `AGENTS.md`,
 `core-changes/`, `scripts/holders/`, `holders.mjs`, `scripts/staged/`, `staged.mjs`, `pruning.*`, `reports/unheld/`,
 `archive/`, `words/`, `INVENTORY.md`, `inventory/`, `sync-notes.md`, `setup/sync-notes/`, `scripts/steps/`,
 `scripts/stages/`, `CHOICES.md`, `choices/`, `core-address.mjs` and `core.yml`.
@@ -111,15 +111,11 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   line a check holds whole, each check holding a line's form and the reviewer its truth. Held by
   `tests/start-measured-test.mjs`, which fails a line no record measures; that a line leaves only on the owner's yes,
   by `scripts/pr-description.mjs`, in part; that a reviewer reads a weakened check first, by nothing yet.
-- **The share a check holds is reported** (#459, point 3). By default a project's monthly state report counts its own
-  rules by what holds them. The session that takes it gives, on its line "rules held by a check", how many of the
-  project's own rules a check holds whole and how many of the core's it takes, as the core's list maps them, counting
-  none whose every check read nothing there ("A check that read nothing says so"); the core's report of the projects
-  carries it as numbers alone, and the core's own report gives the same of the core's own rules, those of `AGENTS.md`
-  and `core-changes/`, beside the floor's and the modules'. Nothing changes it. It does not mean the share is a target,
-  nor that a check the core's list names (a ruleset of the host's) is read as set up in the project. Reason: the owner
-  sees how much of what binds a project a check holds there, which a count of the core alone hides. Held by
-  `tests/state-report-test.mjs` and `tests/holders-own-test.mjs`, the core's own count included (#925).
+- **The core reports the share a check holds** (#459, point 3; #925). By default the core's monthly report of the
+  projects carries each project's "rules held by a check" as numbers alone. In its own report the core gives how many
+  of its own rules a check holds whole, those of `AGENTS.md` and `core-changes/`, beside the floor's and the modules'.
+  Nothing changes it. The share is no target. Reason: a count of the core alone hides how much of what binds a project
+  a check holds there. Held by `tests/state-report-test.mjs` and `tests/holders-own-test.mjs`.
 - **Staged cases hold what no check reads** (#235). By default a rule is held by a check; where none
   can read its breach exactly, since the breach lies in what a session does, a staged case holds it: a scratch project
   (`scripts/staged/`) in which a fresh session is given a task where the rule is easy to break, passed or failed by

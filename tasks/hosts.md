@@ -21,7 +21,7 @@ calls is neither run by it nor named the host's own.
 
 **Each host's part:** a thin part for what is the host's own: how a job is started on a schedule, how
 a review is asked for and read, issues and labels, statuses and checks, how it says who may write to the repository and
-who holds its higher right (`roles/shared/teams.md`), and how its own protection of `main` is set. Each names what stands in
+who holds its higher right (`kinds/teams.md`), and how its own protection of `main` is set. Each names what stands in
 inside the repository where the host has none, as GitHub's part does in "What stands in when a part of GitHub cannot be
 reached". A host's part is written when a project first needs it, never before: the session that meets a host with none
 files it with the core (`README.md`, "Reporting to the core"), saying what the host offers for each, and until it is
@@ -50,10 +50,8 @@ and filed (`tasks/tests.md`, "A test that reaches the network runs once per batc
 below sets aside, never a check that guards against harm (floor rule 14): the session that reads it so, a builder before its merge or the orchestrator on its wake, turns
 auto-merge off on every other open pull request (`tasks/github-calls.md`) and gives the fix the first lane, or takes it
 as a bug ("Bugs don't wait") where no open pull request says it fixes it. A release is cut, and a build published, only
-where every check on the default branch's newest commit passed, or, for the core's own release, on the commit of it its
-trial tried (`core-changes/releases.md` of the core, "A release is cut from the commit its trial tried"), the merge line
-there also naming the pull requests that wait while its trial runs ("Workflows hold still while a release's trial
-runs"). Where the host
+where every check on the default branch's newest commit passed (for the core's own release, see `core-changes/hosts.md`
+in the core's repository). Where the host
 still asks an up-to-date branch and the project no longer publishes on each merge, a setting only the owner changes,
 each pull request is brought up to date in its turn, as the merge line says, and the owner is advised to switch it off
 as a queue offered is, by one issue (the same script prints the advice); nothing waits on it ("Nothing locks a

@@ -1,5 +1,5 @@
 // The owner's yes in a pull request that changes the floor or the review guidelines (floor rule 3, "The owner's yes in
-// the PR"; roles/shared/teams.md, "The higher right gives the floor's yeses"; #549), read by the description check
+// the PR"; kinds/teams.md, "The higher right gives the floor's yeses"; #549), read by the description check
 // (pr-description.mjs, beside this file): such a pull request quotes, under its heading "The owner's word", in lines
 // that open with ">", words found word for word in the text of an issue it names ("Fixes #n", "Part of #n" and the like),
 // in the issue's description or a comment written by an account the host gives its higher right (on GitHub, the role

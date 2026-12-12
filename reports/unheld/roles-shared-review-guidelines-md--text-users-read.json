@@ -1,6 +1,6 @@
 {
   "rule": "roles/shared/review-guidelines.md: Text users read",
   "mark": "move",
-  "why": "binds only on a PR that changes text users read: to `tasks/screens.md`, beside \"Words\"",
+  "why": "binds only on a PR that changes text users read: to `kinds/screens.md`, beside \"Words\"",
   "form": "\"Only a 10 passes\" held as \"on a pull request that changes a file the project names as holding text users read (a list in its own config), the code-review status waits while the newest posted code review scores below 10\", which review-marks.mjs, reading the score already (scoreOf), reads exactly; it changes what the rule asks (a project names those files, where today the reviewer reads which text users read, and a score below 10 holds the merge by a check, where today the review's finding does), so it goes to the owner (#1118, point 2); whether a line reads machine-made, and the owner's read of lines before and after, stay a reading"
 }

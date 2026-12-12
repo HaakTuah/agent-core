@@ -52,7 +52,7 @@ export const JOBS_SINCE = "2026-12-12T00:00:00Z";
 // What the code-review status says where it holds too few, its mend within GitHub's 140 characters as UNSTANCED's.
 export const UNJOBBED = own`Code review's findings lack Job lines. Mend: repost, each finding ending "Job: asked", unforeseen, unchecked rule or next check`;
 // The folders whose change makes a pull request of the core's design-checked (AGENTS.md's slot *design-checked PRs*).
-export const DESIGNED = /^(?:floor|roles|tasks|tools|setup\/rules)\//u;
+export const DESIGNED = /^(?:floor|roles|tasks|tools|kinds|setup\/rules)\//u;
 const KINDS = { security: "Security review", code: "Code review", design: "Design check" };
 // A posted review's form, as review-status.mjs's form() writes it with the score's line after (#710), for each kind:
 // each mend that names it says it whole within GitHub's 140 characters, the situation before it worded short to leave

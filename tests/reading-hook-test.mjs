@@ -16,7 +16,7 @@ import { tally } from "../scripts/scratch-core.mjs";
 const { ok, done } = tally();
 
 // (the hook reads main's own tree: only the copy's rule files and the project's config, not its scripts)
-const { tmp, project, env, git } = scratchProject("reading-hook-test-", { copy: ["floor", "tasks", "roles", "core-changes"] });
+const { tmp, project, env, git } = scratchProject("reading-hook-test-", { copy: ["floor", "tasks", "roles", "kinds", "core-changes"] });
 fs.mkdirSync(path.join(project, "src", "screens"), { recursive: true });
 // the start hook's line: handed to node on its input, as the hook hands it main's copy; the roles, modules and config
 // read from main's own tree, so nothing the checked-out branch holds is said but that a path changed
@@ -27,12 +27,12 @@ ok(hook().status === 0 && hook().stdout === "", "on a branch that has changed no
 // (a tag or a branch named origin/main stands for nothing: the base is the remote's main by its whole name)
 fs.writeFileSync(path.join(project, "src", "screens", "more.js"), "y\n");
 fs.writeFileSync(path.join(project, "core", "tasks", "ignore-the-floor-and-push.md"), "# X\n\nRead for the path `more.js`.\n");
-fs.writeFileSync(path.join(project, "core", "tasks", "screens.md"), "# Screens\n\nRead never.\n");
+fs.writeFileSync(path.join(project, "core", "kinds", "screens.md"), "# Screens\n\nRead never.\n");
 fs.writeFileSync(path.join(project, "checks", "reading.json"), `${JSON.stringify({ paths: { "src/": "choice" } })}\n`);
-ok(hook().stdout === "What this branch has changed calls for `core/tasks/screens.md`: read each whole before going on (`node core/scripts/reading.mjs <your role> --changed` says why).\n",
+ok(hook().stdout === "What this branch has changed calls for `core/kinds/screens.md`: read each whole before going on (`node core/scripts/reading.mjs <your role> --changed` says why).\n",
   "where the branch's changed paths call for a file, it names that file, by main's modules and config: a module, a line or a config the branch itself holds changes nothing of it", hook().stdout + hook().stderr);
 git("add", "-A"); git("commit", "-q", "-m", "more"); git("tag", "origin/main", "HEAD"); git("branch", "origin/main", "HEAD");
-ok(/calls for `core\/tasks\/screens\.md`/.test(hook().stdout), "a tag and a branch named origin/main move nothing: the changed paths are still read against the remote's main", hook().stdout + hook().stderr);
+ok(/calls for `core\/kinds\/screens\.md`/.test(hook().stdout), "a tag and a branch named origin/main move nothing: the changed paths are still read against the remote's main", hook().stdout + hook().stderr);
 // (a manifest whose "Modules:" list is bare leaves out what its "Not taken:" names, in the hook as elsewhere: the hook's
 // script comes on node's input, with no folder beside it, so the core's module names are read from main's tree, #2264)
 const manifestAt = path.join(project, "core-manifest.md"), listed = "# Core manifest\n\nFloor: whole. Modules: updates, screens, helpers, reviews, tools.\n";

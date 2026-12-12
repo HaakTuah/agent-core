@@ -30,8 +30,8 @@
 // to it, or what the core's process at that pin writes for the project as its main holds it; never where it takes out a
 // part of a tool's own that the kit still writes for a project using its tool, since whether the project uses the tool
 // can read otherwise in the proof's scratch project than in its checkout (#2370), nor where it writes, changes or takes
-// out a skill while the manifest's "Modules:" line is a bare list, which the process has read otherwise at one pin than
-// at another.
+// out a skill where the manifest uses "Kinds:" or its "Modules:" line is a bare list, read otherwise at one pin
+// than at another.
 import "./whole-output.mjs";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -47,7 +47,7 @@ import { WORKFLOW } from "./power.mjs";
 import { fresh, kind } from "./fresh.mjs";
 import { MOVED, leadsFrom, movedOf } from "./moved.mjs";
 import { FOLDERS, FORMS, toolPart, toolSkill } from "./kit-skills.mjs";
-import { bareModules } from "./reading.mjs";
+import { bareModules, projectKinds } from "./reading.mjs";
 import { privateOf } from "./host-private.mjs";
 import { headFrom } from "./own-head.mjs";
 import { project } from "./steps.mjs";
@@ -121,14 +121,17 @@ for (const f of files) {
   if (f === "core-manifest.md") pinsOnly(f);
   else later.push(f);
 }
-// (no skill, in any form, written, changed or deleted, is proved where the manifest's "Modules:" line is bare: the core's
+// (no skill is proved where the manifest uses "Kinds:" or its "Modules:" line is bare: the core's
 // process has read such a line otherwise at one pin than at another, and otherwise than this checkout, so which modules
 // it takes there is not proved here; each is set aside before any proof reads it, and the sync gets its reviews;
 // reading.mjs, `bareModules`; #2370)
-if (bareModules(show(head, "core-manifest.md"))) {
+const choices = show(head, "core-manifest.md");
+if (bareModules(choices)) {
+  const kinds = projectKinds(choices) !== undefined;
   for (const list of [later, gone]) for (const f of list.filter((g) => FORMS.some((form) => g.startsWith(`${form.folder}/`)))) {
     list.splice(list.indexOf(f), 1);
-    fail.push(`${f}: a skill, where the manifest's "Modules:" line is a bare list (no module in backticks), which the core's process has read otherwise at one pin than at another, so whether the process at ${pin} writes, changes or takes it out is not proved here and the sync gets its reviews (reading.mjs, \`modulesOf\`); naming the modules in backticks reads the same at every pin`);
+    if (kinds) fail.push(`${f}: a skill, where the manifest uses "Kinds:", which earlier pins cannot read, so whether the process at ${pin} writes, changes or takes it out is not proved here and the sync gets its reviews`);
+    else fail.push(`${f}: a skill, where the manifest's "Modules:" line is a bare list (no module in backticks), which the core's process has read otherwise at one pin than at another, so whether the process at ${pin} writes, changes or takes it out is not proved here and the sync gets its reviews (reading.mjs, \`modulesOf\`); naming the modules in backticks reads the same at every pin`);
   }
 }
 
@@ -264,8 +267,8 @@ function provedOwned(dir) {
 // project uses no such tool, which the scratch project here, written blob by blob, can read otherwise than the checkout
 // does (a link into the copy, a submodule), so such a sync gets the reviews any other change does. A tool's skill the
 // kit writes for no tool, one of a module the project no longer takes among them, is proved as any other skill is, since
-// the modules are read from the manifest alone (kit-skills.mjs, `toolPart`; #2370); none where the manifest's "Modules:"
-// line is bare, set aside above.
+// the modules are read from the manifest alone (kit-skills.mjs, `toolPart`; #2370); none where the manifest uses
+// "Kinds:" or its "Modules:" line is bare, set aside above.
 function provedGone(dir, write, remove, everyWrites) {
   if (!gone.length) return;
   try { inBare(dir, ["cat-file", "-e", `${pin}:scripts/converge.mjs`]); } catch { for (const f of gone) fail.push(`${f}: deleted, and the core at ${pin} holds no process that takes a file out (scripts/converge.mjs)`); return; }

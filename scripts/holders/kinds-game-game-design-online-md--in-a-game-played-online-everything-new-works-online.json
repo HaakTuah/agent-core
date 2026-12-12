@@ -1,0 +1,4 @@
+{
+  "rule": "kinds/game/game-design.online.md: In a game played online, everything new works online",
+  "behind": [106, "#484.6", "#484.11"]
+}

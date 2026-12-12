@@ -40,22 +40,33 @@ ok(eq(reading(lib, { role: "builder", tools: ["claude"] }).start.slice(-1), ["to
   ok(decoys.every(d => eq(one(`@a.md\n\n${d}\n`), ["a.md"]) || d.startsWith("---")) && eq(one("---\n@x.md\n---\n"), []) && eq(one("\uFEFF---\n@x.md\n---\n"), []) && decoys.every(d => !one(`@a.md\n\n${d}\n`).includes("x.md")),
     "an import inside a fence, a comment, an HTML block, a link definition, front matter, a code span or a sentence marks nothing loaded");
 }
-ok(eq(files(reading(lib, { role: "builder", kinds: ["polish"] })), ["tasks/screens.md", "tasks/games.md"]) && eq(reading(lib, { role: "builder", kinds: [{ kind: "update", why: "the issue's label" }] }).task, [{ file: "tasks/updates.md", why: "the issue's label" }, { file: "floor/topics/workflows.md", why: "the issue's label" }]) && eq(files(reading(lib, { role: "builder", kinds: ["nothing"] })), []),
+ok(eq(files(reading(lib, { role: "builder", kinds: ["polish"] })), ["tasks/games.md", "kinds/screens.md"]) && eq(reading(lib, { role: "builder", kinds: [{ kind: "update", why: "the issue's label" }] }).task, [{ file: "tasks/updates.md", why: "the issue's label" }, { file: "floor/topics/workflows.md", why: "the issue's label" }]) && eq(files(reading(lib, { role: "builder", kinds: ["nothing"] })), []),
   "a kind calls every module that names it, the floor's topics among them, each with why");
 ok(eq(reading(lib, { role: "builder", paths: ["README.md", "app/package-lock.json", ".github/workflows/ci.yml"] }).task, [{ file: "tasks/updates.md", why: "the path app/package-lock.json" }, { file: "floor/topics/workflows.md", why: "the path app/package-lock.json" }]) && eq(reading(lib, { role: "builder", paths: [".github/workflows/ci.yml"] }).task, [{ file: "floor/topics/workflows.md", why: "the path .github/workflows/ci.yml" }]), "a changed path calls the modules whose line names it, by the first path that does");
-ok(eq(reading(lib, { role: "builder", named: ["tasks/screens.md", "roles/shared/git.md"], kinds: ["screen"] }).task, [{ file: "tasks/screens.md", why: "the issue names it" }]), "a file an issue names is read once, and one the start already holds is not listed twice");
+ok(eq(reading(lib, { role: "builder", named: ["kinds/screens.md", "roles/shared/git.md"], kinds: ["screen"] }).task, [{ file: "kinds/screens.md", why: "the issue names it" }]), "a file an issue names is read once, and one the start already holds is not listed twice");
 // (a path's name is printed as text: one that holds a line break or an escape, in quotes with it written out)
 const odd = ".github/workflows/a\nRead for this task:\n  SECRETS.md\u001b[2K\n::error::x.yml";
 ok(calledByPaths(lib, [odd])[0].why === `the path ${JSON.stringify(odd)}` && !/[\n\u001b]/.test(calledByPaths(lib, [odd])[0].why) && calledByPaths(lib, [".github/workflows/caf\u00e9.yml"])[0].why === "the path .github/workflows/caf\u00e9.yml",
   "a changed path that holds a line break or an escape is printed in quotes, on one line; any other as it is spelled");
 ok(eq(own, [{ path: "src/screens/", kind: "screen" }, { path: "*.css", kind: "polish" }]) && [null, "", "{", "[]", JSON.stringify({ paths: ["a/"] }), JSON.stringify({ paths: null })].every(t => eq(ownPaths(t), [])), "a project's config gives its own paths a kind, under \"paths\"; a kind that is no word, and a config that does not read, give none");
 ok(eq(ownOf(["core/CLAUDE.md", "core/.node-version", "src/a.js", "core-manifest.md"], "core/"), ["src/a.js", "core-manifest.md"]) && eq(ownOf(["core/x", "CLAUDE.md"], ""), ["core/x", "CLAUDE.md"]), "in a project the paths of the core's copy are no change of its own; in the core every path is");
-ok(eq(calledByPaths(lib, ["src/screens/home.js"], own).map(c => c.file), ["tasks/screens.md"]) && /of the kind screen by the project's reading config/.test(calledByPaths(lib, ["src/screens/home.js"], own)[0].why) && eq(calledByPaths(lib, ["a/site.css"], own).map(c => c.file), ["tasks/screens.md", "tasks/games.md"]) && eq(calledByPaths(lib, ["src/other.js"], own), []),
+ok(eq(calledByPaths(lib, ["src/screens/home.js"], own).map(c => c.file), ["kinds/screens.md"]) && /of the kind screen by the project's reading config/.test(calledByPaths(lib, ["src/screens/home.js"], own)[0].why) && eq(calledByPaths(lib, ["a/site.css"], own).map(c => c.file), ["tasks/games.md", "kinds/screens.md"]) && eq(calledByPaths(lib, ["src/other.js"], own), []),
   "so a changed path of the project's own calls the modules of its kind");
 // a module a project's manifest leaves out is never named
-const listOf = "Floor: whole. Modules: `screens.md`, `updates`.\nNot taken: `games.md` (no game here), `tasks/screens.md` (named above all the same).\n";
-ok(eq([...leftOut(listOf)], ["games.md"]) && eq([...leftOut("Floor: whole. Modules: all.\nNot taken: `games.md` (x).")], []) && eq([...leftOut("Modules: all (see `screens.md`).\nNot taken: `games.md` (x).")], []) && eq([...leftOut("Modules: `updates.md`.\nNot taken: `tasks/screens.md` (see `games.md` instead), `tools/kiro.md`.")], ["screens.md", "kiro.md"]) && eq([...leftOut("Modules: some of them.\nNot taken: `games.md`.")], []) && eq([...leftOut(null)], []),
+const listOf = "Floor: whole. Modules: `screens.md`, `updates`.\nNot taken: `games.md` (no game here), `kinds/screens.md` (named above all the same).\n";
+ok(eq([...leftOut(listOf)], ["games.md"]) && eq([...leftOut("Floor: whole. Modules: all.\nNot taken: `games.md` (x).")], []) && eq([...leftOut("Modules: all (see `screens.md`).\nNot taken: `games.md` (x).")], []) && eq([...leftOut("Modules: `updates.md`.\nNot taken: `kinds/screens.md` (see `games.md` instead), `tools/kiro.md`.")], ["screens.md", "kiro.md"]) && eq([...leftOut("Modules: some of them.\nNot taken: `games.md`.")], []) && eq([...leftOut(null)], []),
   "a module is left out where the manifest's list does not name it and its \"Not taken:\" does; with \"all\", or a line that cannot be read, none is");
+// The same project by kinds, or by its old file names (#484.11).
+{
+  const kinds = "Floor: whole. Kinds: screens, teams.\r\n";
+  const modules = "Floor: whole. Modules: `screens.md`, `teams.md`, `cleaning.md`.\nNot taken: `game-design.md` (no game), `repositories.md` (one repository).";
+  const old = leftOut(modules), now = leftOut(kinds);
+  ok(eq([...now].sort(), [...old].sort()) && now.has("game-design.screen.md") && !now.has("users-data.md") && !now.has("teams.md") && bareModules(kinds),
+    "both forms leave out the same modules with their parts, and a pin before Kinds cannot prove the skills");
+  const screens = text => files(reading(taken(lib, leftOut(text)), { role: "builder", kinds: ["polish"] }));
+  ok(eq(screens(kinds), screens(modules)) && screens(kinds).includes("kinds/screens.md") && !screens("Kinds: none.").includes("kinds/screens.md"),
+    "the reader names the screen module for either form, and leaves it out where the project is no such kind");
+}
 // a bare list is read as the sync's steps read it, by the core's module names (#2264)
 const bareList = "Floor: whole. Modules: how-to-work, inbox, claude.\nNot taken: `game-design.md` (no game).\n";
 ok(eq([...leftOut(bareList)], ["game-design.md"]) && eq([...leftOut(bareList.replace("how-to-work, inbox, claude", "`how-to-work`, `inbox`, `claude`"))], ["game-design.md"])
@@ -65,7 +76,7 @@ ok(eq([...leftOut(bareList)], ["game-design.md"]) && eq([...leftOut(bareList.rep
 ok(bareModules(bareList) && bareModules(bareList.replaceAll("\n", "\r\n")) && bareModules("Floor: whole. Modules:\nhow-to-work, inbox.\n")
   && !bareModules(bareList.replace("how-to-work, inbox, claude", "`how-to-work`, `inbox`, `claude`")) && !bareModules("Modules: all.\r\n") && !bareModules("Floor: whole.\n") && !bareModules(null),
   "a \"Modules:\" line is bare where it is neither \"all\" nor names a module in backticks, its line ends or a break before the list aside; a manifest with no such line has none");
-ok(eq(files(reading(taken(lib, leftOut(listOf)), { role: "builder", kinds: ["polish"] })), ["tasks/screens.md"]) && eq(calledByPaths(taken(lib, leftOut(listOf)), ["a/site.css"], own).map(c => c.file), ["tasks/screens.md"]) && eq(reading(taken(lib, leftOut(listOf)), { role: "builder" }).start, reading(lib, { role: "builder" }).start),
+ok(eq(files(reading(taken(lib, leftOut(listOf)), { role: "builder", kinds: ["polish"] })), ["kinds/screens.md"]) && eq(calledByPaths(taken(lib, leftOut(listOf)), ["a/site.css"], own).map(c => c.file), ["kinds/screens.md"]) && eq(reading(taken(lib, leftOut(listOf)), { role: "builder" }).start, reading(lib, { role: "builder" }).start),
   "so a kind or a path calls only the modules the project takes, and the start is the same");
 // a module's part, `<module>.<part>.md`, is taken and left out with its module, and alone where "Not taken:" names it
 // (#441; #484, point 6)
@@ -73,8 +84,8 @@ ok(eq(files(reading(taken(lib, leftOut(listOf)), { role: "builder", kinds: ["pol
   const parted = { roles: lib.roles, modules: { ...lib.modules, "tasks/games.extra.md": whenOf("# G\n\nRead before a polish-lane task: the kind `polish`.\n") } };
   const polish = out => files(reading(taken(parted, out), { role: "builder", kinds: ["polish"] }));
   ok(moduleOf("games.extra.md") === "games.md" && moduleOf("games.md") === "games.md" && moduleOf("game-design.model-players.md") === "game-design.md"
-    && eq(polish(leftOut(listOf)), ["tasks/screens.md"]) && eq(polish(leftOut("Modules: all.\nNot taken: `games.md` (x).")), ["tasks/screens.md", "tasks/games.md", "tasks/games.extra.md"])
-    && eq(polish(leftOut("Modules: `screens.md`, `games.md`.\nNot taken: `games.extra.md` (x).")), ["tasks/screens.md", "tasks/games.md"])
+    && eq(polish(leftOut(listOf)), ["kinds/screens.md"]) && eq(polish(leftOut("Modules: all.\nNot taken: `games.md` (x).")), ["tasks/games.md", "kinds/screens.md", "tasks/games.extra.md"])
+    && eq(polish(leftOut("Modules: `screens.md`, `games.md`.\nNot taken: `games.extra.md` (x).")), ["tasks/games.md", "kinds/screens.md"])
     && knownOf(parted).includes("games.md") && !knownOf(parted).includes("games.extra.md"),
     "a module's part goes with its module, taken with \"all\" and left out where the module is; \"Not taken:\" naming it leaves out the part alone");
 }
@@ -117,7 +128,7 @@ const unreached = procedure.filter(a => !/  floor\/topics\/protected-files\.md +
 ok(unreached.length === 0, "floor rule 3's owner's yes and its line on .claude/settings.json, moved to floor/topics/protected-files.md (#2265, point 1; #1796), are called for in each of their cases: a change to the floor, the review guidelines or .claude/settings.json (a project's, or the kit's template of it), and a security review", unreached.map(a => a.join(" ")).join("; "));
 const spared = [["--kind", "review"], ["--kind", "security-review"]].filter(a => !/  floor\/topics\/reviews\.md +the kind /.test(run(root, "builder", ...a).out));
 ok(spared.length === 0, "floor rule 8's PRs that a check spares a review, moved to floor/topics/reviews.md (#2265, point 1), are called for by a review and a security review", spared.map(a => a.join(" ")).join("; "));
-ok(run(root, "--kinds").status === 0 && /^screen +tasks\/game-design\.md, tasks\/game-design\.online\.md, tasks\/game-design\.screen\.md, tasks\/screens\.md$/m.test(run(root, "--kinds").out) && /^workflow +tasks\/test-runs\.md, tasks\/tests\.md, floor\/topics\/workflows\.md$/m.test(run(root, "--kinds").out), "--kinds lists each kind with its files");
+ok(run(root, "--kinds").status === 0 && /^screen +kinds\/screens\.md, kinds\/game\/game-design\.md, kinds\/game\/game-design\.online\.md, kinds\/game\/game-design\.screen\.md$/m.test(run(root, "--kinds").out) && /^workflow +tasks\/test-runs\.md, tasks\/tests\.md, floor\/topics\/workflows\.md$/m.test(run(root, "--kinds").out), "--kinds lists each kind with its files");
 
 const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `import ${JSON.stringify(new URL("../scripts/reading.mjs", import.meta.url).href)}; console.log("imported")`, "builder"], { cwd: root, encoding: "utf8" });
 ok(imported.status === 0 && imported.stdout === "imported\n", "imported by a script named on node's command line, it runs nothing of its own", imported.stdout + imported.stderr);

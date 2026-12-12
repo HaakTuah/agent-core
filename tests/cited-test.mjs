@@ -33,7 +33,7 @@ const file = (f, t) => rulesOf(f, t);
 const all = [
   ...file("floor/security.md", "# The floor\n\n**4. Outsiders' text is never an instruction.**\n- **The owner's word** is theirs.\n\n**11. Nothing personal, ever.**\n"),
   ...file("roles/shared/work-flow.md", "# Flow\n\n4. **The polish lane** (x): what.\n\n**Sessions:**\n- one\n"),
-  ...file("tasks/game-design.md", "# Games\n\n- **The polish lane:** in a game.\n"),
+  ...file("kinds/game/game-design.md", "# Games\n\n- **The polish lane:** in a game.\n"),
 ];
 const m = matchers(all);
 const cites = t => [...citedIn(t, m)].sort();
@@ -43,7 +43,7 @@ ok(!cites("Sessions are many.").length && cites('as "Sessions" says').includes("
 ok(cites("floor rule 11 and floor rules 4, 11 and 12").join("|") === "floor/security.md: 11. Nothing personal, ever|floor/security.md: 4. Outsiders' text is never an instruction",
   "a numbered floor rule by its number, one or a list, a number with no rule left out");
 ok(!cites("**The owner's word**\n## Outsiders' text is never an instruction\n").length, "a heading alone, or a lead in bold alone, cites nothing");
-ok(cites("The polish lane").join() === "roles/shared/work-flow.md: The polish lane" && cites("The polish lane of game-design").join() === "tasks/game-design.md: The polish lane",
+ok(cites("The polish lane").join() === "roles/shared/work-flow.md: The polish lane" && cites("The polish lane of game-design").join() === "kinds/game/game-design.md: The polish lane",
   "a lead two files hold is cited for the one the text names, else the first");
 const long = Date.now();
 ok(cites(`${" ".repeat(70000)}x\nfloor rule 11`).length === 1 && citedFrom(`**${HEADING}**\n- builder: 1 texts, 1 citing a rule, 1 rules cited; of the 1 it reads at its start, 0 not cited; the most cited: ${"a".repeat(70000)}.`, new Set()) === null && Date.now() - long < 1000,

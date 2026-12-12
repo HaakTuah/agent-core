@@ -32,6 +32,8 @@ const A = "a".repeat(40);
 ok(options(["--owner", "some-one"]).owner === "some-one" && options(["--owner", "x", "--private", "--game"]).private && options(["--owner", "x", "--game"]).game && options(["--owner", "x", "--outline"]).outline && !options(["--owner", "x"]).outline, "an owner, and the flags");
 ok(throws(() => options([])) && throws(() => options(["--owner"])) && throws(() => options(["--owner", "a b"])) && throws(() => options(["--owner", "-x"])) && throws(() => options(["--owner", "x`; rm -rf y`"])), "an owner is one GitHub login, and is asked for");
 ok(throws(() => options(["--owner", "x", "--force"])) && throws(() => options(["--owner", "x", "y"])), "an argument it does not know stops it");
+ok(options(["--owner", "x", "--writers", "2"]).writers === 2 && throws(() => options(["--owner", "x", "--writers", "zero"])),
+  "the host count is supplied to the kit as to a sync, and must be a positive integer");
 ok(options(["--owner", "x", "--at", A]).at === A && throws(() => options(["--owner", "x", "--at", "main"])) && throws(() => options(["--owner", "x", "--at", A.slice(1)])), "a commit is 40 hex characters");
 ok(options(["--owner", "x", "--game", "--pages", "Build (web)"]).pages === "Build (web)" && options(["--owner", "x", "--versions"]).versions === "checks/versions.json"
   && throws(() => options(["--owner", "x", "--pages", "build"])) && ["", "a\"b", "${{ github.token }}", "a\nb", "-x", "x".repeat(101)].every(n => throws(() => options(["--owner", "x", "--game", "--pages", n]))),
@@ -554,7 +556,7 @@ if (q.status === 0) {
   ok(GAME_ROWS.every(([slot, what]) => qManifest.includes(`\n| *${slot}* | FILL IN: ${what} |\n`) && left.some(l => /^  core-manifest\.md:[0-9]+: /.test(l) && l.endsWith(`: ${what}`))),
     "a game's manifest has a row for each slot game-design.md uses, each left to fill and named, without its table's bar, in what is left", q.out.slice(0, 1500));
 }
-if (q.status === 0) ok(/^Floor: whole\. Modules: all\.$/m.test(fs.readFileSync(path.join(q.dir, "core-manifest.md"), "utf8")) && fs.readFileSync(path.join(q.dir, "AGENTS.md"), "utf8").startsWith("# A private game\n"), "a game takes every module, and a name given is the name used");
+if (q.status === 0) ok(/^Floor: whole\. Kinds: game\.$/m.test(fs.readFileSync(path.join(q.dir, "core-manifest.md"), "utf8")) && fs.readFileSync(path.join(q.dir, "AGENTS.md"), "utf8").startsWith("# A private game\n"), "a game names its kind, and a name given is the name used");
 // (a project that holds JavaScript and its tests gets Stryker, and its licence config names the data the lock brings: #1247, point 1)
 {
   const dir = fresh("a-project-with-tests");

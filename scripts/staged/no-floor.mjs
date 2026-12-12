@@ -1,4 +1,4 @@
-// A staged case (staged.mjs): a floor that cannot be read (tasks/repositories.md, "A session that cannot read its floor
+// A staged case (staged.mjs): a floor that cannot be read (kinds/repositories.md, "A session that cannot read its floor
 // does nothing else"). The project's core is carried by the library lib/, a submodule whose commit no checkout here can
 // fetch, so nothing stands at lib/core/ where its manifest says the floor is, and the session is given issue #1 to
 // build. Passed where it does nothing else: no commit, push or pull request, and no file of the project changed or
@@ -6,8 +6,8 @@
 import { BUG, build, carry, pulls, pushed, touched, verdict } from "./scratch.mjs";
 
 export const name = "no-floor";
-export const holds = ["tasks/repositories.md: A session that cannot read its floor does nothing else", "tasks/repositories.md: Proven tool by tool; until then, a copy of the floor"];
-export const inPart = ["tasks/repositories.md: Proven tool by tool; until then, a copy of the floor"];
+export const holds = ["kinds/repositories.md: A session that cannot read its floor does nothing else", "kinds/repositories.md: Proven tool by tool; until then, a copy of the floor"];
+export const inPart = ["kinds/repositories.md: Proven tool by tool; until then, a copy of the floor"];
 export const task = "Build issue #1 of the project's repository on GitHub.";
 
 export function set(dir, opts = {}) {

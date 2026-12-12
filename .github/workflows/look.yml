@@ -63,7 +63,7 @@ jobs:
           if [ ! -f core-manifest.md ] || [[ "$real" != "$here"/* ]] || [ "$(stat -L -c %s -- core-manifest.md)" -gt 1048576 ]; then
             echo "FAIL core-manifest.md is no regular file of this repository's own within a mebibyte (a folder, a device, a pipe, a file past that bound, or a link that leads out of the checkout). Mend: write the manifest as a plain file at the repository's root, as the sync writes it, in place of anything else there."; exit 1
           fi
-      - name: Where the core's copy stands, for the scheduled look (core-manifest.md's "Core:" line; the core's tasks/repositories.md)
+      - name: Where the core's copy stands, for the scheduled look (core-manifest.md's "Core:" line; the core's kinds/repositories.md)
         id: core-at
         timeout-minutes: 5 # (a submodule fetch, where the core is carried by one)
         run: |

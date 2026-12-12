@@ -1,5 +1,6 @@
 // The manifest against the modules, and the README's table of slots against its marks (#157, #481; core-changes/projects.md, "Nothing
-// locks a project", and tasks/rules.md, "What can be read is never asked or declared"). A project's `core-manifest.md` names every
+// locks a project", and tasks/rules.md, "What can be read is never asked or declared"). A project's `core-manifest.md`
+// takes the general modules and names its kinds, or, in the old form, names every
 // module of the core in its "Modules:" line, where that is a list and not "all", takes or leaves out with a reason. It
 // REPORTS and never fails in a project: a list that was missing before this check came is no breach of the project's
 // own, and each note says the line to add. The copies workflow runs it, a step of a job that already runs, so no job
@@ -20,7 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { logged, unrooted } from "./guards.mjs";
-import { MODULES, listOf, moduleOf, modulesOf, namesAt, namesIn, real, realFiles, regular } from "./reading.mjs";
+import { MODULES, PROJECT_KINDS, listOf, moduleOf, modulesOf, namesAt, namesIn, real, realFiles, regular } from "./reading.mjs";
 import { FILES as KIT_FILES } from "./kit-files.mjs";
 import { SKILLS } from "./core-owned.mjs";
 import { copyOf, manifestRead, projectAt, readCore } from "./core-path.mjs";
@@ -122,6 +123,19 @@ export function factsOf({ manifest, files = [], gameSlots = [], writers = null }
   return { game: gameSlots.some(s => slots.has(plain(s))), oneRepository: core.wrong ? null : core.form === "copied" && core.path === "core/", screen: files.some(f => SCREEN_FILE.test(f)),
     tools: new Set(Object.keys(TOOL_FOLDERS).filter(n => ofOwn[n])), writers };
 }
+// Read a project's kinds at setup, or to show the facts beside a legacy manifest at sync. The host's count
+// is given by the session running the kit or sync, as for the old list (#2265). Only the project's own screens
+// count. The starter kit writes its copy directly under core/, so a new project starts with one repository.
+export function kindsOfProject({ manifest = "", files = [], game = false, writers = null }) {
+  const core = readCore(manifest), copy = core.wrong ? "core/" : core.path.endsWith("/") ? core.path : `${core.path}/`;
+  const facts = factsOf({ manifest, files: files.filter(f => !f.startsWith(copy) && !f.split("/").includes("node_modules")), writers });
+  const kinds = new Set();
+  if (facts.screen) kinds.add("screens");
+  if (game) kinds.add("game");
+  if (facts.oneRepository === false) kinds.add("repositories");
+  if (facts.writers > 1) kinds.add("teams");
+  return kinds;
+}
 // Each tool's first file of its own: in its folders, neither in the core's copy, which holds tools' files and no
 // project's, nor one the kit writes; undefined where it holds none.
 function ownFiles(manifest, files) {
@@ -131,8 +145,8 @@ function ownFiles(manifest, files) {
 // What says a project uses each tool TOOL_FOLDERS names (#2370), { [module]: { file, row } }: the first file of its own
 // in the tool's folder, as `factsOf` reads it, and the first row of the manifest's "Tools" table that names it, by its
 // module's name as a whole word in any case, a hyphen after it allowed ("Kiro", "kiro-cli"), which says so where no
-// file does yet; each undefined where none does. The list "Modules:", which a new project's manifest fills with every
-// tool's, says nothing. converge.mjs prints it where it takes a tool's parts out or leaves them.
+// file does yet; each undefined where none does. Neither "Kinds:" nor the old "Modules:" says a tool is used.
+// converge.mjs prints what it found where it takes a tool's parts out or leaves them.
 export function toolSigns({ manifest = "", files = [] }) {
   const said = rows(section(String(manifest ?? "").split(/\r?\n/u), "## Tools")).map(r => r.join(" | ")), ofOwn = ownFiles(manifest, files);
   return Object.fromEntries(Object.keys(TOOL_FOLDERS).map(n => [n, { file: ofOwn[n], row: said.find(r => new RegExp(`(?<![\\w-])${n.replace(/\.md$/u, "")}(?!\\w)`, "iu").test(r)) }]));
@@ -205,7 +219,8 @@ export function notes({ manifest, moduleTexts, where = {}, movedTo = {} }) {
   const out = [];
   // (a module's part, which goes with its module, is never asked of the list: reading.mjs, moduleOf)
   const names = Object.keys(moduleTexts).filter(n => moduleOf(n) === n).sort();
-  const { taken, notTaken, line } = modulesOf(manifest, names, movedTo);
+  const { taken, notTaken, line, kinds } = modulesOf(manifest, names, movedTo);
+  if (kinds === null) return [`core-manifest.md: write one "Kinds:" line naming the project's kinds (${Object.keys(PROJECT_KINDS).join(", ")}, parted by commas, or none), as in the README's "The manifest's format"`];
   if (taken === null) out.push(`core-manifest.md: its "Modules:" line (${line ? `"${line}"` : "none found"}) is neither "all" nor a list of the core's modules, each as \`<name>.md\` in backticks or by its bare name, parted by commas, so the modules it takes cannot be read; write it as the README's "The manifest's format" has it ("Modules: all." or a list)`);
   if (taken instanceof Set) {
     for (const n of [...taken].filter(n => !names.includes(n)).sort()) {

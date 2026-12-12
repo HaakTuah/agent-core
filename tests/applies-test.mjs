@@ -97,15 +97,15 @@ ok(library.lines.every(l => !l.startsWith("split ")) && same(oneSplit.lines.filt
 ok(library.untagged.length === 0 && library.lines.some(l => l.startsWith("start, builder: ")) && library.lines.some(l => l.startsWith("kind screen: ")) && library.lines.at(-1).startsWith("every file: "),
   "the core's own reading is measured for each role's start, each kind of task and every file", library.lines.slice(0, 3).join("\n"));
 const kb = (lines, name) => Number(/: ([\d.]+) KB/u.exec(lines.find(l => l.startsWith(`${name}: `)) ?? "")?.[1] ?? NaN);
-const project = report({ tags: new Proxy({}, { get: () => new Proxy({}, { get: () => "always" }) }), profile: ["project"], md, manifest: "Floor: whole. Modules: `tasks/tools.md`.\nNot taken: `tasks/screens.md` (no screen)\n" });
-ok(kb(project.lines, "every file") < kb(library.lines, "every file") && library.lines.some(l => l.startsWith("file tasks/screens.md: ")) && library.lines.some(l => l.startsWith("file core-changes/")) &&
-  !project.lines.some(l => l.startsWith("file tasks/screens.md: ") || l.startsWith("file core-changes/")),
+const project = report({ tags: new Proxy({}, { get: () => new Proxy({}, { get: () => "always" }) }), profile: ["project"], md, manifest: "Floor: whole. Modules: `tasks/tools.md`.\nNot taken: `kinds/screens.md` (no screen)\n" });
+ok(kb(project.lines, "every file") < kb(library.lines, "every file") && library.lines.some(l => l.startsWith("file kinds/screens.md: ")) && library.lines.some(l => l.startsWith("file core-changes/")) &&
+  !project.lines.some(l => l.startsWith("file kinds/screens.md: ") || l.startsWith("file core-changes/")),
   "a project's reading leaves out the modules its manifest does not take, and the core's own rules for a kind of change", project.lines.filter(l => l.startsWith("file ")).join("\n").slice(0, 600));
 
-const screenKeys = blocks(fs.readFileSync(path.join(root, "tasks/screens.md"), "utf8")).map(x => x.key);
-const screenTags = new Proxy({}, { get: (_, f) => (f === "tasks/screens.md" ? Object.fromEntries(screenKeys.map(k => [k, "kind:screen"])) : new Proxy({}, { get: () => "always" })) });
-const withCases = report({ tags: screenTags, profile: ["project"], md, manifest: "Floor: whole. Modules: `tasks/tools.md`.\nNot taken: `tasks/screens.md` (no screen)\n" });
-ok(withCases.lines.at(-2) === "case kind:screen: 0.0 KB outside a file of its own, in 0 files; its own: tasks/screens.md" && withCases.lines.at(-3).startsWith("every file: "),
+const screenKeys = blocks(fs.readFileSync(path.join(root, "kinds/screens.md"), "utf8")).map(x => x.key);
+const screenTags = new Proxy({}, { get: (_, f) => (f === "kinds/screens.md" ? Object.fromEntries(screenKeys.map(k => [k, "kind:screen"])) : new Proxy({}, { get: () => "always" })) });
+const withCases = report({ tags: screenTags, profile: ["project"], md, manifest: "Floor: whole. Modules: `tasks/tools.md`.\nNot taken: `kinds/screens.md` (no screen)\n" });
+ok(withCases.lines.at(-2) === "case kind:screen: 0.0 KB outside a file of its own, in 0 files; its own: kinds/screens.md" && withCases.lines.at(-3).startsWith("every file: "),
   "the report gives each case after every file, a file of a case's own counted as its own where the manifest leaves it out", withCases.lines.slice(-3).join("\n"));
 ok(new RegExp(`^rendering: a builder's start is \\d+\\.\\d% not about this project or behind a placeholder \\([\\d.]+ KB of ${kb(withCases.lines, "start, builder").toFixed(1)} KB\\); (?:under|past) the mark, a fifth: `, "u").test(withCases.lines.at(-1)) &&
   !library.lines.some(l => l.startsWith("rendering: ")),

@@ -1,0 +1,5 @@
+{
+  "rule": "kinds/game/game-design.md: No rule untaught",
+  "behind": [84, 90, 112, 114, "#484.11"],
+  "noCheck": "whether the teaching covers each rule a player needs and shows it when the player could know it requires reading the words against play"
+}

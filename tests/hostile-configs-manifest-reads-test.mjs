@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { BEGIN, END, converged, stubOf } from "../scripts/core-owned.mjs";
 import { notes, projectNotes } from "../scripts/manifest-reads.mjs";
+import { MODULES } from "../scripts/reading.mjs";
 import { rewritten } from "../scripts/step-checks-modules.mjs";
 import modules from "../scripts/steps/160-the-modules-a-project-takes.mjs";
 import { BIG, configProject, pipe, thrown, timed } from "../scripts/hostile.mjs";
@@ -49,7 +50,7 @@ ok(said.length === BIG + 1 && ms < 5000, `manifest-reads.mjs: notes reads a mani
 // (a module of the copy that is a link, and a manifest that is one, to a pipe, are read as no module and as unread)
 if (fs.existsSync(path.join(outside, "pipe"))) {
   const home = path.join(p, "home"), put = (f, t) => { fs.mkdirSync(path.dirname(path.join(home, f)), { recursive: true }); fs.writeFileSync(path.join(home, f), t); };
-  for (const d of ["roles/shared", "tasks", "tools"]) put(`${d}/a${d.length}.md`, "# A module\n");
+  MODULES.forEach((d, i) => put(`${d}/a${i}.md`, "# A module\n"));
   fs.symlinkSync(path.join(outside, "pipe"), path.join(home, "tasks/linked.md"));
   put("core-manifest.md", "Modules: all.\n");
   [said, ms] = timed(() => thrown(() => ok(!projectNotes(home, home).some(l => l.includes("linked")), "manifest-reads.mjs: a module of the copy that is a link is no module")));

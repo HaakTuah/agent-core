@@ -63,7 +63,7 @@ here to act on.
   (#1815).
 - **Speed has a budget that never gets worse** (#318). By default a project's *speed budget* names in numbers what its
   users wait on, and the device each is measured on: for a program, its start and its commonest action; for a page, the
-  defaults of `tasks/screens.md`, point 7; for a kind of project with a module of its own, what that module names;
+  defaults of `kinds/screens.md`, point 7; for a kind of project with a module of its own, what that module names;
   memory and the download's size where users feel them. The numbers are first guesses, which use tunes, each the first
   one measured where none is named, and whoever
   writes a need in numbers for speed (`roles/shared/how-to-work.md`, "A need is stated in numbers where there is one")

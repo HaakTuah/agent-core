@@ -9,7 +9,7 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
 - Every PR that changes the project, its tests, tools, config or a rule file also gets its code review.
   - Docs alone get no code review unless another tool built them.
 - The *design-checked PRs* also get the design check, and a PR its users will see the stand-in's notes.
-- A PR that changes a screen also gets the critique (`tasks/screens.md`, point 18).
+- A PR that changes a screen also gets the critique (`kinds/screens.md`, point 18).
 
 1. **Ask by the first way there is** (#397). By default the session whose PR it is asks its reviewers
    (`tasks/roles.md`; below) through the first of these that its project has,
@@ -108,7 +108,7 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
      saw (an order of lines can change what they do). After any other commit, where no review of the head has run,
      the revision's reviewer checks it and posts one naming the head, or the session posts the note that none is needed,
      naming the head. It counts from the repository's owner (the *owner's account*, where that owns it), from
-     a person's account the host lets write, each owner of a team's project (`roles/shared/teams.md`), whose rights
+     a person's account the host lets write, each owner of a team's project (`kinds/teams.md`), whose rights
      the check reads from the host each run (#412), and from another account only where the project names it to the
      check (its input `reviewers`). In place of Codex's it counts only where posted after the PR was last marked ready,
      as the PR's events show, since one on the draft comes before Codex's can start (#2497); a check of the fix of a

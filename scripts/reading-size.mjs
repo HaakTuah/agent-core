@@ -76,7 +76,7 @@ try { tracked = new Set(git(["ls-files", "-z", "--recurse-submodules"]).split("\
 catch (e) { console.error(ownMend`FAIL: ${logged(`git could not list the tracked paths (${e.code ?? String(e.message).split("\n")[0]})`)}. Mend: run \`git ls-files\` here and mend what it reports (an unreadable index, a submodule not set up, more paths than the 256 MB the check reads), then run this again`); process.exit(1); }
 const kb = n => (n / 1024).toFixed(1);
 // (the core's copy at the manifest's path, and the floor's own copy a repository whose core a library carries keeps:
-// tasks/repositories.md; core-path.mjs)
+// kinds/repositories.md; core-path.mjs)
 // (none in the core's own repository, whatever manifest stands at its root: core-path.mjs's coreItself)
 const ofCore = coreItself(".") ? [] : [copyOf("."), ...[floorCopy(".")].filter(Boolean)];
 const skip = [...ofCore, ...(marks.skip ?? [])];

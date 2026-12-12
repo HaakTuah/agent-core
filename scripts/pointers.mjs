@@ -128,7 +128,7 @@ try {
   // (at a commit, the agent tools' files alone, where a broken pointer is all it gives; one with no list of rule files
   // there read as naming none)
   const listed = () => { try { return ruleFiles(show, under); } catch (e) { if (AT) return []; throw e; } };
-  const old = CORE ? tracked.filter(f => /^(floor|floor\/topics|roles|roles\/shared|tasks|tools)\/[^/]+\.md$/.test(f)) : listed();
+  const old = CORE ? tracked.filter(f => /^(floor|floor\/topics|roles|roles\/shared|tasks|tools|kinds|kinds\/game)\/[^/]+\.md$/.test(f)) : listed();
   TOOLS = new Set(toolFiles(show, under).filter(f => tracked.includes(f) && !old.includes(f)));
   RULES = AT ? [...TOOLS] : [...old, ...TOOLS];
 } catch (e) { console.error(`FAIL: ${loggedAlone(e.message)}`); process.exit(1); }

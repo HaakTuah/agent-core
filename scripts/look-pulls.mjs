@@ -46,7 +46,7 @@ export function idleBody(lanes, hours) {
 }
 
 // The titles of the open notices that count, of `opened` ({ title, login }, as the search gives them): those the
-// owner's account opened, and in a team those of another owner, an account the host lets write (roles/shared/teams.md),
+// owner's account opened, and in a team those of another owner, an account the host lets write (kinds/teams.md),
 // its right read through `right(login)` as the security-review check reads one (writersOf), at most NOTICE_LOGINS
 // accounts; a right not read counts as none, so the look errs toward reporting, never toward silence.
 export const NOTICE_LOGINS = 5;

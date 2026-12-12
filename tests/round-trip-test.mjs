@@ -17,6 +17,7 @@ import { inboxFile, slug } from "../scripts/look-keep.mjs";
 import { differencesOf, modulesOf } from "../scripts/manifest-reads.mjs";
 import { markdownReader } from "../scripts/markdown.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
+import { MODULES } from "../scripts/reading.mjs";
 import { ownerOf } from "../scripts/releases.mjs";
 import { npmOnce } from "../scripts/npm-once.mjs";
 import { PAGE, PARTS, pageFaults, pageOf } from "../scripts/outline.mjs";
@@ -177,15 +178,16 @@ for (const c of CASES) {
   const k = kind(held);
   const want = Object.fromEntries(["owner", "name", "packages", "nuget", "private", "game", "pages", "versions"].filter(key => o[key]).map(key => [key, o[key]]));
   // (and the tools it uses, read from its own files and its manifest: none, so the kit writes no tool's own parts; #2370)
-  const { tools, ...given } = k.o;
+  const { tools, kinds, ...given } = k.o;
   ok(JSON.stringify(given) === JSON.stringify(want) && tools.size === 0 && !held.files.some(f => f.startsWith(".kiro/") || f.startsWith(".agents/rules/")) && k.pin === pin && !k.unread,
     `${o.name}: the kind is read back as the kit was given it, using no tool the kit writes parts of its own for`, `${JSON.stringify(k)} / ${JSON.stringify(want)} / ${[...tools].join(", ")}`);
   const line = readCore(held.manifest);
   ok(line.form === "copied" && line.pin === pin && line.path === "core/" && ownerOf(held.manifest) === o.owner && JSON.stringify(differencesOf(held.manifest)) === '["None."]',
     `  the manifest's Core: line, owner and differences read as written`, JSON.stringify(line));
   const { taken } = modulesOf(held.manifest);
-  const all = ["tasks", "roles/shared", "tools"].flatMap(d => fs.readdirSync(path.join(core, d)).filter(n => n.endsWith(".md")));
-  ok(o.game ? taken === "all" : taken instanceof Set && !taken.has("game-design.md") && [...taken].every(n => all.includes(n)) && taken.has("cleaning.md"),
+  const all = MODULES.flatMap(d => fs.readdirSync(path.join(core, d)).filter(n => n.endsWith(".md")));
+  ok(taken instanceof Set && taken.has("game-design.md") === !!o.game && kinds?.has("game") === !!o.game &&
+    [...taken].every(n => all.includes(n)) && taken.has("cleaning.md") && taken.has("users-data.md"),
     `  the modules it takes read as written`, taken instanceof Set ? [...taken].join(" ") : String(taken));
 
   // the *purpose page* of a project that starts from an outline (#1867, point 2): found where the manifest's reading

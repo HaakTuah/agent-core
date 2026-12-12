@@ -11,6 +11,7 @@
 //   node tests/kit-skills-test.mjs
 import fs from "node:fs";
 import path from "node:path";
+import { generalManifest } from "../scripts/stage-helpers.mjs";
 import { SKILLS, SKILL_MARK, whole } from "../scripts/core-owned.mjs";
 import { kits, plan } from "../scripts/converge.mjs";
 import { project as held } from "../scripts/steps.mjs";
@@ -68,7 +69,7 @@ ok(here.size === ours.length * FORMS.length &&here.get(".claude/skills/core-task
   "rendered from the core's own files, each points to the module where the core stands", [...here.keys()].length);
 ok([...here.values()].every(t => t.includes("whole, from the core's root, three folders above the one this file stands in,") && !t.includes("project's root")) && written[0][1].includes("whole, from the project's root,"),
   "  from the core's root, three folders above the skill's, which reads true in the core's plugin too; a project's from its root", here.get(".claude/skills/core-tasks-reviews/SKILL.md")?.split("\n")[6]);
-const quoting = here.get(".claude/skills/core-tasks-repositories/SKILL.md") ?? "", vendor = skillAt(written[0][1].replace("description: \"Read ", "description: \"Read under `core/` "), "vendor/core/");
+const quoting = here.get(".claude/skills/core-kinds-repositories/SKILL.md") ?? "", vendor = skillAt(written[0][1].replace("description: \"Read ", "description: \"Read under `core/` "), "vendor/core/");
 ok(/^description: .*names a path other than `core\/`/mu.test(quoting) && vendor.includes("under `core/`") && vendor.includes("Read `vendor/core/tasks/reviews.md` whole"),
   "  its description quoting the module's words as they stand, the copy's path in its pointer alone", quoting.split("\n")[2]);
 ok(rendered(path.join(root, "tests"), "").size === 0, "  where no core stands, nothing is rendered");
@@ -99,7 +100,7 @@ const at = f => path.join(p.dir, f), has = f => fs.existsSync(at(f));
 }
 ok(p.status === 0 && FORMS.every(f => has(`${f.folder}/core-tasks-reviews/SKILL.md`) && has(`${f.folder}/core-floor-topics-dependencies/SKILL.md`)), "the starter kit writes each tool's skills, Kiro's where the project uses Kiro", p.out.slice(-800));
 ok(has(".kiro/steering/core.md") && has(".kiro/hooks/work-saved.json") && !has(".agents/rules/core.md"), "  with Kiro's steering and hook, and nothing of Antigravity's own, which it does not use");
-ok(!FORMS.some(f => has(`${f.folder}/core-tasks-game-design/SKILL.md`) || has(`${f.folder}/core-roles-shared-how-to-work/SKILL.md`)), "  none for a module the project leaves out or reads at its start");
+ok(!FORMS.some(f => has(`${f.folder}/core-kinds-game-game-design/SKILL.md`) || has(`${f.folder}/core-roles-shared-how-to-work/SKILL.md`)), "  none for a module the project leaves out or reads at its start");
 const there = rendered(p.dir, "core/", leftOut(fs.readFileSync(at("core-manifest.md"), "utf8")));
 ok(there.size > 0 && [...there].every(([to, text]) => fs.readFileSync(at(to), "utf8") === text) && there.get(".claude/skills/core-tasks-reviews/SKILL.md").includes("Read `core/tasks/reviews.md` whole"),
   "  as rendered from the project's copy, each pointing to the module in the copy", there.size);
@@ -122,7 +123,7 @@ fs.mkdirSync(at(".claude/skills/mine"), { recursive: true });
 fs.writeFileSync(at(".claude/skills/mine/SKILL.md"), "---\nname: mine\ndescription: \"The project's own.\"\n---\nIts own.\n");
 fs.writeFileSync(at(".agents/skills/core-tasks-bugs/SKILL.md"), "---\nname: core-tasks-bugs\ndescription: \"Changed by the project.\"\n---\nIts own words.\n");
 const manifest = fs.readFileSync(at("core-manifest.md"), "utf8");
-fs.writeFileSync(at("core-manifest.md"), manifest.replace("`bugs.md`, ", "").replace("Not taken: ", "Not taken: `bugs.md` (a test leaves it out), "));
+fs.writeFileSync(at("core-manifest.md"), generalManifest(manifest).replace("`bugs.md`, ", "").replace("Not taken: ", "Not taken: `bugs.md` (a test leaves it out), "));
 commit(p.dir, "the project leaves a module out, and has a skill of its own");
 const second = converge(p.dir);
 const gone = second.remove.filter(to => SKILLS.test(to)).sort();

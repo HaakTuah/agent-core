@@ -8,7 +8,10 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONFIRM, factsOf, markGap, markGaps, modulesOf, moduleNames, notes, placed, placeOf, slotTable, toConfirm, toolSigns, toolsUsed, toPlace } from "../scripts/manifest-reads.mjs";
+import { CONFIRM, factsOf, kindsOfProject, markGap, markGaps, modulesOf, moduleNames, notes, placed, placeOf, slotTable, toConfirm, toolSigns, toolsUsed, toPlace } from "../scripts/manifest-reads.mjs";
+import { kindsLine, leftOut } from "../scripts/reading.mjs";
+import { legacyManifest } from "../scripts/stage-helpers.mjs";
+import step880, { proposal } from "../scripts/steps/880-the-kinds-of-a-project.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { places, rewritten, writersGiven } from "../scripts/step-checks-modules.mjs";
@@ -58,6 +61,42 @@ n = run(manifest("all").replace(/\n/g, "\r\n"));
 ok(n.length === 0, `line ends of Windows are read as Unix's: ${n.join("; ")}`);
 const m = modulesOf(manifest("`tasks/a.md`, `b`", "Not taken: `g.md` (no game; none).\n"));
 ok(m.taken.has("a.md") && m.taken.has("b.md") && m.notTaken.get("g.md") === "no game; none", "names are read with or without the folder and the extension");
+
+// The new and legacy forms select exactly the same modules (#484, point 11).
+{
+  const all = ["users-data.md", "codex.md", "tests.md", "game-design.md", "screens.md", "teams.md", "repositories.md"];
+  const moduleTexts = Object.fromEntries(all.map(name => [name, ""]));
+  const old = manifest("`users-data.md`, `codex.md`, `tests.md`, `screens.md`, `game-design.md`", "Not taken: `teams.md` (one writer), `repositories.md` (one repository).");
+  const now = "Floor: whole. Kinds: screens, game.\r\n";
+  const read = text => [...modulesOf(text, all).taken].sort().join();
+  ok(read(now) === read(old) && !notes({ manifest: now, moduleTexts }).length && !toPlace(now, all, {}).length,
+    "a game with screens gets the same modules in either form, and the new line has no missing module or confirmation");
+  ok(read("Kinds: none.") === "codex.md,tests.md,users-data.md" && read("Kinds: game, screens, repositories, teams.") === [...all].sort().join(),
+    "none still takes all general modules, and a project can name every kind");
+  const broken = ["Kinds:", "Kinds: none, game.", "Kinds: screens, unknown.", "Kinds: game.\nKinds: teams.", "Kinds: __proto__."];
+  ok(broken.every(text => !leftOut(text, all).size && has(notes({ manifest: text, moduleTexts }), "Kinds:")), "an unreadable line excludes nothing and the advisory names the mend");
+  const held = `Core: ${CORE} at ${"a".repeat(40)}, copied whole under core/ (never edited here).`;
+  const kinds = facts => kindsLine(kindsOfProject(facts));
+  ok(kinds({ manifest: held, files: ["core/demo.html", "a/node_modules/app.tsx"], writers: 1 }) === "none" &&
+    kinds({ manifest: held.replace("under core/", "under vendor/core/"), files: ["src/view.axaml"], game: true, writers: 2 }) === "screens, game, repositories, teams" &&
+    kinds({ files: ["a.jsx"] }) === "screens", "read screen code outside the copy and dependencies, the copy's path and the host count, and take game only where given");
+  const p = { manifest: old, files: ["a.html"] };
+  ok(step880.check(p).includes("Kinds: screens, game.") && !proposal(p).write && !step880.check({ ...p, manifest: "Kinds: none." }),
+    "the step reports the old choices, leaves a project's own words, and respects the owner's line even where a screen file stands");
+  const below = legacyManifest("# Core manifest\n\n## Core\nFloor: whole. Kinds: none.\n");
+  const moved = proposal({ manifest: below });
+  ok(leftOut(below).has("game-design.md") && !moved.write && moved.mend.includes("before the first section"),
+    "the old kit lines below a custom heading stay put where the new form would not be read");
+  const legacy = manifest("all").replaceAll("\n", "\r\n");
+  const full = proposal({ manifest: legacy }).write;
+  ok(full === legacy.replace("Modules: all.", "Kinds: screens, game, repositories, teams.") && !proposal({ manifest: full }),
+    "an old game's kit line is replaced exactly once and keeps Windows line ends");
+  for (const name of ["users-data.md", "kiro.md", "game-design.online.md"]) {
+    const text = manifest("`tests.md`, `game-design.md`", `Not taken: \`${name}\` (the owner's reason).`);
+    const change = proposal({ manifest: text });
+    ok(!change.write && change.mend.includes("Keep the old form") && change.mend.includes("--writers: game.") && leftOut(text).has(name), `the step leaves a project that excluded ${name} on its old form`);
+  }
+}
 
 // the modules a list neither takes nor leaves out, placed from what is read exactly (#1094)
 {
@@ -171,7 +210,7 @@ const root = scratchDir("manifest-reads-");
 const core = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 try {
   fs.mkdirSync(path.join(root, "core"));
-  for (const d of ["scripts", ".packages", "roles", "tasks", "tools", "floor"]) fs.cpSync(path.join(core, d), path.join(root, "core", d), { recursive: true });
+  for (const d of ["scripts", ".packages", "roles", "tasks", "tools", "kinds", "floor"]) fs.cpSync(path.join(core, d), path.join(root, "core", d), { recursive: true });
   fs.copyFileSync(path.join(core, "README.md"), path.join(root, "core/README.md"));
   const git = (...a) => execFileSync("git", a, { cwd: root, stdio: "ignore" });
   git("init", "-q");

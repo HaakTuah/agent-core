@@ -29,7 +29,7 @@ or under "What to read"; the idea template asks its filer to.
   change as its user would: it starts the program, takes its user's steps, runs the command. Under the heading "Proved
   by use" the description says, for each line but the out of scope, what it ran ("Ran:") and what it saw ("Saw:");
   passing tests alone do not count. The one condition that changes it: where its session cannot run the change as its
-  user would (a platform it lacks), "Saw:" says so and why, and names the issue it files as `tasks/screens.md`, point
+  user would (a platform it lacks), "Saw:" says so and why, and names the issue it files as `kinds/screens.md`, point
   17, says, which is this rule for a screen. Reason: tests have passed while the feature did not work, until the agent
   used it. Held by the description check, where an entry's lines stand with no "Ran:" and "Saw:" for each, and by the
   design check, which reads them (`tasks/reviews.md`, point 4).

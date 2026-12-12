@@ -10,6 +10,7 @@ import { coreBeside, differences, fresh, kind, report as freshReport } from "./f
 import { notes as manifestNotes } from "./manifest-reads.mjs";
 import { STEPS, configs, notDone, project, report } from "./steps.mjs";
 import { moved } from "./moved.mjs";
+import { MODULES } from "./reading.mjs";
 import { hooksAt, readCore } from "./core-path.mjs";
 import { SKILLS } from "./core-owned.mjs";
 import { skillAt } from "./kit-skills.mjs";
@@ -23,7 +24,7 @@ import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const PIN = "a".repeat(40);
-const modules = ["roles/shared", "tasks", "tools"].flatMap(d => fs.readdirSync(path.join(root, d)).filter(n => n.endsWith(".md")));
+const modules = MODULES.flatMap(d => fs.readdirSync(path.join(root, d)).filter(n => n.endsWith(".md")));
 
 // The kit's project in `name` under `tmp`, written with `o` (init.mjs's options), as `kit(name, o, { at, library, submodule })`
 // returns its folder.
@@ -61,7 +62,7 @@ export function kitIn(tmp) {
     fs.writeFileSync(path.join(dir, "checks/licences.json"), `${JSON.stringify(licences(o, () => false), null, 2)}\n`);
     // (the copy of the core the project holds, as far as its checks read it, its .gitignore too, which keeps the installed packages out of git as in a
     // synced project, where staging them cost a Windows runner over a minute; and the size marks the kit writes for it)
-    for (const part of ["floor", "roles", "tasks", "tools", "scripts", ".packages", "setup", ".gitignore"]) fs.cpSync(path.join(root, part), path.join(dir, at, part), { recursive: true });
+    for (const part of ["floor", "roles", "tasks", "tools", "kinds", "scripts", ".packages", "setup", ".gitignore"]) fs.cpSync(path.join(root, part), path.join(dir, at, part), { recursive: true });
     if (submodule) {
       const lib = path.join(dir, library), git = (...args) => gitExec(["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always", ...args], { cwd: lib, stdio: "ignore" });
       git("init", "-q", "-b", "main");
@@ -141,7 +142,7 @@ export function heldKitIn(tmp, ok) {
       `${name}: its kind is read from what it holds, as the starter kit was told it (${JSON.stringify(given)})`, JSON.stringify(o));
     const found = differences(p, fresh(p));
     ok(!found.length && freshReport(found).includes("no difference"), `${name}: beside a fresh start, no difference`, found.join("\n"));
-    const moduleNotes = manifestNotes({ manifest: p.manifest, moduleTexts: { ...texts("roles/shared"), ...texts("tasks"), ...texts("tools") } });
+    const moduleNotes = manifestNotes({ manifest: p.manifest, moduleTexts: Object.assign({}, ...MODULES.map(texts)) });
     ok(!moduleNotes.length, `${name}: its manifest takes or leaves out each module, so the manifest check gives no note`, moduleNotes.join("\n"));
   }
   return (name, o, { held = true, ...where } = {}) => { const dir = writeKit(name, o, where); if (held) roundTrip(name, o, dir); return dir; };
@@ -158,7 +159,7 @@ export const NPX = ["np", "x"].join(""), CURL = ["cu", "rl"].join("");
 // The project's rule files and the files its agent tools take their instructions from, each with its text, as a step's
 // writer must leave their words (rule-files.mjs; #1091); and whether a text after the writers kept the words of a text
 // before them: the same, but for the paths into the copy (core/...), which a writer moves, and the manifest's "Paths:"
-// line and its lines of modules ("Modules:", "Not taken:", "Modules to confirm:"), which it writes as the starter kit
+// line and its lines of modules ("Kinds:", "Modules:", "Not taken:", "Modules to confirm:"), which it writes as the starter kit
 // does (#1094).
 export function ruleTexts(dir) {
   const p = project(dir);
@@ -167,7 +168,7 @@ export function ruleTexts(dir) {
 }
 export const wordsKept = (before, after) => {
   // (the module lines read past in the manifest alone, where the writers write them)
-  const modules = text => text.replace(/^(.*\bModules: ).*$/mu, "$1-").replace(/\r?\n(?:\r?\n)?(?:Not taken|Modules to confirm): [^\r\n]*/gu, "");
+  const modules = text => text.replace(/^(.*\b)(?:Kinds|Modules): .*$/mu, "$1-").replace(/\r?\n(?:\r?\n)?(?:Not taken|Modules to confirm): [^\r\n]*/gu, "");
   // (a pointer's path read as one word; and a pull-in of the core's files read once where one above pulls in the same
   // file, each old path read as the file it now is, since the rules' move makes two that lead to one file one: #1248,
   // point 5. A pull-in of another file, dropped or added, still reads as words changed)
