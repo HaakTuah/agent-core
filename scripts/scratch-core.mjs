@@ -318,7 +318,7 @@ process.exit(0);
     windows = { NODE_OPTIONS: `${env.NODE_OPTIONS ?? ""} --require "${preload.replace(/\\/g, "/")}"`.trim() };
   }
   const PATHKEY = Object.keys(env).find(k => k.toUpperCase() === "PATH") ?? "PATH";
-  const n = Number(env.GIT_CONFIG_COUNT);
+  const n = Number(env.GIT_CONFIG_COUNT ?? 0);
   return { ghData, ghLog, env: { ...env, ...windows, [PATHKEY]: `${stubs}${path.delimiter}${env[PATHKEY]}`, GH_DATA: ghData, GH_LOG: ghLog,
     GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: `url.${slash(origin)}.insteadOf`, [`GIT_CONFIG_VALUE_${n}`]: "https://github.com/someone/project.git" } };
 }
