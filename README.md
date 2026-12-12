@@ -281,7 +281,13 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      read:", or whose description names a "core archive N" the copy's archive does not hold or leaves a placeholder in (`TBD`,
      `TODO`, `XXX`, `FIXME`, "to be added"; `pr-head.mjs`, #1136); the lines only of a pull request opened since the
      project's copy held them. A line passes where it begins in its form, whatever follows: it fails what is missing,
-     never phrasing (#750).
+     never phrasing (#750). In the core's own repository, for pull requests opened since the base gained
+     `pr-figures.mjs` (#1968), it also compares exact byte counts with the pull request's head. A sentence can open
+     with a file's path in backticks and "is N bytes" (the regular file as git stores it) or "under the split mark
+     (N bytes of M)", "the reviewer's start is N bytes of M" (any role, cap optional), or "the size marks leave a
+     project builder's start N bytes after it". If the head and the merge differ in the files that measure a
+     start, it says to check those figures in review and still checks the named files' sizes.
+     The check asks for no count. Estimates, dated records and other wording stay with the reviews.
    - **The session's cost:** `session-cost.mjs`, which prints the line a description ends with, what the session has
      spent so far and what the pull request took itself (#1051), where Claude Code's own record of it can be read, and
      nothing where it cannot. It keeps a tally of its own beside that record (ids, counts, the models' families and
