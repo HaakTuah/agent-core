@@ -11,10 +11,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    shape and refuse where it fails, as floor topic 5 asks, its hostile tests trying each case. Each answers in 5 s at
    most, as its hostile tests time it (`scripts/hostile.mjs`), and each JSON it parses is nested 200 deep at most
    (`scripts/guards.mjs`); its limits name what it reads beyond that.
-   - a pull request's description: read by the description checks (`scripts/pr-description.mjs`, and the lines it asks in `pr-waits.mjs`, `pr-cost.mjs`, `pr-number.mjs`, `pr-reasons.mjs`, `pr-head.mjs`, `pr-form.mjs`, which reads the lines "Reading only:" and "Reads from:", and `pr-obvious.mjs`, which reads the line "Taken as obvious:", beside it, and the line
+   - a pull request's description: read by the description checks (`scripts/pr-description.mjs`, and the lines it asks in `pr-waits.mjs`, `pr-cost.mjs`, `pr-number.mjs`, `pr-reasons.mjs`, `pr-head.mjs`, `pr-figures.mjs` for exact byte counts in the core, `pr-form.mjs`, which reads the lines "Reading only:" and "Reads from:", and `pr-obvious.mjs`, which reads the line "Taken as obvious:", beside it, and the line
      "Read for it:" by `scripts/reading.mjs`, and the line "Never needed:" by `scripts/read-total.mjs`, line by line);
      limits: none of its own on the text, which GitHub holds to 65,536 characters; 100 commits, one page; 8 s for the
-     reading list's calls; hostile tests: `tests/hostile-pr-text-test.mjs`.
+     reading list's calls. A count names a file only in the head's listing (4 MB at most) or a start the core's
+     `read-total.mjs` and `project-start.mjs` measure. The figures check takes no path to open or argument to git from the description.
+     Hostile tests: `tests/hostile-pr-text-test.mjs`.
    - the *purpose page* and the *progress file* at a pull request's head, a fork's among them, the page at the path the
      base's manifest gives: read by the description check's line for a queue planned from an outline
      (`scripts/pr-outline.mjs`, through `scripts/outline.mjs`'s reading), the page by `git show` at the merge commit,

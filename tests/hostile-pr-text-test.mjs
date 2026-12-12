@@ -1,7 +1,7 @@
 // Hostile tests for one input the core reads (floor topic 5, "Every named input has hostile tests"): a pull request's
 // description, its body, which anyone who opens a pull request writes. It is read by the description check
 // (pr-description.mjs: missing, asked, waitsOn, waitsMend, reasonsMend, and its run on PR_BODY; pr-obvious.mjs:
-// obviousMend; pr-form.mjs: formMend, readsFromMend) and by the line
+// obviousMend; pr-form.mjs: formMend, readsFromMend; pr-figures.mjs: figures) and by the line
 // "Read for it:" (reading.mjs: listed, lineMend) and the line "Never needed:" (read-total.mjs: neverNeeded, which
 // own-description.yml hands it in PR_BODY); the description workflows (.github/workflows/pr-description.yml and
 // own-description.yml) hand it over in PR_BODY alone. Each case is refused: nothing of it is taken as a heading, a
@@ -16,6 +16,7 @@ import { mended } from "../scripts/mend.mjs";
 import { PARTS, missing, reasonsMend, waitsMend, waitsOn } from "../scripts/pr-description.mjs";
 import { lineMend, listed } from "../scripts/reading.mjs";
 import { neverNeeded } from "../scripts/read-total.mjs";
+import { figures } from "../scripts/pr-figures.mjs";
 import { SHOWN, headMends } from "../scripts/pr-head.mjs";
 import { obviousMend } from "../scripts/pr-obvious.mjs";
 import { formMend, readsFromMend } from "../scripts/pr-form.mjs";
@@ -184,6 +185,19 @@ const refused = (r) => r.status === 1 && mended(r.stdout) && !/\n\s+at /u.test(r
   const named = neverNeeded("Never needed: `../../etc/passwd`, `C:\\x`, `<script>`, which a polish task never opens.");
   ok(named.size === 3 && named.has("../../etc/passwd") && named.has("<script>"), "neverNeeded: a path or markup in backticks is a name and no more, which only ever spares a file from the list of those lost");
   ok(neverNeeded("").size === 0 && neverNeeded("Never needed:").size === 0, "neverNeeded: nothing at all names nothing");
+}
+
+// Exact counts (#1968): no text from the description is opened or run.
+{
+  const read = () => ({ files: new Map([["x", 1]]), roles: new Map() });
+  const none = body => figures(body, read).count === 0;
+  ok([null, false, ["`x` is 2 bytes."], { toString: () => "`x` is 2 bytes." }, 0, ""].every(none), "figures: nothing and non-text give no count");
+  const wrong = "`x` is 2 bytes.";
+  ok(none([`> ${wrong}`, `“${wrong}”`, `<!-- ${wrong} -->`, "~~~", wrong, "~~~", "``See. `x` is 2 bytes.``"].join("\n")), "figures: quoted, hidden and fenced claims, and a claim inside code, are left out");
+  ok(none("`../x` is 1 byte.\n`/x` is 1 byte.\n`--help` is 0 bytes."), "figures: no path or option is tried in place of a listed name");
+  ok(quick(() => none("`".repeat(65536)) && none("`x` is " + "9,".repeat(32768) + " bytes.")), "figures: long runs of marks and malformed numbers are read quickly");
+  const many = figures("`x` is " + "9".repeat(65000) + " bytes.", read);
+  ok(many.count === 1 && many.mend?.includes("x: the head has 1 byte.") && many.mend.length < 300 && mended(`FAIL ${many.mend}`), "figures: a huge number fails in one short line without echoing it");
 }
 
 // the archive keys and placeholders the description names (pr-head.mjs, #1136): too long, the wrong type, markup, a

@@ -1,0 +1,58 @@
+// Exact bytes in a description (scripts/pr-figures.mjs, #1968). The host's merge has the pull request's head as its
+// second parent. A reading on this checkout's HEAD below compares with git's blobs and the roles' own size check.
+// Run by the core's tests workflow (.github/workflows/tests.yml). Hostile cases in hostile-pr-text-test.mjs.
+//
+//   node tests/pr-figures-test.mjs
+import { gitSync } from "../scripts/git-entry.mjs";
+import { counted as bytesOf } from "../scripts/file-size.mjs";
+import { mended } from "../scripts/mend.mjs";
+import { FIGURES_SINCE, figuresAsked } from "../scripts/pr-description.mjs";
+import { counts, figures } from "../scripts/pr-figures.mjs";
+import { ownLines } from "../scripts/pr-form.mjs";
+import { AGENTS, CAPS, PROJECT, counted } from "../scripts/size.mjs";
+
+let failed = 0;
+const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
+const copy = "export const FIGURES_SINCE";
+ok(figuresAsked(FIGURES_SINCE, copy) && !figuresAsked("2026-12-11T23:59:59Z", copy) && !figuresAsked(FIGURES_SINCE, "older") && !figuresAsked(FIGURES_SINCE, null), "only a pull request opened since the base held the check");
+const check = { figures: true }, core = args => ({ status: 0, stdout: args.includes("roles") ? "roles\nfloor/security.md\n" : "" });
+const elsewhere = ownLines(".", "`x` is 0 bytes.", check, () => ({ status: 0, stdout: "" }));
+const here = ownLines(".", "No figure.", check, core);
+ok(!elsewhere.mends.length && elsewhere.said[0]?.includes("no core's own repository") && !here.mends.length && here.said[0]?.includes("0 checked") && !ownLines(".", "", {}, core).said.length, "in the core alone, and only where asked, a check even where there are no counts");
+
+const files = new Map([["a/x", 1001], ["b/x", 0], ["y", 1]]);
+const roles = new Map([["reviewer", { bytes: 47398, cap: 48128 }], ["stand-in", { bytes: 40, cap: 50 }]]);
+roles.set(PROJECT.what, { bytes: 38896, cap: 38912 });
+const read = () => ({ files, roles, split: 20480 });
+const cited = body => figures(body, read);
+const good = (body, n) => { const r = cited(body); return r.count === n && r.mend === null; };
+const bad = (body, detail) => { const r = cited(body); return r.mend?.includes(detail) && mended(`FAIL ${r.mend}`); };
+
+ok(good("- `a/x` is 1,001 bytes. `b/x` (0 bytes).\r\n1. `y`: 1 byte.", 3), "a list, two files with the same leaf, two sentences, zero, one and thousands");
+ok(bad("`y` is 1 byte.\r\n\r`a/x` is now 1,002 bytes.", "line 3 of the description gives a wrong count for a/x: the head has 1001 bytes"), "a stale file count after a true one says where and what stands");
+ok(good("The reviewer's start is at 47,398 of 48,128 bytes. The stand-in’s start is now 40 bytes here.", 2), "both forms of apostrophe, a cap before the unit, and no cap");
+const split = "The change fits, which keeps `a/x` under the split mark (1,001 bytes of 20,480; the rest stays).";
+ok(good(split, 1) && bad(split.replace("under", "past"), "1001 bytes of 20480") && bad(split.replace("20,480", "20,481"), "1001 bytes of 20480") && bad(split.replace("001", "002"), "1001 bytes of 20480"), "the file's size, mark and side of the mark (#2433)");
+ok(good("The new item fits what every role reads at its start: the reviewer's is at 47,398 bytes of 48,128.", 1) && bad("What every role reads at its start: the reviewer's is at 47,397 bytes.", "47398 bytes"), "a role named after the subject it shares (#2383)");
+const report = "A check. `node scripts/size.mjs` gives the reviewer's start at 47,398 bytes of 48,128 on this branch, the newest main merged in.";
+ok(good(report, 1) && bad(report.replace("47,398", "47,276"), "the head has 47398 bytes of 48128") && bad(report.replace("48,128", "48,127"), "the head has 47398 bytes of 48128"), "the form of #2426, its total stale and its cap alone stale");
+ok(bad("The stand-in's start is 49 bytes.", "40 bytes") && bad("The stand-in's start is 40 of 49 bytes.", "40 bytes of 50"), "a wrong total with no cap, and the cap alone wrong before the unit");
+const room = "The size marks leave a project builder's start 16 bytes after it.";
+ok(good(room, 1) && bad(room.replace("16", "14"), "38896 bytes of 38912") && good(room.replace("leave", "left"), 0), "the space the size marks leave (#2349), leaving a dated record alone");
+const historical = ["`a/x` was 99 bytes.", "`a/x` is 99 bytes on main.", "At abc1234, `a/x` is 99 bytes.", "The reviewer's start is 3 bytes more.", "The reviewer's start is about 3 bytes.", "The reviewer's start is 3 KB.", "Session so far: 23 answers.", "33 alerts to file.", "In a project, the reviewer's start is 1 byte."].join("\n");
+ok(good(historical, 0) && figures(historical, () => null).mend === null, "dated, relative, rounded, volatile and project figures cost no git call");
+ok(good("`x` is 999 bytes. The writer's start is 8 bytes.", 0), "no guessed paths or roles");
+let calls = 0;
+const more = figures("`a/x` is 1001 bytes.\n".repeat(500), starts => { calls++; return starts ? null : read(); });
+ok(calls === 1 && more.count === 500 && !more.mend, "one listing for many counts and no start read for a file alone");
+const unread = figures("`a/x` is 4 bytes.", () => null);
+ok(unread.mend?.includes("both parents") && mended(`FAIL ${unread.mend}`) && figures("The reviewer's start is 2 bytes.", () => { throw new Error("unreadable"); }).mend === unread.mend, "a count with no answer fails with its mend");
+
+// Read git independently of the listing. Changes in a working tree must not change a commit's file sizes.
+const got = counts(true, "HEAD"), blob = file => gitSync(["show", `HEAD:${file}`], {}).stdout;
+ok(got?.files.get("AGENTS.md") === blob("AGENTS.md").length && !got.files.has("scripts"), "the listed size is the byte length at the commit, and a directory has no size");
+const start = counted("reviewer").reduce((sum, f) => sum + bytesOf(blob(f)), 0);
+ok(got?.roles.get("reviewer")?.bytes === start && got.roles.get("reviewer").cap === CAPS.reviewer + AGENTS.mark, "the same bytes as size.mjs counts for the reviewer, its cap with the entry's share");
+ok(got?.roles.get(PROJECT.what)?.cap === PROJECT.mark && got.roles.get(PROJECT.what).bytes > 0 && got.split > 0, "the project builder's own count and mark, and the split mark");
+ok(counts(false, "--help") === null && counts(false, "HEAD:roles") === null, "an option or path is no revision");
+process.exitCode = failed ? 1 : 0;

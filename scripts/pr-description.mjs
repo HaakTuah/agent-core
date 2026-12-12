@@ -54,8 +54,8 @@
 // And, in the core's own repository, of one opened since the copy on its base held FORM_SINCE, a line "Reading only:"
 // under "What holds it" for each rule it adds or changes that a reading alone holds (pr-form.mjs; #896, part 1), and,
 // since READS_FROM_SINCE, the line "Reads from:" where that part names a file of a check it adds or changes (#593,
-// point 11). These three of the core's own repository fail there where its base is not in the checkout (pr-form.mjs's
-// ownLines; #1708).
+// point 11). Since FIGURES_SINCE it also checks exact byte counts in the forms pr-figures.mjs reads (#1968). These
+// four of the core's own repository fail there where its base is not in the checkout (pr-form.mjs's ownLines; #1708).
 // And, of one opened since the copy on its base held BUGS_SINCE that closes an issue labelled `bug`, the lines of a
 // bug's mend (pr-bugs.mjs; tasks/bugs.md; #308). And, of one opened since the copy on its base held LINE_SINCE that
 // names its line's issue, that it closes it or names a part of it (pr-line.mjs; tasks/planning.md; #2375).
@@ -130,6 +130,10 @@ export const FORM_SINCE = "2026-11-29T00:00:00Z";
 // it is asked.
 export const READS_FROM_SINCE = "2026-12-06T00:00:00Z";
 export const readsFromAsked = (created, then) => String(created) >= READS_FROM_SINCE && Boolean(then?.includes("export const READS_FROM_SINCE"));
+
+// The day from which exact byte counts are read in the core's own repository, as above.
+export const FIGURES_SINCE = "2026-12-12T00:00:00Z";
+export const figuresAsked = (created, then) => String(created) >= FIGURES_SINCE && Boolean(then?.includes("export const FIGURES_SINCE"));
 
 // The day from which a description is asked to name no archive key its head does not hold and to leave no placeholder
 // in (pr-head.mjs, beside this file; #1136), as the lines above are, and whether it is asked.
@@ -287,11 +291,12 @@ if (guard(import.meta.url)) {
     // from:" whatever parts are asked, since its AGENTS.md and core-changes/ hold rules too, and a description may give
     // the part where the workflow asks none)
     const own = { entries: parts.includes(HOLDS) && created >= ENTRIES_SINCE && Boolean(then?.includes("export const ENTRIES_SINCE")), form: created >= FORM_SINCE && Boolean(then?.includes("export const FORM_SINCE")),
-      readsFrom: readsFromAsked(created, then) };
+      readsFrom: readsFromAsked(created, then), figures: figuresAsked(created, then) };
     if (parts.includes(HOLDS) && !own.entries) console.log(`ok   the lines "Number:" are not held to the entries here: ${why}`);
     if (!own.form) console.log(`ok   the line "Reading only:" is not asked here: ${why}`);
     if (!own.readsFrom) console.log(`ok   the line "Reads from:" is not asked here: ${why}`);
-    if (own.entries || own.form || own.readsFrom) { const { ownLines } = await import("./pr-form.mjs"), r = ownLines(process.cwd(), process.env.PR_BODY, own); mends.push(...r.mends); for (const l of r.said) console.log(l); }
+    if (!own.figures) console.log(`ok   the byte counts are not asked here: ${why}`);
+    if (own.entries || own.form || own.readsFrom || own.figures) { const { ownLines } = await import("./pr-form.mjs"), r = ownLines(process.cwd(), process.env.PR_BODY, own); mends.push(...r.mends); for (const l of r.said) console.log(l); }
     if (created >= REASONS_SINCE && then?.includes("export const REASONS_SINCE")) {
       const added = differencesAdded(process.cwd()), mend = added === null ? null : reasonsMend(process.env.PR_BODY, added, here.at ?? "core/");
       if (mend) mends.push(mend);

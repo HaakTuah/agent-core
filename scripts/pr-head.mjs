@@ -39,8 +39,9 @@ const ADDED = /(?:^\s*(?:(?:[-*+]|\d+[.)])\s+)?|[([<:]\s*)(to\s+be\s+added)\b/gi
 
 // The description's lines, each with its number and its text, with what is not read taken out (`text`) and, besides,
 // what stands in code marks (`prose`): a fenced block's lines have no prose. A quoted line is left out whole. Each line
-// is read in one pass, so no text makes the check slow.
-function linesOf(body) {
+// is read in one pass, so no text makes the check slow. Given a test for code spans, leave in text only spans it
+// accepts (the file names and command pr-figures.mjs reads), marking each other one so its neighbours stay apart.
+export function linesOf(body, keep = null) {
   const out = [], state = { comment: false }, lines = (typeof body === "string" ? body : "").split(/\r\n|\r|\n/u), closes = [];
   // (whether a "-->" stands on a later line of the same paragraph, before the next blank line)
   for (let i = lines.length - 1, next = false; i >= 0; i--) { closes[i] = next; next = lines[i].trim() !== "" && (next || lines[i].includes("-->")); }
@@ -54,7 +55,8 @@ function linesOf(body) {
     // (what stands in double quotes, "…", “…”, «…» or „…“, outside code marks, so that a description in another language
     // quotes as its own does; one opening mark of each kind is read at a time)
     const quotes = [...bare.matchAll(/"[^"]*"|“[^“”]*”|«[^«»]*»|„[^„“”]*[“”]/gu)].map(m => [m.index, m.index + m[0].length]);
-    out.push({ at: i + 1, text: cut(line, quotes), prose: cut(line, [...quotes, ...code]) });
+    const hidden = keep ? [...quotes, ...code.filter(([a, b]) => !keep(line.slice(a, b)))] : quotes;
+    out.push({ at: i + 1, text: cut(line, hidden, keep ? "|" : " "), prose: cut(line, [...quotes, ...code]) });
   }
   return out;
 }
@@ -93,10 +95,10 @@ function spans(raw) {
   return runs;
 }
 
-// A line with each range of it ([from, to]) put as one blank; a range inside another goes with it.
-function cut(line, ranges) {
+// A line with each range of it ([from, to]) put as one blank or the given mark. A range inside another goes with it.
+function cut(line, ranges, mark = " ") {
   let out = "", at = 0;
-  for (const [from, to] of ranges.toSorted((x, y) => x[0] - y[0])) if (from >= at) { out += `${line.slice(at, from)} `; at = to; }
+  for (const [from, to] of ranges.toSorted((x, y) => x[0] - y[0])) if (from >= at) { out += `${line.slice(at, from)}${mark}`; at = to; }
   return out + line.slice(at);
 }
 

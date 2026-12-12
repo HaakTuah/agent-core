@@ -5,12 +5,13 @@
 // "What holds it", as pr-number.mjs reads "Number:" there. Whether the reason is true, and whether a checkable form
 // exists, stays with the design check: this reads only that the reason is given. pr-description.mjs, beside this file,
 // says what the check asks as a whole, runs this one and exports what it holds. Here too the line "Reads from:" of a check
-// the pull request writes or widens (readsFromMend, below; #593, point 11), and ownLines: the three lines of the core's
-// own repository read from the base, these two and pr-number.mjs's "Number:" in step with the entries, which fail where
-// the base is not in the checkout (fromBase; #1708, point 2).
+// the pull request writes or widens (readsFromMend, below; #593, point 11), and ownLines: the four checks of the core's
+// own repository read from the base, these two, pr-number.mjs's "Number:" in step with the entries and the byte counts
+// of pr-figures.mjs (#1968), which fail where the base is not in the checkout (fromBase; #1708, point 2).
 import { MANIFEST, OWN } from "./core-path.mjs";
 import { holders } from "./holders.mjs";
 import { CHECKS, checkHeld } from "./holder-form.mjs";
+import { figures } from "./pr-figures.mjs";
 import { coreAtBase } from "./owner-yes.mjs";
 import { HOLDS, entriesChanged, entriesMend, partOf } from "./pr-number.mjs";
 import { FLOOR } from "./reading.mjs";
@@ -106,14 +107,16 @@ function ownLine(dir, via, { what, reader, mendOf, passed, unread }) {
   return mend ? { mend } : { said: `ok   ${read ? passed(read) : `${unread}: this is no core's own repository, or the change could not be read against its base`}` };
 }
 
-// The three lines of the core's own repository, for the description `body` in the checkout at `dir`, each where `asked`
+// The four checks of the core's own repository, for the description `body` in the checkout at `dir`, each where `asked`
 // says (entries: the lines "Number:" in step with the entries of scripts/holders/; form: READING; readsFrom:
-// READS_FROM), read through fromBase: { mends, said }, the failures and the lines that say a line passed or why it is
+// READS_FROM; figures: exact byte counts), read through fromBase: { mends, said }, the failures and the lines that say a line passed or why it is
 // not read. `git`: as fromBase takes it, which a test hands in. (In a project the copy's entries and the core's rules
 // move only at a sync, the core's pull request having held them.)
 export function ownLines(dir, body, asked, git) {
   const via = git ? [git] : [], plural = (n, one, more) => `${n} ${n === 1 ? one : more}`;
   const lines = [
+    asked.figures && { what: "the description's byte counts", reader: () => figures(body), mendOf: r => r.mend,
+      passed: r => `the description's byte counts agree with the head (${r.count} checked)`, unread: "the description's byte counts are not checked here" },
     asked.entries && { what: `the lines "Number:" under "${HOLDS}"`, reader: () => entriesChanged(dir), mendOf: e => entriesMend(body, e.changed, e.standing, e.odd),
       passed: e => `the lines "Number:" under "${HOLDS}" are in step with the ${plural(e.changed.length, "entry", "entries")} whose number this pull request adds or changes`, unread: `the lines "Number:" are not held to the entries here` },
     asked.form && { what: `the line "${READING}"`, reader: () => readingOnlyAt(dir), mendOf: rs => formMend(body, rs),
