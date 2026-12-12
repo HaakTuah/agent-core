@@ -176,6 +176,17 @@ ok(r.stdout.trim().endsWith("This pull request: 1 answers (Opus); tokens in 5, c
 ok(JSON.stringify(JSON.parse(fs.readFileSync(tallyOf(splitHome, session), "utf8"))["#pulls"]) === '[["lane-a",["q1","q2"]],["lane-b",["q3"]]]', "the tally keeps which pull request took which answer");
 
 ok(context(own) === 2001 && context(helper.split("\n")[0]) === 22 && context("") === 0, "the context: the newest answer's input, cache written and cache read; none, 0", `${context(own)}`);
+// A sidechain can share the main record. It still costs tokens, but has its own context (#2069).
+const main = answer("main", "claude-opus-9", usage(290, 6000, 100000, 8));
+const larger = JSON.parse(answer("larger", "claude-opus-9", usage(46, 4000, 190000, 1)));
+const side = JSON.stringify({ ...larger, isSidechain: true }), inThread = JSON.stringify({ ...larger, isSidechain: false });
+const mixed = [main, side].join("\n");
+ok(context(mixed) === 106290 && context(side) === 0, "only a main answer supplies context, even with a later sidechain answer", String(context(mixed)));
+ok(context([main, inThread].join("\n")) === 194046 && context([side, main].join("\n")) === 106290, "the latest main answer counts with a false or absent sidechain flag");
+ok(cost([mixed]).answers === 2 && cost([mixed]).sum.cache_read_input_tokens === 290000, "the cost still includes the sidechain");
+fs.writeFileSync(path.join(project, `${other}.jsonl`), mixed);
+r = run({ CLAUDE_CONFIG_DIR: tmp, CLAUDE_CODE_SESSION_ID: other }, "--context", "--condenses", "195000");
+ok(r.status === 0 && r.stdout === "Context now: 106,290 tokens, under the hand-over mark of 175,000.\n", "a sidechain above the mark cannot trigger a hand-over", r.stdout);
 ok(ownRecord(blocked, session) === own && ownRecord(blocked, "not a session") === "", "a session's own record alone, none for an id of another shape");
 r = run({ CLAUDE_CONFIG_DIR: blocked, CLAUDE_CODE_SESSION_ID: session }, "--context");
 ok(r.status === 0 && r.stdout === "Context now: 2,001 tokens, under the hand-over mark of 200,000.\n", "--context prints the newest answer's context against the mark", `${r.status} ${r.stdout}`);
