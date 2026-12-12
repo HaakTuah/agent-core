@@ -3,8 +3,8 @@
 // `toolsUsed`). kit-files.mjs holds them among the kit's files (FILES), written only into a project that uses the
 // tool; the one process knows by them a part an earlier kit wrote and takes it out of a project that uses no such tool
 // (converge.mjs, `unused`); and the copies check reads the entry files among them (copies-kit.mjs), which is why they
-// stand in a file of their own that imports nothing: that check loads none of the kit beside it. A tool's skills are
-// its form's in kit-skills.mjs (FORMS).
+// stand in a file of their own that imports nothing. The check can read the parts a sync took out without loading
+// the renderer it needs for copies that stand. A tool's skills are its form's in kit-skills.mjs (FORMS).
 export const TOOL_PARTS = [
   { template: "kiro-steering.md.tmpl", to: ".kiro/steering/core.md", tool: "kiro.md" },
   { template: "antigravity-rule.md.tmpl", to: ".agents/rules/core.md", tool: "antigravity.md" },

@@ -527,11 +527,18 @@ const over = h => !(h in base.windows) || heldWith(h) > base.windows[h];
 // (a copy in an agent tool's file that the baseline does not list yet: noted where the base held it, or where there is
 // no base to read against; #405)
 const before = c => inTools(c) && (!process.env.COPIES_BASE || c.windows.filter(over).every(h => stood(h, places.get(h))));
-// (a copy whose every place is a file the core writes whole, an agent tool's entry file of the starter kit's: the
-// kit's own text, which a sync writes and the core answers for, noted and failing nothing; core-owned.mjs, #1083)
-const kits = c => c.files.every(whole);
-const fresh = found.filter(c => c.windows.some(over) && !before(c) && !kits(c)), unlisted = found.filter(c => c.windows.some(over) && before(c) && !kits(c));
-for (const c of found.filter(c => c.windows.some(over) && kits(c))) console.log(`note ${logged(`a copy in the core's own files, as the starter kit writes them: ${c.places.join(" and ")} (it starts "${c.starts}")`)}: the core's text, failing nothing`);
+// (in a project, only the kit's own text in every place is the core's. If the kit cannot be read, judge each copy
+// as the project's own. The core itself has no pinned copy, and keeps its whole-file check. #1083, #1103)
+const above = found.filter(c => c.windows.some(over));
+const candidates = new Set(above.filter(c => c.files.every(whole)).flatMap(c => c.files));
+let written = where.prefix === "scripts/" ? candidates : new Set();
+if (CORE && candidates.size) try {
+  const { asWritten } = await import("./copies-kit.mjs");
+  written = await asWritten(ROOT, CORE, candidates);
+} catch { /* (no kit to compare with) */ }
+const kits = c => c.files.every(f => written.has(f));
+const fresh = above.filter(c => !kits(c) && !before(c)), unlisted = above.filter(c => !kits(c) && before(c));
+for (const c of above.filter(kits)) console.log(`note ${logged(`a copy in the core's own files, as the starter kit writes them: ${c.places.join(" and ")} (it starts "${c.starts}")`)}: the core's text, failing nothing`);
 // (a listed window gone with an entry file of that kind: noted, failing nothing, and dropped by --write as any gone)
 const kitOut = WRITE ? [] : Object.keys(base.windows).filter(h => went.has(h) && !places.has(h));
 if (kitOut.length) console.log(`note ${kitOut.length} ${kitOut.length === 1 ? "window" : "windows"} ${TAKEN_OUT}, which a sync takes out of a project that uses no such tool: the core's text, failing nothing; ${SELF} ${logged(configPath)} --write drops ${kitOut.length === 1 ? "it" : "them"}`);
