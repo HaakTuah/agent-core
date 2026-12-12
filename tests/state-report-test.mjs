@@ -1,11 +1,12 @@
 // Tests of the state report (state-report.mjs): the core's report and a project's, their parts, the counts the core
-// reads of a project and the baselines it reads. Split from look-test.mjs (#852). Node's own modules and, for the scratch
-// project the baselines are read in, git (scripts/scratch-shallow.mjs).
+// reads of a project and the baselines it reads. Split from look-test.mjs (#852). Node's own modules, git for the
+// scratch project and the core's parser for the strength cases (its packages: node scripts/install.mjs parser).
 //
 //   node tests/state-report-test.mjs
 import { before, body, copies, countsFrom, reportOf, shape, share, SHARES, shownAs } from "../scripts/state-report.mjs";
 import fs from "node:fs";
 import path from "node:path";
+import { installed, notInstalled } from "../scripts/packages.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { scratchHistory } from "../scripts/scratch-shallow.mjs";
 
@@ -117,18 +118,20 @@ fs.rmSync(dir, { recursive: true, force: true });
   }
 
   // ---- the tests' strength baseline, beside the shape check's ----
+  // shape() gives null even for a parser load error (#2465).
+  const detail = installed("web-tree-sitter") ? "" : notInstalled("web-tree-sitter");
   const manifest = row("shape check", "shape.mjs", "checks/shape.json"), beside = "checks/strength-baseline.json";
   const none = shape(project, manifest);
   put(project, beside, seven);
   const own = shape(project, manifest);
   ok(none?.count === 0 && none.strength === null && own?.strength?.count === 7 && own.strength.at === beside,
-    "the tests' strength baseline is read beside the shape check's where a file of the project's own stands there, and is none where nothing does");
+    "the tests' strength baseline is read beside the shape check's where a file of the project's own stands there, and is none where nothing does", detail);
   if (LINKS) {
     const linkedTo = to => { link(beside, to); return shape(project, manifest); };
     put(project, "checks/strength-inside.json", seven);
     const inside = linkedTo("strength-inside.json"), out = linkedTo(path.join(outside, "strength.json")), device = linkedTo("/dev/null"), folder = linkedTo("../src");
     ok(inside?.strength?.count === 7 && [out, device, folder].every(r => r?.count === 0 && r.strength === null),
-      "the tests' strength baseline is read through a link to a file of the project's own, and is none at a link that leads out of it, to a device or to a folder, the shape check's own still read");
+      "the tests' strength baseline is read through a link to a file of the project's own, and is none at a link that leads out of it, to a device or to a folder, the shape check's own still read", detail);
   }
 }
 
