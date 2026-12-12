@@ -43,16 +43,27 @@ export const hooksOf = settings => new Set([...String(settings ?? "").matchAll(/
 // The files whose bugs count against a rule held by `checks`: each check and its test.
 export const checkFiles = checks => [...new Set(checks.flatMap(c => [c, testOf(c)]).filter(Boolean))];
 
+// Only a former name proven by stepsAt can replace a missing key. An exact name needs no history.
+export function currentStep(steps, key) {
+  const mark = key.indexOf("#"), file = key.slice(0, mark), name = key.slice(mark + 1), list = steps?.[file];
+  if (mark < 1 || !Array.isArray(list) || list.some(st => st.name === name)) return key;
+  const renamed = list.find(st => st.was?.(name));
+  return renamed ? `${file}#${renamed.name}` : key;
+}
+
 // The counts that say a rule changed what happens, over every recorded pruning `p` (pruning-record.mjs's ordered()):
 // the newest, with `fired` and `prevented` summed over each that counted them and `from` the start of the first;
 // `whole`, whether that start reaches back to the core's start, `since` (a day, or null where git cannot say).
-export function ever(p, since) {
+export function ever(p, since, steps) {
   const now = p.at(-1), done = p.filter(x => x.recorded);
   const sum = k => {
     const got = done.filter(x => x[k]);
     if (!got.length) return undefined;
     const out = {};
-    for (const x of got) for (const [y, n] of Object.entries(x[k])) out[y] = (out[y] ?? 0) + n;
+    for (const x of got) for (const [y, n] of Object.entries(x[k])) {
+      const key = k === "fired" ? currentStep(steps, y) : y;
+      out[key] = (out[key] ?? 0) + n;
+    }
     return out;
   };
   const from = done.map(x => x.from).filter(Boolean).sort()[0] ?? now.from ?? null;
