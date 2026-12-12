@@ -43,7 +43,7 @@ export const typesHeld = dir => {
 // A non-game as the old kit wrote it, for the stages that need a legacy module list. Keep a list that another
 // stage already changed, and the line ends the project's copy has.
 export const legacyManifest = text => text.replace(KINDS_HEADER,
-  () => `Floor: whole. Modules: ${modules(moduleNames(HERE), false)}.${declined(false).replace("\n", text.includes("\r\n") ? "\r\n" : "\n")}`);
+  () => `Floor: whole. Modules: ${modules(moduleNames(HERE), false)}.${declined(false).replaceAll("\n", text.includes("\r\n") ? "\r\n" : "\n")}`);
 
 // The equivalent legacy list for a project that takes just the general modules.
 export const generalManifest = text => legacyManifest(text).replace(/`(?:screens|teams|repositories)\.md`, /gu, "")
