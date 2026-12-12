@@ -28,6 +28,9 @@
 # after all, on a checkout from which it first takes every file git does not know.
 # One job bills one runner's minutes where four or five did (#377); with no such input it runs its own check alone, as
 # before.
+# Last line: yes. Later steps run the copy's scripts on the strength of this check.
+# Done: stop those steps unless the copy matches the pinned tree and the manifest, workflow calls and any
+# library and floor copy pass the checks above.
 name: core
 
 on:

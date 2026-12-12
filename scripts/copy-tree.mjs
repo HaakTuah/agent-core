@@ -11,6 +11,9 @@
 // and such a copy is the core's all the same. From #1093 the sync records the bits the core marks (`recordModes`, below),
 // and pure-sync.mjs refuses a bit the core does not mark (`executable`, below), so a sync widens no file's mode beyond
 // the core's. This is the one place that reason is written; core.yml and pure-sync.mjs point here. Git and Node's own modules only; proven by copy-tree-test.mjs.
+// Last line: yes. The pure sync proof relies on this tree to admit a copy without a review of its own.
+// Done: exclude only the named top-level entries with an exact exclusion line at the pin. Preserve every other
+// entry's name, type and object id for comparison.
 import fs from "node:fs";
 import path from "node:path";
 import { inBare } from "./releases.mjs";

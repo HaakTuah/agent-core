@@ -4,6 +4,8 @@
 // than main's newest, the tag stands on main's newest instead where nothing that ships to a project changed between
 // the two, and a renewed trial on main's newest is due where something did. Read by the cut (release.mjs, beside this
 // file) and by the count of a trial due (release-due.mjs). Git and Node's own modules only.
+// Last line: yes. The cut relies on this comparison to decide whether the newest commit can carry the tag.
+// Done: refuse that substitution if the comparison fails or any change falls outside the release rule's exceptions.
 import { KEPT_AT_CUT, kept } from "./copy-tree.mjs";
 import { OWN_FILES } from "./releases.mjs";
 
