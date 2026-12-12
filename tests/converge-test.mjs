@@ -18,7 +18,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { generalManifest } from "../scripts/stage-helpers.mjs";
 import path from "node:path";
-import { BEGIN, END, converged, partIn, stubOf } from "../scripts/core-owned.mjs";
+import { BEGIN, END, converged, dropped, partIn, stubOf } from "../scripts/core-owned.mjs";
 import { kits, merged, plan } from "../scripts/converge.mjs";
 import { kind } from "../scripts/fresh.mjs";
 import { privateOf } from "../scripts/host-private.mjs";
@@ -51,6 +51,9 @@ try {
   write(p.dir, "CLAUDE.md", `${read(p.dir, "CLAUDE.md")}\nA line of the project's own.\n`);
   write(p.dir, "AGENTS.md", read(p.dir, "AGENTS.md").replace("## Commands", "## Commands, as the project words them"));
   write(p.dir, ".github/workflows/look.yml", `${read(p.dir, ".github/workflows/look.yml")}# a line of the project's own\n`);
+  const licences = ".github/workflows/licences.yml", kitLicences = read(p.dir, licences);
+  const commented = kitLicences.replace(/@[0-9a-f]{40}\n/u, "$&    # own\n");
+  write(p.dir, licences, commented);
   commit(p.dir, "as a kit from before the marks wrote it, and the project's own words");
   const old = { claude: read(p.dir, "CLAUDE.md"), agents: read(p.dir, "AGENTS.md"), look: read(p.dir, ".github/workflows/look.yml") };
   const taken = converge(p.dir, "--write");
@@ -60,6 +63,8 @@ try {
   ok(agents.replace(`${BEGIN}\n`, "").replace(`${END}\n`, "") === old.agents && claude.replace(`${BEGIN}\n`, "").replace(`${END}\n`, "") === old.claude && claude.includes(`${END}\n\nA line of the project's own.`),
     "  every byte outside the core's part stays as it stood");
   ok(read(p.dir, ".github/workflows/look.yml") === old.look && /Left as the project's[\s\S]*look\.yml is not the core's/.test(taken.out), "  a workflow the project changed is not the core's: left as it stands and named as a difference", taken.out);
+  ok(commented !== kitLicences && read(p.dir, licences) === commented && taken.out.includes(licences + " is not the core's"),
+    "  a one-word comment on the line after a pin keeps the workflow as the project's and names it (#1104)", taken.out);
   commit(p.dir, "the process");
   const again = converge(p.dir, "--write");
   ok(again.out.includes("nothing to write") && git(p.dir, "status", "--porcelain") === "", "  run again, it changes nothing", again.out);
@@ -70,6 +75,11 @@ try {
   {
     const wf = f => `.github/workflows/${f}.yml`, earlier = `name: x\njobs:\n  x:\n    uses: the-core/.github/workflows/x.yml@${"a".repeat(40)}\n`;
     const folds = `${read(p.dir, wf("core"))}    with:\n      copies: checks/copies.json\n      description: true\n      signatures: "."\n`;
+    const version = earlier.trimEnd() + " \t# \tv1.2.3\n";
+    ok(converged(wf("copies"), version, earlier).text === earlier, "  a version note on the pin's own line still belongs to the pin");
+    const split = converged(wf("copies"), version.replace("\tv1", "\r\n    v1"), earlier);
+    ok(split.left && split.text === undefined, "  a note cannot reach past a line end after the # either");
+    ok(!dropped(wf("signatures"), earlier + "# own\n", [earlier]), "  a folded workflow with a one-word comment after the pin stays too");
     write(p.dir, wf("copies"), earlier.replace("a".repeat(40), "b".repeat(40)));
     write(p.dir, wf("pr-description"), `${read(p.dir, wf("core")).split("\n")[0]}\nname: y\n`);
     write(p.dir, wf("signatures"), `${earlier}# a line of the project's own\n`);
