@@ -20,7 +20,9 @@ node <the clone>/scripts/init.mjs --owner <the owner's GitHub login>
 A project that starts from an outline adds `--outline`: the kit then lays out its *purpose page*, `docs/purpose.md`,
 empty under its headings, for the planning session to write (`tasks/planning.md`, "From an outline to a queue, one
 procedure"); no later sync lays it out.
-The other options: the script's header.
+Give `--game` for a game. Pass `--writers <n>` where the host gives the session the count of people it lets write,
+as for the sync. The kit reads a screen's files itself and prints the `Kinds:` line it writes (the README,
+"The manifest's format"). The other options are in the script's header.
 
 It never overwrites: of a file it writes that the project already has, it takes the core's part alone, as every sync
 does (`scripts/converge.mjs`), and names each it leaves as the project's; a project that already holds the core is
@@ -40,8 +42,8 @@ Windows makes one, with every line ending converted, and builds it where a .NET 
 becomes which file, and when: the list `FILES` in `scripts/kit-files.mjs`.
 
 In a template, `{{owner}}` is the owner's GitHub login, `{{project}}` the project's name, `{{core}}` the core's
-address, `{{pin}}` the commit of the core the project starts from, `{{modules}}` the modules it takes, `{{declined}}`
-the line naming the module a project that is no game leaves out, `{{games}}` a game's own rows of the manifest, one for
+address, `{{pin}}` the commit of the core the project starts from, `{{kinds}}` the kinds it takes
+and `{{games}}` a game's own rows of the manifest, one for
 each slot `kinds/game/game-design.md` uses (`GAME_ROWS` in `scripts/kit-files.mjs`), `{{npm}}` the folder of its npm
 packages, `{{nuget}}` the folder of its .NET solution and `{{parts}}` the *purpose page*'s headings, as
 `scripts/outline.mjs` reads them, for a project that starts from an outline (`--outline`). A line that holds `FILL IN:`

@@ -60,7 +60,7 @@ ok(nugetMend.includes("`config/licences.json` has a \"nuget\" part") && !/checks
   const before = notDone(bare), was = before.nothing.map(n => n.check);
   const readBare = f => { try { return fs.readFileSync(path.join(bare, f), "utf8"); } catch { return null; } };
   const names = [...new Set(holders().rules.map(r => path.posix.basename(r.file)))];
-  const manifestOf = but => readBare("core-manifest.md").replace(/^Not taken:.*$/gmu, "").replace(/\bModules:[^\n]*/u, `Modules: ${names.filter(m => m !== but).map(m => `\`${m}\``).join(", ")}.`) + (but ? `\nNot taken: \`${but}\` (the test's)\n` : "");
+  const manifestOf = but => readBare("core-manifest.md").replace(/^Not taken:.*$/gmu, "").replace(/\b(?:Kinds|Modules):[^\n]*/u, `Modules: ${names.filter(m => m !== but).map(m => `\`${m}\``).join(", ")}.`) + (but ? `\nNot taken: \`${but}\` (the test's)\n` : "");
   const all = readNothing(bare, manifestOf(""), readBare).find(n => n.check === "core/scripts/shape.mjs");
   const without = readNothing(bare, manifestOf("repositories.md"), readBare).find(n => n.check === "core/scripts/shape.mjs");
   // (the strength of the tests: named where the manifest's *mutation tool* is `none`, as the kit writes it; where it

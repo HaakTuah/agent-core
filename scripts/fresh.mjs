@@ -16,7 +16,7 @@
 // declaration of those files stopping the sync writing the part, and the part of one declared that has gone stale is
 // listed, to take the declaration out (mendOf). The kind is read from the project: owner and name from the manifest and AGENTS.md, npm and NuGet from its calls
 // to the core's signature and NuGet checks and a lock or project file of its own, a private repository from its host
-// (host-private.mjs; #1095, point 1), never from which workflows stand, a game from "Modules: all", its previews and the
+// (host-private.mjs; #1095, point 1), never from which workflows stand, a game from "Kinds:" or the old "Modules: all", its previews and the
 // versions check from its calls to preview.yml and versions.yml, the tools it uses from its own files in their folders
 // and its manifest's "Tools" table (manifest-reads.mjs, `toolsUsed`; #2370). Where the host cannot say whether it is private,
 // nothing is compared, and the report says so with the mend. Given earlier kits (the sync gives those of each pin the
@@ -33,7 +33,7 @@ import { fileURLToPath } from "node:url";
 import { KIT as CHOICES, where } from "./choices-records.mjs";
 import { BUILD, FILES, TEMPLATES, VERSIONS, files, licences, sizes } from "./kit-files.mjs";
 import { MANIFEST, corePath, hooksAt, readCore } from "./core-path.mjs";
-import { MODULES, leftOut } from "./reading.mjs";
+import { MODULES, leftOut, projectKinds } from "./reading.mjs";
 import { toolsUsed } from "./manifest-reads.mjs";
 import { ownerOf } from "./releases.mjs";
 import { KIT as SHAPE, where as shapeAt } from "./shape.mjs";
@@ -108,7 +108,11 @@ export function kind(p, host = privateOf(p.root)) {
   const named = /package-ecosystem:\s*"?nuget"?[^\S\n]*\n\s*directory:\s*"?\/?([^"\n]*)"?/.exec(p.read(".github/dependabot.yml") ?? "");
   if (nugetCalled(p) || built) o.nuget = nugetFolder(named, built);
   if (host.private === true) o.private = true;
-  if (/^Floor: whole\. Modules: all\.$/m.test(p.manifest)) o.game = true;
+  const kinds = projectKinds(p.manifest);
+  if (kinds) {
+    o.kinds = kinds;
+    if (kinds.has("game")) o.game = true;
+  } else if (/^Floor: whole\. Modules: all\.$/m.test(p.manifest)) o.game = true;
   // (a game's previews and the versions check, from its calls to the core's preview.yml and versions.yml: what only
   // the project knows, the build its previews run after and where its versions are listed, is read from them; #1095,
   // point 6)

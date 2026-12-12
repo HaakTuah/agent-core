@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import kindsStep from "./steps/880-the-kinds-of-a-project.mjs";
 import { STEPS } from "./steps.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
@@ -29,3 +30,6 @@ const loaded = await Promise.all(STEP_FILES.filter(f => STAGE_FILES.includes(f))
 export const STAGES = Object.fromEntries([...loaded.filter(s => !s.stage.last), ...loaded.filter(s => s.stage.last)].map(s => [s.lead, s.stage]));
 // Whether the steps taken out (a list of leads) leave `lead` unasked, by its stage's `hiddenBy`.
 export const hidden = (lead, out) => !!STAGES[lead].hiddenBy?.some(h => [h].flat().every(x => out.includes(x)));
+
+// Staging a legacy list necessarily stages the step to replace that list too.
+export const withKindsStep = out => out.some(lead => STAGES[lead].legacy) && !out.includes(kindsStep.lead) ? [...out, kindsStep.lead] : out;

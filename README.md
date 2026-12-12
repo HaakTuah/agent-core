@@ -46,9 +46,9 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   product does with its users' data, `users-data.md`); `kinds/` what binds only a kind of project (#484, point 11): for
   a project people use through a screen, `screens.md`; for one in more than one repository, `repositories.md`; for a
   team's, `teams.md`; and, for games only, `kinds/game/`, its base `game-design.md` with a part beside it for each kind
-  of game. A manifest takes or leaves out a
-  module by its file's name, which stands once across the folders; a module's part, `<module>.<part>.md`, goes
-  with its module, and is left out alone where "Modules:" is a list and "Not taken:" names it. The paths the rules left (`modules/`, `floor/topics.md`, and
+  of game. A project takes the floor whole and the general modules whole. Its manifest names the kinds
+  that apply to it. A module's parts, `<module>.<part>.md`, go with it. The older form still takes or leaves out a
+  module by its file's name, unique across the folders, and can leave out a part alone ("The manifest's format"). The paths the rules left (`modules/`, `floor/topics.md`, and
   the four modules' that moved to `kinds/`) hold no file: the sync's step of 16 November 2026 writes each that a
   project's own files name as the path its rules went to, by the map `scripts/moved.json` (#2472).
 - **Where a file stands says whom it is for** (#692, point 2): `floor/`, `roles/`, `tasks/`, `tools/` and `kinds/` hold what
@@ -167,8 +167,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    default every release past a project's pin is synced. Where the pin is the release just before the newest and nothing
    the project takes changed between the two, the project stays at its pin: `scripts/sync.mjs` says so and changes
    nothing, and `scripts/core-moved.mjs` opens no issue (`staysAt` in `scripts/releases.mjs`). What it takes is every
-   file of the core but what never matters to it, a list exact and short: a module its manifest's "Modules:" line does
-   not name and its "Not taken:" line does, the tests of the core's own scripts (`tests/`, which the copy leaves out,
+   file of the core but what never matters to it, a list exact and short: a module its manifest leaves out
+   ("The manifest's format"), the tests of the core's own scripts (`tests/`, which the copy leaves out,
    and `scripts/*-test.mjs`, where releases before #527 held them), the core's own issue forms (`.github/ISSUE_TEMPLATE/`), and the core's own files that no project
    reads, each named (#342): its queue, `QUEUE.md`, and the workflows no project can call, `own-description.yml`,
    `own-look.yml`, `own-model-checks.yml`, `own-security-review.yml`, `own-security-review-start.yml`, `release.yml`, `size.yml` and `tests.yml` under `.github/workflows/`
@@ -180,12 +180,10 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    Reason: every release moved every pin, and a sync pull request's checks are paid minutes in a private repository, for
    a release that may bring it nothing. Held by `tests/releases-test.mjs`, `tests/core-moved-test.mjs` and
    `tests/upgrade-test.mjs`.
-2. **A manifest,** `core-manifest.md` at its root (format below): the pin, the modules it takes, its names for the
-   core's words, and a row for each slot it fills otherwise than the core reads it or leaves it ("Slots"). Every
-   session reads it at the start. A list of modules does not grow by itself: when the core gains a module, a note says
-   so (`setup/sync-notes.md`), and `scripts/manifest-reads.mjs`, a step of the copies workflow, reads the list against
-   the core's modules on every pull request: a module the list neither takes nor leaves out with a reason is reported
-   with the line to add, and never fails.
+2. **A manifest,** `core-manifest.md` at its root (format below): the pin, the project's kinds, its names for
+   the core's words, and a row for each slot it fills otherwise than the core reads it or leaves it ("Slots"). Every
+   session reads it at the start. The copies workflow runs `scripts/manifest-reads.mjs` on every pull request.
+   It reports an unreadable line or a module an old list neither takes nor leaves out with a reason. Nothing fails.
 3. **Pointer lines:** its `AGENTS.md` names the manifest and every file a builder reads at the start of every task, each
    on a line of its own, and the reading script for any other role and for the modules a task calls for
    (`core/scripts/reading.mjs`; Claude Code imports the lines through `CLAUDE.md`, Kiro and Antigravity through the entry files the starter
@@ -614,10 +612,7 @@ Core: HaakTuah/agent-core at <full commit SHA>, copied whole under core/ (never 
 <and, while that library's core is not yet proven for every agent tool: Floor copy: <folder>/>
 Paths: in the core's files, one into floor/, roles/, tasks/, tools/, kinds/, scripts/, setup/ or archive/ is under core/; any other is ours.
 <where the "Core:" line names another path, "under core/" above names that path>
-Floor: whole. Modules: <all, or the list of those taken>.
-Not taken: <where it is a list: each module left out as `name.md` (its reason), one line>.
-
-<while the owner has not yet confirmed them, in a paragraph of its own: Modules to confirm: each module the sync's steps took as a choice, as `name.md`, one line (setup/sync-notes/, 23 November 2026)>
+Floor: whole. Kinds: <screens, game, repositories, teams, naming only those that apply, or none>.
 
 ## Names
 <the project's names for the core's words, one line each>
@@ -638,6 +633,29 @@ Not taken: <where it is a list: each module left out as `name.md` (its reason), 
 ## Differences
 <only where it differs from a module's rule ("How a project takes the core", point 7), one line each>
 ```
+
+For example, `Floor: whole. Kinds: screens, game.` takes the general modules, `screens.md` and the game's
+base and parts. `Floor: whole. Kinds: none.` takes the general modules alone, including `users-data.md` and the
+tools' modules. Each is still read only where the task calls for it. Which tools get files of their own still
+depends on the tools the project uses (`tasks/tools.md`).
+
+The starter kit prints the line it writes. It looks for screen code of the project's own (`SCREEN_FILE` in
+`scripts/manifest-reads.mjs`), takes `game` only with `--game`, and takes `teams` where the count of people the
+host lets write, passed by the session as `--writers <n>`, exceeds one. With no count the kit says so and leaves
+`teams` out. The kit starts in one repository. A library carrying the core or a copy outside `core/` indicates
+`repositories`, as the sync's module steps read it. The owner can override a reading. When a kind changes, change
+that one line and run `node core/scripts/converge.mjs --write` for its skills.
+
+The earlier form still works. `Floor: whole. Modules: all.` takes every module. A list instead of `all` names
+modules in backticks, such as `tests.md`, or by their bare names, separated by commas. A module missing from the
+list is left out only if a line below it names it, for example ``Not taken: `game-design.md` (no game).``
+A module taken by choice at a sync stands in backticks on a separate `Modules to confirm:` line until confirmed
+(`setup/sync-notes/`, 23 November 2026).
+
+The sync reports which kinds it read and, where possible, the line that takes the same modules. Its writer replaces only the old kit's own lines and
+only where no choice is lost. Keep the earlier form for a general module or a part left out on its own.
+A sync that changes skills where the manifest uses `Kinds:` gets reviews because earlier pins cannot read that
+line (`scripts/pure-sync.mjs`).
 
 ## Setting up (the owner's part)
 
