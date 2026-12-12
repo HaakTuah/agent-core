@@ -1,7 +1,7 @@
 # What the tests cost
 
 Read when a test or a suite is added, changed or taken out, when the jobs that run them or a PR's checks
-change, when a measurement may run an hour or more, and by the audit's reader (#275, #321): the kinds `test`,
+change, when a measurement may run an hour or more, and by the audit's reader (core #275, #321): the kinds `test`,
 `workflow` and `audit`. How a test is written: `tasks/test-writing.md`; where they run and when, and what is
 measured of them: `tasks/test-runs.md`; how strong they are, and one taken out: `tasks/test-strength.md`. What every
 check here reads is the *shape check*'s config.
@@ -25,7 +25,7 @@ check here reads is the *shape check*'s config.
   request, and nothing is asked of its owner. Reason: the suites ran whole on every pull request, one that changed a
   line of the queue too, and set the pace of every pull request. Held by `core/scripts/steps.mjs`, which reports a
   project whose job of tests selects nothing, and by the whole run on the default branch.
-- **A test is seen to fail first** (#1109). By default, on a pull request, the job that runs a project's tests also runs
+- **A test is seen to fail first**. By default, on a pull request, the job that runs a project's tests also runs
   each test file the pull request adds or changes on its base, that file alone written in
   (`core/scripts/test-first.mjs`, which `select.mjs` runs), and says of each whether it fails there, passes there or
   cannot be imported there. One that fails there is seen to fail first; one that imports a file or an export the change
@@ -35,10 +35,9 @@ check here reads is the *shape check*'s config.
   test written first as a proof, fails where none fails there (`tasks/bugs.md`, "A bug is made to happen before it is
   mended"; `tasks/done-when.md`, "An entry says how done will be judged"). It does not mean a new job: it runs where the
   tests already run, on the tests the pull request adds; nor that a file node does not run by itself is run, which it
-  names; nor that it runs past its budget of 300 s. Reason: "a test written first and seen to fail" was taken on trust,
-  never shown by a run. Held by `tests/test-first-test.mjs`, with a new test that fails on the base, one that passes
-  there and one the base cannot import, and, in the core, by `tests/workflows-test.mjs`, which fails where its job runs
-  none.
+  names; nor that it runs past its budget of 300 s. Reason: only a run shows "a test written first and seen to fail".
+  Held in the core by `tests/test-first-test.mjs` with a new test that fails on the base, one that passes there and
+  one the base cannot import, and by `tests/workflows-test.mjs`, which fails where its job runs none.
 - **A test keeps its place by one of three:** it alone catches a fault, it guards a rule the project states, or it has
   failed for a real reason; the project's proof keeps its place too. The record reads a test as guarding a rule where
   a rule file names its path, or its opening line names a rule file or an issue (`#n`). By default the audit's record
@@ -48,7 +47,7 @@ check here reads is the *shape check*'s config.
   because a script proposed it, nor that a pull request's own work removes tests beyond what its task forces. Reason: a
   study of 5.5 million tests found every failure in about 63 thousand, and judging a test by coverage alone loses faults
   (#275's evidence). Held by the audit.
-- **A time mark measures and never fails** (#733). By default each suite a project names in the config's "suites" has a
+- **A time mark measures and never fails**. By default each suite a project names in the config's "suites" has a
   mark in seconds, set with room above what it takes today, and is started through the shape check (`--suite`), which
   measures it against its mark and says a job past it as a warning, never a failure; each system's tests can be started
   alone. Nothing changes it. A mark rises only as a breach joins a baseline (`tasks/code-shape.md`, "Never worse"): with
@@ -60,10 +59,9 @@ check here reads is the *shape check*'s config.
   (`tasks/cleaning.md`). It does not mean the marks go, since the shape check still holds them never worse and the state
   report gives the trend; nor that a long measurement joins a suite, nor that a suite's own failure is the mark's, nor
   that a suite is dropped to meet it: what guards a promise stays. Reason: every session waits on the tests, and under
-  floor rule 12 a red default branch stops all merging, where of the core's 8 red runs on it in 24 hours at least 3 were
-  a suite past its mark on a slow runner. Held by the shape check's test (`tests/shape-runs-test.mjs`), which reads the
-  warning and the pass, and by the audit's fifth question.
-- **A test that reaches the network runs once per batch** (#733). By default a test is self-contained: what it fetches
+  floor rule 12 a red default branch stops merges even for a slow runner. Held by the audit's fifth question and
+  in the core by `tests/shape-runs-test.mjs`, which checks that the shape check warns and passes.
+- **A test that reaches the network runs once per batch**. By default a test is self-contained: what it fetches
   comes from a copy the test makes on the machine (a package file, a feed in a folder, a repository read by its path).
   The one condition that changes it: where reaching the network is what the test guards (a package registry, the host
   itself), it runs with the slow suites, at the default branch's newest commit and in full before each release
@@ -72,19 +70,20 @@ check here reads is the *shape check*'s config.
   do there. The trigger is a test that fails or stalls with the network cut off: whoever writes or meets it makes it
   fetch from a copy, or moves it to that run (in the core, the part `network` of `.github/workflows/tests.yml`); a
   builder whose change reaches such a test runs it in its own working copy before it marks its pull request ready; and a
-  failure in that run that the network alone caused is run again once and filed by the session #542 names, never a red
-  that stops merging: the merges go on, and the release waits for it to pass. It does not mean that what such a test
+  failure in that run that the network alone caused is run again once and filed by the session the core's #542 names for a
+  failed check on the default branch (`tasks/test-runs.md`), never a red that stops merging:
+  the merges go on, and the release waits for it to pass. It does not mean that what such a test
   guards is dropped, that a release is cut without it, that a test that checks what a pull request brings from a
   registry (floor rule 7's week's wait) leaves that pull request's run before a check of the run holds it, nor that a
   test that reaches the network only where it can, and passes without it, moves. Reason: a test that reaches the network
-  takes its job's time from the slowest answer, and a fetch that failed on 17 November 2026 turned the default branch
-  red (#542). Held, in the core, in part, by its `tests.yml`, which `tests/workflows-test.mjs` reads: the part `network`
+  takes its job's time from the slowest answer and a failed fetch can turn the default branch red. Held, in the core,
+  in part, by its `tests.yml`, which `tests/workflows-test.mjs` reads: the part `network`
   runs in no pull request's run nor a push's, and the mutation run on a pull request runs the tests its change names,
-  leaving out those that reach the network as failing as they stand (#772); which tests reach the network, by
+  leaving out those that reach the network as failing as they stand (core #772); which tests reach the network, by
   `scripts/offline.sh`, under which each step of its suites on Linux but the part `network` runs with the network cut
   off, a test that reaches it failing there, or stalling until its job's time runs out, its failure saying its mend
-  where its output shows the fetch refused, save the steps that workflows test lists with why (#770).
-- **A test that guards only what a release brings runs where the release is made** (#715). By default a test runs
+  where its output shows the fetch refused, save the steps that workflows test lists with why (core #770).
+- **A test that guards only what a release brings runs where the release is made**. By default a test runs
   where its suite does. The one condition that changes it: a test whose breach reaches users only through a release
   (what a save, a setting or a project written by the last release does in this one; what a published package or
   installer holds) and that is slow, the pull request's run ending sooner without it or, where minutes are billed, it
@@ -98,12 +97,11 @@ check here reads is the *shape check*'s config.
   workflow's daily run, `.github/workflows/release.yml`), and a failure there is owned as `tasks/test-runs.md`, "A check
   that fails on the default branch has an owner", says, the release waiting for it to pass. It does not mean that the
   test is dropped, that a release is cut without its pass on the release's commit, that a test that guards what a pull
-  request brings leaves that run, nor that one that is not slow moves. Reason: in the core the upgrade test on Windows
-  set every pull request's run at 13 to 22 minutes, while what it guards reaches a project only through a release. Held,
-  in the core, by `tests/workflows-test.mjs`, which reads that the release workflow, which no pull request starts, runs
-  the upgrade test on Windows daily where the repository is public and before each release, and that `tests.yml` runs it
-  on Linux alone; in a project, by nothing yet, since which tests guard only what a release brings cannot be read
-  without guessing.
+  request brings leaves that run, nor that one that is not slow moves. Reason: a slow upgrade test can delay every pull
+  request for a fault users see only on release. Held in the core by `tests/workflows-test.mjs`, which checks that
+  the release workflow, which no pull request starts, runs the upgrade test on Windows daily where the repository is
+  public and before each release, and that `tests.yml` runs it on Linux alone; in a project, by nothing yet, since
+  which tests guard only what a release brings cannot be read without guessing.
 - **A test that fails for no reason is mended or removed, never retried in silence.** By default a test passes or
   fails the same way each time it runs on the same commit. The trigger is a test that failed and then passed on the
   same commit in the same job, which the record names: the session that meets it, or the audit's next cleaning task,
@@ -112,7 +110,7 @@ check here reads is the *shape check*'s config.
   default branch is run again and filed as `tasks/test-runs.md` says of a check failed on the default branch. Reason:
   a test that fails at random teaches every session to run again rather than read. Held by the audit, through the
   record.
-- **A check that fires names its rule, and the session it stopped says whether it fired rightly** (#692, point 12). By
+- **A check that fires names its rule, and the session it stopped says whether it fired rightly**. By
   default a check of the core's that fails a pull request says, beside what is wrong and its mend, the rule it holds,
   whole, as `core/scripts/rule.mjs` gives it, so the session can judge the failure against what the rule is for. The
   session it stopped then does one of two things, and says which under "Readings taken", naming the check: it mends;
@@ -131,13 +129,14 @@ check here reads is the *shape check*'s config.
   against harm lets anything through meanwhile, nor that the owner is not told it failed (floor rule 14); nor that a
   project's own checks are asked to name their rule, though a session one of them stops mends or files as here; nor that
   a workflow's own step that runs no script gives a rule, since what holds a rule names the workflow as a whole, whose
-  many rules would mislead; nor, yet, that a check run by hand or by a hook in a session gives its rule (#1911). Reason:
-  a session told only that a check failed cannot tell a rule broken from a check mistaken, and nothing counted the
-  second; the bugs filed so are how often each check fired wrongly. Held, in part, by `tests/printer-test.mjs` and
-  `tests/rule-test.mjs`, which fail where the printer (`core/scripts/printer.mjs`) no longer gives, after the output of
-  a check of the core's that failed, unless the step reads its status itself (`--read-status`), the rules it holds and
-  this rule, as `core/scripts/rule.mjs` gives them; that the session mends or files, by nothing yet.
-- **Tests are asked only where they can run** (#2265, point 5). By default what a rule
+  many rules would mislead; nor, yet, that a check run by hand or by a hook in a session gives its rule.
+  Reason: a session told only that a check failed cannot tell a rule broken from a check mistaken, and nothing counted the
+  second; the bugs filed so are how often each check fired wrongly. Held, in the core, in part by
+  `tests/printer-test.mjs` and `tests/rule-test.mjs`, which fail where the printer (`core/scripts/printer.mjs`) no
+  longer gives, after the output of a check of the core's that failed, unless the step reads its status itself
+  (`--read-status`), the rules it holds and this rule, as `core/scripts/rule.mjs` gives them; that the session mends
+  or files, by nothing yet.
+- **Tests are asked only where they can run**. By default what a rule
   asks run of a project's tests (the *quick check*, the *other builders' checks*, the *major version checks*, a bug's
   test on its base: `tasks/bugs.md`) runs where the session or check runs. The one condition that changes it: the
   project's tests run on one system alone, which its manifest's row *test system* names, and the session or check runs
@@ -148,9 +147,9 @@ check here reads is the *shape check*'s config.
   there, so its builder records its own run, as `tasks/bugs.md` asks where a check cannot. It does not mean a test is
   left unrun where it can run, that a pull request merges with that CI failed, nor that a project whose tests run
   anywhere writes the row. Reason: a session in the cloud cannot run tests that run on Windows alone, and a rule that
-  asked it to could only fail or be passed in silence. Held by `tests/tool-hooks-test.mjs`, `tests/work-saved-test.mjs`
-  and `tests/bug-fails-first-test.mjs`; for the *other builders' checks* and the *major version checks*, which a session
-  runs by hand, by nothing yet.
+  asked it to could only fail or be passed in silence. Held in the core by `tests/tool-hooks-test.mjs`,
+  `tests/work-saved-test.mjs` and `tests/bug-fails-first-test.mjs`; for the *other builders' checks* and the
+  *major version checks*, which a session runs by hand, by nothing yet.
 - **A long measurement runs outside the session.** By default a measurement that may run for "long" seconds or more
   (the config's, an hour where it gives none: a first guess) runs neither in a suite nor in the checks of a pull
   request, nor while a session waits on it. The trigger is such a run: its session starts it as a job of the
