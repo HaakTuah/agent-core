@@ -8,8 +8,9 @@ and #2043 changes no rule, setting, trial or release condition.
 
 Take the last 30 first-parent merges through `65de5bcdc26ab04c80f1c369e6f0c3ea4f8a0a4e`, 11–12 December UTC.
 Read their PR descriptions, issue comments, app summaries, review submissions and threads on 12 December.
-Count the owner's posted code, security and design verdicts by kind and full commit on the opening line, as in
-`scripts/review-sessions.mjs`. Exclude two notes that no review was needed and 16 abbreviated openings on #2577
+Apply the full commit filter in `scripts/review-sessions.mjs` to the owner's code and security verdicts. For
+comparison, extend it to design verdicts too. The script itself counts 23 design checks after a pass, including
+four without a full commit on the opening line. Exclude two notes that no review was needed and 16 abbreviated openings on #2577
 and #2583. Count what is visible, including one edited report on #2601. This cannot reconstruct its first text.
 A finding below is a declared mention until the comparison by cause. Silence is never counted as a clean report.
 
