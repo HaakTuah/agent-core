@@ -1,6 +1,6 @@
 ---
 name: core-tasks-review-record
-description: "Read where the state report's or staged cases' step leads, and when the reviewers' case changes."
+description: "Read where the monthly state report's step leads, and when its findings list changes."
 ---
 # The core's `tasks/review-record.md`
 

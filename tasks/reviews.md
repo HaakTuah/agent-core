@@ -261,8 +261,8 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
      own comment, and is continued for each later check, on what changed, while its tool keeps its
      context. It does not mean one comment for two kinds. Reason: each fresh one read the whole pull request again.
      Held by none yet.
-8. Moved (#1156): a finding seen twice becoming a check, in `tasks/review-record.md`.
-9. Moved (#1156): the reviewers' tests, in `tasks/review-record.md`.
+8. For a finding seen twice, read `tasks/review-record.md`.
+9. The core tests its reviewers.
 10. **The order follows cost** (#397). By default every stage of a pull request's proof and review (the host's checks,
     and each review, asked or starting by itself) starts together once it is marked ready, save those point 12 asks on
     the draft ("Auto-merge goes on as a pull request is marked ready"). The one condition that changes it: `core/scripts/stage-order.mjs` reads that the run is short of something, from what it can read exactly
