@@ -1,0 +1,116 @@
+// Extra trials in the core's strength check (#1968), reported apart from the project's mutation tool and its
+// baseline. The inputs are the added lines of git's diff in the core's workflows and the shape config's JavaScript
+// code and tests. A workflow is only text: remove a line in a working copy, and run the Node tests that name it.
+// strength-branches.mjs finds the other faults on the parser. mutate.mjs runs them all like its own, against the
+// tests as they stand first, in one temporary worktree. The trials share 15 seconds, leaving Stryker its own budget.
+// Node's own modules, the core's scripts and the parser they install.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { logged, withoutMark } from "./guards.mjs";
+import { copyOf, judge, run, stopAll, takeAway, testsOf } from "./mutate.mjs";
+import { ownText } from "./own-read.mjs";
+import { WORKFLOW } from "./power.mjs";
+import { notLinked, testsListed } from "./shape-files.mjs";
+import { branches } from "./strength-branches.mjs";
+import { CAUGHT, SURVIVED, counted } from "./strength-report.mjs";
+
+const WORKFLOWS = [".github/workflows/*.yaml", ".github/workflows/*.yml"];
+const JS = /\.[cm]?js$/u;
+
+// A nonblank line other than a comment, including the last one with no line end.
+export function workflow(text, changed) {
+  const out = [];
+  let line = 1, at = 0;
+  for (const part of text.split("\n")) {
+    if (changed.has(line) && part.trim() && !part.trimStart().startsWith("#")) {
+      out.push({ at, line, length: Math.min(text.length - at, part.length + 1), kind: "workflow line", replacement: "" });
+    }
+    at += part.length + 1;
+    line++;
+  }
+  return out;
+}
+
+// Try files with fewer tests first within each kind, cycling through the kinds. A file named by a dozen suites
+// may otherwise use the whole budget before the first fault on a file with just its own test.
+export function spread(jobs) {
+  const counts = new Map();
+  const ranked = jobs.slice().sort((a, b) => a.tests.length - b.tests.length).map(job => {
+    const rank = counts.get(job.kind) ?? 0;
+    counts.set(job.kind, rank + 1);
+    return { job, rank };
+  });
+  return ranked.sort((a, b) => a.rank - b.rank).map(r => r.job);
+}
+
+function plan(config, code, changed, until) {
+  const files = testsListed(config).filter(f => JS.test(f));
+  const tests = Object.fromEntries(files.map(f => [f, ownText(f, { linked: false }) ?? ""]));
+  const jobs = [], unread = [], empty = [];
+  for (const [file, lines] of [...changed([...WORKFLOWS, ...files]), ...code]) {
+    const flow = WORKFLOW.test(file);
+    if (!flow && !JS.test(file)) continue;
+    if (Date.now() >= until) { unread.push(file); continue; }
+    const test = Object.hasOwn(tests, file), text = ownText(notLinked(file), { linked: false });
+    const found = text === null ? null : flow ? workflow(text, lines) : branches(text, lines, test);
+    if (!found) { unread.push(file); continue; }
+    const against = test ? [file] : testsOf(file, tests);
+    for (const fault of found) {
+      if (fault.replacement === null) empty.push({ ...fault, file });
+      else jobs.push({ ...fault, file, text, tests: against });
+    }
+  }
+  return { jobs: spread(jobs), unread, empty };
+}
+
+// A test gets at most a fifth of the extra budget. Running out of either that share or the remaining time
+// is not evidence of a test catching a fault.
+const BUDGET = 15_000;
+export function bounded(until, start = run, now = Date.now) {
+  return async (test, dir, limit) => {
+    const left = Math.min(BUDGET / 5, until - now()) / 1000;
+    if (left <= 0) return { result: "pending" };
+    const answer = await start(test, dir, Math.min(left, limit), withoutMark());
+    return left < limit && answer.result === "timeout" ? { result: "pending" } : answer;
+  };
+}
+
+async function tryInCopy(jobs, until) {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "strength-cases-")), copies = [];
+  const stop = () => { stopAll(); takeAway(copies, scratch); process.exit(130); };
+  for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stop);
+  try {
+    copies.push(copyOf(path.join(scratch, "copy")));
+    return await judge(jobs, copies, (until - Date.now()) / 1000, false, bounded(until));
+  } finally {
+    for (const signal of ["SIGINT", "SIGTERM"]) process.off(signal, stop);
+    takeAway(copies, scratch);
+  }
+}
+
+// No source text in the summary. Show each location as plain text even in Markdown. Put survivors first.
+const location = j => `${logged(j.file).replace(/[^\w./ -]/gu, "?")}:${j.line} ${j.kind}`;
+export function details(jobs, empty) {
+  const first = jobs.filter(j => SURVIVED.includes(j.status));
+  const last = jobs.filter(j => CAUGHT.includes(j.status));
+  const all = [...empty, ...first, ...last], lines = [];
+  for (const j of all.slice(0, 100)) lines.push(`${location(j)} ${j.status ?? "has no condition to prove"} (column ${j.column ?? 1})`);
+  if (all.length > 100) lines.push(`${all.length - 100} more locations omitted.`);
+  return lines;
+}
+
+export async function examples(config, code, changed) {
+  try {
+    const until = Date.now() + BUDGET;
+    const { jobs, unread, empty } = plan(config, code, changed, until);
+    const left = jobs.length ? await tryInCopy(jobs, until) : [];
+    const lines = [];
+    if (unread.length) lines.push(`Extra trials: ${unread.length} files not read within the limits.`);
+    if (left.length) lines.push(`Extra trials: ${left.length} tests left out, failing or past their limit as they stand.`);
+    if (jobs.length) lines.push(`Extra trials in the core, reported only: ${counted(jobs).line}.`);
+    return [...lines, ...details(jobs, empty)];
+  } catch {
+    return ["Extra trials in the core could not be measured. Check the parser install and the temporary working copy."];
+  }
+}

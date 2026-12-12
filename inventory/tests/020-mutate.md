@@ -1,4 +1,4 @@
-- `scripts/mutate.mjs`, `scripts/mutation-tools.mjs`, `scripts/mutation-tools.json`, `scripts/strength.mjs`, `scripts/git-path.mjs`, `scripts/strength-report.mjs`, `scripts/strength-verdict.mjs`, `scripts/stryker.mjs`, `scripts/stryker-choice.mjs`, `scripts/stryker-plugin.mjs`, `scripts/stryker-vm.mjs`, `tests/mutation/`:
+- `scripts/mutate.mjs`, `scripts/mutation-tools.mjs`, `scripts/mutation-tools.json`, `scripts/strength.mjs`, `scripts/strength-branches.mjs`, `scripts/strength-cases.mjs`, `scripts/git-path.mjs`, `scripts/strength-report.mjs`, `scripts/strength-verdict.mjs`, `scripts/stryker.mjs`, `scripts/stryker-choice.mjs`, `scripts/stryker-plugin.mjs`, `scripts/stryker-vm.mjs`, `tests/mutation/`:
   the mutation tool puts faults into the lines a change touches, one at a time, and writes the open mutation report,
   which the strength check reads to say how strong the tests are. *Runs:* any session and the runners. *Else:* StrykerJS
   (Apache-2.0, 172 packages) and Stryker.NET, kept, tried above; mutmut and Cosmic Ray for Python, kept for a Python
@@ -15,6 +15,8 @@
   `tests/`, which no copy carries, installed by `install.mjs mutation`), is run by `stryker.mjs` with the core's glue
   (the tests that name each file, a working copy, the budget, a report written as the run goes, and its own choice of
   the files and lines measured, `stryker-choice.mjs`, since Stryker reads a name as a pattern; #2425); `mutate.mjs` stays for
-  a project that names it, and for `--every`, which names each test that caught a fault.
+  a project that names it, for `--every`, which names each test that caught a fault, and for the core's extra trials
+  (`scripts/strength-cases.mjs`, `scripts/strength-branches.mjs`, #1968). Stryker does not change a line of workflow
+  text, try each term of a conjunction separately or test the test's own assertions.
   The list of which tool a project's code takes, by its language, with the writer of the manifest's row
   (`mutation-tools.mjs`, `tests/mutation-tools-test.mjs`; #1107), is the core's policy, which no tool holds: kept.

@@ -280,10 +280,14 @@ export function linkInstalled(installed, to, dir, links = linked, project = ".")
 // Each fault's status, in working copies side by side: Killed, Survived, NoCoverage, Timeout or Pending. Each test is
 // run once as it stands before a fault is first run against it (`asIs`, shared): one that fails there, or runs past
 // LONGEST, is left out.
-async function judge(jobs, copies, budget, every = false) {
+// The core's extra trials (#1968) supply a run that can stop even within one test, leaving that fault Pending.
+export async function judge(jobs, copies, budget, every = false, trial = run) {
   const until = Date.now() + budget * 1000, asIs = new Map(), left = new Set();
   const checked = (test, dir) => {
-    if (!asIs.has(test)) asIs.set(test, run(test, dir, LONGEST).then(r => (r.result === "passed" ? limitOf(r.took) : (left.add(test), 0))));
+    if (!asIs.has(test)) asIs.set(test, trial(test, dir, LONGEST).then(r => {
+      if (r.result === "pending") return null;
+      return r.result === "passed" ? limitOf(r.took) : (left.add(test), 0);
+    }));
     return asIs.get(test);
   };
   const one = async (job, dir) => {
@@ -292,11 +296,13 @@ async function judge(jobs, copies, budget, every = false) {
     job.killedBy = [];
     for (const test of job.tests) {
       const limit = await checked(test, dir);
+      if (limit === null) return "Pending";
       if (!limit) continue;
       ran = true;
       fs.writeFileSync(target, mutated);
-      const { result } = await run(test, dir, limit);
+      const { result } = await trial(test, dir, limit);
       fs.writeFileSync(target, job.text);
+      if (result === "pending") return "Pending";
       if (result === "passed") continue;
       job.killedBy.push(test);
       status ??= result === "timeout" ? "Timeout" : "Killed";

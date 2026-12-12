@@ -37,6 +37,7 @@
 // Run from the project's root, as a step of the job that runs its tests. git and Node's own modules.
 // This file is where the check runs on a project: its rows, config and code, the tool, the command line. What a
 // report holds is strength-report.mjs, and the verdict on a run, with the baseline's kinds, strength-verdict.mjs.
+// In the core alone, the change is tried also by strength-cases.mjs (#1968), reported apart from that verdict.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -54,6 +55,8 @@ import { Refused, SURVIVED, counted, faultsOf, refuse } from "./strength-report.
 import { again, kindOf, lowered, needed, recordsWhole, verdict, watched } from "./strength-verdict.mjs";
 import { andHidden } from "./hidden.mjs";
 import { gitPath } from "./git-path.mjs";
+import { coreItself } from "./core-path.mjs";
+import { examples } from "./strength-cases.mjs";
 guardProcess();
 // (the baseline, read whole, as the copies check reads its own: a project's list of survivors can pass a mebibyte)
 const BASELINE = 64 * MIB;
@@ -198,7 +201,7 @@ export function source(file, bound = 64 * MIB) {
 // A pull request's run: the tool on the changed lines; then, where a kind's survivors there or its entries lowered
 // call for it (needed()), on the lines the change left alone that could hold that kind (watched()), and once more on
 // those of them whose faults it left unrun (again()).
-function onPullRequest(p, base) {
+async function onPullRequest(p, base) {
   const changed = changedLines(base, p.code), deleted = deletedTests(base, p.config.tests), touched = touches(p, base);
   const baseline = baselineFrom(tolerant(() => ownText(unlinked(p.at), { bound: BASELINE })), p.at);
   const was = baselineFrom(tolerant(() => git(["show", `${base}:${p.at}`])), `${base}:${p.at}`);
@@ -211,6 +214,8 @@ function onPullRequest(p, base) {
   for (const f of around) found.set(f.file, (found.get(f.file) ?? new Set()).add(f.line));
   const still = ids.length ? again(ofKinds(around), lines => ofKinds(measured(p, lines, baseline)), found) : [];
   const { lines, fails } = verdict({ faults, still, baseline, was, at: p.at, deleted, touched, texts: read });
+  // Only in the core. These extra trials report separately, with no say in the verdict or the baseline.
+  if (p.home === "" && coreItself()) lines.push(...await examples(p.config, changed, files => changedLines(base, files)));
   for (const l of lines) (l.startsWith("FAIL") ? console.error : console.log)(logged(l));
   summary(lines);
   return fails ? 1 : 0;
@@ -289,6 +294,6 @@ function main(argv) {
 }
 
 if (guard(import.meta.url)) {
-  try { process.exitCode = main(process.argv.slice(2)); }
+  try { process.exitCode = await main(process.argv.slice(2)); }
   catch (e) { if (!(e instanceof Refused)) throw e; console.error(`FAIL: ${loggedAlone(e.message)}`); process.exitCode = 1; }
 }
