@@ -1,3 +1,7 @@
+// Last line: yes. No later check compares the description's byte counts with the pull request's head.
+// Done: reject a count in the forms below that disagrees with the named file's size or split mark, or, where the
+// head and merge measure starts alike, with a role's start or cap or the space left for a project builder.
+//
 // Exact byte counts in the core's own pull request descriptions ("No description left untrue", roles/shared/how-to-work.md;
 // #1968). Run by pr-form.mjs from pr-description.mjs. The head is HEAD^2 of the host's merge, so that a later change
 // to the base never changes a count. Git gives the sizes of regular files as stored. The total read (read-total.mjs)
@@ -22,7 +26,7 @@ guardProcess();
 
 const N = String.raw`(\d{1,3}(?:,\d{3})+|\d+)`;
 const FILE = new RegExp("^`([\\w./-]+)`(?: is (?:now )?|: | \\()" + N + " bytes?\\b", "iu");
-const SPLIT = new RegExp("(?:^|, which keeps )`([\\w./-]+)` (under|past) the split mark \\(" + N + " bytes? of " + N + "(?=[);])", "iu");
+const SPLIT = new RegExp("(?:^|, which keeps )`([\\w./-]+)` (under|past) the split mark \\(" + N + " bytes? of " + N + "(?:;[^()]*)?\\)", "iu");
 const START = new RegExp("^the ([a-z][a-z-]*)['’]s start (?:is (?:now )?(?:at )?|at )" + N + "(?: bytes?(?: of " + N + ")?| of " + N + " bytes?)", "iu");
 const ROOM = new RegExp("^the size marks leave a project builder['’]s start " + N + " bytes? after it", "iu");
 const number = text => Number(text.replaceAll(",", ""));
@@ -53,7 +57,7 @@ function claims(body) {
       const room = ROOM.exec(sentence);
       if (room && /^(?:[.,;]|$)/u.test(sentence.slice(room[0].length))) out.push({ at, role: PROJECT.what, left: number(room[1]) });
       const split = SPLIT.exec(sentence);
-      if (split) out.push({ at, file: split[1], under: split[2].toLowerCase() === "under", bytes: number(split[3]), cap: number(split[4]) });
+      if (split && end.test(sentence.slice(split.index + split[0].length))) out.push({ at, file: split[1], under: split[2].toLowerCase() === "under", bytes: number(split[3]), cap: number(split[4]) });
       const start = startOf(sentence);
       if (start) out.push({ at, ...start });
     }
@@ -61,24 +65,36 @@ function claims(body) {
   return out;
 }
 
+// These files define how size.mjs and the total read count starts, including how a project's skills are named and
+// described. Only the merge checkout's readers run. When the head held other definitions, leave the start figures to
+// review and say so. A failed comparison is no evidence either way.
+const MEASURE = ["size", "read-total", "reading", "file-size", "project-start", "kit-skills"].map(name => `scripts/${name}.mjs`);
+function sameMeasure(rev, git) {
+  const r = git(["diff", "--quiet", rev, "HEAD", "--", ...MEASURE], { encoding: "utf8" });
+  if (r.error || (r.status !== 0 && r.status !== 1)) return null;
+  return r.status === 0;
+}
+
 // One listing regardless of the number of names. No request for a role, no reading of the rule files. A test uses
 // HEAD in a checkout without a merge. A missing checkout or an incomplete answer gives no evidence.
-export function counts(starts, rev = "HEAD^2") {
+export function counts(starts, rev = "HEAD^2", git = gitSync, snapshot = tree) {
   if (!REVISION.test(rev)) return null;
-  const r = gitSync(["ls-tree", "-rlz", rev], { encoding: "utf8", maxBuffer: 1 << 22 });
+  const r = git(["ls-tree", "-rlz", rev], { encoding: "utf8", maxBuffer: 1 << 22 });
   if (r.status !== 0 || r.error) return null;
-  const files = new Map(), roles = new Map(), t = tree(rev);
+  const same = !starts || sameMeasure(rev, git);
+  if (same === null) return null;
+  const files = new Map(), roles = new Map(), t = snapshot(rev);
   for (const entry of r.stdout.split("\0")) {
     const m = /^100(?:644|755) blob [a-f0-9]+ +(\d+)\t([\w./-]+)$/u.exec(entry);
     if (m) files.set(m[2], Number(m[1]));
   }
-  if (starts) {
+  if (starts && same) {
     const caps = capsAt(rev), read = total(t, []);
     for (const role of read.roles) roles.set(role, { bytes: read.readers.get(`the role ${role}, at its start`).bytes, cap: caps[role] });
     const project = projectStart(t.read, t.list);
     if (project) roles.set(PROJECT.what, { bytes: project.total, cap: caps[PROJECT.what] });
   }
-  return { files, roles, split: parseBounded(t.read(".github/sizes.json") ?? "{}")?.split };
+  return { files, roles, changed: !same, split: parseBounded(t.read(".github/sizes.json") ?? "{}")?.split };
 }
 
 const unread = own`the description gives byte counts and the pull request's head could not be read. Mend: check out the merge with both parents and run the description check again, with a listing within 4 MB and the head's files within the limits of scripts/read-total.mjs`;
@@ -115,5 +131,6 @@ export function figures(body, read = counts) {
     const mend = mismatch(c, bytes, c.file ? got.split : role.cap);
     if (mend) return { count, mend };
   }
-  return { count, mend: null };
+  const note = got.changed ? "The head and merge differ in the files that measure starts. Check the start figures in review on the pull request's head." : "";
+  return { count, mend: null, note };
 }

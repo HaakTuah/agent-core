@@ -1,3 +1,6 @@
+// Last line: yes. The description driver takes these findings without checking the core's own lines again.
+// Done: report each failed check asked here in the core's own repository, including a missing base.
+//
 // The reason a pull request gives for a rule only a reading holds (#896, part 1; tasks/rules.md, "A rule is written
 // in the form a check can hold"; #887): in the core's own repository, each rule of the floor, the modules, its AGENTS.md
 // or core-changes/ that the pull request adds or whose own text it changes, and that no check or staged case holds at
@@ -116,7 +119,7 @@ export function ownLines(dir, body, asked, git) {
   const via = git ? [git] : [], plural = (n, one, more) => `${n} ${n === 1 ? one : more}`;
   const lines = [
     asked.figures && { what: "the description's byte counts", reader: () => figures(body), mendOf: r => r.mend,
-      passed: r => `the description's byte counts agree with the head (${r.count} checked)`, unread: "the description's byte counts are not checked here" },
+      passed: r => `the description's byte counts (${r.count} checked)${r.note ? ". " + r.note : ""}`, unread: "the description's byte counts are not checked here" },
     asked.entries && { what: `the lines "Number:" under "${HOLDS}"`, reader: () => entriesChanged(dir), mendOf: e => entriesMend(body, e.changed, e.standing, e.odd),
       passed: e => `the lines "Number:" under "${HOLDS}" are in step with the ${plural(e.changed.length, "entry", "entries")} whose number this pull request adds or changes`, unread: `the lines "Number:" are not held to the entries here` },
     asked.form && { what: `the line "${READING}"`, reader: () => readingOnlyAt(dir), mendOf: rs => formMend(body, rs),

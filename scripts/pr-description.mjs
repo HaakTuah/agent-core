@@ -1,3 +1,6 @@
+// Last line: yes. The workflow takes this check's answer without checking the description again.
+// Done: fail a ready pull request whose description lacks a required part or fails any of the checks asked below.
+//
 // The description check ("Each PR has the headings" in tasks/reviews.md), for every project that takes the core, on every
 // PR that is not a draft: it fails a description without a heading for each part the project names, by default "What
 // the owner can try" and "Readings taken". A part is there when a line of the description is a heading (one to six #)

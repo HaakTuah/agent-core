@@ -1,3 +1,6 @@
+// Last line: yes. No later check compares the description's archive keys or placeholders with these lists.
+// Done: report an archive key absent from the head's archive or a placeholder left in the forms read below.
+//
 // What a description names that its head does not hold ("No description left untrue" in roles/shared/how-to-work.md;
 // #1136), the part of that rule's breach a script reads exactly: an archive key the head's archive does not hold, and a
 // placeholder left in. pr-description.mjs, beside this file, says what the check asks as a whole, runs this one and

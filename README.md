@@ -285,7 +285,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      `pr-figures.mjs` (#1968), it also compares exact byte counts with the pull request's head. A sentence can open
      with a file's path in backticks and "is N bytes" (the regular file as git stores it) or "under the split mark
      (N bytes of M)", "the reviewer's start is N bytes of M" (any role, cap optional), or "the size marks leave a
-     project builder's start N bytes after it".
+     project builder's start N bytes after it". If the head and the merge differ in the files that measure a
+     start, it says to check those figures in review and still checks the named files' sizes.
      The check asks for no count. Estimates, dated records and other wording stay with the reviews.
    - **The session's cost:** `session-cost.mjs`, which prints the line a description ends with, what the session has
      spent so far and what the pull request took itself (#1051), where Claude Code's own record of it can be read, and

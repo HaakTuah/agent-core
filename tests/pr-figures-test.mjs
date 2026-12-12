@@ -31,7 +31,12 @@ const bad = (body, detail) => { const r = cited(body); return r.mend?.includes(d
 ok(good("- `a/x` is 1,001 bytes. `b/x` (0 bytes).\r\n1. `y`: 1 byte.", 3), "a list, two files with the same leaf, two sentences, zero, one and thousands");
 ok(bad("`y` is 1 byte.\r\n\r`a/x` is now 1,002 bytes.", "line 3 of the description gives a wrong count for a/x: the head has 1001 bytes"), "a stale file count after a true one says where and what stands");
 ok(good("The reviewer's start is at 47,398 of 48,128 bytes. The stand-in’s start is now 40 bytes here.", 2), "both forms of apostrophe, a cap before the unit, and no cap");
+const bare = "`a/x` under the split mark (1,001 bytes of 20,480)";
+ok(good(bare + ".", 1) && bad(bare.replace("001", "002") + " here.", "1001 bytes of 20480")
+  && good(bare + " on main.", 0) && good(bare.replace("001", "002") + " at `abc1234`.", 0),
+  "a comparison with the split mark checks a head claim only after reading what follows the closing parenthesis");
 const split = "The change fits, which keeps `a/x` under the split mark (1,001 bytes of 20,480; the rest stays).";
+ok(good(split.replace(").", ") on the base."), 0), "a note inside the parentheses does not hide a qualification outside");
 ok(good(split, 1) && bad(split.replace("under", "past"), "1001 bytes of 20480") && bad(split.replace("20,480", "20,481"), "1001 bytes of 20480") && bad(split.replace("001", "002"), "1001 bytes of 20480"), "the file's size, mark and side of the mark (#2433)");
 ok(good("The new item fits what every role reads at its start: the reviewer's is at 47,398 bytes of 48,128.", 1) && bad("What every role reads at its start: the reviewer's is at 47,397 bytes.", "47398 bytes"), "a role named after the subject it shares (#2383)");
 const report = "A check. `node scripts/size.mjs` gives the reviewer's start at 47,398 bytes of 48,128 on this branch, the newest main merged in.";
@@ -47,6 +52,26 @@ const more = figures("`a/x` is 1001 bytes.\n".repeat(500), starts => { calls++; 
 ok(calls === 1 && more.count === 500 && !more.mend, "one listing for many counts and no start read for a file alone");
 const unread = figures("`a/x` is 4 bytes.", () => null);
 ok(unread.mend?.includes("both parents") && mended(`FAIL ${unread.mend}`) && figures("The reviewer's start is 2 bytes.", () => { throw new Error("unreadable"); }).mend === unread.mend, "a count with no answer fails with its mend");
+
+// A change on the base alone can leave the merge with a different definition of a start. Compare the two
+// revisions without running either one's code on the other's data. The listing and definitions here are invented.
+const from = (changed, status = 1) => {
+  const git = args => {
+    if (args[0] === "ls-tree") return { status: 0, stdout: "100644 blob aaaa 1\ty\0" };
+    if (args.slice(0, 5).join(" ") !== "diff --quiet HEAD^2 HEAD --") throw new Error("wrong revisions");
+    return { status: args.includes(changed) ? status : 0 };
+  };
+  return starts => counts(starts, "HEAD^2", git, () => ({ read: file => {
+    if (file !== ".github/sizes.json") throw new Error("a different start must not be measured");
+    return "{}";
+  } }));
+};
+for (const file of ["project-start", "kit-skills", "reading", "size", "file-size", "read-total"]) {
+  const changed = from(`scripts/${file}.mjs`), note = figures(room + "\n`y` is 1 byte.", changed);
+  ok(note.count === 1 && !note.mend && note.note?.includes("head and merge differ") && figures(room + "\n`y` is 3 bytes.", changed).mend?.includes("the head has 1 byte."),
+    `a base change to ${file} leaves starts to review explicitly and still checks each file`);
+}
+ok(figures(room, from("scripts/project-start.mjs", 128)).mend === unread.mend, "a failed comparison of the measuring files fails the check");
 
 // Read git independently of the listing. Changes in a working tree must not change a commit's file sizes.
 const got = counts(true, "HEAD"), blob = file => gitSync(["show", `HEAD:${file}`], {}).stdout;
