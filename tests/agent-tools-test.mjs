@@ -58,13 +58,22 @@ passes(run(project()), "a project as the starter kit writes it, with no list, pa
     "and a variation of them that reads the library's file from another folder or from the working tree, runs more, lets git find a repository a branch committed in the library's place, or shows another file of the library's commit than the one fetched first, is not");
   // (tool-hooks.mjs's, which write main's copy into a folder of the hook's own and run it there, #2041: one that runs
   // another file than the one written, writes it elsewhere, takes its folder from elsewhere or runs more, is not)
-  const edit = hookCommands(readCore(`Core: ${CORE}, carried by lib/ under lib/core/ (never edited here).\n`))["tool-edit"];
-  const written = [edit.replace('node "$d/tool-hooks.mjs"', 'node "$d/other.mjs"'), edit.replace('> "$d/tool-hooks.mjs"', '> "$d/../tool-hooks.mjs"'), edit.replace("d=$(mktemp -d)", "d=$(echo x)"), edit.replace(" EXIT;", " EXIT; rm -rf x;")];
-  ok(kitForm(edit) && written.every(v => v !== edit) && !written.some(kitForm), "and one that writes main's copy into a folder of its own and runs it there is, a variation that runs another file or more not", written.filter(kitForm).join("\n"));
+  const toolOf = which => hookCommands(readCore(`Core: ${CORE}, carried by lib/ under lib/core/ (never edited here).\n`))[`tool-${which}`];
+  const stop = toolOf("stop");
+  const written = [stop.replace('node "$d/tool-hooks.mjs"', 'node "$d/other.mjs"'), stop.replace('> "$d/tool-hooks.mjs"', '> "$d/../tool-hooks.mjs"'), stop.replace("d=$(mktemp -d)", "d=$(echo x)"), stop.replace(" EXIT;", " EXIT; rm -rf x;")];
+  ok(kitForm(stop) && written.every(v => v !== stop) && !written.some(kitForm), "and one that writes main's copy into a folder of its own and runs it there is, a variation that runs another file or more not", written.filter(kitForm).join("\n"));
   // (it tells the script the seconds spent before it, which an older kit's form does not: both are the kit's, one that
   // sets anything else before the script not)
-  const told = edit.replace("HOOK_SECONDS=$SECONDS ", ""), setting = [edit.replace("HOOK_SECONDS=$SECONDS ", "PATH=. "), edit.replace("HOOK_SECONDS=$SECONDS ", "HOOK_SECONDS=$SECONDS NODE_OPTIONS=x ")];
-  ok(told !== edit && kitForm(told) && setting.every(v => v !== edit) && !setting.some(kitForm), "an older kit's form, which tells the script no time spent, is the kit's, and one that sets anything else before it is not", [told, ...setting].join("\n"));
+  const told = stop.replace("HOOK_SECONDS=$SECONDS ", ""), setting = [stop.replace("HOOK_SECONDS=$SECONDS ", "PATH=. "), stop.replace("HOOK_SECONDS=$SECONDS ", "HOOK_SECONDS=$SECONDS NODE_OPTIONS=x ")];
+  ok(told !== stop && kitForm(told) && setting.every(v => v !== stop) && !setting.some(kitForm), "an older kit's form, which tells the script no time spent, is the kit's, and one that sets anything else before it is not", [told, ...setting].join("\n"));
+  // (the edit and commit hooks' node form, #2616, the same: and one whose git is unbounded, or run through a shell, or
+  // whose script is handed more of the environment, is not)
+  const edit = toolOf("edit"), bound = ",timeout:Math.max(1,15000-Math.floor(process.uptime()*1e3)),killSignal:'SIGKILL'";
+  const nodeVariants = [edit.replace("[p.join(d,'tool-hooks.mjs'),'edit']", "[p.join(d,'other.mjs'),'edit']"), edit.replace("f.writeFileSync(p.join(d,'tool-hooks.mjs')", "f.writeFileSync(p.join(d,'..','tool-hooks.mjs')"),
+    edit.replace(["d=f.mkdtemp", "Sync(p.join(o.tmpdir(),'tmp.'))"].join(""), "d=p.join(o.tmpdir(),'tmp.')"), edit.replace("process.exit(x.status===null?1:x.status)", "c.spawnSync('x');process.exit(x.status===null?1:x.status)"),
+    edit.replace(bound, ""), edit.replace("{maxBuffer:1e8,", "{shell:true,maxBuffer:1e8,"), edit.replace("{HOOK_SECONDS:", "{NODE_OPTIONS:'x',HOOK_SECONDS:")];
+  ok(kitForm(edit) && kitForm(toolOf("commit")) && edit.includes(bound) && nodeVariants.every(v => v !== edit) && !nodeVariants.some(kitForm),
+    "the edit and commit hooks' node form is the kit's, and a variation that runs another file or more, leaves git unbounded or hands the script more is not", nodeVariants.filter(kitForm).join("\n"));
   // (a core a library carries: the same)
   const carried = `Core: ${CORE}, carried by lib/ under lib/core/ (never edited here).\n`, forCarried = JSON.parse(hooksAt(KIT, readCore(carried))), commandsFor = hookCommands(readCore(carried));
   passes(run(project({ "core-manifest.md": carried, ".claude/settings.json": forCarried, "checks/licences.json": empty })), "for a core a library carries, the commands core-path.mjs gives for it are the kit's own");

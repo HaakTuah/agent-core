@@ -26,6 +26,12 @@ const everyCall = m => m === undefined || m === "" || m === "*";
 // (a command with the blanks and quotes at its end taken off, by a loop: an anchored pattern backtracks on a long run of
 // blanks, in time that grows as its square)
 const trimEnd = c => { let end = c.length; while (end > 0 && /['"\s]/u.test(c[end - 1])) end--; return c.slice(0, end); };
+// (a command's last argument: its last word, or, in the kit's node form of the edit and commit hooks (#2616), the last
+// of the words it hands the script it runs, none where it hands none)
+const lastArg = c => {
+  const node = /\[p\.join\(d,'[\w.-]+'\)((?:,'[\w.-]+')*)\],\{stdio:/u.exec(c);
+  return node ? (node[1].match(/[\w.-]+/gu) ?? [""]).at(-1) : trimEnd(c).split(/\s+/u).at(-1);
+};
 
 // The commands by which settings (the parsed file) run `script` (a file name under scripts/) at `event`, in a group
 // matched as `matcher` is or on every call, each command's last word `arg` where one is given; none where they run it
@@ -36,7 +42,7 @@ export function commands(settings, event, matcher, script, arg = "") {
   const named = new RegExp(`(?:^|[\\s'"/:])scripts/${script.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?=[\\s'"]|$)`, "u");
   return groups.filter(g => (everyCall(g?.matcher) || g.matcher === matcher) && Array.isArray(g?.hooks)).flatMap(g => g.hooks
     .filter(h => h?.type === "command" && typeof h.command === "string" && named.test(h.command)
-      && (!arg || trimEnd(h.command).split(/\s+/u).at(-1) === arg))
+      && (!arg || lastArg(h.command) === arg))
     .map(h => h.command));
 }
 
@@ -47,9 +53,10 @@ if (started(import.meta.url)) {
   const working = parsed(() => ownText(path.join(project, ".claude", "settings.json"), { root: project }));
   // (main's copy, by git through the one guarded entry, as the hooks' other calls are; none where main or the file is
   // missing, where the repository's own settings stop git, or where it is not yet fetched in a partial clone, since
-  // fetching it would run the repository's own settings and wait on the network)
+  // fetching it would run the repository's own settings and wait on the network; none too where git runs past its
+  // bound, so a slow git costs the plugin's hook a double run, never a hold on every step)
   const main = parsed(() => {
-    const r = gitSync(["--no-optional-locks", "--no-replace-objects", "show", "refs/remotes/origin/main:.claude/settings.json"], { cwd: project, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } });
+    const r = gitSync(["--no-optional-locks", "--no-replace-objects", "show", "refs/remotes/origin/main:.claude/settings.json"], { cwd: project, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, GIT_NO_LAZY_FETCH: "1" }, timeout: 5000, killSignal: "SIGKILL" });
     return r.status === 0 ? r.stdout : null;
   });
   // (a command the working tree runs steps the hook aside only where main runs the very same one, so the hook Claude

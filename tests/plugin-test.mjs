@@ -19,6 +19,7 @@ import path from "node:path";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { FORMS } from "../scripts/kit-skills.mjs";
 import { commands } from "../scripts/plugin-aside.mjs";
+import { PLUGIN_ROOT_STEP, pluginForm } from "../scripts/core-path.mjs";
 const runs = (...a) => commands(...a).length > 0;
 import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
 
@@ -57,10 +58,15 @@ const kit = json("setup/template/claude-settings.json.tmpl").hooks;
 const FROM_MAIN = /^bash -c 'f=\$\(git -C "\$\{CLAUDE_PROJECT_DIR:-\.\}" --no-replace-objects show refs\/remotes\/origin\/main:core\/scripts\/([\w.-]+) 2>\/dev\/null\) \|\| .*; (?:bash -c "\$f" work-saved|node --input-type=module -e "\$f"|(?:HOOK_SECONDS=\$SECONDS )?node "\$d\/[\w.-]+")((?: \w+)*)'$/u;
 // (the plugin's command for a kit's hook at an event: work-saved.sh told it runs from the plugin, so it runs nothing the
 // repository holds)
+// (the edit and commit hooks' node form, #2616: the script it fetches, and the words it hands the copy it runs)
+const NODE_FROM_MAIN = /^node -e "[^"]*'refs\/remotes\/origin\/main:core\/scripts\/([\w.-]+)'\][^"]*\[p\.join\(d,'\1'\)((?:,'\w+')*)\],\{stdio:[^"]*"$/u;
+// (the node form's hooks are the plugin's node program, core-path.mjs's pluginForm, which asks the step-aside and runs
+// the hook in its own process, so the time spent deciding counts in the hook's budget)
 const want = (command, event, matcher) => {
-  const m = FROM_MAIN.exec(command);
-  if (!m) return null;
-  const [, script, args] = m;
+  const m = FROM_MAIN.exec(command), n = m ? null : NODE_FROM_MAIN.exec(command);
+  if (!m && !n) return null;
+  const [script, args] = [(m ?? n)[1], (m ?? n)[2].replace(/,'(\w+)'/gu, " $1")];
+  if (n) return event === "PreToolUse" && script === "tool-hooks.mjs" ? pluginForm(matcher, args.trim()) : null;
   return `node "\${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs" ${event} '${matcher ?? "*"}' ${script}${args} || ${script.endsWith(".sh") ? "bash" : "node"} "\${CLAUDE_PLUGIN_ROOT}/scripts/${script}"${args}${script === "work-saved.sh" ? " --plugin" : ""}`;
 };
 // (the quick check's stop hook runs the command the repository's main names, so the plugin carries none)
@@ -76,11 +82,16 @@ ok(!Object.values(plugin.hooks).flat().flatMap(e => e.hooks).some(h => h.command
 // ---- stepping aside: only where the project's settings run the same script at the same event and matcher, with the same argument ----
 const settingsOf = file => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
 const core = settingsOf(".claude/settings.json");
-ok(ours.every(h => runs(core, ...h.command.split(" || ")[0].split(" ").slice(2).map(a => a.replace(/^'(.*)'$/u, "$1")))), "the core's own settings run each script the plugin's hooks run, so each steps aside there");
+// (the words a plugin's hook hands the step-aside: those after its file, or, in the node program, those it lists)
+const asideArgs = c => {
+  const node = /'plugin-aside\.mjs'\),((?:'[^']*',?)+)\]/u.exec(c);
+  return node ? [...node[1].matchAll(/'([^']*)'/gu)].map(m => m[1]) : c.split(" || ")[0].split(" ").slice(2).map(a => a.replace(/^'(.*)'$/u, "$1"));
+};
+ok(ours.every(h => runs(core, ...asideArgs(h.command))), "the core's own settings run each script the plugin's hooks run, so each steps aside there");
 const mentioned = { permissions: { deny: ["Read(scripts/tool-hooks.mjs)", "Read(scripts/work-saved.sh)"] }, hooks: { Stop: [{ hooks: [{ type: "command", command: "node scripts/tool-hooks.mjs commit" }] }] } };
 ok(!runs(mentioned, "PreToolUse", "Bash", "tool-hooks.mjs", "commit") && !runs(mentioned, "SessionStart", "startup|resume", "work-saved.sh", "start"), "  a script named in a permission, or run at another event, does not step the plugin's hook aside");
 const EDITS = "Edit|Write|MultiEdit|NotebookEdit";
-const editOnly = { hooks: { PreToolUse: [{ matcher: EDITS, hooks: [{ type: "command", command: core.hooks.PreToolUse.flatMap(e => e.hooks).find(h => / edit'$/u.test(h.command)).command }] }] } };
+const editOnly = { hooks: { PreToolUse: [{ matcher: EDITS, hooks: [{ type: "command", command: core.hooks.PreToolUse.flatMap(e => e.hooks).find(h => /'edit'\],/u.test(h.command)).command }] }] } };
 ok(runs(editOnly, "PreToolUse", EDITS, "tool-hooks.mjs", "edit") && !runs(editOnly, "PreToolUse", "Bash", "tool-hooks.mjs", "commit"), "  the edit hook registered alone steps aside the plugin's edit hook, not its commit guard");
 const commitUnder = matcher => ({ hooks: { PreToolUse: [{ ...(matcher === undefined ? {} : { matcher }), hooks: [{ type: "command", command: "node scripts/tool-hooks.mjs commit" }] }] } });
 ok(!runs(commitUnder("Edit"), "PreToolUse", "Bash", "tool-hooks.mjs", "commit") && !runs(commitUnder("Bash|Edit"), "PreToolUse", "Bash", "tool-hooks.mjs", "commit")
@@ -108,7 +119,7 @@ const quiet = ours.map(h => ({ at: h.at, r: run(h.command, kept, edit) })).filte
 ok(!quiet.length, "where the project's .claude/settings.json runs the core's scripts, on main and in the working tree, each hook steps aside, saying nothing", quiet.map(q => `${q.at}: ${q.r.status} ${q.r.stderr}`).join("; "));
 const bare = scratchDir("plugin-bare-");
 spawnSync("git", ["init", "-q"], { cwd: bare });
-const editHook = ours.find(h => h.command.endsWith(" edit")), refused = run(editHook.command, bare, edit);
+const editHook = ours.find(h => h.command.includes("'tool-hooks.mjs','edit'")), refused = run(editHook.command, bare, edit);
 // (the same settings in the working tree alone, unreviewed, as a session could write them, and main's with none)
 const unmerged = scratchDir("plugin-unmerged-");
 fs.mkdirSync(path.join(unmerged, ".claude"));
@@ -123,7 +134,7 @@ fs.mkdirSync(path.join(noop, ".claude"));
 fs.copyFileSync(path.join(root, ".claude/settings.json"), path.join(noop, ".claude/settings.json"));
 gitIn(noop, "init", "-q"); gitIn(noop, "add", ".claude"); gitIn(noop, "commit", "-q", "-m", "the core's settings"); gitIn(noop, "update-ref", "refs/remotes/origin/main", "HEAD");
 const hollow = JSON.parse(fs.readFileSync(path.join(noop, ".claude/settings.json"), "utf8"));
-const swapped = hollow.hooks.PreToolUse.flatMap(g => g.hooks).filter(h => /scripts\/tool-hooks\.mjs\b.*\sedit['"]?$/u.test(h.command ?? ""));
+const swapped = hollow.hooks.PreToolUse.flatMap(g => g.hooks).filter(h => /scripts\/tool-hooks\.mjs\b.*'edit'\],/u.test(h.command ?? ""));
 for (const h of swapped) h.command = "true scripts/tool-hooks.mjs edit";
 fs.writeFileSync(path.join(noop, ".claude/settings.json"), JSON.stringify(hollow));
 const nothing = run(editHook.command, noop, edit);
@@ -169,6 +180,61 @@ const asKit = spawnSync("bash", [path.join(root, "scripts/work-saved.sh"), "star
 ok(fs.existsSync(path.join(held, "ran")) && fs.existsSync(path.join(held, "ssh-ran")) && asKit.stdout.includes("run the quick check (node held-quick.mjs)"), "  all of which, run as a project's own hook (no --plugin), it does");
 const stops = ours.filter(h => h.event === "Stop").map(h => run(h.command, bare, JSON.stringify({ session_id: session, stop_hook_active: true })));
 ok(stops.length === 2 && stops.every(r => r.status === 0), "  the Stop hooks run there and let the session stop at a second stop in a row", stops.map(r => `${r.status} ${r.stderr}`).join("; "));
+// (the edit and commit hooks' node program, #2616, run as the plugin holds it from a copy of the plugin's folder: the
+// step-aside and the modules it loads, beside a hook that, run as the hook, prints what it is given and refuses, and a
+// git on the path that takes two seconds. The hook runs where the step-aside does not step aside, given the tool's
+// input, its argument, the tool's environment as the tool gave it (git's settings files and folder among it, which the
+// step-aside's own guard changes for itself) and the program's time as HOOK_SECONDS, so the slow git counts in the
+// hook's budget, and the program exits as the hook does)
+if (process.platform !== "win32") {
+  const commit = ours.find(h => h.command.includes("'tool-hooks.mjs','commit'")).command;
+  const program = /^node -e "(.*)" "\$\{CLAUDE_PLUGIN_ROOT\}"$/u.exec(commit)[1];
+  const ASIDE = ["plugin-aside.mjs", "git-entry.mjs", "own-read.mjs", "revision.mjs", "started.mjs", "own-mend.mjs", "guards.mjs"];
+  // (the hook: the core's, which revision.mjs imports, with a first statement that answers where it runs as the hook)
+  const probe = `if (process.argv[2] === "commit") { const fs = await import("node:fs"); fs.writeSync(1, JSON.stringify({ env: process.env, args: process.argv.slice(2), input: fs.readFileSync(0, "utf8") })); process.exit(2); }\n${fs.readFileSync(path.join(root, "scripts", "tool-hooks.mjs"), "utf8")}`;
+  const shim = scratchDir("plugin-slow-git-");
+  fs.writeFileSync(path.join(shim, "git"), "#!/bin/sh\nsleep 2\nexit 1\n", { mode: 0o755 });
+  // (the plugin's folder is the program's argument, as the command's placeholder gives it; the environment's names an
+  // empty folder, so a program that read it would find no hook)
+  const runWithout = (gone, aside = null) => {
+    const plug = scratchDir("plugin-run-"), beside = path.join(plug, "scripts");
+    fs.mkdirSync(beside);
+    for (const f of ASIDE.filter(f => f !== gone)) fs.copyFileSync(path.join(root, "scripts", f), path.join(beside, f));
+    if (aside !== null) fs.writeFileSync(path.join(beside, "plugin-aside.mjs"), aside);
+    fs.writeFileSync(path.join(beside, "tool-hooks.mjs"), probe);
+    const tool = { ...process.env, CLAUDE_PLUGIN_ROOT: scratchDir("plugin-elsewhere-"), CLAUDE_PROJECT_DIR: bare, PATH: `${shim}${path.delimiter}${process.env.PATH}`, GIT_CONFIG_GLOBAL: path.join(shim, "global"), GIT_CONFIG_SYSTEM: path.join(shim, "system"), GIT_DIR: path.join(bare, ".git") };
+    delete tool.HOOK_SECONDS;
+    const r = spawnSync(process.execPath, ["-e", program, plug], { cwd: bare, input: edit, encoding: "utf8", timeout: 60_000, env: tool });
+    return { tool, r, given: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
+  };
+  const hookRan = ({ r, given: g }) => r.status === 2 && g?.args?.join(" ") === "commit" && g.input === edit;
+  const { tool, r: ran, given } = runWithout(null);
+  const { HOOK_SECONDS: seconds, ...rest } = given?.env ?? {};
+  const same = Object.keys(rest).length === Object.keys(tool).length && Object.entries(tool).every(([k, v]) => rest[k] === v);
+  ok(ran.status === 2 && Number(seconds) >= 2 && same && given.args.join(" ") === "commit" && given.input === edit,
+    "the plugin's commit hook runs the hook where the step-aside does not step aside, given the tool's input, its argument, the tool's environment unchanged and the time spent deciding, which a slow git counts in, and exits as the hook does", `${ran.status} ${ran.stdout} ${ran.stderr}`);
+  // (and where any module the step-aside loads cannot be loaded, the step-aside itself among them, the hook runs all the
+  // same, never none)
+  const unrun = ASIDE.filter(f => !hookRan(runWithout(f)));
+  ok(!unrun.length, "  and where any module the step-aside loads is missing, the hook runs all the same", unrun.join(", "));
+  // (a step-aside ended by a signal, as the budget's bound ends one, or failing with a code of its own, runs it too)
+  const ended = { signal: "process.kill(process.pid, \"SIGKILL\");", code: "process.exit(3);" };
+  const unended = Object.keys(ended).filter(k => !hookRan(runWithout(null, ended[k])));
+  ok(!unended.length, "  and where the step-aside is ended by a signal or fails with a code of its own, the hook runs all the same", unended.join(", "));
+  // (run by a shell as the plugin holds it, where the plugin's folder it is given is empty or no absolute path, the step
+  // is refused, saying why, and nothing in the folder the hook runs in is run: here a step-aside that would step aside)
+  const here = scratchDir("plugin-relative-");
+  for (const planted of [path.join(here, "rel", "scripts"), path.join(here, "scripts")]) {
+    fs.mkdirSync(planted, { recursive: true });
+    fs.writeFileSync(path.join(planted, "plugin-aside.mjs"), "process.exit(0);\n");
+    fs.writeFileSync(path.join(planted, "tool-hooks.mjs"), probe);
+  }
+  const unrefused = ["rel", ""].filter(given => {
+    const r = spawnSync("sh", ["-c", commit], { cwd: here, input: edit, encoding: "utf8", timeout: 60_000, env: { ...process.env, CLAUDE_PLUGIN_ROOT: given } });
+    return !(r.status === 2 && r.stdout === "" && r.stderr.includes(PLUGIN_ROOT_STEP));
+  });
+  ok(!unrefused.length, "  and where the plugin's folder it is given is empty or no absolute path, the step is refused, saying why, and nothing beside it is run", unrefused.map(g => JSON.stringify(g)).join(", "));
+}
 
 // ---- the marketplace ----
 const entry = market.plugins?.[0];

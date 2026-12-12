@@ -34,6 +34,9 @@ ok(all.length === 5 && all.every(h => typeof h.commandWindows === "string" && sc
 const inner = c => /^C:\\Windows\\System32\\cmd\.exe \/d \/s \/c "set NoDefaultCurrentDirectoryInExePath=1&&node -e ([^"]*)" ; exit \$LASTEXITCODE$/u.exec(c)?.[1];
 ok(all.every(h => { const js = inner(h.commandWindows); return js && /^[\x20-\x7e]*$/u.test(h.commandWindows) && !/[\s"$`%!&|<>^\\]/u.test(js) && !/\bbash\b(?!'\))/u.test(js); }),
   "each Windows command is cmd.exe by its path starting node -e and one program, with no mark any shell reads inside it", all.map(h => h.commandWindows.slice(0, 40)).join(" | "));
+// (the edit and commit hooks elsewhere run that very program by node, #2616, its git bounded on both)
+ok([edit, commit].every(h => h.command === `node -e "${inner(h.commandWindows)}"` && h.command.includes(",killSignal:'SIGKILL'")),
+  "the edit and commit hooks' command elsewhere is node -e with the Windows command's own program, its git bounded", [edit, commit].map(h => h.command.slice(0, 60)).join(" | "));
 ok(all.every(h => atCopy(h.commandWindows, "vendor/core/").includes(`main:vendor/core/scripts/${scriptOf(h.command)}'`)),
   "a copy of the core at another path is read there by the Windows commands too");
 // (the agent-tools check reads each as the kit's form, fetching main's copy, at either path; and no other text)
