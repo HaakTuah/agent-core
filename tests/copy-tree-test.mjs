@@ -10,6 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { KEPT, copyTree, kept, coreIsFolder, entries, executable, recordModes } from "../scripts/copy-tree.mjs";
 import { untar } from "../scripts/releases.mjs";
+import { stays } from "../scripts/release-way.mjs";
 import { install } from "../scripts/sync.mjs";
 import { linkedAway, inTime, scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -56,6 +57,8 @@ write("reports/one.md", "the core's own\n");
 write("reports/deep/two.md", "the core's own\n");
 write("words/items-001.md", "the owner's own words\n");
 write("tests/one-test.mjs", "the core's own tests\n");
+write("core-changes/rules.md", "core only\n");
+write("setup/core-changes/x", "kept\n");
 
 const before = commit("* -text\n");
 ok(copyTree(before, repo) === whole(before), "a pin from before the line: the whole tree");
@@ -90,6 +93,9 @@ const all = commit("* -text\n/reports export-ignore\n/words export-ignore\n/test
 const allTree = copyTree(all, repo);
 ok(["AGENTS.md", "CLAUDE.md"].every((p) => paths(allTree).includes(p)), "a pin without the rule files' lines keeps both (#2590)");
 ok(allTree === archived(all) && !paths(allTree).some((p) => /^(reports|words|tests)\//.test(p)), "a pin with the tests line too: none of the three, exactly as git archive copies (#527)", `${allTree} against ${archived(all)}`);
+const changes = commit("* -text\n/core-changes export-ignore\n");
+ok(paths(ruleTree).includes("core-changes/rules.md") && copyTree(changes, repo) === archived(changes),
+  "only pins with the line leave core-changes/ out at the root (#692)");
 
 // any other spelling of the line: the whole tree, so only a copy that still holds the folder can equal it
 for (const [what, attributes] of [
@@ -182,6 +188,8 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const loop = fs.readFileSync(path.join(root, ".github/workflows/core.yml"), "utf8").match(/^\s*for kept in ([^;]*); do$/m);
 ok(loop && loop[1].trim() === KEPT.join(" "), "core.yml's loop names exactly the entries copy-tree.mjs keeps out", loop ? loop[1] : "no loop found");
 const lines = fs.readFileSync(path.join(root, ".gitattributes"), "utf8").split("\n").filter((line) => !/^[ \t\r]*#/.test(line) && /export-ignore/.test(line)); // (a comment, which git reads as none, may name it: "#" after spaces, tabs or carriage returns alone, as git skips them)
+ok(lines.includes("/core-changes export-ignore") && kept("core-changes/rules.md") && !stays("core-changes/rules.md"),
+  "the copy leaves core-changes/ out (#692), with no new trial exception (#2416)");
 ok(lines.every((line) => KEPT.some((name) => line === `/${name} export-ignore`)), "each export-ignore line of the core's .gitattributes names an entry both know, spelled as both read it", lines.join(" | "));
 // the core's own tests stand in tests/, which the copy leaves out (#527): one anywhere else would travel into every
 // project's copy, so every file a test's name ends in is under it, and tests/ holds nothing a project runs

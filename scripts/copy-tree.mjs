@@ -1,8 +1,7 @@
 // The tree a project's copy of the core must be: the core's at a pin, without the folders and files at its top that
-// commit's own .gitattributes keeps in the core alone (the lines `/reports export-ignore`, `/words export-ignore`,
-// `/tests export-ignore`, `/AGENTS.md export-ignore` and `/CLAUDE.md export-ignore`, which `git archive` obeys when the
-// sync makes the copy; #252, #527, #2590). A pin from before such a line keeps that entry, and so does any other
-// spelling of the line: each is read as a whole line, byte for byte, as
+// commit's own .gitattributes keeps in the core alone (one `/<name> export-ignore` line per entry in KEPT, which
+// `git archive` obeys when the sync makes the copy; #252, #527, #2590, #692). A pin from before such a line keeps
+// that entry, and so does any other spelling of the line: each is read as a whole line, byte for byte, as
 // core.yml reads it (`grep -x -F`). Only these names are read, the same list as core.yml's (copy-tree-test.mjs holds the
 // two and .gitattributes to it), so a line for another entry needs both changed first. Built in the repository whose git folder is
 // `gitDir` (a bare repository's own folder, or a clone's .git), from the pin's own entries: each call names that folder
@@ -20,10 +19,11 @@ import { gitExec } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
 guardProcess();
 
-export const KEPT = ["reports", "words", "tests", "AGENTS.md", "CLAUDE.md"];
-/** Whether a file's path (from the core's root) is one KEPT names or stands inside one: what the copy leaves out at a pin
- *  whose .gitattributes holds that entry's line (a pin from before it keeps the entry). */
-export const kept = (file) => KEPT.some((name) => file === name || file.startsWith(`${name}/`));
+// Only the entries the release rule names may change after the trial without a new one (#2416, point 7).
+export const KEPT_AT_CUT = ["reports", "words", "tests", "AGENTS.md", "CLAUDE.md"];
+export const KEPT = [...KEPT_AT_CUT, "core-changes"];
+/** Whether a file's path from the core's root is a named entry or stands inside one. */
+export const kept = (file, names = KEPT) => names.some((name) => file === name || file.startsWith(`${name}/`));
 const git = (args, gitDir, input) =>
   inBare(gitDir, args, { input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], maxBuffer: 1 << 26 });
 

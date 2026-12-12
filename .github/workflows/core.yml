@@ -241,11 +241,11 @@ jobs:
           # (the copy a folder, and entry by entry as the core's scripts/copy-tree.mjs compares, which says why; each path
           # quoted as git quotes it, so none prints raw or passes for two entries)
           entries() { git -C "$1" -c core.quotePath=true ls-tree -r --full-tree "$2" | sed 's/^100755 blob /100644 blob /'; }
-          # (the pin's tree without each top-level entry its .gitattributes keeps in the core, reports, words, tests and
-          # the core's own AGENTS.md and CLAUDE.md, built as scripts/copy-tree.mjs builds it, from the same list, so that
+          # (the pin's tree without each top-level entry its .gitattributes keeps in the core,
+          # built as scripts/copy-tree.mjs builds it, from the same list, so that
           # no name inside such a folder, however git quotes it, is taken for part of the copy)
           tree=$PIN
-          for kept in reports words tests AGENTS.md CLAUDE.md; do
+          for kept in reports words tests AGENTS.md CLAUDE.md core-changes; do
             if grep -q -s -x -F "/$kept export-ignore" .core-at-pin/.gitattributes; then
               # (the whole entry matched, its name after the first tab exactly that entry's, a dot in it a dot; grep's
               # "none left" is no fault, any other failure is)
