@@ -53,8 +53,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   project's own files name as the path its rules went to, by the map `scripts/moved.json` (#2472).
 - **Where a file stands says whom it is for** (#692, point 2): `floor/`, `roles/`, `tasks/`, `tools/` and `kinds/` hold what
   every project and the core read, `setup/` what a project reads and the core does not, its rule files in
-  `setup/rules/`, which the reading script reads in a project alone, and `core-changes/` what the core alone reads, which the copy leaves out once no file there holds a line a project reads (#692, point 5; the
-  core's `core-changes/rules.md`, "Where a file stands says whom it is for").
+  `setup/rules/`, which the reading script reads in a project alone, and `core-changes/` what the core alone reads.
+  A project's copy leaves that last folder out (the core's `core-changes/rules.md`, "Where a file stands says whom it is for").
 - **The roles** (`roles/`; core archive 234): one file for each role (the builder, the orchestrator, a reviewer, the
   stand-in, the auditor, the design session), read at that role's start with the shared files it names: `tasks/roles.md`, "A file
   for each role".
@@ -95,8 +95,9 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
 1. **An exact copy under `core/`** (or the folder the manifest's `Core:` line names, or carried by a library of the
    project's: point 8), pinned to one commit of this repository and never edited by hand: everything but
    `reports/`, the dated reports of this repository's own changes, `words/`, the record of the owner's word behind the
-   archive, `tests/`, the tests of the core's own scripts, and the core's own `AGENTS.md` and `CLAUDE.md`, which stay
-   here alone (`.gitattributes`; core archive 165; #252; #527; #2590). The packages of other publishers its scripts run are never in the copy: its
+   archive, `tests/`, the tests of the core's own scripts, and the core's own rules in `AGENTS.md`, `CLAUDE.md` and
+   `core-changes/`. Each stays here alone from the pin whose `.gitattributes` first leaves it out (core archive 165,
+   #252, #527, #2590, #692). The packages of other publishers its scripts run are never in the copy: its
    `.packages/package-lock.json` names each, at one exact version, and `core/scripts/install.mjs` installs them from
    npm's registry into `core/.packages/node_modules/`, which the copy's `.gitignore` keeps out of git (a dot folder, so
    that no workspace pattern of the project's own package list takes the copy's package list in): the sync runs it after
