@@ -28,7 +28,7 @@ taken at the dose, and its report stands with the audits' (`tasks/cleaning.md`).
   it lacks through checks and steps, each for one rule, and a reading of a whole project against the whole core found
   what none had: rules met only in part, many held by review or habit alone. Held by the sync's step
   (`core/scripts/steps.mjs`), read from the record; that a jump is said, by the sync's report alone.
-- **The reading asks what a project holds twice** (#1087). By default the reading of a project against the core
+- **The reading asks what a project holds twice**. By default the reading of a project against the core
   (above) asks too what the project holds twice or against the core, in this order of harm: a rule of its own that
   contradicts or loosens one it takes from the core and that the manifest's "Differences" does not declare; one that
   says what a rule of the core says, in meaning and intent, in other words; the same rule stated twice in its own files;
@@ -53,6 +53,6 @@ taken at the dose, and its report stands with the audits' (`tasks/cleaning.md`).
   goes for a likeness of words, that a script decides by meaning or takes out a rule's text, that a rule of the
   project's that adds to the core's goes, nor that the floor's text, or a project rule its `AGENTS.md` calls a safety
   rule, goes without its owner's word. Reason: a project that held its own rules before it took the core keeps
-  rules the core now holds, read twice by every session, and they drift apart. Held, for the script, by
-  `tests/twice-test.mjs` and `tests/twice-kept-test.mjs`, on a project holding each kind exactly and nearly; for the rest, by the reading's record and
-  its step, and by the reviews of each pull request that takes out or moves anything.
+  rules the core now holds, read twice by every session, and they drift apart. Held, for the script, in the core by
+  `tests/twice-test.mjs` and `tests/twice-kept-test.mjs` on exact and near matches of each kind in a project;
+  for the rest, by the reading's record and step and the reviews of each pull request that removes or moves anything.

@@ -51,16 +51,16 @@ owner's to accept: floor rule 18):
   copy and running the work-saved hook in the Git Bash beside git, which the quick check's stop puts first on its path;
   where one cannot run (no `main` fetched, no Git Bash, a project on a network path, where `cmd.exe` starts in Windows'
   own folder instead, Windows not under `C:\Windows`) it lets the call through, and the start says so once, with its
-  mend, save the last (#2277). Whether Codex on Windows runs them is the owner's test on #2277;
-  `tests/codex-windows-test.mjs` runs the commands alone in all three shells.
+  mend, save the last. On the core's #2277 the owner tests whether Codex runs them on Windows;
+  the core's `tests/codex-windows-test.mjs` runs just the commands in all three shells.
 - *Reads a page for another session:* not yet: the adviser's read of its page on subagents, on 10 December 2026,
-  found no built-in helper that holds no tool but a read of the web and no field that lists a helper's tools; what
-  that leaves open stands on #679, and till it is read an adviser on Codex sends each such read to the owner
+  found no built-in helper that holds no tool but a read of the web and no field that lists a helper's tools; until the open
+  point on the core's #679 is read, a Codex adviser sends such reads to the owner
   (`tasks/ways.md`).
 - *Condenses at:* the point a project sets as `model_auto_compact_token_limit`, in tokens, in its .codex/config.toml,
   which Codex loads once the owner trusts the project; unset, the model's own, which its documentation gives in no number. After
   it condenses a root session, a `SessionStart` hook whose matcher takes the source `compact` runs before the next
   request, mid-turn too, its words added to the context, so a hook can give the hand-off again. The starter kit sets
   no point, and its start hook, with no matcher, runs `work-saved.sh` at a condense too, which names no hand-off
-  (#2172). Its pages "Configuration Reference" and "Hooks" (developers.openai.com), read on 5 December 2026.
+  (core #2172). Its pages "Configuration Reference" and "Hooks" (developers.openai.com), read on 5 December 2026.
 - Its folder .codex, where it is the project's, is protected (floor rule 3).

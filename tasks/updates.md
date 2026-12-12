@@ -16,7 +16,7 @@ whose "Differences" a project lists; and before a session questions a rule of th
 - One is held back only for a reason (it breaks something, runs worse, changes its licence, or its project is abandoned
   or changes hands), written in the closed PR and an open issue.
 
-**A Dependabot pull request that falls behind is brought up to date by a session** (#1858, point 1). By default the
+**A Dependabot pull request that falls behind is brought up to date by a session**. By default the
 session that merges a Dependabot pull request whose branch is behind `main` brings it up to date by the host's own
 update of the branch (`gh api -X PUT repos/{owner}/{repo}/pulls/{n}/update-branch`), which adds a merge of `main` and
 nothing else, and never waits on the owner for it. The reviews and the checks that read Dependabot's own pull request
@@ -26,12 +26,12 @@ stands on the branch, Dependabot no longer takes its rebase command, and its rec
 serves instead. It does not mean a
 session pushes a change of its own to Dependabot's branch, nor that anything but `main` enters it: a pull request
 holding any other commit is Dependabot's own no longer. Reason: a session's post of the bot's command is refused by a
-tool's safety filter, so every stale update waited on the owner (#1749), which floor rule 14 forbids. Held by
+tool's safety filter, and waiting on the owner for every stale update breaks floor rule 14. Held by
 `scripts/security-review.mjs` with `scripts/clean-merges.mjs`, which pass Dependabot's own only where each commit not
 Dependabot's is a merge GitHub made and signed, git's own merge of its parents, its second the default branch's; that
 the session brings the branch up to date, by nothing yet.
 
-**An alert Dependabot does not mend** (#1142). By default a Dependabot alert's mend is Dependabot's own pull request,
+**An alert Dependabot does not mend**. By default a Dependabot alert's mend is Dependabot's own pull request,
 taken under floor rule 17. The one condition that changes it: the daily reading of the alerts (floor rule 9,
 `scripts/alerts.mjs`) files one as a bug issue, as that rule says.
 Then the builder that takes it takes a version that fixes the advisory, of the package itself or of the one that brings
@@ -42,8 +42,8 @@ function never called, a development tool that never reads such input), it files
 the owner to dismiss the alert as "Risk is tolerable", with that reason, and nothing waits on it; where it is, the
 weakness is reported privately (floor rule 9, "Reporting a weakness"), never in an issue. It does not mean that a session
 dismisses an alert, nor a package found bad, which floor rule 7 takes. Reason: an advisory's text is outsiders' (floor rule 4), and the most a planted one could ask is a
-version change, which passes every gate an update does. Held by `tests/alerts-test.mjs`, for the issue the reading
-files; the mend and the judgement, by none yet.
+version change, which passes every gate an update does. Held in the core by `tests/alerts-test.mjs` for the issue
+filed; the mend and the judgement, by none yet.
 
 **Node** runs the core's scripts in every project.
 - By default CI runs the exact version in the core's `.node-version`, the pin, and a cloud setup runs

@@ -47,7 +47,7 @@ job: the kinds `port` and `trial`. A move's record is a choice's, argued as `tas
   (`core/scripts/core-cost.mjs --pulls`). It does not mean a move is rolled back by a session's own choice. Reason: a
   move in steps is known to stall, a project left in two stacks pays for both, and a cap is only as good as the
   estimates it is compared with.
-- **A trial of a maintained tool replays the part's past bugs** (#593). By default a trial of a maintained tool in the
+- **A trial of a maintained tool replays the part's past bugs**. By default a trial of a maintained tool in the
   place of a part of the project's own, in the core under #534 or in any project, shows the two, old against new, on the
   same inputs. Where bugs were filed against the part it would replace, counted as `tasks/bugs.md`, "A part whose
   gaps repeat is read for its whole input", counts them, from the issues labelled `bug` that name the part's files (or,
@@ -58,10 +58,8 @@ job: the kinds `port` and `trial`. A move's record is a choice's, argued as `tas
   and on the part's line of the inventory where the project keeps one, beside the line `Tried:` that records the trial.
   A bug whose fix added or changed no test case is named on the line as not run. It does not mean a tool must read
   every one to be taken, nor that a case is ever written from what
-  an issue says, which may carry outside text (floor rules 4 and 5). Reason: 11 of the 30 bugs filed on the core by 17
-  November 2026 that were a case a check's writer had not thought of stood on the NuGet and copies checks, and whether a
-  tool tried in their place reads those cases is the best evidence that the move pays.
+  an issue says, which may carry outside text (floor rules 4 and 5). Reason: whether a tool handles the cases the old
+  part missed (as with the NuGet and copies checks) is the best evidence that the move pays.
 
-Held by: the inventory's check, in the core (`tests/mend-test.mjs`), which fails a part's line that records a trial and
-replays none of its bugs; and, for the rest, the reviews alone: the gates of a move, the description of the pull request
-that makes it.
+Held in the core by the inventory check (`tests/mend-test.mjs`), which fails a part's line with a trial but no
+record of replay. For the rest, reviews alone cover a move's gates and the pull request's description.
