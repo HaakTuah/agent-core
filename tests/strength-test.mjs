@@ -213,6 +213,38 @@ try {
   }
   r = run([], { STRENGTH_BASE: "no-such-branch" });
   ok(r.status === 1 && mended(r.stderr), "a base that is no commit here is refused, with its mend", r.stderr);
+  // #1968: unlike a project, the core also tries changes outside the mutation tool's report.
+  sh("rm", "-q", "core-manifest.md");
+  write("scripts/core-path.mjs", "");
+  write("AGENTS.md", MANIFEST("`node tool.mjs --report {report} {lines}`"));
+  write("tool.mjs", "import fs from 'node:fs'; fs.writeFileSync(process.argv[3], JSON.stringify({ files: {} }));\n");
+  write("checks/shape.json", JSON.stringify({ baseline: "own/shape.json", code: ["src"], tests: ["cases", "tests"] }));
+  write("tests/job-holds-test.mjs", "import fs from 'node:fs'; import assert from 'node:assert/strict'; assert.match(fs.readFileSync('.github/workflows/trial.yaml','utf8'), /name: example/);");
+  write("tests/own-description-test.mjs", "import fs from 'node:fs'; import assert from 'node:assert/strict'; assert.match(fs.readFileSync('.github/workflows/trial.yaml','utf8'), /run: echo example/);");
+  sh("add", "-A"); sh("commit", "-qm", "core");
+  write(".github/workflows/trial.yaml", "name: example\nrun: echo example\n");
+  const code = "export function choose(x) { if (x) return x; else return 0; }\nexport const both = (a,b) => a && b;\n";
+  write("src/cases.mjs", code);
+  write("cases/one.mjs", [
+    "import assert from 'node:assert/strict'; import fs from 'node:fs';",
+    "import { choose, both } from '../src/cases.mjs';",
+    "assert.match(fs.readFileSync('.github/workflows/trial.yaml','utf8'), /name: example/);",
+    "assert.equal(choose(2), 2); assert.equal(both(false,true), false);",
+    "assert.ok([].every(Boolean));",
+    "assert.ok([true].every(Boolean));",
+    "assert.ok(true);",
+    "if (false) assert.ok(choose(3));",
+  ].join("\n"));
+  sh("add", "-A");
+  r = run([], { STRENGTH_BASE: "HEAD" });
+  const reports = (where, result) => r.stdout.includes(where + " " + result);
+  ok(r.status === 0 && reports("trial.yaml:1 workflow line", "Killed") && reports("trial.yaml:2 workflow line", "Survived")
+    && reports("cases.mjs:1 branch", "Killed") && reports("cases.mjs:1 branch", "Survived")
+    && reports("cases.mjs:2 && term", "Killed") && reports("cases.mjs:2 && term", "Survived")
+    && reports("one.mjs:5 every assertion", "Survived") && reports("one.mjs:6 every assertion", "Killed")
+    && reports("one.mjs:7 empty assertion", "has no condition to prove") && reports("one.mjs:8 assertion", "Survived"),
+  "the core reports caught and missed faults of all four kinds on changed lines, separate from the tool", r.stdout + r.stderr);
+  ok(fs.readFileSync(path.join(dir, "src/cases.mjs"), "utf8") === code && !sh("diff"), "the trials changed no file of the working folder");
 } finally { removeScratch(dir); }
 
 console.log(`\n${count - failed} of ${count} passed`);
