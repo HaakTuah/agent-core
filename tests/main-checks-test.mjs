@@ -16,7 +16,7 @@ const windows = { ...cut, name: "upgrade (windows-latest, older-npm, main)" };
 const list = workflow_runs => ({ total_count: workflow_runs.length, workflow_runs });
 
 // The tip has the runs given. Its parent has a green push alone. Match the host's event filter on each call.
-function selected(runs, jobs, more = 0) {
+function selected(runs, jobs, more = 0, later = data => data) {
   return greenMain(dir, route => {
     if (route === `repos/${CORE}/actions/runs/4/jobs?per_page=100`) return JSON.stringify(jobs);
     const [path, query] = route.split("?"), params = new URLSearchParams(query);
@@ -25,7 +25,9 @@ function selected(runs, jobs, more = 0) {
     const all = sha === c4 ? runs : sha === c3 ? [push] : [];
     const data = list(all.filter(r => !event || r.event === event));
     if (sha === c4 && event !== "push") data.total_count += more;
-    return JSON.stringify(data);
+    const page = Number(params.get("page") ?? 1), size = Number(params.get("per_page"));
+    data.workflow_runs = data.workflow_runs.slice((page - 1) * size, page * size);
+    return JSON.stringify(page > 1 ? later(data) : data);
   }, 2).sha;
 }
 
@@ -46,6 +48,19 @@ try {
   assert.equal(selected([push, hourly, { ...manual, display_title: "tests, only windows", conclusion: "failure" }]), c3);
   assert.equal(selected([push, { ...failed, path: ".github/workflows/own-look.yml", status: "in_progress" }]), c4, "the daily try does not wait on itself");
   assert.equal(selected([push, hourly], null, 1), c3, "a partial list cannot clear the tip");
+  // A stationary main gains an hourly run even when that run skips its suites. The original push can be pages back.
+  const busy = n => [...Array.from({ length: n - 1 }, (_, i) => ({ ...hourly, id: 10 + i })), { ...push, id: 1 }];
+  for (const count of [100, 101, 200, 201, 1000]) {
+    assert.equal(selected(busy(count)), c4, `all ${count} runs passed`);
+  }
+  const many = busy(101);
+  assert.equal(selected([...many, release], { total_count: 1, jobs: [windows] }), c3, "a failed upgrade on page two holds the commit");
+  assert.equal(selected([...many, { ...failed, run_started_at: "2026-12-01T00:00:00Z" }]), c3, "a rerun on page two can be the newest full run");
+  assert.equal(selected(many, null, 0, data => ({ ...data, total_count: 100 })), c3, "the count changed between pages");
+  assert.equal(selected(many, null, 0, data => ({ ...data, workflow_runs: [] })), c3, "page two came back short");
+  assert.equal(selected(many, null, 0, data => ({ ...data, workflow_runs: [many[0]] })), c3, "a repeated run could hide another");
+  assert.equal(selected(many, null, 0, () => { throw new Error("unavailable"); }), null, "a failed page read takes no commit");
+  assert.equal(selected(busy(1001)), c3, "past the host's limit there is no proof of a pass");
   for (const event of ["schedule", "push", "workflow_dispatch"]) {
     const runs = [push, { ...release, event }];
     assert.equal(selected(runs, { total_count: 2, jobs: [cut, windows] }), c3, "a failed Windows upgrade holds the commit");

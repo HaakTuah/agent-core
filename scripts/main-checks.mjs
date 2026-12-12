@@ -6,6 +6,27 @@ export const OWN = ".github/workflows/release.yml";
 export const CUT_JOB = "release";
 export const passed = r => r?.status === "completed" && ["success", "skipped", "neutral"].includes(r.conclusion);
 
+// A page of 100 runs can exceed the 1 MB read limit just in repository and commit details. Have gh keep only
+// the fields the checks and full-tests.mjs use, leaving other answers (including jobs) alone.
+export const RUN_FIELDS = 'if (.workflow_runs | type) == "array" then {total_count, workflow_runs: [.workflow_runs[] | {id,path,event,status,conclusion,display_title,run_started_at}]} else . end';
+
+// A quiet main accumulates hourly runs. GitHub returns at most 1,000 results for a filtered run search. A list
+// that moves between pages can repeat a run and omit another even if its total has not changed.
+export function runsAt(query, read) {
+  const route = `${query}&per_page=100`, first = read(route), count = first?.total_count;
+  if (!Number.isSafeInteger(count) || count > 1000) return null;
+  if (count <= 100) return first; // held and platformChecks check the count even on a single page
+  const runs = [];
+  for (let page = 1; runs.length < count; page++) {
+    const part = page === 1 ? first : read(`${route}&page=${page}`), rows = part?.workflow_runs;
+    if (part?.total_count !== count || !Array.isArray(rows) || rows.length !== Math.min(100, count - runs.length)) return null;
+    runs.push(...rows);
+  }
+  const ids = runs.map(r => r?.id);
+  if (ids.some(id => !Number.isSafeInteger(id) || id < 1) || new Set(ids).size !== count) return null;
+  return { total_count: count, workflow_runs: runs };
+}
+
 // A refused cut is no check of the commit (#2355). Set it aside only where every other job passed, the Windows
 // upgrade included. Unlike the merge line, a project taking the commit cannot set aside a platform failure.
 function cutAlone(run, read) {

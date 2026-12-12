@@ -18,7 +18,7 @@ import { MODULES, THERE, leftOut } from "./reading.mjs";
 import { elsewhere, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { entries, notesAt, quietAt } from "./sync-notes.mjs";
-import { OWN, passed, platformChecks } from "./main-checks.mjs";
+import { OWN, RUN_FIELDS, passed, platformChecks, runsAt } from "./main-checks.mjs";
 export { OWN, CUT_JOB } from "./main-checks.mjs";
 guardProcess();
 
@@ -180,13 +180,13 @@ export function jumped(old, dir) {
 // Following main (#733): newest of its last `depth` first parents whose push passed and whose Windows checks
 // passed where they ran (#2613). `ask` returns the route's answer as text. No such commit or no answer: null SHA.
 // `dir` holds refs/heads/main in a bare repository or a work tree. Unreadable history throws.
-export function greenMain(dir, ask = route => execFileSync("gh", ["api", route], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 30000 }), depth = 30) {
+export function greenMain(dir, ask = route => execFileSync("gh", ["api", route, "--jq", RUN_FIELDS], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 30000 }), depth = 30) {
   const shas = git(["rev-list", "--first-parent", "-n", String(depth), "refs/heads/main"], gitDirOf(dir)).split("\n").filter(x => SHA.test(x));
   const read = query => JSON.parse(ask(`repos/${CORE}/actions/runs${query}`));
   for (const [i, sha] of shas.entries()) {
     const at = `?head_sha=${sha}&branch=main`;
     try {
-      if (held(read(`${at}&event=push&per_page=100`)).length || !platformChecks(read(`${at}&per_page=100`), read)) continue;
+      if (held(runsAt(`${at}&event=push`, read)).length || !platformChecks(runsAt(at, read), read)) continue;
     } catch { return { sha: null, said: `the host could not be asked for the checks of the core's main (gh signed in answers it), so no commit of it is taken` }; }
     return { sha, said: i === 0 ? `the core's main is at ${sha.slice(0, 7)}, its checks all passed` : `the core's main is at ${shas[0].slice(0, 7)}, whose checks have not all passed; the newest whose have is ${sha.slice(0, 7)}, ${i} commits back` };
   }
