@@ -216,8 +216,17 @@ ok(run("--raise").status === 1 && run("--raise", same).status === 1 && run("--ra
   const git = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8" });
   git("init", "-q"); fs.mkdirSync(path.join(repo, "scripts")); fs.writeFileSync(path.join(repo, "scripts", "size.mjs"), own);
   for (const m of ["base", "head"]) { git("add", "-A"); git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", m); }
-  // (git's config count given where the environment holds none, as on a runner, since the stand-in adds one to it)
-  const { env, ghData, ghLog } = ghStandIn({ ...process.env, GIT_CONFIG_COUNT: process.env.GIT_CONFIG_COUNT ?? "0" }, fs.mkdtempSync(path.join(tmp, "gh-")), repo);
+  const standIn = given => ghStandIn(given, fs.mkdtempSync(path.join(tmp, "gh-")), repo);
+  const adds = (given, n) => {
+    const e = standIn(given).env;
+    return e.GIT_CONFIG_COUNT === String(n + 1) && e[`GIT_CONFIG_KEY_${n}`] === `url.${repo.replaceAll("\\", "/")}.insteadOf`
+      && e[`GIT_CONFIG_VALUE_${n}`] === "https://github.com/someone/project.git"
+      && (!n || e.GIT_CONFIG_KEY_0 === given.GIT_CONFIG_KEY_0 && e.GIT_CONFIG_VALUE_0 === given.GIT_CONFIG_VALUE_0);
+  };
+  ok(adds({}, 0), "the stand-in adds git's first rewrite with the count unset (#804)");
+  ok(adds({ GIT_CONFIG_COUNT: "0" }, 0), "it does the same with a zero count");
+  ok(adds({ GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.autocrlf", GIT_CONFIG_VALUE_0: "false" }, 1), "it appends after a caller's setting");
+  const { env, ghData, ghLog } = standIn(process.env);
   const says = (login, author_association) => ({ user: { login, type: "User" }, author_association, body: "Leanness check: too little room." });
   fs.writeFileSync(ghData, JSON.stringify({ "issues/1/comments": [says("SomeOne", "OWNER"), says("writer", "COLLABORATOR"), says("reader", "MEMBER"), says("silent", "MEMBER"), says("outsider", "NONE"), says("bad;name", "MEMBER")],
     "collaborators/writer/permission$": right("writer", "write", "write", true), "collaborators/reader/permission$": right("reader", "read", "read", false) }));
