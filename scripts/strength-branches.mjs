@@ -6,7 +6,7 @@ import { budgetOf, LARGEST, parseWithin } from "./tree-walk.mjs";
 
 // A missing result means this file was not measured. A parser line has to mean the same as git's (#2425).
 export function branches(text, changed, test) {
-  if (text.length > LARGEST.javascript || /\r(?!\n)|[\u2028\u2029]/u.test(text)) return null;
+  if (typeof text !== "string" || text.length > LARGEST.javascript || /\r(?!\n)|[\u2028\u2029]/u.test(text)) return null;
   return inParser(import.meta.url, "read", text, changed, test);
 }
 

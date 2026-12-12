@@ -218,7 +218,9 @@ try {
   write("scripts/core-path.mjs", "");
   write("AGENTS.md", MANIFEST("`node tool.mjs --report {report} {lines}`"));
   write("tool.mjs", "import fs from 'node:fs'; fs.writeFileSync(process.argv[3], JSON.stringify({ files: {} }));\n");
-  write("checks/shape.json", JSON.stringify({ baseline: "own/shape.json", code: ["src"], tests: ["cases"] }));
+  write("checks/shape.json", JSON.stringify({ baseline: "own/shape.json", code: ["src"], tests: ["cases", "tests"] }));
+  write("tests/job-holds-test.mjs", "import fs from 'node:fs'; import assert from 'node:assert/strict'; assert.match(fs.readFileSync('.github/workflows/trial.yaml','utf8'), /name: example/);");
+  write("tests/own-description-test.mjs", "import fs from 'node:fs'; import assert from 'node:assert/strict'; assert.match(fs.readFileSync('.github/workflows/trial.yaml','utf8'), /run: echo example/);");
   sh("add", "-A"); sh("commit", "-qm", "core");
   write(".github/workflows/trial.yaml", "name: example\nrun: echo example\n");
   const code = "export function choose(x) { if (x) return x; else return 0; }\nexport const both = (a,b) => a && b;\n";

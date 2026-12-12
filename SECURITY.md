@@ -55,13 +55,16 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      `scripts/shape-files.mjs`, a link or what lies under one as no file, and each file of code by its reader through
      `scripts/shape-readers.mjs`: `scripts/code-shape.mjs`, `scripts/shape-csharp.mjs` and `scripts/shape-python.mjs`,
      and on the parser `scripts/javascript-functions.mjs`, `scripts/csharp-tree.mjs` and `scripts/python-tree.mjs`,
-     none of it run), and the rule
+     none of it run), the strength check's extra trials in the core (`scripts/strength.mjs` with
+     `scripts/strength-cases.mjs` and `scripts/strength-branches.mjs`, which read changed JavaScript and workflow
+     lines, changing a workflow only for the two named tests that read it as text and still match the base),
+     and the rule
      files the total read sums and reads for a cut or a join (`scripts/read-total.mjs`, which prints each name, as
      `scripts/reading.mjs` prints a changed path, with its control and bidirectional formatting characters written out
      as `\uXXXX`, and reads a link, what is no regular file of the checkout's own, and a name a rule
      file gives that is absolute or holds a ".." segment as no file; and the config of agreed floor moves,
      `.github/read-total.json`, read bounded, any shape but lists of `floor/topics/` paths as naming none); limits: 64 MB of git's answer (256 MB for the
-     comments proof, the selection and the total read, 16 MB for the manifest and for the entries of `scripts/holders/`, a tree's list or all their text, past which it is
+     comments proof, the selection, the extra trials and the total read, 16 MB for the manifest and for the entries of `scripts/holders/`, a tree's list or all their text, past which it is
      reported unread), and
      none in count, since every changed path is read, save the total read's 1 MB of a file's text, past which its size
      alone is counted, and 8 MB of all their text, 200 rule files (the only files of the core's own folder a project's
@@ -73,7 +76,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      (`scripts/tree-walk.mjs`), while of JavaScript and TypeScript it gives the parser nothing, reading their imports
      without it; and of each file of code the shape check reads, those limits of its readers, with 500,000 characters
      of JavaScript or TypeScript, past which the parser tells none of its functions, and 64 MB of the file, past which it
-     fails with its mend, and none in count, since every file its config names is read; and of all the files a pull request changes together, 4,000,000 characters and 1.5 s of reading, of any
+     fails with its mend, and none in count, since every file its config names is read; of the extra trials, 1,048,576
+     bytes per regular file through no link, 262,144 characters per workflow, the shape check's JavaScript limits
+     (500,000 characters, 2 s to parse, 250,000 nodes), past any of which that file is left out, 15 s shared across
+     trials with at most 3 s per test invocation and 100 locations shown; and of all the files a pull request changes together, 4,000,000 characters and 1.5 s of reading, of any
      one file of JavaScript, TypeScript or Python it leaves as it was, 4,000,000 characters, 1.5 s to link the files and follow
      the links from each test, a string a file that lists a folder holds past twice the longest path and 64 more read as naming none, and 3 s for the whole of it, the project's own files read too, past which the selection
      reads no more and runs the whole suite (`scripts/hurry.mjs`), as it does past 4,000,000 bytes of the files of C#
@@ -91,7 +97,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      rules file and the config `tests/select-test.mjs`, for C# `tests/select-csharp-held-test.mjs`,
      `tests/select-csharp-msbuild-test.mjs`, `tests/select-csharp-unsure-test.mjs` and, timed,
      `tests/select-csharp-slow-test.mjs`, for the entries' numbers, `tests/pr-description-entries-test.mjs`, and for the look's reader
-     `tests/look-order-test.mjs`.
+     `tests/look-order-test.mjs`, and for the extra strength trials `tests/strength-cases-test.mjs` and `tests/strength-test.mjs`.
    - a *progress file* as a pull request changes it, a fork's among them, the path a project's manifest gives it, and
      GitHub's list of open issues: read by the queue's reader (`scripts/queue.mjs`), and by the scheduled look's reader
      of the work standing still (`scripts/look.mjs`, its reader `scripts/look-pulls.mjs`, through `queue.mjs`'s placing

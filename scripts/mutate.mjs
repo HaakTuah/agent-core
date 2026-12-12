@@ -280,7 +280,8 @@ export function linkInstalled(installed, to, dir, links = linked, project = ".")
 // Each fault's status, in working copies side by side: Killed, Survived, NoCoverage, Timeout or Pending. Each test is
 // run once as it stands before a fault is first run against it (`asIs`, shared): one that fails there, or runs past
 // LONGEST, is left out.
-// The core's extra trials (#1968) supply a run that can stop even within one test, leaving that fault Pending.
+// In the core's extra trials (#1968) one test can run out of time. Another may still catch that fault, even
+// where its first test was already left untried on an earlier fault. Otherwise the result stays Pending.
 export async function judge(jobs, copies, budget, every = false, trial = run) {
   const until = Date.now() + budget * 1000, asIs = new Map(), left = new Set();
   const checked = (test, dir) => {
@@ -292,23 +293,23 @@ export async function judge(jobs, copies, budget, every = false, trial = run) {
   };
   const one = async (job, dir) => {
     const target = path.join(dir, job.file), mutated = job.text.slice(0, job.at) + job.replacement + job.text.slice(job.at + job.length);
-    let ran = false, status = null;
+    let ran = false, status = null, incomplete = false;
     job.killedBy = [];
     for (const test of job.tests) {
       const limit = await checked(test, dir);
-      if (limit === null) return "Pending";
+      if (limit === null) { incomplete = true; continue; }
       if (!limit) continue;
       ran = true;
       fs.writeFileSync(target, mutated);
       const { result } = await trial(test, dir, limit);
       fs.writeFileSync(target, job.text);
-      if (result === "pending") return "Pending";
+      if (result === "pending") { incomplete = true; continue; }
       if (result === "passed") continue;
       job.killedBy.push(test);
       status ??= result === "timeout" ? "Timeout" : "Killed";
       if (!every) return status;
     }
-    return status ?? (ran ? "Survived" : "NoCoverage");
+    return status ?? (incomplete ? "Pending" : ran ? "Survived" : "NoCoverage");
   };
   let next = 0;
   const worker = async dir => {

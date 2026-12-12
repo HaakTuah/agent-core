@@ -1,6 +1,6 @@
 // Extra trials in the core's strength check (#1968), reported apart from the project's mutation tool and its
 // baseline. The inputs are the added lines of git's diff in the core's workflows and the shape config's JavaScript
-// code and tests. A workflow is only text: remove a line in a working copy, and run the Node tests that name it.
+// code and tests. Remove a workflow line only for the tests below that read workflows as data.
 // strength-branches.mjs finds the other faults on the parser. mutate.mjs runs them all like its own, against the
 // tests as they stand first, in one temporary worktree. The trials share 15 seconds, leaving Stryker its own budget.
 // Node's own modules, the core's scripts and the parser they install.
@@ -9,17 +9,33 @@ import os from "node:os";
 import path from "node:path";
 import { logged, withoutMark } from "./guards.mjs";
 import { copyOf, judge, run, stopAll, takeAway, testsOf } from "./mutate.mjs";
-import { ownText } from "./own-read.mjs";
+import { MIB, ownText } from "./own-read.mjs";
 import { WORKFLOW } from "./power.mjs";
 import { notLinked, testsListed } from "./shape-files.mjs";
 import { branches } from "./strength-branches.mjs";
 import { CAUGHT, SURVIVED, counted } from "./strength-report.mjs";
+import { WORKFLOW as TESTS } from "./tests-parts.mjs";
+import { LONGEST as YAML_LIMIT } from "./yaml-keys.mjs";
 
 const WORKFLOWS = [".github/workflows/*.yaml", ".github/workflows/*.yml"];
 const JS = /\.[cm]?js$/u;
 
+// A name in the text is not enough: some tests actually run the workflow's shell. Only these reviewed readers,
+// and only while unchanged: tests-parts reads the tests matrix directly and job-holds reads every workflow as YAML.
+export function workflowReaders(file, tests, unchanged) {
+  const readers = file === TESTS ? ["tests/tests-parts-test.mjs"] : [];
+  readers.push("tests/job-holds-test.mjs");
+  return readers.filter(t => Object.hasOwn(tests, t) && tests[t] && unchanged(t, tests[t]));
+}
+
+export function trialText(file, root = ".") {
+  try { return ownText(notLinked(file, root), { root, linked: false, bound: MIB }); }
+  catch { return null; }
+}
+
 // A nonblank line other than a comment, including the last one with no line end.
 export function workflow(text, changed) {
+  if (typeof text !== "string" || text.length > YAML_LIMIT) return null;
   const out = [];
   let line = 1, at = 0;
   for (const part of text.split("\n")) {
@@ -44,18 +60,19 @@ export function spread(jobs) {
   return ranked.sort((a, b) => a.rank - b.rank).map(r => r.job);
 }
 
-function plan(config, code, changed, until) {
+function plan(config, code, changed, unchanged, until) {
   const files = testsListed(config).filter(f => JS.test(f));
-  const tests = Object.fromEntries(files.map(f => [f, ownText(f, { linked: false }) ?? ""]));
+  const tests = Object.fromEntries(files.map(f => [f, trialText(f) ?? ""]));
+  const extra = changed([...WORKFLOWS, ...files]);
   const jobs = [], unread = [], empty = [];
-  for (const [file, lines] of [...changed([...WORKFLOWS, ...files]), ...code]) {
+  for (const [file, lines] of [...extra, ...code]) {
     const flow = WORKFLOW.test(file);
     if (!flow && !JS.test(file)) continue;
     if (Date.now() >= until) { unread.push(file); continue; }
-    const test = Object.hasOwn(tests, file), text = ownText(notLinked(file), { linked: false });
+    const test = Object.hasOwn(tests, file), text = trialText(file);
     const found = text === null ? null : flow ? workflow(text, lines) : branches(text, lines, test);
     if (!found) { unread.push(file); continue; }
-    const against = test ? [file] : testsOf(file, tests);
+    const against = flow ? workflowReaders(file, tests, unchanged) : test ? [file] : testsOf(file, tests);
     for (const fault of found) {
       if (fault.replacement === null) empty.push({ ...fault, file });
       else jobs.push({ ...fault, file, text, tests: against });
@@ -100,10 +117,10 @@ export function details(jobs, empty) {
   return lines;
 }
 
-export async function examples(config, code, changed) {
+export async function examples(config, code, changed, unchanged) {
   try {
     const until = Date.now() + BUDGET;
-    const { jobs, unread, empty } = plan(config, code, changed, until);
+    const { jobs, unread, empty } = plan(config, code, changed, unchanged, until);
     const left = jobs.length ? await tryInCopy(jobs, until) : [];
     const lines = [];
     if (unread.length) lines.push(`Extra trials: ${unread.length} files not read within the limits.`);

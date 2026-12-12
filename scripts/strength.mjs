@@ -215,7 +215,11 @@ async function onPullRequest(p, base) {
   const still = ids.length ? again(ofKinds(around), lines => ofKinds(measured(p, lines, baseline)), found) : [];
   const { lines, fails } = verdict({ faults, still, baseline, was, at: p.at, deleted, touched, texts: read });
   // Only in the core. These extra trials report separately, with no say in the verdict or the baseline.
-  if (p.home === "" && coreItself()) lines.push(...await examples(p.config, changed, files => changedLines(base, files)));
+  if (p.home === "" && coreItself()) {
+    // Read both nominated workflow readers as the base holds them. Git's changed lines alone miss a deletion.
+    const unchanged = (file, text) => tolerant(() => git(["show", `${base}:${file}`]).replaceAll("\r\n", "\n")) === text.replaceAll("\r\n", "\n");
+    lines.push(...await examples(p.config, changed, files => changedLines(base, files), unchanged));
+  }
   for (const l of lines) (l.startsWith("FAIL") ? console.error : console.log)(logged(l));
   summary(lines);
   return fails ? 1 : 0;

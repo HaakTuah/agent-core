@@ -1,10 +1,15 @@
 // #1968: the core's extra strength trials choose the changed lines alone and never count their budget as a catch.
 // The four kinds through the check itself are in tests/strength-test.mjs.
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { branches } from "../scripts/strength-branches.mjs";
-import { bounded, details, spread, workflow } from "../scripts/strength-cases.mjs";
+import { bounded, details, spread, trialText, workflow, workflowReaders } from "../scripts/strength-cases.mjs";
+import { MIB } from "../scripts/own-read.mjs";
+import { LARGEST } from "../scripts/tree-walk.mjs";
+import { LONGEST as YAML_LIMIT } from "../scripts/yaml-keys.mjs";
 import { MARK } from "../scripts/own-mend.mjs";
-import { judge } from "../scripts/mutate.mjs";
+import { judge, LONGEST } from "../scripts/mutate.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 const one = new Set([1]);
@@ -16,6 +21,35 @@ const part = (text, f) => text.slice(f.at, f.at + f.length);
   assert.deepEqual(found.map(f => f.line), [4, 5]);
   assert.equal(change(text, found[0]), text.replace("  run: echo one\r\n", ""));
   assert.equal(change(text, found[1]), text.replace("  run: echo two", ""));
+}
+{
+  const all = "tests/job-holds-test.mjs", direct = "tests/tests-parts-test.mjs";
+  const tests = { [all]: "reads all", [direct]: "reads the matrix", "tests/own-description-test.mjs": "runWorkflow", "tests/workflows-test.mjs": "shell" };
+  const same = (f, text) => text === tests[f];
+  assert.deepEqual(workflowReaders(".github/workflows/tests.yml", tests, same), [direct, all]);
+  assert.deepEqual(workflowReaders(".github/workflows/own-description.yml", tests, same), [all]);
+  assert.deepEqual(workflowReaders(".github/workflows/tests.yml", { ...tests, [direct]: "changed" }, same), [all]);
+  assert.deepEqual(workflowReaders(".github/workflows/trial.yaml", { ...tests, [all]: "" }, same), []);
+  assert.deepEqual(workflowReaders(".github/workflows/tests.yml", {}, same), []);
+}
+{
+  const root = scratchDir("strength-bounds-");
+  try {
+    const file = "input.js";
+    fs.writeFileSync(path.join(root, file), "a".repeat(MIB));
+    assert.equal(trialText(file, root).length, MIB);
+    fs.appendFileSync(path.join(root, file), "b");
+    assert.equal(trialText(file, root), null);
+    for (const name of [null, "", "./", "../outside", "gone", path.join(root, file)]) assert.equal(trialText(name, root), null);
+  } finally { removeScratch(root); }
+  assert.equal(workflow("a".repeat(YAML_LIMIT), one)[0].length, YAML_LIMIT);
+  assert.equal(workflow("a".repeat(YAML_LIMIT + 1), one), null);
+  assert.equal(workflow(null, one), null);
+  assert.deepEqual(workflow("", one), []);
+  assert.deepEqual(workflow("name: hi", new Set([-1, 0, 2])), []);
+  assert.equal(branches("a && b".padEnd(LARGEST.javascript), one, false).length, 2);
+  assert.equal(branches("a && b".padEnd(LARGEST.javascript + 1), one, false), null);
+  assert.equal(branches({}, one, false), null);
 }
 {
   const text = "const ok = a && !said && inSet(x); // && no";
@@ -75,6 +109,23 @@ const part = (text, f) => text.slice(f.at, f.at + f.length);
     const passes = async () => { clock = 5000; return { result: "passed", took: 0 }; };
     await judge([afterStart], [dir], 10, false, bounded(5000, passes, () => clock));
     assert.equal(afterStart.status, "Pending");
+    const pair = () => ({ ...job, tests: ["slow", "fast"], status: undefined });
+    const first = pair(), next = pair(), seen = [];
+    const runPair = async name => {
+      seen.push(name);
+      if (name === "slow") return { result: "pending" };
+      return { result: seen.length === 3 ? "failed" : "passed", took: 0 };
+    };
+    await judge([first, next], [dir], 10, false, runPair);
+    assert.deepEqual(seen, ["slow", "fast", "fast", "fast"]);
+    assert.equal(first.status, "Killed");
+    assert.deepEqual(first.killedBy, ["fast"]);
+    assert.equal(next.status, "Pending");
+    const during = pair();
+    const late = async (name, at, limit) => ({ result: limit === LONGEST ? "passed" : name === "slow" ? "pending" : "failed", took: 0 });
+    await judge([during], [dir], 10, false, late);
+    assert.equal(during.status, "Killed");
+    assert.deepEqual(during.killedBy, ["fast"]);
   } finally { removeScratch(dir); }
 }
 console.log("ok   changed workflow and JavaScript lines, empty assertions, the budget and plain locations");
