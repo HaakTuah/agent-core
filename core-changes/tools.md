@@ -64,5 +64,5 @@ open, only where it is run with `--open` and gh answers.
 | Starts a session of its own, for the adviser (`roles/adviser.md`) | carried: `tools/claude-sessions.md` | not yet: #907 | not yet: #907 | not yet: #907 | not yet: #907 |
 | The helper its adviser starts to read a page for a session whose network refused it (`tasks/ways.md`; #2306) | carried: `tools/claude-sessions.md`, its *Reads a page for another session:* | not yet | not yet | not yet | not yet |
 | What it cannot do that a rule needs | carried: `tools/claude-auto-mode.md` | carried: `tools/codex.md`, its app on GitHub pushes nothing | not yet | not yet | not yet |
-| The staged run | carried: `scripts/staged.mjs`, every case passed | not yet | not yet: #400 | not yet | not yet |
+| The staged run | carried: `scripts/staged.mjs` reports the current standing. See "Proven by the staged cases, tool by tool" above for when proof expires | not yet | not yet: #400 | not yet | not yet |
 | Its issue for what is not yet carried | none | #679 | #680 | #681 | #682 |
