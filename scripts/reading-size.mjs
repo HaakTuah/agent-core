@@ -40,7 +40,7 @@ import { ownText } from "./own-read.mjs";
 import { ASK, entryFor, markOf, unanswered } from "./split-mark.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
-import { moved } from "./moved.mjs";
+import { movedFiles } from "./moved.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
@@ -81,21 +81,29 @@ const kb = n => (n / 1024).toFixed(1);
 const ofCore = coreItself(".") ? [] : [copyOf("."), ...[floorCopy(".")].filter(Boolean)];
 const skip = [...ofCore, ...(marks.skip ?? [])];
 const fail = [], notes = [], asked = [];
-// (a path under the copy that the core's rules left, as its map holds them (moved.mjs), to the path it now has: noted,
-// never failed, since the sync's step writes it so only once the sync's pull request merges (step-writers.mjs,
-// writeMoved; #2472); the core's own repository, which holds no copy, has none)
-const MOVED = ofCore.length ? moved() : {}, copy = ofCore[0];
-const leftTo = f => (copy && f.startsWith(copy) && Object.hasOwn(MOVED, f.slice(copy.length)) ? `${copy}${MOVED[f.slice(copy.length)]}` : null);
+// (the sync's step writes exact moves only once the sync merges: note an old path without failing it, naming a
+// replacement only where the step can write one; #2472, #2566)
+const copy = ofCore[0], moved = copy ? movedFiles() : new Map();
 
 // the files every session reads; their total, the project's own alone (the core's copy left out)
+const counted = [];
 let total = 0, core = 0;
 for (const [f, mark] of Object.entries(marks.read)) {
-  if (!tracked.has(f) && leftTo(f)) { notes.push(ownMend`${f} is listed under "read" in ${MARKS} at a path the core's rules left, now ${leftTo(f)}, so it is not counted and fails nothing. Mend: name it ${leftTo(f)} there, as the sync's step does once the sync merges`); continue; }
-  if (!tracked.has(f)) { fail.push(ownMend`${f} is listed under "read" in ${MARKS} but is no tracked file. Mend: in ${MARKS}, name it as it now stands, or take it out where no session reads it`); continue; }
+  if (!tracked.has(f)) {
+    const file = copy && f.startsWith(copy) ? moved.get(f.slice(copy.length)) : undefined;
+    if (file === undefined) fail.push(ownMend`${f} is listed under "read" in ${MARKS} but is no tracked file. Mend: in ${MARKS}, name it as it now stands, or take it out where no session reads it`);
+    else if (file === null) notes.push(ownMend`${f} is listed under "read" in ${MARKS}, but its rules now stand in several files, so it is not counted and fails nothing. Mend: name the files every session now reads in its place, each with its own mark`);
+    else {
+      const to = `${copy}${file}`;
+      notes.push(ownMend`${f} is listed under "read" in ${MARKS} at a path the core's rules left, now ${to}, so it is not counted and fails nothing. Mend: name it ${to} there, as the sync's step does once the sync merges`);
+    }
+    continue;
+  }
   // (a device, a pipe or a folder, or a link to one, is never read: a device can be endless, and a pipe never ends; nor
   // is a link that leads out of the project, to no file of its own; #446)
   if (leadsOut(".", f) || !fs.statSync(f, { throwIfNoEntry: false })?.isFile()) { fail.push(ownMend`${f} is listed under "read" in ${MARKS} but is no regular file of the project's own (a folder, a device, a pipe, a link to one, or a link that leads out of the project), which no session reads. Mend: make it a file of the project's own, or take it out of "read" in ${MARKS}`); continue; }
   const n = size(f);
+  counted.push(`${f} ${kb(n)} KB`);
   if (ofCore.some(p => f.startsWith(p))) core += n; else total += n;
   if (n > mark) fail.push(ownMend`${f} is ${n} bytes, past its mark of ${mark}. Mend: make it smaller, moving what no session needs at every start to a file read when needed; or, once a fresh session that wrote none of it has read the project's own such files whole for more to trim and found too little, raise its mark in ${MARKS}`);
   else if (mark > marks.each && n < mark) fail.push(ownMend`${f} has shrunk to ${n} bytes. Mend: lower its mark in ${MARKS} from ${mark} to ${Math.max(n, marks.each)}`);
@@ -196,6 +204,6 @@ for (const f of Object.keys(marks.past)) if (!big.includes(f)) fail.push(ownMend
 for (const n of notes) console.log(asText(`note ${n}`));
 for (const x of fail) console.error(asText(`FAIL: ${x}`));
 if (fail.length) process.exit(1);
-console.log(asText(`ok   read by every session: ${Object.keys(marks.read).map(f => `${f} ${kb(size(f))} KB`).join(", ")}; the project's own ${kb(total)} of ${kb(marks.total)} KB. `
+console.log(asText(`ok   read by every session: ${counted.join(", ")}; the project's own ${kb(total)} of ${kb(marks.total)} KB. `
   + `Past ${kb(marks.split)} KB: ${big.join(", ") || "none"}${base ? asked.length ? `, ${asked.length} changed here asked above` : ", none changed here unasked" : ""}`
   + (marks.reports ? `; reports past it: ${Object.keys(sizes).length}` : "")));
