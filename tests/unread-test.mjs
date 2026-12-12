@@ -83,6 +83,55 @@ jobs:
   try { runWorkflow(text, opts); } catch (e) { strict = e.message; }
   ok(/does not know/u.test(strict ?? ""), "  without sayUnread, a form it cannot read still throws, so a test of the core's own workflows fails and teaches it", strict);
 
+  // #1282: an unread step cannot erase a failure in the same combination or lend a result to a job behind it.
+  const mixed = runWorkflow(`on: push
+jobs:
+  grid:
+    strategy: {matrix: {mode: [bad, good]}}
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "\${{ matrix.mode }}" = good
+      - if: always()
+        run: echo later
+        shell: pwsh
+  behind:
+    needs: grid
+    if: always()
+    steps: [{run: echo}]
+`, { ...opts, sayUnread: true });
+  ok(mixed[0].ran && !mixed[0].passed && mixed[0].unread?.includes("pwsh") && !mixed[1].ran && mixed[1].unread?.includes("pwsh")
+    && !mixed[2].ran && mixed[2].unread?.includes("needs grid"),
+    "the failed combination ran, the one with no failure remains unread alone, and their dependent is still unread", JSON.stringify(mixed));
+
+  const key = "checks.yml/job";
+  const checkPair = (then, now, count, mend) => {
+    const pair = [then ? { [key]: then } : {}, { [key]: now }];
+    const record = trialRecord(SHA("a"), "2026-11-24", [pair], [SYNC], [OTHER]);
+    const { held } = trialAt(record.commit, args => args[0] === "show" ? JSON.stringify(record) : "");
+    ok(record[count] === 1 && Object.values(compared(...pair)).flat().length === 1 && (mend ? held?.includes(mend) : held === null),
+      `${then ?? "absent"} then ${now} counts once as ${count} with its own release decision`, JSON.stringify({ record, held }));
+  };
+  const release = "find the release's fault", runner = "teach the core's workflow runner";
+  checkPair("passed", "failed-unread", "failedAfter", release);
+  checkPair(null, "failed-unread", "failedAfterAlone", release);
+  checkPair("failed", "failed-unread", "unreadAfter", runner);
+  checkPair("failed-unread", "failed", "unreadBefore", runner);
+  checkPair("failed-unread", "unread", "unreadAfter", runner);
+  checkPair("failed-unread", "failed-unread", "unreadBefore", runner);
+  checkPair("failed", "failed", "failedBoth", null);
+  checkPair(null, "invalid-call", "failedAfterAlone", release);
+  checkPair("failed", "invalid-call", "failedAfterAlone", release);
+  checkPair("invalid-call", "failed", "failedAfterAlone", release);
+  checkPair("invalid-call", "invalid-call", "failedBoth", null);
+  checkPair("passed", "invalid-call", "failedAfter", release);
+  checkPair("unread", "invalid-call", "failedAfterAlone", release);
+  checkPair("unread", "failed-unread", "unreadBefore", runner);
+  checkPair("failed-unread", "passed", "fixedAfter", null);
+  const overlap = compared({ "a.yml/x": "invalid-call", "a.yml/x/y": "passed" }, { "a.yml/x": "invalid-call" });
+  const under = compared({ "a.yml/x": "failed-unread", "a.yml/x (one)": "failed" }, { "a.yml/x (one)": "failed" });
+  ok(overlap.failedAfterAlone.join() === "a.yml/x" && under.unreadBefore.join() === "a.yml/x (one)",
+    "a standing failure cannot hide the loss of a job under a call or a previously unread matrix", JSON.stringify({ overlap, under }));
+
   // (#1263, point 2, as #1257 sets it: a job that ran before and could not be read after holds the cut, never failed both;
   // one read in neither run is not measured, a class of its own that holds nothing)
   const c = compared({ "ci.yml": "failed", "own.yml/a": "passed", "own.yml/b": "unread", "own.yml/c": "unread", "own.yml/d": "unread", "gone.yml/x": "passed", "m.yml/grid": "unread", "m2.yml/grid": "passed" },
