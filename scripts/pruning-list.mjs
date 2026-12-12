@@ -151,7 +151,7 @@ export function list(input) {
   const p = ordered(record), now = p.at(-1), first = refs => unheldLines(input, refs);
   const absent = "- No pruning is recorded yet: nothing to answer (`node scripts/pruning.mjs --due`).";
   if (!now) return note(full, refs => [...first(refs), absent], [absent]);
-  const goes = [], cheaper = [], early = [], unread = [], unjudged = [], seen = ever(p, since);
+  const goes = [], cheaper = [], early = [], unread = [], unjudged = [], seen = ever(p, since, steps);
   let stays = 0;
   for (const r of all) {
     const j = judged(r, { named, numbers, cases, steps, starts, toolStarts, called, hooks, now, seen });

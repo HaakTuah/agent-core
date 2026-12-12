@@ -8,10 +8,13 @@ import { DIRECT } from "./pruning-record.mjs";
 import { ROOT } from "./rules.mjs";
 import { parseBounded } from "./guards.mjs";
 import { dayOf, shallowGap } from "./shallow.mjs";
-import { readOwn } from "./own-read.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { installed, notInstalled } from "./packages.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { readBlobs } from "./blobs.mjs";
+import { parseYaml } from "./parse-yaml.mjs";
+import { currentStep } from "./pruning-questions.mjs";
 import { pullNumberOf } from "./pull-number.mjs";
 guardProcess();
 
@@ -47,18 +50,95 @@ export function joinedCounter(root = ROOT) {
   return { joined: r => { try { return joinedIn(r, root); } catch (e) { gap ??= e.message; return null; } }, gap: () => gap };
 }
 
-// The workflows' named steps at `root`: { path: [{ name, run, lines }] }, read by the core's reader of YAML
-// (parse-yaml.mjs), `lines` those each spans (check-cost.mjs's stepLines); a workflow it cannot read has none, but
+// A step's identity for a rename: the job and the whole step apart from its name. A second step with the same
+// body in that job breaks the chain, as does a missing step. A fire carries no job, so a name duplicated anywhere
+// in the workflow, or used again outside its chain, cannot stand for one step.
+function follow(yaml, before, seen, ambiguous) {
+  const next = new Map(), names = new Set();
+  let count = 0;
+  for (const [job, j] of Object.entries(yaml.jobs ?? {})) {
+    for (const { name, ...body } of j.steps ?? []) {
+      if (++count > 5000 || (typeof body.run !== "string" && typeof body.uses !== "string")) return null;
+      const key = JSON.stringify([job, body]), prior = before.get(key);
+      if (names.has(name) || (seen.has(name) && prior?.name !== name)) ambiguous.add(name);
+      names.add(name);
+      seen.add(name);
+      const chain = prior?.chain ?? new Set();
+      chain.add(name);
+      next.set(key, next.has(key) || typeof name !== "string" ? null : { name, chain });
+    }
+  }
+  return next;
+}
+
+// Git's first-parent changes, newest first, then their blobs in one batch (blobs.mjs, 1 MiB per blob, no NUL).
+// At most 4 calls, 10 seconds each. Reject a partial list (1 MiB, 4096 changes) or batch (64 MiB). A deletion,
+// link or change of type leaves a gap in that file's history. No path or name from a run is given to git.
+function historyAt(root) {
+  const ask = (args, ids) => gitExec(["--no-replace-objects", ...args], { cwd: root, timeout: 10000,
+    stdio: ["pipe", "pipe", "ignore"], maxBuffer: ids ? 64 * MIB : MIB, input: ids && ids.join("\n") + "\n" });
+  try {
+    if (ask(["rev-parse", "--is-shallow-repository"]).toString().trim() !== "false") return null;
+    const fields = ask(["log", "--first-parent", "--no-renames", "--format=", "--raw", "--no-abbrev", "-z",
+      "HEAD", "--", ".github/workflows/"]).toString().split("\0");
+    if (fields.pop() !== "" || fields.length % 2 || fields.length > 2 * 4096) return null;
+    const files = new Map();
+    for (let i = 0; i < fields.length; i += 2) {
+      const file = fields[i + 1], versions = files.get(file) ?? [];
+      const blob = /^:\d{6} 100(?:644|755) [a-f0-9]{40,64} ([a-f0-9]{40,64}) [AM]$/u.exec(fields[i])?.[1];
+      versions.push(blob);
+      files.set(file, versions);
+    }
+    const ids = [...files.values()].flat(), { text } = readBlobs(ids, ask);
+    if (!text) return null;
+    const sizes = new Map([...text].map(([id, source]) => [id, Buffer.byteLength(source)]));
+    if (ids.reduce((n, id) => n + (sizes.get(id) ?? 0), 0) > 64 * MIB) return null;
+    return { files, text };
+  } catch { return null; }
+}
+
+// Only a workflow whose current names miss a key needs its past YAML parsed, once and in full. Limit the text
+// parsed across histories too (a revision can reuse a blob), with parseYaml's own 256 K character limit on each.
+function formerNames(history, file, text) {
+  const versions = history?.files.get(file);
+  if (!versions || history.text.get(versions[0]) !== text) return new Map();
+  const seen = new Set(), ambiguous = new Set(), former = new Map();
+  let last = new Map();
+  try {
+    for (const id of versions.toReversed()) {
+      const source = history.text.get(id);
+      if (!source) return new Map();
+      last = follow(parseYaml(source), last, seen, ambiguous);
+      if (!last) return new Map();
+    }
+  } catch { return new Map(); }
+  for (const row of last.values()) {
+    if (!row || ambiguous.has(row.name)) continue;
+    for (const old of row.chain) if (old !== row.name && !ambiguous.has(old)) former.set(old, row.name);
+  }
+  return former;
+}
+
+// The workflows' named steps at `root`: { path: [{ name, run, lines, was }] }, read by the core's reader of YAML
+// (parse-yaml.mjs), `lines` those each spans (check-cost.mjs's stepLines), `was(old)` whether git proves the step
+// had that name. Only the first query loads the history. A workflow it cannot read has no steps, but
 // where the YAML package is not installed it throws, with the mend, rather than read every one as having none (#1849).
 export async function stepsAt(root = ROOT) {
   if (!installed("yaml")) throw new Error(`no step of any workflow was read: ${notInstalled("yaml")}`);
-  const { parseYaml } = await import("./parse-yaml.mjs"), { stepLines } = await import("./check-cost.mjs"), dir = path.join(root, ".github", "workflows"), out = {};
+  const { stepLines } = await import("./check-cost.mjs"), dir = path.join(root, ".github", "workflows"), out = {};
+  let history;
   for (const f of fs.readdirSync(dir).filter(x => /\.ya?ml$/u.test(x))) {
     let yaml = {}, text = "";
     try { text = readOwn(path.join(dir, f), { root }); yaml = parseYaml(text); } catch { /* (none read) */ }
     const list = Object.values(yaml.jobs ?? {}).flatMap(j => (Array.isArray(j?.steps) ? j.steps : [])).filter(st => typeof st?.name === "string").map(st => ({ name: st.name, run: st.run ?? "" }));
-    const spans = stepLines(text, list);
-    out[`.github/workflows/${f}`] = list.map((st, i) => ({ ...st, lines: spans[i] }));
+    const file = `.github/workflows/${f}`, spans = stepLines(text, list);
+    let former;
+    const renamed = old => {
+      if (history === undefined) history = historyAt(root);
+      former ??= formerNames(history, file, text);
+      return former.get(old);
+    };
+    out[file] = list.map((st, i) => ({ ...st, lines: spans[i], was: old => renamed(old) === st.name }));
   }
   return out;
 }
@@ -137,11 +217,11 @@ export const firedOf = span => runsRead(span).fired;
 // The same runs read once for the checks' cost too (check-cost.mjs): { fired, ran: { step: { heads, prs, seconds } } },
 // for each step of `known` the run read: the heads and the pull requests it failed on, and how long it ran each time
 // it passed or failed (a step skipped after a failure ran no time).
-export function runsRead({ repo, from, to, gh, known }) {
+export function runsRead({ repo, from, to, gh, known, steps }) {
   const fired = {}, ran = {}, read = x => x.path && Number.isInteger(x.id) && (!["success", "skipped"].includes(x.conclusion) || x.run_attempt > 1);
   for (const run of pagedOf(`repos/${repo}/actions/runs?event=pull_request&created=${from.slice(0, 10)}..${to.slice(0, 10)}`, "workflow_runs", gh).filter(read)) {
     for (const x of pagedOf(`repos/${repo}/actions/runs/${run.id}/jobs?filter=all`, "jobs", gh).flatMap(j => j.steps ?? [])) {
-      const id = `${run.path}#${x.name}`;
+      const key = `${run.path}#${x.name}`, id = known.has(key) ? key : currentStep(steps, key);
       if (known.has(id)) tally(ran[id] ??= { heads: [], prs: [], seconds: [] }, fired, id, run, x);
     }
   }
@@ -175,9 +255,9 @@ async function citedOf({ repo, from, to, gh, all }) {
 // fires (of the steps `stepsOfRule(key)` gives), or the corrections of a kind; the failed steps only of `known`.
 export async function counts({ repo, from, to, owner, gh, all, numbers, stepsOfRule, known, steps = {}, files = [] }) {
   const span = { repo, from, to, owner, gh }, { ruleOf } = await import("./review-record.mjs"), cost = await import("./check-cost.mjs"), { pagesOf } = await import("./labels.mjs");
-  const { findings, inline, merged } = await findingsOf(span), { direct, corrections } = await outcomesOf(span), { fired, ran } = runsRead({ ...span, known }), cited = await citedOf({ ...span, all });
+  const { findings, inline, merged } = await findingsOf(span), { direct, corrections } = await outcomesOf(span), { fired, ran } = runsRead({ ...span, known, steps }), cited = await citedOf({ ...span, all });
   const bugs = pagesOf(`repos/${repo}/issues?labels=bug&state=all&since=${from}`, gh);
-  const checks = cost.costs({ fired, ran, wrongly: cost.wronglyOf(bugs, { ...span, known }), weak: cost.weakOf(inline, { from, to, steps, known }) });
+  const checks = cost.costs({ fired, ran, wrongly: cost.wronglyOf(bugs, { ...span, known, steps }), weak: cost.weakOf(inline, { from, to, steps, known }) });
   const of = {
     findings: key => findings.get(ruleOf(key)) ?? 0,
     "check fires": key => stepsOfRule(key).reduce((sum, x) => sum + (fired[x] ?? 0), 0),

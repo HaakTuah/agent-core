@@ -10,6 +10,7 @@
 // reviews found weak on HARDENED pull requests or more over its last two prunings, to be weighed against a maintained
 // tool or the host's own feature that does its work. It removes nothing: it is weighed with its rule's three questions (pruning-questions.mjs; #2407). Node's own modules.
 import { codexFind } from "./review-comments.mjs";
+import { currentStep } from "./pruning-questions.mjs";
 
 export const HARDENED = 2;
 const FIRED_WRONGLY = /^Fired wrongly: (.*)$/gmu; // trimmed after, so no two repeats meet
@@ -20,12 +21,13 @@ export const wronglyIn = body => [...new Set([...String(body ?? "").matchAll(FIR
 // The bugs that say a check fired wrongly, from `issues` (GitHub's, labelled `bug`): those the owner's account filed
 // from `from` to `to`, counted by step: { step: count }, only the steps of `known` (the core's own), so that no name a
 // bug's text gives reaches the record.
-export function wronglyOf(issues, { from, to, owner, known }) {
+export function wronglyOf(issues, { from, to, owner, known, steps }) {
   const out = {}, a = Date.parse(from), b = Date.parse(to), own = String(owner ?? "").toLowerCase();
   for (const i of issues) {
     const at = Date.parse(i.created_at);
     if (i.pull_request || i.state_reason === "not_planned" || !own || String(i.user?.login ?? "").toLowerCase() !== own || !(at >= a && at < b)) continue;
-    for (const step of wronglyIn(i.body).filter(x => known.has(x))) out[step] = (out[step] ?? 0) + 1;
+    const named = new Set(wronglyIn(i.body).map(x => currentStep(steps, x)));
+    for (const step of named) if (known.has(step)) out[step] = (out[step] ?? 0) + 1;
   }
   return out;
 }
