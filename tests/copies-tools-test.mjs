@@ -9,9 +9,13 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { kits } from "../scripts/converge.mjs";
+import { CORE } from "../scripts/core-address.mjs";
+import { kind } from "../scripts/fresh.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { parserLeftOut } from "../scripts/packages.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
+import { project } from "../scripts/steps.mjs";
 
 let failed = 0;
 const ok = (cond, what, detail = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) { failed++; if (detail) console.log(`     ${detail.replaceAll("\n", "\n     ")}`); } };
@@ -23,9 +27,9 @@ try {
   const put = (f, body) => { fs.mkdirSync(path.join(dir, path.dirname(f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), body); };
   const g = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   const commit = what => { g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", what); return g("rev-parse", "HEAD").trim(); };
-  fs.mkdirSync(path.join(dir, "core/scripts"), { recursive: true });
-  for (const f of ["copies.mjs", "copies-tests.mjs", "whole-output.mjs", "blobs.mjs", "guards.mjs", "own-mend.mjs", "rule-files.mjs", "runs-by-itself.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "schemas.mjs", "core-owned.mjs", "copies-values.mjs", "code-shape-lexer.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
-  fs.cpSync(path.join(here, "schemas"), path.join(dir, "core/scripts/schemas"), { recursive: true });
+  // (the kit and its readers at this pin, with no installer for the missing-packages case below)
+  for (const part of ["scripts", "setup", "floor", "roles", "tasks", "tools", "kinds"])
+    fs.cpSync(path.join(here, "..", part), path.join(dir, "core", part), { recursive: true, filter: f => path.basename(f) !== "install.mjs" });
   fs.cpSync(path.join(here, "..", ".packages"), path.join(dir, "core/.packages"), { recursive: true, filter: parserLeftOut });
   fs.copyFileSync(path.join(here, "..", ".gitignore"), path.join(dir, "core/.gitignore")); // (the copy's own: the installed packages, each install's, are no file of the project's)
   put("AGENTS.md", `# A project\n\n${SAID}.\n`);
@@ -60,13 +64,26 @@ try {
   g("rm", "-q", "-f", ".agents/rules/new.md");
   // (a copy whose every place is an entry file the core writes whole, as the starter kit writes them, is the kit's own
   // text: noted, failing nothing, though the base did not hold it; #1083)
-  const KIT = "a file added to those lines is added here in the same pull request as the core asks";
-  put(".kiro/steering/core.md", `# The core, for Kiro\n\n${KIT}.\n`);
-  put(".agents/rules/core.md", `# The core, for Antigravity\n\n${KIT}.\n`);
+  const kiro = ".kiro/steering/core.md", other = ".agents/rules/core.md";
+  put("core-manifest.md", `Core: ${CORE} at ${"a".repeat(40)}, copied whole under core/ (never edited here).\n`);
+  put(".agents/rules/own.md", "# Antigravity\n");
+  const p = project(dir), kit = new Map(kits(p, null, kind(p, {})).kit);
+  put(kiro, kit.get(kiro));
+  put(other, kit.get(other));
   g("add", "-A");
   r = check({ COPIES_BASE: base });
   ok(r.status === 0 && /^note a copy in the core's own files, as the starter kit writes them: [^\n]*\.kiro\/steering\/core\.md[^\n]*the core's text, failing nothing$/m.test(r.out), "a copy between two entry files the core writes whole, which the base did not hold, is noted as the kit's text and fails nothing", r.out);
-  g("rm", "-q", "-f", ".kiro/steering/core.md", ".agents/rules/core.md");
+  // (#1103: the shared words still match after a one-byte edit outside them, but the file is now the project's)
+  const fails = why => {
+    const result = check({ COPIES_BASE: base });
+    ok(result.status === 1 && mended(result.out) && /^FAIL: a new copy: .*\.kiro\/steering\/core\.md.*Mend: keep it in the one place/m.test(result.out) && !/the core's text, failing nothing/u.test(result.out), why, result.out);
+  };
+  put(kiro, kit.get(kiro) + " ");
+  fails("one changed entry file beside an exact one fails with the copy's mend");
+  put(kiro, kit.get(kiro));
+  g("rm", "-q", "-f", ".agents/rules/own.md");
+  fails("even the template's words are the project's where the kit writes no part for that tool");
+  g("rm", "-q", "-f", kiro, other, "core-manifest.md");
   put("GEMINI.md", `# Gemini\n\n${SAID}.\n`);
   g("add", "-A");
   r = check({ COPIES_BASE: base });
