@@ -28,6 +28,7 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
+| #2649 | rule builder | |
 | #2265, points 2 to 10 | each by its kind | |
 | #2463 | rule builder at high; then its arms in turn | |
 | #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | after #692 |
