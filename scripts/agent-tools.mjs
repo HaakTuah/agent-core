@@ -23,7 +23,7 @@
 // agent-tools-library.mjs, what a tool may read that a commit's files do not show in agent-tools-unseen.mjs, what a
 // pull request changes against its base in agent-tools-base.mjs, and the list's own entries in agent-tools-entries.mjs.
 //
-// Nothing locks a project (AGENTS.md): until the config holds "agentTools", a pull request's base counts as the list,
+// Nothing locks a project (core-changes/projects.md of the core): until the config holds "agentTools", a pull request's base counts as the list,
 // read against the first parent of GitHub's merge (licences.mjs's baseOf), so only what the pull request itself adds
 // fails; with no base, as on a push, what is unlisted is noted and nothing fails. So too a pin that differs from its
 // entry, or a tool fetched at no fixed version: it fails only where the pull request changed that tool's configuration

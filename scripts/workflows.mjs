@@ -13,7 +13,7 @@
 // refuses, running none of the file's jobs (#393), whatever line break or spelling hides it, and an expression that
 // names what does not exist, and runs ShellCheck over each step's script, its errors only (#590); each with the core's policy as its config, fetched at set-up and never in a session
 // (workflow-tools.sh), and where one was not fetched the check says it did not run and decides nothing by it. Nothing
-// locks a project (AGENTS.md of the core): with WORKFLOWS_BASE set to the pull request's base (as the copies workflow
+// locks a project (core-changes/projects.md of the core): with WORKFLOWS_BASE set to the pull request's base (as the copies workflow
 // sets it), the tools run on the base's files too, and of each kind of finding in a file as many as the base held are
 // noted and fail nothing; with no base, as on a push to main, each is noted. In the core's own repository (`--core`)
 // each fails.
