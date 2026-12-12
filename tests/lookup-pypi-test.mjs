@@ -140,7 +140,7 @@ for (const v of ["1.1", "v1.1.0"]) {
 }
 r = await one(pkg("empty-moss", { version: "1.0.0" }));
 ok(r.failures.length === 1 && /holds no file of it/u.test(r.failures[0]), `a name registered with no file fails (${r.failures})`);
-const comes = new Date(NOW + (YOUNG - 12) * 86400000).toISOString().slice(0, 10);
+const comes = "2027-02-03"; // ago(12) reaches 90 days at noon UTC on 2 February.
 r = await one(pkg("brand-new-moss"));
 ok(r.failures.length === 1 && r.failures[0].includes(`12 days ago, under the ${YOUNG} days`) && r.failures[0].includes(`wait until ${comes}`) && mended(`FAIL: ${r.failures[0]}`), `a package first published under ${YOUNG} days ago fails, saying the day it may come (${r.failures})`);
 r = await one(pkg("brand-new-moss", { direct: false, by: ["tidy-moss-format"] }));
