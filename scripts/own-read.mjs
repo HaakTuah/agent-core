@@ -19,24 +19,6 @@ import { own } from "./own-mend.mjs";
 
 export const MIB = 1 << 20;
 
-// Temporary #2684 diagnostic. Only the working tree caller supplies a tally, for one synchronous read at a time.
-let tally;
-function timed(key, call) {
-  if (!tally) return call();
-  const start = performance.now();
-  try { return call(); } finally {
-    const elapsed = performance.now() - start;
-    const row = tally[key] ??= [0, 0];
-    row[0] += elapsed;
-    row[1]++;
-  }
-}
-export function readerTimes(totals, call) {
-  const previous = tally;
-  tally = totals;
-  try { return timed("total", call); } finally { tally = previous; }
-}
-
 /** The text of the file at `file`, where it lies inside the folder `root` (the folder the script runs in where none is
  *  given), every link on its way followed, and is a regular file of at most `bound` bytes (a mebibyte where none is
  *  given); else null. Given `bytes`, its bytes, as a Buffer. Given `{ linked: false }`, a link itself is no regular
@@ -89,13 +71,13 @@ function attempt(file, { root = ".", bound = MIB, bytes = false, linked = true, 
   const at = file instanceof URL ? fileURLToPath(file) : file;
   // (only a path where nothing stands is missing, a file standing where a folder of it should be among them; one that
   // cannot be looked at otherwise, a folder on its way not searchable, is not read, and says why)
-  const failed = (() => { try { timed("lstat", () => fs.lstatSync(at)); return null; } catch (e) { return e.code ?? "an error"; } })();
+  const failed = (() => { try { fs.lstatSync(at); return null; } catch (e) { return e.code ?? "an error"; } })();
   if (failed === "ENOENT" || failed === "ENOTDIR") return missing;
   if (failed) return { value: null, code: "ENOTOWN", why: own`cannot be looked at (${failed}), so it is not read. Mend: let this user read each folder on its way, and name it by a path the system takes` };
-  if (timed("before", () => leadsOut(root, at))) return { value: null, code: "ENOTOWN", why: NOT_OWN };
+  if (leadsOut(root, at)) return { value: null, code: "ENOTOWN", why: NOT_OWN };
   const value = regular(at, { root, linked, bound, head, tail, single });
   if (value === null) return { value: null, code: "ENOTOWN", why: NOT_OWN };
-  return { value: bytes ? value : timed("decode", () => value.toString("utf8")) };
+  return { value: bytes ? value : value.toString("utf8") };
 }
 
 const isLink = file => { try { return fs.lstatSync(file).isSymbolicLink(); } catch { return false; } };
@@ -112,15 +94,15 @@ function regular(file, { root, linked, bound, head, tail, single }) {
   // (where the platform gives no flag that refuses a link as it opens, as Windows, the link is refused before it)
   if (!linked && fs.constants.O_NOFOLLOW === undefined && isLink(file)) return null;
   // (where it follows a link, what the link leads to is looked at first, and opened only where it is a regular file)
-  const seen = linked ? timed("stat", () => lookedAt(file, most)) : undefined;
+  const seen = linked ? lookedAt(file, most) : undefined;
   if (seen === null) return null;
   let fd;
-  try { fd = timed("open", () => fs.openSync(file, flags(linked))); } catch { return null; }
+  try { fd = fs.openSync(file, flags(linked)); } catch { return null; }
   try {
-    const stat = timed("fstat", () => fs.fstatSync(fd));
-    if (!timed("same", () => same(stat, most, seen ?? lookedAt(file, most))) || (single && stat.nlink !== 1) || timed("after", () => leadsOut(root, file)) || !timed("inside", () => openedInside(fd, root))) return null;
-    return timed("content", () => readPart(fd, stat.size, { bound, head, tail, part }));
-  } catch { return null; } finally { timed("close", () => fs.closeSync(fd)); }
+    const stat = fs.fstatSync(fd);
+    if (!same(stat, most, seen ?? lookedAt(file, most)) || (single && stat.nlink !== 1) || leadsOut(root, file) || !openedInside(fd, root)) return null;
+    return readPart(fd, stat.size, { bound, head, tail, part });
+  } catch { return null; } finally { fs.closeSync(fd); }
 }
 // The folder where the system names each open descriptor's own file (Linux's), or null where it names none.
 const FDS = process.platform === "linux" && fs.existsSync("/proc/self/fd") ? "/proc/self/fd" : null;
@@ -166,12 +148,12 @@ function readAtMost(fd, bound, first = false, size = Infinity) {
     // (use the open file's size only to save allocating two full chunks for a small file. Ask beyond it too,
     // and once past it take full chunks again, still within the caller's bound and the byte that tests it)
     const room = total <= size ? size + 1 - total : Infinity;
-    const chunk = timed("allocate", () => Buffer.alloc(Math.min(1 << 16, bound + (first ? 0 : 1) - total, room)));
+    const chunk = Buffer.alloc(Math.min(1 << 16, bound + (first ? 0 : 1) - total, room));
     let n;
     // (a pipe on Windows ends with the error EOF, where elsewhere a read of none ends it)
-    try { n = timed(total === 0 ? "firstRead" : "laterRead", () => fs.readSync(fd, chunk, 0, chunk.length, null)); } catch (e) { if (e.code === "EOF") break; throw e; }
+    try { n = fs.readSync(fd, chunk, 0, chunk.length, null); } catch (e) { if (e.code === "EOF") break; throw e; }
     if (n === 0) break;
     chunks.push(chunk.subarray(0, n)); total += n;
   }
-  return total > bound ? null : timed("assemble", () => Buffer.concat(chunks));
+  return total > bound ? null : Buffer.concat(chunks);
 }
