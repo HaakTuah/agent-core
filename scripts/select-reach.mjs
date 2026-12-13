@@ -27,6 +27,7 @@ import { folders, listed } from "./select-folders.mjs";
 import { csharpReach, undeclared } from "./select-csharp.mjs";
 import { CS, heldBeside, ofNoProject, tooMuch } from "./select-csharp-project.mjs";
 import { copyChange, copyReaching } from "./select-copy.mjs";
+import { codeToRead, survey } from "./shape-survey.mjs";
 import { isCode } from "./shape-readers.mjs";
 
 // A file of JavaScript or TypeScript without its comments, as far as a line tells them: a line that opens with one, and
@@ -79,39 +80,57 @@ export function reached(tests, linked, pace = () => {}) {
   return out;
 }
 
+const missing = (file, texts) => !(file in texts) || !isCode(file);
+
+// Only the first effective path can settle this without imports: an earlier script or declaration
+// could be the reason for a whole run. The core copy has its own rules even for paths that are gone.
+function needsSurvey(changed, ignored, copy, texts) {
+  const first = changed.find(f => !ignored(f));
+  return first !== undefined && ((copy && first.startsWith(copy)) || !missing(first, texts));
+}
+
 // What a pull request runs: { all, why, tests }, `why` the reason for the whole suite, or for each test selected.
 // `changed` the paths it changes (gone ones among them), `texts` and `tests` the project as the shape check reads it,
-// `reach` its imports, `failed` the tests that failed last time, `config` the shape check's, `before` a changed file's
+// `reach` its imports (read here if not given), `failed` the tests that failed last time, `config` the shape check's, `before` a changed file's
 // text at the base (null where it was not there), `beside` what git holds of C# and MSBuild beside the texts (heldBeside).
-export function selection({ changed, texts, tests, reach, scripts = new Set(), unsure = new Set(), unread = [], failed = [], config, watch = null, before = () => null, beside = heldBeside, copy = null, pinned = new Set() }) {
+export function selection({ changed, texts, tests, reach = null, scripts = new Set(), unsure = new Set(), unread = [], failed = [], config, watch = null, before = () => null, beside = heldBeside, copy = null, pinned = new Set() }) {
   const proof = matcher(config.select.proof), m = { whole: matcher(config.select.whole), none: matcher(config.select.none), isTest: matcher(config.tests) };
+  const ignored = f => m.none(f) || pinned.has(f);
+  if (!reach) {
+    if (needsSurvey(changed, ignored, copy, texts)) ({ reach, scripts, unsure } = survey(texts, config, tests, watch));
+    else codeToRead(texts, watch);
+  }
   const by = new Map(), add = (t, why) => { if (tests.has(t) && !by.has(t)) by.set(t, why); };
   const pace = watch?.pace(); // (one budget for the linking and the search from each test)
   const cs = csharpReach(texts, pace, beside);
-  const reaches = reached(tests, links(texts, tests, reach, pace, cs.links), pace);
-  // (a test that reaches an import the readers cannot follow may reach any file: it runs as one that reaches every file)
-  // (and, where pytest runs a conftest.py the config does not read, each test of Python, whose fixtures may come from it)
-  const blind = new Set([...reaches].filter(([t, files]) => [...files].some(f => (CS.test(f) ? cs.unsure : unsure).has(f)) || (t.endsWith(".py") && unread.some(c => c.endsWith("conftest.py")))).map(([t]) => t));
-  // (the tests that reach every file, told once: the config's pathspecs are tried on each test, never on each changed file's account)
-  let every = null, copying = null;
-  const ctx = { texts, tests, scripts, add, reaches, pace, before: heldToBudget(before, pace), copy, pinned, ...m, wholes: () => (every ??= [...tests].filter(t => m.whole(t) || blind.has(t))), copyTests: () => (copying ??= copyReaching(texts, reaches, copy)) };
+  // Do not build the links until a change needs them. An excluded path or a file gone needs none.
+  let found, every, copying;
+  const reaches = () => (found ??= reached(tests, links(texts, tests, reach, pace, cs.links), pace));
+  // An import the readers cannot follow may reach any file, as may a Python test with an unread conftest.
+  const blind = t => [...reaches().get(t)].some(f => (CS.test(f) ? cs.unsure : unsure).has(f))
+    || (t.endsWith(".py") && unread.some(c => c.endsWith("conftest.py")));
+  const wholes = () => (every ??= [...tests].filter(t => m.whole(t) || blind(t)));
+  const copyTests = () => (copying ??= copyReaching(texts, reaches(), copy));
+  const ctx = { texts, tests, scripts, add, reaches, pace, before: heldToBudget(before, pace), copy, ignored, ...m, wholes, copyTests };
+  pace?.();
   for (const t of tests) if (proof(t)) add(t, "never selected out: the project's proof that behaviour was kept");
   for (const t of failed) add(t, "failed last time");
   for (const f of changed) {
     const unknown = oneChange(f, ctx);
+    pace?.();
     if (unknown) return { all: true, why: unknown, tests: [...tests].sort() };
   }
   return { all: false, why: by, tests: [...by.keys()].sort() };
 }
 
 // What one changed file selects, through `ctx.add`; the reason the whole suite runs where its reach cannot be told.
-function oneChange(f, { texts, tests, scripts, add, reaches, pace, before, wholes, none, isTest, copy, pinned, copyTests }) {
-  if (none(f) || pinned.has(f)) return null;
+function oneChange(f, { texts, tests, scripts, add, reaches, pace, before, wholes, ignored, isTest, copy, copyTests }) {
+  if (ignored(f)) return null;
   if (copy && f.startsWith(copy)) return copyChange(f, { add, wholes, copy, copyTests });
   if (isTest(f) && tests.has(f)) add(f, "added or changed"); // (and, a helper among the tests, what imports it)
   const unknown = unknownReach(f, texts, scripts, before, pace);
   if (unknown) return unknown;
-  for (const [t, files] of reaches) if (files.has(f)) add(t, `reaches ${f}`);
+  for (const [t, files] of reaches()) if (files.has(f)) add(t, `reaches ${f}`);
   // (a test's own file is no file of the project's a whole run tests; one of C# may be a helper a test reaches by reflection)
   if (!isTest(f) || CS.test(f)) for (const t of wholes()) add(t, `reaches every file (${f})`);
   return null;
@@ -121,7 +140,7 @@ function oneChange(f, { texts, tests, scripts, add, reaches, pace, before, whole
 function unknownReach(f, texts, scripts, before, pace) {
   // (a file gone, a helper among the tests too, leaves no import to follow; a package's manifest, read beside the code,
   // links nothing: a change to either may reach every test)
-  if (!(f in texts) || !isCode(f)) return `${f} is no code the readers follow, or is gone, so what reaches it cannot be told`;
+  if (missing(f, texts)) return `${f} is no code the readers follow, or is gone, so what reaches it cannot be told`;
   if (CS.test(f)) return csharpUnknown(f, texts, before, pace);
   // (a script of the global space is reached by no import at all)
   if (f.endsWith(".d.ts") || scripts.has(f)) return `${f} is a declaration of types, or a script of the global space, whose users no import names, so what reaches it cannot be told`;
