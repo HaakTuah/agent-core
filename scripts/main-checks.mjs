@@ -4,8 +4,9 @@
 // Done: stop a project following main from taking a commit without a passing push or with a Windows check still held on it.
 import { execFileSync } from "node:child_process";
 import { CORE } from "./core-address.mjs";
-import { parseBounded } from "./guards.mjs";
+import { aCommit, parseBounded } from "./guards.mjs";
 import { TESTS, fullRun, inFull } from "./full-tests.mjs";
+import { TRIAL } from "./trial-path.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -54,12 +55,11 @@ function releaseCheck(run, read) {
 // Read the same record as release.yml, at the run's SHA even in a work tree. Where no record stood there
 // the workflow could only test main. A job explicitly testing another commit must have a readable target.
 function trialTarget(sha, git, required) {
-  const file = "reports/release-trial.json";
-  const entry = git(["ls-tree", "-z", sha, "--", file]);
+  const entry = git(["ls-tree", "-z", sha, "--", TRIAL]);
   if (!entry && !required) return null;
   if (!/^100(?:644|755) blob /u.test(entry)) throw new Error("no trial record");
-  const target = parseBounded(git(["cat-file", "blob", `${sha}:${file}`]))?.commit;
-  if (typeof target !== "string" || !/^[0-9a-f]{40}$/u.test(target) || target === sha) throw new Error("unknown trial target");
+  const target = parseBounded(git(["cat-file", "blob", `${sha}:${TRIAL}`]))?.commit;
+  if (!aCommit(target) || target === sha) throw new Error("unknown trial target");
   return target;
 }
 

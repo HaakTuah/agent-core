@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
 import { greenMain, OWN } from "../scripts/releases.mjs";
+import { TRIAL } from "../scripts/release-trial.mjs";
 import { TESTS } from "../scripts/full-tests.mjs";
 import { scratchCore } from "../scripts/releases-scratch.mjs";
 import { removeScratch } from "../scripts/scratch-core.mjs";
@@ -98,7 +99,8 @@ try {
   assert.equal(late.sha, null, "a late answer cannot clear a commit");
 
   // B's release workflow tests A, recorded at B. Both A and C have a passing push and hourly run.
-  const record = path.join(core, "reports", "release-trial.json");
+  assert.equal(TRIAL, "reports/release-trial.json", "the trial writer names the record release.yml reads");
+  const record = path.join(core, TRIAL);
   fs.mkdirSync(path.dirname(record), { recursive: true });
   fs.writeFileSync(record, JSON.stringify({ commit: c4 }));
   const tip = commit(head), withTrial = fetched();
