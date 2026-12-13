@@ -140,19 +140,23 @@ function imported(root, rev, l, files, to) {
 // stands where it reads, or as an import of one it reads) to which its .gitattributes give such an attribute, as [its
 // problem, the file, its object and the attribute], read by git's own reader from the commit's attributes; one problem
 // where git cannot read them.
-export function attributesChanging(root, rev, readFrom = new Set()) {
+export function attributesChanging(root, rev, readFrom = new Set(), times = null) {
+  const start = times && performance.now();
   const l = listing(root, rev), to = leadsTo(root, rev, l);
   const tools = [...l.blobs, ...l.links].filter(toolReads).flatMap(to);
   const files = [...new Set([...[...l.blobs].filter(at => readFrom.has(at)), ...imported(root, rev, l, tools, to)])].sort();
+  const at = times && performance.now();
   if (!files.length) return [];
   let out;
   try { out = gitExec(["--no-replace-objects", "check-attr", `--source=${rev}`, "-z", "--stdin", ...CHANGERS], { cwd: root, encoding: "utf8", input: `${files.join("\0")}\0`, stdio: ["pipe", "pipe", "ignore"], maxBuffer: LISTING_MAX }); } catch {
     return [[own`git could not read the attributes this commit's .gitattributes give the files an agent tool or this check reads, so whether a checkout writes them as git holds them is not known. Mend: run the check again with git 2.40 or later; where it fails the same way, mend what git says of .gitattributes, in this pull request`, `attributes\0${rev}`]];
   }
+  const checked = times && performance.now();
   const parts = out.split("\0"), found = [];
   for (let i = 0; i + 2 < parts.length; i += 3) {
     const [at, name, value] = parts.slice(i, i + 3);
     if (value !== "unspecified" && value !== "unset") found.push([own`${show(at)}, which an agent tool or this check reads, has the attribute ${name} (${value}) from .gitattributes, so what a checkout writes there may differ from what git holds, which is all this check reads. Mend: take that attribute off the file, in this pull request`, `${at}\0${l.ids.get(at)}\0${name}\0${value}`]);
   }
+  if (times) Object.assign(times, { files: files.length, collect: at - start, checkAttr: checked - at, attributes: performance.now() - start });
   return found;
 }

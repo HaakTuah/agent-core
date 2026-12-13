@@ -19,6 +19,9 @@ guardProcess();
 // link, at a commit (where git lists nothing below one) or in the working tree: each link where a tool reads its files
 // is a problem of its own (linkProblems()), so what it leads to is never read, and the head and the base read alike.
 export function readProject(root, rev = null, linkedOnMain = () => false, alias = f => f, base = null) {
+  // Temporary timings for #2684, only in the 20,000-file test.
+  const times = process.argv.includes("--phase-times") ? { checks: 0, viaLink: 0, ownText: 0 } : null;
+  const start = times && performance.now();
   const commit = rev ? commitRead(root, rev, alias) : null;
   // (in the working tree, a path with a link anywhere on its way is read as holding nothing: a link of the file system's,
   // or one git's HEAD holds, which a checkout with core.symlinks off writes as a plain file of the link's text)
@@ -31,11 +34,17 @@ export function readProject(root, rev = null, linkedOnMain = () => false, alias 
   const readFrom = new Set();
   const kept = (at, text) => { if (text !== null) readFrom.add(at); return text; };
   // (what git ignores of the Markdown files of agents and commands, asked together; any other path, one at a time)
-  const ignored = ignoredReader(root, rev);
+  const ignored = ignoredReader(root, rev, times);
+  const prepared = times && performance.now();
   const read = rev ? f => kept(alias(f), commit.read(f))
     : f => {
-      if (viaLink(f)) return null;
+      const at = times && performance.now();
+      const through = viaLink(f);
+      const checked = times && performance.now();
+      if (times) { times.checks++; times.viaLink += checked - at; }
+      if (through) return null;
       const text = ownText(path.join(root, f), { root });
+      if (times) times.ownText += performance.now() - checked;
       return kept(f, text === null || ignored(f) ? null : text);
     };
   // (the names in a folder of the project, at the commit or in the working tree, where what git ignores is left out, as
@@ -60,13 +69,19 @@ export function readProject(root, rev = null, linkedOnMain = () => false, alias 
   // (the working tree read, git's process of what it ignores is stopped: what it read is as of now, and it holds the folder)
   let project;
   try { project = configured(read, skills, names, linked, () => [...agentMarkdown(root, commitRev), ...(alias.markdown ?? [])], inLibrary, () => serverFiles(root, commitRev, alias)); } finally { if (!rev) ignoredDone(root); }
+  const configuredAt = times && performance.now();
   // (read at the commit, the working tree's at HEAD, the pull request's head: a file not committed, ignored or not, is
   // no file of the project's, and the base is read the same way)
   // (and what a tool may read that the commit's files do not show: agent-tools-unseen.mjs; the library that carries the
   // core held to the base, where one is read against: agent-tools-library.mjs)
-  for (const [problem, text] of [...commitProblems(root, commitRev, base), ...linksOut(root, commitRev), ...attributesChanging(root, commitRev, readFrom)]) { project.problems.push(problem); project.texts.set(problem, text); project.baselined.add(problem); }
+  for (const [problem, text] of [...commitProblems(root, commitRev, base), ...linksOut(root, commitRev), ...attributesChanging(root, commitRev, readFrom, times)]) { project.problems.push(problem); project.texts.set(problem, text); project.baselined.add(problem); }
   libraryUnread(root, commitRev, base).forEach(note => project.notRead.add(note));
   if (!rev && listing(root, "HEAD").failed) project.problems.push(ownMend`the commit HEAD cannot be listed by git (an error, or names past ${LISTING_MAX} bytes), so this check cannot read the tools' files there. Mend: run the check again; where it fails the same way, take out of this pull request what makes its tree too large to list`);
+  if (times) {
+    const end = performance.now();
+    Object.assign(times, { setup: prepared - start, configured: configuredAt - prepared, read: readFrom.size, total: end - start });
+    console.error("phase2684", rev ? "base" : "worktree", ...Object.entries(times).map(([k, v]) => k + "=" + Math.round(v)));
+  }
   return project;
 }
 // The reader of a commit's files, its Markdown files of agents and commands, which are most of what is read there, asked
@@ -77,16 +92,19 @@ function commitRead(root, rev, alias) {
 }
 // Whether git ignores a file of the working tree (none at a commit, which has no such file): what ignoredTogether()
 // answered for the Markdown files of agents and commands, else asked of git alone.
-function ignoredReader(root, rev) {
+function ignoredReader(root, rev, times) {
   if (rev) return null;
-  const known = ignoredTogether(root, agentMarkdown(root, "HEAD"));
+  const files = agentMarkdown(root, "HEAD");
+  const at = times && performance.now();
+  const known = ignoredTogether(root, files, times);
+  if (times) { times.ignore = performance.now() - at; times.known = known.size; }
   return f => (known.has(f) ? known.get(f) : ignoredAt(root, f));
 }
 // Whether git ignores each of `files` in the working tree, as a Map, in one process of `git check-ignore`, with the arguments
 // and the reading of its answer that git-objects.mjs's ignoredAt() uses for one path (#696: a process's answer for each of
 // tens of thousands of files is most of what reading them costs). A name that holds a line's end is left out; where git
 // refuses any path, as one beyond a link, or does not answer to the end, nothing is known and each is asked alone.
-function ignoredTogether(root, files) {
+function ignoredTogether(root, files, times) {
   const known = new Map(), plain = files.filter(f => !/[\r\n]/u.test(f));
   if (plain.length < 2) return known;
   // (a file the index holds is no ignored file whatever .gitignore says, which git's own answer for one is too, so only the
@@ -95,6 +113,7 @@ function ignoredTogether(root, files) {
   try { tracked = new Set(gitSync(["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).stdout?.split("\0")); } catch (e) { if (e.refused) throw e; tracked = new Set(); }
   for (const f of plain) if (tracked.has(f)) known.set(f, false);
   const asked = plain.filter(f => !known.has(f));
+  if (times) { times.tracked = known.size; times.asked = asked.length; }
   if (!asked.length) return known;
   let done;
   try { done = gitSync(["check-ignore", "--stdin", "-z", "-v", "-n"], { cwd: root, input: `${asked.join("\0")}\0`, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "ignore"] }); } catch (e) { if (e.refused) throw e; return known; }
