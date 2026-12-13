@@ -7,7 +7,7 @@
 // project at all (staysAt). Every function reads; none writes but fetchCore, into the empty folder it is given. Git,
 // Node's own modules, and gh where no workflow's event says whose account holds the repository (hostAccount).
 // Last line: yes
-// Done: greenMain must hold commits without a passing push or with a Windows check still held on them.
+// Done: greenMain must hold commits without a passing push or with a scheduled or Windows check still held on them.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -20,7 +20,7 @@ import { MODULES, THERE, leftOut } from "./reading.mjs";
 import { elsewhere, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { entries, notesAt, quietAt } from "./sync-notes.mjs";
-import { OWN, passed, checksAt } from "./main-checks.mjs";
+import { LOOK, OWN, passed, checksAt } from "./main-checks.mjs";
 export { OWN, CUT_JOB } from "./main-checks.mjs";
 guardProcess();
 
@@ -179,16 +179,16 @@ export function jumped(old, dir) {
   return !!second && past(old, "refs/heads/main", dir) && !past(second.sha, old, dir);
 }
 
-// Following main (#733): newest of its last `depth` first parents whose push passed and whose Windows checks
+// Following main (#733): newest of its last `depth` first parents whose push passed and whose scheduled and Windows checks
 // passed where they ran (#2613). `ask` returns the route's answer as text. No such commit or no answer: null SHA.
 // `dir` holds refs/heads/main in a bare repository or a work tree. Unreadable history throws.
-export function greenMain(dir, ask = undefined, depth = 30, now = () => performance.now()) {
+export function greenMain(dir, ask = undefined, depth = 30, now = () => performance.now(), dailyRun = "") {
   const repo = gitDirOf(dir), blocked = new Set();
   const shas = git(["rev-list", "--first-parent", "-n", String(depth), "refs/heads/main"], repo).split("\n").filter(x => SHA.test(x));
   const readGit = (args, timeout) => inBare(repo, args, { timeout, killSignal: "SIGKILL" });
   for (const [i, sha] of shas.entries()) {
     try {
-      if (!checksAt(sha, { ask, now, readGit, held, blocked })) continue;
+      if (!checksAt(sha, { ask, now, readGit, held, blocked, dailyRun })) continue;
     } catch { return { sha: null, said: `the host could not be asked (gh signed in answers it) or the checks and their targets could not be read in time, so no commit is taken` }; }
     return { sha, said: i === 0 ? `the core's main is at ${sha.slice(0, 7)}, its checks all passed` : `the core's main is at ${shas[0].slice(0, 7)}, whose checks have not all passed; the newest whose have is ${sha.slice(0, 7)}, ${i} commits back` };
   }
@@ -238,7 +238,7 @@ export function asksLeft(old, pin, dir) {
 // The core's own files that no project reads (#342): its queue, and each of its workflows that no project can call,
 // named one by one, never by a pattern (each has no workflow_call trigger and no starter-kit file names it:
 // releases-test.mjs).
-export const OWN_FILES = ["QUEUE.md", ".github/workflows/own-description.yml", ".github/workflows/own-look.yml", ".github/workflows/own-model-checks.yml",
+export const OWN_FILES = ["QUEUE.md", ".github/workflows/own-description.yml", LOOK, ".github/workflows/own-model-checks.yml",
   ".github/workflows/own-security-review.yml", ".github/workflows/own-security-review-start.yml", ".github/workflows/release.yml", ".github/workflows/size.yml",
   ".github/workflows/tests.yml"];
 

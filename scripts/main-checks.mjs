@@ -1,16 +1,17 @@
 // Checks beyond the push for a project following main (#2613). The two workflows that test Windows are
 // tests.yml and release.yml (tasks/hosts.md, #2600). The scheduled look itself calls greenMain for its daily try.
 // Last line: yes
-// Done: stop a project following main from taking a commit without a passing push or with a Windows check still held on it.
+// Done: stop a project following main from taking a commit without a passing push or with a scheduled or Windows check still held on it.
 import { execFileSync } from "node:child_process";
 import { CORE } from "./core-address.mjs";
 import { aCommit, parseBounded } from "./guards.mjs";
-import { TESTS, fullRun, inFull } from "./full-tests.mjs";
+import { TESTS, fullRun, inFull, lastOf } from "./full-tests.mjs";
 import { TRIAL } from "./trial-path.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
 export const OWN = ".github/workflows/release.yml";
+export const LOOK = ".github/workflows/own-look.yml";
 export const CUT_JOB = "release";
 // release.yml names each Windows upgrade job by the commit it tests. The trial's due check reads both too.
 export const TRIED_LEG = /^upgrade \(windows-latest, [\w-]{1,40}, the release\)$/u;
@@ -96,11 +97,25 @@ function platformChecks(list) {
   return !runs.some(r => r.path === TESTS && !full.includes(r) && !passed(r));
 }
 
+// Each other schedule on this commit, including versions and the daily look, must finish and its newest
+// run pass. Only the daily try can name its own running look. An older completed failure still counts.
+function schedulesPass(runs, dailyRun) {
+  const mine = runs.filter(r => Number.isSafeInteger(r.id) && r.id > 0 && String(r.id) === dailyRun);
+  const current = mine.length === 1 ? mine[0] : null;
+  const self = current?.path === LOOK && current.status === "in_progress" && current.conclusion === null ? current : null;
+  const scheduled = runs.filter(r => r.event === "schedule" && r.path !== TESTS && r.path !== OWN && r !== self);
+  if (scheduled.some(r => r.status !== "completed")) return false;
+  for (const group of Map.groupBy(scheduled, r => r.path).values()) {
+    if (lastOf(group).conclusion !== "success") return false;
+  }
+  return true;
+}
+
 const askHost = (route, timeout) => execFileSync("gh", ["api", route, "--jq", RUN_FIELDS],
   { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout, killSignal: "SIGKILL" });
 
 // One 30 s allowance per commit (SECURITY.md), across all pages, jobs and the local trial record.
-export function checksAt(sha, { ask = askHost, now, readGit, held, blocked }) {
+export function checksAt(sha, { ask = askHost, now, readGit, held, blocked, dailyRun }) {
   const end = now() + 30000;
   const left = () => {
     const ms = Math.floor(end - now());
@@ -111,7 +126,8 @@ export function checksAt(sha, { ask = askHost, now, readGit, held, blocked }) {
   const git = args => readGit(args, left());
   const at = `?head_sha=${sha}&branch=main`;
   const push = runsAt(`${at}&event=push`, read), all = runsAt(at, read);
-  const clear = releasesAt([all, push], read, sha, git, blocked) && !blocked.has(sha) && !held(push).length && platformChecks(all);
+  const clear = releasesAt([all, push], read, sha, git, blocked) && !blocked.has(sha) && !held(push).length
+    && platformChecks(all) && schedulesPass(all.workflow_runs, dailyRun);
   left();
   return clear;
 }

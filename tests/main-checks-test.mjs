@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
 import { greenMain, OWN } from "../scripts/releases.mjs";
+import { green } from "../scripts/daily-try.mjs";
 import { TRIAL } from "../scripts/release-trial.mjs";
 import { TESTS } from "../scripts/full-tests.mjs";
 import { scratchCore } from "../scripts/releases-scratch.mjs";
@@ -19,8 +20,8 @@ const windows = { ...cut, name: "upgrade (windows-latest, older-npm, main)" };
 const list = workflow_runs => ({ total_count: workflow_runs.length, workflow_runs });
 
 // The tip has the runs given. Its parent has a green push alone. Match the host's event filter on each call.
-function selected(runs, jobs, more = 0, later = data => data) {
-  return greenMain(dir, route => {
+function answers(runs, jobs, more = 0, later = data => data) {
+  return route => {
     if (route === `repos/${CORE}/actions/runs/4/jobs?per_page=100`) return JSON.stringify(jobs);
     const [path, query] = route.split("?"), params = new URLSearchParams(query);
     if (path !== `repos/${CORE}/actions/runs` || params.get("branch") !== "main") throw new Error(route);
@@ -31,7 +32,20 @@ function selected(runs, jobs, more = 0, later = data => data) {
     const page = Number(params.get("page") ?? 1), size = Number(params.get("per_page"));
     data.workflow_runs = data.workflow_runs.slice((page - 1) * size, page * size);
     return JSON.stringify(page > 1 ? later(data) : data);
-  }, 2).sha;
+  };
+}
+const selected = (...args) => greenMain(dir, answers(...args), 2).sha;
+
+// Only the daily try runs inside the look itself. Read the commit its --green step prints.
+function daily(runs, id, repo = CORE, event = "schedule") {
+  const log = console.log;
+  const out = [];
+  try {
+    console.log = sha => out.push(sha);
+    assert.equal(green(dir, answers(runs), { GITHUB_REPOSITORY: repo, GITHUB_EVENT_NAME: event, GITHUB_RUN_ID: id }), 0);
+  } finally { console.log = log; }
+  assert.equal(out.length, 1);
+  return out[0];
 }
 
 try {
@@ -49,7 +63,29 @@ try {
   assert.equal(selected([push, { ...failed, status: "queued" }, manual]), c3, "every full run must finish");
   assert.equal(selected([push, failed, { ...manual, display_title: "tests, only linux" }]), c3);
   assert.equal(selected([push, hourly, { ...manual, display_title: "tests, only windows", conclusion: "failure" }]), c3);
-  assert.equal(selected([push, { ...failed, path: ".github/workflows/own-look.yml", status: "in_progress" }]), c4, "the daily try does not wait on itself");
+  const versions = { ...failed, path: ".github/workflows/versions.yml" };
+  const look = { ...failed, path: ".github/workflows/own-look.yml", id: 6 };
+  const active = { ...look, id: 7, status: "in_progress", conclusion: null };
+  for (const run of [versions, look]) {
+    const retry = { ...run, id: run.id + 10, conclusion: "success" };
+    assert.equal(selected([push, run]), c3, `a failed schedule holds the commit: ${run.path}`);
+    assert.equal(selected([push, retry, run]), c4, "a newer scheduled pass clears that workflow");
+    assert.equal(selected([push, run, { ...retry, event: "workflow_dispatch" }]), c3, "a different event cannot clear it");
+    assert.equal(selected([push, retry, { ...run, status: "queued", conclusion: null }]), c3, "an unfinished schedule still holds");
+  }
+  assert.equal(selected([push, versions, { ...look, conclusion: "success" }]), c3, "a different schedule cannot clear a failure");
+  assert.equal(selected([push, active]), c3, "a project taking main cannot ignore an active look");
+  assert.equal(daily([push, active], "7"), c4, "the daily try does not wait on itself");
+  assert.equal(daily([push, look, active], "7"), c3, "the current look cannot hide a previous failed look");
+  assert.equal(daily([push, versions, active], "7"), c3, "the current look cannot hide another failed schedule");
+  assert.equal(daily([push, active, active], "7"), c3, "an ambiguous run cannot be set aside");
+  assert.equal(daily([push, active], "7", "other/repo"), c3, "the run must belong to the core");
+  assert.equal(daily([push, active], "7", CORE, "workflow_dispatch"), c3, "a manual caller cannot stand in for a scheduled look");
+  assert.equal(daily([push, look], "6"), c3, "a completed failure is never the active caller");
+  assert.equal(daily([push, { ...active, id: 0 }], "0"), c3, "the run needs a positive ID");
+  assert.equal(daily([push, { ...active, path: versions.path }], "7"), c3, "the matching run must be the look");
+  assert.equal(daily([push, { ...active, status: "queued" }], "7"), c3, "only an in-progress run can be the caller");
+  for (const id of [undefined, "", "07", "6", "7x"]) assert.equal(daily([push, active], id), c3, "the daily try needs its own run ID");
   assert.equal(selected([push, hourly], null, 1), c3, "a partial list cannot clear the tip");
   // A stationary main gains an hourly run even when that run skips its suites. The original push can be pages back.
   const busy = n => [...Array.from({ length: n - 1 }, (_, i) => ({ ...hourly, id: 10 + i })), { ...push, id: 1 }];
@@ -57,6 +93,9 @@ try {
     assert.equal(selected(busy(count)), c4, `all ${count} runs passed`);
   }
   const many = busy(101);
+  const newer = { ...versions, id: 5, conclusion: "success", run_started_at: "2026-12-01T00:00:00Z" };
+  assert.equal(selected([versions, ...many, newer]), c4, "a retry on page two can clear the failure");
+  assert.equal(selected([newer, ...many, { ...versions, run_started_at: "2026-12-02T00:00:00Z" }]), c3, "a later start on page two wins over a higher run ID");
   assert.equal(selected([...many, release], { total_count: 1, jobs: [windows] }), c3, "a failed upgrade on page two holds the commit");
   assert.equal(selected([...many, { ...failed, run_started_at: "2026-12-01T00:00:00Z" }]), c3, "a rerun on page two can be the newest full run");
   assert.equal(selected(many, null, 0, data => ({ ...data, total_count: 100 })), c3, "the count changed between pages");
