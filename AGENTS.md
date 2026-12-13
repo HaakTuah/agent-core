@@ -173,8 +173,9 @@ read when a task calls for it, as its opening line says (#1202). These bind ever
 - **Whoever builds a change finishes it,** the design session and a builder alike, as `roles/shared/work-flow.md`
   says ("Git and GitHub", and point 1). A PR that changes a rule says what it changes in every project.
 - **This repository uses direct reviews** (#2649). The builder gets two independent code and security readings
-  (`tasks/reviews.md`, point 1), save a proven queue-only PR or pure revert (floor rule 8). The owner disabled
-  hosted reviews here. Ask and expect none. Held in part by `scripts/review-every.mjs`, which counts verdicts.
+  per PR (`tasks/reviews.md`, point 1). The one condition that changes it is proof of a queue-only PR or pure
+  revert (floor rule 8). Ask for no hosted reviews and expect none. Reason: the owner disabled them here.
+  Held in part by `scripts/review-every.mjs`, which counts verdicts.
 - **A pull request says what it asks of a project:** one that changes the floor, a module, a script,
   the setup or a workflow has the heading "What it asks of a project", saying what happens in a project that changes
   nothing of its own: nothing, a baseline written, or an ask in the sync notes with its cost. It does not mean that

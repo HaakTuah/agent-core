@@ -19,8 +19,9 @@ with no file here (a helper, planning design, escalation) reads more than its br
 other role's rules at each start. Held by `scripts/size.mjs`, a cap for each role's start, and
 `scripts/reading.mjs --check`, which fails a role's file that names no start; where a rule stands, by nothing yet.
 
-**Tools are preferences** (#249). Assign the preferred tool, then the next available. For direct reviews
-(`tasks/reviews.md`, point 1) use the revision and fallback row for both readings, the app rows only where hosted.
+**Tools are preferences** (#249). Assign the preferred tool. The one condition that changes it is unavailability:
+take the next. For direct reviews (`tasks/reviews.md`, point 1) use the revision and fallback row for both
+readings, the app rows only where hosted.
 
 | Role | Preferred | When it is not at hand |
 | --- | --- | --- |

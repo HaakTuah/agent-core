@@ -18,7 +18,7 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
    says under that way (`tasks/tools.md`, "Each tool's part"). Which ways the project has is read, never asked: from
    the tools the session can call (a plug-in's agent, a tool that runs the agents side by side), the reviews and checks
    of the host's apps on recent PRs, and the manifest's "Tools" table for the project's own; where none can be read,
-   the host's app. Only use ways available for that role (`tasks/roles.md`). Never call or expect a disabled app,
+   the host's app. Use only available ways (`tasks/roles.md`). Nothing changes it. Never call or expect a disabled app,
    whatever past reviews or point 10's order show. Always wait for and read reviews actually started, including on
    opening, readiness or a push (floor rule 8, points 2 and 3). The order adds no review. Reason: on 15 November the
    merge line lost about 20 minutes at each conflict waiting on the app with a faster way open (#395). Held in part by
@@ -27,19 +27,20 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
      one fresh session, the revision's reviewer, for code and security together, and keeps the project's second
      readings, by default hosted (`tasks/roles.md`). Both readings are independent of each other and the writers.
      Floor rule 3's two security reviews are theirs. Each posted verdict gets its own comment (point 3).
-     Where the owner's choice of direct reviews stands in `AGENTS.md` on the default branch, give the same second
-     readings to another fresh session (point 7). Use only sessions able to take the brief and show their work.
+     The one condition that changes it is the owner's choice of direct reviews in `AGENTS.md` on the default
+     branch. Give the same second readings to another fresh session that takes the brief and shows its work (point 7).
      A PR cannot choose for itself. One tool can serve in separate sessions. Projects requiring hosted reviews keep them.
      In either case take the next available reviewer, last the fallback, for a missing function (points 2 and 3,
      `tasks/github-calls.md`). Known unavailability needs no request or wait for a start. Silence keeps the wait.
      Keep valid prior readings and all waits on work begun. Missing or unread evidence clears nothing. Where a
-     requirement cannot be met, hold the merge. No setting changes. One session can give both verdicts, but
-     independent reviewers caught different blockers. Held partly by `core/scripts/review-every.mjs` and the daily look
+     requirement cannot be met, hold the merge. No setting changes. Reason: independent reviewers caught
+     different blockers. Held in part by `core/scripts/review-every.mjs` and the daily look
      (`core/scripts/review-sessions.mjs`). Both count verdicts. A shared login proves no independence (#187).
    - **A review's stance follows the kind of change** (#397, #2649). The builder chooses one code stance before
-     briefing. Use regular against the guidelines by default, adversarial for the *hard work*, naming the assumption
-     to challenge (`roles/shared/review-guidelines.md`, "Its stance is its brief's"). Where only an app that takes no
-     brief reviews, it gives the regular review. Never add or replace a reviewer for stance. Reason: a deliberate
+     briefing. By default it is regular against the guidelines. The one condition that changes it is the *hard work*
+     with a reviewer that takes a brief. Use adversarial and name the assumption to challenge
+     (`roles/shared/review-guidelines.md`, "Its stance is its brief's"). An app taking no brief stays regular.
+     Never add or replace a reviewer for stance. Reason: a deliberate
      challenge pays most on hard work. Held in part by `core/scripts/review-marks.mjs` for the declaration alone.
      `core/scripts/review-record.mjs` counts findings by stance for the pruning.
    - **A review that read nothing is not one that found nothing** (#2386). By default a reviewer shows in its answer
@@ -252,20 +253,20 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
    (`tasks/helpers.md`), the task, *review reference*, PR description, source and diff at the exact base and head,
    evidence, both review guidelines, the project's `SECURITY.md` and threat model with the floor. Give its functions,
    stance and required scope. Start fresh without inherited builder reasoning or other verdicts before assessment.
-   For a later check give the change and the finding to its reviewer (points 3 and 6).
+   The one condition that changes it is a later check. Give the change and finding to its reviewer (points 3 and 6).
    - Before counting a direct reading the builder verifies the distinct session, tool, brief, revision, access and
      scope from the launch and answer. Record each assignment once with this evidence, functions and stance,
      requested and observed model and effort apart (unknown where unseen), files and checks, reproducible findings,
      limits, separate verdicts and why any scope was repeated. Keep private details off the PR (floor rules 1, 9
      and 11). Match fixes by reviewer, function, parent, head and finding.
      A limited check can settle a finding without covering every change. Fill only the gaps, keeping point 3's
-     whole-diff duties. Two posts can be one session. No check sees the launch.
+     whole-diff duties. Reason: two posts can be one session. Held by nothing yet. No check sees the launch.
    - **One fallback reviewer a pull request** (#1134, #2649). The builder uses one fresh fallback session at the
      strongest tier and high effort for compatible duties, continuing it for changes while it keeps context, each
-     verdict posted separately. This includes missing second readings, design and leanness when due, save for
-     direct delivery where design (point 4) gets a fresh session independent of both readings. Leanness, stand-in
-     and critique keep their own triggers and briefs. No reviewer wrote the change.
-     Each fresh session reread the whole PR. Held by nothing yet.
+     verdict posted separately. This includes missing second readings, design and leanness when due. The one
+     condition that changes it is direct delivery. Then design (point 4) gets a fresh session independent of both
+     readings. Leanness, stand-in and critique keep their own triggers and briefs. No reviewer wrote the change.
+     Reason: each fresh session reread the whole PR. Held by nothing yet.
 8. For a finding seen twice, read `tasks/review-record.md`.
 9. The core tests its reviewers.
 10. **The order follows cost** (#397). By default every stage of a pull request's proof and review (the host's checks,
@@ -298,20 +299,20 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
 12. **Review in the background.**
     - When the work is done, read the task's spec again: build what changed, or queue it if large.
     - Ask its reviews and mark it ready in `tasks/reviews.md`'s order (point 10). Fix all findings together.
-    - For direct delivery leave auto-merge off until point 7's evidence is verified. Turn it off first where
-      switching to direct delivery with a review still due. For each kind needing two posted reviews, both
-      must stand for the head, one posted strictly after the latest ready mark. While the
+    - Keep auto-merge off pending direct evidence (point 7), turning it off first on switching with a review due.
+      Where two posts are required both stand for the head, one strictly after the latest ready mark. While a
       hosted review runs both follow its start, the replacement past its wait (20 minutes for code, 30 for security).
-      Keep earlier receipts, blockers and late findings. A passing status alone proves no scope or independence.
+      Keep earlier receipts, blockers and late findings. Nothing changes it. Reason: a status proves no scope or
+      independence. Held in part by the host's ruleset.
     - Once every review the order names has answered on the head commit, none blocking, turn on auto-merge (a sync or
       pure revert is merged by hand: floor rule 8) and go on: GitHub merges when the checks are green and, where asked,
       the branch is up to date. Where it refuses, the PR already `clean` or `unstable`, merge it yourself as floor rule
       12 says, and where your tool refuses that, name the merge to the owner on `Waits on:` (`tools/claude-auto-mode.md`).
       A check then failing on `main` is yours while you run (`tasks/test-runs.md`).
     - **Auto-merge goes on as a pull request is marked ready** (#2497, #2581). By default it goes on as the point before
-      says. Only for hosted delivery, where the default branch requires the `security-review` status, its caller
-      turns advisory off and the PR opened from 12 December 2026 changes nothing that runs with power (point 3),
-      the builder gets on the draft's head what no status reads: the owner's yes where the PR waits on one, and
+      says. The one condition that changes it is hosted delivery with `security-review` required on the default
+      branch, advisory off and a PR opened from 12 December 2026 changing nothing that runs with power (point 3).
+      The builder then gets on the draft's head what no status reads: the owner's yes where the PR waits on one, and
       a project's design check. Then, where no check failed on `main`'s newest commit (`tasks/hosts.md`), it
       marks the PR ready, asks the hosted code review where it does not start by itself (`tools/codex.md`), turns
       auto-merge on in the same step and goes on: that status holds every review the order names until each
