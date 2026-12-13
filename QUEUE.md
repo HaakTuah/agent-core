@@ -12,6 +12,7 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 | #1968 | rule builder; the rules that go or move first | |
 | #692, points 2 to 5, then #2599 | rule builder; rebuilt on `main` from the reading branch | |
 | #1968's checks | rule builder | #1968 |
+| #2680 | rule builder; two security reviews | #2679 |
 | #1528 | strongest builder | rows above |
 
 ### Release 11's chain: #2537
@@ -29,6 +30,8 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 | Issue | Who | Waits on |
 | --- | --- | --- |
 | #2649 | rule builder | |
+| #2675, #2676 | builder; investigate | |
+| #2681, #2682 | rule builder | |
 | #2265, points 2 to 10 | each by its kind | |
 | #2463 | rule builder at high; then its arms in turn | |
 | #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews | after #692 |
@@ -123,6 +126,5 @@ They read and change no rule.
 | --- | --- | --- |
 | #1490 | the owner | |
 | #278 | builder | a project's choice record first naming a Cargo dependency that ships |
-| #315 | the owner | its point 3's count, which the orchestrator posts on it before the release |
 | #163, #187 | the owner | on hold |
 | #188, #189 | the owner | on hold, after #187 |
