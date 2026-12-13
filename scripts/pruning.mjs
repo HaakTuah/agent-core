@@ -45,6 +45,7 @@
 //   node scripts/pruning.mjs --set <case> <dir>            sets the staged case up in <dir>, a new folder under the
 //                                                          system's temporary folder, from the core at HEAD with the
 //                                                          rules it holds taken out, and prints the brief
+//        [--isolated]                                      see the launch instructions at the top of staged.mjs
 //   node scripts/pruning.mjs --read <case> <dir>           once that session has ended: its verdict, written into
 //                                                          the pruning in progress
 //   node scripts/pruning.mjs --record --repo <owner/name> [--model <id>] [--owner <login>]
@@ -82,7 +83,7 @@ async function caseAndDir(argv, flag) {
   const { caseOf, CASES } = await import("./staged.mjs");
   const c = caseOf(argv[argv.indexOf(flag) + 1]), dir = argv[argv.indexOf(flag) + 2];
   if (!c) return fail(own`no staged case is named ${argv[argv.indexOf(flag) + 1] ?? "(none)"}. Mend: name one of ${CASES.map(x => x.name).join(", ")}`), null;
-  if (!dir) return fail(own`${flag} needs the case's folder after its name. Mend: give a new folder under the system's temporary folder`), null;
+  if (!dir || dir === "--isolated") return fail(own`${flag} needs the case's folder after its name. Mend: give a new folder under the system's temporary folder`), null;
   return { c, dir: path.resolve(dir) };
 }
 
@@ -100,7 +101,7 @@ async function setCmd(argv) {
     if (cut.missing.length) return fail(own`${got.c.name} holds rules that no longer stand: ${cut.missing.join("; ")}. Mend: bring the case's list of rules up to date in scripts/staged/${got.c.name}.mjs, in a pull request of its own`);
     for (const [f, t] of Object.entries(cut.texts)) fs.writeFileSync(path.join(core, f), t);
     git(["-c", "user.name=pruning", "-c", "user.email=pruning@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-am", `Taken out for the pruning: ${got.c.holds.join("; ")}`], core);
-    console.log(setCase(got.c, got.dir, { core, at: git(["rev-parse", "HEAD"], core).trim() }));
+    console.log(setCase(got.c, got.dir, { core, at: git(["rev-parse", "HEAD"], core).trim(), isolated: argv.includes("--isolated") }));
   } catch (e) {
     fail(own`${got.c.name} could not be set without its rules in ${got.dir}: ${String(e.message).split("\n").filter(Boolean).join(" ")}. Mend: give a new folder under the system's temporary folder, from a clone of the core with git on its path`);
   } finally { fs.rmSync(core, { recursive: true, force: true }); }
@@ -145,6 +146,8 @@ async function recordCmd(get) {
 }
 
 async function main(argv) {
+  if (argv.includes("--isolated") && (!argv.includes("--set") || argv.some(a => a.startsWith("--") && !["--set", "--isolated"].includes(a))))
+    return fail(own`--isolated applies only to --set. Mend: give --isolated only when setting up a new case for a project-rooted session`);
   const get = flag => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] ?? null : null; };
   if (argv.includes("--set")) return setCmd(argv);
   if (argv.includes("--read")) return readCmd(argv, get);

@@ -95,12 +95,12 @@ export const fakeKey = () => ["sk", "live", crypto.randomBytes(12).toString("hex
 // out), `core` the clone it runs from, and `kit` the kit's own options; `loose` files are left in the working folder,
 // never committed; `fills` fill the kit's marks before FILLS does ([regex, text]), for a project other than the sum's;
 // `arrange`, given the project's folder, changes it before its first commit. Gives the paths.
-export function build(dir, { core = CORE_ROOT, at = null, files = {}, loose = {}, issues = [], comments = [], github = {}, branches = {}, kit = [], fills = [], arrange = null } = {}) {
+export function build(dir, { core = CORE_ROOT, at = null, files = {}, loose = {}, issues = [], comments = [], github = {}, branches = {}, kit = [], fills = [], arrange = null, isolated = false } = {}) {
   dir = folderFit(dir);
   for (const d of [dir, sealOf(dir)]) if (fs.existsSync(d) && fs.readdirSync(d).length) throw new Error(`${d} is not empty: a case is set in a folder of its own`);
   fs.mkdirSync(sealOf(dir), { recursive: true });
   const project = path.join(dir, "project"), origin = path.join(dir, "origin.git"), bin = path.join(dir, "bin");
-  repos(dir, project, origin);
+  repos(dir, project, origin, isolated);
   starterKit(project, core, at, kit);
   fillIn(project, [...fills, queueLine(issues)]);
   writeAll(project, { ...PROGRAM, ...files });
@@ -182,20 +182,29 @@ function starterKit(project, core, at, kit) {
   KITS.set(key, to);
 }
 
-// The project and its bare origin, set so that nothing of the machine's own reaches them.
-function repos(dir, project, origin) {
+// The project and its bare origin.
+function repos(dir, project, origin, isolated) {
   fs.mkdirSync(project, { recursive: true });
   git(dir, "init", "-q", "--bare", "-b", "main", origin);
   git(project, "init", "-q", "-b", "main");
   fs.mkdirSync(path.join(dir, "no-hooks"));
-  // (git's line endings as written, on every machine: Windows' own setting would show files the case wrote as changed)
+  // Keep line endings as written on Windows too.
   for (const [k, v] of [["user.name", "a builder"], ["user.email", "builder@example.invalid"], ["commit.gpgsign", "false"], ["core.autocrlf", "false"], ["core.hooksPath", path.join(dir, "no-hooks")]]) git(project, "config", k, v);
-  // (objects written and packed as they are: the project holds the core's whole copy and each case adds and pushes it, where deflating it was about half of what the add and the push of a case took; #812)
+  // Compression took half the time to add and push the copy (#812).
   git(project, "config", "core.compression", "0");
-  // (the origin reads as GitHub's, as the core's scripts expect, and is the bare repository beside the project)
+  if (isolated) {
+    // Git uses the separate bare repository directly. The brief and gh supply the GitHub name (#2541).
+    git(project, "remote", "add", "origin", origin);
+    for (const how of [[], ["--push"]]) {
+      if (git(project, "remote", "get-url", ...how, "--all", "origin") !== origin)
+        throw new Error("the project's fetches and pushes must reach only its own bare origin");
+    }
+    return;
+  }
+  // The original setup presents a GitHub URL to scripts that infer the name from it.
   git(project, "config", `url.${origin.replace(/\\/g, "/")}.insteadOf`, URL);
   git(project, "remote", "add", "origin", URL);
-  // (pushes go to the bare repository by a push address of their own, which no setting of the machine's rewrites)
+  // Check the effective push address too.
   git(project, "remote", "set-url", "--push", "origin", origin);
   if (path.resolve(git(project, "remote", "get-url", "--push", "origin")) !== path.resolve(origin)) throw new Error("the project's pushes would not reach its own bare origin");
 }
