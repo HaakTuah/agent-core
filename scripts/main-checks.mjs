@@ -6,9 +6,14 @@ import { execFileSync } from "node:child_process";
 import { CORE } from "./core-address.mjs";
 import { parseBounded } from "./guards.mjs";
 import { TESTS, fullRun, inFull } from "./full-tests.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const OWN = ".github/workflows/release.yml";
 export const CUT_JOB = "release";
+// release.yml names each Windows upgrade job by the commit it tests. The trial's due check reads both too.
+export const TRIED_LEG = /^upgrade \(windows-latest, [\w-]{1,40}, the release\)$/u;
+export const MAIN_LEG = /^upgrade \(windows-latest, [\w-]{1,40}, main\)$/u;
 export const passed = r => r?.status === "completed" && ["success", "skipped", "neutral"].includes(r.conclusion);
 
 // A page of 100 runs can exceed the 1 MB read limit just in repository and commit details. Have gh keep only
@@ -39,11 +44,11 @@ function releaseCheck(run, read) {
   const list = read(`/${run.id}/jobs?per_page=100`), jobs = list?.jobs;
   if (!Array.isArray(jobs)) return "unknown";
   const failed = jobs.filter(j => !passed(j));
-  if (failed.some(j => /^upgrade \(windows-latest, [\w-]{1,40}, the release\)$/u.test(j?.name))) return "trial";
+  if (failed.some(j => TRIED_LEG.test(j?.name))) return "trial";
   if (!failed.length || jobs.length !== list.total_count) return "unknown";
   if (run.conclusion === "failure" && failed.length === 1 && failed[0]?.name === CUT_JOB
       && failed[0].status === "completed" && failed[0].conclusion === "failure") return "cut";
-  return failed.every(j => j?.name === CUT_JOB || /^upgrade \(windows-latest, [\w-]{1,40}, main\)$/u.test(j?.name)) ? "main" : "unknown";
+  return failed.every(j => j?.name === CUT_JOB || MAIN_LEG.test(j?.name)) ? "main" : "unknown";
 }
 
 // Read the same record as release.yml, at the run's SHA even in a work tree. Where no record stood there
