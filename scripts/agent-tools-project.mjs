@@ -10,7 +10,7 @@ import { linksOut, attributesChanging } from "./agent-tools-unseen.mjs";
 import { fold } from "./agent-tools-entries.mjs";
 import { ignoredAt, ignoredDone } from "./git-objects.mjs";
 import { gitSync } from "./git-entry.mjs";
-import { ownText } from "./own-read.mjs";
+import { ownText, readerTimes } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
@@ -32,10 +32,11 @@ export function readProject(root, rev = null, linkedOnMain = () => false, alias 
   const kept = (at, text) => { if (text !== null) readFrom.add(at); return text; };
   // (what git ignores of the Markdown files of agents and commands, asked together; any other path, one at a time)
   const ignored = ignoredReader(root, rev);
+  const times = !rev && process.argv.includes("--reader-times") ? {} : null;
   const read = rev ? f => kept(alias(f), commit.read(f))
     : f => {
       if (viaLink(f)) return null;
-      const text = ownText(path.join(root, f), { root });
+      const text = readerTimes(times, () => ownText(path.join(root, f), { root }));
       return kept(f, text === null || ignored(f) ? null : text);
     };
   // (the names in a folder of the project, at the commit or in the working tree, where what git ignores is left out, as
@@ -60,6 +61,7 @@ export function readProject(root, rev = null, linkedOnMain = () => false, alias 
   // (the working tree read, git's process of what it ignores is stopped: what it read is as of now, and it holds the folder)
   let project;
   try { project = configured(read, skills, names, linked, () => [...agentMarkdown(root, commitRev), ...(alias.markdown ?? [])], inLibrary, () => serverFiles(root, commitRev, alias)); } finally { if (!rev) ignoredDone(root); }
+  if (times) process.once("beforeExit", () => console.error("reader2684", ...Object.entries(times).map(([key, [ms, n]]) => `${key}=${Math.round(ms)} ${key}Calls=${n}`)));
   // (read at the commit, the working tree's at HEAD, the pull request's head: a file not committed, ignored or not, is
   // no file of the project's, and the base is read the same way)
   // (and what a tool may read that the commit's files do not show: agent-tools-unseen.mjs; the library that carries the

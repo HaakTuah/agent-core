@@ -42,8 +42,8 @@ function big(files) {
   return dir;
 }
 // The command's run in `dir`, with Node's heap bounded to `heap` megabytes where given: { status, out, seconds }.
-function ran(dir, heap) {
-  const at = Date.now(), r = spawnSync(process.execPath, [SCRIPT, "checks/licences.json"], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28, env: { ...env, ...(heap ? { NODE_OPTIONS: `--max-old-space-size=${heap}` } : {}) } });
+function ran(dir, heap, timing = false) {
+  const at = Date.now(), r = spawnSync(process.execPath, [SCRIPT, "checks/licences.json", ...(timing ? ["--reader-times"] : [])], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28, env: { ...env, ...(heap ? { NODE_OPTIONS: `--max-old-space-size=${heap}` } : {}) } });
   return { status: r.status, out: `${r.stdout}${r.stderr}`, seconds: (Date.now() - at) / 1000 };
 }
 const deep = n => { const out = {}; let at = ""; for (let i = 0; i < n; i++) { at += at ? "/d" : "d"; out[`${at}/f.txt`] = "x\n"; } return out; };
@@ -70,7 +70,8 @@ for (const [n, what] of [[300, "a path 300 folders deep, a file on each"], [1500
 {
   const files = {};
   for (let i = 0; i < 20000; i++) files[`.claude/agents/g${i % 50}/a${i}.md`] = `# a${i}\n`;
-  const r = ran(big(files));
+  const r = ran(big(files), undefined, true);
+  for (const line of r.out.split(/\r?\n/u)) if (/^reader2684( [a-zA-Z]+=[0-9]+)+$/u.test(line)) console.log(line);
   ok(clean(r) && r.seconds < 12, `20,000 Markdown files below agents are read in seconds (${r.seconds.toFixed(1)} s)`, `status ${r.status}: ${r.out.slice(0, 300)}`);
 }
 // (#2460: one batch of bodies alone is larger than the heap, and larger than the whole cache)
