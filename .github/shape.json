@@ -30,7 +30,7 @@
     "suites-core-places": { "win32": 450 },
     "suites-licences": { "win32": 450 },
     "suites-rest": { "win32": 480 },
-    "suites-rest-two": { "win32": 480 },
+    "suites-rest-two": { "linux": 675, "win32": 480 },
     "suites-rest-three": { "win32": 480 },
     "suites-scans": { "win32": 450 },
     "suites-tools": { "win32": 450 },
