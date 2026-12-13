@@ -1,12 +1,14 @@
 // #2613: a project following main must not take a commit with a failed Windows check, even when its push passed.
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
 import { greenMain, OWN } from "../scripts/releases.mjs";
 import { TESTS } from "../scripts/full-tests.mjs";
 import { scratchCore } from "../scripts/releases-scratch.mjs";
 import { removeScratch } from "../scripts/scratch-core.mjs";
 
-const { tmp, fetched, c4, c3 } = scratchCore("main-checks-"), dir = fetched();
+const { tmp, fetched, c4, c3, core, commit, head } = scratchCore("main-checks-"), dir = fetched();
 const push = { path: TESTS, event: "push", status: "completed", conclusion: "success" };
 const hourly = { ...push, event: "schedule", id: 4 };
 const failed = { ...hourly, conclusion: "failure" };
@@ -73,5 +75,67 @@ try {
   for (const id of [null, -1, 1.5, 2 ** 53, "<x>", "../4", "4".repeat(1000)]) {
     assert.equal(selected([push, { ...release, id }]), c3, "an invalid run id reaches no route");
   }
+  // One allowance covers both run lists, later pages and jobs. A new commit gets its own.
+  function timed(cost) {
+    let elapsed = 0;
+    const limits = [];
+    const result = greenMain(dir, (route, timeout) => {
+      limits.push(timeout);
+      elapsed += cost;
+      if (route.includes("/4/jobs?")) return JSON.stringify({ jobs: [windows], total_count: 1 });
+      if (route.includes("event=push") || route.includes(c3)) return JSON.stringify(list([push]));
+      return JSON.stringify({ total_count: 101, workflow_runs: route.includes("page=2") ? [release] : busy(100) });
+    }, 2, () => elapsed);
+    return { sha: result.sha, limits };
+  }
+  assert.deepEqual(timed(7000), { sha: c3, limits: [30000, 23000, 16000, 9000, 30000, 23000] });
+  assert.deepEqual(timed(10000), { sha: null, limits: [30000, 20000, 10000] }, "no further reads after 30 s");
+  let elapsed = 0;
+  const late = greenMain(dir, () => {
+    elapsed += 16000;
+    return JSON.stringify(list([push]));
+  }, 1, () => elapsed);
+  assert.equal(late.sha, null, "a late answer cannot clear a commit");
+
+  // B's release workflow tests A, recorded at B. Both A and C have a passing push and hourly run.
+  const record = path.join(core, "reports", "release-trial.json");
+  fs.mkdirSync(path.dirname(record), { recursive: true });
+  fs.writeFileSync(record, JSON.stringify({ commit: c4 }));
+  const tip = commit(head), withTrial = fetched();
+  const tried = { ...windows, name: "upgrade (windows-latest, older-npm, the release)" };
+  const jobs = (...rows) => ({ jobs: rows, total_count: rows.length });
+  function following(runs, first, second, repo = withTrial, last = tip) {
+    return greenMain(repo, route => {
+      if (route.includes("/4/jobs?")) return JSON.stringify(first);
+      if (route.includes("/5/jobs?")) return JSON.stringify(second);
+      const params = new URLSearchParams(route.split("?")[1]), event = params.get("event");
+      const all = params.get("head_sha") === last ? runs : [push, hourly];
+      return JSON.stringify(list(all.filter(r => !event || r.event === event)));
+    }, 3).sha;
+  }
+  const atTip = [push, release], mixed = jobs({ ...windows, conclusion: "success" }, tried);
+  assert.equal(following(atTip, mixed), c3, "B's failed upgrade of A holds A too, leaving C");
+  assert.equal(following(atTip, jobs(windows, { ...tried, conclusion: "success" })), c4, "a failure on main alone leaves A clear");
+  assert.equal(following(atTip, jobs(cut, { ...tried, conclusion: "success" })), tip, "a refused cut alone leaves B clear");
+  assert.equal(following([push, release, { ...release, id: 5 }], jobs(windows), mixed), c3, "the second release run tested A");
+  assert.equal(following([{ ...push, conclusion: "failure" }, release], mixed), c3, "a failed push cannot hide A's failure");
+  assert.equal(following([push, { ...failed, id: 6 }, release], mixed), c3, "a failed hourly run cannot hide A's failure");
+  assert.equal(following(atTip, { jobs: [windows], total_count: 2 }), c3, "a missing job may have tested A");
+  assert.equal(following([push, { ...release, status: "queued", conclusion: null }]), c3, "A's upgrade may still be pending");
+  assert.equal(following([push, { ...release, event: "push" }], mixed), c3, "a release started by a push can test A");
+  assert.equal(following([push, { ...release, event: "workflow_dispatch" }], mixed), c3, "a release started by hand can test A");
+  assert.equal(following([push, { ...release, id: null }]), c3, "an unreadable run may have tested A");
+  assert.equal(following(atTip, mixed, null, dir, c4), null, "no record identifies the failed target");
+  fs.writeFileSync(record, JSON.stringify({ commit: tip }));
+  const next = commit(head);
+  const chain = greenMain(core, route => {
+    if (route.includes("/4/jobs?")) return JSON.stringify(mixed);
+    const params = new URLSearchParams(route.split("?")[1]);
+    return JSON.stringify(list(!params.has("event") && [next, tip].includes(params.get("head_sha")) ? atTip : [push]));
+  }, 4);
+  assert.equal(chain.sha, c3, "an already held commit can still have tested an older one, with a different record");
+  fs.writeFileSync(record, JSON.stringify({ commit: c4.slice(0, 7) }));
+  const broken = commit(head);
+  assert.equal(following(atTip, mixed, null, fetched(), broken), null, "a shortened commit cannot identify the failed target");
   console.log("ok   main's green commits include the Windows checks that ran on them");
 } finally { removeScratch(tmp); }
