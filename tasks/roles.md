@@ -19,8 +19,8 @@ with no file here (a helper, planning design, escalation) reads more than its br
 other role's rules at each start. Held by `scripts/size.mjs`, a cap for each role's start, and
 `scripts/reading.mjs --check`, which fails a role's file that names no start; where a rule stands, by nothing yet.
 
-**Tools are preferences** (#249). By default each role goes to the tool this table prefers, and,
-where that tool is not at hand, to the next it names:
+**Tools are preferences** (#249). Assign the preferred tool, then the next available. For direct reviews
+(`tasks/reviews.md`, point 1) use the revision and fallback row for both readings, the app rows only where hosted.
 
 | Role | Preferred | When it is not at hand |
 | --- | --- | --- |
@@ -33,16 +33,15 @@ where that tool is not at hand, to the next it names:
 
 - Where a project's manifest has a table under "Tools", each row it holds replaces the default's for that role; a row
   it lacks keeps the default's, save what the record is read for (#481): with no "Builder" row, the tools that built
-  the last merged PRs come first, most first, and a tool the record shows reviewing is at hand, both as
-  `scripts/tools-read.mjs` prints them.
-- A tool is not at hand where it is not installed or set up for the project, its usage window is spent, or it gives no
-  sign as `tasks/reviews.md`, point 2, says. Whoever hands out the role (the orchestrator, or the session that needs
-  the review) takes the next.
+  the last merged PRs come first, most first, and past reviewers count as at hand until shown otherwise
+  (`scripts/tools-read.mjs`).
+- A tool is unavailable where disabled for that role, missing, unset, out of usage or giving no sign
+  (`tasks/reviews.md`, point 2). The orchestrator or session assigning the review takes the next.
 - It does not mean that any tool is refused a role: a preference orders and never refuses, and a project with one tool
   runs every role with it.
 - Reason: where only one tool might take a role, the work stopped when that provider's usage ran out, and an owner
   with another tool alone could fill none.
-- Held by nothing yet: which tool took a role leaves no mark a check reads.
+- Held by nothing yet. Past reviews cannot show current access.
 
 **No session reviews its own work:** the session that reviews a change is never the session that wrote it. It does not
 mean a second tool is needed: a fresh session of the same tool serves. Reason: a reviewer that wrote the change reads

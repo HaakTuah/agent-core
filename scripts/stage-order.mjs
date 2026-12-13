@@ -168,7 +168,7 @@ export function said(repo, r) {
     : "the merged pull requests: not read";
   return [`what a run is short of, read for ${repo}:`, `  the proof: ${proof}${r.unread?.length ? ` (workflows not read: ${r.unread.map(logged).join(", ")})` : ""}`, `  ${record}`,
     `  the session's own tool's usage warning: ${r.warning ? `shown, for ${logged(r.warning)}` : "not said (--warning <its tool> where it shows)"}`,
-    `short, most first: ${o.short.length ? o.short.map(s => s.said).join("; ") : "nothing read"}`, "the order:", ...o.stages.map((s, i) => `  ${i + 1}. ${s}`),
+    `short, most first: ${o.short.length ? o.short.map(s => s.said).join("; ") : "nothing read"}`, "apply this order only to available routes (core/tasks/reviews.md, point 1). Past reviews do not establish current access or automatic starts.", "the order:", ...o.stages.map((s, i) => `  ${i + 1}. ${s}`),
     "the owner's word, said in person, for now or as the pace, overrides it (core/tasks/reviews.md, point 10)"].join("\n");
 }
 

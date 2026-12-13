@@ -1,0 +1,13 @@
+{
+  "rule": "tasks/reviews.md: The revision's reviewer and the second",
+  "holder": [
+    "check: scripts/review-sessions.mjs, in part",
+    "check: scripts/review-every.mjs, in part"
+  ],
+  "behind": [
+    "#2048",
+    "#2466",
+    "#2649"
+  ],
+  "number": "findings; outcome: fast"
+}

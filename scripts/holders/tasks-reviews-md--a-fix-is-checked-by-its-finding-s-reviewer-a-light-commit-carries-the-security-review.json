@@ -6,7 +6,8 @@
     "check: scripts/code-review-wait.mjs, in part"
   ],
   "behind": [
-    "#1134.1"
+    "#1134.1",
+    "#2649"
   ],
   "number": "check fires; outcome: fast"
 }

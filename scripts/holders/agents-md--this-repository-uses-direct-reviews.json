@@ -1,0 +1,8 @@
+{
+  "rule": "AGENTS.md: This repository uses direct reviews",
+  "holder": "check: scripts/review-every.mjs, in part",
+  "behind": [
+    "#2649"
+  ],
+  "number": "findings; outcome: robust; rare harm"
+}

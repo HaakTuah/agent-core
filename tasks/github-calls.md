@@ -8,7 +8,7 @@ and `ready` fail there; they use these REST calls (the `ccr/` routes are Claude'
 
 ```bash
 gh api repos/<owner>/<repo>/pulls -f title=... -f head=<branch> -f base=main -f body=... # add -F draft=true: a draft
-gh api -X POST repos/<owner>/<repo>/pulls/<n>/ccr/ready_for_review # mark ready (starts the security review)
+gh api -X POST repos/<owner>/<repo>/pulls/<n>/ccr/ready_for_review # mark ready (may start a security review)
 gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge -f merge_method=merge # merge (add -f sha=<head>: only that head)
 gh api -X PUT repos/<owner>/<repo>/pulls/<n>/update-branch # bring it up to date with main, in its turn alone
 gh api -X PUT repos/<owner>/<repo>/pulls/<n>/ccr/auto_merge # auto-merge on (DELETE: off)

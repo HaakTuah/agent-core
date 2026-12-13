@@ -1,11 +1,10 @@
-// One review session a revision (tasks/reviews.md, point 1, "One review session a revision, Codex the second"; #2048,
+// Posted reviews per revision (tasks/reviews.md, point 1, "The revision's reviewer and the second"; #2048, #2649,
 // #2466), counted for the scheduled look (look.mjs, DUE), in every project that takes the core: of the pull requests
 // merged into the default branch over the last LOOK_HOURS (lease.mjs's, a day's run of the look with slack), the reviews
 // the owner's account posted, as point 3 declares them ("What a posted review declares": a comment whose first line
 // opens "Code review:", "Security review:" or "Design check:", a note that none is needed left out), each put on the
 // revision its first line names by its whole SHA. It names each revision with more than one code verdict or one
-// security verdict, save where Codex gave no sign of that kind of review on it, where the fallback reviewer's second is
-// the rule's own;
+// security verdict, allowing two where Codex gave no sign of that kind on it (direct delivery or fallback);
 // and each design check posted after one that declared no blocking finding (point 4: once before the merge, a fix's
 // check after a blocking one being point 6's round). Codex gave a sign of a kind on a revision where its review of that
 // kind in its summary, a find of that kind or, of its code review, a receipt names that commit; its summary names only
@@ -92,17 +91,17 @@ export function mergedSince(repo, branch, from, gh = ghApi) {
 
 // What the issue says of what was found: [{ number, revisions, designs }].
 export function body(found) {
-  const one = (r, k) => `${r[k]} ${k} verdict${r[k] === 1 ? "" : "s"} (${r.allowed[k]} given: Codex gave ${r.allowed[k] === 1 ? "a sign" : "no sign, so the fallback reviewer's is the second"})`;
+  const one = (r, k) => `${r[k]} ${k} verdict${r[k] === 1 ? "" : "s"} (${r.allowed[k]} given: Codex gave ${r.allowed[k] === 1 ? "a sign" : "no sign, allowing a direct or fallback second"})`;
   const verdicts = r => ["code", "security"].filter(k => r[k] > r.allowed[k]).map(k => one(r, k)).join(", ");
   return [
-    `Over the last ${LOOK_HOURS} hours, merged pull requests had more review sessions than \`tasks/reviews.md\` gives: point 1, "One review session a revision, Codex the second", one code and one security verdict a revision, from the revision's reviewer, and a second of a kind only from the fallback reviewer where Codex gave no sign of that kind on it; point 4, one design check before the merge, a second only to check a blocking one's fix (\`core/scripts/review-sessions.mjs\`, which the look runs):`,
+    `Over the last ${LOOK_HOURS} hours, check these merged pull requests for repeated reviews. These counts measure posted verdicts. The briefs show which sessions gave them. Under \`tasks/reviews.md\`, point 1, "The revision's reviewer and the second", allow two posted verdicts of a kind without a hosted sign, one otherwise. Check for direct readings, fallback and late results before judging duplication. Point 4 allows one design check before merge, repeated to check a blocking fix (\`core/scripts/review-sessions.mjs\`, which the look runs):`,
     "",
     ...found.flatMap(f => [
       ...f.revisions.map(r => `- #${f.number}, revision ${r.sha.slice(0, 12)}: ${verdicts(r)}`),
       ...(f.designs ? [`- #${f.number}: ${f.designs} design check${f.designs === 1 ? "" : "s"} after one that found nothing blocking`] : []),
     ]),
     "",
-    "A review mended by posting it anew (point 3, \"What a posted review declares\") counts here as a second: the session that takes this passes over each such. A task the orchestrator takes: find, from these pull requests' comments and the briefs that started their reviewers, what asked the sessions past the rule, and mend that cause (a brief, a script) in a lane of its own. The look closes this issue once a day's merges hold none.",
+    "A review mended by posting it anew (point 3, \"What a posted review declares\") counts here as a second: the session that takes this passes over each such. A task the orchestrator takes: find, from these pull requests' comments and the briefs that started their reviewers, why any unnecessary review ran, and mend that cause (a brief, a script) in a lane of its own. The look closes this issue once a day's merges hold none.",
   ].join("\n");
 }
 
