@@ -198,6 +198,19 @@ ok(waits.every((v) => [true, false].every((a) => `${a ? "Advisory: " : "Waiting:
     "a supplementary receipt can fill the second place only, never the primary or its own window");
   ok(readingGap(moreSecurity.security, both) === 1 && readingGap(3, { ...both, supplement: true }) === 0
     && readingGap(3, { ...extra, posted: 2 }) === 1, "extra readings above a pair keep a timely post and the project count");
+  // #2644 had an earlier primary and a completed second on the same revision.
+  // Keep a still-eligible pair as a pair. A new single alone still needs its own timely post.
+  ok(readingGap(1, extra, 2) === 0 && readingGap(1, extra) === 1 && readingGap(1, extra, 1) === 1,
+    "a pair still valid under its prior count covers the same duty on adoption");
+  ok(readingGap(1, earlier, 2) === 1 && readingGap(1, { ...extra, posted: 0 }, 2) === 1,
+    "an earlier post alone or a receipt alone carries nothing");
+  ok(readingGap(1, { ...extra, supplement: false }, 2) === 1 && readingGap(1, extra, 3) === 1,
+    "a lost receipt or an unmet prior minimum cannot establish a qualifying pair");
+  ok(readingGap(3, extra, 2) === 1 && readingGap(3, { ...extra, posted: 2 }, 2) === 1
+    && readingGap(2, direct, 1) === 1,
+    "a higher present count still needs the outstanding readings");
+  ok(readingGap(1, { ...extra, previous: 2, required: 2 }) === 1,
+    "evidence cannot declare its own prior requirement");
   ok([0, -1, 1.1, null, undefined].every(n => readingGap(n, direct) === null)
     && [null, {}, { ...direct, late: 2 }, { ...direct, posted: -1 }, { ...direct, supplement: null }]
       .every(r => readingGap(1, r) === null), "an uncertain obligation or inconsistent record has no count");

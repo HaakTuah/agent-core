@@ -39,13 +39,19 @@ export function missingOf({ codexDone, posted, late = posted, standing = posted 
  * For a pair that receipt meets the second reading's timing requirement. Otherwise
  * one of the posts must be in the eligible window. A missing timely post can also
  * fill one of the remaining places. An assessment cannot change a status's minimum.
+ *
+ * On adoption supply the previous count only for the same duty and scope, after
+ * rechecking the earlier evidence against this head and the old timing rules.
+ * A qualifying pair still covers a single. A lone early post never does.
+ * Omit previous where unsure. The statuses still ask for the original pair.
  */
-export function readingGap(required, evidence) {
+export function readingGap(required, evidence, previous = undefined) {
   const { posted, late, supplement } = evidence ?? {};
   if (![required, posted, late].every(Number.isSafeInteger) || required < 1 || posted < 0
       || late < 0 || late > posted || typeof supplement !== "boolean") return null;
   const credit = supplement && required >= 2 ? 1 : 0;
-  const timely = late > 0 || (required === 2 && supplement);
+  const pair = required === 2 || (required === 1 && previous === 2);
+  const timely = late > 0 || (pair && supplement);
   return Math.max(required - credit - posted, timely ? 0 : 1);
 }
 

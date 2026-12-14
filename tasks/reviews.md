@@ -40,8 +40,10 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
        `AGENTS.md` on the default branch, assign it directly. The PR cannot choose. Use `tasks/roles.md` for
        the tool and point 7 for each direct session's brief and evidence. One tool can serve in
        separate sessions. Take the next available reviewer for a missing function (points 2 and 3).
-       Known unavailability needs no request or wait for a start. Silence keeps the wait. Keep valid earlier
-       readings and wait for work begun. No setting changes. Reason: readers caught different blockers, but a
+       Known unavailability needs no request or wait for a start. Silence keeps the wait. Wait for work begun.
+       Keep valid earlier readings. Where one now suffices, keep a prior pair together only if both still
+       stand for this head, cover that duty and meet the earlier timing. A lone early post gains no credit.
+       Preserve findings, waits and stronger duties. No setting changes. Reason: readers caught different blockers, but a
        second session repeating covered work costs another reading. Held in part by `core/scripts/review-every.mjs`
        and `core/scripts/review-sessions.mjs`. Neither establishes independence (#187).
    - **A review's stance follows the kind of change** (#397, #2649). The builder briefs one stance, regular
