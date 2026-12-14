@@ -31,21 +31,21 @@ Reason: each tool found the rules its own way, and a session left to judge what 
 one. Held, in part, by `scripts/reading.mjs --check`, which fails a module or a role's file that does not say when it
 is read; that a session then opens what is printed, by nothing yet.
 
-**Each tool loads what a task needs** (#1116, points 1 and 3). By default the starter kit and the one process write,
+**Each tool loads what a task needs**. By default the starter kit and the one process write,
 for each module of the copy read on need, a skill in each tool's own form (`scripts/kit-skills.mjs`): `.claude/skills/`
 for Claude Code, `.agents/skills/` in the shared skill format for Codex, Copilot and Antigravity, `.kiro/skills/` for
 Kiro where the project uses it; each is named `core-` and the module's path, its description the first sentence of the module's opening, its
 asides and the kinds and paths the reading script gives left out, its body a pointer to the module. The tool offers the description ahead of the work and opens the module once a task matches it;
 the entry files above carry only what is read at the start, so no module is offered both by an entry file and as a
-skill. Whatever else the core carries to a tool (#679 to #682) goes the same way: in that tool's own form, written from
+skill. Whatever else the core carries to a tool (core #679 to #682) goes the same way: in that tool's own form, written from
 the copy. The one condition that changes it: a skill the manifest names under "Differences" stands as the project writes
 it. It does not mean the rule text moves: it stays the core's own, and only its delivery changes; nor that a module read
 at the start, or one the project leaves out, gets a skill. Reason: a session of any tool reached a module read on need
-only by running the reading script, and one its tool loads when a task matches keeps the briefing as short as #692 asks.
-Held by `tests/kit-skills-test.mjs`, the upgrade test, the one process's check and, in the core,
+only by running the reading script; loading it on a match keeps the brief short.
+Held by the one process's check and, in the core, `tests/kit-skills-test.mjs`, the upgrade test and
 `scripts/own-skills.mjs`.
 
-**A tool's own parts follow its use** (#2370). By default the starter kit and the one process write what one tool alone
+**A tool's own parts follow its use**. By default the starter kit and the one process write what one tool alone
 reads, Kiro's entry file, hook and skills under `.kiro/` and Antigravity's entry file under `.agents/rules/`, only into
 a project that uses that tool: one that holds a file of its own in the tool's folders, none the kit writes, or whose
 manifest names the tool in a row of its "Tools" table (`scripts/manifest-reads.mjs`, `toolSigns`). In any other project
@@ -55,8 +55,8 @@ names under "Differences" stands as the project holds it. The trigger, for a pro
 row or a file of its own in the tool's folder: its next sync, or `core/scripts/converge.mjs --write`, writes the parts.
 It does not mean that Claude Code's and Codex's parts or the shared `.agents/skills/` follow use, that the manifest's
 list "Modules:" says a tool is used, nor that the copies check fails for the sentence the two entry files shared, its
-baseline still counting the places they held. Reason: a trial's sync put 34 files in `.kiro/` and one in
-`.agents/rules/` of a project that ran Claude and Codex alone, each a protected file to review and keep in sync. Held by
+baseline still counting the places they held. Reason: even an unused tool's files need review and syncing, as in a
+project using Claude and Codex alone with `.kiro/` and `.agents/rules/` to protect. Held in the core by
 `tests/converge-test.mjs`, `tests/kit-skills-test.mjs`, `tests/pure-sync-test.mjs` and `tests/copies-parts-test.mjs`.
 
 **Hooks save time; checks are the guarantee.** By default no rule is held by a hook alone: what a
@@ -69,17 +69,23 @@ failing check would cost. Nor does a session review a change to a tool's own fol
 whose hooks would run as they stand there: it reads the diff. Reason: a session of a tool with no hooks must meet the
 same rules.
 
-**What must hold every time has a hook in each tool that has hooks** (#1115). By default the starter kit writes, for
+**What must hold every time has a hook in each tool that has hooks**. By default the starter kit writes, for
 each tool whose documentation gives the events, three hooks of `scripts/tool-hooks.mjs`: before an edit of a file floor
 rule 3 protects, asking once whether the session may change it; before a commit, refusing a secret or a personal term
 (floor rules 1 and 11), and before every shell command and at a stop, naming once a commit not yet on `main` that holds
-one, on whatever path git was reached (#1861); and at a stop after an edit, running the *quick check* and keeping the session going while it
-fails, save where the tests run on another system alone (`tasks/tests.md`, "Tests are asked only where they can run"). A safety hook (the first two) fails closed, the same call made again going through, save where git cannot give it its copy merged into `main`, where it refuses each call until git can give it (#2475), and save the commit hook's check of a command that runs past its time, or that ends on a fault of its own where it cannot plainly see that the command runs only programs that read or print, which it refuses every time (#2577); a hook of quality fails open
+one, on whatever path git was reached (core #1861); and at a stop after an edit, running the *quick check* and keeping
+the session going while it fails, save where the tests run on another system alone (`tasks/tests.md`,
+"Tests are asked only where they can run").
+A safety hook (the first two) fails closed, the same call made again going through, save where git cannot give it its
+copy merged into `main`, where it refuses each call until git can give it (core #2475), and save the commit hook's
+check of a command that runs past its time, or that ends on a fault of its own where it cannot plainly see that the
+command runs only programs that read or print, which it refuses every time; a hook of quality fails open
 where the fault is the core's, saying why where the tool shows a hook's words (in Claude Code, its transcript view).
 Nothing changes it. It does not mean a hook decides who may change a protected file. Reason:
 what must happen every time belongs in a hook, not in an instruction a model may decide does not apply; and what
-settles an ask is the session making the call again, never a person, so a check that could not finish settles nothing. Held by
-`tests/tool-hooks-test.mjs`, each hook run through each tool's command, failing and passing, and the check of the core's table of what it offers each tool (`scripts/tools-offer.mjs`).
+settles an ask is the session making the call again, never a person, so a check that could not finish settles nothing.
+Held in the core by `tests/tool-hooks-test.mjs`, each hook failing and passing through each tool's command, and by
+the check of the table of what the core offers each tool (`scripts/tools-offer.mjs`).
 
 **A change of tool loses nothing.** The state of a task is in the repository and never only in a
 session: its branch, pushed after every commit, each naming the next step, its pull request's description with its hand-off note, its line in the
@@ -104,15 +110,15 @@ each request, and a pushed branch would have spared up to $15 of that day. Held 
 (`scripts/tool-hooks.mjs`, `message`), which refuses a message to another session over 8 KB, saying to push the text
 and send its branch instead.
 
-**Each pushed commit names its next step** (#1505, point 1). By default every commit a builder pushes to its task's
+**Each pushed commit names its next step**. By default every commit a builder pushes to its task's
 branch holds a line opening `Next:` that names the task's next step (`Next: the code review`), so a session that
 stops without warning leaves it on its branch. Nothing changes it. It does not mean a commit made only to say it, a
-description edited for it (`roles/shared/work-flow.md`, on a description's edits; #829), nor a line in a merge of the
-base into the branch, or in a commit the host or Dependabot makes; a session that stops at a gate still writes its hand-off note. Reason: on 26 November 2026 a hard stop ended one account's sessions mid-work, and the next
-steps of four drafts, written once at the end and never pushed, were lost. Held, in part, by `scripts/stalled.mjs`,
-which marks a stalled lane whose newest commit that is no merge names none.
+description edited for it (`roles/shared/work-flow.md`, on a description's edits; core #829), nor a line in a merge of the
+base into the branch, or in a commit the host or Dependabot makes; a session that stops at a gate still writes its
+hand-off note. Reason: a hard stop loses a draft's next step if it is written only at the end and never pushed. Held,
+in part, by `scripts/stalled.mjs`, which marks a stalled lane whose newest commit that is no merge names none.
 
-**One orchestrator works a queue, by a lease, with its hand-off beside it** (#1106). By default a project's queue has
+**One orchestrator works a queue, by a lease, with its hand-off beside it**. By default a project's queue has
 one orchestrator, which holds its lease: one issue of the project's, labelled `orchestrator`, whose newest lease comment
 from the *owner's account* names the session that holds the queue, its tool and its builders running, its time the
 host's (`core/scripts/lease.mjs` writes and reads it). Nothing changes it.
@@ -143,11 +149,10 @@ host's (`core/scripts/lease.mjs` writes and reads it). Nothing changes it.
   ("A change of tool loses nothing").
 
 It does not mean that a session's word is trusted for who holds the lease beyond what the issue shows, that a builder
-needs a lease, nor that a wake runs on the owner's computer (floor rule 8). Reason: on 22 November 2026 an
-orchestrator's scheduled wake would have revived it while another account's orchestrator worked the same queue, and a
-wake after its cache lapsed wrote its 440,000 tokens anew ($3.76 for one short turn, against $0.33 warm), where a fresh
-one writes only what it needs. Held by `scripts/lease.mjs` and its test (a fresh lease of another session stops the
-wake, a stale one is claimed, a hand-over note stops the old holder, a session signed in as another account writes
+needs a lease, nor that a wake runs on the owner's computer (floor rule 8). Reason: a wake can revive a second orchestrator
+on the same queue and, once its cache lapses, rewrite the whole context at many times the cost of a warm wake,
+where a fresh one writes only what it needs. Held by `scripts/lease.mjs` and its test (a fresh lease of another session
+stops the wake, a stale one is claimed, a hand-over note stops the old holder, a session signed in as another account writes
 nothing and goes on, a project whose issues cannot be read keeps its orchestrator, and read alone it says whether the holder's last
 wake is over an hour old), and by the scheduled look, which reports a lease renewed by two sessions and wakes more than
 an hour apart while builders ran; that the hand-offs are kept current, by nothing yet.
