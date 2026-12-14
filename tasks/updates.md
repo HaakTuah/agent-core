@@ -42,8 +42,8 @@ function never called, a development tool that never reads such input), it files
 the owner to dismiss the alert as "Risk is tolerable", with that reason, and nothing waits on it; where it is, the
 weakness is reported privately (floor rule 9, "Reporting a weakness"), never in an issue. It does not mean that a session
 dismisses an alert, nor a package found bad, which floor rule 7 takes. Reason: an advisory's text is outsiders' (floor rule 4), and the most a planted one could ask is a
-version change, which passes every gate an update does. Held in the core by `tests/alerts-test.mjs` for the issue
-filed; the mend and the judgement, by none yet.
+version change, which passes every gate an update does. Held in the core by `tests/alerts-test.mjs` for the bug
+the daily reading files; the mend and the judgement, by none yet.
 
 **Node** runs the core's scripts in every project.
 - By default CI runs the exact version in the core's `.node-version`, the pin, and a cloud setup runs
