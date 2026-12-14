@@ -9,10 +9,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { billedOf, byThemselves, isTool, known, main, order, rateOf, read, said } from "../scripts/stage-order.mjs";
 import { NONE } from "../scripts/tools-read.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
-let failed = 0, count = 0;
-const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500)}`}`); } };
+const { ok, done } = tally({ cut: 1500 });
 
 // ---- each input ----
 ok(rateOf(["ubuntu-latest", "macos-14"]) === 10 && rateOf(["windows-2022", "ubuntu-24.04"]) === 2 && rateOf(["ubuntu-latest"]) === 1 && rateOf(["self-hosted", "linux"]) === null && rateOf([]) === null,
@@ -68,13 +67,16 @@ o = order({ billed: true, builders: [[NONE, 2]], reviewers: [] });
 ok(/^on the draft: every review not named below/.test(o.stages[1])
   && /^last, once: .*Verify whether any review starts by itself at readiness\. Wait for and read every review that starts/.test(o.stages[2]),
   "with the proof last and no reviewer read, still check readiness for an actual start and wait for and read any such review", stages(o));
+const app = "codex-app[bot]";
+o = order({ billed: true, builders: [[NONE, 2]], reviewers: ["Claude Code", app], themselves: [app] });
+ok(o.stages[1].startsWith("on the draft: the reviews by Claude Code") && !o.stages[1].includes(app) && o.stages[2].includes(`(${app}) at readiness`) && !o.stages[2].includes("Claude Code"),
+  "with proof last, keep the requested reviewer on the draft and check the past automatic reviewer at readiness", stages(o));
 for (const builders of [[["Claude Code", 1]], [[NONE, 1]]]) {
-  const free = order({ billed: false, builders, reviewers: ["codex-app[bot]"], themselves: ["codex-app[bot]"] });
+  const free = order({ billed: false, builders, reviewers: [app], themselves: [app] });
   ok(free.stages[1].includes("Verify whether any review starts by itself at readiness. Wait for and read every review that starts")
     && !/has started|starts then/.test(stages(free)), "an automatic review outside a building tool's stage also needs a current start", stages(free));
 }
 for (const billed of [false, true]) {
-  const app = "codex-app[bot]";
   const text = said("o/r", { billed, priv: billed, builders: [["Codex", 1]], reviewers: [app], themselves: [app], pulls: [{ number: 9 }] });
   const [history, plan] = text.split("the order:");
   ok(/last 1 merged pull requests .*starting by themselves: codex-app\[bot\] \(past pull requests only\)/.test(history)
@@ -107,26 +109,27 @@ try {
     if (/issues\/4\/comments/.test(r)) return "[]";
     throw new Error(`no answer for ${r}`);
   };
-  let r = read({ repo: "o/r", dir: flows, ask: gh(true), local: false });
+  const readAt = (dir, ask = gh(true), warning = null) => read({ repo: "o/r", dir, ask, local: false, warning });
+  let r = readAt(flows);
   ok(r.priv === true && r.billed === true && r.rate === 10 && r.builders[0][0] === "Claude Code" && r.reviewers.join() === "codex-app[bot]" && r.themselves.join() === "codex-app[bot]",
     "it reads the host's word that the repository is private, the macOS runner a suite takes, who built and reviewed the last merged pull request, and the review that started by itself", JSON.stringify(r));
-  const copilot = read({ repo: "o/r", dir: flows, ask: gh(false, { login: "Copilot", type: "Bot" }), local: false });
+  const copilot = readAt(flows, gh(false, { login: "Copilot", type: "Bot" }));
   ok(JSON.stringify(copilot.builders) === JSON.stringify([["GitHub Copilot", 1]]) && order(copilot).short.some(s => s.kind === "review" && s.tools.join() === "GitHub Copilot"),
     "a pull request a tool's own bot opened is built by that tool, whose allowance is then short (#901)", JSON.stringify(copilot));
   let out = said("o/r", r);
   ok(/the proof: billed, .*10× a Linux minute/.test(out) && /built by Claude Code 1; reviewed by codex-app\[bot\]; starting by themselves: codex-app\[bot\]/.test(out) && /usage warning: not said/.test(out) && /short, most first: the billed proof, at 10× a Linux minute; the allowance of Claude Code, which builds/.test(out) && /4\. last, once: the pull request marked ready/.test(out) && /overrides it/.test(out),
     "it prints what it read, what is short and the order, and that the owner's word overrides it", out);
-  out = said("o/r", read({ repo: "o/r", dir: path.join(scratch, "none"), ask: () => { throw new Error("no gh"); }, local: false }));
+  out = said("o/r", readAt(path.join(scratch, "none"), () => { throw new Error("no gh"); }));
   ok(/the proof: not read: the host did not say/.test(out) && /the merged pull requests: not read/.test(out) && /every review together, as before/.test(out), "where the host answers nothing, it says so, and every stage starts together", out);
-  out = said("o/r", read({ repo: "o/r", dir: flows, ask: gh(false), local: false, warning: "Claude\n::error::x" }));
+  out = said("o/r", readAt(flows, gh(false), "Claude\n::error::x"));
   ok(/not billed, the repository being public/.test(out) && /shown, for Claude/.test(out) && !out.includes("\n::"), "a public repository's proof is not billed, and the session's word on its warning is printed, never starting a line of the log", out);
-  r = read({ repo: "o/r", dir: null, ask: gh(true), local: false });
+  r = readAt(null);
   out = said("o/r", r);
   ok(r.billed === null && r.elsewhere && /the proof: not read: the workflows are read only from the repository's own checkout/.test(out) && !/not billed/.test(out),
     "another repository's proof is not read from the checkout's workflows, and says so (Codex's finding on #898)", out);
   fs.writeFileSync(path.join(flows, "call.yml"), "on: [pull_request]\njobs:\n  call:\n    uses: someone/else/.github/workflows/t.yml@v1\n");
   fs.writeFileSync(path.join(flows, "ci.yml"), "on: [pull_request]\njobs:\n  lint:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo lint\n");
-  out = said("o/r", read({ repo: "o/r", dir: flows, ask: gh(true), local: false }));
+  out = said("o/r", readAt(flows));
   ok(/the proof: not read: a job's runner, a workflow a job calls/.test(out), "a private repository whose suite runs through a workflow of another repository is not read as unbilled", out);
   const hostile = args => {
     const r = args.find(a => /^repos\//.test(a)) ?? "";
@@ -137,26 +140,26 @@ try {
     if (/issues\/[56]\/comments/.test(r)) return "[]";
     return gh(true)(args);
   };
-  r = read({ repo: "o/r", dir: flows, ask: hostile, local: false });
+  r = readAt(flows, hostile);
   out = said("o/r", r);
   ok(r.builders.map(([n, k]) => `${n} ${k}`).join() === `${NONE} 2` && !r.reviewers.length && !order(r).short.some(s => s.kind === "review") && !/Some Tool|::error/.test(out),
     "a builder a bot's pull request names, a tool the core does not know and a login of no plain form are passed over, and none reaches what is short or the order", out);
-  out = said("o/r", read({ repo: "o/r", dir: path.join(scratch, "a", "b", "workflows"), ask: gh(true), local: false }));
+  out = said("o/r", readAt(path.join(scratch, "a", "b", "workflows")));
   ok(/the proof: not read: no workflows folder was found here/.test(out), "a workflows folder missing outside a checkout's root leaves a private repository's proof not read (the security review's finding on #898)", out);
   fs.mkdirSync(path.join(scratch, "root", ".git"), { recursive: true });
-  ok(read({ repo: "o/r", dir: path.join(scratch, "root", ".github", "workflows"), ask: gh(true), local: false }).billed === false, "and a checkout's root with none is not billed");
+  ok(readAt(path.join(scratch, "root", ".github", "workflows")).billed === false, "and a checkout's root with none is not billed");
   fs.mkdirSync(path.join(scratch, "root", ".github"));
   fs.symlinkSync(path.join(scratch, "gone"), path.join(scratch, "root", ".github", "workflows"));
-  ok(read({ repo: "o/r", dir: path.join(scratch, "root", ".github", "workflows"), ask: gh(true), local: false }).billed === null, "a dangling link for the folder leaves the proof not read, never not billed");
+  ok(readAt(path.join(scratch, "root", ".github", "workflows")).billed === null, "a dangling link for the folder leaves the proof not read, never not billed");
   if (process.platform !== "win32" && process.getuid?.() !== 0) {
     const shut = path.join(scratch, "shut", ".github", "workflows");
     fs.mkdirSync(shut, { recursive: true }); fs.mkdirSync(path.join(scratch, "shut", ".git")); fs.chmodSync(shut, 0);
-    try { ok(read({ repo: "o/r", dir: shut, ask: gh(true), local: false }).billed === null, "a folder that is there but cannot be listed leaves the proof not read, never not billed (the fallback security review's finding 1 on 5e6e651c)"); } finally { fs.chmodSync(shut, 0o755); }
+    try { ok(readAt(shut).billed === null, "a folder that is there but cannot be listed leaves the proof not read, never not billed (the fallback security review's finding 1 on 5e6e651c)"); } finally { fs.chmodSync(shut, 0o755); }
   } else console.log("not run: a folder that cannot be listed: run as root or on Windows, where a folder's rights do not stop its listing");
   fs.mkdirSync(path.join(scratch, "file", ".github"), { recursive: true }); fs.mkdirSync(path.join(scratch, "file", ".git"));
   fs.writeFileSync(path.join(scratch, "file", ".github", "workflows"), "x");
   fs.mkdirSync(path.join(scratch, "link", ".git"), { recursive: true }); fs.symlinkSync(path.join(scratch, "gone"), path.join(scratch, "link", ".github"));
-  ok(["file", "link"].every(d => read({ repo: "o/r", dir: path.join(scratch, d, ".github", "workflows"), ask: gh(true), local: false }).billed === null),
+  ok(["file", "link"].every(d => readAt(path.join(scratch, d, ".github", "workflows")).billed === null),
     "a file where the folder stands, or a .github that leads nowhere, leaves the proof not read (the security review's finding on #898)");
   const printed = [];
   main(["--repo", "X/Y"], { say: l => printed.push(l), here: "o/r", ask: a => { if (a.join(" ") === "api repos/X/Y") return JSON.stringify({ private: true }); throw new Error("no gh"); } });
@@ -167,5 +170,4 @@ try {
     "a repository or a count of no form is said, and fails nothing");
 } finally { fs.rmSync(scratch, { recursive: true, force: true }); }
 
-console.log(`${count - failed} of ${count} passed`);
-if (failed) process.exitCode = 1;
+done("the order of checks and reviews");
