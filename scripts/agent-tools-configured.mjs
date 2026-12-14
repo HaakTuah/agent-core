@@ -90,5 +90,5 @@ function readClaude(state, { json, read, markdown }) {
   }
   pluginIds(state, plugins);
   addServers(state, ".mcp.json", state.entries(".mcp.json", "mcpServers", json(".mcp.json")?.mcpServers, SERVERS), "");
-  for (const [file, text] of markdown()) { readFrontmatter(state, file, text); if (/^\.claude\/commands\//iu.test(file.normalize("NFC"))) readShell(state, file, read(file)); }
+  for (const file of markdown()) { readFrontmatter(state, file, read(file)); if (/^\.claude\/commands\//iu.test(file.normalize("NFC"))) readShell(state, file, read(file)); }
 }
