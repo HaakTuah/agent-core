@@ -66,17 +66,12 @@ for (const [n, what] of [[300, "a path 300 folders deep, a file on each"], [1500
   ok([...l.children.get("e/f")].sort().join() === "g,i.txt" && l.children.get(".").has("top.txt") && l.children.get("a/b").has("l"), "and each folder's names are its entries and its folders", JSON.stringify([...l.children]));
 }
 
-let storagePair;
 // ---- thousands of Markdown files below agents ----
 {
   const files = {};
   for (let i = 0; i < 20000; i++) files[`.claude/agents/g${i % 50}/a${i}.md`] = `# a${i}\n`;
   const r = ran(big(files));
   ok(clean(r) && r.seconds < 12, `20,000 Markdown files below agents are read in seconds (${r.seconds.toFixed(1)} s)`, `status ${r.status}: ${r.out.slice(0, 300)}`);
-  if (process.platform === "win32" && process.env.RUNNER_ENVIRONMENT === "github-hosted"
-      && process.env.GITHUB_EVENT_NAME === "workflow_dispatch" && process.env.GITHUB_RUN_ATTEMPT === "1"
-      && process.env.GITHUB_REF === "refs/heads/codex/r10-fix-2460" && process.env.PARTS === "tools packages")
-    storagePair = () => compareStorage(files, r);
 }
 // (#2460: one batch of bodies alone is larger than the heap, and larger than the whole cache)
 {
@@ -132,44 +127,3 @@ if (LINKS) {
   ok(r.status === 0 && /^ok /mu.test(r.out) && r.seconds < 8, `9,000 links below agents, to a folder of 9,000 files, are read in seconds (${r.seconds.toFixed(1)} s), each noted as the base held it`, `status ${r.status}: ${r.out.slice(-300)}`);
 }
 done();
-
-// #2684 temporary diagnostic. All ordinary cases and their verdict stand. Git and the CLI use the same
-// imported env snapshot for both drives. Change only where scratchDir makes the extra checkout.
-function checkout(files, base) {
-  const was = process.env.TEMP;
-  try {
-    process.env.TEMP = base;
-    return big(files);
-  } finally { process.env.TEMP = was; }
-}
-
-function compareStorage(files, first) {
-  const { TEMP: system, RUNNER_TEMP: runner } = process.env;
-  const drive = dir => path.parse(dir).root.toLowerCase();
-  const volume = dir => fs.statSync(dir, { bigint: true }).dev;
-  if (![system, runner, SCRIPT].every(dir => /^[a-z]:[\\/]/iu.test(dir))
-      || drive(system) === drive(runner) || drive(runner) !== drive(SCRIPT)
-      || volume(system) === volume(runner) || volume(runner) !== volume(SCRIPT)) throw new Error();
-  const shortName = /~\d+(?:[\\/]|$)/u.test(system);
-  console.log("pair2684 original", process.version, process.versions.uv, first.seconds, first.status, clean(first), shortName);
-  const start = Date.now();
-  const withinBudget = () => {
-    const at = Date.now(), suiteMs = at - Number(process.env.SUITES_START) * 1000;
-    if (at < start || at - start >= 180000 || !(suiteMs >= 0 && suiteMs < 1200000)) throw new Error();
-    return at;
-  };
-  for (const label of ["A1", "B1", "B2", "A2"]) {
-    const at = withinBudget(), base = label[0] === "A" ? system : runner;
-    const dir = checkout(files, base);
-    if (path.relative(base, path.dirname(dir)) || volume(dir) !== volume(base)) throw new Error();
-    const ready = withinBudget(), r = ran(dir);
-    const same = r.out === first.out, pass = clean(r) && same && r.seconds > 0 && r.seconds < 12;
-    console.log("pair2684", label, JSON.stringify({ startMs: ready - start, setupMs: ready - at, seconds: r.seconds, status: r.status, clean: clean(r), same, pass }));
-    if (!pass) process.exitCode = 1;
-  }
-}
-
-try { storagePair?.(); } catch {
-  console.error("FAIL pair2684 incomplete (check volumes, setup and time budget). Discard this block.");
-  process.exitCode = 1;
-}
