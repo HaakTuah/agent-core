@@ -10,17 +10,21 @@ Asked for a review, by the first way there is (`tasks/reviews.md`, point 1):
   `tasks/reviews.md`, "A review that read nothing is not one that found nothing", asks (the fault it guards against
   seen on Windows, on its command line 0.167.0). Its answer, posted on the PR, is its code review of Claude's work, or,
   focused as `tasks/reviews.md`, point 3, says, its security review.
-- *On the host:* its app on GitHub, below, whose code review is asked by a comment and takes no brief, and whose
-  security review runs by itself.
+- *On the host:* only for hosted delivery. Never ask for or expect a disabled review. The core sends no brief
+  to the app. Verify actual starts and wait for and read them (`tasks/reviews.md`, points 2 and 3).
 
-**On GitHub,** its login `chatgpt-codex-connector[bot]`:
-- Its code review is asked by a comment `@codex review` alone: it answers every mention of itself, even in backticks, so
-  other text says "the Codex mention".
-- Its security review runs by itself (`tasks/reviews.md`, point 3). Where its app starts it so, it is never asked
-  for one by a comment, which it answers with a code review: a later commit's security check is the revision's
-  reviewer's (point 3). Through its plug-in, below, it is asked again for one where a later commit touches a way in
-  (point 3).
-- It cannot push there, so it builds nothing.
+**On GitHub,** its review app signs as `chatgpt-codex-connector[bot]`.
+- Where a hosted code review needs asking, the builder posts only `@codex review`. Never ask for a security
+  review by comment. Nothing changes it. Even a mention in backticks can call the app, so other text says
+  "the Codex mention".
+- The product supports focused code requests, manual Security Review and automatic triggers (OpenAI's GitHub
+  integration and Security Review settings, learn.chatgpt.com, read on 13 December 2026). This does not mean
+  the core uses those manual options or that a missing comment proves no finding.
+- Where enabled, the app can start a security review itself. The revision's reviewer checks a later commit,
+  with a second reading where due. Through the plug-in ask again where it touches a way in (`tasks/reviews.md`,
+  point 3). The core assigns the app no builds or pushes.
+- Reason: an earlier security request by comment drew a code review. Held in part by `scripts/code-review-wait.mjs`,
+  which checks what the session asked.
 
 **Through its plug-in in Claude Code** (`/codex:setup` says if it is ready; an offer of its to install Codex is the
 owner's to accept: floor rule 18):

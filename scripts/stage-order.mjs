@@ -11,7 +11,7 @@
 //   pull requests and the closing attribution line, a tool's own bot's pull request by its login, a bot's review named by its login), a tool that builds counting as short for reviewing too, its
 //   allowance being the one the owner works from; a name is taken only where it is a tool the core knows
 //   (staged-tools.json) or a bot's login of the plain form, and any other is passed over as not read;
-// - which reviews start by themselves: a bot's review on a pull request where no comment asked one by mention;
+// - which bots reviewed past pull requests without a request by mention, no proof of a start on this one;
 // - whether the session's own tool shows its usage warning, which the session says (--warning <its tool, as its
 //   attribution line names it>), since only the session sees it.
 // What is short, most first: the allowance of the tool under its warning, then the billed proof, then the allowance of a
@@ -100,10 +100,11 @@ export function shortOf({ billed = null, rate = null, builders = null, warning =
 
 const FIRST = "the session's own run, where it works, of the tests its change can reach (core/scripts/select.mjs), and what fails mended";
 const named = list => list.map(logged).join(", ");
+const verify = list => `Verify whether ${list.length ? `a review starts by itself (${named(list)})` : "any review starts by itself"} at readiness. Wait for and read every review that starts`;
 const either = list => list.map(logged).join(" or ");
 
-// The stages after the first, from what is short (shortOf's, most first), the reviewers read and those that start by
-// themselves: the stages that spend nothing short, together, then the others, the least short first; a review spends the
+// The stages after the first, from what is short (shortOf's, most first) and the reviewers read, including past
+// automatic reviews: the stages that spend nothing short, together, then the others, the least short first; a review spends the
 // first short thing whose tool gives it. Where the proof is short, the stages before it run on the draft.
 function stagesOf(short, reviewers, themselves) {
   let left = [...reviewers];
@@ -118,14 +119,14 @@ function stagesOf(short, reviewers, themselves) {
   // (the fallback reviewer's and the design check are named as examples only where one tool's stage stands)
   const one = groups.filter(g => g.kind !== "proof").length === 1;
   const reviews = g => `every review a session of ${either(g.tools)} gives${one ? ", such as the fallback reviewer's and the design check" : ""}`;
-  const after = g => `once the checks passed and the reviews before hold nothing blocking on that head: ${reviews(g)}${p < 0 && auto(g.mine).length ? `; one that starts by itself (${named(auto(g.mine))}) has started at the ready, and is waited for and read` : ""}`;
+  const after = g => `once the checks passed and the reviews before hold nothing blocking on that head: ${reviews(g)}${p < 0 && auto(g.mine).length ? `. ${verify(auto(g.mine))}` : ""}`;
   const out = [];
-  if (p < 0) out.push(`the pull request marked ready: the host's checks, ${free(left)}every review not named below, asked or starting by itself, together`);
+  if (p < 0) out.push(`the pull request marked ready: the host's checks, ${free(left)}every review not named below, asked or starting by itself, together${auto(left).length ? `. ${verify([])}` : ""}`);
   else {
-    const started = auto(reviewers);
-    out.push(`on the draft: ${free(left.filter(r => !started.includes(r)))}every review not named below that can be asked there, together, and their blocking findings mended`,
+    const past = auto(reviewers);
+    out.push(`on the draft: ${free(left.filter(r => !past.includes(r)))}every review not named below that can be asked there, together, and their blocking findings mended`,
       ...groups.slice(p + 1).reverse().map(g => `on the draft, once those before hold nothing blocking: ${reviews(g)}, and its blocking findings mended`),
-      `once: the pull request marked ready, and the host's checks, its proof, run on that settled head; ${started.length ? `a review that starts by itself (${named(started)})` : "any review that starts by itself"} starts then, and is waited for and read`);
+      `once: the pull request marked ready, and the host's checks, its proof, run on that settled head. ${verify(past)}`);
   }
   out.push(...groups.slice(0, p < 0 ? groups.length : p).reverse().map(after));
   return out.map((x, i) => (i === out.length - 1 && out.length > 1 ? `last, ${x}` : x));
@@ -136,7 +137,7 @@ function stagesOf(short, reviewers, themselves) {
 export function order(r) {
   const short = shortOf(r);
   if ((r.billed ?? null) === null && (r.builders ?? null) === null && !r.warning) return { short, stages: [FIRST, "the pull request marked ready: the host's checks and every review together, as before, nothing being read of what the run is short of"] };
-  if (!short.length) return { short, stages: [FIRST, "the pull request marked ready: the host's checks and every review together, nothing read being short"] };
+  if (!short.length) return { short, stages: [FIRST, `the pull request marked ready: the host's checks and every review together, nothing read being short${r.themselves?.length ? `. ${verify([])}` : ""}`] };
   return { short, stages: [FIRST, ...stagesOf(short, r.reviewers ?? [], r.themselves ?? [])] };
 }
 
@@ -164,7 +165,7 @@ export function said(repo, r) {
     : r.elsewhere ? "not read: the workflows are read only from the repository's own checkout, so run it there"
     : r.nowhere ? "not read: no workflows folder was found here, so run it from the project's root"
     : "not read: a job's runner, a workflow a job calls or a workflow file could not be read";
-  const record = r.pulls ? `the last ${r.pulls.length} merged pull requests${r.pulls.length ? ` (#${r.pulls.at(-1).number} to #${r.pulls[0].number})` : ""}: built by ${list(r.builders)}; reviewed by ${r.reviewers.length ? r.reviewers.map(logged).join(", ") : "none"}; starting by themselves: ${r.themselves.length ? r.themselves.map(logged).join(", ") : "none"}`
+  const record = r.pulls ? `the last ${r.pulls.length} merged pull requests${r.pulls.length ? ` (#${r.pulls.at(-1).number} to #${r.pulls[0].number})` : ""}: built by ${list(r.builders)}; reviewed by ${r.reviewers.length ? r.reviewers.map(logged).join(", ") : "none"}; starting by themselves: ${r.themselves.length ? r.themselves.map(logged).join(", ") : "none"} (past pull requests only)`
     : "the merged pull requests: not read";
   return [`what a run is short of, read for ${repo}:`, `  the proof: ${proof}${r.unread?.length ? ` (workflows not read: ${r.unread.map(logged).join(", ")})` : ""}`, `  ${record}`,
     `  the session's own tool's usage warning: ${r.warning ? `shown, for ${logged(r.warning)}` : "not said (--warning <its tool> where it shows)"}`,

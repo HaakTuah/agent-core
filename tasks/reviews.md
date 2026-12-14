@@ -52,13 +52,13 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
      reviewer once more, and, where the answer was empty or named no file, asks from a plain clone of the repository,
      one that is no git worktree and stands outside the system's temporary folder; a second such answer is an answer
      that is not a review (point 2). It does not mean that a review names a file it did not read, that one naming its
-     commit, its files and no finding is asked again, nor that Codex's reviews on the host, which take no brief and are
-     read by their badges, are asked anything. Reason: on 9 November 2026 a review asked of Codex through its plug-in
-     from a git worktree came back with no findings, its sandbox unable to read the repository's git data, and nothing
-     told it from a review that read the change and found nothing. Held, in part: the commit of a posted review, by the
-     `code-review` and `security-review` statuses (`core/scripts/code-review-wait.mjs`,
-     `core/scripts/security-review.mjs`), which count one only for a commit it names by all forty characters; that
-     the answer itself named it, the files and the asking again, by nothing yet: `core/scripts/review-record.mjs`
+     commit, its files and no finding is asked again, nor that the core asks the hosted Codex app for these details.
+     The core gives it no brief and reads its badges. Reason: on 9 November 2026 a review asked of Codex through its
+     plug-in from a git worktree came back with no findings, its sandbox unable to read the repository's git data,
+     and nothing told it from a review that read the change and found nothing. Held in part by the `code-review`
+     and `security-review` statuses (`core/scripts/code-review-wait.mjs`, `core/scripts/security-review.mjs`),
+     which count a posted review only for a commit it names by all forty characters. No check yet sees whether
+     the answer named the commit and files or the session asked again. `core/scripts/review-record.mjs`
      counts a review that names no file its pull request changed, posted once this rule stood in the clone, as "not
      read", never as none, and fails nothing, and whether a status waits on one is #2456.
 2. **No sign in about 5 minutes, no finished review in about 20, or an answer that is not a review:** the next reviewer,

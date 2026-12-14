@@ -60,9 +60,29 @@ ok(/host's checks, the reviews by codex-app\[bot\] and every review not named be
 o = order({ billed: false, builders: [["Claude Code", 1]], reviewers: [] });
 ok(/^the pull request marked ready: the host's checks, every review not named below, asked or starting by itself, together$/.test(o.stages[1]), "with no reviewer read, the stage after the session's run still names every other review, so none is left out (the security review's finding on #898)", stages(o));
 o = order({ billed: false, builders: [["Codex", 2]], reviewers: ["chatgpt-codex-connector[bot]"], themselves: ["chatgpt-codex-connector[bot]"] });
-ok(/^the pull request marked ready: the host's checks, every review not named below/.test(o.stages[1]) && /has started at the ready, and is waited for and read/.test(o.stages[2]), "a building tool's review that starts by itself is said to have started already, and is waited for and read", stages(o));
+ok(/^the pull request marked ready: the host's checks, every review not named below/.test(o.stages[1])
+  && /^last, once the checks passed .*a session of Codex gives/.test(o.stages[2])
+  && /Verify whether a review starts by itself \(chatgpt-codex-connector\[bot\]\) at readiness\. Wait for and read every review that starts/.test(o.stages[2]),
+  "without a bill, keep the building tool last and verify its automatic start before waiting for and reading the review", stages(o));
 o = order({ billed: true, builders: [[NONE, 2]], reviewers: [] });
-ok(/^on the draft: every review not named below/.test(o.stages[1]) && /^last, once: .*; any review that starts by itself starts then/.test(o.stages[2]), "with the proof last and no reviewer read, a review that starts by itself is still said to start with it", stages(o));
+ok(/^on the draft: every review not named below/.test(o.stages[1])
+  && /^last, once: .*Verify whether any review starts by itself at readiness\. Wait for and read every review that starts/.test(o.stages[2]),
+  "with the proof last and no reviewer read, still check readiness for an actual start and wait for and read any such review", stages(o));
+for (const builders of [[["Claude Code", 1]], [[NONE, 1]]]) {
+  const free = order({ billed: false, builders, reviewers: ["codex-app[bot]"], themselves: ["codex-app[bot]"] });
+  ok(free.stages[1].includes("Verify whether any review starts by itself at readiness. Wait for and read every review that starts")
+    && !/has started|starts then/.test(stages(free)), "an automatic review outside a building tool's stage also needs a current start", stages(free));
+}
+for (const billed of [false, true]) {
+  const app = "codex-app[bot]";
+  const text = said("o/r", { billed, priv: billed, builders: [["Codex", 1]], reviewers: [app], themselves: [app], pulls: [{ number: 9 }] });
+  const [history, plan] = text.split("the order:");
+  ok(/last 1 merged pull requests .*starting by themselves: codex-app\[bot\] \(past pull requests only\)/.test(history)
+    && history.includes("apply this order only to available routes") && history.includes("Past reviews do not establish current access or automatic starts.")
+    && plan?.includes("Verify whether a review starts by itself (codex-app[bot]) at readiness. Wait for and read every review that starts")
+    && plan.split(app).length === 2 && !/has started|starts then/.test(plan),
+    `with billing ${billed}, history cannot establish a start on the current pull request or drop the wait`, text);
+}
 
 // ---- names from the record, whoever wrote them ----
 ok(known("Claude Code") && known("codex") && known("chatgpt-codex-connector[bot]") && !known("Some Tool") && !known("x\n::error::y[bot]") && !known("a b[bot]") && !known("[bot]") && !known(""),
