@@ -31,7 +31,8 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
      its finding's reviewer. A split assignment keeps those duties separate on follow-up (points 3 and 6).
      Floor rule 3's second security reading is independent of the first and of the writers.
      Two security readings alone ask for no second code review. Keep point 4's design check separate.
-     The one condition that adds readings is a stronger project requirement. Read it from the default branch.
+     The one condition that changes it is a stronger project requirement. Add the readings the default branch
+     requires.
      Keep every reading the checks in force require, including on the PR changing them. Never infer approval
      from a plan, a shared login, a missing result or a partial reading. If scope is uncertain, hold the merge.
      - For the second reading use hosted delivery by default. Where the owner chose direct delivery in
