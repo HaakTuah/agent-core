@@ -170,7 +170,10 @@ ok(waits.every((v) => [true, false].every((a) => `${a ? "Advisory: " : "Waiting:
   ok(plan({}, retained).stance === "regular", "extra project readings alone do not change the stance");
   ok(plan({}, retained).code === 2 && plan({}, retained).security === 2,
     "a stronger project keeps both pairs under either route");
-  ok(plan({ security: "independent" }, { code: 1, security: 1 }).security === 2,
+  const moreCode = plan({}, { code: 2, security: 1 }), moreSecurity = plan({}, { code: 1, security: 3 });
+  ok(moreCode.code === 2 && moreCode.security === 1, "a second code reading does not double the other duty");
+  ok(moreSecurity.code === 1 && moreSecurity.security === 3, "a stronger security count has no cap of two");
+  ok(plan({ security: "independent" }, { code: 2, security: 1 }).security === 2,
     "the project cannot reduce an independent requirement");
   ok(plan({ rule: true, security: "independent" }).design && plan({ rule: true, security: "independent" }).security === 2,
     "an amendment retains both independent obligations");

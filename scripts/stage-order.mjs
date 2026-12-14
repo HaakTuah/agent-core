@@ -24,7 +24,11 @@
 // core's yaml package (runners.mjs).
 //
 //   node core/scripts/stage-order.mjs [--repo <owner/name>] [--last <n, 30 where none is given>] [--warning <tool>]
+//   node core/scripts/stage-order.mjs --plan '<scenario>'  (optional, no host or Git calls)
+//   {"change":{"rule":false,"step":false,"projectDesign":false,"consequence":"routine","security":"integrated"},"project":{"code":1,"security":1}}
+//   See reviewPlan in review-every.mjs. The other values are significant and independent.
 import { execFileSync } from "node:child_process";
+import { reviewPlan } from "./review-every.mjs";
 import { aRepository, logged, parseBounded } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
 import { workflowsIn } from "./runners.mjs";
@@ -174,7 +178,29 @@ export function said(repo, r) {
     "the owner's word, said in person, for now or as the pace, overrides it (core/tasks/reviews.md, point 10)"].join("\n");
 }
 
+// Offline only. Treat the input as a scenario, never as the project's chosen requirements.
+// The lower bound assumes qualified readers can combine duties. Separate assignments may need more.
+function preview(argv) {
+  const missing = "no plan: give --plan alone with the change assessment and project counts as one JSON argument. Keep every requirement in force.";
+  if (argv.length !== 2 || argv[0] !== "--plan" || typeof argv[1] !== "string" || argv[1].length > 4096) return missing;
+  let input;
+  try { input = parseBounded(argv[1]); } catch { return missing; }
+  const p = reviewPlan(input?.change, input?.project);
+  // reviewPlan requires all named fields. An extra field could be an obligation this version cannot count.
+  if (!p || Object.keys(input).length !== 2 || Object.keys(input.change).length !== 5
+      || Object.keys(input.project).length !== 2) return missing;
+  const least = Math.max(p.code, p.security) + Number(p.design);
+  if (!Number.isSafeInteger(least)) return missing;
+  return [
+    "Assignment preview only, no approval. Keep the project's actual checks and any other specialist duties.",
+    `Stance ${p.stance}. Assign ${p.code} code and ${p.security} security reading${p.security === 1 ? "" : "s"}${p.design ? ", plus independent design" : ""}.`,
+    `Allow at least ${least} independent session${least === 1 ? "" : "s"}. Combine only qualified duties with separate verdicts.`,
+    "Use distinct readers for repeated readings of a kind. Exclude anyone who wrote the change.",
+  ].join("\n");
+}
+
 export function main(argv, { ask = a => execFileSync("gh", a, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }), say = console.log, here = process.env.GITHUB_REPOSITORY } = {}) {
+  if (argv.includes("--plan")) { say(preview(argv)); return 0; }
   const at = name => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
   if (!here) try { here = repoOf(gitExec(["remote", "get-url", "origin"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })); } catch { /* (no origin) */ }
   const repo = at("--repo") ?? here, last = Number(at("--last") ?? LAST), warning = at("--warning") ?? null;

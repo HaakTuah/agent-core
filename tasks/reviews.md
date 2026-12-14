@@ -32,7 +32,8 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
      Floor rule 3's second security reading is independent of the first and of the writers.
      Two security readings alone ask for no second code review. Keep point 4's design check separate.
      The one condition that changes it is a stronger project requirement. Add the readings the default branch
-     requires.
+     requires. To compare assignments offline, the optional `core/scripts/stage-order.mjs --plan` takes the
+     example in its header. Its minimum assumes compatible duties. It cannot decide scope or read the project.
      Keep every reading the checks in force require, including on the PR changing them. Never infer approval
      from a plan, a shared login, a missing result or a partial reading. If scope is uncertain, hold the merge.
      - For the second reading use hosted delivery by default. Where the owner chose direct delivery in

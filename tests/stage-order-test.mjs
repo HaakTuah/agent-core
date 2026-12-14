@@ -180,4 +180,32 @@ try {
     "a repository or a count of no form is said, and fails nothing");
 } finally { fs.rmSync(scratch, { recursive: true, force: true }); }
 
+// An optional rehearsal of a proposed assignment. It never contacts the host or supplies a verdict.
+{
+  const change = { rule: false, step: false, projectDesign: false, consequence: "routine", security: "integrated" };
+  const project = { code: 1, security: 1 };
+  let calls = 0;
+  const preview = (...args) => {
+    const out = [];
+    main(["--plan", ...args], { here: "o/r", ask: () => { calls++; }, say: line => out.push(line) });
+    return out.join("\n");
+  };
+  const show = (flags, counts = project) => preview(JSON.stringify({ change: { ...change, ...flags }, project: counts }));
+  const routine = show({});
+  ok(routine.includes("regular") && routine.includes("1 code") && routine.includes("1 security") && routine.includes("at least 1") &&
+    routine.includes("separate verdicts") && routine.includes("no approval") && routine.includes("Exclude anyone who wrote"), "one qualified reader may cover compatible duties without approving the PR", routine);
+  const rule = show({ rule: true, security: "independent" });
+  ok(rule.includes("adversarial") && rule.includes("1 code") && rule.includes("2 security") &&
+    rule.includes("independent design") && rule.includes("at least 3"), "design has its own independent reader beside an independent pair", rule);
+  const projectStep = show({ step: true }, { code: 2, security: 3 });
+  ok(projectStep.includes("regular") && projectStep.includes("at least 4") && projectStep.includes("independent design"),
+    "stronger project minima can share qualified readings across duties but never with design", projectStep);
+  ok([preview(), preview("unread"), preview("{}"), show({ step: null }), show({}, null), preview("{}", "--repo", "o/r")]
+    .every(s => s.includes("no plan") && !s.includes("at least")), "missing, malformed or mixed inputs leave scope unresolved");
+  ok([show({ teamDesign: true }), show({}, { ...project, specialist: 2 }), show({ rule: true }, { code: 1, security: Number.MAX_SAFE_INTEGER }),
+    preview(" ".repeat(4097)), preview(JSON.stringify({ change, project, extra: true }))].every(s => s.includes("no plan")),
+    "unrecognized duties and unrepresentable totals give no estimate");
+  ok(calls === 0, "the planning mode makes no host calls even on incomplete input");
+}
+
 done("the order of checks and reviews");
