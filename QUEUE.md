@@ -19,10 +19,10 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #2544 to #2546, #2548, #2554, #2555, worst first; #1118, #1113, #1116, #1119, #1121, #2023, #2343, #2256's 7, #2458's 1 | rule builder | |
+| #2544 to #2546, #2548, #2554, #2555, worst first; #1118, #1113, #2700, #1116, #1119, #1121, #2023, #2343, #2256's 7, #2458's 1 | rule builder | |
 | #692, points 8 to 12 | rule builder; a PR a point, in order; point 8's moves past 8 December's wait for 13's trial | |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #2537's 1, built |
-| #1778, part on start files | builder; a split, meaning kept | |
+| #1778, part: start files | builder; a split, meaning kept | |
 | #2265, point 1 | Opus at high | the splits and a trial verdict to include point 7 |
 
 ### What sessions read, models and tools
