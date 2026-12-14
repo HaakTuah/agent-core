@@ -29,17 +29,16 @@ each required reading, the app rows only where hosted.
 | Builder | as "The builders" says (`roles/orchestrator.md`) | the next tool there |
 | Code reviewer | a tool that cannot build here (Codex's app, then Copilot's), then a builder of a tool other than the builder's | the fallback reviewer |
 | Security reviewer | Codex's app, which starts by itself (floor rule 8) | the fallback reviewer |
-| Revision's and fallback reviewers | Claude | a fresh session of any tool at hand |
+| Revision's and fallback reviewers | a fresh, independent session qualified for the duty | another qualified session, else the duty stays open |
 | Design check, stand-in, auditor, planning design | Claude | the strongest tool at hand |
 
 - Where a project's manifest has a table under "Tools", each row it holds replaces the default's for that role; a row
   it lacks keeps the default's, save what the record is read for (#481): with no "Builder" row, the tools that built
-  the last merged PRs come first, most first, and past reviewers count as at hand until shown otherwise
-  (`scripts/tools-read.mjs`).
+  the last merged PRs come first, most first (`scripts/tools-read.mjs`). For a reviewer check current
+  access, qualifications and independence under `tasks/reviews.md`, points 1 and 7, even with a named preference.
 - A tool is unavailable where disabled for that role, missing, unset, out of usage or giving no sign
   (`tasks/reviews.md`, point 2). The orchestrator or session assigning the review takes the next.
-- It does not mean that any tool is refused a role: a preference orders and never refuses, and a project with one tool
-  runs every role with it.
+- A preference orders the eligible choices. One tool can fill every role through separate sessions.
 - Reason: where only one tool might take a role, the work stopped when that provider's usage ran out, and an owner
   with another tool alone could fill none.
 - Held by nothing yet. Past reviews cannot show current access.

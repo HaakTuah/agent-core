@@ -72,6 +72,8 @@ const read = readPulls("o/r", 2, gh(answers));
 ok(read.map(p => p.number).join() === "6,7" && !asked.some(a => /\/(5|8)\//.test(a)), "the last merged pull requests, newest merge first, and nothing asked of one not taken", asked.join("\n"));
 const out = said("o/r", read, tally(read, "o"), "o");
 ok(/the last 2 merged pull requests of o\/r \(#7 to #6\), as the owner's account \(o\) and bots wrote them:/.test(out) && /built by: Another Tool 1, Claude Code 1/.test(out) && /reviewed by: a-reviewer\[bot\] 1, Claude Code 1/.test(out) && /a row written there decides/.test(out), "it prints what it read and that a row decides", out);
+ok(/past reviews do not establish current access/iu.test(out) && !/counts as available/iu.test(out),
+  "even a named bot and a recorded direct reviewer supply history alone, never current access", out);
 ok(!said("o/r", [{ number: 1 }], { builders: [["x\n::error::y", 1]], reviewers: [] }).includes("\n::"), "a name read from the record never starts a line of the log");
 
 // page by page: closed pull requests updated lately but never merged fill the first page, and the merges stand after it

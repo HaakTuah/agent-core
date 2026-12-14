@@ -9,8 +9,8 @@
 // named; it gives a bot's pull request no trust. The owner's account: the manifest's
 // row, else the repository's own account where the host says a person holds it (releases.mjs); where neither is read,
 // only bots count. Where the manifest's "Tools" table has no
-// "Builder" row, the tools that built come first, most first, then the core's default, and a tool shown reviewing is at
-// hand until shown otherwise (tasks/roles.md, "Tools are preferences"). It prints what it read, so a wrong reading is seen and a row written over it; it fails nothing and
+// "Builder" row, the tools that built come first, most first, then the core's default. Review counts show past use
+// alone (tasks/roles.md, "Tools are preferences"). It prints what it read so a project can correct it. It fails nothing and
 // changes nothing. The repository: --repo, else GITHUB_REPOSITORY, else origin's address on github.com. gh and Node's
 // own modules only.
 //
@@ -95,7 +95,7 @@ export function said(repo, pulls, { builders, reviewers, others = 0 }, owner = n
   const list = l => (l.length ? l.map(([name, k]) => `${logged(name)} ${k}`).join(", ") : "none");
   return [`the last ${pulls.length} merged pull requests of ${repo}${pulls.length ? ` (#${pulls.at(-1).number} to #${pulls[0].number})` : ""}, as the owner's account (${owner ? logged(owner) : "not read: bots' alone count"}) and bots wrote them${others ? `; ${others} another account opened, passed over` : ""}:`,
     `  built by: ${list(builders)}`, `  reviewed by: ${list(reviewers)}`,
-    "where the manifest's \"Tools\" table has no \"Builder\" row, the tools that built come first, most first, then the core's default, and a past reviewer counts as available unless now disabled or unavailable (core/tasks/roles.md, \"Tools are preferences\"); a row written there decides"].join("\n");
+    "where the manifest's \"Tools\" table has no \"Builder\" row, the tools that built come first, most first, then the core's default. For each role a row written there decides the preference (core/tasks/roles.md, \"Tools are preferences\"). Past reviews do not establish current access. Check availability for this assignment."].join("\n");
 }
 
 // The owner's account of the repository read (`repo`): its manifest's row, else whose account the host says holds it,
