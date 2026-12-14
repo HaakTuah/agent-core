@@ -88,7 +88,7 @@ import { named, standsFrom, unproved } from "./review-stands.mjs";
 import { pinsAlone, queueOnly, whole } from "./review-two.mjs";
 import { RIGHTS_UNREAD, status } from "./review-status.mjs";
 import { afterReady, boundOf, dependabots, eventsOf, readyOf } from "./security-review.mjs";
-import { everyAsked, missingOf } from "./review-every.mjs";
+import { everyAsked, requiredReview, projectWait } from "./review-every.mjs";
 import { guard } from "./mend.mjs";
 import { PASSED } from "./pure-revert.mjs";
 import { own } from "./own-mend.mjs";
@@ -154,11 +154,11 @@ function withEvery(verdict, { pull, list, review, began, commits, files, rules, 
   const carried = standsFrom(pull, flat(commits), verdict.sha, merges, fixesOf(commits, checked));
   const { running, posted, inPlace } = sinceBegun(postedOf(list, pull, bound, more), review, began, WAIT.code, Date.parse(pull.created_at));
   const standing = posted.filter((comment) => named(comment.body).some((at) => chain.has(at) || (carried.has(at) && blockingOf(comment.body) === 0)));
-  const missing = missingOf({ codexDone: review !== null && typeof review === "object" && review.status === "completed", posted: standing, late: standing.filter((comment) => inPlace.includes(comment)), standing });
+  const missing = requiredReview(pull, "code", { ready: more.ready, codexDone: review !== null && typeof review === "object" && review.status === "completed", posted: standing, late: standing.filter((comment) => inPlace.includes(comment)), standing });
   if (missing === null) return verdict;
   // (while Codex's runs, on any commit, the mend is to wait for it first, as point 2 says, and as the security side's)
   const why = running ? own`Codex's runs. Mend: start+${WAIT.code / 60000}m, fallback posts: ${formOf("Code review")}`
-    : missing === "posted" ? own`code review not posted. Mend: new comment opens: ${formOf("Code review")}` : own`second code review due. Mend: fallback posts: ${formOf("Code review")}`;
+    : projectWait(missing) ?? (missing === "posted" ? own`code review not posted. Mend: new comment opens: ${formOf("Code review")}` : own`second code review due. Mend: fallback posts: ${formOf("Code review")}`);
   return bound ? { sha: verdict.sha, done: false, why } : { sha: verdict.sha, done: true, why: `before this check came, so not waited for: ${why}` };
 }
 // whether withEvery asks its count of a pull request: opened from the count's day, its commits and files read, needing a

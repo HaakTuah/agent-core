@@ -147,7 +147,7 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   const queue = more.queue === true && queueOnly(pull, files, more.copy), pure = more.pure === true || queue;
   let verdict = judgeWith({ sha, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
-  verdict = floorTwo(verdict, { sha, pull, files, posted, late: posted.filter(late), waited: inPlace.filter(late), standing: forHead, review, running, bound, pure, copy: more.copy, power: more.power, every: everyOf(pull, commits, files, sha, more.merges) });
+  verdict = floorTwo(verdict, { sha, pull, ready: more.ready, files, posted, late: posted.filter(late), waited: inPlace.filter(late), standing: forHead, review, running, bound, pure, copy: more.copy, power: more.power, every: everyOf(pull, commits, files, sha, more.merges) });
   if (edited && !verdict.done && editedForHead(all, theirs, chain)) verdict = { ...verdict, why: EDITED };
   verdict = declaredClear(verdict, { sha, theirs, bound, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
   return warning ? { ...verdict, warning } : verdict;

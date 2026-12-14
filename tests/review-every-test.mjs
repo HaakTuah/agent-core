@@ -3,7 +3,7 @@
 // opened on or after EVERY_SINCE waits until every review it needs has answered, Codex's and a posted one, or two
 // posted; one opened before, Dependabot's own and one that needs no review of the kind are held as before. Run by
 // tests.yml.
-import { EVERY_SINCE, everyAsked, missingOf, readingGap, reviewPlan } from "../scripts/review-every.mjs";
+import { EVERY_SINCE, everyAsked, missingOf, readingGap, reviewPlan, projectCheck, requiredReview } from "../scripts/review-every.mjs";
 import { judge as security } from "../scripts/security-review.mjs";
 import { judge as code } from "../scripts/code-review-wait.mjs";
 import { status } from "../scripts/review-status.mjs";
@@ -216,6 +216,49 @@ ok(waits.every((v) => [true, false].every((a) => `${a ? "Advisory: " : "Waiting:
       .every(r => readingGap(1, r) === null), "an uncertain obligation or inconsistent record has no count");
   ok(missingOf({ codexDone: false, posted: [1], required: 1, project: minima }) === "second",
     "an assessment or claim on the evidence cannot choose a different status requirement");
+}
+
+// Adoption is scoped to the default branch of one repository. All inputs here are made up.
+{
+  const base = { ref: "trunk", repo: { id: 71, full_name: "one/project", default_branch: "trunk" } };
+  const profile = { id: 71, name: "one/project", code: 1, security: 1 };
+  const change = { ...pull, base, profile, code: 1, security: 1 };
+  const ready = Date.parse(NEW), posted = [said("one")];
+  const evidence = { posted, late: posted, codexDone: false, ready, profile };
+  const check = projectCheck(profile);
+  ok(requiredReview(change, "code", evidence) === "second" && requiredReview(change, "security", evidence) === "second",
+    "the active pair ignores a proposal on the PR or its evidence");
+  ok(check(change, "code", evidence) === null && check(change, "security", evidence) === null,
+    "each scoped duty can count one separately filtered, timely reading");
+  ok(check(change, "security", evidence, true) === "second" && check(change, "code", evidence) === null,
+    "the independent floor still needs two and adds no code reader");
+  ok(check(change, "code", { ...evidence, posted: [], late: [] }) === "posted",
+    "a missing primary remains due");
+  ok(check(change, "security", { ...evidence, late: [] }) !== null
+    && check(change, "code", { ...evidence, ready: Date.parse(posted[0].created_at) }) !== null,
+    "a single reading must be both past the wait and after readiness");
+  ok([undefined, Infinity, NaN].every(time => check(change, "code", { ...evidence, ready: time }) !== null),
+    "unknown readiness cannot establish the time of a single reading");
+  ok(check(change, "security", { ...evidence, codexDone: true, late: [] }) === null,
+    "an earlier valid pair still stands for the same duty");
+  ok([undefined, Infinity].every(time => check(change, "code",
+    { ...evidence, codexDone: true, late: [], ready: time }) === null),
+    "a qualified pair with its own timing still counts when readiness is unknown");
+  ok([{ ...base, ref: "other" }, { ...base, repo: { ...base.repo, id: 72 } }].every(other =>
+    check({ ...change, base: other }, "code", evidence) === "second"),
+    "a known different installation or branch keeps its existing checks");
+  ok([{ id: 0 }, { code: 0 }, { security: 0 }, { name: "" }, { more: true }].every(fields =>
+    projectCheck({ ...profile, ...fields })(change, "code", evidence) !== null),
+    "an incomplete or unrecognized adoption cannot approve a reading");
+  const strict = projectCheck({ ...profile, security: 3 });
+  const pair = { ...evidence, posted: [...posted, said("two")] };
+  ok([{}, { ...base, ref: undefined }, ...[{ id: undefined }, { default_branch: undefined },
+    { full_name: "else/project" }].map(fields => ({ ...base, repo: { ...base.repo, ...fields } }))].every(other =>
+    strict({ ...change, base: other }, "security", pair, true) === "policy"),
+    "incomplete target data or a transfer cannot drop a stronger project minimum");
+  ok(strict(change, "security", pair, true) !== null && strict(change, "code", evidence) === null
+    && strict(change, "security", { ...pair, posted: [...pair.posted, said("three")] }, true) === null,
+    "a stronger project duty survives the independent floor and does not multiply other duties");
 }
 
 if (failed > 0) { console.error(`${failed} failed`); process.exit(1); }

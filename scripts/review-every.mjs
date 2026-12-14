@@ -16,6 +16,7 @@
 
 // The day from which a pull request opened is asked the count: one opened before is not held (core-changes/projects.md,
 // "Nothing locks a project").
+import { own } from "./own-mend.mjs";
 export const EVERY_SINCE = "2026-12-12T00:00:00Z";
 export const everyAsked = (pull, since = EVERY_SINCE) => String(pull?.created_at ?? "") >= since;
 
@@ -25,10 +26,56 @@ export const everyAsked = (pull, since = EVERY_SINCE) => String(pull?.created_at
 // the ready mark and, while Codex's runs, past its wait).
 export function missingOf({ codexDone, posted, late = posted, standing = posted }) {
   if (standing.length === 0) return "posted";
-  // The status asks for the adopted pair, even on a PR proposing another count. Neither the
-  // PR nor the planner supplies this number. Keep the legacy messages for existing consumers.
+  // Legacy projects and the independent floor retain their original pair.
   const gap = readingGap(2, { posted: posted.length, late: late.length, supplement: codexDone });
   return gap === 0 ? null : "second";
+}
+
+// Bind once in the default branch's source, never from a PR, comment, preview or job input.
+// A project copying a core with another project's choice keeps its original pair. A malformed
+// policy is not evidence for any verdict. The host supplies the target, even for a fork's PR.
+// The existing callers still decide applicability, standing, findings and waits.
+export function projectCheck(profile) {
+  if (profile === null) return (_pull, _kind, evidence) => missingOf(evidence);
+  if (![profile?.id, profile?.code, profile?.security].every(n => Number.isSafeInteger(n) && n > 0)
+      || typeof profile.name !== "string" || !profile.name.trim() || Object.keys(profile).length !== 4)
+    return () => "policy";
+  const { id, name, code, security } = profile;
+  return (pull, kind, evidence, independent = false) => {
+    const base = pull?.base, repo = base?.repo;
+    if (!Number.isSafeInteger(repo?.id) || repo.id < 1) return "policy";
+    if (repo.id !== id) return missingOf(evidence);
+    if (repo.full_name !== name || !branchKnown(repo.default_branch) || !branchKnown(base.ref)) return "policy";
+    if (repo.default_branch !== base.ref) return missingOf(evidence);
+    if (kind !== "code" && kind !== "security") return "policy";
+    const count = Math.max(independent ? 2 : 1, kind === "code" ? code : security);
+    if (count === 2) return missingOf(evidence);
+    return projectGap(count, evidence);
+  };
+}
+
+const branchKnown = ref => typeof ref === "string" && ref.trim() !== "";
+
+function projectGap(count, { codexDone, posted, late, ready }) {
+  if (!posted.length) return "posted";
+  // The caller checked standing. A completed supplement met the pair's own
+  // timing requirement even if the host did not return readiness events.
+  const timely = Number.isFinite(ready)
+    ? late.filter(post => posted.includes(post) && Date.parse(post.created_at) > ready) : [];
+  const gap = readingGap(count, { posted: posted.length, late: timely.length, supplement: codexDone }, 2);
+  if (gap === 0) return null;
+  return timely.length === 0 ? "timing" : "more";
+}
+
+// No adoption in this amendment. A later owner-reviewed decision names the repository
+// (id and name) and both minima. The default branch supplies this code to both statuses.
+export const requiredReview = projectCheck(null);
+
+export function projectWait(missing) {
+  if (missing === "policy") return own`review policy unread. Mend: verify both counts on the default branch`;
+  if (missing === "timing") return own`review time unclear. Mend: verify readiness and a timely reading`;
+  if (missing === "more") return own`project reviews due. Mend: obtain the remaining independent readings`;
+  return null;
 }
 
 /**
@@ -43,7 +90,7 @@ export function missingOf({ codexDone, posted, late = posted, standing = posted 
  * On adoption supply the previous count only for the same duty and scope, after
  * rechecking the earlier evidence against this head and the old timing rules.
  * A qualifying pair still covers a single. A lone early post never does.
- * Omit previous where unsure. The statuses still ask for the original pair.
+ * Omit previous where unsure. Existing installations still ask for the original pair.
  */
 export function readingGap(required, evidence, previous = undefined) {
   const { posted, late, supplement } = evidence ?? {};
