@@ -333,8 +333,8 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
     - Keep auto-merge off pending direct evidence (point 7), turning it off first on switching with a review due.
       Report findings at once, including on a draft. Where direct readings replace hosted ones, all
       required posts stand for the head, one strictly after the latest ready mark. For a sole direct
-      reading or the last of several, post a clean draft reading after readiness on the same head,
-      identifying it as such. Check corrections under point 6. While a hosted review runs, each post
+      reading or the last of several, post a draft review with no blockers after readiness on the same
+      head. Identify it as a draft review. Check corrections under point 6. While a hosted review runs, each post
       follows its start, the replacement past its wait (20 minutes for code, 30 for security).
       Keep earlier receipts, blockers and late findings. Nothing changes it. Reason: a status proves no scope or
       independence. Held in part by the host's ruleset.
