@@ -25,8 +25,28 @@ export const everyAsked = (pull, since = EVERY_SINCE) => String(pull?.created_at
 // the ready mark and, while Codex's runs, past its wait).
 export function missingOf({ codexDone, posted, late = posted, standing = posted }) {
   if (standing.length === 0) return "posted";
-  if (codexDone) return null;
-  return posted.length < 2 || late.length === 0 ? "second" : null;
+  // The status asks for the adopted pair, even on a PR proposing another count. Neither the
+  // PR nor the planner supplies this number. Keep the legacy messages for existing consumers.
+  const gap = readingGap(2, { posted: posted.length, late: late.length, supplement: codexDone });
+  return gap === 0 ? null : "second";
+}
+
+/**
+ * How many more eligible readings of ONE duty (#2649), or null for an unread count.
+ * Call only after filtering for scope, standing, timing and any findings. This counts
+ * evidence, never reviewer identity, qualifications, other duties or merge eligibility.
+ * A completed supplementary reading may occupy one place beside the primary post.
+ * For a pair that receipt meets the second reading's timing requirement. Otherwise
+ * one of the posts must be in the eligible window. A missing timely post can also
+ * fill one of the remaining places. An assessment cannot change a status's minimum.
+ */
+export function readingGap(required, evidence) {
+  const { posted, late, supplement } = evidence ?? {};
+  if (![required, posted, late].every(Number.isSafeInteger) || required < 1 || posted < 0
+      || late < 0 || late > posted || typeof supplement !== "boolean") return null;
+  const credit = supplement && required >= 2 ? 1 : 0;
+  const timely = late > 0 || (required === 2 && supplement);
+  return Math.max(required - credit - posted, timely ? 0 : 1);
 }
 
 /**

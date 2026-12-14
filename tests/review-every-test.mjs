@@ -3,7 +3,7 @@
 // opened on or after EVERY_SINCE waits until every review it needs has answered, Codex's and a posted one, or two
 // posted; one opened before, Dependabot's own and one that needs no review of the kind are held as before. Run by
 // tests.yml.
-import { EVERY_SINCE, everyAsked, missingOf, reviewPlan } from "../scripts/review-every.mjs";
+import { EVERY_SINCE, everyAsked, missingOf, readingGap, reviewPlan } from "../scripts/review-every.mjs";
 import { judge as security } from "../scripts/security-review.mjs";
 import { judge as code } from "../scripts/code-review-wait.mjs";
 import { status } from "../scripts/review-status.mjs";
@@ -183,6 +183,26 @@ ok(waits.every((v) => [true, false].every((a) => `${a ? "Advisory: " : "Waiting:
   ok(reviewPlan(ordinary) === null, "missing project policy cannot silently select the lowest counts");
   ok([null, {}, { code: 0, security: 1 }, { code: 1, security: "2" }].every(p => plan({}, p) === null),
     "unreadable or invalid project requirements have no usable plan");
+  // Only the adopted pair is wired to the statuses. Compare obligations on the same filtered evidence.
+  const direct = { posted: 1, late: 1, supplement: false };
+  const both = { ...direct, posted: 2 };
+  const earlier = { ...direct, late: 0 };
+  const extra = { ...earlier, supplement: true };
+  ok(readingGap(plan({}).code, direct) === 0 && readingGap(plan({}, retained).code, direct) === 1,
+    "the same timely post covers a single code reading and leaves one under the standing pair");
+  ok(readingGap(independent.code, direct) === 0 && readingGap(independent.security, direct) === 1
+    && readingGap(independent.security, both) === 0, "an independent pair stays due separately from code");
+  ok(readingGap(1, earlier) === 1 && readingGap(2, { ...both, late: 0 }) === 1,
+    "direct readings still need a post in the eligible window, even with enough earlier posts");
+  ok(readingGap(2, extra) === 0 && readingGap(1, extra) === 1 && readingGap(2, { ...extra, posted: 0 }) === 1,
+    "a supplementary receipt can fill the second place only, never the primary or its own window");
+  ok(readingGap(moreSecurity.security, both) === 1 && readingGap(3, { ...both, supplement: true }) === 0
+    && readingGap(3, { ...extra, posted: 2 }) === 1, "extra readings above a pair keep a timely post and the project count");
+  ok([0, -1, 1.1, null, undefined].every(n => readingGap(n, direct) === null)
+    && [null, {}, { ...direct, late: 2 }, { ...direct, posted: -1 }, { ...direct, supplement: null }]
+      .every(r => readingGap(1, r) === null), "an uncertain obligation or inconsistent record has no count");
+  ok(missingOf({ codexDone: false, posted: [1], required: 1, project: minima }) === "second",
+    "an assessment or claim on the evidence cannot choose a different status requirement");
 }
 
 if (failed > 0) { console.error(`${failed} failed`); process.exit(1); }
