@@ -58,6 +58,21 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
        Preserve findings, waits and stronger duties. No setting changes. Reason: readers caught different blockers, but a
        second session repeating covered work costs another reading. Held in part by `core/scripts/review-every.mjs`
        and `core/scripts/review-sessions.mjs`. Neither establishes independence (#187).
+     - Keep deterministic checks for proven exceptions such as point 3's queue edit. A small diff
+       proves no exception. When adding or reconsidering a review requirement, justify each reader
+       and dependency by the harm prevented, simpler options and how to recover if it disappears.
+     - If an essential reviewer or provider disappears, first use an allowed substitute. If none can
+       cover the duty, hold that change. Only the owner can initiate a scoped amendment. Record the
+       missing capability, exact repository, PR, base, head, proposed change and way back. Authenticate
+       the decision independently of the proposal and its writers. An agent's account or quote alone
+       cannot establish it. Have a qualified independent reviewer assess the consequences for governance
+       and record any dissent. Combine compatible duties, keeping distinct verdicts and required readers.
+       A successor verifies both records against the current revision and authority before proceeding.
+       Keep all existing checks and approvals on the amendment itself. Neither record adopts it.
+       Reason: loss of a tool must leave a way to propose a change without agents granting themselves
+       rights (#2697). The design reviewer checks the scope. Where the project has independent signing
+       identities, `core/scripts/review-recovery.mjs` can verify the records offline. Keep their signed
+       text and trusted public references. Missing, disputed, withdrawn or stale evidence holds.
    - **A review's stance follows the kind of change** (#397, #2649). The builder briefs one stance, regular
      by default. A project's extra count alone leaves that stance unchanged. The one condition that changes it
      is a material assumption to challenge. Name it and ask for adversarial review on a changed rule,
