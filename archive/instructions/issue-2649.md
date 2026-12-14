@@ -11,4 +11,9 @@ The index, and how an item is written: `archive/instructions.md`.
        On 14 December the owner authorized addressing the transition in comment 7703228416. Readiness evidence
        comes before cost ordering and a review cannot wait on a check that needs it. The posting time of a direct
        verdict still matters even where the reviewers read the draft.
+       In comments 7703228416 and 7707234563 the owner distinguished changing delivery from deciding which
+       readings a change warrants. The latter decision supersedes conflicting project instructions. Independent
+       code review is the starting point. Combine compatible duties, justify extra readers by the risk they cover
+       and preserve stronger project choices. A provider's past limits cannot set every project's requirements.
+       Keep the checks in force during migration. A proposal supplies no evidence for its own adoption.
        Changes: #397.9, #1134.3, #2048, #2497, #2581.

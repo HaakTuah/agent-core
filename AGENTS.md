@@ -172,10 +172,10 @@ read when a task calls for it, as its opening line says (#1202). These bind ever
   the staged cases run on its repository. An issue here is done only when the core's own repository meets it.
 - **Whoever builds a change finishes it,** the design session and a builder alike, as `roles/shared/work-flow.md`
   says ("Git and GitHub", and point 1). A PR that changes a rule says what it changes in every project.
-- **This repository uses direct reviews** (#2649). The builder gets two independent code and security readings
-  per PR (`tasks/reviews.md`, point 1). The one condition that changes it is proof of a queue-only PR or pure
-  revert (floor rule 8). Ask for no hosted reviews and expect none. Reason: the owner disabled them here.
-  Held in part by `scripts/review-every.mjs`, which counts verdicts.
+- **This repository uses direct reviews** (#2649). The builder assigns the readings due under
+  `tasks/reviews.md`, point 1, directly. Keep both pairs while the active checks require them. The one
+  exception is proof of a queue-only PR or pure revert (floor rule 8). Ask for no hosted reviews and expect
+  none. Reason: the owner disabled them here. Held in part by `scripts/review-every.mjs` for the count.
 - **A pull request says what it asks of a project:** one that changes the floor, a module, a script,
   the setup or a workflow has the heading "What it asks of a project", saying what happens in a project that changes
   nothing of its own: nothing, a baseline written, or an ask in the sync notes with its cost. It does not mean that

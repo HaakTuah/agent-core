@@ -8,7 +8,8 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
 - Floor rule 8's security review (point 3).
 - Every PR that changes the project, its tests, tools, config or a rule file also gets its code review.
   - Docs alone get no code review unless another tool built them.
-- The *design-checked PRs* also get the design check, and a PR its users will see the stand-in's notes.
+- The *design-checked PRs*, changed rules and each step that `tasks/planning.md` requires to be releasable
+  get the design check. A PR its users will see gets the stand-in's notes.
 - A PR that changes a screen also gets the critique (`kinds/screens.md`, point 18).
 
 1. **Ask by the first way there is** (#397). By default the session whose PR it is asks its reviewers
@@ -23,26 +24,33 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
    opening, readiness or a push (floor rule 8, points 2 and 3). The order adds no review. Reason: on 15 November the
    merge line lost about 20 minutes at each conflict waiting on the app with a faster way open (#395). Held in part by
    `core/scripts/tools-offer.mjs`, which fails an omitted or misordered way. No check sees which was available.
-   - **The revision's reviewer and the second** (#2048, #2649). On each revision needing review the builder asks
-     one fresh session, the revision's reviewer, for code and security together, and keeps the project's second
-     readings, by default hosted (`tasks/roles.md`). Both readings are independent of each other and the writers.
-     Floor rule 3's two security reviews are theirs. Each posted verdict gets its own comment (point 3).
-     The one condition that changes it is the owner's choice of direct reviews in `AGENTS.md` on the default
-     branch. Give the same second readings to another fresh session that takes the brief and shows its work (point 7).
-     A PR cannot choose for itself. One tool can serve in separate sessions. Projects requiring hosted reviews keep them.
-     In either case take the next available reviewer, last the fallback, for a missing function (points 2 and 3).
-     See `tasks/github-calls.md`. Known unavailability needs no request or wait for a start. Silence keeps the wait.
-     Keep valid prior readings and all waits on work begun. Missing or unread evidence clears nothing. Where a
-     requirement cannot be met, hold the merge. No setting changes. Reason: independent reviewers caught
-     different blockers. Held in part by `core/scripts/review-every.mjs` and the daily look
-     (`core/scripts/review-sessions.mjs`). Both count verdicts. A shared login proves no independence (#187).
-   - **A review's stance follows the kind of change** (#397, #2649). The builder chooses one code stance before
-     briefing. By default it is regular against the guidelines. The one condition that changes it is the *hard work*
-     with a reviewer that takes a brief. Use adversarial and name the assumption to challenge
-     (`roles/shared/review-guidelines.md`, "Its stance is its brief's"). An app taking no brief stays regular.
-     Never add or replace a reviewer for stance. Reason: a deliberate
-     challenge pays most on hard work. Held in part by `core/scripts/review-marks.mjs` for the declaration alone.
-     `core/scripts/review-record.mjs` counts findings by stance for the pruning.
+   - **The revision's reviewer and the second** (#2048, #2649). For substantive work the builder assigns
+     one fresh code reviewer independent of the writers. Combine the applicable security duty with that
+     reading where qualified. Give each duty its own verdict. Where expertise is missing, assign the uncovered
+     duty separately. The first reader of each kind is the revision's reviewer for that duty. Return each fix to
+     its finding's reviewer. A split assignment keeps those duties separate on follow-up (points 3 and 6).
+     Floor rule 3's second security reading is independent of the first and of the writers.
+     Two security readings alone ask for no second code review. Keep point 4's design check separate.
+     The one condition that adds readings is a stronger project requirement. Read it from the default branch.
+     Keep every reading the checks in force require, including on the PR changing them. Never infer approval
+     from a plan, a shared login, a missing result or a partial reading. If scope is uncertain, hold the merge.
+     - For the second reading use hosted delivery by default. Where the owner chose direct delivery in
+       `AGENTS.md` on the default branch, assign it directly. The PR cannot choose. Use `tasks/roles.md` for
+       the tool and point 7 for each direct session's brief and evidence. One tool can serve in
+       separate sessions. Take the next available reviewer for a missing function (points 2 and 3).
+       Known unavailability needs no request or wait for a start. Silence keeps the wait. Keep valid earlier
+       readings and wait for work begun. No setting changes. Reason: readers caught different blockers, but a
+       second session repeating covered work costs another reading. Held in part by `core/scripts/review-every.mjs`
+       and `core/scripts/review-sessions.mjs`. Neither establishes independence (#187).
+   - **A review's stance follows the kind of change** (#397, #2649). The builder briefs one stance, regular
+     by default. A project's extra count alone leaves that stance unchanged. The one condition that changes it
+     is a material assumption to challenge. Name it and ask for adversarial review on a changed rule,
+     work needing floor rule 3's independent pair, or a consequential
+     algorithm, migration, concurrent operation or state transition where a wrong assumption could lose work,
+     miss a regression or break compatibility. Routine edits in those files stay regular. An app taking no brief
+     stays regular. Assign an uncovered challenge once. Reason: the consequence of a mistake guides the effort.
+     Held in part by `core/scripts/review-marks.mjs` for the declaration. `core/scripts/review-record.mjs`
+     counts findings by stance. See `roles/shared/review-guidelines.md`, "Its stance is its brief's".
    - **A review that read nothing is not one that found nothing** (#2386). By default a reviewer shows in its answer
      that it read the change, naming the commit it read by its whole SHA and each file of the change it read in a code
      span, and its review counts once that answer declares what it found (point 3, "What a posted review declares").
@@ -263,9 +271,9 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
      whole-diff duties. Reason: two posts can be one session. Held by nothing yet. No check sees the launch.
    - **One fallback reviewer a pull request** (#1134, #2649). The builder uses one fresh fallback session at the
      strongest tier and high effort for compatible duties, continuing it for changes while it keeps context, each
-     verdict posted separately. This includes missing second readings, design and leanness when due. The one
-     condition that changes it is direct delivery. Then design (point 4) gets a fresh session independent of both
-     readings. Leanness, stand-in and critique keep their own triggers and briefs. No reviewer wrote the change.
+     verdict posted separately. The one condition that changes it is a duty requiring independence. Give design
+     (point 4) its own fresh session. Give a second reading to someone who gave no first reading of that kind.
+     Leanness, stand-in and critique keep their triggers and briefs. No reviewer wrote the change.
      Reason: each fresh session reread the whole PR. Held by nothing yet.
 8. For a finding seen twice, read `tasks/review-record.md`.
 9. The core tests its reviewers.

@@ -3,7 +3,7 @@
 // opened on or after EVERY_SINCE waits until every review it needs has answered, Codex's and a posted one, or two
 // posted; one opened before, Dependabot's own and one that needs no review of the kind are held as before. Run by
 // tests.yml.
-import { EVERY_SINCE, everyAsked, missingOf } from "../scripts/review-every.mjs";
+import { EVERY_SINCE, everyAsked, missingOf, reviewPlan } from "../scripts/review-every.mjs";
 import { judge as security } from "../scripts/security-review.mjs";
 import { judge as code } from "../scripts/code-review-wait.mjs";
 import { status } from "../scripts/review-status.mjs";
@@ -142,6 +142,45 @@ ok(is(runs, false, "Codex's runs"), "while Codex's code review runs, the mend sa
 const waits = [drafted, alone, sec(pull, [said(`Security review: of ${HEAD}`)]), cr(pull, [summary(done, none)]), cr(pull, [said(`Code review: of ${HEAD}`)]), runs,
   sec(pull, [summary(none, { commit_sha: HEAD, status: "running" }), said(`Security review: none needed, of ${HEAD}`, "2026-12-12T11:30:00Z")], { ready: Date.parse("2026-12-12T10:45:00Z") })];
 ok(waits.every((v) => [true, false].every((a) => `${a ? "Advisory: " : "Waiting: "}${v.why}`.length <= 140 && status(v, a).description.endsWith(v.why)) && saysMend(v.why)), "each wait's words and mend fit the status whole, advisory or not, and say the mend", waits.map((v) => v.why));
+
+// The proposed remit's input is the assessment of the change and the project's requirements,
+// never an approval, a count of available reviewers or a mode of delivery (#2649).
+{
+  const ordinary = { rule: false, step: false, projectDesign: false, consequence: "routine", security: "integrated" };
+  const minima = { code: 1, security: 1 };
+  const plan = (overrides = {}, project = minima) => reviewPlan({ ...ordinary, ...overrides }, project);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  ok(same(plan(), { stance: "regular", code: 1, security: 1, design: false }),
+    "routine implementation gets one independent reading of each duty, which a qualified session can combine");
+  ok(plan({ rule: true }).design && plan({ rule: true }).stance === "adversarial",
+    "a changed rule requires independent design and a challenge to its assumptions");
+  ok(plan({ step: true }).design && plan({ step: true }).stance === "regular",
+    "a non-rule step on a releasable line needs design review without changing stance");
+  ok(plan({ projectDesign: true }).design && plan({ projectDesign: true }).code === 1,
+    "a project's own design trigger is independent of a rule change and code count");
+  ok([plan({ step: undefined }), plan({ projectDesign: null })].every(p => p === null),
+    "an unresolved design trigger prevents a plan");
+  const complex = plan({ consequence: "significant" });
+  ok(complex.stance === "adversarial" && complex.code === 1 && !complex.design && complex.security === 1,
+    "a consequential algorithm gets a challenge without a second code stance or an automatic design check");
+  const independent = plan({ security: "independent" });
+  ok(independent.security === 2 && independent.code === 1 && independent.stance === "adversarial",
+    "a second independent security reading does not duplicate code review");
+  const retained = { code: 2, security: 2 };
+  ok(plan({}, retained).stance === "regular", "extra project readings alone do not change the stance");
+  ok(plan({}, retained).code === 2 && plan({}, retained).security === 2,
+    "a stronger project keeps both pairs under either route");
+  ok(plan({ security: "independent" }, { code: 1, security: 1 }).security === 2,
+    "the project cannot reduce an independent requirement");
+  ok(plan({ rule: true, security: "independent" }).design && plan({ rule: true, security: "independent" }).security === 2,
+    "an amendment retains both independent obligations");
+  ok([{}, null, { ...ordinary, rule: "false" }, { ...ordinary, security: "unknown" },
+    { ...ordinary, consequence: undefined }].every(change => reviewPlan(change, minima) === null),
+    "incomplete assessment has no usable plan");
+  ok(reviewPlan(ordinary) === null, "missing project policy cannot silently select the lowest counts");
+  ok([null, {}, { code: 0, security: 1 }, { code: 1, security: "2" }].every(p => plan({}, p) === null),
+    "unreadable or invalid project requirements have no usable plan");
+}
 
 if (failed > 0) { console.error(`${failed} failed`); process.exit(1); }
 console.log("all passed");

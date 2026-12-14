@@ -28,3 +28,28 @@ export function missingOf({ codexDone, posted, late = posted, standing = posted 
   if (codexDone) return null;
   return posted.length < 2 || late.length === 0 ? "second" : null;
 }
+
+/**
+ * Plan independent readings for substantive work before assigning sessions (#2649).
+ * A project can require more. Read its minima from adopted policy, never the PR.
+ * Require explicit minima even for a project that adopts the base policy unchanged.
+ * Counts are by duty: a qualified reader can combine one code and one security reading.
+ * Two of either need distinct readers. Design is separate. Set step for any part of
+ * a multi-PR line on a releasable main (tasks/planning.md, #1111), and projectDesign for
+ * the project's own design scope. Other specialist checks still apply.
+ * No plan is a verdict. This does not decide what an existing status accepts.
+ */
+export function reviewPlan(change, project) {
+  if (![change?.rule, change?.step, change?.projectDesign].every(flag => typeof flag === "boolean")
+      || !["routine", "significant"].includes(change.consequence)
+      || !["integrated", "independent"].includes(change.security)) return null;
+  if (![project?.code, project?.security].every(n => Number.isSafeInteger(n) && n > 0)) return null;
+  const pair = change.security === "independent";
+  const challenge = change.rule || change.consequence === "significant" || pair;
+  return {
+    stance: challenge ? "adversarial" : "regular",
+    code: project.code,
+    security: Math.max(pair ? 2 : 1, project.security),
+    design: change.rule || change.step || change.projectDesign,
+  };
+}

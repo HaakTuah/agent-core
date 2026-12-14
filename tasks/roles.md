@@ -20,8 +20,8 @@ other role's rules at each start. Held by `scripts/size.mjs`, a cap for each rol
 `scripts/reading.mjs --check`, which fails a role's file that names no start; where a rule stands, by nothing yet.
 
 **Tools are preferences** (#249). Assign the preferred tool. The one condition that changes it is unavailability:
-take the next. For direct reviews (`tasks/reviews.md`, point 1) use the revision and fallback row for both
-readings, the app rows only where hosted.
+take the next. For direct reviews (`tasks/reviews.md`, point 1) use the revision and fallback row for
+each required reading, the app rows only where hosted.
 
 | Role | Preferred | When it is not at hand |
 | --- | --- | --- |
