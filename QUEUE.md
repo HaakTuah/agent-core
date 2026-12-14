@@ -29,8 +29,8 @@ points of #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixe
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #2649 | rule builder | |
-| #2675, #2676 | builder; investigate | |
+| #2649, #2675, #2697 | rule builder | |
+| #2676 | builder; investigate | |
 | #2681, #2682 | rule builder | |
 | #2265, points 2 to 10 | each by its kind | |
 | #2463 | rule builder at high; then its arms in turn | |
