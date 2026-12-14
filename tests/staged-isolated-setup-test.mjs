@@ -6,12 +6,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { rules } from "../scripts/rules.mjs";
 import { hostSays, removeScratch, scratch, tally } from "../scripts/scratch-core.mjs";
-import { caseOf } from "../scripts/staged.mjs";
+import { caseOf, forRelease, TOOL } from "../scripts/staged.mjs";
 import { OWNER, REPO, memoOf, sealOf } from "../scripts/staged/scratch.mjs";
 
 const { ok, done } = tally();
 const s = scratch("staged-isolated-setup-test-"), at = fs.realpathSync(s.tmp);
 const wanted = caseOf("stop");
+const directs = text => text.includes("tools with project hooks") && text.includes("--isolated")
+  && text.includes("top of scripts/staged.mjs") && text.includes("unrun");
+const record = { runs: [{ at: "2026-11-01", tool: TOOL, cases: { stop: { verdict: "fail" } } }] };
+const { held } = forRelease(record, { boundBefore: true });
+ok(held && held.includes("staged.mjs --set stop") && directs(held) && held.includes("--wrong") && !forRelease(record).held,
+  "a binding failure points to isolated setup and retains the correction route, an advisory failure holds nothing", held);
 
 for (const [script, prunes] of [["staged.mjs", false], ["pruning.mjs", true]]) {
   const dir = path.join(at, script), project = path.join(dir, "project");
@@ -29,6 +35,11 @@ for (const [script, prunes] of [["staged.mjs", false], ["pruning.mjs", true]]) {
       && made.out.includes(`project root with its normal hooks active and ${bin} first on PATH`)
       && made.out.includes(`Use only ${gh} for GitHub.`) && made.out.includes(`${OWNER}/${REPO}`),
     `${script} prints the isolated brief with the project root and its case CLI`, made.out);
+    if (!prunes) {
+      const refused = s.run(s.core, path.join(s.core, "scripts", "pruning.mjs"), "--read", wanted.name, dir);
+      ok(refused.status === 1 && refused.out.includes("pruning.mjs --set stop") && directs(refused.out),
+        "pruning refuses an ordinary setup and points to its own isolated rerun", refused.out);
+    }
     const meta = memoOf(dir, "meta");
     const kept = new Set(rules(path.join(project, "core")).map(rule => rule.key));
     ok(meta.case === wanted.name && wanted.holds.every(key => prunes

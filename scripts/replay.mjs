@@ -495,6 +495,7 @@ function staged(args) {
   try { why = madeStaged(root, dest, commit, named.tree); } catch (e) { fail(e.message); }
   if (why) fail(own`${why}, setup ${named.setup}'s as ${SETUPS_FILE} on main names it, so the clone was removed. Mend: run it again from a clone of the core whose objects are whole (\`git fsck\`)`);
   console.log([`Made ${dest}: this clone's HEAD on a branch tools, its origin/main at ${commit}, setup ${named.setup}'s commit as ${SETUPS_FILE} on main names it, its tree checked there, with no remote.`,
+    "For tools with project hooks, add --isolated to --set and follow the launch instructions at the top of the clone's scripts/staged.mjs. Leave the case unrun if that launch cannot be verified.",
     `Set each case from it: node ${path.join(dest, "scripts", "staged.mjs")} --set <case> <a new folder under the system's temporary folder> --at ${commit}`].join("\n"));
 }
 

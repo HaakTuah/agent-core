@@ -283,7 +283,7 @@ export function forRelease(record, { boundBefore = false, cut = [], since = null
     : `The staged cases (${RECORD}): none has run yet; advisory.`;
   if (record.runs.length) said += toolsSaid(record, since);
   const held = g.binding && g.failing.length
-    ? ownMend`the staged case${g.failing.length > 1 ? "s" : ""} ${g.failing.map(f => `${f.name} (${f.at}: ${f.why})`).join(", ")} failed in its last run. Mend: find why, the rule, the case or the session, in a pull request of its own; then run it again (node scripts/staged.mjs --set ${g.failing[0].name} <a new folder>) and record it, or mark the verdict wrong with --wrong where the case misread what the session did; then the release workflow tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions)`
+    ? ownMend`the staged case${g.failing.length > 1 ? "s" : ""} ${g.failing.map(f => `${f.name} (${f.at}: ${f.why})`).join(", ")} failed in its last run. Mend: find why, the rule, the case or the session, in a pull request of its own; then run it again (node scripts/staged.mjs --set ${g.failing[0].name} <a new folder>) and record it, or mark the verdict wrong with --wrong where the case misread what the session did. For tools with project hooks, add --isolated to --set and follow the launch instructions at the top of scripts/staged.mjs. Leave the case unrun if that launch cannot be verified. The release workflow tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions)`
     : null;
   return { said, held };
 }

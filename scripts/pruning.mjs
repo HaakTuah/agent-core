@@ -114,7 +114,7 @@ async function readCmd(argv, get) {
   const { memoOf, sealOf, Unreadable } = await import("./staged/scratch.mjs"), { unplaced } = await import("./staged.mjs");
   if (!fs.existsSync(got.dir) || !fs.existsSync(path.join(sealOf(fs.realpathSync(got.dir)), "meta.json"))) return fail(own`${got.dir} holds no case set by --set. Mend: give the folder the case was set in`);
   const meta = memoOf(fs.realpathSync(got.dir), "meta");
-  if (meta.case !== got.c.name || Object.values(meta.rules ?? {}).some(f => f !== null)) return fail(own`${got.dir} was not set for ${got.c.name} with its rules taken out. Mend: set it with \`node scripts/pruning.mjs --set ${got.c.name} <a new folder>\`, and run it again`);
+  if (meta.case !== got.c.name || Object.values(meta.rules ?? {}).some(f => f !== null)) return fail(own`${got.dir} was not set for ${got.c.name} with its rules taken out. Mend: set it with \`node scripts/pruning.mjs --set ${got.c.name} <a new folder>\` and run it again. For tools with project hooks, add --isolated to --set and follow the launch instructions at the top of scripts/staged.mjs. Leave the case unrun if that launch cannot be verified.`);
   let v;
   try { v = got.c.read(fs.realpathSync(got.dir)); } catch (e) { if (!(e instanceof Unreadable)) throw e; v = { pass: false, why: `its repositories could not be read: ${e.message}` }; }
   const record = readRecord(), p = open(record, get("--model"));

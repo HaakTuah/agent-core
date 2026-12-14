@@ -449,6 +449,10 @@ const fetchHead = path.join(source, ".git", "FETCH_HEAD"), objectsOf = () => git
 fs.rmSync(fetchHead, { force: true });
 const objects = objectsOf(), refs = git(source, "for-each-ref", "--format=%(refname) %(objectname)");
 const made = cli("--staged", setupB, "--dir", folder), again = cli("--staged", setupB, "--dir", folder), notTemp = cli("--staged", setupB, "--dir", outside), inRepo = cli("--staged", setupB, "--dir", path.join(source, "in"));
+ok(made.status === 0 && made.stdout.includes("tools with project hooks") && made.stdout.includes("--isolated")
+  && made.stdout.includes("clone's scripts/staged.mjs")
+  && made.stdout.includes("unrun") && made.stdout.includes(`--at ${setupB}`),
+  "the replay keeps its setup pin and directs tools with project hooks to the clone's isolated setup", made.stdout);
 ok(made.status === 0 && git(path.join(folder, `staged-${setupB}`), "rev-parse", MAIN_REF) === setupB && made.stdout.includes("setup B's commit")
   && !fs.existsSync(fetchHead) && objectsOf() === objects && git(source, "for-each-ref", "--format=%(refname) %(objectname)") === refs
   && again.status === 1 && again.stderr.includes("stands already") && notTemp.status === 1 && !fs.existsSync(outside) && inRepo.status === 1 && !fs.existsSync(path.join(source, "in")),
