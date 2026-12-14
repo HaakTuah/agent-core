@@ -40,7 +40,6 @@ function start(root) {
 
 export function canBatch(root, files, linked, allTracked) {
   return isMainThread && path.isAbsolute(root) && allTracked && linked?.size === 0 && files.length >= MIN_FILES
-    && !process.argv.includes("--agent-tools-2684-serial")
     && files.every(file => /^\.claude\/agents\//iu.test(file.normalize("NFC")));
 }
 
