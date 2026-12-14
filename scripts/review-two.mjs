@@ -8,8 +8,8 @@
 import { RUNS } from "./runs-by-itself.mjs";
 import { mayRun } from "./power.mjs";
 import { WAIT, flat } from "./review-codex.mjs";
-import { SHA } from "./review-stands.mjs";
-import { missingOf, requiredReview, projectWait } from "./review-every.mjs";
+import { SHA, named } from "./review-stands.mjs";
+import { impactOf, missingOf, requiredReview, projectWait } from "./review-every.mjs";
 import { CHECKS } from "./review-status.mjs";
 import { postedKind } from "./review-comments.mjs";
 import { own } from "./own-mend.mjs";
@@ -24,9 +24,14 @@ const withPower = (file, copy, power) => (power instanceof Set ? [file.filename,
 // and, given `every` (a pull request every review is asked of: review-every.mjs, #2581), the same count whatever it
 // changes: Codex's and the revision's reviewer's, or two posted, one after the ready mark
 export function floorTwo(verdict, given) {
-  const { sha, pull, files, posted, late = posted, review, bound, pure, copy, power, every = false } = given;
-  if (!verdict.done || pure === true) return verdict;
-  const three = asksTwo({ sha, pull, files, posted, copy, power });
+  if (!verdict.done || given.pure === true) return verdict;
+  const duties = given.every ? impactOf(given.pull) : undefined;
+  return duties === undefined ? earlier(verdict, given) : assessed(verdict, given, duties);
+}
+
+function earlier(verdict, given) {
+  const { sha, posted, late = posted, review, bound, every = false } = given;
+  const three = asksTwo(given);
   if (!three && !every) return verdict;
   const codexDone = review !== null && typeof review === "object" && review.status === "completed";
   // (where Codex's has not run, two posted, one of them after the ready mark, `late`, in its place: #2497; floor rule
@@ -47,6 +52,19 @@ export function floorTwo(verdict, given) {
 const everyWhy = (missing, codexDone, running) => running ? own`Codex's runs. Mend: start+${WAIT.security / 60000}m, ${CHECKS}`
   : projectWait(missing) ?? (missing !== "posted" ? own`second review due. Mend: fallback ${CHECKS}`
   : codexDone ? own`Codex's alone ran. Mend: ${CHECKS}` : own`security review not posted. Mend: ${CHECKS}`);
+// The adopted assessment replaces the earlier path trigger only with complete inputs.
+// Require the head for a consequential duty. A light path does not prove the effect unchanged.
+function assessed(verdict, given, duties) {
+  const { review, pull, files, power, bound, running } = given;
+  if (!duties || !(power instanceof Set) || !Array.isArray(files) || !whole(pull, files))
+    return { ...verdict, done: !bound, why: projectWait("scope") };
+  const pair = duties.security === 2;
+  const done = review?.status === "completed" && (!pair || review.commit_sha === verdict.sha);
+  const missing = everyMissing(done, given, pair, pair);
+  if (missing === null) return { ...verdict, impact: duties.impact };
+  return { ...verdict, done: !bound, why: everyWhy(missing, done, running === true) };
+}
+
 // whether floor rule 3 asks two: what runs with power changed beyond its pins (a list cut short counts so), and no
 // printout of comments alone is posted for the head
 const asksTwo = ({ sha, pull, files, posted, copy, power }) => files !== undefined && (!whole(pull, files) || flat(files).some((file) => withPower(file, copy, power) && !pinsAlone(file))) && !posted.some((comment) => commentsAlone(comment.body, sha));
@@ -55,8 +73,8 @@ const asksTwo = ({ sha, pull, files, posted, copy, power }) => files !== undefin
 // which floor rule 3's own count does not ask); while Codex's runs the caller gives only those posted after it began,
 // since a stalled Codex's is not told from a running one (floor rule 8)
 const isReview = (comment) => postedKind(comment.body) === "security";
-const everyMissing = (codexDone, { pull, ready, power, posted, late = posted, waited = late, standing = posted }, three) => {
-  const stands = standing.filter(isReview);
+const everyMissing = (codexDone, { sha, pull, ready, power, posted, late = posted, waited = late, standing = posted }, three, exact = false) => {
+  const stands = standing.filter(comment => isReview(comment) && (!exact || named(comment.body).includes(sha)));
   return requiredReview(pull, "security", { ready, codexDone, posted: stands, late: stands.filter((comment) => waited.includes(comment)), standing: stands },
     three || !(power instanceof Set));
 };

@@ -191,6 +191,11 @@ try {
     return out.join("\n");
   };
   const show = (flags, counts = project) => preview(JSON.stringify({ change: { ...change, ...flags }, project: counts }));
+  const effects = { authority: false, protection: false, verification: true, irreversible: false };
+  const proof = show({ security: undefined, effects });
+  ok(proof.includes("2 code") && proof.includes("1 security") && proof.includes("adversarial")
+    && show({ effects }).includes("no plan") && show({ security: undefined, effects: {} }).includes("no plan"),
+    "effect-based preview separates proof from authority and rejects mixed or incomplete inputs");
   const routine = show({});
   ok(routine.includes("regular") && routine.includes("1 code") && routine.includes("1 security") && routine.includes("at least 1") &&
     routine.includes("separate verdicts") && routine.includes("no approval") && routine.includes("Exclude anyone who wrote"), "one qualified reader may cover compatible duties without approving the PR", routine);

@@ -3,10 +3,10 @@
 // opened on or after EVERY_SINCE waits until every review it needs has answered, Codex's and a posted one, or two
 // posted; one opened before, Dependabot's own and one that needs no review of the kind are held as before. Run by
 // tests.yml.
-import { EVERY_SINCE, everyAsked, missingOf, readingGap, reviewPlan, projectCheck, requiredReview } from "../scripts/review-every.mjs";
+import { EVERY_SINCE, everyAsked, missingOf, readingGap, reviewPlan, projectCheck, requiredReview, assessmentFor, impactOf } from "../scripts/review-every.mjs";
 import { judge as security } from "../scripts/security-review.mjs";
 import { judge as code } from "../scripts/code-review-wait.mjs";
-import { status } from "../scripts/review-status.mjs";
+import { status, withCode } from "../scripts/review-status.mjs";
 import { saysMend } from "../scripts/mend.mjs";
 
 let failed = 0;
@@ -216,6 +216,66 @@ ok(waits.every((v) => [true, false].every((a) => `${a ? "Advisory: " : "Waiting:
       .every(r => readingGap(1, r) === null), "an uncertain obligation or inconsistent record has no count");
   ok(missingOf({ codexDone: false, posted: [1], required: 1, project: minima }) === "second",
     "an assessment or claim on the evidence cannot choose a different status requirement");
+}
+
+// Only a material change in the outcome calls for extra judgment. The path is not an effect.
+{
+  const clear = { authority: false, protection: false, irreversible: false, verification: false };
+  const change = { rule: false, step: false, projectDesign: false, consequence: "routine" };
+  const plan = (effects, more = {}, project = { code: 1, security: 1 }) =>
+    reviewPlan({ ...change, ...more, effects }, project);
+  const ordinary = plan(clear);
+  ok(ordinary?.code === 1 && ordinary?.security === 1 && ordinary?.stance === "regular",
+    "a contained change can combine two duties in one qualified reading");
+  const costly = plan(clear, { consequence: "significant" });
+  ok(costly?.stance === "adversarial" && costly?.security === 1 && costly?.code === 1,
+    "technical difficulty alone calls for challenge, not a second reader");
+  const selection = plan({ ...clear, verification: true });
+  ok(selection?.code === 2 && selection?.security === 1 && selection?.stance === "adversarial",
+    "changing when work counts as verified needs an independent check of that judgment");
+  for (const key of ["authority", "protection", "irreversible"]) {
+    const p = plan({ ...clear, [key]: true });
+    ok(p?.code === 1 && p?.security === 2 && p?.stance === "adversarial",
+      key + " calls for an independent pair without duplicating code review");
+  }
+  const both = plan({ ...clear, protection: true, verification: true }, { rule: true });
+  ok(both?.code === 2 && both?.security === 2 && both?.design,
+    "two distinct effects can share qualified readers but design remains separate");
+  ok(plan(clear, {}, { code: 3, security: 2 })?.code === 3 && plan(clear, {}, { code: 3, security: 2 })?.security === 2,
+    "the adopted project can ask for stronger counts");
+  ok([null, {}, { ...clear, authority: undefined }, { ...clear, verification: "no" }, { ...clear, other: true }]
+    .every(effects => plan(effects) === null) && plan(clear, { security: "integrated" }) === null,
+    "unknown effects, missing fields and mixed assignment formats leave review scope unsettled");
+}
+
+// The default branch supplies the assessment reader. A preview or PR cannot supply one.
+{
+  const profile = { id: 81, name: "one/project", code: 1, security: 1 };
+  const base = { ref: "trunk", sha: OLD, repo: { id: 81, full_name: "one/project", default_branch: "trunk" } };
+  const target = { ...pull, number: 7, base };
+  const effects = { authority: false, protection: false, irreversible: false, verification: true };
+  const record = { id: 81, number: 7, head: HEAD, base: OLD, reason: "The earlier run can supply a pass.", effects };
+  const read = evidence => assessmentFor(profile, () => evidence)(target);
+  const proof = read(record);
+  const other = read({ ...record, effects: { ...effects, authority: true, verification: false } });
+  const checked = { sha: HEAD, done: true, why: "checked", impact: proof.impact };
+  ok(withCode(checked, { ...checked }).done && !withCode(checked, { ...checked, impact: other.impact }).done
+    && !withCode(checked, undefined).done && !withCode(checked, { ...checked, impact: undefined }).done,
+    "two individually complete judgments cannot combine across different or missing assessments");
+  ok(read({ ...record, reason: "Different argument" }).impact !== proof.impact,
+    "different reasons at the same count still require reconciliation");
+  ok(read(record)?.code === 2 && read(record)?.security === 1,
+    "only the assessed revision uses the independent verification duty");
+  ok(read({ ...record, effects: { ...effects, authority: true } })?.security === 2,
+    "authority changes add independent scrutiny even with no executable path");
+  ok([null, {}, { ...record, reason: " " }, { ...record, effects: {} }, { ...record, id: 9 }, { ...record, number: 1 },
+    { ...record, head: OLD }, { ...record, base: HEAD }].every(entry => read(entry) === null),
+    "missing, uncertain, stale and unrelated assessments stay unresolved");
+  ok(assessmentFor(profile, () => { throw Error("unavailable"); })(target) === null,
+    "unavailable assessment holds the adopted policy");
+  ok(impactOf({ ...target, effects, record, profile }) === undefined &&
+    assessmentFor(profile, () => record)({ ...target, base: { ...base, repo: { ...base.repo, id: 12 } } }) === undefined,
+    "unadopted and other projects keep legacy classification");
 }
 
 // Adoption is scoped to the default branch of one repository. All inputs here are made up.

@@ -16,4 +16,9 @@ The index, and how an item is written: `archive/instructions.md`.
        code review is the starting point. Combine compatible duties, justify extra readers by the risk they cover
        and preserve stronger project choices. A provider's past limits cannot set every project's requirements.
        Keep the checks in force during migration. A proposal supplies no evidence for its own adoption.
+       On 14 December the owner chose review by consequence in comment 7712470050. Keep current
+       enforcement during implementation and qualification. The extra judgment follows the possible
+       harm. A change to the evidence that can qualify work can need another code reader without
+       changing who may act. Changing authority or comparable protections needs the independent
+       security pair. An unavailable reading is still outstanding. Behind floor rule 3 and review point 1.
        Changes: #397.9, #1134.3, #2048, #2497, #2581.

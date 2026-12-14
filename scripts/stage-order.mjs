@@ -26,7 +26,9 @@
 //   node core/scripts/stage-order.mjs [--repo <owner/name>] [--last <n, 30 where none is given>] [--warning <tool>]
 //   node core/scripts/stage-order.mjs --plan '<scenario>'  (optional, no host or Git calls)
 //   {"change":{"rule":false,"step":false,"projectDesign":false,"consequence":"routine","security":"integrated"},"project":{"code":1,"security":1}}
-//   See reviewPlan in review-every.mjs. The other values are significant and independent.
+//   For an effect-based assignment replace "security":"integrated" with
+//   "effects":{"authority":false,"protection":false,"irreversible":false,"verification":false}.
+//   See tasks/reviews.md point 1. The other values in the original form are significant and independent.
 import { execFileSync } from "node:child_process";
 import { reviewPlan } from "./review-every.mjs";
 import { aRepository, logged, parseBounded } from "./guards.mjs";

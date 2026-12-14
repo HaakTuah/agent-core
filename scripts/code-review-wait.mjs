@@ -88,7 +88,7 @@ import { named, standsFrom, unproved } from "./review-stands.mjs";
 import { pinsAlone, queueOnly, whole } from "./review-two.mjs";
 import { RIGHTS_UNREAD, status } from "./review-status.mjs";
 import { afterReady, boundOf, dependabots, eventsOf, readyOf } from "./security-review.mjs";
-import { everyAsked, requiredReview, projectWait } from "./review-every.mjs";
+import { everyAsked, impactOf, requiredReview, projectWait } from "./review-every.mjs";
 import { guard } from "./mend.mjs";
 import { PASSED } from "./pure-revert.mjs";
 import { own } from "./own-mend.mjs";
@@ -107,7 +107,9 @@ export function judge(pull, comments, commits, files, rules = [], bound = true, 
   const sha = pull.head.sha;
   const read = codexState(flat(comments));
   // (the pull request's commits, against which a receipt of Codex's names its commit: foundNothing)
-  more = { ...more, bound, shas: flat(commits).map((commit) => commit.sha).filter((at) => typeof at === "string") };
+  const every = everyOf(pull, sha, { commits, files, merges, copy, more });
+  const duties = every ? impactOf(pull) : undefined;
+  more = { ...more, every, duties, bound, shas: flat(commits).map((commit) => commit.sha).filter((at) => typeof at === "string") };
   // (one reading of Codex's code review, commit by commit, every path takes: no carry passes a commit it bars, neither
   // from it nor across it, save the head, whose own review judgeWith judges, a posted one taking over Codex's running
   // there; and no commit it found something blocking in counts as reviewed while that finding is open: on the head or a
@@ -149,13 +151,28 @@ function withMarks(verdict, pull, list, commits, files, bound, merges, more, che
 // judgeWith already asks; while Codex's runs, each posted after it began and the one in its place past point 2's wait
 // (review-codex.mjs's sinceBegun, as the security-review status counts its own)
 function withEvery(verdict, { pull, list, review, began, commits, files, rules, bound, merges, copy, more, checked }) {
-  if (!verdict.done || !everyOf(pull, verdict.sha, { commits, files, rules, merges, copy, more })) return verdict;
+  if (!verdict.done || !more.every) return verdict;
+  const { duties } = more;
+  if (duties === null) return { sha: verdict.sha, done: !bound, why: projectWait("scope") };
+  if (duties) verdict = { ...verdict, impact: duties.impact };
+  // An input used as evidence can look like documentation. A material effect takes precedence.
+  if (docsAlone(pull, files, rules, copy, more, duties)) return verdict;
   const chain = standsFrom(pull, flat(commits), verdict.sha, merges);
   const carried = standsFrom(pull, flat(commits), verdict.sha, merges, fixesOf(commits, checked));
   const { running, posted, inPlace } = sinceBegun(postedOf(list, pull, bound, more), review, began, WAIT.code, Date.parse(pull.created_at));
-  const standing = posted.filter((comment) => named(comment.body).some((at) => chain.has(at) || (carried.has(at) && blockingOf(comment.body) === 0)));
-  const missing = requiredReview(pull, "code", { ready: more.ready, codexDone: review !== null && typeof review === "object" && review.status === "completed", posted: standing, late: standing.filter((comment) => inPlace.includes(comment)), standing });
+  const pair = duties?.code === 2;
+  const standing = posted.filter(comment => named(comment.body).some(at => pair ? at === verdict.sha
+    : chain.has(at) || (carried.has(at) && blockingOf(comment.body) === 0)));
+  const late = duties ? afterReady(more.ready) : () => true;
+  const missing = requiredReview(pull, "code", {
+    ready: more.ready, codexDone: review?.status === "completed" && (!pair || review.commit_sha === verdict.sha),
+    posted: standing, late: standing.filter(comment => late(comment) && inPlace.includes(comment)), standing,
+  }, pair);
   if (missing === null) return verdict;
+  return waitForReading(verdict, bound, missing, running);
+}
+
+function waitForReading(verdict, bound, missing, running) {
   // (while Codex's runs, on any commit, the mend is to wait for it first, as point 2 says, and as the security side's)
   const why = running ? own`Codex's runs. Mend: start+${WAIT.code / 60000}m, fallback posts: ${formOf("Code review")}`
     : projectWait(missing) ?? (missing === "posted" ? own`code review not posted. Mend: new comment opens: ${formOf("Code review")}` : own`second code review due. Mend: fallback posts: ${formOf("Code review")}`);
@@ -163,9 +180,12 @@ function withEvery(verdict, { pull, list, review, began, commits, files, rules, 
 }
 // whether withEvery asks its count of a pull request: opened from the count's day, its commits and files read, needing a
 // code review, and none of the kinds held as before
-function everyOf(pull, sha, { commits, files, rules, merges, copy, more }) {
+function docsAlone(pull, files, rules, copy, more, duties) {
+  if (duties?.code === 2 || duties?.security === 2) return false;
+  return whole(pull, files) && !needs(pull, flat(files), rules, copy, more?.folders ?? [], more?.all === true);
+}
+function everyOf(pull, sha, { commits, files, merges, copy, more }) {
   if (!everyAsked(pull) || commits === undefined || files === undefined || more?.revert === true) return false;
-  if (whole(pull, files) && !needs(pull, flat(files), rules, copy, more?.folders ?? [], more?.all === true)) return false;
   return !(more?.queue === true && queueOnly(pull, files, copy)) && !dependabots(pull, flat(commits), sha, merges);
 }
 // the whole SHAs a posted code review names, never a prefix: an old review naming the first characters of another
@@ -344,7 +364,7 @@ function judgeWith(sha, list, review, pull, commits, files, rules, bound, merges
   const posted = lateShas(list, pull, bound, more);
   // (a check of a fix posted on the draft never ends the wait on Codex's running review: only one after the ready mark)
   if (review !== null && typeof review === "object" && review.commit_sha === sha && RUNNING.includes(review.status)) return whileRunning(sha, lateShas(list, pull, bound, { ...more, found: Infinity }), bound, held);
-  if (commits === undefined || files === undefined || (whole(pull, files) && !needs(pull, flat(files), rules, copy, more?.folders ?? [], more?.all === true))) return { sha, done: true, why: "no code review is running" };
+  if (commits === undefined || files === undefined || docsAlone(pull, files, rules, copy, more, more.duties)) return { sha, done: true, why: "no code review is running" };
   // (one its caller proved queue-only, its files as queueOnly reads them, needs none: floor rule 8, #750)
   if (more?.queue === true && queueOnly(pull, files, copy)) return { sha, done: true, why: "queue-only, as queue-only.mjs proves: no code review needed" };
   // (nor one the workflow proved a pure revert of the newest merge with the default branch's pure-revert.mjs: #309)
@@ -471,5 +491,5 @@ if (guard(import.meta.url)) {
     ready: readyOf(pull, eventsOf(process.env.EVENTS, ANSWER)) };
   const verdict = judge(pull, read(commentsFile), commitsFile ? read(commitsFile) : undefined, filesFile ? read(filesFile) : undefined, rules, boundOf(process.env.BOUND, pull, process.env.SINCE), mergesFile ? read(mergesFile) : undefined, copy, more);
   // (done and why, the verdict itself, which security-review.mjs folds into its own status: #1339)
-  console.log(JSON.stringify(verdict === undefined ? {} : { sha: verdict.sha, done: verdict.done, why: verdict.why, status: status(verdict, process.env.ADVISORY !== "false", process.env.RUN_URL, CONTEXT), ...(verdict.warning ? { warning: verdict.warning } : {}) }));
+  console.log(JSON.stringify(verdict === undefined ? {} : { sha: verdict.sha, done: verdict.done, why: verdict.why, impact: verdict.impact, status: status(verdict, process.env.ADVISORY !== "false", process.env.RUN_URL, CONTEXT), ...(verdict.warning ? { warning: verdict.warning } : {}) }));
 }

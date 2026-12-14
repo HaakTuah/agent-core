@@ -16,6 +16,7 @@
 
 // The day from which a pull request opened is asked the count: one opened before is not held (core-changes/projects.md,
 // "Nothing locks a project").
+import { createHash } from "node:crypto";
 import { own } from "./own-mend.mjs";
 export const EVERY_SINCE = "2026-12-12T00:00:00Z";
 export const everyAsked = (pull, since = EVERY_SINCE) => String(pull?.created_at ?? "") >= since;
@@ -67,11 +68,45 @@ function projectGap(count, { codexDone, posted, late, ready }) {
   return timely.length === 0 ? "timing" : "more";
 }
 
-// No adoption in this amendment. A later owner-reviewed decision names the repository
-// (id and name) and both minima. The default branch supplies this code to both statuses.
-export const requiredReview = projectCheck(null);
+// The adapter must authenticate an independent assessment before returning a record.
+// Give it only the review coordinates, never the proposal or a preview. An absent
+// adoption (undefined) keeps the earlier rules. An unread decision (null) holds.
+// Binding the base too matters when the same head is tested against a different tree.
+export function assessmentFor(profile, read) {
+  if (profile === null) return () => undefined;
+  return pull => {
+    const base = pull?.base, repo = base?.repo;
+    if (!Number.isSafeInteger(repo?.id) || repo.id < 1) return null;
+    if (repo.id !== profile?.id) return undefined;
+    if (repo.full_name !== profile.name || !branchKnown(repo.default_branch) || !branchKnown(base.ref)) return null;
+    if (base.ref !== repo.default_branch) return undefined;
+    return onRevision(read, { id: repo.id, number: pull.number, head: pull.head?.sha, base: base.sha });
+  };
+}
+
+function onRevision(read, key) {
+  const revision = s => typeof s === "string" && /^[0-9a-f]{40}$/u.test(s);
+  if (!Number.isSafeInteger(key.number) || key.number < 1 || !revision(key.head) || !revision(key.base)) return null;
+  try {
+    const result = read({ ...key });
+    if (!result || Object.keys(key).some(k => result[k] !== key[k])
+        || typeof result.reason !== "string" || !result.reason.trim()) return null;
+    const effects = result.effects, duties = dutiesOf(effects);
+    if (!duties) return null;
+    // The two processes must have considered the same facts, including the reason.
+    const facts = [key, effects.authority, effects.protection, effects.irreversible, effects.verification, result.reason];
+    return { ...duties, impact: createHash("sha256").update(JSON.stringify(facts)).digest("hex") };
+  } catch { return null; }
+}
+
+// Both bindings come from the default branch. No adoption in this amendment.
+// Changing only the profile without a trusted reader holds the matching project.
+const adopted = null;
+export const requiredReview = projectCheck(adopted);
+export const impactOf = assessmentFor(adopted, null);
 
 export function projectWait(missing) {
+  if (missing === "scope") return own`review impact unresolved. Mend: verify the independent assessment of this revision`;
   if (missing === "policy") return own`review policy unread. Mend: verify both counts on the default branch`;
   if (missing === "timing") return own`review time unclear. Mend: verify readiness and a timely reading`;
   if (missing === "more") return own`project reviews due. Mend: obtain the remaining independent readings`;
@@ -112,17 +147,36 @@ export function readingGap(required, evidence, previous = undefined) {
  * the project's own design scope. Other specialist checks still apply.
  * No plan is a verdict. This does not decide what an existing status accepts.
  */
+// Classify what a mistake can change. Technical difficulty sets the stance separately.
+// Each true flag means a material effect, not merely touching a related file.
+// Keep the original explicit security choice for older offline comparisons only.
+export function dutiesOf(effects) {
+  const keys = ["authority", "protection", "irreversible", "verification"];
+  if (!effects || Object.keys(effects).length !== keys.length
+      || !keys.every(key => Object.hasOwn(effects, key) && typeof effects[key] === "boolean")) return null;
+  return {
+    code: effects.verification ? 2 : 1,
+    security: effects.authority || effects.protection || effects.irreversible ? 2 : 1,
+  };
+}
+
+function planDuties(change) {
+  if (Object.hasOwn(change, "effects")) return Object.hasOwn(change, "security") ? null : dutiesOf(change.effects);
+  if (!["integrated", "independent"].includes(change.security)) return null;
+  return { code: 1, security: change.security === "independent" ? 2 : 1 };
+}
+
 export function reviewPlan(change, project) {
   if (![change?.rule, change?.step, change?.projectDesign].every(flag => typeof flag === "boolean")
-      || !["routine", "significant"].includes(change.consequence)
-      || !["integrated", "independent"].includes(change.security)) return null;
+      || !["routine", "significant"].includes(change.consequence)) return null;
   if (![project?.code, project?.security].every(n => Number.isSafeInteger(n) && n > 0)) return null;
-  const pair = change.security === "independent";
-  const challenge = change.rule || change.consequence === "significant" || pair;
+  const duties = planDuties(change);
+  if (!duties) return null;
+  const challenge = change.rule || change.consequence === "significant" || duties.code > 1 || duties.security > 1;
   return {
     stance: challenge ? "adversarial" : "regular",
-    code: project.code,
-    security: Math.max(pair ? 2 : 1, project.security),
+    code: Math.max(duties.code, project.code),
+    security: Math.max(duties.security, project.security),
     design: change.rule || change.step || change.projectDesign,
   };
 }
