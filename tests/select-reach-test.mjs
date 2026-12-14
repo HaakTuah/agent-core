@@ -81,18 +81,32 @@ ok(!alone.tests.includes(reasons) && !alone.tests.includes(holders), "an ordinar
   const file = "tests/f-test.mjs", other = "scripts/rules.mjs";
   const files = { [file]: "import '../scripts/rules.mjs';", [other]: "export const a = 1;" };
   let reads = 0;
-  const run = (changed, opts = {}) => {
+  const run = (changed, opts = {}, copy = null) => {
     const watch = hurry({ files: new Set(changed), now: () => 0, ...opts }), timed = watch.timed;
     watch.timed = (f, read) => { reads++; return timed(f, read); };
-    return selection({ changed, config, texts: files, tests: new Set([file]), watch });
+    return selection({ changed, config, texts: files, tests: new Set([file]), watch, copy });
   };
   const skipped = run([report]), mixed = run([report, "data.json", other]);
   ok(!reads && !skipped.all && !skipped.tests.length && mixed.all && mixed.why.startsWith("data.json "),
     "the selector tokenizes no files for reports or an unknown first change", `${reads} reads`);
+  const excluded = run([report], {}, "core/"), gone = run(["gone.mjs"], {}, "core/");
+  ok(!reads && !excluded.all && !excluded.tests.length && gone.all && gone.why.startsWith("gone.mjs "),
+    "a project with a core copy still skips the survey for an excluded path or a missing file outside the copy", `${reads} reads`);
   const held = (changed, opts) => { try { run(changed, opts); } catch (e) { return e instanceof Late && e.message; } return ""; };
   ok(/holds .* characters/.test(held([report], { characters: 1 })) && /changed files hold/.test(held(["data.json", other], { characters: 1 }))
     && /past the -1 ms/.test(held([report], { all: -1 })), "known outcomes keep the single-file, changed-file and total limits");
   const source = run([other]);
   ok(reads > 0 && source.why.get(file) === `reaches ${other}`, "a source change still surveys imports");
+}
+
+// Neither test imports the changed file. Only pytest can run the unread conftest.py.
+{
+  const py = "tests/test_one.py", js = "tests/one.mjs", source = "src/value.mjs";
+  const files = { [py]: "def test_one():\n    assert 1\n", [js]: "export {};", [source]: "export const value = 1;" };
+  const cfg = parseConfig(JSON.stringify({ baseline: "b.json", code: ["src", "tests"], tests: ["tests/"] }));
+  const project = { changed: [source], config: cfg, texts: files, tests: new Set([py, js]) };
+  const plain = selection(project), unread = selection({ ...project, unread: ["conftest.py"] });
+  ok(!plain.tests.length && isDeepStrictEqual(unread.tests, [py]) && unread.why.get(py) === `reaches every file (${source})`,
+    "an unread conftest.py adds only the Python test for an unrelated change", JSON.stringify(unread.tests));
 }
 done("the tests a change can reach");
