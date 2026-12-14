@@ -54,7 +54,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2 # the merge a pull request's run checks out, and its base, which the tests run on
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
@@ -85,7 +85,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0 # the merge commit against the base, and the history whose merged pull requests the total read reads
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version # the one exact Node ("Node" in the core's tasks/updates.md)
           package-manager-cache: false # (no cache restored over the checkout before the check: the proof of path-only.mjs runs main's code)

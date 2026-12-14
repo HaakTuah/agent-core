@@ -34,7 +34,7 @@ jobs:
           ref: ${{ github.event.repository.default_branch }} # main's own state, whatever branch a manual start names
           persist-credentials: false # gh below takes its token from GH_TOKEN, nothing from the checkout
           fetch-depth: 0 # the day labels.mjs came, which the labels' check reads from git's history
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version # the one exact Node ("Node" in the core's tasks/updates.md)
       - name: The core's packages and the parser's, installed from their lock files for the core's daily look, whose dose reads the code (#654, #719)
@@ -58,7 +58,7 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }} # main's own state, whatever branch a manual start names
           persist-credentials: false # gh below takes its token from GH_TOKEN, nothing from the checkout
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version # the one exact Node ("Node" in the core's tasks/updates.md)
       - name: Personal terms taken out of issues and comments (floor rule 11; counts alone, never a term or where one stood)
@@ -92,7 +92,7 @@ jobs:
           ref: ${{ github.event.repository.default_branch }} # main's own state, whatever branch a manual start names
           persist-credentials: false # nothing from the checkout reaches a later step
           fetch-depth: 0 # main's commits, whose checks greenMain reads back from the newest
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version # the one exact Node ("Node" in the core's tasks/updates.md)
       - name: The commit to try, main's newest whose checks all passed (none, and nothing is tried today)
@@ -138,7 +138,7 @@ jobs:
           ref: ${{ github.event.repository.default_branch }} # main's own state, whatever branch a manual start names
           persist-credentials: false # nothing from the checkout reaches a later step
           fetch-depth: 0 # the commit to try, which may stand behind main's newest
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version # the one exact Node ("Node" in the core's tasks/updates.md)
       - name: The try's folder, outside the runner's home, which is closed to every other user
@@ -186,7 +186,7 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }} # main's own state, whatever branch a manual start names
           persist-credentials: false # gh below takes its token from GH_TOKEN, nothing from the checkout
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version # the one exact Node ("Node" in the core's tasks/updates.md)
       - name: What the daily try came to, filed from its counts alone
