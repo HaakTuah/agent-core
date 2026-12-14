@@ -105,12 +105,10 @@ function configOf(at) {
 // Whether anything stands at `file`, a link of either kind included, which the rules file's reader then reads as none.
 const standsAt = file => { try { fs.lstatSync(file); return true; } catch { return false; } };
 
-// What the change from `from` selects, or the whole suite where the files it changes, or the project's files all
-// together, are too many or too slow to read within the time rule 5 of SECURITY.md allows (hurry.mjs; #881, #962).
+// What the change from `from` selects, within the limits of hurry.mjs (#881, #962).
 function selectedFrom(from, { now, config, failed }) {
   const changed = changedSince(from), watch = hurry({ files: new Set(changed) });
-  try { return selection({ changed, texts: now.texts, tests: now.tests, unread: unreadConftests(now.texts), failed, config, watch, before: f => textAt(from, f), copy: copyFolder(), pinned: pinMovesOnly(from, changed) }); }
-  catch (e) { if (e instanceof Late) return { all: true, why: e.message, tests: [...now.tests].sort() }; throw e; }
+  return selection({ changed, texts: now.texts, tests: now.tests, unread: unreadConftests(now.texts), failed, config, watch, before: f => textAt(from, f), copy: copyFolder(), pinned: pinMovesOnly(from, changed) });
 }
 
 // What a run takes, { all, why, tests }: the whole suite where the config cannot be read or no base is told, what the
@@ -123,6 +121,16 @@ async function chosen({ config, at, base, passed, select, unread }) {
   if (passed === undefined) return { all: true, why: "no base is told (SELECT_BASE), as on main, on a schedule and before a release" };
   const s = await passedWhole({ check: passed, selects: () => select("HEAD^1") });
   return s.none ? { ...s, all: false, tests: [] } : s;
+}
+
+// Catch Late outside passedWhole: hitting a limit on this run cannot prove the pull request ran the whole suite.
+async function selectOrRunAll({ config, at, base, passed, now, failed, unread }) {
+  const select = from => selectedFrom(from, { now, config, failed });
+  try { return await chosen({ config, at, base, passed, select, unread }); }
+  catch (e) {
+    if (!(e instanceof Late)) throw e;
+    return { all: true, why: e.message, tests: [...now.tests].sort() };
+  }
 }
 
 // The rules file's text where no config is named, "" where none stands, and `unread`, its name, where one stands but was
@@ -144,7 +152,7 @@ async function main(argv) {
   const read = rulesRead(named);
   const at = named ?? where(read.text), base = baseOf(), config = configOf(at);
   const now = config ? standing(config) : null, failed = readFailed(opts["--failed"]);
-  const s = await chosen({ config, at, base, passed: opts["--passed"], select: from => selectedFrom(from, { now, config, failed }), unread: read.unread });
+  const s = await selectOrRunAll({ config, at, base, passed: opts["--passed"], now, failed, unread: read.unread });
   // (a name the variable cannot hold as one word, a space or a line's end in it, runs the whole suite: no file's name
   // sets another variable for later steps)
   if (!s.all && s.tests.some(t => !PLAIN.test(t))) Object.assign(s, { all: true, why: "a test's file name holds what a list of names cannot (a space or a line's end)" });

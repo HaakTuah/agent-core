@@ -55,7 +55,7 @@ ok(!alone.tests.includes(reasons) && !alone.tests.includes(holders), "an ordinar
     "scripts/page.js": "var shared = 1;",
   };
   const suite = new Set(["tests/x-test.mjs"]);
-  const full = survey(files, config, suite), fast = survey(files, config, suite, hurry({ files: suite }));
+  const full = survey(files, config, suite), fast = survey(files, config, suite, hurry({ files: suite, now: () => 0 }));
   const map = s => [[...s.reach].map(([f, to]) => [f, [...to]]), [...s.scripts], [...s.unsure]];
   ok(isDeepStrictEqual(map(full), map(fast)) && fast.reach.get("tests/x-test.mjs")?.has("tests/helper.mjs")
     && fast.unsure.has("tests/helper.mjs") && fast.scripts.has("scripts/page.js"), "the selector reads the same imports, scripts and uncertain files");

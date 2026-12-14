@@ -10,6 +10,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { CHARACTERS } from "../scripts/hurry.mjs";
 import { passedWhole } from "../scripts/select-passed.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -32,9 +33,9 @@ let r;
 // ---- a tree that passed is not run again (#457): a push that merges a pull request's head ----
 // (a branch off main that changes a file no reader reads, so its run selected the whole suite, merged with a merge
 // commit; `merged` makes it, `moved` moves main first, so the head is not up to date)
-const merged = ({ moved = false, file = "README.md" } = {}) => {
+const merged = ({ moved = false, file = "README.md", text = null } = {}) => {
   git("checkout", "-q", "-b", `pr${++n}`, "main");
-  put(file, `# changed ${n}\n`); git("add", "-A"); git("commit", "-q", "-m", `change ${n}`);
+  put(file, text ?? `# changed ${n}\n`); git("add", "-A"); git("commit", "-q", "-m", `change ${n}`);
   git("checkout", "-q", "main");
   if (moved) { put(`docs/other${n}.md`, "moved\n"); git("add", "-A"); git("commit", "-q", "-m", `main moved ${n}`); }
   git("merge", "-q", "--no-ff", "-m", `merge ${n}`, `pr${n}`);
@@ -94,6 +95,18 @@ before = []; state = "success";
 fs.writeFileSync(envFile, "");
 r = await runLive(["--env", "RUN", "--passed", "tests"], { ...host, GH_TOKEN: "", GITHUB_ENV: envFile });
 ok(r.status === 0 && fs.readFileSync(envFile, "utf8") === "RUN=all\n" && /no repository or token/.test(r.out), "with no token, the host is not asked and the whole suite runs", r.out);
+
+// A limit stops the selection. On a push that says nothing about what the pull request ran.
+fs.unlinkSync(envFile);
+head = merged({ file: "src/large.js", text: " ".repeat(CHARACTERS + 1) });
+const asked = asks.length;
+for (const push of [false, true]) {
+  fs.writeFileSync(envFile, "");
+  r = await runLive(["--env", "RUN", ...push ? ["--passed", "tests"] : ["--first", "off"]],
+    { ...host, SELECT_BASE: push ? "" : "HEAD^1", GITHUB_ENV: envFile });
+  ok(r.status === 0 && fs.readFileSync(envFile, "utf8") === "RUN=all\n" && /the whole suite, 1 tests: the changed files hold/.test(r.out) && asks.length === asked,
+    push ? "an unfinished replay runs the whole suite without asking whether the check passed" : "past the size limit a pull request runs the whole suite and says why", r.out);
+}
 server.close();
 
 console.log(`${count - failed} of ${count} passed`);
