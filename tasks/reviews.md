@@ -30,8 +30,8 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
      The one condition that changes it is the owner's choice of direct reviews in `AGENTS.md` on the default
      branch. Give the same second readings to another fresh session that takes the brief and shows its work (point 7).
      A PR cannot choose for itself. One tool can serve in separate sessions. Projects requiring hosted reviews keep them.
-     In either case take the next available reviewer, last the fallback, for a missing function (points 2 and 3,
-     `tasks/github-calls.md`). Known unavailability needs no request or wait for a start. Silence keeps the wait.
+     In either case take the next available reviewer, last the fallback, for a missing function (points 2 and 3).
+     See `tasks/github-calls.md`. Known unavailability needs no request or wait for a start. Silence keeps the wait.
      Keep valid prior readings and all waits on work begun. Missing or unread evidence clears nothing. Where a
      requirement cannot be met, hold the merge. No setting changes. Reason: independent reviewers caught
      different blockers. Held in part by `core/scripts/review-every.mjs` and the daily look
