@@ -100,10 +100,10 @@ r = await one(pkg("taken-off-moss"));
 ok(r.failures.length === 1 && /taken off the registry/u.test(r.failures[0]), `a package whose versions were taken off fails (${r.failures})`);
 const comes = "2027-02-03"; // ago(12) reaches 90 days at noon UTC on 2 February.
 r = await one(pkg("brand-new-moss"));
-ok(r.failures.length === 1 && r.failures[0].includes(`12 days ago, under the ${YOUNG} days`) && r.failures[0].includes(`wait until ${comes} to add this one`) && mended(`FAIL: ${r.failures[0]}`), `a package the project names, first published under ${YOUNG} days ago, fails, saying the day it may come (${r.failures})`);
+ok(r.failures.length === 1 && r.failures[0].includes(`12 days ago, under the ${YOUNG} days`) && r.failures[0].includes(`wait until ${comes} at 00:00 UTC to add this one`) && mended(`FAIL: ${r.failures[0]}`), `a package the project names, first published under ${YOUNG} days ago, fails, saying the day it may come (${r.failures})`);
 asked.length = 0;
 r = await one(pkg("brand-new-moss", { direct: false, by: ["tidy-moss-format"] }));
-ok(r.failures.length === 1 && r.failures[0].includes(`hold the change that brings it (to tidy-moss-format) until ${comes}, or take a version of tidy-moss-format that does not bring it`) && mended(`FAIL: ${r.failures[0]}`), `one that another brings fails too, naming what brings it (${r.failures})`);
+ok(r.failures.length === 1 && r.failures[0].includes(`hold the change that brings it (to tidy-moss-format) until ${comes} at 00:00 UTC, or take a version of tidy-moss-format that does not bring it`) && mended(`FAIL: ${r.failures[0]}`), `one that another brings fails too, naming what brings it (${r.failures})`);
 ok(r.reports.length === 1 && r.reports[0].includes("brought by tidy-moss-format") && !asked.some((u) => u.includes("brand-new-moss") && u.includes("github")), "a young package is still printed for the review, and GitHub is asked only of a package the project names");
 r = await lookUp([pkg("tidy-moss-format")], { get, now: Date.parse(ago(800)) + YOUNG * 86400000 + (Date.parse(ago(0)) - NOW) });
 ok(r.failures.length === 0, `a package first published ${YOUNG} days ago to the day passes (${r.failures})`);
@@ -112,7 +112,7 @@ for (const [time, until] of [["23:53:00", "2027-01-25"], ["00:00:00", "2027-01-2
   const created = `2026-10-26T${time}Z`, cutoff = Date.parse(`2027-01-24T${time}Z`);
   const check = now => lookUp([pkg("late-moss")], { now, get: async () => ({ status: 200, json: { time: { created }, versions: { "1.1.0": {} } } }) });
   const before = await check(cutoff - 1);
-  ok(before.failures.length === 1 && before.failures[0].includes(`wait until ${until} to add this one`), `one millisecond short for ${created}, the mend gives ${until} (${before.failures})`);
+  ok(before.failures.length === 1 && before.failures[0].includes(`wait until ${until} at 00:00 UTC to add this one`), `one millisecond short for ${created}, the mend gives ${until} (${before.failures})`);
   for (const now of [cutoff, Date.parse(`${until}T00:00:00Z`)]) {
     const at = await check(now);
     ok(at.failures.length === 0, `a package published at ${created} passes at ${new Date(now).toISOString()} (${at.failures})`);

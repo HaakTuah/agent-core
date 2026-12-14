@@ -142,9 +142,25 @@ r = await one(pkg("empty-moss", { version: "1.0.0" }));
 ok(r.failures.length === 1 && /holds no file of it/u.test(r.failures[0]), `a name registered with no file fails (${r.failures})`);
 const comes = "2027-02-03"; // ago(12) reaches 90 days at noon UTC on 2 February.
 r = await one(pkg("brand-new-moss"));
-ok(r.failures.length === 1 && r.failures[0].includes(`12 days ago, under the ${YOUNG} days`) && r.failures[0].includes(`wait until ${comes}`) && mended(`FAIL: ${r.failures[0]}`), `a package first published under ${YOUNG} days ago fails, saying the day it may come (${r.failures})`);
+ok(r.failures.length === 1 && r.failures[0].includes(`12 days ago, under the ${YOUNG} days`) && r.failures[0].includes(`wait until ${comes} at 00:00 UTC`) && mended(`FAIL: ${r.failures[0]}`), `a package first published under ${YOUNG} days ago fails, saying the day it may come (${r.failures})`);
 r = await one(pkg("brand-new-moss", { direct: false, by: ["tidy-moss-format"] }));
-ok(r.failures.length === 1 && r.failures[0].includes("hold the change that brings it (to tidy-moss-format)"), `one that another brings names what brings it (${r.failures})`);
+ok(r.failures.length === 1 && r.failures[0].includes(`hold the change that brings it (to tidy-moss-format) until ${comes} at 00:00 UTC`), `one that another brings names what brings it (${r.failures})`);
+// On the advised date in UTC+01, the local midnight is still 53 minutes short of the cutoff.
+answers["https://pypi.org/pypi/late-moss/json"] = { status: 200, json: doc("late-moss", "2026-10-26T23:53:00Z") };
+for (const [kind, extra, advice] of [
+  ["direct", {}, "wait until 2027-01-25 at 00:00 UTC to add this one"],
+  ["transitive", { direct: false, by: ["tidy-moss-format"] }, "hold the change that brings it (to tidy-moss-format) until 2027-01-25 at 00:00 UTC"],
+]) {
+  const at = when => lookUp([pkg("late-moss", extra)], { get, now: Date.parse(when) });
+  for (const before of ["2027-01-25T00:00:00+01:00", "2027-01-24T23:52:59.999Z"]) {
+    const early = await at(before);
+    ok(early.failures.length === 1 && early.failures[0].includes(advice), `PyPI ${kind}: at ${before} the mend names the UTC midnight (${early.failures})`);
+  }
+  for (const after of ["2027-01-24T23:53:00Z", "2027-01-25T00:00:00Z"]) {
+    const allowed = await at(after);
+    ok(allowed.failures.length === 0, `PyPI ${kind}: at ${after} the package passes (${allowed.failures})`);
+  }
+}
 for (const name of ["flaky-moss", "listless-moss"]) {
   r = await one(pkg(name));
   ok(r.failures.length === 1 && /PyPI could not be read/u.test(r.failures[0]) && mended(`FAIL: ${r.failures[0]}`), `${name}: an answer PyPI does not give in its shape fails the lookup, saying the mend (${r.failures})`);
