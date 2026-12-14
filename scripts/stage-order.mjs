@@ -182,9 +182,10 @@ export function said(repo, r) {
 // The lower bound assumes qualified readers can combine duties. Separate assignments may need more.
 function preview(argv) {
   const missing = "no plan: give --plan alone with the change assessment and project counts as one JSON argument. Keep every requirement in force.";
-  if (argv.length !== 2 || argv[0] !== "--plan" || typeof argv[1] !== "string" || argv[1].length > 4096) return missing;
+  const [mode, scenario] = argv;
+  if (argv.length !== 2 || mode !== "--plan" || typeof scenario !== "string" || scenario.length > 4096) return missing;
   let input;
-  try { input = parseBounded(argv[1]); } catch { return missing; }
+  try { input = parseBounded(scenario); } catch { return missing; }
   const p = reviewPlan(input?.change, input?.project);
   // reviewPlan requires all named fields. An extra field could be an obligation this version cannot count.
   if (!p || Object.keys(input).length !== 2 || Object.keys(input.change).length !== 5
