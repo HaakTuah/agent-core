@@ -270,16 +270,19 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
 8. For a finding seen twice, read `tasks/review-record.md`.
 9. The core tests its reviewers.
 10. **The order follows cost** (#397). By default every stage of a pull request's proof and review (the host's checks,
-    and each review, asked or starting by itself) starts together once it is marked ready, save those point 12 asks on
-    the draft ("Auto-merge goes on as a pull request is marked ready"). The one condition that changes it: `core/scripts/stage-order.mjs` reads that the run is short of something, from what it can read exactly
+    and each review, asked or starting by itself) starts together once it is marked ready. In every order, after the
+    session's own run get the evidence needed for readiness on the draft, including point 12's and any design check
+    the description needs. Order only the remaining reviews. The one condition that changes the order:
+    `core/scripts/stage-order.mjs` reads that the run is short of something, from what it can read exactly
     (its header): the proof billed (a private repository whose suites run on the host's runners, their rate printed),
     the allowance of a tool that builds, or that of the session's own tool while the session sees its usage warning,
     which it tells the script. Then a stage goes early where it spends little of what is short and often sends the work
     back (the script reads what is short, never how often a stage sends the work back, which the review record shows),
     one that spends a thing ranked less short before one ranked more (the script's header ranks them), and the
     stage that spends most goes last, once, on settled code: where it is the proof, the reviews are asked on the draft and their blocking findings mended before
-    it is marked ready; where it is a tool's reviews, they are asked once the host's checks passed and the reviews
-    before hold nothing blocking on that head. The builder runs the script at its task's start or, at the latest, before it asks its first
+    it is marked ready. Where it is a tool's reviews, ask them once the checks that can finish without outstanding
+    reviews pass and earlier reviews hold nothing blocking on that head. Every required check still gates the merge.
+    The builder runs the script at its task's start or, at the latest, before it asks its first
     review, and follows the order it prints; the owner's word, said in person, for now or as the pace, overrides it. It
     does not mean that a review that starts by itself is not waited for and read (floor rule 8), that a stage is left
     out, that the host's run stops being the proof floor rule 12 gates on (it runs once, when the PR is ready:
@@ -300,7 +303,9 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
     - When the work is done, read the task's spec again: build what changed, or queue it if large.
     - Ask its reviews and mark it ready in `tasks/reviews.md`'s order (point 10). Fix all findings together.
     - Keep auto-merge off pending direct evidence (point 7), turning it off first on switching with a review due.
-      Where two posts are required both stand for the head, one strictly after the latest ready mark. While a
+      Where two posts are required both stand for the head, one strictly after the latest ready mark. For direct
+      readings on a draft, report all findings at once. Post a completed second reading with no blockers after
+      readiness only on the same head, identifying it as a draft reading. Check corrections under point 6. While a
       hosted review runs both follow its start, the replacement past its wait (20 minutes for code, 30 for security).
       Keep earlier receipts, blockers and late findings. Nothing changes it. Reason: a status proves no scope or
       independence. Held in part by the host's ruleset.
@@ -314,7 +319,7 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
       branch, advisory off and a PR opened from 12 December 2026 changing nothing that runs with power (point 3).
       The builder then gets on the draft's head what no status reads: the owner's yes where the PR waits on one, and
       a project's design check. Then, where no check failed on `main`'s newest commit (`tasks/hosts.md`), it
-      marks the PR ready, asks the hosted code review where it does not start by itself (`tools/codex.md`), turns
+      marks the PR ready, asks the hosted code review via the assigned tool's part where it does not start by itself, turns
       auto-merge on in the same step and goes on: that status holds every review the order names until each
       has answered, none blocking. The hosted code and security reviews and the revision's reviewer's posted
       reviews stand for the head. Until each hosted review completes, the two posts in its place must meet the

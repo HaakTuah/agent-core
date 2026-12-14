@@ -80,6 +80,8 @@ ok(/^- #7, revision aaaaaaaaaaaa: 2 security verdicts \(1 given: Codex gave a si
 // A receipt covers only code. The third security post can be a correction, so the count alone cannot settle duplication.
 const mixed = pastOne([receipt(A), code(A), code(A), security(A), security(A), post(`Security review: ${A}`, "Blocking findings: 0.\nOther findings: 0.\nScore: 8 of 10.\nCorrection to the preceding post.")], "owner");
 const report = body([{ number: 8, ...mixed }]);
+ok(TITLE === "Reviews past one session a revision" && report.startsWith("**Possible repeated verdicts**"),
+  "name what was counted while retaining the scheduled issue's existing key", report);
 ok(/2 code verdicts .*1 given: Codex gave a sign.*3 security verdicts .*2 given: Codex gave no sign.*direct or fallback second/u.test(report),
   "the report explains both allowances on one revision when only the code review has a hosted sign", report);
 ok(/measure posted verdicts.*briefs show which sessions/u.test(report) && /direct readings, fallback and late results before judging duplication/u.test(report),

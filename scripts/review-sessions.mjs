@@ -24,6 +24,7 @@ import { named } from "./review-stands.mjs";
 import { started } from "./started.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
+// The look finds existing issues by this title. Describe the count in the report without losing that key.
 export const TITLE = "Reviews past one session a revision";
 const HOUR = 3600000;
 const lower = s => (typeof s === "string" ? s.toLowerCase() : null);
@@ -94,6 +95,8 @@ export function body(found) {
   const one = (r, k) => `${r[k]} ${k} verdict${r[k] === 1 ? "" : "s"} (${r.allowed[k]} given: Codex gave ${r.allowed[k] === 1 ? "a sign" : "no sign, allowing a direct or fallback second"})`;
   const verdicts = r => ["code", "security"].filter(k => r[k] > r.allowed[k]).map(k => one(r, k)).join(", ");
   return [
+    "**Possible repeated verdicts**",
+    "",
     `Over the last ${LOOK_HOURS} hours, check these merged pull requests for repeated reviews. These counts measure posted verdicts. The briefs show which sessions gave them. Under \`tasks/reviews.md\`, point 1, "The revision's reviewer and the second", allow two posted verdicts of a kind without a hosted sign, one otherwise. Check for direct readings, fallback and late results before judging duplication. Point 4 allows one design check before merge, repeated to check a blocking fix (\`core/scripts/review-sessions.mjs\`, which the look runs):`,
     "",
     ...found.flatMap(f => [

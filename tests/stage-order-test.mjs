@@ -35,6 +35,16 @@ ok(byThemselves(pulls, "o").join() === "self-reviewer[bot]", "a bot's review sta
 
 // ---- the order that follows ----
 const stages = o => o.stages.join("\n");
+// The same provider can supply both independent direct readings. A status may need those very readings.
+const direct = { builders: [["Codex", 1]], reviewers: ["Codex"], themselves: [] };
+const deferred = order({ ...direct, billed: false }), early = order({ ...direct, billed: true });
+ok([deferred, early, order({})].every(plan => /own run.*on the draft.*required for readiness.*remaining reviews/i.test(plan.stages[0])),
+  "finish readiness prerequisites after the local run, before cost can defer them or assign them again", stages(deferred));
+ok(/checks passed.*without the outstanding reviews.*session of Codex/.test(deferred.stages.at(-1)),
+  "reviews on a building tool wait only for checks independent of the outstanding reviews", stages(deferred));
+ok(early.stages.some(s => /on the draft.*session of Codex/.test(s))
+  && /marked ready.*post.*after readiness.*same head.*point 12/.test(early.stages.at(-1)),
+  "a direct draft reading can supply the required later post only on the same head under point 12", stages(early));
 let o = order({});
 ok(o.stages.length === 2 && /own run.*select\.mjs/.test(o.stages[0]) && /every review together, as before, nothing being read/.test(o.stages[1]) && !o.short.length, "nothing read: the session's own run, then every stage together when the pull request is ready, as before", stages(o));
 o = order({ billed: false, builders: [[NONE, 2]], reviewers: ["r[bot]"] });

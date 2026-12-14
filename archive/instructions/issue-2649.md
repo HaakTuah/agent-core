@@ -8,4 +8,7 @@ The index, and how an item is written: `archive/instructions.md`.
        scope before auto-merge because one login can post several verdicts. Keep prior evidence, waits and fallback,
        and the hosted route in projects using it. Behind the direct choice in `AGENTS.md`, the assignments in
        `tasks/roles.md`, delivery in `tasks/reviews.md` and each tool's part.
-       Changes: #1134.3, #2048, #2497, #2581.
+       On 14 December the owner authorized addressing the transition in comment 7703228416. Readiness evidence
+       comes before cost ordering and a review cannot wait on a check that needs it. The posting time of a direct
+       verdict still matters even where the reviewers read the draft.
+       Changes: #397.9, #1134.3, #2048, #2497, #2581.

@@ -15,9 +15,10 @@
 // - whether the session's own tool shows its usage warning, which the session says (--warning <its tool, as its
 //   attribution line names it>), since only the session sees it.
 // What is short, most first: the allowance of the tool under its warning, then the billed proof, then the allowance of a
-// tool that builds. The session's own run of the tests its change can reach comes first, then the stages that spend
+// tool that builds. First run the tests the change can reach and meet readiness prerequisites. Of the rest, stages that spend
 // nothing short, together; then each stage that spends something short, the least short first, so the stage that spends
-// most of it goes last, once, on settled code. Where none of these is read, every stage
+// most of it goes last, once, on settled code. Never wait for a check that needs a pending review to finish before
+// assigning it. Where none of these costs is read, every remaining stage
 // starts together when the pull request is ready, as before. It prints what it read and the order, writes nothing and
 // fails nothing; the owner's word, said in person, for now or as the pace, overrides it. gh, Node's own modules and the
 // core's yaml package (runners.mjs).
@@ -98,7 +99,7 @@ export function shortOf({ billed = null, rate = null, builders = null, warning =
   return [...warning ? [{ kind: "review", tools: [warning], said: `the allowance of ${logged(warning)}, which shows its usage warning` }] : [], ...proof, ...builds];
 }
 
-const FIRST = "the session's own run, where it works, of the tests its change can reach (core/scripts/select.mjs), and what fails mended";
+const FIRST = "the session's own run, where it works, of the tests its change can reach (core/scripts/select.mjs), and what fails mended. Then on the draft obtain the evidence required for readiness. Later assignments cover only the remaining reviews";
 const named = list => list.map(logged).join(", ");
 const verify = list => `Verify whether ${list.length ? `a review starts by itself (${named(list)})` : "any review starts by itself"} at readiness. Wait for and read every review that starts`;
 const either = list => list.map(logged).join(" or ");
@@ -119,14 +120,14 @@ function stagesOf(short, reviewers, themselves) {
   // (the fallback reviewer's and the design check are named as examples only where one tool's stage stands)
   const one = groups.filter(g => g.kind !== "proof").length === 1;
   const reviews = g => `every review a session of ${either(g.tools)} gives${one ? ", such as the fallback reviewer's and the design check" : ""}`;
-  const after = g => `once the checks passed and the reviews before hold nothing blocking on that head: ${reviews(g)}${p < 0 && auto(g.mine).length ? `. ${verify(auto(g.mine))}` : ""}`;
+  const after = g => `once the checks passed that can finish without the outstanding reviews and the reviews before hold nothing blocking on that head: ${reviews(g)}${p < 0 && auto(g.mine).length ? `. ${verify(auto(g.mine))}` : ""}`;
   const out = [];
   if (p < 0) out.push(`the pull request marked ready: the host's checks, ${free(left)}every review not named below, asked or starting by itself, together${auto(left).length ? `. ${verify([])}` : ""}`);
   else {
     const past = auto(reviewers);
     out.push(`on the draft: ${free(left.filter(r => !past.includes(r)))}every review not named below that can be asked there, together, and their blocking findings mended`,
       ...groups.slice(p + 1).reverse().map(g => `on the draft, once those before hold nothing blocking: ${reviews(g)}, and its blocking findings mended`),
-      `once: the pull request marked ready, and the host's checks, its proof, run on that settled head. ${verify(past)}`);
+      `once: the pull request marked ready, and the host's checks, its proof, run on that settled head. ${verify(past)}. Where a direct verdict needs a later post, publish it after readiness on the same head under point 12 of tasks/reviews.md`);
   }
   out.push(...groups.slice(0, p < 0 ? groups.length : p).reverse().map(after));
   return out.map((x, i) => (i === out.length - 1 && out.length > 1 ? `last, ${x}` : x));

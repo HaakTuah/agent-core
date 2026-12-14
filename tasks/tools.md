@@ -159,8 +159,8 @@ for each (*Side by side:*, *Through a plug-in:*, *On the host:*), what comes bac
 "none" (or "not yet", where the core has not read one); what it cannot do that a rule needs; its own folders, which
 floor rule 3 protects by name; and its map of the tiers (`tasks/roles.md`, "The rules name tiers, never a model"), where
 it has one. For direct reviews, including where the tool has no app, give each fresh session its brief and tell it
-to change nothing (`tasks/reviews.md`, point 7). Post each verdict in its own PR comment opening
-"Code review:" or "Security review:". The one condition that changes it: a project whose tool has no part names in its
+to change nothing (`tasks/reviews.md`, point 7). Post each verdict in its own PR comment with the opener for that
+function (point 3 and the role's brief). The one condition that changes it: a project whose tool has no part names in its
 manifest's "Tools" table how it is reached, and files the part with the core (`README.md`, "Reporting to the core"). It
 does not mean a part repeats the project's own way of asking, which stands in `tasks/reviews.md` alone, nor that it says
 more of a tool than the tool's documentation. Reason: a project with only that tool otherwise had no word on how to
