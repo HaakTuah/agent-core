@@ -62,6 +62,8 @@ list, in `.github/sizes.json`, which `scripts/reading-size.mjs` reads as a proje
 the suites of `.github/workflows/tests.yml`; *planning design*: none; the *releasable main*: `yes`; the *quick check*: `node scripts/holders.mjs && node scripts/size.mjs && node scripts/reading.mjs --check && node tests/holders-test.mjs && node tests/manifest-reads-test.mjs && node tests/general-test.mjs`; the *other builders' checks*: those suites, which any tool's
 session here runs before it finishes, every file here being protected (`SECURITY.md`).
 
+For confidential decisions and hand-offs see "Recovering work" in `tasks/hosts.md`.
+
 ## The queue
 
 A task is a line of `QUEUE.md`; its issue is the item and its spec, read with the note that gathers it where
