@@ -49,13 +49,19 @@ const PLAIN = /^[\w@+.,=-][\w@+./,=-]*$/u;
 // The conftest.py files git holds that the config's pathspecs leave out: pytest runs them all the same.
 const unreadConftests = texts => git(["ls-files", "-z", "--", ":(glob)**/conftest.py"]).split("\0").filter(f => f && !(f in texts));
 
-// A file's text at the base, or null where it was not there.
+// Read only paths the diff says exist. A failed read cannot establish a pin move or a declaration change.
+class Unread extends Error {}
 function textAt(base, file) {
-  try { return git(["show", `${base}:${file}`]); } catch { return null; }
+  try { return git(["show", `${base}:${file}`]); } catch { throw new Unread(`${file} could not be read at ${base}`); }
 }
 
 // The paths a pull request changes against its base, renames as a path gone and a path added.
-const changedSince = base => git(["diff", "-z", "--name-only", "--no-renames", base, "HEAD"]).split("\0").filter(Boolean);
+function changedSince(base) {
+  const fields = git(["diff", "-z", "--name-status", "--no-renames", base, "HEAD"]).split("\0");
+  const changes = new Map();
+  for (let i = 0; i + 1 < fields.length; i += 2) changes.set(fields[i + 1], fields[i]);
+  return changes;
+}
 
 function readFailed(file) {
   if (!file) return [];
@@ -107,8 +113,10 @@ const standsAt = file => { try { fs.lstatSync(file); return true; } catch { retu
 
 // What the change from `from` selects, within the limits of hurry.mjs (#881, #962).
 function selectedFrom(from, { now, config, failed }) {
-  const changed = changedSince(from), watch = hurry({ files: new Set(changed) });
-  return selection({ changed, texts: now.texts, tests: now.tests, unread: unreadConftests(now.texts), failed, config, watch, before: f => textAt(from, f), copy: copyFolder(), pinned: pinMovesOnly(from, changed) });
+  const changes = changedSince(from), changed = [...changes.keys()], watch = hurry({ files: new Set(changed) });
+  const before = f => changes.get(f) === "A" ? null : textAt(from, f);
+  const pinned = pinMovesOnly(from, changed.filter(f => changes.get(f) === "M"), textAt);
+  return selection({ changed, texts: now.texts, tests: now.tests, unread: unreadConftests(now.texts), failed, config, watch, before, copy: copyFolder(), pinned });
 }
 
 // What a run takes, { all, why, tests }: the whole suite where the config cannot be read or no base is told, what the
@@ -123,12 +131,15 @@ async function chosen({ config, at, base, passed, select, unread }) {
   return s.none ? { ...s, all: false, tests: [] } : s;
 }
 
-// Catch Late outside passedWhole: hitting a limit on this run cannot prove the pull request ran the whole suite.
+// Catch failed reads and limits outside passedWhole: neither proves the pull request ran the whole suite.
 async function selectOrRunAll({ config, at, base, passed, now, failed, unread }) {
-  const select = from => selectedFrom(from, { now, config, failed });
+  const select = from => {
+    if (!base && now.missing) throw new Unread(`${now.missing} is listed by git but missing from the checkout`);
+    return selectedFrom(from, { now, config, failed });
+  };
   try { return await chosen({ config, at, base, passed, select, unread }); }
   catch (e) {
-    if (!(e instanceof Late)) throw e;
+    if (!(e instanceof Late || e instanceof Unread)) throw e;
     return { all: true, why: e.message, tests: [...now.tests].sort() };
   }
 }

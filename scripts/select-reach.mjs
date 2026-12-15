@@ -118,7 +118,7 @@ export function selection({ changed, texts, tests, reach = null, scripts = new S
   for (const f of changed) {
     const unknown = oneChange(f, ctx);
     pace?.();
-    if (unknown) return { all: true, why: unknown, tests: [...tests].sort() };
+    if (unknown) return { all: true, ...unknown, tests: [...tests].sort() };
   }
   return { all: false, why: by, tests: [...by.keys()].sort() };
 }
@@ -140,19 +140,19 @@ function oneChange(f, { texts, tests, scripts, add, reaches, pace, before, whole
 function unknownReach(f, texts, scripts, before, pace) {
   // (a file gone, a helper among the tests too, leaves no import to follow; a package's manifest, read beside the code,
   // links nothing: a change to either may reach every test)
-  if (missing(f, texts)) return `${f} is no code the readers follow, or is gone, so what reaches it cannot be told`;
+  if (missing(f, texts)) return { why: `${f} is no code the readers follow, or is gone, so what reaches it cannot be told` };
   if (CS.test(f)) return csharpUnknown(f, texts, before, pace);
   // (a script of the global space is reached by no import at all)
-  if (f.endsWith(".d.ts") || scripts.has(f)) return `${f} is a declaration of types, or a script of the global space, whose users no import names, so what reaches it cannot be told`;
+  if (f.endsWith(".d.ts") || scripts.has(f)) return { why: `${f} is a declaration of types, or a script of the global space, whose users no import names, so what reaches it cannot be told` };
   return null;
 }
 
 // Why what reaches a changed file of C# cannot be told, or null: it is of no project, reached by a path a project file may
 // write out, or no longer declares what a test may have named it by, the test now finding another by no link to this file.
 function csharpUnknown(f, texts, before, pace) {
-  if (ofNoProject(f, texts)) return `${f} is C# of no project (no .csproj in a folder above it), which a project may compile by its path, so what reaches it cannot be told`;
+  if (ofNoProject(f, texts)) return { why: `${f} is C# of no project (no .csproj in a folder above it), which a project may compile by its path, so what reaches it cannot be told` };
   const lost = undeclared(before(f), texts[f], pace);
-  return lost && `${f} changed so that ${lost}, and a test that reached it by that may now reach another file, so what reaches it cannot be told`;
+  return lost && { incomplete: lost.incomplete, why: `${f} changed so that ${lost.reason}, and a test that reached it by that may now reach another file, so what reaches it cannot be told` };
 }
 
 // `before` held to the budget: `pace` asked before each text at the base is read, and the texts read held together to

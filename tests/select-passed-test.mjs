@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHARACTERS } from "../scripts/hurry.mjs";
+import { CORE } from "../scripts/core-address.mjs";
 import { passedWhole } from "../scripts/select-passed.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -96,8 +97,46 @@ fs.writeFileSync(envFile, "");
 r = await runLive(["--env", "RUN", "--passed", "tests"], { ...host, GH_TOKEN: "", GITHUB_ENV: envFile });
 ok(r.status === 0 && fs.readFileSync(envFile, "utf8") === "RUN=all\n" && /no repository or token/.test(r.out), "with no token, the host is not asked and the whole suite runs", r.out);
 
-// A limit stops the selection. On a push that says nothing about what the pull request ran.
+// An incomplete read on replay is not evidence that the pull request selected the whole suite.
 fs.unlinkSync(envFile);
+const cs = "src/Rules.cs", workflow = ".github/workflows/core.yml";
+const pin = ref => `uses: ${CORE}/.github/workflows/core.yml@${ref}\n`;
+put(workflow, pin("first"));
+put("src/App.csproj", "<Project />\n");
+put(cs, "namespace App; ref class Rules { }\n"); // the grammar cannot read this declaration
+git("add", "-A"); git("commit", "-q", "-m", "base for replay");
+const replay = async (file, text, prepare = () => {}) => {
+  head = merged({ file, text });
+  prepare();
+  const calls = asks.length;
+  const result = await runLive(["--env", "RUN", "--passed", "tests"], { ...host, GITHUB_ENV: envFile });
+  const run = fs.readFileSync(envFile, "utf8");
+  fs.unlinkSync(envFile);
+  return { ...result, run, calls: asks.length - calls };
+};
+r = await replay(cs, "namespace App; class Rules { }\n");
+ok(r.status === 0 && r.run === "RUN=all\n" && !r.calls && /declared at the base cannot be read/.test(r.out),
+  "an unread C# declaration at the base runs all tests without asking the host", r.out);
+r = await replay(cs, "namespace App; class Other { }\n");
+ok(r.status === 0 && r.run === "RUN=none\n" && r.calls === 1,
+  "a confirmed loss of a C# declaration still permits a successful whole run to stand", r.out);
+r = await replay("src/tool.js", "export const tool = 3;\n", () => {
+  git("update-index", "--skip-worktree", "src/tool.js");
+  fs.unlinkSync(path.join(dir, "src/tool.js"));
+});
+ok(r.status === 0 && r.run === "RUN=all\n" && !r.calls, "a changed source missing only from the checkout cannot prove a whole run", r.out);
+git("update-index", "--no-skip-worktree", "src/tool.js");
+git("checkout", "--", "src/tool.js");
+let blob;
+r = await replay(workflow, pin("second"), () => {
+  const id = git("rev-parse", `HEAD^1:${workflow}`).trim();
+  blob = path.join(dir, ".git/objects", id.slice(0, 2), id.slice(2));
+  fs.renameSync(blob, blob + ".held");
+});
+fs.renameSync(blob + ".held", blob);
+ok(r.status === 0 && r.run === "RUN=all\n" && !r.calls, "an unread base workflow may have changed pins only", r.out);
+
+// A limit stops the selection. On a push that says nothing about what the pull request ran.
 head = merged({ file: "src/large.js", text: " ".repeat(CHARACTERS + 1) });
 const asked = asks.length;
 for (const push of [false, true]) {
