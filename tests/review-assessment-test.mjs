@@ -150,9 +150,10 @@ ok(!after(afterCode, {}, merged) && !after(afterSecurity, {}, merged), "neither 
 const dated = (c, when) => ({ ...c, created_at: when, updated_at: when });
 const draft = c => dated(c, "2026-12-13T10:00:00Z");
 const clean = { status: "completed", commit_sha: head, has_any_findings: false, has_unresolved_findings: false };
-const historical = dated({ ...post(5, "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 "
-  + JSON.stringify({ code_review: clean, security_review: clean }) + " -->\n"), user: { login: "chatgpt-codex-connector[bot]", type: "Bot" } },
+const receipt = (code, security) => dated({ ...post(5, "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 "
+  + JSON.stringify({ code_review: code, security_review: security }) + " -->\n"), user: { login: "chatgpt-codex-connector[bot]", type: "Bot" } },
   "2026-12-13T11:00:00Z");
+const historical = receipt(clean, clean);
 const migration = { ...options, ready: Date.parse("2026-12-13T10:30:00Z"), findings: [] };
 const prior = extend(good, "Prior pair: 5 code security");
 const migrates = (summary, decision = prior, posts = readers) => pass([...posts.map(draft), summary, decision], pull, file, migration);
@@ -163,4 +164,15 @@ ok(!migrates(change(historical, head, base)) && !migrates(change(historical, "co
   && !migrates(historical, change(prior, "5 code", "4 code")), "stale, late, incomplete or misidentified historical evidence cannot qualify");
 ok(!migrates(historical, extend(pair, "Prior pair: 5 code security"), challenged),
   "an earlier hosted reading cannot meet a genuinely new independent pair");
+// Recorded summary shape on #2644, #2656 and #2659. A JSON null is explicit.
+// JSON.stringify drops undefined fields, reproducing an absent answer from the host.
+const noFindings = { ...clean, has_any_findings: null, has_unresolved_findings: null };
+ok(migrates(receipt(clean, noFindings)), "the completed false/false code and null/null security pair can migrate");
+for (const field of ["has_any_findings", "has_unresolved_findings"]) {
+  for (const value of [undefined, true, "false", 0]) {
+    const changed = { [field]: value };
+    ok(!migrates(receipt({ ...clean, ...changed }, noFindings)) && !migrates(receipt(clean, { ...noFindings, ...changed })),
+      "a missing, positive or unknown " + field + " (" + typeof value + ") holds either historical duty");
+  }
+}
 done("direct review assessments");

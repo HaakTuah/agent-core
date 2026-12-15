@@ -8,7 +8,7 @@
 import { seen } from "./guards.mjs";
 import { OWNER } from "./core-address.mjs";
 import { blockingOf, otherOf, postedKind, showsRead, stanceOf } from "./review-comments.mjs";
-import { codexState, codexs, OPENS } from "./review-codex.mjs";
+import { codexState, codexs, foundNone, OPENS } from "./review-codex.mjs";
 import { pathsOf } from "./review-lines.mjs";
 import { declaredSelection, DESIGNED } from "./review-marks.mjs";
 import { asPosted, counted, writersOf } from "./review-writers.mjs";
@@ -143,7 +143,7 @@ function priorPair(data, ids, comments, key, post, ready) {
 
 function priorDuty(review, primary, head) {
   return review?.status === "completed" && review.commit_sha === head
-    && review.has_unresolved_findings === false && review.has_any_findings === false
+    && foundNone(review)
     && primary && named(primary.body).includes(head) && Date.parse(primary.created_at) < before;
 }
 

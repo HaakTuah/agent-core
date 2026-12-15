@@ -82,7 +82,7 @@ import { PROVED, RECEIPT, REVIEWED, blockingOf, codexFind, postedKind } from "./
 import { formOf, marksWait } from "./review-marks.mjs";
 import { codexAsksWait } from "./codex-asks.mjs";
 import { folded, inToolFolder, ruleByName, ruleFiles, toolFolders, wayLinks } from "./rule-files.mjs";
-import { CODE_SINCE, RUNNING, UNREAD, WAIT, beganOf, codexState, codexs, newest, sinceBegun } from "./review-codex.mjs";
+import { CODE_SINCE, RUNNING, UNREAD, WAIT, beganOf, codexState, codexs, foundNone, newest, sinceBegun } from "./review-codex.mjs";
 import { WRITERS, asPosted, counted, reviewersOf, unreadBy, writersOf } from "./review-writers.mjs";
 import { named, standsFrom, unproved } from "./review-stands.mjs";
 import { pinsAlone, queueOnly, whole } from "./review-two.mjs";
@@ -229,14 +229,11 @@ const settled = (list, pull, bound, more, chain, after) => postedOf(list, pull, 
 // SHA in a review of any kind posted by an account security-review.mjs counts (as first posted, where the pull request
 // is held) that declares no blocking finding; the commit of Codex's completed code review with nothing blocking; and
 // that of its completed security review that found nothing (`state`, its summary's, as codexState reads it)
-// whether Codex's completed security review found nothing: false, or null in both fields, the state it gives where it
-// found nothing (as security-review.mjs reads it); any other value is read as a finding
-const clean = (review) => (review.has_any_findings === false || review.has_any_findings === null) && (review.has_unresolved_findings === false || review.has_unresolved_findings === null);
 function checkedOf(list, state, pull, bound, more) {
   const checked = postedShas(list, pull, bound, more, true, ANY);
   const code = state?.code_review, security = state?.security_review;
   if (code !== null && typeof code === "object" && code.status === "completed" && typeof code.commit_sha === "string" && codexClear(code, list, more)) checked.add(code.commit_sha);
-  if (security !== null && typeof security === "object" && security.status === "completed" && clean(security) && typeof security.commit_sha === "string") checked.add(security.commit_sha);
+  if (security !== null && typeof security === "object" && security.status === "completed" && foundNone(security) && typeof security.commit_sha === "string") checked.add(security.commit_sha);
   return checked;
 }
 // the commits of a nit's fix (tasks/reviews.md, "A fix of a nit gets no new review"; #2048, point 3): those a note
