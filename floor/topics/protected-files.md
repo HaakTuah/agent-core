@@ -28,10 +28,12 @@ the kinds `rule` and `security-review`; the paths `SECURITY.md`, `floor/`, `role
     procedures and evidence requirements. For merge, use that proof in place of a review status the host does not
     require only if it stays pending solely because it cannot express that proof. Address every adverse finding.
     No agent may invent a verdict or change host settings.
-  - Before merging recheck authority, both revisions, proof and effective host requirements independently of the
-    proposal. Hold on doubt, dissent, withdrawal, change, missing proof or any blocker. Keep every other requirement,
-    check and approval. Verify the merged result and active gates before relying on them. On failure hold affected
-    work and restore protection through the rules then in force.
+  - Keep every other requirement, check and approval. The builder keeps this PR out of automatic, queued or other
+    delayed merges unless they enforce all recovery conditions at merge. Once all gates pass, the merger rechecks
+    authority, exact base and head, proof and effective host requirements independently of the proposal and merges
+    immediately. Hold on doubt, dissent, withdrawal, change, missing proof, any blocker or inability to preserve
+    the approved pair through merge. Verify the merged result and active gates before relying on them. On failure
+    hold affected work and restore protection through the rules then in force.
   Reason: losing a provider must neither freeze governance nor let agents extend their own authority.
   Held by independent reading alone.
 - `.claude/settings.json` runs what Claude Code starts by itself from its copy on `main`, and denies Claude's file tools
