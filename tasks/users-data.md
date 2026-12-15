@@ -5,7 +5,7 @@ kinds `personal-data`, `server-call` and `device-storage`. Whether anyone but th
 from its files, so every product is read as having users, save where the owner's word says it has none; one that
 touches none of these has nothing here to act on.
 
-Issue numbers refer to agent-core.
+Cited issues are in agent-core.
 
 - **A data map for each project.** By default a project whose product touches personal data, calls another server or
   stores anything on a user's device keeps a data map in docs/users-data.md: every kind of personal data the product
