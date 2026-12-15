@@ -11,5 +11,28 @@ the kinds `rule` and `security-review`; the paths `SECURITY.md`, `floor/`, `role
   for the change as asked; one beyond it waits for a new yes.
   Reason: the yes keeps a session from widening its own mandate, a floor change made to get some other task through
   above all; it is never a second question about what the owner asked for.
+- **Recovery of review for a governance amendment.** Apply the rules already in force, using any permitted substitute.
+  A proposal cannot authorize itself. Recovery applies only to permanent loss of an essential review capability
+  under the project's operating limits where no permitted substitute works.
+  - Only the authenticated owner may initiate it, naming one subsequent amendment, its repository, PR, exact base
+    and head, each unavailable duty, its replacement and the way back.
+  - Two qualified sessions independent of the writers and each other authenticate the owner's decision directly
+    at its original source outside the writers' control. A relay or shared login alone proves nothing. One reviews
+    design, code and protections. The other challenges the change of authority and its safeguards. One provider
+    suffices. Combine compatible assignments and reuse valid evidence.
+  - Run trusted checks on the actual candidate, including failure cases. Both readers must confirm the loss, why
+    substitution fails and how the replacement achieves each required protective outcome. Keep assignments,
+    sources, inputs, results, limits, remaining risks, findings, decisions and both reasoned judgments in the usual
+    PR records for a fresh successor to verify without the old installation. Keep private evidence private.
+  - Only there, the proved replacements satisfy the named duties under rules 3 and 8 and their corresponding review
+    procedures and evidence requirements. For merge, use that proof in place of a review status the host does not
+    require only if it stays pending solely because it cannot express that proof. Address every adverse finding.
+    No agent may invent a verdict or change host settings.
+  - Before merging recheck authority, both revisions, proof and effective host requirements independently of the
+    proposal. Hold on doubt, dissent, withdrawal, change, missing proof or any blocker. Keep every other requirement,
+    check and approval. Verify the merged result and active gates before relying on them. On failure hold affected
+    work and restore protection through the rules then in force.
+  Reason: losing a provider must neither freeze governance nor let agents extend their own authority.
+  Held by independent reading alone.
 - `.claude/settings.json` runs what Claude Code starts by itself from its copy on `main`, and denies Claude's file tools
   any edit inside `.git`.
