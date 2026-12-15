@@ -109,8 +109,7 @@ record, else any eligible tool.
   `hold` there; that it is run, and that no lane starts while the look's issue stands, by nothing yet.
 - **One queue-only pull request at a time** (#1413, point 7). By default the orchestrator keeps open at most one pull
   request that changes the *progress file* alone, adding each new line to it. Nothing changes it. It does not mean a
-  line waits to gather others. Reason: 47 of the core's 392 pull requests merged from 19 to 26 November 2026 were such,
-  each running the checks. Held by nothing yet.
+  line waits to gather others. Reason: a pull request per line repeats the checks. Held by nothing yet.
 - **A stalled lane,** checked at each wake by `scripts/stalled.mjs` against reported states (`tasks/ways.md`),
   never a session's word: after hours without a push to an open PR whose session ended, is unreachable or idle,
   tell it to stop. A fresh, independent builder takes its branch, reading its hand-off first (`tasks/tools.md`).

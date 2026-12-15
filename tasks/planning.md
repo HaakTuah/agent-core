@@ -31,9 +31,9 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
   The one condition that changes it: a step the project has already taken (its stack recorded, its systems named) is
   pointed to, not taken again. It does not mean a specification of everything before any code, estimates or dates, a
   set form for the outline, which the owner writes as the owner likes, nor the procedure for a change of a milestone
-  or less. Reason: the pieces stood in the core and nothing chained them, so a builder meeting an outline decided alone
-  what to write first, how much to specify and what to ask, and a specification of everything up front goes stale as
-  the owner's answers change its later parts. Held, in part, by `scripts/outline.mjs`, which the session that plans
+  or less. Reason: without a sequence a builder decides alone what to write first, how much to specify and what
+  to ask. A full specification goes stale as the owner's answers change its later parts.
+  Held, in part, by `scripts/outline.mjs`, which the session that plans
   and the design check run on that pull request: it fails where the *purpose page* is missing or lacks a part, a
   milestone it lists names no issue, the *progress file* holds the heading of no milestone that page lists or of more
   than one, or a task of the first milestone has no "Done when" lines in their form; by the description check on the
