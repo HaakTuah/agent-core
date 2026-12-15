@@ -5,7 +5,7 @@ answers its questions: the audit of how the code is put together and of its test
 against the core, with what the project holds twice or against it (`tasks/core-reading.md`), and the answers on a project's own rules, which `setup/rules/holders.md` asks
 (#662). Each keeps its own questions, which the auditor's brief gives.
 
-Issue numbers refer to agent-core.
+Cited issues are in agent-core.
 
 **Reads at its start:** `roles/shared/how-to-work.md`.
 
