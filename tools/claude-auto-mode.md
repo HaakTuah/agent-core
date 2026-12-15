@@ -5,6 +5,8 @@ refuses such an edit, the run of a program the core fetched or the deletion of a
 session handed a yes the adviser carries (`roles/adviser.md`): the kinds `cloud` and `host` (what a tool's part says:
 `tasks/tools.md`, "Each tool's part").
 
+Cited issues are in agent-core.
+
 **Auto mode may refuse** (#990). By default a session of Claude Code makes the calls its task needs. The one condition
 that changes it: in auto mode a classifier reads each action before it runs and blocks what it takes for destructive,
 irreversible or aimed outside the session's environment, which by default it trusts only for the working directory and
@@ -81,15 +83,9 @@ deletion by a push or a host call, or a push on `agents-stop` or gh step that na
 protection, which alone holds `main`. Since every entry matches the command's words alone, which can carry more than its
 kind, the hook before a shell command (`scripts/tool-hooks.mjs`) refuses, in every mode, a step an allow entry matches
 that is not its kind's plain form, each refusal saying why and its mend; what it reads to tell so, `SECURITY.md`, rule
-5, lists. In Claude Code the same hook answers `allow`, where it says nothing else, for a command that is one such call
-alone, written in its plain form, that an entry of `main`'s copy of the settings matches, in a repository of an account
-that copy names, the entries loaded or not; a call that only reads, and any other form, go on to the classifier. This is
-the core's trial (#2379), since the documentation does not say a hook's `allow` skips the classifier; a call it allowed
-that is still refused takes the route below. The answer goes to the projects with the core's next release, as any
-change does, and its removal, where the trial finds it, with the release after it. The allow entries stay, for a
-session the hook does not answer so. The trigger is a session's call; the actor is the tool, which reads the settings,
-and no session adds or
-widens an entry (floor rule 3). It does not mean that a session reads an entry as leave beyond its kind: it writes each
+5, lists. When the checks pass, the hook leaves the permission decision to the tool. The tool applies the settings
+it has loaded to each call. No session adds or widens an entry (floor rule 3).
+It does not mean that a session reads an entry as leave beyond its kind: it writes each
 call as `tasks/github-calls.md` does and turns on auto-merge only for a pull request of its own, since the entry tells
 none from an outsider's (floor rule 4); nor that a commit, a push, an edit of a text or anything that deletes on the
 host is allowed so, each judged as the rules before say; nor that what guards a merge changes: the host's protection of
@@ -101,10 +97,9 @@ request's `Waits on:` line, and goes on with the rest of its task. Reason: auto 
 waiting on the owner over routine steps, and a cloud session loads neither the owner's user settings with their
 `autoMode` entries nor the allow entries. Held, in the core, in part by `tests/init-test.mjs`, which reads
 that every allow entry is a call to the owner's account's repositories that neither commits, pushes, edits, merges nor
-deletes, and that the deny entries stand, and by `tests/tool-hooks-test.mjs`, which reads that the hook lets each
-allowed kind through in its plain form and refuses it in any other, and that it answers `allow` for that form alone, in
-Claude Code; where the tool loads the allow entries, whether a hook's `allow` skips the classifier, which the trial
-reads, and the route a refused call takes, by nothing yet.
+deletes, and that the deny entries stand, and by `tests/tool-hooks-test.mjs`, which reads that the hook leaves
+each plain call to the tool without a permission decision and refuses other forms that match an entry. No check
+yet reads where the tool loads the allow entries or the route a refused call takes.
 
 **A yes the adviser carries meets the tool's limits** (#2242). By default a session takes a yes the adviser carries as
 the adviser's rule on the yeses it carries says (`roles/adviser.md`). The one condition that changes it: in Claude Code

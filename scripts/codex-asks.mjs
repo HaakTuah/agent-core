@@ -29,7 +29,7 @@ export function plainAsk(body) {
 export function asked(body, comment = true) {
   const text = String(body ?? "");
   if (!byAgent(text) || !MENTION.test(text)) return null;
-  if (comment && SECURITY.test(text)) return "asks Codex for a security review, which runs by itself and is answered with a code review";
+  if (comment && SECURITY.test(text)) return "asks Codex for a security review by comment, outside the supported review protocol";
   if (comment && plainAsk(text)) return null;
   return "mentions Codex outside a comment that is its handle and the word review alone";
 }
@@ -48,7 +48,7 @@ export function codexAsksWait(pull, comments, whose, since = ASKS_SINCE) {
   ];
   for (const p of posts) {
     const why = asked(p.body, p.comment);
-    if (why !== null) return own`a session's post (${p.where}) ${why} (tools/codex.md, "On GitHub"). Mend: edit it so it names no Codex handle (write "the Codex mention"), or ask its code review by a comment that is the handle and the word review alone, then the attribution line; a later commit's security check is the revision's reviewer's. The edit alone starts no run: the status is read again at the next push, posted review or Codex summary, or a re-run of the check's job`;
+    if (why !== null) return own`a session's post (${p.where}) ${why} (tools/codex.md, "On GitHub"). Mend: edit it so it names no Codex handle (write "the Codex mention"), or, only where hosted review is enabled and due, ask its code review by a comment that is the handle and the word review alone, then the attribution line; a later commit's security check is the revision's reviewer's. The edit alone starts no run: the status is read again at the next push, posted review or Codex summary, or a re-run of the check's job`;
   }
   return null;
 }
