@@ -452,7 +452,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      followed, else one it cannot read; 15 s of a safety hook's own work before an edit and 25 s before a command
      (`BUDGET`), counted from the start of the hook's command, the whole seconds the kit's form tells it spent before
      it with one more, each at least 5 s inside every tool's timeout for the hook, a test holding them there, past which,
-     its work ended, the edit hook refuses once and the commit hook every time; and of the quick check, `main`'s command, 240 s and 16 MB of its output
+     its work ended, the edit hook refuses once and the commit hook every time, and both every time where the kit's form
+     spent it all before the work started, the form's own git bounded by the same budget and refused past it; and of the quick check, `main`'s command, 240 s and 16 MB of its output
      (`QUICK_TIME`), past which the reply ends unchecked; 8 KB of a message's text (`MESSAGE_BYTES`), past which it is refused every time; of the record the check-in hook
      reads, 64 MB (`RECORD_BYTES`), past which it is not read, 4,194,304 characters of a line (`RECORD_LINE`), past
      which the line is skipped, and 5 s of reading it, asked before each line parsed (`RECORD_TIME`), past which the

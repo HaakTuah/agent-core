@@ -5,13 +5,13 @@ project or split off into a repository of its own, and when a manifest's `Core:`
 the kind `repositories`; the path `scripts/core-path.mjs`. A project in one repository, its core under `core/`, has
 nothing here to do.
 
-**The manifest says where the core's copy is** (#285). By default a project's copy of the core stands
+**The manifest says where the core's copy is**. By default a project's copy of the core stands
 under `core/`, as its manifest's `Core:` line says (`copied whole under core/`). Where a repository keeps it in another
 folder, that line names the folder (`copied whole under <path>/`), and the sync, the core's checks and the work-saved
 hook read the path from it (`scripts/core-path.mjs`), never from a name they assume. It does not mean a project in one
-repository changes anything: its line names `core/` already. Reason: every script, check and rule assumed `core/` at
-the root, so a repository could hold the core in no other place. Held by `tests/core-path-test.mjs`, and by
-`core.yml`, which fails a copy that does not stand at the path the line names (`tests/core-yml-test.mjs`).
+repository changes anything: its line names `core/` already. Reason: if every script, check and rule assumes `core/` at
+the root, no other location works. Held by `core.yml`, which fails a copy off the named path, and in the core by
+`tests/core-path-test.mjs` for the reader and `tests/core-yml-test.mjs` for the workflow.
 
 **A repository may take the core through a dependency that carries it** (#285). By default each
 repository holds a copy of its own, pinned and synced there. Where a library the repository already depends on holds
