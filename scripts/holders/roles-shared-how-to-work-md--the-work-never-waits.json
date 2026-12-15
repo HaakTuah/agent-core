@@ -1,4 +1,6 @@
 {
   "rule": "roles/shared/how-to-work.md: The work never waits",
-  "behind": [134, 144]
+  "behind": [134, 144, "#2697.2"],
+  "number": "correction: does not work; outcome: fast",
+  "noCheck": "Checks cannot see every report, outstanding action or reason to wake across tools."
 }

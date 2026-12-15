@@ -8,8 +8,8 @@
 // is on the list beside this file (tool-bots.json; #901), never by its body, and any other bot's as built by no tool
 // named; it gives a bot's pull request no trust. The owner's account: the manifest's
 // row, else the repository's own account where the host says a person holds it (releases.mjs); where neither is read,
-// only bots count. Where the manifest's "Tools" table has no
-// "Builder" row, the tools that built come first, most first, then the core's default. Review counts show past use
+// only bots count. Past builds break ties on expected cost only where
+// the project gives no builder preference. Review counts show past use
 // alone (tasks/roles.md, "Tools are preferences"). It prints what it read so a project can correct it. It fails nothing and
 // changes nothing. The repository: --repo, else GITHUB_REPOSITORY, else origin's address on github.com. gh and Node's
 // own modules only.
@@ -101,7 +101,7 @@ export function said(repo, pulls, { builders, reviewers, others = 0 }, owner = n
   const list = l => (l.length ? l.map(([name, k]) => `${logged(name)} ${k}`).join(", ") : "none");
   return [`the last ${pulls.length} merged pull requests of ${repo}${pulls.length ? ` (#${pulls.at(-1).number} to #${pulls[0].number})` : ""}, as the owner's account (${owner ? logged(owner) : "not read: bots' alone count"}) and bots wrote them${others ? `; ${others} another account opened, passed over` : ""}:`,
     `  built by: ${list(builders)}`, `  reviewed by: ${list(reviewers)}`,
-    "where the manifest's \"Tools\" table has no \"Builder\" row, the tools that built come first, most first, then the core's default. For each role a row written there decides the preference (core/tasks/roles.md, \"Tools are preferences\"). Past reviews do not establish current access. Check qualifications, independence and availability now. Distinct sessions may share one provider."].join("\n");
+    "Follow the owner's explicit choice of tool or pace among eligible builders. Otherwise choose the least expected cost to finish at full quality, including retries. Break ties by the project's \"Builder\" row, otherwise by past builds, most first. For other roles a row written in the manifest decides the preference (core/tasks/roles.md, \"Tools are preferences\"). Past reviews do not establish current access. Check qualifications, independence and availability now. Distinct sessions may share one provider."].join("\n");
 }
 
 // The owner's account of the repository read (`repo`): its manifest's row, else whose account the host says holds it,

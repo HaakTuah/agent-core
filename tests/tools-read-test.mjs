@@ -74,7 +74,11 @@ const answers = {
 const read = readPulls("o/r", 2, gh(answers));
 ok(read.map(p => p.number).join() === "6,7" && !asked.some(a => /\/(5|8)\//.test(a)), "the last merged pull requests, newest merge first, and nothing asked of one not taken", asked.join("\n"));
 const out = said("o/r", read, tally(read, "o"), "o");
-ok(/the last 2 merged pull requests of o\/r \(#7 to #6\), as the owner's account \(o\) and bots wrote them:/.test(out) && /built by: Another Tool 1, Claude Code 1/.test(out) && /reviewed by: a-reviewer\[bot\] 1, Claude Code 1/.test(out) && /a row written there decides/.test(out), "it prints what it read and that a row decides", out);
+ok(/the last 2 merged pull requests of o\/r \(#7 to #6\), as the owner's account \(o\) and bots wrote them:/.test(out) && /built by: Another Tool 1, Claude Code 1/.test(out) && /reviewed by: a-reviewer\[bot\] 1, Claude Code 1/.test(out), "it prints what it read", out);
+ok(/owner's explicit choice of tool or pace/.test(out) && /eligible builders/.test(out) && /least expected cost.*full quality/.test(out)
+  && /Break ties by the .*Builder.*row, otherwise by past builds, most first/.test(out) && !/tools that built come first/.test(out)
+  && /For other roles a row written in the manifest decides the preference/.test(out),
+  "the owner can choose an eligible builder, and only ties on cost use the project order or past builds by default", out);
 ok(/past reviews do not establish current access/iu.test(out) && !/counts as available/iu.test(out) && /one provider/i.test(out),
   "even a named bot and a recorded direct reviewer supply history alone, never current access", out);
 ok(!said("o/r", [{ number: 1 }], { builders: [["x\n::error::y", 1]], reviewers: [] }).includes("\n::"), "a name read from the record never starts a line of the log");
