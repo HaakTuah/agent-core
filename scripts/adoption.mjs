@@ -17,6 +17,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RETRIED } from "./removal-retries.mjs";
 import { plainEnv, releasesIn } from "./releases.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -115,7 +116,7 @@ function run(argv) {
     console.log([...lines, answerOf(now, before, newest?.name ?? o.against)].join("\n"));
     if (!passes) process.exitCode = 1;
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true, ...RETRIED });
   }
 }
 

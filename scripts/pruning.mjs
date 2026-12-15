@@ -55,6 +55,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { RETRIED } from "./removal-retries.mjs";
 import { readOwn } from "./own-read.mjs";
 import { git, holdersAt, joinedCounter, joinedIn, startOf, stepsAt, counts } from "./pruning-read.mjs";
 import { checksOf, formsMend, list, readUnheld, stepsOf, without } from "./pruning-list.mjs";
@@ -103,7 +104,7 @@ async function setCmd(argv) {
     console.log(setCase(got.c, got.dir, { core, at: git(["rev-parse", "HEAD"], core).trim() }));
   } catch (e) {
     fail(own`${got.c.name} could not be set without its rules in ${got.dir}: ${String(e.message).split("\n").filter(Boolean).join(" ")}. Mend: give a new folder under the system's temporary folder, from a clone of the core with git on its path`);
-  } finally { fs.rmSync(core, { recursive: true, force: true }); }
+  } finally { fs.rmSync(core, { recursive: true, force: true, ...RETRIED }); }
 }
 
 // --read: the verdict of a case set by --set, into today's pruning.

@@ -18,6 +18,7 @@ import { onPath } from "../scripts/workflow-run.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { npmWithCache, root, scratch, scratchEnv, tally } from "../scripts/scratch-core.mjs";
+import { RETRIED } from "../scripts/removal-retries.mjs";
 import { npmOnce } from "../scripts/npm-once.mjs";
 import { trialRecord } from "../scripts/release-trial.mjs";
 
@@ -26,7 +27,7 @@ const win = process.platform === "win32";
 const { tmp, git, core, project } = scratch("check-test-");
 // (the core's packages installed by the real npm once, and linked into each job's clone after: npm-once.mjs; the real
 // npm reading a copy of the machine's cache first, so no job reaches the registry: scratch-core.mjs, npmWithCache, #772)
-const env = npmOnce(scratchEnv(core, tmp), tmp, { real: npmWithCache(tmp) });
+const env = npmOnce(scratchEnv(core, tmp), tmp, { real: npmWithCache(tmp), retries: RETRIED });
 // (a stand-in for curl that fails at once, as where the network is cut off, on every system: no check run here waits on
 // a fetch's tries again, the personal-terms check's of Betterleaks among them, which try again on any failure, #1881)
 const stubs = path.join(tmp, "stubs"), pathKey = Object.keys(env).find(k => k.toUpperCase() === "PATH") ?? "PATH";

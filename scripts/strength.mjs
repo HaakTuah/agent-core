@@ -41,6 +41,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { RETRIED } from "./removal-retries.mjs";
 import { CODE, OTHER } from "./code-shape.mjs";
 import { asText, logged, loggedAlone, parseBounded, withoutMark } from "./guards.mjs";
 import { ownParts } from "./own-mend.mjs";
@@ -155,7 +156,7 @@ export function runTool(command, lines, cwd = ".") {
     if (r.error || r.status !== 0) refuse(`the mutation tool (${command.join(" ")}) ${r.error ? `could not start (${r.error.code ?? "no code given"})` : `ended with ${r.status ?? r.signal}`}`, `run the row's command by hand, mend what it says, and see that it writes its report to {report}`);
     if (!fs.existsSync(report)) refuse(`the mutation tool (${command.join(" ")}) wrote no report`, "put {report} in the row's command where the tool takes the path of its report, in the form the core's scripts/strength-report.mjs sets out at its top");
     return readOwn(report, { root: dir, bound: 64 * MIB }); // (a whole run's report of every fault can pass a mebibyte)
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, ...RETRIED }); }
 }
 
 

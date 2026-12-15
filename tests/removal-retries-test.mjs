@@ -1,6 +1,6 @@
-// Holds #2608: a folder a program a script or a test started worked in is removed with a retry (`...RETRIED`, from
+// Holds #2608 and #2623: a folder a program a script or a test started worked in is removed with a retry (`...RETRIED`, from
 // `scripts/removal-retries.mjs`, where the wait is written once), never by a plain recursive `fs.rmSync`, which throws
-// EPERM on Windows a moment after the program ends (#2584, #2586, #2601). Of the files #2608 named, each recursive
+// EPERM on Windows a moment after the program ends (#2584, #2586, #2601). In each listed file, each recursive
 // removal there spreads it and the file imports it; a removal of one file, which holds no folder, is left alone. It
 // reads the text of the files, since the fault shows on Windows alone. Node's own modules only.
 //
@@ -44,6 +44,10 @@ const FILES = [
   "scripts/links.mjs", "scripts/replay-start.mjs", "scripts/unused.mjs", "scripts/licence-scan-stage.mjs", "scripts/replay-run.mjs",
   "scripts/pure-sync.mjs", "scripts/sync.mjs", "scripts/attached.mjs", "scripts/mutate.mjs", "scripts/code-scan.mjs", "scripts/core-moved.mjs",
   "scripts/replay.mjs", "scripts/agent-tools-scratch.mjs", "scripts/staged/scratch-reader.mjs", "scripts/staged/scratch-setup.mjs",
+  // #2623 includes child processes using files in a folder (Git indexes, tool output and configuration).
+  "scripts/checks.mjs", "scripts/toolchain.mjs", "scripts/workflows.mjs", "scripts/pruning.mjs", "scripts/release.mjs",
+  "scripts/shape-files.mjs", "scripts/twice.mjs", "scripts/before-ready.mjs", "scripts/strength.mjs", "scripts/copies.mjs",
+  "scripts/adoption.mjs", "scripts/types.mjs",
   "tests/codex-windows-test.mjs", "tests/work-saved-test.mjs", "tests/upgrade-test.mjs", "tests/tool-hooks-test.mjs", "tests/steps-write-tools-test.mjs",
   "tests/agent-tools-test.mjs", "tests/hostile-pr-changes-manifest-differences-test.mjs", "tests/replay-setups-test.mjs", "tests/staged-third-test.mjs",
   "tests/pure-sync-test.mjs", "tests/steps-own-configs-test.mjs",

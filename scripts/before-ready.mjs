@@ -23,6 +23,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RETRIED } from "./removal-retries.mjs";
 import { bothSignals } from "./core-both.mjs";
 import { MANIFEST, coreItself, corePath } from "./core-path.mjs";
 import { readOwn } from "./own-read.mjs";
@@ -167,7 +168,7 @@ export function main(args) {
   } finally {
     gitSync(["-C", top, "worktree", "remove", "--force", tree], { stdio: "ignore" });
     gitSync(["-C", top, "worktree", "prune"], { stdio: "ignore" });
-    fs.rmSync(scratch, { recursive: true, force: true });
+    fs.rmSync(scratch, { recursive: true, force: true, ...RETRIED });
   }
 }
 

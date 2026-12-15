@@ -41,6 +41,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RETRIED } from "./removal-retries.mjs";
 import { CORE } from "./core-address.mjs";
 import { UNRUN_WORDS, guard } from "./mend.mjs";
 import { installStep, installed } from "./packages.mjs";
@@ -98,7 +99,7 @@ function main() {
     if (o.parts.includes("nuget")) for (const settings of runsOf(o, "nuget")) lookUp({ ...o, ...settings }, { coreAt, check });
     // (each part once for each call that runs it with settings of its own, as two calls for two lock files' folders)
     for (const part of PARTS.filter(p => o.parts.includes(p))) for (const settings of runsOf(o, part)) RUN[part]({ ...o, ...settings }, { coreAt, temp, check });
-  } finally { fs.rmSync(temp, { recursive: true, force: true }); }
+  } finally { fs.rmSync(temp, { recursive: true, force: true, ...RETRIED }); }
   const failed = results.filter(([, passed, unrun]) => !passed && !unrun).map(([name]) => name);
   const unrun = results.filter(([, , u]) => u).map(([name]) => name), wants = [...lacking].join(", ");
   if (unrun.length) console.log(ownMend`FAIL ${unrun.length} of ${results.length} ${UNRUN_WORDS} ${wants}: ${unrun.join("; ")}. Mend: ${unrunMend(wants)}`);
@@ -391,7 +392,7 @@ const RUN = {
     check("Every package one exact version, and under a licence on its list", () => {
       if (each.restoredAny) return each.reads;
       const empty = fs.mkdtempSync(path.join(temp, "nuget-packages-"));
-      try { return readAfter(empty, null); } finally { fs.rmSync(empty, { recursive: true, force: true }); }
+      try { return readAfter(empty, null); } finally { fs.rmSync(empty, { recursive: true, force: true, ...RETRIED }); }
     });
   },
 };
@@ -438,7 +439,7 @@ function restoreEach(named, from, { temp, dotnet, readAfter, each }) {
       each.restoredAny = true;
       console.log(`-- What the restore of ${asText(project)} brought, read before the next restore`);
       if (!readAfter(packages, path.posix.join(path.posix.dirname(project), "packages.lock.json"))) each.reads = false;
-    } finally { fs.rmSync(own, { recursive: true, force: true }); }
+    } finally { fs.rmSync(own, { recursive: true, force: true, ...RETRIED }); }
   }
   return restored;
 }

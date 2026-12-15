@@ -45,6 +45,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RETRIED } from "./removal-retries.mjs";
 import { CORE } from "./core-address.mjs";
 import { FOLDER, NOTICE } from "./sync-notes.mjs";
 import { aCommit } from "./guards.mjs";
@@ -244,7 +245,7 @@ function main(argv) {
   } catch (e) {
     fail(e.stderr?.toString().trim() || e.message);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, ...RETRIED });
   }
 }
 

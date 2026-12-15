@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { root, scratchDir, scratchEnv, tally } from "../scripts/scratch-core.mjs";
+import { RETRIED } from "../scripts/removal-retries.mjs";
 import { npmOnce } from "../scripts/npm-once.mjs";
 
 const { ok, done } = tally();
@@ -32,6 +33,7 @@ for (const f of ["package.json", "package-lock.json", ".npmrc"]) if (fs.existsSy
 const npmEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^npm_config_|^NODE_OPTIONS$/iu.test(k)).sort());
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(), files, npmEnv }) + "\\n");
 if (process.argv[2] === "ci") fs.mkdirSync("node_modules", { recursive: true });
+if (process.argv.includes("--dry-run")) process.exit(7);
 `);
   // (the fake is handed to npmOnce as the real one, so it needs no name of npm's, and this file stays one the licence
   // scan reads)
@@ -40,9 +42,12 @@ if (process.argv[2] === "ci") fs.mkdirSync("node_modules", { recursive: true });
   else fs.writeFileSync(realFake, `#!/bin/sh\nexec '${process.execPath}' '${logger}' "$@"\n`, { mode: 0o755 });
   // (from the scratch environment, which leaves the runner's npm settings and credentials out, so a failure prints none)
   const base = scratchEnv(tmp, tmp);
-  const probed = npmOnce({ ...base, npm_config_probe: "as-set" }, probe, { real: realFake });
+  const probed = npmOnce({ ...base, npm_config_probe: "as-set" }, probe, { real: realFake, retries: RETRIED });
   const ownNpmEnv = JSON.stringify(Object.fromEntries(Object.entries(probed).filter(([k]) => /^npm_config_|^NODE_OPTIONS$/iu.test(k)).sort()));
   const shimDir = path.join(probe, "npm-once"), shim = path.join(shimDir, fs.readdirSync(shimDir).find(f => !f.endsWith(".cjs")));
+  const generated = fs.readFileSync(path.join(shimDir, "npm-once.cjs"), "utf8");
+  ok(generated.includes(`fs.rmSync(once, ${JSON.stringify({ recursive: true, force: true, ...RETRIED })})`),
+    "a failed install retries removal of the folder npm worked in (#2623)");
   const files = { "package.json": '{"name":"p"}\n', "package-lock.json": '{"lockfileVersion":3}\n', ".npmrc": "ignore-scripts=true\n" };
   for (const [f, body] of Object.entries(files)) for (const d of [work, again, other]) fs.writeFileSync(path.join(d, f), f === "package-lock.json" && d === other ? body.replace("3", "4") : body);
   const asked = [["view", "left-pad", "version"], ["ci", "--ignore-scripts", "--no-audit"]];
@@ -54,5 +59,9 @@ if (process.argv[2] === "ci") fs.mkdirSync("node_modules", { recursive: true });
   ok(got.length === 3 && got.slice(0, 2).every((g, i) => JSON.stringify(g.args) === JSON.stringify(asked[i])) && got.every(g => JSON.stringify(g.npmEnv) === ownNpmEnv), "and run with a command, it runs the real npm once with exactly the arguments and npm settings it was given, npm ci's too", JSON.stringify(got.map(g => [g.args, Object.keys(g.npmEnv)])));
   ok(got[1] && path.resolve(got[1].cwd) !== path.resolve(work) && JSON.stringify(got[1].files) === JSON.stringify(files) && fs.existsSync(path.join(work, "node_modules")), "and npm ci runs in a folder of its own with the package list, lock file and .npmrc unchanged, linked back as node_modules", JSON.stringify(got[1] ?? null));
   ok(got.length === 3 && fs.existsSync(path.join(again, "node_modules")) && path.resolve(got[2].cwd) !== path.resolve(got[1].cwd) && got[2].files["package-lock.json"] === files["package-lock.json"].replace("3", "4"), "and npm ci asked again with the same files runs no npm, the same install linked, and with a lock file changed runs it anew", String(got.length));
+  const failed = runShim([...asked[1], "--dry-run"], work);
+  const last = JSON.parse(fs.readFileSync(log, "utf8").trim().split("\n").at(-1));
+  ok(failed.status === 7 && !fs.existsSync(last.cwd) && fs.existsSync(path.join(work, "node_modules")),
+    "a failed install returns npm's status, drops its partial install and keeps the previous link");
 }
 done("the npm stand-in");

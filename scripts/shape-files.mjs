@@ -6,6 +6,7 @@ import { isCode, isPackageFile, PACKAGE_FILES } from "./shape-readers.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { RETRIED } from "./removal-retries.mjs";
 import { inProject } from "./guards.mjs";
 import { MIB, ownText } from "./own-read.mjs";
 import { KIT, refuse } from "./shape-config.mjs";
@@ -84,7 +85,7 @@ export function standingAt(commit, config) {
       at = end + 1 + bytes + 1;
     }
     return { texts, tests: new Set(ownStaged(config.tests).map(m => m[3])) };
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, ...RETRIED }); }
 }
 
 // A config or a baseline is read and written only as a file of the project's own: never through a link, at the file

@@ -19,6 +19,7 @@ import { markdownReader } from "../scripts/markdown.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { MODULES } from "../scripts/reading.mjs";
 import { ownerOf } from "../scripts/releases.mjs";
+import { RETRIED } from "../scripts/removal-retries.mjs";
 import { npmOnce } from "../scripts/npm-once.mjs";
 import { PAGE, PARTS, pageFaults, pageOf } from "../scripts/outline.mjs";
 import { npmWithCache, root, scratch, scratchDir, scratchEnv, tally } from "../scripts/scratch-core.mjs";
@@ -264,7 +265,7 @@ for (const c of CASES) {
   // (the sync reaches its scratch core through the core's own address, scratchEnv's rewrite, and the copy's packages are
   // installed by the real npm once, reading a copy of the machine's cache first, as in check-test.mjs: the last runs
   // here, so the scratch's environment becomes the sync's)
-  const syncEnv = npmOnce(scratchEnv(core, tmp), tmp, { real: npmWithCache(tmp) });
+  const syncEnv = npmOnce(scratchEnv(core, tmp), tmp, { real: npmWithCache(tmp), retries: RETRIED });
   for (const name of Object.keys(env)) delete env[name];
   Object.assign(env, syncEnv);
   const synced = run(first.dir, "core/scripts/sync.mjs", next);
