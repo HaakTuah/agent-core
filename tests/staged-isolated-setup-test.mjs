@@ -27,6 +27,9 @@ for (const [script, prunes] of [["staged.mjs", false], ["pruning.mjs", true]]) {
     const made = s.run(s.core, path.join(s.core, "scripts", script), "--set", wanted.name, dir, "--isolated");
     ok(made.status === 0, `${script} sets up an isolated case through its CLI`, made.out);
     if (made.status !== 0) continue;
+    // A GitHub URL rewritten by insteadOf also passes both get-url checks.
+    ok(s.git(project, "config", "--get-all", "remote.origin.url") === origin,
+      `${script} sets the bare origin directly in the fixture's Git config`);
     ok(s.git(project, "remote", "get-url", "--all", "origin") === origin
       && s.git(project, "remote", "get-url", "--push", "--all", "origin") === origin,
     `${script} gives the fixture its bare origin for fetch and push`);
