@@ -22,6 +22,15 @@ request for a different model. Permission to delegate alone leaves that field un
 override requires `fork_turns: "none"`. Give a fresh session a concise, self-contained brief with
 the task, required repository instructions and evidence.
 
+Apply `tasks/planning.md` to the actual launcher. Where supported, `agents.max_concurrent_threads_per_session`
+in config.toml caps open spawned threads per session, excluding the primary. It takes a positive integer
+and defaults to the backend's choice. `max_threads` is its legacy alias. Nesting depth is separate
+(Codex subagents and configuration schema, developers.openai.com, read 15 December 2026).
+The managed Cloud launcher observed that day counted the parent in its shared limit and reused
+capacity after completion. Its `spawn_agent` exposed no limit setting. Never assume it honours local
+configuration or frees a waiting worker's slot. Use `followup_task` for related work where supported.
+Start independent Cloud jobs only with supported access and coordination under one orchestrator.
+
 Request each permitted setting explicitly. For an unavailable or rejected override record the
 exact restriction and continue with the best permitted, qualified alternative, including inheritance
 or automatic selection where suitable. Escalate on complexity, uncertainty or poor results before

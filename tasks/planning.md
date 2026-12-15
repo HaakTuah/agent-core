@@ -76,6 +76,18 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
   result. Estimate from available evidence, including repeated context, verification, coordination,
   conflicts and rework. A higher hourly rate alone says nothing about total cost. Where concurrency
   costs more, weigh time saved against that cost under the owner's preferences. No benchmark is required.
+  - Before allocating workers, use the current launcher's controls, documentation and ordinary
+    assignments to establish available capacity. Distinguish observed behaviour, supported settings
+    and inference. Check whether limits apply per parent, session or hierarchy, which completed,
+    idle, blocked or waiting workers still count, and how to release or reuse them. Reuse this evidence
+    until relevant tools, versions or settings change. Keep unknowns explicit.
+  - Return or reassign capacity promptly, preserving hand-offs and review independence. Reserve scarce
+    model slots for judgment. Run independent deterministic checks and computation concurrently where
+    supported, outside those slots where possible. Use supported settings and coordinate independent
+    environments under one orchestrator where authorised and economical. Respect isolation, permissions
+    and budgets. For a beneficial owner-only change, give the exact setting and location, recommended
+    value, expected benefit and trade-offs. With one worker or no delegation, do permitted work directly
+    and overlap independent operations. A required independent reading still needs another reader.
   - Priorities allocate contested resources. Prefer the milestone's outcome and its dependencies.
     Rank follow-ups with existing work. The one condition that changes it is an urgent incident
     (a secret or users' data leaked, a security alert, a failed check on `main`), which goes first.
