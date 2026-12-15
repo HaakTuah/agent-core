@@ -65,6 +65,18 @@ const manifest = "| *merge queue* | `on` |\n| *billed minutes* | `yes` |\n";
 f = facts({ repo: "o/n", manifest, gh: host({ rules: strict }) });
 ok(f.queue === "on" && f.billed === true && /manifest's row \*merge queue\* says \(read: none\)/.test(f.said[1]) && /\*billed minutes\* says \(read: no,/.test(f.said[2]), "a row of the manifest overrides a reading, and what was read is still printed", f.said.join(" | "));
 ok(override("| *merge queue* | `maybe` |", "merge queue", ["on", "offered", "none"]) === undefined, "a row with no value the slot takes overrides nothing");
+const slots = rows => `## Slots\r\n| Slot | Here |\r\n| --- | --- |\r\n${rows}\r\n`;
+const users = rows => override(slots(rows), "users get", ["merges", "releases"]);
+const releaseRow = "| *users get* | `releases` |";
+ok([1, 2, 3].every(n => users(" ".repeat(n) + releaseRow) === "releases"), "one to three spaces keep the users' choice in the table");
+ok([`    ${releaseRow}`, `\t${releaseRow}`, `~~~\n${releaseRow}\n~~~`, `<!--\n${releaseRow}\n-->`, `## Examples\n ${releaseRow}`].every(row => !users(row)),
+  "code, comments and examples leave the default in place");
+ok([`${releaseRow}\n ${releaseRow}`, `${releaseRow}\n | *users get* | \`merges\` |`, `${releaseRow} unexpected |`].every(row => !users(row)),
+  "a repeated or ambiguous choice cannot change what users get");
+const billed = rows => facts({ repo: "o/n", manifest: slots(rows), gh: host({ priv: true }) }).billed;
+const free = "| *billed minutes* | `no` |";
+ok(!billed(free) && billed(` ${free}`) && billed(`${free}\n | *billed minutes* | \`yes\` |`) && billed(`~~~\n${free}\n~~~`),
+  "only one explicit billing override at column one can say a private project's minutes are free");
 
 // Where users get a release (floor rule 12; #733): no row says each merge; a row *users get* says a release, and the
 // advice to switch the up-to-date setting off is given only where the host asks it.
@@ -185,6 +197,13 @@ for (const [what, rules, why, manifest = null] of [["no up-to-date branch is ask
   let said = "";
   try { cancel({ repo: "o/n", keep: [1], manifest, gh: queue({ rules }) }); } catch (e) { said = e.message; }
   ok(cancelled.length === 0 && mended(`FAIL: ${said}`) && /not kept by hand/.test(said) && why.test(said), `where ${what}, nothing is cancelled and it says why`, said);
+}
+for (const [what, rows] of [["an indented queue", "   | *merge queue* | `on` |\n"],
+  ["conflicting queue choices", "| *merge queue* | `none` |\n | *merge queue* | `on` |\n"]]) {
+  cancelled.length = 0;
+  let said = "";
+  try { cancel({ repo: "o/n", keep: [1], manifest: rows, gh: queue({}) }); } catch (e) { said = e.message; }
+  ok(cancelled.length === 0 && mended(`FAIL: ${said}`) && /merge queue/.test(said), `nothing cancelled with ${what}`, said);
 }
 cancelled.length = 0;
 cancel({ repo: "o/n", keep: [1], gh: queue({}) });

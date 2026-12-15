@@ -10,6 +10,7 @@
 import { given, Unread, folded, copyAt } from "./workflow-calls.mjs";
 import { inside } from "./step-paths.mjs";
 import { fromRuns } from "./own-runs.mjs";
+import { slotRows } from "./manifest-rows.mjs";
 
 // The files the calls pass as `key`, an input the workflow requires: a call that passes none, or no text, is not read.
 const passed = (p, name, key = "config") => given(p, name, key).map(({ where, value }) => {
@@ -43,8 +44,12 @@ function one(found, what) {
   if (files.length > 1) throw new Unread(`${what} is given as ${found.map(f => `${f.value} (${f.where})`).join(", ")}, files that differ`);
   return files[0];
 }
-// The path a manifest's slot names (its first backticked value), else `kit`.
-const slot = (manifest, name, kit) => new RegExp(`^\\|\\s*\\*${name}\\*\\s*\\|\\s*\`([^\`]+)\``, "m").exec(manifest)?.[1] ?? kit;
+// The slot's own cell alone. A second row cannot select a different check's config by its position.
+function slot(manifest, name) {
+  const cells = slotRows(manifest, name).map(row => row.split("|", 1)[0].trim());
+  if (new Set(cells).size > 1) throw new Unread(`the manifest's *${name}* rows differ`);
+  return cells[0] ?? "";
+}
 export const KIT_CONFIGS = { licences: "checks/licences.json", audit: "checks/licences-audit.json", copies: "checks/copies.json", baseline: "checks/copies-baseline.json", sizes: "checks/sizes.json" };
 // What a check's config names under `name`, as a path: null where the config is not there or names none; where the
 // config is there and no JSON, not read. `rooted`: a "/" at its start read from the project's root, as the licence
@@ -80,7 +85,7 @@ export function copiesConfig(p) {
   const found = one([...passed(p, "copies.yml"), ...passedFolded(p, "copies"), ...fromRuns(p, "copies.mjs")], "the copies check's config");
   if (found !== undefined) return found;
   notElsewhere(p, ["copies.mjs"]);
-  const cell = /^\|\s*\*copies check\*\s*\|([^|\n]*)/m.exec(p.manifest)?.[1].match(/`[^`]+`/g) ?? [];
+  const cell = slot(p.manifest, "copies check").match(/`[^`]+`/g) ?? [];
   const at = copyAt(p);
   const named = cell.map(v => v.slice(1, -1)).find(v => !/\s/.test(v) && !v.startsWith(at) && !v.startsWith(`./${at}`));
   return named === undefined ? KIT_CONFIGS.copies : inside(named, "the manifest's *copies check* slot");
@@ -91,7 +96,8 @@ export function marksConfig(p) {
   const found = one([...passed(p, "copies.yml", "sizes"), ...passedFolded(p, "sizes"), ...fromRuns(p, "reading-size.mjs")], "the size marks");
   if (found !== undefined) return found;
   notElsewhere(p, ["reading-size.mjs"]);
-  return inside(slot(p.manifest, "size marks", KIT_CONFIGS.sizes), "the manifest's *size marks* slot");
+  const named = /^`([^`]+)`/u.exec(slot(p.manifest, "size marks"))?.[1];
+  return inside(named ?? KIT_CONFIGS.sizes, "the manifest's *size marks* slot");
 }
 // The folder the signature check reads package-lock.json in, from the root: what the calls to the core's
 // signatures.yml pass as `directory` ("." where one passes none), or core.yml as `signatures`, undefined where none calls it.

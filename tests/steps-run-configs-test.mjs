@@ -99,6 +99,11 @@ ok(parts({ "c/l.json": "{ no json" }).licences === "c/l.json" && parts({ "c/l.js
   "a config there and no JSON leaves its audit unread, one not there the kit's, and an audit named from the root read as the licence check joins it");
 const sized = configs(inMemory({ "a.yml": coreCall("copies.yml", { config: "c/c.json", sizes: "c/sizes.json" }) }, {}, "| *size marks* | `checks/sizes.json` |\n"));
 ok(sized.sizes === "c/sizes.json" && configs(inMemory({}, {}, "| *size marks* | `m/s.json` |\n")).sizes === "m/s.json", "the size marks are those the copies call passes, else the slot's");
+const paths = indent => configs(inMemory({}, {}, `${indent}| *size marks* | \`m/s.json\` |\r\n${indent}| *copies check* | \`core/scripts/copies.mjs\` with \`m/c.json\` |\r\n`));
+ok(paths(" ").sizes === "m/s.json" && paths("   ").copies === "m/c.json" && paths("    ").sizes === "checks/sizes.json" && paths("\t").copies === "checks/copies.json",
+  "the two configs may be indented up to the code boundary");
+ok(passing("echo none", " | *copies check* | `a.json` |\n| *copies check* | `b.json` |") === null,
+  "two different copies configs are unread, including when one is indented");
 const signed = configs(inMemory({ "s.yml": coreCall("signatures.yml", { directory: "${{ inputs.at }}" }) }));
 ok(signed.packages === null && signed.unread.some(u => u.startsWith("the signature check's folder not read")) && configs(inMemory({ "s.yml": coreCall("signatures.yml", {}) })).packages === ".",
   "the signature check's folder passed as an expression is not read; none passed is the root");

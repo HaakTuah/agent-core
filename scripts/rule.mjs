@@ -14,6 +14,8 @@
 //   (in a project: node core/scripts/rule.mjs ..., from its root)
 import path from "node:path";
 import { corePath, manifestText, MANIFEST } from "./core-path.mjs";
+import { declaredChoice, tableRows } from "./manifest-reads.mjs";
+import { ownerOf } from "./releases.mjs";
 import { withHidden } from "./hidden.mjs";
 import { named } from "./holders.mjs";
 import { guard } from "./mend.mjs";
@@ -113,11 +115,23 @@ export function slotDefaults(readme) {
 
 /** The slots a project's manifest fills: each row of its table under "Slots", its italic names and what is "Here". */
 export function manifestSlots(manifest) {
-  const part = String(manifest ?? "").split(/^## Slots\s*$/mu)[1]?.split(/^## /mu)[0] ?? "";
-  const out = new Map();
-  for (const row of part.split("\n").filter(l => /^\|\s*\*/u.test(l))) {
-    const cells = row.split("|").slice(1, -1).map(c => c.trim());
-    if (cells[1]) for (const m of cells[0].matchAll(/\*([^*]+)\*/gu)) out.set(m[1].trim(), cells[1]);
+  const out = new Map(), found = new Set();
+  for (const [first, value] of tableRows(manifest, "## Slots")) {
+    if (!first.startsWith("*")) continue;
+    for (const m of first.matchAll(/\*([^*]+)\*/gu)) {
+      const name = m[1].trim();
+      if (found.has(name)) { out.delete(name); continue; }
+      found.add(name);
+      if (value) out.set(name, value);
+    }
+  }
+  // Only core.yml's exact column-one form names the owner. Do not suggest a choice the other readers refuse.
+  if (out.has("owner's account")) {
+    const owner = ownerOf(manifest);
+    if (!owner || out.get("owner's account") !== `\`${owner}\``) out.delete("owner's account");
+  }
+  for (const slot of ["billed minutes", "users get", "merge queue", "test platform", "test runners", "shares its counts"]) {
+    if (out.has(slot) && !declaredChoice(manifest, slot)) out.delete(slot);
   }
   return out;
 }

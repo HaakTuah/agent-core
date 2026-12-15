@@ -60,6 +60,11 @@ ok(defaults.get("progress file") === "`docs/PROGRESS.md`, which the starter kit 
 const manifest = "# Core manifest\n\nCore: x\n\n## Names\n- A task: an entry of the queue in `docs/Q.md`.\n- The main lane: that queue.\n\n## Slots\n| Slot | Here |\n| --- | --- |\n| *progress file* | `docs/Q.md` |\n";
 ok(manifestSlots(manifest).get("progress file") === "`docs/Q.md`" && namesOf(manifest).map(n => n.word).join() === "task,main lane",
   "a manifest's rows fill its slots, and its names give each word before its colon");
+const choice = "| *users get* | `releases` |", users = row => manifestSlots(manifest + row).get("users get");
+ok([1, 2, 3].every(n => users(" ".repeat(n) + choice) === "`releases`") && users("    " + choice) === undefined, "a rule shows the indented slot up to the code boundary");
+ok(!users(`~~~\n${choice}\n~~~`) && !users(`${choice}\n | *users get* | \`merges\` |`), "a rule shows neither a fenced example nor an ambiguous choice");
+const strictSlots = manifestSlots(manifest + " | *owner's account* | `other` |\n | *billed minutes* | `no` |");
+ok(!strictSlots.has("owner's account") && !strictSlots.has("billed minutes"), "a rule cannot suggest an indented account or billing override");
 const core = coreSlots("x\n\nThe slots here: the *progress file*: `QUEUE.md` (\"The queue\"; #1); the *tools* and the *pace*: the\ncore's defaults; the archive is `a.md`; *one at a time*: the lines.\n\nNext.");
 ok(core.get("progress file") === '`QUEUE.md` ("The queue"; #1)' && core.get("pace") === "the core's defaults" && core.get("one at a time") === "the lines" && core.size === 4,
   "the core's own slots are read from its AGENTS.md, a semicolon inside a bracket kept and a part with no slot left out");

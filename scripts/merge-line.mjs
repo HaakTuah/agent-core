@@ -23,6 +23,8 @@ import { Refused, json, line, measure, refuse } from "./merge-line-measure.mjs";
 import { ownText } from "./own-read.mjs";
 import { andHidden } from "./hidden.mjs";
 import { MANIFEST, rulesFile } from "./core-path.mjs";
+import { declaredChoice } from "./manifest-reads.mjs";
+import { slotRows } from "./manifest-rows.mjs";
 import { CORE } from "./core-address.mjs";
 import { OWN, held, CUT_JOB, going } from "./releases.mjs";
 import { trialRuns } from "./release-due.mjs";
@@ -30,10 +32,12 @@ import { started } from "./started.mjs";
 import { COUNT } from "./wait.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
+const QUEUES = ["on", "offered", "none"];
+
 // A row of the manifest that overrides a reading, `| *<slot>* | `<value>` |`: the value, or undefined where none.
 export function override(manifest, slot, values) {
-  const m = new RegExp(`^\\|[ \\t]*\\*${slot}\\*[ \\t]*\\|[ \\t]*\`([a-z]+)\``, "mu").exec(String(manifest ?? ""));
-  return m && values.includes(m[1]) ? m[1] : undefined;
+  const value = declaredChoice(manifest, slot);
+  return values.includes(value) ? value : undefined;
 }
 
 // Whether a branch must be up to date with `branch` before it merges, read from its rules and its classic protection:
@@ -133,7 +137,7 @@ export function facts({ repo, manifest = null, gh = ghApi, trial = head => head 
   const r = json(gh(`repos/${repo}`)), branch = r?.default_branch;
   if (typeof branch !== "string" || branch.length < 1 || branch.length > 255 || oneLine(branch) !== branch) refuse(`the default branch of ${repo} was not read as a name`, "run it where gh answers for the repository, or say in the report that it was not read");
   const up = upToDateOf(repo, branch, gh), q = queueOf(r, up.queued, gh);
-  const queueOver = override(manifest, "merge queue", ["on", "offered", "none"]);
+  const queueOver = override(manifest, "merge queue", QUEUES);
   const billedOver = override(manifest, "billed minutes", ["yes", "no"]);
   const billedRead = r.private === true ? "yes, the repository being private" : "no, the repository being public";
   const users = override(manifest, "users get", ["merges", "releases"]);
@@ -197,6 +201,9 @@ function queuedRuns(repo, gh) {
 export function cancel({ repo, keep, manifest = null, gh = ghApi }) {
   // (a queue on, as read or as the manifest's row says, stops it either way: a row cannot let it cancel more)
   const f = facts({ repo, manifest, gh, trial: () => null });
+  if (slotRows(manifest, "merge queue").length && !override(manifest, "merge queue", QUEUES)) {
+    refuse("the manifest gives no single merge queue choice", "cancel nothing and give one merge queue row naming on, offered or none in backticks");
+  }
   if (f.upToDate === false || f.queue === "on" || f.queueRead === "on") refuse(`the line of ${repo} is not kept by hand (${f.upToDate === false ? f.said[0] : "the host's merge queue keeps it"}), so a run cancelled would not run again in a turn`, "cancel nothing: tasks/hosts.md's point 5 has nothing to act on here");
   const branch = f.branch, heads = keep.map(n => json(gh(`repos/${repo}/pulls/${n}`)));
   if (heads[0]?.state !== "open") refuse(`#${keep[0]}, named as the front, is no open pull request`, "name the open pull request at the front of the line first");

@@ -635,6 +635,10 @@ Floor: whole. Kinds: <screens, game, repositories, teams, naming only those that
 <only where it differs from a module's rule ("How a project takes the core", point 7), one line each>
 ```
 
+Start the *owner's account* and *billed minutes* rows in column one. The core workflow
+checks the owner's row in the exact form the starter kit writes. The merge line and runner advice ignore an
+indented billing override so that indentation alone cannot make billed minutes appear free.
+
 For example, `Floor: whole. Kinds: screens, game.` takes the general modules, `screens.md` and the game's
 base and parts. `Floor: whole. Kinds: none.` takes the general modules alone, including `users-data.md` and the
 tools' modules. Each is still read only where the task calls for it. Which tools get files of their own still
