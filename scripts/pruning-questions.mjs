@@ -62,20 +62,26 @@ export function ever(p, since) {
 const times = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const counted = x => typeof x === "number";
 
-// Does it change what happens: { answer: "yes" | "no" | "unread", why: [...] }. `checks`, the rule's checks; `runs`, for
+// Keep the sources of a yes for the short note, which omits the detailed reasons.
+function yesFrom(cases, steps = [], corrections = []) {
+  const sources = [cases.length && "case", steps.length && "step", corrections.length && "correction"].filter(Boolean);
+  return { answer: "yes", why: [...cases, ...steps, ...corrections], sources };
+}
+
+// Does it change what happens: { answer: "yes" | "no" | "unread", why: [...], sources? }. `checks`, the rule's checks; `runs`, for
 // each the steps that run it; `cases`, the staged cases that hold it; `harm`, whether it guards against rare and severe
 // harm; `now`, ever()'s counts.
 export function changes({ key, checks, runs, cases, harm, now }) {
   const { yes, no } = byCases(cases, now), unrun = unrunOf(cases, now);
-  if (harm) return yes.length ? { answer: "yes", why: yes } : unrun.length ? { answer: "unread", why: unrun } : no.length ? { answer: "no", why: no }
+  if (harm) return yes.length ? yesFrom(yes) : unrun.length ? { answer: "unread", why: unrun } : no.length ? { answer: "no", why: no }
     : { answer: "unread", why: ["it guards against rare and severe harm, judged by its staged case alone, and no case that holds it ran without it"] };
   const steps = [...new Set(runs.flat())];
-  yes.push(...byFires(steps, now), ...byCorrections(now.prevented?.[key] ?? 0));
-  if (yes.length) return { answer: "yes", why: yes };
+  const failures = byFires(steps, now), corrections = byCorrections(now.prevented?.[key] ?? 0);
+  if (yes.length || failures.length || corrections.length) return yesFrom(yes, failures, corrections);
   if (!checks.length && !cases.length) return { answer: "unread", why: ["no check or staged case holds it, and a correction, its one record left, says only yes: it is judged once a check or staged case holds it"] };
   const unread = [...unrun, ...unreadOf(checks, runs, now)];
   if (unread.length) return { answer: "unread", why: unread };
-  if (steps.length) no.push(`its check never fired from ${now.from} to ${now.at} (${steps.join("; ")})`);
+  if (steps.length) no.push(`no recorded step failure from ${now.from} to ${now.at} (${steps.join("; ")})`);
   return { answer: "no", why: [...no, "no correction names it"] };
 }
 
@@ -93,7 +99,7 @@ function byCases(cases, now) {
 // That a step of `steps`, which run a rule's checks, failed on a pull request in the span, or nothing.
 function byFires(steps, now) {
   const fired = steps.filter(x => (now.fired?.[x] ?? 0) > 0);
-  return fired.length ? [`its check fired ${times(fired.reduce((sum, x) => sum + now.fired[x], 0), "time")} on pull requests (${fired.join("; ")})`] : [];
+  return fired.length ? [`${times(fired.reduce((sum, x) => sum + now.fired[x], 0), "recorded step failure")} on pull requests (${fired.join("; ")})`] : [];
 }
 
 // That `n` corrections name a rule as one that would have prevented them, or nothing.
@@ -113,7 +119,7 @@ function unreadOf(checks, runs, now) {
   return [
     ...(idle.length ? [`its check is run by no step of a workflow (${idle.join(", ")})`] : []),
     ...(checks.length && !now.fired ? ["the span's failed steps were not counted"] : []),
-    ...(checks.length && now.fired && !now.whole ? [`its check's fires before ${now.from ?? "the first span"} were not counted, or the core's start could not be read from git`] : []),
+    ...(checks.length && now.fired && !now.whole ? [`step failures before ${now.from ?? "the first span"} were not counted, or the core's start could not be read from git`] : []),
     ...(now.prevented ? [] : ["the span's corrections that name a rule were not counted"]),
   ];
 }
@@ -156,8 +162,8 @@ export function step(r, a) {
   if (a.changes.answer === "no" || a.reaches.answer === "no") {
     const question = a.changes.answer === "no" ? "does it change what happens" : "does it reach the session when its case comes up";
     return atStart
-      ? { step: "moves", question, what: `it changes nothing: step 1, read at a start, it moves to a file read on need.${floor}` }
-      : { step: "goes", question, what: `it changes nothing: step 2, read on need, it goes to the archive with its reason and its last numbers, free to return; one moved there goes only where nothing changed after its move.${floor}` };
+      ? { step: "moves", question, what: `step 1, read at a start, it moves to a file read on need.${floor}` }
+      : { step: "goes", question, what: `step 2, read on need, it goes to the archive with its reason and its last numbers, free to return; one moved there goes only where nothing changed after its move.${floor}` };
   }
   if (atStart) return { step: "cheaper", question: "what does it cost where it lives", what: `it stays, and may be made cheaper: moved to a file read on need where its case still reaches it there, or its text made a check or a hook that says the mend.${floor}` };
   if (checkCost(a.cost)) return { step: "cheaper", question: "what does it cost where it lives", what: `it stays, read on need, and its check may be made cheaper, weighed as scripts/check-cost.mjs weighs a check.${floor}` };

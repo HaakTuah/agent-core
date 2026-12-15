@@ -133,7 +133,7 @@ function judged(r, { named, numbers, cases, steps, starts, toolStarts, called, h
 // A listed rule's line: its step, the question that decided it, each answer and its numbers.
 const lineOf = (r, { a, s }, n, now) => `- ${r.key}: ${s.what} Decided by: ${s.question}. Changes what happens: ${a.changes.answer}, ${a.changes.why.join("; ")}. Reaches the session: ${a.reaches.answer}, ${a.reaches.why.join("; ")}. Costs where it lives: ${costSaid(a.cost)}. Its number: ${n ?? "none named"}; cited ${now.cited?.[r.key] ?? 0} times.`;
 
-const reading = (p, now, seen) => `- Read: the pruning of ${now.at}, against ${p.at(-2)?.at ?? "none before it"}; ${Object.keys(now.without ?? {}).length} staged cases run with their rules taken out; counts from ${now.from ?? "the start"}, over ${now.merged ?? "an uncounted number of"} merged pull requests; checks' fires from ${seen.from ?? "the start"}, ${seen.whole ? "the core's start" : "not reaching back to the core's start"} (\`scripts/pruning.mjs\`).`;
+const reading = (p, now, seen) => `- Read: the pruning of ${now.at}, against ${p.at(-2)?.at ?? "none before it"}; ${Object.keys(now.without ?? {}).length} staged cases run with their rules taken out; counts from ${now.from ?? "the start"}, over ${now.merged ?? "an uncounted number of"} merged pull requests; step failures counted from ${seen.from ?? "the start"}, ${seen.whole ? "the core's start" : "not reaching back to the core's start"} (\`scripts/pruning.mjs\`).`;
 
 // The list's lines. `all`: the rules (rules.mjs's); `named`: the entries' "holder"; `numbers`: their "number";
 // `record`; `cases`: the staged cases ({ name, holds }); `steps`: the workflows' steps, { path: [{ name, run }] };
@@ -169,6 +169,7 @@ export function list(input) {
     ...first(refs),
     reading(p, now, seen),
     ...(goes.length ? [] : ["- Nothing moves or goes: every rule judged changes what happens and reaches the session."]),
+    "- A failed step counts toward change. A shared step cannot identify which check failed. An intervention alone cannot show harm prevented. Silence cannot rule out deterrence. Compare the outcome with and without the rule in staged cases and examine what correction reports attribute to it. Say where the benefit remains unknown.",
     ...(refs ? decisions(rows, refs, now, numbers) : rows.map(x => lineOf(x.r, x, numbers[x.r.key], now))),
     `- Stays: ${stays} rule${stays === 1 ? "" : "s"} read on need, with no check that costs, that change what happens and reach the session, however rarely they fire.`,
     ...costLines(p),
