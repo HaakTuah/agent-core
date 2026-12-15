@@ -3,6 +3,8 @@
 Read where the monthly state report's step leads, and when its findings list changes: the path
 `scripts/review-record.mjs`. How a pull request is reviewed: `tasks/reviews.md`.
 
+Issue numbers refer to agent-core.
+
 - **A finding seen twice becomes a check** (#254). By default a kind of finding stays a point a
   review holds a change to, and needs nothing more. Once the findings of a second pull request name the same rule
   that stands (the core's, or the project's own in its `AGENTS.md` or `SECURITY.md`), which
