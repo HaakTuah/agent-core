@@ -2,7 +2,9 @@
   "rule": "tasks/reviews.md: One fallback reviewer a pull request",
   "behind": [
     "#1134.3",
-    "#2048"
+    "#2048",
+    "#2649"
   ],
-  "number": "findings; outcome: fast"
+  "number": "findings; outcome: fast",
+  "noCheck": "Reviewers may share a login and a session may lose its context. No host record identifies each independent launch or resumption."
 }

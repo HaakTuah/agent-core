@@ -1,4 +1,5 @@
 {
   "rule": "tools/claude.md: Who builds",
-  "holder": "describes"
+  "holder": "describes",
+  "behind": ["#2697.2"]
 }

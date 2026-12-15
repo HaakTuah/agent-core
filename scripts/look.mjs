@@ -46,7 +46,7 @@
 //     in days with no fix in flight, as the open pull requests listed above show, and a state that does not say it
 //     waits, in the core and in every project, oldest first, those that wait apart.
 //   - Reviews past one session a revision (review-sessions.mjs; #2466): of the pull requests merged over the last day, a
-//     revision with more code or security verdicts than tasks/reviews.md, point 1, gives, and a design check repeated.
+//     repeated combined or focused reading or excess paired verdicts (tasks/reviews.md, point 1).
 //   - Ideas a call of the stand-in's missed (stand-in-missed.mjs; #2544): an open idea that still lacks a verdict and
 //     had stood a day on the stand-in's list when a verdict of its was posted on another.
 //   - The orchestrator's lease (lease.mjs; #1106), where one stands: renewed by two sessions, or its holder's wakes more

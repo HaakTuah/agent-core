@@ -5,7 +5,7 @@
 // quoted title of a rule or heading of the core), so no pointer is left to follow; its "Held by" sentence left out, so
 // the session is given the rule and never how a check finds a breach or where it stops; in a project, each path of the
 // core's own named as its copy holds it; each slot filled, from the manifest's row (in the core, from its AGENTS.md's
-// "The slots here:"), else from the default the core's README gives, and each word the manifest's "Names" gives beside
+// "The slots here:"), else from the default scripts/slots.json gives, and each word the manifest's "Names" gives beside
 // it. A check that fires gives it with what in the change breaks the rule and the mend: the printer gives, after a
 // failed check's output, what fired() here gives (#692, point 12), and the rule on what the session does then. Reads only. Node's own modules and the scripts beside it.
 //
@@ -17,7 +17,7 @@ import { corePath, manifestText, MANIFEST } from "./core-path.mjs";
 import { withHidden } from "./hidden.mjs";
 import { named } from "./holders.mjs";
 import { guard } from "./mend.mjs";
-import { ownText } from "./own-read.mjs";
+import { slotDefinitions } from "./slots.mjs";
 import { ROOT, rules } from "./rules.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
@@ -97,19 +97,6 @@ export function unheld(line) {
 }
 
 // ---- the slots and the names ----
-
-/** The slots the core's README names (its table under "Slots"), each with the default its mark gives, "left out, …",
- *  or null where a script reads it and the README gives none. */
-export function slotDefaults(readme) {
-  const part = String(readme ?? "").split(/^## Slots\s*$/mu)[1]?.split(/^## /mu)[0] ?? "";
-  const out = new Map();
-  for (const row of part.split("\n").filter(l => /^\|\s*\*/u.test(l))) {
-    const cells = row.split("|").slice(1, -1).map(c => c.trim());
-    const left = /left out, (.+)$/u.exec(cells[2] ?? "");
-    for (const m of cells[0].matchAll(/\*([^*]+)\*/gu)) out.set(m[1].trim(), left ? left[1] : null);
-  }
-  return out;
-}
 
 /** The slots a project's manifest fills: each row of its table under "Slots", its italic names and what is "Here". */
 export function manifestSlots(manifest) {
@@ -248,14 +235,13 @@ export function ofCheck(all, holdersOf, check) {
 export function context(cwd = process.cwd(), root = ROOT) {
   // (each a file of the core's own, read so that a link out of it is not followed; a rule file with its hidden part,
   // hidden.mjs, so that a rule or the slots a trial's setup moved there are read under their old file)
-  const read = p => ownText(p, { root });
   const all = rules(root, { agents: true });
   const titles = titlesOf(all, [...new Set(all.map(r => r.file))].map(f => withHidden(root, f)));
-  const defaults = slotDefaults(read(path.join(root, "README.md")));
+  const defaults = slotDefinitions(root);
   const manifest = manifestText(path.join(cwd, MANIFEST));
   const own = manifest === null ? coreSlots(withHidden(root, "AGENTS.md")) : manifestSlots(manifest);
   // (a value is given as a rule is, its citations taken out)
-  const values = new Map([...defaults].map(([n, v]) => [n, own.get(n) ?? v]));
+  const values = new Map([...defaults].map(([n, v]) => [n, own.get(n) ?? v.default]));
   for (const [n, v] of own) if (!values.has(n)) values.set(n, v);
   for (const [n, v] of values) if (v) values.set(n, uncited(v, titles));
   const copy = manifest === null ? "" : corePath(cwd);
