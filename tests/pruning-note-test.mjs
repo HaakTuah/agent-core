@@ -24,7 +24,7 @@ const cutoff = "2026-11-03T10:00:00Z", later = "2026-11-03T12:00:00Z";
 const exact = { ...p.at(-1), to: cutoff }, next = { at: "2026-11-03" };
 const record = { prunings: [exact, next] };
 assert.ok(list({ ...input, record: { prunings: [exact] }, full: true })
-  .some(line => line.includes(quiet.key) && line.includes(`to ${cutoff}`)));
+  .some(line => line.includes(quiet.key) && line.includes(`no recorded step failure from ${exact.from} to ${cutoff}`)));
 const initial = spanOf({ prunings: [] }, Date.parse(later));
 assert.deepEqual(initial, { from: "2026-09-02T12:00:00Z", to: later });
 assert.equal((Date.parse(initial.to) - Date.parse(initial.from)) / 864e5, EVERY * 31,
@@ -58,6 +58,26 @@ assert.match(text, /Too early.*Young \(3\)/u);
 assert.match(text, /could not be read from git.*Unknown/u);
 assert.match(text, /review guidelines.*owner's yes/u);
 assert.match(text, /guards against rare and severe harm, judged by its staged case alone/u);
+for (const report of [text, full]) {
+  assert.match(report, /A shared step cannot identify which check failed/u);
+  assert.match(report, /An intervention alone cannot show harm prevented/u);
+  assert.match(report, /Silence cannot rule out deterrence/u);
+  assert.doesNotMatch(report, /its check fired|its check never fired|it changes nothing/u);
+}
+assert.match(text, /Loud — cheaper \| yes yes \(step\)/u);
+assert.match(text, /Still — cheaper \| yes yes \(case\)/u);
+
+// Two checks on one failed step. A separate correction names only one rule.
+const shared = R("tasks/b.md", "Shared");
+const same = { ...input, all: [...input.all, shared],
+  steps: { ...steps, ".github/workflows/tests.yml": [{ name: "A and B", run: "node scripts/a.mjs && node scripts/b.mjs" }] },
+  named: { ...named, [shared.key]: ["check: scripts/a.mjs", "check: scripts/b.mjs"] },
+  record: { prunings: [{ ...p.at(-1), prevented: { [shared.key]: 1 } }] } };
+const short = list(same).join("\n"), details = list({ ...same, full: true });
+assert.match(short, /Loud — cheaper \| yes yes \(step\)/u);
+assert.match(short, /Shared — cheaper \| yes yes \(step, correction\)/u);
+assert.match(details.find(l => l.startsWith(`- ${shared.key}:`)), /yes, 2 recorded step failures on pull requests \(\.github\/workflows\/tests.yml#A and B\); 1 correction names it/u);
+assert.match(details.find(l => l.startsWith(`- ${loud.key}:`)), /yes, 2 recorded step failures on pull requests \(\.github\/workflows\/tests.yml#A and B\)\. Reaches/u);
 const empty = { ...input, record: { prunings: [] } };
 assert.ok(list(empty).join("\n").length < 65536 && list(empty).at(-1).startsWith("- No pruning is recorded"));
 const one = { ...empty, none: [tool.key], proposals: { [tool.key]: { mark: "check", why: "a short reason" } } };
