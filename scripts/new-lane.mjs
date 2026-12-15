@@ -1,18 +1,16 @@
-// Whether a new lane merges sooner (roles/orchestrator.md, "A new lane only where it merges sooner"; #702, #2466), for
-// every project that takes the core: before the orchestrator starts a session on a new pull request, it says `start` or
-// `hold`, with its numbers. The wait ahead is the ready pull requests into the default branch times a merge's time, the
-// median minutes from a pull request's turn to its merge (merge-line.mjs --measure), of the last 30 merged
-// (merge-line-measure.mjs, beside this file). A lane's time, from a builder's start to its pull request's first marking
-// ready, the host does not record: the orchestrator gives it with --lane, the median of its builders' it recorded. It
-// holds where the wait ahead is longer than that: such a pull request would be ready before its turn, and wait. With no
-// --lane it says `start`, naming the floor the host shows, the median minutes from a draft's opening to its first
-// marking ready: a builder opens its draft late, so it reads about ten times short (#2524) and holds nothing. It says
-// `start` whatever the line for what the rule does not hold (--exempt): a fresh builder on an open pull request
-// (`open-pr`), a bug (`bug`), work that makes a merge faster (`faster-merge`) or long or blocked work others wait on
-// (`others-wait`); and where nothing was measured. It reads; it writes nothing. gh and Node's own modules.
+// Before each new lane (roles/orchestrator.md). Reads GitHub, writes nothing. Exit 0 start, 1 hold, 2 unread.
+//   node core/scripts/new-lane.mjs --repo owner/name [--lane minutes] [--reviews N] [--ci N] [--building N]
+//     [--complete 4,7] [--parked 9,10] [--blocked] [--late]
+//     [--exempt open-pr|faster-merge|others-wait --pr N | --exempt bug --urgent issue-number]
 //
-//   node core/scripts/new-lane.mjs --repo <owner>/<name> [--lane <minutes>] [--exempt <open-pr | bug | faster-merge | others-wait>]
-//       start (exit 0) or hold (exit 1), with its numbers; a refusal, or GitHub not answering, exit 2
+// Give the median builder minutes to ready, or a conservative estimate from comparable work. Give the total
+// active PRs (including the candidate) reviewers and CI can each serve over that interval and the next turn.
+// Use actual assignments, queued runs, completions and remaining work. Allow for other users of each resource.
+// --building counts starts without PRs. Name promotable drafts and separately PRs unable to use any capacity
+// in that interval (e.g. an owner hold). --blocked means the candidate itself must wait, --late the look's
+// ready-wait issue stands. Record the evidence, including urgency or how the named PR will advance, in the lease.
+// On other hosts apply the same comparison to their inventory and merge times.
+import { parseArgs } from "node:util";
 import { aRepository, oneLine } from "./guards.mjs";
 import { ghApi } from "./labels.mjs";
 import { Refused, measure, refuse } from "./merge-line-measure.mjs";
@@ -21,55 +19,119 @@ import { medianOf } from "./merge-wait.mjs";
 import { started } from "./started.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
-// What the rule does not hold, each with the words the verdict says.
-export const EXEMPT = {
-  "open-pr": "a fresh builder on an open pull request",
-  bug: "a bug, which does not wait",
-  "faster-merge": "work that makes a merge faster",
-  "others-wait": "long or blocked work others wait on",
-};
+const usage = "run node core/scripts/new-lane.mjs --repo owner/name with the options in its header";
+const string = /** @type {const} */ ({ type: "string", multiple: false }), flag = /** @type {const} */ ({ type: "boolean" });
+const options = { repo: string, lane: string, reviews: string, ci: string, building: string,
+  complete: string, parked: string, blocked: flag, late: flag, exempt: string, pr: string, urgent: string };
 
-// The ready pull requests open into `branch`, of at most 10 pages.
-export function readyInto(repo, branch, gh = ghApi) {
-  let ready = 0;
-  for (let page = 1; page <= 10; page++) {
-    const rows = listPage(`repos/${repo}/pulls?state=open&per_page=100&page=${page}`, gh);
-    ready += rows.filter(p => p && typeof p === "object" && p.draft === false && p.base?.ref === branch).length;
-    if (rows.length < 100) break;
-  }
-  return ready;
+function count(value, field) {
+  if (!/^\d+$/u.test(value) || !Number.isSafeInteger(Number(value))) refuse(`--${field} needs a nonnegative whole number`, usage);
+  return Number(value);
 }
 
-// The verdict: { start, line }. `m` is the measure (merge-line-measure.mjs), `ready` the ready pull requests open,
-// `lane` the minutes --lane gives, or null.
-export function verdict(m, ready, exempt = null, lane = null) {
-  if (exempt) return { start: true, line: `start: ${EXEMPT[exempt]}, which the rule does not hold whatever the line.` };
-  const turn = medianOf(m?.minutes ?? []);
-  if (turn === null) return { start: true, line: `start: not measured (${m?.read ?? 0} merged pull requests read), so nothing holds it.` };
-  const ahead = Math.round(ready * turn * 10) / 10;
-  const numbers = `${ready} ready pull request${ready === 1 ? "" : "s"} × ${turn} min a merge (the median of the last ${m.read} merged) = ${ahead} min of line ahead`;
-  if (lane === null) {
-    const floor = medianOf(m?.built ?? []);
-    return { start: true, line: ownMend`start: ${numbers}; a lane takes ${floor === null ? "a time not read" : `at least ${floor} min (from its draft's opening to ready, ${m.built.length} of them opened as drafts)`}, a floor that holds nothing. Mend: give --lane, the median minutes your builders took from their start to ready.` };
+function numbers(value, field) {
+  if (value === undefined) return new Set();
+  const ids = value.split(",").map(x => count(x, field));
+  const set = new Set(ids);
+  if (set.has(0) || set.size !== ids.length) refuse(`--${field} needs distinct pull request numbers`, usage);
+  return set;
+}
+
+function request(argv) {
+  let parsed;
+  try { parsed = parseArgs({ args: argv, options, tokens: true }); }
+  catch { refuse("invalid or missing lane option", usage); }
+  const { values: v, tokens } = parsed;
+  if (tokens.length !== Object.keys(v).length) refuse("repeated lane option", usage);
+  if (!aRepository(v.repo ?? "")) refuse("no repository was named", usage);
+  if (v.lane !== undefined && !(/^\d{1,5}(?:\.\d+)?$/u.test(v.lane) && Number(v.lane) > 0))
+    refuse("--lane needs a number of minutes above 0", usage);
+  const number = key => v[key] === undefined ? undefined : count(v[key], key);
+  return { ...v, lane: Number(v.lane) || null, building: number("building") ?? 0,
+    reviews: number("reviews"), ci: number("ci"), pr: number("pr"), urgent: number("urgent"),
+    complete: numbers(v.complete, "complete"), parked: numbers(v.parked, "parked") };
+}
+
+// No partial inventory, even when a changing page repeats a PR or the last permitted page fills.
+function inventory(repo, gh) {
+  const open = new Map();
+  for (let page = 1; page <= 10; page++) {
+    const rows = listPage(`repos/${repo}/pulls?state=open&per_page=100&page=${page}`, gh);
+    if (rows.length > 100) throw new Error("oversized open pull request page");
+    for (const p of rows) {
+      if (!Number.isSafeInteger(p?.number) || p.number <= 0 || open.has(p.number) || typeof p.draft !== "boolean" ||
+        typeof p.base?.ref !== "string" || !p.base.ref.trim()) throw new Error("incomplete or repeated open pull request");
+      open.set(p.number, p);
+    }
+    if (rows.length < 100) return open;
   }
-  return ahead > lane
-    ? { start: false, line: `hold: ${numbers}; a lane takes ${lane} min from its start to ready (--lane). A pull request opened now would wait for its turn: keep the builders on the line (roles/orchestrator.md, "A new lane only where it merges sooner").` }
-    : { start: true, line: `start: ${numbers}; a lane takes ${lane} min from its start to ready (--lane).` };
+  throw new Error("open pull request list may be incomplete after ten pages");
+}
+
+function checkPriority(v) {
+  if (v.exempt !== undefined && !["open-pr", "bug", "faster-merge", "others-wait"].includes(v.exempt))
+    refuse("unknown lane exemption", usage);
+  if (v.exempt === "bug") {
+    if (!v.urgent || v.pr !== undefined) refuse("an urgent bug needs --urgent and its issue number", usage);
+  } else if (v.urgent !== undefined || (v.exempt ? !v.pr : v.pr !== undefined))
+    refuse("name an open pull request with --pr only for a handover or work that advances it", usage);
+  if (v.exempt === "others-wait" && !v.parked.has(v.pr)) refuse("name the blocked pull request in --parked", usage);
+}
+
+function workload(v, open, branch) {
+  let ready = 0, drafts = 0, other = 0;
+  for (const [n, p] of open) {
+    if (v.parked.has(n)) continue;
+    if (p.base.ref !== branch) other++;
+    else if (p.draft) drafts++;
+    else ready++;
+  }
+  const active = ready + drafts + v.building + other;
+  // Other bases also compete for reviews and runners. Charge them to the proxy until both stages are known.
+  const observed = v.reviews !== undefined && v.ci !== undefined;
+  return { active, observed, ahead: observed ? active - other : active,
+    text: `${ready} ready, ${drafts} drafts into default branch, ${other} into other branches, ${v.complete.size} identified for promotion, ${v.building} without PRs, ${v.parked.size} parked` };
+}
+
+// A turn is measured from the later of ready and the preceding merge. At equality the new PR can go next.
+// Where one stage is unknown, the observed end-to-end line stands in for it. Without a timed line, grow an
+// active queue only on explicit evidence of room in BOTH stages. An empty queue can always get its first sample.
+function decision(v, work, ahead, lane) {
+  if (v.blocked) return "candidate blocked";
+  if (["open-pr", "bug"].includes(v.exempt)) return null;
+  if (v.late) return "ready wait past the mark";
+  if (work.active >= (v.reviews ?? Infinity)) return "review capacity committed";
+  if (work.active >= (v.ci ?? Infinity)) return "CI capacity committed";
+  if (v.complete.size) return "promote eligible drafts first";
+  if (v.exempt && work.observed) return null;
+  if (ahead === null || !lane) return work.active && !work.observed ? "finish active work or supply capacity evidence" : null;
+  return ahead <= lane ? null : "finish work ahead";
+}
+
+function verdict(v, open, m) {
+  const work = workload(v, open, m.branch), turn = medianOf(m.minutes);
+  const lane = v.lane ?? medianOf(m.built);
+  const ahead = turn > 0 ? Number((work.ahead * turn).toFixed(1)) : null;
+  const reason = decision(v, work, ahead, lane);
+  const wait = turn > 0 ? `${work.ahead} × ${turn} min a merge (median of ${m.read}) = ${ahead} min ahead` : "merge time unknown";
+  const duration = v.lane ? `${lane} min to ready (--lane)` : lane > 0 ? `${lane} min draft floor` : "lane time unknown";
+  const evidence = `${work.text}. ${wait}, ${duration}. Review ${v.reviews ?? "unknown"}, CI ${v.ci ?? "unknown"}`;
+  const priority = v.exempt ? ` (${v.exempt} #${v.urgent ?? v.pr})` : "";
+  const result = reason ? `hold: ${reason}` : v.exempt ? "start: priority" : "start: room for work";
+  return { start: !reason, line: `${result}${priority}. ${evidence}.` };
 }
 
 export function main(argv, { gh = ghApi, say = console.log } = {}) {
-  const opt = k => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
-  const repo = opt("--repo"), exempt = opt("--exempt") ?? null, given = opt("--lane");
-  const usage = `run node core/scripts/new-lane.mjs --repo <owner>/<name> [--lane <minutes>] [--exempt <${Object.keys(EXEMPT).join(" | ")}>]`;
-  if (!aRepository(repo ?? "")) refuse("no repository was named", usage);
-  if (argv.includes("--exempt") && !Object.hasOwn(EXEMPT, exempt ?? "")) refuse(`${JSON.stringify(String(exempt)).slice(0, 40)} is nothing the rule exempts`, usage);
-  const lane = argv.includes("--lane") ? (/^\d{1,5}(?:\.\d+)?$/u.test(given ?? "") && Number(given) > 0 ? Number(given) : null) : null;
-  if (argv.includes("--lane") && lane === null) refuse(`--lane ${JSON.stringify(String(given)).slice(0, 40)} is no number of minutes above 0`, usage);
-  if (exempt) { say(verdict(null, 0, exempt).line); return 0; }
-  const m = measure({ repo, gh });
-  const v = verdict(m, readyInto(repo, m.branch, gh), null, lane);
-  say(v.line);
-  return v.start ? 0 : 1;
+  const v = request(argv);
+  checkPriority(v);
+  const m = measure({ repo: v.repo, gh });
+  const open = inventory(v.repo, gh);
+  for (const n of v.complete) if (!open.get(n)?.draft || v.parked.has(n)) refuse("only active drafts can be complete", usage);
+  for (const n of v.parked) if (!open.has(n)) refuse("only open pull requests can be parked", usage);
+  if (v.pr && !open.has(v.pr)) refuse("--pr needs an open pull request", usage);
+  const result = verdict(v, open, m);
+  say(result.line);
+  return result.start ? 0 : 1;
 }
 
 if (started(import.meta.url)) {

@@ -102,19 +102,22 @@ nothing yet.
   bound to it.
   - It first checks that the session cleaned up and does so for one that could not.
   - Never deleted; never one the owner works in or that waits only on the owner's yes.
-- **A new lane only where it merges sooner**. By default each independent entry chosen gets a lane, cleaning
-  its share by the codebase's state where the look's cleaning issue stands (`tasks/cleaning.md`): most while in debt, a quarter
-  while paying down. The one condition that changes it: a PR opened now could not merge before the wait ahead is over
-  (the ready PRs times a merge's time, past its builders' median from start to ready), or the look's issue "Ready pull
-  requests wait past the mark" stands (`tasks/test-runs.md`, "Ready work has a time mark"). Before each start of
-  a session on a new PR, the orchestrator runs `core/scripts/new-lane.mjs`, with `--lane <that median>` where it
-  recorded one, and writes its verdict in the wake's lease; on `hold`, or while the issue stands, it starts none
-  and keeps its builders on the line: the next few kept ready, what makes a merge faster, long or blocked work others
-  wait on. It does not mean a session idles where a lane would speed things up, that a bug waits, nor that an entry the
-  owner asked for waits for cleaning's share, a target the look shows. Reason: a PR opened behind a day of line cannot
-  merge for a day, goes stale and starts runs that hold the front back; at a given pace of merging the wait grows with
-  the work in flight; a share nobody hands out is never got. Held, in part, by `core/scripts/new-lane.mjs`, which says
-  `hold` there; that it is run, and that no lane starts while the look's issue stands, by nothing yet.
+- **A new lane only where it merges sooner**. By default the orchestrator starts each chosen independent line.
+  On every wake and before adding work, advance existing PRs first. Check each draft's implementation, remaining
+  steps, dependencies, explicit holds and reusable proof. Take the next step. Promote eligible drafts as reviewers
+  and checks can take them, never waiting for a ready-only check. Keep reviews, fixes and merges moving in order
+  (`tasks/reviews.md`, `tasks/hosts.md`). Preserve every gate.
+  - Before each start run `core/scripts/new-lane.mjs --repo owner/name` as its header says. Count all active work,
+    including earlier starts and exceptions. Give known review and CI capacity separately and minutes to ready.
+    Use merge turns and the draft floor where needed. Without timing, grow active work only on evidence of both.
+    On another host compare its figures the same way. Record evidence and verdict in the lease.
+  - On `hold`, an unread line or the look's "Ready pull requests wait past the mark" issue, finish work in hand.
+    Keep useful independent work going. A handover adds no PR. For an urgent defect record the harm and shift
+    discretionary capacity to the fix. Bypass a long line for a throughput fix or dependency only with room in
+    both stages and a specific PR it advances, never past the look's hold (`tasks/test-runs.md`).
+  - While the cleaning issue stands, aim to give cleaning most chosen lines in debt, a quarter while paying down
+    (`tasks/cleaning.md`). It does not delay an owner request. Reason: waiting PRs go stale and repeat checks.
+    Held in part by `core/scripts/new-lane.mjs`. Nothing checks the inputs' truth or that sessions follow it.
 - **One queue-only pull request at a time** (#1413, point 7). By default the orchestrator keeps open at most one pull
   request that changes the *progress file* alone, adding each new line to it. Nothing changes it. It does not mean a
   line waits to gather others. Reason: 47 of the core's 392 pull requests merged from 19 to 26 November 2026 were such,
