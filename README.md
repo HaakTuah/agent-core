@@ -95,9 +95,9 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
 1. **An exact copy under `core/`** (or the folder the manifest's `Core:` line names, or carried by a library of the
    project's: point 8), pinned to one commit of this repository and never edited by hand: everything but
    `reports/`, the dated reports of this repository's own changes, `words/`, the record of the owner's word behind the
-   archive, `tests/`, the tests of the core's own scripts, and the core's own rules in `AGENTS.md`, `CLAUDE.md` and
-   `core-changes/`. Each stays here alone from the pin whose `.gitattributes` first leaves it out (core archive 165,
-   #252, #527, #2590, #692). The packages of other publishers its scripts run are never in the copy: its
+   archive, `tests/`, the core's tests, its own rules in `AGENTS.md`, `CLAUDE.md` and `core-changes/`, and its own
+   `.claude/skills/`. Each stays here alone from the pin whose `.gitattributes` first leaves it out (core archive 165,
+   #252, #527, #2590, #692, #2594). The packages of other publishers its scripts run are never in the copy: its
    `.packages/package-lock.json` names each, at one exact version, and `core/scripts/install.mjs` installs them from
    npm's registry into `core/.packages/node_modules/`, which the copy's `.gitignore` keeps out of git (a dot folder, so
    that no workspace pattern of the project's own package list takes the copy's package list in): the sync runs it after
@@ -484,7 +484,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      templates and settings are its own, written for its *owner's account*. The core's `AGENTS.md` and `CLAUDE.md`,
      which bind no project, stay out of the copy (point 1): a tool that loads a rule file of any folder it works in
      (`tasks/tools.md`), as Claude Code does the first time a session reads a file there, would load them whole into
-     every project session that opens a file under `core/` (#2590).
+     every project session that opens a file under `core/` (#2590). Claude Code can also discover nested skills then.
+     Leaving out the core's `.claude/skills/` keeps the project's own selection of modules in effect (#2594).
 6. **What only it has** stays in its own rule files: what it is, its commands, its queue, its own rules, with pointers
    into `core/`.
 7. **Where a module's rule does not fit it,** its manifest lists the difference under "Differences" (core archive 161):

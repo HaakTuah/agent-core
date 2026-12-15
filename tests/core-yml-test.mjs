@@ -51,12 +51,16 @@ fs.cpSync(root, theCore, { recursive: true, filter: src => {
   return !(slash(src).endsWith("/.git") || slash(src).endsWith("/node_modules")) && (!unread.includes(rel.split("/")[0]) || read.some(f => f === rel || f.startsWith(`${rel}/`)));
 } });
 git(theCore, "init", "-q", "-b", "main");
+// A predates the exclusion of the core's Claude skills. B carries the actual attributes.
+const attrs = fs.readFileSync(path.join(theCore, ".gitattributes"), "utf8");
+write(theCore, ".gitattributes", attrs.replace("/.claude/skills export-ignore", ""));
 const terms = fs.readFileSync(path.join(theCore, ".github/workflows/personal-terms.yml"), "utf8");
 write(theCore, ".github/workflows/personal-terms.yml", `${terms}# A\n`);
 git(theCore, "add", "-A");
 git(theCore, "commit", "-q", "-m", "A");
 const A = git(theCore, "rev-parse", "HEAD");
 write(theCore, ".github/workflows/personal-terms.yml", terms);
+write(theCore, ".gitattributes", attrs);
 git(theCore, "commit", "-q", "-am", "B");
 const B = git(theCore, "rev-parse", "HEAD");
 const SIDE = git(theCore, "commit-tree", `${B}^{tree}`, "-p", B, "-m", "off main");
@@ -79,7 +83,7 @@ git(theCore, "commit", "-q", "-m", "E");
 const E = git(theCore, "rev-parse", "HEAD");
 // F: top-level files whose names are near the core's own rule files' (#2611), so each guard of the loop in core.yml that
 // keeps them apart is held: the dot read as a dot (AGENTS_md, AGENTSxmd) and the line matched whole (AGENTS.mdx)
-const near = ["AGENTS_md", "AGENTSxmd", "AGENTS.mdx"];
+const near = ["AGENTS_md", "AGENTSxmd", "AGENTS.mdx", ".claude/skills-old/x", "x/.claude/skills/x"];
 for (const name of near) write(theCore, name, "a file of the core's, kept in the copy\n");
 git(theCore, "add", "-A");
 git(theCore, "commit", "-q", "-m", "F");
@@ -157,7 +161,9 @@ fails("a call pinned off the core's main", "is not a commit of the core's main",
 fails("a call written in another form", "a call to the core not written", { ".github/workflows/core.yml": CALLS().replace(`core.yml@${A}`, "core.yml@main") });
 fails("a call written in other letters, and in another form", "a call to the core not written", { ".github/workflows/core.yml": CALLS().replace(`${CORE}/.github/workflows/core.yml@${A}`, `${CORE.toLowerCase()}/.github/workflows/core.yml@main`) });
 fails("a call in a workflow ending .yaml, quoted", `personal-terms.yml: ${SIDE} is not a commit of the core's main`, { ".github/workflows/other.yaml": `on: push\njobs:\n  terms:\n    uses: "${CORE}/.github/workflows/personal-terms.yml@${SIDE}"\n` });
-passes("a copy of an older commit of the core's main, each call at it", { "core-manifest.md": MANIFEST(A), ".github/workflows/core.yml": CALLS(A, A) }, { at: A });
+const skill = ".claude/skills/core-tasks-reviews/SKILL.md";
+passes("a copy of an older commit of the core's main, each call at it", { "core-manifest.md": MANIFEST(A), ".github/workflows/core.yml": CALLS(A, A) },
+  { at: A, then: dir => ok(fs.existsSync(path.join(dir, "core", skill)), "  (the older copy still has its skills)") });
 fails("a call pinned past the manifest's pin, where its workflow differs from the one at the pin", `personal-terms.yml at ${B} differs`, { "core-manifest.md": MANIFEST(A), ".github/workflows/core.yml": CALLS(B, A) }, { at: A });
 passes("a copy of a commit whose report git quotes the name of, the reports left out as the copy leaves them", { "core-manifest.md": MANIFEST(C) }, { at: C });
 fails("at that commit, a copy that differs outside the reports", "core/ differs from the core at its pin", { "core-manifest.md": MANIFEST(C), "core/README.md": "edited\n" }, { at: C });
@@ -169,6 +175,9 @@ if (D) {
 } else if (inPart("faults")) console.log("note a name holding a tab cannot be made here (Windows), so that case is not tried");
 passes("a copy of a commit whose .gitattributes keeps the core's tests to it, without them (#527)", { "core-manifest.md": MANIFEST(E) }, { at: E, then: dir => ok(!fs.existsSync(path.join(dir, "core", "tests")), "  (the copy holds no tests/)") });
 fails("at that commit, a copy that holds the core's tests all the same", "core/ differs from the core at its pin", { "core-manifest.md": MANIFEST(E), "core/tests/one-test.mjs": "a test of the core's\n" }, { at: E });
+passes("a project's skill beside a copy without the core's (#2594)", { [skill]: "project skill\n" },
+  { then: dir => ok(!fs.existsSync(path.join(dir, "core/.claude/skills")), "  (no nested Claude skills)") });
+fails("a copy with the core's skill restored", "core/ differs from the core at its pin", { [`core/${skill}`]: git(theCore, "show", `${B}:${skill}`) });
 fails("at a pin whose .gitattributes holds the lines, a copy that holds the core's CLAUDE.md all the same", "core/ differs from the core at its pin", { "core/CLAUDE.md": "the core's own rule file\n" });
 fails("and one that holds its AGENTS.md", "core/ differs from the core at its pin", { "core/AGENTS.md": "the core's own rule file\n" });
 passes("a copy of a commit with top-level files named near the core's rule files (AGENTS_md, AGENTSxmd, AGENTS.mdx), which the copy keeps (#2611)", { "core-manifest.md": MANIFEST(F) }, { at: F });

@@ -59,6 +59,9 @@ write("words/items-001.md", "the owner's own words\n");
 write("tests/one-test.mjs", "the core's own tests\n");
 write("core-changes/rules.md", "core only\n");
 write("setup/core-changes/x", "kept\n");
+const skill = ".claude/skills/core-tasks-reviews/SKILL.md";
+write(skill, "core only\n");
+write(`setup/${skill}`, "kept\n");
 
 const before = commit("* -text\n");
 ok(copyTree(before, repo) === whole(before), "a pin from before the line: the whole tree");
@@ -96,6 +99,15 @@ ok(allTree === archived(all) && !paths(allTree).some((p) => /^(reports|words|tes
 const changes = commit("* -text\n/core-changes export-ignore\n");
 ok(paths(ruleTree).includes("core-changes/rules.md") && copyTree(changes, repo) === archived(changes),
   "only pins with the line leave core-changes/ out at the root (#692)");
+
+const empty = commit("* -text\n/.claude/skills export-ignore\n");
+ok(copyTree(empty, repo) === archived(empty), "a folder left empty by the exclusion disappears too");
+write(".claude/skills-old/x", "kept\n");
+const skills = commit("* -text\n/.claude/skills export-ignore\n");
+const withoutSkills = copyTree(skills, repo);
+ok(git(core, "write-tree") === whole(skills), "computing the copy leaves the real index alone");
+ok(paths(ruleTree).includes(skill) && !paths(withoutSkills).includes(skill) && withoutSkills === archived(skills),
+  "the core's Claude skills leave the copy only at pins with their line (#2594)");
 
 // any other spelling of the line: the whole tree, so only a copy that still holds the folder can equal it
 for (const [what, attributes] of [
@@ -196,18 +208,12 @@ ok(lines.every((line) => KEPT.some((name) => line === `/${name} export-ignore`))
 const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
 const astray = tracked.filter((file) => /-test\.mjs$/.test(file) && !file.startsWith("tests/"));
 ok(lines.includes("/tests export-ignore") && astray.length === 0, "every test of the core's own scripts is under tests/, which the copy leaves out (#527)", astray.join(" "));
-// no file Claude Code loads by itself, with what it imports, the first time a session reads a file in its folder (a
-// CLAUDE.md, a CLAUDE.local.md, an AGENTS.md where that folder has no CLAUDE.md, a rule of .claude/rules/) stands in the
-// copy: under a project's core/ it would bring the core's own rules, which bind no project, into its sessions (#2590)
+// Files Claude Code loads when it first reads under core/ (#2590, #2594).
+ok(lines.includes("/.claude/skills export-ignore") && kept(skill) && !stays(skill),
+  "the core's Claude skills stay out of projects, still subject to trial");
 const loaded = tracked.filter((file) => /(?:^|\/)(?:CLAUDE|CLAUDE\.local|AGENTS)\.md$|(?:^|\/)\.claude\/rules\//.test(file) && !kept(file));
 ok(lines.includes("/AGENTS.md export-ignore") && lines.includes("/CLAUDE.md export-ignore") && loaded.length === 0, "no rule file Claude Code loads by itself stands in the copy (#2590)", loaded.join(" "));
-// (and the other way round: a file of another name under tests/, which a script a project runs might import, would be
-// missing from every copy, #614; but tests/mutation/, which pins the core's own mutation tool for its own workflow
-// (#581), holds its package files and no code a script could import, and so do tests/lint/, which pins its linter
-// (#589), tests/unused/, which pins its reader of code nothing uses (#591), and tests/trial-npm/, the npm a release's
-// trial installs, which toolchain.mjs reads only from the clone of the core under trial, never in a copy (#1598); and
-// tests/parts.json, each test's part of the suites, is read by the core's own tests workflow alone, through
-// scripts/tests-run.mjs, which no project runs, #1133)
+// The exceptions pin test tools and map the suites. Projects run none of them (#614).
 const tool = (file) => /^tests\/(?:mutation|lint|unused|trial-npm)\/(?:package\.json|package-lock\.json|\.npmrc)$/.test(file) || file === "tests/parts.json" || file === "tests/pure-sync-fixture.mjs";
 const strays = tracked.filter((file) => file.startsWith("tests/") && !/^tests\/[^/]+-test\.mjs$/.test(file) && !tool(file));
 ok(strays.length === 0, "tests/ holds the core's tests alone, the package files of the core's own mutation tool and of the trial's npm, and the map of the tests' parts, so nothing a project runs can lean on a file the copy leaves out (#614)", strays.join(" "));
