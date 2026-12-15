@@ -1,10 +1,12 @@
 # How code is put together
 
 Read when a system is designed, added or named, when code is ported or rewritten, and before a session writes more
-than about 50 lines for one job (#486): the kinds `system` and `port`. How what already stands is brought to it:
+than about 50 lines for one job: the kinds `system` and `port`. How what already stands is brought to it:
 `tasks/cleaning.md`. What the tests cost, their time marks among it: `tasks/tests.md`; how strong they are, and a test
 taken out: `tasks/test-strength.md`. A part whose gaps repeat, and one written anew where an authority says the whole
 set: `tasks/bugs.md`.
+
+Issue numbers refer to agent-core.
 
 A **system** is a part of the code that someone can describe in a sentence: what it offers the others. A project names
 its systems, and the marks below, in the config of its *shape check* (`core/scripts/shape.mjs`), which runs on every
@@ -17,7 +19,7 @@ one declared entrance.
   listed function may shrink and may not grow, and a listed import may go. The baseline shrinks freely
   (`--write`): a pull request that only improves on it passes, never one that makes anything worse, the check
   printing what the lowered baseline leaves out, which the next pull request that changes the baseline, or a
-  cleaning task, writes whole (#750, point 5), since improving pull requests that each rewrote the one baseline
+  cleaning task, writes whole, since improving pull requests that each rewrote the one baseline
   collided; the cost is that, until it is written, a later change could slip back to the old level unseen. An
   entry joins it in two cases only: the check reads more than it did (a system named, a mark lowered, the first
   baseline), where the base branch held the breach already; or there was no other way, where the baseline gives the
@@ -26,7 +28,7 @@ one declared entrance.
   debt, worked down by tasks (`tasks/cleaning.md`), and no project is asked to rewrite. Reason: the rules are there
   for a reason, and one earns from them only where they cannot slip. Held by the shape check, which reads the baseline
   against the pull request's base, and by the reviews for the reason given (`roles/shared/review-guidelines.md`).
-- **Only the owner turns the shape check off** (#1107). By default the shape check runs on every pull request, on the
+- **Only the owner turns the shape check off**. By default the shape check runs on every pull request, on the
   config the manifest's *shape check* row names, else the starter kit's. The one condition that changes it: that row
   says `none` with a reason, on the owner's word, and the pull request's base says so too; the check then passes,
   saying it is off and why, and no step asks for its config or baseline. The trigger is the owner's word that the
@@ -193,7 +195,7 @@ one declared entrance.
   "One fact, one place" forbids a second copy of a fact, and code joined too early is harder to change than two plain
   pieces. Reason: exact copies were held, and copies that differ only in their names were up to 2.5% of a codebase
   that nothing saw. Held by the copies check's report.
-- **A comment says why the code is so, never what changed** (#458). By default a comment explains what a reader cannot
+- **A comment says why the code is so, never what changed**. By default a comment explains what a reader cannot
   see in the code: a reason, a limit, a pointer to where the reason is written; what changed, when and for which task is
   git's to hold, in the commit's message and the pull request's description. The trigger is a line of a comment that
   holds a mark of a change in the shape check's list (a change's heading such as "Changed:", what the code was, a

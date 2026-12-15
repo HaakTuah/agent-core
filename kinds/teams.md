@@ -6,11 +6,11 @@ owners, their yeses or approvals: the kind `team`. In a project where one person
 and nothing here changes it. Where the core says "the owner", such a project reads "an owner", save where it names the yeses of floor
 rule 14, which are the higher right's, its approvals aside.
 
-**Who is an owner** (#250). By default the owners are the people the host lets write to the repository
+**Who is an owner**. By default the owners are the people the host lets write to the repository
 (on GitHub: the role `write`, `maintain` or `admin`), read from the host each time and kept in no list: any of them may
 give the project's agents a task and settle an open reading, and their word is the owner's word (floor rule 4). Where
 the host's rights cannot be read, the *owner's account* alone is an owner, and the session says so in its report. The
-`security-review` status reads them so (#412): a posted review counts from each, with nothing named. It does not mean
+`security-review` status reads them so: a posted review counts from each, with nothing named. It does not mean
 that an app or a bot the host lets write is an owner, nor an account the project's agents sign in with
 (`setup/server.md`), whose words are an agent's, though the status counts its posted review as a person's, since the
 host tells the two apart nowhere, that a right to read or triage is one, nor that a comment from an owner's account with
