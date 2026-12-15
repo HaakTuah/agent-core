@@ -151,6 +151,8 @@ ok(changedSince("o/r", () => JSON.stringify(["ahead", 0, 2, ["a.mjs", "b.mjs"]])
   const second = await one(row(1, body, ["needs-owner"]));
   const changed = await one(row(1, `${body}\nExtra text`, ["needs-owner"]));
   ok(JSON.stringify(p) === JSON.stringify(second) && p.bodyHash !== changed.bodyHash && JSON.stringify({ ...changed, bodyHash: p.bodyHash }) === JSON.stringify(p), "unchanged data gives an identical row and an unrelated body edit changes only its fingerprint");
+  const waitsElsewhere = await one(row(1, body.replace("x/y#5", "x/y#6"), ["needs-owner"]));
+  ok(waitsElsewhere.wait?.said === "x/y#6" && waitsElsewhere.sha === p.sha && waitsElsewhere.bodyHash !== p.bodyHash, "an edited wait is visible on the same head");
   const updated = row(1, body, ["needs-owner"]);
   updated[2] = "lane/y"; updated[3] = "b".repeat(40); updated[5] = false; updated[8] = "release";
   const revision = await one(updated);

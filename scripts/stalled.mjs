@@ -121,6 +121,7 @@ export const MERGES_SKIPPED = 10;
 
 const OPEN_PAGES = 50;
 const openRoute = repo => `repos/${repo}/pulls?state=open`;
+// A missing body projects as false. GitHub's explicit null says the pull request has no description.
 const PULL_ROW = '[.number, .title, .head.ref, .head.sha, .head.repo.full_name, .draft, (if has("body") then .body else false end), (.labels | if type == "array" then map(if type == "object" then .name else null end) else null end), .base.ref, .base.repo.default_branch]';
 
 // The open pull requests of `repo`, through `api` (gh api's route and --jq, as main gives it), page by page, since a
@@ -154,7 +155,8 @@ export function openPulls(repo, api) {
 }
 
 // The rows of a list GitHub gives a page at a time, through `api` as openPulls takes it, each row a line of JSON that
-// `jq` writes; up to `most` pages.
+// `jq` writes unless a reader is given for the whole page; up to `most` pages.
+/** @param {(text: string, page: number) => any[]} [readPage] */
 export function paged(api, route, jq, most = 30, readPage = text => text.split("\n").filter(Boolean).map(l => parseBounded(l))) {
   const rows = [];
   for (let page = 1; page <= most; page++) {
@@ -173,6 +175,19 @@ function inventoryPage(text, page) {
   return rows;
 }
 
+function descriptionFacts(body, labels, { waitsOn, issuesOf, createHash }) {
+  const description = body === null ? "" : typeof body === "string" ? body : null;
+  const wait = description === null ? null : waitsOn(description);
+  const needsOwner = Array.isArray(labels) && labels.every(label => typeof label === "string") ? labels.includes("needs-owner") : null;
+  return {
+    wait: wait?.said.length > 200 ? { ...wait, said: wait.said.slice(0, 200), truncated: true } : wait,
+    handOff: description === null ? null : handedOff(description),
+    declaredIssues: description === null ? null : issuesOf(description),
+    needsOwner, ownerMismatch: description === null || needsOwner === null ? null : needsOwner !== (wait?.kind === "the owner"),
+    bodyHash: description === null ? null : createHash("sha256").update(description).digest("hex"),
+  };
+}
+
 // Metadata for every open PR, ordered by number for comparison. Issue references are the description's first three
 // as issuesOf reads them. A null hash marks an unread body. With a hash, null wait means the line is absent and a
 // null wait kind means it was unrecognised. Label disagreement is unknown where the body or labels were unread.
@@ -188,18 +203,11 @@ export async function openInventory(repo, api) {
     const [number, , ref, sha, from, draft, body, labels, base] = row;
     if (seen.has(number)) throw new Error(`the open pull request list repeats #${number}`);
     seen.add(number);
-    const description = body === null ? "" : typeof body === "string" ? body : null;
     const headRepo = typeof from === "string" && repoInForm(from) ? from : null;
-    const wait = description === null ? null : waitsOn(description);
-    const needsOwner = Array.isArray(labels) && labels.every(label => typeof label === "string") ? labels.includes("needs-owner") : null;
     return {
       number, ref: name(ref), base: name(base), sha: typeof sha === "string" && BASE_FORM.test(sha) ? sha : null, headRepo,
       draft: typeof draft === "boolean" ? draft : null,
-      wait: wait?.said.length > 200 ? { ...wait, said: wait.said.slice(0, 200), truncated: true } : wait,
-      handOff: description === null ? null : handedOff(description),
-      declaredIssues: description === null ? null : issuesOf(description),
-      needsOwner, ownerMismatch: description === null || needsOwner === null ? null : needsOwner !== (wait?.kind === "the owner"),
-      bodyHash: description === null ? null : createHash("sha256").update(description).digest("hex"),
+      ...descriptionFacts(body, labels, { waitsOn, issuesOf, createHash }),
     };
   };
   const jq = `if type == "array" then map(if .state == "open" then ${PULL_ROW} else null end) else null end | @json`;
