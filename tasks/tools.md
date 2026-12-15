@@ -6,6 +6,8 @@ run is due: the kind `tool`; by a session that stops a task early, for its hand-
 which role: `tasks/roles.md`, "Tools are preferences". The cloud, a tool that runs agents side by side and a plain
 terminal are ways of running sessions (`tasks/ways.md`). The core gives them no agent-tool column.
 
+Issue numbers refer to agent-core.
+
 **One door in: `AGENTS.md`** (#249). By default every rule a session must know is reachable from the
 project's `AGENTS.md` in plain sentences, its `@` lines naming the files a builder reads at the start of every task. A
 tool that
@@ -115,8 +117,19 @@ branch holds a line opening `Next:` that names the task's next step (`Next: the 
 stops without warning leaves it on its branch. Nothing changes it. It does not mean a commit made only to say it, a
 description edited for it (`roles/shared/work-flow.md`, on a description's edits; core #829), nor a line in a merge of the
 base into the branch, or in a commit the host or Dependabot makes; a session that stops at a gate still writes its
-hand-off note. Reason: a hard stop loses a draft's next step if it is written only at the end and never pushed. Held,
-in part, by `scripts/stalled.mjs`, which marks a stalled lane whose newest commit that is no merge names none.
+hand-off note.
+
+For an omission published before this remedy took effect, keep the original finding. Never rewrite history or
+make a commit just to supply the line. At the next gate update the builder corrects the PR's `Hand-off:` note
+("A change of tool loses nothing"), identifying the affected commit, current published tip and remaining holds.
+Recovery requires an independent reviewer. Return a reported finding to its original reviewer. If that reviewer
+is unavailable, use only a replacement expressly permitted for that follow-up by `tasks/reviews.md`. Preserve
+any dissent. The reviewer uses the tip, note and linked records to reconstruct the changed files, completed
+and failed work, how to verify it, gaps, holds and next action. Only that reviewer's confirmation on the PR
+for the matching tip remedies the omission. Missing, stale or mismatched evidence or unresolved dissent
+leaves it open. Every other finding, dependency, review and approval stands.
+Reason: a hard stop can lose the next step, and a marker alone cannot prove recovery. Held, in part, by
+`scripts/stalled.mjs`, which marks a stalled lane whose newest commit that is no merge names none.
 
 **One orchestrator works a queue, by a lease, with its hand-off beside it**. By default a project's queue has
 one orchestrator, which holds its lease: one issue of the project's, labelled `orchestrator`, whose newest lease comment
@@ -129,10 +142,13 @@ host's (`core/scripts/lease.mjs` writes and reads it). Nothing changes it.
   alone; where gh acts as another account, it writes nothing, so the wake goes on without the lease, save where
   another's is fresh. Where no lease can stand (issues switched off, no repository on github.com, no gh, or gh refused by
   its sign-in), it says so and the wake goes on without one; where it fails otherwise, that wake works no lane and
-  keeps its next only while work is in flight.
+  keeps a next wake only while work is in flight and the wake is justified below.
 - The issue's current text is its hand-off, which it keeps current at each change (a builder started or stopped, a
   merge, an order given): the lanes and their pull requests, what each waits on, the orders for now in force (a pace,
-  an order of work, a hold), one given only by message among them, and what comes next.
+  an order of work, a hold), including those given only by message, and what comes next. Carry forward the
+  authority, evidence, remedies tried, outstanding owner actions and reasons for waits or wakes, linking records
+  within their permitted audience. Each successor checks them and continues under "One yes covers a whole job"
+  (`roles/orchestrator.md`).
 - A new orchestrator, of any tool or account, is started only where the script, read alone, says one may be: no
   lease is fresh, or its holder handed over by a note there. Whoever starts one (the owner, the adviser, its
   predecessor: `tasks/ways.md`) runs it first, and the new one takes up from the hand-off alone.
@@ -140,10 +156,8 @@ host's (`core/scripts/lease.mjs` writes and reads it). Nothing changes it.
   builder running, so that its cache has lapsed, whoever resumes the work writes the hand-over note (`--hand-over any`,
   or the fresh session's name where it is known), which stops the old one whatever it names, and starts a fresh one
   from the hand-off, as "Hand over at once" (`roles/orchestrator.md`) does for a builder; one with builders running is never replaced, since they report to the session that started them.
-- Its wake follows the cache: while a builder of its runs, or a review or check it waits on is due, its next wake
-  comes within the cache's hour (55 minutes, a first guess), set again at each wake, which the lease makes safe; with
-  nothing in flight (a pause, or no line a session can take) it keeps no wake, its hand-off ready, and the work resumes
-  in a fresh one.
+- While work is in flight, time the next wake to the change or work that warrants it ("The work never waits"
+  in `roles/shared/how-to-work.md`). Cache age alone never warrants one. With nothing in flight keep none.
 - Ready at any moment: since a session's usage can end mid-step with no chance to write a note, the hand-offs are
   kept current, never written only at a stop: the orchestrator's at each change, each builder's at each passed gate
   ("A change of tool loses nothing").

@@ -260,17 +260,20 @@ function computed(r, text) {
 // which may stand in the part it lost.
 export const unfollowed = r => !r.imports || (!r.functions && ["csharp", "python"].includes(r.lang));
 
-function oneFile(ctx, file, r) {
+function oneFile(ctx, file, r, watch) {
   const system = systemOf(ctx.config, file), domain = system ? ctx.config.systems[system].domain ?? null : null, from = { file, system, domain };
   if (computed(r, ctx.texts[file] ?? "")) ctx.unsure.add(file);
   if (!system) ctx.unnamed.push(file);
   ctx.readers.set(file, r.reader);
   if (!r.functions) { ctx.read.jsx++; add(ctx, "lost", file, file); }
   else if (!ctx.tests.has(file)) markedFunctions(ctx, file, r.functions);
-  if (domain === "rules") ownClock(ctx, file, r);
-  changeMarks(ctx, file, r.marks);
-  testReach(ctx, file, r);
-  mayNotRun(ctx, file, r);
+  // Selection needs the imports and names below, never these extra passes over the tokens of a test or rule.
+  if (!watch) {
+    if (domain === "rules") ownClock(ctx, file, r);
+    changeMarks(ctx, file, r.marks);
+    testReach(ctx, file, r);
+    mayNotRun(ctx, file, r);
+  }
   if (unfollowed(r)) ctx.unsure.add(file);
   for (const imp of r.imports ?? []) { if (r.lang === "javascript") oneImport(ctx, from, imp); else foreign(ctx, from, imp, r); }
   const names = ctx.tests.has(file) ? null : shared(file, r, ctx.idx);
@@ -302,6 +305,16 @@ function wrappedOnce(ctx) {
   }
 }
 
+// The size limits apply even where the change settles selection without reading imports.
+export function codeToRead(texts, watch) {
+  const code = Object.keys(texts).filter(isCode).sort();
+  // (one file of JavaScript or TypeScript is lexed whole, whatever its size, and one of Python is read whole for its
+  // computed imports and the names it holds; one of C# past `LARGEST` is read not at all, so it is held to no characters
+  // of its own)
+  watch?.size(texts, code.filter(file => path.posix.extname(file) !== ".cs"));
+  return code;
+}
+
 // What the check finds in the files given ({ path: text }, the files that declare packages among them): `entries`, a
 // Map of each breach's id to { kind, group, n }, n its numbers where it has any; `read`, the counts of what it read;
 // `unnamed`, the files of code in no system; `readers`, the reader of each file (shape-readers.mjs); and `reach`, each
@@ -311,22 +324,18 @@ function wrappedOnce(ctx) {
 // set of the files that are tests: read for their imports, not held to the marks nor to the shared space. `watch`, where
 // given, is hurry.mjs's, the selection's: it fails the reading where the files a pull request changes, or the project's
 // files all together, are too many to read in time; the changed files are read first, and of JavaScript no functions,
-// which the selection does not use (#962), so the marks on functions are not held in what it finds.
+// which the selection does not use (#962). Only reach, scripts and unsure are complete under the watch.
 export function survey(texts, config, tests = new Set(), watch = null) {
-  const code = Object.keys(texts).filter(isCode).sort();
-  // (one file of JavaScript or TypeScript is lexed whole, whatever its size, and one of Python is read whole for its
-  // computed imports and the names it holds; one of C# past `LARGEST` is read not at all, so it is held to no characters
-  // of its own)
-  watch?.size(texts, code.filter(file => path.posix.extname(file) !== ".cs"));
+  const code = codeToRead(texts, watch);
   const read = { files: code.length, functions: 0, imports: 0, jsx: 0, nowhere: 0, unnamed: 0, systems: Object.keys(config.systems).length, noEntrance: Object.values(config.systems).filter(s => !s.entrance).length };
   const timed = (file, read) => (watch ? watch.timed(file, read) : read());
-  const readOne = file => { const r = reading(file, texts[file], { functions: !watch }); r.marks = marksOf(config, r.comments); delete r.comments; return r; };
+  const readOne = file => { const r = reading(file, texts[file], { functions: !watch }); if (!watch) r.marks = marksOf(config, r.comments); delete r.comments; return r; };
   const byFile = new Map((watch ? watch.first(code) : code).map(file => [file, timed(file, () => readOne(file))]));
   const readings = code.map(file => [file, byFile.get(file)]);
   const idx = index(readings, texts), js = manifests(texts);
   const ctx = { config, tests, texts, unsure: new Set(), files: new Set(Object.keys(texts)), idx, packages: js.packages, ships: new Set([...js.ships, ...idx.ships]), declared: new Set([...js.declared, ...idx.declared]),
     entries: new Map(), graph: new Map(), reach: new Map(), usedBy: new Map(), unnamed: [], read, readers: new Map(), scripts: new Map(), reached: new Map() };
-  for (const [file, r] of readings) timed(file, () => oneFile(ctx, file, r));
+  for (const [file, r] of readings) timed(file, () => oneFile(ctx, file, r, watch));
   reachEntries(ctx);
   sharedSpace(ctx);
   onCycles(ctx);

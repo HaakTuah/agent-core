@@ -15,3 +15,4 @@ The index, and how an item is written: `archive/instructions.md`.
      in one account's app (note 7540703886). It stands behind "The repository's settings allow the routine host calls" in
      `tools/claude-auto-mode.md`, and "The orchestrator reads the hook's trial" in the core's `AGENTS.md`, which names
      who reads the trial, when and what each result brings.
+     Changed by: #2680.

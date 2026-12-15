@@ -39,8 +39,8 @@ choice. It can't supply a yes that only you can give.
 Suppose you report that a calendar export drops the last day of a trip.
 
 1. **Divide the work.** The session organising the queue (the orchestrator) gives the bug to a builder.
-   Another builder can work on a search problem in separate files. A second edit to the exporter waits
-   its turn to merge.
+   Another builder can fix a search bug at the same time. Even a second change to the exporter
+   can start if it doesn't need the fix. The two changes to the exporter merge in order.
 2. **Make the mistake visible.** The builder reproduces the failure with a trip from Friday to Sunday.
    Your examples count Sunday as a day away. The builder records that reading, fixes the export on a
    branch and opens a pull request with the test and a way for you to try it.
@@ -66,8 +66,10 @@ budget waits for you. To stop agents in one repository, create the branch `agent
 look for it at the start and before committing, so the stop takes effect at those points. The
 [owner's guide](setup/owner-guide.md) covers decisions, costs and settings. Read it first.
 
-Each extra session spends some of your allowance. Running two jobs together can finish sooner and use
-that allowance sooner. Reviews, automated checks and upgrades also cost time, and GitHub may bill for
+The aim in every project, whatever tools you use, is to run independent work in parallel whenever it
+can finish sooner at the same or better quality without raising the expected total cost. That includes
+time spent coordinating the work or redoing it. Two sessions can use up your allowance sooner even
+when they cost the same in total. Reviews, checks and upgrades also take time, and GitHub may bill for
 the jobs. For a one-off script you intend to inspect yourself, a short instruction file can be enough.
 The core has more to offer where work repeatedly passes between sessions or projects.
 
@@ -82,7 +84,7 @@ The kit supplies files for Claude Code and Codex, and shared skills for tools in
 It adds Kiro and Antigravity files where it detects their use. Coverage varies by tool. GitHub is the
 host used here. Other hosts can run checks from plain Git but need their own protections and integration.
 The [evidence](EVIDENCE.md) includes successes and failures on trial tasks in throwaway projects.
-The December 2026 report has results for Claude Code alone. Other tools have instructions here,
+The December 2026 report covers only Claude Code on those tasks. Other tools have instructions here,
 but we have less evidence of how they perform.
 Passing those exercises doesn't show that every tool will finish your project safely, or that you'll
 approve the work.
@@ -227,7 +229,7 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 | *owner's choices* | the kinds of choice the owner keeps, each asked of the owner (`tasks/choices.md`) | choice: left out, none |
 | *other builders' checks* | what a session of another tool than Claude Code runs before it finishes (`tools/other-builders.md`); a row still named *Codex's checks* is this one, renamed at the project's next sync | choice: left out, the project's own tests |
 | *quick check* | the command, in backticks, that a session runs before its first change, to tell a `main` that is broken from a fault of its own, in about a minute (`roles/shared/work-flow.md`, "Sessions"); the start hook names it from main's manifest, and never runs it (`scripts/work-saved.sh`) | choice: left out, the *other builders' checks* |
-| *tools* | the manifest's table under "Tools": for each role it orders otherwise, the tool preferred and what takes the role when that tool is not at hand, with how each tool the core has no part for is handed a task or asked for a review, and each way the core has no part for (`tasks/ways.md`), and which of a reviewer's findings block where it marks none so (`tasks/roles.md`, "Tools are preferences") | read: from the last merged pull requests, as `tasks/roles.md` says ("Tools are preferences") (`scripts/tools-read.mjs`) |
+| *tools* | the manifest's table under "Tools": the order to break ties on expected cost for eligible builders unless the owner explicitly chooses a tool or pace, the preferred tool and fallback for each other role it orders, with how each tool the core has no part for is handed a task or asked for a review, and each way the core has no part for (`tasks/ways.md`), and which of a reviewer's findings block where it marks none so (`tasks/roles.md`, "Tools are preferences") | read: from the last merged pull requests, as `tasks/roles.md` says ("Tools are preferences") (`scripts/tools-read.mjs`) |
 | *pace* | the manifest's lines under "Pace", each a pace the owner sets, of the kinds `roles/orchestrator.md`, "The pace is the owner's", names | choice: left out, no pace but the default |
 | *users get* | `merges` or `releases`, in backticks: whether the project still publishes what its users get on each merge to its default branch (a site deployed on each push), or only from that branch's green newest commit or a release cut there (floor rule 12; `tasks/hosts.md`) | cannot be read: a deploy on each push and a release workflow each say it only in part; left out, `merges`, under which a pull request is brought up to date first, until the project's publishing waits on a green branch and its row says `releases` |
 | *merge queue* | `on`, `offered` or `none`, in backticks: whether the host offers the repository a merge queue and whether it is on (`tasks/hosts.md`, "The merge line follows the host") | read: from who holds the repository, whether it is private and its rules on the default branch (`scripts/merge-line.mjs`) |

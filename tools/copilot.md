@@ -2,6 +2,8 @@
 
 Read by a session of the tool `copilot`, and by whoever hands Copilot a task or asks it for a review.
 
+Issue numbers refer to agent-core.
+
 Its reviews, way by way, in the order a session asks (`tasks/reviews.md`, point 1):
 - *Side by side:* where the launcher offers a fresh conversation that can inspect the diff without writing,
   give it the direct assignment as its first message. Verify these capabilities before counting on that route.

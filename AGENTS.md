@@ -55,8 +55,8 @@ the archive is `archive/instructions.md`, the items behind each rule listed in `
 passed (#733); *one at a time*: the queue's lines
 that change the same file, and all that add to what a role reads at its start, whose caps they share; the
 *design-checked PRs*: those that add or change a rule of the floor or the modules; the *review reference*: the line's
-issue, with the owner's words quoted on it; the *tools* and the *pace*: the core's defaults (`tasks/roles.md`,
-`roles/orchestrator.md`); the *hard work*: a new or changed rule; the *size marks*: the marks
+issue, with the owner's words quoted on it; the *tools*: the core's defaults (`tasks/roles.md`); the *pace*:
+"Pace" below and `roles/orchestrator.md`; the *hard work*: a new or changed rule; the *size marks*: the marks
 `scripts/size.mjs` sets, and the split mark, 20 KB, with its `"past"`
 list, in `.github/sizes.json`, which `scripts/reading-size.mjs` reads as a project's; the *major version checks*:
 the suites of `.github/workflows/tests.yml`; *planning design*: none; the *releasable main*: `yes`; the *quick check*: `node scripts/holders.mjs && node scripts/size.mjs && node scripts/reading.mjs --check && node tests/holders-test.mjs && node tests/manifest-reads-test.mjs && node tests/general-test.mjs`; the *other builders' checks*:
@@ -130,16 +130,9 @@ one says it does, and its conditions stand there. The main lane is the lines in 
   (#2463). Held, in part, by `scripts/builder-trial.mjs` and `scripts/cheaper-trial.mjs`, which count each kind by its
   builder or reviewer from what `scripts/review-record.mjs` reads and from the cost lines; which model and effort the
   orchestrator starts, by nothing yet.
-- **The orchestrator reads the hook's trial** (#2379). By default, at its first wake seven days or ten merges after
-  #2383's, and at each such wake till it settles, it reads the calls of #2259's kinds Claude Code sessions made since,
-  and each refusal of one, noted on #2379 by whoever meets it. A refusal of such a call in its plain form fails it, and
-  the hook's `allow` comes out in a lane it gives; each kind made three times, none refused, passes it; else a further
-  trial may run in the same limits, never resting on one account or session. Each result goes on #2379. Nothing
-  changes it. Reason: only use settles it. Held by nothing yet.
-- **An orchestrator may work the file** (`roles/orchestrator.md`) while it holds a line a session can take. The
-  owner starts it, or the owner's adviser on the owner's word (`roles/adviser.md`); once none is left that a session can take, it says so and stops, keeping no wake. Two steps of its
-  wake are not this repository's: the sync of the core, since `scripts/core-moved.mjs` and `scripts/sync.mjs` run from
-  a project's root and there is no copy here, and what `setup/sync-notes.md` asks, which it asks of projects.
+- **An orchestrator may work the file** when the owner starts it or directs the adviser to
+  (`roles/adviser.md`). Even with no free line, stop only under "One yes covers a whole job" in `roles/orchestrator.md`.
+  Skip the sync and `setup/sync-notes.md` steps here. Nothing changes it. Reason: the core has no copy. Held by nothing yet.
 - **One batch, then one release** (#1413, point 4). By default a batch is the lines of the file merged since the
   commit the newest release stands on, and the release after it is cut on the owner's standing word (`core-changes/releases.md`, "A release is cut
   on the owner's word"; #2355). Its trial is due once ten lines have merged since that commit, or seven
@@ -159,6 +152,13 @@ one says it does, and its conditions stand there. The main lane is the lines in 
 - **A batch is sized by what the projects can take:** once its release is synced, the count of "The core is measured
   as a feature is" is taken again in each of the owner's projects and named to the owner, who sizes the next by it, the marks of `scripts/release-due.mjs` changed on the owner's
   word. It holds back no line the owner has said yes to: there is no pause on new rules.
+
+## Pace
+
+**Codex assignments.** Whoever assigns a direct Codex session here starts with the provisional
+work preferences in `tools/codex.md`. The one condition that changes it is an ineligible choice.
+Keep every required qualification, including the strongest tier at high for a rule builder.
+Reason: routine work can cost less, but a wrong assignment costs a second start. Held by nothing yet.
 
 ## How changes are made here
 

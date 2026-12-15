@@ -3,6 +3,8 @@
 Read at its start by the orchestrator, and when a task needs one (who takes a role, who builds a line, who reviews a
 change): the kind `role`.
 
+Issue numbers refer to agent-core.
+
 **The roles, by what they do:** the orchestrator starts builder sessions and hands out lines
 (`roles/orchestrator.md`); a builder builds one line to its merge; the session that syncs the core moves the copy
 (`roles/shared/work-flow.md`, "Sessions"); a reviewer checks the change and its protections (`tasks/reviews.md`);
@@ -19,9 +21,9 @@ with no file here (a helper, planning design, escalation) reads more than its br
 other role's rules at each start. Held by `scripts/size.mjs`, a cap for each role's start, and
 `scripts/reading.mjs --check`, which fails a role's file that names no start; where a rule stands, by nothing yet.
 
-**Tools are preferences** (#249). Assign the preferred tool. The one condition that changes it is unavailability:
-take the next. For combined review (`tasks/reviews.md`, point 1) use the revision and fallback row,
-including for design. Use the app rows only for a project's hosted reviews.
+**Tools are preferences** (#249). Use the builder row below. For other roles assign the preferred tool.
+The one condition that changes it is unavailability. Take the next. For combined review (`tasks/reviews.md`,
+point 1) use the revision and fallback row, including for design. Use the app rows only for hosted reviews.
 
 | Role | Preferred | When it is not at hand |
 | --- | --- | --- |
@@ -32,13 +34,13 @@ including for design. Use the app rows only for a project's hosted reviews.
 | Revision's and fallback reviewers | a fresh, independent session qualified for the duty | another qualified session, else the duty stays open |
 | Design check, stand-in, auditor, planning design | Claude | the strongest tool at hand |
 
-- Where a project's manifest has a table under "Tools", each row it holds replaces the default's for that role; a row
-  it lacks keeps the default's, save what the record is read for (#481): with no "Builder" row, the tools that built
-  the last merged PRs come first, most first (`scripts/tools-read.mjs`). For a reviewer check current
-  access, qualifications and independence under `tasks/reviews.md`, points 1 and 7, even with a named preference.
+- For builders use the manifest's "Builder" row only to break ties on expected cost. With no row use past
+  builds for ties, most first (`scripts/tools-read.mjs`, #481). Other rows under "Tools" replace their role's
+  default. For reviewers check current access, qualifications and independence under `tasks/reviews.md`,
+  points 1 and 7, even with a named preference.
 - A tool is unavailable where disabled for that role, missing, unset, out of usage or giving no sign
   (`tasks/reviews.md`, point 2). The orchestrator or session assigning the review takes the next.
-- A preference orders the eligible choices. One tool can fill every role. Keep independent sessions distinct.
+- Preferences apply only to eligible choices. One tool can fill every role. Keep independent sessions distinct.
 - Reason: where only one tool might take a role, the work stopped when that provider's usage ran out, and an owner
   with another tool alone could fill none.
 - Held by nothing yet. Past reviews cannot show current access.

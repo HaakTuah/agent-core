@@ -21,9 +21,9 @@ security review: the kinds `licence`, `update`, `dependency` and `security-revie
     reading by hand gives.
   - A tool that only runs, under a licence on the tools' list that only a reading by hand gives, waits for no yes: that
     reading, recorded in the config in place of the owner's words and read by the pull request's code review, stands
-    for it (#1632). Reason: such a tool's yes asked the owner what the list already answered.
+    for it. Reason: the tools' list already says which licences are allowed.
 - The owner's own work carries no licence but the terms the owner gives it, all rights reserved: never add or change
   them unasked.
   - It does not mean that a product its owner sells may hold no file of the owner's own terms: such a file, asked for
-    by the owner, is those terms. Reason: one reading took this line as standing against a licence file for a product
+    by the owner, is those terms. Reason: a reader could mistake this rule for a ban on a licence file for a product
     that is sold.

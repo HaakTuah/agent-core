@@ -142,6 +142,7 @@ The index, and how an item is written: `archive/instructions.md`.
      owner's" in `modules/orchestrating.md`; `modules/tools.md`, `modules/kiro.md`, `modules/antigravity.md` and Codex's
      part as a project's own agent; the slots "tools" and "pace"; `scripts/entry-files.mjs`; and what stands in when
      GitHub's own parts cannot be reached, in `modules/github-calls.md`.
+     Changed by: #2697.2.
 
 233. **14 November 2026** (the core; in a chat with a session the owner had asked to look through the core, issue #253,
      under "What it is", saying the owner agreed to it). Asked: the session set out what a search the owner had asked

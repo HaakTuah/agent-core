@@ -84,7 +84,7 @@ else {
   gm("init", "-q", "-b", "main");
   const commit = n => { fs.writeFileSync(path.join(main, "f.md"), n); gm("add", "-A"); gm("commit", "-q", "-m", n); return gm("rev-parse", "HEAD"); };
   const [c1, c2, c3] = ["one", "two", "three"].map(commit);
-  const list = (...rs) => JSON.stringify({ total_count: rs.length, workflow_runs: rs.map(([conclusion, status = "completed"]) => ({ name: "tests", path: ".github/workflows/tests.yml", status, conclusion })) });
+  const list = (...rs) => JSON.stringify({ total_count: rs.length, workflow_runs: rs.map(([conclusion, status = "completed"]) => ({ name: "tests", path: ".github/workflows/tests.yml", event: "push", status, conclusion })) });
   const green = list(["success"]), red = list(["failure"]), going = list([null, "in_progress"]);
   r = program(c3, "", "", [], undefined, main, "", undefined, { [c3]: green });
   ok(r.status === 0 && r.out.includes("nothing") && !/gh issue/.test(r.calls) && /^git --git-dir=\S+ fetch /m.test(r.calls) && !/ls-remote/.test(r.calls), "at main's newest commit, which passed, and no issue: nothing is done, and the core is fetched", r.out + r.calls);
