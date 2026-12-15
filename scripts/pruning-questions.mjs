@@ -43,24 +43,38 @@ export const hooksOf = settings => new Set([...String(settings ?? "").matchAll(/
 // The files whose bugs count against a rule held by `checks`: each check and its test.
 export const checkFiles = checks => [...new Set(checks.flatMap(c => [c, testOf(c)]).filter(Boolean))];
 
-// A reused name can identify different checks, even when it still exists. A saved revision always needs proof.
-// Plain lists supplied without history can answer only unversioned exact matches.
-export function currentStep(steps, key, revision, head) {
-  const mark = key.indexOf("#"), file = key.slice(0, mark), resolve = steps?.[file]?.resolve;
-  if (resolve) return resolve(key.slice(mark + 1), revision, head);
-  return revision === undefined ? { key } : null;
+// '#' is legal in both fields. Match the entire known path, and never use one serialized key for two steps.
+const stepFiles = (key, steps) => Object.keys(steps ?? {}).filter(file => key.startsWith(file + "#"));
+export const currentFiles = (key, steps) => stepFiles(key, steps).filter(file =>
+  steps[file].some(st => st.name === key.slice(file.length + 1)));
+export const uncertainStep = (key, gaps) => gaps.some(file => key.startsWith(file + "#"));
+
+// Earlier records and owner reports supply a single key. A name must have one possible meaning, and any
+// recorded revision must match. Plain lists lacking a history reader can use only unversioned exact matches.
+export function currentStep(steps, key, revisions) {
+  const recorded = stepFiles(key, revisions);
+  const paths = recorded.length ? recorded : stepFiles(key, steps);
+  if (!paths.length) return { key };
+  const matches = [];
+  for (const file of paths) {
+    const revision = revisions?.[file], resolve = steps?.[file]?.resolve;
+    const match = resolve ? resolve(key.slice(file.length + 1), revision) : revision === undefined ? { key } : null;
+    if (match !== undefined) matches.push(match);
+  }
+  const match = matches.length === 1 ? matches[0] : null;
+  return match && currentFiles(match.key, steps).length > 1 ? null : match;
 }
 
 function sumFires(done, steps, unread) {
   const fired = {};
   for (const span of done) {
     for (const [key, n] of Object.entries(span.fired ?? {})) {
-      const file = key.split("#", 1)[0];
-      const match = currentStep(steps, key, span.fireRevisions?.[file]);
+      const match = currentStep(steps, key, span.fireRevisions);
       if (!match) {
-        if (n > 0) unread.add(file);
+        const files = stepFiles(key, steps);
+        if (n > 0) for (const file of [...files, ...stepFiles(key, span.fireRevisions)]) unread.add(file);
         // Keep unmatched historic keys visible, but never credit a present step on the strength of its name.
-        if (!Array.isArray(steps?.[file]) || steps[file].some(x => key === `${file}#${x.name}`)) continue;
+        if (!files.length || currentFiles(key, steps).length) continue;
       }
       const id = match?.key ?? key;
       fired[id] = (fired[id] ?? 0) + n;
@@ -132,8 +146,8 @@ function unrunOf(cases, now) {
 // Why the record cannot say a rule changes nothing: a check run by no step, or spans that do not reach back to the
 // core's start or whose failed steps or corrections were not counted.
 function unreadOf(checks, runs, now) {
-  const gaps = new Set(now.unreadFires ?? []);
-  const uncertain = checks.filter((c, i) => runs[i]?.some(id => gaps.has(id.split("#", 1)[0])));
+  const gaps = now.unreadFires ?? [];
+  const uncertain = checks.filter((c, i) => runs[i]?.some(id => uncertainStep(id, gaps)));
   const idle = checks.filter((c, i) => !runs[i]?.length);
   return [
     ...(uncertain.length ? [`the workflow history cannot identify every failed step for ${uncertain.join(", ")}`] : []),

@@ -4,7 +4,7 @@ import path from "node:path";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { readRecord, writeRecord } from "../scripts/pruning-record.mjs";
 import { list, stepsOf } from "../scripts/pruning-list.mjs";
-import { wronglyOf } from "../scripts/check-cost.mjs";
+import { filesOf, wronglyOf } from "../scripts/check-cost.mjs";
 import { changes, ever } from "../scripts/pruning-questions.mjs";
 import { counts, runsRead, stepsAt } from "../scripts/pruning-read.mjs";
 import { R } from "../scripts/pruning-scratch.mjs";
@@ -55,12 +55,19 @@ ok(JSON.stringify(ever([span("2026-01-02", unread)], null, steps).fired) === JSO
   "a workflow version over the YAML limit or unreadable breaks the proof, without losing a different workflow's renames");
 
 const known = new Set(steps[workflow].map(x => id(x.name)));
+const revision = (src, ref = "HEAD") => gitExec(["rev-parse", ref], { cwd: src, encoding: "utf8" }).trim();
 const jobs = ["A", "B", "C", "Same", "Different", "Twice", "Reused", "Gone", "Job", "Unknown", "First copy", "Guard"].map(name => ({ name, conclusion: "failure" }));
-const gh = route => JSON.stringify(route.includes("/jobs?") ? { jobs: [{ steps: jobs }] } : { workflow_runs: [{ id: 1, path: workflow, created_at: "2026-01-02T00:00:00Z", conclusion: "failure" }] });
+const runs = [2, 1, 0].map((n, i) => ({ id: i + 1, path: workflow, head_sha: revision(src, `HEAD~${n}`),
+  created_at: "2026-01-02T00:00:00Z", conclusion: "failure" }));
+const gh = route => {
+  if (!route.includes("/jobs?")) return JSON.stringify({ workflow_runs: runs });
+  const i = Number(/runs\/(\d+)/u.exec(route)[1]) - 1;
+  return JSON.stringify({ jobs: [{ steps: [jobs[i], ...(i ? [] : jobs.slice(3))] }] });
+};
 const read = steps => runsRead({ repo: "a/b", from: "2026-01-01", to: "2026-01-04", gh, known, steps }).fired;
 const fired = read(steps);
-ok(fired[id("C")] === 3 && fired[id("Same")] === 1 && !fired[id("Reused")] && Object.keys(fired).length === 2,
-  "the span being counted accepts proven former names, never changed commands, duplicate or reused names, gaps, job moves or strangers", JSON.stringify(fired));
+ok(fired[id("C")] === 3 && fired[id("Same")] === 1 && fired[id("Moved")] === 1 && !fired[id("Reused")] && Object.keys(fired).length === 3,
+  "the span being counted accepts proven former names, including a reused name at its proven revision, never changed commands, duplicates, gaps, job moves or strangers", JSON.stringify(fired));
 const shallow = read(await stepsAt(clone("short", 2)));
 ok(Object.keys(shallow).length === 0, "a shallow history proves no name unique over its lifetime", JSON.stringify(shallow));
 const bug = body => ({ user: { login: "owner" }, created_at: "2026-01-02", body });
@@ -76,14 +83,14 @@ const versions = (names, fresh = false) => names.map((name, i) => ({
 }));
 const first = scratchHistory("first-", versions(["A", "B"])), atB = await stepsAt(first.src);
 const later = scratchHistory("later-", versions(["A", "B", "C"], true)), atC = await stepsAt(later.src);
-const record = (steps, name, head_sha) => counts({
+const record = (steps, name, head_sha, file = workflow) => counts({
   repo: "a/b", from: "2026-01-01T00:00:00Z", to: "2026-01-03T00:00:00Z", owner: "owner", all: [],
   gh: route => JSON.stringify(route.includes("/jobs?") ? { jobs: [{ steps: [{ name, conclusion: "failure" }] }] }
-    : route.includes("/actions/runs?") ? { workflow_runs: [{ id: 1, path: workflow, created_at: "2026-01-02T00:00:00Z", conclusion: "failure", head_sha }] } : []),
-  steps, known: new Set(stepsOf(workflow, steps)), numbers: { overlap: "check fires; outcome: fast" },
-  stepsOfRule: () => [...stepsOf(workflow, steps), ...stepsOf("scripts/a.mjs", steps)],
+    : route.includes("/actions/runs?") ? { workflow_runs: [{ id: 1, path: file, created_at: "2026-01-02T00:00:00Z", conclusion: "failure", head_sha }] } : []),
+  steps, known: new Set(stepsOf(file, steps)), numbers: { overlap: "check fires; outcome: fast" },
+  stepsOfRule: () => [...stepsOf(file, steps), ...stepsOf("scripts/a.mjs", steps)],
 });
-const saved = { ...span("2026-01-03", {}), ...await record(atB, "A") };
+const saved = { ...span("2026-01-03", {}), ...await record(atB, "A", revision(first.src, "HEAD~1")) };
 fs.mkdirSync(path.join(first.src, "reports"));
 writeRecord({ prunings: [saved] }, first.src);
 const [back] = readRecord(first.src).prunings;
@@ -92,7 +99,6 @@ const answer = (steps, now, script) => {
   const checks = [`scripts/${script}.mjs`];
   return changes({ key: rule.key, checks, runs: checks.map(x => stepsOf(x, steps)), cases: [], harm: false, now }).answer;
 };
-const revision = src => gitExec(["rev-parse", "HEAD"], { cwd: src, encoding: "utf8" }).trim();
 const after = combined(atC, back);
 ok(saved.fired[id("B")] === 1 && saved.numbers.overlap === 1 && saved.fireRevisions?.[workflow] === revision(first.src)
   && JSON.stringify(back) === JSON.stringify(saved), "a saved fire records its workflow revision and counts overlapping holders once");
@@ -149,4 +155,89 @@ async function repeated(copies) {
 }
 ok(await repeated(255) === "yes" && await repeated(256) === "unread",
   "only the extra copy bringing the workflow total beyond 64 MiB breaks the proof");
+
+// A workflow can contain the separator, as can the old and new names. Runs supply the two fields separately.
+const hash = ".github/workflows/ci#one.yml", otherHash = workflow + "#one.yml";
+const hashRepo = scratchHistory("hash-", ["A#first", "B#next"].map((name, i) => ({
+  day: `2026-01-0${i + 1}`, subject: name, files: {
+    [hash]: yaml([check(name, "hash")]),
+    [workflow]: yaml([check("one.yml#same", "left")]),
+    [otherHash]: yaml([check("same", "right")]),
+  },
+})));
+const hashes = await stepsAt(hashRepo.src), oldHash = `${hash}#A#first`, newHash = `${hash}#B#next`;
+const hashSpan = await record(hashes, "B#next", revision(hashRepo.src), hash);
+const atHash = data => answer(hashes, combined(hashes, { ...span("2026-01-03", {}), ...data }), "hash");
+ok(hashSpan.fired[newHash] === 1 && hashSpan.numbers.overlap === 1 && atHash(hashSpan) === "yes"
+  && atHash({ fired: { [oldHash]: 1 } }) === "yes", "a hash in either field preserves a current and a legacy fire");
+ok(filesOf(newHash, hashes)[0] === "scripts/hash.mjs" && wronglyOf([bug(`Fired wrongly: ${oldHash}`)],
+  { owner: "owner", from: "2026-01-01", to: "2026-01-03", known: new Set([newHash]), steps: hashes })[newHash] === 1,
+  "the cost and wrong-fire readers use the whole workflow path");
+const collision = otherHash + "#same", shared = await record(hashes, "same", revision(hashRepo.src), otherHash);
+for (const data of [shared, { fired: { [collision]: 1 } }]) {
+  const result = combined(hashes, { ...span("2026-01-03", {}), ...data });
+  ok(["left", "right"].every(x => answer(hashes, result, x) === "unread") && !result.fired[collision],
+    "neither a fresh nor a legacy ambiguous key gives two scripts the same failure");
+}
+
+const removed = { [workflow]: hashes[workflow] };
+const lostPath = combined(removed, { ...span("2026-01-03", { [collision]: 1 }), fireRevisions: { [otherHash]: revision(hashRepo.src) } });
+ok(answer(removed, lostPath, "left") === "unread", "a missing recorded file cannot donate its count to a shorter path");
+
+// Pull requests may reuse an old name or change a name without changing the script. Neither is in main's log.
+const gitAt = (...args) => gitExec(["-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false",
+  ...args], { cwd: first.src, stdio: ["ignore", "pipe", "pipe"] });
+function branch(name, file) {
+  gitAt("checkout", "-qb", "pr-" + name, "main");
+  fs.writeFileSync(path.join(first.src, workflow), yaml([check(name, file)]));
+  gitAt("commit", "-qam", name, "--allow-empty");
+  const head = revision(first.src);
+  gitAt("checkout", "-q", "main");
+  return head;
+}
+const reuse = branch("A", "fresh"), rename = branch("C", "a"), unchanged = branch("B", "a");
+for (const [head, name] of [[reuse, "A"], [rename, "C"], ["e".repeat(40), "A"], [undefined, "A"], ["HEAD", "B"]]) {
+  const data = await record(atB, name, head);
+  const result = combined(atB, { ...span("2026-01-03", {}), ...data });
+  ok(!Object.keys(data.fired).length && data.numbers.overlap === null && answer(atB, result, "a") === "unread",
+    `a PR without proof of the step (${name} at ${head}) cannot justify either decision`, JSON.stringify(data.fired));
+}
+const unchangedRun = await record(atB, "B", unchanged);
+ok(unchangedRun.fired[id("B")] === 1 && unchangedRun.numbers.overlap === 1, "an unchanged workflow on a side branch still counts");
+const again = versions(["A", "gap", "A", "A"]);
+again[1].files[workflow] = yaml([check("gap", "different")]);
+again[3].files["other.txt"] = "same workflow, another commit";
+const gapRepo = scratchHistory("repeat-after-gap-", again), separated = await stepsAt(gapRepo.src);
+const recurring = await record(separated, "A", revision(gapRepo.src));
+ok(!recurring.fired[id("A")] && recurring.numbers.overlap === null,
+  "an identical blob on either side of a removal cannot on its own prove continuity");
+
+// One local batch per span even when several runs share a head or there are more heads than the budget.
+const calls = [];
+const bounded = await stepsAt(first.src, (args, options) => {
+  if (args.some(x => x.startsWith("--batch-check="))) {
+    calls.push({ args, options });
+    throw Error("unavailable");
+  }
+  return gitExec(args, options);
+});
+const heads = Array.from({ length: 4096 }, (_, i) => (i + 1).toString(16).padStart(40, "0"));
+const allHeads = ["HEAD", heads[0], ...heads, unchanged];
+const batchOf = file => runsRead({ repo: "a/b", from: "2026-01-01", to: "2026-01-04", known: new Set([id("B")]), steps: bounded,
+  gh: route => {
+    if (route.includes("/jobs?")) return JSON.stringify({ jobs: [{ steps: [{ name: "B", conclusion: "failure" }] }] });
+    const start = (Number(/&page=(\d+)/u.exec(route)[1]) - 1) * 100;
+    return JSON.stringify({ workflow_runs: allHeads.slice(start, start + 100).map((head_sha, i) =>
+      ({ id: start + i + 1, path: file, created_at: "2026-01-02T00:00:00Z", conclusion: "failure", head_sha })) });
+  } });
+const batch = batchOf(workflow), [call] = calls;
+ok(calls.length === 1 && call.args.includes("--no-lazy-fetch") && call.options.timeout === 10000 && call.options.maxBuffer === 1024 * 1024
+  && call.options.input === heads.map(x => `${x}\n${x}:${workflow}\n`).join(""),
+  "only the first 4096 distinct complete IDs reach one bounded local head batch");
+ok(!Object.keys(batch.fired).length && batch.unreadFires?.includes(workflow), "a failed batch or excess head cannot fall back to a name");
+const long = `.github/workflows/${"x".repeat(180)}.yml`;
+bounded[long] = bounded[workflow];
+batchOf(long);
+const bytes = Buffer.byteLength(calls[1]?.options.input ?? ""), one = Buffer.byteLength(heads[0] + "\n" + heads[0] + ":" + long + "\n");
+ok(bytes <= 1024 * 1024 && bytes + one > 1024 * 1024, "the input byte limit can end the batch before 4096 pairs");
 done("a pruning's step names");

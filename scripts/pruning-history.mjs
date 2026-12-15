@@ -24,11 +24,11 @@ function filesOf(log) {
   return files;
 }
 
-// No step, path or revision from a run or saved record reaches git. Count the bytes parsed as well as the batch
+// The first-parent log supplies all YAML blob IDs. Count the bytes parsed as well as the batch
 // size, since Git sends a blob only once even when many changes use it.
 function historyAt(root, run) {
   const ask = (args, ids) => run(["--no-replace-objects", ...args], { cwd: root, timeout: 10000,
-    stdio: ["pipe", "pipe", "ignore"], maxBuffer: ids ? 64 * MIB : MIB, input: ids && ids.join("\n") + "\n" });
+    env: { ...process.env, GIT_NO_LAZY_FETCH: "1" }, stdio: ["pipe", "pipe", "ignore"], maxBuffer: ids ? 64 * MIB : MIB, input: ids && ids.join("\n") + "\n" });
   try {
     if (ask(["rev-parse", "--is-shallow-repository"]).toString().trim() !== "false") return null;
     const files = filesOf(ask(["log", "--first-parent", "--no-renames", "--format=%H", "--raw", "--no-abbrev", "-z",
@@ -67,7 +67,7 @@ function rowsOf(source) {
 function trace(history, file, text) {
   const versions = history?.files.get(file);
   if (!versions || history.text.get(versions[0].blob) !== text) return null;
-  const byRevision = new Map(), all = new Map();
+  const byRevision = new Map(), byBlob = new Map(), all = new Map();
   let later;
   for (const { revision, blob } of versions) {
     const rows = rowsOf(history.text.get(blob));
@@ -82,23 +82,60 @@ function trace(history, file, text) {
     }
     later = next;
     byRevision.set(revision, names);
+    // A blob can recur on both sides of a gap. Its name has to agree in every occurrence.
+    if (!byBlob.has(blob)) byBlob.set(blob, new Map(names));
+    else for (const [name, current] of names) if (byBlob.get(blob).get(name) !== current) byBlob.get(blob).set(name, null);
   }
-  return { revision: versions[0].revision, byRevision, all };
+  return { revision: versions[0].revision, byRevision, byBlob, all };
 }
 
-// One Git batch per checkout, one parse per version of a queried workflow. Runs may name a PR head outside the
-// history, when only a globally unambiguous name can help. Saved revisions must match exactly.
+// A PR head can be outside the first-parent changes, even for an unchanged workflow. Check local commit and
+// regular-file identities together, once per span. A run supplies only an exact object ID. The path is one of
+// the checkout's own workflow files. Never fetch missing objects or read YAML from a PR.
+export function runBlobs(root, steps, runs, run = gitExec) {
+  const paths = new Set(Object.keys(steps)), requests = new Map();
+  let bytes = 0;
+  for (const { head_sha: head, path } of runs) {
+    if (typeof head !== "string" || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(head)) continue;
+    if (!paths.has(path) || /[\r\n]/u.test(path)) continue;
+    const key = `${head}:${path}`;
+    if (requests.has(key)) continue;
+    const request = `${head}\n${key}\n`;
+    bytes += Buffer.byteLength(request);
+    if (bytes > MIB || requests.size >= 4096) break;
+    requests.set(key, request);
+  }
+  const blobs = new Map();
+  if (!requests.size) return blobs;
+  try {
+    const lines = run(["--no-replace-objects", "--no-lazy-fetch", "cat-file", "--batch-check=%(objectmode) %(objectname) %(objecttype)"], {
+      cwd: root, timeout: 10000, stdio: ["pipe", "pipe", "ignore"], maxBuffer: MIB, input: [...requests.values()].join(""),
+    }).toString().split("\n");
+    if (lines.pop() !== "" || lines.length !== 2 * requests.size) return blobs;
+    let i = 0;
+    for (const key of requests.keys()) {
+      const commit = lines[i++], file = lines[i++];
+      const blob = /^100(?:644|755) ([a-f0-9]{40,64}) blob$/u.exec(file)?.[1];
+      if (blob && commit.trim() === `${key.slice(0, key.indexOf(":"))} commit`) blobs.set(key, blob);
+    }
+  } catch { /* An unreadable batch proves nothing. */ }
+  return blobs;
+}
+
+// Only legacy records and owner reports can use a name without a revision. A run needs either its actual
+// first-parent change or a verified matching blob, and a saved revision must match exactly.
 export function stepHistory(root, run = gitExec) {
   let history;
   return (file, text) => {
     let traced;
-    return (name, revision, head) => {
+    return (name, revision, head, blob) => {
       if (history === undefined) history = historyAt(root, run);
       if (traced === undefined) {
         try { traced = trace(history, file, text); } catch { traced = null; }
       }
       if (!traced) return null;
-      const names = revision === undefined ? traced.byRevision.get(head) ?? traced.all : traced.byRevision.get(revision);
+      const names = head !== undefined ? traced.byRevision.get(head) ?? traced.byBlob.get(blob)
+        : revision !== undefined ? traced.byRevision.get(revision) : traced.all;
       if (!names) return null;
       const current = names.get(name);
       if (current === undefined && !traced.all.has(name)) return undefined;

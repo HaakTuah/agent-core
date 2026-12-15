@@ -12,9 +12,9 @@ import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { installed, notInstalled } from "./packages.mjs";
 import { gitExec } from "./git-entry.mjs";
-import { stepHistory } from "./pruning-history.mjs";
+import { runBlobs, stepHistory } from "./pruning-history.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
-import { currentStep } from "./pruning-questions.mjs";
+import { currentFiles, uncertainStep } from "./pruning-questions.mjs";
 import { pullNumberOf } from "./pull-number.mjs";
 guardProcess();
 
@@ -50,12 +50,16 @@ export function joinedCounter(root = ROOT) {
   return { joined: r => { try { return joinedIn(r, root); } catch (e) { gap ??= e.message; return null; } }, gap: () => gap };
 }
 
+// Keep the span's batch reader beside the workflows without making it a workflow itself.
+const headsOf = Symbol("headsOf");
+
 // The workflows' named steps at `root`, with shared lookup of a recorded name in each workflow's history.
 // A workflow it cannot read has no steps. A missing YAML package prevents reading any of them.
 export async function stepsAt(root = ROOT, run) {
   if (!installed("yaml")) throw new Error(`no step of any workflow was read: ${notInstalled("yaml")}`);
   const { stepLines } = await import("./check-cost.mjs"), dir = path.join(root, ".github", "workflows"), out = {};
   const history = stepHistory(root, run);
+  out[headsOf] = runs => runBlobs(root, out, runs, run);
   for (const f of fs.readdirSync(dir).filter(x => /\.ya?ml$/u.test(x))) {
     let yaml = {}, text = "";
     try { text = readOwn(path.join(dir, f), { root }); yaml = parseYaml(text); } catch { /* (none read) */ }
@@ -145,13 +149,14 @@ export const firedOf = span => runsRead(span).fired;
 export function runsRead({ repo, from, to, gh, known, steps }) {
   const fireRevisions = {}, unreadFires = new Set();
   const fired = {}, ran = {};
-  const read = x => typeof x.path === "string" && !x.path.includes("#") && Number.isInteger(x.id)
+  const read = x => typeof x.path === "string" && x.path.length && Number.isInteger(x.id)
     && (!["success", "skipped"].includes(x.conclusion) || x.run_attempt > 1);
-  for (const run of pagedOf(`repos/${repo}/actions/runs?event=pull_request&created=${from.slice(0, 10)}..${to.slice(0, 10)}`, "workflow_runs", gh).filter(read)) {
+  const runs = pagedOf(`repos/${repo}/actions/runs?event=pull_request&created=${from.slice(0, 10)}..${to.slice(0, 10)}`, "workflow_runs", gh).filter(read);
+  const blobs = steps?.[headsOf]?.(runs);
+  for (const run of runs) {
     for (const x of pagedOf(`repos/${repo}/actions/runs/${run.id}/jobs?filter=all`, "jobs", gh).flatMap(j => j.steps ?? [])) {
-      if (typeof x?.name !== "string") continue;
-      const match = currentStep(steps, `${run.path}#${x.name}`, undefined, run.head_sha);
-      if (x.conclusion === "failure") {
+      const match = runStep(steps, run, x?.name, blobs);
+      if (x?.conclusion === "failure") {
         if (match === null) unreadFires.add(run.path);
         if (match?.revision && known.has(match.key)) fireRevisions[run.path] = match.revision;
       }
@@ -160,6 +165,19 @@ export function runsRead({ repo, from, to, gh, known, steps }) {
     }
   }
   return { fired, ran, fireRevisions, unreadFires: [...unreadFires] };
+}
+
+// Keep path and name separate while reading the run. A Git-backed workflow always needs the run's head.
+// A job from an unknown workflow cannot donate a key by putting part of a known path in its step name.
+function runStep(steps, { path, head_sha: head }, name, blobs) {
+  const list = steps?.[path];
+  if (!list && blobs) return undefined;
+  if (typeof name !== "string") return null;
+  if (!list?.resolve) return { key: `${path}#${name}` };
+  if (typeof head !== "string") return null;
+  const match = list.resolve(name, undefined, head, blobs?.get(`${head}:${path}`));
+  if (!match || currentFiles(match.key, steps).length !== 1) return null;
+  return match;
 }
 
 // One known step `x` of the run `run` added to its counts `r` and to `fired`.
@@ -197,7 +215,7 @@ export async function counts({ repo, from, to, owner, gh, all, numbers, stepsOfR
     findings: key => findings.get(ruleOf(key)) ?? 0,
     "check fires": key => {
       const ids = [...new Set(stepsOfRule(key))];
-      if (ids.some(id => unreadFires.includes(id.split("#", 1)[0]))) return null;
+      if (ids.some(id => uncertainStep(id, unreadFires))) return null;
       return ids.reduce((sum, x) => sum + (fired[x] ?? 0), 0);
     },
   };
