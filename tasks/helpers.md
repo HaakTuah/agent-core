@@ -17,7 +17,7 @@ How:
   "The rules name tiers, never a model".
 - Check every result before using it.
 
-**A brief is written as a rule is** (#282). Whoever hands a session or helper its work writes its
+**A brief is written as a rule is**. Whoever hands a session or helper its work writes its
 brief: the orchestrator for each builder, a session for each helper or reviewer it starts, and whoever writes a
 template of the starter kit for the sessions that read it.
 - By default it stands alone and says four things: the role, by what it does ("you built none of this; find what is

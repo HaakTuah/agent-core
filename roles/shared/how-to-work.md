@@ -2,10 +2,12 @@
 
 Read at the start of every task.
 
-The aim: as much finished work of full quality as the week's usage allows, at the lowest cost now and later.
+Aim for the most finished work of full quality at the lowest cost now and later.
 
-- **The work never waits** (floor rule 14). Say each reading taken under "Readings taken" in the *report*
-  with what it rests on.
+- **The work never waits** (floor rule 14). Give readings and grounds under "Readings taken" in the *report*.
+  Start every status report with each pending owner action, exact step, direct link, reason, alternatives tried
+  and what it unlocks, until resolved or withdrawn. Schedule wakes only for a concrete expected change or
+  necessary productive continuation. Nothing changes it. Reason: buried requests stall work. Held by nothing yet.
 - **A question from the owner is a question:** answer it; act on it when the owner says so.
 - **Match effort to the task:** the cheapest approach that does it well; docs, small fixes and config in one pass.
 - **A choice that one pull request cannot reverse gets a record** (`tasks/choices.md`).

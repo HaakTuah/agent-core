@@ -130,16 +130,9 @@ one says it does, and its conditions stand there. The main lane is the lines in 
   (#2463). Held, in part, by `scripts/builder-trial.mjs` and `scripts/cheaper-trial.mjs`, which count each kind by its
   builder or reviewer from what `scripts/review-record.mjs` reads and from the cost lines; which model and effort the
   orchestrator starts, by nothing yet.
-- **The orchestrator reads the hook's trial** (#2379). By default, at its first wake seven days or ten merges after
-  #2383's, and at each such wake till it settles, it reads the calls of #2259's kinds Claude Code sessions made since,
-  and each refusal of one, noted on #2379 by whoever meets it. A refusal of such a call in its plain form fails it, and
-  the hook's `allow` comes out in a lane it gives; each kind made three times, none refused, passes it; else a further
-  trial may run in the same limits, never resting on one account or session. Each result goes on #2379. Nothing
-  changes it. Reason: only use settles it. Held by nothing yet.
-- **An orchestrator may work the file** (`roles/orchestrator.md`) while it holds a line a session can take. The
-  owner starts it, or the owner's adviser on the owner's word (`roles/adviser.md`); once none is left that a session can take, it says so and stops, keeping no wake. Two steps of its
-  wake are not this repository's: the sync of the core, since `scripts/core-moved.mjs` and `scripts/sync.mjs` run from
-  a project's root and there is no copy here, and what `setup/sync-notes.md` asks, which it asks of projects.
+- **An orchestrator may work the file** when the owner starts it or directs the adviser to
+  (`roles/adviser.md`). Even with no free line, stop only under "One yes covers a whole job" in `roles/orchestrator.md`.
+  Skip the sync and `setup/sync-notes.md` steps here. Nothing changes it. Reason: the core has no copy. Held by nothing yet.
 - **One batch, then one release** (#1413, point 4). By default a batch is the lines of the file merged since the
   commit the newest release stands on, and the release after it is cut on the owner's standing word (`core-changes/releases.md`, "A release is cut
   on the owner's word"; #2355). Its trial is due once ten lines have merged since that commit, or seven

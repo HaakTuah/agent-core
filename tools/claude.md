@@ -17,7 +17,6 @@ Fable, at xhigh for escalation's last step if you run at high.
     `$CLAUDE_EFFORT`, unset: medium), else do it yourself;
   - a fresh eye (reviewer, stand-in, auditor) and a helper for cost (search, routine parts) whatever your level;
   - a Sonnet builder hands what needs judgement to Opus at high, and its PR's first line says Sonnet built it.
-- **Who builds** is picked as `roles/orchestrator.md`, "The builders", says: Claude's usage, also the owner's, is saved
-  for the orchestrator where Claude runs it.
+- **Who builds** follows "The builders" in `roles/orchestrator.md`.
 - Asked for a review (`tasks/reviews.md`, point 1): *Side by side:* a fresh session per independent reading, briefed; *Through a plug-in:*
   none known; *On the host:* none the core sets up.

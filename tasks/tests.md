@@ -46,7 +46,7 @@ check here reads is the *shape check*'s config.
   table at an audit; a test whose faults no run has counted is never proposed. It does not mean that a test is taken out
   because a script proposed it, nor that a pull request's own work removes tests beyond what its task forces. Reason: a
   study of 5.5 million tests found every failure in about 63 thousand, and judging a test by coverage alone loses faults
-  (#275's evidence). Held by the audit.
+  (evidence in core #275). Held by the audit.
 - **A time mark measures and never fails**. By default each suite a project names in the config's "suites" has a
   mark in seconds, set with room above what it takes today, and is started through the shape check (`--suite`), which
   measures it against its mark and says a job past it as a warning, never a failure; each system's tests can be started

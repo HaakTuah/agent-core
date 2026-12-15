@@ -261,10 +261,12 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      (the core's own, in `tests/mutation/`), and `mutate.mjs` is a tool the core wrote, with fewer kinds of fault, which
      with `--every` names each test that catches one.
    - **What the tests cost** (`tasks/tests.md`, `tasks/test-runs.md`, `tasks/test-writing.md`): `select.mjs`, a step of the same job before the tests, with
-     `SELECT_BASE` the pull request's base, selects the tests the change can reach, with the project's proof, never
-     selected out, and the whole suite where a changed file's reach cannot be told, the changed files, or the
-     project's all together, are too many to read in time or no base is told; the job runs those it names, and
-     `test-first.mjs`, which it runs, tries the pull request's new and changed tests on its base (`tasks/tests.md`,
+     `SELECT_BASE` set to the pull request's base, selects the tests the change can reach and always includes the
+     project's proof. Pull requests, including reruns without a base, need a complete checkout. A tracked path
+     missing or marked `skip-worktree` fails the step even if the config cannot be read. On a complete checkout
+     the whole suite runs when reach is unknown, there are too many files to read in time or no base is given.
+     The selector also runs `test-first.mjs` to
+     try the pull request's new and changed tests on its base (`tasks/tests.md`,
      "A test is seen to fail first"). At the audit, `test-record.mjs` reads each test's
      time, its failures and what it alone catches; each month the state report gives what a push waits on (`wait.mjs`)
      beside its mark, and the minutes GitHub bills a
@@ -558,7 +560,7 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 | *owner's choices* | the kinds of choice the owner keeps, each asked of the owner (`tasks/choices.md`) | choice: left out, none |
 | *other builders' checks* | what a session of another tool than Claude Code runs before it finishes (`tools/other-builders.md`); a row still named *Codex's checks* is this one, renamed at the project's next sync | choice: left out, the project's own tests |
 | *quick check* | the command, in backticks, that a session runs before its first change, to tell a `main` that is broken from a fault of its own, in about a minute (`roles/shared/work-flow.md`, "Sessions"); the start hook names it from main's manifest, and never runs it (`scripts/work-saved.sh`) | choice: left out, the *other builders' checks* |
-| *tools* | the manifest's table under "Tools": for each role it orders otherwise, the tool preferred and what takes the role when that tool is not at hand, with how each tool the core has no part for is handed a task or asked for a review, and each way the core has no part for (`tasks/ways.md`), and which of a reviewer's findings block where it marks none so (`tasks/roles.md`, "Tools are preferences") | read: from the last merged pull requests, as `tasks/roles.md` says ("Tools are preferences") (`scripts/tools-read.mjs`) |
+| *tools* | the manifest's table under "Tools": the order to break ties on expected cost for eligible builders unless the owner explicitly chooses a tool or pace, the preferred tool and fallback for each other role it orders, with how each tool the core has no part for is handed a task or asked for a review, and each way the core has no part for (`tasks/ways.md`), and which of a reviewer's findings block where it marks none so (`tasks/roles.md`, "Tools are preferences") | read: from the last merged pull requests, as `tasks/roles.md` says ("Tools are preferences") (`scripts/tools-read.mjs`) |
 | *pace* | the manifest's lines under "Pace", each a pace the owner sets, of the kinds `roles/orchestrator.md`, "The pace is the owner's", names | choice: left out, no pace but the default |
 | *users get* | `merges` or `releases`, in backticks: whether the project still publishes what its users get on each merge to its default branch (a site deployed on each push), or only from that branch's green newest commit or a release cut there (floor rule 12; `tasks/hosts.md`) | cannot be read: a deploy on each push and a release workflow each say it only in part; left out, `merges`, under which a pull request is brought up to date first, until the project's publishing waits on a green branch and its row says `releases` |
 | *merge queue* | `on`, `offered` or `none`, in backticks: whether the host offers the repository a merge queue and whether it is on (`tasks/hosts.md`, "The merge line follows the host") | read: from who holds the repository, whether it is private and its rules on the default branch (`scripts/merge-line.mjs`) |
