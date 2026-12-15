@@ -31,6 +31,9 @@ for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
   ok(readers.every(role => reading(lib, { role }).start.includes(shared)) && text.includes("**Run independent work concurrently**"),
     `${prefix || "core itself"}: coordinators and delegates read the parallel execution rule at startup`);
   const helpers = "tasks/helpers.md";
+  ok(text.includes("Prefer deterministic execution") &&
+    reading(lib, { role: "builder", kinds: ["automation"] }).task.some(t => t.file === helpers),
+    `${prefix || "core itself"}: the shared guidance leads to the automation procedure for recurring work`);
   ok(reading(lib, { role: "orchestrator" }).start.includes(helpers) &&
     reading(lib, { role: "builder", kinds: ["brief"] }).task.some(t => t.file === helpers),
     `${prefix || "core itself"}: delegation guidance reaches the orchestrator and a builder writing the next brief`);

@@ -31,14 +31,12 @@ Read on need, as its opening line says: the files of `floor/topics/` and `core-c
 
 Not taken, each for its reason:
 
-- `kinds/game/game-design.md`: the core is no game; it has no players or rules of play, all that module governs.
-- `kinds/screens.md`: the core has no screen, so none of its points, critique or checks has anything to act on here,
-  and `scripts/screens.mjs` is held by its test alone.
-- `tasks/users-data.md`: the core's users are projects, not people.
+- `kinds/game/game-design.md`: no game, players or rules of play.
+- `kinds/screens.md`: no screens to critique or check. Only its test holds `scripts/screens.mjs`.
+- `tasks/users-data.md`: projects use the core.
 
 The slots here: the *progress file*: `QUEUE.md` ("The queue"); the *milestone*: a batch and its release ("One batch,
-then one release"; #322), and of `tasks/planning.md` the point on a task's release and `tasks/core-reading.md` (#259 is its
-reading here) have nothing to act on here, which holds no copy; the *report*: the PR's description (`reports/` keeps
+then one release"; #322), no copy for `tasks/planning.md`'s release point or `tasks/core-reading.md` (#259 here); the *report*: the PR's description (`reports/` keeps
 those written before 12 November 2026, the staged cases' record and the trial's); the *audits*: `reports/`; the *choice records*:
 `CHOICES.md`, a file each in `choices/` (#870); the *shape check*: `scripts/shape.mjs` with `.github/shape.json` (one system, the scripts, as `CHOICES.md` records);
 the *mutation tool*: `node scripts/stryker.mjs --tool tests/mutation --report {report} {lines}`, Stryker at the version
@@ -46,9 +44,8 @@ the *mutation tool*: `node scripts/stryker.mjs --tool tests/mutation --report {r
 the archive is `archive/instructions.md`, the items behind each rule listed in `scripts/holders/`; the *settling references* and the *descriptions*:
 `README.md`; the *copies check*: `scripts/copies.mjs` on `.github/copies.json`, in
 `tests.yml`, its baseline empty (#259); the *owner's account*: `HaakTuah`; the *private records*: none until a session creates `HaakTuah/private-records`, private, on the owner's yes in that session, and then that repository (#2356, point 4); the *users get*:
-`releases`, its users taking the core from a release or, following `main`, from its newest commit whose checks all
-passed (#733); *one at a time*: the queue's lines
-that change the same file, and all that add to what a role reads at its start, whose caps they share; the
+`releases`, or latest green commit for followers of `main` (#733); *one at a time*: lines changing
+the same file and all growing any role's start (shared caps); the
 *design-checked PRs*: those that add or change a rule of the floor or the modules; the *review reference*: the line's
 issue, with the owner's words quoted on it; the *tools*: the core's defaults (`tasks/roles.md`); the *pace*:
 "Pace" below and `roles/orchestrator.md`; the *hard work*: a new or changed rule; the *size marks*: the marks
@@ -61,8 +58,8 @@ run the suites above in full. Every file here is protected (`SECURITY.md`).
 
 ## The queue
 
-A task is a line of `QUEUE.md`; its issue is the item and its spec, read with the note that gathers it where
-one says it does, and its conditions stand there. The main lane is the lines in order.
+Each `QUEUE.md` line is a task. Its issue and any gathered note give its spec and conditions.
+The main lane follows file order.
 
 - **An idea is built only from a line, and a line joins in a PR of its own.** A new or changed rule
   joins only where that PR relays the owner's yes to its issue, as the chat session records it ("Whose words an issue
