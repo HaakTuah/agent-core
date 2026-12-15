@@ -155,10 +155,10 @@ one says it does, and its conditions stand there. The main lane is the lines in 
 
 ## Pace
 
-**Codex assignments.** When Codex is selected, use the provisional work preferences under "Direct
-session model preferences" in `tools/codex.md`. The one condition that changes it is an assignment
-requiring a stronger or differently qualified session. Reason: routine work can start with a model
-and effort suited to its demands. Held by nothing yet.
+**Codex assignments.** Whoever assigns a direct Codex session here starts with the provisional
+work preferences in `tools/codex.md`. The one condition that changes it is an ineligible choice.
+Keep every required qualification, including the strongest tier at high for a rule builder.
+Reason: routine work can cost less, but a wrong assignment costs a second start. Held by nothing yet.
 
 ## How changes are made here
 

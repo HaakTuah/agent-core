@@ -2,35 +2,35 @@
 
 Read by a session of the tool `codex`, and by whoever hands Codex a task or a review.
 
-## Direct session model preferences
+For direct sessions follow the project's model preferences. By default map the tier and effort in
+`tasks/roles.md` to the model below. Where the project's Pace adopts the provisional work preferences,
+start with the row for the work listed in place of the role default. Keep all required qualifications,
+tiers, efforts and review duties. Use a fresh, qualified session for each independent reading,
+even with one provider.
 
-Follow the project's model preferences. Where its Pace adopts these provisional preferences, use
-the work column to choose the starting request. Otherwise use the table to map the assigned tier
-and effort from `tasks/roles.md`. Keep each independent reading in a fresh, qualified session and
-satisfy any stronger requirement that applies to the assignment. The Codex Cloud launcher lists
-these choices (`list_agent_models`, read on 15 December 2026).
-
-| Tier | Model to request | Effort | Work |
+| Tier | Model | Effort | Work preference |
 | --- | --- | --- | --- |
 | Strongest or scarce top | `gpt-6.3-astra` | high | Orchestration, consequential architecture, complex implementation, difficult debugging and consequential independent review |
 | Middle | `gpt-6.2-sol` | high | Routine implementation and ordinary substantive review |
-| Middle | `gpt-6.2-sol` | medium | Straightforward implementation, documentation, test maintenance and ordinary supporting work |
-| Light | `gpt-6-luna` | low or medium | Narrow searches, extraction, classification and simple repetitive work where experience shows it is adequate |
+| Middle | `gpt-6.2-sol` | medium | Straightforward implementation, documentation, test maintenance and ordinary support |
+| Light | `gpt-6-luna` | low or medium | Narrow searches, extraction, classification and simple repetitive tasks where results show it suffices |
 
-The Cloud launcher's `spawn_agent` contract (read on 15 December 2026) accepts optional `model` and
-`reasoning_effort` overrides independently. Either override requires `fork_turns: "none"`. For an
-authorized assignment request the selected model and effort explicitly where supported, and give a
-fresh session a self-contained brief with its task, required repository instructions, evidence and
-access. Check the actual contract on other launchers. If a request is unavailable or rejected,
-record the exact restriction and continue with the best permitted choice that qualifies for the
-work. Escalate when complexity, uncertainty or results warrant it, before repeating work on an
-assignment that needs a stronger model or greater effort.
+Check the actual launcher's choices and permissions for delegation and each override. Codex Cloud
+(`list_agent_models` and `spawn_agent`, read on 15 December 2026) listed these choices and allowed
+`model` and `reasoning_effort` separately or together. Set `model` only on the user's explicit
+request for a different model. Permission to delegate alone leaves that field unset. Either
+override requires `fork_turns: "none"`. Give a fresh session a concise, self-contained brief with
+the task, required repository instructions and evidence.
 
-In the existing assignment or review record distinguish what was requested or inherited from the
-effective model and effort. Mark each effective value unknown unless independently observed. Use
-ordinary work to compare quality, rework, defects, completion time and available consumption on
-comparable assignments. The launcher listing establishes availability. Conclusions about value
-require observed outcomes and, for consumption, measured usage. Continue delivery as evidence accrues.
+Request each permitted setting explicitly. For an unavailable or rejected override record the
+exact restriction and continue with the best permitted, qualified alternative, including inheritance
+or automatic selection where suitable. Escalate on complexity, uncertainty or poor results before
+retries cost more than starting stronger.
+
+Use the existing task or review record for each assignment. Distinguish requested and inherited
+settings from the effective model and effort, each unknown unless independently observed. A listing
+shows availability alone. Compare quality, rework, defects, completion time and measured usage on
+comparable ordinary work as it finishes. Leave missing usage unknown and keep delivery moving.
 
 Asked for a review, by the first available way suited to the assignment (`tasks/reviews.md`, point 1):
 - A direct session can take the combined reading or, in a separate fresh session, the focused judgment.
