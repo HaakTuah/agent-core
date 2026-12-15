@@ -218,7 +218,7 @@ export function held(list, own = OWN) {
   return reasons;
 }
 
-// A reason of held's for a run still going, not one that failed (merge-line.mjs, release-due.mjs).
+// A reason of held's for a run still going.
 export const going = r => /: (?:queued|in_progress|waiting|pending|requested)$/u.test(r);
 
 

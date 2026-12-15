@@ -1,13 +1,8 @@
 #!/usr/bin/env node
 // The brief of a release's trial (#1413, point 1; core-changes/releases.md, "A trial's brief is written by a tested
-// script"): what the orchestrator gives the builder that tries the commit under trial on real projects, step by step,
-// as the trial's rules set it (core-changes/releases.md, "Each release is tried on a real project first", #1084; "A
-// release's trial opens its update as a draft in the owner's own projects", #1334; "The trial's machine fetches what a
-// project pins", #1361), each step's command one the script it names takes. It finds the owner's own projects as
-// scripts/state-report.mjs --projects finds them; a project of another owner's it takes only by --other, from the
-// orchestrator in private, never found, kept or written anywhere but in what it prints. It prints the brief and writes
-// nothing; where gh gives no answer it prints no brief, since nothing read is not none found (#1112). gh and Node's own
-// modules.
+// script"). The orchestrator gives this to the builder in private. It lists the owner's own projects as
+// scripts/state-report.mjs --projects finds them and takes another owner's project only by --other. It prints the
+// brief and writes nothing. No answer from gh gives no brief (#1112). gh and Node's own modules.
 //
 //   node scripts/trial-brief.mjs <the commit tried, a full SHA> [--other <owner>/<name>]... [--repo <owner>/<name>]...
 //         --repo names the repositories to read in place of the account's, where gh lists none (as state-report.mjs)
@@ -44,6 +39,7 @@ function projectLines(own, other) {
 // The brief for the commit `sha`, the owner's own projects `own` and another owner's `other`, as one text.
 export function brief(sha, own, other = [], named = []) {
   const repos = own.filter(o => named.some(n => n.toLowerCase() === o.toLowerCase())).map(n => ` --repo ${n}`).join("");
+  const mark = `refs/heads/${TRIAL_BRANCH}`;
   const c = `\`${sha}\``, s = short(sha);
   const each = (lines) => lines.map(l => `   - ${l}`);
   return [
@@ -58,10 +54,10 @@ export function brief(sha, own, other = [], named = []) {
     "",
     "0. **Set up.**",
     ...each([
+      `Once per trial, from this session's core checkout, first check that \`origin\` reads and writes only \`${CORE}\` and the commit is on main past the newest release. If either check fails or is unclear, stop and tell the orchestrator. Mark the commit before any project so workflow changes wait until the cut (core-changes/releases.md). Run \`git push origin ${sha}:${mark}\` and confirm \`git ls-remote origin ${mark}\` shows \`${sha}\`. If either fails, stop before step 1 and tell the orchestrator. Never work around a refusal and never force it.`,
       `A scratch folder outside every repository, \`${SCRATCH}\`, holds the clones of the owner's own projects, their verdicts and their readings; none of them goes into a repository. A project of another owner's has a scratch folder of its own, set up the same way, on its own machine (step 1), with its own clone of the core.`,
       `The core at the commit tried: \`git clone https://github.com/${CORE} ${AT} && git -C ${AT} checkout --detach ${sha}\`. \`${AT}\` below is that clone.`,
       `Taking the core measured, beside the newest release (core-changes/releases.md of the core, "Taking the core is measured at each release"): \`node ${AT}/scripts/adoption.mjs --at ${sha} > ${SCRATCH}/adoption.txt\`, its file given to step 8 whatever its verdict, which holds no cut.`,
-      `The trial's mark, before any project is read: \`git -C ${AT} push origin ${sha}:refs/heads/${TRIAL_BRANCH}\`, the branch on the core's repository that names the commit a trial tries, so its merge line holds every pull request that changes a workflow until the cut (core-changes/releases.md of the core, "Workflows hold still while a release's trial runs"). Where the push is refused, the branch standing on a commit this one does not follow, tell the orchestrator and go on: never force it.`,
     ]),
     "1. **Read-only, and the blocks on the clone.**",
     ...each([
@@ -98,14 +94,15 @@ export function brief(sha, own, other = [], named = []) {
       `Where no project allowed a trial: \`node scripts/release.mjs --trial ${sha} --adoption ${SCRATCH}/adoption.txt${repos}\` alone, which it refuses where a project of the owner's takes the core.`,
       "Its description gives counts and conclusions alone, naming no project: how each baseline was taken, each check set apart by `--gate` and why, with whether its condition stands in the project's own workflow or the core's and that the sync left it unchanged, how many checks the reading names as passed on main with no run at all on the draft and of which kind (a job of a push alone, a workflow its pull_request types or paths leave out, or a status or an app's check), never a name that says anything of the project, which steps a writer did and which a session mended by hand, and why any project has no pair or no draft.",
     ]),
-    `9. **The clean-up.** Once the record's pull request merges, remove the scratch folder, its clones and all (\`rm -rf ${SCRATCH}\`), and so on each machine that held one: the core's commit hook reads the unpushed commits of each clone trial-commit.mjs ran in before every command on the machine, until its folder is gone.`,
+    `9. **The clean-up.** Once the record's pull request merges or the trial is dropped, remove the scratch folder, its clones and all (\`rm -rf ${SCRATCH}\`), and so on each machine that held one: the core's commit hook reads the unpushed commits of each clone trial-commit.mjs ran in before every command on the machine, until its folder is gone.`,
+    `   Keep the mark until the cut, including during pauses and renewals. Only if the orchestrator drops the trial before its record merges, confirms no open record and ensures no other trial runs or starts during cleanup, remove this trial's mark. Recheck the core's stop switch and origin. Stop on any change or doubt. From the same core checkout run \`git push --force-with-lease=${mark}:${sha} origin :${mark}\`. On refusal, stop and tell the orchestrator. Never override a changed mark.`,
   ].join("\n");
 }
 
 // Why the commit `sha` cannot carry the cut, or null (core-changes/releases.md, "A trial's brief is written by a tested
 // script"; #1673): its push's checks have not all passed, or no run of the tests in full stands on it that passed or was
 // started by hand and is still going (the cut then waits for it). It reads what the cut reads (releases.mjs's `held`,
-// release.mjs's `fullRun`), through the routes release.yml builds, the tests' runs paged. A read that fails refuses too.
+// full-tests.mjs's `fullRun`), through the routes release.yml builds, the tests' runs paged. A read that fails refuses too.
 export function carryWhy(sha, gh = ghApi) {
   const start = "start the tests workflow by hand on main's newest commit (its page under Actions), naming no part";
   try {
