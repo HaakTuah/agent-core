@@ -75,7 +75,7 @@ export function changes({ key, checks, runs, cases, harm, now }) {
   if (!checks.length && !cases.length) return { answer: "unread", why: ["no check or staged case holds it, and a correction, its one record left, says only yes: it is judged once a check or staged case holds it"] };
   const unread = [...unrun, ...unreadOf(checks, runs, now)];
   if (unread.length) return { answer: "unread", why: unread };
-  if (steps.length) no.push(`its check never fired from ${now.from} to ${now.at} (${steps.join("; ")})`);
+  if (steps.length) no.push(`its check never fired from ${now.from} to ${now.to ?? now.at} (${steps.join("; ")})`);
   return { answer: "no", why: [...no, "no correction names it"] };
 }
 

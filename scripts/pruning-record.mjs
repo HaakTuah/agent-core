@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { MEASURES } from "./outcomes.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
+import { timeOf } from "./moment.mjs";
 import { ROOT, rulesAt } from "./rules.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -16,9 +17,9 @@ export const EVERY = 2;
 // The outcomes' direct measures (outcomes.mjs; #302) that a count gives, whose counts a pruning records: a median's
 // measure gives only how many cases it read, not its value, so it is left out.
 export const DIRECT = MEASURES.filter(m => m.direct && !m.median);
-const ABOUT = "The prunings of the core's rules (scripts/pruning.mjs; core-changes/holders.md, \"Rules are pruned by their numbers\"): each pruning's day, the model of the session that took it, the span its counts read (from its day back to the last pruning's), each rule's number as it counted then (\"numbers\"), the count of each outcome's direct measure (\"direct\") and of each kind of correction (\"corrections\"), the failed steps of the runs on a pull request, by workflow and step (\"fired\"), each such step's cost (\"checks\": fired, wrongly, rounds, seconds a run, weak; scripts/check-cost.mjs), each rule's citations (\"cited\"), what the three questions read (#2407): the merged pull requests (\"merged\"), how often each file was named on their line \"Read for it:\" (\"picked\"), the numbers of the bugs that name each check or its test (\"bugs\"), the pull requests whose review findings named each rule (\"rounds\") and the corrections that name it (\"prevented\"), and each staged case's verdict with the rules it holds taken out (\"without\"), and \"recorded\" once its counts are written, which ends it. Written by `node scripts/pruning.mjs --read` and `--record`; committed in a pull request of its own.";
+const ABOUT = "The prunings of the core's rules (scripts/pruning.mjs; core-changes/holders.md, \"Rules are pruned by their numbers\"): each pruning's day, the model of the session that took it, the span its counts read (from inclusive, to exclusive by run creation time for workflow runs, older records lack the exact end), each rule's number as it counted then (\"numbers\"), the count of each outcome's direct measure (\"direct\") and of each kind of correction (\"corrections\"), the failed steps of the runs on a pull request, by workflow and step (\"fired\"), each such step's cost (\"checks\": fired, wrongly, rounds, seconds a run, weak; scripts/check-cost.mjs), each rule's citations (\"cited\"), what the three questions read (#2407): the merged pull requests (\"merged\"), how often each file was named on their line \"Read for it:\" (\"picked\"), the numbers of the bugs that name each check or its test (\"bugs\"), the pull requests whose review findings named each rule (\"rounds\") and the corrections that name it (\"prevented\"), and each staged case's verdict with the rules it holds taken out (\"without\"), and \"recorded\" once its counts are written, which ends it. Written by `node scripts/pruning.mjs --read` and `--record`; committed in a pull request of its own.";
 
-// The record: { prunings: [{ at, model, from, numbers, direct, corrections, fired, checks, cited, merged, picked, bugs,
+// The record: { prunings: [{ at, model, from, to, numbers, direct, corrections, fired, checks, cited, merged, picked, bugs,
 // rounds, prevented, without, recorded }] }, oldest
 // first, `at` the day a pruning began; `recorded` once --record has written its counts, which ends it.
 export function readRecord(root = ROOT) {
@@ -87,4 +88,17 @@ export function open(record, model, at = new Date().toISOString().slice(0, 10)) 
   if (!p) { p = { at, model: model ?? "not said" }; record.prunings.push(p); }
   if (model) p.model = model;
   return p;
+}
+
+// The first span keeps the usual lookback. For older records keep the day query without claiming a known end.
+export function spanOf(record, now = Date.now()) {
+  const last = ordered(record).filter(p => p.recorded).at(-1);
+  const stamp = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/u, "Z");
+  const from = last ? (timeOf(last.to) === null ? `${last.at}T00:00:00Z` : last.to) : stamp(now - EVERY * 31 * 864e5);
+  return { from, to: stamp(now) };
+}
+
+export function overlapNote(prunings) {
+  const old = prunings.find(p => p.recorded && timeOf(p.to) === null);
+  return old ? [`- The pruning begun on ${old.at} has no exact end. Its counts may overlap the next span. Summed counts can include the same event twice.`] : [];
 }

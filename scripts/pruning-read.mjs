@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { KINDS, NUMBER } from "./outcomes.mjs";
+import { timeOf } from "./moment.mjs";
 import { DIRECT } from "./pruning-record.mjs";
 import { ROOT } from "./rules.mjs";
 import { parseBounded } from "./guards.mjs";
@@ -138,8 +139,13 @@ export const firedOf = span => runsRead(span).fired;
 // for each step of `known` the run read: the heads and the pull requests it failed on, and how long it ran each time
 // it passed or failed (a step skipped after a failure ran no time).
 export function runsRead({ repo, from, to, gh, known }) {
+  const start = Date.parse(from), end = Date.parse(to);
   const fired = {}, ran = {}, read = x => x.path && Number.isInteger(x.id) && (!["success", "skipped"].includes(x.conclusion) || x.run_attempt > 1);
   for (const run of pagedOf(`repos/${repo}/actions/runs?event=pull_request&created=${from.slice(0, 10)}..${to.slice(0, 10)}`, "workflow_runs", gh).filter(read)) {
+    // GitHub returns both calendar days. Assign all attempts by the run's creation time.
+    const created = timeOf(run.created_at);
+    if (created === null) throw new Error(`run ${run.id} has no readable created_at`);
+    if (created < start || created >= end) continue;
     for (const x of pagedOf(`repos/${repo}/actions/runs/${run.id}/jobs?filter=all`, "jobs", gh).flatMap(j => j.steps ?? [])) {
       const id = `${run.path}#${x.name}`;
       if (known.has(id)) tally(ran[id] ??= { heads: [], prs: [], seconds: [] }, fired, id, run, x);

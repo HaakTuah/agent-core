@@ -126,7 +126,7 @@ const runs = [{ id: 1, path: W, conclusion: "success", run_attempt: 1 }, { id: 2
 const failedIn = { 2: "A and B", 3: "A and B", 4: "Its test", 5: "Anything a fork names" };
 const gh = route => {
   calls.push(route);
-  if (route.includes("/actions/runs?")) return JSON.stringify({ workflow_runs: route.includes("page=1") ? runs : [] });
+  if (route.includes("/actions/runs?")) return JSON.stringify({ workflow_runs: route.includes("page=1") ? runs.map(run => ({ ...run, created_at: "2026-10-10T15:00:00Z" })) : [] });
   const id = Number(/runs\/(\d+)\/jobs/u.exec(route)[1]), page = Number(/[?&]page=(\d+)/u.exec(route)?.[1] ?? 1);
   // (run 4 holds a hundred passing jobs on its first page, and its failure on the second)
   if (id === 4 && page === 1) return JSON.stringify({ jobs: Array.from({ length: 100 }, () => ({ steps: [{ name: "C", conclusion: "success" }] })) });
