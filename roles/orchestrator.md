@@ -111,10 +111,11 @@ nothing yet.
     including earlier starts and exceptions. Give known review and CI capacity separately and minutes to ready.
     Use merge turns and the draft floor where needed. Without timing, grow active work only on evidence of both.
     On another host compare its figures the same way. Record evidence and verdict in the lease.
-  - On `hold`, an unread line or the look's "Ready pull requests wait past the mark" issue, finish work in hand.
-    Keep useful independent work going. A handover adds no PR. For an urgent defect record the harm and shift
-    discretionary capacity to the fix. Bypass a long line for a throughput fix or dependency only with room in
-    both stages and a specific PR it advances, never past the look's hold (`tasks/test-runs.md`).
+  - The one condition that changes it is a hold on new work. On `hold`, an unread line or the look's
+    "Ready pull requests wait past the mark" issue, finish work in hand. A handover adds no PR. Keep useful
+    independent work going. For an urgent defect record the harm and shift discretionary capacity to the fix.
+    Bypass a long line for a throughput fix or dependency only with room in both stages and a specific PR it
+    advances, never past the look's hold (`tasks/test-runs.md`).
   - While the cleaning issue stands, aim to give cleaning most chosen lines in debt, a quarter while paying down
     (`tasks/cleaning.md`). It does not delay an owner request. Reason: waiting PRs go stale and repeat checks.
     Held in part by `core/scripts/new-lane.mjs`. Nothing checks the inputs' truth or that sessions follow it.
