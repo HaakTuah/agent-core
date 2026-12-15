@@ -3007,8 +3007,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
 }
 
 // The check-in hook (#2324), Claude Code's alone: a builder an orchestrator started, as far as the first message of its
-// record says so, sets no one-shot check-in while that record shows a subscription to a pull request's activity standing, refused
-// every time, and none under CHECKIN_MINUTES out where none stands; another session's call, a task that recurs, a moment
+// record says so, may set one one-shot check-in beside a subscription (#2458, point 1), and none under CHECKIN_MINUTES
+// out where no subscription stands. Another session's call, a recurring task without a subscription, a moment
 // it cannot read where no subscription stands, and a record or an input it cannot read go on. Nothing of the record or
 // the call is quoted. The record's limit in size (RECORD_BYTES) has no case here: heldText keeps it, as the other
 // hooks' cases prove on smaller limits, and a file past 64 MB written at each run would cost the suite more than it
@@ -3056,7 +3056,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const answered = (id, failed = false) => JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "said", ...(failed ? { is_error: true } : {}) }] } });
   let records = 0;
   const record = (...lines) => { const f = path.join(tmp, `record-${++records}.jsonl`); fs.writeFileSync(f, lines.map(l => `${l}\n`).join("")); return f; };
-  const set = (transcript_path, tool_name, tool_input) => raw(JSON.stringify({ session_id: "checkin", transcript_path, cwd: dir, hook_event_name: "PreToolUse", tool_name, tool_input }));
+  const set = (transcript_path, tool_name, tool_input, tool_use_id) => raw(JSON.stringify({ session_id: "checkin", transcript_path, cwd: dir, hook_event_name: "PreToolUse", tool_name, tool_input, tool_use_id }));
   const show = rs => rs.map(r => `${r.status} ${r.stderr}${r.stdout}`).join(" / ");
   // (moments that need no clock here, the hook reading its own: one long past and one far off, as the cloud's tools take
   // one, and as CronCreate does a task that fires within the minute and one on a day no month has; where 20 minutes
@@ -3064,28 +3064,48 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const PAST = "2000-01-01T00:00:00Z", FAR = "2999-01-01T00:00:00Z", MINUTELY = "* * * * *", NEVER = "0 0 31 2 *";
   const quiet = r => r.status === 0 && !r.stderr && !r.stdout, unquoted = r => !r.stderr.includes(marker) && !r.stdout.includes(marker);
 
-  // (a subscription standing: no one-shot check-in, however far out and however its moment is given, every time)
-  const subscribed = record(said(BUILDER), called("t1", ON, 7), answered("t1"));
-  const beside = [set(subscribed, SEND, { delay_minutes: 30, message: marker }), set(subscribed, SEND, { delay_minutes: 30, message: marker }), set(subscribed, SEND, { at: FAR, message: "look" }), set(subscribed, SEND, { at: "soon", message: "look" }),
-    set(subscribed, TASK, { name: "look", run_once_at: FAR, prompt: "look" }), set(subscribed, CRON, { cron: NEVER, prompt: "look", recurring: false })];
-  ok(beside.every(r => r.status === 2 && /refused this check-in/.test(r.stderr) && /sets no check-in beside them/.test(r.stderr) && /"A builder reports its merge when it happens"/.test(r.stderr) && /unsubscribe_pr_activity\), then set one check-in at least 20 minutes out, never on the owner's computer \(floor rule 8\)/.test(r.stderr)
-    && /A wait on anything else .* brings no event here: ask the session that started you to send word when it ends/.test(r.stderr) && unquoted(r)),
-    "a builder whose record shows a subscription standing sets no one-shot check-in, refused every time, naming the rule, the way on and what a wait on anything else takes, never quoting the record or the call", show(beside));
-  const recurs = [set(subscribed, CRON, { cron: "*/5 * * * *", prompt: "look" }), set(subscribed, CRON, { cron: "*/5 * * * *", prompt: "look", recurring: true }), set(subscribed, TASK, { name: "look", cron_expression: "*/5 * * * *", prompt: "look" }), set(subscribed, "Bash", { command: "true", delay_minutes: 1 })];
-  ok(recurs.every(quiet), "a task that recurs, and another tool's call, go on beside a subscription", show(recurs));
+  // (each call is only proposed to the hook, never scheduled)
+  const active = [said(BUILDER), called("t1", ON, 7), answered("t1")], subscribed = record(...active);
+  const wake = (name, input, more = {}) => JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "w", name, input }] }, ...more });
+  const reviewer = { delay_minutes: 5, message: "A review is due on #7" }, merge = { run_once_at: FAR, prompt: "Check the merge of #8" };
+  const once = { cron: MINUTELY, prompt: "Review due", recurring: false };
+  const first = [set(subscribed, SEND, reviewer), set(subscribed, SEND, { at: FAR, message: "Check #8" }), set(subscribed, TASK, merge), set(subscribed, CRON, once),
+    set(record(...active, wake(SEND, reviewer)), SEND, reviewer, "w")];
+  ok(first.every(quiet), "a subscribed builder can keep one one-shot for a wait its events cannot end, even under 20 minutes out", show(first));
+  const pending = record(...active, wake(TASK, merge), answered("w"));
+  const beside = [set(pending, SEND, { delay_minutes: 30, message: marker }), set(pending, SEND, reviewer), set(pending, TASK, merge), set(pending, CRON, once),
+    set(record(wake(SEND, { at: FAR }), ...active), TASK, merge), set(record(...active, wake(CRON, once)), SEND, reviewer)];
+  const refused = r => r.status === 2 && /refused this check-in/.test(r.stderr) && /one one-shot check-in/.test(r.stderr) && /events cannot end/.test(r.stderr)
+    && /never a poller/.test(r.stderr) && /concrete expected change or necessary productive continuation/.test(r.stderr) && /"A builder reports its merge when it happens"/.test(r.stderr) && /never on the owner's computer \(floor rule 8\)/.test(r.stderr) && unquoted(r);
+  ok(beside.every(r => refused(r) && /may still be pending/.test(r.stderr)),
+    "a prior check-in, even before subscribing or awaiting a result, precludes a second across all three tools, without quoting either input", show(beside));
+  const recurs = [set(subscribed, CRON, { cron: MINUTELY }), set(subscribed, CRON, { cron: MINUTELY, recurring: true }), set(subscribed, TASK, { cron_expression: MINUTELY }),
+    set(subscribed, TASK, { ...merge, cron_expression: MINUTELY }), set(subscribed, SEND, { at: "soon", message: marker }), set(subscribed, SEND, { at: PAST }),
+    set(subscribed, SEND, { ...reviewer, at: FAR }), set(subscribed, TASK, { ...merge, recurring: "true" })];
+  ok(recurs.every(refused), "no poller or uncertain one-shot beside a subscription", show(recurs));
+  const free = [set(record(...active, wake(SEND, reviewer), answered("w", true)), TASK, merge), set(record(...active, wake(TASK, merge, { isSidechain: true })), SEND, reviewer),
+    set(record(...active, wake(TASK, { run_once_at: PAST }), answered("w")), SEND, reviewer), set(subscribed, "Bash", { command: "true", delay_minutes: 1 }),
+    set(record(said(ORCHESTRATOR), called("t1", ON, 7)), CRON, { cron: MINUTELY }), set(record(said(BUILDER)), TASK, { cron_expression: MINUTELY })];
+  ok(free.every(quiet), "a failed, helper's or past call is no pending check-in. Other tools, roles and unsubscribed recurring tasks stay out of scope", show(free));
+  const timed = (name, input, timestamp, id) => recordSays([...active, wake(name, input, { timestamp })].join("\n"), () => Date.UTC(2026, 11, 10, 12), id).pending;
+  ok(timed(SEND, reviewer, "2026-12-10T11:56:00Z") && timed(SEND, reviewer, "2026-12-10T11:55:00Z") && !timed(SEND, reviewer, "2026-12-10T11:54:00Z")
+    && timed(SEND, reviewer, undefined) && timed(SEND, reviewer, ["2000-01-01T00:00:00Z"]) && !timed(SEND, reviewer, undefined, "w")
+    && timed(CRON, { cron: NEVER, recurring: false }, PAST) && timed(TASK, { cron_expression: MINUTELY }, PAST) && timed(TASK, { cron_expression: MINUTELY, run_once_at: PAST }, PAST)
+    && [undefined, 3, ["w"], "../path", "<a>", "x".repeat(101)].every(stamp => timed(SEND, reviewer, stamp)),
+    "a delay counts through its due minute, an unknown due time or a poller stays pending, and a hook excludes its own call by id");
 
   // (no subscription: one under CHECKIN_MINUTES out is refused, one at it or past it goes on)
   const alone = record(said(BUILDER));
   const near = [set(alone, SEND, { delay_minutes: CHECKIN_MINUTES - 1, message: marker }), set(alone, SEND, { delay_minutes: CHECKIN_MINUTES - 1, message: marker }), set(alone, SEND, { at: PAST, message: "look" }), set(alone, TASK, { name: "look", run_once_at: PAST, prompt: "look" }), set(alone, CRON, { cron: MINUTELY, prompt: "look", recurring: false })];
   const far = [set(alone, SEND, { delay_minutes: CHECKIN_MINUTES, message: marker }), set(alone, SEND, { at: FAR, message: "look" }), set(alone, TASK, { name: "look", run_once_at: FAR, prompt: "look" }), set(alone, CRON, { cron: NEVER, prompt: "look", recurring: false }), set(alone, SEND, { at: "soon", message: "look" })];
-  ok(CHECKIN_MINUTES === 20 && near.every(r => r.status === 2 && /refused this check-in: it is set under 20 minutes out \((?:19|1|-\d+)\)/.test(r.stderr) && /set again until the pull request merges or closes/.test(r.stderr) && /20 minutes out or more, never on the owner's computer \(floor rule 8\), where you stop as now; or subscribe to the pull request's activity where you can, and set none/.test(r.stderr) && unquoted(r)) && far.every(quiet),
+  ok(CHECKIN_MINUTES === 20 && near.every(r => r.status === 2 && /refused this check-in: it is set under 20 minutes out \((?:19|1|-\d+)\)/.test(r.stderr) && /concrete expected change or necessary productive continuation/.test(r.stderr) && /reassess until the pull request merges or closes/.test(r.stderr) && /20 minutes out or more, never on the owner's computer \(floor rule 8\), where you stop as now; or subscribe to the pull request's activity where you can, and set none/.test(r.stderr) && unquoted(r)) && far.every(quiet),
     "a builder with no subscription sets no check-in under 20 minutes out, refused every time, naming how far out it was set; one 20 minutes out or more, and one whose moment cannot be read, go on", show([...near, ...far]));
 
   // (which subscription stands: one whose call failed, one ended since, and a helper's are none; one whose ending failed,
   // one beside another pull request's ended, and one not yet answered stand)
-  const none = [record(said(BUILDER), called("t1", ON, 7), answered("t1", true)), record(said(BUILDER), called("t1", ON, 7), answered("t1"), called("t2", OFF, 7), answered("t2")), record(said(BUILDER), called("t1", ON, 7, { isSidechain: true }), answered("t1"))].map(f => set(f, SEND, { delay_minutes: 30, message: "look" }));
-  const stands = [record(said(BUILDER), called("t1", ON, 7), answered("t1"), called("t2", OFF, 7), answered("t2", true)), record(said(BUILDER), called("t1", ON, 7), answered("t1"), called("t2", OFF, 8), answered("t2")), record(said(BUILDER), called("t1", ON, 7))].map(f => set(f, SEND, { delay_minutes: 30, message: "look" }));
-  ok(none.every(quiet) && stands.every(r => r.status === 2 && /sets no check-in beside them/.test(r.stderr)),
+  const none = [record(said(BUILDER), called("t1", ON, 7), answered("t1", true)), record(said(BUILDER), called("t1", ON, 7), answered("t1"), called("t2", OFF, 7), answered("t2")), record(said(BUILDER), called("t1", ON, 7, { isSidechain: true }), answered("t1"))].map(f => set(f, SEND, { at: "soon", message: "look" }));
+  const stands = [record(said(BUILDER), called("t1", ON, 7), answered("t1"), called("t2", OFF, 7), answered("t2", true)), record(said(BUILDER), called("t1", ON, 7), answered("t1"), called("t2", OFF, 8), answered("t2")), record(said(BUILDER), called("t1", ON, 7))].map(f => set(f, SEND, { at: "soon", message: "look" }));
+  ok(none.every(quiet) && stands.every(refused),
     "a subscription whose call failed, one ended since and a helper's are none; one whose ending failed, one beside another pull request's ended and one not yet answered stand", show([...none, ...stands]));
 
   // (whose call: by each first message tried here, an orchestrator's, an adviser's, a reviewer's and a person's own

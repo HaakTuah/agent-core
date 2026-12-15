@@ -1,7 +1,7 @@
 {
   "rule": "roles/builder.md: A builder reports its merge when it happens",
   "holder": ["check: scripts/merge-report.mjs, in part", "check: scripts/tool-hooks.mjs, in part"],
-  "behind": ["#1181", "#2324"],
+  "behind": ["#1181", "#2324", "#2458.1"],
   "number": "check fires; outcome: fast",
-  "noCheck": "whether a session reports its merge, and when it sets a check-in, happens in that session, which no check of a pull request reads; Claude's hooks hold it in Claude's sessions alone"
+  "noCheck": "only the builder knows which wait its events cannot end. Claude's hooks read one session's record, which cannot establish delivery or show all outstanding check-ins"
 }

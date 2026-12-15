@@ -415,12 +415,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      `scripts/tool-hooks.mjs` (#1115, #1861, #2323, #2324), run from `main`'s copy alone, so past the shared reader below, as the
      merge-report hook is; only the paths an edit names (a field, or the files a patch names), the shell command, the
      session's id (else the record's path), the folder and whether a stop follows one are taken from the input, and of a message only the call's name and its text's size in bytes, the text counted, never kept or quoted, and an input it cannot read let through; of a call that sets a check-in
-     only its name and the moment it names (minutes, a time or a cron expression), and of the session's record, the
+     only its id, name, recurrence and moment (minutes, a time or a cron expression), and of the session's record, the
      transcript at the path that input gives, with tool results and so outsiders' text in it, only the first message's
      words, read for the role they give the session and an orchestrator's name alone, and, of the session's own
-     entries, each call that subscribes to a pull request's activity or ends that, with its pull request's number, and
-     of an answer's whether it failed, a line's JSON read no deeper than a message's blocks, a field of them of another
-     type than its own read as nothing, nothing in them run, followed, kept or quoted, and a record it cannot read let
+     entries, each call that subscribes to a pull request's activity or ends that, with its pull request's number,
+     the same fields of each check-in with the entry's time, and of an answer whether its call failed, a line's
+     JSON read no deeper than a message's blocks, a field of them of another type than its own read as nothing, nothing in them run, followed, kept or quoted, and a record it cannot read let
      through; the
      whole of an edit's input, and of any input a safety hook cannot read, kept only hashed, to name a mark, and the
      lines a commit may add (git's diff of what is staged and not staged, and of each commit made that `main` lacks,

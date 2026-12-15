@@ -45,13 +45,12 @@
 //   branch's name and paths (tasks/tools.md, "Files pass between sessions through a pushed branch, never in a
 //   message"); the text is counted, never kept or quoted. It reads the calls of MESSAGE_FIELDS alone, and lets any
 //   other call, and an input it cannot read, go on.
-// - checkin (before a call that sets a check-in; a hook of cost: #2324): in the session of a builder an orchestrator
-//   started (builderOf: a guess at its first message's words, where it gives the session's own role), a one-shot check-in (CHECKIN_TOOLS: the cloud's send_later, its
-//   create_trigger given a moment to run once at, Claude Code's CronCreate told not to recur) is refused, every time,
-//   while the session's record shows a subscription to a pull request's activity standing, whose events wake it, and
-//   one under CHECKIN_MINUTES out where none stands (roles/builder.md, "A builder reports its merge when it happens").
-//   The record is read for those two things alone, nothing of it kept or quoted. Any other session's call, a task that
-//   recurs, a moment it cannot read where no subscription stands, and an input or a record it cannot read go on.
+// - checkin (a hook of cost, roles/builder.md, "A builder reports its merge when it happens"): a builder an
+//   orchestrator started (builderOf guesses from the brief) with a subscription may set one one-shot for a wait
+//   its events cannot end. The hook checks the call and looks for another still pending in the session's record.
+//   The builder knows what it waits for and must check the actual schedule. With no subscription the hook refuses
+//   a one-shot under CHECKIN_MINUTES out. Other sessions and tools, an input or record it cannot read and an
+//   unreadable moment without a subscription go on. Nothing of the record is kept or quoted.
 // A safety hook fails closed: where it cannot read what it guards (the tool's input, the files an edit names, a diff,
 // the terms file), or its own work ends on a fault or runs past its budget, which counts from the start of the hook's
 // command, inside the tool's timeout (BUDGET), since the
@@ -4989,8 +4988,7 @@ function message(input) {
 // calls that set a one-shot check-in, by the tool's name: the cloud's send_later (`delay_minutes`, or `at`), its
 // create_trigger where it gives `run_once_at`, the moment a scheduled task runs once at (the field as list_triggers
 // names it; one given none, as a task that recurs, is no one-shot), and Claude Code's own CronCreate where `recurring`
-// is false. A builder's check-in under CHECKIN_MINUTES out is refused, and any while its record shows a subscription
-// to a pull request's activity standing.
+// is false. The minimum applies only without a subscription (#2458, point 1).
 export const CHECKIN_MINUTES = 20;
 export const CHECKIN_TOOLS = Object.freeze(["mcp__claude-code-remote__send_later", "mcp__claude-code-remote__create_trigger", "CronCreate"]);
 // The record (Claude Code's transcript, at the path the tool hands the hook) is read no further than RECORD_BYTES, a
@@ -5129,23 +5127,42 @@ const saidIn = e => {
 const pullOf = n => (typeof n === "number" || typeof n === "string") && /^\d{1,12}$/u.test(String(n)) ? String(n) : "";
 // (whether a call's id is one: a text that is not empty)
 const idOf = id => typeof id === "string" && id !== "";
-// (what an entry's blocks say of a subscription, added to `calls` and `failed`: of the session's own entry, each call
-// that takes one or ends one, read by its name's end under any server's, as [its id, its pull request, whether it
-// takes one]; of an entry that answers, the id of each call its result says failed; an entry of any other type holds
-// neither, and a call or a failure whose id is no text, or an empty one, is counted as none)
-function subscriptionsIn(e, calls, failed) {
+// The exception requires a single readable moment. Mixed schedules and a recurring default cannot show one.
+function oneShot(given, set) {
+  if (!set || set.minutes === null || (given.recurring != null && given.recurring !== false)) return false;
+  return [given.at, given.delay_minutes, given.run_once_at, given.cron, given.cron_expression].filter(v => v != null).length === 1;
+}
+// A call can still stand through its due minute. An unknown due time counts too, including a cron beyond cronOut's
+// horizon. A due time that has passed says nothing about actual delivery. The record cannot show concurrent calls.
+function pendingAt(b, timestamp, now) {
+  const input = { tool_name: b.name, tool_input: b.input };
+  const relative = b.name === "CronCreate" || b.input?.delay_minutes != null;
+  const from = relative ? instantOf(timestamp) : now;
+  if (from === null) return true;
+  const set = checkinOf(input, from);
+  if (!oneShot(b.input, set) || (b.name === "CronCreate" && set.minutes === CHECKIN_MINUTES)) return true;
+  return Math.floor(from / 60000) + set.minutes >= Math.floor(now / 60000);
+}
+// Only assistant calls and user results in this session count. The hook's own call may already be in the record.
+function activityIn(e, state) {
   const content = e.type === "assistant" || e.type === "user" ? e.message?.content : null;
   for (const b of Array.isArray(content) ? content : []) {
-    const call = e.type === "assistant" && b?.type === "tool_use" && typeof b.name === "string" ? /(?:^|__)(un)?subscribe_pr_activity$/u.exec(b.name.slice(-200)) : null;
-    if (call) { if (idOf(b.id)) calls.push([b.id, pullOf(b.input?.pullNumber), !call[1]]); }
-    else if (e.type === "user" && b?.type === "tool_result" && b.is_error === true && idOf(b.tool_use_id)) failed.add(b.tool_use_id);
+    if (e.type === "user") {
+      if (b?.type === "tool_result" && b.is_error === true && idOf(b.tool_use_id)) state.failed.add(b.tool_use_id);
+      continue;
+    }
+    if (b?.type !== "tool_use" || typeof b.name !== "string" || !idOf(b.id)) continue;
+    const call = /(?:^|__)(un)?subscribe_pr_activity$/u.exec(b.name.slice(-200));
+    if (call) state.calls.push([b.id, pullOf(b.input?.pullNumber), !call[1]]);
+    else if (CHECKIN_TOOLS.includes(b.name) && b.id !== state.current && pendingAt(b, e.timestamp, state.now)) state.wakes.push(b.id);
   }
 }
-// What the record's text (JSON lines) says of its session: { brief, subscribed }, the brief its first message's words
+const activityLine = line => line.includes("subscribe_pr_activity") || line.includes("is_error") || CHECKIN_TOOLS.some(name => line.includes(name));
+// What the record's text (JSON lines) says of its session: { brief, subscribed, pending }, the brief its first message's words
 // (null where none) and `subscribed` whether a subscription to a pull request's activity stands at its end: a call of
 // subscribe_pr_activity with no error, and no call of unsubscribe_pr_activity for that pull request after it with
-// none. A line past RECORD_LINE is skipped, as one that is no entry is; once the brief is read, only the lines that
-// name either call or an error are parsed. Null once `clock` passes RECORD_TIME. The stop hook reads the same record
+// none. `pending` counts a possible check-in still standing. A line past RECORD_LINE or no entry is skipped. After
+// the brief, only possible calls or failures are parsed. Null past RECORD_TIME. The stop hook reads the same record
 // for the same rule (scripts/merge-report.mjs, read()), each file run alone from `main`'s copy and so importing
 // nothing of the other. They differ in these things at least. Two lean each to its own hook's safe side, a call that
 // goes on here and a turn that ends there: this one takes a call or its failure only from the entry that can hold it,
@@ -5153,36 +5170,43 @@ function subscriptionsIn(e, calls, failed) {
 // orchestrator's name (builderOf). Two are left as they fell, one shared reader to end them (#2458): a pull request's
 // number, which that one compares as a number and this one as it is written ("07" no 7), and the first entry's depth,
 // past DEEPEST skipped there and read here. What else changes how one reads a brief or a subscription is changed in both.
-export function recordSays(text, clock = Date.now) {
-  const until = clock() + RECORD_TIME, calls = [], failed = new Set();
+export function recordSays(text, clock = Date.now, current) {
+  const state = { now: clock(), current, calls: [], failed: new Set(), wakes: [] };
+  const until = state.now + RECORD_TIME;
   let brief = null;
   for (let from = 0, to; from < text.length; from = to + 1) {
     to = text.indexOf("\n", from);
     if (to < 0) to = text.length;
     const line = to - from > RECORD_LINE ? "" : text.slice(from, to);
-    if (!line || (brief !== null && !line.includes("subscribe_pr_activity") && !line.includes("is_error"))) continue;
+    if (!line || (brief !== null && !activityLine(line))) continue;
     if (clock() > until) return null;
     const e = entryOf(line);
     if (e === null) continue;
     if (brief === null && saidIn(e).trim()) brief = saidIn(e);
-    subscriptionsIn(e, calls, failed);
+    activityIn(e, state);
   }
   const standing = new Map();
-  for (const [id, pull, on] of calls) if (!failed.has(id)) standing.set(pull, on);
-  return { brief, subscribed: [...standing.values()].includes(true) };
+  for (const [id, pull, on] of state.calls) if (!state.failed.has(id)) standing.set(pull, on);
+  return { brief, subscribed: [...standing.values()].includes(true), pending: state.wakes.some(id => !state.failed.has(id)) };
 }
 const CHECKIN_RULE = `(the core's roles/builder.md, "A builder reports its merge when it happens")`;
 const NO_BUILDER = `Where this session is no builder an orchestrator started (the hook guesses one from the session's first message: it names an orchestrator, and gives the session's own role as a builder, on its first line that opens "Role:" or after "you are", and no "Role:" anywhere nor "you are" gives it another), say so to whoever started you, who reports it to the core.`;
 const NOT_AT_HOME = `never on the owner's computer (floor rule 8), where you stop as now`;
+const WAKE_FOR = "a concrete expected change or necessary productive continuation";
 function checkin(input) {
+  if (!CHECKIN_TOOLS.includes(input?.tool_name)) return;
   const set = checkinOf(input);
-  if (set === null) return;
   let says = null;
-  try { const text = typeof input.transcript_path === "string" ? heldText(input.transcript_path, RECORD_BYTES, true) : null; says = typeof text === "string" ? recordSays(text) : null; } catch {}
+  try { const text = typeof input.transcript_path === "string" ? heldText(input.transcript_path, RECORD_BYTES, true) : null; says = typeof text === "string" ? recordSays(text, Date.now, input.tool_use_id) : null; } catch {}
   if (says === null) return say(0, "Not run: the check-in hook could not read the session's record.");
   if (!builderOf(says.brief)) return;
-  if (says.subscribed) return say(2, `The core's check-in hook refused this check-in: this session's record shows a subscription to its pull request's activity standing, whose events wake it, and a builder woken by them sets no check-in beside them ${CHECKIN_RULE}: each wake reads the session's whole context again. End the turn once nothing else is yours to do: the pull request's next event wakes you, and the merge is reported then. A wait on anything else (another pull request's merge, a reviewer that gives no sign) brings no event here: ask the session that started you to send word when it ends. Where the subscription brings you no events (the tool said another session holds them), end it (unsubscribe_pr_activity), then set one check-in at least ${CHECKIN_MINUTES} minutes out, ${NOT_AT_HOME}. ${NO_BUILDER}`);
-  if (set.minutes !== null && set.minutes < CHECKIN_MINUTES) say(2, `The core's check-in hook refused this check-in: it is set under ${CHECKIN_MINUTES} minutes out (${set.minutes}), and a builder with no subscription to its pull request's activity sets one check-in at least ${CHECKIN_MINUTES} minutes out, set again until the pull request merges or closes ${CHECKIN_RULE}: each wake reads the session's whole context again. Set it ${CHECKIN_MINUTES} minutes out or more, ${NOT_AT_HOME}; or subscribe to the pull request's activity where you can, and set none. ${NO_BUILDER}`);
+  if (says.subscribed) {
+    if (!says.pending && oneShot(input.tool_input, set) && set.minutes > 0) return;
+    const reason = says.pending ? "another check-in may still be pending" : "the call does not show one future, nonrecurring time";
+    return say(2, `The core's check-in hook refused this check-in: ${reason}. Rely on the subscription for pull request events. Only for a wait those events cannot end, such as another pull request's merge or a silent reviewer, may you keep one one-shot check-in, never a poller ${CHECKIN_RULE}. Check that none stands. Schedule only for ${WAKE_FOR}, ${NOT_AT_HOME}. ${NO_BUILDER}`);
+  }
+  if (set === null) return;
+  if (set.minutes !== null && set.minutes < CHECKIN_MINUTES) say(2, `The core's check-in hook refused this check-in: it is set under ${CHECKIN_MINUTES} minutes out (${set.minutes}), and a builder with no subscription to its pull request's activity sets one check-in at least ${CHECKIN_MINUTES} minutes out ${CHECKIN_RULE}. Schedule only for ${WAKE_FOR} and reassess until the pull request merges or closes. Set it ${CHECKIN_MINUTES} minutes out or more, ${NOT_AT_HOME}; or subscribe to the pull request's activity where you can, and set none for its events. ${NO_BUILDER}`);
 }
 
 const HOOKS = { edit, commit, stop, message, checkin };

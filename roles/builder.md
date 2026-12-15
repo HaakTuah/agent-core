@@ -29,10 +29,12 @@ the rule; to the adviser, through the orchestrator where one started it, each ho
 it needs (`tasks/ways.md`), getting the answers.
 
 **A builder reports its merge when it happens,** where an orchestrator started it, as its brief asks
-(`roles/orchestrator.md`, "Hands over, gets back"); one no orchestrator started stops as now. By default one subscribed
-to its pull request's events is woken by them and sets no check-in (#2324). The one condition that changes it: where it
-has no subscription, it sets one check-in, at least 20 minutes out, set again until the pull request merges or closes.
-It does not mean that an orchestrator's or an adviser's wake changes, nor a wait on the
-owner's computer (floor rule 8). Reason: the lines behind it wait for the word, and each wake reads the session's
-whole context again. Held, in part, by Claude's hooks, `scripts/merge-report.mjs` and `scripts/tool-hooks.mjs`;
-elsewhere, by nothing yet.
+(`roles/orchestrator.md`, "Hands over, gets back"). One no orchestrator started stops as now. By default rely on
+the pull request's events. The one condition that changes it is a wait they cannot end.
+While subscribed, a builder waiting on another pull request's merge or a silent reviewer, for example, may set a
+single one-shot check-in after verifying none stands. Never poll, even by renewing it. Without a subscription,
+set one check-in at least 20 minutes out, reassessing until merge or close.
+Either way, schedule only for a concrete expected change or necessary productive continuation, never on the owner's
+computer (floor rule 8). This changes no orchestrator's or adviser's wake. Reason: other lines need word of the
+merge and each wake rereads the session. Held in part by Claude's `scripts/merge-report.mjs` and
+`scripts/tool-hooks.mjs`, elsewhere by nothing yet.
