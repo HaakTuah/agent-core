@@ -18,7 +18,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { generalManifest } from "../scripts/stage-helpers.mjs";
 import path from "node:path";
-import { BEGIN, END, converged, dropped, partIn, stubOf } from "../scripts/core-owned.mjs";
+import { BEGIN, END, converged, partIn, stubOf } from "../scripts/core-owned.mjs";
 import { kits, merged, plan } from "../scripts/converge.mjs";
 import { kind } from "../scripts/fresh.mjs";
 import { privateOf } from "../scripts/host-private.mjs";
@@ -79,16 +79,19 @@ try {
     ok(converged(wf("copies"), version, earlier).text === earlier, "  a version note on the pin's own line still belongs to the pin");
     const split = converged(wf("copies"), version.replace("\tv1", "\r\n    v1"), earlier);
     ok(split.left && split.text === undefined, "  a note cannot reach past a line end after the # either");
-    ok(!dropped(wf("signatures"), earlier + "# own\n", [earlier]), "  a folded workflow with a one-word comment after the pin stays too");
     write(p.dir, wf("copies"), earlier.replace("a".repeat(40), "b".repeat(40)));
     write(p.dir, wf("pr-description"), `${read(p.dir, wf("core")).split("\n")[0]}\nname: y\n`);
-    write(p.dir, wf("signatures"), `${earlier}# a line of the project's own\n`);
+    write(p.dir, wf("signatures"), `${earlier}# own\n`);
     write(p.dir, wf("nuget"), earlier);
-    const q = held(p.dir), { kit } = kits(q, null), one = kit.map(([to, t]) => [to, to === wf("core") ? folds : t]).filter(([to]) => !["copies", "pr-description", "signatures", "nuget"].map(wf).includes(to));
-    const older = [[wf("copies"), wf("pr-description"), wf("signatures"), wf("nuget"), wf("licences")].map(f => [f, earlier])];
+    const folded = ["copies", "pr-description", "signatures", "nuget"].map(wf);
+    const q = held(p.dir), { kit } = kits(q, null), one = kit.map(([to, t]) => [to, to === wf("core") ? folds : t]).filter(([to]) => !folded.includes(to));
+    const older = [[...folded, wf("licences")].map(f => [f, earlier])];
     const r = plan(q, one, older);
     ok(r.remove.map(x => x.to).sort().join() === [wf("copies"), wf("pr-description")].sort().join() && r.write.some(w => w.to === wf("core")),
       "a workflow of the core's whose check the one job of the core.yml written runs is taken out, where it carries the core's mark or is an earlier kit's text, its pins aside; one the project changed, and one the one job does not run, stay", JSON.stringify(r.remove));
+    const named = result => result.left.filter(l => folded.includes(l.to)).map(l => l.to).join();
+    ok(!r.write.some(w => w.to === wf("signatures")) && named(r) === wf("signatures"),
+      "  the folded workflow with only a one-word comment after the pin stays and is named as the project's (#1104)", JSON.stringify(r));
     const untouched = plan(q, kit, older);
     ok(!untouched.remove.length, "  where the core.yml the process ends with folds none, nothing is taken out, though an earlier kit wrote the file", JSON.stringify(untouched.remove));
     write(p.dir, wf("core"), folds.replace(/\n/g, "\r\n"));
