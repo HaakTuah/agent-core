@@ -11,8 +11,8 @@ import { scratchCore } from "../scripts/releases-scratch.mjs";
 import { removeScratch } from "../scripts/scratch-core.mjs";
 
 const { tmp, fetched, c4, c3, core, commit, head } = scratchCore("main-checks-"), dir = fetched();
-const push = { path: TESTS, event: "push", status: "completed", conclusion: "success" };
-const hourly = { ...push, event: "schedule", id: 4 };
+const push = { id: 1, path: TESTS, event: "push", status: "completed", conclusion: "success" };
+const hourly = { ...push, event: "schedule", id: 4, run_started_at: "2026-11-30T00:00:00Z" };
 const failed = { ...hourly, conclusion: "failure" };
 const release = { ...failed, path: OWN };
 const cut = { name: "release", status: "completed", conclusion: "failure" };
@@ -49,6 +49,16 @@ function daily(runs, id, repo = CORE, event = "schedule") {
 }
 
 try {
+  // A rerun can start between a push-only read and the all-event list. Keep the replies independent.
+  const size = { ...push, id: 2, path: ".github/workflows/size.yml" };
+  const old = answers([push, size]);
+  function rerun(run) {
+    const current = answers([push, run]);
+    return greenMain(dir, route => route.includes("event=push") ? old(route) : current(route), 2).sha;
+  }
+  assert.equal(rerun(size), c4);
+  assert.equal(rerun({ ...size, status: "in_progress", conclusion: null }), c3, "a pending push rerun holds the tip");
+  assert.equal(rerun({ ...size, conclusion: "failure" }), c3, "a failed push rerun holds the tip");
   assert.equal(selected([push]), c4);
   assert.equal(selected([push, hourly]), c4);
   assert.equal(selected([hourly]), c3, "a scheduled pass cannot stand in for the push");
@@ -66,6 +76,19 @@ try {
   const versions = { ...failed, path: ".github/workflows/versions.yml" };
   const look = { ...failed, path: ".github/workflows/own-look.yml", id: 6 };
   const active = { ...look, id: 7, status: "in_progress", conclusion: null };
+  for (const event of [undefined, null, 1, ["schedule"], "", "schedule "]) {
+    assert.equal(selected([push, { ...look, event }]), c3, "an unreadable event could be a failed schedule");
+  }
+  for (const run of [failed, versions, look]) {
+    const retry = { ...run, id: run.id + 1, conclusion: "success" };
+    for (const run_started_at of [undefined, null, 1, "", "2026-02-30T00:00:00Z"]) {
+      assert.equal(selected([push, { ...run, run_started_at }, retry]), c3, "an undated failure could be a rerun");
+      assert.equal(selected([push, run, { ...retry, run_started_at }]), c3, "an undated pass cannot clear a failure");
+    }
+    for (const id of [undefined, 0, "9", retry.id]) {
+      assert.equal(selected([push, retry, { ...run, id }]), c3, "a tie needs distinct usable IDs");
+    }
+  }
   for (const run of [versions, look]) {
     const retry = { ...run, id: run.id + 10, conclusion: "success" };
     assert.equal(selected([push, run]), c3, `a failed schedule holds the commit: ${run.path}`);
@@ -115,25 +138,23 @@ try {
   for (const id of [null, -1, 1.5, 2 ** 53, "<x>", "../4", "4".repeat(1000)]) {
     assert.equal(selected([push, { ...release, id }]), c3, "an invalid run id reaches no route");
   }
-  // One allowance covers both run lists, later pages and jobs. A new commit gets its own.
+  // One allowance covers every page and the jobs. A new commit gets its own.
   function timed(cost) {
     let elapsed = 0;
-    const limits = [];
+    const limits = [], tipRuns = answers([...busy(200), release], { jobs: [windows], total_count: 1 });
     const result = greenMain(dir, (route, timeout) => {
       limits.push(timeout);
       elapsed += cost;
-      if (route.includes("/4/jobs?")) return JSON.stringify({ jobs: [windows], total_count: 1 });
-      if (route.includes("event=push") || route.includes(c3)) return JSON.stringify(list([push]));
-      return JSON.stringify({ total_count: 101, workflow_runs: route.includes("page=2") ? [release] : busy(100) });
+      return tipRuns(route);
     }, 2, () => elapsed);
     return { sha: result.sha, limits };
   }
-  assert.deepEqual(timed(7000), { sha: c3, limits: [30000, 23000, 16000, 9000, 30000, 23000] });
+  assert.deepEqual(timed(7000), { sha: c3, limits: [30000, 23000, 16000, 9000, 30000] });
   assert.deepEqual(timed(10000), { sha: null, limits: [30000, 20000, 10000] }, "no further reads after 30 s");
   let elapsed = 0;
-  const late = greenMain(dir, () => {
+  const late = greenMain(dir, route => {
     elapsed += 16000;
-    return JSON.stringify(list([push]));
+    return answers(many)(route);
   }, 1, () => elapsed);
   assert.equal(late.sha, null, "a late answer cannot clear a commit");
 

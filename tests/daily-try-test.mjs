@@ -277,7 +277,7 @@ for (const name of ["game-one", "tool-two"]) {
     console.log = l => said.out.push(String(l)); console.error = l => said.err.push(String(l));
     try { return fn(); } finally { [console.log, console.error] = [log, error]; }
   };
-  const runs = (conclusion) => () => JSON.stringify({ total_count: 1, workflow_runs: [{ name: "tests", path: ".github/workflows/tests.yml", status: "completed", conclusion }] });
+  const runs = (conclusion) => () => JSON.stringify({ total_count: 1, workflow_runs: [{ name: "tests", path: ".github/workflows/tests.yml", event: "push", status: "completed", conclusion }] });
   const tree = path.join(tmp, "green-tree");
   fs.mkdirSync(tree);
   git(tree, "init", "--quiet", "--initial-branch=main");

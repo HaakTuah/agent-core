@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { CORE } from "./core-address.mjs";
 import { aCommit, parseBounded } from "./guards.mjs";
 import { TESTS, fullRun, inFull, lastOf } from "./full-tests.mjs";
+import { timeOf } from "./moment.mjs";
 import { TRIAL } from "./trial-path.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
@@ -65,20 +66,13 @@ function trialTarget(sha, git, required) {
 }
 
 // Even a commit already held can have tested an older one. Take every release run into account before
-// looking at the push and hourly verdicts. The two lists can overlap or change between reads.
-function releasesAt(lists, read, sha, git, blocked) {
-  const seen = new Map(), results = new Set();
-  for (const list of lists) {
-    const runs = list?.workflow_runs;
-    if (!Array.isArray(runs)) { results.add("unknown"); continue; }
-    if (runs.length !== list.total_count || runs.some(r => typeof r?.path !== "string")) results.add("unknown");
-    for (const run of runs) {
-      if (run?.path !== OWN || passed(run)) continue;
-      const prior = seen.get(run.id);
-      if (prior && prior.status === run.status && prior.conclusion === run.conclusion) continue;
-      results.add(releaseCheck(run, read));
-      seen.set(run.id, run);
-    }
+// looking at the other verdicts. An unreadable workflow path could conceal a release run.
+function releasesAt(list, read, sha, git, blocked) {
+  const runs = list?.workflow_runs, results = new Set();
+  if (!Array.isArray(runs) || runs.length !== list.total_count) results.add("unknown");
+  if (Array.isArray(runs)) for (const run of runs) {
+    if (typeof run?.path !== "string" || !run.path.trim()) results.add("unknown");
+    else if (run.path === OWN && !passed(run)) results.add(releaseCheck(run, read));
   }
   if (results.has("trial") || results.has("unknown")) {
     const target = trialTarget(sha, git, results.has("trial"));
@@ -87,13 +81,21 @@ function releasesAt(lists, read, sha, git, blocked) {
   return !results.size || (results.size === 1 && results.has("cut"));
 }
 
+// With mixed outcomes, neither array order nor run ID proves which started last. A rerun keeps its ID.
+// lastOf breaks simultaneous starts by ID. No ordering is needed where every run succeeded.
+function canOrder(runs) {
+  if (runs.every(r => r.conclusion === "success")) return true;
+  return runs.every(r => timeOf(r.run_started_at) !== null && Number.isSafeInteger(r.id) && r.id > 0)
+    && new Set(runs.map(r => r.id)).size === runs.length;
+}
+
 // Unlike a release, following main need not wait for the first full run. Once present, read those runs as the
 // release does (none unfinished, newest passed). A run of selected parts cannot clear a full run's failure.
 function platformChecks(list) {
   const runs = list?.workflow_runs;
   if (!runs.length) return false;
   const full = inFull(list);
-  if (full.length && fullRun(list)) return false;
+  if (full.length && (!canOrder(full) || fullRun(list))) return false;
   return !runs.some(r => r.path === TESTS && !full.includes(r) && !passed(r));
 }
 
@@ -106,9 +108,17 @@ function schedulesPass(runs, dailyRun) {
   const scheduled = runs.filter(r => r.event === "schedule" && r.path !== TESTS && r.path !== OWN && r !== self);
   if (scheduled.some(r => r.status !== "completed")) return false;
   for (const group of Map.groupBy(scheduled, r => r.path).values()) {
-    if (lastOf(group).conclusion !== "success") return false;
+    if (!canOrder(group) || lastOf(group).conclusion !== "success") return false;
   }
   return true;
+}
+
+// A push can restart between a push-only read and the all-event read. Derive every verdict from the same
+// complete list. A missing event could hide a failed push or schedule.
+function pushesPass(runs, held) {
+  if (runs.some(r => typeof r.event !== "string" || !/^[a-z][a-z0-9_]*$/u.test(r.event))) return false;
+  const pushes = runs.filter(r => r.event === "push");
+  return !held({ total_count: pushes.length, workflow_runs: pushes }).length;
 }
 
 const askHost = (route, timeout) => execFileSync("gh", ["api", route, "--jq", RUN_FIELDS],
@@ -124,9 +134,8 @@ export function checksAt(sha, { ask = askHost, now, readGit, held, blocked, dail
   };
   const read = query => parseBounded(ask(`repos/${CORE}/actions/runs${query}`, left()));
   const git = args => readGit(args, left());
-  const at = `?head_sha=${sha}&branch=main`;
-  const push = runsAt(`${at}&event=push`, read), all = runsAt(at, read);
-  const clear = releasesAt([all, push], read, sha, git, blocked) && !blocked.has(sha) && !held(push).length
+  const all = runsAt(`?head_sha=${sha}&branch=main`, read);
+  const clear = releasesAt(all, read, sha, git, blocked) && !blocked.has(sha) && pushesPass(all.workflow_runs, held)
     && platformChecks(all) && schedulesPass(all.workflow_runs, dailyRun);
   left();
   return clear;
