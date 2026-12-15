@@ -155,6 +155,23 @@ ok(run(one, ordered.replace("0-50", "0-51") + " " + urgent, true).code === 1,
   "even an urgent fix needs to free a genuinely occupied turn");
 ok(run(one, "--merge-window 0-10 --reviews 2 --ci 2", true).code === 1,
   "a merge due immediately leaves no minutes for an earlier unplaced turn");
+
+// A merge needs one uninterrupted turn. Two gaps of 25 and 20 minutes cannot take a 45-minute turn.
+const queued = [pull(3), pull(4)];
+const split = room + " --merge-window 75-90,25-55";
+v = run(queued, split, true);
+ok(v.code === 1 && /finish work ahead/.test(v.line), "a turn cannot straddle a reservation", v.line);
+ok(run(queued, split.replace("25-55", "0-30"), true).code === 0, "one full turn fits exactly after the booking");
+ok(run(queued, split.replace("25-55", "45-75"), true).code === 0, "one full turn fits exactly before the booking");
+ok(run(queued, split + " " + urgent, true).code === 0, "priority can move an unplaced turn behind a free candidate slot");
+const many = [pull(1), pull(2), pull(3), pull(4)];
+const gaps = "--reviews 5 --ci 5 --merge-window 120-135,105-120,45-60";
+ok(run(many, gaps, true).code === 0 && run(many, gaps.replace("105-120", "104-120"), true).code === 1,
+  "separate turns fit in separate gaps regardless of reservation order");
+for (const bookings of ["20-30,0-20,0-20", "20-30,40-60,35-41"]) {
+  ok(/overlap.*\. Mend:/.test(refused(["--repo", "o/n", "--merge-window", bookings])),
+    "overlapping serial reservations are invalid, even outside the candidate's turn", bookings);
+}
 for (const bad of ["--ci-window 0-10", "--reviews 1 --review-window 10-20 --merge-window 15-25", "--reviews 1 --review-window 0-0", "--ci 1 --ci-window 4-2",
   "--merge-window 5-10,0-0", "--merge-window 5-10,20-10", "--merge-window 0-1,,", "--ci 1 --ci-window 0-5,<x>",
   "--ci 1 --ci-window 2-5,0-0,0-0 --parked " + open.slice(1).map(p => p.number).join(",")]) {
