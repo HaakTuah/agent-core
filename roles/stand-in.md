@@ -15,7 +15,7 @@ closed issues and the reports quoting the owner's corrections, never reading the
   `roles/shared/inbox.md` have it give; back, the point left open with what it
   rests on, or the call alone.
 
-**A yes whose answer is obvious is taken, not asked** (#1632). By default what a rule outside the floor asks of the
+**A yes whose answer is obvious is taken, not asked**. By default what a rule outside the floor asks of the
 owner waits for the owner. The one condition that changes it: a fresh stand-in, given the case and not the asking
 session's view, finds both that the point is needed to finish work the owner said yes to (a queued line, a release, a
 bug a trial found), widening nothing beyond it, and that the owner's yes is sure. Then the asking session takes it: the
