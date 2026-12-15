@@ -24,6 +24,9 @@ const pulls = [
 const t = tally(pulls, OWNER);
 ok(JSON.stringify(t.builders) === JSON.stringify([[NONE, 1], ["Another Tool", 1], ["Claude Code", 1]].sort(([a], [b]) => a.localeCompare(b))), "each pull request's builder is the tool its description's attribution line names, or none named; ties by name", JSON.stringify(t.builders));
 ok(JSON.stringify(t.reviewers) === JSON.stringify([["a-bot[bot]", 1], ["a-reviewer[bot]", 1], ["Another Tool", 1], ["Claude Code", 1]]), "a bot's review counts by its login, once a pull request; a led comment by the tool it names, or a bot's login; a person's review and an unled comment count for no tool", JSON.stringify(t.reviewers));
+const combined = tally([{ ...own, comments: ["Effects: authority", "Focus: authority"].map(line =>
+  person(`Code review: ${"a".repeat(40)}\n${line}${sig("One Tool")}`)) }], OWNER);
+ok(JSON.stringify(combined.reviewers) === JSON.stringify([["One Tool", 1]]), "two independent readings by one tool count as one use per pull request");
 const carried = tally([{ login: "dep[bot]", type: "Bot", body: `Bumps x.${sig("Some Tool")}`, reviews: [], comments: [] },
   { login: OWNER, type: "User", body: `Notes:${sig("Some Tool")}\nmore text`, reviews: [{ login: OWNER, type: "User", body: `${sig("Other Tool")}\nlater` }], comments: [] },
   { login: OWNER, type: "User", body: `x${sig("Claude Code")}\n\nhttps://e.invalid/session\n`, reviews: [{ login: "r[bot]", type: "Bot", body: `x${sig("Codex")}` }], comments: [] }], OWNER);
@@ -72,6 +75,8 @@ const read = readPulls("o/r", 2, gh(answers));
 ok(read.map(p => p.number).join() === "6,7" && !asked.some(a => /\/(5|8)\//.test(a)), "the last merged pull requests, newest merge first, and nothing asked of one not taken", asked.join("\n"));
 const out = said("o/r", read, tally(read, "o"), "o");
 ok(/the last 2 merged pull requests of o\/r \(#7 to #6\), as the owner's account \(o\) and bots wrote them:/.test(out) && /built by: Another Tool 1, Claude Code 1/.test(out) && /reviewed by: a-reviewer\[bot\] 1, Claude Code 1/.test(out) && /a row written there decides/.test(out), "it prints what it read and that a row decides", out);
+ok(/past reviews do not establish current access/iu.test(out) && !/counts as available/iu.test(out) && /one provider/i.test(out),
+  "even a named bot and a recorded direct reviewer supply history alone, never current access", out);
 ok(!said("o/r", [{ number: 1 }], { builders: [["x\n::error::y", 1]], reviewers: [] }).includes("\n::"), "a name read from the record never starts a line of the log");
 
 // page by page: closed pull requests updated lately but never merged fill the first page, and the merges stand after it

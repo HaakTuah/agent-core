@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SETTINGS, checklist, forReport, idsAt, readHost, statesOf } from "../scripts/owner-settings.mjs";
-import { CORE } from "../scripts/core-address.mjs";
+import { CORE, CORE_ID } from "../scripts/core-address.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -46,6 +46,16 @@ try {
     secrets: { body: { secrets: [{ name: "PERSONAL_TERMS" }] } },
     actions: { body: { sha_pinning_required: true } },
   };
+  const ownHost = { ...all, repo: { body: { ...all.repo.body, id: CORE_ID, full_name: CORE } },
+    rules: { body: [...rules(["check", "Analyze (actions)", "Analyze (javascript-typescript)", "size", "tests", "own-description"]),
+      { type: "code_quality" }, { type: "code_scanning" }] } };
+  const local = statesOf(ownHost, root);
+  ok(local.ruleset.given === true && local["reviewer-app"].given === null && local["security-review-required"].given === null
+    && local["security-review-required"].said.includes("does not require"), "the core's own host duties are distinct from optional project settings");
+  ok(statesOf({ ...ownHost, rules: { body: rules(["check"]) } }, root).ruleset.given === false,
+    "a missing check or rule still registers on the core");
+  ok(!checklist({ repo: CORE, states: local, script: "scripts/owner-settings.mjs" }).includes("core / core"),
+    "the core's owner is not asked for a project-only status");
   let s = statesOf(all, root);
   ok(IDS.filter(id => id !== "reviewer-app" && id !== "ruleset").every(id => s[id].given === true), "a project with every setting given reads each as given", JSON.stringify(s));
   ok(s["reviewer-app"].given === null && /not read/.test(s["reviewer-app"].said), "the reviewer's app, which no session's sign-in may list, is said not read, never guessed");

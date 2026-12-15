@@ -1,0 +1,8 @@
+{
+  "rule": "tasks/reviews.md: The fallback reviewer's brief",
+  "behind": [
+    "#2649"
+  ],
+  "number": "findings; outcome: robust; rare harm",
+  "holder": "check: scripts/review-assessment.mjs, in part"
+}

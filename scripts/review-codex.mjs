@@ -78,3 +78,5 @@ export const UNREAD = "Codex's summary is on the pull request, but its state can
 // whether a completed review says no finding is open: only false, or null, which Codex gives where it found nothing;
 // true, or a value of any other type, is read as one open
 export const noneOpen = (review) => review.has_unresolved_findings === false || review.has_unresolved_findings === null;
+// Whether it found nothing at all. An omitted flag is never an explicit null.
+export const foundNone = review => noneOpen(review) && (review.has_any_findings === false || review.has_any_findings === null);
