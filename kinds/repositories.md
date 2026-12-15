@@ -5,6 +5,8 @@ project or split off into a repository of its own, and when a manifest's `Core:`
 the kind `repositories`; the path `scripts/core-path.mjs`. A project in one repository, its core under `core/`, has
 nothing here to do.
 
+The cited issues, tests and staged cases are agent-core's.
+
 **The manifest says where the core's copy is**. By default a project's copy of the core stands
 under `core/`, as its manifest's `Core:` line says (`copied whole under core/`). Where a repository keeps it in another
 folder, that line names the folder (`copied whole under <path>/`), and the sync, the core's checks and the work-saved
@@ -26,7 +28,7 @@ core twice, sync it twice and could hold two versions; where several projects sh
 Held by `core.yml`, which reads the pin from the library's own manifest, at the commit the repository holds, and holds
 the copy there to it, and by the tests of `scripts/sync.mjs` and `scripts/core-moved.mjs`.
 
-**Before a split, one repository** (#285). By default a part of a project meant to be shared with
+**Before a split, one repository**. By default a part of a project meant to be shared with
 other projects stays in the project's own repository, as a system its shape check names (`tasks/code-shape.md`, "Each
 project names its systems"), under every rule of that module, until a second project uses it: then the session
 whose task needs it there splits it off into a repository of its own, which carries the core for both. The trigger is
@@ -36,7 +38,7 @@ system for this. Reason: kept so, splitting it off later is a small step, and a 
 buys a second repository to keep. Held, in part, by the shape check, whose baseline keeps what crosses into the system
 from growing unlisted; the split's timing, by nothing yet.
 
-**The core's files are in the checkout when a session starts** (#285). By default they are, as the
+**The core's files are in the checkout when a session starts**. By default they are, as the
 copy committed at the manifest's path. Where a library carries the core, the session that sets the repository up
 brings the library in as its folder committed in the repository, or as a submodule the agent tool checks out, at an
 `https` address the checks can fetch with no token, never as files an install writes (a package manager's folder, a

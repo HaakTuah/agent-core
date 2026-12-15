@@ -29,7 +29,7 @@ Read before a task touches what anyone but the user at hand can shape, and by a 
   knows. Whoever adds such an input, or changes the code that reads one, writes the case in that pull request; an input
   that lacks it is a task, which the same step reports.
   - It does not mean that an input with no version number gains one for this, nor that an older number is refused: how
-    long those are read is the format's own record (#309, point 3). Reason: the rest of this rule guards an input
+    long those are read is the format's own record (core #309, point 3). Reason: the rest of this rule guards an input
     against a stranger, not an older program against a newer one's data, which reaches every user once a second
     version exists.
 - **A failure refuses:** where a check cannot be made (who is asking, whether it is allowed, whether

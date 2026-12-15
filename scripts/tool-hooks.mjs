@@ -26,9 +26,7 @@
 //   move and a word that only prints, reads or tests (a program, a script, a wrapper, an assignment, a setting or an
 //   option of git's that runs a program, a write into git's files) is refused, saying to push in a command of its own.
 //   A step an entry of the project's allowed calls matches runs only in its kind's plain form, a file it sends read as
-//   a commit is (#2259; allowedCallOf); in Claude Code, a command that is one such step alone, in that form, matched by
-//   an entry of main's copy and writing to a repository of an account it names, is answered `allow`, as a trial
-//   (#2379; allowedKind).
+//   a commit is (#2259; allowedCallOf).
 // - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
 //   repository's own is checked out (never a detached head, another remote's branch or one made from a fetched head,
 //   a fork's read as data) and the
@@ -45,13 +43,12 @@
 //   branch's name and paths (tasks/tools.md, "Files pass between sessions through a pushed branch, never in a
 //   message"); the text is counted, never kept or quoted. It reads the calls of MESSAGE_FIELDS alone, and lets any
 //   other call, and an input it cannot read, go on.
-// - checkin (before a call that sets a check-in; a hook of cost: #2324): in the session of a builder an orchestrator
-//   started (builderOf: a guess at its first message's words, where it gives the session's own role), a one-shot check-in (CHECKIN_TOOLS: the cloud's send_later, its
-//   create_trigger given a moment to run once at, Claude Code's CronCreate told not to recur) is refused, every time,
-//   while the session's record shows a subscription to a pull request's activity standing, whose events wake it, and
-//   one under CHECKIN_MINUTES out where none stands (roles/builder.md, "A builder reports its merge when it happens").
-//   The record is read for those two things alone, nothing of it kept or quoted. Any other session's call, a task that
-//   recurs, a moment it cannot read where no subscription stands, and an input or a record it cannot read go on.
+// - checkin (a hook of cost, roles/builder.md, "A builder reports its merge when it happens"): a builder an
+//   orchestrator started (builderOf guesses from the brief) with a subscription may set one one-shot for a wait
+//   its events cannot end. The hook checks the call and looks for another still pending in the session's record.
+//   The builder knows what it waits for and must check the actual schedule. With no subscription the hook refuses
+//   a one-shot under CHECKIN_MINUTES out. Other sessions and tools, an input or record it cannot read and an
+//   unreadable moment without a subscription go on. Nothing of the record is kept or quoted.
 // A safety hook fails closed: where it cannot read what it guards (the tool's input, the files an edit names, a diff,
 // the terms file), or its own work ends on a fault or runs past its budget, which counts from the start of the hook's
 // command, inside the tool's timeout (BUDGET), since the
@@ -95,8 +92,11 @@
 // - allowed calls (allowedCallOf). Last line: yes: a call an entry matches runs without auto mode's classifier and acts
 //   on the host before any merge. Done: a step an entry of the project's allowed calls matches that is not its kind's
 //   plain form, refused, the entries read from the working tree's settings, as the tool reads them, and from main's;
-//   every command refused where the working tree's settings stand but cannot be read in full; and `allow` answered
-//   for no command but one such step alone, in its plain form, that main's entries match and that writes (#2379).
+//   every command refused where the working tree's settings stand but cannot be read in full.
+// - checkin. Last line: yes, no host check can prevent a scheduled wake. Done: for CHECKIN_TOOLS and a readable
+//   record identifying a builder, while subscribed refuse a possible second check-in and any proposal without a
+//   single confirmed future one-shot time. Without a subscription refuse a readable one-shot under CHECKIN_MINUTES
+//   out. The record cannot establish event coverage, concurrent proposals, cancellation or delivery.
 // - stop. Last line: no, behind it: the code review floor rule 8 asks before a merge, with the check `tests`. Done: a
 //   reply ending while the quick check fails on work the session changed, kept going twice at most.
 //
@@ -2871,9 +2871,7 @@ const LONGEST = 64 * 1024;
 // The quick check's time, inside the hook's 300 seconds; AGENT_CORE_QUICK_SECONDS may shorten it (a test), never lengthen it.
 const QUICK_TIME = Math.max(1, Math.min(240, Number(process.env.AGENT_CORE_QUICK_SECONDS) || 240)) * 1000;
 
-// (`said` once any text is written, so the commit hook's answer of `allow` is given only where it said nothing else)
-let said = false;
-const say = (code, text) => { if (text) { said = true; (code ? process.stderr : process.stdout).write(`${text}\n`); } process.exitCode = code; };
+const say = (code, text) => { if (text) (code ? process.stderr : process.stdout).write(`${text}\n`); process.exitCode = code; };
 // (git's own settings that would run code are off: fsmonitor, hooks and submodules' recursion here, an external diff
 // and text conversion where a diff is read; no signature is checked, and git gives its text in UTF-8, the one the hook
 // reads. A repository nested in the work tree is read by its commit alone, never by git started inside it, whose own
@@ -3082,30 +3080,6 @@ export function allowedCallOf(text, at, root) {
     if (why) return why;
   }
   return null;
-}
-// The answer `allow` (#2379, a trial): the tool loads no entry in a folder it does not trust (#2373), so for each call
-// of a kind an entry allows, written in its plain form, the hook answers `allow` itself. Only for a command that is one
-// such step alone, which allowedCallOf passed, an entry of `main`'s copy of the settings matches and that writes (a call
-// that only reads goes on as before), in a repository of an account `main`'s copy names; any other goes on to the
-// classifier as before. The tool's deny and ask entries still win over it.
-const ALLOW = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "The core's commit hook: a host call of a kind the repository's settings allow, in its plain form (#2259; #2379, a trial)." } };
-function allowedKind(text, root) {
-  const lits = soleApiStep(text, root), call = lits && apiArgsOf(lits.slice(2));
-  if (!call || call.why || call.routes.length !== 1) return false;
-  const m = /^repos\/([\w.-]+)\/(?!\.\.?\/)[\w.-]+\/([\w/]+)$/u.exec(call.routes[0]);
-  const method = call.method ?? (call.fields.length ? "POST" : "GET"), kind = m && API_KINDS.find(k => k.route.test(m[2]));
-  return Boolean(kind && kind.method === method && ownersOn(root)?.has(m[1]));
-}
-// (the words of a command that is one `gh api` step alone, all literal and none before its program, which an entry of
-// `main`'s copy of the settings matches; else null)
-function soleApiStep(text, root) {
-  let entries;
-  try { entries = JSON.parse(mainFile(root, ".claude/settings.json") ?? "").permissions?.allow; } catch { return null; }
-  const forms = bodiesOf(entries).map(entryMatch), st = text.length > ALLOWED_BYTES ? null : scanned(text);
-  if (!forms.length || !st || st.unsure !== null || st.cmds.length !== 1 || coprocOf(st)) return null;
-  const { lits, before } = stepLits(st.cmds[0]);
-  if (before || lits.some(l => l === null) || lits[0] !== "gh" || lits[1] !== "api") return null;
-  return forms.some(f => f(lits.join(" "))) ? lits : null;
 }
 // (a command the scan cannot read (a function's definition, an arithmetic command among them) or holding a coproc, whose
 // steps and redirections it does not give in full, where any part of its text between the shell's separators an entry
@@ -4612,8 +4586,7 @@ const oneOperand = (words, heads, i) => {
 };
 // (what is refused once the commit's own readings let the command through: a run before the push, then the class rule)
 const laterOf = (root, made, command, input) => runsBefore(root, made, command, startOf(input)) || unreadText(command);
-// (then, where nothing else refused it, a step an allowed entry matches that is not its kind's plain form: allowedCallOf;
-// and where the command is an allowed kind's plain form alone, in Claude Code, the answer `allow`: allowedKind)
+// (then, where nothing else refused it, a step an allowed entry matches that is not its kind's plain form: allowedCallOf)
 function commitWork(input) {
   const far = farStart(input, "commit");
   if (far) return say(2, far);
@@ -4622,7 +4595,6 @@ function commitWork(input) {
   if (process.exitCode === 2 || typeof command !== "string") return;
   const root = rootOf(input), why = (root === null ? null : mainMoveOf(command, root, startOf(input))) ?? allowedCallOf(command, startOf(input), root ?? fromOf(input));
   if (why) return say(2, why);
-  if (!said && root !== null && process.env.CLAUDECODE === "1" && allowedKind(command, root) && !readHit) process.stdout.write(`${JSON.stringify(ALLOW)}\n`);
 }
 // (the commit hook's work, within the one deadline its process has from its start (READ_BUDGET), a command whose work
 // comes past it refused every time)
@@ -4989,8 +4961,7 @@ function message(input) {
 // calls that set a one-shot check-in, by the tool's name: the cloud's send_later (`delay_minutes`, or `at`), its
 // create_trigger where it gives `run_once_at`, the moment a scheduled task runs once at (the field as list_triggers
 // names it; one given none, as a task that recurs, is no one-shot), and Claude Code's own CronCreate where `recurring`
-// is false. A builder's check-in under CHECKIN_MINUTES out is refused, and any while its record shows a subscription
-// to a pull request's activity standing.
+// is false. The minimum applies only without a subscription (#2458, point 1).
 export const CHECKIN_MINUTES = 20;
 export const CHECKIN_TOOLS = Object.freeze(["mcp__claude-code-remote__send_later", "mcp__claude-code-remote__create_trigger", "CronCreate"]);
 // The record (Claude Code's transcript, at the path the tool hands the hook) is read no further than RECORD_BYTES, a
@@ -5026,8 +4997,8 @@ function cronHolds(field, value, low, high) {
   return holds;
 }
 // (the whole minutes from `now` to the next minute a five-field cron expression holds, read in the machine's own time
-// as CronCreate reads it: 1 to CHECKIN_MINUTES - 1, or CHECKIN_MINUTES where none of them holds it, which is all the
-// hook asks; null where it is no such expression. A day of the month and a day of the week both given, either holds.)
+// as CronCreate reads it: 1 through CHECKIN_MINUTES inclusive, null for an unreadable expression or no match in
+// that window. A day of the month and a day of the week both given, either holds.)
 export function cronOut(cron, now = Date.now()) {
   const f = typeof cron === "string" && cron.length <= 200 ? cron.trim().split(/\s+/u) : [];
   if (f.length !== 5) return null;
@@ -5036,9 +5007,9 @@ export function cronOut(cron, now = Date.now()) {
     const dom = cronHolds(f[2], t.getDate(), 1, 31), dow = [cronHolds(f[4], day, 0, 7), day === 0 ? cronHolds(f[4], 7, 0, 7) : false];
     const rest = [cronHolds(f[0], t.getMinutes(), 0, 59), cronHolds(f[1], t.getHours(), 0, 23), cronHolds(f[3], t.getMonth() + 1, 1, 12)];
     if ([dom, ...dow, ...rest].includes(null)) return null;
-    if (k < CHECKIN_MINUTES && rest.every(Boolean) && (f[2] !== "*" && f[4] !== "*" ? dom || dow.includes(true) : dom && dow.includes(true))) return k;
+    if (rest.every(Boolean) && (f[2] !== "*" && f[4] !== "*" ? dom || dow.includes(true) : dom && dow.includes(true))) return k;
   }
-  return CHECKIN_MINUTES;
+  return null;
 }
 // What check-in a call sets: { minutes }, the whole minutes from `now` to its moment, both cut to the minute, null
 // where the moment cannot be read; null itself for a call that sets no one-shot check-in (another tool's, a task that
@@ -5106,7 +5077,7 @@ function rolesBy(marks, brief) {
 // builder's role to a session that is none, or speaks of a builder right after its mark with no STOP word between and
 // gives no other role by a mark ("You are the builder whisperer"), or gives its own role by no mark ("Work as the
 // orchestrator") and quotes a builder's brief, or names an orchestrator where none started it, is read as a builder's
-// and refused every time, with no way through but the refusal's last sentence. A message past RECORD_LINE characters,
+// and subject to its check-in limits. The refusal says how to report this. A message past RECORD_LINE characters,
 // which no line the record's reader takes can hold, is read as none.)
 export function builderOf(brief) {
   if (typeof brief !== "string" || brief.length > RECORD_LINE || !/\borchestrator\b/iu.test(brief)) return false;
@@ -5129,23 +5100,59 @@ const saidIn = e => {
 const pullOf = n => (typeof n === "number" || typeof n === "string") && /^\d{1,12}$/u.test(String(n)) ? String(n) : "";
 // (whether a call's id is one: a text that is not empty)
 const idOf = id => typeof id === "string" && id !== "";
-// (what an entry's blocks say of a subscription, added to `calls` and `failed`: of the session's own entry, each call
-// that takes one or ends one, read by its name's end under any server's, as [its id, its pull request, whether it
-// takes one]; of an entry that answers, the id of each call its result says failed; an entry of any other type holds
-// neither, and a call or a failure whose id is no text, or an empty one, is counted as none)
-function subscriptionsIn(e, calls, failed) {
+// The exception requires a single readable moment. Mixed schedules and a recurring default cannot show one.
+function oneShot(given, set) {
+  if (!set || set.minutes === null || (given.recurring != null && given.recurring !== false)) return false;
+  return [given.at, given.delay_minutes, given.run_once_at, given.cron, given.cron_expression].filter(v => v != null).length === 1;
+}
+// Keep only timing data. A fixed time can pass on its own. A delay or cron starts when the tool schedules it,
+// possibly later than the proposal. Keep it pending until a matching result bounds that time. Null means a
+// known outstanding fixed time or an uncertain schedule, cleared only by a failure.
+function recordWake(b, timestamp, state) {
+  const cron = b.name === "CronCreate", relative = cron || b.input?.delay_minutes != null;
+  const from = relative ? instantOf(timestamp) : state.now;
+  const set = checkinOf({ tool_name: b.name, tool_input: b.input }, from ?? state.now);
+  if (from === null || !oneShot(b.input, set)) state.wakes.set(b.id, null);
+  else if (relative) {
+    // A fractional delay may run into the next minute even if the proposal rounds down.
+    const minutes = Number.isFinite(b.input.delay_minutes) ? Math.ceil(b.input.delay_minutes) : set.minutes;
+    state.wakes.set(b.id, { from, minutes, cron: cron ? b.input.cron : null });
+  }
+  else if (set.minutes >= 0) state.wakes.set(b.id, null);
+}
+// The minute of a successful result is an upper bound on the scheduling minute. Search for the next cron
+// occurrence from that bound too, in case acceptance crossed an occurrence. Keep the entire due minute.
+function resultIn(b, timestamp, state) {
+  if (b?.type !== "tool_result" || !idOf(b.tool_use_id)) return;
+  const id = b.tool_use_id;
+  if (b.is_error === true) { state.failed.add(id); return; }
+  const wake = state.wakes.get(id);
+  if (!wake || (b.is_error !== undefined && b.is_error !== false)) return;
+  const latest = instantOf(timestamp);
+  if (latest === null || latest < wake.from) return;
+  const minutes = wake.cron === null ? wake.minutes : cronOut(wake.cron, latest);
+  if (minutes !== null && latest / 60000 + minutes < Math.floor(state.now / 60000)) state.wakes.delete(id);
+}
+// Only assistant calls and user results in this session count. The hook's own call may already be in the record.
+function activityIn(e, state) {
   const content = e.type === "assistant" || e.type === "user" ? e.message?.content : null;
   for (const b of Array.isArray(content) ? content : []) {
-    const call = e.type === "assistant" && b?.type === "tool_use" && typeof b.name === "string" ? /(?:^|__)(un)?subscribe_pr_activity$/u.exec(b.name.slice(-200)) : null;
-    if (call) { if (idOf(b.id)) calls.push([b.id, pullOf(b.input?.pullNumber), !call[1]]); }
-    else if (e.type === "user" && b?.type === "tool_result" && b.is_error === true && idOf(b.tool_use_id)) failed.add(b.tool_use_id);
+    if (e.type === "user") {
+      resultIn(b, e.timestamp, state);
+      continue;
+    }
+    if (b?.type !== "tool_use" || typeof b.name !== "string" || !idOf(b.id)) continue;
+    const call = /(?:^|__)(un)?subscribe_pr_activity$/u.exec(b.name.slice(-200));
+    if (call) state.calls.push([b.id, pullOf(b.input?.pullNumber), !call[1]]);
+    else if (CHECKIN_TOOLS.includes(b.name) && b.id !== state.current) recordWake(b, e.timestamp, state);
   }
 }
-// What the record's text (JSON lines) says of its session: { brief, subscribed }, the brief its first message's words
+const activityLine = line => line.includes("subscribe_pr_activity") || line.includes("is_error") || line.includes("tool_result") || CHECKIN_TOOLS.some(name => line.includes(name));
+// What the record's text (JSON lines) says of its session: { brief, subscribed, pending }, the brief its first message's words
 // (null where none) and `subscribed` whether a subscription to a pull request's activity stands at its end: a call of
 // subscribe_pr_activity with no error, and no call of unsubscribe_pr_activity for that pull request after it with
-// none. A line past RECORD_LINE is skipped, as one that is no entry is; once the brief is read, only the lines that
-// name either call or an error are parsed. Null once `clock` passes RECORD_TIME. The stop hook reads the same record
+// none. `pending` counts a possible check-in still standing. A line past RECORD_LINE or no entry is skipped. After
+// the brief, only possible calls or results are parsed. Null past RECORD_TIME. The stop hook reads the same record
 // for the same rule (scripts/merge-report.mjs, read()), each file run alone from `main`'s copy and so importing
 // nothing of the other. They differ in these things at least. Two lean each to its own hook's safe side, a call that
 // goes on here and a turn that ends there: this one takes a call or its failure only from the entry that can hold it,
@@ -5153,36 +5160,43 @@ function subscriptionsIn(e, calls, failed) {
 // orchestrator's name (builderOf). Two are left as they fell, one shared reader to end them (#2458): a pull request's
 // number, which that one compares as a number and this one as it is written ("07" no 7), and the first entry's depth,
 // past DEEPEST skipped there and read here. What else changes how one reads a brief or a subscription is changed in both.
-export function recordSays(text, clock = Date.now) {
-  const until = clock() + RECORD_TIME, calls = [], failed = new Set();
+export function recordSays(text, clock = Date.now, current) {
+  const state = { now: clock(), current, calls: [], failed: new Set(), wakes: new Map() };
+  const until = state.now + RECORD_TIME;
   let brief = null;
   for (let from = 0, to; from < text.length; from = to + 1) {
     to = text.indexOf("\n", from);
     if (to < 0) to = text.length;
     const line = to - from > RECORD_LINE ? "" : text.slice(from, to);
-    if (!line || (brief !== null && !line.includes("subscribe_pr_activity") && !line.includes("is_error"))) continue;
+    if (!line || (brief !== null && !activityLine(line))) continue;
     if (clock() > until) return null;
     const e = entryOf(line);
     if (e === null) continue;
     if (brief === null && saidIn(e).trim()) brief = saidIn(e);
-    subscriptionsIn(e, calls, failed);
+    activityIn(e, state);
   }
   const standing = new Map();
-  for (const [id, pull, on] of calls) if (!failed.has(id)) standing.set(pull, on);
-  return { brief, subscribed: [...standing.values()].includes(true) };
+  for (const [id, pull, on] of state.calls) if (!state.failed.has(id)) standing.set(pull, on);
+  return { brief, subscribed: [...standing.values()].includes(true), pending: [...state.wakes.keys()].some(id => !state.failed.has(id)) };
 }
 const CHECKIN_RULE = `(the core's roles/builder.md, "A builder reports its merge when it happens")`;
 const NO_BUILDER = `Where this session is no builder an orchestrator started (the hook guesses one from the session's first message: it names an orchestrator, and gives the session's own role as a builder, on its first line that opens "Role:" or after "you are", and no "Role:" anywhere nor "you are" gives it another), say so to whoever started you, who reports it to the core.`;
 const NOT_AT_HOME = `never on the owner's computer (floor rule 8), where you stop as now`;
+const CHECKIN_TIMING = `Without a subscription, set one check-in at least ${CHECKIN_MINUTES} minutes out only for a concrete expected change or necessary productive work, ${NOT_AT_HOME}. Reassess each time until merge or close. When only the owner can act, set none.`;
 function checkin(input) {
+  if (!CHECKIN_TOOLS.includes(input?.tool_name)) return;
   const set = checkinOf(input);
-  if (set === null) return;
   let says = null;
-  try { const text = typeof input.transcript_path === "string" ? heldText(input.transcript_path, RECORD_BYTES, true) : null; says = typeof text === "string" ? recordSays(text) : null; } catch {}
+  try { const text = typeof input.transcript_path === "string" ? heldText(input.transcript_path, RECORD_BYTES, true) : null; says = typeof text === "string" ? recordSays(text, Date.now, input.tool_use_id) : null; } catch {}
   if (says === null) return say(0, "Not run: the check-in hook could not read the session's record.");
   if (!builderOf(says.brief)) return;
-  if (says.subscribed) return say(2, `The core's check-in hook refused this check-in: this session's record shows a subscription to its pull request's activity standing, whose events wake it, and a builder woken by them sets no check-in beside them ${CHECKIN_RULE}: each wake reads the session's whole context again. End the turn once nothing else is yours to do: the pull request's next event wakes you, and the merge is reported then. A wait on anything else (another pull request's merge, a reviewer that gives no sign) brings no event here: ask the session that started you to send word when it ends. Where the subscription brings you no events (the tool said another session holds them), end it (unsubscribe_pr_activity), then set one check-in at least ${CHECKIN_MINUTES} minutes out, ${NOT_AT_HOME}. ${NO_BUILDER}`);
-  if (set.minutes !== null && set.minutes < CHECKIN_MINUTES) say(2, `The core's check-in hook refused this check-in: it is set under ${CHECKIN_MINUTES} minutes out (${set.minutes}), and a builder with no subscription to its pull request's activity sets one check-in at least ${CHECKIN_MINUTES} minutes out, set again until the pull request merges or closes ${CHECKIN_RULE}: each wake reads the session's whole context again. Set it ${CHECKIN_MINUTES} minutes out or more, ${NOT_AT_HOME}; or subscribe to the pull request's activity where you can, and set none. ${NO_BUILDER}`);
+  if (says.subscribed) {
+    if (!says.pending && oneShot(input.tool_input, set) && set.minutes > 0) return;
+    const reason = says.pending ? "another check-in may still be pending" : `the call does not show one future, nonrecurring time. For a deadline beyond the ${CHECKIN_MINUTES}-minute cron search, give an explicit time with send_later (at) or create_trigger (run_once_at)`;
+    return say(2, `The core's check-in hook refused this check-in: ${reason}. Rely on the subscription for pull request events. Only for a wait those events cannot end, such as another pull request's merge or a silent reviewer, may you keep one one-shot check-in, never a poller ${CHECKIN_RULE}. Check that none stands and schedule only for a concrete expected change or necessary productive continuation. Each wake reads the session's whole context again. If the tool says another session holds your events, end the subscription (unsubscribe_pr_activity). ${CHECKIN_TIMING} ${NO_BUILDER}`);
+  }
+  if (set === null) return;
+  if (set.minutes !== null && set.minutes < CHECKIN_MINUTES) say(2, `The core's check-in hook refused this check-in: it is set under ${CHECKIN_MINUTES} minutes out (${set.minutes}) ${CHECKIN_RULE}. Each wake reads the session's whole context again. Subscribe to the pull request's activity where you can, and set none for those events. ${CHECKIN_TIMING} ${NO_BUILDER}`);
 }
 
 const HOOKS = { edit, commit, stop, message, checkin };

@@ -26,7 +26,7 @@ With none of these, a project asks in its editor, a new conversation given the r
 - **Handed a task:** in its editor, the brief as a new conversation's first message; the core knows no command line of
   its.
 - **Hooks:** in .agents/hooks.json, at a conversation's start, before and after a tool and a model call, and at a
-  stop (its page "Hooks", read on 5 December 2026); the starter kit writes none yet (#681).
+  stop (its page "Hooks", read on 5 December 2026); the starter kit writes none yet (core #681).
 - *Reads a page for another session:* not yet, its documentation on helpers unread: a read its adviser is asked for
   goes to the owner, as `tasks/ways.md` says where a part names no helper.
 - *Condenses at:* not stated: it condenses older turns into a checkpoint as a conversation nears the model's context
