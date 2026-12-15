@@ -59,8 +59,10 @@ issue, with the owner's words quoted on it; the *tools* and the *pace*: the core
 `roles/orchestrator.md`); the *hard work*: a new or changed rule; the *size marks*: the marks
 `scripts/size.mjs` sets, and the split mark, 20 KB, with its `"past"`
 list, in `.github/sizes.json`, which `scripts/reading-size.mjs` reads as a project's; the *major version checks*:
-the suites of `.github/workflows/tests.yml`; *planning design*: none; the *releasable main*: `yes`; the *quick check*: `node scripts/holders.mjs && node scripts/size.mjs && node scripts/reading.mjs --check && node tests/holders-test.mjs && node tests/manifest-reads-test.mjs && node tests/general-test.mjs`; the *other builders' checks*: those suites, which any tool's
-session here runs before it finishes, every file here being protected (`SECURITY.md`).
+the suites of `.github/workflows/tests.yml`; *planning design*: none; the *releasable main*: `yes`; the *quick check*: `node scripts/holders.mjs && node scripts/size.mjs && node scripts/reading.mjs --check && node tests/holders-test.mjs && node tests/manifest-reads-test.mjs && node tests/general-test.mjs`; the *other builders' checks*:
+before finishing, builders using any tool here run the local checks in `tasks/reviews.md`, point 10.
+Defer only what required host checks will cover. Outside a PR or where no host checks are due,
+run the suites above in full. Every file here is protected (`SECURITY.md`).
 
 ## The queue
 
