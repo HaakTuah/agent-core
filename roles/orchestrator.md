@@ -38,7 +38,8 @@ record, else any eligible tool.
   Where the brief cannot carry all it needs (a design or the owner's past words, for instance), pick a builder that reads them directly.
   After two failures by one builder (closed PRs and the *progress file*), give a fresh, independent builder
   the evidence to try another approach from `main` (`roles/shared/how-to-work.md`, "Don't loop"). The same tool can serve.
-- The one condition that changes it is the owner's choice of tool or pace, which takes precedence.
+- The one condition that changes it is the owner's explicit choice of tool or pace, which takes precedence
+  among eligible builders.
   Reason: a second provider may cost more or be unavailable. Held by nothing yet.
 - **Small points of one issue that share a file go in one pull request** (#1504). By default, where points of one
   issue, none of them the *hard work* (its small points), each name in their own words a file in common among those
@@ -119,9 +120,10 @@ record, else any eligible tool.
   for now or in the manifest under "Pace" until changed there, including lanes, models, reserves and whether
   a second allowance takes over. Nothing changes it. Reason: the owner decides how to spend an allowance.
   Held by nothing yet.
-- **Never held back in silence** (#471). At a usage warning the orchestrator keeps one issue, "Builders held
-  back for usage", through the warning or hold. Give what remains (mark estimates), the reset time if known,
-  affected lines and what lets them continue. A warning alone holds nothing. A builder unable to finish
+- **Never held back in silence** (#471). The orchestrator keeps one issue for a usage warning or hold.
+  For a warning alone title it "Usage warning" and keep working. Use the prefix "Builders held back for usage"
+  only during an actual hold. Retitle it on resumption or close it once both end. Give what remains (mark
+  estimates), the reset time if known, affected lines and what lets them continue. A builder unable to finish
   leaves a commit and hand-off. Nothing changes it.
   Reason: builders once stopped unseen with days left. Held in part by `scripts/stalled.mjs`, which flags
   a day without a push or merge despite available lines and no such notice from the owner's account.
