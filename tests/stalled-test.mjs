@@ -3,7 +3,7 @@
 // program's own and are not made here.
 //
 //   node tests/stalled-test.mjs
-import { changedSince, goesOn, handedOff, loops, MERGES_SKIPPED, namesNext, NOTICE, openPulls, paged, print, readStates, reported, stalled, standingStill, statesIn } from "../scripts/stalled.mjs";
+import { changedSince, goesOn, handedOff, loops, MERGES_SKIPPED, namesNext, NOTICE, openInventory, openPulls, paged, print, readStates, reported, stalled, standingStill, statesIn } from "../scripts/stalled.mjs";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 
@@ -129,6 +129,49 @@ ok(changedSince("o/r", () => JSON.stringify(["ahead", 0, 2, ["a.mjs", "b.mjs"]])
   const got = paged((route) => (routes.push(route), route.endsWith("page=1") ? rows(100) : rows(3)), "repos/o/r/pulls/1/files", ".");
   ok(got.length === 103 && routes.join() === "repos/o/r/pulls/1/files?per_page=100&page=1,repos/o/r/pulls/1/files?per_page=100&page=2"
     && paged(() => rows(100), "x?a=1", ".", 2).length === 200, "a list is read a page at a time until a page holds fewer than 100 rows, and no further than its most");
+}
+
+// The optional inventory uses the pull list alone, including forks and drafts. No clocks, checks or issue reads.
+{
+  const head = "a".repeat(40), repo = "o/r";
+  const row = (number, body = null, labels = []) => [number, "title", "lane/x", head, "fork/r", true, body, labels, "main", "main"];
+  const body = "Fixes #42\nPart of #17\nCloses #43\nResolves #4\n## Hand-off: ⚑\nWaits on: checks\nWaits on: x/y#5";
+  const pageOf = first => Array.from({ length: 100 }, (_, i) => row(first + i));
+  const calls = [];
+  const all = await openInventory(repo, route => {
+    calls.push(route);
+    return JSON.stringify(route.endsWith("page=1") ? pageOf(2).reverse() : [row(1, body, ["needs-owner"])]);
+  });
+  const [p, empty] = all;
+  ok(all.length === 101 && all.at(-1).number === 101 && calls.join() === "repos/o/r/pulls?state=open&per_page=100&page=1,repos/o/r/pulls?state=open&per_page=100&page=2", "inventory uses only the paged pull route and sorts all open pull requests by number");
+  ok(p.number === 1 && p.ref === "lane/x" && p.sha === head && p.headRepo === "fork/r" && p.draft && p.base === "main", "inventory preserves exact head and branches, fork source and draft state");
+  ok(p.wait?.said === "x/y#5" && p.wait.kind === "item" && p.handOff && p.declaredIssues.join() === "42,17,43" && p.needsOwner && p.ownerMismatch, "inventory shares the declared wait, hand-off and issue readers and shows a contradictory owner label");
+  ok(!empty.handOff && empty.wait === null && empty.declaredIssues.length === 0 && empty.bodyHash.length === 64 && empty.needsOwner === false && empty.ownerMismatch === false, "an explicitly empty description or label list gives known absences");
+  const one = async value => (await openInventory(repo, () => JSON.stringify([value])))[0];
+  const second = await one(row(1, body, ["needs-owner"]));
+  const changed = await one(row(1, `${body}\nExtra text`, ["needs-owner"]));
+  ok(JSON.stringify(p) === JSON.stringify(second) && p.bodyHash !== changed.bodyHash && JSON.stringify({ ...changed, bodyHash: p.bodyHash }) === JSON.stringify(p), "unchanged data gives an identical row and an unrelated body edit changes only its fingerprint");
+  const updated = row(1, body, ["needs-owner"]);
+  updated[2] = "lane/y"; updated[3] = "b".repeat(40); updated[5] = false; updated[8] = "release";
+  const revision = await one(updated);
+  ok(revision.sha === updated[3] && revision.ref === "lane/y" && revision.base === "release" && revision.draft === false && revision.bodyHash === p.bodyHash, "a new revision, branch, target or draft state is visible without a body edit");
+  const partial = await one([1, "title", null, "short", {}, null, false, null, null, null]);
+  ok(Object.values(partial).slice(1).every(value => value === null), "unread and invalid metadata stays null, including the body signals");
+  const owner = await one(row(1, "Waits on: the owner: Which path?"));
+  const invalid = await one(row(1, `Waits on: ${"x".repeat(500)}`));
+  ok(owner.wait?.kind === "the owner" && owner.needsOwner === false && owner.ownerMismatch && invalid.wait?.kind === null && invalid.wait.said.length === 200 && invalid.wait.truncated, "a missing owner label disagrees with an owner wait and invalid wait text remains bounded");
+  for (const [answer, problem] of [
+    [() => "", /no JSON/], [() => "{", /no JSON/], [() => "{}", /no list/],
+    [() => JSON.stringify([row(0)]), /malformed/], [() => "[null]", /malformed/],
+    [() => JSON.stringify([...pageOf(1), row(101)]), /no list/],
+    [route => JSON.stringify(route.endsWith("page=1") ? pageOf(1) : [row(1)]), /repeats #1/],
+    [route => JSON.stringify(pageOf(Number(route.split("page=").at(-1)) * 100)), /may continue/],
+  ]) {
+    let error;
+    try { await openInventory(repo, answer); } catch (caught) { error = caught; }
+    ok(problem.test(error?.message), `inventory refuses incomplete or malformed pages (${problem.source})`);
+  }
+  ok((await openInventory(repo, () => "[]")).length === 0, "an empty inventory is an explicit empty list");
 }
 
 console.log(`\n${count - failed} of ${count} passed`);
