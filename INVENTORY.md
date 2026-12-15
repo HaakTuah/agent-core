@@ -87,6 +87,9 @@ What is no part of the core, each with why; every other tracked file is claimed 
   one mechanism above, "The rule text", whose form is #534's.
 - `setup/owner-guide.md`, `setup/server.md`, `setup/starter-kit.md`: guides for the owner and for a project's set-up,
   read as content.
+- `setup/reference-adoption.md`, `setup/reference-architecture.md`, `setup/reference-checks.md`,
+  `setup/reference-project.md`, `setup/reference-reviews.md`, `setup/reference-settings.md`,
+  `setup/reference-workflows.md`: reference pages split from the README that explain how the core works.
 - `.github/ISSUE_TEMPLATE/`: the core's own issue forms and `config.yml`, the setting with which the host offers them:
   text a person or a session fills, weighed as the starter kit's forms are, on its line above.
 - `CHOICES.md`, `choices/`, `INVENTORY.md`, `inventory/`, `reports/`: records of work done and choices made, which the parts
