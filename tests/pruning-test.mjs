@@ -36,14 +36,23 @@ const notDue = due({ month: "2026-12", record: rec({ at: "2026-11-20", model: "c
 ok(!notDue.due && notDue.why.includes("the next is due in 2027-01") && due({ month: "2026-12", record: rec({ at: "2026-11-20", model: "claude-opus-5-5", recorded: true }), model: "claude-opus-6-0" }).due
   && !due({ month: "2026-12", record: rec({ at: "2026-11-20", model: "not said", recorded: true }), model: "claude-opus-6-0" }).due && !due({ month: "2026-12", record: rec({ at: "2026-11-20", model: "claude-opus-5-5", recorded: true }), model: "claude-opus-5-6" }).due,
   "in the month between, due only where the session's model is of a newer generation than the last pruning's, which must be known");
-const early = (previous, model) => due({ month: "2026-12", record: rec({ at: "2026-11-20", model: previous, recorded: true }), model }).due;
-ok(!early("claude-opus-5-5", "gpt-6.3-astra") && !early("gpt-6.3-astra", "claude-opus-5-5"),
-  "switching providers never brings a pruning forward in either direction (#1968)");
-ok(!early("claude-opus-5-5", "claude-sonnet-6-0"), "a provider's different families have separate generations");
-ok(!early("nova-5", "nova-2026") && !early("nova-20261101", "nova-20261201"), "a year or a date is no generation");
-ok(!early("5", "6") && !early("nova-5", "nova") && !early(["nova-5"], "nova-6"), "both models must name a family and a generation");
-ok(early("gpt-6.3-astra", "gpt-7") && early("Nova 9.5", "nova-10.0") && !early("Nova 10.0", "Nova 9.5"),
-  "a higher major number within a family brings a pruning forward, including a two-digit generation");
+const early = (previous, model) => due({ month: "2027-01", record: rec({ at: "2026-12-10", model: previous, recorded: true }), model });
+const incomparable = d => !d.due && d.why.includes("the next is due in 2027-02") && d.why.includes("incomparable");
+ok(incomparable(early("claude-opus-5-5", "gpt-6.3-astra")) && incomparable(early("gpt-6.3-astra", "claude-opus-5-5"))
+  && incomparable(early("claude-opus-5-5", "claude-sonnet-6-0")), "provider and family switches keep the calendar date and report incomparability (#1968)");
+const same = early("claude-opus-5-5", "claude-opus-5-6");
+ok(!same.due && same.why.includes("the next is due in 2027-02") && same.why.includes("same generation"), "a comparable minor update keeps the calendar date and says the generation stayed the same");
+ok(incomparable(early("claude-opus-5-5", "claude-opus-99-made-up")) && generation("claude-opus-99-made-up") === null
+  && incomparable(early("nova-5.0-first", "nova-6.0-second")) && incomparable(early("nova-5.0", "nova-6-0")),
+  "an unsupported suffix, changed variant or changed version notation supplies no comparable generation");
+ok(incomparable(early("nova-5", "nova-2026")) && incomparable(early("nova-20261101", "nova-20261201"))
+  && incomparable(early("nova-5-1", "nova-26-12-01")), "a year or a date is no generation");
+ok(incomparable(early("5", "6")) && incomparable(early("nova-5", "nova")) && incomparable(early(["nova-5"], "nova-6")), "both models must name a lineage and a generation");
+ok(early("nova-6", "nova-7").due && early("Nova 9.5", "nova-10.0").due && !early("Nova 10.0", "Nova 9.5").due,
+  "a higher major number in the same lineage and version notation brings a pruning forward, including a two-digit generation");
+ok(due({ month: "2027-02", record: rec({ at: "2026-12-10", model: "claude-opus-5-5", recorded: true }), model: "claude-opus-99-made-up" }).why.includes("due with every second report")
+  && due({ month: "2027-01", record: rec({ at: "2026-12-10", recorded: true }, { at: "2027-01-01" }), model: "claude-opus-99-made-up" }).why.includes("has no counts recorded yet"),
+  "the calendar and an unfinished pruning take precedence over incomparability");
 ok(due({ month: "2026-11", record: rec({ at: "2026-09-01", recorded: true }, { at: "2026-11-01" }) }).why === "the pruning begun on 2026-11-01 has no counts recorded yet"
   && due({ month: "2026-12", record: rec({ at: "2026-09-01", recorded: true }, { at: "2026-11-01", recorded: true }) }).due === false,
   "a pruning begun stays due until its counts are recorded, and the next is counted from the last recorded");
