@@ -28,7 +28,7 @@ const leg = (n, pair) => {
 };
 const a = leg(1, [{ "(run from)": "clone", x: "passed" }, { x: "passed" }]);
 const b = leg(2, [{ y: "failed" }, { y: "passed", z: "passed" }]);
-const result = (r, commit = sha) => trialAt(commit, a => a[0] === "show" ? JSON.stringify(r) : "");
+const result = (r, commit = sha) => trialAt(commit, a => a[0] === "show" ? JSON.stringify(r) : a[0] === "diff" && commit !== r.commit ? "changed.mjs" : "");
 function record({ argv = args, own = 2, metadata = run, rows = jobs, total = rows.length, one = a, two = b, missing = false } = {}) {
   const calls = [];
   const gh = route => {
@@ -57,9 +57,11 @@ ok([{ total: 4 }, { rows: jobs.slice(1) }, { rows: jobs.slice(0, 2) }, { rows: [
 ok([{ commit: "b".repeat(40) }, { leg: 2 }, { baselineFromClone: 2 }, { baselineFromClone: undefined }, { passedBoth: -1 }, { passedBoth: 10001 }, { passedBoth: null }, { more: "x".repeat(COUNTS_MAX) },
   ...["held", "atPin", "syncFailed", "untried", "afterUnread"].map(came => ({ came }))].every(diff => record({ one: { ...a, ...diff } }).refused), "a wrong SHA or runner, malformed counts, a contradictory hold or an incomplete try refuses the record");
 ok([null, 0, 1, 3].every(own => record({ own }).refused) && record({ argv: [...base, "--run", "23", ...first] }).refused && record({ argv: [...base, "--run", "23", ...first, ...pair(draft(3, { none: "another-owner" }))] }).refused, "the project list and both kinds of reading must match exactly");
+const retry = message => message?.includes("No session runs a project's checks") && message.includes("--run <run id>") && !/check\.mjs|--verdicts/u.test(message);
+ok(retry(result(null).held) && retry(result(r, "b".repeat(40)).held) && retry(result({ ...r, draftFailedAlone: 1 }).held), "missing, stale and failed draft results ask for an exact runner source and no local check");
 for (const k of ["failedAfter", "failedAfterAlone", "unreadAfter", "unreadBefore", "stoppedAfter", "unrunAfterRan"]) {
   const held = record({ one: { ...a, came: "held", [k]: 1 } }).written;
-  ok(held?.[k] === 1 && result(held).held !== null, `${k} from a runner holds the cut`);
+  ok(held?.[k] === 1 && retry(result(held).held), `${k} from a runner holds the cut`);
 }
 ok(record({ metadata: { ...run, event: "schedule", head_sha: "b".repeat(40) } }).written?.run === 23, "a scheduled look may try an older green commit than the run head");
 ok([{ run: 0 }, { attempt: 0 }, { attempt: undefined, run: undefined }].every(diff => result({ ...r, ...diff }).held !== null), "a new trial with projects cannot lose its run and attempt");

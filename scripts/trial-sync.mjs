@@ -40,7 +40,7 @@ export function answersOf(syncs, sha, pairs) {
   const answers = [], unproved = [];
   for (let n = 0; n < pairs; n++) {
     const f = syncs[n];
-    if (f === undefined) return { why: `project ${n + 1}'s runs are given with no --sync after them: run \`node <a clone of the core at ${sha.slice(0, 7)}>/scripts/pure-sync.mjs --trial ${sha} > <a file outside every repository>\` in that project's clone with its sync's branch checked out, and give that file with --sync after its pair` };
+    if (f === undefined) return { why: `project ${n + 1}'s runs are given with no --sync after them: run \`node <a clone of the core at ${sha.slice(0, 7)}>/scripts/pure-sync.mjs --trial ${sha} > <a file outside every repository>\` in that project's clone with its sync's branch checked out, and give that file with --sync before its --draft` };
     const text = ownText(f, { root: path.dirname(f) });
     const got = text === null ? { why: "cannot be read" } : answerOf(text, sha);
     if (got.none) { answers.push({ pure: false, from: "unknown", main: "unknown", unproved: true }); unproved.push(`project ${n + 1}'s sync, counted not proved: ${f} ${got.why}`); continue; }

@@ -116,7 +116,7 @@ function formed(r) {
 
 // How the runs are taken, for a mend that asks a trial: as the trial's brief sets them out step by step (trial-brief.mjs,
 // beside this file; #1413, point 1), never written out again here.
-export const RUNS = "as the trial's brief, which `node scripts/trial-brief.mjs <the commit tried>` prints, sets them out step by step: the daily try on the core's runners at that commit for the before and after counts, the sync's reading by pure-sync.mjs --trial, and the draft's reading by trial-draft.mjs, with the measure of taking the core by adoption.mjs --at <the commit tried> from a clone of the core, each written to a file outside every repository";
+export const RUNS = "as the trial's brief, which `node scripts/trial-brief.mjs <the commit tried>` prints, sets them out step by step: take the before and after counts only from the daily try on the core's runners at that commit. No session runs a project's checks. Keep the sync and draft readings from pure-sync.mjs --trial and trial-draft.mjs and the measure from adoption.mjs --at <the commit tried> in files outside every repository";
 
 // The commands that record a trial, as a mend prints them: with the projects tried, and with none (#1113). The
 // placeholders stand for the commit and the files; trial-adoption-test.mjs reads each through the options --trial takes.
@@ -142,7 +142,7 @@ export function trialAt(sha, git, from = sha) {
   const { failed, unread, lost } = problems(r);
   const why = [
     failed && ownMend`${plural(failed, "check")} failed after the release in the trial on a real project, ${r.failedAfter} of them passing before it and ${r.failedAfterAlone} not run before. Mend: find the release's fault from the trial's run after the update, mend it in the core in a pull request of its own, and ${again}`,
-    unread && ownMend`${plural(unread, "check")} ${unread === 1 ? "was" : "were"} not measured in the trial on a real project, ${r.unreadAfter} of them run before and not read after the update and ${r.unreadBefore} not read before it and failed after. Mend: teach the core's workflow runner to read the missing form in a pull request of its own, then ${again}`,
+    unread && ownMend`${plural(unread, "check")} ${unread === 1 ? "was" : "were"} not measured in the trial on a real project, ${r.unreadAfter} of them run before and not read after the update and ${r.unreadBefore} not read before it and failed after. Mend: teach the core's workflow runner to read the missing form in a pull request of its own. Where the baseline was unread, ensure the daily try can read it before repeating the comparison. Then ${again}`,
     lost && ownMend`${plural(lost, "check")} that ran before measured nothing after the update in the trial on a real project, ${r.stoppedAfter} stopped behind a failure and ${r.unrunAfterRan} not run on the trial's machine. Mend: find from the trial's run after the update what stopped it, mend that (in the core, in a pull request of its own, where the release brought it), and ${again}`,
     draftHeld(r, again),
   ].filter(Boolean);

@@ -63,7 +63,7 @@ export function draftReadingsOf(drafts, sha, pairs) {
 export function draftsShort(own, readings) {
   if (own === null) return ownMend`which of the owner's projects take the core could not be read (scripts/state-report.mjs --projects), so the drafts cannot be told one for each. Mend: run it where gh answers for the owner's account, then --trial again`;
   const opened = readings.filter(r => !r.none || r.none === "stop-switch").length;
-  return opened < own ? ownMend`${own} of the owner's projects take the core, as scripts/state-report.mjs --projects finds them, and ${opened} ${opened === 1 ? "was" : "were"} given a draft's reading or a stop switch. Mend: try each of them, its sync opened as a draft pull request and read with trial-draft.mjs, and give its pair` : null;
+  return opened < own ? ownMend`${own} of the owner's projects take the core, as scripts/state-report.mjs --projects finds them, and ${opened} ${opened === 1 ? "was" : "were"} given a draft's reading or a stop switch. Mend: try each of them, its sync opened as a draft pull request and read with trial-draft.mjs, and give both --sync and --draft for each` : null;
 }
 
 // The record's counts of the drafts, from each pair's reading.
