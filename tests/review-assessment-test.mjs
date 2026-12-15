@@ -53,8 +53,10 @@ for (const [from, to] of [[head, base], [base, next], [file, "elsewhere"], ["Rea
 ok(!pass([add(one, "Effects: authority")]) && !pass([change(one, "Effects: none", "```\nEffects: none\n```")]),
   "no duplicate or hidden scope");
 ok(!pass([one], pull, { ready: Date.parse(at) }) && !pass([one], pull, { ready: Infinity })
-  && !pass([one], pull, { power: null }) && !pass([one], { ...pull, changed_files: 2 }),
-  "timing, power proof and complete list are required");
+  && !pass([one], { ...pull, changed_files: 2 }),
+  "timing and complete list are required");
+ok(pass([one], pull, { power: null }) && pass([one], pull, { power: undefined }),
+  "an exact combined reading uses no classification for carry or paired counts");
 const changedBase = change(one, base, next);
 ok(!pass([one], pull, { checkout: next }) && pass([changedBase], pull, { checkout: next })
   && [undefined, null, "", "main", next.slice(0, 7)].every(checkout => !pass([one], pull, { checkout })),
@@ -103,6 +105,37 @@ ok(pass([one, receipt(clean, clean)]) && !pass([a, receipt(clean, clean)]) && !p
   && !pass([one, receipt(running, clean)]) && !pass([one, receipt(clean, open)]) && !pass([one, receipt(open, clean)]),
   "a clean supplement never gives focus credit, real waits and findings still bind");
 ok(!pass([one, change(receipt(clean, clean), "v1", "v2")]), "unread hosted evidence cannot prove no duty");
+
+const when = (comment, at) => ({ ...comment, created_at: at, updated_at: at });
+const old = "2026-12-15T11:29:00Z", fresh = "2026-12-15T11:31:00Z";
+const separate = change(answered, "Design check", "Security review");
+const pairedPower = power => security(pull, [separate], [], commits, files, true, { ...options, mode: "paired", power });
+ok(pairedPower(new Set()).done && !pairedPower(null).done && !pairedPower(options.power).done,
+  "paired reviews still require the pair for powered files and fall back conservatively on a failed read");
+const expired = when(receipt(clean, running), old);
+const finding = { ...expired, body: "<!-- codex-security-review-finding:v1 -->" };
+ok(pass([when(separate, old), one]) && pass([receipt(clean, { ...clean, commit_sha: base }), one])
+  && !pass([{ ...when(separate, old), updated_at: at }, one]), "a clear draft or older clean host does not create a separate duty, edits still hold");
+ok(pass([expired, one]) && !pass([when(expired, fresh), one]) && !pass([expired, a])
+  && pass([expired, a, b]), "a timely primary can replace a stalled supplement, retaining any required focus");
+ok(!pass([expired, one], pull, { findings: [finding] }) && !pass([when(receipt(clean, { ...open, status: "running" }), old), one])
+  && !pass([when(receipt(clean, open), old), one]) && pass([when(receipt(clean, open), old), one, separate]),
+  "security findings during a run or on completion require an actual later resolution");
+ok(!pass([one, expired], pull, { mode: "paired" }), "the combined replacement cannot supply a paired duty");
+const revised = [...commits, { sha: next, parents: [{ sha: head }] }];
+const current = change(one, head, next);
+const stale = [when(receipt(clean, open), old), separate, current];
+ok(!pass(stale, later, { power: null }, files, revised) && !pass(stale, later, { light: [next] }, files, revised)
+  && pass([stale[0], change(separate, head, next), current], later, { power: null }, files, revised),
+  "an open finding needs a security resolution on the head even when a light carry is claimed or power is unread");
+const pairedCarry = power => security(later, [separate, { ...separate, id: 5 }], [], revised, files, true,
+  { ...options, mode: "paired", power, light: power ? [next] : undefined });
+ok(pairedCarry(options.power).done && !pairedCarry(null).done,
+  "no power proof gives paired reviews no light carry");
+const proved = { pure: true };
+ok(pass([], pull, proved) && !pass([], pull, { pure: false }) && !pass([receipt(running, clean)], pull, proved)
+  && !pass([receipt(clean, running)], pull, proved) && !pass([receipt(open, clean)], pull, proved),
+  "the exact proved sync needs no reading of its own, preserving real starts and blockers");
 
 const noFindings = { ...clean, has_any_findings: null, has_unresolved_findings: null };
 ok(pass([one, receipt(clean, noFindings)]) && pass([one, receipt(clean, { status: null })]),

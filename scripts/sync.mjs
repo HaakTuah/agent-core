@@ -125,6 +125,15 @@ function releaseToTake({ text, old, at }, tmp) {
 // A call to a core workflow at a full SHA, its workflow's file name and its pin captured (a fresh one for each use: it is global).
 const callsOf = () => new RegExp(`${CORE}/\\.github/workflows/([A-Za-z0-9._-]+\\.ya?ml)@([0-9a-f]{40})`, "g");
 
+// Where one workflow calls both the queue proof and its consumer, their contract
+// requires the same pin (#750). A standalone call has no such dependency.
+const reviewCalls = ["queue-only.yml", "security-review.yml"];
+function dependencies(src) {
+  const called = new Set([...src.replace(/#.*$/gmu, "").matchAll(callsOf())].map(match => match[1]));
+  const linked = reviewCalls.every(name => called.has(name));
+  return name => (linked && reviewCalls.includes(name) ? reviewCalls : [name]).map(file => `.github/workflows/${file}`);
+}
+
 // Each call to a core workflow whose workflow changed between its pin and `pin`, moved to `pin`: { moved, unread }, the
 // calls moved and the workflows not read. A call's pin is read from the project's main where main holds that call at one
 // pin (`onMain`), so a sync pull request synced again, to a newer commit, writes what a sync from main straight to it
@@ -137,12 +146,12 @@ export function moveCalls(pin, tmp, own, onMain = mainCalls) {
   for (const p of own.listed.filter(f => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f))) {
     const file = p.slice(".github/workflows/".length), src = own.read(p, true);
     if (src === null) { unread.push(p); continue; }
-    const main = onMain(p);
+    const main = onMain(p), paths = dependencies(src);
     const out = src.replace(callsOf(),
       (call, name, sha) => {
         const from = main.get(name)?.size === 1 ? [...main.get(name)][0] : sha;
         let same = false;
-        try { git(["diff", "--quiet", from, pin, "--", `.github/workflows/${name}`], tmp); same = true; } catch {}
+        try { git(["diff", "--quiet", from, pin, "--", ...paths(name)], tmp); same = true; } catch {}
         const to = same ? from : pin;
         if (to === sha) return call;
         moved.push(`${file}: ${name} ${sha.slice(0, 7)} -> ${to.slice(0, 7)}${to === pin ? "" : ", as main holds it, its workflow the same there and at the new pin"}`);

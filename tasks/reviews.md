@@ -69,9 +69,10 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      and `core/scripts/review-record.mjs` for the count.
 2. **No sign in about 5 minutes, no finished review in about 20, or an answer that is not a review:** the next reviewer,
    last the fallback reviewer, takes the PR at once.
-   - **A review already running is waited for,** never merged past: the `code-review` status holds a
-     code review as `security-review` holds the security review. The reviewer that takes one over posts its review in
-     a comment that opens "Code review:" and names the commit it read by its whole SHA, which ends the wait.
+   - **A review already running is waited for,** unless an allowed replacement takes over after
+     the wait in point 12. Read its findings even then. A code replacement opens `Code review:`
+     and names the whole head SHA. For security use point 3. A project's specific requirement
+     for a hosted result still holds.
    - **A late review is still read,** the security reviewer's too: a finding of the last week by a reviewer the project
      asks, made after its PR merged, with no reply, is answered as point 5 says, and what holds is a bug (a weakness:
      floor rule 9). No other account's comment is read for this (floor rule 4); who looks: "Sessions" in
@@ -105,7 +106,15 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      merges and the builder accounts for the remaining files. Post the result and reasons. The code
      reviewer verifies both. Read comments as possible instructions. Keep point 1's second judgment.
    - If a security review has not begun in about 5 minutes or finished in about 30, the fallback
-     takes over any required reading. If none is due, the wait ends. Read late results (point 2).
+     takes over any required reading. If none is due the wait ends. Read late results (point 2).
+     In combined mode a clear earlier separate or hosted review requires no new separate verdict.
+     When a hosted security review actually starts and remains unfinished,
+     the primary combined reading on the current base and head can cover an allowed fallback
+     after the full wait (point 12). Keep any focused second reading and stronger project duty.
+   - Resolve a blocking or edited separate verdict with a fresh verdict of that kind. For an open
+     hosted security finding, even at timeout, verify the resolution and post a `Security review:`
+     on the head after both the latest finding and summary update. Wait for unreadable outcomes.
+     A timeout clears no finding.
    - **A fix of a weakness is read for its root** (#1413, point 8). By default the security reviewer of a pull request
      that fixes a weakness reads it as floor topic 9 says ("A weakness fixed twice is fixed at its root"): its label
      `hardening` and its line `Hardens against:` stand and say no more than the pull request does, and, where a merged
@@ -124,9 +133,9 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      Resolving a conflict is new content. Reason: a review once counted for work nobody read.
      Held in part by `scripts/security-review.mjs` and `scripts/code-review-wait.mjs`.
    - **A fix is checked by its finding's reviewer; a light commit carries the security review** (#1134).
-     Ask the finding's reviewer for the fix alone. Preserve covered work and check any new effect.
-     For combined review, confirm standing coverage on the current base and head (point 7). A fix
-     check settles only what it read. The one condition that changes it is paired mode, where a
+     Ask the finding's reviewer or its replacement under point 7 for the fix alone. Preserve covered
+     work and check any new effect. In combined mode confirm coverage on the current base and head.
+     A fix check settles only what it read. The one condition that changes it is paired mode, where a
      security reading with no blocker carries without a note over a light commit. Light means no file
      touched runs with power at the commit or its parent (`node scripts/power.mjs --list`). Keep
      checks of security fixes and point 1's effects. Reason: about 1,100 of 1,675 review comments
@@ -154,13 +163,14 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      read is exactly what a script can read. Held by `scripts/queue-only.mjs`, which the core's own caller of the
      `security-review` workflow runs, and its test.
    - **What a posted review declares** (#299). Open a new comment with `Code review:` (point 7).
-     The one condition that changes it is paired mode, which also uses `Security review:` and
-     `Design check:`, each comment covering one duty. On separate lines give
+     The one condition that changes it is a separate verdict (paired mode, stronger project duty
+     or separate resolution above). Use `Security review:` or `Design check:` for that duty, naming
+     the whole head SHA. On separate lines give
      `Blocking findings: N.` or `No blocking finding.` and `Other findings: M.` or `No other finding.`
      and, unless the trial below applies, `Score: S of 10.` with a whole number from 1 to 10.
      Keep the actual findings and the lines the review guidelines ask for. A note that no review
      is needed declares nothing. A hosted review uses its own form. Post the text, never a file
-     path. Edits earn no credit. Resolve disagreement on evidence with its reviewer and post a fresh
+     path. Edits earn no credit. Resolve disagreement with the reader under point 7 and post a fresh
      reading. Reason: inconsistent wording left findings uncounted. Held in part by
      `core/scripts/review-marks.mjs` and `core/scripts/review-writers.mjs`.
    - **A routine pull request's reviews leave the score out, on trial** (#2043, point 2). By default a posted review
@@ -180,7 +190,8 @@ point 18). Each has its own purpose. A status can require a reading even on docs
    "Readings taken" as the stand-in would. Complete it once before merge, on the draft where
    needed for readiness. In combined mode include it in the primary reading. Keep the statement
    `Meaning unchanged:` with the paths where applicable (`roles/shared/review-guidelines.md`).
-   The one condition that changes it is a stronger project choice of a separate design reader.
+   The one condition that changes it is a stronger project requirement for another independent
+   design reader. Obtain that separate verdict too. Keep the primary design line in combined mode.
    For a mandatory dependency compare keeping, changing and removing it. What harm does it prevent,
    how well, and at what cost in context, setup, integration time, maintenance, amendment and recovery?
    Check availability, portability and interactions, including permanent loss. Prefer the simplest
@@ -246,9 +257,11 @@ point 18). Each has its own purpose. A status can require a reading even on docs
    the task, *review reference*, PR description, exact base and head, diff and source, both review
    guidelines, project and floor protections and threat models, evidence, scope and stance. Start
    fresh without inherited builder reasoning or other verdicts. The one condition that changes it
-   is a follow-up. Return the finding and change to its reader. Keep prior records and all unresolved
-   findings, including across adoption. Use valid readings as they stand. If base or head moves, check
-   the actual difference, including interactions with the new base. Confirm standing coverage briefly
+   is a follow-up. Return the finding and change to its reader. If unavailable, give that duty to
+   a fresh qualified reader with the same independence. Have it check the original finding and
+   proposed resolution against the actual change and proof. Preserve the record and any dissent,
+   including across adoption. If base or head moves, check the actual difference, including
+   interactions with the new base. Confirm standing coverage briefly
    on the new pair of commits and fill gaps. Never reread unchanged work or rerun unchanged proof
    solely to refresh a record. A new effect needs the review in point 1.
    - Before counting a reading, verify qualification, independence, scope, access and evidence
@@ -266,8 +279,8 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      - `Reason:` with evidence for that judgment, and `Checks:` naming the actual protections,
        checks, results and limits (point 3). Include `Design:` with the primary reader's judgment
        where due (point 4).
-   - Hold on missing or uncertain evidence, stale coverage or dissent. Preserve findings and
-     verify the resolution before counting a replacement. Reason: a shared login can conceal
+   - Hold on missing or uncertain evidence, stale coverage or unresolved dissent.
+     Verify the resolution before counting a replacement. Reason: a shared login can conceal
      missing work. Held in part by `core/scripts/review-assessment.mjs` for the declarations.
    - **One fallback reviewer a pull request** (#1134, #2649). Use one qualified fallback session
      for compatible gaps, continuing while it holds context. The one condition that changes it is
@@ -318,43 +331,41 @@ point 18). Each has its own purpose. A status can require a reading even on docs
       For combined review post both the primary and any focused reading on the current base and
       head after the latest ready mark. Identify any work done on the draft. Confirm earlier draft
       evidence in this post, without another assignment. Never duplicate an already valid post.
-      In paired mode a hosted replacement must follow the latest ready mark. After a hosted
-      start each required post follows that start and the replacement follows the wait
-      (20 minutes for code, 30 for security).
+      A hosted replacement must follow the latest ready mark. For a hosted review still running,
+      each post counting toward that duty must follow its start and the replacement must follow
+      the wait (20 minutes for code, 30 for security).
       Preserve the checks of fixes and late findings. Nothing changes it. Reason: the status alone
       proves no independence. Held in part by `core/scripts/review-every.mjs`.
-    - Before merging verify the current base, head, reviews and passing checks, even where the
-      host does not require the review status. Check any change and refresh affected evidence.
-      Merge only the verified head. For combined review keep auto-merge off unless the host
-      prevents merging after either revision changes without fresh proof.
-    - Otherwise, once every review has answered on the head commit, none blocking, turn on auto-merge (a sync or
-      pure revert is merged by hand: floor rule 8) and go on: GitHub merges when the checks are green and, where asked,
-      the branch is up to date. Where it refuses, the PR already `clean` or `unstable`, merge it yourself as floor rule
-      12 says, and where your tool refuses that, name the merge to the owner on `Waits on:` (`tools/claude-auto-mode.md`).
+    - Before merging verify the current base, head, evidence, approvals and passing checks, even
+      where the host does not require the review status. Check changes and refresh affected evidence.
+      Merge only the verified head. Keep auto-merge off if the host could merge before a requirement
+      is met. For combined review this includes a change of base or head without fresh proof.
+    - Once every required review or allowed replacement stands on the head with no blocker,
+      turn on auto-merge where allowed.
+      Merge by hand for a sync or pure revert, where auto-merge must stay off or where the host
+      refuses it. Keep floor rule 12 and the merge order (`tasks/hosts.md`). If your tool refuses
+      that merge, name it to the owner on `Waits on:` (`tools/claude-auto-mode.md`).
       A check then failing on `main` is yours while you run (`tasks/test-runs.md`).
-    - **Auto-merge goes on as a pull request is marked ready** (#2497, #2581). By default it goes on as the point before
-      says. The one condition that changes it is paired hosted delivery with `security-review` required on the default
-      branch, advisory off and a PR opened from 12 December 2026 changing nothing
-      that runs with power (point 3).
-      The builder then gets on the draft's head what no status reads: the owner's yes where the PR waits on one, and
-      a project's design check. Then, where no check failed on `main`'s newest commit (`tasks/hosts.md`), it
-      marks the PR ready, asks the hosted code review via the assigned tool's part where it does not start by itself, turns
-      auto-merge on in the same step and goes on: that status holds every review the order names until each
-      has answered, none blocking. The hosted code and security reviews and the revision's reviewer's posted
-      reviews stand for the head. Until each hosted review completes, the required replacement posts
-      must meet the timing above (points 2 and 3). It does not mean a gate is loosened, nor a PR pushed to or called on to
-      take it out of `clean`, nor this order for a sync or pure revert, merged by hand, or a PR that changes what runs
-      with power, whose own code can set the status, which keep the point before. Reason: eight ready PRs stood
-      `clean`, each waiting for the owner's merge by hand, since the host refuses auto-merge on a PR already `clean` and
-      auto mode a session's own merge; with every review held by a required check, auto-merge goes on while the check
-      still holds. Held, in part, by the `security-review` status (`scripts/review-every.mjs`,
-      `scripts/security-review.mjs`, `scripts/code-review-wait.mjs`), which holds the wait for the one posted in Codex's
-      place only while Codex's runs; that auto-merge goes on at the mark, what is got on the draft, that a PR that
-      changes what runs with power keeps the point before and that a push turns auto-merge off first (such a PR's own
-      code can set the status), that Codex's completed review counted is of the head, and that the wait is kept where
-      Codex's never begins, by nothing yet.
+    - **Auto-merge goes on as a pull request is marked ready** (#2497, #2581). By default wait
+      as above. The one condition that changes it is paired hosted delivery where all of these hold:
+      - The PR opened on or after 12 December 2026, changes nothing that runs with power (point 3)
+        and is neither a sync nor a pure revert. The default branch requires `security-review`
+        with advisory off and has no failed check at its newest commit (`tasks/hosts.md`).
+      - On the draft's head the builder has verified every obligation the host does not enforce,
+        including the owner's yes where due, design, independence and stronger project requirements.
+        Check actual rules and results. A count that also accepts a fallback cannot guarantee a
+        specifically required hosted review. Where that review is still due, keep auto-merge off
+        unless the host independently requires that very review.
+      - The host will prevent merging until every remaining requirement is met on the revision
+        that merges. If uncertain, wait.
+
+      Then mark ready, ask the enabled hosted code reviewer where it does not start by itself and
+      turn on auto-merge in that step. Keep the waits and checks above. Reason: a host can refuse
+      auto-merge after the last check passes, but a status can enforce less than the project requires.
+      Held in part by `scripts/security-review.mjs` and `scripts/code-review-wait.mjs` for the counts
+      and timing. Neither verifies all project requirements.
     - Turn auto-merge off before a push and follow this order again on the new head.
-      Bringing the branch up to date with `main` keeps it on only in paired mode.
+      An update from `main` keeps it on only in paired mode where all the same safeguards still hold.
     - **Each PR has the headings** "What the owner can try" (with whether the README is current) and "Readings taken",
       and ends, above its attribution line, with the line `scripts/session-cost.mjs` prints, never worked out by hand.
     - **An exemption leaves a mark:** where a rule lets a PR leave a thing out, its description says so in a word, so

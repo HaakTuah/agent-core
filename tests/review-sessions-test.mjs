@@ -133,6 +133,12 @@ let d = dueIssue({ repo: "o/n", owner: "owner", at: NOW }, gh([summary(A, A), co
 ok(d.title === TITLE && d.owner === false && /#3, revision aaaaaaaaaaaa: 2 security verdicts/.test(d.body), "the look's reader names a merged pull request's revision past the rule", JSON.stringify(d));
 d = dueIssue({ repo: "o/n", owner: "owner", at: NOW }, gh([code(A), security(A)]));
 ok(d.title === TITLE && d.body === null && !d.unread, "none past the rule: the body is null, so the look closes the issue", JSON.stringify(d));
+// The existing comment feed cannot establish which of two identical posts followed a ready mark.
+const draft = combined(A);
+routes.length = 0;
+d = dueIssue({ repo: "o/n", owner: "owner", at: NOW }, gh([{ ...draft, id: 31 }, { ...draft, id: 32, created_at: at() }]));
+ok(routes.length === 3 && /2 combined verdicts/u.test(d.body) && /Exclude.*required confirmation.*draft.*after readiness/u.test(d.body),
+  "keep the count, exclude required confirmations from follow-up and request no timeline", JSON.stringify(d));
 d = dueIssue({ repo: "o/n", owner: "owner", at: NOW }, () => { throw new Error("HTTP 502"); });
 ok(d.body === null && /could not be read: HTTP 502/.test(d.unread), "GitHub not answering is said as unread, so the issue stands as it is", JSON.stringify(d));
 ok(dueIssue({ repo: "", owner: "owner", at: NOW }, gh([])) === null, "no repository named: no issue at all");

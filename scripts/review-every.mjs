@@ -3,6 +3,7 @@
 import { readOwn } from "./own-read.mjs";
 import { assessmentRecord } from "./review-assessment.mjs";
 import { own } from "./own-mend.mjs";
+import { started } from "./started.mjs";
 export { reviewPlan } from "./review-assessment.mjs";
 
 // A single mode and no other fields, including duplicate keys.
@@ -47,3 +48,7 @@ export function missingOf({ codexDone, posted, late = posted, standing = posted 
   if (codexDone) return null;
   return posted.length < 2 || late.length === 0 ? "second" : null;
 }
+
+// The workflow asks the installed module before fetching trees for power.mjs.
+// An older module prints nothing and the workflow keeps the proof.
+if (started(import.meta.url) && process.argv[2] === "--policy") console.log(policyOf() ?? "unknown");

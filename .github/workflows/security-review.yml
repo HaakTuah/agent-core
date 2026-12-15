@@ -89,7 +89,7 @@ on:
         type: boolean
         default: false
       queue:
-        description: The head a job of the caller's proved queue-only with the default branch's scripts/queue-only.mjs, which needs no review (floor rule 8). Left out, none.
+        description: The head proved exempt from combined or paired review by queue-only.yml at this same pin (floor rule 8). Left out, none.
         required: false
         type: string
         default: ""
@@ -307,11 +307,20 @@ jobs:
             && jq -e --arg h "$head" --arg b "$(jq -r '.base.sha // empty' "$d/pull.json")" '[.[][]] | length == 1
               and .[0].sha == $h and (.[0].parents | length) == 1 and .[0].parents[0].sha == $b' "$d/commits.json" > /dev/null
           then revert=1; fi
-          # and, for which of its files run with power and which of its commits are light, touching none of it (#1134,
-          # points 1 and 4: power.mjs reads the set from each commit's tree, never checking one out), every pull request,
-          # its own commits and their parents alone where neither proof above needs the history whole
+          # Both direct readers bind the review to the default branch they run from.
+          # The pull API's base.sha can lag that branch. Keep its response intact for the proofs.
+          REVIEW_BASE=$(git rev-parse --verify 'HEAD^{commit}' 2>/dev/null) || REVIEW_BASE=
+          export REVIEW_BASE
+          # Power classification decides paired counts or carries a separate reading over light
+          # commits. An exact combined reading without either has no use for that tree fetch.
+          # Keep the proof for other branches, bots, separate reviews and any uncertain case.
           many= depth=()
-          if [ -f "$ROOT/scripts/power.mjs" ] && [[ "$head" =~ ^[0-9a-f]{40}$ ]]; then
+          if [ -f "$ROOT/scripts/review-every.mjs" ] && [[ "$REVIEW_BASE" =~ ^[0-9a-f]{40}$ ]] \
+            && [ "$(env -u GH_TOKEN timeout 5 node "$ROOT/scripts/review-every.mjs" --policy)" = combined ] \
+            && jq -e --arg b "$DEFAULT" '.base.ref == $b and .base.repo.default_branch == $b and .user.type == "User"' "$d/pull.json" >/dev/null \
+            && jq -e 'all(.[][]; (.body | type) == "string" and (.body | test("^(\\*\\*)?Security review:|^<!-- codex-") | not))' "$d/comments.json" >/dev/null
+          then echo "Combined review on this revision uses no power classification."
+          elif [ -f "$ROOT/scripts/power.mjs" ] && [[ "$head" =~ ^[0-9a-f]{40}$ ]]; then
             many=1
             [ -n "$shape$merge" ] || depth=(--depth "$(($(jq '[.[][]] | length' "$d/commits.json") + 1))")
           fi
@@ -419,14 +428,10 @@ jobs:
           # such script, and says nothing of it); the security-review status, which a ruleset requires where this one is
           # not, waits too while it waits (CODE; #1339), and where the script fails, it is read as not worked out, which
           # waits, never as a pass
-          # Both direct readers bind the review to the default branch they run from.
-          # The pull API's base.sha can lag that branch. Keep its response intact for the proofs.
-          REVIEW_BASE=$(git rev-parse --verify 'HEAD^{commit}' 2>/dev/null) || REVIEW_BASE=
-          export REVIEW_BASE
           code=()
           if [ -f "$ROOT/scripts/code-review-wait.mjs" ]; then
             bound code-review-wait.mjs
-            if ! EVENTS="$d/events.json" RIGHTS="$d/rights.json" FINDINGS="$d/findings.json" REVERT="${reverted:+$pure}" "${answered[@]}" node "$ROOT/scripts/code-review-wait.mjs" "$d/pull.json" \
+            if ! EVENTS="$d/events.json" RIGHTS="$d/rights.json" FINDINGS="$d/findings.json" PURE="$pure" REVERT="${reverted:+$pure}" "${answered[@]}" node "$ROOT/scripts/code-review-wait.mjs" "$d/pull.json" \
               "$d/comments.json" "$d/commits.json" "$d/files.json" "${merges[@]}" > "$d/code.json"; then
               rm -f "$d/code.json"
               echo "::warning::the code-review status could not be worked out: scripts/code-review-wait.mjs failed, so the security-review status waits and the code-review status is not posted"

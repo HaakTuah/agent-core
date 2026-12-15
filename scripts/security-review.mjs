@@ -42,6 +42,7 @@ import { floorTwo, lightOf, powerFilesOf, queueOnly } from "./review-two.mjs";
 import { direct, everyAsked, impactOf, incomplete, policyOf } from "./review-every.mjs";
 import { CHECKS, HIDDEN, mendsFor, RIGHTS_UNREAD, status, withCode } from "./review-status.mjs";
 import { blocksWait } from "./review-marks.mjs";
+import { postedKind } from "./review-comments.mjs";
 import { PASSED } from "./pure-revert.mjs";
 import { own } from "./own-mend.mjs";
 
@@ -80,7 +81,7 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   let verdict = judgeWith({ sha, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
   if (asksCombined(pull, more, pure, commits)) {
-    verdict = combined(verdict, { pull, list, files, more, read, reviewComments, theirs, lost, running, forHead, inPlace });
+    verdict = combined(verdict, { pull, list, files, more, read, reviewComments, lost, running, forHead, inPlace });
   } else {
     verdict = floorTwo(verdict, { sha, pull, files, posted, late: posted.filter(late), waited: inPlace.filter(late), standing: forHead, review, running, bound, pure, copy: more.copy, power: more.power, every: everyOf(pull, commits, files, sha, more.merges) });
   }
@@ -90,27 +91,37 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
 }
 // All open PRs under the active policy use the checks on the default branch.
 const binding = (pull, more, bound) => direct(pull, more)
-  ? { more: { ...more, merges: more.merges ?? [] }, bound: true } : { more, bound };
+  ? { more: { ...more, merges: more.merges ?? [], light: more.power instanceof Set ? more.light : undefined }, bound: true } : { more, bound };
 const asksCombined = (pull, more, pure, commits) => !pure && direct(pull, more)
   && !dependabots(pull, flat(commits), pull.head.sha, more.merges);
 
-// With no separate review under way the combined record covers protections.
-// A real start, finding, edit or unread right keeps the existing checks. Never
-// manufacture a hosted completion or a specialist verdict from a Code review.
-function combined(verdict, { pull, list, files, more, read, reviewComments, theirs, lost, running, forHead, inPlace }) {
-  const { sha } = verdict;
-  if (read.unread || (!read.review?.status && [...list, ...flat(reviewComments)].some(c => codexs(c) && FINDING.test(c.body))))
-    return { sha, done: false, why: own`hosted review unresolved. Mend: verify its outcome and answer any findings` };
-  if (read.review?.status || theirs.length || lost) {
-    if (!verdict.done) return verdict;
-    if (running && !forHead.some(c => inPlace.includes(c) && afterReady(more.ready)(c)))
-      return { sha, done: false, why: own`security review running. Mend: wait for it or use the timed fallback` };
+// A current combined primary can replace a timed-out supplement after its wait.
+// It cannot settle a security finding in lieu of the answer to that finding.
+function covered({ pull, more, read, forHead, inPlace, running }, primary, found) {
+  const review = read.review;
+  const eligible = forHead.filter(c => postedKind(c.body) === "security"
+    && (!running || (inPlace.includes(c) && afterReady(more.ready)(c))));
+  if (review?.has_unresolved_findings === true || (running && found !== -Infinity)) {
+    const after = Math.max(found, read.changed);
+    return eligible.some(c => named(c.body).includes(pull.head.sha) && Date.parse(c.created_at) > after);
   }
+  return !running || eligible.length > 0
+    || sinceBegun([primary], review, read.began, WAIT.security, Date.parse(pull.created_at)).inPlace.length > 0;
+}
+
+// Keep open findings, unknown outcomes and unread rights. Clear history gives
+// no credit and creates no new duty. declaredClear still checks separate dissent.
+function combined(verdict, given) {
+  const { pull, list, files, more, read, reviewComments, lost, running } = given;
+  const { sha } = verdict, found = latestFinding(list, reviewComments);
+  if (read.unread || (!read.review?.status && found !== -Infinity))
+    return { sha, done: false, why: own`hosted review unresolved. Mend: verify its outcome and answer any findings` };
+  if (!verdict.done && (lost || (read.review?.status === "completed" && !noneOpen(read.review)))) return verdict;
   const duties = impactOf(pull, list, flat(files), more.checkout, more);
   if (!duties) return { sha, done: false, why: list.length || more.mode === null ? incomplete
     : own`no security review has run yet. Mend: post the combined Code review covering applicable protections` };
-  if (!(more.power instanceof Set))
-    return { sha, done: false, why: own`power check unread. Mend: restore the proof and run this job again` };
+  if (!covered(given, duties.selected[0], found))
+    return { sha, done: false, why: running ? own`security review running. Mend: wait for it or use the timed fallback and settle any findings` : HIDDEN };
   return { sha, done: true, impact: duties.impact, why: "combined review covers protections on this revision" };
 }
 
@@ -209,11 +220,13 @@ function codexClear({ sha, short, bind, stand, pure, forHead, postedWhy, cut, pu
   if (cut !== undefined && at !== undefined && standsFrom(pull, flat(commits), sha).has(at)) return hold(own`merge ${cut.slice(0, 7)} unproved. Mend: ${CHECKS}`, `Codex's review saw ${saw}${notGits}`);
   return hold(own`Codex saw ${saw}, not head. Mend: ${CHECKS}`, `Codex's review saw ${saw}, not the head ${short}`);
 }
+const latestFinding = (list, reviewComments) => newest([...list, ...flat(reviewComments)]
+  .filter(c => codexs(c) && FINDING.test(c.body)).map(c => Date.parse(c.created_at) || Infinity));
 // a finding of it is marked open: only a review posted after its newest finding, and its summary's last change,
 // settles it, and one that names the head (or a commit only updates from main follow); a check of the fix, which
 // stands in for no review of Codex's, counts posted on the draft too (`settles`, `ever`: every one, #2497)
 function codexFound({ sha, short, list, reviewComments, settles, ever: posted, changed, bound, hold }, on) {
-  const found = newest([...list, ...flat(reviewComments)].filter((comment) => codexs(comment) && FINDING.test(comment.body)).map((comment) => Date.parse(comment.created_at) || Infinity));
+  const found = latestFinding(list, reviewComments);
   const last = newest(settles.map((comment) => Date.parse(comment.created_at) || -Infinity));
   const ever = newest(posted.map((comment) => Date.parse(comment.created_at) || -Infinity));
   if (found !== -Infinity) {
@@ -290,8 +303,10 @@ if (guard(import.meta.url)) {
   // copy, proved it; REVERTED: the merge it undoes, by its whole SHA, where it was pure-revert.mjs, which the reason given
 // names)
   const pull = read(pullFile);
+  const policy = { mode: policyOf(), checkout: process.env.REVIEW_BASE };
+  const pure = typeof pull?.head?.sha === "string" && SHA.test(pull.head.sha) && process.env.PURE === pull.head.sha;
   const verdict = judge(pull, read(commentsFile), reviewCommentsFile ? read(reviewCommentsFile) : [], commitsFile ? read(commitsFile) : undefined, filesFile ? read(filesFile) : undefined, boundOf(process.env.BOUND, pull, process.env.SINCE),
-    { mode: policyOf(), checkout: process.env.REVIEW_BASE, reviewers: reviewersOf(process.env.REVIEWERS), rights: process.env.RIGHTS ? read(process.env.RIGHTS) : undefined, pure: typeof pull?.head?.sha === "string" && SHA.test(pull.head.sha) && process.env.PURE === pull.head.sha,
+    { ...policy, reviewers: reviewersOf(process.env.REVIEWERS), rights: process.env.RIGHTS ? read(process.env.RIGHTS) : undefined, pure,
       queue: typeof pull?.head?.sha === "string" && SHA.test(pull.head.sha) && process.env.QUEUE === pull.head.sha, reverted: SHA.test(process.env.REVERTED ?? "") ? process.env.REVERTED : false,
       merges: mergesFile ? read(mergesFile) : undefined,
       light: lightOf(process.env.POWER, read), power: powerFilesOf(process.env.POWER, read),
@@ -303,6 +318,8 @@ if (guard(import.meta.url)) {
     if (!process.env.CODE) return undefined;
     try { return JSON.parse(readOwn(process.env.CODE, { root: path.dirname(process.env.CODE) })); } catch { return null; }
   })();
-  const folded = withCode(verdict, code, typeof pull?.head?.sha === "string" && SHA.test(pull.head.sha) && process.env.PURE === pull.head.sha);
+  // Under combined review both statuses receive the proof, so a code hold
+  // still needs attention. Preserve older callers' pure-sync exception.
+  const folded = withCode(verdict, code, pure && !direct(pull, policy));
   console.log(JSON.stringify(folded === undefined ? {} : { sha: folded.sha, status: status(folded, process.env.ADVISORY !== "false", process.env.RUN_URL), ...(folded.warning ? { warning: folded.warning } : {}) }));
 }

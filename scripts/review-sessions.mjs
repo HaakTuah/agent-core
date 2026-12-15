@@ -118,7 +118,8 @@ export function body(found) {
       ...(f.designs ? [`- #${f.number}: ${f.designs} design check${f.designs === 1 ? "" : "s"} after one that found nothing blocking`] : []),
     ]),
     "",
-    "A review mended by posting it anew (point 3, \"What a posted review declares\") counts here as a second: the session that takes this passes over each such. A task the orchestrator takes: find, from these pull requests' comments and the briefs that started their reviewers, why any unnecessary review ran, and mend that cause (a brief, a script) in a lane of its own. The look closes this issue once a day's merges hold none.",
+    "Exclude from follow-up a required confirmation of the same draft reading after readiness (point 12). The comments alone cannot show when the PR became ready.",
+    "A review mended by posting it anew (point 3) counts here as a second. The orchestrator passes over these corrections too. For unnecessary reviews, use the comments and briefs to find and fix the cause in a lane of its own. The look closes this issue once a day's merges hold none.",
   ].join("\n");
 }
 

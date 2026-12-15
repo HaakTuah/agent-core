@@ -80,7 +80,7 @@ function runCase(fx, env, tmp, { files = [{ filename: "notes.txt" }], cut = 0, c
   const ghData = path.join(dir, "data.json"), ghLog = path.join(dir, "log");
   const repoOf = { full_name: "someone/project", id: 44, default_branch: "main" };
   const pull = { number: 7, state: "open", draft, created_at: OPENED, changed_files: files.length + cut, commits: commits.length,
-    head: { sha: head, ref: "change", repo: repoOf }, base: { sha: BASE, ref: "main", repo: { ...repoOf, owner: { login: "someone" } } }, user: { login: "someone" } };
+    head: { sha: head, ref: "change", repo: repoOf }, base: { sha: BASE, ref: "main", repo: { ...repoOf, owner: { login: "someone" } } }, user: { login: "someone", type: "User" } };
   const state = { code_review: { commit_sha: reviewed, status: "completed" }, security_review: { commit_sha: reviewed, has_any_findings: false, has_unresolved_findings: false, status: "completed" } };
   const summary = { user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, author_association: "NONE", created_at: "2026-11-15T10:00:00Z", updated_at: "2026-11-15T10:00:00Z",
     body: `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 ${JSON.stringify(state)} -->\n<details>the table</details>` };
@@ -228,6 +228,9 @@ const installed = (extra = {}) => run({ head: reverter, commits: [{ sha: reverte
   data: { "issues/7/comments": [combined] }, ...extra });
 const direct = installed({ missing: [".github/review-policy.json"] });
 const paired = installed();
+const skipped = "uses no power classification";
+ok(direct.out.includes(skipped) && !paired.out.includes(skipped) && !direct.out.includes("Files that run with power"),
+  "only an exact combined reading without separate work skips power classification", show(direct) + show(paired));
 ok(direct.passed && [direct.security, direct.code].every(s => s?.state === "success" && s.description.includes("combined"))
   && paired.passed && paired.security?.state === "pending", "the installed project policy selects combined by default and keeps a chosen pair", show(direct) + show(paired));
 const shims = path.join(tmp, "shims");

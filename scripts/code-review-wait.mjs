@@ -137,7 +137,7 @@ function docsAlone(pull, files, rules, copy, more, duties) {
   return whole(pull, files) && !needs(pull, flat(files), rules, copy, more?.folders ?? [], more?.all === true);
 }
 function everyOf(pull, sha, { commits, files, merges, copy, more }) {
-  if ((!direct(pull, more) && !everyAsked(pull)) || more?.revert === true) return false;
+  if ((!direct(pull, more) && !everyAsked(pull)) || more?.revert === true || more?.pure === true) return false;
   if (commits === undefined || files === undefined) return direct(pull, more);
   return !(more?.queue === true && queueOnly(pull, files, copy)) && !dependabots(pull, flat(commits), sha, merges);
 }
@@ -314,6 +314,11 @@ function judgeWith(sha, list, review, pull, commits, files, rules, bound, merges
   const posted = lateShas(list, pull, bound, more);
   // (a check of a fix posted on the draft never ends the wait on Codex's running review: only one after the ready mark)
   if (review !== null && typeof review === "object" && review.commit_sha === sha && RUNNING.includes(review.status)) return whileRunning(sha, lateShas(list, pull, bound, { ...more, found: Infinity }), bound, held);
+  // Only the workflow's proof of this exact head exempts a sync. A live
+  // review or finding on the head still binds.
+  if (more?.pure === true && !more.revert)
+    return held === undefined ? { sha, done: true, why: "a pure sync, as pure-sync.mjs proves: no code review needed" }
+      : { sha, done: false, why: openWhy(held) };
   if (commits === undefined || files === undefined || docsAlone(pull, files, rules, copy, more, more.duties)) return { sha, done: true, why: "no code review is running" };
   // (one its caller proved queue-only, its files as queueOnly reads them, needs none: floor rule 8, #750)
   if (more?.queue === true && queueOnly(pull, files, copy)) return { sha, done: true, why: "queue-only, as queue-only.mjs proves: no code review needed" };
@@ -437,6 +442,7 @@ if (guard(import.meta.url)) {
   const more = { all, mode: policyOf(), checkout: process.env.REVIEW_BASE, reviewers: reviewersOf(process.env.REVIEWERS), rights: process.env.RIGHTS ? read(process.env.RIGHTS) : undefined, findings: process.env.FINDINGS ? read(process.env.FINDINGS) : undefined,
     folders: (() => { try { return toolFolders(); } catch { return []; } })(),
     queue: typeof pull?.head?.sha === "string" && /^[0-9a-f]{40}$/u.test(pull.head.sha) && process.env.QUEUE === pull.head.sha,
+    pure: typeof pull?.head?.sha === "string" && SHA.test(pull.head.sha) && process.env.PURE === pull.head.sha,
     revert: typeof pull?.head?.sha === "string" && /^[0-9a-f]{40}$/u.test(pull.head.sha) && process.env.REVERT === pull.head.sha,
     ready: readyOf(pull, eventsOf(process.env.EVENTS, ANSWER)) };
   const verdict = judge(pull, read(commentsFile), commitsFile ? read(commitsFile) : undefined, filesFile ? read(filesFile) : undefined, rules, boundOf(process.env.BOUND, pull, process.env.SINCE), mergesFile ? read(mergesFile) : undefined, copy, more);

@@ -677,7 +677,8 @@ line (`scripts/pure-sync.mjs`).
 - Each project's ruleset on its default branch: deletions restricted, force pushes blocked; a pull request required, no
   approvals (a team's project may ask some: `kinds/teams.md`); status checks required (the project's CI and `core / core`), branches up to date where every merge goes live (floor rule 12); where the repository has
   them, code scanning results required from CodeQL, blocking on security alerts High or higher and alerts Errors, code
-  quality results required at Errors, and Copilot's review requested automatically, advisory (core archive 130).
+  quality results required at Errors. A project may also choose automatic advisory reviews from
+  Copilot (core archive 130).
 - Each repository's Actions settings (Settings, Actions, General): "Require actions to be pinned to a full-length commit
   SHA", turned on once its own workflows, the core's it calls and the actions those use are pinned so, since from then
   on a run that uses an action at a tag fails. GitHub reads the workflow there as it runs it, which no check of ours can
@@ -876,8 +877,10 @@ separately even when the statuses pass. A mode change never alters host settings
    not require repeating unrelated tests.
 4. On adoption, and whenever base or head changes, recheck open work. Reuse valid findings
    and results, check the difference and fill gaps. Get current confirmation in the same
-   form from each required reader. Resolve objections with their authors and preserve the
-   record. Wait for started reviews and check late findings. Immediately before merging,
+   form from each required reader. Resolve objections with their authors. If one is unavailable,
+   a fresh qualified independent reader checks the original finding and resolution against the
+   actual evidence. Preserve dissent and hold unresolved issues. Follow the waits in
+   `tasks/reviews.md` and check late findings. Immediately before merging,
    verify the exact revision, current evidence, approvals and checks. Keep auto-merge off
    where these cannot be bound to the merge. A green head status may cover an earlier base.
 
