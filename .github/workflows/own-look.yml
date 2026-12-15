@@ -14,12 +14,18 @@ on:
   schedule:
     - cron: '17 4 * * *' # (04:17 UTC, every day)
   workflow_dispatch:
+    inputs:
+      trial_sha:
+        description: "For a release trial only, the full SHA of a green commit on main. Empty runs the usual look."
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   own-look:
+    if: ${{ inputs.trial_sha == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15 # (about twice the slowest: the look took 4.5 to 5 minutes and was cut at its 5 on 9 and 10 December 2026, and the stand-in's missed calls add about 3, 158 s on 11 December; #2544)
     permissions:
@@ -47,6 +53,7 @@ jobs:
   # (a job of its own, so that the look's job keeps reading pull requests alone; the repository is public, so the job
   # is billed nothing)
   terms:
+    if: ${{ inputs.trial_sha == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10 # (about twice the slowest of its recent runs, 299 s done and one cut at 315 s of the 5 minutes it had, 24 November 2026; #1376)
     permissions:
@@ -69,12 +76,13 @@ jobs:
         run: node scripts/printer.mjs node scripts/issue-terms.mjs
 
   # The daily try (scripts/daily-try.mjs; core-changes/releases.md, "The owner's own projects try the core each day"; #1413, point 5):
-  # main's newest commit whose checks all passed, tried on each of the owner's own projects as a release's trial does,
+  # main's newest green commit, or a trial's green commit (#2023), tried on each of the owner's own projects as a release's trial does,
   # read-only. The repository is public, so the jobs are billed nothing and their logs are public: the script prints
   # counts alone and masks each project's name first, and each project is known by its runner's number. Nothing is
   # cached or uploaded. This job counts the projects; the owner's read-only sign-in (the secret PROJECTS_READ) reaches
   # its step that lists them, and that of each project's runner that clones it, alone.
   try-list:
+    if: ${{ inputs.trial_sha == '' || github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -95,9 +103,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version # the one exact Node ("Node" in the core's tasks/updates.md)
-      - name: The commit to try, main's newest whose checks all passed (none, and nothing is tried today)
+      - name: The requested green commit of main for a trial, else the newest green one
         id: green
         env:
+          TRIAL_SHA: ${{ inputs.trial_sha }}
           GH_TOKEN: ${{ github.token }}
         # (an assignment of its own, so that the script's failure, which says the mend, fails the step under bash -e: an
         # echo around it would pass with an empty sha and try nothing; #1544)
@@ -174,7 +183,7 @@ jobs:
   # it writes)
   try-file:
     needs: [try-list, try]
-    if: ${{ always() && needs.try-list.outputs.sha != '' && needs.try-list.outputs.found != '' }}
+    if: ${{ always() && inputs.trial_sha == '' && needs.try-list.outputs.sha != '' && needs.try-list.outputs.found != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

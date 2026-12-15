@@ -25,10 +25,10 @@ const other = { answer: { commit: TRIED, repo: repoHash(41), none: "another-owne
 const printed = `  failed on the draft: x\ndraft answer: ${JSON.stringify(read.answer)}\n`;
 ok(draftAnswerOf(`draft answer: ${JSON.stringify({ ...read.answer, repo: [read.answer.repo] })}`, TRIED).why && draftAnswerOf(`draft answer: ${JSON.stringify({ commit: TRIED, repo: read.answer.repo, none: ["stop-switch"] })}`, TRIED).why && draftAnswerOf(printed, TRIED).answer?.draftFailedAlone === 1 && !("commit" in draftAnswerOf(printed, TRIED).answer) && /not the commit tried/.test(draftAnswerOf(printed, SHA("e")).why) && /holds no line/.test(draftAnswerOf("draft answer: {\"commit\":1}", TRIED).why),
   "the draft's reading is its last line's counts for the commit tried alone, each value of its own type");
-const parsed = draftsIn(["b1", "a1", "--sync", "s1", "--draft", "d1", "b2", "a2", "--draft", "d2", "--sync", "s2"]);
-ok(JSON.stringify(parsed) === JSON.stringify({ rest: ["b1", "a1", "--sync", "s1", "b2", "a2", "--sync", "s2"], drafts: [{ file: "d1" }, { file: "d2" }] })
-  && [["--draft", "d"], ["b", "--draft", "d"], ["b", "a", "--draft", "d", "--draft", "e"], ["b", "a", "--draft"]].every(a => draftsIn(a).why) && /takes no --no-draft/.test(draftsIn(["b", "a", "--no-draft", "x"]).why ?? ""),
-  "--trial takes one --draft after each whole pair, beside its --sync, and refuses one before a pair, two for a pair, a file not named and a reason declared in its place", JSON.stringify(parsed));
+const parsed = draftsIn(["--sync", "s1", "--draft", "d1", "--sync", "s2", "--draft", "d2"]);
+ok(JSON.stringify(parsed) === JSON.stringify({ syncs: ["s1", "s2"], drafts: [{ file: "d1" }, { file: "d2" }] })
+  && [["--draft", "d"], ["--sync", "--draft", "d"], ["--sync", "s", "--draft", "d", "--draft", "e"], ["--sync", "s", "--draft"], ["--sync", "s", "--no-draft", "x"]].every(a => draftsIn(a).why),
+  "--trial takes one --draft after each --sync, and refuses one before a sync, two for a sync, a file not named and a reason declared in its place", JSON.stringify(parsed));
 const file = (name, text) => { const f = path.join(tmp, name); fs.writeFileSync(f, text); return f; };
 const [d1, d2, dn] = [file("d1.txt", printed), file("d2.txt", printed), file("dn.txt", `draft answer: ${JSON.stringify({ ...other.answer, repo: repoHash(42) })}\n`)];
 const readings = draftReadingsOf([{ file: d1 }, { file: dn }], TRIED, 2);
@@ -59,10 +59,10 @@ ok([{ ...passed, drafts: 2 }, { ...passed, draftsAnotherOwner: 0 }, { ...passed,
   "a record whose drafts and their lack are not one for each project, a count of no form, counts of checks with no draft read, or no drafts' counts at all, is in no form");
 
 // (the command: a draft's reading kept in the core's own repository is refused, as a pair with none or two)
-const runs = path.join(tmp, "runs.json"), sync = path.join(tmp, "sync.txt");
-fs.writeFileSync(runs, JSON.stringify(one[0])); fs.writeFileSync(sync, `trial answer: ${JSON.stringify({ commit: TRIED, pure: true, from: "release-7" })}\n`);
+const sync = path.join(tmp, "sync.txt");
+fs.writeFileSync(sync, `trial answer: ${JSON.stringify({ commit: TRIED, pure: true, from: "release-7" })}\n`);
 const cli = (...args) => trial([TRIED, ...args], why => ({ why })) ?? {};
-const [inCore, none, twice, gone] = [cli(runs, runs, "--sync", sync, "--draft", path.join(path.dirname(fileURLToPath(import.meta.url)), "draft.txt")), cli(runs, runs, "--sync", sync), cli(runs, runs, "--draft", d1, "--draft", d1), cli(runs, runs, "--sync", sync, "--draft", path.join(tmp, "gone.txt"))];
-ok(/lies in the core's own repository/.test(inCore.why) && /with no --draft after them/.test(none.why) && /one `--draft/.test(twice.why) && /cannot be read/.test(gone.why),
+const [inCore, none, twice, gone] = [cli("--run", "23", "--sync", sync, "--draft", path.join(path.dirname(fileURLToPath(import.meta.url)), "draft.txt")), cli("--run", "23", "--sync", sync), cli("--run", "23", "--sync", sync, "--draft", d1, "--draft", d1), cli("--run", "23", "--sync", sync, "--draft", path.join(tmp, "gone.txt"))];
+ok(/lies in the core's own repository/.test(inCore.why) && /--sync <file> --draft <file>/.test(none.why) && /--draft/.test(twice.why) && /cannot be read/.test(gone.why),
   "--trial refuses a draft's reading kept in the core's own repository, a pair with no draft's reading, two for one pair and a file not read, writing nothing", [inCore, none, twice, gone].map(c => c.why).join("\n"));
 done("the record of the drafts in a release's trial");

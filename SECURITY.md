@@ -332,6 +332,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      written), 16 MB of a runner's log, 4 KB of its line and 10,000 of each count (past them, it said nothing), 256
      runners, 25 minutes a run of a project's checks or sync, 10 a clone, 120 a runner's job, 10 the list's and
      filing's; hostile tests: `tests/daily-try-test.mjs`, `tests/daily-try-file-test.mjs`.
+   - the daily try for a release (`own-look.yml`, `scripts/release-trial.mjs` and `scripts/daily-try-file.mjs`).
+     Its optional commit must be green on main. The run id selects one successful attempt on the core's main,
+     with one runner per project and the exact commit on every line. Only counts, run id and attempt travel on.
+     limits: 40 hexadecimal digits for the commit, 16 decimal digits for a positive safe integer run id, 3 pages
+     of 100 jobs, the daily try's limits above for logs and counts; hostile tests: `tests/daily-try-test.mjs`,
+     `tests/trial-counts-test.mjs`.
    - a replay's folder, which the session that rebuilds a merged pull request or builds a queue line writes in, and the
      blind packets' folder,
      which the judge writes in (#1121): `replay.json`, the reviews in `reviews/`, each key in `blind-key/` and each

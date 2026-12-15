@@ -181,9 +181,11 @@ export function jumped(old, dir) {
 // started (`ask`, the route's answer as text). { sha, said }, `sha` null where none of them passed, or where the host
 // cannot be asked: nothing is taken that was not read to pass, and a full SHA still takes any commit (sync.mjs).
 // `dir` holds main as refs/heads/main, a bare repository (fetchCore's) or a work tree (the daily try's checkout); where
-// it cannot be read, it throws.
-export function greenMain(dir, ask = route => execFileSync("gh", ["api", route], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 30000 }), depth = 30) {
-  const shas = git(["rev-list", "--first-parent", "-n", String(depth), "refs/heads/main"], gitDirOf(dir)).split("\n").filter(x => SHA.test(x));
+// it cannot be read, it throws. For a trial, only the requested commit of main may stand, however far back.
+export function greenMain(dir, ask = route => execFileSync("gh", ["api", route], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 30000 }), depth = 30, trial = "") {
+  const repo = gitDirOf(dir);
+  if (trial !== "" && (typeof trial !== "string" || !past(trial, "refs/heads/main", repo))) return { sha: null, said: "the trial needs a full commit of main" };
+  const shas = trial ? [trial] : git(["rev-list", "--first-parent", "-n", String(depth), "refs/heads/main"], repo).split("\n").filter(x => SHA.test(x));
   for (const [i, sha] of shas.entries()) {
     let list;
     try { list = JSON.parse(ask(`repos/${CORE}/actions/runs?head_sha=${sha}&branch=main&event=push&per_page=100`)); }

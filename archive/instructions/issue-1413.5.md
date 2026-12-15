@@ -13,3 +13,4 @@ The index, and how an item is written: `archive/instructions.md`.
      owner gives, since a daily session costs usage and the core's public runners cost no minutes; what they print stays
      counts and conclusions. The reason: release 6's faults were found at its trial, round after round, long after the
      changes that brought them in. It stands behind "The owner's own projects try the core each day" in `AGENTS.md`.
+     Changed by: #2023.

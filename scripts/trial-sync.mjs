@@ -31,20 +31,6 @@ export function answerOf(text, sha) {
 const formed = (a, sha) => a !== null && typeof a === "object" && a.commit === sha && typeof a.pure === "boolean" && typeof a.from === "string" && FROM.test(a.from)
   && (!Object.hasOwn(a, "main") || (typeof a.main === "string" && a.main !== "unknown" && MAIN.test(a.main)));
 
-// The arguments of release.mjs --trial after the commit: the runs' files, and the file given with `--sync` after each
-// pair, by the pair's index; `files` left odd, so the caller refuses them, where a `--sync` follows no pair, a pair holds
-// two, or none is named.
-export function syncsIn(args) {
-  const files = [], syncs = [];
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] !== "--sync") { files.push(args[i]); continue; }
-    const at = files.length / 2 - 1;
-    if (!files.length || files.length % 2 || syncs[at] !== undefined || args[i + 1] === undefined) return { files: [args[0]], syncs: [] };
-    syncs[at] = args[++i];
-  }
-  return { files, syncs };
-}
-
 // Each project's answer, from the files `syncs` names, one for each pair, with `unproved`, why each that holds no
 // answer was counted not proved; or `why` the first is none: a pair with no --sync, a file that cannot be read and an
 // answer for another commit are refused, so no trial is recorded that never asked the reading; a file that holds no

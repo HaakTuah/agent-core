@@ -28,20 +28,16 @@ export function draftAnswerOf(text, sha) {
   return counted ? { answer: Object.fromEntries(DRAFT_COUNTS.map(k => [k, a[k]])), repo: a.repo } : { none: a.none, repo: a.repo };
 }
 
-// The arguments of release.mjs --trial after the commit, with each `--draft <file>` taken out and given by the index of
-// the pair before it: { rest, drafts }, or { why } where one follows no whole pair or a pair has two.
+// After --run, each runner needs both readings, in order. No local verdict files (#2023).
 export function draftsIn(args) {
-  const rest = [], drafts = [];
-  let files = 0;
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--sync") { rest.push(args[i], args[i + 1]); i++; continue; }
-    if (args[i].startsWith("--") && args[i] !== "--draft") return { why: `--trial takes no ${args[i]}: each project's pair takes \`--sync <its reading>\` and \`--draft <the file trial-draft.mjs wrote>\` after it, a draft's reading or its \`none\` reading` };
-    if (args[i] !== "--draft") { rest.push(args[i]); files++; continue; }
-    const at = files / 2 - 1;
-    if (!files || files % 2 || drafts[at] !== undefined || args[i + 1] === undefined) return { why: "each project's pair takes one `--draft <the file trial-draft.mjs wrote>` after it" };
-    drafts[at] = { file: args[++i] };
+  const syncs = [], drafts = [];
+  const file = name => !!name && !name.startsWith("--");
+  for (let i = 0; i < args.length; i += 4) {
+    if (args[i] !== "--sync" || !file(args[i + 1]) || args[i + 2] !== "--draft" || !file(args[i + 3])) return { why: "after --run give one `--sync <file> --draft <file>` per project" };
+    syncs.push(args[i + 1]);
+    drafts.push({ file: args[i + 3] });
   }
-  return { rest, drafts };
+  return { syncs, drafts };
 }
 
 // Each pair's reading of its draft, from what `drafts` gives after it (draftsIn): { readings }, each { answer } or

@@ -109,7 +109,7 @@ for (const name of ["game-one", "tool-two"]) {
   // (each project as its runner finds it: one tried and held, one passing, one whose run before wrote nothing, one whose
   // sync failed, one already at the commit)
   const priv = { held: "true", passing: "false", untried: "false", unsynced: "false", atPin: "false" };
-  const plan = { held: { before: { "a/x": "passed" }, after: { "a/x": "failed" } }, passing: { before: { "a/x": "passed" }, after: { "a/x": "passed" } }, untried: { before: null }, unsynced: { before: { "a/x": "passed" }, sync: false }, atPin: { at: SHA } };
+  const plan = { held: { before: { "a/x": "passed" }, after: { "a/x": "failed" } }, passing: { before: { "(run from)": "a clone of the core", "a/x": "passed" }, after: { "a/x": "passed" } }, untried: { before: null }, unsynced: { before: { "a/x": "passed" }, sync: false }, atPin: { at: SHA } };
   const ran = [], legsSaid = [];
   for (const [i, [k, p]] of Object.entries(plan).entries()) {
     const leg = path.join(tmp, "legs", k), at = path.join(leg, "project");
@@ -131,6 +131,7 @@ for (const name of ["game-one", "tool-two"]) {
   ok(legsSaid.map(l => l.why ?? "-").join() === "-,-,beforeUnread,syncRefused,-", "a runner that did not try its project, or whose sync failed, says why in a word of the fixed list, and one that tried says none", JSON.stringify(legsSaid.map(l => l.why)));
   ok(legsSaid.map(l => l.came).join() === "held,tried,untried,syncFailed,atPin" && legsSaid[0].failedAfter === 1 && legsSaid[1].passedBoth === 1 && legsSaid.every((l, i) => l.leg === i + 1 && l.commit === SHA), "each runner's counts: what its project came to, and the trial's classes of its runs", JSON.stringify(legsSaid.map(l => [l.leg, l.came])));
   ok(!JSON.stringify(legsSaid).includes(OWNER) && Object.keys(legsSaid[0]).every(k => k === "leg" || k === "commit" || k === "came" || Number.isInteger(legsSaid[0][k])), "a runner's counts are numbers, the commit and what it came to, no name", JSON.stringify(legsSaid[0]));
+  ok(legsSaid[1].baselineFromClone === 1 && legsSaid[0].baselineFromClone === 0, "a runner carries the baseline source into the counts, leaving the project and jobs out");
   const held = ran.filter(r => r.k === "held"), runs = held.filter(r => !("tools" in r));
   ok(!ran.some(r => r.k === "atPin") && held[0]?.tools === true && runs.length >= 6 && runs.every(r => r.root === "/sdk-held" && r.bare) && runs.every(r => path.dirname(r.log) === path.dirname(r.cwd) && path.basename(r.log) === "project.log"),
     "a project already at the commit is not run; the toolchain it pins is fetched first, and every run before, of the sync and after is given what it sets, with no sign-in, its output to the log beside the clone", JSON.stringify(held).slice(0, 400));
@@ -244,7 +245,9 @@ for (const name of ["game-one", "tool-two"]) {
   const out = path.join(tmp, "hostile-out"), at = path.join(out, "hostile");
   fs.mkdirSync(at, { recursive: true }); fs.mkdirSync(out, { recursive: true }); git(at, "init", "-q");
   const writes = body => (cmd, args) => { const v = args.indexOf("--verdicts"); if (v >= 0) fs.writeFileSync(args[v + 1], body); return true; };
-  const came = [("x".repeat(17 << 20)), "5", "\"passed\"", "", "{\"a/x\":"].map(body => tryOne(at, path.join(tmp, "core-at"), SHA, out, writes(body), undefined, "false").came);
+  const lost = tryOne(at, path.join(tmp, "core-at"), SHA, out, (cmd, args) => writes(args.at(-1).endsWith("after.json") ? '{"(run from)":"outside"}' : '{"job":"passed"}')(cmd, args), () => ({}), "false");
+  ok(lost.came === "afterUnread", "a run after with no job where the baseline held some cannot supply a trial");
+  const came = ["[]", '{"job":"bad"}', '{"(run from)":1}', ("x".repeat(17 << 20)), "5", "\"passed\"", "", "{\"a/x\":"].map(body => tryOne(at, path.join(tmp, "core-at"), SHA, out, writes(body), undefined, "false").came);
   ok(came.every(c => c === "untried"), "verdicts past 16 MB, of the wrong type, nothing at all or cut short are read as none written, the project untried", came.join());
 }
 
@@ -289,6 +292,14 @@ for (const name of ["game-one", "tool-two"]) {
     const code = heard(() => green(at, runs("success")));
     ok(code === 0 && said.out.join() === head && !said.err.length, `--green from ${what} prints main's newest green commit alone`, JSON.stringify({ code, ...said }));
   }
+  const parent = git(tree, "rev-parse", "HEAD~1");
+  const tried = heard(() => green(tree, route => route.includes(`head_sha=${parent}&`) ? runs("success")() : "", parent));
+  ok(tried === 0 && said.out.join() === parent, "a trial gets exactly the green main commit requested even where main moved");
+  for (const bad of ["a".repeat(41), [head], "<script>", "../main", "1", SHA, null]) {
+    const refused = heard(() => green(tree, runs("success"), bad));
+    ok(refused === 1 && !said.out.length && /Mend:/u.test(said.err.join()), "an invalid candidate or one outside main never falls back to newest");
+  }
+  ok(heard(() => green(tree, runs("failure"), parent)) === 1 && !said.out.length, "a red trial candidate is refused, never substituted");
   const none = heard(() => green(tree, runs("failure")));
   ok(none === 0 && !said.out.length && /nothing to try today/u.test(said.err.join()), "--green where no commit is green prints nothing, says nothing is tried today, and fails nothing", JSON.stringify({ none, ...said }));
   const bare = path.join(tmp, "green-none");
@@ -298,6 +309,7 @@ for (const name of ["game-one", "tool-two"]) {
 
   // the step's own lines, as own-look.yml gives them, run under bash -e as the runner runs them, a stand-in for node
   const yml = fs.readFileSync(new URL("../.github/workflows/own-look.yml", import.meta.url), "utf8");
+  ok(yml.includes("TRIAL_SHA: ${{ inputs.trial_sha }}") && yml.includes("github.ref == 'refs/heads/main'") && yml.includes("trial_sha:"), "the manual trial on main passes the requested SHA as data");
   const step = /\n {8}id: green\n(?: {8,}(?!run:).*\n)*? {8}run: (?:\|\n((?: {10}.*\n)+)|(.+))/u.exec(yml);
   ok(!!step, "own-look.yml holds the step that finds the commit to try, its id green");
   if (step) {
