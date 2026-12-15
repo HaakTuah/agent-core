@@ -16,7 +16,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      limits: none of its own on the text, which GitHub holds to 65,536 characters; 100 commits, one page; 8 s for the
      reading list's calls. A count names a file only in the head's listing (4 MB at most) or a start the core's
      `read-total.mjs` and `project-start.mjs` measure. The figures check takes no path to open or argument to git from the description.
-     Hostile tests: `tests/hostile-pr-text-test.mjs`.
+     The hostile tests: `tests/hostile-pr-text-test.mjs`.
    - the *purpose page* and the *progress file* at a pull request's head, a fork's among them, the page at the path the
      base's manifest gives: read by the description check's line for a queue planned from an outline
      (`scripts/pr-outline.mjs`, through `scripts/outline.mjs`'s reading), the page by `git show` at the merge commit,
