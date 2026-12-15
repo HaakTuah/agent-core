@@ -9,6 +9,11 @@ Aim for the most finished work of full quality at the lowest cost now and later.
   and what it unlocks, until resolved or withdrawn. Schedule wakes only for a concrete expected change or
   necessary productive continuation. Nothing changes it. Reason: buried requests stall work. Held by nothing yet.
 - **A question from the owner is a question:** answer it; act on it when the owner says so.
+- **Run independent work concurrently** when it delivers sooner at equal or better quality and
+  no higher expected total cost. Every orchestrator and coordinator at every delegation depth must
+  apply this to authorised builds, investigations, tests, reviews, maintenance, integration preparation
+  and release streams. Respect dependencies, capabilities, constraints and explicit project-owner
+  preferences. Nothing changes it. Reason: needless waits delay delivery. Held in part by the core's project reading test.
 - **Match effort to the task:** the cheapest approach that does it well; docs, small fixes and config in one pass.
 - **A choice that one pull request cannot reverse gets a record** (`tasks/choices.md`).
 - **A need is stated in numbers where there is one:** whoever writes a task for a feature whose users will feel its

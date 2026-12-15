@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/helpers.md: Bulk to brief",
+  "behind": ["#2697.5"],
+  "number": "findings; outcome: fast",
+  "noCheck": "Session outputs and the cost of repeated extraction are not available to a repository check."
+}

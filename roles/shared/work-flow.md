@@ -5,8 +5,9 @@ Read at the start of every task.
 1. Once the work is done, its reviews and its merge: `tasks/reviews.md`, "Review in the background"; the line ready
    pull requests merge in: `tasks/hosts.md`.
 2. **The next task** goes on while this one is reviewed, save under an orchestrator; no lane is stacked on another's.
-3. **Lanes beside the main lane:** independent work in different files from every open lane, with no shared
-   measurement and no waiting on another's result; save *one at a time*, merged in order (`tasks/planning.md`).
+3. **Lanes beside the main lane:** Run independent work concurrently under `tasks/planning.md`.
+   Delay only the dependent step. Keep *one at a time* merge order. Nothing changes it.
+   Reason: shared files need ordered merges. Held in part by `scripts/look.mjs`.
    - Claim a lane with a draft PR from a fresh branch off `main`, after checking the open PRs.
 4. **The polish lane,** where people use the project through a screen: what makes it feel finished without changing
    what it does (glitches, layout, tap targets, contrast, reduced motion, wording, console errors, slow spots), beside

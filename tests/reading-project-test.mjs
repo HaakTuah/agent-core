@@ -8,9 +8,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
-import { READ_LINE, coreAt, lineMend, listed } from "../scripts/reading.mjs";
+import { READ_LINE, coreAt, library, lineMend, listed, reading } from "../scripts/reading.mjs";
 import { eq, file, scratchProject } from "../scripts/reading-scratch.mjs";
-import { tally } from "../scripts/scratch-core.mjs";
+import { root, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
 
@@ -23,6 +23,18 @@ ok(/is missing; it must list `floor\/topics\/workflows\.md` \(the path \.github\
 
 // a scratch project that holds the core's copy
 const { tmp, project, git, at } = scratchProject("reading-project-test-", { files: { "inbox/idea.md": "State: queued\nBy: owner\n\n**What it is**\nA choice.\n\n**What to read**\n`choice`, `core/tasks/helpers.md`, `constructor` and `whatever`.\n" } });
+// The same instruction reaches coordinators here and after copying, even without a tool preference (#2697).
+for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
+  const lib = library(dir, prefix), shared = "roles/shared/how-to-work.md";
+  const readers = ["orchestrator", "builder", "design", "reviewer", "auditor", "adviser"];
+  const text = fs.readFileSync(path.join(dir, prefix, shared), "utf8");
+  ok(readers.every(role => reading(lib, { role }).start.includes(shared)) && text.includes("**Run independent work concurrently**"),
+    `${prefix || "core itself"}: coordinators and delegates read the parallel execution rule at startup`);
+  const helpers = "tasks/helpers.md";
+  ok(reading(lib, { role: "orchestrator" }).start.includes(helpers) &&
+    reading(lib, { role: "builder", kinds: ["brief"] }).task.some(t => t.file === helpers),
+    `${prefix || "core itself"}: delegation guidance reaches the orchestrator and a builder writing the next brief`);
+}
 let r;
 ok(coreAt(project) === "core/" && /^  core\/floor\/security\.md\n  core\/roles\/stand-in\.md\n  core\/roles\/shared\/inbox\.md\n/m.test(at("stand-in").out) && !/roles\/shared\/git\.md/.test(at("stand-in").out), "in a project the files are named under core/, and the stand-in reads its own and not the builder's", at("stand-in").out);
 ok(/core\/kinds\/screens\.md/.test(at("builder", "--kind", "polish").out) && !/game-design/.test(at("builder", "--kind", "polish").out) && !/game-design/.test(at("--kinds").out), "a module the project's manifest leaves out is named for no kind", at("builder", "--kind", "polish").out);
