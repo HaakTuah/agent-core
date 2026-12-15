@@ -56,8 +56,10 @@ ok(JSON.stringify(ever([span("2026-01-02", unread)], null, steps).fired) === JSO
 
 const known = new Set(steps[workflow].map(x => id(x.name)));
 const revision = (src, ref = "HEAD") => gitExec(["rev-parse", ref], { cwd: src, encoding: "utf8" }).trim();
+const pull = (head, base = head) => ({ event: "pull_request", head_sha: head,
+  pull_requests: [{ number: 3, head: { sha: head }, base: { sha: base } }] });
 const jobs = ["A", "B", "C", "Same", "Different", "Twice", "Reused", "Gone", "Job", "Unknown", "First copy", "Guard"].map(name => ({ name, conclusion: "failure" }));
-const runs = [2, 1, 0].map((n, i) => ({ id: i + 1, path: workflow, head_sha: revision(src, `HEAD~${n}`),
+const runs = [2, 1, 0].map((n, i) => ({ id: i + 1, path: workflow, ...pull(revision(src, `HEAD~${n}`)),
   created_at: "2026-01-02T00:00:00Z", conclusion: "failure" }));
 const gh = route => {
   if (!route.includes("/jobs?")) return JSON.stringify({ workflow_runs: runs });
@@ -83,10 +85,10 @@ const versions = (names, fresh = false) => names.map((name, i) => ({
 }));
 const first = scratchHistory("first-", versions(["A", "B"])), atB = await stepsAt(first.src);
 const later = scratchHistory("later-", versions(["A", "B", "C"], true)), atC = await stepsAt(later.src);
-const record = (steps, name, head_sha, file = workflow) => counts({
+const record = (steps, name, head_sha, file = workflow, base = head_sha) => counts({
   repo: "a/b", from: "2026-01-01T00:00:00Z", to: "2026-01-03T00:00:00Z", owner: "owner", all: [],
   gh: route => JSON.stringify(route.includes("/jobs?") ? { jobs: [{ steps: [{ name, conclusion: "failure" }] }] }
-    : route.includes("/actions/runs?") ? { workflow_runs: [{ id: 1, path: file, created_at: "2026-01-02T00:00:00Z", conclusion: "failure", head_sha }] } : []),
+    : route.includes("/actions/runs?") ? { workflow_runs: [{ id: 1, path: file, created_at: "2026-01-02T00:00:00Z", conclusion: "failure", ...pull(head_sha, base) }] } : []),
   steps, known: new Set(stepsOf(file, steps)), numbers: { overlap: "check fires; outcome: fast" },
   stepsOfRule: () => [...stepsOf(file, steps), ...stepsOf("scripts/a.mjs", steps)],
 });
@@ -202,7 +204,7 @@ for (const [head, name] of [[reuse, "A"], [rename, "C"], ["e".repeat(40), "A"], 
   ok(!Object.keys(data.fired).length && data.numbers.overlap === null && answer(atB, result, "a") === "unread",
     `a PR without proof of the step (${name} at ${head}) cannot justify either decision`, JSON.stringify(data.fired));
 }
-const unchangedRun = await record(atB, "B", unchanged);
+const unchangedRun = await record(atB, "B", unchanged, workflow, revision(first.src));
 ok(unchangedRun.fired[id("B")] === 1 && unchangedRun.numbers.overlap === 1, "an unchanged workflow on a side branch still counts");
 const again = versions(["A", "gap", "A", "A"]);
 again[1].files[workflow] = yaml([check("gap", "different")]);
@@ -228,7 +230,7 @@ const batchOf = file => runsRead({ repo: "a/b", from: "2026-01-01", to: "2026-01
     if (route.includes("/jobs?")) return JSON.stringify({ jobs: [{ steps: [{ name: "B", conclusion: "failure" }] }] });
     const start = (Number(/&page=(\d+)/u.exec(route)[1]) - 1) * 100;
     return JSON.stringify({ workflow_runs: allHeads.slice(start, start + 100).map((head_sha, i) =>
-      ({ id: start + i + 1, path: file, created_at: "2026-01-02T00:00:00Z", conclusion: "failure", head_sha })) });
+      ({ id: start + i + 1, path: file, created_at: "2026-01-02T00:00:00Z", conclusion: "failure", ...pull(head_sha) })) });
   } });
 const batch = batchOf(workflow), [call] = calls;
 ok(calls.length === 1 && call.args.includes("--no-lazy-fetch") && call.options.timeout === 10000 && call.options.maxBuffer === 1024 * 1024

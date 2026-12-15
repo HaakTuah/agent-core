@@ -51,15 +51,15 @@ export function joinedCounter(root = ROOT) {
 }
 
 // Keep the span's batch reader beside the workflows without making it a workflow itself.
-const headsOf = Symbol("headsOf");
+const blobsOf = Symbol("blobsOf");
 
 // The workflows' named steps at `root`, with shared lookup of a recorded name in each workflow's history.
 // A workflow it cannot read has no steps. A missing YAML package prevents reading any of them.
 export async function stepsAt(root = ROOT, run) {
   if (!installed("yaml")) throw new Error(`no step of any workflow was read: ${notInstalled("yaml")}`);
   const { stepLines } = await import("./check-cost.mjs"), dir = path.join(root, ".github", "workflows"), out = {};
-  const history = stepHistory(root, run);
-  out[headsOf] = runs => runBlobs(root, out, runs, run);
+  const history = stepHistory(root, out, run);
+  out[blobsOf] = runs => runBlobs(root, out, runs, run);
   for (const f of fs.readdirSync(dir).filter(x => /\.ya?ml$/u.test(x))) {
     let yaml = {}, text = "";
     try { text = readOwn(path.join(dir, f), { root }); yaml = parseYaml(text); } catch { /* (none read) */ }
@@ -152,7 +152,7 @@ export function runsRead({ repo, from, to, gh, known, steps }) {
   const read = x => typeof x.path === "string" && x.path.length && Number.isInteger(x.id)
     && (!["success", "skipped"].includes(x.conclusion) || x.run_attempt > 1);
   const runs = pagedOf(`repos/${repo}/actions/runs?event=pull_request&created=${from.slice(0, 10)}..${to.slice(0, 10)}`, "workflow_runs", gh).filter(read);
-  const blobs = steps?.[headsOf]?.(runs);
+  const blobs = steps?.[blobsOf]?.(runs);
   for (const run of runs) {
     for (const x of pagedOf(`repos/${repo}/actions/runs/${run.id}/jobs?filter=all`, "jobs", gh).flatMap(j => j.steps ?? [])) {
       const match = runStep(steps, run, x?.name, blobs);
@@ -167,15 +167,16 @@ export function runsRead({ repo, from, to, gh, known, steps }) {
   return { fired, ran, fireRevisions, unreadFires: [...unreadFires] };
 }
 
-// Keep path and name separate while reading the run. A Git-backed workflow always needs the run's head.
+// Keep path and name separate while reading the run. A Git-backed workflow needs proof of what ran.
 // A job from an unknown workflow cannot donate a key by putting part of a known path in its step name.
-function runStep(steps, { path, head_sha: head }, name, blobs) {
-  const list = steps?.[path];
+function runStep(steps, run, name, blobs) {
+  const list = steps?.[run.path];
   if (!list && blobs) return undefined;
   if (typeof name !== "string") return null;
-  if (!list?.resolve) return { key: `${path}#${name}` };
-  if (typeof head !== "string") return null;
-  const match = list.resolve(name, undefined, head, blobs?.get(`${head}:${path}`));
+  if (!list?.resolve) return { key: `${run.path}#${name}` };
+  const blob = blobs?.get(run);
+  if (!blob) return null;
+  const match = list.resolve(name, undefined, blob);
   if (!match || currentFiles(match.key, steps).length !== 1) return null;
   return match;
 }

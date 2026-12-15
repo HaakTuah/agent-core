@@ -19,7 +19,7 @@ function filesOf(log) {
     if (!revision || !file || !field.startsWith(":") || ++count > 4096) return null;
     const blob = /^:\d{6} 100(?:644|755) [a-f0-9]{40,64} ([a-f0-9]{40,64}) [AM]$/u.exec(field)?.[1];
     if (!files.has(file)) files.set(file, []);
-    files.get(file).push({ revision, blob });
+    files.get(file).push({ revision, blob, deleted: field.endsWith(" D") });
   }
   return files;
 }
@@ -89,18 +89,37 @@ function trace(history, file, text) {
   return { revision: versions[0].revision, byRevision, byBlob, all };
 }
 
-// A PR head can be outside the first-parent changes, even for an unchanged workflow. Check local commit and
-// regular-file identities together, once per span. A run supplies only an exact object ID. The path is one of
-// the checkout's own workflow files. Never fetch missing objects or read YAML from a PR.
+// A pull_request run tests the merge. Require a single matching PR and check both inputs. If either side
+// is unavailable or they differ, the head's workflow alone cannot establish which step ran.
+const objectId = id => typeof id === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(id);
+function inputsOf({ pull_requests: pulls, head_sha: head, path, event }, paths) {
+  if (!paths.has(path) || /[\r\n]/u.test(path) || (event !== undefined && event !== "pull_request")) return null;
+  if (!Array.isArray(pulls) || pulls.length !== 1 || pulls[0]?.head?.sha !== head) return null;
+  const base = pulls[0]?.base?.sha;
+  return objectId(head) && objectId(base) ? [`${head}:${path}`, `${base}:${path}`] : null;
+}
+
+// One local batch per span. The result is keyed by run, since the same tip can run against different bases.
 export function runBlobs(root, steps, runs, run = gitExec) {
-  const paths = new Set(Object.keys(steps)), requests = new Map();
+  const paths = new Set(Object.keys(steps)), pairs = new Map();
+  for (const row of runs) {
+    const pair = inputsOf(row, paths);
+    if (pair) pairs.set(row, pair);
+  }
+  const blobs = localBlobs(root, run, new Set([...pairs.values()].flat())), proved = new Map();
+  for (const [row, [head, base]] of pairs) {
+    const blob = blobs.get(head);
+    if (blob && blobs.get(base) === blob) proved.set(row, blob);
+  }
+  return proved;
+}
+
+// Never fetch missing objects or execute PR content. Only regular workflow blobs already in the history can count.
+function localBlobs(root, run, keys) {
+  const requests = new Map();
   let bytes = 0;
-  for (const { head_sha: head, path } of runs) {
-    if (typeof head !== "string" || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(head)) continue;
-    if (!paths.has(path) || /[\r\n]/u.test(path)) continue;
-    const key = `${head}:${path}`;
-    if (requests.has(key)) continue;
-    const request = `${head}\n${key}\n`;
+  for (const key of keys) {
+    const request = `${key.slice(0, key.indexOf(":"))}\n${key}\n`;
     bytes += Buffer.byteLength(request);
     if (bytes > MIB || requests.size >= 4096) break;
     requests.set(key, request);
@@ -122,23 +141,52 @@ export function runBlobs(root, steps, runs, run = gitExec) {
   return blobs;
 }
 
-// Only legacy records and owner reports can use a name without a revision. A run needs either its actual
-// first-parent change or a verified matching blob, and a saved revision must match exactly.
-export function stepHistory(root, run = gitExec) {
+// A retired workflow may have recorded the very same "file#name" as a surviving one. Read its names once
+// only if its whole path fits a legacy key. A gap in that proof cannot exclude a competing interpretation.
+function retiredNames(history, file) {
+  const names = new Set();
+  try {
+    for (const { blob, deleted } of history.files.get(file)) {
+      if (deleted) continue;
+      const rows = rowsOf(history.text.get(blob));
+      if (!rows) return null;
+      for (const row of rows) names.add(row.name);
+    }
+  } catch { return null; }
+  return names;
+}
+
+function retiredMatch(history, steps, cache, file, name) {
+  if (!file.includes("#") && !name.includes("#")) return false;
+  const key = `${file}#${name}`;
+  for (const path of history.files.keys()) {
+    if (Object.hasOwn(steps, path) || !key.startsWith(path + "#") || !/\.ya?ml$/u.test(path)) continue;
+    if (!cache.has(path)) cache.set(path, retiredNames(history, path));
+    const names = cache.get(path);
+    if (!names || names.has(key.slice(path.length + 1))) return true;
+  }
+  return false;
+}
+
+// Saved revisions and verified run blobs each need an exact match. Only legacy records and owner reports
+// can consult the unversioned names, and those must be unambiguous across the entire history.
+export function stepHistory(root, steps, run = gitExec) {
   let history;
+  const retired = new Map();
   return (file, text) => {
     let traced;
-    return (name, revision, head, blob) => {
+    return (name, revision, blob) => {
       if (history === undefined) history = historyAt(root, run);
       if (traced === undefined) {
         try { traced = trace(history, file, text); } catch { traced = null; }
       }
       if (!traced) return null;
-      const names = head !== undefined ? traced.byRevision.get(head) ?? traced.byBlob.get(blob)
+      const names = blob !== undefined ? traced.byBlob.get(blob)
         : revision !== undefined ? traced.byRevision.get(revision) : traced.all;
       if (!names) return null;
       const current = names.get(name);
       if (current === undefined && !traced.all.has(name)) return undefined;
+      if (names === traced.all && retiredMatch(history, steps, retired, file, name)) return null;
       return current == null ? null : { key: `${file}#${current}`, revision: traced.revision };
     };
   };
