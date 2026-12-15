@@ -28,13 +28,22 @@ ok(["DIRECT", "EARLY", "EVERY", "MARKS", "RECORD", "UNHELD", "checksOf", "counts
 
 // ---- when a pruning is due ----
 const rec = (...ps) => ({ prunings: ps });
-ok(generation("claude-opus-5-5") === 5 && generation("Opus 4.8") === 4 && generation("not said") === null, "a model's generation is the first whole number of its id or name");
+ok(generation("claude-opus-5-5") === 5 && generation("Opus 4.8") === 4 && generation("not said") === null
+  && generation("nova-2026") === null && generation("nova-2026-12-01") === null, "a model's generation is its family's major version, unknown for a date or a year");
 ok(due({ month: "2026-11", record: rec() }).due && due({ month: "2027-01", record: rec({ at: "2026-11-20", recorded: true }) }).due && due({ month: "2026-01", record: rec({ at: "2025-12-31", recorded: true }) }).due === false,
   "due where none is recorded, and with every second report, across a year too");
 const notDue = due({ month: "2026-12", record: rec({ at: "2026-11-20", model: "claude-opus-5-5", recorded: true }) });
 ok(!notDue.due && notDue.why.includes("the next is due in 2027-01") && due({ month: "2026-12", record: rec({ at: "2026-11-20", model: "claude-opus-5-5", recorded: true }), model: "claude-opus-6-0" }).due
   && !due({ month: "2026-12", record: rec({ at: "2026-11-20", model: "not said", recorded: true }), model: "claude-opus-6-0" }).due && !due({ month: "2026-12", record: rec({ at: "2026-11-20", model: "claude-opus-5-5", recorded: true }), model: "claude-opus-5-6" }).due,
   "in the month between, due only where the session's model is of a newer generation than the last pruning's, which must be known");
+const early = (previous, model) => due({ month: "2026-12", record: rec({ at: "2026-11-20", model: previous, recorded: true }), model }).due;
+ok(!early("claude-opus-5-5", "gpt-6.3-astra") && !early("gpt-6.3-astra", "claude-opus-5-5"),
+  "switching providers never brings a pruning forward in either direction (#1968)");
+ok(!early("claude-opus-5-5", "claude-sonnet-6-0"), "a provider's different families have separate generations");
+ok(!early("nova-5", "nova-2026") && !early("nova-20261101", "nova-20261201"), "a year or a date is no generation");
+ok(!early("5", "6") && !early("nova-5", "nova") && !early(["nova-5"], "nova-6"), "both models must name a family and a generation");
+ok(early("gpt-6.3-astra", "gpt-7") && early("Nova 9.5", "nova-10.0") && !early("Nova 10.0", "Nova 9.5"),
+  "a higher major number within a family brings a pruning forward, including a two-digit generation");
 ok(due({ month: "2026-11", record: rec({ at: "2026-09-01", recorded: true }, { at: "2026-11-01" }) }).why === "the pruning begun on 2026-11-01 has no counts recorded yet"
   && due({ month: "2026-12", record: rec({ at: "2026-09-01", recorded: true }, { at: "2026-11-01", recorded: true }) }).due === false,
   "a pruning begun stays due until its counts are recorded, and the next is counted from the last recorded");

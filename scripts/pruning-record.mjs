@@ -28,8 +28,14 @@ export function readRecord(root = ROOT) {
 export const writeRecord = (record, root = ROOT) => fs.writeFileSync(path.join(root, RECORD), `${JSON.stringify({ about: ABOUT, prunings: record.prunings }, null, 2)}\n`);
 export const ordered = record => [...record.prunings].filter(p => /^\d{4}-\d\d-\d\d$/u.test(String(p?.at))).sort((a, b) => a.at.localeCompare(b.at));
 
-// The generation of a model: the first whole number of its id or name ("claude-opus-5-5" gives 5), or null.
-export const generation = model => { const m = /\d+/u.exec(String(model ?? "")); return m ? Number(m[0]) : null; };
+// The family is the full name before the major version ("claude-opus" in "claude-opus-5-5"). Take only a
+// one- to three-digit major so a year or a compact date cannot stand for a generation.
+function version(model) {
+  if (typeof model !== "string") return null;
+  const m = /^([a-z]+(?:[-_ ][a-z]+)*)[-_ ]?(\d{1,3})(?:[._ -]|$)/iu.exec(model.trim());
+  return m && { family: m[1].toLowerCase(), major: Number(m[2]) };
+}
+export const generation = model => version(model)?.major ?? null;
 const monthIndex = month => { const [y, m] = String(month).split("-").map(Number); return y * 12 + m - 1; };
 const monthAt = i => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
 
@@ -42,8 +48,8 @@ export function due({ month, record, model = null }) {
   if (!last) return { due: true, why: "no pruning is recorded yet" };
   const then = last.at.slice(0, 7);
   if (monthIndex(month) - monthIndex(then) >= EVERY) return { due: true, why: `the last pruning was in ${then}, and one is due with every second report` };
-  const now = generation(model), was = generation(last.model);
-  if (now !== null && was !== null && now > was) return { due: true, why: `the model of this session (${model}) is of a newer generation than the last pruning's (${last.model})` };
+  const now = version(model), was = version(last.model);
+  if (now && was && now.family === was.family && now.major > was.major) return { due: true, why: `the model of this session (${model}) is of a newer generation than the last pruning's (${last.model})` };
   return { due: false, why: `the last pruning was in ${then}; the next is due in ${monthAt(monthIndex(then) + EVERY)}` };
 }
 
