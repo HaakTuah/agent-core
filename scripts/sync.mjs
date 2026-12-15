@@ -1,6 +1,9 @@
 // The sync (README, "How a project takes the core", point 1): run from a project's root, it brings the project's copy
 // of the core to a newer commit of the core, as a sync PR carries it. It writes the copy whole at that commit, at the path the
-// manifest's "Core:" line names (`core/` as a rule; core-path.mjs), with the executable bits the core marks staged in git's index (#1093), moves that line to it, and moves each call to a core workflow whose workflow changed since the pin the project's main holds (as `core.yml` checks),
+// manifest's "Core:" line names (`core/` as a rule; core-path.mjs), with the executable bits the core marks staged
+// in git's index (#1093), and moves that line to it. When a caller uses both queue-only.yml and security-review.yml,
+// the sync moves both pins together if either workflow changed since the pin on the project's main. It moves each
+// standalone call only if its own workflow changed. It reports the moves that `core.yml` checks,
 // listing those calls, and prints what the sync asks of the project beyond the copy (the core's setup/sync-notes.md, the
 // entries it gained between the two commits), then, from the copy it has just written, every step a release asks that
 // is not done, what the steps' writers wrote of them where a script does it exactly, set aside in a stash to be

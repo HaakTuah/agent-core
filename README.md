@@ -323,7 +323,9 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      session started with no orchestrator asks the same at its start
      (`core/scripts/core-moved.mjs`, with `--dry`) and syncs first where the core has moved ("Sessions" in
      `roles/shared/work-flow.md`), so that issue is the backstop for the days no session starts.
-   - **Only a sync PR moves those pins,** and only when the called workflow changed; `core.yml` fails a call pinned
+   - **Only a sync PR moves those pins.** When one workflow calls both `queue-only.yml` and `security-review.yml`,
+     a change to either moves both pins together. A standalone call moves only when its own workflow changes.
+     `core.yml` fails a call pinned
      where it differs from the core's pin.
    - **A sync changes nothing of the project's own,** and the core tested its scripts before the sync brings them, on a
      project of each of the last two releases synced to the change (`core-changes/projects.md`, "Nothing locks a
