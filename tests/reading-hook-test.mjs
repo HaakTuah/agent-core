@@ -44,6 +44,14 @@ fs.writeFileSync(manifestAt, `${listed}Not taken: \`choices.md\` (no choices).\n
 git("add", "-A"); git("commit", "-q", "-m", "bare list, not taken"); git("update-ref", "refs/remotes/origin/main", "HEAD");
 fs.writeFileSync(path.join(project, "src", "screens", "bare2.js"), "v\n");
 ok(hook().status === 0 && hook().stdout === "", "a bare list leaves out what \"Not taken:\" names, as one in backticks does", hook().stdout + hook().stderr);
+// #2127: the hook has only reading.mjs on its input. The project changes the suites on the branch.
+const shape = path.join(project, "checks", "shape.json");
+fs.writeFileSync(shape, JSON.stringify({ tests: ["qa"] }));
+git("add", "-A"); git("commit", "-q", "-m", "suites"); git("update-ref", "refs/remotes/origin/main", "HEAD");
+fs.writeFileSync(shape, JSON.stringify({ tests: ["src"] }));
+fs.mkdirSync(path.join(project, "qa"));
+fs.writeFileSync(path.join(project, "qa", "case.js"), "x");
+ok(hook().stdout.includes("core/tasks/tests.md"), "a new file in a suite named only on main calls for test reading in the start hook");
 // (a main that tracks the core's own script is the core's own repository, whatever manifest stands at its root, #1842:
 // it holds no copy, so the manifest's path is not read and no line of a copy's files is said)
 fs.mkdirSync(path.join(project, "scripts"), { recursive: true });

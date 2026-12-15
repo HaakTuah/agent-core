@@ -32,6 +32,12 @@ const ok = (cond, what, got = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${
   ok(JSON.stringify(called.map(c => c.file)) === JSON.stringify(["core/tasks/updates.md", "core/kinds/screens.md", "core/floor/topics/workflows.md"]) && /of the kind polish/.test(called[1].why) && /core-manifest\.md/.test(called[0].why),
     "a pull request's changed paths call for their files by the reading config and the manifest its base holds, not those it carries (a changed manifest calling for tasks/updates.md, #756): a module the base's manifest leaves out is not asked, one the change itself leaves out still is; a path of the copy calls for nothing, and one outside ASCII is read as spelled", JSON.stringify(called));
   ok(/does not list `core\/tasks\/updates\.md`.*`core\/kinds\/screens\.md`/.test(lineMend("Read for it: `core/floor/topics/workflows.md`", called, "cmd")) && lineMend("Read for it: `core/floor/topics/workflows.md`, `core/kinds/screens.md`, `core/tasks/updates.md`", called, "cmd") === null, "and the line is held to them");
+  put("core-manifest.md", "Modules: `tests.md`.\n");
+  put("checks/shape.json", JSON.stringify({ baseline: "checks/base.json", code: ["src"], tests: ["qa"] }));
+  git("add", "-A"); git("commit", "-q", "-m", "a suite");
+  put("checks/shape.json", "{}"); put("qa/example.js", "x");
+  git("add", "-A"); git("commit", "-q", "-m", "change the suite and its config");
+  ok(calledFor(project).some(c => c.file === "core/tasks/tests.md" && c.why.includes("qa/example.js")), "the reading required for a changed test follows the suites on the base (#2127)");
   // (where the core lies at the head: read, or a failure with its mend, never a pass)
   ok(JSON.stringify(coreHere(project)) === JSON.stringify({ at: "core/", mend: null }), "where the core lies at the head is read from its manifest, with nothing to mend");
   if (process.platform !== "win32") {

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { DEFAULT, MANIFEST, OWN as CORE_OWN, readCore } from "./core-path.mjs";
 import { coreAtBase } from "./owner-yes.mjs";
-import { OWN, calledByPaths, coreAt, knownOf, leftOut, library, ownOf, ownPaths, pathIn, regular, shown, taken, whole } from "./reading.mjs";
+import { OWN, calledByPaths, changedTests, coreAt, knownOf, leftOut, library, ownOf, ownPaths, pathIn, regular, shown, taken, whole } from "./reading.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -18,15 +18,20 @@ guardProcess();
 // read that did not finish throws, with its mend (whole(), reading.mjs).
 export function calledFor(dir) {
   const git = (...args) => whole(gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26 }));
-  const prefix = coreAt(dir), diff = prefix === null ? null : git("diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD");
+  const changed = (...specs) => git("diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD", "--", ...specs);
+  const prefix = coreAt(dir), diff = prefix === null ? null : changed();
   if (diff === null) return null;
-  const own = prefix ? ownPaths(OWN.map(f => git("show", `HEAD^1:${f}`)).find(text => text !== null)) : [];
+  const read = f => git("show", `HEAD^1:${f}`);
+  const own = prefix ? ownPaths(OWN.map(read).find(text => text !== null)) : [];
   const all = library(dir, prefix);
   // (a link among the modules is read as no file: a failure with its mend, never a module that asks nothing; each
   // printed as shown() writes it, so that no name reads as a line of the script's own)
   if (all.links.length) throw new Error(ownMend`FAIL: what the changed paths call for cannot be read: ${all.links.map(shown).join(", ")} ${all.links.length === 1 ? "is a link" : "are links"} where the core's rules stand. Mend: put each file and folder itself in its place, as the base holds it, and run the check again`);
-  const lib = taken(all, leftOut(prefix ? git("show", "HEAD^1:core-manifest.md") : "", knownOf(all)), prefix);
-  return calledByPaths(lib, ownOf(diff.split("\0").filter(Boolean), prefix), own).map(c => ({ ...c, file: `${prefix}${c.file}` }));
+  const manifest = prefix ? read("core-manifest.md") : null;
+  const lib = taken(all, leftOut(manifest ?? "", knownOf(all)), prefix);
+  const paths = ownOf(diff.split("\0").filter(Boolean), prefix);
+  const isTest = changedTests(paths, manifest, read, specs => changed(...specs)?.split("\0"));
+  return calledByPaths(lib, paths, own, undefined, isTest).map(c => ({ ...c, file: `${prefix}${c.file}` }));
 }
 
 // Where the core lies at the head of the checkout at `dir`, as coreAt finds it, with the failure's mend where the

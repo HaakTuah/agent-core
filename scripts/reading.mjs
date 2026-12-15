@@ -11,7 +11,8 @@
 //   the tool `claude`, every tool but `claude`                the agent tool a session runs in or hands work to
 //   at the start, at its start                                read at a role's start: a role's file names it
 // A role's file opens "Read ... by the role `<its file's name>`". A project gives its own paths a kind in a config of
-// its own, checks/reading.json (or .github/reading.json): { "paths": { "src/screens/": "screen" } }; the paths of the
+// its own, checks/reading.json (or .github/reading.json): { "paths": { "src/screens/": "screen" } }. A test path gives
+// the kind test by the shape check's "tests", else by its folder or name (#2127). The paths of the
 // core's copy are no change of the project's, and call for nothing; a module its manifest leaves out is never named,
 // nor, from a project's root, a file of core-changes/, the core's own rules for one kind of change (#1202).
 // It needs only that a tool can run a command and read a file: no tool's own import or hook. A hook may call it:
@@ -371,6 +372,54 @@ export function ownPaths(text) {
   return Object.entries(paths !== null && typeof paths === "object" && !Array.isArray(paths) ? paths : {}).filter(([p, k]) => p && typeof k === "string" && WORD.test(k)).map(([p, kind]) => ({ path: p, kind }));
 }
 
+// As in shape-files.mjs, the first JSON path on the row, or the config at the end where the check is off.
+// The hook runs on stdin without the shape readers, and reads the row and the config from main alone.
+function shapePath(manifest) {
+  const row = /^.*\*shape check\*.*$/mu.exec(manifest ?? "")?.[0] ?? "";
+  const off = /^[^`]*`\s*none\s*`/u.test(row.slice(row.indexOf("*shape check*") + "*shape check*".length));
+  const field = off ? /\bconfig `([\w./-]+\.json)`[\s|]*$/u : /`([\w./-]+\.json)`/u;
+  return field.exec(row)?.[1] ?? "checks/shape.json";
+}
+
+// Just the "tests" pathspecs of the shape check, within its config's mebibyte and the reading's pattern count.
+function testSpecs(manifest, read) {
+  const at = shapePath(manifest ?? read("AGENTS.md"));
+  if (at.startsWith("/") || at.split("/").includes("..")) return null;
+  const text = read(at);
+  if (!text || Buffer.byteLength(text) > 1 << 20) return null;
+  try {
+    const { tests } = JSON.parse(text);
+    return Array.isArray(tests) && tests.length && tests.length <= STEPS / MAKE && tests.every(s => typeof s === "string" && s && !s.includes("\0")) ? tests : null;
+  } catch { return null; }
+}
+
+const usualTest = file => /(?:^|\/)tests?\//u.test(file) || /(?:[-._]test|\.spec)\./u.test(file.slice(file.lastIndexOf("/") + 1));
+
+// Let git itself match a change, including a deletion. On stdin the start hook has no other file beside it.
+export function changedTests(paths, manifest, read, list) {
+  const specs = paths.length && testSpecs(manifest, read);
+  const files = specs && list(specs);
+  if (!files) return usualTest;
+  const tests = new Set(files);
+  return file => tests.has(file);
+}
+
+// The selection's matcher handles paths given by hand, including ones not yet on disk. Pay for making its
+// pathspecs and for the whole walk of each before trying it, as for a module's patterns.
+async function taskTests(dir, manifest, paths, argv, within) {
+  const read = f => regular(dir, f);
+  if (!argv.includes("--path")) return changedTests(paths, manifest, read, specs => changed(dir, many(argv, "--changed")[0], specs));
+  const specs = paths.length && testSpecs(manifest, read);
+  if (!specs) return usualTest;
+  const size = specs.reduce((n, s) => n + s.length, 0);
+  if (!paid(within, MAKE * specs.length + TRY * size)) return () => true;
+  const { matcher } = await import("./select-matcher.mjs");
+  try {
+    const matches = matcher(specs);
+    return file => !paid(within, TRY + 2 * size * (file.length + 1)) || matches(file);
+  } catch { return usualTest; } // (an invalid character range)
+}
+
 // Every kind the modules name, each with the files it calls for.
 export function kindsOf(lib) {
   const out = new Map();
@@ -389,7 +438,7 @@ export const shown = p => (/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e
 // Its tries spend `within`, the reading's budget (a budget of its own where none is given); a file called once it is
 // spent says so, as PAST.
 export const PAST = "the changed paths, past the steps a reading tries them for, where each pattern left counts as matching";
-export function calledByPaths(lib, paths, own = [], within = budget()) {
+export function calledByPaths(lib, paths, own = [], within = budget(), isTest = usualTest) {
   const out = new Map(), kinds = new Map(), ready = paths.map(pathOf);
   // (the first path some of the patterns match: each kind's patterns, and each module's, are tried together, so that
   // past the budget, where every try matches, each answers at once, with the first path)
@@ -406,6 +455,8 @@ export function calledByPaths(lib, paths, own = [], within = budget()) {
     for (const [kind, patterns] of of) { const hit = first(patterns); if (hit !== undefined) kinds.set(kind, why(hit, rest(kind))); }
   };
   byKind(KINDS_BY_PATH, () => "");
+  const test = ready.findIndex(n => !paid(within, TRY + n.whole.length) || isTest(n.whole));
+  if (test >= 0) kinds.set("test", why(paths[test]));
   byKind(own, kind => `, of the kind ${kind} by the project's reading config`);
   for (const [f, w] of [...Object.entries(FLOOR_WHEN), ...Object.entries(lib.modules)]) {
     if (!w) continue;
@@ -435,7 +486,7 @@ function toolParts(lib, tools) {
 // (only a session of Claude alone expands CLAUDE.md's imports: another tool beside it does not)
 const lone = tools => tools.length === 1 && tools[0] === "claude";
 // `loaded`: files the tool's session already holds (Claude's imports, `importedBy`); the start leaves them out and names them.
-export function reading(lib, { role, tools = [], kinds = [], paths = [], named = [], own = [], within, loaded = [] }) {
+export function reading(lib, { role, tools = [], kinds = [], paths = [], named = [], own = [], within, isTest = usualTest, loaded = [] }) {
   const file = Object.keys(lib.roles).find(f => lib.roles[f].name === role);
   if (!file) return { error: ownMend`"${role}" is no role the core has a file for. Mend: give one of ${Object.values(lib.roles).map(r => r.name).join(", ")} (the builder, where your brief names none)` };
   const start = [FLOOR], task = new Map(), parts = toolParts(lib, tools);
@@ -447,7 +498,7 @@ export function reading(lib, { role, tools = [], kinds = [], paths = [], named =
   parts.task.forEach(call);
   for (const f of named) call({ file: f, why: "the issue names it" });
   calledByKinds(lib, kinds.map(k => (typeof k === "string" ? { kind: k, why: `the kind ${k}` } : k))).forEach(call);
-  calledByPaths(lib, paths, own, within).forEach(call);
+  calledByPaths(lib, paths, own, within, isTest).forEach(call);
   const held = lone(tools) ? loaded : [];
   const got = { start: start.filter(f => !held.includes(f)), task: [...task].map(([f, why]) => ({ file: f, why })) };
   return start.some(f => held.includes(f)) ? { ...got, loaded: start.filter(f => held.includes(f)) } : got;
@@ -559,10 +610,10 @@ const MAIN = "refs/remotes/origin/main";
 export const ownOf = (paths, prefix) => (prefix ? paths.filter(p => !p.startsWith(prefix)) : paths);
 // The paths changed since `base` (a commit; left out, where the branch left the remote's main): committed or not, new
 // files too, a renamed file by both its names, each as it is spelled (-z: git quotes none of them).
-export function changed(dir, base) {
+export function changed(dir, base, specs = []) {
   const from = base || git(dir, "merge-base", MAIN, "HEAD")?.trim();
   if (!from) return null;
-  const diff = git(dir, "diff", "--name-only", "--no-renames", "-z", "--end-of-options", from), fresh = git(dir, "ls-files", "--others", "--exclude-standard", "-z");
+  const diff = git(dir, "diff", "--name-only", "--no-renames", "-z", "--end-of-options", from, "--", ...specs), fresh = git(dir, "ls-files", "--others", "--exclude-standard", "-z", "--", ...specs);
   return diff === null ? null : [...new Set(`${diff}\0${fresh ?? ""}`.split("\0").filter(Boolean))];
 }
 
@@ -640,7 +691,8 @@ export function hookLine(dir, ms = 8000) {
   const list = folder => (inCore("ls-tree", "--name-only", folder) ?? "").split("\n").filter(f => /^[a-z0-9-]+\.md$/u.test(f)).map(f => `${folder}/${f}`);
   const core = gather(f => inCore("show", null, f), list);
   const lib = taken(core, leftOut(manifest ?? "", knownOf(core)), prefix), paths = ownOf(changed(dir) ?? [], prefix);
-  const called = calledByPaths(lib, paths, prefix ? ownPaths(OWN.map(read).find(text => text !== null)) : []);
+  const isTest = changedTests(paths, manifest, read, specs => changed(dir, undefined, specs));
+  const called = calledByPaths(lib, paths, prefix ? ownPaths(OWN.map(read).find(text => text !== null)) : [], budget(), isTest);
   const late = Date.now() >= until;
   until = Infinity;
   // (out of time, nothing is said: a list read in part would name too little)
@@ -678,7 +730,7 @@ function located(dir) {
   return { prefix, all, manifest };
 }
 
-function main(argv) {
+async function main(argv) {
   const dir = process.cwd();
   if (argv.includes("--hook")) { const line = hookLine(dir); if (line) console.log(line); return 0; }
   const core = located(dir);
@@ -689,13 +741,14 @@ function main(argv) {
   if (mode !== null) return mode;
   const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = taskOf(argv, dir, lib, self);
   const config = prefix ? OWN.find(f => real(dir, f) === "file") : undefined, own = config ? ownPaths(regular(dir, config)) : [];
+  const within = budget(), isTest = await taskTests(dir, manifest, task.paths, argv, within);
   if (argv.includes("--line")) {
-    const called = calledByPaths(lib, task.paths, own);
+    const called = calledByPaths(lib, task.paths, own, within, isTest);
     console.log(`${READ_LINE} ${called.length ? called.map(c => `\`${at(c.file)}\``).join(", ") : "nothing its paths call for"}`);
     return 0;
   }
   const loaded = lone(tools) ? importedBy(f => regular(dir, f), "CLAUDE.md", prefix) : [];
-  const got = reading(lib, { role, tools, kinds: task.kinds, paths: task.paths, named: task.named, own, loaded });
+  const got = reading(lib, { role, tools, kinds: task.kinds, paths: task.paths, named: task.named, own, within, isTest, loaded });
   if (got.error) { console.error(`FAIL: ${got.error}`); return 1; }
   const notes = [...task.notes];
   if (prefix && argv.includes("--changed") && !config) notes.push(`no path of this project's own has a kind: to have a changed screen or the like call its module, name each folder in ${OWN[0]} as { "paths": { "<folder>/": "<kind>" } } (${self} --kinds lists the kinds)`);
@@ -720,5 +773,5 @@ if (direct()) {
   // (an error it does not catch fails with its mend, mend.mjs imported late as guards.mjs is: from stdin, as the start
   // hook runs it, nothing stands beside it)
   if (process.argv[1] !== "-") (await import("./mend.mjs")).guard(import.meta.url);
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2));
 }
