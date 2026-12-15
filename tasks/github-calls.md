@@ -6,6 +6,8 @@ part (`tasks/hosts.md`). Claude's cloud sessions can't use GitHub's GraphQL API,
 and `ready` fail there; they use these REST calls (the `ccr/` routes are Claude's cloud proxy's, not GitHub's;
 `<owner>/<repo>` is the repository's own).
 
+The cited issue is in agent-core.
+
 ```bash
 gh api repos/<owner>/<repo>/pulls -f title=... -f head=<branch> -f base=main -f body=... # add -F draft=true: a draft
 gh api -X POST repos/<owner>/<repo>/pulls/<n>/ccr/ready_for_review # mark ready (may start a security review)

@@ -5,6 +5,8 @@ refuses such an edit, the run of a program the core fetched or the deletion of a
 session handed a yes the adviser carries (`roles/adviser.md`): the kinds `cloud` and `host` (what a tool's part says:
 `tasks/tools.md`, "Each tool's part").
 
+Cited issues are in agent-core.
+
 **Auto mode may refuse** (#990). By default a session of Claude Code makes the calls its task needs. The one condition
 that changes it: in auto mode a classifier reads each action before it runs and blocks what it takes for destructive,
 irreversible or aimed outside the session's environment, which by default it trusts only for the working directory and
