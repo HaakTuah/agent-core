@@ -11,9 +11,9 @@ the kinds `rule` and `security-review`; the paths `SECURITY.md`, `floor/`, `role
   for the change as asked; one beyond it waits for a new yes.
   Reason: the yes keeps a session from widening its own mandate, a floor change made to get some other task through
   above all; it is never a second question about what the owner asked for.
-- **Recovery of review for a governance amendment.** Apply the rules already in force, using any permitted substitute.
-  A proposal cannot authorize itself. Recovery applies only to permanent loss of an essential review capability
-  under the project's operating limits where no permitted substitute works.
+- **Recovery of review for a governance amendment.** A proposal cannot authorize itself. By default use the review
+  procedure already in force, including any permitted substitute. The one condition that changes it is permanent
+  loss of an essential review capability under the project's operating limits where no permitted substitute works.
   - Only the authenticated owner may initiate it, naming one subsequent amendment, its repository, PR, exact base
     and head, each unavailable duty, its replacement and the way back.
   - Two qualified sessions independent of the writers and each other authenticate the owner's decision directly
