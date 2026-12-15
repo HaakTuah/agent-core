@@ -1,6 +1,9 @@
 // The trial of a release on a real project before it is cut (#1084; core-changes/releases.md, "A release is cut on the owner's word"):
 // a run of check.mjs --verdicts before an update set beside one after it, the record of the trial, which holds counts
 // alone, and what that record says of the release release.mjs would cut. Git and Node's own modules only.
+// Last line: yes. release.mjs relies on this trial decision without comparing the runs again.
+// Done: stop a cut if the record does not stand for the commit, a check fails without a known prior failure,
+// a check that ran becomes unread, stopped or unrun, or the required draft checks do not clear the trial.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -77,10 +80,13 @@ function earlier(before, after) {
 // key or under such a place.
 function unreadBefore(before, after) {
   const now = jobsOf(after).map(([job]) => job);
-  // A rejected call or an incomplete job also measured nothing of the jobs below it.
   const whole = jobsOf(before).filter(([job, v]) => (v === "unread" || v === "failed" || v === "invalid-call" || v === "failed-unread")
     && !Object.hasOwn(after ?? {}, job) && now.some(a => within(a, job, v !== "failed")));
-  return { wholes: whole.map(([job]) => job), unreadThen: job => before?.[job] === "unread" || whole.some(([place, v]) => within(job, place, v !== "failed")) };
+  // Count a rejected call with its children. We know they did not run unless the baseline contradicts itself
+  // by also giving the child a verdict.
+  const unreadThen = job => before?.[job] === "unread" || whole.some(([place, v]) =>
+    within(job, place, v !== "failed") && (v !== "invalid-call" || Object.hasOwn(before, job)));
+  return { wholes: whole.map(([job]) => job), unreadThen };
 }
 
 // One count per job (#1282). A rejected call and a failed job can share a key without being the same check.

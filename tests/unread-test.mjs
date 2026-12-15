@@ -104,12 +104,13 @@ jobs:
     "the failed combination ran, the one with no failure remains unread alone, and their dependent is still unread", JSON.stringify(mixed));
 
   const key = "checks.yml/job";
-  const checkPair = (then, now, count, mend) => {
-    const pair = [then ? { [key]: then } : {}, { [key]: now }];
+  const checkPair = (then, now, count, mend, job = key) => {
+    const pair = [then ? { [key]: then } : {}, { [job]: now }];
     const record = trialRecord(SHA("a"), "2026-11-24", [pair], [SYNC], [OTHER]);
     const { held } = trialAt(record.commit, args => args[0] === "show" ? JSON.stringify(record) : "");
-    ok(record[count] === 1 && Object.values(compared(...pair)).flat().length === 1 && (mend ? held?.includes(mend) : held === null),
-      `${then ?? "absent"} then ${now} counts once as ${count} with its own release decision`, JSON.stringify({ record, held }));
+    const jobs = Object.values(compared(...pair)).flat();
+    ok(record[count] === 1 && jobs.length === 1 && jobs[0] === job && (mend ? held?.includes(mend) : held === null),
+      `${then ?? "absent"} then ${now} at ${job} counts once as ${count} with its own release decision`, JSON.stringify({ record, held }));
   };
   const release = "find the release's fault", runner = "teach the core's workflow runner";
   checkPair("passed", "failed-unread", "failedAfter", release);
@@ -122,6 +123,16 @@ jobs:
   checkPair(null, "invalid-call", "failedAfterAlone", release);
   checkPair("failed", "invalid-call", "failedAfterAlone", release);
   checkPair("invalid-call", "failed", "failedAfterAlone", release);
+  // Once the call is accepted, check.mjs gives the child's key in place of the caller's.
+  const child = `${key}/work`;
+  checkPair("invalid-call", "failed", "failedAfterAlone", release, child);
+  checkPair("invalid-call", "failed-unread", "failedAfterAlone", release, child);
+  checkPair("invalid-call", "passed", "ranAfterAlone", null, child);
+  checkPair("unread", "failed", "unreadBefore", runner, child);
+  checkPair("failed", "failed", "unreadBefore", runner, child);
+  const conflict = compared({ [key]: "invalid-call", [child]: "failed" }, { [child]: "failed" });
+  ok(conflict.unreadBefore.join() === child && !conflict.failedBoth.length,
+    "a rejected call alongside a failure under it gives no reliable baseline for that child", JSON.stringify(conflict));
   checkPair("invalid-call", "invalid-call", "failedBoth", null);
   checkPair("passed", "invalid-call", "failedAfter", release);
   checkPair("unread", "invalid-call", "failedAfterAlone", release);
