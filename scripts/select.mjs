@@ -29,7 +29,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { coreItself, manifestRead } from "./core-path.mjs";
+import { MANIFEST, OWN, coreItself, manifestRead } from "./core-path.mjs";
 import { asText, loggedAlone } from "./guards.mjs";
 import { Late, hurry } from "./hurry.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
@@ -40,7 +40,8 @@ import { git, passedWhole } from "./select-passed.mjs";
 import { REVISION } from "./revision.mjs";
 import { guard } from "./mend.mjs";
 import { own } from "./own-mend.mjs";
-import { andHidden } from "./hidden.mjs";
+import { HIDDEN, andHidden } from "./hidden.mjs";
+import { regular } from "./reading.mjs";
 
 class Refused extends Error {}
 const refuse = (what, mend) => { throw new Refused(own`${what}. Mend: ${mend}`); };
@@ -131,10 +132,24 @@ async function chosen({ config, at, base, passed, select, unread }) {
   return s.none ? { ...s, all: false, tests: [] } : s;
 }
 
+// The config's file list cannot reveal a missing input that chose the list. Even with a named config,
+// a project's manifest determines the copy path. Only the core reads hidden parts of its rules.
+function checkReplay(named) {
+  const hidden = `${HIDDEN}/AGENTS.md`;
+  let files;
+  try { files = git(["ls-tree", "-r", "-z", "--name-only", "HEAD", "--", OWN, MANIFEST, "AGENTS.md", hidden]).split("\0"); }
+  catch { throw new Unread("git could not list the rules files for replay"); }
+  const core = files.includes(OWN);
+  const rules = !core && files.includes(MANIFEST) ? MANIFEST : named ? null : "AGENTS.md";
+  if (rules && files.includes(rules) && ownText(rules, { linked: false }) === null) throw new Unread(`${rules} is tracked but could not be read for replay`);
+  if (core && !named && files.includes(hidden) && regular(".", hidden) === null) throw new Unread(`${hidden} is tracked but could not be read for replay`);
+}
+
 // Catch failed reads and limits outside passedWhole: neither proves the pull request ran the whole suite.
-async function selectOrRunAll({ config, at, base, passed, now, failed, unread }) {
+async function selectOrRunAll({ config, at, base, passed, now, failed, unread, named }) {
   const select = from => {
     if (!base && now.missing) throw new Unread(`${now.missing} is listed by git but missing from the checkout`);
+    if (!base) checkReplay(named);
     return selectedFrom(from, { now, config, failed });
   };
   try { return await chosen({ config, at, base, passed, select, unread }); }
@@ -147,7 +162,7 @@ async function selectOrRunAll({ config, at, base, passed, now, failed, unread })
 // The rules file's text where no config is named, "" where none stands, and `unread`, its name, where one stands but was
 // not read (the whole suite then runs: chosen).
 function rulesRead(named) {
-  const rules = named ? null : (coreItself(".") ? ["AGENTS.md"] : ["core-manifest.md", "AGENTS.md"]).find(standsAt);
+  const rules = named ? null : (coreItself(".") ? ["AGENTS.md"] : [MANIFEST, "AGENTS.md"]).find(standsAt);
   const read = rules ? manifestRead(rules, { linked: false }) : { text: "", unread: null };
   // (the core's AGENTS.md with its part in the hidden place, hidden.mjs)
   return { text: (rules === "AGENTS.md" ? andHidden(".", rules, read.text) : read.text) ?? "", unread: read.unread ? rules : null };
@@ -163,7 +178,7 @@ async function main(argv) {
   const read = rulesRead(named);
   const at = named ?? where(read.text), base = baseOf(), config = configOf(at);
   const now = config ? standing(config) : null, failed = readFailed(opts["--failed"]);
-  const s = await selectOrRunAll({ config, at, base, passed: opts["--passed"], now, failed, unread: read.unread });
+  const s = await selectOrRunAll({ config, at, base, passed: opts["--passed"], now, failed, unread: read.unread, named });
   // (a name the variable cannot hold as one word, a space or a line's end in it, runs the whole suite: no file's name
   // sets another variable for later steps)
   if (!s.all && s.tests.some(t => !PLAIN.test(t))) Object.assign(s, { all: true, why: "a test's file name holds what a list of names cannot (a space or a line's end)" });

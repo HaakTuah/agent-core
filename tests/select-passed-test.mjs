@@ -146,6 +146,40 @@ for (const push of [false, true]) {
   ok(r.status === 0 && fs.readFileSync(envFile, "utf8") === "RUN=all\n" && /the whole suite, 1 tests: the changed files hold/.test(r.out) && asks.length === asked,
     push ? "an unfinished replay runs the whole suite without asking whether the check passed" : "past the size limit a pull request runs the whole suite and says why", r.out);
 }
+// A sparse replay can change the copy path even with an explicit config, or choose a different config.
+fs.unlinkSync(envFile);
+fs.unlinkSync(path.join(dir, "src/large.js"));
+const sparse = async (rules, file, config = []) => {
+  git("add", "-A"); git("commit", "-q", "-m", "selection settings");
+  head = merged({ file, text: `export const value = ${n};\n` });
+  const calls = asks.length;
+  const pr = await runLive([...config, "--first", "off"], { ...host, SELECT_BASE: "HEAD^1" });
+  const push = () => runLive([...config, "--passed", "tests"], host);
+  const full = await push();
+  ok(pr.status === 0 && /1 of 2 tests/.test(pr.out) && full.status === 0 && /selected 1 tests/.test(full.out) && asks.length === calls,
+    `with ${rules} the PR selects one test and a complete push runs both`, pr.out + full.out);
+  git("update-index", "--skip-worktree", rules);
+  fs.unlinkSync(path.join(dir, rules));
+  const missing = await push();
+  ok(missing.status === 0 && /the whole suite, 2 tests/.test(missing.out) && missing.out.includes(rules) && asks.length === calls,
+    `without tracked ${rules} a replay cannot use an earlier pass`, missing.out);
+  git("update-index", "--no-skip-worktree", rules);
+  git("checkout", "--", rules);
+};
+const shape = code => JSON.stringify({ baseline: "b.json", code: [code, "test"], tests: ["test/"] });
+const row = "| *shape check* | `checks/custom.json` |\n";
+put("test/run.test.js", "import '../app/value.mjs'; 'vendor/core/scripts/tool.mjs';\n");
+put("test/quiet.test.js", "export {};\n");
+put("checks/shape.json", shape("lib"));
+put("checks/custom.json", shape("app"));
+put("AGENTS.md", row);
+await sparse("AGENTS.md", "app/value.mjs");
+put("core-manifest.md", `Core: ${CORE} at ${"a".repeat(40)}, copied whole under vendor/core/ (never edited here).\n`);
+await sparse("core-manifest.md", "vendor/core/scripts/tool.mjs", ["checks/shape.json"]);
+put("scripts/core-path.mjs", "export {};\n");
+put("AGENTS.md", "# Core\n");
+put("hidden/AGENTS.md", row);
+await sparse("hidden/AGENTS.md", "app/value.mjs");
 server.close();
 
 console.log(`${count - failed} of ${count} passed`);
