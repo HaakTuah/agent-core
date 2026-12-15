@@ -1,6 +1,7 @@
 // The pruning fits one GitHub note without dropping a rule, a proposal or a judgement (#2552).
 //   node tests/pruning-note-test.mjs
 import assert from "node:assert/strict";
+import { EVERY } from "../scripts/pruning.mjs";
 import { list } from "../scripts/pruning-list.mjs";
 import { spanOf } from "../scripts/pruning-record.mjs";
 import { R, agents, cases, floor, loud, named, numbers, p, quiet, still, unknown, unreached, young } from "../scripts/pruning-scratch.mjs";
@@ -24,7 +25,10 @@ const exact = { ...p.at(-1), to: cutoff }, next = { at: "2026-11-03" };
 const record = { prunings: [exact, next] };
 assert.ok(list({ ...input, record: { prunings: [exact] }, full: true })
   .some(line => line.includes(quiet.key) && line.includes(`to ${cutoff}`)));
-assert.deepEqual(spanOf({ prunings: [] }, Date.parse(later)), { from: "2026-09-02T12:00:00Z", to: later });
+const initial = spanOf({ prunings: [] }, Date.parse(later));
+assert.deepEqual(initial, { from: "2026-09-02T12:00:00Z", to: later });
+assert.equal((Date.parse(initial.to) - Date.parse(initial.from)) / 864e5, EVERY * 31,
+  "the first span covers 31 days per month of the published pruning interval");
 const span = spanOf(record, Date.parse(later));
 assert.deepEqual(span, { from: cutoff, to: later });
 Object.assign(next, span, { recorded: true });
