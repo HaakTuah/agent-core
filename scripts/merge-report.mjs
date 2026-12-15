@@ -75,7 +75,7 @@ const tooDeep = value => {
 
 export const WHY = `This session's record shows its pull request put on auto-merge and no check-in set since: ` +
   `the session that started you hears of the merge only at its next wake (the core's roles/builder.md, ` +
-  `"A builder reports its merge when it happens"). Mend: subscribe to the pull request's activity where you can, and ` +
+  `"A builder reports its merge when it happens"). Mend: for the merge, subscribe to the pull request's activity where you can, and ` +
   `set no check-in beside it; with no subscription, set one check-in at least 20 minutes out (send_later) only ` +
   `for a concrete expected change or necessary productive work. Reassess each time until merge or close. ` +
   `Never schedule on the owner's computer (floor rule 8). Once merged, report the merge to that session now. ` +
