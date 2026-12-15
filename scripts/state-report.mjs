@@ -37,6 +37,7 @@ import { ROOT, rules } from "./rules.mjs";
 import { started } from "./started.mjs";
 import { billedLine, line as waitLine, measure as measureWait, selfHosted } from "./wait.mjs";
 import { parseBounded } from "./guards.mjs";
+import { slotChoice, slotRows } from "./manifest-rows.mjs";
 import { ownWhole } from "./own-repo.mjs";
 import { readOwn } from "./own-read.mjs";
 import { unreadWhy } from "./mend.mjs";
@@ -44,7 +45,7 @@ import { own as ownMend } from "./own-mend.mjs";
 
 export const TITLE = "State report";
 export const COUNTS = "Counts for the core";
-export const SHARES = /^\|[ \t]*\*shares its counts\*[ \t]*\|[ \t]*`yes`[ \t]*\|[ \t]*$/m;
+export const SHARES = { test: manifest => slotChoice(manifest, "shares its counts") === "yes" };
 export const monthOf = iso => String(iso).slice(0, 7);
 // The month before a month ("2026-11" gives "2026-10").
 export const before = month => { const [y, m] = month.split("-").map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`; };
@@ -52,7 +53,7 @@ export const before = month => { const [y, m] = month.split("-").map(Number); re
 // The copies check's baseline, as the manifest's *copies check* row names its config: { at, count }, the count of old
 // copies (windows) it lists; null where the project keeps none.
 export function copies(root, manifest) {
-  const config = /^\|[ \t]*\*copies check\*[ \t]*\|.*`([^`]+\.json)`/m.exec(manifest ?? "")?.[1];
+  const config = /^.*`([^`]+\.json)`/u.exec(slotRows(manifest, "copies check")[0] ?? "")?.[1];
   if (!config) return null;
   try {
     const at = JSON.parse(readOwn(path.join(root, config), { root })).baseline;

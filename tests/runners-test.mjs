@@ -131,6 +131,12 @@ try {
   r = read({ repo: "o/n", dir: flows({ "ci.yml": ci }), manifest: rows, gh: host(true) });
   ok(r.where === "local" && !r.billed && /manifest's row \*test runners\* says \(read: hosted\)/.test(r.said[0]) && /manifest's row \*billed minutes\* says/.test(r.said[1]), "rows of the manifest override the readings, which are still printed", r.said.join(" | "));
   ok(runnersRow("| *test runners* | `the cloud` |") === undefined && runnersRow("| *test runners* | `self-hosted` |") === "self-hosted", "a row with no value the slot takes overrides nothing");
+  const local = " | *test runners* | `local` |";
+  r = read({ repo: "o/n", dir: flows({ "ci.yml": ci }), manifest: `## Slots\r\n| Slot | Here |\r\n| --- | --- |\r\n${local}\r\n`, gh: host(true) });
+  ok(r.where === "local" && r.billed && runnersRow("   |*test runners*|\t`self-hosted` |") === "self-hosted", "indentation keeps the runner override and leaves billing alone");
+  ok([`${local}\n| *test runners* | \`hosted\` |`, " | *test runners* | `local` or `hosted` |", " | *test runners* | `hosted` | extra |", " | *test runners* | hosted |"]
+    .every(m => runnersRow(m) === undefined), "duplicate rows and ambiguous runner names override nothing");
+  ok([`   ${local}`, `~~~\n${local}\n~~~`, `## Examples\n${local}`].every(m => runnersRow(m) === undefined), "an example cannot override a runner");
   // The program: a repository not named is refused, with its mend.
   let said = "";
   const err = console.error; console.error = l => { said += `${l}\n`; };

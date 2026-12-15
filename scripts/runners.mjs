@@ -27,6 +27,7 @@ import { ghApi } from "./labels.mjs";
 import { coreOwn, override } from "./merge-line.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { MANIFEST, rulesFile } from "./core-path.mjs";
+import { slotChoice } from "./manifest-rows.mjs";
 import { loadSync } from "./packages.mjs";
 import { started } from "./started.mjs";
 import { LONGEST } from "./yaml-keys.mjs";
@@ -188,8 +189,8 @@ export function platformsOf(job) {
 
 // The manifest's row *test runners*, or undefined where none holds a value it takes.
 export function runnersRow(manifest) {
-  const m = /^\|[ \t]*\*test runners\*[ \t]*\|[ \t]*`([a-z-]+)`/mu.exec(String(manifest ?? ""));
-  return m && WHERE.includes(m[1]) ? m[1] : undefined;
+  const runner = slotChoice(manifest, "test runners");
+  return WHERE.includes(runner) ? runner : undefined;
 }
 
 // Whether the repository is private, as the host says: true, false, or null where it did not answer.

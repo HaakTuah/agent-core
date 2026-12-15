@@ -21,6 +21,11 @@ ok(followsOf(manifest(OWNER)) === "main" && followsOf(manifest(OWNER.toUpperCase
 ok(followsOf(manifest("someone-else")) === "releases", "with no row, another owner's project follows the releases");
 ok(followsOf(manifest(OWNER, "| *follows* | `releases` |\n")) === "releases" && followsOf(manifest("someone-else", "| *follows* | `main` |\n")) === "main", "a row decides it, either way");
 ok(followsOf(manifest("someone-else", "|*follows*|  `main`  |\n")) === "main", "the row is read whatever its blanks");
+const releases = " | *follows* | `releases` |\r\n";
+ok(followsOf(manifest(OWNER, releases)) === "releases" && followsOf("   |*follows*|\t`main`\t|") === "main", "a row indented one to three spaces still decides what the project follows");
+ok(followsOf(manifest(OWNER, " | *follows* | `tags` |")) === null && followsOf(manifest(OWNER, `${releases}| *follows* | \`main\` |`)) === null,
+  "an indented wrong or second row still prevents a guess from the owner or another row");
+ok(followsOf(manifest(OWNER, `   ~~~\n${releases}   ~~~\n    ${releases}`)) === "main", "a code example leaves the owner's default in place");
 ok(followsOf(manifest(OWNER, "| *follows* | releases |\n")) === null && followsOf(manifest(OWNER, "| *follows* | `main` or `releases` |\n")) === null && followsOf(manifest(OWNER, "| *follows* | `tags` |\n")) === null, "a row that says anything else, or says it without backticks, gives no answer");
 ok(followsOf(manifest(OWNER, "| *follows* | `main` |\n| *follows* | `releases` |\n")) === null, "two rows give no answer");
 ok(followsOf("| *owner's account* | someone |\n") === null, "no row and no owner's account to go by give no answer");
