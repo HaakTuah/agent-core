@@ -9,8 +9,8 @@ Aim for the most finished work of full quality at the lowest cost now and later.
   and what it unlocks, until resolved or withdrawn. Schedule wakes only for a concrete expected change or
   necessary productive continuation. Nothing changes it. Reason: buried requests stall work. Held by nothing yet.
 - **A question from the owner is a question:** answer it; act on it when the owner says so.
-- **Run independent work concurrently** when faster at equal or better quality and no higher
-  expected total cost. Every orchestrator and delegate at every depth must apply this to authorised
+- **Run independent work concurrently** if it saves time without lowering quality or
+  increasing expected total cost. Every orchestrator and delegate at every depth must apply this to authorised
   builds, investigations, tests, reviews, maintenance, integration preparation and releases. Respect real
   dependencies, capabilities, constraints and explicit project-owner preferences. Nothing changes it.
   Reason: waiting costs time. Held in part by the project reading test.
