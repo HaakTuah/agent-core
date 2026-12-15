@@ -23,10 +23,11 @@
 //   --run    runs the test files in a working copy of the base (a git worktree, the files written in from HEAD, and
 //            what the project installed beside each package.json linked in by mutate.mjs's linkInstalled, so that a
 //            link to a workspace's own package leads to the base's copy of it, never HEAD's), each file a run of its
-//            own with `node <the file's path in the copy>` from the copy's root, at most LIMIT seconds each, until one
-//            fails; a test stopped at its limit counts as no failure, and a test file that is a link in HEAD is named
-//            and not run. Where the base's manifest names in its row *test system* a system other than the one this
-//            runs on (tool-hooks.mjs, testsElsewhere), none is run: it says the tests run there alone and that the run
+//            own with `node <the file's path in the copy>` from the copy's root, at most LIMIT seconds each and BUDGET
+//            in all, until one fails. A test stopped at its limit or left past the budget counts as no failure and
+//            is named, as is a test file that is a link in HEAD and not run. Where the base's manifest names in its
+//            row *test system* a system other than the one this runs on (tool-hooks.mjs, testsElsewhere), none is
+//            run: it says the tests run there alone and that the run
 //            the bug's builder records on the pull request shows its test fail on the base, and passes (tasks/tests.md, "Tests are asked only where they can run"). BUGS, the line --bugs wrote, names the issues in what it says.
 // How a test file runs is read, never guessed (tasks/rules.md, "What can be read is never asked or declared"):
 // from the test script of the package.json at the base's root, as mutation-tools.mjs's testRunner reads it for the
@@ -63,8 +64,8 @@ import { groupOf } from "./shape-baseline.mjs";
 import { isObject } from "./shape-config.mjs";
 guardProcess();
 
-// The seconds a test file may run on the base: past them it is stopped, and counts as no failure.
-export const LIMIT = 300;
+// Seconds per file and in all, leaving ten minutes of own-description.yml's bugs job for setup and cleanup (#2221).
+export const LIMIT = 300, BUDGET = 1200;
 // The endings of a file node runs by itself.
 export const NODE_RUNS = [".js", ".mjs", ".cjs"];
 const BUGS = /^#\d{1,9}(?: #\d{1,9})*$/u;
@@ -117,6 +118,9 @@ export function readsNone(packageJson, tests) {
 export function verdict(results, { base, bugs = "the bug it closes" }) {
   const failed = results.filter(r => r.result === "failed"), at = String(base).slice(0, 12);
   if (failed.length) return { failed, line: `${plain(failed[0].file)}, a test file it adds or changes, fails on its base ${at}, so a test is seen to fail where ${bugs} is not yet mended or built` };
+  if (results.some(r => r.result === "timeout" || r.result === "unrun")) {
+    return { failed, mend: own`proof for ${bugs} is incomplete: no test was seen to fail on the base ${at} and some runs timed out or could not start within the ${BUDGET} s budget (tasks/bugs.md, tasks/done-when.md). Mend: shorten the slow tests or move unrelated changes to a separate pull request so the test that fails on the base and passes with the change runs within the budget. Where a bug cannot be made to happen, the pull request closes nothing and says so` };
+  }
   return { failed, mend: own`it closes ${bugs}, a bug labelled \`${KIND}\` or a feature whose "Done when" names a test written first as its proof, and none of the ${results.length} test file${results.length === 1 ? "" : "s"} it adds or changes fails on its base ${at}, so no test is seen to fail before the change (tasks/bugs.md, "A bug is made to happen before it is mended"; tasks/done-when.md, "An entry says how done will be judged"). Mend: run the test on the commit the work started from (check that commit out with the test file alone written in) and change it until it fails there and passes with the change; where a bug cannot be made to happen, the pull request closes nothing, says so, and adds what would catch the bug next time; where a feature's proof is no test written first, its "Done when" line names the proof it has` };
 }
 
@@ -211,13 +215,20 @@ export function copyAt(root, base, files, scratch, links) {
 export const bare = env => Object.fromEntries(Object.entries(withoutMark(env)).filter(([k]) =>
   !/(?:^|_)(?:TOKEN|SECRET|PASSWORD|KEY|PAT|CREDENTIALS?)(?:_|$)/iu.test(k) && !/^GITHUB_(?:ENV|OUTPUT|PATH|STATE|STEP_SUMMARY)$/iu.test(k) && !/^ACTIONS_/iu.test(k)));
 
-// The runs of the files `wanted` in the copy `copy`, each said, until one fails (one failure decides, so the rest are
-// not run: each may take its limit): [{ file, result, took }].
+// Stop at the first failure. Once the runs spend their budget, name each remaining file without starting it.
 async function runEach(copy, wanted) {
   const results = [], skipped = new Set(copy.skipped.map(([f]) => f));
+  let remaining = BUDGET * 1000; // whole milliseconds, as mutate.mjs measures them
   for (const file of wanted.filter(f => !skipped.has(f))) {
-    const r = await run(path.join(copy.dir, file), copy.dir, LIMIT, bare(process.env));
-    console.log(`ok   ${plain(file)} on the base: ${r.result === "timeout" ? `stopped at its limit of ${LIMIT} s, which counts as no failure` : `${r.result} (${r.took.toFixed(1)} s)`}`);
+    const limit = Math.min(LIMIT, remaining / 1000);
+    if (limit <= 0) {
+      console.log(`ok   not run on the base: ${plain(file)}, the ${BUDGET} s budget was spent`);
+      results.push({ file, result: "unrun" });
+      continue;
+    }
+    const r = await run(path.join(copy.dir, file), copy.dir, limit, bare(process.env));
+    remaining -= Math.round(r.took * 1000);
+    console.log(`ok   ${plain(file)} on the base: ${r.result === "timeout" ? `stopped at its limit of ${limit} s, which counts as no failure` : `${r.result} (${r.took.toFixed(1)} s)`}`);
     results.push({ file, ...r });
     if (r.result === "failed") break;
   }
