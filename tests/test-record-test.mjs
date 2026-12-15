@@ -75,6 +75,13 @@ const junit = fromJunit({
 });
 ok(same(junit.map(r => [r.test, r.seconds, r.passed, r.key]), [["test/c-test.mjs", 2, true, "1.xml"], ["test/d-test.mjs", 2, false, "1.xml"], ["test/d-test.mjs", 3, false, "2.xml"], ["test/e-test.mjs", 0, null, "3.xml"]]), "a JUnit report is a run: each file's cases summed, failed where one fails or errs, and none passed where none ran", JSON.stringify(junit));
 ok(same(junit.map(r => r.cases), [{ passed: 2, failed: 0, notRun: 1 }, { passed: 0, failed: 1, notRun: 0 }, { passed: 0, failed: 1, notRun: 0 }, { passed: 0, failed: 0, notRun: 1 }]), "a case a JUnit report marks <skipped> is counted as not run, never as passed (#457, point 3)", JSON.stringify(junit));
+const beganCases = Date.now(), unclosedCases = fromJunit({
+  "8.xml": `<testcase file="x"><failure/></testcase>${"<testcase>".repeat(40000)}<testcase file="x" time="2"/>`,
+});
+ok(Date.now() - beganCases < 500 && same(unclosedCases.map(r => [r.test, r.seconds, r.cases]), [["x", 2, { passed: 1, failed: 1, notRun: 0 }]]),
+  "40,000 unclosed <testcase> elements take linear time and leave the complete cases on either side (#2434)", `${Date.now() - beganCases} ms ${JSON.stringify(unclosedCases)}`);
+const beganTags = Date.now(), unfinished = fromJunit({ "9.xml": "<testcase".repeat(40000) });
+ok(Date.now() - beganTags < 500 && !unfinished.length, "40,000 unfinished opening tags take linear time too", `${Date.now() - beganTags} ms ${JSON.stringify(unfinished)}`);
 // A case holding many unclosed CDATA openings is read in one pass, not once for each (#2019, point 7: 40,000 took 1.9 s).
 const began = Date.now(), unclosed = fromJunit({ "5.xml": `<testcase file="tests/x-test.mjs" time="1"><system-out>${"<![CDATA[".repeat(40000)}</system-out><skipped/></testcase>` });
 ok(Date.now() - began < 500 && unclosed.length === 1 && unclosed[0].cases.notRun === 1, "a case with 40,000 unclosed CDATA openings is read in linear time, its elements as they stand", `${Date.now() - began} ms ${JSON.stringify(unclosed)}`);
