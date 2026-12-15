@@ -26,7 +26,7 @@ export function wronglyOf(issues, { from, to, owner, known, steps }) {
   for (const i of issues) {
     const at = Date.parse(i.created_at);
     if (i.pull_request || i.state_reason === "not_planned" || !own || String(i.user?.login ?? "").toLowerCase() !== own || !(at >= a && at < b)) continue;
-    const named = new Set(wronglyIn(i.body).map(x => currentStep(steps, x)));
+    const named = new Set(wronglyIn(i.body).map(x => currentStep(steps, x)?.key));
     for (const step of named) if (known.has(step)) out[step] = (out[step] ?? 0) + 1;
   }
   return out;

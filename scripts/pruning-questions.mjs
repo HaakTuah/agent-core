@@ -43,12 +43,30 @@ export const hooksOf = settings => new Set([...String(settings ?? "").matchAll(/
 // The files whose bugs count against a rule held by `checks`: each check and its test.
 export const checkFiles = checks => [...new Set(checks.flatMap(c => [c, testOf(c)]).filter(Boolean))];
 
-// Only a former name proven by stepsAt can replace a missing key. An exact name needs no history.
-export function currentStep(steps, key) {
-  const mark = key.indexOf("#"), file = key.slice(0, mark), name = key.slice(mark + 1), list = steps?.[file];
-  if (mark < 1 || !Array.isArray(list) || list.some(st => st.name === name)) return key;
-  const renamed = list.find(st => st.was?.(name));
-  return renamed ? `${file}#${renamed.name}` : key;
+// A reused name can identify different checks, even when it still exists. A saved revision always needs proof.
+// Plain lists supplied without history can answer only unversioned exact matches.
+export function currentStep(steps, key, revision, head) {
+  const mark = key.indexOf("#"), file = key.slice(0, mark), resolve = steps?.[file]?.resolve;
+  if (resolve) return resolve(key.slice(mark + 1), revision, head);
+  return revision === undefined ? { key } : null;
+}
+
+function sumFires(done, steps, unread) {
+  const fired = {};
+  for (const span of done) {
+    for (const [key, n] of Object.entries(span.fired ?? {})) {
+      const file = key.split("#", 1)[0];
+      const match = currentStep(steps, key, span.fireRevisions?.[file]);
+      if (!match) {
+        if (n > 0) unread.add(file);
+        // Keep unmatched historic keys visible, but never credit a present step on the strength of its name.
+        if (!Array.isArray(steps?.[file]) || steps[file].some(x => key === `${file}#${x.name}`)) continue;
+      }
+      const id = match?.key ?? key;
+      fired[id] = (fired[id] ?? 0) + n;
+    }
+  }
+  return done.some(x => x.fired) ? fired : undefined;
 }
 
 // The counts that say a rule changed what happens, over every recorded pruning `p` (pruning-record.mjs's ordered()):
@@ -56,18 +74,12 @@ export function currentStep(steps, key) {
 // `whole`, whether that start reaches back to the core's start, `since` (a day, or null where git cannot say).
 export function ever(p, since, steps) {
   const now = p.at(-1), done = p.filter(x => x.recorded);
-  const sum = k => {
-    const got = done.filter(x => x[k]);
-    if (!got.length) return undefined;
-    const out = {};
-    for (const x of got) for (const [y, n] of Object.entries(x[k])) {
-      const key = k === "fired" ? currentStep(steps, y) : y;
-      out[key] = (out[key] ?? 0) + n;
-    }
-    return out;
-  };
+  const unread = new Set(done.flatMap(x => Array.isArray(x.unreadFires) ? x.unreadFires : []));
+  const fired = sumFires(done, steps, unread), counted = done.filter(x => x.prevented);
+  const prevented = counted.length ? {} : undefined;
+  for (const x of counted) for (const [key, n] of Object.entries(x.prevented)) prevented[key] = (prevented[key] ?? 0) + n;
   const from = done.map(x => x.from).filter(Boolean).sort()[0] ?? now.from ?? null;
-  return { ...now, fired: sum("fired"), prevented: sum("prevented"), from, whole: Boolean(since && from && from.slice(0, 10) <= since) };
+  return { ...now, fired, prevented, unreadFires: [...unread], from, whole: Boolean(since && from && from.slice(0, 10) <= since) };
 }
 
 const times = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -120,8 +132,11 @@ function unrunOf(cases, now) {
 // Why the record cannot say a rule changes nothing: a check run by no step, or spans that do not reach back to the
 // core's start or whose failed steps or corrections were not counted.
 function unreadOf(checks, runs, now) {
+  const gaps = new Set(now.unreadFires ?? []);
+  const uncertain = checks.filter((c, i) => runs[i]?.some(id => gaps.has(id.split("#", 1)[0])));
   const idle = checks.filter((c, i) => !runs[i]?.length);
   return [
+    ...(uncertain.length ? [`the workflow history cannot identify every failed step for ${uncertain.join(", ")}`] : []),
     ...(idle.length ? [`its check is run by no step of a workflow (${idle.join(", ")})`] : []),
     ...(checks.length && !now.fired ? ["the span's failed steps were not counted"] : []),
     ...(checks.length && now.fired && !now.whole ? [`its check's fires before ${now.from ?? "the first span"} were not counted, or the core's start could not be read from git`] : []),

@@ -244,6 +244,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      are said unread and each finding is only noted; the base is written from git's own blobs, no link out of the project
      followed, no path out of its folder written and no attribute applied, and lychee is given only Markdown files whose names hold no control character; hostile tests:
      `tests/links-test.mjs`.
+   - the first-parent history of workflows for the pruning (`scripts/pruning-history.mjs`), read only from Git's
+     log and blobs for `.github/workflows/`, with no name or revision from a run or record given to Git.
+     limits: 4 Git queries of 10 seconds each, 1 MiB of log and 4,096 changes, 1 MiB per blob, 64 MiB per batch
+     and 64 MiB of text counting repeated blobs, 256 K characters and 5,000 steps per workflow version. Where
+     history cannot identify a failed step, the affected rule needs other evidence or stays unjudged.
+     hostile tests: `tests/pruning-read-test.mjs`.
    - a project's build, package and workflow files: read by the licence, exact-versions, NuGet, workflow and agent-tools
      checks and the reader of where the tests run (`scripts/licences.mjs`, `scripts/exact-versions.mjs`,
      `scripts/nuget.mjs`, `scripts/workflows.mjs`, `scripts/agent-tools.mjs`, `scripts/runners.mjs`), the reader of a
