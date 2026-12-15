@@ -10,6 +10,8 @@
 // project's runner is known by a number, the output of the project's own checks stays in files on that runner, and the
 // bug it files names no project; a session where gh answers for the owner's account runs --local to see which project
 // each number was, which runs no project's code. Git, gh and Node's own modules.
+// Last line: yes
+// Done: only the core's scheduled daily try may ask greenMain to disregard its own active look.
 //
 //   node scripts/daily-try.mjs --green                  main's newest green commit, or TRIAL_SHA alone where given
 //   node scripts/daily-try.mjs --list                   the owner's own projects counted (GH_TOKEN: the owner's
@@ -237,11 +239,13 @@ const whole = v => (/^\d+$/u.test(String(v)) ? Number(v) : NaN);
 // --green: the commit to try, main's newest whose checks all passed, read from the core's checkout at `root` (a work
 // tree or a bare repository) and printed alone; the exit code. No commit to try is no failure: it prints nothing, and
 // the try's steps after it do not run. Main's history unread is one, saying the mend (#1544).
-export function green(root, ask, trial = "") {
+export function green(root, ask, env = process.env) {
+  const { TRIAL_SHA: trial = "" } = env;
+  const dailyRun = trial === "" && env.GITHUB_REPOSITORY === CORE && env.GITHUB_EVENT_NAME === "schedule" ? env.GITHUB_RUN_ID : "";
   let g;
-  try { g = greenMain(root, ask, undefined, trial); }
+  try { g = greenMain(root, ask, undefined, undefined, dailyRun, trial); }
   catch { return fail(ownMend`main's history could not be read from the core's checkout, so no commit to try was found (not none green). Mend: check out the core with its branch main and its history (actions/checkout with fetch-depth: 0, as own-look.yml's try-list does), then start the look again.`); }
-  if (!g.sha && trial !== "") return fail(ownMend`the requested trial commit could not be confirmed green on main. Mend: give the full SHA of a commit of main whose push checks passed, and start the trial again.`);
+  if (!g.sha && trial !== "") return fail(ownMend`the requested trial commit could not be confirmed green on main. Mend: check the full SHA on main and its push, scheduled and Windows results, then retry the daily try when the checks pass and can be read in time.`);
   if (g.sha) console.log(g.sha); else console.error(`${g.said}: nothing to try today; the next day's run tries again.`);
   return 0;
 }
@@ -274,7 +278,7 @@ export function local(gh = ghApi, say = console.log) {
 
 // Each command (the script's head), by its flag; each takes the command's arguments and gives the exit code.
 const COMMANDS = {
-  "--green": () => green(ROOT, undefined, process.env.TRIAL_SHA),
+  "--green": () => green(ROOT),
   "--list": () => {
     try { list({ signedIn: process.env.SIGNED_IN === "true", out: toOutput }); return 0; } catch { return fail(UNREAD); }
   },

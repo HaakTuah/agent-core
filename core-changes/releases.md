@@ -161,7 +161,7 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   the core no read-only sign-in to the owner's private projects, the Actions secret `PROJECTS_READ`; then only the
   public ones are tried, and the look files the issue that asks for it, labelled `needs-owner`, closing it once given.
   Its trigger is the look's run each day, never a merge. For a release's trial a builder may also start
-  `own-look.yml` on `main` with `trial_sha`, a full commit of `main` whose push checks passed (#2023). That runs
+  `own-look.yml` on `main` with `trial_sha`, a full commit of `main` that passes the same checks (#2023). That runs
   just the try at that commit, with no filing or fallback to a newer commit. It does not mean that anything is
   written to a project, a draft
   included, which stays at a release's trial (#1334); that a project's own jobs run it or are billed for it; that a

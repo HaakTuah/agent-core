@@ -4,6 +4,8 @@ Read before a task changes a rule, a feature or how the computer players play, b
 and before a polish-lane task: the kinds `game-rule`, `screen` and `polish`. A feature is any move, rule or power a
 player can choose to use.
 
+Issue numbers refer to agent-core.
+
 These rules hold for every game. Those for a kind of game stand in a part of their own beside this file, taken with
 it and left out with it, as a project takes or leaves any module: `kinds/game/game-design.designed.md`, a game the project
 designs; `kinds/game/game-design.model-players.md`, a game with model players; `kinds/game/game-design.online.md`, a game played

@@ -1,5 +1,5 @@
 // Tests the count of review sessions a revision (scripts/review-sessions.mjs; tasks/reviews.md, point 1; #2048, #2466)
-// through stand-ins for GitHub's comments: one code and one security verdict a revision pass; a second of a kind is
+// through stand-ins for GitHub's comments: one combined verdict plus one focused where needed. In paired mode one code and one security verdict a revision pass; a second of a kind is
 // named where Codex gave a sign of that kind on the revision (its summary, a receipt for its code review, a find), and
 // given to the fallback reviewer where it gave none, a third named all the same; only the owner's posted reviews count,
 // a note that none is needed, a quoted line and a review that names no commit not; a design check after one that found
@@ -22,6 +22,25 @@ const code = sha => post(`Code review: ${sha}`), security = sha => post(`Securit
 const summary = (codeSha, securitySha) => ({ user: codex, created_at: at(), body: `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 ${JSON.stringify({ code_review: { commit_sha: codeSha, status: "completed" }, security_review: { commit_sha: securitySha, status: "completed" } })} -->\n<details>the table</details>` });
 const receipt = sha => ({ user: codex, created_at: at(), body: `<!-- codex-review-receipt:v1 -->\n\nCodex Review: no major issues.\n\n**Reviewed commit:** \`${sha}\`` });
 const find = (sha, security = false) => ({ user: codex, created_at: at(), original_commit_id: sha, in_reply_to_id: null, body: `${security ? "<!-- codex-security-review-finding:v1 -->\n" : ""}**![P2 Badge](https://img.shields.io/badge/P2-yellow)** a find` });
+
+const combined = (sha, effects = "none", base = C) => post(`Code review: ${sha}`, `Base: ${base}\nEffects: ${effects}\nDesign: checked.`);
+const focused = sha => post(`Code review: ${sha}`, `Base: ${C}\nFocus: authority`);
+const pair = [combined(A, "authority"), focused(A)];
+const legitimate = pastOne([...pair, summary(A, A), combined(B)], "owner");
+ok(!legitimate.revisions.length && !legitimate.designs, "an automatic start adds no duplicate to a combined and focused reading", JSON.stringify(legitimate));
+const changedBase = pastOne([...pair, combined(A, "none", B)], "owner");
+ok(!changedBase.revisions.length, "the same head on a changed base can need fresh judgment", JSON.stringify(changedBase));
+for (const [posts, kind] of [
+  [[combined(A), combined(A)], "combined"],
+  [[...pair, focused(A)], "focused"],
+  [[focused(A), combined(A)], "focused"],
+]) {
+  const repeated = pastOne(posts, "owner", () => { throw new Error("no hosted sign needed"); });
+  ok(repeated.revisions.length === 1 && repeated.revisions[0][kind] > repeated.revisions[0].allowed[kind],
+    "a second full reading, repeated focus and focus with no material effect are flagged", JSON.stringify(repeated));
+  const text = body([{ number: 9, ...repeated }]);
+  ok(text.includes(kind + " verdict") && text.includes("on cccccccccccc") && !text.includes("Codex"), "explain combined assignments without assuming a host", text);
+}
 
 // One of each a revision, on two revisions: nothing.
 let got = pastOne([code(A), security(A), code(B), security(B), summary(B, B)], "owner");
@@ -77,6 +96,18 @@ const text = body([{ number: 7, revisions: [{ sha: A, code: 1, security: 2, allo
 ok(/^- #7, revision aaaaaaaaaaaa: 2 security verdicts \(1 given: Codex gave a sign\)$/mu.test(text) && /^- #7: 1 design check after one that found nothing blocking$/mu.test(text) && !/code verdict/.test(text),
   "the issue names each revision past the rule, its kind past it alone, and each design check repeated", text);
 
+// A receipt covers only code. The third security post can be a correction, so the count alone cannot settle duplication.
+const mixed = pastOne([receipt(A), code(A), code(A), security(A), security(A), post(`Security review: ${A}`, "Blocking findings: 0.\nOther findings: 0.\nScore: 8 of 10.\nCorrection to the preceding post.")], "owner");
+const report = body([{ number: 8, ...mixed }]);
+ok(TITLE === "Reviews past one session a revision" && report.startsWith("**Possible repeated verdicts**"),
+  "name what was counted while retaining the scheduled issue's existing key", report);
+ok(/2 code verdicts .*1 given: Codex gave a sign.*3 security verdicts .*2 given: Codex gave no sign.*direct or fallback second/u.test(report),
+  "the report explains both allowances on one revision when only the code review has a hosted sign", report);
+ok(/measure posted verdicts.*briefs show which sessions/u.test(report) && /direct readings, fallback and late results before judging duplication/u.test(report),
+  "the report distinguishes verdict counts from the sessions behind them and asks what ran before judging duplication", report);
+ok(/mended by posting it anew.*counts here as a second.*passes over/u.test(report),
+  "a reposted correction raises the count but the investigator passes over it", report);
+
 // mergedSince and the look's reader, through a stand-in for gh: of the closed pull requests, #3 merged in the window
 // into main, #2 into another branch, #4 not merged, the rest before the window; no page is read past one that ends older.
 const NOW = "2026-12-10T20:00:00Z";
@@ -102,6 +133,12 @@ let d = dueIssue({ repo: "o/n", owner: "owner", at: NOW }, gh([summary(A, A), co
 ok(d.title === TITLE && d.owner === false && /#3, revision aaaaaaaaaaaa: 2 security verdicts/.test(d.body), "the look's reader names a merged pull request's revision past the rule", JSON.stringify(d));
 d = dueIssue({ repo: "o/n", owner: "owner", at: NOW }, gh([code(A), security(A)]));
 ok(d.title === TITLE && d.body === null && !d.unread, "none past the rule: the body is null, so the look closes the issue", JSON.stringify(d));
+// The existing comment feed cannot establish which of two identical posts followed a ready mark.
+const draft = combined(A);
+routes.length = 0;
+d = dueIssue({ repo: "o/n", owner: "owner", at: NOW }, gh([{ ...draft, id: 31 }, { ...draft, id: 32, created_at: at() }]));
+ok(routes.length === 3 && /2 combined verdicts/u.test(d.body) && /Exclude.*required confirmation.*draft.*after readiness/u.test(d.body),
+  "keep the count, exclude required confirmations from follow-up and request no timeline", JSON.stringify(d));
 d = dueIssue({ repo: "o/n", owner: "owner", at: NOW }, () => { throw new Error("HTTP 502"); });
 ok(d.body === null && /could not be read: HTTP 502/.test(d.unread), "GitHub not answering is said as unread, so the issue stands as it is", JSON.stringify(d));
 ok(dueIssue({ repo: "", owner: "owner", at: NOW }, gh([])) === null, "no repository named: no issue at all");

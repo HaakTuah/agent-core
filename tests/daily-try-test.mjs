@@ -280,7 +280,7 @@ for (const name of ["game-one", "tool-two"]) {
     console.log = l => said.out.push(String(l)); console.error = l => said.err.push(String(l));
     try { return fn(); } finally { [console.log, console.error] = [log, error]; }
   };
-  const runs = (conclusion) => () => JSON.stringify({ total_count: 1, workflow_runs: [{ name: "tests", path: ".github/workflows/tests.yml", status: "completed", conclusion }] });
+  const runs = (conclusion) => () => JSON.stringify({ total_count: 1, workflow_runs: [{ name: "tests", path: ".github/workflows/tests.yml", event: "push", status: "completed", conclusion }] });
   const tree = path.join(tmp, "green-tree");
   fs.mkdirSync(tree);
   git(tree, "init", "--quiet", "--initial-branch=main");
@@ -293,13 +293,13 @@ for (const name of ["game-one", "tool-two"]) {
     ok(code === 0 && said.out.join() === head && !said.err.length, `--green from ${what} prints main's newest green commit alone`, JSON.stringify({ code, ...said }));
   }
   const parent = git(tree, "rev-parse", "HEAD~1");
-  const tried = heard(() => green(tree, route => route.includes(`head_sha=${parent}&`) ? runs("success")() : "", parent));
+  const tried = heard(() => green(tree, runs("success"), { TRIAL_SHA: parent }));
   ok(tried === 0 && said.out.join() === parent, "a trial gets exactly the green main commit requested even where main moved");
   for (const bad of ["a".repeat(41), [head], "<script>", "../main", "1", SHA, null]) {
-    const refused = heard(() => green(tree, runs("success"), bad));
+    const refused = heard(() => green(tree, runs("success"), { TRIAL_SHA: bad }));
     ok(refused === 1 && !said.out.length && /Mend:/u.test(said.err.join()), "an invalid candidate or one outside main never falls back to newest");
   }
-  ok(heard(() => green(tree, runs("failure"), parent)) === 1 && !said.out.length, "a red trial candidate is refused, never substituted");
+  ok(heard(() => green(tree, route => runs(route.includes(`head_sha=${parent}&`) ? "failure" : "success")(), { TRIAL_SHA: parent })) === 1 && !said.out.length, "a red trial candidate is refused, never substituted");
   const none = heard(() => green(tree, runs("failure")));
   ok(none === 0 && !said.out.length && /nothing to try today/u.test(said.err.join()), "--green where no commit is green prints nothing, says nothing is tried today, and fails nothing", JSON.stringify({ none, ...said }));
   const bare = path.join(tmp, "green-none");

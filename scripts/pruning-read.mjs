@@ -180,7 +180,7 @@ export async function counts({ repo, from, to, owner, gh, all, numbers, stepsOfR
   const checks = cost.costs({ fired, ran, wrongly: cost.wronglyOf(bugs, { ...span, known }), weak: cost.weakOf(inline, { from, to, steps, known }) });
   const of = {
     findings: key => findings.get(ruleOf(key)) ?? 0,
-    "check fires": key => stepsOfRule(key).reduce((sum, x) => sum + (fired[x] ?? 0), 0),
+    "check fires": key => [...new Set(stepsOfRule(key))].reduce((sum, x) => sum + (fired[x] ?? 0), 0),
   };
   const nums = Object.fromEntries(Object.entries(numbers).filter(([, n]) => NUMBER.test(n)).map(([key, n]) => {
     const what = NUMBER.exec(n)[1];

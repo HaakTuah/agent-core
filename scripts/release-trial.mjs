@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { aRepository, liesOutside } from "./guards.mjs";
+import { TRIAL } from "./trial-path.mjs";
 import { COUNTS, LEGS_MAX, CHECKS_MAX, problems, trialCounts } from "./daily-try-file.mjs";
 import { answersOf, syncCounts, syncFormed, syncSaid } from "./trial-sync.mjs";
 import { draftFormed, draftHeld, draftRecord, draftSaid, draftReadingsOf, draftsIn, draftsShort } from "./trial-draft-record.mjs";
@@ -22,7 +23,7 @@ export { COUNTS };
 const RUN_FROM = "(run from)";
 
 // The record of the trial: counts alone, never a project's name, its jobs or its code.
-export const TRIAL = "reports/release-trial.json";
+export { TRIAL };
 // The branch of the core's repository a trial pushes at its start to the commit it tries, read by release-due.mjs's
 // trialRuns (#2445): moved only forward, by a later trial.
 export const TRIAL_BRANCH = "release-trial";
