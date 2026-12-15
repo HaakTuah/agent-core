@@ -48,9 +48,15 @@ still apply. A local functional test cannot establish who published an artifact.
    sources, check inputs and results, limits, remaining risks, findings, decisions and both
    readers' reasoning. Address every adverse finding. A fresh successor must be able to
    verify the work without the previous installation. Keep private evidence private.
-4. **Verify again before integration.** Independently recheck the owner's current decision,
-   default branch tip, PR head, proof and effective host rules. Hold on doubt, disagreement,
-   withdrawal, changed inputs, missing evidence or any blocker. Retain every other check and
+4. **Verify again before integration.** Under floor topic 3 the builder must rule out
+   auto-merge, merge queues and any other delayed route unless it enforces all recovery
+   conditions at the moment of merge.
+   Once all gates pass, the merger independently rechecks the owner's current decision,
+   exact base and head, proof and effective host rules, then merges immediately. For example,
+   use a merge that rejects a changed head while the merger has exclusive control of all
+   updates to the base, including automated ones, from recheck through merge.
+   Hold if the approved pair cannot be preserved, or on doubt, disagreement, withdrawal,
+   changed inputs, missing evidence or any blocker. Retain every other check and
    approval. Only the named review duties under rules 3 and 8 and their associated procedures
    and evidence can be satisfied by the proved replacements. If a review status remains
    pending solely because it cannot represent that proof, use the proof for merge only
