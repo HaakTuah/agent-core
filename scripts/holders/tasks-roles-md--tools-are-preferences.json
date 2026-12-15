@@ -1,4 +1,9 @@
 {
   "rule": "tasks/roles.md: Tools are preferences",
-  "behind": [232, 248]
+  "behind": [
+    232,
+    248,
+    "#2649"
+  ],
+  "noCheck": "Prior use cannot prove a tool was available for this role when the session was started."
 }

@@ -29,8 +29,8 @@ of these rules read the *shape check*'s config.
   once it is marked ready, and again on each push after, and runs nothing on a draft. Nothing changes it. The trigger is
   a workflow that runs tests on a pull request: whoever writes or changes it gives its trigger the types opened,
   synchronize, reopened and ready_for_review and skips each of its jobs on a draft; and a builder runs in its own
-  working copy the suites its change reaches when `tasks/reviews.md`, point 10, says ("The session's own run comes
-  first"). It does not mean a builder pushes less: it pushes after every commit
+  working copy the checks `tasks/reviews.md`, point 10, asks for ("The session's own run comes first").
+  It does not mean a builder pushes less: it pushes after every commit
   (`roles/shared/work-flow.md`). Reason: a newer push can waste a draft's whole run. Held in a project by the sync's
   step "the project's tests at the pace of a release" (`scripts/step-checks-ready.mjs`) for each job that starts a
   suite through the shape check, as every suite is started; in the core by `tests/steps-test.mjs` for the step and
