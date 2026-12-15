@@ -7,6 +7,7 @@
 import { aRepository, parseBounded } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
 import { ghApi } from "./labels.mjs";
+import { defaultBranch, listPage } from "./pull-pages.mjs";
 import { COUNT, lastMerged, median } from "./wait.mjs";
 import { own } from "./own-mend.mjs";
 
@@ -15,16 +16,19 @@ export class Refused extends Error {}
 export const refuse = (what, mend) => { throw new Refused(own`${what}. Mend: ${mend}`); };
 export const json = text => parseBounded(text || "null");
 
-// A pull request's timeline, its first 10 pages of 100 events, each an object (merge-wait.mjs reads it too).
+// A full tenth page or a missing row can hide the removal of a label. Expose that uncertainty to merge-wait.mjs.
 export function timeline(repo, n, gh) {
   const all = [];
+  let complete = true;
   for (let page = 1; page <= 10; page++) {
-    const rows = json(gh(`repos/${repo}/issues/${n}/timeline?per_page=100&page=${page}`));
-    if (!Array.isArray(rows)) break;
-    all.push(...rows.filter(e => e && typeof e === "object"));
-    if (rows.length < 100) break;
+    const rows = listPage(`repos/${repo}/issues/${n}/timeline?per_page=100&page=${page}`, gh);
+    for (const e of rows) {
+      if (e && typeof e === "object") all.push(e);
+      else complete = false;
+    }
+    if (rows.length < 100) return { rows: all, complete };
   }
-  return all;
+  return { rows: all, complete: false };
 }
 
 // The time of a pull request's last marking ready, from its timeline, or null where it was never a draft.
@@ -48,7 +52,7 @@ function pushesRun(repo, p, gh) {
 // each that opened as a draft: a lane's time from its start to ready, new-lane.mjs) }.
 export function measure({ repo, count = COUNT, gh = ghApi }) {
   if (!aRepository(repo)) refuse(`${JSON.stringify(String(repo)).slice(0, 80)} names no repository`, "name it as <owner>/<name>");
-  const branch = json(gh(`repos/${repo}`)).default_branch;
+  const branch = defaultBranch(repo, gh);
   // (those into the default branch are kept before the sample is cut, so the merge before the oldest is one of them)
   const into = p => Number.isSafeInteger(p.number) && p.base?.ref === branch && timeOf(p.merged_at) !== null && typeof p.head?.ref === "string";
   const merged = lastMerged(repo, count + 1, gh, into)
@@ -56,7 +60,7 @@ export function measure({ repo, count = COUNT, gh = ghApi }) {
   const pushes = [], minutes = [], built = [];
   merged.forEach((p, i) => {
     if (i === 0 && merged.length > count) return;
-    const rows = timeline(repo, p.number, gh), ready = readyIn(rows) ?? timeOf(p.created_at), first = firstReadyIn(rows);
+    const { rows } = timeline(repo, p.number, gh), ready = readyIn(rows) ?? timeOf(p.created_at), first = firstReadyIn(rows);
     if (first !== null && timeOf(p.created_at) !== null) built.push(Math.max(0, (first - timeOf(p.created_at)) / 60000));
     const turn = Math.max(ready ?? 0, i > 0 ? timeOf(merged[i - 1].merged_at) : 0);
     minutes.push(Math.max(0, (timeOf(p.merged_at) - turn) / 60000));

@@ -1,8 +1,9 @@
 // The wait from ready to merge (tasks/test-runs.md, "Ready work has a time mark"; #2217), for every project that takes the
 // core: of the last merged pull requests into the default branch, the hours from each one's last marking ready (its
 // opening, where it was never a draft) to its merge, their median and 90th percentile, and the pull requests open when
-// it is read, ready and draft apart; the median held to the mark the shape check's config gives under "merge-wait" (8
-// hours where it gives none, which shape.mjs lets rise only with a reason). Of each one past the mark it splits the
+// it is read, ready and draft apart. Only the median held to the mark leaves out time under needs-owner (#2343).
+// The shape check's "merge-wait" mark defaults to 8 hours and rises only with a reason. For each PR whose
+// elapsed time is past the mark it splits the
 // hours, from its timeline and its commits' checks, by what held it, each minute counted once, in this order: a wait on
 // the owner (the label needs-owner on it), its rounds of fixes (from a review's blocking answer to the next commit),
 // its wait for its reviews (from its marking ready and from each commit after it to the next review's answer), its
@@ -23,6 +24,7 @@ import fs from "node:fs";
 import { aCommit, aLogin, aRepository } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
 import { ghApi } from "./labels.mjs";
+import { defaultBranch, listPage } from "./pull-pages.mjs";
 import { COUNT, lastMerged, latest } from "./wait.mjs";
 import { json, readyIn, refuse, Refused, timeline } from "./merge-line-measure.mjs";
 import { reviewEvents } from "./review-comments.mjs";
@@ -42,16 +44,16 @@ export const HELD = { owner: "waiting on the owner (`needs-owner`)", fixes: "rou
 const HOUR = 3600000;
 
 const tenth = x => Math.round(x * 10) / 10;
-// (the median of hours, and their 90th percentile by the nearest rank, each to a tenth; null of none)
-export const medianOf = xs => { const s = [...xs].sort((a, b) => a - b), k = s.length >> 1; return s.length ? tenth(s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2) : null; };
+// Compare the median before rounding. Display elapsed hours and the nearest-rank 90th percentile in tenths.
+const median = xs => { const s = [...xs].sort((a, b) => a - b), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
+export const medianOf = xs => xs.length ? tenth(median(xs)) : null;
 export const p90Of = xs => { const s = [...xs].sort((a, b) => a - b); return s.length ? tenth(s[Math.ceil(0.9 * s.length) - 1]) : null; };
 
 // The pull requests open now, ready and draft apart, of at most 10 pages.
 function openNow(repo, gh) {
   const open = { ready: 0, draft: 0 };
   for (let page = 1; page <= 10; page++) {
-    const rows = json(gh(`repos/${repo}/pulls?state=open&per_page=100&page=${page}`));
-    if (!Array.isArray(rows)) break;
+    const rows = listPage(`repos/${repo}/pulls?state=open&per_page=100&page=${page}`, gh);
     for (const p of rows) if (p && typeof p === "object") open[p.draft === true ? "draft" : "ready"]++;
     if (rows.length < 100) break;
   }
@@ -59,21 +61,23 @@ function openNow(repo, gh) {
 }
 
 // The measure of the last `count` merged pull requests into the default branch: { read, pulls (each its number, ready,
-// merged, the merge before it, hours, timeline and head), median, p90, open }.
+// merged, the merge before it, elapsed hours and timeline), elapsed median and p90, laneMedian, open }.
 export function measure({ repo, count = COUNT, gh = ghApi }) {
   if (!aRepository(repo)) refuse(`${JSON.stringify(String(repo)).slice(0, 80)} names no repository`, "name it as <owner>/<name>");
-  const branch = json(gh(`repos/${repo}`))?.default_branch;
+  const branch = defaultBranch(repo, gh);
   const into = p => Number.isSafeInteger(p.number) && p.base?.ref === branch && timeOf(p.merged_at) !== null;
   const merged = lastMerged(repo, count + 1, gh, into).sort((a, b) => timeOf(a.merged_at) - timeOf(b.merged_at));
   const pulls = [];
   merged.forEach((p, i) => {
     if (i === 0 && merged.length > count) return;
-    const rows = timeline(repo, p.number, gh), done = timeOf(p.merged_at), ready = readyIn(rows) ?? timeOf(p.created_at);
-    if (ready === null) return;
-    pulls.push({ number: p.number, ready, merged: done, before: i > 0 ? timeOf(merged[i - 1].merged_at) : null, hours: Math.max(0, (done - ready) / HOUR), rows });
+    const { rows, complete } = timeline(repo, p.number, gh), done = timeOf(p.merged_at), ready = readyIn(rows) ?? timeOf(p.created_at);
+    if (ready === null || ready > done) refuse(`no valid start for #${p.number}`, "check its opening and ready times");
+    const spans = complete ? ownerSpans(rows, ready, done) : null;
+    pulls.push({ number: p.number, ready, merged: done, before: i > 0 ? timeOf(merged[i - 1].merged_at) : null, hours: (done - ready) / HOUR, rows, ownerSpans: spans });
   });
   const hours = pulls.map(p => p.hours);
-  return { read: pulls.length, pulls, median: medianOf(hours), p90: p90Of(hours), open: openNow(repo, gh) };
+  const waits = pulls.map(p => p.merged - p.ready - (p.ownerSpans?.reduce((sum, [a, b]) => sum + (b - a), 0) ?? 0));
+  return { read: pulls.length, pulls, median: medianOf(hours), p90: p90Of(hours), laneMedian: waits.length ? median(waits) / HOUR : null, open: openNow(repo, gh) };
 }
 
 // The spans of a commit's checks, each the latest run of a check that ran, from its start to its end: [[from, to], ...],
@@ -92,8 +96,7 @@ const text = x => (typeof x === "string" ? x : "");
 export function inlineOf(repo, number, gh = ghApi) {
   const out = [];
   for (let page = 1; page <= 10; page++) {
-    const rows = json(gh(`repos/${repo}/pulls/${number}/comments?per_page=100&page=${page}`));
-    if (!Array.isArray(rows)) break;
+    const rows = listPage(`repos/${repo}/pulls/${number}/comments?per_page=100&page=${page}`, gh);
     for (const c of rows) if (c && typeof c === "object") out.push(inlineRow({ ...c, at: c.created_at }));
     if (rows.length < 100) break;
   }
@@ -106,15 +109,35 @@ const inlineRow = c => ({ in_reply_to_id: Number.isSafeInteger(c.in_reply_to_id)
 // (an event's time: its creation, a review's submission, a commit's committer's date)
 const at = e => timeOf(e.created_at ?? e.submitted_at ?? e.committer?.date);
 
-// The spans `needs-owner` stood on it, from its labelling to its unlabelling, or to the merge.
-function ownerSpans(rows, merged) {
-  const out = [];
-  let since = null;
-  for (const { e, t } of rows.filter(r => /^(?:un)?labeled$/u.test(r.e.event) && r.e.label?.name === "needs-owner")) {
-    if (e.event === "labeled") since ??= t;
-    else if (since !== null) { out.push([since, t]); since = null; }
+// A missing event, unknown label or unreadable transition can hide a removal, so deduct nothing on that PR.
+function ownerEvents(rows, merged) {
+  const events = [];
+  for (const e of rows) {
+    if (!text(e.event) || (e.event === "ready_for_review" && timeOf(e.created_at) === null)) return null;
+    if (e.event !== "labeled" && e.event !== "unlabeled") continue;
+    if (!text(e.label?.name)) return null;
+    if (e.label.name !== "needs-owner") continue;
+    const t = timeOf(e.created_at);
+    if (t === null) return null;
+    if (t <= merged) events.push({ t, on: e.event === "labeled" });
   }
-  if (since !== null) out.push([since, merged]);
+  return events.sort((a, b) => a.t - b.t);
+}
+
+// A label is either on or off. Repeated adds cannot reset its start. Clip the disjoint spans to the wait.
+function ownerSpans(rows, ready, merged) {
+  const events = ownerEvents(rows, merged), out = [];
+  if (!events) return null;
+  let since = null;
+  for (const { t, on } of events) {
+    if (on) since ??= Math.max(ready, t);
+    else {
+      if (since === null) return null;
+      if (t > since) out.push([since, t]);
+      since = null;
+    }
+  }
+  if (since !== null && since < merged) out.push([since, merged]);
   return out;
 }
 
@@ -140,7 +163,9 @@ function checkSpans(commits, ready, span) {
 export function heldBy(p, span, owner) {
   const rows = p.rows.map(e => ({ e, t: at(e) })).filter(r => r.t !== null).sort((a, b) => a.t - b.t);
   const commits = rows.filter(r => r.e.event === "committed"), pushed = rows.filter(r => r.e.event === "committed" || r.e.event === "head_ref_force_pushed").map(r => r.t);
-  const answers = answersIn(rows, p.inline, owner), held = { owner: ownerSpans(rows, p.merged), fixes: [], reviews: [], checks: checkSpans(commits, p.ready, span), turn: [] };
+  const answers = answersIn(rows, p.inline, owner);
+  const { ownerSpans: spans = ownerSpans(p.rows, p.ready, p.merged) } = p;
+  const held = { owner: spans ?? [], fixes: [], reviews: [], checks: checkSpans(commits, p.ready, span), turn: [] };
   for (const a of answers.filter(x => x.blocking)) held.fixes.push([a.t, pushed.find(t => t > a.t) ?? p.merged]);
   for (const t of [p.ready, ...pushed.filter(x => x > p.ready)]) { const next = answers.find(a => a.t > t); if (next) held.reviews.push([t, next.t]); }
   if (p.before !== null && p.before > p.ready) held.turn.push([p.ready, p.before]);
@@ -171,7 +196,10 @@ export function markOf(root, manifest, key = "mergeWait", fallback = MERGE_WAIT)
 // The state report's line of the measure.
 export function line(m, mark) {
   if (!m?.read) return "- the wait from ready to merge: not read (no merged pull request could be read).";
-  return `- the wait from ready to merge: of the last ${m.read} merged pull requests, a median of ${m.median.toFixed(1)} h and a 90th percentile of ${m.p90.toFixed(1)} h from a pull request's last marking ready to its merge, against the mark of ${mark} h; open when read, ${m.open.ready} ready and ${m.open.draft} draft (\`merge-wait.mjs\`).`;
+  const unknown = m.pulls.filter(p => p.ownerSpans === null).map(p => `#${p.number}`);
+  const note = unknown.length ? ` Incomplete timelines for ${unknown.join(", ")}. Elapsed time retained, owner time unknown.` : "";
+  const lane = m.laneMedian > mark && tenth(m.laneMedian) <= mark ? `just over ${mark}` : m.laneMedian.toFixed(1);
+  return `- the wait from ready to merge: of the last ${m.read} merged pull requests, a median of ${m.median.toFixed(1)} h and a 90th percentile of ${m.p90.toFixed(1)} h from a pull request's last marking ready to its merge, a lane median of ${lane} h excluding \`needs-owner\` against the mark of ${mark} h; open when read, ${m.open.ready} ready and ${m.open.draft} draft (\`merge-wait.mjs\`).${note}`;
 }
 
 // The state report's line, read through gh, which says "not read", and why, where GitHub did not answer.
@@ -186,17 +214,17 @@ export function body(m, mark, splits) {
   const slowest = [...splits].sort((a, b) => b.p.hours - a.p.hours).slice(0, SLOWEST);
   const parts = s => Object.entries(s).filter(([, h]) => h > 0).map(([k, h]) => `${k === "rest" ? "the rest" : HELD[k]} ${h} h`).join(", ");
   return [
-    "While this issue stands open, the orchestrator starts no new lane: it keeps its builders on the work in flight, reviews answered, fixes made and the line kept, until the median is back under the mark (`roles/orchestrator.md`, \"A new lane only where it merges sooner\"; `tasks/test-runs.md`, \"Ready work has a time mark\"). A bug's fix does not wait.",
+    "While this issue stands open, the orchestrator starts no new lane: it keeps its builders on the work in flight, reviews answered, fixes made and the line kept, until the lane median is within the mark (`roles/orchestrator.md`, \"A new lane only where it merges sooner\"; `tasks/test-runs.md`, \"Ready work has a time mark\"). A bug's fix does not wait.",
     "",
     line(m, mark),
     "",
-    `Where the hours of the ${past} past the mark went, each counted once:`,
+    `Where the elapsed hours of the ${past} past the mark went, each counted once:`,
     ...Object.entries(sums).map(([k, h]) => `- ${k === "rest" ? "the rest" : HELD[k]}: ${h} h`),
     "",
     "The slowest:",
     ...slowest.map(s => `- #${s.p.number}: ${tenth(s.p.hours)} h (${parts(s.split) || "nothing read"})`),
     "",
-    "The session that takes this issue decides only the fix, and files it as the task that brings the time down. The look closes this issue once the median is back under the mark.",
+    "The session that takes this issue decides only the fix, and files it as the task that brings the time down. The look closes this issue once the lane median is within the mark.",
   ].join("\n");
 }
 
@@ -208,7 +236,7 @@ export function dueIssue({ repo, manifest, owner }, read = r => measure({ repo: 
   const mark = markOf(root, manifest);
   let m;
   try { m = read(repo); } catch (e) { return { title: TITLE, body: null, unread: `the wait from ready to merge could not be read: ${String(e?.message ?? e).slice(0, 200)}` }; }
-  if (!m?.read || !(m.median > mark)) return { title: TITLE, body: null };
+  if (!m?.read || !(m.laneMedian > mark)) return { title: TITLE, body: null };
   let splits;
   try { splits = m.pulls.filter(p => p.hours > mark).map(p => ({ p, split: split({ ...p, inline: inline(p.number) }, span, owner ?? repo.split("/")[0]) })); }
   catch (e) { return { title: TITLE, body: null, unread: `the checks or comments of the pull requests past the mark could not be read: ${String(e?.message ?? e).slice(0, 200)}` }; }

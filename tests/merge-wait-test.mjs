@@ -115,7 +115,10 @@ ok(checksSpans("o/n", sha("e"), () => JSON.stringify({ check_runs: "none" })).le
 const pages = [];
 const inl = inlineOf("o/n", 7, route => { pages.push(route); return JSON.stringify(route.endsWith("page=1") ? [...Array(99).fill(null), { in_reply_to_id: "x", created_at: 5, user: { login: [] }, body: null }, find("P1", 1)].slice(0, 100) : [{ ...find("P1", 2), created_at: at(2), in_reply_to_id: 4 }]); });
 ok(pages.length === 2 && pages[0] === "repos/o/n/pulls/7/comments?per_page=100&page=1" && inl.length === 2 && JSON.stringify(inl[0]) === JSON.stringify({ in_reply_to_id: null, at: "", user: { login: "", type: "" }, body: "" }) && inl[1].in_reply_to_id === 4 && inl[1].at === at(2), "the inline comments are read page by page, fields in no form made empty", JSON.stringify(inl));
-ok(inlineOf("o/n", 7, () => "{}").length === 0, "an answer in no form gives no inline comment");
+ok(inlineOf("o/n", 7, () => "[]").length === 0, "an empty page gives no inline comment");
+let badPage;
+try { inlineOf("o/n", 7, () => "{}"); } catch (e) { badPage = e.message; }
+ok(/no list/.test(badPage), "an answer in no form cannot prove there were no inline comments");
 let asks = 0;
 const full = inlineOf("o/n", 7, () => { asks++; return JSON.stringify(Array(100).fill(find("P2", 1))); });
 ok(asks === 10 && full.length === 1000, "the inline comments are read to 10 pages and no further, every page full", String(asks));
@@ -156,6 +159,47 @@ ok(/could not be read: HTTP 504/.test(noInline.unread ?? ""), "and where its inl
 const owned = (o, ctx) => dueIssue({ repo: "o/n", manifest, ...ctx }, () => ({ ...m, read: 1, median: 10, pulls: [{ ...one, rows: [{ event: "commented", user: { login: o, type: "User" }, body: review(1), created_at: at(3) }], hours: 10 }] }), project(4), none, none).body;
 ok(/rounds of fixes: 7 h/.test(owned("o", {})) && /rounds of fixes: 7 h/.test(owned("x", { owner: "x" })) && /rounds of fixes: 0 h/.test(owned("x", {})), "a posted review counts from the look's owner, else the repository's", owned("x", {}));
 ok(dueIssue({ manifest }, () => m) === null && dueIssue({ repo: "o/.." }, () => m) === null, "no repository named in its form, no issue");
+
+// The lane median (#2343) uses each PR's own label intervals, including below the mark. The display stays elapsed.
+const label = (h, event = "labeled") => ({ event, label: { name: "needs-owner" }, created_at: at(h) });
+const off = h => label(h, "unlabeled");
+const root = project();
+const issue = (sample, inline = none) => dueIssue({ repo: "o/n", manifest }, () => sample, root, none, inline);
+const calls = [];
+const sample = (hours, rows) => measure({ repo: "o/n", gh: route => {
+  if (route.includes("state=closed")) return JSON.stringify(hours.map((h, i) => ({ ...pulls[0], number: i + 1, created_at: at(0), merged_at: at(h) })));
+  const n = /issues\/(\d+)\/timeline/.exec(route)?.[1];
+  if (!n) return gh(route);
+  calls.push(n);
+  return JSON.stringify(rows[n] ?? []);
+} });
+const adjusted = sample([7, 9, 11], { 2: [label(1), off(3)] });
+ok(adjusted.median === 9 && adjusted.p90 === 11 && adjusted.laneMedian === 7 && calls.join() === "1,2,3" && !issue(adjusted).body && !issue(adjusted).unread,
+  "7, 9, 11 h with 2 h labeled on the middle PR closes at 7 h with one timeline apiece", line(adjusted, 8));
+const clipped = sample([12], { 1: [label(2), label(3), ...timelines[2], off(7), label(9), off(14), label(20)] });
+ok(clipped.median === 6 && clipped.laneMedian === 2, "only the union after the last ready and before merge counts");
+const held = sample([7, 9, 11, 15], { 1: [label(2)], 4: [label(11.5), label(12)] });
+const detail = issue(held).body;
+ok(held.laneMedian === 10 && /lane median of 10.0 h/.test(detail) && /#4: 15 h \(waiting on the owner .* 3.5 h/.test(detail), "an ongoing label counts once to merge and remains in the elapsed breakdown", detail);
+const many = sample(Array(30).fill(9), Object.fromEntries(Array.from({ length: 15 }, (_, i) => [i + 1, [off(4), label(1), label(3), label(5), off(6)]])));
+ok(many.read === 30 && many.laneMedian === 7 && many.median === 9, "sort label events, union repeated adds and count two intervals on each of half of 30 PRs");
+const near = sample([9], { 1: [label(0), off(0.99)] });
+ok(near.laneMedian === 8.01 && issue(near).body && !issue(sample([9], { 1: [label(0), off(1)] })).body,
+  "an unrounded median just over the mark holds, an exact tie releases");
+const reranked = sample([7, 9, 11, 13], { 1: [label(2)], 3: [label(4)] });
+ok(reranked.laneMedian === 6.5, "subtract on every observation before ranking, including waits below the mark");
+
+for (const rows of [[label(1), { ...off(2), created_at: "soon" }], [label(1), null], [label(1), { event: "unlabeled" }],
+  [label(1), { event: "ready_for_review" }], [off(1), label(3)], Array(100).fill(label(1))]) {
+  const uncertain = sample([9], { 1: rows });
+  ok(uncertain.laneMedian === 9 && /incomplete.*#1/i.test(issue(uncertain).body), "an incomplete timeline keeps elapsed time and names the PR");
+}
+for (const route of ["o/n", "state=open", "timeline"]) {
+  const read = repo => measure({ repo, gh: r => (route === "o/n" ? r === "repos/o/n" : r.includes(route)) ? "{}" : gh(r) });
+  ok(dueIssue({ repo: "o/n", manifest }, read, root, none, none).unread, `no list or branch at ${route} leaves the issue alone`);
+}
+const broken = issue(held, n => inlineOf("o/n", n, r => r.endsWith("page=1") ? JSON.stringify(Array(100).fill({})) : "{}"));
+ok(/checks or comments/.test(broken.unread), "an unread second inline page leaves the issue alone");
 
 console.log(`\n${count - failed} of ${count} passed`);
 process.exitCode = failed ? 1 : 0;
