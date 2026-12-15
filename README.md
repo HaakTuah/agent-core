@@ -499,8 +499,9 @@ check a project runs that the list leaves out.
 | --- | --- | --- |
 | `core.yml` | read | It is the copy's proof: every file, byte for byte, against the core at the pin. |
 | `pure-sync.mjs` | left out | A pull request that moves only the copy, its pins and what the kit renders gets no review of its own (floor rule 8). The core's own pull request was reviewed. |
-| `security-review.mjs` | left out | The paired check leaves the copy out of its count for files that run with power. Only a sync changes the copy. The core's PR gets the reviews its changes require. |
-| `code-review-wait.mjs` | read | A change inside the copy counts as a rule file's, and waits for a code review. |
+| `review-every.mjs` | left out | `--policy` reads only the project's `.github/review-policy.json` on the default branch. A file in the copy cannot choose the project's review mode. The core reads its own policy at its root. |
+| `security-review.mjs` | left out in part | Paired mode excludes the copy when counting files that run with power. Combined mode considers changes inside and outside the copy together. A proved pure sync relies on the core's own reviews. |
+| `code-review-wait.mjs` | read | A changed script inside the copy waits for review as one outside it does, unless an exception such as a proved pure sync applies. |
 | `licence-scan.mjs` | left out | The core's own scan holds it (`.github/licences.json`). That scan skips the files of the scanner's own code and tests, which hold licence text as patterns. |
 | `agent-tools.mjs` | left out | It reads the tools' settings at the project's root alone. No tool loads the copy's own. The core's run with `--core` holds those. |
 | `personal-terms.yml` | read | The copy's `LICENSE` and `NOTICE` may hold a copyright holder's name, as the project's own may (floor rule 11). The same workflow runs on the core's pull requests. |
