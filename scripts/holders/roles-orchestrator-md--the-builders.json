@@ -2,5 +2,5 @@
   "rule": "roles/orchestrator.md: The builders",
   "behind": [122, 154, 158, 162, 163, 169, 232, 248, "#471", "#2697.2"],
   "number": "correction: does not work; outcome: asked",
-  "noCheck": "A repository cannot show all available providers or their live allowances."
+  "noCheck": "A repository cannot show each builder's access, expected cost or the owner's current instructions."
 }

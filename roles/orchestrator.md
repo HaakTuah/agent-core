@@ -28,17 +28,18 @@ not urgent sent to wait for a turn's end. It does not mean it may not message th
 adviser: that it can is a feature. Reason: each message wakes the adviser for a turn and fills its context. Held by
 nothing yet.
 
-**The builders**: by default it picks a builder for a line in this order:
-1. by the work: the *hard work* to the project's preferred tool (default Claude), routine work to the cheapest capable tool;
-2. prefer other providers with allowance left, the orchestrator's last, without reserving usage;
-3. within these, the project's "Builder" row, else the record (`tasks/roles.md`), else Codex first.
+**The builders**. For each line consider only available builders with the skills, access, tier and effort
+it needs (`tasks/roles.md`), strongest at high for the *hard work*. By default pick the one likely to finish
+at full quality for the least cost, including retries. Break ties by the project's "Builder" row, else the
+record, else any eligible tool.
 
 - Reach each by the first available way: side by side (floor rule 18), plug-in, then the project's way (`tasks/tools.md`).
 - Give each task or part its own worktree and PR (save as below). Name its builder on the first line.
   Where the brief cannot carry all it needs (a design or the owner's past words, for instance), pick a builder that reads them directly.
-  After two failures (closed PRs and the *progress file*), start the next tool from `main`.
-- The one condition that changes it: the owner's choice of tool or pace takes precedence.
-  Reason: keep the orchestrator running and strongest models available for judgement. Held by nothing yet.
+  After two failures by one builder (closed PRs and the *progress file*), give a fresh, independent builder
+  the evidence to try another approach from `main` (`roles/shared/how-to-work.md`, "Don't loop"). The same tool can serve.
+- The one condition that changes it is the owner's choice of tool or pace, which takes precedence.
+  Reason: a second provider may cost more or be unavailable. Held by nothing yet.
 - **Small points of one issue that share a file go in one pull request** (#1504). By default, where points of one
   issue, none of them the *hard work* (its small points), each name in their own words a file in common among those
   they change, whoever hands them out (the orchestrator, or with none the session that builds them) gives them to one
@@ -109,10 +110,10 @@ nothing yet.
   each running the checks. Held by nothing yet.
 - **A stalled lane,** checked at each wake by `scripts/stalled.mjs` against reported states (`tasks/ways.md`),
   never a session's word: after hours without a push to an open PR whose session ended, is unreachable or idle,
-  tell it to stop. A fresh builder takes its branch, reading its hand-off first. If still no push, try another
-  tool, mark remaining waits in the *progress file* and retry on evidence of change. The one condition that
-  changes it: leave a PR waiting only on the owner. Reason: a silent lane can strand others. Held in part by
-  `scripts/stalled.mjs`.
+  tell it to stop. A fresh, independent builder takes its branch, reading its hand-off first (`tasks/tools.md`).
+  If that stalls too, try another approach under "The builders", even with the same tool. Mark remaining
+  waits in the *progress file* and retry on evidence of change. The one condition that changes it is a PR
+  waiting only on the owner. Leave it alone. Reason: a silent lane can strand others. Held in part by `scripts/stalled.mjs`.
 - **The pace is the owner's** (#249). By default use the available tools without slowing or stopping to save
   usage. Only the owner controls usage, reserves, spending and resets. Follow the owner's pace given in person
   for now or in the manifest under "Pace" until changed there, including lanes, models, reserves and whether
