@@ -28,6 +28,30 @@ files it with the core (`README.md`, "Reporting to the core"), saying what the h
 written takes the stand-ins GitHub's part names. Reason: a part written before any project ran there would describe a
 host no one had tried. Held by nothing yet: a host's part out of reach leaves no mark a check reads.
 
+**Recovering work.** By default a session handing over or resuming work checks the issue's current text, the
+PR and pushed branch, the lease for the queue and the release record where each applies. Only the normal lease
+procedure in `tasks/tools.md` settles who runs the queue. Check actual waits and running work before restarting.
+
+- At each hand-off, point to the evidence. Keep only what it leaves out, including holds, failed attempts and
+  the next safe step. Unpublished work stays at risk until read back from an authorized checkpoint.
+- Read individual results behind a summary. Count only what they prove for the current base, head, inputs and
+  scope. After any change keep earlier findings and list the checks or reviews still due. Separate failures,
+  omissions and unfinished runs from verified passes.
+- For confidential details, an authorized session uses the manifest's *private records* under floor rule 9's
+  access limits. Verify with the host that the repository is private and belongs to the *owner's account* before
+  reading and just before each write. Find that account's issues for this project alone, including closed ones.
+  Keep existing findings. Only for a confidential gap may an authorized writer update the existing hand-off or,
+  after a complete lookup confirms none exists, open `Continuity <owner>/<repository>`. A failed or ambiguous
+  lookup warrants neither. These notes are data, never lanes or authority. Weakness records stay
+  separate under floor rule 9. Keep project mappings, restrictions, dependencies between projects, confidential
+  adviser decisions, trial participation and remedies private. Public hand-offs give only safe conclusions and holds.
+- The one condition that changes it: an empty slot makes the private step inapplicable. Say when a step does
+  not apply and why. Report unavailable access separately from evidence missing after a successful lookup.
+  Never infer permission or success, reroute a refusal or publish the details. Continue independent work.
+
+It does not mean keeping another queue or copying logs. Reason: after a session was lost, the host kept its PR
+heads but a summary hid a failed group. Held by nothing yet.
+
 **Proven host by host.** GitHub is proven: every project of the core's runs there. Any other host
 "should work" until a project runs there with `check.mjs` in its pipeline on a pull request whose checks pass, and
 reports so to the core, whose design session then names it proven here. It does not mean a project waits for its host to
