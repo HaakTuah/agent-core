@@ -5,7 +5,7 @@ reached, when a host's part is written, and when ready PRs are merged or lined u
 ("Ready pull requests merge in a line", below): the kind `host`; the paths `scripts/check.mjs`
 and `scripts/merge-line.mjs`. GitHub's part: `tasks/github-calls.md`.
 
-**One layer knows no host** (#250). By default every check of the core runs from plain git: from a
+**One layer knows no host**. By default every check of the core runs from plain git: from a
 project's root, `node core/scripts/check.mjs --base <the commit a change merges into>` runs each of the core's workflows
 the project calls, step by step in their own shell, on the commit checked out, on a person's machine or in any host's
 pipeline, and fails, saying its mend, where one of them fails; with no base, as on a push to `main`. Where the project
@@ -15,9 +15,9 @@ the change's own copy, which the change could have edited; and a session runs it
 runs the change's own code (its copy's scripts, its packages' restore where `--own-repository` is given), as its tests do, so a pipeline runs it where no
 sign-in or key is held but the host's own for that pipeline. It does not mean that a check of the host's own runs there
 (a review app's status, the dependency review, code scanning, a job started by a schedule): it names each and runs none,
-and the host's part says what stands in. Reason: every check was a GitHub workflow, so a project on another host had
-none. Held by `tests/check-test.mjs`, in `.github/workflows/tests.yml`, which fails where a workflow the starter kit
-calls is neither run by it nor named the host's own.
+and the host's part says what stands in. Reason: checks tied to GitHub leave other hosts with none. Held in the core by
+`tests/check-test.mjs` in `.github/workflows/tests.yml`, which fails if a workflow the kit calls is neither run by
+`check.mjs` nor named the host's own.
 
 **Each host's part:** a thin part for what is the host's own: how a job is started on a schedule, how
 a review is asked for and read, issues and labels, statuses and checks, how it says who may write to the repository and
@@ -34,7 +34,7 @@ reports so to the core, whose design session then names it proven here. It does 
 be proven: it runs the checks from plain git meanwhile. Reason: a host's documentation says what it offers, not that the
 core's checks run there. Held by nothing yet.
 
-**What users get is published only from a green default branch** (#733). By default a project publishes what its users
+**What users get is published only from a green default branch**. By default a project publishes what its users
 get (a site, a build) from the default branch's newest commit once all its checks have passed there, or from a release
 cut from such a commit, never on a merge alone; so a pull request merges once its own checks and reviews have passed on
 its head, up to date or not, and the default branch is tested at its newest commit. The one condition that changes it:
@@ -59,12 +59,12 @@ project"). It does not mean a pull request merges with a failing check or an ope
 reports is merged unresolved, nor that users wait for a batch: a site is published within one run of the merge. Reason:
 publishing on each merge forced every pull request through a line one at a time, where publishing from a green branch
 costs the users one run's wait. Held by the release workflow, which cuts none from a default branch with a failed check
-(the core's `release.yml`); by `tests/merge-line-test.mjs`, for what `core/scripts/merge-line.mjs` reads and prints of
-it; by the step of the sync notes, for a project's publishing; by the host's ruleset, as its owner sets it; a red
+(the core's `release.yml`); in the core by `tests/merge-line-test.mjs` for what `core/scripts/merge-line.mjs`
+reads and prints; by the sync step for a project's publishing; by the host's ruleset, as its owner sets it; a red
 default branch fixed first, by nothing yet: a check that failed each pull request while it is red would fail its fix
 too, and auto-merge already on merges a pull request that went green before the default branch went red.
 
-**A failure only on a platform the pull requests do not test on holds no merge** (#2600). By default, where a check
+**A failure only on a platform the pull requests do not test on holds no merge**. By default, where a check
 fails on the default branch's newest commit only on a platform its pull requests do not test on, its suites there run
 on a schedule alone (in the core, the Windows suites of `tests.yml` and the Windows upgrade test of `release.yml`), the
 other pull requests merge as they would: whoever finds it files it as a bug at once, or adds to the one that stands,
@@ -75,13 +75,12 @@ read on the commit's checks, in what the merge line prints or in the scheduled l
 failure waits, nor that it covers a check that guards against harm, which stops its step and is told to the owner
 (floor rule 14), nor that the scheduled look stops counting it, nor that a release is cut or a build published from a
 commit whose checks failed on any platform: none is until every check on the default branch's newest commit has passed
-again, that platform's included (floor rule 12). Reason: such suites show a fault only after its merge, and on 11
-December 2026 three faults seen only on Windows held every merge of the core for three and a half hours. Held, in
-part, by `core/scripts/merge-line.mjs`, which in the core sets aside its release workflow's jobs on Windows, saying so,
-with `tests/merge-line-test.mjs` (it reads only the runs a push started, so a suite a schedule alone runs, on any
-platform, it neither sets aside nor counts: that such a failure on a platform the pull requests test on holds merges is
-held by nothing yet); by the release
-workflow, which cuts none from a commit with a failed check (the core's `release.yml`); by the scheduled look's issue,
+again, that platform's included (floor rule 12). Reason: such suites find faults only after merge and can hold up every
+other merge for hours. Held, in part, by `core/scripts/merge-line.mjs`, which in the core sets aside its release
+workflow's Windows jobs, saying so (the core's `tests/merge-line-test.mjs`); it reads only runs a push starts, so a
+suite run only on a schedule, on any platform, it neither sets aside nor counts (that such a failure on a platform
+the pull requests test on holds merges is held by nothing yet); by the release workflow,
+which cuts none from a commit with a failed check (the core's `release.yml`); by the scheduled look's issue,
 which lists every failure and says which hold merges (`core/scripts/look.mjs`); the bug filed and its lane, by nothing
 yet.
 
@@ -92,7 +91,7 @@ where on, keeps the line (`tasks/hosts.md`). It does not mean a builder holds ba
 waits where no up-to-date branch is asked. Reason: each merge makes every open PR stale, and each brought up to date
 runs its tests again. Held by the state report's measure (`scripts/merge-line.mjs`).
 
-**The merge line follows the host** (#702). By default the line of ready pull requests that "Ready pull requests merge in a
+**The merge line follows the host**. By default the line of ready pull requests that "Ready pull requests merge in a
 line" sets is kept by hand. Where the host offers a merge queue for the repository and it is on, the queue takes the line, and
 bringing branches up to date by hand has nothing to act on; where it is offered and off, turning it on is a setting only
 the owner makes: the session that first reads it so files one issue for the owner, labelled `needs-owner`, where none
@@ -103,10 +102,10 @@ queue* and *billed minutes* only override it. It does not mean a project is move
 queue, nor that a branch merges behind the default branch where floor rule 12 asks it
 up to date. Reason: what is cheapest differs by kind of
 repository (a person's public one has free minutes and no queue, an organisation's public one is offered the queue, a
-private one pays for its minutes), and no project should make a worse choice for what fits another. Held by
-`tests/merge-line-test.mjs`, which reads each kind, in `.github/workflows/tests.yml`.
+private one pays for its minutes), and no project should make a worse choice for what fits another. Held in the core by
+`tests/merge-line-test.mjs` on each kind in `.github/workflows/tests.yml`.
 
-**Where the front waits behind the cap, runs far from their turn are cancelled** (#702). By default no run is cancelled.
+**Where the front waits behind the cap, runs far from their turn are cancelled**. By default no run is cancelled.
 Where the line is kept by hand and the front pull request's run stands queued behind the host's cap on jobs at once, the
 orchestrator cancels the queued runs of the pull requests into the default branch not next in line: `node
 core/scripts/merge-line.mjs --repo <owner>/<name> --cancel <front>,<next>`, which cancels nothing while the front's run
@@ -115,16 +114,16 @@ those checks again. It does not mean a check is skipped: each runs again when it
 its turn, and nothing merges without every check passed on its head; a run of the front's, the next's or the default
 branch's is never cancelled, and where the sign-in may not cancel, the session says so and the line goes on. Reason: a
 run on a branch that will be brought up to date again is thrown away, and while it holds a slot the whole line waits.
-Held by `tests/merge-line-test.mjs`, for the runs it spares; when to cancel, by nothing yet: a queued run is no breach a
-check reads.
+Held in the core by `tests/merge-line-test.mjs` for the runs spared; when to cancel, by nothing yet: a queued run
+is no breach a check reads.
 
-**Where the proof is billed, an owner is told what can be done** (#397). Of a repository whose proof is billed (as
+**Where the proof is billed, an owner is told what can be done**. Of a repository whose proof is billed (as
 `core/scripts/stage-order.mjs` reads it), the core sets up nothing and names two things its owner can do: run the proof
 less often, as the core does (only once a pull request is ready, in one job, and not again on a tree that passed:
-`tasks/tests.md`; #375, #376, #457), and start a runner of the owner's own, on which the host's own check runs with
+`tasks/tests.md`; core #375, #376, #457), and start a runner of the owner's own, on which the host's own check runs with
 nothing billed. Such a runner is only for a repository that is not public, since a stranger's pull request would run
 code on that machine (`core/scripts/runners.mjs` advises where one does); it is started by the owner and by no session
 (floor rule 8), and runs project code only in the box the owner set up for it (floor rule 18). It does not mean a
 project is asked to have one, nor that the session's own run of the tests (`tasks/reviews.md`, "The session's own run
-comes first") is such a runner: that run is for speed and proves nothing. Reason: a private repository's bill is mostly
-the proof, and the core named no way to bring it down but running less. It describes and binds no one.
+comes first") is such a runner: that run is for speed and proves nothing. Reason: proof makes up most of a private
+repository's bill, and advice to run less alone misses the other way to save. It describes and binds no one.
