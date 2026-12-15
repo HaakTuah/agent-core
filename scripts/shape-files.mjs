@@ -24,8 +24,8 @@ const lsFiles = (specs, root) => (specs.length ? git(["ls-files", "-z", "--cache
 // is never its code nor its tests (tasks/code-shape.md), whatever the config's pathspecs reach (#2310). Left out of what
 // git lists, not added to the pathspecs as ":!core/": git 2.43 lists nothing for an exclusion beside pathspecs that
 // share a folder ("tests/"). Nothing is left out in the core's own repository, which holds no copy.
-export const outsideCopy = (files, root = ".") => { const copy = copyAside(root); return files.filter(f => !underCopy(f, copy)); };
-const ownListed = (specs, root) => outsideCopy(lsFiles(specs, root), root);
+export const outsideCopy = (files, root = ".", copy = copyAside(root)) => files.filter(f => !underCopy(f, copy));
+const ownListed = (specs, root, copy) => outsideCopy(lsFiles(specs, root), root, copy);
 const readable = f => isCode(f) || isPackageFile(f);
 // A file the check reads in the working folder: a regular file on disk, never a link or a folder (a submodule, a nested
 // repository), nor one under a folder that is a link, as standing() reads it: git elsewhere lists a linked folder as
@@ -35,10 +35,10 @@ const onDisk = (f, root, folders) => {
   const parts = f.split("/");
   for (let i = 1; i < parts.length; i++) {
     const dir = parts.slice(0, i).join("/");
-    if (!folders.has(dir)) folders.set(dir, (() => { try { const s = fs.lstatSync(path.join(root, dir)); return s.isDirectory() && !s.isSymbolicLink(); } catch { return false; } })());
-    if (!folders.get(dir)) return false;
+    if (!folders.has(dir)) folders.set(dir, (() => { try { const s = fs.lstatSync(path.join(root, dir)); return s.isDirectory() && !s.isSymbolicLink(); } catch { return null; } })());
+    if (!folders.get(dir)) return folders.get(dir);
   }
-  try { return fs.lstatSync(path.join(root, f)).isFile(); } catch { return false; }
+  try { return fs.lstatSync(path.join(root, f)).isFile(); } catch { return null; }
 };
 // (the test of each file of one listing, sharing what it found of their folders)
 const onDiskIn = root => { const folders = new Map(); return f => onDisk(f, root, folders); };
@@ -53,16 +53,24 @@ export const testsListed = (config, root = ".") => ownListed(config.tests, root)
 // run to megabytes): the 64 MB of a file the steps read (SECURITY.md, rule 5); one past it in the working folder is refused.
 export const BOUND = 64 * MIB;
 
-// The project's files as they stand in the working folder: { texts, tests }, never through a link.
-export function standing(config, root = ".") {
+// The project's files as they stand in the working folder, never through a link. Keep the first path git
+// lists that cannot be inspected: a replay must not take a sparse checkout for a deletion in the change.
+// The selector supplies the copy path from the same manifest it used to choose the config.
+export function standing(config, root = ".", copy = copyAside(root)) {
   const texts = {}, onDiskHere = onDiskIn(root);
-  for (const f of new Set([...ownListed([...config.code, ...config.tests], root), ...ownListed(PACKAGE_FILES, root)].filter(readable))) {
-    if (!onDiskHere(f)) continue; // (listed, not on disk, a link, or under one)
+  let missing = null;
+  for (const f of new Set([...ownListed([...config.code, ...config.tests], root, copy), ...ownListed(PACKAGE_FILES, root, copy)].filter(readable))) {
+    const present = onDiskHere(f);
+    if (present === null) missing ??= f;
+    if (!present) continue; // (listed, not on disk, a link, or under one)
     const text = ownText(path.join(root, f), { root, bound: BOUND, linked: false });
     if (text === null) refuse(`${f} stands and is not read: it is past ${BOUND / MIB} MB, or no file of the project's own, so what it holds would not be counted`, `split it into files under ${BOUND / MIB} MB, each a file of the project's own, or take it out of the config's code and tests`);
     texts[f] = text;
   }
-  return { texts, tests: new Set(ownListed(config.tests, root)) };
+  // A runner can discover tests in languages the readers do not parse.
+  const tests = new Set(ownListed(config.tests, root, copy));
+  for (const f of tests) if (!Object.hasOwn(texts, f) && onDiskHere(f) === null) missing ??= f;
+  return { texts, tests, missing };
 }
 
 // The same files as a commit holds them, read through an index of its own, so that the pathspecs mean what they mean

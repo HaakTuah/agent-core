@@ -2,23 +2,35 @@
 
 Read by a session of the tool `codex`, and by whoever hands Codex a task or a review.
 
-For direct sessions use the project's preferences and the jobs in `tasks/roles.md`. The default map
-below uses the Codex Cloud session launcher's model list (`list_agent_models`, read on 15 December 2026).
-Use its current offering in each family, Astra for complex work, Sol for everyday coding and Luna
-for simpler work.
+For direct sessions follow the project's model preferences. By default map the tier and effort in
+`tasks/roles.md` to the model below. Where the project's Pace adopts the provisional work preferences,
+start with the row for the work listed in place of the role default. Keep all required qualifications,
+tiers, efforts and review duties. Use a fresh, qualified session for each independent reading,
+even with one provider.
 
-| Tier | Family to request | Effort |
-| --- | --- | --- |
-| Strongest | Astra | high |
-| Middle | Sol | high for builders and hard work, medium for other helpers |
-| Light | Luna | low |
-| Scarce top | Astra | high |
+| Tier | Model | Effort | Work preference |
+| --- | --- | --- | --- |
+| Strongest or scarce top | `gpt-6.3-astra` | high | Orchestration, consequential architecture, complex implementation, difficult debugging and consequential independent review |
+| Middle | `gpt-6.2-sol` | high | Routine implementation and ordinary substantive review |
+| Middle | `gpt-6.2-sol` | medium | Straightforward implementation, documentation, test maintenance and ordinary support |
+| Light | `gpt-6-luna` | low or medium | Narrow searches, extraction, classification and simple repetitive tasks where results show it suffices |
 
-Use an override only where the assignment and launcher permit it. Otherwise inherit the model and
-effort or take the tool's automatic choice. Check the actual choices on other launchers. If a family
-or effort is missing, choose by the job. Keep each independent reading in a fresh qualified session
-even with one provider. Record requests separately from what actually ran, marking unseen values
-unknown. A listing establishes neither the model served nor the value of a higher effort.
+Check the actual launcher's choices and permissions for delegation and each override. Codex Cloud
+(`list_agent_models` and `spawn_agent`, read on 15 December 2026) listed these choices and allowed
+`model` and `reasoning_effort` separately or together. Set `model` only on the user's explicit
+request for a different model. Permission to delegate alone leaves that field unset. Either
+override requires `fork_turns: "none"`. Give a fresh session a concise, self-contained brief with
+the task, required repository instructions and evidence.
+
+Request each permitted setting explicitly. For an unavailable or rejected override record the
+exact restriction and continue with the best permitted, qualified alternative, including inheritance
+or automatic selection where suitable. Escalate on complexity, uncertainty or poor results before
+retries cost more than starting stronger.
+
+Use the existing task or review record for each assignment. Distinguish requested and inherited
+settings from the effective model and effort, each unknown unless independently observed. A listing
+shows availability alone. Compare quality, rework, defects, completion time and measured usage on
+comparable ordinary work as it finishes. Leave missing usage unknown and keep delivery moving.
 
 Asked for a review, by the first available way suited to the assignment (`tasks/reviews.md`, point 1):
 - A direct session can take the combined reading or, in a separate fresh session, the focused judgment.

@@ -2,7 +2,7 @@
 
 Read when a PR is reviewed, and by whoever adds or changes a check that asks a model: the kind `review`; the paths
 `scripts/stage-order.mjs`, `scripts/model-check.mjs` and `scripts/model-checks/`. What reviewers judge by:
-`roles/shared/review-guidelines.md`.
+`roles/shared/review-guidelines.md`. Issue and PR numbers refer to agent-core.
 
 **Which:** Keep floor rules 3 and 8 and floor rule 17 for Dependabot. The proved exceptions are in
 `floor/topics/reviews.md`. The builder obtains code review for a change to the project, tests, tools,
@@ -179,14 +179,14 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      declares its score as above. The one condition that changes it: a review posted from 5 December 2026 on a
      routine pull request, one with a posted code review and each saying "Stance: regular." (point 1), which leaves
      the score out; one with no posted code review is still asked it. The trigger of its end: once twenty
-     routine pull requests have merged since that day, the next pruning (`core-changes/holders.md`, "Rules are pruned
+     routine pull requests have merged since that day, agent-core's next pruning (`core-changes/holders.md`, "Rules are pruned
      by their numbers") sets them beside as many routine pull requests merged before it, on rounds and blocking
      findings per pull request (`scripts/review-record.mjs`) and bugs that reached `main` from them (the issues
      labelled `correction` that name them under "Brought in by:"), ending the trial where they took more rounds or let
      more bugs reach `main` per pull request, else proposing it as the rule for the owner's yes (floor rule 3). It
      does not mean a reviewer lists less of what keeps the work from 10, nor that a reader takes a missing score as any number: `scripts/replay-read.mjs` reads it
-     as "-". Reason: on #1907 a test label's fix took the score from 9 to 10 and a round of reviews, and no count acts
-     on a routine pull request's score. Held, in part, by `core/scripts/review-marks.mjs`, which asks no score of such
+     as "-". Reason: no count uses a routine PR's score, yet raising it can cost another round of reviews.
+     Held, in part, by `core/scripts/review-marks.mjs`, which asks no score of such
      a review; the comparison at the pruning, by nothing yet.
 4. **The design check:** the independent reader judges the work against the design and its
    "Readings taken" as the stand-in would. Complete it once before merge, on the draft where
@@ -224,11 +224,11 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      after it the builder pushes nothing more but a nit's fix point 3 lets go unreviewed, an update from `main` or the
      mend of a check that fails after. The one condition that changes it: a blocking finding made on the head after
      that, Codex's where auto-merge went on at the ready mark (point 12) among them, fixed and reviewed as any. It does not mean a required security review, or a correctness blocker a test or
-     a run reproduces, is waived. Reason: on #1907 a test label's nit, nothing blocking open and the behaviour
-     unchanged, cost a fresh code review and two security reviews. Held, in part, by Claude Code's hook before a shell
-     command (`scripts/merge-report.mjs`), which asks once before a commit, a push or auto-merge turned off where the
-     session's record shows auto-merge turned on since, and, in any tool, by `scripts/stalled.mjs`, which names at the orchestrator's wake each round asked
-     after one that found nothing blocking, for it to ask the builder which of these it was.
+     a run reproduces, is waived. Reason: a nit alone can cost a fresh code review and two security reviews.
+     Held, in part, by Claude Code's hook before a shell command (`scripts/merge-report.mjs`), which asks once before
+     a commit, a push or auto-merge turned off where the session's record shows auto-merge turned on since, and, in
+     any tool, by `scripts/stalled.mjs`, which names at the orchestrator's wake each round asked after one that found
+     nothing blocking, for it to ask the builder which of these it was.
 6. **Rounds end:** after a fix, one request to its reviewer and a security check only as point 3 says; a PR is never
    marked draft and ready again to rerun its reviews.
    - **Loops end by themselves** (#1134, point 5). By default a blocking finding holds the merge. The one condition
@@ -236,8 +236,8 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      --quiet <the commit it named> HEAD -- <the file>`); the builder files it in a follow-up issue for the pull
      request, unfixed, and it holds no merge. It does not mean a security finding, or one a failing test shows, stops
      blocking, save a way around a guard whose line says `no`, a security finding still, which holds no merge in any
-     round and is reported as floor topic 9 says (#2251). Reason: 47 of 371 pull requests took six rounds or more, one 67. Held, in part, by `scripts/stalled.mjs`, as the next
-     rule says; which finding is new, by no check.
+     round and is reported as floor topic 9 says (#2251). Reason: a review can take dozens of rounds.
+     Held, in part, by `scripts/stalled.mjs`, as the next rule says; which finding is new, by no check.
    - **A pull request's rounds are read while it is reviewed** (#1182). By default a pull request's rounds are counted
      only at the reviews of the core and at the pruning (`scripts/review-rounds.mjs`: "nothing fails or waits for it").
      Nothing changes it. The trigger is a pull request reaching its fourth round, as that script counts rounds: at the
@@ -252,7 +252,7 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      line back to the orchestrator (#2043, point 2); the orchestrator gives the builder the line and escalates a
      builder that does not. It does not mean that a pull request
      fails for its count of rounds, or that a finding's newness is guessed; what still blocks, the rule above says.
-     Reason: the escalation after three rounds, held by reading alone, was not followed: #1131 went past nine rounds
+     Reason: without a check, escalation after three rounds was missed. In agent-core, #1131 went past nine rounds
      with 18 asks of Codex, and #1153 about ten. Held by `scripts/stalled.mjs`, its test reading a pull request at its
      fourth round.
 7. **The fallback reviewer's brief** (#2649). Give every direct reader its brief (`tasks/helpers.md`),

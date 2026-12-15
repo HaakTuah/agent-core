@@ -614,6 +614,35 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     && runsFirst.every(m => cap(m, "pull_request") >= cap(m, "push") + firsts[0]["timeout-minutes"]),
     "the job that runs the base's step on a pull request has that step's limit added to the limit it has on a push, so the step never takes the suites' time (#2219)",
     JSON.stringify(runsFirst.map(m => ({ ...m, pr: cap(m, "pull_request"), push: cap(m, "push"), step: firsts[0]["timeout-minutes"] }))));
+  // (#1296: onPullRequest in strength.mjs can run the tool on changed lines, watched lines and pending lines.
+  // Read the actual jobs and conditions, including the self-test's selection and the signature check's prerequisite.)
+  const suiteSteps = tests.jobs.suites.steps;
+  const mutation = suiteSteps.filter(s => /git fetch |install\.mjs mutation$|^npm audit signatures --prefix=\.$|stryker-test\.mjs|scripts\/strength\.mjs/u.test(s.run));
+  const [base, install, signatures, self, strength] = mutation;
+  ok(mutation.length === 5 && base.env?.BASE === "${{ github.base_ref }}" && install.id === "mutation"
+    && signatures["working-directory"] === "tests/mutation" && self.run === "node tests/stryker-test.mjs --tool tests/mutation"
+    && strength.env?.STRENGTH_BASE === "origin/${{ github.base_ref }}" && strength.env.MUTATE_BUDGET === "240"
+    && mutation.every(s => !s["continue-on-error"]) && passedStep.run.includes("select.mjs .github/shape.json --env RUN")
+    && suiteSteps.indexOf(passedStep) < suiteSteps.indexOf(base),
+    "the suites select tests and fetch the base before installing Stryker, checking its signatures, testing it and measuring strength against that base", JSON.stringify(mutation));
+  const mismatches = [], limits = [];
+  for (const event of ["pull_request", "push", "schedule", "workflow_dispatch"]) for (const matrix of jobs(event)) {
+    const windows = matrix.os === "windows-latest", pull = event === "pull_request" && !windows && matrix.node === ".node-version";
+    const measures = pull && matrix.parts === "writes", fetches = measures || (pull && matrix.parts === "rest");
+    const runs = (step, { RUN = "all", outcome = "success", cancelled = false, failed = false } = {}) => holds(step.if, {
+      matrix, github: { event_name: event }, runner: { os: windows ? "Windows" : "Linux" }, env: { RUN }, steps: { mutation: { outcome } },
+    }, { failed, cancelled });
+    const eligible = s => s === base ? fetches : measures;
+    if ((measures && !runs(passedStep)) || mutation.some(s => runs(s) !== eligible(s) || runs(s, { failed: true }) !== eligible(s) || runs(s, { cancelled: true }))
+      || runs(signatures, { outcome: "failure", failed: true }) || runs(self, { RUN: " tests/stryker-test.mjs " }) !== measures
+      || runs(self, { RUN: " tests/strength-test.mjs " }) || [install, signatures, strength].some(s => runs(s, { RUN: "none" }) !== measures))
+      mismatches.push({ event, matrix });
+    const minutes = cap(matrix, event);
+    const expected = windows ? 30 : runs(strength) ? 15 + 3 * Number(strength.env.MUTATE_BUDGET) / 60 + 3 : pull && matrix.parts === "third" ? 22 : 15;
+    if (minutes !== expected) limits.push({ event, matrix, minutes, expected });
+  }
+  ok(!mismatches.length, "only writes on the Linux pull request pin runs all four strength steps, with the base also fetched for rest (#1296)", JSON.stringify(mismatches));
+  ok(!limits.length, "only the strength job adds three tool budgets and three minutes of setup to its suites' time, keeping the Windows and base-test limits (#1296)", JSON.stringify(limits));
   // (the archive the tests' set-up fetches for the personal-terms check's tests is the one that check pins: its version and
   // the SHA-256 of its Linux x64 archive, written in both, so a new pin there fails here until the script follows)
   const pinned = fs.readFileSync(path.join(wfDir, "personal-terms.yml"), "utf8").match(/version=(\S+) exe=[\s\S]*?Linux\/x86_64\) file=linux_x64\.tar\.gz archive=([0-9a-f]{64}) /u);
