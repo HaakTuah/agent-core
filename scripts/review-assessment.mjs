@@ -70,7 +70,8 @@ export function combinedPost(body, paths) {
   return { head, base: data.Base, design: data.Design, focus, effects: material, reader: data.Reader, writers };
 }
 
-function matches([first, second], selected) {
+function matches(parsed, selected) {
+  const [first, second] = parsed;
   if (first.focus || Boolean(first.effects.length) !== Boolean(second)) return false;
   return !second || (second.focus && first.reader !== second.reader && first.effects.join() === second.effects.join()
     && first.writers.join() === second.writers.join() && selected[0].id < selected[1].id

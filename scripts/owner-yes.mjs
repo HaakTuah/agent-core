@@ -226,10 +226,10 @@ export function countedOf(repo, issues, gh = ghCall) {
     if (!got.read) read = false;
     // (a kept text whose id is of no node's form, or whose editors the host does not give, is unread)
     const by = editsOf(kept.map(note => note.id).filter(id => typeof id === "string" && NODE.test(id)), gh, refused);
-    const verdicts = kept.map(note => [note, counts(by.get(note.id), higher)]);
-    if (verdicts.some(([, v]) => v === "past")) read = false;
-    if (verdicts.some(([, v]) => v === "unread")) refused.push("a text's editors");
-    const notes = verdicts.filter(([, v]) => v === "yes").map(([note]) => ({ body: String(note.body ?? ""), comment: note.comment, edited: by.get(note.id).lastEditedAt !== null }));
+    const verdicts = kept.map(note => ({ note, verdict: counts(by.get(note.id), higher) }));
+    if (verdicts.some(({ verdict }) => verdict === "past")) read = false;
+    if (verdicts.some(({ verdict }) => verdict === "unread")) refused.push("a text's editors");
+    const notes = verdicts.filter(({ verdict }) => verdict === "yes").map(({ note }) => ({ body: String(note.body ?? ""), comment: note.comment, edited: by.get(note.id).lastEditedAt !== null }));
     return { notes, read: read && refused.length === 0, refused: [...new Set(refused)] };
   } catch { return { notes: [], read: false, refused: ["an answer of the host's"] }; }
 }

@@ -32,7 +32,7 @@ import { combinedPost } from "./review-assessment.mjs";
 import { modeOf } from "./review-every.mjs";
 guardProcess();
 
-export { LINE, pathsOf } from "./review-lines.mjs";
+export { pathsOf };
 export const ABSENT = "absent";
 const DESIGN = /^Design check:[ \t]*([0-9a-f]{40})(?![0-9a-f])/u;
 

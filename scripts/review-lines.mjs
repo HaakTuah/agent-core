@@ -29,7 +29,7 @@ export const otherOf = body => declared(body, /^Other findings: (\d{1,6})\.(?:\s
 // (roles/shared/review-guidelines.md, "Every reviewer"; #710), or null (not read).
 export const scoreOf = body => declared(body, /^Score: (10|[1-9]) of 10\.(?:\s|$)/u, /(?!)/u);
 
-export const LINE = "Meaning unchanged:";
+const LINE = "Meaning unchanged:";
 // The paths a comment states keep their meaning, on lines of their own that open LINE: split at commas or blanks, each
 // taken out of backticks, a closing "." dropped.
 export function pathsOf(body) {
