@@ -218,6 +218,9 @@ ok(stale(0, "Packages the project holds that have gone stale\n\n- a\n").what ===
   const merged = still({ latest: fresh });
   ok(merged.what === null && merged.unread === null && merged.calls.length === 1, "a commit on the default branch in the last day, a merge among them, is work going on: the issues are not read", JSON.stringify(merged));
   ok(still({ notices: [{ title: "Builders held back for usage until Friday", login: "owner" }] }).what === null, "the owner's account's notice says why: nothing is reported");
+  const warning = still({ notices: [{ title: "Usage warning", login: "owner" }] });
+  ok(/#5/.test(warning.what ?? "") && /Only an actual hold/.test(warning.what ?? "") && /rename or close/.test(warning.what ?? ""),
+    "a usage warning leaves a free line visible and the advice reserves the hold title until work resumes", JSON.stringify(warning));
   const forged = still({ notices: [{ title: "Builders held back for usage", login: "someone-else" }, { title: "Builders held back", login: "Owner" }] });
   ok(/#5/.test(forged.what ?? ""), "a notice another account opened, or one titled otherwise, silences nothing (anyone may open an issue in a public repository)", JSON.stringify(forged));
   for (const at of ["../../.ssh/authorized_keys", "/etc/passwd", ".git/config", "core/QUEUE.md", "notes.txt", "AGENTS.md", ".github/x.md"]) {

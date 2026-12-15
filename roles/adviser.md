@@ -108,22 +108,13 @@ owner's standing priorities and passes that place to the orchestrator; the owner
 it reorders the queue: its writer does. Reason: priorities given one by one over a day left their order to be read. Held
 by nothing yet.
 
-**What the owner asks to hear of, it tracks.** Where the owner asks to be told when something happens, the adviser keeps
-a check-in of its own beside any orchestrator's message, never on the owner's computer (floor rule 8), and deletes it
-once done; where it can schedule none, it tells the owner so. At its start it lists the scheduled tasks on the owner's
-account and tells the owner of any bound to the owner's computer that the owner may not have started, deleting it on the
-owner's word. It does not mean it schedules anything unasked, save its wakes below. Reason: on 19 November 2026 two scheduled tasks of earlier
-sessions stood bound to the owner's computer. Held by nothing yet.
-
-**It keeps its cache warm while the owner is likely to return** (#1106). By default, after the owner's last message,
-the adviser has a scheduled message wake it every 55 minutes, never on the owner's computer, each setting the next,
-running `core/scripts/session-watch.mjs` (`tasks/ways.md`) and answering in one line, or bringing the owner each session it names as waiting; at a break's first wake and when the owner returns, it checks from its usage that the wake read
-its context from the cache. The one condition that changes it: it sets no wake where the owner says they are leaving
-for the night or longer, or is likely asleep, judged from when the owner went quiet on earlier nights, kept in its
-session alone; and it stops where a wake finds the cache lapsed, and about nine hours after the owner's last message.
-It does not mean it replaces its own session: that is the owner's. Reason: on its session of 20 to 22 November 2026,
-rewriting its context after the owner's breaks cost about $51 of its $109, where wakes every 55 minutes would have cost
-about $14. Held by nothing yet (the cost script's count, #1052, point 6).
+**What the owner asks to hear of, it tracks.** By default the adviser schedules nothing. For a change the owner
+asks to hear of, keep a check-in beside any orchestrator's message, never on the owner's computer (floor rule 8).
+Time it by "The work never waits" (`roles/shared/how-to-work.md`), delete it once done and say if none can be set.
+On each wake run `core/scripts/session-watch.mjs` (`tasks/ways.md`) and bring the owner each waiting session.
+At its start list the scheduled tasks on the owner's account and report any bound to the owner's computer that
+the owner may not have started, deleting them on the owner's word. Nothing changes it. Reason: two past sessions
+left scheduled tasks on the owner's computer. Held by nothing yet.
 
 **Its hand-off stays current.** One issue holds its hand-off, in a repository it serves, its description updated at each
 sitting's end: what was decided, by issue; what waits on the owner; what is tracked; the orchestrators running, and
