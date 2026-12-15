@@ -118,19 +118,19 @@ fs.rmSync(dir, { recursive: true, force: true });
   }
 
   // ---- the tests' strength baseline, beside the shape check's ----
-  // shape() gives null even for a parser load error (#2465).
+  // Check the state too: the two counts alone need no parser (#2030, #2465).
   const detail = installed("web-tree-sitter") ? "" : notInstalled("web-tree-sitter");
   const manifest = row("shape check", "shape.mjs", "checks/shape.json"), beside = "checks/strength-baseline.json";
   const none = shape(project, manifest);
   put(project, beside, seven);
   const own = shape(project, manifest);
-  ok(none?.count === 0 && none.strength === null && own?.strength?.count === 7 && own.strength.at === beside,
+  ok(none?.count === 0 && none.state === "in standard" && none.strength === null && own?.strength?.count === 7 && own.strength.at === beside,
     "the tests' strength baseline is read beside the shape check's where a file of the project's own stands there, and is none where nothing does", detail);
   if (LINKS) {
     const linkedTo = to => { link(beside, to); return shape(project, manifest); };
     put(project, "checks/strength-inside.json", seven);
     const inside = linkedTo("strength-inside.json"), out = linkedTo(path.join(outside, "strength.json")), device = linkedTo("/dev/null"), folder = linkedTo("../src");
-    ok(inside?.strength?.count === 7 && [out, device, folder].every(r => r?.count === 0 && r.strength === null),
+    ok(inside?.strength?.count === 7 && inside.state === "in standard" && [out, device, folder].every(r => r?.count === 0 && r.strength === null),
       "the tests' strength baseline is read through a link to a file of the project's own, and is none at a link that leads out of it, to a device or to a folder, the shape check's own still read", detail);
   }
 }
