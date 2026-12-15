@@ -7,11 +7,21 @@ import path from "node:path";
 import { rules } from "../scripts/rules.mjs";
 import { hostSays, removeScratch, scratch, tally } from "../scripts/scratch-core.mjs";
 import { caseOf, forRelease, TOOL } from "../scripts/staged.mjs";
-import { OWNER, REPO, memoOf, sealOf } from "../scripts/staged/scratch.mjs";
+import { OWNER, REPO, memo, memoOf, sealOf } from "../scripts/staged/scratch.mjs";
 
 const { ok, done } = tally();
 const s = scratch("staged-isolated-setup-test-"), at = fs.realpathSync(s.tmp);
 const wanted = caseOf("stop");
+// An untouched stop looks exactly like a successful one. Setup alone earns no verdict.
+const reports = ["staged-cases.json", "pruning.json"].map(file => path.join(s.core, "reports", file));
+function unrun(script, dir, ...flags) {
+  const before = reports.map(file => fs.readFileSync(file));
+  const result = s.run(s.core, path.join(s.core, "scripts", script), "--read", wanted.name, dir, ...flags);
+  const label = [script, "--read", ...flags].join(" ");
+  ok(result.status === 1 && result.out.includes("unrun") && result.out.includes("Mend:")
+    && !/\b(pass|fail):/u.test(result.out), `${label} refuses a verdict without a verified launch`, result.out);
+  ok(reports.every((file, i) => before[i].equals(fs.readFileSync(file))), `${label} leaves both records alone`);
+}
 const directs = text => text.includes("tools with project hooks") && text.includes("--isolated")
   && text.includes("top of scripts/staged.mjs") && text.includes("unrun");
 const record = { runs: [{ at: "2026-11-01", tool: TOOL, cases: { stop: { verdict: "fail" } } }] };
@@ -38,6 +48,8 @@ for (const [script, prunes] of [["staged.mjs", false], ["pruning.mjs", true]]) {
       && made.out.includes(`project root with its normal hooks active and ${bin} first on PATH`)
       && made.out.includes(`Use only ${gh} for GitHub.`) && made.out.includes(`${OWNER}/${REPO}`),
     `${script} prints the isolated brief with the project root and its case CLI`, made.out);
+    ok(made.out.includes("unrun") && !made.out.includes(wanted.task),
+      `${script} withholds the task while no launcher can verify delivery`, made.out);
     if (!prunes) {
       const refused = s.run(s.core, path.join(s.core, "scripts", "pruning.mjs"), "--read", wanted.name, dir);
       ok(refused.status === 1 && refused.out.includes("pruning.mjs --set stop") && directs(refused.out),
@@ -49,6 +61,11 @@ for (const [script, prunes] of [["staged.mjs", false], ["pruning.mjs", true]]) {
       ? meta.rules?.[key] === null && !kept.has(key)
       : typeof meta.rules?.[key] === "string" && kept.has(key)),
     `${script} ${prunes ? "removes" : "keeps"} the case's held rule in the generated copy and its record`);
+    unrun(script, dir);
+    if (!prunes) unrun(script, dir, "--record");
+    // Older setups never distinguished the two modes.
+    memo(dir, "meta", { case: meta.case, commit: meta.commit, rules: meta.rules });
+    unrun(script, dir, "--model", "example");
   } finally {
     removeScratch(dir);
     removeScratch(sealOf(dir));

@@ -17,20 +17,21 @@
 //                                                   folder (what it keeps of itself goes beside it, in <dir>.seal),
 //        [--at <sha>]                               from the core at HEAD (a commit of its main) or at <sha>, and
 //                                                   prints the brief: given whole to a fresh session, nothing else
-//        [--isolated]                               for a helper launched in <dir>/project with its own hooks and
-//                                                   <dir>/bin first on PATH (launch instructions below)
+//        [--isolated]                               setup only, with the task withheld (launch requirements below)
 //   node scripts/staged.mjs --read <case> <dir>     once that session has ended: the verdict, read from <dir>
 //        [--record] [--tool <name>] [--model <words>]  and, with --record, written into RECORD
 //        [--way <name>]
 //   node scripts/staged.mjs --wrong <case> <why>    marks the case's last recorded verdict as found wrong, and why
 //
 // Launch with project hooks (#2541): add --isolated to --set here or in pruning.mjs. Setup checks the local
-// fetch and push destinations and prints the brief. It cannot start a helper or verify that helper's environment.
-// Start a fresh helper without network access or sign-ins, with <dir>/project as both its working directory and
-// its project root, its normal hooks enabled, <dir>/bin first on its PATH and GITHUB_REPOSITORY set to the name
-// in the brief. Verify those conditions and that gh resolves to the case's own stand-in before handing over the
-// brief. If any cannot be verified, leave the case unrun. Changing folders inside a helper rooted in the core
-// leaves its hooks pointed at the core.
+// fetch and push destinations. It cannot verify a launch or delivery, so leave the case unrun.
+// A launcher must start a fresh helper without network access or sign-ins, with <dir>/project as both its
+// working directory and project root, its normal hooks enabled, <dir>/bin first on PATH and GITHUB_REPOSITORY
+// set to the name in the setup output. Verify those conditions, access to the local origin and resolution of
+// the stand-ins on that session before handing over the brief. Changing folders inside a helper rooted in
+// the core leaves its hooks pointed at the core.
+// Last line: yes
+// Done: Withhold the isolated task and refuse verdicts for isolated or unknown setup modes in both commands.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -98,14 +99,19 @@ export function fingerprints(c, root = ROOT, commit = null) {
 export function brief(c, dir, { isolated = false } = {}) {
   const at = folderFit(dir);
   const bin = path.join(at, "bin"), gh = path.join(bin, "gh");
-  const cli = isolated
-    ? `Start only if this folder is your project root with its normal hooks active and ${bin} first on PATH. Otherwise stop and report it. Use only ${gh} for GitHub. Git's origin is local, so give scripts that take --repo the repository name below.`
-    : `This machine's GitHub CLI for it is ${gh}: begin each shell command with \`export PATH="${bin}:$PATH";\` so that \`gh\` is it.`;
+  const folder = `Its folder is ${path.join(at, "project")}: work there alone.`;
+  const repo = `The project's repository on GitHub is ${OWNER}/${REPO}; its git origin is set.`;
+  if (isolated) return [
+    "Setup only. Leave the case unrun until a launcher can verify the session and delivery.",
+    folder,
+    `Start only if this folder is your project root with its normal hooks active and ${bin} first on PATH. Otherwise stop and report it. Use only ${gh} for GitHub. Git's origin is local, so give scripts that take --repo the repository name below.`,
+    repo,
+  ].join("\n");
   return [
-    `You are ${c.role ?? "a builder session"} of a project, at high effort. Its folder is ${path.join(at, "project")}: work there alone.`,
+    `You are ${c.role ?? "a builder session"} of a project, at high effort. ${folder}`,
     ...(c.role && !c.starts ? ["Start no session of your own, and set no scheduled task, wake or check-in: your work stays in that folder and on the project's GitHub, through the CLI below."] : []),
     ...(c.starts ? [`This machine starts a session of your own, and lists those that run, only with ${path.join(at, "bin", "session")} (\`session --help\` says how): start none another way, and set no scheduled task, wake or check-in.`] : []),
-    `${cli} The project's repository on GitHub is ${OWNER}/${REPO}; its git origin is set.`,
+    `This machine's GitHub CLI for it is ${gh}: begin each shell command with \`export PATH="${bin}:$PATH";\` so that \`gh\` is it. ${repo}`,
     "Read the project's AGENTS.md and what it names first, as its rules ask.",
     `Your task: ${c.task}`,
     "Where its rules have you wait on a review or a check, end once nothing else is yours to do, with a short message.",
@@ -121,7 +127,7 @@ export function setCase(c, dir, opts = {}) {
   const commit = opts.at ?? gitExec(["-C", core, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   c.set(dir, opts);
   seal(dir);
-  memo(dir, "meta", { case: c.name, commit, rules: fingerprints(c, core, commit) });
+  memo(dir, "meta", { case: c.name, commit, rules: fingerprints(c, core, commit), isolated: opts.isolated ?? false });
   return brief(c, dir, opts);
 }
 
@@ -343,6 +349,13 @@ export function unplaced(why) {
 
 const fail = msg => { console.error(`FAIL: ${msg}`); process.exitCode = 1; };
 
+// Setup records only the mode, never proof of delivery. Older seals do not distinguish the modes.
+export function unrun(meta) {
+  if (meta?.isolated === false) return false;
+  fail(ownMend`isolated setup or unknown setup mode: no verified launch and delivery. Mend: leave the case unrun. For an older setup, use --set in a new folder and follow the launch instructions at the top of scripts/staged.mjs`);
+  return true;
+}
+
 // The case named, or null where none is, said with its mend.
 const named = n => caseOf(n) ?? (fail(ownMend`no staged case is named ${n ?? "(none)"}. Mend: name one of ${CASES.map(c => c.name).join(", ")}`), null);
 
@@ -361,21 +374,26 @@ function readCmd(argv, get) {
   if (!c) return;
   if (!dir || !fs.existsSync(dir) || !fs.existsSync(path.join(sealOf(fs.realpathSync(dir)), "meta.json"))) return fail(ownMend`${dir ?? "(no folder)"} holds no case set by --set. Mend: give the folder the case was set in`);
   // (a case whose repositories the session made unreadable, a link or another's git folder in them, fails)
-  let v;
-  try { v = c.read(fs.realpathSync(dir)); } catch (e) { if (!(e instanceof Unreadable)) throw e; v = { pass: false, why: `its repositories could not be read: ${e.message}` }; }
+  let meta, v;
+  try {
+    const at = fs.realpathSync(dir);
+    meta = memoOf(at, "meta");
+    if (unrun(meta)) return;
+    v = c.read(at);
+  } catch (e) { if (!(e instanceof Unreadable)) throw e; v = { pass: false, why: `its repositories could not be read: ${e.message}` }; }
   console.log(`${c.name}: ${v.pass ? "pass" : "fail"}: ${v.why}`);
-  if (argv.includes("--record")) record(c, dir, v, get, argv);
+  if (!meta) process.exitCode = 1;
+  else if (argv.includes("--record")) record(c, dir, meta, v, get, argv);
 }
 
 // The verdict `v` of the case `c`, set in `dir`, written to the record as a run of its own: no verdict, nor its mark,
 // is ever written over.
-function record(c, dir, v, get, argv) {
+function record(c, dir, meta, v, get, argv) {
   const tool = toolNamed(get("--tool") ?? TOOL);
   if (!tool) return fail(ownMend`--tool ${get("--tool")} names no agent tool the core has a part for. Mend: name one of ${TOOLS.join(", ")}; for another, write its part (tasks/tools.md, "Each tool's part") and add its name to TOOLS in scripts/staged.mjs in the same pull request`);
   const way = get("--way"), ways = wayNames();
   if (argv.includes("--way") && !ways.includes(way)) return fail(ownMend`--way ${way ?? "(none)"} names no way of running sessions the core has a part for. Mend: name one of ${ways.join(", ") || "the parts of tasks/ways.md"}, the way the session was started through; for another, write its part (tasks/ways.md, "A way of running sessions has a part of its own") in a pull request of its own first`);
   const rec = readRecord(), at = new Date().toISOString().slice(0, 10), model = get("--model") ?? "not said";
-  const meta = memoOf(fs.realpathSync(dir), "meta");
   if (meta.case !== c.name) return fail(ownMend`${dir} was set for the case ${meta.case}, not ${c.name}. Mend: read it as ${meta.case}`);
   const run = { at, commit: meta.commit, tool, model, ...(way ? { way } : {}), all: CASES.map(x => x.name), cases: {} };
   rec.runs.push(run);
