@@ -1,0 +1,7 @@
+{
+  "rule": "floor/topics/protected-files.md: Recovery of review for a governance amendment",
+  "behind": ["#2649.1"],
+  "moment": "task",
+  "number": "findings; outcome: robust; rare harm",
+  "noCheck": "a script cannot establish from a PR who personally initiated recovery or whether the work performed preserves each protection"
+}
