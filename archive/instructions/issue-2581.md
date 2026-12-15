@@ -15,4 +15,4 @@ The index, and how an item is written: `archive/instructions.md`.
         draft; #2497's exception for a pull request that changes what runs with power stands, since its own code can
         set the status (floor rules 3 and 8).
         Changes: #2497.
-        Changed by: #2649.
+        Changed by: #2649.1, #2649.
