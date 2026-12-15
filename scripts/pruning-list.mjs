@@ -92,13 +92,13 @@ export function formsMend(proposals) {
   return lacking.length ? own`the pruning cannot end while ${lacking.length} proposal${lacking.length === 1 ? "" : "s"} for a case, a move or a removal give${lacking.length === 1 ? "s" : ""} neither form nor why none exists: ${lacking.map(k => `${UNHELD}/${entryFile(k)} (${flat(k)})`).join("; ")}. Mend: in each file, add "form", a slightly different form of the rule whose breach a check reads without guessing, or "noForm", why none exists (tasks/rules.md, "A rule is written in the form a check can hold"), and run --record again` : null;
 }
 
-// The list's leading lines: each rule of `all` whose key `none` (holders.mjs's rules with no holder) names, those
-// `starts` or `toolStarts` (the rules of a tool's part, read at the start of that tool's sessions) names first, each with
-// its proposal of `proposals`; then the proposals whose rule now has a holder or no
-// longer stands.
-export function unheldLines({ all, none = [], starts, toolStarts = new Set(), proposals = {}, numbers = {}, wrong = null }, refs) {
+// The list's leading lines: each floor or module rule of `all` whose key `none` (holders.mjs) names, those `starts`
+// or `toolStarts` names first, each with its proposal. Proposals outside `none` and `ownNone` (the core's own rules
+// with no holder) are stale: their rule has gained a holder or no longer stands.
+export function unheldLines({ all, none = [], ownNone = [], starts, toolStarts = new Set(), proposals = {}, numbers = {}, wrong = null }, refs) {
   const first = r => starts.has(r.key) || toolStarts.has(r.key);
-  const without = new Set(none), keys = all.filter(r => without.has(r.key)), rest = Object.keys(proposals).filter(k => !without.has(k));
+  const unheld = new Set(none), ownUnheld = new Set(ownNone);
+  const keys = all.filter(r => unheld.has(r.key)), rest = Object.keys(proposals).filter(k => !unheld.has(k) && !ownUnheld.has(k));
   const fault = refs?.indexed && wrong ? `Some proposal files could not be read. See --full for each file and its mend` : wrong;
   if (!keys.length && !rest.length) return fault ? [`- ${fault}.`] : [];
   const say = r => {
@@ -141,8 +141,8 @@ const reading = (p, now, seen) => `- Read: the pruning of ${now.at}, against ${p
 // day of the core's first commit, or null where git cannot say (the fires counted reach back to it); `called`: for
 // each rule file reading.mjs picks for a task, what picks it; `hooks`: the scripts a hook runs at the action;
 // `joined(r)`: how many merged pull requests came under the rule since it joined, or null, asked only of a rule that
-// would move or go; `none`: the keys of the rules with no holder (holders.mjs), and `proposals`, UNHELD's, which lead
-// the list, those of `toolStarts` sorted with a role's start. Each rule is answered the three questions
+// would move or go; `none`, `ownNone`, `proposals`: the inputs to unheldLines, which lead the list, those of
+// `toolStarts` sorted with a role's start. Each rule is answered the three questions
 // (pruning-questions.mjs); a rule that moves or goes is listed first, then one that may be made cheaper, costliest
 // first (costOrder), then the count of those that stay. Where the list would exceed one note, only the rendering is
 // repeated in short form, never the decisions or the calls to git. `full` always prints the detailed list.

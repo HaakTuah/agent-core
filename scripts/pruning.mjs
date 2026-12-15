@@ -161,7 +161,9 @@ async function main(argv) {
   // (what picks each rule file for a task, and the scripts Claude Code's hooks run at the action)
   const { whenOf } = await import("./reading.mjs"), read = f => { try { return readOwn(path.join(ROOT, f), { root: ROOT }); } catch { return ""; } };
   const called = Object.fromEntries([...new Set(all.map(r => r.file))].map(f => [f, calledOf(whenOf(read(f)))]));
-  const counter = joinedCounter(), lines = list({ full: argv.includes("--full"), all, named: h.holders ?? {}, numbers: h.numbers ?? {}, record: readRecord(), cases: CASES, steps, starts, since: startOf(), toolStarts: new Set(all.filter(r => r.file.startsWith("tools/")).map(r => r.key)), called, hooks: hooksOf(read(".claude/settings.json")), joined: counter.joined, none: heldCounts(holders()).none, ...readUnheld() });
+  const held = holders(), counter = joinedCounter();
+  const lines = list({ full: argv.includes("--full"), all, named: h.holders ?? {}, numbers: h.numbers ?? {}, record: readRecord(), cases: CASES, steps, starts, since: startOf(), toolStarts: new Set(all.filter(r => r.file.startsWith("tools/")).map(r => r.key)), called, hooks: hooksOf(read(".claude/settings.json")), joined: counter.joined,
+    none: heldCounts(held).none, ownNone: heldCounts(held.own).none, ...readUnheld() });
   // (a count refused for a shallow clone is no "too early" and no unread rule: the list is not printed, and the failure says why)
   if (counter.gap()) return fail(`the list could not be made: ${counter.gap()}`);
   console.log(lines.join("\n"));
