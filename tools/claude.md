@@ -18,5 +18,5 @@ Fable, at xhigh for escalation's last step if you run at high.
   - a fresh eye (reviewer, stand-in, auditor) and a helper for cost (search, routine parts) whatever your level;
   - a Sonnet builder hands what needs judgement to Opus at high, and its PR's first line says Sonnet built it.
 - **Who builds** follows "The builders" in `roles/orchestrator.md`.
-- Asked for a review (`tasks/reviews.md`, point 1): *Side by side:* one fresh session a revision, briefed; *Through a plug-in:*
+- Asked for a review (`tasks/reviews.md`, point 1): *Side by side:* a fresh session per independent reading, briefed; *Through a plug-in:*
   none known; *On the host:* none the core sets up.
