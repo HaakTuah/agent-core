@@ -189,7 +189,7 @@ export function platformsOf(job) {
 
 // The manifest's row *test runners*, or undefined where none holds a value it takes.
 export function runnersRow(manifest) {
-  const runner = slotChoice(manifest, "test runners");
+  const runner = slotChoice(manifest, "test runners", { closingPipe: false });
   return WHERE.includes(runner) ? runner : undefined;
 }
 

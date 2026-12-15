@@ -4,7 +4,7 @@ import { seen } from "./guards.mjs";
 
 const ROW = /^ {0,3}\|[ \t]*\*([^*|]+)\*[ \t]*\|(.*)$/u;
 
-export function slotRows(manifest, name, { choice = false } = {}) {
+export function slotRows(manifest, name, { choice = false, closingPipe = true } = {}) {
   const text = String(manifest ?? "").replaceAll("\r\n", "\n"), lines = text.split("\n"), visible = seen(text).split("\n");
   const rows = [], start = visible.findIndex((line, i) => line === lines[i] && /^## Slots[ \t]*$/u.test(line));
   let inTable = start < 0;
@@ -17,14 +17,14 @@ export function slotRows(manifest, name, { choice = false } = {}) {
     if (row?.[1] !== name) continue;
     // A choice must be in the Slots table (or the table alone, with no heading). Never assemble a choice
     // by stripping a comment, or take a row from an example in prose or another section.
-    const cell = /^(.*)\|[ \t]*$/u.exec(row[2]);
-    if (choice && (!inTable || line !== visible[i] || !cell)) return [];
-    if (cell) rows.push(cell[1]);
+    const cell = /^(.*)\|[ \t]*$/u.exec(row[2])?.[1] ?? (closingPipe ? undefined : row[2]);
+    if (choice && (!inTable || line !== visible[i] || cell === undefined)) return [];
+    if (cell !== undefined) rows.push(cell);
   }
   return rows;
 }
 
-export function slotChoice(manifest, name) {
-  const rows = slotRows(manifest, name, { choice: true });
+export function slotChoice(manifest, name, { closingPipe = true } = {}) {
+  const rows = slotRows(manifest, name, { choice: true, closingPipe });
   return rows.length === 1 ? /^[ \t]*`([a-z-]+)`[ \t]*$/u.exec(rows[0])?.[1] : undefined;
 }

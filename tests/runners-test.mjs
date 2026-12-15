@@ -134,6 +134,8 @@ try {
   const local = " | *test runners* | `local` |";
   r = read({ repo: "o/n", dir: flows({ "ci.yml": ci }), manifest: `## Slots\r\n| Slot | Here |\r\n| --- | --- |\r\n${local}\r\n`, gh: host(true) });
   ok(r.where === "local" && r.billed && runnersRow("   |*test runners*|\t`self-hosted` |") === "self-hosted", "indentation keeps the runner override and leaves billing alone");
+  ok(["", " ", "  ", "   "].every(spaces => runnersRow(`${spaces}| *test runners* | \`local\``) === "local"),
+    "the runner row still reads without Markdown's optional closing pipe");
   ok([`${local}\n| *test runners* | \`hosted\` |`, " | *test runners* | `local` or `hosted` |", " | *test runners* | `hosted` | extra |", " | *test runners* | hosted |"]
     .every(m => runnersRow(m) === undefined), "duplicate rows and ambiguous runner names override nothing");
   ok([`   ${local}`, `~~~\n${local}\n~~~`, `## Examples\n${local}`].every(m => runnersRow(m) === undefined), "an example cannot override a runner");

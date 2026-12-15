@@ -53,7 +53,9 @@ export const before = month => { const [y, m] = month.split("-").map(Number); re
 // The copies check's baseline, as the manifest's *copies check* row names its config: { at, count }, the count of old
 // copies (windows) it lists; null where the project keeps none.
 export function copies(root, manifest) {
-  const config = /^.*`([^`]+\.json)`/u.exec(slotRows(manifest, "copies check")[0] ?? "")?.[1];
+  const cells = slotRows(manifest, "copies check", { closingPipe: false }).map(row => row.split("|", 1)[0].trim());
+  if (new Set(cells).size > 1) return null;
+  const config = /^.*`([^`]+\.json)`/u.exec(cells[0] ?? "")?.[1];
   if (!config) return null;
   try {
     const at = JSON.parse(readOwn(path.join(root, config), { root })).baseline;

@@ -106,6 +106,9 @@ fs.writeFileSync(path.join(dir, "checks/copies-baseline.json"), JSON.stringify({
 const configRow = "| *copies check* | `core/scripts/copies.mjs` with `checks/copies.json` |";
 ok(copies(dir, ` ${configRow}\r\n`)?.count === 2 && copies(dir, `   ${configRow}`)?.count === 2 && copies(dir, `    ${configRow}`) === null,
   "the copies row may be indented up to where it becomes a code block");
+ok(copies(dir, ` ${configRow.slice(0, -1)}`)?.count === 2 && copies(dir, `${configRow}\n ${configRow}`)?.count === 2
+  && copies(dir, `${configRow}\n | *copies check* | \`checks/other.json\` |`) === null,
+  "repeated copies rows can agree on a config, but different rows leave the baseline unread");
 ok(copies(dir, "| *copies check* | `core/scripts/copies.mjs` with `checks/copies.json` |")?.count === 2 && copies(dir, "") === null && copies(dir, "| *copies check* | `x/none.json` |") === null,
   "the copies baseline is read where the manifest names its config, and is none where it names none or nothing stands there");
 fs.rmSync(dir, { recursive: true, force: true });
