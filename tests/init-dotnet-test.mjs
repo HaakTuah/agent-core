@@ -39,13 +39,40 @@ const sdkEnv = { ...env, DOTNET_CLI_TELEMETRY_OPTOUT: "1", DOTNET_NOLOGO: "1", D
   RestorePackagesWithLockFile: "true", DOTNET_CLI_HOME: kept("home"), NUGET_PACKAGES: kept("packages"), NUGET_HTTP_CACHE_PATH: kept("http-cache"), NUGET_PLUGINS_CACHE_PATH: kept("plugins-cache"), ImportDirectoryBuildProps: "false", ImportDirectoryBuildTargets: "false" };
 const dotnet = (dir, ...args) => { const r = spawnSync("dotnet", args, { cwd: dir, env: sdkEnv, encoding: "utf8" }); return { status: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error?.message ?? ""}` }; };
 const hasSdk = dotnet(tmp, "--version").status === 0;
-// (the SDK's project takes two packages from nuget.org: where that cannot be reached, what needs it does not run, said in
-// a line that opens "not run:", as where there is no SDK; asked of NuGet's own index, through the proxy the machine
-// names, if any)
-const reach = hasSdk ? spawnSync(process.execPath, ["-e", "fetch(process.argv[1], { method: 'HEAD', signal: AbortSignal.timeout(15000) }).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))", "https://api.nuget.org/v3/index.json"], { env: { ...env, NODE_USE_ENV_PROXY: "1" }, encoding: "utf8" }).status === 0 : false;
-if (!hasSdk || !reach) console.log(`not run: what needs ${hasSdk ? "nuget.org: it cannot be reached from here" : "the .NET SDK: there is none here"}, so the project is written by hand and not built`);
+// The SDK's project needs nuget.org. Probe its index in a child so Node reads the proxy setting at startup.
+// Only the HTTP status or a fixed word may leave the probe. Error messages can hold private details (#2683).
+async function probe(request) {
+  try {
+    const response = await request();
+    return response.ok ? "" : String(response.status);
+  } catch (error) {
+    return error?.name === "TimeoutError" ? "timeout" : "fetch";
+  }
+}
+const timeout = 15000;
+function diagnosis({ status, stdout, error }) {
+  if (!error && status === 1) {
+    if (/^[1-5]\d\d$/u.test(stdout)) return `HEAD returned HTTP ${stdout}`;
+    if (stdout === "timeout") return `HEAD timed out after ${timeout / 1000} seconds`;
+    if (stdout === "fetch") return "HEAD fetch failed";
+  }
+  return "local probe failed";
+}
+const command = `(${probe})(() => fetch(process.argv[1], { method: 'HEAD', signal: AbortSignal.timeout(${timeout}) }))
+  .then(reason => reason ? process.stdout.write(reason, () => process.exit(1)) : process.exit(0))`;
+const result = hasSdk && spawnSync(process.execPath, ["-e", command, "https://api.nuget.org/v3/index.json"], { env: { ...env, NODE_USE_ENV_PROXY: "1" }, encoding: "utf8" });
+const reach = result && result.status === 0;
+if (!hasSdk || !reach) console.log(`not run: what needs ${hasSdk ? `nuget.org: ${diagnosis(result)}` : "the .NET SDK: there is none here"}, so the project is written by hand and not built`);
 const sdk = hasSdk && reach;
 ok(sdk || !process.env.GITHUB_ACTIONS, "on GitHub's runners there is a .NET SDK and nuget.org can be reached, so the project there is one the SDK wrote, and is built");
+
+// Exercise failures without another connection or a wait.
+const failure = async request => diagnosis({ status: 1, stdout: await probe(request) });
+ok(await probe(() => new Response(null, { status: 204 })) === "", "a successful HEAD needs no diagnosis");
+ok(await failure(() => new Response(null, { status: 503, statusText: "private" })) === "HEAD returned HTTP 503", "a refused HEAD gives only the HTTP status");
+ok(await failure(() => { throw new DOMException("private", "TimeoutError"); }) === "HEAD timed out after 15 seconds", "a HEAD timeout names the limit");
+ok(await failure(() => { throw new TypeError("private"); }) === "HEAD fetch failed", "another fetch failure omits the exception");
+ok(diagnosis({ status: null, error: new Error("private") }) === "local probe failed" && diagnosis({ status: 1, stdout: "503 private" }) === "local probe failed", "a failed or unreadable probe keeps local details private");
 
 // a .NET project, in a repository that converts line endings as git for Windows does by default
 const dir = fresh("a-dotnet-project");
