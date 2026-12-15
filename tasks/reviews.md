@@ -47,7 +47,9 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      - Apply the rules in force to the amendment itself. A proposal cannot qualify itself. If a tool
        disappears, assign another qualified session, including one of the same provider. If an essential
        outcome is still uncovered, hold the affected change and say what is missing and what could happen.
-       For permanent loss with no substitute see floor topic 3. Reason: a second judgment can expose a
+       For permanent loss of a review capability, see `core/setup/review-recovery.md`. Only where
+       floor topic 3 already permits recovery do its terms govern the named duties throughout this
+       module, including point 12. Reason: a second judgment can expose a
        shared error, while repeating a covered reading costs another session. Held in part by
        `core/scripts/review-assessment.mjs` and `core/scripts/review-every.mjs` for the declarations
        and `core/scripts/review-sessions.mjs` for possible repeated verdicts. No check proves independence.

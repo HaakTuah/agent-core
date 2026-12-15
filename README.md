@@ -817,8 +817,10 @@ Use the policy, checks and host requirements **already in force** to amend or re
 A proposed evaluator or preview cannot approve its own adoption. Keep hosted ChatGPT and Codex
 reviews disabled in this repository. The owner removed `security-review` from the Proc ruleset's
 required checks on 15 December 2026. Check the
-[effective rules](https://github.com/HaakTuah/agent-core/rules) at integration. The core still
-requires both workflow results and verification of the actual reviews.
+[effective rules](https://github.com/HaakTuah/agent-core/rules) at integration. Require both
+review statuses to pass and verify the actual reviews. Only an already adopted floor rule can
+permit [review recovery](setup/review-recovery.md) for a later amendment with a pending
+review status. Every host requirement still applies.
 
 #### Which policy runs in a project
 
@@ -895,6 +897,5 @@ checks and workflow together. In a project use the sync process with the earlier
 pin (`node core/scripts/sync.mjs <previous full SHA>`), checking that the copy and workflow
 pins agree. Follow the rules then in force, including proof under floor topic 8 for any pure
 revert. Verify the default branch, actual workflow results, host requirements and open PRs
-again under the restored rules. Never
-enable a disabled app as part of rollback. If a required capability is permanently lost
-see [review recovery](setup/review-recovery.md).
+again under the restored rules. Never enable a disabled app as part of rollback.
+If a required review capability is lost, follow the recovery guidance above.
