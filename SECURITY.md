@@ -101,7 +101,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      commit that closed it, by the reader of
      whether a release's trial is due (`scripts/release-due.mjs`, which the look runs); limits: 1 MB of the file, past
      which it is refused unread; 64 MB of an answer (256 MB to the look) and 100 pages of 100 for the open issues (30
-     for the closed), past which it stops; 10 pages of an issue's events back from the newest and 100 closes a
+     for the closed), past which it stops; 100 individual issue reads per queue command, past which `--check`
+     notes what it left unread and `--clear` writes nothing; 10 pages of an issue's events back from the newest and 100 closes a
      reading, past which a close is unread; for the look, the search's first page and five authors' rights; hostile
      tests: `tests/queue-test.mjs`, `tests/queue-form-test.mjs`, `tests/look-test.mjs`, `tests/look-order-test.mjs`, `tests/release-due-test.mjs`.
    - issues, their comments and labels: read by the labels check (`scripts/labels.mjs`), the stand-in's and the reviews'

@@ -40,6 +40,7 @@ guardProcess();
 
 export const FILE = "QUEUE.md";
 export const LARGEST = 1 << 20; // (bytes: a progress file past it is refused, never read; SECURITY.md, rule 5)
+const CONFIRMATIONS = 100; // individual issue reads per command, including failures (SECURITY.md, rule 5)
 const ROW = /^\|([^|]*)\|/u, ITEM = /^(\s*)(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?#(\d{1,9})\b/u;
 // The numbers what a line waits on names, a range "#a to #b" (at most a hundred wide) named whole, a number another
 // repository's name leads (`owner/name#n`) skipped.
@@ -130,7 +131,10 @@ export function read(text, closed) {
 
 // The text with each line all of whose issues have closed taken out, and nothing else changed.
 export function cleared(text, closed) {
-  const out = new Set(read(text, closed).gone.flatMap(l => Array.from({ length: l.span }, (_, i) => l.at + i)));
+  return without(text, read(text, closed).gone);
+}
+function without(text, gone) {
+  const out = new Set(gone.flatMap(l => Array.from({ length: l.span }, (_, i) => l.at + i)));
   return String(text).split("\n").filter((_, at) => !out.has(at)).join("\n");
 }
 
@@ -186,7 +190,7 @@ function readIn(flag, at, FILE) {
 // The command, given its option and what it reads and writes: { status, out }, `out` what it prints. `at`: { file,
 // project (whether it runs in a project, from its copy of the core), read() the progress file's text or null,
 // write(text), closed() a reader of whether a number has closed, which throws where GitHub cannot answer, and
-// confirm(n), where given, which --clear asks of each number before it takes a line out }.
+// confirm(n), where given, which --clear and --check ask before removing or failing a line }.
 export function command(flag, at) {
   const FILE = at.file ?? "QUEUE.md", got = readIn(flag, at, FILE);
   if (got.fail) return { status: 1, out: got.fail };
@@ -199,20 +203,38 @@ export function command(flag, at) {
 }
 const namesOf = lines => lines.map(l => l.issues.map(n => `#${n}`).join(" and ")).join(", ");
 
-// Whether a number has closed, as the list read a page at a time says and, where `at.confirm` is given, as the issue read
-// alone says too, each read once: a page that missed an open issue calls it closed in the list, never in both.
-function confirmed(got, at) {
-  const sure = new Map();
-  return n => got.closed(n) && (!at.confirm || (sure.has(n) ? sure.get(n) : sure.set(n, at.confirm(n)).get(n)));
+// Confirm only lines the open list calls closed, never their waits. A failed read costs one attempt too.
+// --check keeps checking other lines. --clear stops on a failed read.
+function confirmed(all, at, flag) {
+  const sure = new Map(), failed = [];
+  let limited = false;
+  function closed(n) {
+    if (!at.confirm) return true;
+    if (sure.has(n)) return sure.get(n);
+    if (sure.size >= CONFIRMATIONS) {
+      limited = true;
+      return false;
+    }
+    try { sure.set(n, at.confirm(n)); } catch (e) {
+      if (flag === "--clear") throw e;
+      failed.push(`#${n}`);
+      sure.set(n, false);
+    }
+    return sure.get(n);
+  }
+  const done = line => line.issues.every(closed);
+  const gone = all.gone.filter(done), stale = all.stale.filter(done);
+  return { gone, stale, limited, failed, attempts: sure.size };
 }
 
 // --clear: each line whose issues have all closed, each read alone where `at.confirm` is given, taken out; nothing
 // written where one cannot be read, and what it says it took out what it did.
 function clearing(FILE, got, at) {
-  const closed = confirmed(got, at);
-  let done, text;
-  try { done = read(got.text, closed).gone; text = cleared(got.text, closed); } catch (e) { return { status: 1, out: own`FAIL: the issues the queue names could not be read: ${e.message}. Mend: run it again; where gh is not signed in, sign it in, or set GH_TOKEN; where an issue's line stays, take it out by hand` }; }
-  at.write(text);
+  let result;
+  try { result = confirmed(got.all, at, "--clear"); } catch (e) { return { status: 1, out: own`FAIL: the issues the queue names could not be read: ${e.message}. Mend: run it again; where gh is not signed in, sign it in, or set GH_TOKEN; where an issue's line stays, take it out by hand` }; }
+  if (result.limited) return { status: 1, out: own`FAIL: ${FILE} needs more than ${CONFIRMATIONS} individual issue reads. Nothing was written. Mend: verify and remove closed lines by hand, then run --clear again` };
+  const done = result.gone;
+  at.write(without(got.text, done));
   return { status: 0, out: done.length ? `${FILE}: took out the lines of ${namesOf(done)}, closed` : `${FILE}: no line of a closed issue` };
 }
 
@@ -220,11 +242,13 @@ function clearing(FILE, got, at) {
 // issue the list calls closed is read alone first, as --clear does, so that a page that missed an open issue fails nothing.
 function checking(FILE, got, at) {
   const out = at.project ? [] : formFails(FILE, got.text), clear = `run node ${at.project || ""}scripts/queue.mjs --clear`;
-  if (got.unread === undefined) try { got = { ...got, all: read(got.text, confirmed(got, at)) }; } catch (e) { got = { ...got, unread: e.message }; }
   if (got.unread !== undefined) out.push(`note the issues the queue names could not be read (${got.unread}), so no line of a closed issue was looked for; it fails nothing for it (#459)`);
   else {
-    const { gone, stale } = got.all;
-    if (gone.length) out.push(own`FAIL: ${FILE} holds the line of ${gone.length === 1 ? "an issue" : "issues"} closed: ${namesOf(gone)}, and this pull request changes the queue. Mend: ${clear} and commit ${FILE}`);
+    const { gone, stale, limited, failed, attempts } = confirmed(got.all, at, "--check");
+    if (failed.length) out.push(`note the following issues could not be read: ${failed.join(", ")}${failed.length === attempts ? ", so no line of a closed issue was looked for" : ""}. These issues fail nothing (#459)`);
+    if (limited) out.push(`note the limit of ${CONFIRMATIONS} individual issue reads was reached. Further issues are unread and fail nothing (#459)`);
+    const remove = limited || failed.length ? "take the listed closed lines out by hand" : clear;
+    if (gone.length) out.push(own`FAIL: ${FILE} holds the line of ${gone.length === 1 ? "an issue" : "issues"} closed: ${namesOf(gone)}, and this pull request changes the queue. Mend: ${remove} and commit ${FILE}`);
     if (stale.length) out.push(own`FAIL: ${FILE} holds a line whose issues read have all closed, though the reader cannot read them whole: ${stale.map(l => l.text.trim()).join("; ")}. Mend: take the line out of ${FILE} by hand, or name its issues as "#n", "#a to #b" or "#n, points ..." and ${clear}`);
     if (!out.length) out.push(`ok   ${FILE} holds no line of a closed issue`);
   }

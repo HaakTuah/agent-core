@@ -44,5 +44,46 @@ ok(r.status === 1 && /holds 4 cells/u.test(r.out) && /^note the issues/mu.test(r
 r = command("--clear", at);
 ok(r.status === 1 && mended(r.out) && /could not be read: no answer/u.test(r.out) && file === rows, "--clear, where GitHub cannot be read, fails, saying the mend, and writes nothing", r.out);
 
+// #2504: count individual reads apart from the open list. #200 is open, #201 only waited on.
+function confirmed(flag, text, confirm) {
+  const asked = [], writes = [];
+  const result = command(flag, {
+    read: () => "- #200 waits on #201\n" + text, write: t => writes.push(t),
+    closed: () => n => n !== 200, confirm: n => { asked.push(n); return confirm(n); },
+  });
+  return { ...result, asked, writes };
+}
+const numbers = Array.from({ length: 100 }, (_, i) => i + 1);
+const hundred = numbers.map(n => `- #${n}\n`).join("");
+const past = hundred + "- #101\n- #102\n- #100\n";
+for (const flag of ["--check", "--clear"]) {
+  const exact = confirmed(flag, hundred + "- #1\n", () => false);
+  ok(exact.status === 0 && exact.asked.join() === numbers.join() && !/note /u.test(exact.out),
+    `${flag} reads exactly 100 distinct issues without a warning, skipping repeats and waits`, exact.out);
+}
+const over = confirmed("--check", past, n => n > 100);
+ok(over.status === 0 && over.asked.join() === numbers.join() && /^note .*100.*unread.*#459.*$/u.test(over.out),
+  "--check stops at 100 and notes the rest once without failing for them", over.out);
+const cached = confirmed("--check", past, n => n === 100);
+ok(cached.status === 1 && /closed: #100, #100, and/u.test(cached.out) && /unread/u.test(cached.out) && /by hand/u.test(cached.out),
+  "--check still fails confirmed lines on either side of the limit", cached.out);
+const refused = confirmed("--clear", hundred + "- #101\n", () => true);
+ok(refused.status === 1 && refused.asked.length === 100 && !refused.writes.length && /100/u.test(refused.out) && mended(refused.out),
+  "--clear refuses the first excess read and writes nothing", refused.out);
+const partial = "- #1\n- #2\n- #1 and #2\n- #3\n";
+const missing = n => { if (n === 2) throw new Error("no answer"); return true; };
+const mixed = confirmed("--check", partial, missing);
+ok(mixed.status === 1 && mixed.asked.join() === "1,2,3" && /closed: #1, #3, and/u.test(mixed.out) &&
+  /^note .*#2.*#459/mu.test(mixed.out) && !/no line of a closed issue was looked for/u.test(mixed.out),
+  "--check notes only the unread issue, tries it once and keeps confirmed results before and after it", mixed.out);
+const failedRead = confirmed("--clear", partial, missing);
+ok(failedRead.status === 1 && !failedRead.writes.length && mended(failedRead.out), "--clear writes nothing on a failed confirmation", failedRead.out);
+const kept = confirmed("--check", "| #1 first half | builder | |\n- #2\n", missing);
+ok(kept.status === 1 && /first half/u.test(kept.out) && /note .*#2/u.test(kept.out),
+  "--check reports a confirmed line that only a hand can remove alongside an unread issue", kept.out);
+const failures = confirmed("--check", past, () => { throw new Error("no answer"); });
+ok(failures.status === 0 && failures.asked.length === 100 && /unread/u.test(failures.out),
+  "failed reads count towards the limit");
+
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the queue's form`);
 process.exit(failed ? 1 : 0);
