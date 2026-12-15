@@ -55,8 +55,8 @@ the archive is `archive/instructions.md`, the items behind each rule listed in `
 passed (#733); *one at a time*: the queue's lines
 that change the same file, and all that add to what a role reads at its start, whose caps they share; the
 *design-checked PRs*: those that add or change a rule of the floor or the modules; the *review reference*: the line's
-issue, with the owner's words quoted on it; the *tools* and the *pace*: the core's defaults (`tasks/roles.md`,
-`roles/orchestrator.md`); the *hard work*: a new or changed rule; the *size marks*: the marks
+issue, with the owner's words quoted on it; the *tools*: the core's defaults (`tasks/roles.md`); the *pace*:
+"Pace" below and `roles/orchestrator.md`; the *hard work*: a new or changed rule; the *size marks*: the marks
 `scripts/size.mjs` sets, and the split mark, 20 KB, with its `"past"`
 list, in `.github/sizes.json`, which `scripts/reading-size.mjs` reads as a project's; the *major version checks*:
 the suites of `.github/workflows/tests.yml`; *planning design*: none; the *releasable main*: `yes`; the *quick check*: `node scripts/holders.mjs && node scripts/size.mjs && node scripts/reading.mjs --check && node tests/holders-test.mjs && node tests/manifest-reads-test.mjs && node tests/general-test.mjs`; the *other builders' checks*:
@@ -153,6 +153,13 @@ one says it does, and its conditions stand there. The main lane is the lines in 
 - **A batch is sized by what the projects can take:** once its release is synced, the count of "The core is measured
   as a feature is" is taken again in each of the owner's projects and named to the owner, who sizes the next by it, the marks of `scripts/release-due.mjs` changed on the owner's
   word. It holds back no line the owner has said yes to: there is no pause on new rules.
+
+## Pace
+
+**Codex assignments.** When Codex is selected, use the provisional work preferences under "Direct
+session model preferences" in `tools/codex.md`. The one condition that changes it is an assignment
+requiring a stronger or differently qualified session. Reason: routine work can start with a model
+and effort suited to its demands. Held by nothing yet.
 
 ## How changes are made here
 

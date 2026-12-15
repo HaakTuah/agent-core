@@ -2,23 +2,35 @@
 
 Read by a session of the tool `codex`, and by whoever hands Codex a task or a review.
 
-For direct sessions use the project's preferences and the jobs in `tasks/roles.md`. The default map
-below uses the Codex Cloud session launcher's model list (`list_agent_models`, read on 15 December 2026).
-Use its current offering in each family, Astra for complex work, Sol for everyday coding and Luna
-for simpler work.
+## Direct session model preferences
 
-| Tier | Family to request | Effort |
-| --- | --- | --- |
-| Strongest | Astra | high |
-| Middle | Sol | high for builders and hard work, medium for other helpers |
-| Light | Luna | low |
-| Scarce top | Astra | high |
+Follow the project's model preferences. Where its Pace adopts these provisional preferences, use
+the work column to choose the starting request. Otherwise use the table to map the assigned tier
+and effort from `tasks/roles.md`. Keep each independent reading in a fresh, qualified session and
+satisfy any stronger requirement that applies to the assignment. The Codex Cloud launcher lists
+these choices (`list_agent_models`, read on 15 December 2026).
 
-Use an override only where the assignment and launcher permit it. Otherwise inherit the model and
-effort or take the tool's automatic choice. Check the actual choices on other launchers. If a family
-or effort is missing, choose by the job. Keep each independent reading in a fresh qualified session
-even with one provider. Record requests separately from what actually ran, marking unseen values
-unknown. A listing establishes neither the model served nor the value of a higher effort.
+| Tier | Model to request | Effort | Work |
+| --- | --- | --- | --- |
+| Strongest or scarce top | `gpt-6.3-astra` | high | Orchestration, consequential architecture, complex implementation, difficult debugging and consequential independent review |
+| Middle | `gpt-6.2-sol` | high | Routine implementation and ordinary substantive review |
+| Middle | `gpt-6.2-sol` | medium | Straightforward implementation, documentation, test maintenance and ordinary supporting work |
+| Light | `gpt-6-luna` | low or medium | Narrow searches, extraction, classification and simple repetitive work where experience shows it is adequate |
+
+The Cloud launcher's `spawn_agent` contract (read on 15 December 2026) accepts optional `model` and
+`reasoning_effort` overrides independently. Either override requires `fork_turns: "none"`. For an
+authorized assignment request the selected model and effort explicitly where supported, and give a
+fresh session a self-contained brief with its task, required repository instructions, evidence and
+access. Check the actual contract on other launchers. If a request is unavailable or rejected,
+record the exact restriction and continue with the best permitted choice that qualifies for the
+work. Escalate when complexity, uncertainty or results warrant it, before repeating work on an
+assignment that needs a stronger model or greater effort.
+
+In the existing assignment or review record distinguish what was requested or inherited from the
+effective model and effort. Mark each effective value unknown unless independently observed. Use
+ordinary work to compare quality, rework, defects, completion time and available consumption on
+comparable assignments. The launcher listing establishes availability. Conclusions about value
+require observed outcomes and, for consumption, measured usage. Continue delivery as evidence accrues.
 
 Asked for a review, by the first available way suited to the assignment (`tasks/reviews.md`, point 1):
 - A direct session can take the combined reading or, in a separate fresh session, the focused judgment.

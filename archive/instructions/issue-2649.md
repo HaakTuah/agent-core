@@ -47,4 +47,9 @@ The index, and how an item is written: `archive/instructions.md`.
        Reuse proof for unchanged inputs. A conservative whole-suite selection need not duplicate
        the host's full run locally. Keep evidence for the change, local-only and network cases
        and failures. Review must not wait on a check that needs the review first.
+       The owner's model allocation directive on 15 December authorized explicit model and effort
+       selection for delegated work. The core takes the provisional Codex work preferences as its
+       own Pace. Use the launcher's fresh context for either override, preserve qualified independent
+       assignments and record requested or inherited settings separately from observed settings.
+       Evaluate the preferences through ordinary work so delivery can continue while evidence accrues.
        Changes: #397.9, #1134.1, #1134.3, #1134.4, #2048, #2497, #2581.

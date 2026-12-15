@@ -1,0 +1,5 @@
+{
+  "rule": "AGENTS.md: Codex assignments",
+  "behind": ["#2649"],
+  "noCheck": "The launcher and the task's actual demands determine which qualified model and effort can serve a live assignment."
+}
