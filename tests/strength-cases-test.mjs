@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { branches } from "../scripts/strength-branches.mjs";
+import { branches, read } from "../scripts/strength-branches.mjs";
 import { bounded, details, spread, trialText, workflow, workflowReaders } from "../scripts/strength-cases.mjs";
 import { MIB } from "../scripts/own-read.mjs";
 import { LARGEST } from "../scripts/tree-walk.mjs";
@@ -50,6 +50,14 @@ const part = (text, f) => text.slice(f.at, f.at + f.length);
   assert.equal(branches("a && b".padEnd(LARGEST.javascript), one, false).length, 2);
   assert.equal(branches("a && b".padEnd(LARGEST.javascript + 1), one, false), null);
   assert.equal(branches({}, one, false), null);
+}
+{
+  // The worker returns only the result. Call its reader here to check that even a rejected tree is freed once.
+  let freed = 0;
+  const parse = () => ({ rootNode: { hasError: true }, delete() { freed++; } });
+  assert.equal(read(parse, "if (", one, false), null);
+  assert.equal(freed, 1);
+  assert.equal(read(() => null, "a && b", one, false), null);
 }
 {
   const text = "const ok = a && !said && inSet(x); // && no";
