@@ -68,8 +68,8 @@ git writes into each commit too, and its failure says how a session takes it out
 ## The settings that are yours
 
 The settings the core cannot make for you: the ruleset on `main`, the Actions setting that pins every action to a
-commit, the secret that lists the terms to keep out, the security reviewer's app, secret scanning in a private
-repository, where it may be billed (a session switches it on in a public one), how your own profile and git name appear
+commit, the secret that lists the terms to keep out, the reviewer's app if you choose hosted reviews, secret scanning
+in a private repository, where it may be billed (a session switches it on in a public one), how your own profile and git name appear
 in commits, and how the machines your agents run on are set up. The [settings guide](reference-settings.md) explains each one.
 Leaving one unset fails no check and blocks no work. Those of the repository you take in
 one sitting, in a session you start yourself: `scripts/owner-settings.mjs` lists them, each with its state, a link to

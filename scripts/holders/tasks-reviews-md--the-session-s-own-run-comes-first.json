@@ -1,5 +1,6 @@
 {
   "rule": "tasks/reviews.md: The session's own run comes first",
-  "behind": ["#397.9"],
+  "behind": ["#397.9", "#2649"],
+  "noCheck": "The host cannot observe the builder's local run or tell from file names which outcomes an earlier result still proves.",
   "number": "findings; outcome: fast"
 }

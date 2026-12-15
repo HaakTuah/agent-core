@@ -1,11 +1,14 @@
 # Copilot's part
 
-Read by a session of the tool `copilot`, and by whoever hands Copilot a task or asks its code review.
+Read by a session of the tool `copilot`, and by whoever hands Copilot a task or asks it for a review.
 
 Its reviews, way by way, in the order a session asks (`tasks/reviews.md`, point 1):
-- *Side by side:* not yet: the pages read below name no command line of its.
+- *Side by side:* where the launcher offers a fresh conversation that can inspect the diff without writing,
+  give it the direct assignment as its first message. Verify these capabilities before counting on that route.
+  The cloud build described below opens a pull request of its own.
 - *Through a plug-in:* the core knows of no such plug-in for Copilot.
-- *On the host:* its code review, unless the ruleset asks it, by `gh api -X POST
+- *On the host:* only where enabled and chosen. Its code review takes no direct assignment.
+  Unless the ruleset asks it, request it by `gh api -X POST
   repos/<owner>/<repo>/pulls/<n>/copilot-code-review`, which takes no brief. It marks nothing blocking: what "What
   blocks" in `roles/shared/review-guidelines.md` names does. Its login is read from a review it gave (`.user.login`
   under `pulls/<n>/reviews`).

@@ -168,8 +168,9 @@ check a project runs that the list leaves out.
 | --- | --- | --- |
 | `core.yml` | read | It is the copy's proof: every file, byte for byte, against the core at the pin. |
 | `pure-sync.mjs` | left out | A pull request that moves only the copy, its pins and what the kit renders gets no review of its own (floor rule 8). The core's own pull request was reviewed. |
-| `security-review.mjs` | left out | A change under the copy never asks floor rule 3's two security reviews of what runs by itself: only a sync changes the copy, and `core.yml` fails any other change. Every file of the core is protected, so the core's own pull request had its two. |
-| `code-review-wait.mjs` | read | A change inside the copy counts as a rule file's, and waits for a code review. |
+| `review-every.mjs` | left out | `--policy` reads only the project's `.github/review-policy.json` on the default branch. A file in the copy cannot choose the project's review mode. The core reads its own policy at its root. |
+| `security-review.mjs` | left out in part | Paired mode excludes the copy when counting files that run with power. Combined mode considers changes inside and outside the copy together. A proved pure sync relies on the core's own reviews. |
+| `code-review-wait.mjs` | read | A changed script inside the copy waits for review as one outside it does, unless an exception such as a proved pure sync applies. |
 | `licence-scan.mjs` | left out | The core's own scan holds it (`.github/licences.json`). That scan skips the files of the scanner's own code and tests, which hold licence text as patterns. |
 | `agent-tools.mjs` | left out | It reads the tools' settings at the project's root alone. No tool loads the copy's own. The core's run with `--core` holds those. |
 | `personal-terms.yml` | read | The copy's `LICENSE` and `NOTICE` may hold a copyright holder's name, as the project's own may (floor rule 11). The same workflow runs on the core's pull requests. |
@@ -216,7 +217,7 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 | *audits* | the folder that holds the reports of the audits of how its code is put together, each named by its day (`tasks/cleaning.md`) | choice: left out, `docs/audits/` |
 | *large file* | how large a file is before it is never read whole | choice: left out, past about 50 KB |
 | *one at a time* | what is built side by side but merges only in the *progress file*'s order (`tasks/planning.md`) | choice: left out, the main lane's tasks |
-| *design-checked PRs* | which PRs get the design check | choice: left out, none |
+| *design-checked PRs* | which PRs need design judgment beyond planning requirements and changed rules under combined review | choice: left out, none |
 | *review reference* | what reviewers judge the work against besides the task's text | choice: left out, the task's own text alone |
 | *planning design* | what planning design plans | choice: left out, nothing |
 | *releasable main* | `yes`, in backticks, where every merge is to leave `main` releasable, a line built in more than one pull request landing in steps that each work by themselves (`tasks/planning.md`, "Every merge leaves `main` releasable") | choice: left out, no |
@@ -329,3 +330,92 @@ How it takes its own core, and how changes are made here: `AGENTS.md`, in this r
 choices that are hard to undo: `CHOICES.md`, each a file of `choices/` (`node scripts/choices.mjs` reads them); its parts, and what else does each: `INVENTORY.md`, each part a file of `inventory/` (`node scripts/inventory.mjs` reads it
 whole); what its own scripts read of its effect, written again each month: `EVIDENCE.md` (`node scripts/evidence.mjs`);
 its security: `SECURITY.md`.
+
+### Direct review here
+
+Use the policy, checks and host requirements **already in force** to amend or replace them.
+A proposed evaluator or preview cannot approve its own adoption. Keep hosted ChatGPT and Codex
+reviews disabled in this repository. The owner removed `security-review` from the Proc ruleset's
+required checks on 15 December 2026. Check the
+[effective rules](https://github.com/HaakTuah/agent-core/rules) at integration. Require both
+review statuses to pass and verify the actual reviews. Only an already adopted floor rule can
+permit [review recovery](setup/review-recovery.md) for a later amendment with a pending
+review status. Every host requirement still applies.
+
+#### Which policy runs in a project
+
+The updated reusable workflow supplies `REVIEW_BASE` from its checkout of the default branch.
+For PRs into that branch it uses **combined** review unless the project chooses paired checks.
+A stock sync updates the pin. No hosted AI, second provider, new job or account setting is
+needed. An older caller that supplies no checkout keeps the earlier checks, as do other targets.
+Read the effective caller, pin and policy from the default branch.
+
+To keep the earlier **paired** checks, first merge a reviewed change putting
+`{"mode":"paired"}` in the project's own `.github/review-policy.json`. Do this before the sync
+that updates the pin. Use exactly one field, up to 1 KiB. An unreadable or invalid choice holds
+the change. Absence or `{"mode":"combined"}` selects the default with the updated workflow.
+The project can use two independent direct readers for pairs where permitted. Preserve every
+stronger project requirement, including any specifically required hosted work. Check that
+separately even when the statuses pass. A mode change never alters host settings.
+
+#### One independent reading, with a focused second judgment where needed
+
+1. Brief a fresh qualified reader independent of all writers with the issue, the actual base
+   and head and the diff. Follow `tasks/reviews.md` for stance, applicable design and
+   protections. One session can cover these in the code review. Use another supported tool
+   if helpful or a separate session of the same tool. Check actual access, assignment,
+   capabilities and replies. Keep any refusal. Require proof for each uncovered outcome.
+2. Post the reader's answer as a new, unedited PR comment after the last ready mark.
+   Use full lowercase commit IDs, the actual default branch tip for the base (the PR's
+   reported base can lag) and distinct local aliases for the sessions. Start each alias with
+   a lowercase letter, using lowercase ASCII letters, digits and hyphens, up to 40 characters.
+   List all writers separated by spaces. Keep private session identifiers out. For example,
+   the first lines for a change to how the project decides which test results count could be
+
+   ```text
+   Code review: <head SHA>
+   Base: <base SHA>
+   Reader: first
+   Writers: builder
+   Stance: adversarial.
+   Effects: verification
+   Reason: A result from an older revision could admit an untested change.
+   Checks: The result test accepted the current revision and rejected a stale one. No live host run.
+   Design: Matching both commits preserves the issue's requirement for current evidence.
+   ```
+
+   Replace the example with actual evidence. Keep each field on its own line. Include the
+   changed files actually read in code spans, the findings and their counts, score where due
+   and attribution as in `tasks/reviews.md`, points 3 and 7. Name the checks, results,
+   protections and limits.
+   Give the design judgment where due, including changed rules. Where the meaning stays
+   the same, follow the guidelines for `Meaning unchanged:` with all relevant paths,
+   including previous names. For a regular review use the line `Stance: regular.`
+3. Use `Effects: none` or list the material effects separated by spaces, choosing from
+   `authority protection irreversible verification`. Explain why. When any applies, a
+   second reader independent of the first and the writers challenges those consequences.
+   Give that reader the evidence without the first reader's reasoning.
+   Post that judgment after the first in the same form, using a different reader and
+   `Focus:` with the same effects in place of `Effects:`. No repeat of the design judgment
+   is needed. For the example, check whether a result from an earlier revision can count.
+   Run the real checks and state their limits. A second opinion on that inference does
+   not require repeating unrelated tests.
+4. On adoption, and whenever base or head changes, recheck open work. Reuse valid findings
+   and results, check the difference and fill gaps. Get current confirmation in the same
+   form from each required reader. Resolve objections with their authors. If one is unavailable,
+   a fresh qualified independent reader checks the original finding and resolution against the
+   actual evidence. Preserve dissent and hold unresolved issues. Follow the waits in
+   `tasks/reviews.md` and check late findings. Immediately before merging,
+   verify the exact revision, current evidence, approvals and checks. Keep auto-merge off
+   where these cannot be bound to the merge. A green head status may cover an earlier base.
+
+#### Rollback
+
+Hold affected merges. To undo a mode change restore the previous project file or its
+absence by reviewed PR. To undo a broken evaluator restore the last working instructions,
+checks and workflow together. In a project use the sync process with the earlier working
+pin (`node core/scripts/sync.mjs <previous full SHA>`), checking that the copy and workflow
+pins agree. Follow the rules then in force, including proof under floor topic 8 for any pure
+revert. Verify the default branch, actual workflow results, host requirements and open PRs
+again under the restored rules. Never enable a disabled app as part of rollback.
+If a required review capability is lost, follow the recovery guidance above.

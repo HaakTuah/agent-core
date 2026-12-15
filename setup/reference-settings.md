@@ -7,8 +7,8 @@ The [Claude Code plugin](../README.md#setting-up-the-owners-part) is optional.
 
 - **The settings only the owner gives, in one sitting** (#1085). `scripts/owner-settings.mjs`, run from the project's
   root, lists in one checklist each setting of the repository's below that only its owner can give (secret scanning
-  and its push protection, the ruleset, the status `security-review` required where the project's workflow posts it,
-  the Actions setting on pins, the secret `PERSONAL_TERMS` and the security reviewer's app), each with its state where
+  and its push protection, the ruleset, requiring `security-review` where the project uses that gate,
+  the Actions setting on pins, the secret `PERSONAL_TERMS` and, for hosted reviews, the reviewer's app), each with its state where
   GitHub lets it be read, a direct link to where it is set and what it protects. The owner works through it in one
   session the owner starts in person, where the owner's own word allows what an agent tool's automatic mode refuses:
   the session applies each setting the owner approves, never one without that word, reads each back by running the
@@ -24,7 +24,8 @@ The [Claude Code plugin](../README.md#setting-up-the-owners-part) is optional.
 
 ## GitHub
 
-- Where Codex reviews: its GitHub app on the owner's repositories, its own automatic code review off (core archive 18);
+- Where the project chooses hosted Codex reviews, its GitHub app on the project's repository with
+  the app's automatic code review off (core archive 18) and
   its security review on, for team PRs (Dependabot's own need none: floor rule 8), on PR open, reporting Medium and
   above, reading the project's threat model and `SECURITY.md` with the floor (core archive 51).
 - This repository's `NOTICE`: the holder's name, where the owner wants one there in place of the account, typed in by
@@ -38,7 +39,8 @@ The [Claude Code plugin](../README.md#setting-up-the-owners-part) is optional.
 - Each project's ruleset on its default branch: deletions restricted, force pushes blocked; a pull request required, no
   approvals (a team's project may ask some: `kinds/teams.md`); status checks required (the project's CI and `core / core`), branches up to date where every merge goes live (floor rule 12); where the repository has
   them, code scanning results required from CodeQL, blocking on security alerts High or higher and alerts Errors, code
-  quality results required at Errors, and Copilot's review requested automatically, advisory (core archive 130).
+  quality results required at Errors. A project may also choose automatic advisory reviews from
+  Copilot (core archive 130).
 - Each repository's Actions settings (Settings, Actions, General): "Require actions to be pinned to a full-length commit
   SHA", turned on once its own workflows, the core's it calls and the actions those use are pinned so, since from then
   on a run that uses an action at a tag fails. GitHub reads the workflow there as it runs it, which no check of ours can
