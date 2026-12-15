@@ -1,0 +1,104 @@
+# Hooks, checks and reports
+
+For the part each check plays, see [what each check leaves out](../README.md#what-a-projects-checks-leave-out-for-the-cores-copy).
+
+## Local hooks and checks on the project
+
+- **The hooks:** `work-saved.sh` as its work-saved hook, `helper-call.mjs` as its hook on the Agent tool (it
+  refuses a call that names no model or no effort, until the call is made again with the same prompt, and the
+  effort max on every call but a fork's; a helper of a type the project defines, a file `.claude/agents/<name>.md`
+  holding its model and effort, goes on without the two, and so does a helper of a plug-in's own type), and
+  `merge-report.mjs` as a second Stop hook (it refuses once the end of a builder's turn where its record shows its
+  pull request on auto-merge and no check-in set since: `roles/builder.md`, "A builder reports its merge when it
+  happens"), and before a shell command, for `tasks/reviews.md`, point 5, "Cleared reviews end the edits". And `tool-hooks.mjs` in Claude Code's, Codex's and Kiro's hook files, before an edit,
+  before a commit and at a stop (`tasks/tools.md`, #1115), and in Claude Code's also before a message to another
+  session (#2323) and before a builder sets a check-in (#2324), the personal terms read from the owner's own file outside
+  every repository (`~/.config/agent-core/personal-terms`, one a line, as the secret `PERSONAL_TERMS` holds them).
+- **The copies and licence checks:** `copies.mjs` and `licences.mjs` as its copies and licence checks with configs
+  of its own (the *copies check*; the licence check's with its audit of what no lockfile holds, which
+  `licence-scan.mjs` holds whole, every action, fetched package, asset and copied-in code it uses, and each entry
+  that ships with its notice, and each model's weights it ships or fetches with its version, publisher and digest
+  (`licence-models.mjs`: floor rules 7 and 10); beside it `exact-versions.mjs`, which reads the same config's lockfiles and fails a
+  dependency that is not, letter for letter, the one version its lockfile installs: floor rule 7; `lookup.mjs`,
+  which asks npm's registry of each package new to the lockfiles (and PyPI of each new to a requirements file the
+  config names under "pypi"), as floor topic 15's "A new one is looked up in
+  its registry" says, and fails a lock entry a pull request brings from anywhere but npm's registry or with no
+  integrity value: floor rule 7; the licence check also holds each `.npmrc` of "ignoreScriptsIn" to the week's wait
+  (`min-release-age=7`), and a program a file downloads by address to a version and a checksum (a package of the
+  machine's distribution that the file installs, of kind "distribution", asked no version), failing only what
+  a pull request adds and reporting what its base held: floor rule 7; and
+  `agent-tools.mjs`, which fails a plug-in, tool server, skill or hook the project configures for its agents, in
+  Claude Code's, Kiro's, Codex's, Copilot's or Antigravity's files, whatever their letter case or git stores at them, that the config's
+  "agentTools" does not list, with its publisher and version, a plug-in or tool server at the version its
+  configuration pins where it pins one: floor topic 15; and a hook, or a command a tool runs by itself from its
+  settings or a skill's, subagent's or command's frontmatter, or a Codex model provider, not in the starter kit's form, which alone shows it runs its copy on `main`, or a variable a tool's settings set but those it keeps, any other of
+  which may change how the programs a hook runs start: floor rule 3). A package or
+  an audit entry off its list that the owner wants anyway is named in the config's "accepted" with the owner's
+  words (`licence-yes.mjs`; floor rule 10), and passes only as it was accepted: that version, that licence, a
+  tool or what ships.
+- **With the copies check,** `manifest-reads.mjs`, the manifest check, which reports and never fails, `pointers.mjs`
+  and `reading-size.mjs`, the pointer check and the reading-size check, the first reading Markdown's own links in the
+  rule files, and the heading each names, with lychee, a maintained tool the job fetches at its pin in its set-up
+  (`lychee.sh`; `links.mjs`), a finding the base held noted (#582),
+  the second with marks of its own (the *size marks*), whose total counts the project's own files alone (the core's
+  copy is held to the core's own cap), and `workflows.mjs`, which needs no config and fails a workflow that names
+  `pull_request_target` (floor rule 2) or calls one of the core's checks that a draft skips while its trigger leaves
+  out `ready_for_review`, and what zizmor and actionlint find in a workflow or an action, a key given twice in one
+  mapping, which GitHub refuses, among it, and ShellCheck's errors in a step's script, which actionlint runs: the tools the job fetches at their pins in its set-up
+  (`workflow-tools.sh`; ShellCheck for the systems with a pin), with the core's policy as their configs (`zizmor.yml`, `actionlint.yml`), a finding the
+  base held noted (#580).
+- **The shape check,** in the same job: `shape.mjs`, with a config of the project's own (the *shape check*: its
+  systems, its marks and its suites' time marks) and a baseline of what stood before it, which only shrinks
+  (`tasks/code-shape.md`, which says too how the check holds a project before its config is written). From its
+  baseline `dose.mjs` reads the state the codebase is in, and the scheduled look keeps the cleaning and the audits
+  that state makes due (`tasks/cleaning.md`).
+- **The screen checks,** where a project with a screen turns one on: `screens.mjs`, run by the project's own
+  workflow after its own tool, which holds what that tool found against a baseline in the shape check's form, which
+  only shrinks (the *screen checks*; `kinds/screens.md`, "What holds it"). The core runs it nowhere by itself.
+
+## Tests and their cost
+
+- **The tests' strength:** `strength.mjs`, a step of the project's own job that runs its tests, with
+  `STRENGTH_BASE` the pull request's base: it runs the project's mutation tool (the *mutation tool*, its own or
+  one of the core's list, writing the report `strength-report.mjs` sets out for any tool) on the lines the pull
+  request changes and shows how many faults put in on purpose a test caught; once a whole run at an audit has
+  written its baseline, beside the shape check's, a fault that survives there unlisted fails; where the row names
+  no tool, it says that it reads no report and measures nothing (`tasks/code-shape.md`). For code run by Node with tests that are files run by `node`, or by the project's own
+  vitest (`--runner vitest`), `stryker.mjs` runs Stryker as such a tool, installed from a lock file of the project's
+  (the core's own, in `tests/mutation/`), and `mutate.mjs` is a tool the core wrote, with fewer kinds of fault, which
+  with `--every` names each test that catches one.
+- **What the tests cost** (`tasks/tests.md`, `tasks/test-runs.md`, `tasks/test-writing.md`): `select.mjs`, a step of the same job before the tests, with
+  `SELECT_BASE` the pull request's base, selects the tests the change can reach, with the project's proof, never
+  selected out, and the whole suite where a changed file's reach cannot be told, the changed files, or the
+  project's all together, are too many to read in time or no base is told; the job runs those it names, and
+  `test-first.mjs`, which it runs, tries the pull request's new and changed tests on its base (`tasks/tests.md`,
+  "A test is seen to fail first"). At the audit, `test-record.mjs` reads each test's
+  time, its failures and what it alone catches; each month the state report gives what a push waits on (`wait.mjs`)
+  beside its mark, and the minutes GitHub bills a
+  pull request, the median of the last 30 merged, each job rounded up, which the core's report carries for each
+  project it reads. The shape check counts the tests that open a screen, reach a real clock or start another process,
+  and those that may not run, and the record the share of the tests' time each takes and each test's cases passed,
+  failed and not run; it measures each suite against its time mark, a warning
+  past it and never a failure, holds the marks and a push's never worse, and reads the selection's lists from its
+  config.
+
+## Pull requests and outcomes
+
+- **The description check:** `pr-description.mjs`, which fails a pull request, once it is no draft, whose
+  description lacks one of the headings `tasks/reviews.md` names (or those the project gives it), the line that says
+  what it waits on, or, on its line `Read for it:`, a file its changed paths call for (`reading.mjs`), or the cost
+  line, or in its place "No cost line: the script printed none.", or, where it asks the part "What holds it", a
+  line there "Number:" in its form, or, where it adds a line under the manifest's "Differences", the line "Reasons
+  read:", or whose description names a "core archive N" the copy's archive does not hold or leaves a placeholder in (`TBD`,
+  `TODO`, `XXX`, `FIXME`, "to be added"; `pr-head.mjs`, #1136); the lines only of a pull request opened since the
+  project's copy held them. A line passes where it begins in its form, whatever follows: it fails what is missing,
+  never phrasing (#750).
+- **The session's cost:** `session-cost.mjs`, which prints the line a description ends with, what the session has
+  spent so far and what the pull request took itself (#1051), where Claude Code's own record of it can be read, and
+  nothing where it cannot. It keeps a tally of its own beside that record (ids, counts, the models' families and
+  which pull request's branch took each answer), so the line does not drop where the record loses answers; run on
+  no pull request's branch, the line says it gives the session's whole.
+- **The outcomes:** `outcomes.mjs` and `outcomes-read.mjs`, which the monthly state report leads with: the five
+  outcomes the owner named, each by its direct measure or said to have none yet, then what the work cost, read
+  through gh from the pull requests, issues and the label `correction` (`roles/shared/inbox.md`, "A correction is
+  marked"; `tasks/cleaning.md`), and after them the share of the blind sample approved (`blind-sample.mjs`; [the blind sample](../README.md#what-the-core-is-for)). The look's job runs them with the permissions it has; they add no job.

@@ -16,9 +16,9 @@
 // alone: the check never guesses. The *descriptions* are the files the manifest's row of that slot names in code marks,
 // each tracked file and each tracked Markdown file of a folder it names, and the README at the root where the row says
 // "README" outside its marks, as the starter kit's row does; with no row, the project's README.md and
-// AGENTS.md, where tracked (the README's table of slots); in the core's own repository, its README.md, where a path
-// under core/ is the core's own, read without that folder, and one under a folder the core does not hold is a
-// project's, left alone. Git and Node's own modules only.
+// AGENTS.md, where tracked (the README's table of slots); in the core's own repository, its README.md and the
+// setup/reference-*.md pages it was split into, where a path under core/ is the core's own, read without
+// that folder, and one under a folder the core does not hold is a project's, left alone. Git and Node's own modules only.
 import fs from "node:fs";
 import { posix } from "node:path";
 import { guardProcess } from "./revision.mjs";
@@ -135,7 +135,8 @@ function judge(n, { core, exts, runs, tops, scripts }) {
  * unread, unusable, left }`: `count` the names read, `unusable` the descriptions not read, `left` the names left alone,
  * past DEEPEST or not searched. */
 export function brokenNames({ read, tracked, blocksOf, skip = () => false, core = false, copy = "", tree = null, usable = () => true }) {
-  const d = core ? { files: ["README.md"] } : descriptionsOf(read("core-manifest.md"), tracked);
+  const d = core ? { files: ["README.md", ...tracked.filter(f => f.startsWith("setup/reference-") && f.endsWith(".md"))] }
+    : descriptionsOf(read("core-manifest.md"), tracked);
   const unusable = d.files.filter(f => !usable(f));
   const described = d.files.filter(f => !unusable.includes(f)).map(file => ({ file, blocks: blocksOf(file) }));
   const ctx = { core, runs: runsOf(tracked, Math.min(DEEPEST, deepestOf(described))), tops: new Set(tracked.filter(f => f.includes("/")).map(f => f.split("/")[0])),

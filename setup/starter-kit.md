@@ -9,10 +9,10 @@ the project against the core stands in its way in no repository: in an empty one
 the project's own stands to be read; in one that holds anything it is due, listed apart as the project's agents'
 first task, in the way of nothing (the reading: `tasks/core-reading.md`).
 It needs git 2.31 or later, and stops on an older one before it writes.
-What each file is for: `README.md`, "How a project takes the core".
+[How a project takes the core](reference-adoption.md) explains the files and later updates.
 
 ```bash
-git clone <this repository's address> <the clone>             # the core's main; outside the project
+git clone --branch release-N <this repository's address> <the clone>  # newest release, outside the project
 cd <the project> && git init                                     # where it is no repository yet
 node <the clone>/scripts/init.mjs --owner <the owner's GitHub login>
 ```
@@ -21,8 +21,8 @@ A project that starts from an outline adds `--outline`: the kit then lays out it
 empty under its headings, for the planning session to write (`tasks/planning.md`, "From an outline to a queue, one
 procedure"); no later sync lays it out.
 Give `--game` for a game. Pass `--writers <n>` where the host gives the session the count of people it lets write,
-as for the sync. The kit reads a screen's files itself and prints the `Kinds:` line it writes (the README,
-"The manifest's format"). The other options are in the script's header.
+as for the sync. The kit reads a screen's files itself and prints the `Kinds:` line it writes in
+[the manifest](../README.md#the-manifests-format). The other options are in the script's header.
 
 It never overwrites: of a file it writes that the project already has, it takes the core's part alone, as every sync
 does (`scripts/converge.mjs`), and names each it leaves as the project's; a project that already holds the core is
@@ -30,9 +30,9 @@ taken by the sync, run from the same clone (the core's `core-changes/projects.md
 is staged and not committed, so the first PR shows it whole. The templates and the copy are both read from the commit
 the clone stands on, never from an edit not yet committed there.
 
-**A project of another owner** follows the core's releases (`README.md`, "How a project takes the core", point 1), so
-it starts from one: its clone is made at the newest release (`git clone --branch release-N`), and the script, the
-templates and the copy are then all that release's.
+Replace `release-N` with the newest release tag. This keeps the script, templates and copy at the same
+release. The core owner's own projects follow `main` by default and can omit `--branch release-N`.
+See [what a project follows](reference-adoption.md#what-a-project-follows) for overrides.
 
 Every template ends in `.tmpl`, so that no tool takes one for a rule file, a workflow or a config of this repository
 or of a project that holds the copy (floor rule 3), and no check reads one as the real thing. `tests/init-test.mjs`
