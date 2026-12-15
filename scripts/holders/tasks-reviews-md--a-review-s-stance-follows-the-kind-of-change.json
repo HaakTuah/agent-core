@@ -1,5 +1,6 @@
 {
   "rule": "tasks/reviews.md: A review's stance follows the kind of change",
-  "behind": ["#397.1"],
+  "holder": "check: scripts/review-marks.mjs, in part",
+  "behind": ["#397.1", "#2649"],
   "number": "correction: does not work; outcome: robust"
 }
