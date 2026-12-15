@@ -12,6 +12,11 @@
 // done-when.mjs reads them) names, after "Proof:", a test (a test written first and seen to fail): that proof is read
 // against the run (tasks/done-when.md, "An entry says how done will be judged"; #1109).
 //
+// Last line: yes. This is the final automated check for the required test failure on the base.
+// Done: When proof is required and eligible tests can run here, fail the check unless one fails on the base within
+// LIMIT (300 seconds per file) and BUDGET (1,200 seconds total). Passes, timeouts and files left unrun when the
+// budget runs out supply no proof.
+//
 // It runs in two steps, so that the step that runs the pull request's tests holds no token:
 //   --bugs   reads the description (PR_BODY, data: only the issues it closes and its own "Done when" are taken from
 //            it, as done-when.mjs reads them) and each issue's labels and current text through GitHub's API (gh,
