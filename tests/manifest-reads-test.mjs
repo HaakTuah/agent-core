@@ -251,6 +251,25 @@ ok(self.status === 0, "each slot of the core's own README carries its mark", sel
     execFileSync("git", ["init", "-q"], { cwd: dir, stdio: "ignore" });
     const r = spawnSync(process.execPath, [path.join(dir, "scripts/manifest-reads.mjs"), "--core"], { encoding: "utf8" });
     ok(r.status === 1 && /\*large file\* carries none of the three marks/.test(r.stderr) && mended(r.stderr), "the core's README with a slot's mark taken out fails, saying its mend", r.stdout + r.stderr);
+    const slots = path.join(dir, "scripts/slots.json");
+    const check = rows => {
+      fs.writeFileSync(slots, JSON.stringify(rows));
+      return spawnSync(process.execPath, [path.join(dir, "scripts/manifest-reads.mjs"), "--core"], { encoding: "utf8" });
+    };
+    fs.writeFileSync(path.join(dir, "README.md"), README(ROWS));
+    fs.writeFileSync(path.join(dir, "scripts/a.mjs"), "");
+    const rows = [{ names: ["owner's account"], mark: "read", detail: "the repository's own account (`scripts/a.mjs`)" },
+      { names: ["follows"], mark: "choice", default: "the releases" },
+      { names: ["big file", "tiny file"], mark: "cannot be read", detail: "no script reads a game's names", default: "the module's own words" }];
+    ok(check(rows).status === 0, "the core checks the definitions with the human table, including a shared row");
+    const changed = check(rows.with(1, { ...rows[1], default: "main" }));
+    ok(changed.status === 1 && changed.stderr.includes("*follows* differs") && mended(changed.stderr), "a valid default out of step with the reference fails with its mend", changed.stderr);
+    const bad = check(rows.with(1, { names: ["follows"], mark: "choice" }));
+    ok(bad.status === 1 && /default in slot row 2/.test(bad.stderr) && mended(bad.stderr), "a missing default fails despite a sound human table, saying the row and its mend", bad.stderr);
+    const hidden = check(rows.with(0, { ...rows[0], detail: rows[0].detail + "; left out, unknown" }));
+    ok(hidden.status === 1 && /default in slot row 1/.test(hidden.stderr) && mended(hidden.stderr), "putting a reader's fallback in its description cannot hide it from the resolver", hidden.stderr);
+    const gone = check(rows.with(0, { ...rows[0], detail: "`scripts/gone.mjs`" }));
+    ok(gone.status === 1 && gone.stderr.includes("scripts/slots.json: *owner's account*") && gone.stderr.includes("gone.mjs") && mended(gone.stderr), "an absent reader named only by the definitions fails with its mend", gone.stderr);
   } finally { removeScratch(dir); }
 }
 

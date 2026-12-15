@@ -263,6 +263,9 @@ r = run(["checks/shape.json", "--failed", "failed.txt"], { SELECT_BASE: git("rev
 ok(r.status === 0 && /test\/rules\.test\.js: failed last time/.test(r.out), "the tests that failed last time are read from the file named", r.out);
 fs.renameSync(path.join(dir, "checks/shape.json"), path.join(dir, "checks/other.json"));
 r = run([], { SELECT_BASE: "HEAD^1" });
+ok(r.status === 1 && /checks\/shape\.json/.test(r.out) && mended(r.out), "a PR missing its tracked config fails with a mend", r.out);
+git("add", "-u"); git("commit", "-q", "-m", "remove the default config");
+r = run([], { SELECT_BASE: "HEAD^1" });
 ok(r.status === 0 && /the whole suite, all its tests: the shape check's config \(checks\/shape\.json\) cannot be read/.test(r.out), "where the shape check's config cannot be read, the whole suite runs", r.out);
 // (its rules file is read within a bound, through no link: past a mebibyte, or a link, it is none)
 const row = "| the *shape check* | `checks/other.json` |\n", rulesFile = path.join(dir, "AGENTS.md");

@@ -13,7 +13,8 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { named } from "../scripts/holders.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { citation, context, coreSlots, filled, find, FIRED, fired, joined, manifestSlots, namesOf, ofCheck, pointed, run, slotDefaults, titlesOf, uncited, unheld, whole } from "../scripts/rule.mjs";
+import { citation, context, coreSlots, filled, find, FIRED, fired, joined, manifestSlots, namesOf, ofCheck, pointed, run, titlesOf, uncited, unheld, whole } from "../scripts/rule.mjs";
+import { slotDefinitions } from "../scripts/slots.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500)}`}`); } };
@@ -53,10 +54,10 @@ ok(unheld("- Held by nothing yet: a mark no check reads.") === "" && unheld("  1
 ok(unheld("It is held by the owner.") === "It is held by the owner.", "\"held by\" inside a sentence of the rule's own stays");
 
 // ---- the slots and the names ----
-const readme = "## Slots\n\n| Slot | What | Mark |\n| --- | --- | --- |\n| *progress file* | x | choice: left out, `docs/PROGRESS.md`, which the starter kit writes |\n| *dose* | y | read: the state (`scripts/dose.mjs`) |\n| *a*, *b* | z | cannot be read: why; left out, none |\n\n## Next\n";
-const defaults = slotDefaults(readme);
-ok(defaults.get("progress file") === "`docs/PROGRESS.md`, which the starter kit writes" && defaults.get("dose") === null && defaults.get("b") === "none",
-  "the README's defaults are read from each mark's \"left out, …\", and a slot a script reads has none");
+const defaults = slotDefinitions(root);
+ok(defaults.get("progress file").default === "`docs/PROGRESS.md`, which the starter kit writes" && defaults.get("dose").default === null &&
+  defaults.get("where rules are taught").default === defaults.get("computer players").default && defaults.get("test system").default.startsWith("or `any`, any:"),
+  "a choice, a reader, a shared default and a reader with a default each keep their own text");
 const manifest = "# Core manifest\n\nCore: x\n\n## Names\n- A task: an entry of the queue in `docs/Q.md`.\n- The main lane: that queue.\n\n## Slots\n| Slot | Here |\n| --- | --- |\n| *progress file* | `docs/Q.md` |\n";
 ok(manifestSlots(manifest).get("progress file") === "`docs/Q.md`" && namesOf(manifest).map(n => n.word).join() === "task,main lane",
   "a manifest's rows fill its slots, and its names give each word before its colon");
@@ -131,7 +132,16 @@ ok(titlesOf(ctx.all, [fs.readFileSync(path.join(root, "roles/shared/inbox.md"), 
   const at = scratchDir("rule-hidden-"), put = (f, t) => { fs.mkdirSync(path.dirname(path.join(at, f)), { recursive: true }); fs.writeFileSync(path.join(at, f), t); };
   put("AGENTS.md", "@floor/security.md\n"); put("hidden/AGENTS.md", "The slots here: the *progress file*: `Q.md`.\n");
   put("tasks/x.md", "# X\n\nRead when needed.\n"); put("hidden/tasks/x.md", "**A hidden rule.** It names the *progress file* (#12).\n");
+  put("scripts/slots.json", JSON.stringify([
+    { names: ["progress file"], mark: "choice", default: "the queue" },
+    { names: ["report"], mark: "choice", default: "the pull request" }
+  ]));
+  put("README.md", "## Slots\n\n| *report* | where | choice: left out, the pull request |\n");
+  const before = context(at, at);
+  put("README.md", "# Getting started\n\n### Where reports go\n\nSee the reference.\n");
   const hid = context(at, at), r = find(hid.all, "tasks/x.md: A hidden rule");
+  ok(before.values.get("report") === "the pull request" && JSON.stringify([...hid.values]) === JSON.stringify([...before.values]),
+    "a README edit moving the slots table out of the introduction changes no default or override (#2700)");
   ok(!r.wrong && whole(r, hid) === "**A hidden rule.** It names the progress file (`Q.md`).", "a rule in the hidden place is found by its old key and given whole, its slots filled from AGENTS.md's hidden part", r.wrong ?? whole(r, hid));
 }
 

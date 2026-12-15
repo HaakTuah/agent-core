@@ -4,6 +4,8 @@ Read when a queue is planned (#322): the kind `planning`, a task that adds lines
 file*, changes their order, names a milestone or starts builders on them; and by whoever builds a line in more than one PR, or design-checks one of them (#1111, point 3): the kind
 `stepped`.
 
+Issue and PR citations refer to agent-core. Queue examples and `#n` use the project's own issues.
+
 - **From an outline to a queue, one procedure** (#325). By default, where the owner hands over an outline or a design
   document of a new project, or of a feature to be built across milestones, the session that writes the *progress
   file* turns it into the queue in these steps, in order:
@@ -29,9 +31,9 @@ file*, changes their order, names a milestone or starts builders on them; and by
   The one condition that changes it: a step the project has already taken (its stack recorded, its systems named) is
   pointed to, not taken again. It does not mean a specification of everything before any code, estimates or dates, a
   set form for the outline, which the owner writes as the owner likes, nor the procedure for a change of a milestone
-  or less. Reason: the pieces stood in the core and nothing chained them, so a builder meeting an outline decided alone
-  what to write first, how much to specify and what to ask, and a specification of everything up front goes stale as
-  the owner's answers change its later parts. Held, in part, by `scripts/outline.mjs`, which the session that plans
+  or less. Reason: without a sequence a builder decides alone what to write first, how much to specify and what
+  to ask. A full specification goes stale as the owner's answers change its later parts.
+  Held, in part, by `scripts/outline.mjs`, which the session that plans
   and the design check run on that pull request: it fails where the *purpose page* is missing or lacks a part, a
   milestone it lists names no issue, the *progress file* holds the heading of no milestone that page lists or of more
   than one, or a task of the first milestone has no "Done when" lines in their form; by the description check on the
@@ -96,7 +98,7 @@ file*, changes their order, names a milestone or starts builders on them; and by
   the next builder; the core's December state report queued 46 check and case proposals (#2021) while what the projects
   got stood unmeasured (#1962). Held by nothing yet: which line advances the milestone, and what a measured cost is
   worth, are readings no file states.
-- **One at a time orders the merges, not the building** (#1180). By default the lines a project runs *one at a time*
+- **One at a time orders the merges, not the building**. By default the lines a project runs *one at a time*
   are built side by side, each by a builder of its own from `main`, and merge in the *progress file*'s order. Where a
   later line changes a file a line ahead of it also changes, it builds and reviews all of its change now and holds back
   only its part of that file: it merges only after the line ahead has merged and it has brought its branch up to date
@@ -109,12 +111,11 @@ file*, changes their order, names a milestone or starts builders on them; and by
   wait names no open line whose code it needs, and starts a builder for each that "Choose work before starting
   builders" chooses and is not yet in a lane, as many as the rules allow, with no cap on the number beyond the tools'
   usage and the pace the owner set. It does not mean that two lines' changes to the same file merge out of order, that
-  a line starts a part that needs code not yet merged, or that the script sets a cap. Reason: on 23 November 2026 the
-  chain #1092, #1094 and #1095 was built one link after another at about two hours each, while only #1095's point 4 needs #1092's code; #1134 and #1107 (#1143) had already
-  built beside a line ahead of them and held back their shared edits until it merged; and with what a line waits on
-  not saying which kind of wait it is, the number of builders was guessed, and the guess was taken as a cap. Held by
-  `scripts/queue.mjs`, its test reading both forms; that lines merge in order, by "Ready pull requests merge in a line"
-  (`tasks/hosts.md`) and its measure.
+  a line starts a part that needs code not yet merged, or that the script sets a cap. Reason: in agent-core, #1134
+  and #1107 (#1143) each held back shared edits until an earlier line merged, building alongside it. Yet three lines
+  took about two hours each in sequence though only one point of the third needed the first's code. Without distinct
+  waits, a guess at the number of builders was mistaken for a cap. Held by `scripts/queue.mjs`, its test reading
+  both forms; that lines merge in order, by "Ready pull requests merge in a line" (`tasks/hosts.md`) and its measure.
 - **Every merge leaves `main` releasable** (#1111, point 3). By default, in a project whose *releasable main* is
   `yes`, whoever builds a line lands it on `main` whole in one pull request or in steps that each work by themselves
   (the new way added, then used, then the old taken out), a step that cannot work alone waiting on its branch for the
@@ -124,17 +125,17 @@ file*, changes their order, names a milestone or starts builders on them; and by
   a large change must be split into steps, nor that a project whose *releasable main* is not `yes`, as by default, is
   held to it. Reason: a release is cut from whatever commit its trial tried, and none should carry half a rewrite.
   Held by nothing yet: whether a step works by itself is the design check's reading.
-- **A pull request that completes its line's issue closes it** (#2375). By default the builder whose pull request
+- **A pull request that completes its line's issue closes it**. By default the builder whose pull request
   completes the issue its line of the *progress file* names, building the whole of it or its last step, writes GitHub's
   closing words for it in the description ("Fixes #n"), so that the issue closes when the pull request merges; one that
   builds an earlier part writes "Part of #n" (or "Step k of #n"), and the issue stays open. Nothing changes it. The
   trigger is a ready pull request whose description names the issue of a line of the *progress file* on its base. It
   does not mean that an issue left open before is closed for it, nor that a pull request that names no such issue,
   changes the *progress file* alone, or opens by closing an issue no line names (a bug's fix outside the queue) is
-  asked anything of a line's issue it names after. Reason: on 9 December 2026 a pull request built the whole of its
-  line's issue, saying "Builds #n", the issue stayed open, and its close went to the owner. Held, in part, by the
-  description check (`scripts/pr-line.mjs`), which fails a ready pull request that names such an issue and neither
-  closes nor names an earlier part of any of them; whether it built the whole, by the reviews.
+  asked anything of a line's issue it names after. Reason: "Builds #n" leaves a completed issue open for the owner
+  to close. Held, in part, by the description check (`scripts/pr-line.mjs`), which fails a ready pull request that
+  names such an issue and neither closes nor names an earlier part of any of them; whether it built the whole,
+  by the reviews.
 - **Finding out is a task of its own.** By default, where a task is the *hard work* and no one can name its approach
   before it starts (which of two ways will do, whether a tool can, a number not yet measured), whoever queues it queues
   first a trial, a task whose pull request carries its *report* (what was tried, measured and found), and the build

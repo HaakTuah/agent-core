@@ -1,0 +1,6 @@
+{
+  "rule": "AGENTS.md: An orchestrator may work the file",
+  "behind": [208, "#2697.2"],
+  "number": "correction: does not work; outcome: fast",
+  "noCheck": "An empty queue alone cannot show whether integration or other authorised work remains."
+}

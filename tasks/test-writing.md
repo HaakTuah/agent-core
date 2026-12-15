@@ -3,6 +3,8 @@
 Read when a pull request adds, changes or takes out a test or a suite (#457; #943): the kind `test`. What the tests
 cost, and which a pull request runs: `tasks/tests.md`. Its checks read the *shape check*'s config.
 
+Cited issues are in agent-core.
+
 - **A new test says what it guards.** By default a test file opens with a line that names the rule it holds or the
   fault it catches (a module's rule, an issue, a bug's number), and sets up only what that needs (`roles/shared/how-to-work.md`,
   "The smallest setup that tests the rule"). The trigger is a test file a pull request adds: its builder writes that

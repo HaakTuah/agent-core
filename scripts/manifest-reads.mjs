@@ -1,4 +1,4 @@
-// The manifest against the modules, and the README's table of slots against its marks (#157, #481; core-changes/projects.md, "Nothing
+// The manifest against the modules, and the README's table against scripts/slots.json (#157, #481; core-changes/projects.md, "Nothing
 // locks a project", and tasks/rules.md, "What can be read is never asked or declared"). A project's `core-manifest.md`
 // takes the general modules and names its kinds, or, in the old form, names every
 // module of the core in its "Modules:" line, where that is a list and not "all", takes or leaves out with a reason. It
@@ -27,6 +27,7 @@ import { FILES as KIT_FILES } from "./kit-files.mjs";
 import { SKILLS } from "./core-owned.mjs";
 import { copyOf, manifestRead, projectAt, readCore } from "./core-path.mjs";
 import { ownText } from "./own-read.mjs";
+import { slotDefinitions } from "./slots.mjs";
 import { movedModules } from "./moved.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -37,7 +38,7 @@ guardProcess();
 const plain = s => s.toLowerCase().replace(/[‘’]/gu, "'").replace(/\s+/gu, " ").trim();
 // (a phrase in italics may run over one line break, as a module's text wraps it: "*where the numbers\n  go*"; the
 // wrapped part starts at its first character that is no blank, so a long blank line is read once, not tried each way)
-const italics = text => [...String(text).matchAll(/(?<![*\w])\*([^*\n]+?(?:\n[ \t]*[^*\s][^*\n]*?)?)\*(?![*\w])/gu)].map(m => plain(m[1]));
+const italics = (text, normalize = plain) => [...String(text).matchAll(/(?<![*\w])\*([^*\n]+?(?:\n[ \t]*[^*\s][^*\n]*?)?)\*(?![*\w])/gu)].map(m => normalize(m[1]));
 const section = (lines, title) => {
   // Keep each row as written: stripping a comment must never create a value.
   const visible = seen(lines.join("\n")).split("\n");
@@ -62,7 +63,10 @@ export function declaredChoice(manifest, slot) {
 export function slotTable(readme) {
   const out = new Map();
   for (const [first, what, mark = ""] of rows(section(String(readme).split(/\r?\n/u), "## Slots"))) {
-    for (const name of italics(first)) out.set(name, { what, mark });
+    for (const name of italics(first, s => s.trim())) {
+      if (out.has(name)) throw new Error(`repeated slot *${name}* in the README`);
+      out.set(name, { what, mark });
+    }
   }
   return out;
 }
@@ -84,14 +88,21 @@ export function markGap(mark, stands) {
   return what === "cannot be read" && !/\w/u.test(rest.slice(0, at)) ? `is marked "cannot be read:" with no reason before its default` : "";
 }
 
-// The core's own: each slot of its README's table whose mark lacks a part, with the mend.
-export function markGaps(readme, stands) {
+// The core's own: each slot of its README's table whose mark lacks a part or differs from the definition.
+export function markGaps(readme, stands, definitions = null) {
   const slots = slotTable(readme);
   if (!slots.size) return [own`README.md has no "## Slots" table, which names each slot and its mark. Mend: write it back, a row a slot: its name in italics, what a project fills in, and its mark`];
   const out = [];
   for (const [name, { mark }] of slots) {
     const gap = markGap(mark, stands);
     if (gap) out.push(own`README.md, "Slots": *${name}* ${gap}. Mend: give its row's third column "read:" and its reader where a script reads it, else "choice:" or "cannot be read:" with the reason, each with its default ("left out, ..."), as tasks/rules.md, "What can be read is never asked or declared", says`);
+  }
+  if (definitions) for (const name of new Set([...definitions.keys(), ...slots.keys()])) {
+    const expected = definitions.get(name)?.mark;
+    if (expected === slots.get(name)?.mark) continue;
+    const gap = expected && markGap(expected, stands);
+    if (gap) out.push(own`scripts/slots.json: *${name}* ${gap}. Mend: correct its mark, reader or default in scripts/slots.json and update the README table`);
+    else out.push(own`README.md, "Slots": *${name}* differs from scripts/slots.json. Mend: match the table's names and marks to scripts/slots.json`);
   }
   return out;
 }
@@ -284,7 +295,7 @@ function main() {
       // (a regular file of the core's own within a bound, as the core's other readers read one: anything else fails)
       const readme = ownText(path.join(home, "README.md"), { root: home, linked: false, bound: README_MOST });
       if (readme === null) { console.error(own`FAIL: the core's README.md is no regular file of at most ${README_MOST} bytes, or could not be read. Mend: run it from a clone of the core, where README.md stands as a file of its own`); return 1; }
-      const found = markGaps(readme, f => !path.isAbsolute(f) && !f.split("/").includes("..") && fs.existsSync(path.join(home, f)));
+      const found = markGaps(readme, f => !path.isAbsolute(f) && !f.split("/").includes("..") && fs.existsSync(path.join(home, f)), slotDefinitions(home));
       for (const f of found) console.error(`FAIL: ${logged(f)}`);
       if (found.length) return 1;
       console.log("each slot of the README's table carries its mark: read by a reader that stands here, or a default");
@@ -299,7 +310,7 @@ function main() {
     // (a project that cannot be read this way is told so, never failed over it)
     // (the error is Node's, which names the file by its place on this machine: it is named from the project's root)
     const said = logged(unrooted(e.message, root));
-    if (core) { console.error(own`FAIL: the core's README.md could not be read (${said}). Mend: run it from a clone of the core, where it stands`); return 1; }
+    if (core) { console.error(own`FAIL: the core's slots could not be read (${said}). Mend: check scripts/slots.json and the README.md table in a clone of the core`); return 1; }
     console.log(`note the manifest could not be read against the modules (${said})`);
   }
   return 0;
