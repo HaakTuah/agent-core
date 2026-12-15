@@ -96,7 +96,11 @@ jobs:
                 if [ -z "$newest" ]; then
                   held=true
                 elif status=$(gh api "repos/$GITHUB_REPOSITORY/compare/release-$newest...$named" --jq .status); then
-                  if [[ "$status" =~ ^(ahead|diverged)$ ]]; then held=true; fi
+                  case "$status" in
+                    ahead|diverged) held=true ;;
+                    identical|behind) ;;
+                    *) echo "::warning::the comparison of the newest release with the commit the trial's record names returned an unknown status: no cut is tried again today" ;;
+                  esac
                 else
                   echo "::warning::the comparison of release-$newest with the commit the trial's record names could not be read: no cut is tried again today"
                 fi
