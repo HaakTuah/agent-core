@@ -874,7 +874,9 @@ core. Projects retain their own delivery choices, checks, counts and stronger re
    as a specialist review. If uncertain, hold for assessment.
 3. The orchestrator or assigning session records the result in one new, unedited PR comment under
    the owner's account. Use the following lines and the tool's attribution. Substitute decimal IDs
-   and full commit hashes. The four answers are each `yes` or `no` in the order shown. Use
+   and full commit hashes. Use the current `refs/heads/main` tip for the base. The job uses its
+   default branch checkout because the PR API's `base.sha` can lag. Preserve the original PR data.
+   The four answers are each `yes` or `no` in the order shown. Use
    `regular` or `adversarial` for the stance.
 
    ```text

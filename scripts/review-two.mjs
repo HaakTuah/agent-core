@@ -26,7 +26,7 @@ const withPower = (file, copy, power) => (power instanceof Set ? [file.filename,
 // changes: Codex's and the revision's reviewer's, or two posted, one after the ready mark
 export function floorTwo(verdict, given) {
   if (given.pure === true) return verdict;
-  const duties = given.every ? impactOf(given.pull, given.list, flat(given.files)) : undefined;
+  const duties = given.every ? impactOf(given.pull, given.list, flat(given.files), given.checkout) : undefined;
   if (duties?.scope > given.ready && Number.isFinite(given.ready) && given.untouched
       && given.power instanceof Set && !given.power.size) {
     return { sha: verdict.sha, done: true, impact: duties.impact, why: "code reader confirmed no security duty on this revision" };

@@ -9,6 +9,7 @@ assign it as usual. A new provider, a hosted integration and a signing service a
 1. The owner identifies a permanent loss with no permitted substitute and initiates a single
    amendment. Record the missing duty, how its outcome will be protected on this amendment,
    the proposed lasting change and the way back. Bind it to the repository, PR, base and head.
+   Verify the base against the actual target branch tip. A PR's recorded base can lag.
    Record the expiry and a rising decision number under owner control outside the proposal.
    The owner alone can authorize this substitution. It expires with this revision.
 2. The assigned independent reader checks the original duty against the replacement, the

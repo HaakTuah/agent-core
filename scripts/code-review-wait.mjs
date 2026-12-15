@@ -110,7 +110,7 @@ export function judge(pull, comments, commits, files, rules = [], bound = true, 
   const read = codexState(flat(comments));
   // (the pull request's commits, against which a receipt of Codex's names its commit: foundNothing)
   const every = everyOf(pull, sha, { commits, files, merges, copy, more });
-  const duties = every ? impactOf(pull, flat(comments), flat(files)) : undefined;
+  const duties = every ? impactOf(pull, flat(comments), flat(files), more.checkout) : undefined;
   more = { ...more, every, duties, bound, shas: flat(commits).map((commit) => commit.sha).filter((at) => typeof at === "string") };
   // (one reading of Codex's code review, commit by commit, every path takes: no carry passes a commit it bars, neither
   // from it nor across it, save the head, whose own review judgeWith judges, a posted one taking over Codex's running
@@ -488,7 +488,7 @@ if (guard(import.meta.url)) {
   // repository: core-path.mjs)
   const copy = copyHeld(".");
   const pull = read(pullFile);
-  const more = { all, reviewers: reviewersOf(process.env.REVIEWERS), rights: process.env.RIGHTS ? read(process.env.RIGHTS) : undefined, findings: process.env.FINDINGS ? read(process.env.FINDINGS) : undefined,
+  const more = { all, checkout: process.env.REVIEW_BASE, reviewers: reviewersOf(process.env.REVIEWERS), rights: process.env.RIGHTS ? read(process.env.RIGHTS) : undefined, findings: process.env.FINDINGS ? read(process.env.FINDINGS) : undefined,
     folders: (() => { try { return toolFolders(); } catch { return []; } })(),
     queue: typeof pull?.head?.sha === "string" && /^[0-9a-f]{40}$/u.test(pull.head.sha) && process.env.QUEUE === pull.head.sha,
     revert: typeof pull?.head?.sha === "string" && /^[0-9a-f]{40}$/u.test(pull.head.sha) && process.env.REVERT === pull.head.sha,

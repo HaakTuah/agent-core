@@ -428,6 +428,10 @@ jobs:
           # such script, and says nothing of it); the security-review status, which a ruleset requires where this one is
           # not, waits too while it waits (CODE; #1339), and where the script fails, it is read as not worked out, which
           # waits, never as a pass
+          # Both direct readers bind the assessment to the default branch they run from.
+          # The pull API's base.sha can lag that branch. Keep its response intact for the proofs.
+          REVIEW_BASE=$(git rev-parse --verify 'HEAD^{commit}' 2>/dev/null) || REVIEW_BASE=
+          export REVIEW_BASE
           code=()
           if [ -f "$ROOT/scripts/code-review-wait.mjs" ]; then
             bound code-review-wait.mjs

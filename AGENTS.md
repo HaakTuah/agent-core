@@ -173,8 +173,8 @@ read when a task calls for it, as its opening line says (#1202). These bind ever
 - **Whoever builds a change finishes it,** the design session and a builder alike, as `roles/shared/work-flow.md`
   says ("Git and GitHub", and point 1). A PR that changes a rule says what it changes in every project.
 - **This repository uses direct reviews** (#2649). On adoption on `main`, apply `tasks/reviews.md`,
-  points 1, 3 and 7, to open and new PRs. Keep floor exceptions. Never ask or wait for disabled hosted
-  reviews. Verify the evidence before merging (`README.md`, "Direct review here"). Reason: GitHub
+  points 1, 3 and 7, to all PRs. Keep floor exceptions. Nothing changes it. Never ask or wait for
+  disabled hosted reviews. Verify evidence before merging (`README.md`, "Direct review here"). Reason: GitHub
   does not require the review status. Held in part by `scripts/review-every.mjs`.
 - **A pull request says what it asks of a project:** one that changes the floor, a module, a script,
   the setup or a workflow has the heading "What it asks of a project", saying what happens in a project that changes
