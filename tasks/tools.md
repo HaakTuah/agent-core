@@ -115,8 +115,17 @@ branch holds a line opening `Next:` that names the task's next step (`Next: the 
 stops without warning leaves it on its branch. Nothing changes it. It does not mean a commit made only to say it, a
 description edited for it (`roles/shared/work-flow.md`, on a description's edits; core #829), nor a line in a merge of the
 base into the branch, or in a commit the host or Dependabot makes; a session that stops at a gate still writes its
-hand-off note. Reason: a hard stop loses a draft's next step if it is written only at the end and never pushed. Held,
-in part, by `scripts/stalled.mjs`, which marks a stalled lane whose newest commit that is no merge names none.
+hand-off note.
+
+For an omission published before this remedy took effect, keep the original finding. Never rewrite history or
+make a commit just to supply the line. At the next gate update the builder corrects the PR's `Hand-off:` note
+("A change of tool loses nothing"), identifying the affected commit, current published tip and remaining holds.
+An independent reviewer (the original finder for a reported finding) must reconstruct from that tip, the note
+and linked records the changed files, completed and failed work, how to verify it, gaps, holds and next action.
+Only that reviewer's confirmation on the PR for the matching tip remedies the omission. Missing, stale or
+mismatched evidence leaves it open. Every other finding, dependency, review and approval stands.
+Reason: a hard stop can lose the next step, and a marker alone cannot prove recovery. Held, in part, by
+`scripts/stalled.mjs`, which marks a stalled lane whose newest commit that is no merge names none.
 
 **One orchestrator works a queue, by a lease, with its hand-off beside it**. By default a project's queue has
 one orchestrator, which holds its lease: one issue of the project's, labelled `orchestrator`, whose newest lease comment
