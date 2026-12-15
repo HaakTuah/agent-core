@@ -104,9 +104,11 @@ record, else any eligible tool.
     Use merge turns and the draft floor where needed. Without timing, grow active work only on evidence of both.
     On another host compare its figures the same way. Record evidence and verdict in the lease.
   - The one condition that changes it is a hold on new work. On `hold`, an unread line or the look's
-    "Ready pull requests wait past the mark" issue, finish work in hand. A handover adds no PR. Keep useful
-    independent work going. For an urgent defect record the harm and shift discretionary capacity to the fix.
-    Bypass a long line for a throughput fix or dependency only with room in both stages and a specific PR it
+    "Ready pull requests wait past the mark" issue, finish work in hand. Hand over active PRs and keep useful
+    independent work going. Give urgent defects priority even during that issue. Record the harm. Each new
+    start still needs room. If full, first free discretionary capacity, record what actually stopped and
+    reassess with all earlier priority starts counted. Keep working on existing fixes throughout.
+    A throughput fix or dependency may pass a long line only with room in both stages and a specific PR it
     advances, never past the look's hold (`tasks/test-runs.md`).
   - While the cleaning issue stands, aim to give cleaning most chosen lines in debt, a quarter while paying down
     (`tasks/cleaning.md`). It does not delay an owner request. Reason: waiting PRs go stale and repeat checks.

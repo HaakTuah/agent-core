@@ -9,6 +9,8 @@
 // --building counts starts without PRs. Name promotable drafts and separately PRs unable to use any capacity
 // in that interval (e.g. an owner hold). --blocked means the candidate itself must wait, --late the look's
 // ready-wait issue stands. Record the evidence, including urgency or how the named PR will advance, in the lease.
+// Urgency changes order only. If full, first release real commitments and rerun with the updated inventory.
+// Include each priority start in --building until it appears as a PR. Only a handover of active work adds none.
 // On other hosts apply the same comparison to their inventory and merge times.
 import { parseArgs } from "node:util";
 import { aRepository, oneLine } from "./guards.mjs";
@@ -75,6 +77,7 @@ function checkPriority(v) {
     if (!v.urgent || v.pr !== undefined) refuse("an urgent bug needs --urgent and its issue number", usage);
   } else if (v.urgent !== undefined || (v.exempt ? !v.pr : v.pr !== undefined))
     refuse("name an open pull request with --pr only for a handover or work that advances it", usage);
+  if (v.exempt === "open-pr" && v.parked.has(v.pr)) refuse("a parked pull request is not active for handover", usage);
   if (v.exempt === "others-wait" && !v.parked.has(v.pr)) refuse("name the blocked pull request in --parked", usage);
 }
 
@@ -97,18 +100,19 @@ function workload(v, open, branch) {
 // Where one stage is unknown, the observed end-to-end line stands in for it. Without a timed line, grow an
 // active queue only on explicit evidence of room in BOTH stages. An empty queue can always get its first sample.
 function decision(v, work, ahead, lane) {
-  if (v.blocked) return "candidate blocked";
-  if (["open-pr", "bug"].includes(v.exempt)) return null;
-  if (v.late) return "ready wait past the mark";
+  if (v.late && !v.urgent) return "ready wait past the mark";
   if (work.active >= (v.reviews ?? Infinity)) return "review capacity committed";
   if (work.active >= (v.ci ?? Infinity)) return "CI capacity committed";
-  if (v.complete.size) return "promote eligible drafts first";
+  if (v.complete.size && !v.urgent) return "promote eligible drafts first";
   if (v.exempt && work.observed) return null;
   if (ahead === null || !lane) return work.active && !work.observed ? "finish active work or supply capacity evidence" : null;
   return ahead <= lane ? null : "finish work ahead";
 }
 
-function verdict(v, open, m) {
+function verdict(v, open, gh) {
+  if (v.blocked) return { start: false, line: "hold: candidate blocked." };
+  if (v.exempt === "open-pr") return { start: true, line: `start: continue active work (open-pr #${v.pr}).` };
+  const m = measure({ repo: v.repo, gh, timingOnly: true });
   const work = workload(v, open, m.branch), turn = medianOf(m.minutes);
   const lane = v.lane ?? medianOf(m.built);
   const ahead = turn > 0 ? Number((work.ahead * turn).toFixed(1)) : null;
@@ -124,12 +128,11 @@ function verdict(v, open, m) {
 export function main(argv, { gh = ghApi, say = console.log } = {}) {
   const v = request(argv);
   checkPriority(v);
-  const m = measure({ repo: v.repo, gh });
   const open = inventory(v.repo, gh);
   for (const n of v.complete) if (!open.get(n)?.draft || v.parked.has(n)) refuse("only active drafts can be complete", usage);
   for (const n of v.parked) if (!open.has(n)) refuse("only open pull requests can be parked", usage);
   if (v.pr && !open.has(v.pr)) refuse("--pr needs an open pull request", usage);
-  const result = verdict(v, open, m);
+  const result = verdict(v, open, gh);
   say(result.line);
   return result.start ? 0 : 1;
 }
