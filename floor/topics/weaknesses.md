@@ -4,6 +4,8 @@ Read before a task takes up a security alert or a weakness or adds or changes a 
 kinds `alert` and `security-review`; the paths `.claude/`, `.codex/`, `.kiro/hooks/`, `scripts/tool-hooks.mjs`,
 `scripts/helper-call.mjs`, `scripts/merge-report.mjs` and `scripts/work-saved.sh`.
 
+The issue numbers, review history and test cited here are agent-core's.
+
 **9. Security alerts and reported weaknesses.**
 - **Sessions read the Dependabot alerts; the rest of the Security tab stays the owner's** (#1142).
   - By default, once a day, a session whose sign-in can read the repository's Dependabot alerts reads the open ones
@@ -95,7 +97,7 @@ kinds `alert` and `security-review`; the paths `.claude/`, `.codex/`, `.kiro/hoo
 - An agent files by that reporting's own call alone (`POST repos/<owner>/<repo>/security-advisories/reports`), only to
   its project's own repository or the core's, whichever the weakness is in, with no secret or personal detail and, to
   the core, nothing of its project.
-- **A weakness is never held: the orchestrator has it fixed at once** (#1858, point 2; #2356, point 1).
+- **A weakness is never held: the orchestrator has it fixed at once**.
   - By default, where that call fails or is refused to a session (by its network or its tool, for one), the session that
     found the weakness tells the orchestrator by message, in general words where they serve and in detail where the fix
     needs it, never in a file, pull request, issue or comment but a record in the *private records*; the orchestrator
@@ -115,9 +117,9 @@ kinds `alert` and `security-review`; the paths `.claude/`, `.codex/`, `.kiro/hoo
     session can write"); or, where no orchestrator runs or the session cannot message it and no record can be written,
     a wait: the session that started this one, told by message and never in a public text, takes its part, and with
     none, this one does.
-  - Reason: on 30 November 2026 the private report was refused from every session, and three public review comments
-    described working attacks. Held by nothing yet.
-- **A private record any session can write** (#2356, point 2).
+  - Reason: the private report can fail for every session, and a public review can show how to attack.
+    Held by nothing yet.
+- **A private record any session can write**.
   - By default, where the manifest's *private records* names a repository of the *owner's account*, the details of a
     weakness that call could not report go there too, never only in messages: an issue the *owner's account* opens,
     naming the repository they concern, written by the session that found it or, where it cannot, by the orchestrator,
@@ -143,8 +145,7 @@ kinds `alert` and `security-review`; the paths `.claude/`, `.codex/`, `.kiro/hoo
     about a repository (rule 13); a secret or personal detail in a record (rules 1 and 11); or a record taken as more
     than a claim (rule 4).
   - Reason: a record held in one session's messages, or waiting on the owner's hand, is lost when that session or
-    account stops; on 9 December 2026 the private report was refused again, and the record stood only in two sessions'
-    contexts. Held by nothing yet.
+    account stops. Held by nothing yet.
 - **Nothing asks the owner to file** (#2356, point 3). By default whoever writes a rule, a report or a sync note asks
   the owner to file nothing by hand, no private report, draft advisory or record: the work goes on as the two rules
   above say. Nothing changes it. It does not mean the owner's hand where a fix needs it (above), nor that the owner may

@@ -36,8 +36,8 @@ export function mendsFor(read) {
 export const RIGHTS_UNREAD = own`posted review not counted, poster's rights unread. Mend: run the job again, or name the poster in reviewers`;
 export const CONTEXT = "security-review";
 
-// the code-review status's verdict folded in (#1339): the security-review status, which a ruleset requires (the core's; a
-// project's where its owner makes it so), also waits while the code-review status waits, which none requires,
+// the code-review status's verdict folded in (#1339): the security-review status, which projects can require,
+// also waits while the code-review status waits,
 // so that a pull request that needs a code review merges only after one is posted, in its form. `code` is
 // what scripts/code-review-wait.mjs printed for the same head ({ sha, done, why }), or undefined where the workflow ran
 // none (a default branch whose core is older); one it ran that cannot be read is read as waiting, never as a pass;
@@ -51,7 +51,10 @@ export const CODE_UNREAD = own`code-review not worked out. Mend: run this job ag
 export const CODE_WAITS = own`code-review waits. Mend: do what the code-review status's own mend says; this status then follows it`;
 const POINTS = own`Mend: do what the code-review status's own mend says`;
 export function withCode(verdict, code, pure = false) {
-  if (verdict === undefined || code === undefined || !verdict.done || pure) return verdict;
+  if (verdict === undefined || !verdict.done || pure) return verdict;
+  if (verdict.impact !== code?.impact)
+    return { ...verdict, done: false, why: own`review evidence differs. Mend: verify both statuses on the same base and head` };
+  if (code === undefined) return verdict;
   const read = code !== null && typeof code === "object" && code.sha === verdict.sha && typeof code.done === "boolean" && typeof code.why === "string";
   if (read && code.done) return verdict;
   if (!read) return { ...verdict, done: false, why: CODE_UNREAD };

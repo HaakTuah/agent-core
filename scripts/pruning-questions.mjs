@@ -43,20 +43,57 @@ export const hooksOf = settings => new Set([...String(settings ?? "").matchAll(/
 // The files whose bugs count against a rule held by `checks`: each check and its test.
 export const checkFiles = checks => [...new Set(checks.flatMap(c => [c, testOf(c)]).filter(Boolean))];
 
+// '#' is legal in both fields. Match the entire known path, and never use one serialized key for two steps.
+const stepFiles = (key, steps) => Object.keys(steps ?? {}).filter(file => key.startsWith(file + "#"));
+export const currentFiles = (key, steps) => stepFiles(key, steps).filter(file =>
+  steps[file].some(st => st.name === key.slice(file.length + 1)));
+export const uncertainStep = (key, gaps) => gaps.some(file => key.startsWith(file + "#"));
+
+// Earlier records and owner reports supply a single key. A name must have one possible meaning, and any
+// recorded revision must match. Plain lists lacking a history reader can use only unversioned exact matches.
+export function currentStep(steps, key, revisions) {
+  const recorded = stepFiles(key, revisions);
+  const paths = recorded.length ? recorded : stepFiles(key, steps);
+  if (!paths.length) return { key };
+  const matches = [];
+  for (const file of paths) {
+    const revision = revisions?.[file], resolve = steps?.[file]?.resolve;
+    const match = resolve ? resolve(key.slice(file.length + 1), revision) : revision === undefined ? { key } : null;
+    if (match !== undefined) matches.push(match);
+  }
+  const match = matches.length === 1 ? matches[0] : null;
+  return match && currentFiles(match.key, steps).length > 1 ? null : match;
+}
+
+function sumFires(done, steps, unread) {
+  const fired = {};
+  for (const span of done) {
+    for (const [key, n] of Object.entries(span.fired ?? {})) {
+      const match = currentStep(steps, key, span.fireRevisions);
+      if (!match) {
+        const files = stepFiles(key, steps);
+        if (n > 0) for (const file of [...files, ...stepFiles(key, span.fireRevisions)]) unread.add(file);
+        // Keep unmatched historic keys visible, but never credit a present step on the strength of its name.
+        if (!files.length || currentFiles(key, steps).length) continue;
+      }
+      const id = match?.key ?? key;
+      fired[id] = (fired[id] ?? 0) + n;
+    }
+  }
+  return done.some(x => x.fired) ? fired : undefined;
+}
+
 // The counts that say a rule changed what happens, over every recorded pruning `p` (pruning-record.mjs's ordered()):
 // the newest, with `fired` and `prevented` summed over each that counted them and `from` the start of the first;
 // `whole`, whether that start reaches back to the core's start, `since` (a day, or null where git cannot say).
-export function ever(p, since) {
+export function ever(p, since, steps) {
   const now = p.at(-1), done = p.filter(x => x.recorded);
-  const sum = k => {
-    const got = done.filter(x => x[k]);
-    if (!got.length) return undefined;
-    const out = {};
-    for (const x of got) for (const [y, n] of Object.entries(x[k])) out[y] = (out[y] ?? 0) + n;
-    return out;
-  };
+  const unread = new Set(done.flatMap(x => Array.isArray(x.unreadFires) ? x.unreadFires : []));
+  const fired = sumFires(done, steps, unread), counted = done.filter(x => x.prevented);
+  const prevented = counted.length ? {} : undefined;
+  for (const x of counted) for (const [key, n] of Object.entries(x.prevented)) prevented[key] = (prevented[key] ?? 0) + n;
   const from = done.map(x => x.from).filter(Boolean).sort()[0] ?? now.from ?? null;
-  return { ...now, fired: sum("fired"), prevented: sum("prevented"), from, whole: Boolean(since && from && from.slice(0, 10) <= since) };
+  return { ...now, fired, prevented, unreadFires: [...unread], from, whole: Boolean(since && from && from.slice(0, 10) <= since) };
 }
 
 const times = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -115,8 +152,11 @@ function unrunOf(cases, now) {
 // Why the record cannot say a rule changes nothing: a check run by no step, or spans that do not reach back to the
 // core's start or whose failed steps or corrections were not counted.
 function unreadOf(checks, runs, now) {
+  const gaps = now.unreadFires ?? [];
+  const uncertain = checks.filter((c, i) => runs[i]?.some(id => uncertainStep(id, gaps)));
   const idle = checks.filter((c, i) => !runs[i]?.length);
   return [
+    ...(uncertain.length ? [`the workflow history cannot identify every failed step for ${uncertain.join(", ")}`] : []),
     ...(idle.length ? [`its check is run by no step of a workflow (${idle.join(", ")})`] : []),
     ...(checks.length && !now.fired ? ["the span's failed steps were not counted"] : []),
     ...(checks.length && now.fired && !now.whole ? [`step failures before ${now.from ?? "the first span"} were not counted, or the core's start could not be read from git`] : []),

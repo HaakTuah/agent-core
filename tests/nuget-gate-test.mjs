@@ -97,10 +97,19 @@ for (const [what, files, opts] of [
   ["a pull request with no base to read it against", { "README.md": "# More\n" }, { base: false }],
 ]) { const r = restores(what, files, opts); if (what !== "a pull request with no base to read it against") ok(r.out.includes("Changed:"), `${what}: named by the first look`, r.out); }
 
+function canLink(name, target) {
+  try {
+    fs.symlinkSync(target, path.join(tmp, `probe-${name}`));
+    return true;
+  } catch (error) {
+    if (!["EACCES", "ENOSYS", "ENOTSUP", "EPERM"].includes(error.code)) throw error;
+    console.log(`not run: the ${name} links: this machine refused link creation (${error.code})`);
+    return false;
+  }
+}
+
 // the config is read only as a file of the project's own: a tracked link in its place is refused, with its mend
-let canLink = true;
-try { fs.symlinkSync("nowhere", path.join(tmp, "probe")); } catch { canLink = false; }
-if (canLink) {
+if (canLink("config", "nowhere")) {
   const r = gate(dir => { const at = path.join(dir, "checks/licences.json"); fs.writeFileSync(path.join(dir, "checks/real.json"), fs.readFileSync(at)); fs.rmSync(at); fs.symlinkSync("real.json", at); });
   ok(r.run === undefined && r.out.includes("checks/licences.json, the licence check's config, is a link") && mended(r.out), "a tracked link in the config's place is refused, with its mend", r.out);
   const away = path.join(tmp, "away");
@@ -161,10 +170,7 @@ else {
   restores("one that adds a package in an import, where the project's record of its restore lies outside the checkout", { "build/deps.xml": '<Project>\n  <ItemGroup>\n    <PackageDownload Include="Newtonsoft.Json" Version="[12.0.1]" />\n  </ItemGroup>\n</Project>\n' },
     { start: { "Directory.Build.props": `<Project>\n  <PropertyGroup>\n    <BaseIntermediateOutputPath>${path.join(tmp, "elsewhere", String(n + 1)).replace(/\\/g, "/")}/</BaseIntermediateOutputPath>\n  </PropertyGroup>\n</Project>\n` } });
   restores("one that downloads a package beside the lock file, of a name it locks at another version", { "build/deps.xml": '<Project>\n  <ItemGroup>\n    <PackageDownload Include="Newtonsoft.Json" Version="[12.0.1]" />\n  </ItemGroup>\n</Project>\n' });
-  let canLink = true;
-  try { fs.symlinkSync(path.join(tmp, "nowhere"), path.join(tmp, "probe")); } catch { canLink = false; }
-  if (!canLink) console.log("not run: the links: this machine lets the test make none");
-  else restores("one that points an imported link at a file that adds a package", dir => { fs.rmSync(path.join(dir, "build/link.xml")); fs.symlinkSync("adds.xml", path.join(dir, "build/link.xml")); },
+  if (canLink("import", path.join(tmp, "nowhere"))) restores("one that points an imported link at a file that adds a package", dir => { fs.rmSync(path.join(dir, "build/link.xml")); fs.symlinkSync("adds.xml", path.join(dir, "build/link.xml")); },
     { start: { "build/deps.xml": '<Project>\n  <Import Project="link.xml" />\n</Project>\n', "build/empty.xml": EMPTY, "build/adds.xml": ADDS }, link: ["build/link.xml", "empty.xml"] });
 }
 
