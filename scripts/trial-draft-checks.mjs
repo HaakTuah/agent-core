@@ -21,7 +21,7 @@ export function saidOf(runs, statuses) {
 }
 
 // Each item of a list GitHub gives page by page at `route` under `key`, all of `total_count`: { items } or { why }.
-function pagesOf(route, key, ask) {
+export function pagesOf(route, key, ask) {
   const items = [];
   for (let page = 1; page <= 10; page++) {
     const got = ask(`${route}${route.includes("?") ? "&" : "?"}per_page=100&page=${page}`);

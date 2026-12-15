@@ -27,6 +27,7 @@ import { aCommit, aLogin, aRepository, oneLine, parseBounded } from "./guards.mj
 import { LARGEST, linesOf } from "./queue.mjs";
 import { TRIAL, TRIAL_BRANCH, trialAt } from "./release-trial.mjs";
 import { TESTS, fullRun } from "./full-tests.mjs";
+import { pagesOf } from "./trial-draft-checks.mjs";
 import { OWN, RELEASE, going, held } from "./releases.mjs";
 import { cutWay } from "./release-way.mjs";
 import { writersOf } from "./review-writers.mjs";
@@ -133,9 +134,20 @@ export function faultOf(repo, tried, tip, since, ask = ghApi) {
 // The tests in full of the commit tried, as fullRun reads them, where their newest run finished other than passed and
 // those of main's newest passed: none where either is unread, still going or not run yet.
 function fullFault(repo, tried, tip, read) {
-  const full = sha => { const list = read(`repos/${repo}/actions/workflows/${path.basename(TESTS)}/runs?head_sha=${sha}&branch=main&per_page=100`); return Array.isArray(list?.workflow_runs) ? fullRun(list) : undefined; };
+  const full = sha => {
+    const route = `repos/${repo}/actions/workflows/${path.basename(TESTS)}/runs?head_sha=${sha}&branch=main`;
+    // A re-run on a later page can be the newest. A count that changes mid-read gives no verdict.
+    let total;
+    const { items } = pagesOf(route, "workflow_runs", url => {
+      const body = read(url);
+      total ??= body?.total_count;
+      return { body: body?.total_count === total ? body : undefined };
+    });
+    return items && items.length === total ? fullRun({ workflow_runs: items }) : undefined;
+  };
   const why = full(tried);
-  return typeof why === "string" && why.startsWith("the tests in full (") && !waiting(why) && full(tip) === null ? [oneLine(why).slice(0, 120)] : [];
+  if (typeof why !== "string" || !why.startsWith("the tests in full (") || waiting(why) || why.endsWith(": unreadable")) return [];
+  return full(tip) === null ? [oneLine(why).slice(0, 120)] : [];
 }
 
 // The Windows faults of the newest finished run of the release workflow on main since `since` that tested both the

@@ -88,8 +88,12 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
   const asked = [];
   const askOf = ({ tried = runs("success"), tip = runs("success"), release = [], jobs = {}, full = {} } = {}) => route => {
     asked.push(route);
-    const inFull = /^repos\/[^/]+\/[^/]+\/actions\/workflows\/tests\.yml\/runs\?head_sha=([0-9a-f]{40})&branch=main&per_page=100$/.exec(route);
-    if (inFull) return JSON.stringify({ workflow_runs: full[inFull[1]] ?? [] });
+    const inFull = /^repos\/example-owner\/example-core\/actions\/workflows\/tests\.yml\/runs\?head_sha=([0-9a-f]{40})&branch=main&per_page=100(?:&page=(\d+))?$/.exec(route);
+    if (inFull) {
+      const rows = full[inFull[1]] ?? [], page = Number(inFull[2] ?? 1);
+      if (typeof rows === "function") return JSON.stringify(rows(page));
+      return JSON.stringify({ total_count: rows.length, workflow_runs: rows.slice(100 * (page - 1), 100 * page) });
+    }
     if (route.includes(`head_sha=${T}`)) return JSON.stringify(tried);
     if (route.includes(`head_sha=${H}`)) return JSON.stringify(tip);
     if (route.startsWith(`repos/${R}/actions/workflows/release.yml/runs?`)) return JSON.stringify({ workflow_runs: release });
@@ -120,6 +124,31 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
     && fault({ full: { [T]: [fullOf("workflow_dispatch", "failure")] } }) === null
     && fault({ full: { [T]: [fullOf("workflow_dispatch", null, "in_progress")], [H]: [fullOf("schedule", "success")] } }) === null,
     "but not where main's newest failed them too or has not run them in full yet, nor while they still run on the commit tried");
+  const pass = fullOf("schedule", "success"), fail = fullOf("schedule", "failure");
+  const fullFault = (tried, tip = [pass]) => fault({ full: { [T]: tried, [H]: tip } });
+  ok(fullFault([]) === null, "where main's newest passed the tests in full, no such run on the commit tried is no failure");
+  ok(fullFault([fullOf("schedule", null)]) === null && fullFault([{ ...fail, status: null }]) === null,
+    "an unreadable conclusion or status on the commit tried proves no failure even where main's newest passed");
+  const pushes = Array.from({ length: 100 }, (_, i) => ({ ...fullOf("push", "success"), id: i + 10 }));
+  const reason = "the tests in full (their hourly run): failure";
+  ok(fullFault([...pushes, fail])?.join() === reason && fullFault([fail], [...pushes, pass])?.join() === reason,
+    "the full run can be on the second page of either commit's tests");
+  const rerun = { ...pass, id: 4, run_started_at: "2026-11-15T00:00:00Z" };
+  const first = [fail, ...pushes.slice(1)];
+  ok(fullFault(first)?.join() === reason && fullFault([...first, rerun]) === null,
+    "a pass on a later page that started more recently clears a failure on the first page");
+  ok(fullFault(page => page === 1 ? { total_count: 101, workflow_runs: first } : null) === null
+    && fullFault([fail], page => page === 1 ? { total_count: 101, workflow_runs: [pass, ...pushes.slice(1)] } : null) === null,
+    "an unreadable later page on either commit leaves the comparison unproven");
+  ok([undefined, -1, 2, "1", "<b>", "../"].every(total_count => fullFault(() => ({ total_count, workflow_runs: [fail] })) === null)
+    && fullFault(page => page === 1 ? { total_count: 101, workflow_runs: first } : { total_count: 100, workflow_runs: [fail] }) === null,
+    "a missing, malformed or changing count or a short list proves no failure");
+  ok(fullFault(page => ({ total_count: 1000, workflow_runs: page === 10 ? first : pushes }))?.join() === reason,
+    "at the ten-page limit a failure on the last page still counts");
+  asked.length = 0;
+  ok(fullFault(() => ({ total_count: 1001, workflow_runs: first })) === null
+    && asked.filter(r => r.includes("/workflows/tests.yml/")).length === 10 && asked.at(-1).endsWith("&page=10"),
+    "past ten pages of tests the reading stops without inferring a fault or asking about main's full runs");
   ok(fault({ tried: runs("failure"), tip: runs("failure") }) === null, "where main's newest has a failed check too, its fix has not merged: no renewed trial yet");
   ok(fault({ tried: runs(null) }) === null && fault({ tried: "not json" }) === null && fault({ release: [run(2, "2026-11-14T04:41:00Z")] }) === null && fault({ release: "none" }) === null,
     "a check still going, or a list or a run's jobs not read, makes no trial due: a reading never guesses one");
