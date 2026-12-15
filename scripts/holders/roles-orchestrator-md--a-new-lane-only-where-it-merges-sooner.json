@@ -2,6 +2,6 @@
   "rule": "roles/orchestrator.md: A new lane only where it merges sooner",
   "moment": "start",
   "holder": "check: scripts/new-lane.mjs, in part",
-  "behind": [11, 259, "#2043.1", "#2217", "#2466", "#2697.3"],
+  "behind": [11, 259, "#2043.1", "#2217", "#2466", "#2697.3", "#2697.4"],
   "number": "findings; outcome: fast"
 }

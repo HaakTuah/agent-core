@@ -10,3 +10,4 @@ The index, and how an item is written: `archive/instructions.md`.
      the line. Keep useful independent work moving without a fixed cap. Behind “A new lane only where it
      merges sooner” in `roles/orchestrator.md`.
      Changes: #2466.
+     Changed by: #2697.4.

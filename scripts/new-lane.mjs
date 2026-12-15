@@ -1,16 +1,21 @@
 // Before each new lane (roles/orchestrator.md). Reads GitHub, writes nothing. Exit 0 start, 1 hold, 2 unread.
 //   node core/scripts/new-lane.mjs --repo owner/name [--lane minutes] [--reviews N] [--ci N] [--building N]
+//     [--review-window 30-60,0-30] [--ci-window 40-70,0-0] [--merge-window 70-80,30-40]
 //     [--complete 4,7] [--parked 9,10] [--blocked] [--late]
 //     [--exempt open-pr|faster-merge|others-wait --pr N | --exempt bug --urgent issue-number]
 //
-// Give the median builder minutes to ready, or a conservative estimate from comparable work. Give the total
-// active PRs (including the candidate) reviewers and CI can each serve over that interval and the next turn.
-// Use actual assignments, queued runs, completions and remaining work. Allow for other users of each resource.
+// Give the builder median or an estimate to ready. For each stage you can forecast, give the candidate's
+// window first, then one per known commitment in any order, in minutes from now (start-end). Here a review
+// frees at minute 30, CI is done (0-0), and the earlier merge clears at 40. Count all active work across
+// bases for review and CI, only default-branch work for a serial merge turn. Cover repeated use with one
+// interval. Omitted commitments count conservatively. Merge after known checks and reviews finish.
+// Give --reviews and --ci as simultaneous slots for windows, otherwise the number each stage can serve
+// through readiness and the next turn. Allow for outside users. Use existing assignments, runs and estimates.
 // --building counts starts without PRs. Name promotable drafts and separately PRs unable to use any capacity
-// in that interval (e.g. an owner hold). --blocked means the candidate itself must wait, --late the look's
+// in that interval (e.g. an owner hold). --blocked means implementation itself must wait, --late the look's
 // ready-wait issue stands. Record the evidence, including urgency or how the named PR will advance, in the lease.
 // Urgency changes order only. If full, first release real commitments and rerun with the updated inventory.
-// Include each priority start in --building until it appears as a PR. Only a handover of active work adds none.
+// Include each priority start in --building until it appears as a PR. A handover adds no work.
 // On other hosts apply the same comparison to their inventory and merge times.
 import { parseArgs } from "node:util";
 import { aRepository, oneLine } from "./guards.mjs";
@@ -24,6 +29,7 @@ import { own as ownMend } from "./own-mend.mjs";
 const usage = "run node core/scripts/new-lane.mjs --repo owner/name with the options in its header";
 const string = /** @type {const} */ ({ type: "string", multiple: false }), flag = /** @type {const} */ ({ type: "boolean" });
 const options = { repo: string, lane: string, reviews: string, ci: string, building: string,
+  "review-window": string, "ci-window": string, "merge-window": string,
   complete: string, parked: string, blocked: flag, late: flag, exempt: string, pr: string, urgent: string };
 
 function count(value, field) {
@@ -51,6 +57,8 @@ function request(argv) {
   const number = key => v[key] === undefined ? undefined : count(v[key], key);
   return { ...v, lane: Number(v.lane) || null, building: number("building") ?? 0,
     reviews: number("reviews"), ci: number("ci"), pr: number("pr"), urgent: number("urgent"),
+    reviewWindow: windows(v["review-window"], "review"), ciWindow: windows(v["ci-window"], "CI"),
+    mergeWindow: windows(v["merge-window"], "merge"),
     complete: numbers(v.complete, "complete"), parked: numbers(v.parked, "parked") };
 }
 
@@ -81,6 +89,42 @@ function checkPriority(v) {
   if (v.exempt === "others-wait" && !v.parked.has(v.pr)) refuse("name the blocked pull request in --parked", usage);
 }
 
+// One interval per known commitment at this stage. Missing work reserves capacity through the candidate's
+// whole interval. Half-open intervals allow a slot to change hands at the instant it becomes free.
+function windows(value, stage) {
+  if (value === undefined) return null;
+  const [candidate, ...jobs] = value.split(",").map((pair, i) => {
+    const [start, end] = pair.split("-").map(Number);
+    if (!/^\d{1,5}-\d{1,5}$/u.test(pair) || (start >= end && !(i && stage !== "merge" && pair === "0-0")))
+      refuse(`invalid ${stage} window`, usage);
+    return { start, end };
+  });
+  return { ...candidate, jobs };
+}
+
+// Count the peak jointly occupied, not the number of jobs touching the interval. Also measure minutes
+// before the proposed merge already reserved by other turns, taking their union.
+function forecast(name, capacity, total, window) {
+  if (!window) return { demand: total, unknown: total, peak: 0, reserved: 0, text: `${name} ${capacity ?? "unknown"}` };
+  const { start, end, jobs } = window;
+  if (capacity === undefined || jobs.length > total) refuse(`${name} needs capacity and at most one window per active commitment`, usage);
+  const events = [];
+  let reserved = 0, until = 0;
+  for (const job of jobs.sort((a, b) => a.start - b.start)) {
+    reserved += Math.max(0, Math.min(job.end, start) - Math.max(job.start, until));
+    until = Math.max(until, job.end);
+    if (job.start < end && job.end > start) events.push([job.start, 1], [job.end, -1]);
+  }
+  let busy = 0, peak = 0;
+  for (const [, change] of events.sort(([a, x], [b, y]) => a - b || x - y)) {
+    busy += change;
+    peak = Math.max(busy, peak);
+  }
+  const unknown = total - jobs.length, demand = unknown + peak;
+  const load = name === "Merge" ? `${peak} overlap` : `${demand}/${capacity}`;
+  return { demand, unknown, peak, reserved, text: `${name} ${load} at ${start}-${end} min (${unknown} unplaced)` };
+}
+
 function workload(v, open, branch) {
   let ready = 0, drafts = 0, other = 0;
   for (const [n, p] of open) {
@@ -90,36 +134,48 @@ function workload(v, open, branch) {
     else ready++;
   }
   const active = ready + drafts + v.building + other;
-  // Other bases also compete for reviews and runners. Charge them to the proxy until both stages are known.
   const observed = v.reviews !== undefined && v.ci !== undefined;
-  return { active, observed, ahead: observed ? active - other : active,
+  const review = forecast("Review", v.reviews, active, v.reviewWindow);
+  const ci = forecast("CI", v.ci, active, v.ciWindow);
+  const merge = forecast("Merge", 1, active - other, v.mergeWindow);
+  return { active, observed, review, ci, merge, other,
     text: `${ready} ready, ${drafts} drafts into default branch, ${other} into other branches, ${v.complete.size} identified for promotion, ${v.building} without PRs, ${v.parked.size} parked` };
 }
 
-// A turn is measured from the later of ready and the preceding merge. At equality the new PR can go next.
-// Where one stage is unknown, the observed end-to-end line stands in for it. Without a timed line, grow an
-// active queue only on explicit evidence of room in BOTH stages. An empty queue can always get its first sample.
-function decision(v, work, ahead, lane) {
+// A measured turn stands in for missing stage evidence. With no timing, require room at both stages to
+// grow active work. Promotion can continue in parallel. Priority changes order, never actual reservations.
+function decision(v, work, ahead, arrival) {
   if (v.late && !v.urgent) return "ready wait past the mark";
-  if (work.active >= (v.reviews ?? Infinity)) return "review capacity committed";
-  if (work.active >= (v.ci ?? Infinity)) return "CI capacity committed";
-  if (v.complete.size && !v.urgent) return "promote eligible drafts first";
+  if (work.review.demand >= (v.reviews ?? Infinity)) return "review capacity committed";
+  if (work.ci.demand >= (v.ci ?? Infinity)) return "CI capacity committed";
+  if (work.merge.peak) return "merge turn committed";
   if (v.exempt && work.observed) return null;
-  if (ahead === null || !lane) return work.active && !work.observed ? "finish active work or supply capacity evidence" : null;
-  return ahead <= lane ? null : "finish work ahead";
+  if (ahead === null || arrival === null) return work.active && !work.observed ? "finish active work or supply capacity evidence" : null;
+  return ahead <= arrival ? null : "finish work ahead";
+}
+
+function earliestMerge(v, lane) {
+  return Math.max(lane ?? 0, v.reviewWindow?.end ?? 0, v.ciWindow?.end ?? 0);
+}
+
+function timing(v, work, m) {
+  const turn = medianOf(m.minutes), lane = v.lane ?? medianOf(m.built);
+  const arrival = v.mergeWindow?.start ?? (earliestMerge(v, lane) || null);
+  const remaining = work.merge.unknown + (work.observed ? 0 : work.other);
+  const ahead = turn > 0 ? Number((remaining * turn + work.merge.reserved).toFixed(1)) : null;
+  const wait = turn > 0 ? `${remaining} × ${turn} min a merge (median of ${m.read})${work.merge.reserved ? ` + ${work.merge.reserved} reserved` : ""} = ${ahead} min ahead` : "merge time unknown";
+  const duration = v.lane ? `${lane} min to ready (--lane)` : lane > 0 ? `${lane} min draft floor` : "lane time unknown";
+  return { arrival, ahead, text: `${wait}, ${duration}${v.mergeWindow ? `. ${work.merge.text}` : ""}` };
 }
 
 function verdict(v, open, gh) {
   if (v.blocked) return { start: false, line: "hold: candidate blocked." };
   if (v.exempt === "open-pr") return { start: true, line: `start: continue active work (open-pr #${v.pr}).` };
   const m = measure({ repo: v.repo, gh, timingOnly: true });
-  const work = workload(v, open, m.branch), turn = medianOf(m.minutes);
-  const lane = v.lane ?? medianOf(m.built);
-  const ahead = turn > 0 ? Number((work.ahead * turn).toFixed(1)) : null;
-  const reason = decision(v, work, ahead, lane);
-  const wait = turn > 0 ? `${work.ahead} × ${turn} min a merge (median of ${m.read}) = ${ahead} min ahead` : "merge time unknown";
-  const duration = v.lane ? `${lane} min to ready (--lane)` : lane > 0 ? `${lane} min draft floor` : "lane time unknown";
-  const evidence = `${work.text}. ${wait}, ${duration}. Review ${v.reviews ?? "unknown"}, CI ${v.ci ?? "unknown"}`;
+  const work = workload(v, open, m.branch);
+  const time = timing(v, work, m);
+  const reason = decision(v, work, time.ahead, time.arrival);
+  const evidence = `${work.text}. ${time.text}. ${work.review.text}, ${work.ci.text}`;
   const priority = v.exempt ? ` (${v.exempt} #${v.urgent ?? v.pr})` : "";
   const result = reason ? `hold: ${reason}` : v.exempt ? "start: priority" : "start: room for work";
   return { start: !reason, line: `${result}${priority}. ${evidence}.` };
@@ -128,6 +184,8 @@ function verdict(v, open, gh) {
 export function main(argv, { gh = ghApi, say = console.log } = {}) {
   const v = request(argv);
   checkPriority(v);
+  if (v.mergeWindow && v.mergeWindow.start < earliestMerge(v, v.lane))
+    refuse("merge window starts before the candidate is ready or its review or CI ends", usage);
   const open = inventory(v.repo, gh);
   for (const n of v.complete) if (!open.get(n)?.draft || v.parked.has(n)) refuse("only active drafts can be complete", usage);
   for (const n of v.parked) if (!open.has(n)) refuse("only open pull requests can be parked", usage);

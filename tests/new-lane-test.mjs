@@ -41,7 +41,9 @@ ok(run(drafts, "--lane 40").code === 1 && run(drafts, "--ci 3").code === 1 && ru
 const room = "--reviews 3 --ci 3";
 ok(run(drafts, room).code === 0 && run(drafts, room + " --building 1").code === 1,
   "observed capacity permits independent work without history and accounts for that start");
-ok(run(drafts, room + " --complete 8").code === 1, "an eligible draft goes first even with room");
+v = run(drafts, room + " --complete 8");
+ok(v.code === 0 && /1 identified for promotion/.test(v.line), "a promotable draft has room alongside an independent start", v.line);
+ok(run(drafts, "--reviews 2 --ci 2 --complete 8").code === 1, "a promotable draft keeps its reservation");
 ok(run(drafts, "--parked 8,9").code === 0 && run(drafts, "--parked 8").code === 1,
   "parked work alone does not idle independent capacity");
 const refused = argv => { try { main(argv, { gh, say: () => {} }); return "none"; } catch (e) { return e instanceof Refused ? e.message : `thrown: ${e.message}`; } };
@@ -109,6 +111,56 @@ for (const flags of ["--exempt faster-merge --pr 8", "--exempt others-wait --pr 
   ok(run(drafts, flags + " " + room + " --building 2", true).code === 1, "earlier priority starts use the same capacity");
   ok(run(drafts, flags + " " + room + " --late", true).code === 1, "priority does not void the look's hold");
 }
+// The candidate's use of each resource is first. Other windows describe existing commitments in that stage.
+const one = [pull(8)];
+const busyCI = single + " --review-window 20-30,0-0 --ci-window 20-40,0-20";
+v = run(one, busyCI);
+ok(v.code === 0 && /CI 0\/1 at 20-40/.test(v.line), "build while CI is busy if it frees on arrival", v.line);
+ok(run(one, busyCI.replace("0-20", "0-21")).code === 1, "even a partial overlap still needs a runner");
+ok(run(one, busyCI.replace("0-0", "25-45")).code === 1, "review can be full even when CI will be free");
+ok(run(one, busyCI.replace("0-20", "35-60")).code === 1, "a future booking inside the candidate's run also competes");
+
+// A long build follows reviews and merges already in progress. A later build arrives after this one.
+const later = single + " --lane 120 --review-window 120-140,0-30,180-200 --ci-window 130-160,0-0,200-230" +
+  " --merge-window 160-180,30-90,230-250";
+ok(run([pull(8), pull(9, true)], later, true).code === 0, "earlier commitments clear and a later implementation uses different time");
+ok(run(drafts, later.replace("180-200", "139-200"), true).code === 1, "future review competition still holds a long build");
+ok(run(drafts, later.replace("230-250", "170-200"), true).code === 1, "a reserved merge turn still binds");
+const dormant = open.slice(0, 99);
+const asleep = "--parked " + dormant.map(p => p.number).join(",");
+ok(run(dormant, asleep + " " + single).code === 0, "numerous dormant drafts leave an opening");
+ok(run(dormant, asleep + " " + single + " --building 1").code === 1, "the next start still counts");
+
+const backlog = "--complete 8 --lane 15 --reviews 2 --ci 2 --review-window 15-45,0-30,30-60 --ci-window 20-40,0-20,40-60" +
+  " --merge-window 100-120,45-65,65-100";
+ok(run(drafts, backlog, true).code === 0, "promote and advance a release in parallel, sharing a reviewer in sequence");
+ok(run(drafts, backlog.replace("30-60", "29-60"), true).code === 1, "a peak of simultaneous reviews holds even for one minute");
+const checked = "--lane 5 --reviews 2 --ci 2 --review-window 5-45,0-5";
+ok(run(one, checked, true).code === 0 && run(one, checked.replace("5-45", "5-44"), true).code === 1,
+  "review completion sets the earliest merge time even without a separate integration estimate");
+const ordered = "--lane 5 --reviews 2 --ci 2 --merge-window 50-65,0-50";
+ok(run(one, ordered, true).code === 0, "a shared file with only merge order allows work now and integration later");
+ok(run(one, ordered + " --blocked", true).code === 1, "a real implementation dependency holds the affected work");
+ok(run(drafts, ordered.replace("--reviews 2 --ci 2", room), true).code === 1,
+  "a known reservation does not leave the same time free for an unmeasured merge");
+ok(run(drafts, later).code === 0 && run(drafts, "--lane 120").code === 1,
+  "without merge history use explicit stage evidence, never duration alone");
+ok(run(drafts, single + " --review-window 60-90,0-30 --ci-window 60-90,0-30").code === 1,
+  "unaccounted work keeps its reservation");
+ok(run(drafts, later + " " + urgent).code === 0 && run(drafts, later + " " + urgent + " --building 1").code === 1,
+  "priority cannot reuse an opening just taken before its PR appears");
+ok(run(drafts, later + " --exempt faster-merge --pr 8 --building 1").code === 1,
+  "throughput and urgent work draw on the same capacity");
+ok(run(one, ordered.replace("0-50", "0-51") + " " + urgent, true).code === 1,
+  "even an urgent fix needs to free a genuinely occupied turn");
+ok(run(one, "--merge-window 0-10 --reviews 2 --ci 2", true).code === 1,
+  "a merge due immediately leaves no minutes for an earlier unplaced turn");
+for (const bad of ["--ci-window 0-10", "--reviews 1 --review-window 10-20 --merge-window 15-25", "--reviews 1 --review-window 0-0", "--ci 1 --ci-window 4-2",
+  "--merge-window 5-10,0-0", "--merge-window 5-10,20-10", "--merge-window 0-1,,", "--ci 1 --ci-window 0-5,<x>",
+  "--ci 1 --ci-window 2-5,0-0,0-0 --parked " + open.slice(1).map(p => p.number).join(",")]) {
+  ok(/\. Mend:/.test(refused(["--repo", "o/n", ...bad.split(" ")])), "invalid forecast refused with a mend", bad);
+}
+
 // A full timing sample needs no workflow-run access. A handover needs only the open inventory.
 const history = Array.from({ length: 31 }, (_, i) => ({ ...merged[0], number: 200 + i,
   merged_at: new Date(Date.UTC(2026, 11, 10, 10, 1 + i)).toISOString() }));

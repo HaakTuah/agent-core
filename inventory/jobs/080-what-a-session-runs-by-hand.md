@@ -14,7 +14,7 @@
   list of labels, dropped on fact: `labels.mjs` writes none and reads the issues' labels and openers, which no tool
   found does; for the state report, pruning, the records and the order of a pull request's checks and reviews (#397),
   none found: each reads the core's own forms. For lane starts, the host lists open
-  pull requests but cannot see unclaimed starts, readiness to promote or available direct reviewers. Keep
-  `scripts/new-lane.mjs` for the comparison with the project's merge times. For the replays (#1121), RepoAgentBench, a Python harness with its own task format and verdicts, dropped on fact: the replays read the core's own pick, posted review lines and checks done twice. For the records a project splits (#860), the host's CLI lists a merged pull request's files (`gh pr list --json files`) but pairs none within a week, so the reader takes the core's own few lines on the host's record. *Bugs:* 2, 1, 0, 0, 0, 2 and 2. **Try** ccusage under the cost line, the
+  pull requests but cannot see starts without PRs, readiness to promote or future reviewer availability.
+  Keep `scripts/new-lane.mjs` to compare overlapping review, CI and merge times with capacity. For the replays (#1121), RepoAgentBench, a Python harness with its own task format and verdicts, dropped on fact: the replays read the core's own pick, posted review lines and checks done twice. For the records a project splits (#860), the host's CLI lists a merged pull request's files (`gh pr list --json files`) but pairs none within a week, so the reader takes the core's own few lines on the host's record. *Bugs:* 2, 1, 0, 0, 0, 2 and 2. **Try** ccusage under the cost line, the
   line's form and its tally staying the core's; **keep** the rest: nothing fits. The libraries of the parts above are
   named on their parts' lines, and weighed with them.

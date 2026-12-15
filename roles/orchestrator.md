@@ -94,25 +94,24 @@ record, else any eligible tool.
   bound to it.
   - It first checks that the session cleaned up and does so for one that could not.
   - Never deleted; never one the owner works in or that waits only on the owner's yes.
-- **A new lane only where it merges sooner**. By default the orchestrator starts each chosen independent line.
-  On every wake and before adding work, advance existing PRs first. Check each draft's implementation, remaining
-  steps, dependencies, explicit holds and reusable proof. Take the next step. Promote eligible drafts as reviewers
-  and checks can take them, never waiting for a ready-only check. Keep reviews, fixes and merges moving in order
-  (`tasks/reviews.md`, `tasks/hosts.md`). Preserve every gate.
-  - Before each start run `core/scripts/new-lane.mjs --repo owner/name` as its header says. Count all active work,
-    including earlier starts and exceptions. Give known review and CI capacity separately and minutes to ready.
-    Use merge turns and the draft floor where needed. Without timing, grow active work only on evidence of both.
-    On another host compare its figures the same way. Record evidence and verdict in the lease.
-  - The one condition that changes it is a hold on new work. On `hold`, an unread line or the look's
-    "Ready pull requests wait past the mark" issue, finish work in hand. Hand over active PRs and keep useful
-    independent work going. Give urgent defects priority even during that issue. Record the harm. Each new
-    start still needs room. If full, first free discretionary capacity, record what actually stopped and
-    reassess with all earlier priority starts counted. Keep working on existing fixes throughout.
-    A throughput fix or dependency may pass a long line only with room in both stages and a specific PR it
-    advances, never past the look's hold (`tasks/test-runs.md`).
-  - While the cleaning issue stands, aim to give cleaning most chosen lines in debt, a quarter while paying down
-    (`tasks/cleaning.md`). It does not delay an owner request. Reason: waiting PRs go stale and repeat checks.
-    Held in part by `core/scripts/new-lane.mjs`. Nothing checks the inputs' truth or that sessions follow it.
+- **A new lane only where it merges sooner**. By default every coordinator builds authorised independent
+  lines concurrently when faster at equal or better quality and no higher expected total cost. Respect owner
+  preferences, capabilities and merge order (`tasks/planning.md`).
+  - Each wake, check drafts for work left, dependencies, holds and reusable proof. Take the next step. Promote
+    as capacity allows without waiting on ready-only checks. Advance reviews, fixes and merges alongside builds
+    (`tasks/reviews.md`, `tasks/hosts.md`). Keep every gate.
+  - Before each start use `core/scripts/new-lane.mjs --repo owner/name` as its header says. Forecast review,
+    CI and merge demand at arrival, counting earlier starts including exceptions. Use measured times where
+    needed. Compare likewise on other hosts. Record evidence and verdict in the lease.
+  - The one condition that changes it is a hold (`hold`, unread inventory or the look's ready wait past the
+    mark under `tasks/test-runs.md`). Delay only the affected operation. Continue active work. Prioritise
+    urgent defects even under the look's hold, recording the harm. A throughput or dependency fix may pass
+    a long line for a specific PR, never that hold. Each start needs room. If full, free discretionary
+    capacity first, record what stopped and reassess.
+  - While the cleaning issue stands, aim to give it most lines in debt, a quarter while paying down
+    (`tasks/cleaning.md`). Never delay an owner request for that share. Reason: stale work repeats checks.
+    Idle builders delay delivery.
+    Held in part by `core/scripts/new-lane.mjs`. Nothing checks estimates or compliance.
 - **One queue-only pull request at a time** (#1413, point 7). By default the orchestrator keeps open at most one pull
   request that changes the *progress file* alone, adding each new line to it. Nothing changes it. It does not mean a
   line waits to gather others. Reason: a pull request per line repeats the checks. Held by nothing yet.
