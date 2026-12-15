@@ -285,7 +285,7 @@ jobs:
           # where one of its commits is an update from main (a merge whose second parent is no commit of the pull request's)
           shape= merge= revert= cloned= pure= reverted=
           # (the default branch's scripts by their whole path, since the proofs run in the clone, and the words of each
-          # through its printer, once it holds one: scripts/printer.mjs; the proofs' and code-review-wait.mjs's through
+          # through its printer, once it holds one: scripts/printer.mjs; the policy, proofs and code-review-wait.mjs through
           # answered, since this step reads their status itself, --read-status, where the printer takes it: one from before
           # #692's point 12, as a project's copy is until the sync that brings it, takes no flag and gives no rule)
           here="$PWD/$ROOT" printed=() answered=()
@@ -316,7 +316,7 @@ jobs:
           # Keep the proof for other branches, bots, separate reviews and any uncertain case.
           many= depth=()
           if [ -f "$ROOT/scripts/review-every.mjs" ] && [[ "$REVIEW_BASE" =~ ^[0-9a-f]{40}$ ]] \
-            && [ "$(env -u GH_TOKEN timeout 5 node "$ROOT/scripts/review-every.mjs" --policy)" = combined ] \
+            && [ "$(env -u GH_TOKEN timeout 5 "${answered[@]}" node "$ROOT/scripts/review-every.mjs" --policy)" = combined ] \
             && jq -e --arg b "$DEFAULT" '.base.ref == $b and .base.repo.default_branch == $b and .user.type == "User"' "$d/pull.json" >/dev/null \
             && jq -e 'all(.[][]; (.body | type) == "string" and (.body | test("^(\\*\\*)?Security review:|^<!-- codex-") | not))' "$d/comments.json" >/dev/null
           then echo "Combined review on this revision uses no power classification."
