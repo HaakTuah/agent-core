@@ -4,7 +4,7 @@
 // the owner's account posted, as point 3 declares them ("What a posted review declares": a comment whose first line
 // opens "Code review:", "Security review:" or "Design check:", a note that none is needed left out), each put on the
 // revision its first line names by its whole SHA. It names each revision with more than one code verdict or one
-// security verdict, save where Codex gave no sign of that kind of review on it, where the fallback reviewer's second is
+// security verdict, save where Codex gave no sign of that kind before the second post, where the fallback reviewer's second is
 // the rule's own;
 // and each design check posted after one that declared no blocking finding (point 4: once before the merge, a fix's
 // check after a blocking one being point 6's round). Codex gave a sign of a kind on a revision where its review of that
@@ -15,8 +15,9 @@
 //
 //   node core/scripts/review-sessions.mjs --repo <owner>/<name> [--owner <account>]
 //       what the look's issue would say now, the reviews posted by <account> (the repository's owner where none is named)
-import { aLogin, aRepository, oneLine, parseBounded } from "./guards.mjs";
+import { aLogin, aRepository, oneLine } from "./guards.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
+import { closedPage, defaultBranch } from "./pull-pages.mjs";
 import { timeOf } from "./moment.mjs";
 import { LOOK_HOURS } from "./lease.mjs";
 import { RECEIPT, REVIEWED, blockingOf, codexFind, postedKind } from "./review-comments.mjs";
@@ -27,23 +28,32 @@ import { own as ownMend } from "./own-mend.mjs";
 
 export const TITLE = "Reviews past one session a revision";
 const HOUR = 3600000;
-const lower = s => (typeof s === "string" ? s.toLowerCase() : null);
 
 // Whether Codex gave a sign of a kind of review ("code" or "security") on a commit, from a pull request's issue
 // comments and inline ones: of its code review, its receipts (whose commit may be named short); of either, its
-// summary's review of that kind (which names only the newest it read) and its finds of that kind.
+// summary's review of that kind (which names only the newest it read) and its finds of that kind. A sign has to
+// precede the second posted verdict. The app edits its summary in place, so date its contents by the last edit.
 export function codexSigned(issueComments, inline) {
-  const shas = { code: [], security: [] };
-  for (const c of issueComments) if (codexs(c) && RECEIPT.test(c.body)) shas.code.push(lower(REVIEWED.exec(c.body)?.[1]));
-  const { state } = codexState(issueComments);
-  shas.code.push(lower(state?.code_review?.commit_sha));
-  shas.security.push(lower(state?.security_review?.commit_sha));
-  for (const c of [...inline, ...issueComments]) { const find = codexFind(c); if (find) shas[find.review].push(lower(c.original_commit_id ?? c.commit_id)); }
-  const known = Object.fromEntries(Object.entries(shas).map(([k, list]) => [k, list.filter(s => s && /^[0-9a-f]{7,40}$/u.test(s))]));
-  return (kind, sha) => known[kind].some(s => sha.startsWith(s));
+  const signs = { code: [], security: [] };
+  const add = (kind, sha, date) => {
+    const at = timeOf(date);
+    if (at !== null && typeof sha === "string" && /^[0-9a-f]{7,40}$/iu.test(sha)) signs[kind].push({ sha: sha.toLowerCase(), at });
+  };
+  const { state, at, body } = codexState(issueComments);
+  if (state) {
+    const changed = at ?? issueComments.find(c => codexs(c) && c.body === body)?.created_at;
+    add("code", state.code_review?.commit_sha, changed);
+    add("security", state.security_review?.commit_sha, changed);
+  }
+  for (const c of issueComments) if (codexs(c) && RECEIPT.test(c.body)) add("code", REVIEWED.exec(c.body)?.[1], c.created_at);
+  for (const c of [...inline, ...issueComments]) {
+    const find = codexFind(c);
+    if (find) add(find.review, c.original_commit_id ?? c.commit_id, c.created_at);
+  }
+  return (kind, sha, before = Infinity) => signs[kind].some(s => s.at < before && sha.startsWith(s.sha));
 }
 
-// The owner's posted reviews of one pull request, oldest first, counted: { per: Map(sha => { sha, code, security }),
+// The owner's posted reviews of one pull request, oldest first, counted: { per: Map(sha => { sha, code, security, second }),
 // designs } (designs: the design checks posted after one that declared no blocking finding).
 function counted(issueComments, owner) {
   const mine = c => String(c?.user?.login ?? "").toLowerCase() === owner.toLowerCase();
@@ -55,8 +65,9 @@ function counted(issueComments, owner) {
     if (kind === "design") { if (passed) designs++; if (blockingOf(c.body) === 0) passed = true; continue; }
     const sha = (kind === "code" || kind === "security") && named(c.body)[0];
     if (!sha) continue;
-    const r = per.get(sha) ?? { sha, code: 0, security: 0 };
+    const r = per.get(sha) ?? { sha, code: 0, security: 0, second: {} };
     r[kind]++;
+    if (r[kind] === 2) r.second[kind] = timeOf(c.created_at) ?? -Infinity;
     per.set(sha, r);
   }
   return { per, designs };
@@ -72,8 +83,12 @@ export function pastOne(issueComments, owner, inline = () => []) {
   const over = [...per.values()].filter(r => r.code > 1 || r.security > 1);
   if (!over.length) return { revisions: [], designs };
   let signed = codexSigned(issueComments, []);
-  if (over.some(r => KINDS.some(k => r[k] > 1 && !signed(k, r.sha)))) signed = codexSigned(issueComments, inline());
-  const revisions = over.map(r => ({ ...r, allowed: Object.fromEntries(KINDS.map(k => [k, signed(k, r.sha) ? 1 : 2])) })).filter(r => KINDS.some(k => r[k] > r.allowed[k]));
+  const earlier = (r, k) => signed(k, r.sha, r.second[k]);
+  if (over.some(r => KINDS.some(k => r[k] > 1 && !earlier(r, k)))) signed = codexSigned(issueComments, inline());
+  const revisions = over.map(r => ({
+    sha: r.sha, code: r.code, security: r.security,
+    allowed: Object.fromEntries(KINDS.map(k => [k, earlier(r, k) ? 1 : 2])),
+  })).filter(r => KINDS.some(k => r[k] > r.allowed[k]));
   return { revisions, designs };
 }
 
@@ -82,8 +97,7 @@ export function pastOne(issueComments, owner, inline = () => []) {
 export function mergedSince(repo, branch, from, gh = ghApi) {
   const out = [];
   for (let page = 1; page <= 10; page++) {
-    const rows = parseBounded(gh(`repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`) || "[]");
-    if (!Array.isArray(rows)) break;
+    const rows = closedPage(repo, page, gh);
     out.push(...rows.filter(p => p && typeof p === "object" && Number.isSafeInteger(p.number) && p.base?.ref === branch && (timeOf(p.merged_at) ?? -Infinity) >= from));
     if (rows.length < 100 || (timeOf(rows.at(-1)?.updated_at) ?? -Infinity) < from) break;
   }
@@ -96,6 +110,8 @@ export function body(found) {
   const verdicts = r => ["code", "security"].filter(k => r[k] > r.allowed[k]).map(k => one(r, k)).join(", ");
   return [
     `Over the last ${LOOK_HOURS} hours, merged pull requests had more review sessions than \`tasks/reviews.md\` gives: point 1, "One review session a revision, Codex the second", one code and one security verdict a revision, from the revision's reviewer, and a second of a kind only from the fallback reviewer where Codex gave no sign of that kind on it; point 4, one design check before the merge, a second only to check a blocking one's fix (\`core/scripts/review-sessions.mjs\`, which the look runs):`,
+    "",
+    "A sign counts only if it came before the second posted verdict of that kind on that revision. For an edited summary the last edit dates the sign.",
     "",
     ...found.flatMap(f => [
       ...f.revisions.map(r => `- #${f.number}, revision ${r.sha.slice(0, 12)}: ${verdicts(r)}`),
@@ -115,7 +131,7 @@ export function dueIssue({ repo, owner, at }, gh = ghApi) {
   const who = aLogin(owner) ? owner : repo.split("/")[0];
   try {
     const from = (timeOf(at) ?? Date.now()) - LOOK_HOURS * HOUR;
-    const branch = parseBounded(gh(`repos/${repo}`) || "null")?.default_branch;
+    const branch = defaultBranch(repo, gh);
     const found = [];
     for (const p of mergedSince(repo, branch, from, gh)) {
       const got = pastOne(pagesOf(`repos/${repo}/issues/${p.number}/comments`, gh), who, () => pagesOf(`repos/${repo}/pulls/${p.number}/comments`, gh));

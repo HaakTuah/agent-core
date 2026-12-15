@@ -47,6 +47,7 @@ ok(readyInto("o/n", "main", gh) === 2, "only the ready pull requests into the de
 // main: start exits 0 and hold 1, an exemption reads nothing of GitHub, and a refusal is thrown with its mend.
 const said = [];
 ok(main(["--repo", "o/n"], { gh, say: l => said.push(l) }) === 0 && /^start: not measured/.test(said.at(-1)), "nothing merged: start, exit 0", said.at(-1));
+ok(routes.filter(r => r === "repos/o/n").length === 1, "one default branch read serves the merge sample and the ready count", routes);
 routes.length = 0;
 ok(main(["--repo", "o/n", "--exempt", "bug"], { gh, say: l => said.push(l) }) === 0 && routes.length === 0 && /a bug/.test(said.at(-1)), "an exemption starts with no call to GitHub", said.at(-1));
 const refused = argv => { try { main(argv, { gh, say: () => {} }); return "none"; } catch (e) { return e instanceof Refused ? e.message : `thrown: ${e.message}`; } };
@@ -70,6 +71,19 @@ const held = route => {
 said.length = 0;
 ok(main(["--repo", "o/n", "--lane", "60"], { gh: held, say: l => said.push(l) }) === 1 && /^hold: 2 ready pull requests × 45 min a merge \(the median of the last 2 merged\) = 90 min of line ahead; a lane takes 60 min from its start/.test(said[0]), "a long line against a lane's 60 min: hold, exit 1", said[0]);
 ok(main(["--repo", "o/n"], { gh: held, say: l => said.push(l) }) === 0 && /^start: .*a lane takes at least 5 min/.test(said[1]), "the same line with no --lane: start, exit 0, the 5 min floor holding nothing", said[1]);
+
+// A broken read must reach the command's exit 2 handler without printing a decision, even after a full page.
+for (const [where, bad] of [
+  [/^repos\/o\/n$/, "{}"], [/^repos\/o\/n$/, '{"default_branch":" "}'], [/^repos\/o\/n$/, '{"default_branch":3}'],
+  [/state=open.*page=1$/, "{}"], [/state=open.*page=2$/, "null"], [/state=closed/, ""],
+  [/timeline/, "{}"], [/actions\/runs/, '{"workflow_runs":"none"}'],
+]) {
+  const lines = [];
+  let error;
+  try { main(["--repo", "o/n", "--lane", "60"], { gh: route => where.test(route) ? bad : held(route), say: l => lines.push(l) }); }
+  catch (e) { error = e; }
+  ok(error instanceof Error && !(error instanceof Refused) && !lines.length, `no verdict on an unread reply at ${where}: ${bad}`, lines);
+}
 
 console.log(`${count - failed} of ${count} passed`);
 process.exitCode = failed ? 1 : 0;

@@ -7,6 +7,7 @@
 import { aRepository, parseBounded } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
 import { ghApi } from "./labels.mjs";
+import { defaultBranch, listPage } from "./pull-pages.mjs";
 import { COUNT, lastMerged, median } from "./wait.mjs";
 import { own } from "./own-mend.mjs";
 
@@ -19,8 +20,7 @@ export const json = text => parseBounded(text || "null");
 export function timeline(repo, n, gh) {
   const all = [];
   for (let page = 1; page <= 10; page++) {
-    const rows = json(gh(`repos/${repo}/issues/${n}/timeline?per_page=100&page=${page}`));
-    if (!Array.isArray(rows)) break;
+    const rows = listPage(`repos/${repo}/issues/${n}/timeline?per_page=100&page=${page}`, gh);
     all.push(...rows.filter(e => e && typeof e === "object"));
     if (rows.length < 100) break;
   }
@@ -36,19 +36,19 @@ export const firstReadyIn = rows => rows.reduce((first, e) => (e.event === "read
 function pushesRun(repo, p, gh) {
   const from = timeOf(p.created_at), to = timeOf(p.merged_at), shas = new Set();
   for (let page = 1; page <= 10; page++) {
-    const got = json(gh(`repos/${repo}/actions/runs?branch=${encodeURIComponent(p.head.ref)}&event=pull_request&per_page=100&page=${page}`))?.workflow_runs ?? [];
+    const got = listPage(`repos/${repo}/actions/runs?branch=${encodeURIComponent(p.head.ref)}&event=pull_request&per_page=100&page=${page}`, gh, "workflow_runs");
     for (const run of got) { const at = timeOf(run.created_at); if (at !== null && at >= from && at <= to) shas.add(run.head_sha); }
     if (got.length < 100) break;
   }
   return shas.size;
 }
 
-// The measure of the last `count` merged pull requests into the default branch: { read, pushes (each one's count),
+// The measure of the last `count` merged pull requests into the default branch: { branch, read, pushes (each one's count),
 // minutes (each one's, from its turn to its merge), built (the minutes from its opening to its first marking ready, of
 // each that opened as a draft: a lane's time from its start to ready, new-lane.mjs) }.
 export function measure({ repo, count = COUNT, gh = ghApi }) {
   if (!aRepository(repo)) refuse(`${JSON.stringify(String(repo)).slice(0, 80)} names no repository`, "name it as <owner>/<name>");
-  const branch = json(gh(`repos/${repo}`)).default_branch;
+  const branch = defaultBranch(repo, gh);
   // (those into the default branch are kept before the sample is cut, so the merge before the oldest is one of them)
   const into = p => Number.isSafeInteger(p.number) && p.base?.ref === branch && timeOf(p.merged_at) !== null && typeof p.head?.ref === "string";
   const merged = lastMerged(repo, count + 1, gh, into)
@@ -62,7 +62,7 @@ export function measure({ repo, count = COUNT, gh = ghApi }) {
     minutes.push(Math.max(0, (timeOf(p.merged_at) - turn) / 60000));
     pushes.push(pushesRun(repo, p, gh));
   });
-  return { read: pushes.length, pushes, minutes, built };
+  return { branch, read: pushes.length, pushes, minutes, built };
 }
 
 // The state report's line of the measure.

@@ -15,8 +15,8 @@
 //       start (exit 0) or hold (exit 1), with its numbers; a refusal, or GitHub not answering, exit 2
 import { aRepository, oneLine } from "./guards.mjs";
 import { ghApi } from "./labels.mjs";
-import { COUNT } from "./wait.mjs";
-import { Refused, json, measure, refuse } from "./merge-line-measure.mjs";
+import { Refused, measure, refuse } from "./merge-line-measure.mjs";
+import { listPage } from "./pull-pages.mjs";
 import { medianOf } from "./merge-wait.mjs";
 import { started } from "./started.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -33,8 +33,7 @@ export const EXEMPT = {
 export function readyInto(repo, branch, gh = ghApi) {
   let ready = 0;
   for (let page = 1; page <= 10; page++) {
-    const rows = json(gh(`repos/${repo}/pulls?state=open&per_page=100&page=${page}`));
-    if (!Array.isArray(rows)) break;
+    const rows = listPage(`repos/${repo}/pulls?state=open&per_page=100&page=${page}`, gh);
     ready += rows.filter(p => p && typeof p === "object" && p.draft === false && p.base?.ref === branch).length;
     if (rows.length < 100) break;
   }
@@ -67,8 +66,8 @@ export function main(argv, { gh = ghApi, say = console.log } = {}) {
   const lane = argv.includes("--lane") ? (/^\d{1,5}(?:\.\d+)?$/u.test(given ?? "") && Number(given) > 0 ? Number(given) : null) : null;
   if (argv.includes("--lane") && lane === null) refuse(`--lane ${JSON.stringify(String(given)).slice(0, 40)} is no number of minutes above 0`, usage);
   if (exempt) { say(verdict(null, 0, exempt).line); return 0; }
-  const branch = json(gh(`repos/${repo}`))?.default_branch;
-  const v = verdict(measure({ repo, count: COUNT, gh }), readyInto(repo, branch, gh), null, lane);
+  const m = measure({ repo, gh });
+  const v = verdict(m, readyInto(repo, m.branch, gh), null, lane);
   say(v.line);
   return v.start ? 0 : 1;
 }

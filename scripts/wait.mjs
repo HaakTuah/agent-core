@@ -18,6 +18,7 @@ import { readOwn } from "./own-read.mjs";
 import { rulesFile } from "./core-path.mjs";
 import { andHidden } from "./hidden.mjs";
 import { ghApi } from "./labels.mjs";
+import { closedPage } from "./pull-pages.mjs";
 import { notLinked, parseConfig, where } from "./shape.mjs";
 import { started } from "./started.mjs";
 import { named as asNamed, unreadWhy } from "./mend.mjs";
@@ -66,7 +67,7 @@ export function lastMerged(repo, count, gh = ghApi, kept = () => true) {
   // count-th newest merge read, no later page holds a newer one)
   const merged = [], kth = () => merged.map(p => p.merged_at).sort().reverse()[count - 1];
   for (let page = 1; page <= 10; page++) {
-    const rows = parseBounded(gh(`repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`) || "[]");
+    const rows = closedPage(repo, page, gh);
     merged.push(...rows.filter(p => p.merged_at && kept(p)));
     if (rows.length < 100 || (merged.length >= count && String(rows.at(-1).updated_at) < kth())) break;
   }
