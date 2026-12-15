@@ -2,6 +2,8 @@
 
 Read at its start by the role `orchestrator`: a session started on the owner's word.
 
+Issue numbers refer to agent-core.
+
 **Reads at its start:** `tasks/roles.md`, `tasks/helpers.md`, `roles/shared/inbox.md`, `roles/shared/how-to-work.md`,
 `roles/shared/work-flow.md`.
 
@@ -92,13 +94,13 @@ record, else any eligible tool.
   bound to it.
   - It first checks that the session cleaned up and does so for one that could not.
   - Never deleted; never one the owner works in or that waits only on the owner's yes.
-- **A new lane only where it merges sooner** (#702). By default each independent entry chosen gets a lane, cleaning
+- **A new lane only where it merges sooner**. By default each independent entry chosen gets a lane, cleaning
   its share by the codebase's state where the look's cleaning issue stands (`tasks/cleaning.md`): most while in debt, a quarter
   while paying down. The one condition that changes it: a PR opened now could not merge before the wait ahead is over
   (the ready PRs times a merge's time, past its builders' median from start to ready), or the look's issue "Ready pull
-  requests wait past the mark" stands (`tasks/test-runs.md`, "Ready work has a time mark"; #2217). Before each start of
+  requests wait past the mark" stands (`tasks/test-runs.md`, "Ready work has a time mark"). Before each start of
   a session on a new PR, the orchestrator runs `core/scripts/new-lane.mjs`, with `--lane <that median>` where it
-  recorded one, and writes its verdict in the wake's lease (#2466); on `hold`, or while the issue stands, it starts none
+  recorded one, and writes its verdict in the wake's lease; on `hold`, or while the issue stands, it starts none
   and keeps its builders on the line: the next few kept ready, what makes a merge faster, long or blocked work others
   wait on. It does not mean a session idles where a lane would speed things up, that a bug waits, nor that an entry the
   owner asked for waits for cleaning's share, a target the look shows. Reason: a PR opened behind a day of line cannot
@@ -120,7 +122,7 @@ record, else any eligible tool.
   for now or in the manifest under "Pace" until changed there, including lanes, models, reserves and whether
   a second allowance takes over. Nothing changes it. Reason: the owner decides how to spend an allowance.
   Held by nothing yet.
-- **Never held back in silence** (#471). The orchestrator keeps one issue for a usage warning or hold.
+- **Never held back in silence**. The orchestrator keeps one issue for a usage warning or hold.
   For a warning alone title it "Usage warning" and keep working. Use the prefix "Builders held back for usage"
   only during an actual hold. Retitle it on resumption or close it once both end. Give what remains (mark
   estimates), the reset time if known, affected lines and what lets them continue. A builder unable to finish
