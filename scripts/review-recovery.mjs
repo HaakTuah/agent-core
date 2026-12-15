@@ -4,8 +4,15 @@
 // The owner alone controls the first signing identity. Never give it to a session. The second belongs to
 // the assigned, qualified reader, independent of the writers. Different keys alone cannot establish that.
 // Neither function grants rights, posts a status, substitutes for a review or changes what the project enforces.
-// Node's own modules. No clock, host, file or process access. Times are Unix seconds.
-import { createHash, verify } from "node:crypto";
+// Times are Unix seconds. Only the command reads files and the clock (setup/review-recovery.md).
+//   node core/scripts/review-recovery.mjs request scope.json
+//   node core/scripts/review-recovery.mjs opinion assignment.json draft.json
+//   node core/scripts/review-recovery.mjs verify assignment.json signed.json
+import { createHash, createPublicKey, verify } from "node:crypto";
+import { parseBounded } from "./guards.mjs";
+import { own } from "./own-mend.mjs";
+import { readOwn } from "./own-read.mjs";
+import { started } from "./started.mjs";
 
 const positive = n => Number.isSafeInteger(n) && n > 0;
 const commit = s => typeof s === "string" && /^[a-f0-9]{40}$/u.test(s);
@@ -54,4 +61,61 @@ export function assessed(scope, trust, evidence, now) {
     if (!text || !signatureOf(trust.assessor, text, opinion.signature)) return null;
     return { request: id, opinion: digest(text, opinion.signature), verdict: opinion.verdict };
   } catch { return null; }
+}
+
+// Compact JSON rules out duplicate fields and rounded numbers. The signer reads the actual text before signing.
+function record(file, root) {
+  const bytes = readOwn(file, { root, bytes: true, bound: 16384, linked: false, single: true });
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes).trim();
+  const value = parseBounded(text);
+  return JSON.stringify(value) === text ? value : null;
+}
+
+// Fixed DER prefix for Ed25519 SubjectPublicKeyInfo followed by the 32 public bytes.
+function publicKey(hex) {
+  if (typeof hex !== "string" || !/^302a300506032b6570032100[a-f0-9]{64}$/u.test(hex)) return null;
+  return createPublicKey({ key: Buffer.from(hex, "hex"), format: "der", type: "spki" });
+}
+
+function assignment(row) {
+  if (!exact(row, ["owner", "assessor", "current", "independent", "expected"])) return null;
+  const owner = publicKey(row.owner), assessor = publicKey(row.assessor);
+  if (!owner || !assessor || owner.equals(assessor) || row.independent !== true || row.current !== true) return null;
+  return { ...row, owner, assessor };
+}
+
+function command(args, now, root) {
+  const [mode, source, file] = args;
+  if (mode === "request" && args.length === 2) {
+    const scope = record(source, root);
+    return scope?.expires > now ? requestText(scope) : null;
+  }
+  if (!["opinion", "verify"].includes(mode) || args.length !== 3) return null;
+  const trust = assignment(record(source, root));
+  if (!trust) return null;
+  const scope = trust.expected, evidence = record(file, root);
+  if (mode === "verify") return assessed(scope, trust, evidence, now);
+  if (!exact(evidence, ["request", "opinion"]) || !exact(evidence.opinion, ["verdict", "reason"])
+      || !initiated(scope, trust, evidence.request, now)) return null;
+  return opinionText(scope, evidence.request, evidence.opinion);
+}
+
+// Inject the trusted time for tests. The command line always uses the local clock.
+export function recoveryCommand(args, now, root = ".") {
+  let result;
+  try { result = positive(now) && command(args, now, root); } catch { result = null; }
+  if (!result) return { status: 1, stdout: "",
+    stderr: own`FAIL: recovery record unread, expired or unverified. Mend: check the current assignment, scope and signatures against setup/review-recovery.md` };
+  if (typeof result === "string") return { status: 0, stdout: result, stderr: "" };
+  const stdout = JSON.stringify(result) + "\n";
+  if (result.verdict === "oppose") return { status: 2, stdout,
+    stderr: own`FAIL: the independent assessment opposes recovery. Mend: hold the amendment and resolve the objection with the owner and reviewer` };
+  return { status: 0, stdout, stderr: "" };
+}
+
+if (started(import.meta.url)) {
+  const answer = recoveryCommand(process.argv.slice(2), Math.floor(Date.now() / 1000));
+  if (answer.stderr) console.error(answer.stderr);
+  process.stdout.write(answer.stdout);
+  process.exitCode = answer.status;
 }

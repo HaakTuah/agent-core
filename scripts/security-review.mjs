@@ -109,7 +109,7 @@ import { FINDING, RUNNING, UNREAD, WAIT, codex, codexs, flat, newest, noneOpen, 
 import { POSTED, postedBy, reviewersOf, unreadBy } from "./review-writers.mjs";
 import { SHA, forTheHead, named, since, standsFrom } from "./review-stands.mjs";
 import { floorTwo, lightOf, powerFilesOf, queueOnly } from "./review-two.mjs";
-import { everyAsked } from "./review-every.mjs";
+import { direct, everyAsked } from "./review-every.mjs";
 import { CHECKS, HIDDEN, mendsFor, RIGHTS_UNREAD, status, withCode } from "./review-status.mjs";
 import { blocksWait } from "./review-marks.mjs";
 import { PASSED } from "./pure-revert.mjs";
@@ -130,6 +130,7 @@ const lostReview = (pull, list, more, sha, late) => unreadBy(pull, list, POSTED,
 // read them, undefined where it did not run }
 export function judge(pull, comments, reviewComments, commits, files, bound = true, more = {}) {
   if (pull?.state !== "open" || pull.draft !== false || typeof pull.head?.sha !== "string" || !SHA.test(pull.head.sha)) return undefined;
+  bound = binding(pull, bound);
   const sha = pull.head.sha;
   const list = flat(comments);
   const { all, edited, theirs } = postedBy(pull, list, bound, more.reviewers, more.rights);
@@ -147,14 +148,18 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   const queue = more.queue === true && queueOnly(pull, files, more.copy), pure = more.pure === true || queue;
   let verdict = judgeWith({ sha, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
-  verdict = floorTwo(verdict, { sha, pull, ready: more.ready, files, posted, late: posted.filter(late), waited: inPlace.filter(late), standing: forHead, review, running, bound, pure, copy: more.copy, power: more.power, every: everyOf(pull, commits, files, sha, more.merges) });
+  verdict = floorTwo(verdict, { sha, pull, list, untouched: noReview(read, theirs, lost), ready: more.ready, files, posted, late: posted.filter(late), waited: inPlace.filter(late), standing: forHead, review, running, bound, pure, copy: more.copy, power: more.power, every: everyOf(pull, commits, files, sha, more.merges) });
   if (edited && !verdict.done && editedForHead(all, theirs, chain)) verdict = { ...verdict, why: EDITED };
   verdict = declaredClear(verdict, { sha, theirs, bound, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
   return warning ? { ...verdict, warning } : verdict;
 }
+// All open PRs under the active policy use the checks on the default branch.
+const binding = (pull, bound) => direct(pull) || bound;
+const noReview = (read, theirs, lost) => !read.unread && !read.review && !theirs.length && !lost;
+
 // whether floorTwo asks review-every.mjs's count of a pull request: opened from its day, its commits and files given (a
 // caller older than the count gives neither, and is held as before), and not Dependabot's own (#2581)
-const everyOf = (pull, commits, files, sha, merges) => everyAsked(pull) && commits !== undefined && files !== undefined && !dependabots(pull, flat(commits), sha, merges);
+const everyOf = (pull, commits, files, sha, merges) => everyAsked(pull) && (commits === undefined || files === undefined ? direct(pull) : !dependabots(pull, flat(commits), sha, merges));
 // whether a waiting status names an edited review (#2291): where none counts, or where one edited names a commit that
 // stands for the head (`chain`, or any where it is not known) and none that counts does, so that a second round's edited
 // review is not given the head's mend

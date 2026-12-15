@@ -88,7 +88,8 @@ import { named, standsFrom, unproved } from "./review-stands.mjs";
 import { pinsAlone, queueOnly, whole } from "./review-two.mjs";
 import { RIGHTS_UNREAD, status } from "./review-status.mjs";
 import { afterReady, boundOf, dependabots, eventsOf, readyOf } from "./security-review.mjs";
-import { everyAsked, impactOf, requiredReview, projectWait } from "./review-every.mjs";
+import { assigned } from "./review-assessment.mjs";
+import { direct, everyAsked, impactOf, requiredReview, projectWait } from "./review-every.mjs";
 import { guard } from "./mend.mjs";
 import { PASSED } from "./pure-revert.mjs";
 import { own } from "./own-mend.mjs";
@@ -104,11 +105,12 @@ const flat = (pages) => (Array.isArray(pages) ? pages.flat() : []).filter((entry
 // merges: the SHAs of the merges clean-merges.mjs proved the ones git makes, where it ran (#323)
 export function judge(pull, comments, commits, files, rules = [], bound = true, merges = undefined, copy = null, more = {}) {
   if (pull?.state !== "open" || pull.draft !== false || typeof pull.head?.sha !== "string" || !SHA.test(pull.head.sha)) return undefined;
+  if (direct(pull)) bound = true;
   const sha = pull.head.sha;
   const read = codexState(flat(comments));
   // (the pull request's commits, against which a receipt of Codex's names its commit: foundNothing)
   const every = everyOf(pull, sha, { commits, files, merges, copy, more });
-  const duties = every ? impactOf(pull) : undefined;
+  const duties = every ? impactOf(pull, flat(comments), flat(files)) : undefined;
   more = { ...more, every, duties, bound, shas: flat(commits).map((commit) => commit.sha).filter((at) => typeof at === "string") };
   // (one reading of Codex's code review, commit by commit, every path takes: no carry passes a commit it bars, neither
   // from it nor across it, save the head, whose own review judgeWith judges, a posted one taking over Codex's running
@@ -161,11 +163,12 @@ function withEvery(verdict, { pull, list, review, began, commits, files, rules, 
   const carried = standsFrom(pull, flat(commits), verdict.sha, merges, fixesOf(commits, checked));
   const { running, posted, inPlace } = sinceBegun(postedOf(list, pull, bound, more), review, began, WAIT.code, Date.parse(pull.created_at));
   const pair = duties?.code === 2;
-  const standing = posted.filter(comment => named(comment.body).some(at => pair ? at === verdict.sha
+  const stands = posted.filter(comment => named(comment.body).some(at => pair ? at === verdict.sha
     : chain.has(at) || (carried.has(at) && blockingOf(comment.body) === 0)));
+  const standing = assigned(duties, "code", stands, { comments: list, chain: carried });
   const late = duties ? afterReady(more.ready) : () => true;
   const missing = requiredReview(pull, "code", {
-    ready: more.ready, codexDone: review?.status === "completed" && (!pair || review.commit_sha === verdict.sha),
+    ready: more.ready, codexDone: !duties && review?.status === "completed",
     posted: standing, late: standing.filter(comment => late(comment) && inPlace.includes(comment)), standing,
   }, pair);
   if (missing === null) return verdict;
@@ -185,7 +188,8 @@ function docsAlone(pull, files, rules, copy, more, duties) {
   return whole(pull, files) && !needs(pull, flat(files), rules, copy, more?.folders ?? [], more?.all === true);
 }
 function everyOf(pull, sha, { commits, files, merges, copy, more }) {
-  if (!everyAsked(pull) || commits === undefined || files === undefined || more?.revert === true) return false;
+  if (!everyAsked(pull) || more?.revert === true) return false;
+  if (commits === undefined || files === undefined) return direct(pull);
   return !(more?.queue === true && queueOnly(pull, files, copy)) && !dependabots(pull, flat(commits), sha, merges);
 }
 // the whole SHAs a posted code review names, never a prefix: an old review naming the first characters of another

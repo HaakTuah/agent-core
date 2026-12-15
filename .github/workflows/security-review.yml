@@ -10,9 +10,10 @@
 # while the newest posted review of a kind from such an account declares no line of its findings or of its score,
 # and, in the core's own repository, while a design-checked pull request has no "Design check:" of its head, which
 # starts the job as "Code review:" does (scripts/review-marks.mjs; tasks/reviews.md, points 3 and 4; #551, #710).
-# While the code-review status waits, the security-review status waits too, saying why, since a ruleset requires the
-# one and not the other: a pull request that needs a code review merges only after one is posted (#1339); not a
-# pure sync the job proved, which needs no review (floor rule 8).
+# The security-review status also waits for code review where due (#1339). A project may require
+# the combined status. The core requires both by procedure. Its assessment comment starts the same
+# default-branch checks as a code verdict. An explicit scope decision can establish that no security
+# duty applies to a routine change (tasks/reviews.md point 3). No such decision counts as a review.
 # Proof is the summary Codex's own app keeps on the pull request, saying its security review is completed, or a comment
 # that opens "Security review:" from the repository's owner, a person the host lets write (in a team's project, each
 # owner: kinds/teams.md; the job reads each such commenter's rights from GitHub, #412), or an account the caller
@@ -129,6 +130,7 @@ jobs:
       || startsWith(github.event.comment.body, '**Security review:')
       || (!inputs.advisory && (startsWith(github.event.comment.body, 'Code review:')
       || startsWith(github.event.comment.body, '**Code review:')
+      || startsWith(github.event.comment.body, 'Review assessment:')
       || startsWith(github.event.comment.body, 'Design check:')
       || startsWith(github.event.comment.body, '**Design check:')))))))) }}
     # one at a time for a pull request, in the order they came: the last to run has read the newest comments

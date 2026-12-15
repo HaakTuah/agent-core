@@ -385,6 +385,8 @@ ok(runs({ event: "issue_comment", comment: { user: { login: "chatgpt-codex-conne
 const as = (body, author_association, inputs) => runs({ event: "issue_comment", comment: { body, author_association }, inputs });
 ok(["Security review: none needed", "**Security review:** none needed"].every(b => ["OWNER", "MEMBER", "COLLABORATOR"].every(a => as(b, a)) && ["CONTRIBUTOR", "NONE"].every(a => !as(b, a))), "it runs for \"Security review:\" and \"**Security review:\" from an owner, a member or a collaborator, and not from a contributor or anyone else (E6)");
 ok(!as("Code review: done", "OWNER") && as("Code review: done", "OWNER", { advisory: false }), "it runs for \"Code review:\" only where the check is not advisory (E7)");
+ok(as("Review assessment: hold", "OWNER", { advisory: false }) && !as("Review assessment: hold", "CONTRIBUTOR", { advisory: false })
+  && !as("Review assessment: hold", "OWNER"), "an owner's direct assessment or withdrawal refreshes the non-advisory statuses");
 ok(!runs({ event: "issue_comment", issue: { pull_request: null } }) && !runs({ event: "issue_comment", issue: { state: "closed" } }), "it runs for no comment on an issue, nor on a closed pull request (E8)");
 ok(!runs({ priv: true }) && runs({ priv: true, inputs: { private: true } }) && runs({ priv: true, inputs: { advisory: false } }) && !runs({ event: "issue_comment", priv: true }) && runs({ event: "issue_comment", priv: true, inputs: { advisory: false } }), "in a private repository it runs only where the caller passes private or turns advisory off (E11, R3)");
 // (the queue-only proof that feeds it runs for the same comments as the review's job where advisory is off, and for no

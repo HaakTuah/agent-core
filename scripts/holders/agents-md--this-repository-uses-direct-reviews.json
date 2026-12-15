@@ -1,6 +1,6 @@
 {
   "rule": "AGENTS.md: This repository uses direct reviews",
-  "holder": "check: scripts/review-every.mjs, in part",
+  "holder": ["check: scripts/review-every.mjs, in part", "check: scripts/review-assessment.mjs, in part"],
   "behind": [
     "#2649"
   ],

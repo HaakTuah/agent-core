@@ -6,7 +6,7 @@
 // passed (tasks/reviews.md, points 2 and 3; the callers filter them so: review-codex.mjs's sinceBegun). The
 // security-review status counts security reviews so (review-two.mjs's floorTwo, which asks floor rule 3's two of a pull
 // request that changes what runs with power whatever its age, with no such wait), and the code-review status code
-// reviews (code-review-wait.mjs), each of a pull request opened on or after EVERY_SINCE that needs a review of the
+// reviews (code-review-wait.mjs). This earlier policy still applies outside the adoption below, from EVERY_SINCE for each
 // kind, save Dependabot's own, whose one review floor rule 17 names. So the one status a ruleset requires holds every
 // review a builder would otherwise wait for before it turns auto-merge on, and, of one that changes nothing that runs
 // with power, auto-merge can go on at the ready mark only under hosted delivery. What it does not hold:
@@ -17,9 +17,11 @@
 // The day from which a pull request opened is asked the count: one opened before is not held (core-changes/projects.md,
 // "Nothing locks a project").
 import { createHash } from "node:crypto";
+import { CORE, CORE_ID } from "./core-address.mjs";
+import { assessmentRecord } from "./review-assessment.mjs";
 import { own } from "./own-mend.mjs";
 export const EVERY_SINCE = "2026-12-12T00:00:00Z";
-export const everyAsked = (pull, since = EVERY_SINCE) => String(pull?.created_at ?? "") >= since;
+export const everyAsked = (pull, since = EVERY_SINCE) => direct(pull) || String(pull?.created_at ?? "") >= since;
 
 // What is missing of the count, or null where it is kept: "posted" where no posted review stands for the head
 // (`standing`; any posted, where the caller reads no more), "second" where Codex's has not completed and fewer than two
@@ -94,16 +96,36 @@ function onRevision(read, key) {
     const effects = result.effects, duties = dutiesOf(effects);
     if (!duties) return null;
     // The two processes must have considered the same facts, including the reason.
-    const facts = [key, effects.authority, effects.protection, effects.irreversible, effects.verification, result.reason];
+    const facts = [key, effects.authority, effects.protection, effects.irreversible, effects.verification, result.reason, result.source];
     return { ...duties, impact: createHash("sha256").update(JSON.stringify(facts)).digest("hex") };
   } catch { return null; }
 }
 
-// Both bindings come from the default branch. No adoption in this amendment.
-// Changing only the profile without a trusted reader holds the matching project.
-const adopted = null;
-export const requiredReview = projectCheck(adopted);
-export const impactOf = assessmentFor(adopted, null);
+// Default branch policy, scoped to this installation. A sync copies no adoption.
+// The host confirms the target, including on a PR from a fork. Its comments are
+// independent of the proposed tree. See review-assessment.mjs for the trust boundary.
+const adopted = { id: CORE_ID, name: CORE, code: 1, security: 1 };
+export function direct(pull) {
+  const base = pull?.base, repo = base?.repo;
+  return repo?.id === adopted.id && (!branchKnown(repo.default_branch) || !branchKnown(base.ref)
+    || base.ref === repo.default_branch);
+}
+const active = projectCheck(adopted);
+export const requiredReview = (pull, kind, evidence, independent) => direct(pull)
+  ? Number.isFinite(evidence.ready) ? active(pull, kind, evidence, independent) : "timing"
+  : missingOf(evidence);
+
+export function impactOf(pull, comments, files) {
+  if (!direct(pull)) return undefined;
+  let ids, scope;
+  const duties = assessmentFor(adopted, key => {
+    const record = assessmentRecord(key, pull, comments, files);
+    ids = record?.ids;
+    scope = record?.scope;
+    return record;
+  })(pull);
+  return duties ? { ...duties, ids, scope } : null;
+}
 
 export function projectWait(missing) {
   if (missing === "scope") return own`review impact unresolved. Mend: verify the independent assessment of this revision`;

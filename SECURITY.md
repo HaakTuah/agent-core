@@ -23,8 +23,15 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      line, and 12 issues a run with those the check's other lines read (`MOST`), each one issue call and up to 3 pages
      of its notes, the rest named and asked nothing; in time, the job's 5 minutes, a 1 MB page read within 5 s; hostile tests:
      `tests/pr-outline-test.mjs`.
+   - the public request and opinion for review recovery, checked against a separately supplied
+     assignment by `scripts/review-recovery.mjs`. Limits: 2 files of up to 16,384 bytes each,
+     1 request and 1 opinion in signed format version 1. Hostile tests: `tests/review-recovery-test.mjs`.
+   - the assessment in a pull request comment, checked by `scripts/review-assessment.mjs`.
+     Limits: 4,096 UTF-8 bytes including attribution, up to 16 writers and 16 readers, each alias
+     up to 40 characters. Each reader names 1 or 2 comment IDs, each a positive safe integer.
+     The review checks below bound the pages and time. Hostile tests: `tests/review-assessment-test.mjs`.
    - the comments and reviews on a pull request, their bodies and authors: read by the security-review check and the
-     code-review wait (`scripts/security-review.mjs`, with the five parts beside it that one who changes one reads alone, `scripts/review-codex.mjs`, `scripts/review-writers.mjs`, `scripts/review-stands.mjs`, `scripts/review-two.mjs` and `scripts/review-status.mjs`, and `scripts/code-review-wait.mjs`, with its reader of Codex's mentions, `scripts/codex-asks.mjs`) and the size check's reader of a
+     code-review wait (`scripts/security-review.mjs`, with the assessment of effects and assignments in `scripts/review-assessment.mjs`, its counts in `scripts/review-every.mjs`, `scripts/review-codex.mjs`, `scripts/review-writers.mjs`, `scripts/review-stands.mjs`, `scripts/review-two.mjs` and `scripts/review-status.mjs`, and `scripts/code-review-wait.mjs`, with its reader of Codex's mentions, `scripts/codex-asks.mjs`) and the size check's reader of a
      "Leanness check:" answer (`scripts/size.mjs`), with the descriptions of merged pull requests by the tools reader
      (`scripts/tools-read.mjs`) and the order of checks and reviews through it (`scripts/stage-order.mjs`), and, of any
      pull request's, by the scheduled look's reader of late review findings (`scripts/look.mjs`, its reader
@@ -163,7 +170,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - what GitHub's API answers, releases and tags, runs and checks, pull requests, whose account holds a repository (the
      workflow's event too) and an account's rights to it: read by `scripts/core-moved.mjs`, `scripts/releases.mjs`,
      `scripts/wait.mjs`, `scripts/stalled.mjs`, `scripts/core-cost.mjs`, `scripts/clean-merges.mjs`,
-     `scripts/security-review.mjs` with the five parts beside it (the entry on comments and reviews above), `scripts/merge-line.mjs` with `scripts/merge-line-measure.mjs`, the wait from ready to merge (`scripts/merge-wait.mjs`, the pull requests' timelines, inline comments and their commits' checks, from the scheduled look), `scripts/runners.mjs`, `scripts/stage-order.mjs`,
+     `scripts/security-review.mjs` with its readers (the entry on comments and reviews above), `scripts/merge-line.mjs` with `scripts/merge-line-measure.mjs`, the wait from ready to merge (`scripts/merge-wait.mjs`, the pull requests' timelines, inline comments and their commits' checks, from the scheduled look), `scripts/runners.mjs`, `scripts/stage-order.mjs`,
      `scripts/tools-offer.mjs`, the owner's settings (`scripts/owner-settings.mjs`: a repository's settings, its default
      branch's rules and its secrets' names, never a value) and the scheduled look's reader of the default branch's newest commit, read as a time
      alone (`scripts/look.mjs`, in `scripts/look-pulls.mjs`), the scheduled look's reader of the core's own repository for its secret scanning and its push protection (`scripts/look-host.mjs`'s `scanningOf`, one read of the repository's answer through `ghAsk`, of which it takes the booleans `private` and `permissions.admin` and each scanning state, and nothing else), and

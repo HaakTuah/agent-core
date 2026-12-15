@@ -4,5 +4,5 @@
     "#2649"
   ],
   "number": "findings; outcome: robust; rare harm",
-  "noCheck": "The launch and delivered brief are outside the host. A post alone cannot establish independence or the scope actually read."
+  "holder": "check: scripts/review-assessment.mjs, in part"
 }

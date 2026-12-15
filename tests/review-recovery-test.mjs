@@ -2,9 +2,11 @@
 // The authenticated request, the independent opinion and the verdict on the actual PR are different things.
 //   node tests/review-recovery-test.mjs
 import { generateKeyPairSync, sign } from "node:crypto";
+import path from "node:path";
+import { quick, scratch } from "../scripts/hostile.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 import { impactOf } from "../scripts/review-every.mjs";
-import { requestText, opinionText, initiated, assessed } from "../scripts/review-recovery.mjs";
+import { requestText, opinionText, initiated, assessed, recoveryCommand } from "../scripts/review-recovery.mjs";
 
 const { ok, done } = tally();
 const pair = () => generateKeyPairSync("ed25519");
@@ -65,4 +67,58 @@ ok(opposed?.verdict === "oppose" && opposed.request === result?.request && oppos
 "a signed objection stays an objection");
 ok(!result?.done && !result?.approval && impactOf({ number: scope.number }) === undefined,
 "even support supplies no review verdict or adoption");
+
+// The command gets only the public records. Make and check the actual bytes each signer sees.
+const { fresh } = scratch("recovery");
+const publicHex = key => key.export({ format: "der", type: "spki" }).toString("hex");
+const current = { ...scope, expires: now + 3600 };
+const assignment = { ...trust, expected: current, owner: publicHex(trust.owner), assessor: publicHex(trust.assessor) };
+const cli = (mode, from, body, time = now) => {
+  const input = value => typeof value === "string" ? value : JSON.stringify(value);
+  const files = { "from.json": input(from), ...(body === undefined ? {} : { "body.json": input(body) }) };
+  const dir = fresh(files);
+  return recoveryCommand([mode, ...Object.keys(files).map(file => path.join(dir, file))], time, dir);
+};
+const prepared = cli("request", current);
+ok(prepared.status === 0 && prepared.stdout === requestText(current), "the owner can initiate alone with the exact signing bytes");
+const authorization = signed(prepared.stdout, owner);
+function assessedRecord(opinion) {
+  const draft = { request: authorization, opinion };
+  const response = cli("opinion", assignment, draft);
+  ok(response.status === 0 && response.stdout === opinionText(current, authorization, opinion),
+    "the reader signs the stated opinion and authenticated request together");
+  return { ...draft, opinion: { ...opinion, signature: signed(response.stdout, reader) } };
+}
+const record = assessedRecord(view);
+const answer = cli("verify", assignment, record);
+const receipt = assessed(current, { ...trust, expected: current }, record, now);
+ok(answer.status === 0 && answer.stdout.trim() === JSON.stringify(receipt) && receipt?.verdict === "support",
+  "the successor receives only fingerprints and the signed verdict");
+const dissent = cli("verify", assignment, assessedRecord({ verdict: "oppose", reason: "No independent evidence" }));
+ok(dissent.status === 2 && dissent.stdout.includes('"verdict":"oppose"') && dissent.stderr.includes("Mend:"),
+  "an objection is verifiable and stops the amendment");
+const refuses = (...args) => quick(() => {
+  const run = cli(...args);
+  return run.status === 1 && run.stdout === "" && run.stderr.startsWith("FAIL:") && run.stderr.includes("Mend:");
+});
+ok(refuses("opinion", assignment, { request: "owner agreed", opinion: view }), "no opinion prepared on an unsupported claim");
+ok(refuses("request", scope, undefined, scope.expires), "no expired scope sent for signing");
+for (const source of [null, {}, { ...assignment, independent: false }, { ...assignment, current: false },
+  { ...assignment, assessor: assignment.owner }, { ...assignment, owner: "../elsewhere" },
+  { ...assignment, expected: { ...current, generation: current.generation + 1 } },
+  { ...assignment, expected: { ...current, number: Number.MAX_SAFE_INTEGER + 1 } },
+  { ...assignment, expected: { ...current, base: "e".repeat(40) } }]) {
+  ok(refuses("verify", source, record), "the command checks current scope, keys and assignment");
+}
+const limit = 16384;
+const within = JSON.stringify(record).padEnd(limit, " ");
+ok(cli("verify", assignment, within).status === 0 && refuses("verify", assignment, within + " "),
+  "the command reads exactly the byte limit and refuses one byte more");
+const unsupported = signed(requestText(current).replace("recovery v1", "recovery v2"), owner);
+ok(refuses("opinion", assignment, { request: unsupported, opinion: view }), "a signature for a newer format does not apply");
+for (const bad of ["", null, [], "<tag>", "../outside", { ...record, version: 2 },
+  { ...record, owner: assignment.owner }, { ...record, opinion: { ...record.opinion, verdict: "oppose" } },
+  '{"request":"other",' + JSON.stringify(record).slice(1)]) {
+  ok(refuses("verify", assignment, bad), "an invalid or ambiguous record fails without signing output");
+}
 done("the request to recover review");

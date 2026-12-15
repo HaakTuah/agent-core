@@ -21,4 +21,10 @@ The index, and how an item is written: `archive/instructions.md`.
        harm. A change to the evidence that can qualify work can need another code reader without
        changing who may act. Changing authority or comparable protections needs the independent
        security pair. An unavailable reading is still outstanding. Behind floor rule 3 and review point 1.
+       On 15 December the owner superseded Option A and authorized protected amendments for
+       operational adoption (comment 7726939860). The owner removed the required review status
+       in Proc. Preserve independent verification of assignments and consequences before merging.
+       Hosted delivery remains optional so the core can survive the loss of any provider.
+       A qualified reader explains any finding that a routine change lies outside security scope.
+       An explanation records applicability and never counts as a security review.
        Changes: #397.9, #1134.3, #2048, #2497, #2581.

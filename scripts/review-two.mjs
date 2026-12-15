@@ -9,6 +9,7 @@ import { RUNS } from "./runs-by-itself.mjs";
 import { mayRun } from "./power.mjs";
 import { WAIT, flat } from "./review-codex.mjs";
 import { SHA, named } from "./review-stands.mjs";
+import { assigned } from "./review-assessment.mjs";
 import { impactOf, missingOf, requiredReview, projectWait } from "./review-every.mjs";
 import { CHECKS } from "./review-status.mjs";
 import { postedKind } from "./review-comments.mjs";
@@ -24,8 +25,13 @@ const withPower = (file, copy, power) => (power instanceof Set ? [file.filename,
 // and, given `every` (a pull request every review is asked of: review-every.mjs, #2581), the same count whatever it
 // changes: Codex's and the revision's reviewer's, or two posted, one after the ready mark
 export function floorTwo(verdict, given) {
-  if (!verdict.done || given.pure === true) return verdict;
-  const duties = given.every ? impactOf(given.pull) : undefined;
+  if (given.pure === true) return verdict;
+  const duties = given.every ? impactOf(given.pull, given.list, flat(given.files)) : undefined;
+  if (duties?.scope > given.ready && Number.isFinite(given.ready) && given.untouched
+      && given.power instanceof Set && !given.power.size) {
+    return { sha: verdict.sha, done: true, impact: duties.impact, why: "code reader confirmed no security duty on this revision" };
+  }
+  if (!verdict.done) return verdict;
   return duties === undefined ? earlier(verdict, given) : assessed(verdict, given, duties);
 }
 
@@ -55,12 +61,12 @@ const everyWhy = (missing, codexDone, running) => running ? own`Codex's runs. Me
 // The adopted assessment replaces the earlier path trigger only with complete inputs.
 // Require the head for a consequential duty. A light path does not prove the effect unchanged.
 function assessed(verdict, given, duties) {
-  const { review, pull, files, power, bound, running } = given;
+  const { pull, files, power, bound, running } = given;
   if (!duties || !(power instanceof Set) || !Array.isArray(files) || !whole(pull, files))
     return { ...verdict, done: !bound, why: projectWait("scope") };
   const pair = duties.security === 2;
-  const done = review?.status === "completed" && (!pair || review.commit_sha === verdict.sha);
-  const missing = everyMissing(done, given, pair, pair);
+  const done = false; // direct assignments count only posted verdicts
+  const missing = everyMissing(done, given, pair, pair, duties);
   if (missing === null) return { ...verdict, impact: duties.impact };
   return { ...verdict, done: !bound, why: everyWhy(missing, done, running === true) };
 }
@@ -73,8 +79,9 @@ const asksTwo = ({ sha, pull, files, posted, copy, power }) => files !== undefin
 // which floor rule 3's own count does not ask); while Codex's runs the caller gives only those posted after it began,
 // since a stalled Codex's is not told from a running one (floor rule 8)
 const isReview = (comment) => postedKind(comment.body) === "security";
-const everyMissing = (codexDone, { sha, pull, ready, power, posted, late = posted, waited = late, standing = posted }, three, exact = false) => {
-  const stands = standing.filter(comment => isReview(comment) && (!exact || named(comment.body).includes(sha)));
+const everyMissing = (codexDone, { sha, pull, ready, power, posted, late = posted, waited = late, standing = posted }, three, exact = false, duties = undefined) => {
+  const clear = standing.filter(comment => isReview(comment) && (!exact || named(comment.body).includes(sha)));
+  const stands = assigned(duties, "security", clear);
   return requiredReview(pull, "security", { ready, codexDone, posted: stands, late: stands.filter((comment) => waited.includes(comment)), standing: stands },
     three || !(power instanceof Set));
 };

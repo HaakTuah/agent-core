@@ -36,8 +36,8 @@ export function mendsFor(read) {
 export const RIGHTS_UNREAD = own`posted review not counted, poster's rights unread. Mend: run the job again, or name the poster in reviewers`;
 export const CONTEXT = "security-review";
 
-// the code-review status's verdict folded in (#1339): the security-review status, which a ruleset requires (the core's; a
-// project's where its owner makes it so), also waits while the code-review status waits, which none requires,
+// the code-review status's verdict folded in (#1339): the security-review status, which projects can require,
+// also waits while the code-review status waits,
 // so that a pull request that needs a code review merges only after one is posted, in its form. `code` is
 // what scripts/code-review-wait.mjs printed for the same head ({ sha, done, why }), or undefined where the workflow ran
 // none (a default branch whose core is older); one it ran that cannot be read is read as waiting, never as a pass;
