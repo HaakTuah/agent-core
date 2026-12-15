@@ -76,6 +76,25 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const edit = file => run(t.edit, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: t.editTool, tool_input: editOf(file) });
   const stop = (active = false) => run(t.stop, { session_id: id, cwd: dir, hook_event_name: "Stop", stop_hook_active: active });
 
+  // Only the owner sets autoMode (#2555). The calls name scratch paths and never write a settings file.
+  if (tool === "Claude Code") {
+    const change = (tool_name, file_path, fields) => run(t.edit, { session_id: "settings", cwd: dir, tool_name, tool_input: { file_path, ...fields } });
+    const user = path.join(home, ".claude", "settings.json"), local = path.join(dir, ".claude", "settings.local.json");
+    const write = file => change("Write", file, { content: '{"autoMode":{}}' });
+    const replace = () => change("Edit", local, { old_string: '"example":{}', new_string: '"autoMode" \n : {}' });
+    const denied = [write(user), write(user), replace(), replace(), write("settings.json"), write("other\\settings.local.json"),
+      change("Edit", "other/settings.json", { new_string: '"auto\\u004dode": {}' })];
+    ok(denied.every(x => x.status === 2 && /only the owner/i.test(x.stderr) && /autoMode/.test(x.stderr) && /do not ask/i.test(x.stderr)),
+      "Claude Code refuses a Write or Edit with an autoMode key in either settings file every time, in any folder, with its mend", denied.map(x => x.status).join());
+    const ordinary = [write("mysettings.json"), write("settings.json.example"), change("Write", user, { content: '{"example":"autoMode","autoModes":{},"AutoMode":{}}' }),
+      change("Write", user, { content: ['"autoMode": {}'] }),
+      change("Edit", user, { old_string: '"autoMode":{},', new_string: "" })];
+    ok(ordinary.every(x => x.status === 0), "other files, a value, a different key and text only being removed go through", ordinary.map(x => x.status).join());
+    const ask = () => change("Write", local, { content: "{}" });
+    ok(/is a protected file/.test(ask().stderr) && ask().status === 0 && replace().status === 2,
+      "the refusal leaves the usual one question about a protected file in place and still holds after it");
+  }
+
   // the stop: nothing edited in the session, nothing run, even where the check would fail
   fs.writeFileSync(path.join(dir, "quick.txt"), "fail\n");
   let r = stop();

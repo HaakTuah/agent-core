@@ -71,13 +71,15 @@
 // by the names they list and from the app that runs each, and none lets the sessions' account bypass it, else `yes`
 // (floor/threat-model.md, "The guards"):
 // - edit. Last line: yes, for a file an agent tool reads from the working tree as it runs (its settings, hooks and
-//   instruction files), which a session acts on before any review, and for a file in git's own folder or of git's
+//   instruction files), which a session acts on before any review, for Claude Code's user settings outside the
+//   project, and for a file in git's own folder or of git's
 //   settings, which no review reads; for any other, no, behind it: the reviews floor rule
 //   3 asks of a protected file's change, with the check `security-review`, and the host's protection of main. Done:
 //   the first edit in a session, by the tool's own edit, of a file floor rule 3 protects, refused once, naming it; and
 //   every edit of a file in git's own folder or of git's settings, refused (mainMoveOf); on Windows, an edit whose
 //   folder or file is a path on another machine outside the project's folder, refused before the hook reads it
-//   (farStart).
+//   (farStart). Refuse every Claude Code Edit or Write to settings.json or settings.local.json in any folder
+//   whose new text includes the JSON key "autoMode" and its colon (#2555).
 // - commit. Last line: yes, for a key or a term on a pushed branch, and for the ref the hooks take their script from,
 //   which no review reads, though for the commands it reads alone: a push or write it does not see (a program's or a
 //   script's, or one in words the shell builds as it runs, below) meets no guard before it lands; for main no, behind it: the security review floor
@@ -3373,9 +3375,26 @@ function guardedOf(root, ours) {
 // path); where it names none, the day, so a mark outlives no session by more than that.
 const sessionOf = input => [input.session_id, input.transcript_path].map(v => (Number.isFinite(v) ? String(v) : v)).find(v => typeof v === "string" && v) ?? `day-${new Date().toISOString().slice(0, 10)}`;
 
+// An Edit can give just part of an object. Read only keys of eight letters in the new text, including JSON escapes,
+// never opening a settings file. The owner's settings can stand outside the project (#2555).
+function writesAutoMode({ tool_name: tool, tool_input: call }) {
+  const text = tool === "Edit" ? call?.new_string : tool === "Write" ? call?.content : null;
+  if (typeof text !== "string" || typeof call.file_path !== "string" || !/(?:^|[\\/])settings(?:\.local)?\.json$/iu.test(call.file_path)) return false;
+  for (const [, key] of text.matchAll(/("(?:[A-Za-z]|\\u[\da-fA-F]{4}){8}")\s*:/gu)) {
+    if (JSON.parse(key) === "autoMode") return true;
+  }
+  return false;
+}
+
+// These refusals hold even when there is no project or the file lies outside it.
+function editRefusal(input) {
+  if (writesAutoMode(input)) return "Only the owner may set autoMode by hand (tools/claude-auto-mode.md, The owner may allow three steps once). Leave that setting alone and do not ask for it to be added.";
+  return farStart(input, "edit");
+}
+
 function edit(input) {
-  const far = farStart(input, "edit");
-  if (far) return say(2, far);
+  const refusal = editRefusal(input);
+  if (refusal) return say(2, refusal);
   const root = rootOf(input);
   if (root === null) return; // (no project: nothing of one to guard)
   const session = sessionOf(input), dir = marks(root);

@@ -1,5 +1,6 @@
 {
   "rule": "tools/claude-auto-mode.md: The owner may allow three steps once",
+  "holder": "check: scripts/tool-hooks.mjs, in part",
   "behind": ["#1086"],
   "number": "findings; outcome: fast"
 }
