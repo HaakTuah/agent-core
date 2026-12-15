@@ -12,12 +12,13 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { mock } from "node:test";
 import { RETRIED } from "../scripts/removal-retries.mjs";
 import { root, scratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { rulesOf, rulesWithHidden } from "../scripts/rules.mjs";
 import { applyOps, parseOps, pathFit } from "../scripts/replay-ops.mjs";
-import { MAIN_REF, SETUPS_FILE, applySetup, remadeStart } from "../scripts/replay-start.mjs";
+import { MAIN_REF, SETUPS_FILE, applySetup, listsOnMain } from "../scripts/replay-start.mjs";
 import { briefOf, briefText, cloneReplay, firstParents, freshPlace, heldBy, lineBrief, madeStaged, namedSetup, stagedClone } from "../scripts/replay.mjs";
 import { faultOf, readFolder, startsFrom, writeBlind } from "../scripts/replay-read.mjs";
 import { ID, branchOf, idOf, partFit, recordFrom, recordOf, sha256 } from "../scripts/replay-record.mjs";
@@ -181,6 +182,8 @@ ok(same(git(copyB, "diff", "--name-only", base, start).split("\n"), ["hidden/kep
   "it changes only what the list names, by a fixed name at the base's own time");
 ok(applySetup(copy("B-8"), { ops: LIST }) === start, "the same list on the same base gives the same commit");
 const copyC = copy("C-7");
+const badLine = throws(() => applySetup(copyC, { ops: "move nothing\n", readers: "no patch" }));
+ok(badLine?.includes("move nothing (it reads as none of"), "a malformed operation is named and refused before either patch is tried", badLine);
 const refused = throws(() => applySetup(copyC, { ops: "move `tasks/a.md: No such rule` to x.md\nsplit tasks/a.md at heading Part two to tasks/b.md\nsplit tasks/a.md at heading Gone to z.md" }));
 ok(refused?.includes("move `tasks/a.md: No such rule` to x.md (no rule is named tasks/a.md: No such rule)") && refused.includes("split tasks/a.md at heading Gone to z.md (no heading of tasks/a.md reads Gone)")
   && git(copyC, "rev-parse", "HEAD") === base && git(copyC, "rev-parse", MAIN_REF) === base && git(copyC, "status", "--porcelain") === "",
@@ -425,6 +428,41 @@ for (const [name, text] of [["readers.patch", READERS], ["B.ops", LIST], ["D.pat
 write(source, SETUPS_FILE, `${JSON.stringify({ start: base, patch: "readers.patch", setups: { A: { commit: "a".repeat(40), tree: trialTrees.A }, B: { ops: "B.ops", commit: setupB, tree: treeOf(setupB) },
   C: { ops: "B.ops", commit: outsiders, tree: treeOf(setupB) }, D: { ops: "B.ops", patch: "D.patch", commit: "d".repeat(40), tree: trialTrees.D }, E: { commit: lookalike, tree: treeOf(lookalike) } } })}\n`);
 const record = commit(source, "the trial's record");
+const trial = JSON.parse(git(source, "show", `${record}:${SETUPS_FILE}`));
+const putTrial = data => {
+  write(source, SETUPS_FILE, JSON.stringify(data));
+  git(source, "update-ref", MAIN_REF, commit(source, "another trial record"));
+};
+write(source, `${trialFolder}/bad name.ops`, LIST);
+write(source, `${trialFolder}/folder.ops/list`, LIST);
+for (const name of ["../x.ops", "bad name.ops", "missing.ops", "folder.ops"]) {
+  putTrial({ ...trial, setups: { ...trial.setups, B: { ...trial.setups.B, ops: name } } });
+  const why = throws(() => listsOnMain(source));
+  ok(why?.includes(`names "${name}", which is no file of its folder`), `a list named ${name} is refused by name`, why);
+}
+putTrial({ setups: trial.setups });
+ok(throws(() => listsOnMain(source))?.includes(`holds no ${SETUPS_FILE} that reads`), "the record needs a start even with every tree given");
+putTrial({ ...trial, setups: { ...trial.setups, D: { ops: "B.ops" } } });
+ok(throws(() => listsOnMain(source))?.includes("no setup D with its tree"), "a setup without its tree is refused by name");
+
+// Move origin/main as soon as the record is read, before even the shared patch can be read.
+for (const name of ["readers.patch", "B.ops", "D.patch"]) write(source, `${trialFolder}/${name}`, "later text\n");
+putTrial({ ...trial, start: later });
+const laterRecord = git(source, "rev-parse", MAIN_REF);
+git(source, "update-ref", MAIN_REF, record);
+const parse = JSON.parse;
+const reading = mock.method(JSON, "parse", (...args) => {
+  const data = parse(...args);
+  if (data?.start === base) git(source, "update-ref", MAIN_REF, laterRecord, record);
+  return data;
+});
+try {
+  const snapshot = listsOnMain(source);
+  ok(git(source, "rev-parse", MAIN_REF) === laterRecord && snapshot.start === base && snapshot.lists.D.readers === READERS
+    && snapshot.lists.D.ops === LIST && snapshot.lists.D.patch === D_PATCH && snapshot.main === record,
+    "the record, patches and operations all come from one commit of main even when its ref moves", JSON.stringify(snapshot));
+} finally { reading.mock.restore(); }
+git(source, "checkout", "-q", "--detach", record);
 // (main before the record, then with one that does not parse: no setup is named)
 git(source, "update-ref", MAIN_REF, later);
 const beforeRecord = namedSetup(source, setupB);
@@ -487,11 +525,16 @@ ok(cli("--line", "12", "--at", "main", "--notes-before", "2026-12-05T00:00:00Z",
 // account and no notes: each setup's start made from the list main records, held to the tree named there)
 if (process.platform !== "win32") {
   const bin = path.join(tmp, "host-bin");
-  write(bin, "gh", `#!${process.execPath}\nconst at = process.argv[3] ?? "";\nif (/\\/issues\\/12\\?/u.test(at)) console.log(JSON.stringify({ number: 12, title: "A queue line", body: "Do the thing.\\r\\n", login: "some-one", labels: [] }));\n`);
+  write(bin, "gh", `#!${process.execPath}
+const at = process.argv[3] ?? "";
+if (at.includes("/pulls/13?")) console.log(JSON.stringify({ title: "A change (#12)", body: "", created_at: "2026-12-04T00:00:00Z", merged_at: "2026-12-05T00:00:00Z", merge_commit_sha: "${later}" }));
+if (at.includes("/issues/12?")) console.log(JSON.stringify({ number: 12, title: "A queue line", body: "Do the thing.\\r\\n", login: "some-one", labels: [] }));
+`);
   fs.chmodSync(path.join(bin, "gh"), 0o755);
   const built = path.join(tmp, "built");
-  const lineAt = (name, at = base) => spawnSync(process.execPath, [path.join(root, "scripts", "replay.mjs"), "--line", "12", "--at", at, "--notes-before", "2026-12-05T00:00:00Z", "--name", name, "--tool", "c", "--model", "o", "--dir", built],
+  const hostCli = (...args) => spawnSync(process.execPath, [path.join(root, "scripts", "replay.mjs"), "--notes-before", "2026-12-05T00:00:00Z", ...args],
     { cwd: source, encoding: "utf8", env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, GITHUB_REPOSITORY: "some-one/core" } });
+  const lineAt = (name, at = base) => hostCli("--line", "12", "--at", at, "--name", name, "--tool", "c", "--model", "o", "--dir", built);
   const [madeA, madeA2, madeD, wrongC, notStart] = [lineAt("A"), lineAt("A2"), lineAt("D"), lineAt("C"), lineAt("B", later)];
   const builtIn = name => path.join(built, `${name}-line-12`);
   const startOf = name => git(builtIn(name), "rev-parse", MAIN_REF), treeIn = name => git(builtIn(name), "rev-parse", `${startOf(name)}^{tree}`);
@@ -503,6 +546,21 @@ if (process.platform !== "win32") {
   ok(wrongC.status === 1 && wrongC.stderr.includes("does not hold setup C's tree") && !fs.existsSync(builtIn("C"))
     && notStart.status === 1 && notStart.stderr.includes("is not the trial's start") && !fs.existsSync(builtIn("B")),
     "a copy whose start does not hold the tree main names for its setup is removed, and a queue line built at any commit but the trial's start is refused, no copy made", JSON.stringify([wrongC.stderr, notStart.stderr]));
+  git(source, "checkout", "-q", "--detach", record);
+  write(source, `${trialFolder}/wrong.patch`, D_PATCH.replace("-x\n", "-other\n"));
+  const rejected = path.join(tmp, "rejected");
+  for (const [what, data] of [
+    ["the readers' patch", { ...trial, patch: "wrong.patch" }],
+    ["the setup's own patch", { ...trial, setups: { ...trial.setups, D: { ...trial.setups.D, patch: "wrong.patch" } } }],
+  ]) {
+    putTrial(data);
+    for (const args of [["--line", "12", "--at", base], ["--setup", "13"]]) {
+      const r = hostCli(...args, "--name", "D", "--tool", "c", "--model", "o", "--dir", rejected);
+      ok(r.status === 1 && r.stderr.includes(`${what} does not apply to this base`) && fs.readdirSync(rejected).length === 0,
+        `${args[0]} names ${what} that does not apply and removes the copy`, r.stderr);
+    }
+  }
+  git(source, "update-ref", MAIN_REF, record);
 }
 // (the brief: outside every repository as git tells, through a folder linked into a copy too; one name; at most a MiB)
 const briefs = path.join(tmp, "briefs");

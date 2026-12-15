@@ -33,29 +33,36 @@ export const MAIN_REF = "refs/remotes/origin/main";
 export const SETUPS_FILE = "reports/2026-12-05-the-reading-trial-setups/setups.json";
 const FOLDER = path.posix.dirname(SETUPS_FILE), FILE = /^[\w-]+(?:\.[\w-]+)+$/u, SHA = /^[0-9a-f]{40}$/u;
 
-// (a file as MAIN_REF of the clone at `root` holds it, whole, replaced objects not followed, or null where none stands)
-const onMain = (root, f) => { try { return run(root, ["--no-replace-objects", "show", `${MAIN_REF}:${f}`]); } catch { return null; } };
+// A fetch can move MAIN_REF between the record and the files it names. Read blobs only, since git show would
+// also give the listing of a folder whose name fits FILE.
+const fileAt = (root, main, f) => { try { return run(root, ["--no-replace-objects", "cat-file", "blob", `${main}:${f}`]); } catch { return null; } };
+
+function trialOnMain(root) {
+  try {
+    const main = git(root, ["--no-replace-objects", "rev-parse", "--verify", `${MAIN_REF}^{commit}`]);
+    const text = fileAt(root, main, SETUPS_FILE);
+    const record = text === null ? null : JSON.parse(text);
+    return record?.setups && typeof record.setups === "object" ? { main, record } : null;
+  } catch { return null; }
+}
 
 /** SETUPS_FILE as MAIN_REF of the clone at `root` holds it, read: an object with its `setups`, or null where none
  *  stands there or it does not read. Main, which only a reviewed pull request moves, is the one place it is read from:
  *  a setup's branch (`trial/692-A` to `-D`) has no ruleset, and a checkout's own file is any session's to write. */
 export function setupsOnMain(root) {
-  const text = onMain(root, SETUPS_FILE);
-  try {
-    const record = text === null ? null : JSON.parse(text);
-    return record?.setups && typeof record.setups === "object" ? record : null;
-  } catch { return null; }
+  return trialOnMain(root)?.record ?? null;
 }
 
 /** Each setup's list of changes as SETUPS_FILE on MAIN_REF of the clone at `root` records it, each file it names read
- *  there too: `{ start, lists }`, `lists` holding `{ readers, ops, patch, tree }` for A to D (each file's text, or null
- *  where the record names none) and for A2, the noise's build, A's. It throws, saying why, where the record, a file it
- *  names or a setup's tree does not read. */
+ *  at the same commit: `{ main, start, lists }`, `main` that commit, `lists` holding `{ readers, ops, patch, tree }`
+ *  for A to D (each file's text, or null where the record names none) and for A2, the noise's build, A's. It throws,
+ *  saying why, where the record, a file it names or a setup's tree does not read. */
 export function listsOnMain(root) {
-  const record = setupsOnMain(root);
-  if (!record || !SHA.test(record.start ?? "")) throw new Error(`main as this clone knows it holds no ${SETUPS_FILE} that reads`);
+  const trial = trialOnMain(root);
+  if (!trial || !SHA.test(trial.record.start ?? "")) throw new Error(`main as this clone knows it holds no ${SETUPS_FILE} that reads`);
+  const { main, record } = trial;
   const file = name => {
-    const text = typeof name === "string" && FILE.test(name) ? onMain(root, `${FOLDER}/${name}`) : null;
+    const text = typeof name === "string" && FILE.test(name) ? fileAt(root, main, `${FOLDER}/${name}`) : null;
     if (text === null) throw new Error(`${SETUPS_FILE} on main names ${JSON.stringify(name)}, which is no file of its folder there`);
     return text;
   };
@@ -65,7 +72,7 @@ export function listsOnMain(root) {
     if (!SHA.test(s?.tree ?? "")) throw new Error(`${SETUPS_FILE} on main names no setup ${setup} with its tree`);
     lists[setup] = { readers, ops: s.ops === undefined ? null : file(s.ops), patch: s.patch === undefined ? null : file(s.patch), tree: s.tree };
   }
-  return { start: record.start, lists: { ...lists, [NOISE]: lists.A } };
+  return { main, start: record.start, lists: { ...lists, [NOISE]: lists.A } };
 }
 
 // (a file of the copy as an operation reads it, through the one reader: its text, or null where nothing stands there;
