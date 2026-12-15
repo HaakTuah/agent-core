@@ -6,6 +6,8 @@ run is due: the kind `tool`; by a session that stops a task early, for its hand-
 which role: `tasks/roles.md`, "Tools are preferences". The cloud, a tool that runs agents side by side and a plain
 terminal are ways of running sessions (`tasks/ways.md`). The core gives them no agent-tool column.
 
+Issue numbers refer to agent-core.
+
 **One door in: `AGENTS.md`** (#249). By default every rule a session must know is reachable from the
 project's `AGENTS.md` in plain sentences, its `@` lines naming the files a builder reads at the start of every task. A
 tool that

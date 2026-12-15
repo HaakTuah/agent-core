@@ -3,6 +3,8 @@
 Read at its start by the orchestrator, and when a task needs one (who takes a role, who builds a line, who reviews a
 change): the kind `role`.
 
+Issue numbers refer to agent-core.
+
 **The roles, by what they do:** the orchestrator starts builder sessions and hands out lines
 (`roles/orchestrator.md`); a builder builds one line to its merge; the session that syncs the core moves the copy
 (`roles/shared/work-flow.md`, "Sessions"); the revision's, code and security reviewers review a PR (`tasks/reviews.md`);

@@ -3,6 +3,8 @@
 Read at its start by every reviewer (`roles/reviewer.md`): what it judges a change by, read whole with its brief, the
 project's own guidelines, its `SECURITY.md` and the floor.
 
+Cited issues are in agent-core. The sample PR is the project's.
+
 ## How a review passes
 
 - **Every reviewer** lists everything that keeps the work from 10, each point concrete (a file and line, or a design

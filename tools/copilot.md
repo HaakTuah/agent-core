@@ -2,6 +2,8 @@
 
 Read by a session of the tool `copilot`, and by whoever hands Copilot a task or asks its code review.
 
+Issue numbers refer to agent-core.
+
 Its reviews, way by way, in the order a session asks (`tasks/reviews.md`, point 1):
 - *Side by side:* not yet: the pages read below name no command line of its.
 - *Through a plug-in:* the core knows of no such plug-in for Copilot.
