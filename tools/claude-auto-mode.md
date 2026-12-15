@@ -61,8 +61,8 @@ and `node.sh`, which installs Node in place and sets no path. It does not mean t
 own repositories, that a session reads one as a mandate beyond what it says, or that a refusal of any other step is
 allowed. Reason: on 20 and 21 November 2026 auto mode refused the run of a pinned tool, an edit of an issue's text in a
 staged case and the deletion of a scratch branch, each then waiting on the owner. Held in part by Claude Code's edit
-hook (`scripts/tool-hooks.mjs`), which refuses an Edit or Write that supplies the `autoMode` key in `settings.json`
-or `settings.local.json` in any folder. Shell writes and whether a session asked for an entry stay with review.
+hook (`scripts/tool-hooks.mjs`), which refuses an Edit or Write that supplies the `autoMode` key in "settings.json"
+or "settings.local.json" in any folder. Shell writes and whether a session asked for an entry stay with review.
 
 **The repository's settings allow the routine host calls**. By default the classifier judges each step as "Auto
 mode may refuse" says. The one condition that changes it: where the tool loads them, a call that matches an entry under
