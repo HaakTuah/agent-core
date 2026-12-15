@@ -4,6 +4,11 @@ import { seen } from "./guards.mjs";
 
 const ROW = /^ {0,3}\|[ \t]*\*([^*|]+)\*[ \t]*\|(.*)$/u;
 
+function cellOf(rest, closingPipe) {
+  const closed = /^(.*)\|[ \t]*$/u.exec(rest)?.[1];
+  return closed ?? (closingPipe ? undefined : rest);
+}
+
 export function slotRows(manifest, name, { choice = false, closingPipe = true } = {}) {
   const text = String(manifest ?? "").replaceAll("\r\n", "\n"), lines = text.split("\n"), visible = seen(text).split("\n");
   const rows = [], start = visible.findIndex((line, i) => line === lines[i] && /^## Slots[ \t]*$/u.test(line));
@@ -17,7 +22,7 @@ export function slotRows(manifest, name, { choice = false, closingPipe = true } 
     if (row?.[1] !== name) continue;
     // A choice must be in the Slots table (or the table alone, with no heading). Never assemble a choice
     // by stripping a comment, or take a row from an example in prose or another section.
-    const cell = /^(.*)\|[ \t]*$/u.exec(row[2])?.[1] ?? (closingPipe ? undefined : row[2]);
+    const cell = cellOf(row[2], closingPipe);
     if (choice && (!inTable || line !== visible[i] || cell === undefined)) return [];
     if (cell !== undefined) rows.push(cell);
   }
