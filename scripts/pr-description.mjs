@@ -41,7 +41,9 @@
 // outcomes.mjs's NUMBER; #303), and, in the core's own repository since ENTRIES_SINCE, such lines in step with the
 // entries of scripts/holders/ whose number the pull request adds or changes (#1138, part 3). And, since YES_SINCE, the owner's yes where the core's floor or review guidelines change
 // (owner-yes.mjs, beside this file; #549), save of a file whose change only follows files it moves (path-only.mjs;
-// #886, point 1) or that the design check states keeps its meaning (meaning-kept.mjs; #886, point 2). And, of one opened since the copy on its base held REASONS_SINCE that adds a
+// #886, point 1) or that the design check states keeps its meaning (meaning-kept.mjs; #886, point 2). The same paths
+// before exemptions tell whether the owner's guide needs an update or explanation (pr-form.mjs, #831).
+// And, of one opened since the copy on its base held REASONS_SINCE that adds a
 // line under the manifest's "Differences" (read from git, the merge commit against its base), the line "Reasons read:"
 // (setup/rules/updates.md, "A question or difference about a rule of the core starts from its reasons"; #756). A line asked
 // for passes where it begins in its form, whatever follows it (#750, point 4).
@@ -299,12 +301,19 @@ if (guard(import.meta.url)) {
     } else console.log(`ok   the line "${REASONS}" is not asked here: ${why}`);
     if (headAsked(created, then)) { const head = headOf(process.env.PR_BODY, here.at); for (const line of head.oks) console.log(`ok   ${line}`); mends.push(...head.mends); }
     else console.log(`ok   the archive keys and placeholders of the description are not asked here: ${why}`);
-    let asked = null;
-    if (created >= YES_SINCE && then?.includes("export const YES_SINCE")) {
+    let paths = null;
+    const askYes = created >= YES_SINCE && then?.includes("export const YES_SINCE");
+    if (askYes || parts.includes(HOLDS)) {
       const diff = whole(gitSync(["diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD"], { encoding: "utf8", maxBuffer: 1 << 26 }));
       // (where the core lies is read from the base's manifest, never the head's, which the pull request could bring)
-      const at = coreAtBase(process.cwd()), paths = diff !== null && at !== null ? asking(diff.split("\0").filter(Boolean), at) : null;
-      asked = paths;
+      const at = coreAtBase(process.cwd());
+      paths = diff !== null && at !== null ? asking(diff.split("\0").filter(Boolean), at) : null;
+      if (paths?.length) {
+        const { guideMend } = await import("./pr-form.mjs"), mend = guideMend(process.env.PR_BODY, paths);
+        if (mend) mends.push(mend);
+      }
+    }
+    if (askYes) {
       if (paths === null) console.log("ok   the owner's yes is not asked here: the change could not be read against its base");
       else {
         // (a file whose change only follows files the pull request moves asks no yes: path-only.mjs; #886, point 1)
@@ -320,7 +329,7 @@ if (guard(import.meta.url)) {
         if (yes.mend) mends.push(yes.mend); else console.log(`ok   ${yes.note}`);
       }
     } else console.log(`ok   the owner's yes is not asked here: ${why}`);
-    const obvious = obviousMend(process.env.PR_BODY, asked);
+    const obvious = obviousMend(process.env.PR_BODY, askYes ? paths : null);
     if (obvious) mends.push(obvious); else console.log(`ok   each line "${OBVIOUS}" links a comment and takes no yes of the floor's`);
   // (a time, base or repository out of the form the host gives it is said, never skipped in silence: #1855)
   } else {

@@ -9,14 +9,33 @@
 import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
-import { checksChanged, formMend, fromBase, ownLines, readingOnly, readingOnlyAt, readsFromMend } from "../scripts/pr-form.mjs";
+import { checksChanged, formMend, fromBase, guideMend, ownLines, readingOnly, readingOnlyAt, readsFromMend } from "../scripts/pr-form.mjs";
 import { READS_FROM_SINCE, readsFromAsked } from "../scripts/pr-description.mjs";
 import { numberMend } from "../scripts/pr-number.mjs";
-import { rulesOf } from "../scripts/rules.mjs";
+import { ROOT, rules, rulesOf } from "../scripts/rules.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
 const ok = (cond, what, detail = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) { failed++; if (detail) console.log(`     ${detail}`); } };
+
+// The owner's page (#831). A number can stand in both the start file and a topic.
+{
+  const guide = "floor/owner-guide.md", page = fs.readFileSync(path.join(ROOT, guide), "utf8");
+  const floor = rules().filter(r => r.file.startsWith("floor/"));
+  const numbers = new Set(floor.map(r => /^(\d+)\. /u.exec(r.lead)?.[1]).filter(Boolean));
+  const rows = [...page.matchAll(/^\| (\d+) \| [^|\r\n]+ \| [^|\r\n]+ \|$/gmu)].map(m => m[1]);
+  ok(numbers.size && rows.join() === [...numbers].sort((a, b) => Number(a) - Number(b)).join() && !floor.some(r => r.file === guide),
+    "each current floor number has one row in order and the guide itself contributes no rules");
+  const sources = [...new Set(floor.filter(r => /^\d+\. /u.test(r.lead)).map(r => r.file))];
+  const why = "Other text.\r\nFloor guide unchanged: Only the spelling changed.\r\n";
+  ok(sources.length > 1 && sources.every(f => {
+    const mend = guideMend("", [f]);
+    return mend?.includes(guide) && mend.includes("Floor guide unchanged:") && mended(`FAIL ${mend}`)
+      && guideMend(why, [f]) === null && guideMend("", [f, guide], ROOT) === null;
+  }), "each real rule source asks for an edit or explanation, with both remedies given");
+  ok(guideMend("", ["floor/topics/new.md"]) && guideMend("", ["floor/threat-model.md", "core/floor/security.md", "roles/shared/review-guidelines.md"]) === null
+    && guideMend("", [guide], ROOT) === null, "a new topic counts, a project copy, threat model, review guidelines or page alone asks nothing");
+}
 
 // ---- which rules are asked ----
 const BASE = "# X\n\n- **Kept.** It stays.\n- **Changed.** It was so.\n  - **Its item.** Under it.\n- **Moved.** It goes elsewhere.\n";
@@ -85,6 +104,7 @@ const git = (...a) => {
   throw new Error(`not asked: ${a.join(" ")}`);
 };
 try {
+  ok(guideMend("", ["floor/security.md", "floor/owner-guide.md"], dir)?.includes("restore"), "deleting the page is no update");
   write("tasks/x.md", "# X\n\n- **Kept.** It stays.\n- **Changed.** It is so now.\n  - **Its item.** Under it.\n- **Held.** By a check.\n- **Set.** By a setting.\n- **Claimed.** By a text.\n");
   write("AGENTS.md", "# A\n\n- **Own.** It is.\n");
   write("scripts/a.mjs", "// a check\n");

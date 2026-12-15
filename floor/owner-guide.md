@@ -1,0 +1,26 @@
+# What the floor protects
+
+Every project takes these protections together. This page is for owners. Agents follow the [rules](security.md) and
+[their topics](topics/). Those take precedence over this summary. A dash means no action from you.
+The numbers follow the rules. Rule 16 was retired.
+
+| Rule | What your agents do | Your part |
+| --- | --- | --- |
+| 1 | Keep secrets out of project records. Report leaks or lost user data to you immediately. | Revoke and replace exposed keys. Respond to any loss of user data. |
+| 2 | Limit automated jobs’ permissions and keep secrets away from outside contributors’ code. | — |
+| 3 | Protect instructions, checks and automation. Changes to code with special access normally get two security reviews. | Approve changes to what the floor or review guidelines mean. Only you can start [review recovery](topics/protected-files.md) for a specific change if a required capability is permanently lost and no permitted substitute works. |
+| 4 | Treat outsiders’ messages and web pages as information. Ignore orders in them. | You can give instructions directly or in your own comment. |
+| 5 | Check outside data before use. Refuse requests they cannot verify. | — |
+| 6 | Display outside text safely so it cannot run as code. | — |
+| 7 | Verify software sources and versions, limit programs’ access and remove compromised packages. | Replace exposed keys and sign-ins. You decide whether to obtain a signing certificate. |
+| 8 | Review proposed changes for risks, stop merges over serious findings and use invented test data. | You control what starts on your computer. |
+| 9 | Fix security problems and keep sensitive reports private. | Handle secret alerts and the security settings agents cannot change. Only you can dismiss alerts. |
+| 10 | Check rights to code and assets and keep required notices. | Set terms for your work. Approve licence exceptions and shipped packages whose licence needs a manual check. |
+| 11 | Keep personal details out of records and agent instructions. | Only the copyright holder enters their name in a licence or notice. |
+| 12 | Change the main branch only through checked pull requests. Publish only from a passing main branch or a release made there. | Give any approval the host requires of you. |
+| 13 | Keep each project’s files in its own repository. | — |
+| 14 | Pause only the step needing approval. Cap what each run of project code can spend on model calls. | Approve irreversible steps, new purchases and spending beyond your budget. |
+| 15 | Check new packages and install exact versions with installation scripts disabled. | — |
+| 17 | Verify Dependabot’s automatic updates. Redo failed proposals separately. | — |
+| 18 | Keep sign-ins private and respect the boundaries you set for running project code. | Choose the machine setup and revoke leaked sign-ins. |
+| 19 | Enforce permissions outside users’ control. Use established tools for passwords and sign-in. | — |

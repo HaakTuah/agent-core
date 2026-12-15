@@ -1,7 +1,7 @@
 // Hostile tests for one input the core reads (floor topic 5, "Every named input has hostile tests"): a pull request's
 // description, its body, which anyone who opens a pull request writes. It is read by the description check
 // (pr-description.mjs: missing, asked, waitsOn, waitsMend, reasonsMend, and its run on PR_BODY; pr-obvious.mjs:
-// obviousMend; pr-form.mjs: formMend, readsFromMend) and by the line
+// obviousMend; pr-form.mjs: formMend, guideMend, readsFromMend) and by the line
 // "Read for it:" (reading.mjs: listed, lineMend) and the line "Never needed:" (read-total.mjs: neverNeeded, which
 // own-description.yml hands it in PR_BODY); the description workflows (.github/workflows/pr-description.yml and
 // own-description.yml) hand it over in PR_BODY alone. Each case is refused: nothing of it is taken as a heading, a
@@ -18,7 +18,7 @@ import { lineMend, listed } from "../scripts/reading.mjs";
 import { neverNeeded } from "../scripts/read-total.mjs";
 import { SHOWN, headMends } from "../scripts/pr-head.mjs";
 import { obviousMend } from "../scripts/pr-obvious.mjs";
-import { formMend, readsFromMend } from "../scripts/pr-form.mjs";
+import { formMend, guideMend, readsFromMend } from "../scripts/pr-form.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
 import { quick } from "../scripts/hostile.mjs";
 
@@ -124,6 +124,15 @@ const refused = (r) => r.status === 1 && mended(r.stdout) && !/\n\s+at /u.test(r
   ok([42, null, undefined, {}, [], { toString: () => "Reasons read: faked" }].every(body => mended(`FAIL ${reasonsMend(body, added)}`, { from: projectOf() })), "reasonsMend: a body of the wrong type is no line, and fails with its mend");
   ok(["**Reasons read:** x", "`Reasons read: x`", "> Reasons read: x", "<!-- Reasons read: x -->", "Reasons read:\u00a0\u200b"].every(body => reasonsMend(body, added) !== null), "reasonsMend: the label in markup, quoted, in a comment, or followed only by blanks is no line");
   ok(reasonsMend("", added) !== null && reasonsMend("Reasons read: x", "not a list") === null && reasonsMend("", []) === null, "reasonsMend: nothing at all fails where a difference is added; with none added, nothing is asked");
+}
+
+// The floor guide explanation (#831) is a line of text. It names no path to open or number to read.
+{
+  const label = "Floor guide unchanged: ", why = label + "Only spelling changed.";
+  const refusedLine = body => guideMend(body, ["floor/security.md"]) !== null;
+  ok(quick(() => refusedLine(label + " ".repeat(5 * 1024 * 1024))) &&
+    [null, "", 42, [why], { toString: () => why }, "> " + why, label, label + "!!!", label + "why", label + "<two words>", label + "\nMore text."].every(refusedLine),
+    "empty, malformed, quoted, placeholder and wrong-type explanations do not excuse a missed update");
 }
 
 // the line "Reading only:" (pr-form.mjs, #896): too long, the wrong type, outside its part, a reason that is only marks;
