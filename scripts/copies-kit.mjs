@@ -37,7 +37,11 @@ export async function asWritten(root, copy, files) {
   const { fresh, kind } = await import("./fresh.mjs");
   const p = project(root);
   if (readCore(p.manifest).path !== copy) return new Set();
-  const render = host => new Map(fresh(p, undefined, { kitOnly: true, k: kind(p, host) }));
+  const render = host => {
+    const rendered = new Map();
+    for (const [to, text] of fresh(p, undefined, { kitOnly: true, k: kind(p, host) })) rendered.set(to, text);
+    return rendered;
+  };
   const kit = render({}), matches = new Set();
   let closed;
   for (const file of files) {
