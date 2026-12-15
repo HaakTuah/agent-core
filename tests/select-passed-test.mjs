@@ -74,7 +74,7 @@ let state = "success", app = "github-actions", before = [];
 await new Promise(done => server.listen(0, "127.0.0.1", done));
 const host = { GITHUB_API_URL: `http://127.0.0.1:${server.address().port}`, GITHUB_REPOSITORY: "moss/bark", GH_TOKEN: "pretend" };
 const runLive = (args, env, preload = []) => new Promise(done => {
-  const c = spawn(process.execPath, [...preload, script, ...args], { cwd: dir, env: { ...process.env, SELECT_BASE: "", GITHUB_ENV: "", GITHUB_STEP_SUMMARY: "", ...env } });
+  const c = spawn(process.execPath, [...preload, script, ...args], { cwd: dir, env: { ...process.env, GITHUB_EVENT_NAME: "push", SELECT_BASE: "", GITHUB_ENV: "", GITHUB_STEP_SUMMARY: "", ...env } });
   let out = ""; c.stdout.on("data", d => { out += d; }); c.stderr.on("data", d => { out += d; }); c.on("close", status => done({ status, out }));
 });
 fs.writeFileSync(envFile, "");
@@ -166,11 +166,11 @@ const failOnce = file => ["--import", "data:text/javascript," + encodeURICompone
     return original(name, ...rest);
   };
 `)];
-const selected = async (config, push, preload = []) => {
+const selected = async (config, push, preload = [], event = {}) => {
   const calls = asks.length;
   fs.writeFileSync(envFile, "");
   const result = await runLive([...config, "--env", "RUN", ...push ? ["--passed", "tests"] : ["--first", "off"]],
-    { ...host, SELECT_BASE: push ? "" : "HEAD^1", GITHUB_ENV: envFile }, preload);
+    { ...host, SELECT_BASE: push ? "" : "HEAD^1", GITHUB_ENV: envFile, ...event }, preload);
   const run = fs.readFileSync(envFile, "utf8");
   fs.unlinkSync(envFile);
   return { ...result, run, calls: asks.length - calls };
@@ -220,10 +220,33 @@ const incomplete = async file => {
 };
 await incomplete("test/quiet.test.js");
 // The data change needs a whole run. A complete replay would trust a green check on this tree.
+const named = ["checks/data.json"];
+put(named[0], JSON.stringify({ baseline: "b.json", code: ["app"], tests: ["test/", "checks/*.test.js"] }));
+put("checks/data.test.js", "import assert from 'node:assert/strict'; import fs from 'node:fs'; assert.ok(!fs.existsSync('value.txt'));\n");
+git("add", "checks"); git("commit", "-q", "-m", "one test beside the config");
 head = merged({ file: "value.txt", text: "new\n" });
 await incomplete("test/quiet.test.js");
 await incomplete("app/value.mjs");
-r = await selected([], true);
+const rerun = { GITHUB_EVENT_NAME: "pull_request", GITHUB_RUN_ATTEMPT: "2", SELECT_BASE: "" };
+const refused = res => res.status === 1 && !res.run && !res.calls && mended(res.out);
+// Omit just checks/ on the PR, then just test/ on a rerun with no base.
+for (const keepConfig of [false, true]) {
+  git("sparse-checkout", "set", "--cone", "src", "app", ".github", keepConfig ? "checks" : "test");
+  const pr = await selected(named, false, [], keepConfig ? rerun : { GITHUB_EVENT_NAME: "pull_request" });
+  const omitted = keepConfig ? "test/quiet.test.js" : "checks/data.test.js";
+  ok(!fs.existsSync(path.join(dir, omitted)) && fs.existsSync(path.join(dir, named[0])) === keepConfig &&
+    refused(pr), keepConfig ? "a sparse PR rerun fails even without a base" : "a sparse PR fails even without the config that lists its tests", pr.out);
+}
+git("sparse-checkout", "disable");
+r = await selected(named, false, [], rerun);
+ok(r.status === 0 && r.run === "RUN=all\n" && !r.calls, "a complete PR rerun still requests all tests", r.out);
+r = await selected(named, true, [], rerun);
+ok(refused(r) && r.out.includes("--passed"), "a PR rerun cannot use --passed even with no base", r.out);
+git("rm", "-q", "test/quiet.test.js");
+r = await selected([], false, failOnce("AGENTS.md"));
+git("restore", "--source=HEAD", "--staged", "--worktree", "test/quiet.test.js");
+ok(refused(r) && r.out.includes("injected EIO") && r.out.includes("test/quiet.test.js"), "an unread setting cannot hide a tracked test missing even from the index", r.out);
+r = await selected(named, true);
 ok(r.status === 0 && r.run === "RUN=none\n" && r.calls === 1, "a complete push still reuses a passing whole run for the data change", r.out);
 // The other direction: with the rules missing only on the PR, the default config would select one
 // for this change, and the complete replay would mistake its success for a pass of both.
@@ -233,9 +256,9 @@ head = merged({ file: "lib/value.mjs", text: "export const value = 1;\n" });
 const restore = omit("AGENTS.md");
 r = await selected([], false);
 restore();
-ok(r.status === 0 && r.run === "RUN=all\n" && r.out.includes("AGENTS.md"), "a sparse PR cannot select fewer tests than the complete replay", r.out);
+ok(refused(r) && r.out.includes("AGENTS.md"), "a PR missing the tracked settings cannot earn a pass", r.out);
 r = await selected([], true);
-ok(r.status === 0 && r.run === "RUN=none\n" && r.calls === 1, "the complete push can reuse that whole run", r.out);
+ok(r.status === 0 && r.run === "RUN=none\n" && r.calls === 1, "the complete push can reuse a successful whole run", r.out);
 put("test/run.test.js", "import '../app/value.mjs'; 'vendor/core/scripts/tool.mjs';\n");
 put("core-manifest.md", `Core: ${CORE} at ${"a".repeat(40)}, copied whole under vendor/core/ (never edited here).\n`);
 await sparse("core-manifest.md", "vendor/core/scripts/tool.mjs", ["checks/shape.json"]);

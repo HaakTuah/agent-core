@@ -3,8 +3,8 @@
 // changes against its base, said on the job's summary too. This is the command: it reads the base, the config and the
 // tests that failed last time, asks for the selection, and writes what it chose; where the shape check's config cannot be
 // read, no base is told (on main, on a schedule, before a release) or the files the change holds, or the project's files
-// all together, are more than the readers take in time (hurry.mjs), the whole suite runs. A pull request missing a
-// listed test or a file the selector needs on disk fails before a runner can pass on an incomplete checkout.
+// all together, are more than the readers take in time (hurry.mjs), the whole suite runs. A pull request needs a
+// complete checkout even on a rerun (GITHUB_EVENT_NAME identifies it when SELECT_BASE is empty).
 //
 // A tree that passed is not run again (tasks/test-runs.md; #457): on a push, given --passed and the name of the check that
 // gates the tests, where HEAD merges a pull request's head whose tree it holds (the head was up to date), the change it
@@ -122,7 +122,6 @@ function selectedFrom(from, { now, config, failed, copy }) {
 // What a run takes, { all, why, tests }: the whole suite where the config cannot be read or no base is told, what the
 // change from the base selects, or, on a push given --passed (`passed`), nothing where the merged tree passed whole.
 async function chosen({ config, at, base, passed, select, unread }) {
-  if (passed !== undefined && base) refuse("--passed was given with SELECT_BASE: a pull request's run is never skipped", "give --passed only on a push to the default branch, with SELECT_BASE empty");
   if (unread) return { all: true, why: unread };
   if (!config) return { all: true, why: `the shape check's config (${at}) cannot be read, so what each test reaches cannot be told` };
   if (base) return select(base);
@@ -131,14 +130,25 @@ async function chosen({ config, at, base, passed, select, unread }) {
   return s.none ? { ...s, all: false, tests: [] } : s;
 }
 
+// A runner given "all" discovers only files on disk, even when the config itself is missing.
+// Git marks omitted paths S (skip-worktree) and deletions R. Include HEAD so a staged deletion
+// cannot hide a path. Use NUL records since a name can itself contain a newline and a status.
+function checkPullRequest(passed, missing) {
+  if (passed !== undefined) refuse("--passed was given on a pull request", "give --passed only on a push to the default branch, with SELECT_BASE empty");
+  const mend = "restore the complete checkout and run the selection again";
+  if (!missing) {
+    let list;
+    try { list = git(["ls-files", "-t", "-z", "--cached", "--deleted", "--with-tree=HEAD"]); }
+    catch { refuse("git could not check the pull request's checkout", mend); }
+    missing = list.split("\0").find(row => /^[SR] /u.test(row))?.slice(2);
+  }
+  if (missing) refuse(`${missing} is missing or marked skip-worktree in the pull request's checkout`, mend);
+}
+
 // Catch failed reads and limits outside passedWhole: neither proves the pull request ran the whole suite.
 async function selectOrRunAll({ config, at, base, passed, now, failed, unread, copy }) {
-  // A runner given "all" discovers only the tests on disk. A later push could credit that pass to the whole tree.
-  if (now?.missing) {
-    const why = `${now.missing} is listed by git but missing from the checkout`;
-    if (base) refuse(why, "restore the complete checkout and run the selection again");
-    return { all: true, why };
-  }
+  if (base || process.env.GITHUB_EVENT_NAME?.startsWith("pull_request")) checkPullRequest(passed, now?.missing);
+  if (now?.missing) return { all: true, why: `${now.missing} is listed by git but missing from the checkout` };
   const select = from => selectedFrom(from, { now, config, failed, copy });
   try { return await chosen({ config, at, base, passed, select, unread }); }
   catch (e) {

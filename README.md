@@ -262,9 +262,10 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      with `--every` names each test that catches one.
    - **What the tests cost** (`tasks/tests.md`, `tasks/test-runs.md`, `tasks/test-writing.md`): `select.mjs`, a step of the same job before the tests, with
      `SELECT_BASE` set to the pull request's base, selects the tests the change can reach and always includes the
-     project's proof. If the selector finds a listed test or source missing from the checkout, the pull request
-     fails before a runner can pass an incomplete suite. The whole suite runs when reach is unknown, there are too
-     many files to read in time or no base is given. The selector also runs `test-first.mjs` to
+     project's proof. Pull requests, including reruns without a base, need a complete checkout. A tracked path
+     missing or marked `skip-worktree` fails the step even if the config cannot be read. On a complete checkout
+     the whole suite runs when reach is unknown, there are too many files to read in time or no base is given.
+     The selector also runs `test-first.mjs` to
      try the pull request's new and changed tests on its base (`tasks/tests.md`,
      "A test is seen to fail first"). At the audit, `test-record.mjs` reads each test's
      time, its failures and what it alone catches; each month the state report gives what a push waits on (`wait.mjs`)
