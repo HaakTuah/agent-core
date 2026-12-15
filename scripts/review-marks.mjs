@@ -186,12 +186,13 @@ export const designed = (comments, whose, chain, carried = chain) => comments.so
 
 // What the marks make a pull request wait on, a line with its mend, or null where they are kept.
 // (the first kind missing is named, so that its form fits; once it is posted again, the next is named)
-export function marksWait({ pull, comments, files, chain, carried, whose, core, bound = true, commits }) {
+export function marksWait({ integrated = false, pull, comments, files, chain, carried, whose, core, bound = true, commits }) {
   const missing = undeclared(comments, whose);
   if (missing.length) return own`${missing[0]} lacks lines. Mend: repost: ${formOf(missing[0])}`;
   if (unstanced(comments, whose)) return UNSTANCED;
   if (unjobbed(comments, whose)) return UNJOBBED;
-  if (files !== undefined && chain !== undefined && designAsked(pull, files, core) && !designed(comments, whose, chain, carried ?? chain)) return own`no design check. Mend: new comment opens:${formOf(KINDS.design)}`;
+  // The combined record requires its own Design line. A separate duty still holds on dissent.
+  if (!integrated && files !== undefined && chain !== undefined && designAsked(pull, files, core) && !designed(comments, whose, chain, carried ?? chain)) return own`no design check. Mend: new comment opens:${formOf(KINDS.design)}`;
   return blocksWait(comments, whose, { bound, stands: chain, commits: chain === undefined ? undefined : commits });
 }
 

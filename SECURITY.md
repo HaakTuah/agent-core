@@ -23,15 +23,13 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      line, and 12 issues a run with those the check's other lines read (`MOST`), each one issue call and up to 3 pages
      of its notes, the rest named and asked nothing; in time, the job's 5 minutes, a 1 MB page read within 5 s; hostile tests:
      `tests/pr-outline-test.mjs`.
-   - the public request and opinion for review recovery, checked against a separately supplied
-     assignment by `scripts/review-recovery.mjs`. Limits: 2 files of up to 16,384 bytes each,
-     1 request and 1 opinion in signed format version 1. Hostile tests: `tests/review-recovery-test.mjs`.
-   - the assessment in a pull request comment, checked by `scripts/review-assessment.mjs`.
-     Limits: 4,096 UTF-8 bytes including attribution, up to 16 writers and 16 readers, each alias
-     up to 40 characters. Each reader names 1 or 2 comment IDs, each a positive safe integer.
-     The review checks below bound the pages and time. Hostile tests: `tests/review-assessment-test.mjs`.
+   - combined readings on a pull request, checked by `scripts/review-assessment.mjs`.
+     Limits: the review comment limits below. Each session alias has up to 40 characters.
+     The installed review policy, read by `scripts/review-every.mjs` and `scripts/meaning-kept.mjs`,
+     accepts only a single mode (combined or paired), at most 1,024 bytes.
+     Hostile tests: `tests/review-assessment-test.mjs`.
    - the comments and reviews on a pull request, their bodies and authors: read by the security-review check and the
-     code-review wait (`scripts/security-review.mjs`, with the assessment of effects and assignments in `scripts/review-assessment.mjs`, its counts in `scripts/review-every.mjs`, `scripts/review-codex.mjs`, `scripts/review-writers.mjs`, `scripts/review-stands.mjs`, `scripts/review-two.mjs` and `scripts/review-status.mjs`, and `scripts/code-review-wait.mjs`, with its reader of Codex's mentions, `scripts/codex-asks.mjs`) and the size check's reader of a
+     code-review wait (`scripts/security-review.mjs`, with the reading of effects and evidence in `scripts/review-assessment.mjs`, its counts in `scripts/review-every.mjs`, `scripts/review-codex.mjs`, `scripts/review-writers.mjs`, `scripts/review-stands.mjs`, `scripts/review-two.mjs` and `scripts/review-status.mjs`, and `scripts/code-review-wait.mjs`, with its reader of Codex's mentions, `scripts/codex-asks.mjs`) and the size check's reader of a
      "Leanness check:" answer (`scripts/size.mjs`), with the descriptions of merged pull requests by the tools reader
      (`scripts/tools-read.mjs`) and the order of checks and reviews through it (`scripts/stage-order.mjs`), and, of any
      pull request's, by the scheduled look's reader of late review findings (`scripts/look.mjs`, its reader
@@ -44,7 +42,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      for the look's, the count's and for the security-review check's and the code-review wait's), 20 pages of 100 for the tools reader and 50 for the look's, every page for the review checks,
      whose jobs stop at 6 and 5 minutes, and for the count 500 pages of 100 of the comments, 50 of the merged pull
      requests and a line read as a heading only within 300 characters; hostile tests: `tests/hostile-pr-comments-test.mjs`; for the closing attribution
-     line, `tests/tools-read-test.mjs`; for the order's own reading of names and asks, `tests/stage-order-test.mjs`; and
+     line, `tests/tools-read-test.mjs`; for the order's own reading of names, `tests/stage-order-test.mjs`; and
      for the count, `tests/cited-test.mjs`.
    - what a pull request changes, its files' paths and content and its commits, a fork's among them: read by the
      proofs of a pure sync, of a pure revert and of a change of comments alone (`scripts/pure-sync.mjs`,

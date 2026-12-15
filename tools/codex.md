@@ -2,8 +2,7 @@
 
 Read by a session of the tool `codex`, and by whoever hands Codex a task or a review.
 
-For direct sessions under the adopted assessment in `tasks/reviews.md`, point 1, use the project's
-preferences and the jobs in `tasks/roles.md`. The default map
+For direct sessions use the project's preferences and the jobs in `tasks/roles.md`. The default map
 below uses the Codex Cloud session launcher's model list (`list_agent_models`, read on 15 December 2026).
 Use its current offering in each family, Astra for complex work, Sol for everyday coding and Luna
 for simpler work.
@@ -21,16 +20,18 @@ or effort is missing, choose by the job. Keep each independent reading in a fres
 even with one provider. Record requests separately from what actually ran, marking unseen values
 unknown. A listing establishes neither the model served nor the value of a higher effort.
 
-Asked for a review, by the first way there is (`tasks/reviews.md`, point 1):
+Asked for a review, by the first available way suited to the assignment (`tasks/reviews.md`, point 1):
+- A direct session can take the combined reading or, in a separate fresh session, the focused judgment.
+  Use the actual launcher where it can start an independent session with the brief and access to the diff.
 - *Side by side:* `codex exec "$(cat <the brief's file>)"` starts a fresh session, which takes the review's brief, read
   from a file so that no outsider's text in it is run by the shell; whoever briefed it posts what it answers.
 - *Through a plug-in:* in Claude Code, a brief to the subagent `codex:codex-rescue`, below, that says to change nothing
   and to review the branch against the default branch, showing what it read and given from a plain clone, as
   `tasks/reviews.md`, "A review that read nothing is not one that found nothing", asks (the fault it guards against
-  seen on Windows, on its command line 0.167.0). Its answer, posted on the PR, is its code review of Claude's work, or,
-  focused as `tasks/reviews.md`, point 3, says, its security review.
+  seen on Windows, on its command line 0.167.0). Post only what the session read and judged.
 - *On the host:* only for hosted delivery. Never ask for or expect a disabled review. The core sends no brief
-  to the app. Verify actual starts and wait for and read them (`tasks/reviews.md`, points 2 and 3).
+  to the app. It cannot take a direct assignment. Verify actual starts and wait for and read them
+  (`tasks/reviews.md`, points 2 and 3).
 
 **On GitHub,** its review app signs as `chatgpt-codex-connector[bot]`.
 - Where a hosted code review needs asking, the builder posts only `@codex review`. Never ask for a security
@@ -40,8 +41,8 @@ Asked for a review, by the first way there is (`tasks/reviews.md`, point 1):
   integration and Security Review settings, learn.chatgpt.com, read on 13 December 2026). This does not mean
   the core uses those manual options or that a missing comment proves no finding.
 - Where enabled, the app can start a security review itself. The revision's reviewer checks a later commit,
-  with a second reading where due. Through the plug-in ask again where it touches a way in (`tasks/reviews.md`,
-  point 3). The core assigns the app no builds or pushes.
+  with a focused second judgment where due. Reuse work that still stands under the project's policy
+  (`tasks/reviews.md`, point 3). The core assigns the app no builds or pushes.
 - Reason: an earlier security request by comment drew a code review. Held in part by `scripts/code-review-wait.mjs`,
   which checks what the session asked.
 

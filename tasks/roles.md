@@ -5,9 +5,9 @@ change): the kind `role`.
 
 **The roles, by what they do:** the orchestrator starts builder sessions and hands out lines
 (`roles/orchestrator.md`); a builder builds one line to its merge; the session that syncs the core moves the copy
-(`roles/shared/work-flow.md`, "Sessions"); the revision's, code and security reviewers review a PR (`tasks/reviews.md`);
-the fallback reviewer takes a review no other gives; the design check, the stand-in and planning design judge or plan
-against the design and the owner's words; the auditor reads what stands, changing nothing (`roles/auditor.md`).
+(`roles/shared/work-flow.md`, "Sessions"); a reviewer checks the change and its protections (`tasks/reviews.md`);
+the fallback reviewer fills a gap. Design can be part of the same reading. The stand-in and planning design
+judge or plan against the owner's words. The auditor reads what stands, changing nothing (`roles/auditor.md`).
 
 **A file for each role** (#304). By default what a role reads at its start is the floor's `security.md`, its own file
 under `roles/` and the shared files that file names on its line "Reads at its start:". Whoever writes or changes a rule
@@ -20,8 +20,8 @@ other role's rules at each start. Held by `scripts/size.mjs`, a cap for each rol
 `scripts/reading.mjs --check`, which fails a role's file that names no start; where a rule stands, by nothing yet.
 
 **Tools are preferences** (#249). Assign the preferred tool. The one condition that changes it is unavailability:
-take the next. For direct reviews (`tasks/reviews.md`, point 1) use the revision and fallback row for
-each required reading, the app rows only where hosted.
+take the next. For combined review (`tasks/reviews.md`, point 1) use the revision and fallback row,
+including for design. Use the app rows only for a project's hosted reviews.
 
 | Role | Preferred | When it is not at hand |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ each required reading, the app rows only where hosted.
   access, qualifications and independence under `tasks/reviews.md`, points 1 and 7, even with a named preference.
 - A tool is unavailable where disabled for that role, missing, unset, out of usage or giving no sign
   (`tasks/reviews.md`, point 2). The orchestrator or session assigning the review takes the next.
-- A preference orders the eligible choices. One tool can fill every role through separate sessions.
+- A preference orders the eligible choices. One tool can fill every role. Keep independent sessions distinct.
 - Reason: where only one tool might take a role, the work stopped when that provider's usage ran out, and an owner
   with another tool alone could fill none.
 - Held by nothing yet. Past reviews cannot show current access.

@@ -53,7 +53,7 @@ const POINTS = own`Mend: do what the code-review status's own mend says`;
 export function withCode(verdict, code, pure = false) {
   if (verdict === undefined || !verdict.done || pure) return verdict;
   if (verdict.impact !== code?.impact)
-    return { ...verdict, done: false, why: own`review assessments differ. Mend: confirm one assessment of this base and head` };
+    return { ...verdict, done: false, why: own`review evidence differs. Mend: verify both statuses on the same base and head` };
   if (code === undefined) return verdict;
   const read = code !== null && typeof code === "object" && code.sha === verdict.sha && typeof code.done === "boolean" && typeof code.why === "string";
   if (read && code.done) return verdict;

@@ -4,101 +4,69 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
 `scripts/stage-order.mjs`, `scripts/model-check.mjs` and `scripts/model-checks/`. What reviewers judge by:
 `roles/shared/review-guidelines.md`.
 
-**Which:**
-- Floor rule 8's security review (point 3).
-- Every PR that changes the project, its tests, tools, config or a rule file also gets its code review.
-  - Docs alone get no code review unless another tool built them.
-- The *design-checked PRs* and steps requiring design under `tasks/planning.md` get that check.
-  After adoption (point 1), include every changed rule. A PR its users will see gets the stand-in's notes.
-- A PR that changes a screen also gets the critique (`kinds/screens.md`, point 18).
+**Which:** Keep floor rules 3 and 8 and floor rule 17 for Dependabot. The proved exceptions are in
+`floor/topics/reviews.md`. The builder obtains code review for a change to the project, tests, tools,
+config or rules. Docs alone need it where another tool built them. Include protection review where
+floor rule 8 applies and design on changed rules, *design-checked PRs* and the steps in `tasks/planning.md`.
+Keep the stand-in's notes on a PR users will see and the critique on a screen change (`kinds/screens.md`,
+point 18). Each has its own purpose. A status can require a reading even on docs alone.
 
-1. **Ask by the first way there is** (#397). By default the session whose PR it is asks its reviewers
-   (`tasks/roles.md`; below) through the first of these that its project has,
-   as a builder is reached (`roles/orchestrator.md`, "The builders"): the tool that runs the agents side by side, a
-   plug-in in the session's own tool, a way the project names, and the host's app last, each as the reviewer's part
-   says under that way (`tasks/tools.md`, "Each tool's part"). Which ways the project has is read, never asked: from
-   the tools the session can call (a plug-in's agent, a tool that runs the agents side by side), the reviews and checks
-   of the host's apps on recent PRs, and the manifest's "Tools" table for the project's own; where none can be read,
-   the host's app. Use only available ways (`tasks/roles.md`). Nothing changes it. Never call or expect a disabled app,
-   whatever past reviews or point 10's order show. Always wait for and read reviews actually started, including on
-   opening, readiness or a push (floor rule 8, points 2 and 3). The order adds no review. Reason: on 15 November the
-   merge line lost about 20 minutes at each conflict waiting on the app with a faster way open (#395). Held in part by
-   `core/scripts/tools-offer.mjs`, which fails an omitted or misordered way. No check sees which was available.
-   - **The revision's reviewer and the second** (#2048, #2649). For substantive work
-     after adoption the builder assigns one fresh code reviewer independent of the writers. Combine
-     the applicable security duty with that reading where qualified. Give each duty its own verdict. Where expertise is missing, assign the uncovered
-     duty separately. The first reader of each kind is the revision's reviewer for that duty. Return each fix to
-     its finding's reviewer. A split assignment keeps those duties separate on follow-up (points 3 and 6).
-     Keep point 4's design check separate. The one condition that changes it is the project's
-     adopted policy. Keep stronger requirements. Until adoption keep the earlier triggers, counts,
-     delivery and fallback. The revision's reviewer gives both reviews where due, with the hosted
-     second or a fresh second fallback session as before. A sync alone adopts nothing.
-     - After adoption, judge the outcome a mistake could change. Would a different actor decide or gain a right
-       (`authority`), a protection allow a previously barred act or deny a permitted one (`protection`),
-       or a mistake put people or data at risk of lasting loss (`irreversible`)? A material change to any
-       of these calls for floor rule 3's independent pair. Would different evidence now count as proof
-       that work passed (`verification`)? Where a wrong decision could admit unverified work, have a
-       second independent code reader check that inference. A faster equivalent calculation alone adds
-       no reader. Two readings of one duty alone never double another. Combine compatible duties.
-     - Use the existing independent review to confirm the effects and give the reason. For example,
-       changing a report's layout changes neither duty. Counting a prior run instead of a test changes
-       proof alone. Also letting a new party decide which runs count changes authority too. Preview with
-       `core/scripts/stage-order.mjs --plan` (example in its header). A preview assigns no credit.
-     - Only a project that has adopted the assessment on its default branch uses it for counts.
-       The assigning session verifies the independent judgment under point 7. Both checks must read
-       the same assessment for the repository, PR, base and head. Review any change to either revision.
-       Missing, disputed or stale evidence holds the change. A sync alone keeps the earlier requirements.
-       Apply the rules in force to the amendment itself (recovery under floor topic 3 alone can
-       replace a permanently lost duty). Never infer approval from a plan, a shared login, a missing
-       result or a partial reading. If uncertain, hold.
-     - For the second reading use hosted delivery by default. Where the owner chose direct delivery in
-       `AGENTS.md` on the default branch, assign it directly. The PR cannot choose. Use `tasks/roles.md` for
-       the tool and point 7 for each direct session's brief and evidence. One tool can serve in
-       separate sessions. Take the next available reviewer for a missing function (points 2 and 3).
-       Known unavailability needs no request or wait for a start. Silence keeps the wait. Wait for work begun.
-       Keep valid earlier readings. Where one now suffices, keep a prior pair together only if both still
-       stand for this head, cover that duty and meet the earlier timing. A lone early post gains no credit.
-       Preserve findings, waits and stronger duties. No setting changes. Reason: readers caught different blockers, but a
-       second session repeating covered work costs another reading. Held in part by `core/scripts/review-every.mjs`
-       and `core/scripts/review-sessions.mjs`. Neither establishes independence (#187).
-     - Keep deterministic checks for proven exceptions such as point 3's queue edit. A small diff
-       proves no exception. After adoption, for each mandatory dependency the design reviewer checks
-       what harm it prevents, evidence that it works, simpler alternatives, availability, portability,
-       cost, upkeep, recovery and interactions with the rest. Explain what earns each extra reader.
-     - If a required capability is missing, use an allowed substitute or hold the affected change.
-       For permanent loss see floor topic 3 and `core/setup/review-recovery.md` (#2697). Verify the
-       owner's decision independently of the proposal. A quote or a shared login alone cannot prove it.
-       The design reviewer checks the proposed scope and way back. Preserve the evidence and any
-       dissent. A stale, disputed or withdrawn decision blocks recovery. Ordinary work needs no
-       recovery signatures.
-   - **A review's stance follows the kind of change** (#397, #2649). The builder briefs one stance, regular
-     by default. A project's extra count alone leaves that stance unchanged. The one condition that changes it
-     is a material assumption to challenge. Before adoption keep the project's *hard work* trigger.
-     After adoption name the assumption and ask for adversarial review on a changed rule,
-     a required pair under floor rule 3 or the proof test above, or a consequential
-     algorithm, migration, concurrent operation or state transition where a wrong assumption could lose work,
-     miss a regression or break compatibility. Routine edits in those files stay regular. An app taking no brief
-     stays regular. Assign an uncovered challenge once. Reason: the consequence of a mistake guides the effort.
-     Held in part by `core/scripts/review-marks.mjs` for the declaration. `core/scripts/review-record.mjs`
-     counts findings by stance. See `roles/shared/review-guidelines.md`, "Its stance is its brief's".
-   - **A review that read nothing is not one that found nothing** (#2386). By default a reviewer shows in its answer
-     that it read the change, naming the commit it read by its whole SHA and each file of the change it read in a code
-     span, and its review counts once that answer declares what it found (point 3, "What a posted review declares").
-     The one condition that changes it: an answer that is empty, names no file of the change or names no commit of the
-     change by its whole SHA counts for nothing, whatever it declares. The trigger is such an answer: the session that
-     asked the review takes it for no review, never for "No blocking finding.", posts nothing from it, and asks the same
-     reviewer once more, and, where the answer was empty or named no file, asks from a plain clone of the repository,
-     one that is no git worktree and stands outside the system's temporary folder; a second such answer is an answer
-     that is not a review (point 2). It does not mean that a review names a file it did not read, that one naming its
-     commit, its files and no finding is asked again, nor that the core asks the hosted Codex app for these details.
-     The core gives it no brief and reads its badges. Reason: on 9 November 2026 a review asked of Codex through its
-     plug-in from a git worktree came back with no findings, its sandbox unable to read the repository's git data,
-     and nothing told it from a review that read the change and found nothing. Held in part by the `code-review`
-     and `security-review` statuses (`core/scripts/code-review-wait.mjs`, `core/scripts/security-review.mjs`),
-     which count a posted review only for a commit it names by all forty characters. No check yet sees whether
-     the answer named the commit and files or the session asked again. `core/scripts/review-record.mjs`
-     counts a review that names no file its pull request changed, posted once this rule stood in the clone, as "not
-     read", never as none, and fails nothing, and whether a status waits on one is #2456.
+1. **Ask by the first way there is** (#397). Use a qualified session at hand (`tasks/roles.md`),
+   directly, through a plug-in or by the project's own means, in that order (`tasks/tools.md`,
+   "Each tool's part"). The one condition that changes it is the project's own choice of hosted review.
+   Check present access, including any app, before assigning work. Never ask for or expect disabled
+   reviews. Wait for and read all reviews actually started, including on opening, readiness or a push
+   (points 2 and 3). Reason: the merge line waited on an app when a faster way was open (#395).
+   Held in part by `core/scripts/tools-offer.mjs` for the order. No check sees what was available.
+   - **The revision's reviewer and the second** (#2649). Use combined review by default. The builder
+     assigns one fresh reviewer independent of every writer. Judge implementation, design where due and
+     applicable protections together. Use one reading and one verdict (point 7), including where only
+     protection or design needs review. Check that the reader can access the actual revision and
+     evidence, explain the changed behaviour and evaluate the relevant checks and limits. A duty
+     does not by itself need another session.
+     - Judge what a mistake could change across the diff. Name the evidence and the assumption at risk.
+       For a material change to any of the following, assign one more fresh reader independent of the
+       first and all writers. Give this reader the consequences to test together and the relevant
+       evidence, without the first reader's reasoning. Check for the same mistaken assumption in the
+       implementation and its proof. Confine the second reading to what can affect those outcomes.
+       - `authority` — who can act, approve or decide.
+       - `protection` — what a safeguard will permit, prevent or detect.
+       - `irreversible` — exposure to lasting harm, such as unrecoverable loss of data or rights.
+       - `verification` — whether important evidence of acceptance can be trusted. Counting an
+         unrelated result as proof could admit unverified work. A faster equivalent calculation adds
+         no reader. File type and size alone settle none of these questions.
+     - The one condition that changes it is a stronger project requirement. Keep its extra
+       coverage, counts and delivery. For the earlier paired reviews put `{"mode":"paired"}` in
+       the project's .github/review-policy.json on the default branch before syncing.
+       An older caller without `REVIEW_BASE` or a different target branch also keeps paired review.
+       In paired mode the revision's reviewer posts each applicable code and security verdict
+       separately. A hosted reviewer where enabled or an independent fallback supplies the second
+       reading on each required duty under points 2 and 3. Keep the project's design triggers and separate design verdict.
+       Meet floor rule 3 in every mode. Use a qualifying pair once. A sync never cancels
+       a project's explicit requirements.
+     - Apply the rules in force to the amendment itself. A proposal cannot qualify itself. If a tool
+       disappears, assign another qualified session, including one of the same provider. If an essential
+       outcome is still uncovered, hold the affected change and say what is missing and what could happen.
+       For permanent loss with no substitute see floor topic 3. Reason: a second judgment can expose a
+       shared error, while repeating a covered reading costs another session. Held in part by
+       `core/scripts/review-assessment.mjs` and `core/scripts/review-every.mjs` for the declarations
+       and `core/scripts/review-sessions.mjs` for possible repeated verdicts. No check proves independence.
+   - **A review's stance follows the kind of change** (#397, #2649). Brief one stance, regular by default.
+     The one condition that changes it is a material assumption to challenge. Name it and ask for
+     adversarial review on any effect above, a changed rule's meaning, or a consequential algorithm,
+     migration, concurrent operation or state transition where an error could lose work, hide a
+     regression or break compatibility. A routine edit in those files stays regular. In paired mode keep
+     the project's *hard work* trigger too. An app taking no brief stays regular. Cover the challenge in
+     the assigned independent reading. Reason: a stance changes how a reader tests an assumption.
+     Held in part by `core/scripts/review-marks.mjs` for the declaration. See
+     `roles/shared/review-guidelines.md`, "Its stance is its brief's".
+   - **A review that read nothing is not one that found nothing** (#2386). A reviewer names the commit
+     by its whole SHA and each changed file read in a code span. An empty answer or one missing the SHA
+     or all changed files earns no credit. Ask once more, from a plain clone outside the temporary folder
+     if no file was named, then use point 2. Never name unread files. The one condition that changes it
+     is an app taking no brief, read by its own marks. Reason: a plug-in once reported nothing because
+     it could not read git data. Held in part by `core/scripts/review-assessment.mjs` for combined review
+     and `core/scripts/review-record.mjs` for the count.
 2. **No sign in about 5 minutes, no finished review in about 20, or an answer that is not a review:** the next reviewer,
    last the fallback reviewer, takes the PR at once.
    - **A review already running is waited for,** never merged past: the `code-review` status holds a
@@ -108,35 +76,36 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
      asks, made after its PR merged, with no reply, is answered as point 5 says, and what holds is a bug (a weakness:
      floor rule 9). No other account's comment is read for this (floor rule 4); who looks: "Sessions" in
      `roles/shared/work-flow.md`.
-   - **A reviewer, the security reviewer too, that gave the last three PRs it was asked on no review** (the project's
-     newest PRs that asked it show) is asked and not waited for, which the PR says: the next takes it at once, and the
-     fallback reviewer its security review, over the whole diff. A security review that starts by itself is still
-     waited for (floor rule 8).
-3. **Security.**
-   - The revision's reviewer (point 1) reviews each revision's security where due under floor rule 8,
-     a later revision's on what it changes.
-     - Where the change touches a product's accounts, roles or a server (floor topic 19), its brief names the OWASP Top
-       10 in its newest edition, by year, and asks for the change read against each entry.
-   - Only under an adopted assessment allowing it, the first independent code reader can explain
-     that no security duty applies. Read the full diff against floor rule 8. Say what changed and why
-     it touches neither a floor protection nor a way in. Small size, file type or an unavailable
-     reviewer never proves this. Keep every applicable duty and all stronger project requirements.
-     - Use this only for a regular review with all four effects absent, no changed rule, a complete
-       reading of changed paths showing none runs with power, and no security review begun.
-       Unknown or disputed scope holds the change. On any new effect assess the change again.
-     - On the code verdict naming the exact head, posted after readiness, give a separate line
-       `Security scope: none needed. <reason>`. This supplies no security verdict. Reason: asking for
-       a verdict outside the scope of the change obscures what the reader checked. Held in part
-       by `core/scripts/review-assessment.mjs`. No check can judge the explanation.
-   - Where one starts by itself (Codex's app; floor rule 8), such a later commit that is not light (below), or a
-     security finding's fix, gets the revision's reviewer's check, on its diff.
-   - One not begun in about 5 minutes or finished in about 30 is the fallback reviewer's, over the whole diff, where the
-     PR needs one; otherwise the wait ends.
-   - Floor rule 3's two each cover the whole diff. Under its earlier rule, where it lets rule 8's one do
-     (comments and steps' names alone),
-     the comment below gives what `comment-only.mjs` printed on the head that merges, and the session's word on each
-     other file it lists; the code reviewer checks both, running it again on that head. That one review reads each
-     changed comment as one a tool may take as an instruction.
+   - **A reviewer, the security reviewer too, that gave the last three PRs it was asked on no review**
+     is passed over at once, which the PR says. The one condition that changes it is an enabled
+     review the project requires. Ask it too. Wait for any start. Reason: a silent app may cost
+     a wait every round. Held by nothing yet.
+3. **Security.** The revision's reviewer reads the full change against floor rule 8, then each later
+   revision for its effects. Identify each applicable protection, how it is enforced and what the
+   evidence demonstrates. Check the actual settings, analysis and deterministic tests that bear on it,
+   including a failure case where a wrong result could admit harm. Say what each leaves open. Use a
+   prior result only for what it still proves. A missing tool alone settles nothing about the outcome.
+   Where none applies, explain why from the diff. Never claim specialist work from a title, a general
+   reading or a passing test. Obtain missing expertise only for an identified gap (point 1).
+   - The one condition that changes it is a focused second reading. Verify the protections and
+     proof relevant to the named consequences.
+   - Use both threat models to identify the boundaries the change affects. For each, what data
+     can move, who may act, which safeguard applies and what result must it enforce? Compare the
+     allowed and refused cases with the actual evidence. Read the applicable floor topics
+     (`roles/reviewer.md`). For product accounts, roles or a server (floor topic 19), name the newest
+     OWASP Top 10 by year in the brief and check the expected behaviour against each applicable
+     entry, explaining exclusions. The term security reviewer in a rule means the independent
+     reader verifying that protection. This requires no search for vulnerabilities. Preserve
+     specialist findings and any stronger project duty. If a needed outcome remains uncertain,
+     identify the gap and hold. Reason: a review label alone tells nobody what was verified.
+     Held in part by `core/scripts/review-assessment.mjs` for the evidence line.
+   - In paired mode keep two whole-diff security readings for what runs with power, save an action's
+     pinned version alone (rule 17) or comments and steps' names alone. For the latter one suffices
+     only where `core/scripts/comment-only.mjs` from the default branch proves it on the head that
+     merges and the builder accounts for the remaining files. Post the result and reasons. The code
+     reviewer verifies both. Read comments as possible instructions. Keep point 1's second judgment.
+   - If a security review has not begun in about 5 minutes or finished in about 30, the fallback
+     takes over any required reading. If none is due, the wait ends. Read late results (point 2).
    - **A fix of a weakness is read for its root** (#1413, point 8). By default the security reviewer of a pull request
      that fixes a weakness reads it as floor topic 9 says ("A weakness fixed twice is fixed at its root"): its label
      `hardening` and its line `Hardens against:` stand and say no more than the pull request does, and, where a merged
@@ -144,69 +113,31 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
      of fix it is ("A root fix makes the whole kind impossible by its design"). Nothing changes it. It does not
      mean the reviewer keeps a record, or writes the weakness's kind anywhere the pull request does not. Reason: the
      builder of a second fix may not look. Held by nothing yet.
-   - Post each required verdict in a comment opening "Security review:" with the tool and the
-     commit read by its whole SHA. Where a project still takes a separate note that none is needed,
-     give the same opening and full head SHA. The code reviewer checks the claim. The
-     `security-review` check reads both forms.
-   - **What a posted review stands for** (#99): by default the commit it names, and the head only
-     where nothing but merges from `main` follow that commit, each the merge git makes of its parents with no conflict,
-     as `scripts/clean-merges.mjs` proves (#323, #750). The builder asks Codex, or any reviewer, again only for new
-     content. A merge with a conflict is new content however it is settled, since its settling is a choice no review
-     saw (an order of lines can change what they do). After any other commit, where no review of the head has run,
-     the revision's reviewer checks it and posts one naming the head, or the session posts the note that none is needed,
-     naming the head. It counts from the repository's owner (the *owner's account*, where that owns it), from
-     a person's account the host lets write, each owner of a team's project (`kinds/teams.md`), whose rights
-     the check reads from the host each run (#412), and from another account only where the project names it to the
-     check (its input `reviewers`). In place of Codex's it counts only where posted after the PR was last marked ready,
-     as the PR's events show, since one on the draft comes before Codex's can start (#2497); a check of the fix of a
-     finding of Codex's counts either way. A pure sync needs none: the check proves it with `pure-sync.mjs` and waits only for
-     a review that started by itself; nor does a pure revert of the newest merge, proved by `pure-revert.mjs` (#309). It does not mean a merge git makes from `main` is reviewed again (point 6), that a review
-     Codex completed on the head needs a posted one, nor that the status shows who reviewed: builder and reviewer post
-     under one login (#187), and an account the agents sign in with that the host lets write counts as a person's,
-     since the host tells it from no owner's. Reason: a review of
-     one commit stood for later commits no one checked, and any collaborator's comment passed a pull request; and a
-     fresh review was asked of every head, about 150 of Codex's on 39 pull requests, 113 finding nothing (#750). Held,
-     in part, by the `security-review` status through `scripts/clean-merges.mjs` and its test, by which the `code-review`
-     status carries a code review over the same way; the status waits where the rule is broken, in the core, and holds
-     the merge once a ruleset requires it (#320).
-   - **A fix is checked by its finding's reviewer; a light commit carries the security review** (#1134, point 1). By
-     default a review stands as above. The one condition that changes it: a later commit of the pull request's own.
-     Where it answers a blocking finding, the builder asks again only the reviewer that raised it, on its diff alone;
-     once that check declares no blocking finding, keep the other readings of what stayed the same.
-     A new effect is new work, even on a light change or a fix of a nit. It needs its own coverage. For a pair required by
-     the effects in point 1, both readers confirm coverage on this head. Check what changed and retain
-     earlier work on the rest. Fill any gap in the required coverage of the diff.
-     Where it is light, touching no file of what runs with power at it or its parent, a security review that declared no
-     blocking finding carries over it without a note, except for that confirmation. What runs with power is what `node scripts/power.mjs
-     --list` prints, its opening comment saying why: a workflow with a write permission, a secret or no top-level
-     `permissions:`, an action, `.claude/`, what `scripts/comment-only.mjs` reads as running beyond `.github/` (an agent
-     tool's own folder, hooks, the install and build files) and a script that calls GitHub, the network or `git push`;
-     and, where any of them stands, every file that may run (any but text, data and pictures: a script, an action, a
-     compiled language's source, a file with no extension). It does not mean a commit that answers no
-     finding, or one that is not light, goes unchecked: it is reviewed for what it changes. Reason: about 1,100 of 1,675
-     review comments on 371 pull requests checked a later commit. Held by `scripts/power.mjs`, which the
-     `security-review` status reads, and `scripts/code-review-wait.mjs`, by which the `code-review` status carries the
-     code review and design check across a checked fix under the earlier policy.
-     After adoption keep the readings on a proved clean update or proved nit fix. For a blocking
-     fix, record the finding's reviewer's check and have the assigned readers confirm any other
-     code or design coverage on this head. A verdict on another duty proves no fix. On a light
-     commit retain a single security reading only with confirmation in the fresh assessment that
-     its coverage stays complete. Keep applicable security checks of the fix itself.
-   - **A fix of a nit gets no new review** (#2048). By default a later revision is reviewed for what it changes, as
-     above. The one condition that changes it: a revision that changes only what findings that do not block pointed
-     to, and nothing else, on a commit whose reviews found nothing blocking; it starts no review, and the reviews already
-     answered count only where the effects stay the same. Each reader of a pair due to those effects still
-     confirms coverage on the new head without repeating work. Where the first reader explained
-     that no security duty applies, confirm that scope with that reader again in the new assessment.
-     Its builder says what changed in a note
-     that opens "Code review: none needed", naming the head
-     by its whole SHA and the findings it answers, with the line `node scripts/nit-fix.mjs <that commit> <each place
-     they named>` printed, by which the `code-review` status, and the design check it holds, carry over the revision.
-     It does not mean that a blocking finding's fix goes unreviewed, that such a revision touching what runs with power
-     goes without its security review, nor that a place no finding named is given. Reason: each nit's fix sent the
-     reviews round again (#2048). Held by `scripts/nit-fix.mjs`, which reads the diff against the places given, each
-     widened by the few lines on each side its `SLACK` allows (a comment above, a brace below), and
-     the `code-review` status, which reads its line; that the places are the findings', by the next review.
+   - **What a posted review stands for** (#99). Use the exact base and head (point 7). Count only
+     the repository owner, a person with write rights checked on the host or an account explicitly
+     named to the check (`reviewers`). A shared login alone proves no assignment.
+     The one condition that changes it is paired mode. Post applicable code, security and design
+     verdicts separately with their own openers (below), tool and whole head SHA. Explain any
+     permitted `Security review: none needed` note and have the code reader verify it. A hosted
+     review on the head needs no replacement. A replacement follows point 12. A reading stands
+     across merges from the default branch proved conflict-free by `scripts/clean-merges.mjs`.
+     Resolving a conflict is new content. Reason: a review once counted for work nobody read.
+     Held in part by `scripts/security-review.mjs` and `scripts/code-review-wait.mjs`.
+   - **A fix is checked by its finding's reviewer; a light commit carries the security review** (#1134).
+     Ask the finding's reviewer for the fix alone. Preserve covered work and check any new effect.
+     For combined review, confirm standing coverage on the current base and head (point 7). A fix
+     check settles only what it read. The one condition that changes it is paired mode, where a
+     security reading with no blocker carries without a note over a light commit. Light means no file
+     touched runs with power at the commit or its parent (`node scripts/power.mjs --list`). Keep
+     checks of security fixes and point 1's effects. Reason: about 1,100 of 1,675 review comments
+     checked a later commit. Held in part by `scripts/power.mjs` and `scripts/security-review.mjs`.
+   - **A fix of a nit gets no new review** (#2048). By default review the change. The one condition
+     that changes it is a commit answering only nonblocking findings on a revision with no blocker,
+     effects unchanged. The builder names the head and findings, with the result of
+     `node scripts/nit-fix.mjs <that commit> <each place they named>`. In paired mode open the note
+     "Code review: none needed" to carry code and design. In combined mode confirm retained work in
+     the current reading (point 7). Keep any required security review. Reason: a nit sent the reviews
+     round again. Held in part by `scripts/nit-fix.mjs` and `scripts/code-review-wait.mjs`.
    - **A pull request of the *progress file* alone needs no review of its own** (#750). By default every pull request
      gets its reviews. Where `scripts/queue-only.mjs`, run from the default branch on the head, proves that it changes
      the *progress file* alone, from a branch of the repository's own into the default branch, each line it adds in a
@@ -222,26 +153,16 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
      queue lines, each through Codex's two reviews, a fallback's review and the full tests, where what a review would
      read is exactly what a script can read. Held by `scripts/queue-only.mjs`, which the core's own caller of the
      `security-review` workflow runs, and its test.
-   - **What a posted review declares** (#299): by default a review posted in a comment that opens "Security review:",
-     "Code review:" or "Design check:" covers one kind of review, and declares what it found on two lines of their own:
-     "Blocking findings: N." or "No blocking finding.", and "Other findings: M." or "No other finding.", and its score
-     ("Every reviewer" in `roles/shared/review-guidelines.md`) on a third: "Score: S of 10.", S a whole number from 1 to
-     10 (#710). Whoever posts it, session or reviewer, writes all three, the score as the next rule says. The review line
-     is the comment's very first line and its opener (`core/scripts/labels.json`); any other line follows it. It is a
-     new comment holding the review's text, never a file's path (`gh api -F body=@<file>` reads the file; `-f` sends
-     the path), and is read as first posted: an edit counts for nothing, so a review is mended by posting it anew. The
-     one condition that changes it: a note that no review is needed ("Security review: none needed") declares nothing. It
-     does not mean that the lines change what blocks or what a builder mends (point 5; #315), that they stand in for the
-     findings written out, that Codex's own reviews, read by their badges, are asked anything, nor that a comment
-     covering two kinds is read as both. Reason: run on 10 to 15 November 2026, the count of what the reviews find read
-     4 of 24 posted security reviews, their wording varying, and the findings that do not block are to be counted before
-     #315 is decided; the score was written in as many forms, and no count read it. Held by the `code-review` status,
-     which waits while the newest posted review of a kind declares no line, its score asked from 20 November
-     (`core/scripts/review-marks.mjs`; #551); `core/scripts/review-record.mjs` counts one without its line as "not
-     read"; that the review line opens the comment and is read as first posted, by `core/scripts/review-writers.mjs`
-     and `review-comments.mjs`. After adoption each selected verdict must meet the declaration rules.
-     Resolve a dispute with a new assessment citing a later clear verdict on that duty after checking
-     the finding with its reviewer. A later unrelated comment settles no disagreement.
+   - **What a posted review declares** (#299). Open a new comment with `Code review:` (point 7).
+     The one condition that changes it is paired mode, which also uses `Security review:` and
+     `Design check:`, each comment covering one duty. On separate lines give
+     `Blocking findings: N.` or `No blocking finding.` and `Other findings: M.` or `No other finding.`
+     and, unless the trial below applies, `Score: S of 10.` with a whole number from 1 to 10.
+     Keep the actual findings and the lines the review guidelines ask for. A note that no review
+     is needed declares nothing. A hosted review uses its own form. Post the text, never a file
+     path. Edits earn no credit. Resolve disagreement on evidence with its reviewer and post a fresh
+     reading. Reason: inconsistent wording left findings uncounted. Held in part by
+     `core/scripts/review-marks.mjs` and `core/scripts/review-writers.mjs`.
    - **A routine pull request's reviews leave the score out, on trial** (#2043, point 2). By default a posted review
      declares its score as above. The one condition that changes it: a review posted from 5 December 2026 on a
      routine pull request, one with a posted code review and each saying "Stance: regular." (point 1), which leaves
@@ -255,8 +176,17 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
      as "-". Reason: on #1907 a test label's fix took the score from 9 to 10 and a round of reviews, and no count acts
      on a routine pull request's score. Held, in part, by `core/scripts/review-marks.mjs`, which asks no score of such
      a review; the comparison at the pruning, by nothing yet.
-4. **The design check:** once before the merge, a fresh reviewer judges the work against the design alone, and its
-   "Readings taken" as the stand-in would.
+4. **The design check:** the independent reader judges the work against the design and its
+   "Readings taken" as the stand-in would. Complete it once before merge, on the draft where
+   needed for readiness. In combined mode include it in the primary reading. Keep the statement
+   `Meaning unchanged:` with the paths where applicable (`roles/shared/review-guidelines.md`).
+   The one condition that changes it is a stronger project choice of a separate design reader.
+   For a mandatory dependency compare keeping, changing and removing it. What harm does it prevent,
+   how well, and at what cost in context, setup, integration time, maintenance, amendment and recovery?
+   Check availability, portability and interactions, including permanent loss. Prefer the simplest
+   adequate choice. Use actual results, findings and repeated work. Unmeasured cost stays unknown.
+   Reason: a sound implementation can still miss the task. Held in part by
+   `core/scripts/review-assessment.mjs` for the design line.
    - **It goes down the lines** (#305). By default, where the pull request's entry has "Done when"
      lines (`tasks/done-when.md`), the design check asks of each whether it is met, with its proof and its "Ran:" and
      "Saw:", whether the "If" case is tested, and whether anything outside the out of scope's line changed, and
@@ -312,28 +242,38 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
      Reason: the escalation after three rounds, held by reading alone, was not followed: #1131 went past nine rounds
      with 18 asks of Codex, and #1153 about ten. Held by `scripts/stalled.mjs`, its test reading a pull request at its
      fourth round.
-7. **The fallback reviewer's brief** (#2649). The builder gives each direct reviewer only its brief
-   (`tasks/helpers.md`), the task, *review reference*, diff, both review guidelines, the project's `SECURITY.md`
-   and threat model with the floor, and the stance. After adoption include PR description, source, exact
-   base and head, evidence, functions and scope. Start fresh without inherited builder reasoning or verdicts.
-   The one condition that changes it is a later check. Give the change and finding to its reviewer (points 3 and 6).
-   - After adoption, before counting a direct reading verify the distinct session, tool, brief, revision, access and
-     scope from the launch and answer. Record each assignment once with this evidence, functions and stance,
-     requested and observed model and effort apart (unknown where unseen), files and checks, reproducible findings,
-     limits, separate verdicts and why any scope was repeated. Keep private details off the PR (floor rules 1, 9
-     and 11). Match fixes by reviewer, function, parent, head and finding.
-     A limited check can settle a finding without covering every change. Fill only the gaps, keeping point 3's
-     whole-diff duties. Where an assessment is due, the first independent code or security reader
-     confirms the effects and stance before seeing other verdicts. Resolve disagreements on the
-     evidence. Until then keep the change on hold. Reason: two posts can be one session. Held in
-     part by `core/scripts/review-assessment.mjs` for the declared assignments. No check sees the launch.
-   - **One fallback reviewer a pull request** (#1134, #2649). The builder uses one fresh fallback session at the
-     strongest tier and high effort for compatible duties, continuing it for changes while it keeps context, each
-     verdict posted separately. Until adoption this includes the design check where due. The one condition
-     that changes it is an independent duty after adoption. Then give design (point 4) its own fresh session.
-     Give a second reading to someone who gave no first reading of that kind.
-     Leanness, stand-in and critique keep their triggers and briefs. No reviewer wrote the change.
-     Reason: each fresh session reread the whole PR. Held by nothing yet.
+7. **The fallback reviewer's brief** (#2649). Give every direct reader its brief (`tasks/helpers.md`),
+   the task, *review reference*, PR description, exact base and head, diff and source, both review
+   guidelines, project and floor protections and threat models, evidence, scope and stance. Start
+   fresh without inherited builder reasoning or other verdicts. The one condition that changes it
+   is a follow-up. Return the finding and change to its reader. Keep prior records and all unresolved
+   findings, including across adoption. Use valid readings as they stand. If base or head moves, check
+   the actual difference, including interactions with the new base. Confirm standing coverage briefly
+   on the new pair of commits and fill gaps. Never reread unchanged work or rerun unchanged proof
+   solely to refresh a record. A new effect needs the review in point 1.
+   - Before counting a reading, verify qualification, independence, scope, access and evidence
+     against the actual launch and reply. Identify the tool, requested and observed model and effort
+     separately (unknown where unseen), reproducible findings and limits. Keep sensitive details
+     private (floor rules 1, 9 and 11). A preview or simulation gives no credit.
+   - In combined mode put the evidence in the reading itself. Use these lines once each in plain text,
+     with the declarations in point 3. Use the full lowercase SHAs. Keep aliases unique per session
+     across the PR, a lowercase ASCII letter then up to 39 lowercase letters, digits or hyphens.
+     - `Code review: <head>` first, then `Base: <default branch checkout>`.
+     - `Reader: <alias>` and `Writers: <all writer aliases separated by spaces>`.
+     - `Effects: none` or `Effects:` followed by the applicable words in point 1's order, space
+       separated. The second reader gives `Focus:` instead, naming the same consequences. Post
+       the primary reading first, the focused reading second.
+     - `Reason:` with evidence for that judgment, and `Checks:` naming the actual protections,
+       checks, results and limits (point 3). Include `Design:` with the primary reader's judgment
+       where due (point 4).
+   - Hold on missing or uncertain evidence, stale coverage or dissent. Preserve findings and
+     verify the resolution before counting a replacement. Reason: a shared login can conceal
+     missing work. Held in part by `core/scripts/review-assessment.mjs` for the declarations.
+   - **One fallback reviewer a pull request** (#1134, #2649). Use one qualified fallback session
+     for compatible gaps, continuing while it holds context. The one condition that changes it is
+     a duty requiring independence from that reader. Give it to another fresh session. Keep
+     leanness, stand-in and critique triggers and briefs distinct. Reason: restarting repeats
+     the same reading. Held by nothing yet.
 8. For a finding seen twice, read `tasks/review-record.md`.
 9. The core tests its reviewers.
 10. **The order follows cost** (#397). By default every stage of a pull request's proof and review (the host's checks,
@@ -358,40 +298,43 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
     to say what is short, is wrong for all but one. Held, in part, by `core/scripts/stage-order.mjs` and its test, each
     input read from a set-up made for it; that a builder follows the order, by nothing yet, the review record's counts
     of what each review blocked and of the rounds a pull request took showing it at the reviews of the core.
-    - **The session's own run comes first** (#397). By default, before it asks any review or marks its pull request
-      ready, the builder runs once, where it works, the tests its change can reach (`core/scripts/select.mjs`, with
-      `SELECT_BASE` the default branch), and mends what fails. Nothing changes it. It does not mean a run before every
-      push, which the owner declined (#417), nor that the session's run is the proof: the host's run is. Reason: a
-      review of code whose tests fail is a round spent, and the session's run is the cheapest stage that sends work
-      back. Held by nothing yet: no check can read whether a session ran its tests before it asked.
+    - **The session's own run comes first** (#397, #2649). Before asking for review or marking
+      ready, the builder checks the affected work locally. Start from `core/scripts/select.mjs` with
+      `SELECT_BASE` set to the default branch. Reuse results where the relevant code, tests, inputs
+      and conditions still match. Retest changed assumptions, affected checks and gaps in proof.
+      The one condition that changes it is a conservative selection of the whole suite. When the
+      selector cannot narrow the work, identify the affected tests from the change and its callers.
+      Run those and all required local-only and network cases. Include any case whose relevance is
+      uncertain. Say what was run, reused or left to the host and why, preserving failures and omissions.
+      Fix failures or mark the task blocked. Never wait for a check that needs this review before asking
+      it. All required host proof still gates integration. Reason: a broad selection can repeat hours of
+      unrelated work before the same checks run on the host. Held by nothing yet.
 11. Moved (#692): a check that asks a small model, read in the core alone.
 
 12. **Review in the background.**
     - When the work is done, read the task's spec again: build what changed, or queue it if large.
     - Ask its reviews and mark it ready in `tasks/reviews.md`'s order (point 10). Fix all findings together.
-    - Keep auto-merge off pending direct evidence (point 7), turning it off first on switching with a review due.
-      Report findings at once, including on a draft. Where direct readings replace hosted ones, all
-      required posts stand for the head, at least one per applicable code and security duty strictly after
-      the latest ready mark. Design keeps point 4's timing. For a sole direct
-      reading or the last of several, post a draft review with no blockers after readiness on the same
-      head. Identify it as a draft review. Check corrections under point 6. While a hosted review runs, each post
-      follows its start, the replacement past its wait (20 minutes for code, 30 for security).
-      Keep earlier receipts, blockers and late findings. Nothing changes it. Reason: a status proves no scope or
-      independence. Held in part by the host's ruleset.
-    - For an assessment bound to a base and head, keep auto-merge off unless the host prevents merging
-      after either changes without fresh proof. Before merging, verify the current base, head, reviews
-      and passing checks, including the review results even if the host allows a merge without them.
-      Check any difference and refresh the assessment first. Merge only the verified head.
-      Reason: a green status can outlive its evidence.
-      Held in part by `core/scripts/review-every.mjs` when the check runs.
+    - Keep auto-merge off pending direct evidence. Report findings immediately, even on a draft.
+      For combined review post both the primary and any focused reading on the current base and
+      head after the latest ready mark. Identify any work done on the draft. Confirm earlier draft
+      evidence in this post, without another assignment. Never duplicate an already valid post.
+      In paired mode a hosted replacement must follow the latest ready mark. After a hosted
+      start each required post follows that start and the replacement follows the wait
+      (20 minutes for code, 30 for security).
+      Preserve the checks of fixes and late findings. Nothing changes it. Reason: the status alone
+      proves no independence. Held in part by `core/scripts/review-every.mjs`.
+    - Before merging verify the current base, head, reviews and passing checks, even where the
+      host does not require the review status. Check any change and refresh affected evidence.
+      Merge only the verified head. For combined review keep auto-merge off unless the host
+      prevents merging after either revision changes without fresh proof.
     - Otherwise, once every review has answered on the head commit, none blocking, turn on auto-merge (a sync or
       pure revert is merged by hand: floor rule 8) and go on: GitHub merges when the checks are green and, where asked,
       the branch is up to date. Where it refuses, the PR already `clean` or `unstable`, merge it yourself as floor rule
       12 says, and where your tool refuses that, name the merge to the owner on `Waits on:` (`tools/claude-auto-mode.md`).
       A check then failing on `main` is yours while you run (`tasks/test-runs.md`).
     - **Auto-merge goes on as a pull request is marked ready** (#2497, #2581). By default it goes on as the point before
-      says. The one condition that changes it is hosted delivery with `security-review` required on the default
-      branch, advisory off, no assessment due and a PR opened from 12 December 2026 changing nothing
+      says. The one condition that changes it is paired hosted delivery with `security-review` required on the default
+      branch, advisory off and a PR opened from 12 December 2026 changing nothing
       that runs with power (point 3).
       The builder then gets on the draft's head what no status reads: the owner's yes where the PR waits on one, and
       a project's design check. Then, where no check failed on `main`'s newest commit (`tasks/hosts.md`), it
@@ -411,7 +354,7 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
       code can set the status), that Codex's completed review counted is of the head, and that the wait is kept where
       Codex's never begins, by nothing yet.
     - Turn auto-merge off before a push and follow this order again on the new head.
-      Bringing the branch up to date with `main` keeps it on only where no assessment is due.
+      Bringing the branch up to date with `main` keeps it on only in paired mode.
     - **Each PR has the headings** "What the owner can try" (with whether the README is current) and "Readings taken",
       and ends, above its attribution line, with the line `scripts/session-cost.mjs` prints, never worked out by hand.
     - **An exemption leaves a mark:** where a rule lets a PR leave a thing out, its description says so in a word, so

@@ -3,18 +3,14 @@
 // merged into the default branch over the last LOOK_HOURS (lease.mjs's, a day's run of the look with slack), the reviews
 // the owner's account posted, as point 3 declares them ("What a posted review declares": a comment whose first line
 // opens "Code review:", "Security review:" or "Design check:", a note that none is needed left out), each put on the
-// revision its first line names by its whole SHA. It names each revision with more than one code verdict or one
-// security verdict, allowing two where Codex gave no sign of that kind on it (direct delivery or fallback);
-// and each design check posted after one that declared no blocking finding (point 4: once before the merge, a fix's
-// check after a blocking one being point 6's round). Codex gave a sign of a kind on a revision where its review of that
-// kind in its summary, a find of that kind or, of its code review, a receipt names that commit; its summary names only
-// the newest it read, so an older revision may read as unsigned and be given two, never named wrongly. A review that names no commit is placed on none, and
-// counted nowhere, and one mended by posting it anew counts as a second. Counted, not judged: builder and reviewers post under one login (#187), so what asked each review
-// is the session's that takes the issue to read. It reads, and fails nothing. gh and Node's own modules.
+// revision its first line names by its whole SHA. A combined reading includes design where due. Allow just one
+// per base and head plus a focused judgment for material effects. For paired records count each duty separately,
+// allowing two posted verdicts of a kind absent a hosted sign of that kind, and design after a blocking finding.
+// This counts posts alone. The briefs establish who read what. No gate reads this report.
 //
 //   node core/scripts/review-sessions.mjs --repo <owner>/<name> [--owner <account>]
 //       what the look's issue would say now, the reviews posted by <account> (the repository's owner where none is named)
-import { aLogin, aRepository, oneLine, parseBounded } from "./guards.mjs";
+import { aLogin, aRepository, oneLine, parseBounded, seen } from "./guards.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { timeOf } from "./moment.mjs";
 import { LOOK_HOURS } from "./lease.mjs";
@@ -43,38 +39,55 @@ export function codexSigned(issueComments, inline) {
   return (kind, sha) => known[kind].some(s => sha.startsWith(s));
 }
 
-// The owner's posted reviews of one pull request, oldest first, counted: { per: Map(sha => { sha, code, security }),
-// designs } (designs: the design checks posted after one that declared no blocking finding).
+// Classify the posted form even for a blocking verdict. A later base can
+// require fresh judgment of the same head. Review validity belongs to the gates.
+function combinedReading(combined, body, sha) {
+  const text = seen(body);
+  const focus = /^Focus:/mu.test(text);
+  const effects = /^Effects:(.*)$/mu.exec(text);
+  if (!focus && !effects) return false;
+  const base = /^Base: ([0-9a-f]{40})$/mu.exec(text)?.[1];
+  const key = `${sha}/${base}`;
+  const row = combined.get(key) ?? { sha, base, combined: 0, focused: 0, allowed: { combined: 1, focused: 0 } };
+  if (focus) row.focused++;
+  else {
+    row.combined++;
+    const declared = effects[1].trim();
+    if (declared && declared !== "none") row.allowed.focused = 1;
+  }
+  combined.set(key, row);
+  return true;
+}
+
 function counted(issueComments, owner) {
   const mine = c => String(c?.user?.login ?? "").toLowerCase() === owner.toLowerCase();
   const posted = issueComments.filter(c => mine(c) && typeof c.body === "string").sort((a, b) => (timeOf(a.created_at) ?? 0) - (timeOf(b.created_at) ?? 0));
-  const per = new Map();
+  const per = new Map(), combined = new Map();
   let passed = false, designs = 0;
   for (const c of posted) {
     const kind = postedKind(c.body);
     if (kind === "design") { if (passed) designs++; if (blockingOf(c.body) === 0) passed = true; continue; }
     const sha = (kind === "code" || kind === "security") && named(c.body)[0];
-    if (!sha) continue;
+    if (!sha || (kind === "code" && combinedReading(combined, c.body, sha))) continue;
     const r = per.get(sha) ?? { sha, code: 0, security: 0 };
     r[kind]++;
     per.set(sha, r);
   }
-  return { per, designs };
+  const revisions = [...combined.values()].filter(r => r.combined > 1 || r.focused > r.allowed.focused);
+  return { per, designs, revisions };
 }
 
 const KINDS = ["code", "security"];
 
-// What one pull request's posted reviews hold past the rule: { revisions: [{ sha, code, security, allowed: { code,
-// security } }], designs }. `inline` is read only where a revision would be past one and its issue comments show no
-// sign of Codex's of that kind on it.
+// Only paired posts can need a further call for inline evidence.
 export function pastOne(issueComments, owner, inline = () => []) {
-  const { per, designs } = counted(issueComments, owner);
+  const { per, designs, revisions } = counted(issueComments, owner);
   const over = [...per.values()].filter(r => r.code > 1 || r.security > 1);
-  if (!over.length) return { revisions: [], designs };
+  if (!over.length) return { revisions, designs };
   let signed = codexSigned(issueComments, []);
   if (over.some(r => KINDS.some(k => r[k] > 1 && !signed(k, r.sha)))) signed = codexSigned(issueComments, inline());
-  const revisions = over.map(r => ({ ...r, allowed: Object.fromEntries(KINDS.map(k => [k, signed(k, r.sha) ? 1 : 2])) })).filter(r => KINDS.some(k => r[k] > r.allowed[k]));
-  return { revisions, designs };
+  const paired = over.map(r => ({ ...r, allowed: Object.fromEntries(KINDS.map(k => [k, signed(k, r.sha) ? 1 : 2])) })).filter(r => KINDS.some(k => r[k] > r.allowed[k]));
+  return { revisions: [...revisions, ...paired], designs };
 }
 
 // The pull requests merged into `branch` since `from` (a time in ms), newest updated first, of at most 10 pages: a pull
@@ -93,14 +106,15 @@ export function mergedSince(repo, branch, from, gh = ghApi) {
 // What the issue says of what was found: [{ number, revisions, designs }].
 export function body(found) {
   const one = (r, k) => `${r[k]} ${k} verdict${r[k] === 1 ? "" : "s"} (${r.allowed[k]} given: Codex gave ${r.allowed[k] === 1 ? "a sign" : "no sign, allowing a direct or fallback second"})`;
-  const verdicts = r => ["code", "security"].filter(k => r[k] > r.allowed[k]).map(k => one(r, k)).join(", ");
+  const verdicts = r => Object.keys(r.allowed).filter(k => r[k] > r.allowed[k]).map(k =>
+    KINDS.includes(k) ? one(r, k) : `${r[k]} ${k} verdict${r[k] === 1 ? "" : "s"} (${r.allowed[k]} given)`).join(", ");
   return [
     "**Possible repeated verdicts**",
     "",
-    `Over the last ${LOOK_HOURS} hours, check these merged pull requests for repeated reviews. These counts measure posted verdicts. The briefs show which sessions gave them. Under \`tasks/reviews.md\`, point 1, "The revision's reviewer and the second", allow two posted verdicts of a kind without a hosted sign, one otherwise. Check for direct readings, fallback and late results before judging duplication. Point 4 allows one design check before merge, repeated to check a blocking fix (\`core/scripts/review-sessions.mjs\`, which the look runs):`,
+    `Over the last ${LOOK_HOURS} hours, check these merged pull requests for repeated reviews. These counts measure posted verdicts. The briefs show which sessions gave them. Allow one combined verdict and one focused verdict only for material effects. For paired records allow two posts per duty without a hosted sign, one otherwise, and repeat design only to check a blocking fix. Check for direct readings, fallback and late results before judging duplication (tasks/reviews.md, point 1).`,
     "",
     ...found.flatMap(f => [
-      ...f.revisions.map(r => `- #${f.number}, revision ${r.sha.slice(0, 12)}: ${verdicts(r)}`),
+      ...f.revisions.map(r => `- #${f.number}, revision ${r.sha.slice(0, 12)}${r.base ? ` on ${r.base.slice(0, 12)}` : ""}: ${verdicts(r)}`),
       ...(f.designs ? [`- #${f.number}: ${f.designs} design check${f.designs === 1 ? "" : "s"} after one that found nothing blocking`] : []),
     ]),
     "",

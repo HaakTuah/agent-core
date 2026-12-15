@@ -4,7 +4,8 @@
 //     path-only.mjs does not prove, those the design check states keep their meaning. Of the pull request's comments
 //     written by an account the host gives its higher right and edited, where at all, by such accounts alone
 //     (owner-yes.mjs's countedOf; never its description, which its builder writes), the newest that opens
-//     "Design check:" decides: a path it names on a line of its own "Meaning unchanged:" is stated where the commit its
+//     "Design check:" or gives the design in a combined review decides (tasks/reviews.md, point 7).
+//     A path it names on a line of its own "Meaning unchanged:" is stated where the commit its
 //     first line names by its whole SHA holds that file as the same blob as the pull request's head. It states nothing
 //     where the pull request changes a file that decides the check (path-only.mjs's read: the description check, what
 //     it imports, its workflow and what that sets up), so the code that reads the statement is `main`'s. What it does
@@ -26,11 +27,41 @@ import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
 import { pathsOf } from "./review-lines.mjs";
+import { seen } from "./guards.mjs";
+import { combinedPost } from "./review-assessment.mjs";
+import { modeOf } from "./review-every.mjs";
 guardProcess();
 
 export { LINE, pathsOf } from "./review-lines.mjs";
 export const ABSENT = "absent";
 const DESIGN = /^Design check:[ \t]*([0-9a-f]{40})(?![0-9a-f])/u;
+
+// This reader runs on the merge checkout. Only the trusted parent can choose policy.
+// A draft can supply the design statement. The review statuses check posting time independently.
+function combinedAllowed(run) {
+  const path = ".github/review-policy.json";
+  const entry = run(["--literal-pathspecs", "ls-tree", "-z", "--full-tree", "HEAD^1", "--", path]);
+  if (entry === "") return true;
+  return /^100(?:644|755) blob /u.test(entry ?? "") && modeOf(run(["show", `HEAD^1:${path}`])) === "combined";
+}
+
+function designOf(notes, run, paths) {
+  const combined = run && combinedAllowed(run);
+  for (const note of [...notes].reverse()) {
+    if (!note.comment) continue;
+    const body = String(note.body), design = body.trimStart().match(DESIGN);
+    if (design) return { body, sha: design[1] };
+    if (!combined || !body.startsWith("Code review:")) continue;
+    const text = seen(body);
+    if (/^Focus:/mu.test(text)) continue;
+    const post = combinedPost(body, paths);
+    if (!post?.design || note.edited !== false
+        || post.base !== run(["rev-parse", "--verify", "--quiet", "HEAD^1"])?.trim()
+        || post.head !== run(["rev-parse", "--verify", "--quiet", "HEAD^2"])?.trim()) return null;
+    return { body: text, sha: post.head };
+  }
+  return null;
+}
 
 // Of `asked` (paths that ask the yes), those the newest design check among `notes` (countedOf's, in the host's order)
 // states keep their meaning, where the change it read is the change that merges: `blob(at, path)` gives the same blob
@@ -38,10 +69,10 @@ const DESIGN = /^Design check:[ \t]*([0-9a-f]{40})(?![0-9a-f])/u;
 // at "base", the base branch now; each may be ABSENT (a file the change adds or deletes, its text moved or merged),
 // none null. So a merge from the base branch whose settling undoes what the base branch changed in the file states
 // nothing, and the base branch's moving the file asks the design check again.
-export function stated({ notes, asked, blob, base }) {
-  const design = [...notes].reverse().find(n => n.comment && DESIGN.test(String(n.body).trimStart()));
+export function stated({ notes, asked, blob, base, run }) {
+  const design = designOf(notes, run, asked);
   if (!design) return [];
-  const sha = String(design.body).trimStart().match(DESIGN)[1], named = new Set(pathsOf(design.body)), from = base(sha);
+  const { sha, body } = design, named = new Set(pathsOf(body)), from = base(sha);
   const same = (p, x, y) => { const one = blob(x, p); return one !== null && one === blob(y, p); };
   return from === null ? [] : asked.filter(p => named.has(p) && same(p, sha, "head") && same(p, from, "base"));
 }
@@ -92,7 +123,7 @@ export function statedWhole({ cwd, repo, number, asked, gh = ghJson, run = args 
     if (!/^[0-9a-f]{40}$/u.test(String(got))) lost.push("the design check's merge base");
     return /^[0-9a-f]{40}$/u.test(String(got)) ? got : null;
   };
-  const paths = stated({ notes, asked, blob, base });
+  const paths = stated({ notes, asked, blob, base, run });
   return { paths, refused: [...new Set(lost)] };
 }
 

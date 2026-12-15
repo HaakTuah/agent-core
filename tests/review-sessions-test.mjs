@@ -1,5 +1,5 @@
 // Tests the count of review sessions a revision (scripts/review-sessions.mjs; tasks/reviews.md, point 1; #2048, #2466)
-// through stand-ins for GitHub's comments: one code and one security verdict a revision pass; a second of a kind is
+// through stand-ins for GitHub's comments: one combined verdict plus one focused where needed. In paired mode one code and one security verdict a revision pass; a second of a kind is
 // named where Codex gave a sign of that kind on the revision (its summary, a receipt for its code review, a find), and
 // given to the fallback reviewer where it gave none, a third named all the same; only the owner's posted reviews count,
 // a note that none is needed, a quoted line and a review that names no commit not; a design check after one that found
@@ -22,6 +22,25 @@ const code = sha => post(`Code review: ${sha}`), security = sha => post(`Securit
 const summary = (codeSha, securitySha) => ({ user: codex, created_at: at(), body: `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 ${JSON.stringify({ code_review: { commit_sha: codeSha, status: "completed" }, security_review: { commit_sha: securitySha, status: "completed" } })} -->\n<details>the table</details>` });
 const receipt = sha => ({ user: codex, created_at: at(), body: `<!-- codex-review-receipt:v1 -->\n\nCodex Review: no major issues.\n\n**Reviewed commit:** \`${sha}\`` });
 const find = (sha, security = false) => ({ user: codex, created_at: at(), original_commit_id: sha, in_reply_to_id: null, body: `${security ? "<!-- codex-security-review-finding:v1 -->\n" : ""}**![P2 Badge](https://img.shields.io/badge/P2-yellow)** a find` });
+
+const combined = (sha, effects = "none", base = C) => post(`Code review: ${sha}`, `Base: ${base}\nEffects: ${effects}\nDesign: checked.`);
+const focused = sha => post(`Code review: ${sha}`, `Base: ${C}\nFocus: authority`);
+const pair = [combined(A, "authority"), focused(A)];
+const legitimate = pastOne([...pair, summary(A, A), combined(B)], "owner");
+ok(!legitimate.revisions.length && !legitimate.designs, "an automatic start adds no duplicate to a combined and focused reading", JSON.stringify(legitimate));
+const changedBase = pastOne([...pair, combined(A, "none", B)], "owner");
+ok(!changedBase.revisions.length, "the same head on a changed base can need fresh judgment", JSON.stringify(changedBase));
+for (const [posts, kind] of [
+  [[combined(A), combined(A)], "combined"],
+  [[...pair, focused(A)], "focused"],
+  [[focused(A), combined(A)], "focused"],
+]) {
+  const repeated = pastOne(posts, "owner", () => { throw new Error("no hosted sign needed"); });
+  ok(repeated.revisions.length === 1 && repeated.revisions[0][kind] > repeated.revisions[0].allowed[kind],
+    "a second full reading, repeated focus and focus with no material effect are flagged", JSON.stringify(repeated));
+  const text = body([{ number: 9, ...repeated }]);
+  ok(text.includes(kind + " verdict") && text.includes("on cccccccccccc") && !text.includes("Codex"), "explain combined assignments without assuming a host", text);
+}
 
 // One of each a revision, on two revisions: nothing.
 let got = pastOne([code(A), security(A), code(B), security(B), summary(B, B)], "owner");

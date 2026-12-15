@@ -63,7 +63,6 @@ jobs:
       || startsWith(github.event.comment.body, '**Security review:')
       || startsWith(github.event.comment.body, 'Code review:')
       || startsWith(github.event.comment.body, '**Code review:')
-      || startsWith(github.event.comment.body, 'Review assessment:')
       || startsWith(github.event.comment.body, 'Design check:')
       || startsWith(github.event.comment.body, '**Design check:')))))) }}
     # (the job joins no group, since GitHub cancels a waiting job once a newer one of its group queues, which would lose

@@ -6,11 +6,12 @@
   `scripts/review-marks.mjs`, `scripts/clean-merges.mjs`, `scripts/power.mjs`, `scripts/pure-sync.mjs`, `tests/pure-sync-later-test.mjs`, `tests/pure-sync-fixture.mjs`, `scripts/pure-revert.mjs`, `scripts/own-head.mjs`, `scripts/comment-only.mjs`, `scripts/comment-only-yaml.mjs`, `scripts/runs-by-itself.mjs`, `scripts/comment-only-stage.mjs`,
   `scripts/queue-only.mjs`, `scripts/security-review-host.mjs`, `scripts/security-review-record.mjs`,
   `tests/security-review-workflow-test.mjs`, `tests/security-review-record-run-test.mjs`, `tests/comment-only-run-test.mjs`, `tests/nit-fix-test.mjs`: give each pull request's
-  head its code and security review statuses. On the core's default branch the checks match the assessment
-  for the base and head to posted verdicts and apply the counts for the effects declared (#2649). A shared
-  account cannot establish independence. The session checking the assignments verifies access, qualifications
-  and coverage before merging. On 15 December 2026 the core's Proc ruleset required neither review status.
-  Projects keep their existing counts and timing on sync (#2581). The checks also prove a sync or revert pure
+  head its code and security review statuses. Under combined review, both checks read the
+  independent code review for the actual base and head and require a focused second judgment on
+  material effects (#2649). Projects can keep paired review (#2581). An alias or shared login cannot
+  establish independence. The assigning session checks access, qualifications, the original answers
+  and actual coverage. On 15 December 2026 the core's Proc ruleset required neither review status.
+  The checks also prove a sync or revert pure
   or a pull request queue-only, read which later commits touch nothing that runs with power or only a nit's
   places (#2048), and compare the status with the host's own record of reviews and rights (#626).
   *Runs:* the runners, with the host's statuses, and the recorder by hand or at the core's monthly state report.

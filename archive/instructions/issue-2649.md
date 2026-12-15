@@ -34,4 +34,17 @@ The index, and how an item is written: `archive/instructions.md`.
        The adopted check keeps proved updates and confirmed coverage of unchanged effects. A
        verdict on a different duty cannot prove a fix. Retain an eligible earlier pair together
        for the duty it covered and reassess disagreements against the resolving evidence.
+       The owner's correction of 15 December (comment 7728792811) supersedes conflicting earlier
+       directions here. In the core and its copies, one independent reviewer covers compatible
+       duties including design in one reading. An extra reader must add specific protection.
+       Challenge material changes to authority, safeguards, irreversible exposure or important
+       proof independently a second time, focused on those consequences. Check the actual effects
+       and evidence. Never claim unavailable specialist coverage. Keep stronger project choices.
+       A provider, hosted review or extra subscription must never be essential to the default.
+       Floor rule 8 and the review guidelines ask what changed across a boundary and which
+       actual evidence verifies the required safeguard. An adversarial reader challenges the
+       assumption. No search for vulnerabilities is a condition of ordinary review.
+       Reuse proof for unchanged inputs. A conservative whole-suite selection need not duplicate
+       the host's full run locally. Keep evidence for the change, local-only and network cases
+       and failures. Review must not wait on a check that needs the review first.
        Changes: #397.9, #1134.1, #1134.3, #1134.4, #2048, #2497, #2581.

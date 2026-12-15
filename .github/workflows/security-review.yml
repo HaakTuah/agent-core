@@ -1,20 +1,12 @@
 # The security-review check (floor rule 8: a PR that touches a way in merges only after its security review has run, and
 # none with a blocking security finding open), for every project that takes the core: it gives the head commit of each
 # open pull request that is no draft a commit status, "security-review", that says whether its security review has run,
-# and beside it a second, "code-review", that says whether a code review running on that commit has finished, and
-# whether a pull request that needs a code review has had one (scripts/code-review-wait.mjs; tasks/reviews.md,
-# "Which" and point 2: a review already running is waited for, and one that hangs is taken over, its review posted in a
-# comment that opens "Code review:" naming the commit by its whole SHA, which ends the wait; such a comment starts the
-# job only where the check is not advisory, since an advisory status passes anyway and the next push or Codex's own
-# summary rewrites it, so that no project starts a job for it it did not start before). The same status waits, too,
-# while the newest posted review of a kind from such an account declares no line of its findings or of its score,
-# and, in the core's own repository, while a design-checked pull request has no "Design check:" of its head, which
-# starts the job as "Code review:" does (scripts/review-marks.mjs; tasks/reviews.md, points 3 and 4; #551, #710).
-# The security-review status also waits for code review where due (#1339). A project may require
-# the combined status. The core requires both by procedure. Its assessment comment starts the same
-# default-branch checks as a code verdict. An explicit scope decision can establish that no security
-# duty applies to a routine change (tasks/reviews.md point 3). No such decision counts as a review.
-# Proof is the summary Codex's own app keeps on the pull request, saying its security review is completed, or a comment
+# and beside it the "code-review" status. The default checks the same combined Code review in each,
+# including protective coverage, the design where due and a focused answer on material consequences.
+# The installed policy comes only from .github/review-policy.json on the default branch (#2649).
+# security-review also waits for code-review wherever due (#1339). An advisory status still reports
+# at the previous cadence. A real hosted start or open finding still binds.
+# Under paired policy and for separate security duties, proof comes from the hosted summary or a comment
 # that opens "Security review:" from the repository's owner, a person the host lets write (in a team's project, each
 # owner: kinds/teams.md; the job reads each such commenter's rights from GitHub, #412), or an account the caller
 # names (the input "reviewers"), which is how the fallback reviewer's or another reviewer's is posted
@@ -130,7 +122,6 @@ jobs:
       || startsWith(github.event.comment.body, '**Security review:')
       || (!inputs.advisory && (startsWith(github.event.comment.body, 'Code review:')
       || startsWith(github.event.comment.body, '**Code review:')
-      || startsWith(github.event.comment.body, 'Review assessment:')
       || startsWith(github.event.comment.body, 'Design check:')
       || startsWith(github.event.comment.body, '**Design check:')))))))) }}
     # one at a time for a pull request, in the order they came: the last to run has read the newest comments
@@ -428,7 +419,7 @@ jobs:
           # such script, and says nothing of it); the security-review status, which a ruleset requires where this one is
           # not, waits too while it waits (CODE; #1339), and where the script fails, it is read as not worked out, which
           # waits, never as a pass
-          # Both direct readers bind the assessment to the default branch they run from.
+          # Both direct readers bind the review to the default branch they run from.
           # The pull API's base.sha can lag that branch. Keep its response intact for the proofs.
           REVIEW_BASE=$(git rev-parse --verify 'HEAD^{commit}' 2>/dev/null) || REVIEW_BASE=
           export REVIEW_BASE

@@ -8,9 +8,8 @@
 import { RUNS } from "./runs-by-itself.mjs";
 import { mayRun } from "./power.mjs";
 import { WAIT, flat } from "./review-codex.mjs";
-import { SHA, named } from "./review-stands.mjs";
-import { assigned } from "./review-assessment.mjs";
-import { impactOf, missingOf, requiredReview, projectWait } from "./review-every.mjs";
+import { SHA } from "./review-stands.mjs";
+import { missingOf } from "./review-every.mjs";
 import { CHECKS } from "./review-status.mjs";
 import { postedKind } from "./review-comments.mjs";
 import { own } from "./own-mend.mjs";
@@ -25,25 +24,15 @@ const withPower = (file, copy, power) => (power instanceof Set ? [file.filename,
 // and, given `every` (a pull request every review is asked of: review-every.mjs, #2581), the same count whatever it
 // changes: Codex's and the revision's reviewer's, or two posted, one after the ready mark
 export function floorTwo(verdict, given) {
-  if (given.pure === true) return verdict;
-  const duties = given.every ? impactOf(given.pull, given.list, flat(given.files), given.checkout, given) : undefined;
-  if (duties?.scope > given.ready && Number.isFinite(given.ready) && given.untouched
-      && given.power instanceof Set && !given.power.size) {
-    return { sha: verdict.sha, done: true, impact: duties.impact, why: "code reader confirmed no security duty on this revision" };
-  }
-  if (!verdict.done) return verdict;
-  return duties === undefined ? earlier(verdict, given) : assessed(verdict, given, duties);
-}
-
-function earlier(verdict, given) {
-  const { sha, posted, late = posted, review, bound, every = false } = given;
-  const three = asksTwo(given);
+  const { sha, pull, files, posted, late = posted, review, bound, pure, copy, power, every = false } = given;
+  if (!verdict.done || pure === true) return verdict;
+  const three = asksTwo({ sha, pull, files, posted, copy, power });
   if (!three && !every) return verdict;
   const codexDone = review !== null && typeof review === "object" && review.status === "completed";
   // (where Codex's has not run, two posted, one of them after the ready mark, `late`, in its place: #2497; floor rule
   // 3's two keep the count that stood)
   const floor = three ? missingOf({ codexDone, posted, late }) : null;
-  const missing = floor ?? (every ? everyMissing(codexDone, given, three) : null);
+  const missing = floor ?? (every ? everyMissing(codexDone, given) : null);
   if (missing !== null) {
     // (while Codex's runs, where `every` is asked too, its words name the wait that floor rule 3's do not)
     const why = floor !== null && !(every && given.running === true) ? own`floor rule 3 asks two. Mend: the fallback reviewer reviews, posts the second, or comment-only.mjs's printout for ${sha.slice(0, 7)}` : everyWhy(missing, codexDone, given.running === true);
@@ -56,24 +45,8 @@ function earlier(verdict, given) {
 // Codex's has not completed, or the second; while Codex's runs (`running`), any of them is to wait for it first, the
 // fallback's past point 3's wait (review-codex.mjs's WAIT)
 const everyWhy = (missing, codexDone, running) => running ? own`Codex's runs. Mend: start+${WAIT.security / 60000}m, ${CHECKS}`
-  : projectWait(missing) ?? (missing !== "posted" ? own`second review due. Mend: fallback ${CHECKS}`
-  : codexDone ? own`Codex's alone ran. Mend: ${CHECKS}` : own`security review not posted. Mend: ${CHECKS}`);
-// The adopted assessment replaces the earlier path trigger only with complete inputs.
-// Require the head for a consequential duty. A light path does not prove the effect unchanged.
-function assessed(verdict, given, duties) {
-  const { pull, files, power, bound, running } = given;
-  if (!duties || !(power instanceof Set) || !Array.isArray(files) || !whole(pull, files))
-    return { ...verdict, done: !bound, why: projectWait("scope") };
-  const pair = duties.security === 2;
-  const done = duties.prior.includes("security"); // a reverified earlier pair only
-  // Power proves only that a commit is light. The assessment must also confirm
-  // that the earlier single reading still covers this duty on the new revision.
-  const standing = (given.standing ?? []).filter(c => c.id === duties.coverage || named(c.body).some(at => given.chain?.has(at)));
-  const missing = everyMissing(done, { ...given, standing }, pair, pair, duties);
-  if (missing === null) return { ...verdict, impact: duties.impact };
-  return { ...verdict, done: !bound, why: everyWhy(missing, done, running === true) };
-}
-
+  : missing !== "posted" ? own`second review due. Mend: fallback ${CHECKS}`
+  : codexDone ? own`Codex's alone ran. Mend: ${CHECKS}` : own`security review not posted. Mend: ${CHECKS}`;
 // whether floor rule 3 asks two: what runs with power changed beyond its pins (a list cut short counts so), and no
 // printout of comments alone is posted for the head
 const asksTwo = ({ sha, pull, files, posted, copy, power }) => files !== undefined && (!whole(pull, files) || flat(files).some((file) => withPower(file, copy, power) && !pinsAlone(file))) && !posted.some((comment) => commentsAlone(comment.body, sha));
@@ -82,11 +55,9 @@ const asksTwo = ({ sha, pull, files, posted, copy, power }) => files !== undefin
 // which floor rule 3's own count does not ask); while Codex's runs the caller gives only those posted after it began,
 // since a stalled Codex's is not told from a running one (floor rule 8)
 const isReview = (comment) => postedKind(comment.body) === "security";
-const everyMissing = (codexDone, { sha, pull, ready, power, posted, late = posted, waited = late, standing = posted }, three, exact = false, duties = undefined) => {
-  const clear = standing.filter(comment => isReview(comment) && (!exact || named(comment.body).includes(sha)));
-  const stands = assigned(duties, "security", clear);
-  return requiredReview(pull, "security", { ready, codexDone, posted: stands, late: stands.filter((comment) => waited.includes(comment)), standing: stands },
-    three || !(power instanceof Set));
+const everyMissing = (codexDone, { posted, late = posted, waited = late, standing = posted }) => {
+  const stands = standing.filter(isReview);
+  return missingOf({ codexDone, posted: stands, late: stands.filter((comment) => waited.includes(comment)), standing: stands });
 };
 
 // whether a pull request's files are those of a queue-only one, which its caller proved with queue-only.mjs (#750): the

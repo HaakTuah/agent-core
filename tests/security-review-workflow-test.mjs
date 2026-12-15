@@ -33,6 +33,9 @@ function fixture(tmp, env) {
     fs.copyFileSync(path.join(root, ".node-version"), path.join(repo, at, ".node-version"));
   }
   const git = (...args) => execFileSync("git", args, { cwd: repo, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  // Most cases exercise the prior paired policy, including its historical cutoff.
+  fs.mkdirSync(path.join(repo, ".github"));
+  fs.writeFileSync(path.join(repo, ".github/review-policy.json"), '{"mode":"paired"}');
   git("init", "-q", "-b", "main");
   git("add", "-A");
   git("commit", "-q", "-m", "the default branch");
@@ -75,7 +78,7 @@ function runCase(fx, env, tmp, { files = [{ filename: "notes.txt" }], cut = 0, c
   reviewed = SEEN, comments = [], data = {}, inputs = { advisory: false, root: "." }, missing = [], broken = [], action = "synchronize", base = {}, copyAt = null, head = HEAD, stand = {}, run = null, draft = false } = {}) {
   const dir = fs.mkdtempSync(path.join(tmp, "case-"));
   const ghData = path.join(dir, "data.json"), ghLog = path.join(dir, "log");
-  const repoOf = { full_name: "someone/project" };
+  const repoOf = { full_name: "someone/project", id: 44, default_branch: "main" };
   const pull = { number: 7, state: "open", draft, created_at: OPENED, changed_files: files.length + cut, commits: commits.length,
     head: { sha: head, ref: "change", repo: repoOf }, base: { sha: BASE, ref: "main", repo: { ...repoOf, owner: { login: "someone" } } }, user: { login: "someone" } };
   const state = { code_review: { commit_sha: reviewed, status: "completed" }, security_review: { commit_sha: reviewed, has_any_findings: false, has_unresolved_findings: false, status: "completed" } };
@@ -213,6 +216,20 @@ const realGit = execFileSync(process.platform === "win32" ? "where" : "which", [
 const fxGit = (...args) => execFileSync("git", args, { cwd: fx.repo, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const proved = fxGit("rev-parse", "HEAD"), reverter = fxGit("commit-tree", "HEAD^{tree}", "-p", proved, "-m", "a revert");
 fxGit("update-ref", "refs/heads/a-revert", reverter);
+// An unconfigured project with the core under core/. Only the installed checkout can
+// supply the base, even though the pull API reports BASE and the PR changes policy.
+const combined = { ...member("someone", [
+  `Code review: ${reverter}`, `Base: ${proved}`, "Reader: fresh", "Writers: builder", "Effects: none",
+  "Reason: No change to who can act.", "Checks: Compared `.github/review-policy.json` with defaults.",
+  "Stance: regular.", "No findings.",
+].join("\n"), "OWNER"), id: 222 };
+const installed = (extra = {}) => run({ head: reverter, commits: [{ sha: reverter, parents: [{ sha: proved }] }],
+  files: [{ filename: ".github/review-policy.json" }], inputs: { advisory: false, root: "core" },
+  data: { "issues/7/comments": [combined] }, ...extra });
+const direct = installed({ missing: [".github/review-policy.json"] });
+const paired = installed();
+ok(direct.passed && [direct.security, direct.code].every(s => s?.state === "success" && s.description.includes("combined"))
+  && paired.passed && paired.security?.state === "pending", "the installed project policy selects combined by default and keeps a chosen pair", show(direct) + show(paired));
 const shims = path.join(tmp, "shims");
 fs.mkdirSync(shims);
 fs.writeFileSync(path.join(shims, "git"), `#!/bin/sh\nls=; for a in "$@"; do [ "$a" = ls-remote ] && ls=1; last=$a; done\nif [ -n "$ls" ]; then [ "$last" = refs/heads/main ] && printf '%s\\trefs/heads/main\\n' "$LS_REMOTE"; exit 0; fi\nexec "${slash(realGit)}" "$@"\n`, { mode: 0o755 });
