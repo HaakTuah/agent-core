@@ -130,8 +130,8 @@ one declared entrance.
   November 2026 three codebases held 19, 54 and 79 functions with more than 30 branch points, the worst in the files
   changed most. Held by the shape check.
 - **No layer without a second use** (#310, point 4). By default code takes no interface, abstract base or layer of
-  indirection with a single implementation, save at a declared boundary: a system's entrance, or one that has a contract
-  ("A boundary that crosses a repository or a process has a contract"). Nothing changes it. The trigger is a second
+  indirection with a single implementation, save at a declared boundary: a system's entrance or a boundary with a
+  contract, such as one between repositories or processes (#310, point 2). Nothing changes it. The trigger is a second
   real use: its builder writes the interface then, in that pull request. It does not mean refusing an interface a
   framework asks for, nor taking out one that stands outside the cleaning lane. Reason: strict isolation has a known
   failure in interfaces nobody needs, each a file a reader opens to find one implementation. Held by the reviews and
