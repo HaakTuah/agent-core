@@ -131,7 +131,7 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      review on the head needs no replacement. A replacement follows point 12. A reading stands
      across merges from the default branch proved conflict-free by `scripts/clean-merges.mjs`.
      Resolving a conflict is new content. Reason: a review once counted for work nobody read.
-     Held in part by `scripts/security-review.mjs` and `scripts/code-review-wait.mjs`.
+     Held in part by the two review checks named in point 12's auto-merge rule.
    - **A fix is checked by its finding's reviewer; a light commit carries the security review** (#1134).
      Ask the finding's reviewer or its replacement under point 7 for the fix alone. Preserve covered
      work and check any new effect. In combined mode confirm coverage on the current base and head.
