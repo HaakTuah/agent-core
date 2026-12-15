@@ -10,7 +10,7 @@ import { mayRun } from "./power.mjs";
 import { WAIT, flat } from "./review-codex.mjs";
 import { SHA } from "./review-stands.mjs";
 import { missingOf } from "./review-every.mjs";
-import { CHECKS } from "./review-status.mjs";
+import { CHECKS, RIGHTS_UNREAD } from "./review-status.mjs";
 import { postedKind } from "./review-comments.mjs";
 import { own } from "./own-mend.mjs";
 
@@ -34,12 +34,26 @@ export function floorTwo(verdict, given) {
   const floor = three ? missingOf({ codexDone, posted, late }) : null;
   const missing = floor ?? (every ? everyMissing(codexDone, given) : null);
   if (missing !== null) {
-    // (while Codex's runs, where `every` is asked too, its words name the wait that floor rule 3's do not)
-    const why = floor !== null && !(every && given.running === true) ? own`floor rule 3 asks two. Mend: the fallback reviewer reviews, posts the second, or comment-only.mjs's printout for ${sha.slice(0, 7)}` : everyWhy(missing, codexDone, given.running === true);
+    const why = missingWhy(given, codexDone, three, floor, missing);
     // a pull request whose head does not hold this check as the default branch does stood before it came: reported
     return bound ? { sha, done: false, why } : { sha, done: true, why: `before this check came, so not waited for: ${why}` };
   }
   return three ? { ...verdict, why: `${verdict.why}; floor rule 3's two are there` } : verdict;
+}
+// While Codex's runs, where `every` is asked too, its words name the wait that floor rule 3's do not.
+function missingWhy(given, codexDone, three, floor, missing) {
+  const { sha, every } = given;
+  if (given.bound && given.extra && missedPost(given, codexDone, three)) return RIGHTS_UNREAD;
+  return floor !== null && !(every && given.running === true) ? own`floor rule 3 asks two. Mend: the fallback reviewer reviews, posts the second, or comment-only.mjs's printout for ${sha.slice(0, 7)}` : everyWhy(missing, codexDone, given.running === true);
+}
+// Does the uncounted review supply the missing post, including any wait for Codex? This changes only the mend.
+function missedPost(given, codexDone, three) {
+  const extra = given.extra();
+  if (!extra.posted.length) return false;
+  const posted = given.posted.concat(extra.posted), late = given.late.concat(extra.posted.filter(given.afterReady));
+  if (three && missingOf({ codexDone, posted, late })) return false;
+  const standing = given.standing.concat(extra.posted), waited = given.waited.concat(extra.inPlace.filter(given.afterReady));
+  return !given.every || everyMissing(codexDone, { posted, late, standing, waited }) === null;
 }
 // the words of what `every` misses: no posted review of the head beside Codex's completed one, none at all where
 // Codex's has not completed, or the second; while Codex's runs (`running`), any of them is to wait for it first, the

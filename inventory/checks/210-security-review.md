@@ -3,7 +3,7 @@
   `scripts/review-stands.mjs`, `scripts/review-two.mjs`, `scripts/review-every.mjs` and `scripts/review-status.mjs`, `scripts/code-review-wait.mjs` with its part `scripts/codex-asks.mjs`, `scripts/nit-fix.mjs`,
   `scripts/review-marks.mjs`, `scripts/clean-merges.mjs`, `scripts/power.mjs`, `scripts/pure-sync.mjs`, `tests/pure-sync-later-test.mjs`, `tests/pure-sync-fixture.mjs`, `scripts/pure-revert.mjs`, `scripts/own-head.mjs`, `scripts/comment-only.mjs`, `scripts/comment-only-yaml.mjs`, `scripts/runs-by-itself.mjs`, `scripts/comment-only-stage.mjs`,
   `scripts/queue-only.mjs`, `scripts/security-review-host.mjs`, `scripts/security-review-record.mjs`,
-  `tests/security-review-workflow-test.mjs`, `tests/security-review-record-run-test.mjs`, `tests/comment-only-run-test.mjs`, `tests/nit-fix-test.mjs`: give each pull request's
+  `tests/review-reason-test.mjs`, `tests/security-review-workflow-test.mjs`, `tests/security-review-record-run-test.mjs`, `tests/comment-only-run-test.mjs`, `tests/nit-fix-test.mjs`: give each pull request's
   head the statuses that say whether its security review has run and a running code review has finished, and, of one
   opened from review-every.mjs's day, whether every review of each kind it asks has answered, each posted one standing
   for the head (#2581), prove a sync

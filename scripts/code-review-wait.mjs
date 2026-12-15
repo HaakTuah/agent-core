@@ -79,7 +79,7 @@ import { CORE } from "./core-address.mjs";
 import { copyHeld, coreItself } from "./core-path.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { PROVED, RECEIPT, REVIEWED, blockingOf, codexFind, postedKind } from "./review-comments.mjs";
-import { formOf, marksWait } from "./review-marks.mjs";
+import { formOf, marksWait, unreadFor } from "./review-marks.mjs";
 import { codexAsksWait } from "./codex-asks.mjs";
 import { folded, inToolFolder, ruleByName, ruleFiles, toolFolders, wayLinks } from "./rule-files.mjs";
 import { CODE_SINCE, RUNNING, UNREAD, WAIT, beganOf, codexState, codexs, newest, sinceBegun } from "./review-codex.mjs";
@@ -137,7 +137,8 @@ function withMarks(verdict, pull, list, commits, files, bound, merges, more, che
   const carried = commits === undefined ? undefined : standsFrom(pull, flat(commits), verdict.sha, merges, fixesOf(commits, checked));
   const core = String(pull.base?.repo?.full_name).toLowerCase() === CORE.toLowerCase();
   const whose = counted(pull, more?.reviewers, writersOf(more?.rights));
-  const why = marksWait({ pull, comments: list, files: files === undefined ? undefined : flat(files), chain, carried, whose, core, bound, commits: commits === undefined ? undefined : flat(commits) }) ?? codexAsksWait(pull, list, whose);
+  const unread = () => unreadFor(pull, list, ANY, more, at => carried?.has(at) ?? at === verdict.sha);
+  const why = marksWait({ unread, pull, comments: list, files: files === undefined ? undefined : flat(files), chain, carried, whose, core, bound, commits: commits === undefined ? undefined : flat(commits) }) ?? codexAsksWait(pull, list, whose);
   if (why === null) return verdict;
   return bound ? { sha: verdict.sha, done: false, why } : { sha: verdict.sha, done: true, why: `before this check came, so not waited for: ${why}` };
 }
@@ -154,10 +155,15 @@ function withEvery(verdict, { pull, list, review, began, commits, files, rules, 
   const carried = standsFrom(pull, flat(commits), verdict.sha, merges, fixesOf(commits, checked));
   const { running, posted, inPlace } = sinceBegun(postedOf(list, pull, bound, more), review, began, WAIT.code, Date.parse(pull.created_at));
   const standing = posted.filter((comment) => named(comment.body).some((at) => chain.has(at) || (carried.has(at) && blockingOf(comment.body) === 0)));
-  const missing = missingOf({ codexDone: review !== null && typeof review === "object" && review.status === "completed", posted: standing, late: standing.filter((comment) => inPlace.includes(comment)), standing });
+  const codexDone = review !== null && typeof review === "object" && review.status === "completed";
+  const late = standing.filter(comment => inPlace.includes(comment));
+  const missing = missingOf({ codexDone, posted: standing, late, standing });
   if (missing === null) return verdict;
+  const unread = unreadFor(pull, list, POSTED, more, at => carried.has(at));
+  const extra = sinceBegun(unread, review, began, WAIT.code, Date.parse(pull.created_at));
+  const lost = bound && unread.length && missingOf({ codexDone, posted: standing.concat(extra.posted), late: late.concat(extra.inPlace) }) === null;
   // (while Codex's runs, on any commit, the mend is to wait for it first, as point 2 says, and as the security side's)
-  const why = running ? own`Codex's runs. Mend: start+${WAIT.code / 60000}m, fallback posts: ${formOf("Code review")}`
+  const why = lost ? RIGHTS_UNREAD : running ? own`Codex's runs. Mend: start+${WAIT.code / 60000}m, fallback posts: ${formOf("Code review")}`
     : missing === "posted" ? own`code review not posted. Mend: new comment opens: ${formOf("Code review")}` : own`second code review due. Mend: fallback posts: ${formOf("Code review")}`;
   return bound ? { sha: verdict.sha, done: false, why } : { sha: verdict.sha, done: true, why: `before this check came, so not waited for: ${why}` };
 }
@@ -343,7 +349,10 @@ const foundNothing = (at, all, { shas = [], bound = true } = {}) => {
 function judgeWith(sha, list, review, pull, commits, files, rules, bound, merges, copy, more, checked = new Set(), barred = new Set(), open = new Set(), held = undefined) {
   const posted = lateShas(list, pull, bound, more);
   // (a check of a fix posted on the draft never ends the wait on Codex's running review: only one after the ready mark)
-  if (review !== null && typeof review === "object" && review.commit_sha === sha && RUNNING.includes(review.status)) return whileRunning(sha, lateShas(list, pull, bound, { ...more, found: Infinity }), bound, held);
+  if (review !== null && typeof review === "object" && review.commit_sha === sha && RUNNING.includes(review.status)) {
+    const lost = () => unreadFor(pull, list, POSTED, more, at => at === sha).some(afterReady(more.ready));
+    return whileRunning(sha, lateShas(list, pull, bound, { ...more, found: Infinity }), bound, held, lost);
+  }
   if (commits === undefined || files === undefined || (whole(pull, files) && !needs(pull, flat(files), rules, copy, more?.folders ?? [], more?.all === true))) return { sha, done: true, why: "no code review is running" };
   // (one its caller proved queue-only, its files as queueOnly reads them, needs none: floor rule 8, #750)
   if (more?.queue === true && queueOnly(pull, files, copy)) return { sha, done: true, why: "queue-only, as queue-only.mjs proves: no code review needed" };
@@ -358,10 +367,11 @@ function judgeWith(sha, list, review, pull, commits, files, rules, bound, merges
 // while Codex's code review runs on the head: a code review of the head posted ends the wait, save where a finding of
 // Codex's is open on the head's line (`held`), which the status names, since Codex's run ending settles it not; from
 // before the check, the run is waited for as before
-function whileRunning(sha, posted, bound, held) {
+function whileRunning(sha, posted, bound, held, lost) {
   const short = sha.slice(0, 7);
   if (held !== undefined && bound) return { sha, done: false, why: openWhy(held) };
   if (posted.has(sha) && held === undefined) return { sha, done: true, why: `a code review of ${short} is posted, so Codex's running one is not waited for` };
+  if (held === undefined && lost()) return { sha, done: false, why: RIGHTS_UNREAD };
   return { sha, done: false, why: own`Codex's code review of ${short} is still running. Mend: wait for it` };
 }
 // the commits a code review that found nothing blocking ran on, from which a review stands across checked fixes and a
