@@ -1,6 +1,6 @@
 {
   "rule": "roles/shared/review-guidelines.md: Its stance is its brief's",
   "holder": ["check: scripts/code-review-wait.mjs, in part"],
-  "behind": ["#397.1"],
+  "behind": ["#397.1", "#2649"],
   "number": "correction: does not work; outcome: robust"
 }

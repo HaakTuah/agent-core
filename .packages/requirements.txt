@@ -2,14 +2,14 @@
 # wheels, installed by scripts/install.mjs pypi into .packages/pypi/, which git does not track (#654): Semgrep's engine,
 # which the code scan runs (scripts/code-scan.mjs; #546), installed only in the scan's own step; and zizmor, which the
 # workflow check runs (scripts/workflows.mjs; #580), installed alone by scripts/workflow-tools.sh outside the repository.
-semgrep==1.187.0 \
-    --hash=sha256:38de220f8def043060e62d3366fb79ae98fad0fa46e29dd0737734d320ca5ff2 \
-    --hash=sha256:79f0a3dc63607fada4ae2225599ab5eef8005124a8484814184df72805afcfc0 \
-    --hash=sha256:8639823c9a850549e3ddcc8d33ba4c78141a4a9c7fafebc8b0b83f53995faf58 \
-    --hash=sha256:a44a8f486719e69fe38c451c70b4808bed5532bbcb4c25a8dd04a74617dfcca0 \
-    --hash=sha256:a667205ac1244b2d0c38ab5ee7812bb679f51893c8d1484128c60729415bce3d \
-    --hash=sha256:ad160ed527bd153b96616814366a6d17f451d37babf75df6705327aede0cc8bd \
-    --hash=sha256:fc28bd9430e042299aab11315839732fca10786acae34b9f2c9cc6ad3b0dda0a
+semgrep==1.188.0 \
+    --hash=sha256:0dbff156fc6212c4d9975927c03b986fb61c1d04b1df15058977fb0e8ee9a6d9 \
+    --hash=sha256:0e3090a2e50762f8fb2f36f298a1c2ae8dac84f5be5b2af941ad327d682fb12e \
+    --hash=sha256:3f735055464fd2d3737b479d4e965d47e93803c59c872678efce552e84c69d9f \
+    --hash=sha256:50f8a51e9bdf620772218b94c27eeb1effbbb5130ed6945aa585cab40ad88194 \
+    --hash=sha256:6ed5b3ab6542d5b6ca29d44e227362160427ab13019c52a03ebfcc8f63c4087d \
+    --hash=sha256:8d3fa81e5481ea5ca1b6992baa31eba9bf8a1e3d8b2f9357a4ea5dc087430ea5 \
+    --hash=sha256:b4cbd8064c1143446edd69e359e9561758d0d656f8293c508838fd93089b7bca
 zizmor==1.33.1 \
     --hash=sha256:05d49c0ba1ba20531b1abe24d839dac3a6d5600d81944547015195d7cfccf336 \
     --hash=sha256:0927b0f2f86d67a98444ae7fe2529963e29ffc3acff73e588f479f33361c926c \

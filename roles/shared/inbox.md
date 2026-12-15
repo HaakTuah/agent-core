@@ -57,7 +57,7 @@ Read at the start of every task.
   reaches `main`, never by hand. One an owner or GitHub's job filed, open past the shape check's mark `bug-age` (7
   days) with no fix in flight and no waiting state, is counted in the scheduled look's issue, whose taker, or the
   orchestrator, starts the fixes oldest first, deciding only their order and whether one is a feature (relabelled) or
-  already fixed (closed by its fix's commit) (#2222). Nothing changes it. It does not mean a fix passes a gate for its
+  already fixed (closed by its fix's commit). Nothing changes it. It does not mean a fix passes a gate for its
   age, or another repository's bug is counted. Reason: a bug no lane takes sits until a person counts. Held, in part,
   by GitHub's closing words and `scripts/look.mjs`.
 - **The core itself** (`core/`, a copy of its repository, changed there alone): a fault, idea or question about it is

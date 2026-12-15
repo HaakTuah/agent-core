@@ -17,9 +17,9 @@ export const EVERY = 2;
 // The outcomes' direct measures (outcomes.mjs; #302) that a count gives, whose counts a pruning records: a median's
 // measure gives only how many cases it read, not its value, so it is left out.
 export const DIRECT = MEASURES.filter(m => m.direct && !m.median);
-const ABOUT = "The prunings of the core's rules (scripts/pruning.mjs; core-changes/holders.md, \"Rules are pruned by their numbers\"): each pruning's day, the model of the session that took it, the span its counts read (from inclusive, to exclusive by run creation time for workflow runs, older records lack the exact end), each rule's number as it counted then (\"numbers\"), the count of each outcome's direct measure (\"direct\") and of each kind of correction (\"corrections\"), the failed steps of the runs on a pull request, by workflow and step (\"fired\"), each such step's cost (\"checks\": fired, wrongly, rounds, seconds a run, weak; scripts/check-cost.mjs), each rule's citations (\"cited\"), what the three questions read (#2407): the merged pull requests (\"merged\"), how often each file was named on their line \"Read for it:\" (\"picked\"), the numbers of the bugs that name each check or its test (\"bugs\"), the pull requests whose review findings named each rule (\"rounds\") and the corrections that name it (\"prevented\"), and each staged case's verdict with the rules it holds taken out (\"without\"), and \"recorded\" once its counts are written, which ends it. Written by `node scripts/pruning.mjs --read` and `--record`; committed in a pull request of its own.";
+const ABOUT = "The prunings of the core's rules (scripts/pruning.mjs; core-changes/holders.md, \"Rules are pruned by their numbers\"): each pruning's day, the model of the session that took it, the span its counts read (from inclusive, to exclusive by run creation time for workflow runs, older records lack the exact end), each rule's number as it counted then (\"numbers\"), the count of each outcome's direct measure (\"direct\") and of each kind of correction (\"corrections\"), the failed steps of the runs on a pull request, by workflow and step (\"fired\"), the workflow revisions those keys refer to (\"fireRevisions\") and workflows with failures that could not be attributed (\"unreadFires\"), each such step's cost (\"checks\": fired, wrongly, rounds, seconds a run, weak; scripts/check-cost.mjs), each rule's citations (\"cited\"), what the three questions read (#2407): the merged pull requests (\"merged\"), how often each file was named on their line \"Read for it:\" (\"picked\"), the numbers of the bugs that name each check or its test (\"bugs\"), the pull requests whose review findings named each rule (\"rounds\") and the corrections that name it (\"prevented\"), and each staged case's verdict with the rules it holds taken out (\"without\"), and \"recorded\" once its counts are written, which ends it. Written by `node scripts/pruning.mjs --read` and `--record`; committed in a pull request of its own.";
 
-// The record: { prunings: [{ at, model, from, to, numbers, direct, corrections, fired, checks, cited, merged, picked, bugs,
+// The record: { prunings: [{ at, model, from, to, numbers, direct, corrections, fired, fireRevisions, unreadFires, checks, cited, merged, picked, bugs,
 // rounds, prevented, without, recorded }] }, oldest
 // first, `at` the day a pruning began; `recorded` once --record has written its counts, which ends it.
 export function readRecord(root = ROOT) {
@@ -29,8 +29,16 @@ export function readRecord(root = ROOT) {
 export const writeRecord = (record, root = ROOT) => fs.writeFileSync(path.join(root, RECORD), `${JSON.stringify({ about: ABOUT, prunings: record.prunings }, null, 2)}\n`);
 export const ordered = record => [...record.prunings].filter(p => /^\d{4}-\d\d-\d\d$/u.test(String(p?.at))).sort((a, b) => a.at.localeCompare(b.at));
 
-// The generation of a model: the first whole number of its id or name ("claude-opus-5-5" gives 5), or null.
-export const generation = model => { const m = /\d+/u.exec(String(model ?? "")); return m ? Number(m[0]) : null; };
+// The caller supplies its session's model id. The comparison convention uses the entire label: a letter-only
+// lineage name (words can be separated by hyphens, underscores or spaces), a separator, and a major number with
+// at most one numeric minor component. Each number has at most three digits and no leading zero, and only the
+// minor may be zero. Compare the same lineage and either two bare majors or two versions with the same minor separator.
+function version(model) {
+  if (typeof model !== "string") return null;
+  const m = /^([A-Za-z]+(?:[-_ ][A-Za-z]+)*)[-_ ]([1-9]\d{0,2})(?:([.-])(?:0|[1-9]\d{0,2}))?$/u.exec(model.trim());
+  return m && { lineage: m[1].toLowerCase(), major: Number(m[2]), minorSeparator: m[3] };
+}
+export const generation = model => version(model)?.major ?? null;
 const monthIndex = month => { const [y, m] = String(month).split("-").map(Number); return y * 12 + m - 1; };
 const monthAt = i => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
 
@@ -43,9 +51,17 @@ export function due({ month, record, model = null }) {
   if (!last) return { due: true, why: "no pruning is recorded yet" };
   const then = last.at.slice(0, 7);
   if (monthIndex(month) - monthIndex(then) >= EVERY) return { due: true, why: `the last pruning was in ${then}, and one is due with every second report` };
-  const now = generation(model), was = generation(last.model);
-  if (now !== null && was !== null && now > was) return { due: true, why: `the model of this session (${model}) is of a newer generation than the last pruning's (${last.model})` };
-  return { due: false, why: `the last pruning was in ${then}; the next is due in ${monthAt(monthIndex(then) + EVERY)}` };
+  const calendar = `the last pruning was in ${then}; the next is due in ${monthAt(monthIndex(then) + EVERY)}`;
+  if (model === null) return { due: false, why: calendar };
+  const now = version(model), was = version(last.model);
+  if (!now || !was || now.lineage !== was.lineage || now.minorSeparator !== was.minorSeparator) {
+    return { due: false, why: `${calendar}. The model ids are incomparable` };
+  }
+  if (now.major > was.major) {
+    return { due: true, why: `the supplied model id (${model.trim()}) indicates a newer generation in the same lineage as the last pruning's id (${last.model.trim()})` };
+  }
+  const comparison = now.major === was.major ? "the same generation" : "an older generation";
+  return { due: false, why: `${calendar}. The supplied model id indicates ${comparison}` };
 }
 
 // The state report's lines on the pruning, for `month`.

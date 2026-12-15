@@ -3,6 +3,8 @@
 Read when a task touches a game's screen, or polishes one: the kinds `screen` and `polish`. It is read with
 `kinds/screens.md` and the game rules' base, `kinds/game/game-design.md`.
 
+Issue numbers refer to agent-core.
+
 - **The polish lane** also takes its finds from whole games watched at top speed, on a phone and on desktop, and proves
   play unchanged by "Same seed, same game".
 - **A game's own scene is no desktop program's window** (#484). By default `kinds/screens.md`, point 15 (the
