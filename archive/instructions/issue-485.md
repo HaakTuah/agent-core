@@ -13,3 +13,4 @@ The index, and how an item is written: `archive/instructions.md`.
      carry terms on no list, and one project already had a rule of its own the check could not hold. It stands behind
      rule 10 of `floor/topics/licences.md` and "A model's weights the product fetches are pinned" in
      `floor/topics/what-ships.md`.
+     Changed by: #2256.7.
