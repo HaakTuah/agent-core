@@ -1,4 +1,4 @@
-# The core's own checks that ask a small model (tasks/reviews.md, "A check that asks a small model is measured before it
+# The core's own checks that ask a small model (core-changes/reviews.md, "A check that asks a small model is measured before it
 # binds"; #1119), run on every pull request here: each check of scripts/model-checks/ asks its question of the lines the
 # pull request adds, within its cap of tokens (floor rule 14), and advises, failing nothing, until its measure earns it a
 # failure. This repository only; no project calls it yet. It holds a secret, MODEL_CHECK_KEY, the owner's to set; where
@@ -28,24 +28,36 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    env:
+      # The key itself goes only to the step running the base's checks.
+      MODEL_KEY_MISSING: ${{ !secrets.MODEL_CHECK_KEY }}
     steps:
+      - name: Model checks unavailable
+        if: ${{ env.MODEL_KEY_MISSING == 'true' }}
+        run: |
+          echo "Model checks did not run because MODEL_CHECK_KEY is unavailable. No added lines were assessed."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ env.MODEL_KEY_MISSING == 'false' }}
         with:
           persist-credentials: false # nothing here writes to the host
           fetch-depth: 2 # the merge commit and its first parent, the base
       - name: The base's Node, so nothing of the pull request's own picks what runs beside the key
+        if: ${{ env.MODEL_KEY_MISSING == 'false' }}
         id: node
         run: echo "version=$(git show HEAD^1:.node-version | tr -cd '0-9.')" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: ${{ env.MODEL_KEY_MISSING == 'false' }}
         with:
           node-version: ${{ steps.node.outputs.version }} # the one exact Node ("Node" in the core's tasks/updates.md), the base's
       - name: The base's runner and checks, in a folder of their own
+        if: ${{ env.MODEL_KEY_MISSING == 'false' }}
         run: |
           d="$RUNNER_TEMP/base"
           mkdir -p "$d"
           git archive -o "$RUNNER_TEMP/base.tar" HEAD^1 scripts
           tar -x -f "$RUNNER_TEMP/base.tar" -C "$d"
       - name: Each check asked of the lines the pull request adds
+        if: ${{ env.MODEL_KEY_MISSING == 'false' }}
         env:
           MODEL_CHECK_KEY: ${{ secrets.MODEL_CHECK_KEY }}
         run: |
