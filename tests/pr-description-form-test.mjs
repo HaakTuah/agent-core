@@ -33,6 +33,8 @@ const ok = (cond, what, detail = "") => { console.log(`${cond ? "ok  " : "FAIL"}
     return mend?.includes(guide) && mend.includes("Floor guide unchanged:") && mended(`FAIL ${mend}`)
       && guideMend(why, [f]) === null && guideMend("", [f, guide], ROOT) === null;
   }), "each real rule source asks for an edit or explanation, with both remedies given");
+  ok(["Typo.", "誤字"].every(reason => guideMend(`Floor guide unchanged: ${reason}`, ["floor/security.md"]) === null),
+    "a concise reason in any language counts without guessing how many words it needs");
   ok(guideMend("", ["floor/topics/new.md"]) && guideMend("", ["floor/threat-model.md", "core/floor/security.md", "roles/shared/review-guidelines.md"]) === null
     && guideMend("", [guide], ROOT) === null, "a new topic counts, a project copy, threat model, review guidelines or page alone asks nothing");
 }

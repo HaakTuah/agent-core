@@ -34,9 +34,9 @@ export function guideMend(body, paths, dir = ".") {
   const explained = textOf(body).split(/\r\n|\r|\n/u).some(line => {
     if (!line.startsWith(label)) return false;
     const reason = line.slice(label.length).trim();
-    return !reason.startsWith("<") && (reason.match(/\p{L}{2,}/gu) ?? []).length >= 2;
+    return !reason.startsWith("<") && /\p{L}/u.test(reason);
   });
-  return explained ? null : ownMend`a floor rule file changed without its owner's guide (#831). Mend: update the corresponding line in ${page} in this pull request or explain why its wording still applies in the description on a line "${label}<reason>" (at least two words)`;
+  return explained ? null : ownMend`a floor rule file changed without its owner's guide (#831). Mend: update the corresponding line in ${page} in this pull request or explain why its wording still applies in the description on a line "${label}<reason>"`;
 }
 
 export const READING = "Reading only:";

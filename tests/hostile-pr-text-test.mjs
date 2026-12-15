@@ -131,7 +131,7 @@ const refused = (r) => r.status === 1 && mended(r.stdout) && !/\n\s+at /u.test(r
   const label = "Floor guide unchanged: ", why = label + "Only spelling changed.";
   const refusedLine = body => guideMend(body, ["floor/security.md"]) !== null;
   ok(quick(() => refusedLine(label + " ".repeat(5 * 1024 * 1024))) &&
-    [null, "", 42, [why], { toString: () => why }, "> " + why, label, label + "!!!", label + "why", label + "<two words>", label + "\nMore text."].every(refusedLine),
+    [null, "", 42, [why], { toString: () => why }, "> " + why, label, label + "!!!", label + "<reason>", label + "<two words>", label + "\nMore text."].every(refusedLine),
     "empty, malformed, quoted, placeholder and wrong-type explanations do not excuse a missed update");
 }
 
