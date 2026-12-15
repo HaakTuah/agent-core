@@ -1,5 +1,6 @@
 {
   "rule": "AGENTS.md: Codex assignments",
   "behind": ["#2649"],
+  "number": "findings; outcome: fast",
   "noCheck": "The launcher and the task's actual demands determine which qualified model and effort can serve a live assignment."
 }
