@@ -93,6 +93,10 @@
 //   on the host before any merge. Done: a step an entry of the project's allowed calls matches that is not its kind's
 //   plain form, refused, the entries read from the working tree's settings, as the tool reads them, and from main's;
 //   every command refused where the working tree's settings stand but cannot be read in full.
+// - checkin. Last line: yes, no host check can prevent a scheduled wake. Done: for CHECKIN_TOOLS and a readable
+//   record identifying a builder, while subscribed refuse a possible second check-in and any proposal without a
+//   single confirmed future one-shot time. Without a subscription refuse a readable one-shot under CHECKIN_MINUTES
+//   out. The record cannot establish event coverage, concurrent proposals, cancellation or delivery.
 // - stop. Last line: no, behind it: the code review floor rule 8 asks before a merge, with the check `tests`. Done: a
 //   reply ending while the quick check fails on work the session changed, kept going twice at most.
 //
@@ -4993,8 +4997,8 @@ function cronHolds(field, value, low, high) {
   return holds;
 }
 // (the whole minutes from `now` to the next minute a five-field cron expression holds, read in the machine's own time
-// as CronCreate reads it: 1 to CHECKIN_MINUTES - 1, or CHECKIN_MINUTES where none of them holds it, which is all the
-// hook asks; null where it is no such expression. A day of the month and a day of the week both given, either holds.)
+// as CronCreate reads it: 1 through CHECKIN_MINUTES inclusive, null for an unreadable expression or no match in
+// that window. A day of the month and a day of the week both given, either holds.)
 export function cronOut(cron, now = Date.now()) {
   const f = typeof cron === "string" && cron.length <= 200 ? cron.trim().split(/\s+/u) : [];
   if (f.length !== 5) return null;
@@ -5003,9 +5007,9 @@ export function cronOut(cron, now = Date.now()) {
     const dom = cronHolds(f[2], t.getDate(), 1, 31), dow = [cronHolds(f[4], day, 0, 7), day === 0 ? cronHolds(f[4], 7, 0, 7) : false];
     const rest = [cronHolds(f[0], t.getMinutes(), 0, 59), cronHolds(f[1], t.getHours(), 0, 23), cronHolds(f[3], t.getMonth() + 1, 1, 12)];
     if ([dom, ...dow, ...rest].includes(null)) return null;
-    if (k < CHECKIN_MINUTES && rest.every(Boolean) && (f[2] !== "*" && f[4] !== "*" ? dom || dow.includes(true) : dom && dow.includes(true))) return k;
+    if (rest.every(Boolean) && (f[2] !== "*" && f[4] !== "*" ? dom || dow.includes(true) : dom && dow.includes(true))) return k;
   }
-  return CHECKIN_MINUTES;
+  return null;
 }
 // What check-in a call sets: { minutes }, the whole minutes from `now` to its moment, both cut to the minute, null
 // where the moment cannot be read; null itself for a call that sets no one-shot check-in (another tool's, a task that
@@ -5101,37 +5105,54 @@ function oneShot(given, set) {
   if (!set || set.minutes === null || (given.recurring != null && given.recurring !== false)) return false;
   return [given.at, given.delay_minutes, given.run_once_at, given.cron, given.cron_expression].filter(v => v != null).length === 1;
 }
-// A call can still stand through its due minute. An unknown due time counts too, including a cron beyond cronOut's
-// horizon. A due time that has passed says nothing about actual delivery. The record cannot show concurrent calls.
-function pendingAt(b, timestamp, now) {
-  const input = { tool_name: b.name, tool_input: b.input };
-  const relative = b.name === "CronCreate" || b.input?.delay_minutes != null;
-  const from = relative ? instantOf(timestamp) : now;
-  if (from === null) return true;
-  const set = checkinOf(input, from);
-  if (!oneShot(b.input, set) || (b.name === "CronCreate" && set.minutes === CHECKIN_MINUTES)) return true;
-  return Math.floor(from / 60000) + set.minutes >= Math.floor(now / 60000);
+// Keep only timing data. A fixed time can pass on its own. A delay or cron starts when the tool schedules it,
+// possibly later than the proposal. Keep it pending until a matching result bounds that time. Null means a
+// known outstanding fixed time or an uncertain schedule, cleared only by a failure.
+function recordWake(b, timestamp, state) {
+  const cron = b.name === "CronCreate", relative = cron || b.input?.delay_minutes != null;
+  const from = relative ? instantOf(timestamp) : state.now;
+  const set = checkinOf({ tool_name: b.name, tool_input: b.input }, from ?? state.now);
+  if (from === null || !oneShot(b.input, set)) state.wakes.set(b.id, null);
+  else if (relative) {
+    // A fractional delay may run into the next minute even if the proposal rounds down.
+    const minutes = Number.isFinite(b.input.delay_minutes) ? Math.ceil(b.input.delay_minutes) : set.minutes;
+    state.wakes.set(b.id, { from, minutes, cron: cron ? b.input.cron : null });
+  }
+  else if (set.minutes >= 0) state.wakes.set(b.id, null);
+}
+// The minute of a successful result is an upper bound on the scheduling minute. Search for the next cron
+// occurrence from that bound too, in case acceptance crossed an occurrence. Keep the entire due minute.
+function resultIn(b, timestamp, state) {
+  if (b?.type !== "tool_result" || !idOf(b.tool_use_id)) return;
+  const id = b.tool_use_id;
+  if (b.is_error === true) { state.failed.add(id); return; }
+  const wake = state.wakes.get(id);
+  if (!wake || (b.is_error !== undefined && b.is_error !== false)) return;
+  const latest = instantOf(timestamp);
+  if (latest === null || latest < wake.from) return;
+  const minutes = wake.cron === null ? wake.minutes : cronOut(wake.cron, latest);
+  if (minutes !== null && latest / 60000 + minutes < Math.floor(state.now / 60000)) state.wakes.delete(id);
 }
 // Only assistant calls and user results in this session count. The hook's own call may already be in the record.
 function activityIn(e, state) {
   const content = e.type === "assistant" || e.type === "user" ? e.message?.content : null;
   for (const b of Array.isArray(content) ? content : []) {
     if (e.type === "user") {
-      if (b?.type === "tool_result" && b.is_error === true && idOf(b.tool_use_id)) state.failed.add(b.tool_use_id);
+      resultIn(b, e.timestamp, state);
       continue;
     }
     if (b?.type !== "tool_use" || typeof b.name !== "string" || !idOf(b.id)) continue;
     const call = /(?:^|__)(un)?subscribe_pr_activity$/u.exec(b.name.slice(-200));
     if (call) state.calls.push([b.id, pullOf(b.input?.pullNumber), !call[1]]);
-    else if (CHECKIN_TOOLS.includes(b.name) && b.id !== state.current && pendingAt(b, e.timestamp, state.now)) state.wakes.push(b.id);
+    else if (CHECKIN_TOOLS.includes(b.name) && b.id !== state.current) recordWake(b, e.timestamp, state);
   }
 }
-const activityLine = line => line.includes("subscribe_pr_activity") || line.includes("is_error") || CHECKIN_TOOLS.some(name => line.includes(name));
+const activityLine = line => line.includes("subscribe_pr_activity") || line.includes("is_error") || line.includes("tool_result") || CHECKIN_TOOLS.some(name => line.includes(name));
 // What the record's text (JSON lines) says of its session: { brief, subscribed, pending }, the brief its first message's words
 // (null where none) and `subscribed` whether a subscription to a pull request's activity stands at its end: a call of
 // subscribe_pr_activity with no error, and no call of unsubscribe_pr_activity for that pull request after it with
 // none. `pending` counts a possible check-in still standing. A line past RECORD_LINE or no entry is skipped. After
-// the brief, only possible calls or failures are parsed. Null past RECORD_TIME. The stop hook reads the same record
+// the brief, only possible calls or results are parsed. Null past RECORD_TIME. The stop hook reads the same record
 // for the same rule (scripts/merge-report.mjs, read()), each file run alone from `main`'s copy and so importing
 // nothing of the other. They differ in these things at least. Two lean each to its own hook's safe side, a call that
 // goes on here and a turn that ends there: this one takes a call or its failure only from the entry that can hold it,
@@ -5140,7 +5161,7 @@ const activityLine = line => line.includes("subscribe_pr_activity") || line.incl
 // number, which that one compares as a number and this one as it is written ("07" no 7), and the first entry's depth,
 // past DEEPEST skipped there and read here. What else changes how one reads a brief or a subscription is changed in both.
 export function recordSays(text, clock = Date.now, current) {
-  const state = { now: clock(), current, calls: [], failed: new Set(), wakes: [] };
+  const state = { now: clock(), current, calls: [], failed: new Set(), wakes: new Map() };
   const until = state.now + RECORD_TIME;
   let brief = null;
   for (let from = 0, to; from < text.length; from = to + 1) {
@@ -5156,7 +5177,7 @@ export function recordSays(text, clock = Date.now, current) {
   }
   const standing = new Map();
   for (const [id, pull, on] of state.calls) if (!state.failed.has(id)) standing.set(pull, on);
-  return { brief, subscribed: [...standing.values()].includes(true), pending: state.wakes.some(id => !state.failed.has(id)) };
+  return { brief, subscribed: [...standing.values()].includes(true), pending: [...state.wakes.keys()].some(id => !state.failed.has(id)) };
 }
 const CHECKIN_RULE = `(the core's roles/builder.md, "A builder reports its merge when it happens")`;
 const NO_BUILDER = `Where this session is no builder an orchestrator started (the hook guesses one from the session's first message: it names an orchestrator, and gives the session's own role as a builder, on its first line that opens "Role:" or after "you are", and no "Role:" anywhere nor "you are" gives it another), say so to whoever started you, who reports it to the core.`;
@@ -5171,7 +5192,7 @@ function checkin(input) {
   if (!builderOf(says.brief)) return;
   if (says.subscribed) {
     if (!says.pending && oneShot(input.tool_input, set) && set.minutes > 0) return;
-    const reason = says.pending ? "another check-in may still be pending" : "the call does not show one future, nonrecurring time";
+    const reason = says.pending ? "another check-in may still be pending" : `the call does not show one future, nonrecurring time. For a deadline beyond the ${CHECKIN_MINUTES}-minute cron search, give an explicit time with send_later (at) or create_trigger (run_once_at)`;
     return say(2, `The core's check-in hook refused this check-in: ${reason}. Rely on the subscription for pull request events. Only for a wait those events cannot end, such as another pull request's merge or a silent reviewer, may you keep one one-shot check-in, never a poller ${CHECKIN_RULE}. Check that none stands and schedule only for a concrete expected change or necessary productive continuation. Each wake reads the session's whole context again. If the tool says another session holds your events, end the subscription (unsubscribe_pr_activity). ${CHECKIN_TIMING} ${NO_BUILDER}`);
   }
   if (set === null) return;

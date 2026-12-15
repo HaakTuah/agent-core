@@ -424,7 +424,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      transcript at the path that input gives, with tool results and so outsiders' text in it, only the first message's
      words, read for the role they give the session and an orchestrator's name alone, and, of the session's own
      entries, each call that subscribes to a pull request's activity or ends that, with its pull request's number,
-     the same fields of each check-in with the entry's time, and of an answer whether its call failed, a line's
+     the same fields of each check-in with its entry's time, and of an answer its call id, whether it failed
+     and, for a check-in, the result entry's time to bound when scheduling took place, a line's
      JSON read no deeper than a message's blocks, a field of them of another type than its own read as nothing, nothing in them run, followed, kept or quoted, and a record it cannot read let
      through; the
      whole of an edit's input, and of any input a safety hook cannot read, kept only hashed, to name a mark, and the
