@@ -67,7 +67,10 @@ export function standing(config, root = ".", copy = copyAside(root)) {
     if (text === null) refuse(`${f} stands and is not read: it is past ${BOUND / MIB} MB, or no file of the project's own, so what it holds would not be counted`, `split it into files under ${BOUND / MIB} MB, each a file of the project's own, or take it out of the config's code and tests`);
     texts[f] = text;
   }
-  return { texts, tests: new Set(ownListed(config.tests, root, copy)), missing };
+  // A runner can discover tests in languages the readers do not parse.
+  const tests = new Set(ownListed(config.tests, root, copy));
+  for (const f of tests) if (!Object.hasOwn(texts, f) && onDiskHere(f) === null) missing ??= f;
+  return { texts, tests, missing };
 }
 
 // The same files as a commit holds them, read through an index of its own, so that the pathspecs mean what they mean

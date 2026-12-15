@@ -3,7 +3,8 @@
 // changes against its base, said on the job's summary too. This is the command: it reads the base, the config and the
 // tests that failed last time, asks for the selection, and writes what it chose; where the shape check's config cannot be
 // read, no base is told (on main, on a schedule, before a release) or the files the change holds, or the project's files
-// all together, are more than the readers take in time (hurry.mjs), the whole suite runs.
+// all together, are more than the readers take in time (hurry.mjs), the whole suite runs. A pull request missing a
+// listed test or a file the selector needs on disk fails before a runner can pass on an incomplete checkout.
 //
 // A tree that passed is not run again (tasks/test-runs.md; #457): on a push, given --passed and the name of the check that
 // gates the tests, where HEAD merges a pull request's head whose tree it holds (the head was up to date), the change it
@@ -132,10 +133,13 @@ async function chosen({ config, at, base, passed, select, unread }) {
 
 // Catch failed reads and limits outside passedWhole: neither proves the pull request ran the whole suite.
 async function selectOrRunAll({ config, at, base, passed, now, failed, unread, copy }) {
-  const select = from => {
-    if (now.missing) throw new Unread(`${now.missing} is listed by git but missing from the checkout`);
-    return selectedFrom(from, { now, config, failed, copy });
-  };
+  // A runner given "all" discovers only the tests on disk. A later push could credit that pass to the whole tree.
+  if (now?.missing) {
+    const why = `${now.missing} is listed by git but missing from the checkout`;
+    if (base) refuse(why, "restore the complete checkout and run the selection again");
+    return { all: true, why };
+  }
+  const select = from => selectedFrom(from, { now, config, failed, copy });
   try { return await chosen({ config, at, base, passed, select, unread }); }
   catch (e) {
     if (!(e instanceof Late || e instanceof Unread)) throw e;

@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHARACTERS } from "../scripts/hurry.mjs";
 import { CORE } from "../scripts/core-address.mjs";
+import { mended } from "../scripts/mend.mjs";
 import { passedWhole } from "../scripts/select-passed.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -207,10 +208,23 @@ put("checks/shape.json", shape("lib"));
 put("checks/custom.json", shape("app"));
 put("AGENTS.md", row);
 await sparse("AGENTS.md", "app/value.mjs");
-const restoreTest = omit("test/quiet.test.js");
-r = await selected([], false);
-restoreTest();
-ok(r.status === 0 && r.run === "RUN=all\n" && r.out.includes("test/quiet.test.js"), "a missing listed test prevents partial selection on the PR too", r.out);
+// A runner that discovers tests on disk can pass with one missing, even given RUN=all.
+const incomplete = async file => {
+  const restore = omit(file);
+  const pr = await selected([], false), push = await selected([], true);
+  restore();
+  ok(pr.status === 1 && !pr.run && !pr.calls && pr.out.includes(file) && mended(pr.out),
+    `a PR missing ${file} fails before it can claim a pass and says the mend`, pr.out);
+  ok(push.status === 0 && push.run === "RUN=all\n" && !push.calls && push.out.includes(file),
+    `a push missing ${file} requests all tests without asking about a pass`, push.out);
+};
+await incomplete("test/quiet.test.js");
+// The data change needs a whole run. A complete replay would trust a green check on this tree.
+head = merged({ file: "value.txt", text: "new\n" });
+await incomplete("test/quiet.test.js");
+await incomplete("app/value.mjs");
+r = await selected([], true);
+ok(r.status === 0 && r.run === "RUN=none\n" && r.calls === 1, "a complete push still reuses a passing whole run for the data change", r.out);
 // The other direction: with the rules missing only on the PR, the default config would select one
 // for this change, and the complete replay would mistake its success for a pass of both.
 put("test/run.test.js", "import '../lib/value.mjs'; 'vendor/core/scripts/tool.mjs';\n");
@@ -229,6 +243,8 @@ put("scripts/core-path.mjs", "export {};\n");
 put("AGENTS.md", "# Core\n");
 put("hidden/AGENTS.md", row);
 await sparse("hidden/AGENTS.md", "app/value.mjs");
+head = merged({ file: "test/run.sh", text: "exit 0\n" });
+await incomplete("test/run.sh");
 server.close();
 
 console.log(`${count - failed} of ${count} passed`);
