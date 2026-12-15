@@ -201,7 +201,7 @@ function queuedRuns(repo, gh) {
 export function cancel({ repo, keep, manifest = null, gh = ghApi }) {
   // (a queue on, as read or as the manifest's row says, stops it either way: a row cannot let it cancel more)
   const f = facts({ repo, manifest, gh, trial: () => null });
-  if (slotRows(manifest, "merge queue").length && !override(manifest, "merge queue", QUEUES)) {
+  if (slotRows(manifest, "merge queue", { closingPipe: false }).length && !override(manifest, "merge queue", QUEUES)) {
     refuse("the manifest gives no single merge queue choice", "cancel nothing and give one merge queue row naming on, offered or none in backticks");
   }
   if (f.upToDate === false || f.queue === "on" || f.queueRead === "on") refuse(`the line of ${repo} is not kept by hand (${f.upToDate === false ? f.said[0] : "the host's merge queue keeps it"}), so a run cancelled would not run again in a turn`, "cancel nothing: tasks/hosts.md's point 5 has nothing to act on here");

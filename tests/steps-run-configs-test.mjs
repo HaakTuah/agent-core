@@ -102,6 +102,8 @@ ok(sized.sizes === "c/sizes.json" && configs(inMemory({}, {}, "| *size marks* | 
 const paths = indent => configs(inMemory({}, {}, `${indent}| *size marks* | \`m/s.json\` |\r\n${indent}| *copies check* | \`core/scripts/copies.mjs\` with \`m/c.json\` |\r\n`));
 ok(paths(" ").sizes === "m/s.json" && paths("   ").copies === "m/c.json" && paths("    ").sizes === "checks/sizes.json" && paths("\t").copies === "checks/copies.json",
   "the two configs may be indented up to the code boundary");
+const openRows = configs(inMemory({}, {}, " | *size marks* | `m/s.json`\n   | *copies check* | `m/c.json`\n"));
+ok(openRows.sizes === "m/s.json" && openRows.copies === "m/c.json", "the configs still read without Markdown's optional closing pipe");
 ok(passing("echo none", " | *copies check* | `a.json` |\n| *copies check* | `b.json` |") === null,
   "two different copies configs are unread, including when one is indented");
 const signed = configs(inMemory({ "s.yml": coreCall("signatures.yml", { directory: "${{ inputs.at }}" }) }));

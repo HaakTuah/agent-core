@@ -68,14 +68,16 @@ ok(override("| *merge queue* | `maybe` |", "merge queue", ["on", "offered", "non
 const slots = rows => `## Slots\r\n| Slot | Here |\r\n| --- | --- |\r\n${rows}\r\n`;
 const users = rows => override(slots(rows), "users get", ["merges", "releases"]);
 const releaseRow = "| *users get* | `releases` |";
-ok([1, 2, 3].every(n => users(" ".repeat(n) + releaseRow) === "releases"), "one to three spaces keep the users' choice in the table");
+ok([1, 2, 3].every(n => users(" ".repeat(n) + releaseRow) === "releases" && users(" ".repeat(n) + releaseRow.slice(0, -1)) === "releases"),
+  "one to three spaces keep the users' choice in the table with or without its optional closing pipe");
 ok([`    ${releaseRow}`, `\t${releaseRow}`, `~~~\n${releaseRow}\n~~~`, `<!--\n${releaseRow}\n-->`, `## Examples\n ${releaseRow}`].every(row => !users(row)),
   "code, comments and examples leave the default in place");
 ok([`${releaseRow}\n ${releaseRow}`, `${releaseRow}\n | *users get* | \`merges\` |`, `${releaseRow} unexpected |`].every(row => !users(row)),
   "a repeated or ambiguous choice cannot change what users get");
 const billed = rows => facts({ repo: "o/n", manifest: slots(rows), gh: host({ priv: true }) }).billed;
 const free = "| *billed minutes* | `no` |";
-ok(!billed(free) && billed(` ${free}`) && billed(`${free}\n | *billed minutes* | \`yes\` |`) && billed(`~~~\n${free}\n~~~`),
+ok(!billed(free) && !billed(free.slice(0, -1)) && billed(` ${free}`) && billed(` ${free.slice(0, -1)}`)
+  && billed(`${free}\n | *billed minutes* | \`yes\` |`) && billed(`~~~\n${free}\n~~~`),
   "only one explicit billing override at column one can say a private project's minutes are free");
 
 // Where users get a release (floor rule 12; #733): no row says each merge; a row *users get* says a release, and the
@@ -199,6 +201,8 @@ for (const [what, rules, why, manifest = null] of [["no up-to-date branch is ask
   ok(cancelled.length === 0 && mended(`FAIL: ${said}`) && /not kept by hand/.test(said) && why.test(said), `where ${what}, nothing is cancelled and it says why`, said);
 }
 for (const [what, rows] of [["an indented queue", "   | *merge queue* | `on` |\n"],
+  ["a queue row without its optional closing pipe", slots(" | *merge queue* | `on`")],
+  ["an invalid queue choice without a closing pipe", slots(" | *merge queue* | unknown")],
   ["conflicting queue choices", "| *merge queue* | `none` |\n | *merge queue* | `on` |\n"]]) {
   cancelled.length = 0;
   let said = "";

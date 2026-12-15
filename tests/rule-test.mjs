@@ -62,7 +62,8 @@ const manifest = "# Core manifest\n\nCore: x\n\n## Names\n- A task: an entry of 
 ok(manifestSlots(manifest).get("progress file") === "`docs/Q.md`" && namesOf(manifest).map(n => n.word).join() === "task,main lane",
   "a manifest's rows fill its slots, and its names give each word before its colon");
 const choice = "| *users get* | `releases` |", users = row => manifestSlots(manifest + row).get("users get");
-ok([1, 2, 3].every(n => users(" ".repeat(n) + choice) === "`releases`") && users("    " + choice) === undefined, "a rule shows the indented slot up to the code boundary");
+ok([1, 2, 3].every(n => users(" ".repeat(n) + choice) === "`releases`" && users(" ".repeat(n) + choice.slice(0, -1)) === "`releases`")
+  && users("    " + choice) === undefined, "a rule shows the indented slot up to the code boundary with or without its optional closing pipe");
 ok(!users(`~~~\n${choice}\n~~~`) && !users(`${choice}\n | *users get* | \`merges\` |`), "a rule shows neither a fenced example nor an ambiguous choice");
 const strictSlots = manifestSlots(manifest + " | *owner's account* | `other` |\n | *billed minutes* | `no` |");
 ok(!strictSlots.has("owner's account") && !strictSlots.has("billed minutes"), "a rule cannot suggest an indented account or billing override");

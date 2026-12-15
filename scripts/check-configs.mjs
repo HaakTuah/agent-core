@@ -46,7 +46,7 @@ function one(found, what) {
 }
 // The slot's own cell alone. A second row cannot select a different check's config by its position.
 function slot(manifest, name) {
-  const cells = slotRows(manifest, name).map(row => row.split("|", 1)[0].trim());
+  const cells = slotRows(manifest, name, { closingPipe: false }).map(row => row.split("|", 1)[0].trim());
   if (new Set(cells).size > 1) throw new Unread(`the manifest's *${name}* rows differ`);
   return cells[0] ?? "";
 }

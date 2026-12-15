@@ -48,7 +48,7 @@ const section = (lines, title) => {
   return lines.filter((l, i) => i > at && (end < 0 || i < end) && l === visible[i]);
 };
 // Tables with arbitrary columns, including Tools and the README's marks. Four spaces or a tab start code.
-const rows = lines => lines.filter(l => /^ {0,3}\|/u.test(l)).map(l => l.split("|").slice(1, -1).map(c => c.trim()))
+const rows = lines => lines.filter(l => /^ {0,3}\|/u.test(l)).map(l => l.replace(/\|[ \t]*$/u, "").split("|").slice(1).map(c => c.trim()))
   .filter(r => r.length >= 2 && !/^[-: ]+$/u.test(r[0]) && !/^slot$/iu.test(r[0]));
 export const tableRows = (text, title) => rows(section(String(text ?? "").split(/\r?\n/u), title));
 
@@ -56,7 +56,7 @@ export const tableRows = (text, title) => rows(section(String(text ?? "").split(
 // even one indented as a table row, cannot let a project treat billed minutes as free.
 export function declaredChoice(manifest, slot) {
   if (slot === "billed minutes" && /^ {1,3}\|[ \t]*\*billed minutes\*[ \t]*\|/mu.test(seen(manifest))) return undefined;
-  return slotChoice(manifest, slot);
+  return slotChoice(manifest, slot, { closingPipe: slot === "shares its counts" });
 }
 
 // The README's "Slots" table: each slot's name, what a project fills in, and its mark, as the third column gives it.
