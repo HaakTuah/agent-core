@@ -63,7 +63,7 @@ allowed. Reason: on 20 and 21 November 2026 auto mode refused the run of a pinne
 staged case and the deletion of a scratch branch, each then waiting on the owner. Held by nothing a check reads, since
 the entries stand in the owner's settings, outside every repository.
 
-**The repository's settings allow the routine host calls** (#2259). By default the classifier judges each step as "Auto
+**The repository's settings allow the routine host calls**. By default the classifier judges each step as "Auto
 mode may refuse" says. The one condition that changes it: where the tool loads them, a call that matches an entry under
 `permissions.allow` in the project's `.claude/settings.json`, which the kit writes with the project's *owner's account*,
 runs without the classifier; one that matches an entry under `deny` is blocked in every mode, wherever the session loads
@@ -96,11 +96,9 @@ host is allowed so, each judged as the rules before say; nor that what guards a 
 owner's configuration, which is the owner's choice; nor that a call the classifier refuses is tried again or reached
 another way because an entry matches it: the session gives the refusal word for word to the session that started it,
 which neither makes the call nor hands it on but takes it to the owner, or else names the step to the owner on its pull
-request's `Waits on:` line, and goes on with the rest of its task. Reason: on the night of 7 December 2026 auto mode
-held three routine steps for the owner, and each line stood still until the owner came back, while a cloud session reads
-no user settings, where the owner's own `autoMode` entries stand; and on 9 December 2026, since a cloud session loads no
-allow entry (#2373), the classifier's refusals of these calls left finished pull requests waiting on the owner. Held,
-in part, by `tests/init-test.mjs`, which reads
+request's `Waits on:` line, and goes on with the rest of its task. Reason: auto mode can leave finished pull requests
+waiting on the owner over routine steps, and a cloud session loads neither the owner's user settings with their
+`autoMode` entries nor the allow entries. Held, in the core, in part by `tests/init-test.mjs`, which reads
 that every allow entry is a call to the owner's account's repositories that neither commits, pushes, edits, merges nor
 deletes, and that the deny entries stand, and by `tests/tool-hooks-test.mjs`, which reads that the hook lets each
 allowed kind through in its plain form and refuses it in any other, and that it answers `allow` for that form alone, in
