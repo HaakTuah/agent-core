@@ -323,7 +323,9 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      session started with no orchestrator asks the same at its start
      (`core/scripts/core-moved.mjs`, with `--dry`) and syncs first where the core has moved ("Sessions" in
      `roles/shared/work-flow.md`), so that issue is the backstop for the days no session starts.
-   - **Only a sync PR moves those pins,** and only when the called workflow changed; `core.yml` fails a call pinned
+   - **Only a sync PR moves those pins.** When one workflow calls both `queue-only.yml` and `security-review.yml`,
+     a change to either moves both pins together. A standalone call moves only when its own workflow changes.
+     `core.yml` fails a call pinned
      where it differs from the core's pin.
    - **A sync changes nothing of the project's own,** and the core tested its scripts before the sync brings them, on a
      project of each of the last two releases synced to the change (`core-changes/projects.md`, "Nothing locks a
@@ -387,61 +389,31 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      where a build imports a project's generated files from, an Import it cannot follow, or a global.json's setting
      beyond the SDK's version, fails there unless the base held it in the same file or the config's "nuget.unread"
      declares it by the exact line the failure prints, for the reviews to read what it brings in.
-   - **The security-review check:** a project has a `security-review.yml` of its own, with the triggers and the three
-     permissions its template has: the core's gives each open pull request's head commit the status `security-review`,
-     which says whether its security review has run (floor rule 8), by the summary Codex's own app keeps on the pull
-     request or by a comment that opens "Security review:" from an account `tasks/reviews.md`, point 3, counts (the
-     repository owner's, a person's the host lets write, read from its rights, or one the project names in its call, the
-     input `reviewers`), the second alone where Codex
-     marks a finding of its review open, posted after it, and, while Codex's review runs, one posted after it began,
-     never a note posted before it, and, in Codex's place, only one posted after the pull request was last marked ready,
-     as its issue events show, save a check of a fix of a finding of Codex's (#2497); a review of an earlier commit than
-     the head stands only
-     where updates from `main` alone follow it, each the merge git makes of its parents (the check running
-     `clean-merges.mjs` on the head's commits, #323), or, where it declared no blocking finding, light commits of the
-     pull request's own, each touching nothing that runs with power (`power.mjs`, run in the head's clone; #1134), and
-     the status says so, any other later commit needing such a
-     comment naming the head, or the merge where that stops, by its whole SHA on its first line; a pure sync passes with none where no review starts by itself, the check running
-     `pure-sync.mjs` on its head, and so does a pull request of the *progress file* alone that a job of the caller's proves with
-     `queue-only.mjs`, whose token may read issues, handing the head to the input `queue` (the core's own caller does;
-     #750), and a pure revert of the newest merge, the check running `pure-revert.mjs` on a head of one commit on its
-     base, its pass set back to waiting at each push to `main` (#309); where the pull request changes what runs with power beyond its pins (`power.mjs`; where it read
-     nothing, each workflow, each file that may run and each that runs by itself changed), both, or two such
-     comments (floor rule 3), or one holding what `comment-only.mjs` printed on the head. Of a pull request opened from
-     12 December 2026, save Dependabot's own and one that passes with none, it asks two whatever it changes, Codex's and
-     one posted that stands for the head, never a note, or two posted that stand so, one after its ready mark and, while
-     Codex's runs, both after it began and the one in its place past point 3's wait (point 2's for code reviews), and
-     the `code-review` status below asks so of code reviews (`review-every.mjs`; #2581), so that the builder of one that
-     changes nothing that runs with power turns auto-merge on as it marks it ready (`tasks/reviews.md`, point 12). Where
-     a summary of Codex's is there but its state cannot be read, a form nobody documents having changed, the status says
-     so, the run warns, and the check waits or passes as it would with no summary (a summary whose first line itself
-     changed is not known as one, and counts as none); its tests keep real summaries as GitHub's API gives them. It is
-     advisory until the project's owner turns that off (the input `advisory`) and requires the status in the project's
-     ruleset, as the core's own waits, to be required once its ruleset names it (#320): until then the status always
-     passes and says what the check would have done. Where every review is posted (none starts by itself, as through a
-     plug-in), the *owner's account*'s counts with nothing to set, and the status proves that a review was posted for
-     the head after its ready mark, not who made it, since builder and reviewer may post under one login. Dependabot's
-     own pull request passes it (floor rule 17), brought up to date by the host's merge of `main` too
-     (`tasks/updates.md`), save while the `code-review` status below waits (#1339); one that needs no security review
-     and gets none by itself (floor rule 8) says so in such a comment.
-     Beside it, in the same job, the status `code-review` waits while Codex's code review runs on the head commit, until
-     it finishes or a comment that opens "Code review:", from an account the security review counts, names that commit
-     by its whole SHA on its first line, where its form writes it (`tasks/reviews.md`, point 2), and while a pull request
-     that needs a code review (not docs alone, nor a sync's shape) has had none on its head, or on a commit only such
-     updates from `main` follow, or, where it found nothing blocking, the pull request's own commits after it that a
-     review checked and found nothing blocking in (#1134); while the newest
-     "Security review:", "Code review:" or "Design check:" posted from 18 November lacks its lines "Blocking findings:"
-     and "Other findings:", or, posted from 20 November, its line "Score:" (`tasks/reviews.md`, point 3), or, a "Code
-     review:" posted from 30 November, its line "Stance: adversarial." or "Stance: regular."; while such a
-     review declares blocking findings and no review of its kind posted after it, of its commit or a later one, declares
-     none (the `security-review` status reads its own kind so too); and, in the
-     core's own repository, while a pull request opened from that day that changes `floor/`, `roles/`, `tasks/` or
-     `tools/` has no "Design check:" naming its head, or a commit only such updates follow (point 4); it advises as the
-     first does, and while it waits, the `security-review` status waits too, saying why, so that the one status a
-     ruleset requires holds a pull request until the code review it needs is posted in its form (#1339). It runs a
-     short job at each push and each "Code review:" or "Design check:" comment, a dozen or so a pull request, which a
-     private repository pays for: there the job is skipped, and so not billed, unless the project turns it on (the
-     input `private`) or has turned advisory off, since a ruleset may then wait for it.
+   - **The security-review check** runs through the project's `security-review.yml` with the
+     triggers and permissions in its template. Both statuses, `code-review` and `security-review`,
+     use the default branch's rules and evidence for the PR head. A pending code review holds
+     the security status too (#1339). See [Direct review here](#direct-review-here) for the
+     combined review, the project's choice of paired checks and how to switch.
+     The job reads new review comments from the owner, members and collaborators. It checks
+     the poster's write access or explicit inclusion in the caller's `reviewers` input where
+     needed. One login can relay multiple readings. The statuses cannot prove who performed them.
+     - The exceptions in floor topic 8 still need proof. The job checks a pure sync
+       (`pure-sync.mjs`) or a pure revert of the newest merge (`pure-revert.mjs`, checked again
+       on a push to the default branch). A caller with issue access can prove a change to the
+       progress file alone (`queue-only.mjs`) and pass the head in `queue`. Follow rule 17
+       for Dependabot. Always read and resolve reviews actually started.
+     - With paired checks, keep the earlier counts and timing (`tasks/reviews.md`, points 1–4).
+       For PRs from 12 December 2026, where the check requires a pair, supply two qualifying
+       posted reviews of that kind, at least one after readiness, or a posted review and a
+       completed hosted review. A note that none is needed cannot supply the pair. Follow
+       the waits on a hosted start, and answer open findings. These checks still use
+       `clean-merges.mjs`, `power.mjs` and `nit-fix.mjs` to determine which earlier readings
+       stand. A project may require more than the statuses prove.
+     - The default `advisory` status reports what would wait but passes. Turn advisory off
+       for a pending result. Only a required status makes GitHub enforce it (#320).
+       Each run costs a job on a private repository, so the advisory job there runs only
+       if the project sets the input `private`. Check the evidence even where a status only
+       advises or the job is skipped.
    - **A private repository** has GitHub's dependency review and CodeQL only with its paid code security, so without
      it it calls neither `licences.yml` nor `codeql.yml`: a workflow of its own runs `core/scripts/licences.mjs` for
      what no package list holds, `core/scripts/exact-versions.mjs` and `core/scripts/lookup.mjs` for its lockfiles and
@@ -527,8 +499,9 @@ check a project runs that the list leaves out.
 | --- | --- | --- |
 | `core.yml` | read | It is the copy's proof: every file, byte for byte, against the core at the pin. |
 | `pure-sync.mjs` | left out | A pull request that moves only the copy, its pins and what the kit renders gets no review of its own (floor rule 8). The core's own pull request was reviewed. |
-| `security-review.mjs` | left out | A change under the copy never asks floor rule 3's two security reviews of what runs by itself: only a sync changes the copy, and `core.yml` fails any other change. Every file of the core is protected, so the core's own pull request had its two. |
-| `code-review-wait.mjs` | read | A change inside the copy counts as a rule file's, and waits for a code review. |
+| `review-every.mjs` | left out | `--policy` reads only the project's `.github/review-policy.json` on the default branch. A file in the copy cannot choose the project's review mode. The core reads its own policy at its root. |
+| `security-review.mjs` | left out in part | Paired mode excludes the copy when counting files that run with power. Combined mode considers changes inside and outside the copy together. A proved pure sync relies on the core's own reviews. |
+| `code-review-wait.mjs` | read | A changed script inside the copy waits for review as one outside it does, unless an exception such as a proved pure sync applies. |
 | `licence-scan.mjs` | left out | The core's own scan holds it (`.github/licences.json`). That scan skips the files of the scanner's own code and tests, which hold licence text as patterns. |
 | `agent-tools.mjs` | left out | It reads the tools' settings at the project's root alone. No tool loads the copy's own. The core's run with `--core` holds those. |
 | `personal-terms.yml` | read | The copy's `LICENSE` and `NOTICE` may hold a copyright holder's name, as the project's own may (floor rule 11). The same workflow runs on the core's pull requests. |
@@ -575,7 +548,7 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 | *audits* | the folder that holds the reports of the audits of how its code is put together, each named by its day (`tasks/cleaning.md`) | choice: left out, `docs/audits/` |
 | *large file* | how large a file is before it is never read whole | choice: left out, past about 50 KB |
 | *one at a time* | what is built side by side but merges only in the *progress file*'s order (`tasks/planning.md`) | choice: left out, the main lane's tasks |
-| *design-checked PRs* | which PRs get the design check | choice: left out, none |
+| *design-checked PRs* | which PRs need design judgment beyond planning requirements and changed rules under combined review | choice: left out, none |
 | *review reference* | what reviewers judge the work against besides the task's text | choice: left out, the task's own text alone |
 | *planning design* | what planning design plans | choice: left out, nothing |
 | *releasable main* | `yes`, in backticks, where every merge is to leave `main` releasable, a line built in more than one pull request landing in steps that each work by themselves (`tasks/planning.md`, "Every merge leaves `main` releasable") | choice: left out, no |
@@ -585,7 +558,7 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 | *owner's choices* | the kinds of choice the owner keeps, each asked of the owner (`tasks/choices.md`) | choice: left out, none |
 | *other builders' checks* | what a session of another tool than Claude Code runs before it finishes (`tools/other-builders.md`); a row still named *Codex's checks* is this one, renamed at the project's next sync | choice: left out, the project's own tests |
 | *quick check* | the command, in backticks, that a session runs before its first change, to tell a `main` that is broken from a fault of its own, in about a minute (`roles/shared/work-flow.md`, "Sessions"); the start hook names it from main's manifest, and never runs it (`scripts/work-saved.sh`) | choice: left out, the *other builders' checks* |
-| *tools* | the manifest's table under "Tools": for each role it orders otherwise, the tool preferred and what takes the role when that tool is not at hand, with how each tool the core has no part for is handed a task or asked for a review, and each way the core has no part for (`tasks/ways.md`), and which of a reviewer's findings block where it marks none so (`tasks/roles.md`, "Tools are preferences") | read: from the last merged pull requests, as `tasks/roles.md` says ("Tools are preferences") (`scripts/tools-read.mjs`) |
+| *tools* | the manifest's table under "Tools": the order to break ties on expected cost for eligible builders unless the owner explicitly chooses a tool or pace, the preferred tool and fallback for each other role it orders, with how each tool the core has no part for is handed a task or asked for a review, and each way the core has no part for (`tasks/ways.md`), and which of a reviewer's findings block where it marks none so (`tasks/roles.md`, "Tools are preferences") | read: from the last merged pull requests, as `tasks/roles.md` says ("Tools are preferences") (`scripts/tools-read.mjs`) |
 | *pace* | the manifest's lines under "Pace", each a pace the owner sets, of the kinds `roles/orchestrator.md`, "The pace is the owner's", names | choice: left out, no pace but the default |
 | *users get* | `merges` or `releases`, in backticks: whether the project still publishes what its users get on each merge to its default branch (a site deployed on each push), or only from that branch's green newest commit or a release cut there (floor rule 12; `tasks/hosts.md`) | cannot be read: a deploy on each push and a release workflow each say it only in part; left out, `merges`, under which a pull request is brought up to date first, until the project's publishing waits on a green branch and its row says `releases` |
 | *merge queue* | `on`, `offered` or `none`, in backticks: whether the host offers the repository a merge queue and whether it is on (`tasks/hosts.md`, "The merge line follows the host") | read: from who holds the repository, whether it is private and its rules on the default branch (`scripts/merge-line.mjs`) |
@@ -662,8 +635,8 @@ line (`scripts/pure-sync.mjs`).
 
 - **The settings only the owner gives, in one sitting** (#1085). `scripts/owner-settings.mjs`, run from the project's
   root, lists in one checklist each setting of the repository's below that only its owner can give (secret scanning
-  and its push protection, the ruleset, the status `security-review` required where the project's workflow posts it,
-  the Actions setting on pins, the secret `PERSONAL_TERMS` and the security reviewer's app), each with its state where
+  and its push protection, the ruleset, requiring `security-review` where the project uses that gate,
+  the Actions setting on pins, the secret `PERSONAL_TERMS` and, for hosted reviews, the reviewer's app), each with its state where
   GitHub lets it be read, a direct link to where it is set and what it protects. The owner works through it in one
   session the owner starts in person, where the owner's own word allows what an agent tool's automatic mode refuses:
   the session applies each setting the owner approves, never one without that word, reads each back by running the
@@ -692,7 +665,8 @@ line (`scripts/pure-sync.mjs`).
   offered there beside the project's own, each named `agent-core:` and the module's skill, and point to the plugin's
   copy of the module, not the one the project's manifest pins, so the owner turns the plugin off in such a project
   (`enabledPlugins` in its own settings, or `/plugin disable`). A project needs nothing of it.
-- Where Codex reviews: its GitHub app on the owner's repositories, its own automatic code review off (core archive 18);
+- Where the project chooses hosted Codex reviews, its GitHub app on the project's repository with
+  the app's automatic code review off (core archive 18) and
   its security review on, for team PRs (Dependabot's own need none: floor rule 8), on PR open, reporting Medium and
   above, reading the project's threat model and `SECURITY.md` with the floor (core archive 51).
 - This repository's `NOTICE`: the holder's name, where the owner wants one there in place of the account, typed in by
@@ -706,7 +680,8 @@ line (`scripts/pure-sync.mjs`).
 - Each project's ruleset on its default branch: deletions restricted, force pushes blocked; a pull request required, no
   approvals (a team's project may ask some: `kinds/teams.md`); status checks required (the project's CI and `core / core`), branches up to date where every merge goes live (floor rule 12); where the repository has
   them, code scanning results required from CodeQL, blocking on security alerts High or higher and alerts Errors, code
-  quality results required at Errors, and Copilot's review requested automatically, advisory (core archive 130).
+  quality results required at Errors. A project may also choose automatic advisory reviews from
+  Copilot (core archive 130).
 - Each repository's Actions settings (Settings, Actions, General): "Require actions to be pinned to a full-length commit
   SHA", turned on once its own workflows, the core's it calls and the actions those use are pinned so, since from then
   on a run that uses an action at a tag fails. GitHub reads the workflow there as it runs it, which no check of ours can
@@ -835,3 +810,92 @@ How it takes its own core, and how changes are made here: `AGENTS.md`, in this r
 choices that are hard to undo: `CHOICES.md`, each a file of `choices/` (`node scripts/choices.mjs` reads them); its parts, and what else does each: `INVENTORY.md`, each part a file of `inventory/` (`node scripts/inventory.mjs` reads it
 whole); what its own scripts read of its effect, written again each month: `EVIDENCE.md` (`node scripts/evidence.mjs`);
 its security: `SECURITY.md`.
+
+### Direct review here
+
+Use the policy, checks and host requirements **already in force** to amend or replace them.
+A proposed evaluator or preview cannot approve its own adoption. Keep hosted ChatGPT and Codex
+reviews disabled in this repository. The owner removed `security-review` from the Proc ruleset's
+required checks on 15 December 2026. Check the
+[effective rules](https://github.com/HaakTuah/agent-core/rules) at integration. Require both
+review statuses to pass and verify the actual reviews. Only an already adopted floor rule can
+permit [review recovery](setup/review-recovery.md) for a later amendment with a pending
+review status. Every host requirement still applies.
+
+#### Which policy runs in a project
+
+The updated reusable workflow supplies `REVIEW_BASE` from its checkout of the default branch.
+For PRs into that branch it uses **combined** review unless the project chooses paired checks.
+A stock sync updates the pin. No hosted AI, second provider, new job or account setting is
+needed. An older caller that supplies no checkout keeps the earlier checks, as do other targets.
+Read the effective caller, pin and policy from the default branch.
+
+To keep the earlier **paired** checks, first merge a reviewed change putting
+`{"mode":"paired"}` in the project's own `.github/review-policy.json`. Do this before the sync
+that updates the pin. Use exactly one field, up to 1 KiB. An unreadable or invalid choice holds
+the change. Absence or `{"mode":"combined"}` selects the default with the updated workflow.
+The project can use two independent direct readers for pairs where permitted. Preserve every
+stronger project requirement, including any specifically required hosted work. Check that
+separately even when the statuses pass. A mode change never alters host settings.
+
+#### One independent reading, with a focused second judgment where needed
+
+1. Brief a fresh qualified reader independent of all writers with the issue, the actual base
+   and head and the diff. Follow `tasks/reviews.md` for stance, applicable design and
+   protections. One session can cover these in the code review. Use another supported tool
+   if helpful or a separate session of the same tool. Check actual access, assignment,
+   capabilities and replies. Keep any refusal. Require proof for each uncovered outcome.
+2. Post the reader's answer as a new, unedited PR comment after the last ready mark.
+   Use full lowercase commit IDs, the actual default branch tip for the base (the PR's
+   reported base can lag) and distinct local aliases for the sessions. Start each alias with
+   a lowercase letter, using lowercase ASCII letters, digits and hyphens, up to 40 characters.
+   List all writers separated by spaces. Keep private session identifiers out. For example,
+   the first lines for a change to how the project decides which test results count could be
+
+   ```text
+   Code review: <head SHA>
+   Base: <base SHA>
+   Reader: first
+   Writers: builder
+   Stance: adversarial.
+   Effects: verification
+   Reason: A result from an older revision could admit an untested change.
+   Checks: The result test accepted the current revision and rejected a stale one. No live host run.
+   Design: Matching both commits preserves the issue's requirement for current evidence.
+   ```
+
+   Replace the example with actual evidence. Keep each field on its own line. Include the
+   changed files actually read in code spans, the findings and their counts, score where due
+   and attribution as in `tasks/reviews.md`, points 3 and 7. Name the checks, results,
+   protections and limits.
+   Give the design judgment where due, including changed rules. Where the meaning stays
+   the same, follow the guidelines for `Meaning unchanged:` with all relevant paths,
+   including previous names. For a regular review use the line `Stance: regular.`
+3. Use `Effects: none` or list the material effects separated by spaces, choosing from
+   `authority protection irreversible verification`. Explain why. When any applies, a
+   second reader independent of the first and the writers challenges those consequences.
+   Give that reader the evidence without the first reader's reasoning.
+   Post that judgment after the first in the same form, using a different reader and
+   `Focus:` with the same effects in place of `Effects:`. No repeat of the design judgment
+   is needed. For the example, check whether a result from an earlier revision can count.
+   Run the real checks and state their limits. A second opinion on that inference does
+   not require repeating unrelated tests.
+4. On adoption, and whenever base or head changes, recheck open work. Reuse valid findings
+   and results, check the difference and fill gaps. Get current confirmation in the same
+   form from each required reader. Resolve objections with their authors. If one is unavailable,
+   a fresh qualified independent reader checks the original finding and resolution against the
+   actual evidence. Preserve dissent and hold unresolved issues. Follow the waits in
+   `tasks/reviews.md` and check late findings. Immediately before merging,
+   verify the exact revision, current evidence, approvals and checks. Keep auto-merge off
+   where these cannot be bound to the merge. A green head status may cover an earlier base.
+
+#### Rollback
+
+Hold affected merges. To undo a mode change restore the previous project file or its
+absence by reviewed PR. To undo a broken evaluator restore the last working instructions,
+checks and workflow together. In a project use the sync process with the earlier working
+pin (`node core/scripts/sync.mjs <previous full SHA>`), checking that the copy and workflow
+pins agree. Follow the rules then in force, including proof under floor topic 8 for any pure
+revert. Verify the default branch, actual workflow results, host requirements and open PRs
+again under the restored rules. Never enable a disabled app as part of rollback.
+If a required review capability is lost, follow the recovery guidance above.

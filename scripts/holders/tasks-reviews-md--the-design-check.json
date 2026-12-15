@@ -1,5 +1,5 @@
 {
   "rule": "tasks/reviews.md: The design check",
-  "holder": "check: scripts/code-review-wait.mjs, in part",
-  "behind": [22]
+  "holder": ["check: scripts/code-review-wait.mjs, in part", "check: scripts/review-assessment.mjs, in part"],
+  "behind": [22, "#2649"]
 }

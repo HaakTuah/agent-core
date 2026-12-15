@@ -3,6 +3,7 @@
   "holder": "check: scripts/code-review-wait.mjs, in part",
   "behind": [
     155,
-    "#2043.2"
+    "#2043.2",
+    "#2649"
   ]
 }

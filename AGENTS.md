@@ -59,8 +59,10 @@ issue, with the owner's words quoted on it; the *tools* and the *pace*: the core
 `roles/orchestrator.md`); the *hard work*: a new or changed rule; the *size marks*: the marks
 `scripts/size.mjs` sets, and the split mark, 20 KB, with its `"past"`
 list, in `.github/sizes.json`, which `scripts/reading-size.mjs` reads as a project's; the *major version checks*:
-the suites of `.github/workflows/tests.yml`; *planning design*: none; the *releasable main*: `yes`; the *quick check*: `node scripts/holders.mjs && node scripts/size.mjs && node scripts/reading.mjs --check && node tests/holders-test.mjs && node tests/manifest-reads-test.mjs && node tests/general-test.mjs`; the *other builders' checks*: those suites, which any tool's
-session here runs before it finishes, every file here being protected (`SECURITY.md`).
+the suites of `.github/workflows/tests.yml`; *planning design*: none; the *releasable main*: `yes`; the *quick check*: `node scripts/holders.mjs && node scripts/size.mjs && node scripts/reading.mjs --check && node tests/holders-test.mjs && node tests/manifest-reads-test.mjs && node tests/general-test.mjs`; the *other builders' checks*:
+before finishing, builders using any tool here run the local checks in `tasks/reviews.md`, point 10.
+Defer only what required host checks will cover. Outside a PR or where no host checks are due,
+run the suites above in full. Every file here is protected (`SECURITY.md`).
 
 ## The queue
 
@@ -128,16 +130,9 @@ one says it does, and its conditions stand there. The main lane is the lines in 
   (#2463). Held, in part, by `scripts/builder-trial.mjs` and `scripts/cheaper-trial.mjs`, which count each kind by its
   builder or reviewer from what `scripts/review-record.mjs` reads and from the cost lines; which model and effort the
   orchestrator starts, by nothing yet.
-- **The orchestrator reads the hook's trial** (#2379). By default, at its first wake seven days or ten merges after
-  #2383's, and at each such wake till it settles, it reads the calls of #2259's kinds Claude Code sessions made since,
-  and each refusal of one, noted on #2379 by whoever meets it. A refusal of such a call in its plain form fails it, and
-  the hook's `allow` comes out in a lane it gives; each kind made three times, none refused, passes it; else a further
-  trial may run in the same limits, never resting on one account or session. Each result goes on #2379. Nothing
-  changes it. Reason: only use settles it. Held by nothing yet.
-- **An orchestrator may work the file** (`roles/orchestrator.md`) while it holds a line a session can take. The
-  owner starts it, or the owner's adviser on the owner's word (`roles/adviser.md`); once none is left that a session can take, it says so and stops, keeping no wake. Two steps of its
-  wake are not this repository's: the sync of the core, since `scripts/core-moved.mjs` and `scripts/sync.mjs` run from
-  a project's root and there is no copy here, and what `setup/sync-notes.md` asks, which it asks of projects.
+- **An orchestrator may work the file** when the owner starts it or directs the adviser to
+  (`roles/adviser.md`). Even with no free line, stop only under "One yes covers a whole job" in `roles/orchestrator.md`.
+  Skip the sync and `setup/sync-notes.md` steps here. Nothing changes it. Reason: the core has no copy. Held by nothing yet.
 - **One batch, then one release** (#1413, point 4). By default a batch is the lines of the file merged since the
   commit the newest release stands on, and the release after it is cut on the owner's standing word (`core-changes/releases.md`, "A release is cut
   on the owner's word"; #2355). Its trial is due once ten lines have merged since that commit, or seven
@@ -172,8 +167,10 @@ read when a task calls for it, as its opening line says (#1202). These bind ever
   the staged cases run on its repository. An issue here is done only when the core's own repository meets it.
 - **Whoever builds a change finishes it,** the design session and a builder alike, as `roles/shared/work-flow.md`
   says ("Git and GitHub", and point 1). A PR that changes a rule says what it changes in every project.
-- **Every PR gets Codex's code and security reviews,** save one `queue-only.mjs` or `pure-revert.mjs`
-  proves (floor rule 8; `tasks/reviews.md`, point 3).
+- **This repository uses direct reviews** (#2649). Apply `tasks/reviews.md`, points 1, 3 and 7, once
+  on `main`. Never request or expect disabled hosted reviews. Nothing changes it. Verify the evidence
+  before merging (`README.md`, "Direct review here"). Reason: GitHub does not require the review
+  status. Held in part by `scripts/review-every.mjs`.
 - **A pull request says what it asks of a project:** one that changes the floor, a module, a script,
   the setup or a workflow has the heading "What it asks of a project", saying what happens in a project that changes
   nothing of its own: nothing, a baseline written, or an ask in the sync notes with its cost. It does not mean that

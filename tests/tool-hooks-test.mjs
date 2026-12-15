@@ -2942,19 +2942,16 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     ok(/owner's account/u.test(linked ?? "") && linkedPlain === null && /cannot read them in full/u.test(big) && /cannot read them in full/u.test(other) && bigHead === true,
       "settings that are a link are read through it, an entry only the linked file holds checked, and settings past 4 MB refuse every command, the plain form too, a long one as well", `${linked} | ${big}`);
   } finally { fs.writeFileSync(settings, kept); }
-  // (the hook answers `allow`, as Claude Code reads a hook's answer, for a command that is one step alone, an allowed
-  // kind's plain form that an entry of `main`'s copy matches, in a repository of the owner's account; any other command
-  // it lets go on to the classifier with nothing said, and one it refuses it refuses as before: #2379's trial)
+  // (#2680: even for one plain call matching main's settings, the hook leaves the decision to the tool)
   const hookFile = fileURLToPath(new URL("../scripts/tool-hooks.mjs", import.meta.url));
   const answer = (command, more = {}) => spawnSync(process.execPath, [hookFile, "commit"], { cwd: repo, input: JSON.stringify({ session_id: "allow", cwd: repo, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: repo, CLAUDECODE: "1", ...more } });
-  const allows = r => { try { const o = JSON.parse(r.stdout), h = o.hookSpecificOutput; return r.status === 0 && Object.keys(o).length === 1 && h.hookEventName === "PreToolUse" && h.permissionDecision === "allow" && /#2379/u.test(h.permissionDecisionReason); } catch { return false; } };
   const quiet = r => r.status === 0 && r.stdout === "" && r.stderr === "";
   const show = r => `${r.status} ${r.stdout.trim()} ${r.stderr.trim()}`.slice(0, 400);
   const each = [`${post} -f body=hi`, `gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge`, `gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge -f merge_method=squash`,
     `gh api repos/${O}/r/pulls/2/reviews -f event=COMMENT -f body=ok`, `gh api repos/${O}/r/pulls/2/comments/3/replies -f body=ok`,
     `gh api repos/${O}/r/pulls/1/comments -f body=x -f commit_id=abc -f path=a -F line=1`, `${post} -F body=@body.md`, `${post} -F body=@- <<'EOF'\nfix it\nEOF`, `${post} -f body=hi --jq .id`];
-  const allowed = each.map(c => [c, answer(c)]).filter(([, r]) => !allows(r));
-  ok(allowed.length === 0, "the hook answers allow for each allowed kind in its plain form, one step alone", allowed.map(([c, r]) => `${c}: ${show(r)}`).join(" | "));
+  const decided = each.map(c => [c, answer(c)]).filter(([, r]) => !quiet(r));
+  ok(decided.length === 0, "the hook leaves each plain call to the tool, with no permission decision", decided.map(([c, r]) => `${c}: ${show(r)}`).join(" | "));
   // (a command no entry matches, a read of the host, two steps, an empty command and one that is no string go on unsaid)
   const passing = ["ls", "git status", `gh api repos/${O}/r/pulls/2`, `gh api repos/${O}/r/pulls/2 --jq .head.sha`, `ls && ${post} -f body=hi`, `${post} -f body=hi; ${post} -f body=hi`, "gh api repos/elsewhere-x/r/issues/1/comments -f body=hi", `gh api repos/${O}/r/issues/1/comments`, ""]
     .map(c => [c, answer(c)]).filter(([, r]) => !quiet(r));
@@ -2962,12 +2959,12 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   ok(passing.length === 0 && quiet(typed), "a command no entry matches (another account's among them), a read, two steps, an empty command and one that is no string are let go on to the classifier with nothing said", [...passing.map(([c, r]) => `${c}: ${show(r)}`), show(typed)].join(" | "));
   // (a form the hook refuses, a secret, a file outside the project and a padded call are refused as before, never allowed)
   const refused = [`${post} -f body=hi -H X:y`, `${post} -f body=${fake}`, `${post} -F body=@/etc/hostname`, `${post} -f body="$B"`, `GH_HOST=h ${post} -f body=hi`, `${post} -f body=hi | cat`,
-    `${post} -f body=${"x".repeat(70000)}`].map(c => [c, answer(c)]).filter(([, r]) => r.status !== 2 || /"allow"/u.test(r.stdout));
-  ok(refused.length === 0, "a form the hook refuses is refused as before, with no allow", refused.map(([c, r]) => `${c.slice(0, 80)}: ${show(r)}`).join(" | "));
+    `${post} -f body=${"x".repeat(70000)}`].map(c => [c, answer(c)]).filter(([, r]) => r.status !== 2 || r.stdout !== "" || !r.stderr.trim() || r.stderr.includes(fake));
+  ok(refused.length === 0, "a form the hook refuses is refused as before, with no allow", refused.map(([, r]) => `exit ${r.status}, stdout ${r.stdout?.length}, stderr ${r.stderr?.length}`).join(" | "));
   // (in another tool's session, where no `CLAUDECODE` says the tool is Claude Code, nothing is said)
   const { CLAUDECODE: _, ...bare } = env, other = spawnSync(process.execPath, [hookFile, "commit"], { cwd: repo, input: JSON.stringify({ session_id: "allow", cwd: repo, tool_name: "Bash", tool_input: { command: `${post} -f body=hi` } }), encoding: "utf8", timeout: 60_000, env: { ...bare, CLAUDE_PROJECT_DIR: repo } });
   ok(quiet(other), "in another tool's session the plain form goes on with nothing said", show(other));
-  // (an entry the working tree's settings hold that `main`'s copy lacks lets the plain form through, never allows it)
+  // (only the working tree's entries match the first call, both sets match the second)
   const mainRefAllow = "refs/remotes/origin/main", heldMain = g("rev-parse", mainRefAllow).trim(), narrow = JSON.parse(kept);
   narrow.permissions.allow = narrow.permissions.allow.filter(e => !/auto_merge/u.test(e));
   fs.writeFileSync(settings, JSON.stringify(narrow));
@@ -2978,7 +2975,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const treeOnly = answer(`gh api -X PUT repos/${O}/r/pulls/2/ccr/auto_merge`), mainHeld = answer(`${post} -f body=hi`);
   g("update-ref", mainRefAllow, heldMain);
   g("reset", "-q", "--soft", heldMain);
-  ok(quiet(treeOnly) && allows(mainHeld), "a call only the working tree's entries match is not allowed, and one `main`'s copy matches is", `${show(treeOnly)} | ${show(mainHeld)}`);
+  ok(quiet(treeOnly) && quiet(mainHeld), "the hook leaves both calls to the tool whichever entries match", `${show(treeOnly)} | ${show(mainHeld)}`);
 }
 
 // The message hook (#2323), Claude Code's alone: a message to another session past MESSAGE_BYTES of text is refused,
@@ -3064,6 +3061,9 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const PAST = "2000-01-01T00:00:00Z", FAR = "2999-01-01T00:00:00Z", MINUTELY = "* * * * *", NEVER = "0 0 31 2 *";
   const quiet = r => r.status === 0 && !r.stderr && !r.stdout, unquoted = r => !r.stderr.includes(marker) && !r.stdout.includes(marker);
 
+  const reassesses = r => /Without a subscription, set one check-in at least 20 minutes out only for a concrete expected change or necessary productive work/.test(r.stderr)
+    && /Each wake reads the session's whole context again/.test(r.stderr) && /Reassess each time until merge or close/.test(r.stderr) && /When only the owner can act, set none/.test(r.stderr)
+    && /never on the owner's computer \(floor rule 8\), where you stop as now/.test(r.stderr) && !/set again until|then set one check-in/.test(r.stderr);
   // (each call is only proposed to the hook, never scheduled)
   const active = [said(BUILDER), called("t1", ON, 7), answered("t1")], subscribed = record(...active);
   const wake = (name, input, more = {}) => JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "w", name, input }] }, ...more });
@@ -3075,7 +3075,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const pending = record(...active, wake(TASK, merge), answered("w"));
   const beside = [set(pending, SEND, { delay_minutes: 30, message: marker }), set(pending, SEND, reviewer), set(pending, TASK, merge), set(pending, CRON, once),
     set(record(wake(SEND, { at: FAR }), ...active), TASK, merge), set(record(...active, wake(CRON, once)), SEND, reviewer)];
-  const refused = r => r.status === 2 && /refused this check-in/.test(r.stderr) && /one one-shot check-in/.test(r.stderr) && /events cannot end/.test(r.stderr)
+  const refused = r => r.status === 2 && reassesses(r) && /unsubscribe_pr_activity\)/.test(r.stderr) && /refused this check-in/.test(r.stderr) && /one one-shot check-in/.test(r.stderr) && /events cannot end/.test(r.stderr)
     && /never a poller/.test(r.stderr) && /concrete expected change or necessary productive continuation/.test(r.stderr) && /"A builder reports its merge when it happens"/.test(r.stderr) && /never on the owner's computer \(floor rule 8\)/.test(r.stderr) && unquoted(r);
   ok(beside.every(r => refused(r) && /may still be pending/.test(r.stderr)),
     "a prior check-in, even before subscribing or awaiting a result, precludes a second across all three tools, without quoting either input", show(beside));
@@ -3098,7 +3098,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const alone = record(said(BUILDER));
   const near = [set(alone, SEND, { delay_minutes: CHECKIN_MINUTES - 1, message: marker }), set(alone, SEND, { delay_minutes: CHECKIN_MINUTES - 1, message: marker }), set(alone, SEND, { at: PAST, message: "look" }), set(alone, TASK, { name: "look", run_once_at: PAST, prompt: "look" }), set(alone, CRON, { cron: MINUTELY, prompt: "look", recurring: false })];
   const far = [set(alone, SEND, { delay_minutes: CHECKIN_MINUTES, message: marker }), set(alone, SEND, { at: FAR, message: "look" }), set(alone, TASK, { name: "look", run_once_at: FAR, prompt: "look" }), set(alone, CRON, { cron: NEVER, prompt: "look", recurring: false }), set(alone, SEND, { at: "soon", message: "look" })];
-  ok(CHECKIN_MINUTES === 20 && near.every(r => r.status === 2 && /refused this check-in: it is set under 20 minutes out \((?:19|1|-\d+)\)/.test(r.stderr) && /concrete expected change or necessary productive continuation/.test(r.stderr) && /reassess until the pull request merges or closes/.test(r.stderr) && /20 minutes out or more, never on the owner's computer \(floor rule 8\), where you stop as now; or subscribe to the pull request's activity where you can, and set none/.test(r.stderr) && unquoted(r)) && far.every(quiet),
+  ok(CHECKIN_MINUTES === 20 && near.every(r => r.status === 2 && /refused this check-in: it is set under 20 minutes out \((?:19|1|-\d+)\)/.test(r.stderr) && reassesses(r) && /Subscribe to the pull request's activity where you can, and set none for those events/.test(r.stderr) && unquoted(r)) && far.every(quiet),
     "a builder with no subscription sets no check-in under 20 minutes out, refused every time, naming how far out it was set; one 20 minutes out or more, and one whose moment cannot be read, go on", show([...near, ...far]));
 
   // (which subscription stands: one whose call failed, one ended since, and a helper's are none; one whose ending failed,

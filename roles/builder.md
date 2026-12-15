@@ -34,7 +34,6 @@ the pull request's events. The one condition that changes it is a wait they cann
 While subscribed, a builder waiting on another pull request's merge or a silent reviewer, for example, may set a
 single one-shot check-in after verifying none stands. Never poll, even by renewing it. Without a subscription,
 set one check-in at least 20 minutes out, reassessing until merge or close.
-Either way, schedule only for a concrete expected change or necessary productive continuation, never on the owner's
-computer (floor rule 8). This changes no orchestrator's or adviser's wake. Reason: other lines need word of the
-merge and each wake rereads the session. Held in part by Claude's `scripts/merge-report.mjs` and
-`scripts/tool-hooks.mjs`, elsewhere by nothing yet.
+Either way, schedule only when "The work never waits" (`roles/shared/how-to-work.md`) warrants it, never on the
+owner's computer (floor rule 8). Reason: other lines need word of the merge and each wake rereads the whole
+session. Held in part by Claude's `scripts/merge-report.mjs` and `scripts/tool-hooks.mjs`, elsewhere by nothing yet.

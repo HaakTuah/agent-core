@@ -1,9 +1,10 @@
 {
   "rule": "tasks/reviews.md: Review in the background",
-  "holder": "check: GitHub's ruleset on the default branch, in part",
+  "holder": ["check: GitHub's ruleset on the default branch, in part", "check: scripts/review-every.mjs, in part"],
   "behind": [
     135,
     "#2043.2",
-    "#2497"
+    "#2497",
+    "#2649"
   ]
 }

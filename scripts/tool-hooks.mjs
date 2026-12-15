@@ -26,9 +26,7 @@
 //   move and a word that only prints, reads or tests (a program, a script, a wrapper, an assignment, a setting or an
 //   option of git's that runs a program, a write into git's files) is refused, saying to push in a command of its own.
 //   A step an entry of the project's allowed calls matches runs only in its kind's plain form, a file it sends read as
-//   a commit is (#2259; allowedCallOf); in Claude Code, a command that is one such step alone, in that form, matched by
-//   an entry of main's copy and writing to a repository of an account it names, is answered `allow`, as a trial
-//   (#2379; allowedKind).
+//   a commit is (#2259; allowedCallOf).
 // - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
 //   repository's own is checked out (never a detached head, another remote's branch or one made from a fetched head,
 //   a fork's read as data) and the
@@ -94,8 +92,7 @@
 // - allowed calls (allowedCallOf). Last line: yes: a call an entry matches runs without auto mode's classifier and acts
 //   on the host before any merge. Done: a step an entry of the project's allowed calls matches that is not its kind's
 //   plain form, refused, the entries read from the working tree's settings, as the tool reads them, and from main's;
-//   every command refused where the working tree's settings stand but cannot be read in full; and `allow` answered
-//   for no command but one such step alone, in its plain form, that main's entries match and that writes (#2379).
+//   every command refused where the working tree's settings stand but cannot be read in full.
 // - stop. Last line: no, behind it: the code review floor rule 8 asks before a merge, with the check `tests`. Done: a
 //   reply ending while the quick check fails on work the session changed, kept going twice at most.
 //
@@ -2870,9 +2867,7 @@ const LONGEST = 64 * 1024;
 // The quick check's time, inside the hook's 300 seconds; AGENT_CORE_QUICK_SECONDS may shorten it (a test), never lengthen it.
 const QUICK_TIME = Math.max(1, Math.min(240, Number(process.env.AGENT_CORE_QUICK_SECONDS) || 240)) * 1000;
 
-// (`said` once any text is written, so the commit hook's answer of `allow` is given only where it said nothing else)
-let said = false;
-const say = (code, text) => { if (text) { said = true; (code ? process.stderr : process.stdout).write(`${text}\n`); } process.exitCode = code; };
+const say = (code, text) => { if (text) (code ? process.stderr : process.stdout).write(`${text}\n`); process.exitCode = code; };
 // (git's own settings that would run code are off: fsmonitor, hooks and submodules' recursion here, an external diff
 // and text conversion where a diff is read; no signature is checked, and git gives its text in UTF-8, the one the hook
 // reads. A repository nested in the work tree is read by its commit alone, never by git started inside it, whose own
@@ -3081,30 +3076,6 @@ export function allowedCallOf(text, at, root) {
     if (why) return why;
   }
   return null;
-}
-// The answer `allow` (#2379, a trial): the tool loads no entry in a folder it does not trust (#2373), so for each call
-// of a kind an entry allows, written in its plain form, the hook answers `allow` itself. Only for a command that is one
-// such step alone, which allowedCallOf passed, an entry of `main`'s copy of the settings matches and that writes (a call
-// that only reads goes on as before), in a repository of an account `main`'s copy names; any other goes on to the
-// classifier as before. The tool's deny and ask entries still win over it.
-const ALLOW = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "The core's commit hook: a host call of a kind the repository's settings allow, in its plain form (#2259; #2379, a trial)." } };
-function allowedKind(text, root) {
-  const lits = soleApiStep(text, root), call = lits && apiArgsOf(lits.slice(2));
-  if (!call || call.why || call.routes.length !== 1) return false;
-  const m = /^repos\/([\w.-]+)\/(?!\.\.?\/)[\w.-]+\/([\w/]+)$/u.exec(call.routes[0]);
-  const method = call.method ?? (call.fields.length ? "POST" : "GET"), kind = m && API_KINDS.find(k => k.route.test(m[2]));
-  return Boolean(kind && kind.method === method && ownersOn(root)?.has(m[1]));
-}
-// (the words of a command that is one `gh api` step alone, all literal and none before its program, which an entry of
-// `main`'s copy of the settings matches; else null)
-function soleApiStep(text, root) {
-  let entries;
-  try { entries = JSON.parse(mainFile(root, ".claude/settings.json") ?? "").permissions?.allow; } catch { return null; }
-  const forms = bodiesOf(entries).map(entryMatch), st = text.length > ALLOWED_BYTES ? null : scanned(text);
-  if (!forms.length || !st || st.unsure !== null || st.cmds.length !== 1 || coprocOf(st)) return null;
-  const { lits, before } = stepLits(st.cmds[0]);
-  if (before || lits.some(l => l === null) || lits[0] !== "gh" || lits[1] !== "api") return null;
-  return forms.some(f => f(lits.join(" "))) ? lits : null;
 }
 // (a command the scan cannot read (a function's definition, an arithmetic command among them) or holding a coproc, whose
 // steps and redirections it does not give in full, where any part of its text between the shell's separators an entry
@@ -4611,8 +4582,7 @@ const oneOperand = (words, heads, i) => {
 };
 // (what is refused once the commit's own readings let the command through: a run before the push, then the class rule)
 const laterOf = (root, made, command, input) => runsBefore(root, made, command, startOf(input)) || unreadText(command);
-// (then, where nothing else refused it, a step an allowed entry matches that is not its kind's plain form: allowedCallOf;
-// and where the command is an allowed kind's plain form alone, in Claude Code, the answer `allow`: allowedKind)
+// (then, where nothing else refused it, a step an allowed entry matches that is not its kind's plain form: allowedCallOf)
 function commitWork(input) {
   const far = farStart(input, "commit");
   if (far) return say(2, far);
@@ -4621,7 +4591,6 @@ function commitWork(input) {
   if (process.exitCode === 2 || typeof command !== "string") return;
   const root = rootOf(input), why = (root === null ? null : mainMoveOf(command, root, startOf(input))) ?? allowedCallOf(command, startOf(input), root ?? fromOf(input));
   if (why) return say(2, why);
-  if (!said && root !== null && process.env.CLAUDECODE === "1" && allowedKind(command, root) && !readHit) process.stdout.write(`${JSON.stringify(ALLOW)}\n`);
 }
 // (the commit hook's work, within the one deadline its process has from its start (READ_BUDGET), a command whose work
 // comes past it refused every time)
@@ -5104,7 +5073,7 @@ function rolesBy(marks, brief) {
 // builder's role to a session that is none, or speaks of a builder right after its mark with no STOP word between and
 // gives no other role by a mark ("You are the builder whisperer"), or gives its own role by no mark ("Work as the
 // orchestrator") and quotes a builder's brief, or names an orchestrator where none started it, is read as a builder's
-// and refused every time, with no way through but the refusal's last sentence. A message past RECORD_LINE characters,
+// and subject to its check-in limits. The refusal says how to report this. A message past RECORD_LINE characters,
 // which no line the record's reader takes can hold, is read as none.)
 export function builderOf(brief) {
   if (typeof brief !== "string" || brief.length > RECORD_LINE || !/\borchestrator\b/iu.test(brief)) return false;
@@ -5192,7 +5161,7 @@ export function recordSays(text, clock = Date.now, current) {
 const CHECKIN_RULE = `(the core's roles/builder.md, "A builder reports its merge when it happens")`;
 const NO_BUILDER = `Where this session is no builder an orchestrator started (the hook guesses one from the session's first message: it names an orchestrator, and gives the session's own role as a builder, on its first line that opens "Role:" or after "you are", and no "Role:" anywhere nor "you are" gives it another), say so to whoever started you, who reports it to the core.`;
 const NOT_AT_HOME = `never on the owner's computer (floor rule 8), where you stop as now`;
-const WAKE_FOR = "a concrete expected change or necessary productive continuation";
+const CHECKIN_TIMING = `Without a subscription, set one check-in at least ${CHECKIN_MINUTES} minutes out only for a concrete expected change or necessary productive work, ${NOT_AT_HOME}. Reassess each time until merge or close. When only the owner can act, set none.`;
 function checkin(input) {
   if (!CHECKIN_TOOLS.includes(input?.tool_name)) return;
   const set = checkinOf(input);
@@ -5203,10 +5172,10 @@ function checkin(input) {
   if (says.subscribed) {
     if (!says.pending && oneShot(input.tool_input, set) && set.minutes > 0) return;
     const reason = says.pending ? "another check-in may still be pending" : "the call does not show one future, nonrecurring time";
-    return say(2, `The core's check-in hook refused this check-in: ${reason}. Rely on the subscription for pull request events. Only for a wait those events cannot end, such as another pull request's merge or a silent reviewer, may you keep one one-shot check-in, never a poller ${CHECKIN_RULE}. Check that none stands. Schedule only for ${WAKE_FOR}, ${NOT_AT_HOME}. ${NO_BUILDER}`);
+    return say(2, `The core's check-in hook refused this check-in: ${reason}. Rely on the subscription for pull request events. Only for a wait those events cannot end, such as another pull request's merge or a silent reviewer, may you keep one one-shot check-in, never a poller ${CHECKIN_RULE}. Check that none stands and schedule only for a concrete expected change or necessary productive continuation. Each wake reads the session's whole context again. If the tool says another session holds your events, end the subscription (unsubscribe_pr_activity). ${CHECKIN_TIMING} ${NO_BUILDER}`);
   }
   if (set === null) return;
-  if (set.minutes !== null && set.minutes < CHECKIN_MINUTES) say(2, `The core's check-in hook refused this check-in: it is set under ${CHECKIN_MINUTES} minutes out (${set.minutes}), and a builder with no subscription to its pull request's activity sets one check-in at least ${CHECKIN_MINUTES} minutes out ${CHECKIN_RULE}. Schedule only for ${WAKE_FOR} and reassess until the pull request merges or closes. Set it ${CHECKIN_MINUTES} minutes out or more, ${NOT_AT_HOME}; or subscribe to the pull request's activity where you can, and set none for its events. ${NO_BUILDER}`);
+  if (set.minutes !== null && set.minutes < CHECKIN_MINUTES) say(2, `The core's check-in hook refused this check-in: it is set under ${CHECKIN_MINUTES} minutes out (${set.minutes}) ${CHECKIN_RULE}. Each wake reads the session's whole context again. Subscribe to the pull request's activity where you can, and set none for those events. ${CHECKIN_TIMING} ${NO_BUILDER}`);
 }
 
 const HOOKS = { edit, commit, stop, message, checkin };
