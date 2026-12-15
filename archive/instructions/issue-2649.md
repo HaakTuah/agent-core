@@ -27,4 +27,11 @@ The index, and how an item is written: `archive/instructions.md`.
        Hosted delivery remains optional so the core can survive the loss of any provider.
        A qualified reader explains any finding that a routine change lies outside security scope.
        An explanation records applicability and never counts as a security review.
-       Changes: #397.9, #1134.3, #2048, #2497, #2581.
+       Keep model choices replaceable in the tool's part. The direct Codex map uses the launcher's
+       dated list. It can serve both highest tiers with one family because the jobs differ even
+       where the available choices coincide. The assignments are the session's implementation
+       of the owner's direction, subject to availability and evidence of the work performed.
+       The adopted check keeps proved updates and confirmed coverage of unchanged effects. A
+       verdict on a different duty cannot prove a fix. Retain an eligible earlier pair together
+       for the duty it covered and reassess disagreements against the resolving evidence.
+       Changes: #397.9, #1134.1, #1134.3, #1134.4, #2048, #2497, #2581.

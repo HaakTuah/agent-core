@@ -118,16 +118,16 @@ export const requiredReview = (pull, kind, evidence, independent) => direct(pull
 // Both status scripts receive the same default-branch checkout from the workflow.
 // Only the assessment uses it. Keep the original PR data for all other proofs.
 // An absent checkout never falls back to the pull API's possibly stale base.sha.
-export function impactOf(pull, comments, files, checkout) {
+export function impactOf(pull, comments, files, checkout, more = {}) {
   if (!direct(pull)) return undefined;
-  let ids, scope;
+  let record;
   const duties = assessmentFor(adopted, key => {
-    const record = assessmentRecord(key, pull, comments, files);
-    ids = record?.ids;
-    scope = record?.scope;
+    record = assessmentRecord(key, pull, comments, files, more);
     return record;
   })({ ...pull, base: { ...pull.base, sha: checkout } });
-  return duties ? { ...duties, ids, scope } : null;
+  if (!duties || !record || record.prior.some(kind => duties[kind] !== 1)) return null;
+  const { ids, scope, prior, coverage } = record;
+  return { ...duties, ids, scope, prior, coverage };
 }
 
 export function projectWait(missing) {

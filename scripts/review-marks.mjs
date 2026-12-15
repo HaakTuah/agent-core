@@ -68,10 +68,21 @@ const counts = (c, whose) => typeof whose === "function" && whose(c?.user) === t
 // A review posted on or after `routine` is asked no score where the pull request is routine: it has such a posted code
 // review, and each says "Stance: regular." (one adversarial, or one whose stance cannot be read, makes it none).
 export function undeclared(comments, whose, since = MARKS_SINCE, scored = SCORE_SINCE, routine = ROUTINE_SINCE) {
-  const newest = newestOf(comments, whose, since), codes = postedOf(comments, whose, since).filter(c => postedKind(c.body) === "code");
+  return missingLines([...newestOf(comments, whose, since)], comments, whose, since, scored, routine);
+}
+
+// A selected earlier verdict must meet the same declaration rules as the newest.
+// Determine the routine exception once against the whole PR, including earlier stances.
+export function declaredSelection(selected, comments, whose) {
+  const entries = selected.map(c => [postedKind(c.body), c]);
+  return !missingLines(entries, comments, whose, MARKS_SINCE, SCORE_SINCE, ROUTINE_SINCE).length
+    && selected.every(c => !unjobbed([c], whose));
+}
+function missingLines(entries, comments, whose, since, scored, routine) {
+  const codes = postedOf(comments, whose, since).filter(c => postedKind(c.body) === "code");
   const regular = codes.length > 0 && codes.every(c => stanceOf(c.body) === "regular");
   const scoreAsked = c => String(c.created_at) >= scored && !(regular && String(c.created_at) >= routine);
-  return [...newest].filter(([, c]) => blockingOf(c.body) === null || otherOf(c.body) === null || (scoreAsked(c) && scoreOf(c.body) === null)).map(([kind]) => KINDS[kind]);
+  return entries.filter(([, c]) => blockingOf(c.body) === null || otherOf(c.body) === null || (scoreAsked(c) && scoreOf(c.body) === null)).map(([kind]) => KINDS[kind]);
 }
 
 // Whether the newest posted code review among `comments` by an account whose review counts (`whose`), posted on or

@@ -25,17 +25,12 @@ import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
+import { pathsOf } from "./review-lines.mjs";
 guardProcess();
 
-export const LINE = "Meaning unchanged:", ABSENT = "absent";
+export { LINE, pathsOf } from "./review-lines.mjs";
+export const ABSENT = "absent";
 const DESIGN = /^Design check:[ \t]*([0-9a-f]{40})(?![0-9a-f])/u;
-
-// The paths a comment states keep their meaning, on lines of their own that open LINE: split at commas or blanks, each
-// taken out of backticks, a closing "." dropped.
-export function pathsOf(body) {
-  const lines = String(body ?? "").split(/\r\n|\r|\n/u).filter(l => l.trimStart().startsWith(LINE));
-  return lines.flatMap(l => l.trimStart().slice(LINE.length).split(/[,\s]+/u)).map(p => p.replace(/^`+/u, "").replace(/(?<![`.])[`.]+$/u, "")).filter(Boolean);
-}
 
 // Of `asked` (paths that ask the yes), those the newest design check among `notes` (countedOf's, in the host's order)
 // states keep their meaning, where the change it read is the change that merges: `blob(at, path)` gives the same blob

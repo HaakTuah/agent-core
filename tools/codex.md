@@ -2,6 +2,25 @@
 
 Read by a session of the tool `codex`, and by whoever hands Codex a task or a review.
 
+For direct sessions under the adopted assessment in `tasks/reviews.md`, point 1, use the project's
+preferences and the jobs in `tasks/roles.md`. The default map
+below uses the Codex Cloud session launcher's model list (`list_agent_models`, read on 15 December 2026).
+Use its current offering in each family, Astra for complex work, Sol for everyday coding and Luna
+for simpler work.
+
+| Tier | Family to request | Effort |
+| --- | --- | --- |
+| Strongest | Astra | high |
+| Middle | Sol | high for builders and hard work, medium for other helpers |
+| Light | Luna | low |
+| Scarce top | Astra | high |
+
+Use an override only where the assignment and launcher permit it. Otherwise inherit the model and
+effort or take the tool's automatic choice. Check the actual choices on other launchers. If a family
+or effort is missing, choose by the job. Keep each independent reading in a fresh qualified session
+even with one provider. Record requests separately from what actually ran, marking unseen values
+unknown. A listing establishes neither the model served nor the value of a higher effort.
+
 Asked for a review, by the first way there is (`tasks/reviews.md`, point 1):
 - *Side by side:* `codex exec "$(cat <the brief's file>)"` starts a fresh session, which takes the review's brief, read
   from a file so that no outsider's text in it is run by the shell; whoever briefed it posts what it answers.

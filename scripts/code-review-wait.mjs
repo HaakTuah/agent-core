@@ -105,12 +105,15 @@ const flat = (pages) => (Array.isArray(pages) ? pages.flat() : []).filter((entry
 // merges: the SHAs of the merges clean-merges.mjs proved the ones git makes, where it ran (#323)
 export function judge(pull, comments, commits, files, rules = [], bound = true, merges = undefined, copy = null, more = {}) {
   if (pull?.state !== "open" || pull.draft !== false || typeof pull.head?.sha !== "string" || !SHA.test(pull.head.sha)) return undefined;
-  if (direct(pull)) bound = true;
+  if (direct(pull)) {
+    bound = true;
+    merges ??= []; // only a proved update carries a direct assignment
+  }
   const sha = pull.head.sha;
   const read = codexState(flat(comments));
   // (the pull request's commits, against which a receipt of Codex's names its commit: foundNothing)
   const every = everyOf(pull, sha, { commits, files, merges, copy, more });
-  const duties = every ? impactOf(pull, flat(comments), flat(files), more.checkout) : undefined;
+  const duties = every ? impactOf(pull, flat(comments), flat(files), more.checkout, more) : undefined;
   more = { ...more, every, duties, bound, shas: flat(commits).map((commit) => commit.sha).filter((at) => typeof at === "string") };
   // (one reading of Codex's code review, commit by commit, every path takes: no carry passes a commit it bars, neither
   // from it nor across it, save the head, whose own review judgeWith judges, a posted one taking over Codex's running
@@ -123,7 +126,11 @@ export function judge(pull, comments, commits, files, rules = [], bound = true, 
   const chain = standsFrom(pull, flat(commits), sha, merges);
   const open = new Set([...blocked].filter(([at, when]) => !chain.has(at) || !settled(flat(comments), pull, bound, more, chain, when)).map(([at]) => at));
   const held = [...chain].find((at) => open.has(at));
-  const checked = new Set([...checkedOf(flat(comments), read.state, pull, bound, more), ...nitFixes(flat(comments), commits, pull, bound, more, clearOf(flat(comments), read.state?.code_review, pull, bound, more, barred), barred)]);
+  // A clear reading on another duty says nothing about what this revision changed.
+  // Preserve the older projects' checked fixes. Direct assignments carry code and
+  // design across an update proved clean or a proved nit fix, never a generic post.
+  const fixes = direct(pull) ? [] : checkedOf(flat(comments), read.state, pull, bound, more);
+  const checked = new Set([...fixes, ...nitFixes(flat(comments), commits, pull, bound, more, clearOf(flat(comments), read.state?.code_review, pull, bound, more, barred), barred)]);
   for (const at of barred) if (at !== sha) checked.delete(at);
   const marked = withMarks(judgeWith(sha, flat(comments), read.state?.code_review, pull, commits, files, rules, bound, merges, copy, more, checked, barred, open, held), pull, flat(comments), commits, files, bound, merges, more, checked);
   const verdict = withEvery(marked, { pull, list: flat(comments), review: read.state?.code_review, began: beganOf(read, CODE_SINCE), commits, files, rules, bound, merges, copy, more, checked });
@@ -168,7 +175,7 @@ function withEvery(verdict, { pull, list, review, began, commits, files, rules, 
   const standing = assigned(duties, "code", stands, { comments: list, chain: carried });
   const late = duties ? afterReady(more.ready) : () => true;
   const missing = requiredReview(pull, "code", {
-    ready: more.ready, codexDone: !duties && review?.status === "completed",
+    ready: more.ready, codexDone: duties ? duties.prior.includes("code") : review?.status === "completed",
     posted: standing, late: standing.filter(comment => late(comment) && inPlace.includes(comment)), standing,
   }, pair);
   if (missing === null) return verdict;

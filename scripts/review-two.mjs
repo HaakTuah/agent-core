@@ -26,7 +26,7 @@ const withPower = (file, copy, power) => (power instanceof Set ? [file.filename,
 // changes: Codex's and the revision's reviewer's, or two posted, one after the ready mark
 export function floorTwo(verdict, given) {
   if (given.pure === true) return verdict;
-  const duties = given.every ? impactOf(given.pull, given.list, flat(given.files), given.checkout) : undefined;
+  const duties = given.every ? impactOf(given.pull, given.list, flat(given.files), given.checkout, given) : undefined;
   if (duties?.scope > given.ready && Number.isFinite(given.ready) && given.untouched
       && given.power instanceof Set && !given.power.size) {
     return { sha: verdict.sha, done: true, impact: duties.impact, why: "code reader confirmed no security duty on this revision" };
@@ -65,8 +65,11 @@ function assessed(verdict, given, duties) {
   if (!duties || !(power instanceof Set) || !Array.isArray(files) || !whole(pull, files))
     return { ...verdict, done: !bound, why: projectWait("scope") };
   const pair = duties.security === 2;
-  const done = false; // direct assignments count only posted verdicts
-  const missing = everyMissing(done, given, pair, pair, duties);
+  const done = duties.prior.includes("security"); // a reverified earlier pair only
+  // Power proves only that a commit is light. The assessment must also confirm
+  // that the earlier single reading still covers this duty on the new revision.
+  const standing = (given.standing ?? []).filter(c => c.id === duties.coverage || named(c.body).some(at => given.chain?.has(at)));
+  const missing = everyMissing(done, { ...given, standing }, pair, pair, duties);
   if (missing === null) return { ...verdict, impact: duties.impact };
   return { ...verdict, done: !bound, why: everyWhy(missing, done, running === true) };
 }

@@ -130,7 +130,7 @@ const lostReview = (pull, list, more, sha, late) => unreadBy(pull, list, POSTED,
 // read them, undefined where it did not run }
 export function judge(pull, comments, reviewComments, commits, files, bound = true, more = {}) {
   if (pull?.state !== "open" || pull.draft !== false || typeof pull.head?.sha !== "string" || !SHA.test(pull.head.sha)) return undefined;
-  bound = binding(pull, bound);
+  ({ more, bound } = binding(pull, more, bound));
   const sha = pull.head.sha;
   const list = flat(comments);
   const { all, edited, theirs } = postedBy(pull, list, bound, more.reviewers, more.rights);
@@ -148,13 +148,14 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   const queue = more.queue === true && queueOnly(pull, files, more.copy), pure = more.pure === true || queue;
   let verdict = judgeWith({ sha, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
-  verdict = floorTwo(verdict, { sha, pull, list, checkout: more.checkout, untouched: noReview(read, theirs, lost), ready: more.ready, files, posted, late: posted.filter(late), waited: inPlace.filter(late), standing: forHead, review, running, bound, pure, copy: more.copy, power: more.power, every: everyOf(pull, commits, files, sha, more.merges) });
+  verdict = floorTwo(verdict, { sha, pull, list, chain, reviewers: more.reviewers, rights: more.rights, checkout: more.checkout, untouched: noReview(read, theirs, lost), ready: more.ready, files, posted, late: posted.filter(late), waited: inPlace.filter(late), standing: forHead, review, running, bound, pure, copy: more.copy, power: more.power, every: everyOf(pull, commits, files, sha, more.merges) });
   if (edited && !verdict.done && editedForHead(all, theirs, chain)) verdict = { ...verdict, why: EDITED };
   verdict = declaredClear(verdict, { sha, theirs, bound, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
   return warning ? { ...verdict, warning } : verdict;
 }
 // All open PRs under the active policy use the checks on the default branch.
-const binding = (pull, bound) => direct(pull) || bound;
+const binding = (pull, more, bound) => direct(pull)
+  ? { more: { ...more, merges: more.merges ?? [] }, bound: true } : { more, bound };
 const noReview = (read, theirs, lost) => !read.unread && !read.review && !theirs.length && !lost;
 
 // whether floorTwo asks review-every.mjs's count of a pull request: opened from its day, its commits and files given (a

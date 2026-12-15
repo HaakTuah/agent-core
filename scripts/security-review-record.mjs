@@ -29,7 +29,7 @@ import { FINDING, OPENS, codexState, codexs, flat } from "./review-codex.mjs";
 import { POSTED, WRITERS } from "./review-writers.mjs";
 import { pinsAlone } from "./review-two.mjs";
 import { DEPENDABOT } from "./security-review.mjs";
-import { FOLDER, SECURITY, compare, lower, recordings, time, verdictOf } from "./security-review-host.mjs";
+import { FOLDER, SECURITY, compare, lower, recordings, time, verdictOf as historicalVerdict } from "./security-review-host.mjs";
 import { started } from "./started.mjs";
 import { parseBounded, seen, unmarked } from "./guards.mjs";
 import { blockingOf } from "./review-lines.mjs";
@@ -130,7 +130,7 @@ export function recordOf(raw, cut = keep) {
   const at = codexState(raw.comments).at;
   if (!(time(at) <= time(raw.pull.merged_at))) throw new Error(own`FAIL: #${raw.pull.number}: Codex's summary ${at ? `last changed at ${at}, after the merge at ${raw.pull.merged_at}` : "is not there or cannot be read"}, so what the status read at the merge cannot be known. Mend: record another pull request (--pr N)`);
   const record = cut(raw, standIns());
-  const before = JSON.stringify(verdictOf(raw, raw.rights)), after = JSON.stringify(verdictOf(record));
+  const before = JSON.stringify(historicalVerdict(raw, raw.rights)), after = JSON.stringify(historicalVerdict(record));
   if (before !== after) throw new Error(own`FAIL: #${raw.pull.number}: the security-review status reads what the recorder leaves out (${unmarked(before)} against ${unmarked(after)}). Mend: keep the field it reads in keep() of scripts/security-review-record.mjs, and record it again`);
   return record;
 }

@@ -579,7 +579,7 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 | *audits* | the folder that holds the reports of the audits of how its code is put together, each named by its day (`tasks/cleaning.md`) | choice: left out, `docs/audits/` |
 | *large file* | how large a file is before it is never read whole | choice: left out, past about 50 KB |
 | *one at a time* | what is built side by side but merges only in the *progress file*'s order (`tasks/planning.md`) | choice: left out, the main lane's tasks |
-| *design-checked PRs* | which PRs get the design check | choice: left out, none |
+| *design-checked PRs* | which PRs get design review in addition to planning requirements and, after adoption under `tasks/reviews.md`, changed rules | choice: left out, none |
 | *review reference* | what reviewers judge the work against besides the task's text | choice: left out, the task's own text alone |
 | *planning design* | what planning design plans | choice: left out, nothing |
 | *releasable main* | `yes`, in backticks, where every merge is to leave `main` releasable, a line built in more than one pull request landing in steps that each work by themselves (`tasks/planning.md`, "Every merge leaves `main` releasable") | choice: left out, no |
@@ -851,7 +851,9 @@ merge button alone cannot establish that the independent reviews passed.
 
 Once this policy lands on `main`, apply it to every open and new PR into that branch except the proven
 exceptions in floor topic 8 and Dependabot's own PRs under rule 17. No project adopts it by copying the
-core. Projects retain their own delivery choices, checks, counts and stronger requirements.
+core. Projects retain their delivery, checks, counts, design triggers and fallback arrangements.
+The extra assignment records and separate design session apply only after adoption. Keep stronger
+requirements. A project with no design slot still follows its existing planning rules.
 
 1. Give a fresh, independent reader the exact base and head, the issue and the diff. Use
    `tasks/reviews.md`, points 1 and 7, to choose a stance and assign coverage. One qualified session
@@ -862,8 +864,15 @@ core. Projects retain their own delivery choices, checks, counts and stronger re
 2. Have the first reader confirm the effects and explain them. Check session independence, capability
    and coverage against the assignments and actual replies. Resolve any disagreement. Post each
    verdict as its own PR comment under point 3. Post at least one verdict for each applicable code
-   and security duty after readiness. Both readings of a required pair name the exact head. A design
-   check can precede readiness.
+   and security duty after readiness, except for the prior pair under migration below. Both readings
+   of a required pair name the exact head. A design check can precede readiness.
+
+   A change under `floor/`, `roles/`, `tasks/`, `tools/`, `kinds/`, `setup/rules/` or `core-changes/`,
+   or to `AGENTS.md`, `CLAUDE.md` or `SECURITY.md`, needs a separate design check. To keep a routine
+   wording change regular, have that reader name the exact head and list every affected rule path,
+   including old names, on a line `Meaning unchanged: <paths>` in the design verdict. Follow the
+   review guidelines for that declaration. A change of obligation or material effect still needs
+   an adversarial review.
 
    For a regular change outside floor rule 8's security scope, follow point 3. The first independent
    reader includes `Security scope: none needed. <reason>` on a line in the code verdict for this
@@ -893,8 +902,18 @@ core. Projects retain their own delivery choices, checks, counts and stronger re
    Use one comment ID for one duty. For two duties use both IDs separated by a comma. Use the
    GitHub issue comment IDs of the clear verdicts. Never include private session identifiers.
    List the reader who judged the effects first. The check can compare aliases and evidence. A shared login cannot prove who did the work.
+
+   Retain single code and design readings only through proved clean updates or proved nit fixes.
+   For a blocking fix ask its reviewer to check the fix, then confirm the other coverage on the new
+   head under point 3. Keep valid earlier work. After a nit fix or clean update the first reader can
+   reconfirm the earlier security scope without repeating the code review. For a light commit confirm
+   with the security reader that an earlier single security reading still covers the change.
+   In either case cite the earlier verdict in Readers and relay the confirmation in the new assessment
+   after Reason and any prior pair, before attribution, on the line
+   `Coverage unchanged: <verdict ID> <reason>`. A new effect needs review of what changed.
 4. To withdraw an assessment, post `Review assessment: hold` as the first line of a new comment.
-   Leave prior evidence intact. Resolve any dissent before posting a replacement. Wait for both
+   Leave prior evidence intact. Resolve any dissent with the reviewer. A conflict after assessment
+   needs a new assessment selecting the later clear verdict that resolves it. Wait for both
    review statuses from the current workflow and the other checks to pass. Keep auto-merge off.
    Verify the latest assessment, findings, base and head immediately before merging that head.
    A green status on an unchanged head can refer to an earlier base.
@@ -902,6 +921,15 @@ core. Projects retain their own delivery choices, checks, counts and stronger re
 For migration, reassess the effects and outstanding duties on the current base and head. Keep earlier
 readings only after checking their scope, timing and continued validity under point 1. Reuse verified
 work and fill missing coverage. On a new base or head, check what changed and post a fresh assessment.
+
+An older hosted pair can keep its timing for a duty now requiring one reader. Verify the earlier
+primary and hosted reading on this exact head, including independence, scope, results and readiness.
+Both must predate 15 December 2026 UTC. The one existing app summary must show clean completion on
+this head, updated after readiness and before that date. Cite the primary as usual and add
+`Prior pair: <summary comment ID> code security` after Reason, keeping only the qualifying duties.
+Never request a hosted review. Without this evidence an early primary needs a qualifying later
+post. A new pair requires both direct readings.
+
 If the evaluator fails, hold affected merges. To roll back, restore the previous instructions and
 evaluator together by a reviewed PR under the rules in force, or use a proved pure revert where floor
 topic 8 permits one. Recheck the open PRs under the restored rules, including previous counts and

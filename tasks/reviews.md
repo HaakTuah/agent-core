@@ -8,8 +8,8 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
 - Floor rule 8's security review (point 3).
 - Every PR that changes the project, its tests, tools, config or a rule file also gets its code review.
   - Docs alone get no code review unless another tool built them.
-- The *design-checked PRs*, changed rules and each step that `tasks/planning.md` requires to be releasable
-  get the design check. A PR its users will see gets the stand-in's notes.
+- The *design-checked PRs* and steps requiring design under `tasks/planning.md` get that check.
+  After adoption (point 1), include every changed rule. A PR its users will see gets the stand-in's notes.
 - A PR that changes a screen also gets the critique (`kinds/screens.md`, point 18).
 
 1. **Ask by the first way there is** (#397). By default the session whose PR it is asks its reviewers
@@ -24,13 +24,15 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
    opening, readiness or a push (floor rule 8, points 2 and 3). The order adds no review. Reason: on 15 November the
    merge line lost about 20 minutes at each conflict waiting on the app with a faster way open (#395). Held in part by
    `core/scripts/tools-offer.mjs`, which fails an omitted or misordered way. No check sees which was available.
-   - **The revision's reviewer and the second** (#2048, #2649). For substantive work the builder assigns
-     one fresh code reviewer independent of the writers. Combine the applicable security duty with that
-     reading where qualified. Give each duty its own verdict. Where expertise is missing, assign the uncovered
+   - **The revision's reviewer and the second** (#2048, #2649). For substantive work
+     after adoption the builder assigns one fresh code reviewer independent of the writers. Combine
+     the applicable security duty with that reading where qualified. Give each duty its own verdict. Where expertise is missing, assign the uncovered
      duty separately. The first reader of each kind is the revision's reviewer for that duty. Return each fix to
      its finding's reviewer. A split assignment keeps those duties separate on follow-up (points 3 and 6).
      Keep point 4's design check separate. The one condition that changes it is the project's
-     adopted policy. Keep stronger requirements and, until adoption, the earlier triggers and counts.
+     adopted policy. Keep stronger requirements. Until adoption keep the earlier triggers, counts,
+     delivery and fallback. The revision's reviewer gives both reviews where due, with the hosted
+     second or a fresh second fallback session as before. A sync alone adopts nothing.
      - After adoption, judge the outcome a mistake could change. Would a different actor decide or gain a right
        (`authority`), a protection allow a previously barred act or deny a permitted one (`protection`),
        or a mistake put people or data at risk of lasting loss (`irreversible`)? A material change to any
@@ -60,7 +62,7 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
        second session repeating covered work costs another reading. Held in part by `core/scripts/review-every.mjs`
        and `core/scripts/review-sessions.mjs`. Neither establishes independence (#187).
      - Keep deterministic checks for proven exceptions such as point 3's queue edit. A small diff
-       proves no exception. When adding or retaining a mandatory dependency the design reviewer checks
+       proves no exception. After adoption, for each mandatory dependency the design reviewer checks
        what harm it prevents, evidence that it works, simpler alternatives, availability, portability,
        cost, upkeep, recovery and interactions with the rest. Explain what earns each extra reader.
      - If a required capability is missing, use an allowed substitute or hold the affected change.
@@ -71,7 +73,8 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
        recovery signatures.
    - **A review's stance follows the kind of change** (#397, #2649). The builder briefs one stance, regular
      by default. A project's extra count alone leaves that stance unchanged. The one condition that changes it
-     is a material assumption to challenge. Name it and ask for adversarial review on a changed rule,
+     is a material assumption to challenge. Before adoption keep the project's *hard work* trigger.
+     After adoption name the assumption and ask for adversarial review on a changed rule,
      a required pair under floor rule 3 or the proof test above, or a consequential
      algorithm, migration, concurrent operation or state transition where a wrong assumption could lose work,
      miss a regression or break compatibility. Routine edits in those files stay regular. An app taking no brief
@@ -183,12 +186,19 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
      finding, or one that is not light, goes unchecked: it is reviewed for what it changes. Reason: about 1,100 of 1,675
      review comments on 371 pull requests checked a later commit. Held by `scripts/power.mjs`, which the
      `security-review` status reads, and `scripts/code-review-wait.mjs`, by which the `code-review` status carries the
-     code review and design check across a commit a review checked and found nothing blocking in.
+     code review and design check across a checked fix under the earlier policy.
+     After adoption keep the readings on a proved clean update or proved nit fix. For a blocking
+     fix, record the finding's reviewer's check and have the assigned readers confirm any other
+     code or design coverage on this head. A verdict on another duty proves no fix. On a light
+     commit retain a single security reading only with confirmation in the fresh assessment that
+     its coverage stays complete. Keep applicable security checks of the fix itself.
    - **A fix of a nit gets no new review** (#2048). By default a later revision is reviewed for what it changes, as
      above. The one condition that changes it: a revision that changes only what findings that do not block pointed
      to, and nothing else, on a commit whose reviews found nothing blocking; it starts no review, and the reviews already
      answered count only where the effects stay the same. Each reader of a pair due to those effects still
-     confirms coverage on the new head without repeating work. Its builder says what changed in a note
+     confirms coverage on the new head without repeating work. Where the first reader explained
+     that no security duty applies, confirm that scope with that reader again in the new assessment.
+     Its builder says what changed in a note
      that opens "Code review: none needed", naming the head
      by its whole SHA and the findings it answers, with the line `node scripts/nit-fix.mjs <that commit> <each place
      they named>` printed, by which the `code-review` status, and the design check it holds, carry over the revision.
@@ -229,7 +239,9 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
      which waits while the newest posted review of a kind declares no line, its score asked from 20 November
      (`core/scripts/review-marks.mjs`; #551); `core/scripts/review-record.mjs` counts one without its line as "not
      read"; that the review line opens the comment and is read as first posted, by `core/scripts/review-writers.mjs`
-     and `review-comments.mjs`.
+     and `review-comments.mjs`. After adoption each selected verdict must meet the declaration rules.
+     Resolve a dispute with a new assessment citing a later clear verdict on that duty after checking
+     the finding with its reviewer. A later unrelated comment settles no disagreement.
    - **A routine pull request's reviews leave the score out, on trial** (#2043, point 2). By default a posted review
      declares its score as above. The one condition that changes it: a review posted from 5 December 2026 on a
      routine pull request, one with a posted code review and each saying "Stance: regular." (point 1), which leaves
@@ -301,11 +313,11 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
      with 18 asks of Codex, and #1153 about ten. Held by `scripts/stalled.mjs`, its test reading a pull request at its
      fourth round.
 7. **The fallback reviewer's brief** (#2649). The builder gives each direct reviewer only its brief
-   (`tasks/helpers.md`), the task, *review reference*, PR description, source and diff at the exact base and head,
-   evidence, both review guidelines, the project's `SECURITY.md` and threat model with the floor. Give its functions,
-   stance and required scope. Start fresh without inherited builder reasoning or other verdicts before assessment.
+   (`tasks/helpers.md`), the task, *review reference*, diff, both review guidelines, the project's `SECURITY.md`
+   and threat model with the floor, and the stance. After adoption include PR description, source, exact
+   base and head, evidence, functions and scope. Start fresh without inherited builder reasoning or verdicts.
    The one condition that changes it is a later check. Give the change and finding to its reviewer (points 3 and 6).
-   - Before counting a direct reading the builder verifies the distinct session, tool, brief, revision, access and
+   - After adoption, before counting a direct reading verify the distinct session, tool, brief, revision, access and
      scope from the launch and answer. Record each assignment once with this evidence, functions and stance,
      requested and observed model and effort apart (unknown where unseen), files and checks, reproducible findings,
      limits, separate verdicts and why any scope was repeated. Keep private details off the PR (floor rules 1, 9
@@ -317,8 +329,9 @@ Read when a PR is reviewed, and by whoever adds or changes a check that asks a m
      part by `core/scripts/review-assessment.mjs` for the declared assignments. No check sees the launch.
    - **One fallback reviewer a pull request** (#1134, #2649). The builder uses one fresh fallback session at the
      strongest tier and high effort for compatible duties, continuing it for changes while it keeps context, each
-     verdict posted separately. The one condition that changes it is a duty requiring independence. Give design
-     (point 4) its own fresh session. Give a second reading to someone who gave no first reading of that kind.
+     verdict posted separately. Until adoption this includes the design check where due. The one condition
+     that changes it is an independent duty after adoption. Then give design (point 4) its own fresh session.
+     Give a second reading to someone who gave no first reading of that kind.
      Leanness, stand-in and critique keep their triggers and briefs. No reviewer wrote the change.
      Reason: each fresh session reread the whole PR. Held by nothing yet.
 8. For a finding seen twice, read `tasks/review-record.md`.

@@ -41,7 +41,15 @@ export function atMerge(record) {
   const pull = { ...record.pull, state: "open", draft: false };
   return [pull, flat(record.comments).filter(by), flat(record.findings).filter(by), record.commits, record.files];
 }
-export const verdictOf = (record, rights = record.rights) => judge(...atMerge(record), true, { rights });
+// Offline comparison only. Both the full reply and the recording describe the hosted
+// policy. Give each the same historical target fields, leaving the live judge, its
+// inputs and the stored evidence unchanged. No option in the workflow selects this.
+export function verdictOf(record, rights = record.rights) {
+  const [pull, comments, findings, commits, files] = atMerge(record);
+  const { full_name, owner } = pull.base.repo;
+  const historical = { ...pull, base: { repo: { full_name, owner } } };
+  return judge(historical, comments, findings, commits, files, true, { rights });
+}
 
 // what differs between the status and the host's record of one pull request's reviews: a list of lines, empty where
 // nothing does
