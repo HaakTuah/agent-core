@@ -129,10 +129,13 @@ host's (`core/scripts/lease.mjs` writes and reads it). Nothing changes it.
   alone; where gh acts as another account, it writes nothing, so the wake goes on without the lease, save where
   another's is fresh. Where no lease can stand (issues switched off, no repository on github.com, no gh, or gh refused by
   its sign-in), it says so and the wake goes on without one; where it fails otherwise, that wake works no lane and
-  keeps its next only while work is in flight.
+  keeps a next wake only while work is in flight and the wake is justified below.
 - The issue's current text is its hand-off, which it keeps current at each change (a builder started or stopped, a
   merge, an order given): the lanes and their pull requests, what each waits on, the orders for now in force (a pace,
-  an order of work, a hold), one given only by message among them, and what comes next.
+  an order of work, a hold), including those given only by message, and what comes next. Carry forward the
+  authority, evidence, remedies tried, outstanding owner actions and reasons for waits or wakes, linking records
+  within their permitted audience. Each successor checks them and continues under "One yes covers a whole job"
+  (`roles/orchestrator.md`).
 - A new orchestrator, of any tool or account, is started only where the script, read alone, says one may be: no
   lease is fresh, or its holder handed over by a note there. Whoever starts one (the owner, the adviser, its
   predecessor: `tasks/ways.md`) runs it first, and the new one takes up from the hand-off alone.
@@ -140,10 +143,8 @@ host's (`core/scripts/lease.mjs` writes and reads it). Nothing changes it.
   builder running, so that its cache has lapsed, whoever resumes the work writes the hand-over note (`--hand-over any`,
   or the fresh session's name where it is known), which stops the old one whatever it names, and starts a fresh one
   from the hand-off, as "Hand over at once" (`roles/orchestrator.md`) does for a builder; one with builders running is never replaced, since they report to the session that started them.
-- Its wake follows the cache: while a builder of its runs, or a review or check it waits on is due, its next wake
-  comes within the cache's hour (55 minutes, a first guess), set again at each wake, which the lease makes safe; with
-  nothing in flight (a pause, or no line a session can take) it keeps no wake, its hand-off ready, and the work resumes
-  in a fresh one.
+- While work is in flight, time the next wake to the change or work that warrants it ("The work never waits"
+  in `roles/shared/how-to-work.md`). Cache age alone never warrants one. With nothing in flight keep none.
 - Ready at any moment: since a session's usage can end mid-step with no chance to write a note, the hand-offs are
   kept current, never written only at a stop: the orchestrator's at each change, each builder's at each passed gate
   ("A change of tool loses nothing").
