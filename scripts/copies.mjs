@@ -113,7 +113,7 @@ const proseSpecs = PROSE_SPECS.concat(config.proseFromSecurity === true ? securi
 const TOOLS = process.argv.includes("--tools"), WRITE = TOOLS || process.argv.includes("--write");
 if (!CODE_SPECS.length && !proseSpecs.length) fail(own`the config names nothing to check. Mend: list the code in "code" and the prose in "prose", as git pathspecs, or set "proseFromSecurity" to true`);
 const LINES = 8, MIN_CHARS = 240, WORDS = 12;
-const hash = s => crypto.createHash('sha1').update(s).digest('hex').slice(0, 12);
+const hash = s => crypto.hash('sha1', s, 'hex').slice(0, 12);
 
 // Code: each line trimmed, its spaces collapsed; blank lines and lines of brackets, punctuation or a bare comment mark skipped.
 function codeUnits(text) {
@@ -192,17 +192,14 @@ function find(files, units, size, joiner, minChars, read = f => ownText(f, { bou
   const { perFile, seen } = indexWindows(files, units, size, joiner, minChars, read);
   const dup = apartPlaces(seen, size);
   const copies = [], used = new Set();
-  for (const [f, u] of perFile) {
-    for (let i = 0; i + size <= u.length; i++) {
-      if (used.has(f + ':' + i)) continue;
-      const s = windowAt(u, i, size, joiner);
-      if (s.length < minChars) continue;
-      const h = hash(s), places = dup.get(h);
-      if (!places || places[0].file !== f || places[0].at !== i) continue;
-      const len = copyLength(places, size, joiner, perFile, dup);
-      for (const p of places) for (let k = 0; k <= len - size; k++) used.add(p.file + ':' + (p.at + k));
-      copies.push(describeCopy(places, len, size, joiner, perFile, u, i));
-    }
+  // The index keeps each window's first place in file order. Where two places stand apart, the
+  // first stands apart from one too, so apartPlaces keeps it. Grow copies in that same order.
+  for (const places of dup.values()) {
+    const { file: f, at: i } = places[0];
+    if (used.has(f + ':' + i)) continue;
+    const len = copyLength(places, size, joiner, perFile, dup);
+    for (const p of places) for (let k = 0; k <= len - size; k++) used.add(p.file + ':' + (p.at + k));
+    copies.push(describeCopy(places, len, size, joiner, perFile, perFile.get(f), i));
   }
   return { copies, dup };
 }
