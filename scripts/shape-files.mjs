@@ -24,8 +24,8 @@ const lsFiles = (specs, root) => (specs.length ? git(["ls-files", "-z", "--cache
 // is never its code nor its tests (tasks/code-shape.md), whatever the config's pathspecs reach (#2310). Left out of what
 // git lists, not added to the pathspecs as ":!core/": git 2.43 lists nothing for an exclusion beside pathspecs that
 // share a folder ("tests/"). Nothing is left out in the core's own repository, which holds no copy.
-export const outsideCopy = (files, root = ".") => { const copy = copyAside(root); return files.filter(f => !underCopy(f, copy)); };
-const ownListed = (specs, root) => outsideCopy(lsFiles(specs, root), root);
+export const outsideCopy = (files, root = ".", copy = copyAside(root)) => files.filter(f => !underCopy(f, copy));
+const ownListed = (specs, root, copy) => outsideCopy(lsFiles(specs, root), root, copy);
 const readable = f => isCode(f) || isPackageFile(f);
 // A file the check reads in the working folder: a regular file on disk, never a link or a folder (a submodule, a nested
 // repository), nor one under a folder that is a link, as standing() reads it: git elsewhere lists a linked folder as
@@ -55,10 +55,11 @@ export const BOUND = 64 * MIB;
 
 // The project's files as they stand in the working folder, never through a link. Keep the first path git
 // lists that cannot be inspected: a replay must not take a sparse checkout for a deletion in the change.
-export function standing(config, root = ".") {
+// The selector supplies the copy path from the same manifest it used to choose the config.
+export function standing(config, root = ".", copy = copyAside(root)) {
   const texts = {}, onDiskHere = onDiskIn(root);
   let missing = null;
-  for (const f of new Set([...ownListed([...config.code, ...config.tests], root), ...ownListed(PACKAGE_FILES, root)].filter(readable))) {
+  for (const f of new Set([...ownListed([...config.code, ...config.tests], root, copy), ...ownListed(PACKAGE_FILES, root, copy)].filter(readable))) {
     const present = onDiskHere(f);
     if (present === null) missing ??= f;
     if (!present) continue; // (listed, not on disk, a link, or under one)
@@ -66,7 +67,7 @@ export function standing(config, root = ".") {
     if (text === null) refuse(`${f} stands and is not read: it is past ${BOUND / MIB} MB, or no file of the project's own, so what it holds would not be counted`, `split it into files under ${BOUND / MIB} MB, each a file of the project's own, or take it out of the config's code and tests`);
     texts[f] = text;
   }
-  return { texts, tests: new Set(ownListed(config.tests, root)), missing };
+  return { texts, tests: new Set(ownListed(config.tests, root, copy)), missing };
 }
 
 // The same files as a commit holds them, read through an index of its own, so that the pathspecs mean what they mean

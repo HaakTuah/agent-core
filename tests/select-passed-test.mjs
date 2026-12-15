@@ -72,8 +72,8 @@ const server = http.createServer((req, res) => {
 let state = "success", app = "github-actions", before = [];
 await new Promise(done => server.listen(0, "127.0.0.1", done));
 const host = { GITHUB_API_URL: `http://127.0.0.1:${server.address().port}`, GITHUB_REPOSITORY: "moss/bark", GH_TOKEN: "pretend" };
-const runLive = (args, env) => new Promise(done => {
-  const c = spawn(process.execPath, [script, ...args], { cwd: dir, env: { ...process.env, SELECT_BASE: "", GITHUB_ENV: "", GITHUB_STEP_SUMMARY: "", ...env } });
+const runLive = (args, env, preload = []) => new Promise(done => {
+  const c = spawn(process.execPath, [...preload, script, ...args], { cwd: dir, env: { ...process.env, SELECT_BASE: "", GITHUB_ENV: "", GITHUB_STEP_SUMMARY: "", ...env } });
   let out = ""; c.stdout.on("data", d => { out += d; }); c.stderr.on("data", d => { out += d; }); c.on("close", status => done({ status, out }));
 });
 fs.writeFileSync(envFile, "");
@@ -149,22 +149,55 @@ for (const push of [false, true]) {
 // A sparse replay can change the copy path even with an explicit config, or choose a different config.
 fs.unlinkSync(envFile);
 fs.unlinkSync(path.join(dir, "src/large.js"));
+// A temporary error on the first lookup must survive a later successful read of the same path.
+const failOnce = file => ["--import", "data:text/javascript," + encodeURIComponent(`
+  import fs from "node:fs";
+  import path from "node:path";
+  const file = path.resolve(${JSON.stringify(file)});
+  const method = ${JSON.stringify(file === "AGENTS.md" ? "lstatSync" : "openSync")};
+  const original = fs[method];
+  fs[method] = (name, ...rest) => {
+    if (typeof name === "string" && path.resolve(name) === file) {
+      fs[method] = original;
+      console.error("injected EIO");
+      throw Object.assign(new Error("read failed"), { code: "EIO" });
+    }
+    return original(name, ...rest);
+  };
+`)];
+const selected = async (config, push, preload = []) => {
+  const calls = asks.length;
+  fs.writeFileSync(envFile, "");
+  const result = await runLive([...config, "--env", "RUN", ...push ? ["--passed", "tests"] : ["--first", "off"]],
+    { ...host, SELECT_BASE: push ? "" : "HEAD^1", GITHUB_ENV: envFile }, preload);
+  const run = fs.readFileSync(envFile, "utf8");
+  fs.unlinkSync(envFile);
+  return { ...result, run, calls: asks.length - calls };
+};
+const omit = file => {
+  git("update-index", "--skip-worktree", file);
+  fs.unlinkSync(path.join(dir, file));
+  return () => {
+    git("update-index", "--no-skip-worktree", file);
+    git("checkout", "--", file);
+  };
+};
 const sparse = async (rules, file, config = []) => {
   git("add", "-A"); git("commit", "-q", "-m", "selection settings");
   head = merged({ file, text: `export const value = ${n};\n` });
-  const calls = asks.length;
-  const pr = await runLive([...config, "--first", "off"], { ...host, SELECT_BASE: "HEAD^1" });
-  const push = () => runLive([...config, "--passed", "tests"], host);
-  const full = await push();
-  ok(pr.status === 0 && /1 of 2 tests/.test(pr.out) && full.status === 0 && /selected 1 tests/.test(full.out) && asks.length === calls,
+  const pr = await selected(config, false), full = await selected(config, true);
+  ok(pr.status === 0 && /1 of 2 tests/.test(pr.out) && full.status === 0 && /selected 1 tests/.test(full.out) && !pr.calls && !full.calls,
     `with ${rules} the PR selects one test and a complete push runs both`, pr.out + full.out);
-  git("update-index", "--skip-worktree", rules);
-  fs.unlinkSync(path.join(dir, rules));
-  const missing = await push();
-  ok(missing.status === 0 && /the whole suite, 2 tests/.test(missing.out) && missing.out.includes(rules) && asks.length === calls,
+  for (const pushing of [true, false]) {
+    const error = await selected(config, pushing, failOnce(rules));
+    ok(error.status === 0 && error.run === "RUN=all\n" && !error.calls && /injected EIO/.test(error.out) && error.out.includes(rules),
+      `a transient failure reading ${rules} runs all without a lookup on a ${pushing ? "push" : "PR"}`, error.out);
+  }
+  const restore = omit(rules);
+  const missing = await selected(config, true);
+  ok(missing.status === 0 && /the whole suite, 2 tests/.test(missing.out) && missing.out.includes(rules) && !missing.calls && missing.run === "RUN=all\n",
     `without tracked ${rules} a replay cannot use an earlier pass`, missing.out);
-  git("update-index", "--no-skip-worktree", rules);
-  git("checkout", "--", rules);
+  restore();
 };
 const shape = code => JSON.stringify({ baseline: "b.json", code: [code, "test"], tests: ["test/"] });
 const row = "| *shape check* | `checks/custom.json` |\n";
@@ -174,6 +207,22 @@ put("checks/shape.json", shape("lib"));
 put("checks/custom.json", shape("app"));
 put("AGENTS.md", row);
 await sparse("AGENTS.md", "app/value.mjs");
+const restoreTest = omit("test/quiet.test.js");
+r = await selected([], false);
+restoreTest();
+ok(r.status === 0 && r.run === "RUN=all\n" && r.out.includes("test/quiet.test.js"), "a missing listed test prevents partial selection on the PR too", r.out);
+// The other direction: with the rules missing only on the PR, the default config would select one
+// for this change, and the complete replay would mistake its success for a pass of both.
+put("test/run.test.js", "import '../lib/value.mjs'; 'vendor/core/scripts/tool.mjs';\n");
+git("add", "-A"); git("commit", "-q", "-m", "a test of lib");
+head = merged({ file: "lib/value.mjs", text: "export const value = 1;\n" });
+const restore = omit("AGENTS.md");
+r = await selected([], false);
+restore();
+ok(r.status === 0 && r.run === "RUN=all\n" && r.out.includes("AGENTS.md"), "a sparse PR cannot select fewer tests than the complete replay", r.out);
+r = await selected([], true);
+ok(r.status === 0 && r.run === "RUN=none\n" && r.calls === 1, "the complete push can reuse that whole run", r.out);
+put("test/run.test.js", "import '../app/value.mjs'; 'vendor/core/scripts/tool.mjs';\n");
 put("core-manifest.md", `Core: ${CORE} at ${"a".repeat(40)}, copied whole under vendor/core/ (never edited here).\n`);
 await sparse("core-manifest.md", "vendor/core/scripts/tool.mjs", ["checks/shape.json"]);
 put("scripts/core-path.mjs", "export {};\n");

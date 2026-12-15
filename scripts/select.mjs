@@ -29,13 +29,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { MANIFEST, OWN, coreItself, manifestRead } from "./core-path.mjs";
+import { DEFAULT, MANIFEST, OWN, readCore } from "./core-path.mjs";
 import { asText, loggedAlone } from "./guards.mjs";
 import { Late, hurry } from "./hurry.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { notLinked, parseConfig, standing, where } from "./shape.mjs";
 import { selection } from "./select-reach.mjs";
-import { copyFolder, pinMovesOnly } from "./select-copy.mjs";
+import { pinMovesOnly } from "./select-copy.mjs";
 import { git, passedWhole } from "./select-passed.mjs";
 import { REVISION } from "./revision.mjs";
 import { guard } from "./mend.mjs";
@@ -109,22 +109,20 @@ function configOf(at) {
     return text === null ? null : parseConfig(text, at);
   } catch { return null; }
 }
-// Whether anything stands at `file`, a link of either kind included, which the rules file's reader then reads as none.
-const standsAt = file => { try { fs.lstatSync(file); return true; } catch { return false; } };
 
 // What the change from `from` selects, within the limits of hurry.mjs (#881, #962).
-function selectedFrom(from, { now, config, failed }) {
+function selectedFrom(from, { now, config, failed, copy }) {
   const changes = changedSince(from), changed = [...changes.keys()], watch = hurry({ files: new Set(changed) });
   const before = f => changes.get(f) === "A" ? null : textAt(from, f);
   const pinned = pinMovesOnly(from, changed.filter(f => changes.get(f) === "M"), textAt);
-  return selection({ changed, texts: now.texts, tests: now.tests, unread: unreadConftests(now.texts), failed, config, watch, before, copy: copyFolder(), pinned });
+  return selection({ changed, texts: now.texts, tests: now.tests, unread: unreadConftests(now.texts), failed, config, watch, before, copy, pinned });
 }
 
 // What a run takes, { all, why, tests }: the whole suite where the config cannot be read or no base is told, what the
 // change from the base selects, or, on a push given --passed (`passed`), nothing where the merged tree passed whole.
 async function chosen({ config, at, base, passed, select, unread }) {
   if (passed !== undefined && base) refuse("--passed was given with SELECT_BASE: a pull request's run is never skipped", "give --passed only on a push to the default branch, with SELECT_BASE empty");
-  if (unread) return { all: true, why: `${unread} stands but was not read, so where the shape check's config is cannot be told` };
+  if (unread) return { all: true, why: unread };
   if (!config) return { all: true, why: `the shape check's config (${at}) cannot be read, so what each test reaches cannot be told` };
   if (base) return select(base);
   if (passed === undefined) return { all: true, why: "no base is told (SELECT_BASE), as on main, on a schedule and before a release" };
@@ -132,25 +130,11 @@ async function chosen({ config, at, base, passed, select, unread }) {
   return s.none ? { ...s, all: false, tests: [] } : s;
 }
 
-// The config's file list cannot reveal a missing input that chose the list. Even with a named config,
-// a project's manifest determines the copy path. Only the core reads hidden parts of its rules.
-function checkReplay(named) {
-  const hidden = `${HIDDEN}/AGENTS.md`;
-  let files;
-  try { files = git(["ls-tree", "-r", "-z", "--name-only", "HEAD", "--", OWN, MANIFEST, "AGENTS.md", hidden]).split("\0"); }
-  catch { throw new Unread("git could not list the rules files for replay"); }
-  const core = files.includes(OWN);
-  const rules = !core && files.includes(MANIFEST) ? MANIFEST : named ? null : "AGENTS.md";
-  if (rules && files.includes(rules) && ownText(rules, { linked: false }) === null) throw new Unread(`${rules} is tracked but could not be read for replay`);
-  if (core && !named && files.includes(hidden) && regular(".", hidden) === null) throw new Unread(`${hidden} is tracked but could not be read for replay`);
-}
-
 // Catch failed reads and limits outside passedWhole: neither proves the pull request ran the whole suite.
-async function selectOrRunAll({ config, at, base, passed, now, failed, unread, named }) {
+async function selectOrRunAll({ config, at, base, passed, now, failed, unread, copy }) {
   const select = from => {
-    if (!base && now.missing) throw new Unread(`${now.missing} is listed by git but missing from the checkout`);
-    if (!base) checkReplay(named);
-    return selectedFrom(from, { now, config, failed });
+    if (now.missing) throw new Unread(`${now.missing} is listed by git but missing from the checkout`);
+    return selectedFrom(from, { now, config, failed, copy });
   };
   try { return await chosen({ config, at, base, passed, select, unread }); }
   catch (e) {
@@ -159,26 +143,44 @@ async function selectOrRunAll({ config, at, base, passed, now, failed, unread, n
   }
 }
 
-// The rules file's text where no config is named, "" where none stands, and `unread`, its name, where one stands but was
-// not read (the whole suite then runs: chosen).
-function rulesRead(named) {
-  const rules = named ? null : (coreItself(".") ? ["AGENTS.md"] : [MANIFEST, "AGENTS.md"]).find(standsAt);
-  const read = rules ? manifestRead(rules, { linked: false }) : { text: "", unread: null };
-  // (the core's AGENTS.md with its part in the hidden place, hidden.mjs)
-  return { text: (rules === "AGENTS.md" ? andHidden(".", rules, read.text) : read.text) ?? "", unread: read.unread ? rules : null };
+// The PR and its replay need the same settings. A missing file is optional only if the tree
+// doesn't hold it. Keep any failure of the actual read, even if the next read would succeed.
+function rulesRead(named, selecting) {
+  const list = selecting ? ["ls-tree", "-r", "-z", "--name-only", "HEAD"] : ["ls-files", "-z"];
+  let files;
+  try { files = git([...list, "--", OWN, MANIFEST, "AGENTS.md", `${HIDDEN}/AGENTS.md`]).split("\0"); }
+  catch { return { unread: "git could not list the rules files", aside: null }; }
+  const core = files.includes(OWN);
+  let unread = null;
+  const read = file => {
+    try { return readOwn(file, { linked: false }); }
+    catch (e) {
+      if (e.code === "ENOENT" && !files.includes(file)) return null;
+      unread = e.code === "ENOENT" ? `${file} is tracked but missing from the checkout`
+        : named ? `${file} could not be read to locate the core copy`
+          : `${file} stands but was not read, so where the shape check's config is cannot be told`;
+      return "";
+    }
+  };
+  const hidden = file => {
+    const more = regular(".", file);
+    if (more === null && files.includes(file)) unread ??= `${file} is tracked but could not be read`;
+    return more;
+  };
+  // Even with a named config, the manifest chooses the folder left out of the project's own files.
+  const manifest = core ? null : read(MANIFEST);
+  const aside = core ? null : readCore(manifest).path ?? DEFAULT;
+  const text = named ? null : manifest ?? andHidden(".", "AGENTS.md", read("AGENTS.md"), hidden, core);
+  return { text, unread, aside, copy: files.includes(MANIFEST) ? aside : null };
 }
 
 async function main(argv) {
   const self = path.relative(process.cwd(), fileURLToPath(import.meta.url)).replace(/\\/gu, "/");
   const named = argv[0] && !argv[0].startsWith("--") ? argv[0] : null, opts = options(named ? argv.slice(1) : argv, self);
-  // (the core's own repository reads its slots from AGENTS.md, whatever manifest stands at its root: core-path.mjs)
-  // (a regular file of at most a mebibyte, read by the manifest's reader, which here refuses a link where the manifest's
-  // other readers follow one: a link that stands there, leading anywhere or nowhere, is read as no rules file, and no
-  // other is looked for, and the whole suite runs; SECURITY.md, rule 5)
-  const read = rulesRead(named);
-  const at = named ?? where(read.text), base = baseOf(), config = configOf(at);
-  const now = config ? standing(config) : null, failed = readFailed(opts["--failed"]);
-  const s = await selectOrRunAll({ config, at, base, passed: opts["--passed"], now, failed, unread: read.unread, named });
+  const base = baseOf(), passed = opts["--passed"], read = rulesRead(named, base || passed);
+  const at = named ?? where(read.text), config = configOf(at);
+  const now = config ? standing(config, ".", read.aside) : null, failed = readFailed(opts["--failed"]);
+  const s = await selectOrRunAll({ config, at, base, passed, now, failed, unread: read.unread, copy: read.copy });
   // (a name the variable cannot hold as one word, a space or a line's end in it, runs the whole suite: no file's name
   // sets another variable for later steps)
   if (!s.all && s.tests.some(t => !PLAIN.test(t))) Object.assign(s, { all: true, why: "a test's file name holds what a list of names cannot (a space or a line's end)" });

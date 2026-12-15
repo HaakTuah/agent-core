@@ -3,7 +3,6 @@
 // file of it the tests that can run the copy (copyChange), and a workflow in which only the pins of calls to the core's
 // workflows moved, nothing (pinMovesOnly).
 import { CORE } from "./core-address.mjs";
-import { copyHeld } from "./core-path.mjs";
 
 // A file of the project's copy of the core (#1093, point 2): its .node-version, the Node the suites run on, reaches
 // every test; any other, the copy's scripts first, the tests that can run the copy (copyReaching). Names more, never less.
@@ -35,7 +34,3 @@ export function pinMovesOnly(base, modified, at) {
     return was !== now && unpinned(was) === unpinned(now);
   }));
 }
-
-// The path of the project's copy of the core, or null in the core's own repository, where its files are the code,
-// whatever manifest stands at its root (core-path.mjs's copyHeld).
-export const copyFolder = () => { try { return copyHeld("."); } catch { return null; } };
