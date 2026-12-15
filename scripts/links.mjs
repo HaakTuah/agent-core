@@ -107,6 +107,19 @@ export function run({ program, root, files, ...at }) {
   } finally { fs.rmSync(away, { recursive: true, force: true, ...RETRIED }); }
 }
 
+// Both trees use folders with a trailing slash. A folder already seen has all its parents in the set too.
+export function trackedFolders(tracked) {
+  const folders = new Set();
+  for (const f of tracked) {
+    for (let i = f.lastIndexOf("/"); i > 0; i = f.lastIndexOf("/", i - 1)) {
+      const folder = f.slice(0, i + 1);
+      if (folders.has(folder)) break;
+      folders.add(folder);
+    }
+  }
+  return folders;
+}
+
 // The base's files (`sha`) that run() reads in a folder of this run's own, written from git's own blobs, so that no
 // attribute of the base's (export-ignore, export-subst) changes them: each Markdown or HTML file, in which a link's
 // heading may be looked for, and each path of `paths` (the rule files, and where the head's findings lead) still
@@ -136,7 +149,7 @@ export function baseTree(sha, under, paths) {
     const read = readAt(sha);
     for (const f of [...linked.map(m => m[3]), ...paths.filter(safe)]) { if (fs.existsSync(path.join(dir, f))) continue; const t = read(f); if (t !== null) put(f, t); }
   } catch { fs.rmSync(dir, { recursive: true, force: true, ...RETRIED }); return null; }
-  return { dir, tracked, folders: new Set([...tracked].flatMap(f => f.split("/").slice(0, -1).map((_, i, p) => `${p.slice(0, i + 1).join("/")}/`))) };
+  return { dir, tracked, folders: trackedFolders(tracked) };
 }
 
 // lychee on the rule files `rules` of the project in the working folder, as pointers.mjs runs it: { unread } where it

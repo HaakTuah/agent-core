@@ -6,8 +6,9 @@
 //   node tests/security-review-host-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { CORE, OWNER } from "../scripts/core-address.mjs";
+import { CORE, CORE_ID, OWNER } from "../scripts/core-address.mjs";
 import { FOLDER, SECURITY, atMerge, compare, compareRights, recordings, securityReviews, verdictOf } from "../scripts/security-review-host.mjs";
+import { judge } from "../scripts/security-review.mjs";
 import { started } from "../scripts/started.mjs";
 
 // the cases both tests share: a merged pull request as the host records it, and the host's answers on rights and to
@@ -34,6 +35,12 @@ export const record = (over = {}) => ({
   comments: [summary(found), posted(HEAD, "2026-11-12T11:00:00Z")], findings: [finding(31, "2026-11-12T10:00:00Z")], commits: [commit],
   files: [{ filename: "scripts/a.mjs", status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" }], reviews: [review(HEAD, "2026-11-12T10:00:00Z")],
   threads: [{ resolved: false, first: 31 }], rights: [], ...over });
+// Current host responses include the direct installation's identity, absent from the historical cut.
+export function withTarget(one) {
+  const { pull } = one;
+  const base = { ...pull.base, ref: "main", repo: { ...pull.base.repo, id: CORE_ID, default_branch: "main" } };
+  return { ...one, pull: { ...pull, base } };
+}
 export const answer = (login, role, permission = role === "maintain" ? "write" : role, type = "User", push = true) => ({ permission, role_name: role, user: { login, type, permissions: { push } } });
 export const listed = (login, role, type = "User") => ({ login, type, role_name: role });
 // a host the recorder's test stands in for: each call answered from a table by its route, or refused as gh refuses it
@@ -132,6 +139,11 @@ if (started(import.meta.url)) {
   ok(same(compareRights({}), []), "nothing recorded, nothing compared");
 
   // --- the recordings of the core's own merged pull requests ---
+  const original = withTarget(record());
+  const historical = verdictOf(original);
+  const live = judge(...atMerge(original), true, { rights: original.rights, checkout: BASE, power: new Set() });
+  ok(historical.done && !live.done && original.pull.base.repo.id === CORE_ID,
+    "only the offline comparison uses the hosted rules, the same live target still needs its own assessment");
   const recorded = recordings();
   ok(recorded.length >= 5, `the core's merged pull requests are recorded under reports/security-review-host/ (${recorded.length})`);
   for (const { file, record: one } of recorded) {

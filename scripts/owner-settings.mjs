@@ -22,6 +22,7 @@ import { READ_MOST } from "./own-files.mjs";
 import { coreText } from "./own-read.mjs";
 import { callsPosting } from "./review-caller.mjs";
 import { inBare, plainEnv } from "./releases.mjs";
+import { CORE, CORE_ID } from "./core-address.mjs";
 import { CONTEXT } from "./review-status.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
@@ -73,11 +74,24 @@ export function scanOf(host, key) {
   return unread("GitHub's answer holds no such setting: the repository has none, or the account signed in here may not see its security settings");
 }
 
+// The core uses its own workflows. Read their required checks from the host,
+// independently of a project's checklist and optional use of hosted delivery.
+const here = repo => repo?.id === CORE_ID && repo.full_name === CORE;
+const checksHere = ["check", "Analyze (actions)", "Analyze (javascript-typescript)", "size", "tests", "own-description"];
+
+function coreRequirements(rules, lacks) {
+  for (const name of checksHere) if (!rules.checks.has(name)) lacks.push(name);
+  for (const type of ["code_quality", "code_scanning"]) if (!rules.types.has(type)) lacks.push(type);
+  return lacks.length ? notGiven(`it lacks ${lacks.join(", ")}`)
+    : given("core checks and rule types present. Verify their sources, tools and thresholds on GitHub");
+}
+
 // The ruleset on the default branch, from its rules (`rules`: rulesOf, or null where they were not read).
 function rulesetOf(host, rules) {
   if (!rules) return unread(host.rules?.why ?? host.repo.why);
   const lacks = [["deletion", "deletions restricted"], ["non_fast_forward", "force pushes blocked"], ["pull_request", "a pull request required"]]
     .filter(([type]) => !rules.types.has(type)).map(([, said]) => said);
+  if (here(host.repo.body)) return coreRequirements(rules, lacks);
   if (!rules.checks.has("core / core")) lacks.push("the status check `core / core` required");
   if (!lacks.length) {
     // (whether the checks required hold all of the project's own CI cannot be read exactly, so it is never ticked on a
@@ -113,6 +127,11 @@ function onBranch(root, branch) {
 function reviewOf(host, rules, root) {
   const repo = host.repo.body;
   if (!repo) return unread(host.repo.why);
+  if (here(repo)) {
+    if (!rules) return unread(host.rules?.why);
+    return rules.checks.has(CONTEXT) ? given("required by the host")
+      : apart("the host does not require the status here. Verify direct reviews and both statuses before merging");
+  }
   const read = onBranch(root, repo.default_branch), branch = shown(repo.default_branch) ?? "the default branch";
   if (!read) return unread(`${branch} is not fetched here, and the check runs that branch's copy of the core: fetch it (git fetch origin) and run this again`);
   const text = read(".github/workflows/security-review.yml");
@@ -149,7 +168,7 @@ export function statesOf(host, root) {
     "security-review-required": reviewOf(host, rules, root),
     "sha-pinning": pinned === true ? given() : pinned === false ? notGiven() : unread(host.actions?.why ?? "GitHub's answer holds no such setting"),
     "personal-terms": termsOf(host),
-    "reviewer-app": unread("GitHub lists a repository's apps on that page to its admins alone, and to no sign-in a session holds"),
+    "reviewer-app": here(host.repo.body) ? apart("the core uses direct review") : unread("GitHub lists a repository's apps on that page to its admins alone, and to no sign-in a session holds"),
   };
 }
 
@@ -174,7 +193,12 @@ export function checklist({ repo, states, fresh = null, script }) {
     `The settings only the owner gives${repo ? `, for ${repo}` : ""} (\`${script}\`; the core's README, "Setting up (the owner's part)"): ${counts[0]} given, ${counts[1]} not, ${counts[2]} not read or not for this repository. Nothing waits on them (the core's core-changes/projects.md, "Nothing locks a project").`,
     `Taken in one sitting: the owner starts a session in person, which applies each setting the owner approves, as the owner's own word allows what an agent tool's automatic mode refuses, never one without it, and none that may be billed, which the owner switches on alone (floor rule 14); it reads each back by running \`${script}\` again and says what is left.${repo ? "" : " The origin is on no github.com, so nothing was read and no link made: on another host its own protection of the default branch stands in for the ruleset (the core's tasks/hosts.md)."}`,
   ];
-  const rows = SETTINGS.map(s => `- [${states[s.id]?.given === true ? "x" : " "}] ${s.setting}${fresh?.includes(s.id) ? " (new since the copy before)" : ""}: ${states[s.id]?.said ?? "not read"}. Protects: ${s.protects}.${repo ? ` Set at: https://github.com/${repo}/${s.page}` : ""}`);
+  const local = {
+    ruleset: "Default branch rules, including the core's six checks, code scanning and code quality",
+    "security-review-required": "Whether the host requires the review status",
+    "reviewer-app": "Hosted reviews disabled by the owner",
+  };
+  const rows = SETTINGS.map(s => `- [${states[s.id]?.given === true ? "x" : " "}] ${repo === CORE && Object.hasOwn(local, s.id) ? local[s.id] : s.setting}${fresh?.includes(s.id) ? " (new since the copy before)" : ""}: ${states[s.id]?.said ?? "not read"}. Protects: ${s.protects}.${repo ? ` Set at: https://github.com/${repo}/${s.page}` : ""}`);
   return [...head, ...rows].join("\n");
 }
 
