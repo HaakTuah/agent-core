@@ -115,9 +115,9 @@ const DONE = ["success", "skipped", "neutral"];
 // so the fix has merged: a check the push of `tried` started finished other than passed; its tests in full failed where
 // those on `tip` passed (full-tests.mjs; a trial may start while they still run, trial-brief.mjs); or its upgrade test
 // on Windows failed in the newest finished run of the release workflow on main started after the record last changed
-// (`since`, a time) that tested main's newest too, where the same part passed there. The reasons, or null where there
-// is none, a check is still going, or a list was not read whole: a reading never makes a trial due. Only a repository's
-// name, two whole SHAs and a run's number reach gh's route.
+// (`since`, a time) that tested main's newest too, where the same part passed there and no later result clears the
+// failure (windowsAfter). The reasons, or null where there is none, a check is still going, or a list was not read
+// whole: a reading never makes a trial due. Only a repository's name, two whole SHAs and a run's number reach gh's route.
 export function faultOf(repo, tried, tip, since, ask = ghApi) {
   if (!aRepository(repo) || !aCommit(tried) || !aCommit(tip) || tried === tip || Number.isNaN(Date.parse(since))) return null;
   const read = route => { try { return parseBounded(ask(route)); } catch { return undefined; } };
@@ -152,15 +152,22 @@ function fullFault(repo, tried, tip, read) {
 
 // The Windows faults of the newest finished run of the release workflow on main since `since` that tested both the
 // commit tried and main's newest (windowsFault), none where no such run stands; null where a list was not read.
+// A later run can test the commit tried alone. Keep each part's newest finished result to clear a stale failure.
 function windowsAfter(repo, since, read) {
   const runs = read(`repos/${repo}/actions/workflows/${path.basename(OWN)}/runs?branch=main&status=completed&per_page=20`)?.workflow_runs;
   if (!Array.isArray(runs)) return null;
   const after = runs.filter(r => Number.isSafeInteger(r?.id) && Date.parse(r.created_at) > Date.parse(since)).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const latest = new Map();
   for (const run of after) {
     const jobs = read(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`)?.jobs;
     if (!Array.isArray(jobs)) return null;
     const has = leg => jobs.some(j => leg.test(String(j?.name)));
-    if (has(TRIED_LEG) && has(MAIN_LEG)) return windowsFault(jobs);
+    const at = Date.parse(run.created_at);
+    if (has(TRIED_LEG) && has(MAIN_LEG)) return windowsFault(jobs, latest, at);
+    for (const job of jobs) {
+      if (job?.status !== "completed" || !TRIED_LEG.test(String(job.name)) || latest.has(job.name)) continue;
+      latest.set(job.name, { at, passed: job.conclusion === "success" });
+    }
   }
   return [];
 }
@@ -168,7 +175,7 @@ function windowsAfter(repo, since, read) {
 // Of one run's jobs, the upgrade test's legs on Windows that failed on the commit tried while the same part passed on
 // main's newest in that run (its leg "main"), so the fault is the commit tried's own; null where a leg is still going or
 // its part has no finished leg on main, which is not read as clear.
-function windowsFault(jobs) {
+function windowsFault(jobs, latest, at) {
   const named = name => jobs.find(j => String(j?.name) === name);
   const legs = jobs.filter(j => TRIED_LEG.test(String(j?.name)));
   if (legs.some(j => j?.status !== "completed")) return null;
@@ -176,6 +183,8 @@ function windowsFault(jobs) {
   for (const leg of legs.filter(j => !DONE.includes(j.conclusion))) {
     const onMain = named(String(leg.name).replace(/, the release\)$/u, ", main)"));
     if (onMain?.status !== "completed") return null;
+    const newer = latest.get(leg.name);
+    if (newer?.passed && newer.at > at) continue;
     if (onMain.conclusion === "success") faults.push(`${oneLine(String(leg.name)).slice(0, 80)}: ${oneLine(String(leg.conclusion)).slice(0, 20)}`);
   }
   return faults;

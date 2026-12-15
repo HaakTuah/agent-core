@@ -84,7 +84,7 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
 {
   const R = "example-owner/example-core", T = "b".repeat(40), H = "c".repeat(40), since = "2026-11-13T11:00:00Z";
   const runs = conclusion => ({ total_count: 1, workflow_runs: [{ name: "tests", path: ".github/workflows/tests.yml", status: conclusion ? "completed" : "in_progress", conclusion }] });
-  const leg = (conclusion, of = "the release") => ({ name: `upgrade (windows-latest, older-pre, ${of})`, status: conclusion ? "completed" : "in_progress", conclusion });
+  const leg = (conclusion, of = "the release", part = "older-pre") => ({ name: `upgrade (windows-latest, ${part}, ${of})`, status: conclusion ? "completed" : "in_progress", conclusion });
   const asked = [];
   const askOf = ({ tried = runs("success"), tip = runs("success"), release = [], jobs = {}, full = {} } = {}) => route => {
     asked.push(route);
@@ -116,7 +116,29 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
     "the newest run with both legs decides, and one still going makes none");
   ok(fault({ tried: runs("failure"), release: [run(3, "2026-11-15T04:41:00Z"), run(2, "2026-11-14T04:41:00Z")], jobs: { 2: [leg("failure"), leg("success", "main")], 3: [leg(null)] } })?.join()
     === "tests: failure,upgrade (windows-latest, older-pre, the release): failure",
-    "a run that tested the commit tried alone, as the one the record's merge starts, is passed over, the push's fault kept and an older run with both legs read");
+    "an unfinished run on the commit tried alone leaves the push's fault and the older run with both legs standing");
+  const paired = [leg("failure"), leg("success", "main")];
+  const twoRuns = [run(2, "2026-11-14T04:41:00Z"), run(3, "2026-11-15T04:41:00Z")];
+  const again = [leg("success")];
+  ok(fault({ release: twoRuns, jobs: { 2: paired, 3: again } }) === null,
+    "a newer pass on the commit tried alone clears that Windows failure even where the cut still waits");
+  const other = [leg("failure", "the release", "newer-npm"), leg("success", "main", "newer-npm")];
+  ok(fault({ release: twoRuns, jobs: { 2: [...paired, ...other], 3: again }, tried: runs("failure") })?.join()
+    === "tests: failure,upgrade (windows-latest, newer-npm, the release): failure",
+    "the pass clears only its own part, keeping a different Windows failure and the push's fault");
+  const oldFault = "upgrade (windows-latest, older-pre, the release): failure";
+  ok([[], [leg("skipped")], [leg("neutral")], [leg("failure")], [{ ...leg("success"), status: "in_progress" }]]
+    .every(jobs => fault({ release: twoRuns, jobs: { 2: paired, 3: jobs } })?.join() === oldFault)
+    && fault({ release: twoRuns, jobs: { 2: again, 3: paired } })?.join() === oldFault,
+    "an absent, skipped, neutral, failed or unfinished part and a pass before the failure clear nothing");
+  const three = [...twoRuns, run(4, "2026-11-16T04:41:00Z")];
+  ok(fault({ release: three, jobs: { 2: paired, 3: [leg("failure")], 4: again } }) === null
+    && fault({ release: three, jobs: { 2: paired, 3: again, 4: [leg("failure")] } })?.join() === oldFault,
+    "the newest finished result of that part on the commit tried alone decides whether it has passed since");
+  ok(fault({ release: [run(3, twoRuns[0].created_at), twoRuns[0]], jobs: { 2: paired, 3: again } })?.join() === oldFault,
+    "a run started at the same time proves no later pass");
+  ok(fault({ release: twoRuns, jobs: { 2: [leg("failure"), leg(null, "main")], 3: again }, tried: runs("failure") }) === null,
+    "a later pass does not override the wait for a finished comparison on main");
   const fullOf = (event, conclusion, status = "completed") => ({ path: ".github/workflows/tests.yml", event, status, conclusion, id: 5, display_title: "tests", run_started_at: "2026-11-14T00:00:00Z" });
   ok(fault({ full: { [T]: [fullOf("workflow_dispatch", "failure")], [H]: [fullOf("schedule", "success")] } })?.join() === "the tests in full (their hand-started run): failure",
     "so are its tests in full failed where main's newest passed them: a trial may start while they still run");
