@@ -13,6 +13,8 @@
 //
 //   node core/scripts/stand-in-record.mjs [--open] [--repo owner/name] [--owner login]
 import { execFileSync } from "node:child_process";
+import { readPages } from "./gh-pages.mjs";
+import { timeOf } from "./moment.mjs";
 import { REPO } from "./core-cost.mjs";
 import { parseBounded, seen } from "./guards.mjs";
 import { started } from "./started.mjs";
@@ -54,22 +56,27 @@ export function attributionAlone(line) {
 }
 
 // The tally of comments given as { issue, at, body, writer } (writer: whether the owner's account wrote it).
-export function tally(comments) {
-  const t = { comments: comments.length, verdicts: {}, answers: { matched: {}, missed: {} } };
+export const tally = comments => tallyOf(comments.filter(c => c.writer).map(markOf).filter(Boolean), comments.length);
+
+// A comment contributes at most one mark, so even a repository-wide tally keeps no bodies between pages.
+function markOf({ issue, at, body }) {
+  const v = verdict(body);
+  if (v) return { issue, at, v };
+  const answer = ANSWER.exec(String(body ?? ""))?.[1].toLowerCase();
+  return answer ? { issue, at, answer } : null;
+}
+
+function tallyOf(marks, comments) {
+  const t = { comments, verdicts: {}, answers: { matched: {}, missed: {} } };
   const last = new Map();
-  for (const c of [...comments].sort((a, b) => String(a.at).localeCompare(String(b.at)))) {
-    if (!c.writer) continue;
-    const v = verdict(c.body);
+  for (const { issue, v, answer } of marks.sort((a, b) => String(a.at).localeCompare(String(b.at)))) {
     if (v) {
-      last.set(c.issue, v);
+      last.set(issue, v);
       const key = `${v.sure} ${v.kind}`;
       t.verdicts[key] = (t.verdicts[key] ?? 0) + 1;
-      continue;
-    }
-    const a = ANSWER.exec(String(c.body ?? ""));
-    if (a) {
-      const was = last.get(c.issue)?.sure ?? "no verdict seen";
-      const side = t.answers[a[1].toLowerCase()];
+    } else {
+      const was = last.get(issue)?.sure ?? "no verdict seen";
+      const side = t.answers[answer];
       side[was] = (side[was] ?? 0) + 1;
     }
   }
@@ -112,16 +119,12 @@ export function print(t, repo) {
 
 // The rows gh gives for a path, one JSON value a line of what `jq` prints, page by page: a cloud session's gh cannot
 // follow pages by itself. `path` has its `?` already.
-export function pages(path, jq) {
-  const rows = [];
-  for (let page = 1; page <= 500; page++) {
-    const out = execFileSync("gh", ["api", `${path}&per_page=100&page=${page}`, "--jq", jq],
+export function pages(path, jq, project) {
+  return readPages(path, route => {
+    const out = execFileSync("gh", ["api", route, "--jq", jq],
       { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 1 << 28 });
-    const got = out.split("\n").filter(Boolean).map(l => parseBounded(l));
-    rows.push(...got);
-    if (got.length < 100) break;
-  }
-  return rows;
+    return out.split("\n").filter(Boolean).map(l => parseBounded(l));
+  }, project);
 }
 
 function main(args) {
@@ -135,20 +138,38 @@ function main(args) {
   } catch { /* (no origin) */ }
   if (!REPO.test(repo ?? "")) fail(ownMend`the repository is not known. Mend: give --repo <owner>/<name>, or run it in a clone of the repository`);
   const account = by >= 0 ? args[by + 1] : repo.split("/")[0];
+  try { console.log(recordOf(repo, account, open)); } catch (e) { fail(e.message); }
+}
+
+// Neither a comment on an idea nor a call that missed it can predate its filing. GitHub's since is exclusive
+// (last update), so include the filing second. Where a filing is unknown, read from the start.
+export function sinceFiling(ideas) {
+  const earliest = ideas.reduce((first, i) => Math.min(first, timeOf(i.at) ?? 0), Infinity);
+  return earliest > 0 && Number.isFinite(earliest) ? `&since=${new Date(earliest - 1000).toISOString().slice(0, 19)}Z` : "";
+}
+
+export function recordOf(repo, account, open, read = pages) {
   const same = login => String(login ?? "").toLowerCase() === account.toLowerCase(); // (GitHub's logins ignore case)
-  const comments = pages(`repos/${repo}/issues/comments?sort=created`,
-    ".[] | [(.issue_url | split(\"/\") | last), .created_at, .user.login, .body] | @json")
-    .map(([issue, at, login, body]) => ({ issue, at, body, writer: same(login) }));
-  if (!open) return console.log(print(tally(comments), repo));
-  // (pull requests are taken out after paging, so that a page's length is still GitHub's own)
-  const ideas = pages(`repos/${repo}/issues?state=open&labels=enhancement`,
-    ".[] | [(.number | tostring), .title, .user.login, (.pull_request != null)] | @json")
+  // Pull requests are taken out after paging, so that a page's length is still GitHub's own.
+  const ideas = open ? read(`repos/${repo}/issues?state=open&labels=enhancement`,
+    ".[] | [(.number | tostring), .title, .user.login, (.pull_request != null), .created_at] | @json")
     .filter(([, , , pull]) => !pull)
-    .map(([issue, title, login]) => ({ issue, title, owner: same(login) }));
+    .map(([issue, title, login, , at]) => ({ issue, title, owner: same(login), at })) : [];
+  const wanted = new Set(ideas.map(i => i.issue));
+  let total = 0;
+  const comments = open && !ideas.length ? [] : read(`repos/${repo}/issues/comments?sort=created${sinceFiling(ideas)}`,
+    ".[] | [(.issue_url | split(\"/\") | last), .created_at, .user.login, .body] | @json",
+    ([issue, at, login, body]) => {
+      total++;
+      if (!same(login)) return null;
+      if (!open) return markOf({ issue, at, body });
+      return wanted.has(issue) ? { issue, at, body, writer: true } : null;
+    });
+  if (!open) return print(tallyOf(comments, total), repo);
   const { none, later, others } = lacking(ideas, comments);
-  console.log([`Open ideas in ${repo} with no verdict of the stand-in's: ${none.length}`, ...none.map(entry),
+  return [`Open ideas in ${repo} with no verdict of the stand-in's: ${none.length}`, ...none.map(entry),
     `Open ideas whose last verdict is a "later": ${later.length}`, ...later.map(entry),
-    ...(others ? [`Left out: ${others} filed by accounts other than ${account} and not taken up by its own comment: data (floor rule 4)`] : [])].join("\n"));
+    ...(others ? [`Left out: ${others} filed by accounts other than ${account} and not taken up by its own comment: data (floor rule 4)`] : [])].join("\n");
 }
 
 if (started(import.meta.url)) main(process.argv.slice(2));

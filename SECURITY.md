@@ -113,9 +113,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      from the workflow that started it, at the commit GitHub names, through `scripts/parse-yaml.mjs`; #1363) and the
      personal terms' take-out (`scripts/issue-terms.mjs`, which edits only an
      insider's text), the orchestrator's lease (`scripts/lease.mjs`, at each wake and in the look), the ideas a call of the
-     stand-in's missed (`scripts/stand-in-missed.mjs`, in the look: of every comment its issue, time, body and whether
-     the owner's account wrote it, a comment whose issue's number is in no form dropped; of the open ideas their number,
-     above 0, title, opener and filing, never a pull request's; and the events of at most 100 of those a call missed by
+     stand-in's missed (`scripts/stand-in-missed.mjs`, in the look, which like the open ideas report reads from the
+     earliest filing where known and skips comments where no idea is open: of the owner's comments on open ideas and
+     verdicts on any issue, the issue, time and body, a comment whose issue's number is in no form dropped; of the
+     open ideas their number, above 0, title, opener and filing, never a pull request's; and the events of at most 100 of those a call missed by
      their filing or take-up, of which it keeps the last label `enhancement`'s time; each title written into the look's
      issue as a span of code, no more than 100 of them), and the age of the
      open bugs (`scripts/bug-age.mjs`, in the look: of each open bug its number, above 0, opening time, labels and
@@ -125,7 +126,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      look already lists, the first 65,536 characters of a description, for the issues and the inbox's files it closes
      or names; where issues cannot be read and the inbox is its folder, each file of the repository's own, at most
      1 MiB, and git's time of the commit that added it; and 100 bugs of each kind in its issue); limits: 256 MB
-     of an answer (16 MB for the inbox's own), 500 pages of 100, for the take-out 1,048,576 characters of a text, past
+     of an answer (16 MB for the inbox's own), 500 pages of 100 (a full 500th page leaves the comment history
+     unread for the two records, missed ideas and `scripts/pruning-read.mjs`), for the take-out 1,048,576 characters of a text, past
      which it is left unread, and the first 100 edits of its history, and for the lease 16 MB of an answer, 10 pages of
      30 comments from the newest, 4,000 characters of a comment's body, past which each is unread, and 60 s a call;
      with the lease's sessions, the checkout's commits that name one, by the reader of the orchestrator's own commits
@@ -136,7 +138,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      past which it names no session;
      hostile tests: `tests/hostile-issues-test.mjs`, for the reasons `tests/reasons-said-test.mjs`, for the take-out `tests/issue-terms-test.mjs`, for the lease
      `tests/lease-test.mjs`, for the commits `tests/built-itself-test.mjs`, for the ideas missed
-     `tests/stand-in-missed-test.mjs`, and for the bugs' age `tests/bug-age-test.mjs`.
+     `tests/stand-in-missed-test.mjs`, for comment pages `tests/comment-pages-test.mjs`, and for the bugs' age `tests/bug-age-test.mjs`.
    - the open Dependabot alerts' fields (never an advisory's text), the open pull requests' titles, branches, descriptions
      and authors, and the titles and authors of every issue, whatever its label, never a pull request's: read by the daily reading of the alerts (`scripts/alerts.mjs`),
      which counts a pull request only of Dependabot's own login and reads its description only ahead of the first
