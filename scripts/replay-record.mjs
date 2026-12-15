@@ -1,5 +1,5 @@
 // A replay's record, replay.json (#1121), and a blind key: the record written by replay.mjs's --setup or --line into
-// the copy's folder (a queue line's, from an issue and a commit, has no pull request and no merge), the key by replay-read.mjs beside the blind packets, both read by replay-read.mjs. Those folders are the
+// the copy's folder (a queue line's, from its issues and a commit, has no pull request and no merge), the key by replay-read.mjs beside the blind packets, both read by replay-read.mjs. Those folders are the
 // rebuilding session's or the judge's to write in, so the reader takes either only where each field it reads has its
 // shape, and treats any other as not read: the shape is checked here, once, where it enters. Node's own modules alone.
 import crypto from "node:crypto";
@@ -11,7 +11,13 @@ export const SETUPS = /^(?:[A-D]|A2)$/u;
 export const NOISE = "A2";
 /** A tool's, a model's or an effort's name. */
 export const WORD = /^[A-Za-z][\w.-]{0,39}$/u;
-const NUMBER = /^[1-9]\d{0,8}$/u;
+const DIGITS = String.raw`[1-9]\d{0,8}`;
+const NUMBER = new RegExp(`^${DIGITS}$`, "u");
+// Even with nine digits each, 24 issues leave room for "line-" and ".json" in a 255-byte file name.
+export const MAX_ISSUES = 24;
+const distinct = ns => ns.length <= MAX_ISSUES && new Set(ns).size === ns.length;
+/** One queue line, in order. Check the spelling before converting so empty fields and leading zeros fail. */
+export const lineNumbers = fields => fields.length && distinct(fields) && fields.every(s => NUMBER.test(s)) ? fields.map(Number) : null;
 const SHA = /^[0-9a-f]{40}$/u;
 /** The part of its issue a queue line takes, as the queue names it, in whatever words ("step 2", "items 1 to 3, 5 to
  *  7", "its note's row"), so that line is built alone and read apart from the issue's other lines: one line of at most
@@ -32,20 +38,21 @@ export const recordOf = r => ({ pr: r.pr ?? null, line: r.line ?? null, part: r.
   merged: r.merged ?? null, setup: r.setup, tool: r.tool, model: r.model, effort: r.effort ?? null, made: r.made });
 
 /** What names a record's build in its folder, its blind packet and its key: the pull request's number for a replay,
- *  "line-<issue>" for a queue line, with its part after it where it takes one ("line-1758-step-2-<8 of its hash>"). */
+ *  "line-<issue>" for a queue line, with its part after it where it takes one ("line-1758-step-2-<8 of its hash>").
+ *  Whole issues are joined by "+", which a part's slug can never hold. */
 export const idOf = r => r.pr !== null ? String(r.pr) : `line-${lineOf(r)}`;
 /** The branch a build is made on in its copy. */
 export const branchOf = r => r.pr !== null ? `replay/${r.pr}` : `line/${lineOf(r)}`;
-// (a queue line's issue, and its part where it takes one)
-const lineOf = r => `${r.line}${r.part ? `-${slug(r.part)}` : ""}`;
+const lineOf = r => Array.isArray(r.line) ? r.line.join("+") : `${r.line}${r.part ? `-${slug(r.part)}` : ""}`;
 /** An id as idOf gives it. */
-export const ID = /^(?:[1-9]\d{0,8}|line-[1-9]\d{0,8}(?:-[a-z0-9]{1,40}){0,41})$/u;
+export const ID = new RegExp(String.raw`^(?:${DIGITS}|line-${DIGITS}(?:(?:-[a-z0-9]{1,40}){0,41}|(?:\+${DIGITS}){1,${MAX_ISSUES - 1}}))$`, "u");
 
 const is = (shape, v) => typeof v === "string" && shape.test(v);
 
 /** The fields of a parsed replay.json the reader reads, or null where one has another shape: a replay's `pr` a pull
  *  request's number and `merged` a whole commit name, its `line` and `part` none; a queue line's `line` an issue's
- *  number, its `part` one partFit takes or none, its `pr` and `merged` none; `brief` the SHA-256 of its brief or none; `base` a whole commit name (so git can never read one as an option), and `start` one or
+ *  number and optional `part`, or a list of whole issues with `issue` the first, its `pr` and `merged` none;
+ *  `brief` the SHA-256 of its brief or none; `base` a whole commit name (so git can never read one as an option), and `start` one or
  *  none (then the base), `setup` a setup's name (A to D, or A2), `tool` and `model` words, `effort` a word or none. No command is read
  *  from it: replay-run.mjs. */
 export function recordFrom(raw) {
@@ -60,9 +67,12 @@ export function recordFrom(raw) {
 const marked = r => (none(r.start) || is(SHA, r.start)) && (none(r.brief) || is(SHA256, r.brief));
 const number = n => Number.isSafeInteger(n) && NUMBER.test(String(n));
 const none = v => v === null || v === undefined;
+const queueLine = r => Array.isArray(r.line)
+  ? none(r.part) && r.line.length > 1 && distinct(r.line) && r.line.every(number) && r.line[0] === r.issue
+  : number(r.line) && (none(r.part) || partFit(r.part));
 // (a record's kind: "replay", "line", or null where it is neither whole)
 const kindOf = r => number(r.pr) && is(SHA, r.merged) && none(r.line) && none(r.part) ? "replay"
-  : number(r.line) && none(r.pr) && none(r.merged) && (none(r.part) || partFit(r.part)) ? "line" : null;
+  : queueLine(r) && none(r.pr) && none(r.merged) ? "line" : null;
 // (its base, setup, tool, model and effort each of its shape)
 const builtBy = r => is(SHA, r.base) && is(SETUPS, r.setup) && is(WORD, r.tool) && is(WORD, r.model) && (none(r.effort) || is(WORD, r.effort));
 

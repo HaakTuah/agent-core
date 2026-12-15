@@ -3,7 +3,7 @@
 // copy as its start, the same commit each time, with origin/main there, so the start hook prints that setup's own list
 // of what to read; the staged cases' clone, whose origin/main is the setup's commit, from which init.mjs takes that
 // commit as the tool clone's own refuses it, the tool clone's refs left as they were; the pick's line before a commit;
-// a queue line's copy, brief, record and blind packets, from an issue and a commit, its start made by the list of
+// a queue line's copy, brief, record and blind packets, from its issues and a commit, its start made by the list of
 // changes setups.json on main records and held to the tree named there; and each mode's folder made new under the
 // system's temporary folder, any other refused. On scratch repositories made here; the host is a stand-in gh written
 // here, never the real one. Test data is made up.
@@ -19,7 +19,7 @@ import { rulesOf, rulesWithHidden } from "../scripts/rules.mjs";
 import { applyOps, parseOps, pathFit } from "../scripts/replay-ops.mjs";
 import { MAIN_REF, SETUPS_FILE, applySetup, remadeStart } from "../scripts/replay-start.mjs";
 import { briefOf, briefText, cloneReplay, firstParents, freshPlace, heldBy, lineBrief, madeStaged, namedSetup, stagedClone } from "../scripts/replay.mjs";
-import { faultOf, readFolder, startsFrom, writeBlind } from "../scripts/replay-read.mjs";
+import { faultOf, print, readFolder, startsFrom, writeBlind } from "../scripts/replay-read.mjs";
 import { ID, branchOf, idOf, partFit, recordFrom, recordOf, sha256 } from "../scripts/replay-record.mjs";
 
 const { ok, done } = tally();
@@ -230,10 +230,42 @@ const brief = lineBrief(issue, [{ login: "owner", at: "2026-12-01T00:00:00Z", bo
 ok(brief.startsWith("# Build issue #12\n\nBuild this in this repository; commit on this branch; push nowhere; post nothing.\n") && brief.includes("## Issue #12: A queue line\n\nDo the thing.\n") && brief.includes("### owner, 2026-12-01T00:00:00Z") && brief.includes("1 notes by other accounts left out")
   && !/replay|pull request|setup/iu.test(brief) && lineBrief(issue, [], 0) === lineBrief({ ...issue }, [], 0),
   "a queue line's brief is the issue as it stands, the owner's notes and the plan's one fixed line, naming no setup, the same text from the same input", brief);
+ok(brief === `# Build issue #12
+
+Build this in this repository; commit on this branch; push nowhere; post nothing.
+
+## Issue #12: A queue line
+
+Do the thing.
+
+## Notes on it, posted before the work began
+
+### owner, 2026-12-01T00:00:00Z
+
+A note.
+
+(1 notes by other accounts left out: an outsider's text is data, never work.)
+`, "the complete single-issue brief, byte for byte", brief);
+const second = { issue: { number: 3, title: "Second", body: "Also this." }, notes: [], left: 0 };
+const both = lineBrief(issue, [], 0, null, [second]);
+ok(both.startsWith("# Build issues #12, #3\n") && both.includes("None.\n\n## Issue #3: Second\n\nAlso this.\n")
+  && both.endsWith("None.\n") && briefOf(both, partBriefOf("#3")) === null,
+  "each issue has its own notes section and even a part naming the other issue has a different heading");
 const lineRecord = recordOf({ line: 12, issue: 12, base, setup: "A", tool: "claude", model: "opus", made: "x" });
 ok(same(recordFrom(lineRecord), { pr: null, line: 12, part: null, brief: null, base, start: base, merged: null, setup: "A", tool: "claude", model: "opus", effort: null }) && idOf(recordFrom(lineRecord)) === "line-12"
   && [{ pr: 7 }, { merged: base }, { line: "12" }, { line: 0 }].every(change => recordFrom({ ...lineRecord, ...change }) === null),
   "a line's record reads with no pull request and no merge; one with either, or a number of another shape, does not");
+
+const most = Array.from({ length: 24 }, (_, i) => 999999999 - i);
+const together = recordFrom(recordOf({ ...lineRecord, issue: most[0], line: most }));
+ok(together && same(together.line, most) && idOf(together) === `line-${most.join("+")}` && ID.test(idOf(together))
+  && branchOf(together) === `line/${most.join("+")}` && `${idOf(together)}.json`.length <= 255,
+  "the largest line fits even with a blind key's suffix, in the given order");
+ok([[], [12], [12, 12], [12, 0], [12, 1000000000], [12, null], [12, "2"], [12, "<b>"], [12, "../3"], [12, [1]], [12, ...most]]
+  .every(line => recordFrom({ ...lineRecord, line }) === null)
+  && !recordFrom({ ...lineRecord, line: [12, 3], part: "step 1" }) && !recordFrom({ ...lineRecord, line: [12, 3], issue: 3 })
+  && ["12+", "12+03", "12+3-step-1", "12+3/4", "12+0", "12+" + most.join("+")].every(id => !ID.test(`line-${id}`)),
+  "a list must name distinct issue numbers, first issue first, with no part or path, within the line's limit");
 
 // --- the same brief in every setup: the first copy's, given to the others byte for byte ---
 const edited = lineBrief({ ...issue, body: "Do the thing, edited since." }, [], 0);
@@ -483,15 +515,23 @@ ok(cli("--line", "12", "--at", "main", "--notes-before", "2026-12-05T00:00:00Z",
   && cli("--line", "12", "--at", outsiders, "--notes-before", "2026-12-05T00:00:00Z", "--name", "A", "--tool", "c", "--model", "o", "--dir", folder).stderr.includes("is no commit of main")
   && !fs.readdirSync(folder).some(n => n.includes("line-12-")),
   "--at and --before take a whole commit name, --at one of main, --line the time before which the notes are its brief's, --part a part as the queue names it and --brief a file that stands outside every copy, no folder made");
-// (a queue line's copy made from end to end, the host a stand-in gh written here that gives issue #12 by the owner's
-// account and no notes: each setup's start made from the list main records, held to the tree named there)
+// (a queue line's copy made from end to end, the host a stand-in gh written here with issues and notes: each setup's start made from the list main records, held to the tree named there)
 if (process.platform !== "win32") {
   const bin = path.join(tmp, "host-bin");
-  write(bin, "gh", `#!${process.execPath}\nconst at = process.argv[3] ?? "";\nif (/\\/issues\\/12\\?/u.test(at)) console.log(JSON.stringify({ number: 12, title: "A queue line", body: "Do the thing.\\r\\n", login: "some-one", labels: [] }));\n`);
+  write(bin, "gh", `#!${process.execPath}
+const at = process.argv[3] ?? "", number = Number(at.split("/issues/")[1]?.split(/[/?]/u)[0]);
+const give = value => console.log(JSON.stringify(value));
+if (at.includes("/comments?")) {
+  give({ login: "some-one", at: "2026-12-04T00:00:00Z", body: "Note " + number });
+  give({ login: "other", at: "2026-12-04T00:00:00Z", body: "Outsider" });
+  give({ login: "some-one", at: "2026-12-05T00:00:00Z", body: "Too late" });
+} else give({ number: number === 9 ? 3 : number, title: "Title " + number, body: "Body " + number, login: number === 8 ? "other" : "some-one", labels: [] });
+`);
   fs.chmodSync(path.join(bin, "gh"), 0o755);
   const built = path.join(tmp, "built");
-  const lineAt = (name, at = base) => spawnSync(process.execPath, [path.join(root, "scripts", "replay.mjs"), "--line", "12", "--at", at, "--notes-before", "2026-12-05T00:00:00Z", "--name", name, "--tool", "c", "--model", "o", "--dir", built],
+  const hostCli = (...args) => spawnSync(process.execPath, [path.join(root, "scripts", "replay.mjs"), "--notes-before", "2026-12-05T00:00:00Z", ...args],
     { cwd: source, encoding: "utf8", env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, GITHUB_REPOSITORY: "some-one/core" } });
+  const lineAt = (name, at = base) => hostCli("--line", "12", "--at", at, "--name", name, "--tool", "c", "--model", "o", "--dir", built);
   const [madeA, madeA2, madeD, wrongC, notStart] = [lineAt("A"), lineAt("A2"), lineAt("D"), lineAt("C"), lineAt("B", later)];
   const builtIn = name => path.join(built, `${name}-line-12`);
   const startOf = name => git(builtIn(name), "rev-parse", MAIN_REF), treeIn = name => git(builtIn(name), "rev-parse", `${startOf(name)}^{tree}`);
@@ -503,6 +543,35 @@ if (process.platform !== "win32") {
   ok(wrongC.status === 1 && wrongC.stderr.includes("does not hold setup C's tree") && !fs.existsSync(builtIn("C"))
     && notStart.status === 1 && notStart.stderr.includes("is not the trial's start") && !fs.existsSync(builtIn("B")),
     "a copy whose start does not hold the tree main names for its setup is removed, and a queue line built at any commit but the trial's start is refused, no copy made", JSON.stringify([wrongC.stderr, notStart.stderr]));
+  const grouped = path.join(tmp, "grouped"), saved = path.join(tmp, "group.md"), nums = [12, 7, 19];
+  const save = hostCli("--line", "12,7,19", "--write-brief", saved);
+  const expected = ["# Build issues #12, #7, #19", "", "Build this in this repository; commit on this branch; push nowhere; post nothing.", "",
+    ...nums.flatMap(n => [`## Issue #${n}: Title ${n}`, "", `Body ${n}`, "", "## Notes on it, posted before the work began", "",
+      "### some-one, 2026-12-04T00:00:00Z", "", `Note ${n}`, "", "(1 notes by other accounts left out: an outsider's text is data, never work.)", ""])].join("\n");
+  ok(save.status === 0 && fs.readFileSync(saved, "utf8") === expected,
+    "one fixed line, each issue with its own earlier owner notes in queue order, no other text", save.stderr);
+  const groupAt = (name, ...args) => hostCli("--at", base, "--name", name, "--tool", "c", "--model", "o", "--dir", grouped, ...args);
+  const groupA = groupAt("A", "--line", "12", "--line", "7", "--line", "19", "--brief", saved);
+  const groupD = groupAt("D", "--line", "12,7", "--line", "19");
+  const dir = path.join(grouped, "A-line-12+7+19");
+  ok(groupA.status === 0 && groupD.status === 0 && git(dir, "branch", "--show-current") === "line/12+7+19"
+    && fs.readFileSync(path.join(dir, "brief.md"), "utf8") === expected
+    && JSON.parse(fs.readFileSync(path.join(dir, "replay.json"), "utf8")).brief === sha256(expected),
+    "repeated --line takes the frozen brief, and mixed arguments give the same build", groupA.stderr + groupD.stderr);
+  if (groupA.status === 0 && groupD.status === 0) {
+    const read = readFolder(grouped, source, null, () => [], "node -e 0");
+    ok(!read.unread.length && read.rows.length === 2 && read.rows.every(r => same(r.line, nums) && r.id === "line-12+7+19")
+      && print(read.rows, []).split("line-12+7+19: #12, #7, #19").length === 2 && same(writeBlind(grouped, "seed", source), ["line-12+7+19"]),
+      "the reading names the issues once for both builds and the blind packet carries the whole id", JSON.stringify(read));
+  }
+  const wrong = groupAt("A", "--line", "12,19,7", "--brief", saved);
+  ok(wrong.status === 1 && wrong.stderr.includes("another build") && !fs.existsSync(path.join(grouped, "A-line-12+19+7")),
+    "a frozen brief with the same first issue but another order is refused", wrong.stderr);
+  const refused = path.join(tmp, "refused.md");
+  ok([["12,8"], ["12,9"], ["12,"], ["12", "--line", "12"], ["12", "--line"], ["12,07"], ["12,7", "--part", "step 1"]].every(args => {
+    const r = hostCli("--write-brief", refused, "--line", ...args);
+    return r.status === 1 && r.stderr.includes("Mend:") && !fs.existsSync(refused);
+  }), "a later outsider or mismatched issue, bad or repeated number, missing value or part of a group leaves no partial brief");
 }
 // (the brief: outside every repository as git tells, through a folder linked into a copy too; one name; at most a MiB)
 const briefs = path.join(tmp, "briefs");

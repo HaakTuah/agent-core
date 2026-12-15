@@ -4,7 +4,7 @@
 // --line) the same, with no merge to set it against. Per replay it reads
 //   paths and lines  `git diff --numstat` of the merged change (base to merge, in the core's clone) and of the rebuild
 //                    (the copy's start, its setup's list committed on the base, to `replay/<pr>`, or a line's
-//                    `line/<issue>`, in its copy), OWN_FILES left out, so the setup's own change is never the
+//                    `line/<issues>`, in its copy), OWN_FILES left out, so the setup's own change is never the
 //                    rebuild's; the overlap is the paths both changed over those either changed;
 //   work done twice  the rebuild's commits after its start, as review-checks.mjs's checksOn reads the host's checks: its
 //                    the command --check gives, else the base's quick check, never one of the replay's own, run on
@@ -15,7 +15,7 @@
 //                    of the pull request merged, its comments on the host (gh), through review-comments.mjs's perPull,
 //                    the owner's account the repository's; one not read is "not read", never none;
 //   blind verdicts   <folder>/blind/<id>/verdict.md's ranking and guesses (replay-judge.mjs), the letters read through
-//                    the key <folder>/blind-key/<id>.json, the id the pull request's number or "line-<issue>";
+//                    the key <folder>/blind-key/<id>.json, the id as replay-record.mjs's idOf gives it;
 //   its start        held to its setup: the start its setup's list of changes, as setups.json on the core's main
 //                    records it, makes again on its base outside every copy (replay-start.mjs), so no copy's own refs
 //                    decide what is diffed, checked or shown blind, its replace refs not honoured;
@@ -130,8 +130,10 @@ export function groupLines(rows, keyOf, title) {
 /** The printout, from the rows read (one a replay, and one a merged pull request, its setup "merged"), what was not,
  *  the staged cases' verdicts and how often the judge named the merged change (mergedGuessed). */
 export function print(rows, unread, staged = {}, guessed = { named: 0, right: 0 }) {
-  const replays = rows.filter(r => r.setup !== "merged"), lines = new Set(replays.filter(r => r.pr === null).map(r => r.id)).size;
-  const out = [`Replays read: ${replays.length}, of ${new Set(replays.filter(r => r.pr !== null).map(r => r.pr)).size} pull requests${lines ? ` and ${lines} queue lines` : ""}. Each a mean over those it was read for (how many: in brackets); a measure not read is "-", never zero.`,
+  const replays = rows.filter(r => r.setup !== "merged");
+  const lines = new Map(replays.filter(r => r.pr === null).map(r => [r.id, r.line]));
+  const out = [`Replays read: ${replays.length}, of ${new Set(replays.filter(r => r.pr !== null).map(r => r.pr)).size} pull requests${lines.size ? ` and ${lines.size} queue lines` : ""}. Each a mean over those it was read for (how many: in brackets); a measure not read is "-", never zero.`,
+    ...[...lines].filter(([, issues]) => Array.isArray(issues)).map(([id, issues]) => `${id}: #${issues.join(", #")}`),
     "Work done twice: the heads whose checks failed and were then changed (review-checks.mjs's count). The rows \"merged\" read the host's checks and reviews of the pull requests merged. Blind rank: the judge's place for it, 1 the best.", "",
     groupLines(rows, r => r.setup === "merged" ? "merged" : `${r.setup}, ${r.tool}, ${r.model}`, "setup, tool, model"), "",
     groupLines(replays, r => r.tool, "tool"), "", groupLines(replays, r => r.model, "model"), "",

@@ -336,8 +336,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      blind packets' folder,
      which the judge writes in (#1121): `replay.json`, the reviews in `reviews/`, each key in `blind-key/` and each
      `verdict.md`, read by the reader of the replays (`scripts/replay-read.mjs`); a record and a key only where each
-     field read has its shape (`scripts/replay-record.mjs`: a number, whole commit names, a setup's name, A to D or A2,
-     words; a key's letters U to Z, each mapped to the merged change or a setup, none twice) and a record's setup and number
+     field read has its shape (`scripts/replay-record.mjs`: a number or a queue line's list of distinct issue numbers,
+     whole commit names, a setup's name, A to D or A2, words; a key's letters U to Z, each mapped to the merged change or a setup, none twice) and a record's setup and id
      are its folder's name, a replay's base its merge's first parent in the core's clone, its start the base for setups A
      and A2 and for any other the one its setup's list makes on that base, made again outside every copy from the core's
      clone (`scripts/replay-start.mjs`), so no copy's own refs, which its session can move, decide it, its replace refs
@@ -366,7 +366,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      of the folder's starts for it, npm given empty global and user settings, and only where their folder leads
      nowhere out, holds no install, shrinkwrap or `etc/`, and
      its .npmrc, package list and lock file pass what `scripts/install.mjs` holds the core's own to, else the replay
-     not read; the blind packets are written through no link out of the folder; limits: 1 MB of a file and of a list, 64 records a build and 64 MiB each (past them, its cost and reading not read),
+     not read; the blind packets are written through no link out of the folder; limits: 24 issues a queue line, 9 digits
+     each, 1 MB of a file and of a list, 64 records a build and 64 MiB each (past them, its cost and reading not read),
      imports 5 deep from the entry file, prices of six digits, 30 minutes a run of the checks
      and 10 an install of its packages (past them, the check failed, or the replay not read); the environment's trim
      keeps the reader's sign-ins out by accident alone and is no isolation: the checks run as the reader's own account,

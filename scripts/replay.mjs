@@ -22,7 +22,9 @@
 //             the one named there for the setup, on a branch line/<issue>, its brief the issue as it stands, the owner's notes on it posted
 //             before the time given and one fixed line, the same text in every setup; with --part, the part of the
 //             issue the line takes as the queue names it, in its words ("step 2", "items 1 to 3"), that part alone
-//             briefed, and named after the issue in the folder, the branch and the record by its words and hash;
+//             briefed, and named after the issue in the folder, the branch and the record by its words and hash.
+//             For several whole issues give --line 12,7,19 or repeat --line in queue order. Each issue has its own
+//             notes under one fixed line, the numbers joined by "+" in the folder, branch and id;
 //   --write-brief <file>  with --setup <pr> or --line <issue> [--part] --notes-before, the build's brief alone, made
 //             once from the host's text into a new file under the system's temporary folder, outside every git
 //             repository, and no copy;
@@ -71,7 +73,7 @@ import { gitExec, gitSync } from "./git-entry.mjs";
 import { guardProcess } from "./revision.mjs";
 import { OWN_FILES, hostReader, readMode } from "./replay-read.mjs";
 import { rank } from "./replay-judge.mjs";
-import { SETUPS, WORD, branchOf, idOf, partFit, recordOf, sha256 } from "./replay-record.mjs";
+import { MAX_ISSUES, SETUPS, WORD, branchOf, idOf, lineNumbers, partFit, recordOf, sha256 } from "./replay-record.mjs";
 import { COMMAND } from "./replay-run.mjs";
 import { MAIN_REF, SETUPS_FILE, applySetup, listsOnMain, setupsOnMain } from "./replay-start.mjs";
 import { ownText } from "./own-read.mjs";
@@ -180,11 +182,14 @@ export function briefOf(made, given) {
 
 /** brief.md for a queue line (the plan's "The lines"): the issue as it stands, the owner's notes on it posted before the
  *  work began, and one fixed line, the same text in every setup. `left` as briefText's; `part` the part of the issue
- *  the line takes (PART), its scope said after the fixed line, or none. */
-export function lineBrief(issue, notes, left, part = null) {
-  return [`# Build issue #${issue.number}${part ? `, ${part}` : ""}`, "", "Build this in this repository; commit on this branch; push nowhere; post nothing.", "",
+ *  the line takes, its scope said after the fixed line, or none. For whole issues the heading names every one in
+ *  order so briefOf can tell lines apart even where their first issue is the same. */
+export function lineBrief(issue, notes, left, part = null, others = []) {
+  const reads = [{ issue, notes, left }, ...others];
+  const title = others.length ? `issues #${reads.map(r => r.issue.number).join(", #")}` : `issue #${issue.number}${part ? `, ${part}` : ""}`;
+  return [`# Build ${title}`, "", "Build this in this repository; commit on this branch; push nowhere; post nothing.", "",
     ...(part ? [`Build ${part} of the issue below, and that alone: its other parts are lines of their own.`, ""] : []),
-    ...issueLines(issue, "## Notes on it, posted before the work began", notes, left)].join("\n");
+    ...reads.flatMap(r => issueLines(r.issue, "## Notes on it, posted before the work began", r.notes, r.left))].join("\n");
 }
 
 // (a brief's issue and the notes on it, the outsiders' left out)
@@ -411,6 +416,7 @@ function issueFromHost(repo, number, before) {
   const [issue] = pages(`repos/${repo}/issues/${number}?`, "{number, title, body, login: .user.login, labels: [.labels[].name]} | @json");
   const owner = repo.split("/")[0].toLowerCase(), ours = login => String(login ?? "").toLowerCase() === owner;
   if (!ours(issue?.login)) fail(own`issue #${number} was filed by another account, or is none, and another's text is data and never work (floor rule 4). Mend: pick another`);
+  if (issue.number !== number) fail(own`the host returned another issue for #${number}. Mend: check the issue number in this repository and run again`);
   const notes = pages(`repos/${repo}/issues/${number}/comments?`, ".[] | {login: .user.login, at: .created_at, body} | @json").filter(n => n.at < before);
   return { issue, notes: notes.filter(n => ours(n.login)), left: notes.filter(n => !ours(n.login)).length };
 }
@@ -471,17 +477,22 @@ const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
 const briefOrFail = (made, given) => briefOf(made, given) ?? fail(own`the brief given is another build's: its first line is not "${made.slice(0, made.indexOf("\n"))}". Mend: give the brief.md of this build's first copy, the same issue and point or part, after --brief`);
 
 function line(args) {
-  const issue = value(args, "--line"), before = value(args, "--notes-before"), part = args.includes("--part") ? value(args, "--part") ?? "" : null;
-  if (!/^[1-9]\d{0,8}$/u.test(issue ?? "")) fail(own`--line takes the queue line's issue number. Mend: give it after --line`);
+  const issues = lineNumbers(args.flatMap((arg, i) => arg === "--line" ? (args[i + 1] ?? "").split(",") : []));
+  const before = value(args, "--notes-before"), part = args.includes("--part") ? value(args, "--part") ?? "" : null;
+  if (!issues) fail(own`--line takes up to ${MAX_ISSUES} distinct positive issue numbers of at most nine digits. Mend: give each once in order without leading zeros, separated by commas or with a repeated --line`);
+  if (issues.length > 1 && part !== null) fail(own`--part names part of one issue. Mend: give one issue with --part or leave it out for a line of whole issues`);
   if (part !== null && !partFit(part)) fail(own`--part takes the part of the issue the queue line names, in its words ("step 2", "items 1 to 3"), one line of at most 160 characters. Mend: give it after --part, quoted, or leave it out where the line takes the whole issue`);
   if (!TIME.test(before ?? "")) fail(own`--line needs --notes-before, the time before which the owner's notes are the brief's, the same in every setup. Mend: give it as YYYY-MM-DDTHH:MM:SSZ, the time the trial's record names its start`);
-  if (args.includes("--write-brief")) { return writeBrief(args, () => { const read = issueFromHost(repoOrFail(), Number(issue), before); return lineBrief(read.issue, read.notes, read.left, part); }); }
+  const made = repo => {
+    const [first, ...others] = issues.map(n => issueFromHost(repo, n, before));
+    return lineBrief(first.issue, first.notes, first.left, part, others);
+  };
+  if (args.includes("--write-brief")) return writeBrief(args, () => made(repoOrFail()));
   const o = buildOptions(args, "--line"), root = rootOrFail(), at = commitOrFail(root, args, "--at", { main: true }), repo = repoOrFail();
   if (at !== o.trialStart) fail(own`${at} is not the trial's start, and every setup builds a queue line at the start ${SETUPS_FILE} on main names, so its tree can be checked against the one named there. Mend: give ${o.trialStart} after --at`);
-  const record = { pr: null, line: Number(issue), issue: Number(issue), part };
+  const record = { pr: null, line: issues.length === 1 ? issues[0] : issues, issue: issues[0], part };
   const dest = placeOrFail(o, `${o.setup}-${idOf(record)}`, root);
-  const read = issueFromHost(repo, Number(issue), before);
-  makeCopy(root, dest, o, { branch: branchOf(record), base: at, brief: briefOrFail(lineBrief(read.issue, read.notes, read.left, part), o.brief), record, what: `the commit given, ${at}` });
+  makeCopy(root, dest, o, { branch: branchOf(record), base: at, brief: briefOrFail(made(repo), o.brief), record, what: `the commit given, ${at}` });
 }
 
 function staged(args) {
