@@ -31,8 +31,8 @@ Issue numbers refer to agent-core.
   matters a great deal; then the form only a reading holds is kept, and the pull request says why. The trigger is a rule
   written or changed: the design check reads each for it, and blocks one held by reading alone where a checkable form
   exists and the pull request gives no such reason (`roles/shared/review-guidelines.md`, "A rule file changed"); and at
-  each pruning ("Rules are pruned by their numbers") the session that takes it proposes, for each rule with no holder,
-  beside its other proposal, a slightly different form a check could hold, or why none exists (`form` or `noForm` in
+  each pruning in the core ("Rules are pruned by their numbers") the session that takes it proposes, for each rule
+  with no holder, beside its other proposal, a slightly different form a check could hold, or why none exists (`form` or `noForm` in
   the rule's proposal, which `scripts/pruning-list.mjs` reads; a proposal of a check, which holds the rule as worded, or that the rule describes needs
   neither). A project's design checks read its own rules the same way, from the release that brings it. It does not mean
   that a rule's purpose is bent to fit a check, that a rule is turned into a line a pull request declares where what it
