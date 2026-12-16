@@ -69,6 +69,7 @@ const ELSEWHERE = {
   "core-moved.mjs": "an issue's text, handed to gh", "helper-call.mjs": "a helper's mark, read by nothing of a project's", "tool-hooks.mjs": "a session's marks, in a private folder outside every repository, read by itself alone",
   "lint.mjs": "its own baseline, which the core's check alone reads: a project holds no linter",
   "unused.mjs": "its own baseline, which the core's check alone reads, and a copy of the folders knip reads, in a temporary folder: a project holds no knip",
+  "strength-cases.mjs": "mutations written and restored only in the core's temporary worktree",
   "mutation-run.mjs": "a working copy and its links to installed packages", "bug-fails-first.mjs": "a job's output, and a pull request's tests in a copy of its base, in a temporary folder", "test-first.mjs": "a job's summary, and a pull request's tests in a copy of its base, in a temporary folder", "stryker.mjs": "a mutation run's config and report", "stryker-plugin.mjs": "a mutation run's report",
   "npm-once.mjs": "a program fetched to a cache", "nuget-fetch.mjs": "a program fetched to a cache", "before-ready.mjs": "a step and a description in a temporary folder, for the checks it runs",
   "code-shape.mjs": "the JSON asked for with --json", "pruning.mjs": "the core's own record of a pruning", "pruning-record.mjs": "the core's own record of a pruning",
