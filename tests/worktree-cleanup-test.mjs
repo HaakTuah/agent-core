@@ -5,12 +5,15 @@ import path from "node:path";
 import { mock } from "node:test";
 import { ok, done, tmp, env, git, write, repo, description, run, trees } from "../scripts/before-ready-scratch.mjs";
 import { copyAt } from "../scripts/bug-fails-first.mjs";
-import { copyOf, takeAway } from "../scripts/mutate.mjs";
+import { copyOf, takeAway as removeCopies } from "../scripts/mutate.mjs";
 import { checkRun, Unprepared } from "../scripts/replay-run.mjs";
 
 // Keep a worktree left for recovery inside this test's own temporary folder.
 for (const name of ["TMPDIR", "TEMP", "TMP"]) env[name] = process.env[name] = tmp;
 const root = repo("project"), text = description("change");
+// The test also runs against the uncorrected base. Its cleanup prunes the fourth argument's repository,
+// defaulting to the caller's checkout, so always give it this disposable repository.
+const takeAway = (copies, scratch, links) => removeCopies(copies, scratch, links, root);
 write(root, ".github/workflows/size.yml", "jobs:\n  size:\n    steps: []\n");
 const step = command => write(root, ".github/workflows/own-description.yml", `jobs:\n  own-description:\n    steps:\n      - run: ${command}\n`);
 const commit = what => { git(root, "add", "-A"); git(root, "commit", "-qm", what); };
@@ -185,8 +188,9 @@ swapped("replay-swap", () => {
 {
   const fault = mock.method(fs, "rmSync", () => { throw new Error("refused"); });
   const errors = mock.method(console, "error", () => {});
-  try {
-    ok(takeAway([], path.join(tmp, "scratch"), []) === 1 && errors.mock.calls.length === 1, "a scratch removal failure gives a status and preserves earlier exceptions");
-  } finally { errors.mock.restore(); fault.mock.restore(); }
+  let status;
+  try { status = takeAway([], path.join(tmp, "scratch"), []); } catch (e) { status = e; }
+  finally { errors.mock.restore(); fault.mock.restore(); }
+  ok(status === 1 && errors.mock.calls.length === 1, "a scratch removal failure gives a status and preserves earlier exceptions");
 }
 done("temporary worktree cleanup");

@@ -206,7 +206,7 @@ ok(spawnSync(process.execPath, [script, "--bugs", "--output", "--run"], { cwd: t
   copyAt(tmp, "HEAD", [], scratch, [], copies);
   const link = path.join(scratch, "base", "node_modules");
   fs.symlinkSync(outside, link, "junction");
-  takeAway(copies, scratch, [link]);
+  takeAway(copies, scratch, [link], tmp); // the base reads the root from the fourth argument
   ok(!fs.existsSync(scratch) && fs.existsSync(path.join(outside, "f")), "the links a copy made are taken away before it, though the copy was never finished, and what they lead to is left");
 }
 
