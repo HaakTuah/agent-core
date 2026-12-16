@@ -258,10 +258,10 @@ async function main(argv) {
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stop);
   let cleanupStatus;
   try {
-    copyOf(path.join(scratch, "copy"), copies);
+    const dir = copyOf(path.join(scratch, "copy"), copies);
     const { configAt, asIs, took, plan } = setUp(scratch, { wanted, parts, texts, testTexts, report: out, prefix: program ? [program, "run"] : [] });
     fs.rmSync(out, { force: true });
-    const ran = await stryker(bin, configAt, copies[0], (until - Date.now()) / 1000);
+    const ran = await stryker(bin, configAt, dir, (until - Date.now()) / 1000);
     stopTests(path.join(scratch, "groups"));
     if (ran.ended && ran.code !== 0) refuse(`Stryker ended with ${ran.code}: ${ran.out.trim().split("\n").slice(-12).join("\n")}`, "run the tests that name the files as they stand, and Stryker by hand with the options above, and mend what it says");
     // (asked once Stryker has planned its faults, ended or stopped: by then it has read every file it reads)

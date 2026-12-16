@@ -29,7 +29,7 @@ import { readOwn } from "./own-read.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { hostTime } from "./pr-waits.mjs";
 import { started } from "./started.mjs";
-import { removeWorktree } from "./remove-worktree.mjs";
+import { addWorktree, removeWorktree } from "./remove-worktree.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec, gitSync } from "./git-entry.mjs";
 import { own, ownParts } from "./own-mend.mjs";
@@ -161,17 +161,15 @@ export function main(args) {
   if (both) { console.error(`FAIL ${both}`); return ["the repository"]; }
   if (git(top, "status", "--porcelain", "--untracked-files=no").trim()) console.log("note what is not committed is not read: the checks read the branch's commit, as the host does");
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "before-ready-")), tree = path.join(scratch, "merge");
-  const failed = [];
-  let added = false;
+  const failed = [], copies = [];
   try {
-    try { git(top, "worktree", "add", "-q", "--detach", tree, base); } catch (e) { console.error(own`FAIL git could not make a worktree for the merge (${String(e.stderr ?? e.message).trim()}). Mend: check the free space and the path git names, and run this again.`); return ["the worktree"]; }
-    added = true;
+    try { addWorktree(copies, top, tree, base); } catch (e) { console.error(own`FAIL git could not make a worktree for the merge (${String(e.stderr ?? e.message).trim()}). Mend: check the free space and the path git names, and run this again.`); return ["the worktree"]; }
     const merge = gitSync(["-C", tree, ...KEEP_TREES, "-c", "user.name=before-ready", "-c", "user.email=before-ready@example.invalid", "-c", "commit.gpgsign=false", "merge", "-q", "--no-ff", "--no-edit", head], { encoding: "utf8" });
     if (merge.status !== 0) { console.error(own`FAIL the branch does not merge into ${name} without a conflict. Mend: bring the branch up to date with ${name}, mend the conflict, commit, and run this again.`); failed.push("the merge"); return failed; }
     const env = { ...process.env, PR_BODY: body, PR_CREATED: created, BASE_SHA: base, BASE_REF: name.replace(/^(refs\/(remotes\/origin|heads)|origin)\//u, ""), GITHUB_REPOSITORY: repoOf(top) };
     failed.push(...checks({ tree, scratch, project: fs.existsSync(path.join(top, MANIFEST)) && !coreItself(top), body, env }));
   } finally {
-    const problem = added ? removeWorktree(top, tree) : null;
+    const problem = copies.length ? removeWorktree(copies[0]) : null;
     if (problem) {
       console.error(`FAIL ${problem}`);
       failed.push("worktree cleanup");

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { mock } from "node:test";
 import { ok, done, tmp, env, git, write, repo, description, run, trees } from "../scripts/before-ready-scratch.mjs";
+import { copyAt } from "../scripts/bug-fails-first.mjs";
 import { copyOf, takeAway } from "../scripts/mutate.mjs";
 import { checkRun, Unprepared } from "../scripts/replay-run.mjs";
 
@@ -50,9 +51,9 @@ offline("fetched", () => {
 offline("replayed", () => ok(checkRun(root, "HEAD", "node -e 0")[0].conclusion === "success" &&
   checkRun(root, "HEAD", "exit 1")[0].conclusion === "failure", "a replay keeps the command's result"));
 offline("copies", () => {
-  const scratch = path.join(tmp, "copies-tmp"), copies = ["a", "b"].map(name => path.join(scratch, name));
-  for (const tree of copies) git(root, "worktree", "add", "-q", "--detach", tree);
-  takeAway(copies, scratch, [], root);
+  const scratch = path.join(tmp, "copies-tmp"), copies = [];
+  for (const name of ["a", "b"]) copyAt(root, "HEAD", [], path.join(scratch, name), [], copies);
+  takeAway(copies, scratch, []);
   ok(!fs.existsSync(scratch), "the copies and their scratch folder go");
 });
 // Copying an edit can fail after checkout, before a mutation worker starts.
@@ -68,11 +69,18 @@ offline("copies", () => {
   } catch (e) { problem = e; } finally {
     copy.mock.restore();
     process.chdir(cwd);
-    ok(copies.length === 1 && copies[0] === path.join(scratch, "tree"), "the checkout belongs to the run before the edit is copied");
-    takeAway(copies, scratch, [], root);
+    ok(copies.length === 1 && copies[0].tree === path.join(scratch, "tree"), "the checkout belongs to the run before the edit is copied");
+    takeAway(copies, scratch, []);
   }
   ok(problem === fault && !fs.existsSync(scratch) && list() === before, "an interrupted copy leaves no registration");
   write(root, "change", "head");
+}
+{
+  const scratch = path.join(tmp, "no-checkout"), copies = [], before = list();
+  fs.mkdirSync(scratch);
+  const failure = copyAt(root, "no-such-revision", [], scratch, [], copies);
+  ok(!failure && !copies.length && takeAway(copies, scratch, []) === 0 && !fs.existsSync(scratch) && list() === before,
+    "a failed checkout that created nothing leaves no cleanup failure or empty folder");
 }
 step("kill -TERM $$");
 commit("interrupt the step");
@@ -92,22 +100,93 @@ commit("lock the merge");
 const locked = run(root, text, "--base", "HEAD");
 ok(locked.status === 1 && /FAIL .*worktree.*Mend: /u.test(locked.out) && !locked.out.includes("checks pass on the merge"),
   "a refused removal fails readiness and tells the builder how to recover", locked.out);
-const scratch = path.join(tmp, "partial"), held = path.join(scratch, "held"), free = path.join(scratch, "free");
-for (const tree of [held, free]) git(root, "worktree", "add", "-q", "--detach", tree);
+const scratch = path.join(tmp, "partial"), remaining = [];
+const [held, free] = ["held", "free"].map(name => copyAt(root, "HEAD", [], path.join(scratch, name), [], remaining).dir);
 git(root, "worktree", "lock", held);
 const before = trees(root);
 const errors = mock.method(console, "error", () => {});
 let status;
-const remaining = [held, free];
-try { status = takeAway(remaining, scratch, [], root); } finally { errors.mock.restore(); }
+try { status = takeAway(remaining, scratch, []); } finally { errors.mock.restore(); }
 ok(errors.mock.calls.length === 1 && errors.mock.calls[0].arguments[0].includes(held), "the refusal names the affected copy alone");
-ok(status === 1 && remaining.length === 1 && remaining[0] === held && fs.existsSync(path.join(held, "change")) && !fs.existsSync(free) && trees(root) === before - 1,
+ok(status === 1 && remaining.length === 1 && remaining[0].tree === held && fs.existsSync(path.join(held, "change")) && !fs.existsSync(free) && trees(root) === before - 1,
   "one refusal leaves the locked copy intact while the next copy is removed");
 if (fs.existsSync(held)) git(root, "worktree", "unlock", held);
-ok(takeAway(remaining, scratch, [], root) === 0 && !fs.existsSync(scratch), "the refused removal can be retried after the lock is resolved");
+ok(takeAway(remaining, scratch, []) === 0 && !fs.existsSync(scratch), "the refused removal can be retried after the lock is resolved");
 let problem;
 try { checkRun(root, "HEAD", "git worktree lock ."); } catch (e) { problem = e; }
 ok(problem instanceof Unprepared && problem.message.includes("worktree"), "cleanup failure counts as an unread replay, never a failed or passing check");
 const retained = list().split("\n\n").filter(entry => entry.includes("\nlocked")).map(entry => entry.split("\n")[0].slice("worktree ".length));
 ok(retained.length === 2 && retained.every(tree => fs.existsSync(path.join(tree, "change"))), "both remaining locked worktrees retain their files", list());
+
+// Even an unchanged directory is insufficient without its Git registration.
+{
+  const scratch = path.join(tmp, "uncertain"), copies = [];
+  const { dir } = copyAt(root, "HEAD", [], scratch, [], copies);
+  const marker = path.join(dir, ".git"), saved = path.join(scratch, "saved");
+  fs.renameSync(marker, saved);
+  const errors = mock.method(console, "error", () => {});
+  try {
+    ok(takeAway(copies, scratch, []) === 1 && fs.existsSync(saved) && fs.existsSync(path.join(dir, "change")),
+      "a missing registration leaves the checkout and its parent for recovery");
+  } finally { errors.mock.restore(); }
+  if (fs.existsSync(saved)) fs.renameSync(saved, marker);
+  ok(takeAway(copies, scratch, []) === 0 && !fs.existsSync(scratch), "restoring the same registration permits cleanup");
+}
+
+// Moving a sibling onto a vacated path keeps the worktree count plausible. Read its index and edit after cleanup.
+function swapped(name, check) {
+  const sibling = path.join(tmp, name), moved = sibling + "-original", recorded = sibling + "-path";
+  git(root, "worktree", "add", "-qb", name, sibling);
+  write(sibling, "work", "staged");
+  git(sibling, "add", "work");
+  write(sibling, "work", "unfinished");
+  const move = `const fs = require("node:fs"), git = (...args) => require("node:child_process").execFileSync("git", ["-C", ${JSON.stringify(root)}, ...args]);
+const tree = __dirname;
+process.chdir(${JSON.stringify(root)});
+git("worktree", "move", tree, ${JSON.stringify(moved)});
+git("worktree", "move", ${JSON.stringify(sibling)}, tree);
+fs.writeFileSync(${JSON.stringify(recorded)}, tree);
+`;
+  write(root, "move.cjs", move);
+  // Start outside the tree so even the waiting shell releases its directory on Windows.
+  step("cd .. && node merge/move.cjs");
+  commit(name);
+  const refused = check();
+  const tree = fs.readFileSync(recorded, "utf8");
+  ok(refused && fs.existsSync(path.join(tree, ".git")) && git(tree, "show", ":work") === "staged" &&
+    fs.readFileSync(path.join(tree, "work"), "utf8") === "unfinished" && git(moved, "status", "--porcelain") === "",
+    `${name}: the changed registration is refused and both checkouts survive with the sibling's index and edit`);
+}
+swapped("ready-swap", () => {
+  const result = run(root, text, "--base", "HEAD");
+  return result.status === 1 && /worktree.*Mend: /u.test(result.out);
+});
+swapped("replay-swap", () => {
+  const command = process.platform === "win32" ? "cd .. && node tree/move.cjs" : "exec node move.cjs";
+  try { checkRun(root, "HEAD", command); } catch (e) { return e instanceof Unprepared && e.message.includes("worktree"); }
+  return false;
+});
+
+// An unrelated detached checkout can point to the very same commit. Do not even unlink its files.
+{
+  const scratch = path.join(tmp, "copy swap"), copies = [], other = path.join(tmp, "detached");
+  const { dir } = copyAt(root, "HEAD", [], scratch, [], copies);
+  const link = path.join(dir, "node_modules");
+  git(root, "worktree", "add", "-q", "--detach", other);
+  git(root, "worktree", "move", dir, other + "-original");
+  git(root, "worktree", "move", other, dir);
+  fs.symlinkSync(root, link, "junction");
+  const errors = mock.method(console, "error", () => {});
+  try {
+    ok(takeAway(copies, scratch, [link]) === 1 && fs.existsSync(link) && errors.mock.calls.length === 1,
+      "a different detached registration at the same commit keeps its dependency link");
+  } finally { errors.mock.restore(); }
+}
+{
+  const fault = mock.method(fs, "rmSync", () => { throw new Error("refused"); });
+  const errors = mock.method(console, "error", () => {});
+  try {
+    ok(takeAway([], path.join(tmp, "scratch"), []) === 1 && errors.mock.calls.length === 1, "a scratch removal failure gives a status and preserves earlier exceptions");
+  } finally { errors.mock.restore(); fault.mock.restore(); }
+}
 done("temporary worktree cleanup");

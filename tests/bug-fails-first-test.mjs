@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { MOST } from "../scripts/pr-bugs.mjs";
-import { bugsOf, readsNone, runnable, skipsAlone, testFirst, verdict } from "../scripts/bug-fails-first.mjs";
+import { bugsOf, copyAt, readsNone, runnable, skipsAlone, testFirst, verdict } from "../scripts/bug-fails-first.mjs";
 import { NOT_RUN } from "../scripts/not-run.mjs";
 import { entryOf } from "../scripts/done-when.mjs";
 import { takeAway } from "../scripts/mutate.mjs";
@@ -202,10 +202,11 @@ ok(spawnSync(process.execPath, [script, "--bugs", "--output", "--run"], { cwd: t
 {
   const scratch = path.join(tmp, "taken"), outside = path.join(tmp, "kept");
   fs.mkdirSync(path.join(scratch, "base"), { recursive: true }); fs.mkdirSync(outside, { recursive: true }); fs.writeFileSync(path.join(outside, "f"), "x");
-  git("worktree", "add", "--no-checkout", "--detach", path.join(scratch, "base"));
+  const copies = [];
+  copyAt(tmp, "HEAD", [], scratch, [], copies);
   const link = path.join(scratch, "base", "node_modules");
   fs.symlinkSync(outside, link, "junction");
-  takeAway([path.join(scratch, "base")], scratch, [link], tmp);
+  takeAway(copies, scratch, [link]);
   ok(!fs.existsSync(scratch) && fs.existsSync(path.join(outside, "f")), "the links a copy made are taken away before it, though the copy was never finished, and what they lead to is left");
 }
 
