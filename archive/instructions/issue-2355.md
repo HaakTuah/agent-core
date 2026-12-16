@@ -13,3 +13,4 @@ The index, and how an item is written: `archive/instructions.md`.
      on the owner's word" in `core-changes/releases.md`, "One batch, then one release" in `AGENTS.md`, rule 14 of the
      floor and "It writes to the owner for three things" in `roles/adviser.md`.
      Changes: 210, 211.
+     Changed by: #2697.9.

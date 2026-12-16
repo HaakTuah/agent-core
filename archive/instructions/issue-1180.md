@@ -13,3 +13,4 @@ The index, and how an item is written: `archive/instructions.md`.
      the building" in `tasks/planning.md`, the slot *one at a time* in the README and the core's `AGENTS.md`, the pointers
      to it in `roles/shared/work-flow.md`, point 3, `roles/orchestrator.md`'s wake and `roles/builder.md`, the two forms
      `scripts/queue.mjs` reads, and the sync note that asks a project's progress file for them.
+     Changed by: #2697.5.

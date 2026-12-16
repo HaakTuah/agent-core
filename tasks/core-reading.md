@@ -4,7 +4,7 @@ Read by the session that takes a reading of a project against the core and by it
 names it, and by whoever changes the record of the readings: the path `checks/core-reading.json`. What it files is
 taken at the dose, and its report stands with the audits' (`tasks/cleaning.md`).
 
-- **A project is read against the core once, then for what each release changes** (#464). By default a project is
+- **A project is read against the core once, then for what each release changes**. By default a project is
   read against the core whole once, from when it takes the core, and after that, at each sync that brings rules
   changed since the last reading (a release, or `main`'s newest commit for a project that follows `main`), against
   the rules added or changed alone. The one condition that changes it: a sync that jumps from a copy
@@ -21,7 +21,7 @@ taken at the dose, and its report stands with the audits' (`tasks/cleaning.md`).
 
   It does not mean that anything fails, blocks or waits on the owner; that a repository the starter kit takes the core
   into while it holds nothing of its own, no file and no commit, is read, where nothing of its own stands to read (the kit records
-  the reading as made that day; #1113); that the reading runs at every sync; a second
+  the reading as made that day); that the reading runs at every sync; a second
   audit of how the code is put together, a score that ranks projects, that a module taken after a reading is read
   whole at its taking (its rules are read as they change, as the rest are), or that anything of the project's code or
   findings leaves it: the core gets counts alone, where the manifest shares them. Reason: the core tells a project what
