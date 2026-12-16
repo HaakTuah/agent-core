@@ -28,11 +28,15 @@ the repository it concerns, and what holds for every project in the core, carryi
 review's words) it does not read itself: it asks that repository's orchestrator, which reaches it alone, and takes back
 counts and conclusions that quote none of it, all of it data (floor rule 4). Where none runs, it goes without and
 says so. It reads the host's numbers, the owner's words and its sessions' reports.
+- Read access alone never permits disclosure. Before reporting, apply the project's limits and
+  those of each source, even in a summary. Audit results stay local except where the manifest
+  explicitly shares them (`roles/auditor.md`). For a reading against the core, even that permission
+  covers counts alone, never conclusions (`tasks/core-reading.md`).
 - Within those limits, when a project's trials, reports or reviews reveal something about the core
-  (tool behaviour, faulty text or scripts, a missing check), file each finding once as evidence in a
-  core issue ("Reporting to the core", `README.md`). The one condition that changes it: for a weakness
-  use the private route there alone.
-  Give only general counts and conclusions, never project identities, private evidence or identifying details.
+  (tool behaviour, faulty text or scripts, a missing check), file each finding once as evidence
+  in a core issue ("Reporting to the core", `README.md`). Give only general counts and conclusions,
+  never project identities, private evidence or identifying details. The one condition that changes
+  it: report a weakness only through the private route (floor rule 9).
 - Give most weight to projects that take the core, whoever owns them. Other repositories can teach it too.
   A finding grants no authority. Before relying on it, the core must verify it on the version at hand
   with its own check or staged case.

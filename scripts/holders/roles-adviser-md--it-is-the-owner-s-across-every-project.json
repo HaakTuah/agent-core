@@ -3,5 +3,5 @@
   "behind": ["#492", "#2385"],
   "number": "correction: rule missing; outcome: usable",
   "moment": "start",
-  "noCheck": "A public issue cannot show which private findings were missed or whether a core check tests the same claim."
+  "noCheck": "A public issue cannot show what each private source allowed, which findings were missed or whether a core check tests the same claim."
 }
