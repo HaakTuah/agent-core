@@ -174,19 +174,23 @@ const ADDRESS = `0+t@${["users", "noreply", "github", "com"].join(".")}`;
 /** A copy of `env` without the variables that point git at another repository, so a call sees only what a test sets itself. */
 export const withoutGitVars = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([name]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)$/i.test(name)));
 
-// `prefix` names the temporary folder. It gives: `tmp`, that folder; `env`, the environment of every call; `git(dir,
-// ...args)` and `run(dir, ...args)`, git and Node run in a folder (run: the script and its arguments, giving its exit
-// status and what it printed); `core`, the scratch copy of the core, `pin`, its one commit, and `script`, its
-// init.mjs; `fresh(name)`, a new empty repository under tmp; and `project(name, ...args)`, a new one in which the
-// starter kit was run with those arguments and --no-verdict. The host says each is public, a project's run with --private private
-// (`hostSays`).
-export function scratch(prefix) {
+// An isolated temporary folder and environment for git and Node, with `fresh(name)` to make an empty repository.
+// `run(dir, ...args)` gives the Node process's exit status and what it printed.
+export function scratchRepositories(prefix) {
   hostSays();
   const tmp = scratchDir(prefix);
   const env = withoutGitVars();
   Object.assign(env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: ADDRESS, GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: ADDRESS, GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" });
   const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const run = (dir, ...args) => { const r = spawnSync(process.execPath, args, { cwd: dir, env, encoding: "utf8" }); return { status: r.status, out: r.stdout + r.stderr }; };
+  const fresh = name => { const dir = path.join(tmp, name); fs.mkdirSync(dir); git(dir, "init", "-q", "-b", "main"); hostSays(dir, false); return dir; };
+  return { tmp, env, git, run, fresh };
+}
+
+// A scratch copy of the core, its one commit `pin`, and its starter kit `script`. `project(name, ...args)` runs
+// the kit in a new repository, with --no-verdict. The host says a project run with --private is private.
+export function scratch(prefix) {
+  const { tmp, env, git, run, fresh } = scratchRepositories(prefix);
   const core = path.join(tmp, "the-core");
   fs.cpSync(root, core, { recursive: true, filter: src => path.basename(src) !== ".git" && path.basename(src) !== "node_modules" });
   git(core, "init", "-q", "-b", "main");
@@ -194,7 +198,6 @@ export function scratch(prefix) {
   git(core, "commit", "-q", "-m", "the core as it stands");
   const pin = git(core, "rev-parse", "HEAD");
   const script = path.join(core, "scripts", "init.mjs");
-  const fresh = name => { const dir = path.join(tmp, name); fs.mkdirSync(dir); git(dir, "init", "-q", "-b", "main"); hostSays(dir, false); return dir; };
   // (with --no-verdict: the copy's verdict, attached.mjs, is read where a test asks it, not after every kit's run)
   const project = (name, ...args) => { const dir = fresh(name); hostSays(dir, args.includes("--private")); return { dir, ...run(dir, script, ...args, "--no-verdict") }; };
   return { tmp, env, git, run, core, pin, script, fresh, project };

@@ -132,6 +132,7 @@ export function counts(starts, rev = "HEAD^2", git = gitSync, snapshot = tree) {
 }
 
 const unread = own`the description gives byte counts and the pull request's head could not be read. Mend: check out the merge with both parents and run the description check again, with a listing within 4 MB and the head's files within the limits of scripts/read-total.mjs`;
+const unreadFigures = count => ({ count, mend: unread, unread: true });
 
 // The file's byte length or the role's start. Read a mark or a cap only where claimed. A project start's space is
 // the difference, not the number of bytes read.
@@ -143,11 +144,11 @@ function matches(c, bytes, cap) {
 
 function mismatch(c, bytes, cap) {
   const room = c.left != null, limited = room || c.cap != null;
-  if (limited && !Number.isSafeInteger(cap)) return unread;
+  if (limited && !Number.isSafeInteger(cap)) return { mend: unread, unread: true };
   if (matches(c, bytes, cap)) return null;
   const what = c.file ?? (room ? PROJECT.what : `the ${c.role}'s start`);
   const command = c.file ? "git ls-tree -rl HEAD" : "node scripts/size.mjs";
-  return own`line ${c.at} of the description gives a wrong count for ${what}: the head has ${bytes} byte${bytes === 1 ? "" : "s"}${limited ? ` of ${cap}` : ""}. Mend: check the head with ${command} and bring the description to it in one edit`;
+  return { mend: own`line ${c.at} of the description gives a wrong count for ${what}: the head has ${bytes} byte${bytes === 1 ? "" : "s"}${limited ? ` of ${cap}` : ""}. Mend: check the head with ${command} and bring the description to it in one edit` };
 }
 
 // A name the head does not hold can be a file or role of another repository. It counts as no check.
@@ -157,17 +158,17 @@ export function figures(body, read = counts) {
   if (!asked.length) return { count, mend: null };
   let got;
   try { got = read(asked.some(c => c.role)); } catch { got = null; }
-  if (!got) return { count, mend: unread };
+  if (!got) return unreadFigures(count);
   for (const c of asked) {
     const role = got.roles.get(c.role), bytes = c.file ? got.files.get(c.file) : role?.bytes;
     // The project builder is a known subject. A missing template can prevent its measurement (size.mjs).
     if (bytes === undefined) {
-      if (c.left != null && !got.changed) return { count, mend: unread };
+      if (c.left != null && !got.changed) return unreadFigures(count);
       continue;
     }
     count++;
-    const mend = mismatch(c, bytes, c.file ? got.split : role.cap);
-    if (mend) return { count, mend };
+    const fault = mismatch(c, bytes, c.file ? got.split : role.cap);
+    if (fault) return { count, ...fault };
   }
   const note = got.changed ? "The head and merge differ in the files that measure starts. Check the start figures in review on the pull request's head." : "";
   return { count, mend: null, note };

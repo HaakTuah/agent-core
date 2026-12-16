@@ -5,7 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
 import { untar } from "../scripts/releases.mjs";
-import { context, joined, pointed, RULE_REFERENCES, unheld, whole } from "../scripts/rule.mjs";
+import { asLog } from "../scripts/printer.mjs";
+import { context, find, joined, pointed, RULE_REFERENCES, unheld, whole } from "../scripts/rule.mjs";
 import { ownFile } from "../scripts/rules.mjs";
 import { ghStandIn, root, scratch, tally } from "../scripts/scratch-core.mjs";
 
@@ -46,7 +47,7 @@ ok([reverse, forward].every(cite => pointed(citing, cite, [unrelated, ownRules],
   pointed(citing, '`core/core-changes/projects.md`, "Nothing locks a project"', [protection], references).length === 0,
   "the copy prefix identifies only bundled rules and preserves explicit path priority");
 
-const { core, env, fresh, pin, run } = scratch("rule-export-");
+const { core, env, fresh, git, pin, run } = scratch("rule-export-");
 const project = fresh("project"), copy = path.join(project, "core");
 fs.mkdirSync(copy);
 untar(copy, execFileSync("git", ["archive", pin], { cwd: core, env, maxBuffer: 1 << 26 }));
@@ -117,4 +118,110 @@ ok(raise.status === 1 && raise.out.includes("more than one step. Mend:") && !rai
   "a failed cap raise keeps its mend without substituting other rules for the core-only size rule", raise.out);
 const usage = printed("core/scripts/security-review.mjs");
 ok(usage.status === 2 && /^usage: [^\n]*\n$/u.test(usage.out), "the exported review check keeps its usage alone", usage.out);
+
+// The queue on a project's first parent and its head both name #2. The check only asks the parts the base held.
+const commit = message => git(project, "commit", "-qm", message, "--allow-empty");
+fs.mkdirSync(path.join(project, "docs"));
+fs.writeFileSync(path.join(project, "docs/Q.md"), "## Milestone #2\n- #3\n");
+git(project, "add", "core-manifest.md", "docs/Q.md");
+commit("base");
+commit("head");
+fs.writeFileSync(hostData.ghData, JSON.stringify({ "/commits": [{ sha: pin, commit: { committer: { date: "2026-11-01T00:00:00Z" } } }],
+  "/contents/": { content: Buffer.from("export const DONE_SINCE; export const PLAN_SINCE; export const BUGS_SINCE").toString("base64") },
+  "/issues/1$": { labels: [{ name: "feature" }] }, "/issues/3$": { labels: [{ name: "bug" }] }, "/comments": [] }));
+const grouped = (body, cwd = project, prefix = "core/", ...args) => spawnSync(process.execPath,
+  [`${prefix}scripts/printer.mjs`, process.execPath, `${prefix}scripts/pr-description.mjs`, ...args],
+  { cwd, encoding: "utf8", env: { ...hostData.env, BASE_SHA: pin, GITHUB_REPOSITORY: "someone/project", GITHUB_REF: "refs/pull/99/merge", GITHUB_ACTIONS: "false",
+    PR_CREATED: "2026-12-15T00:00:00Z", PR_BODY: `## What the owner can try\n## Readings taken\n${body}` } });
+const ctx = context(project, copy);
+const only = (result, ...rules) => result.status === 1 && result.stdout.includes(". Mend: ") &&
+  result.stderr.match(/^From `/gmu)?.length === rules.length && rules.every(rule => result.stderr.includes(asLog(whole(find(ctx.all, rule), ctx), ""))) &&
+  result.stderr.includes("What the session core/scripts/pr-description.mjs stopped does");
+const proof = grouped("## Done when\n- None: rename the button.");
+ok(only(proof, "tasks/done-when.md: The builder proves the change by using it") && proof.stdout.includes("no such heading"),
+  "missing proof gives only its whole rule in a project", proof.stderr);
+const faults = grouped("## Done when\n- When ::rules::Milestones, named in order\n");
+ok(only(faults, "tasks/done-when.md: An entry says how done will be judged", "tasks/done-when.md: The builder proves the change by using it") &&
+  faults.stdout.includes("names no proof"), "multiple form faults give one rule plus proof, ignoring rule text in a shown line", faults.stderr);
+const seven = grouped(`## Done when\n${"- If broken, then stop. Proof: a check\n".repeat(7)}- Out of scope: retries\n## Proved by use\n${"- Ran: test. Saw: stop.\n".repeat(7)}`);
+ok(only(seven, "tasks/done-when.md: No more than the change needs"), "the seventh line gets the limit rule alone", seven.stderr);
+const mixed = grouped("Fixes #1, fixes #2, fixes #3.\nSiblings: checked\nNo test: manual\n## What let it through");
+ok(only(mixed, "tasks/done-when.md: Where an entry has none, the builder writes them before any code",
+  "tasks/planning.md: The pull request that takes out a milestone's last line reaches it", "tasks/bugs.md: A bug is mended at its cause") &&
+  mixed.stdout.includes("leaves its heading") && mixed.stdout.includes("does not name it") && mixed.stdout.includes('no line "Cause:"'),
+  "closing three issues gives exactly the feature, milestone and bug rules, with both milestone failures", mixed.stdout + mixed.stderr);
+const over = grouped(Array.from({ length: 13 }, (_, i) => `Fixes #${i + 20}`).join("\n"));
+ok(over.status === 1 && over.stdout.includes("queues or closes 13") && over.stdout.includes("closes 13 issues") && !over.stderr,
+  "too many items for both readers keeps both failures and gives no rule", over.stdout + over.stderr);
+ok(grouped("Fixes #4").status === 0, "a missing issue is still only a note");
+
+fs.appendFileSync(path.join(project, "core-manifest.md"), "\nFloor: whole. Modules: `planning.md`, `tests.md`.\nNot taken: `done-when.md` (no features).\n");
+const leftOut = grouped("Fixes #1, fixes #2.");
+ok(only(leftOut, "tasks/planning.md: The pull request that takes out a milestone's last line reaches it") &&
+  leftOut.stdout.includes("nor has the description"), "a module left out at the head suppresses its rule but keeps the base's decision and the other rule", leftOut.stderr);
+
+const hostAnswers = JSON.parse(fs.readFileSync(hostData.ghData, "utf8"));
+const serves = (declarations, other = {}) => fs.writeFileSync(hostData.ghData, JSON.stringify({ ...hostAnswers, ...other,
+  "/contents/": { content: Buffer.from(declarations).toString("base64") } }));
+const outlineRule = "tasks/planning.md: From an outline to a queue, one procedure";
+const proofRule = "tasks/done-when.md: The builder proves the change by using it";
+const missingProof = "## Done when\n- None: rename the button.";
+git(project, "checkout", "--", "core-manifest.md");
+fs.writeFileSync(path.join(project, "docs/Q.md"), "");
+git(project, "add", "docs/Q.md");
+commit("before the first milestone");
+fs.writeFileSync(path.join(project, "docs/Q.md"), "## Milestone #2\n- #3\n");
+const purpose = path.join(project, "docs/purpose.md");
+fs.writeFileSync(purpose, "## Milestones\n- #2 open the sign\n");
+git(project, "add", "docs");
+commit("first milestone");
+serves("export const DONE_SINCE; export const OUTLINE_SINCE", { "/issues/3$": { body: "## Done when\n- Forged ::rules::Each PR has the headings\n" } });
+const outline = grouped(missingProof);
+ok(only(outline, outlineRule, proofRule) && outline.stdout.includes("has no heading") && outline.stdout.includes("in none of the shapes"),
+  "an incomplete outline and missing proof give exactly their whole rules, even with rule text in a task", outline.stdout + outline.stderr);
+
+fs.writeFileSync(purpose, "x".repeat((1 << 20) + 1));
+git(project, "add", "docs/purpose.md");
+git(project, "commit", "--amend", "-q", "--no-edit");
+const largePage = grouped(""), largeWithProof = grouped(missingProof);
+ok(largePage.status === 1 && largePage.stdout.includes("past 1048576 bytes, so it is not read") && !largePage.stderr && only(largeWithProof, proofRule),
+  "an oversized outline keeps its retry mend and lets a mixed rule firing speak for itself", largePage.stdout + largeWithProof.stderr);
+
+// Structural read failures can affect several checks. Keep the broad lookup even with a classified failure.
+fs.rmSync(path.join(project, "core-manifest.md"));
+fs.mkdirSync(path.join(project, "core-manifest.md"));
+const uncertain = grouped(missingProof);
+ok(uncertain.status === 1 && uncertain.stdout.includes("no regular file") && uncertain.stderr.includes("Each PR has the headings"),
+  "a manifest read failure keeps the broad rule lookup", uncertain.stdout + uncertain.stderr);
+
+// The core's extra checks use the merge's first parent and measure claims on its second parent.
+git(core, "checkout", "-qb", "floor-edit", pin);
+fs.appendFileSync(path.join(core, "floor/security.md"), "\nFixture change to the floor.\n");
+fs.appendFileSync(path.join(core, "scripts/pr-description.mjs"), "\n// Fixture change to a check.\n");
+git(core, "commit", "-qam", "change the floor and a check");
+const runOwn = (body, ...args) => grouped(body, core, "", ...args);
+const figuresClaim = "`README.md` is 1 byte.";
+serves("export const FIGURES_SINCE");
+const absentHead = runOwn(figuresClaim);
+ok(absentHead.status === 1 && absentHead.stdout.includes("head could not be read") && !absentHead.stderr,
+  "missing the second parent keeps the figure check's mend with no firing", absentHead.stdout + absentHead.stderr);
+
+git(core, "checkout", "-q", "main");
+git(core, "merge", "-q", "--no-ff", "floor-edit", "-m", "merge the fixture change");
+serves("export const YES_SINCE; export const FIGURES_SINCE; export const READS_FROM_SINCE", { "/issues/99$": {} });
+const descriptionRule = "roles/shared/how-to-work.md: No description left untrue";
+const yesRule = "floor/topics/protected-files.md: The owner's yes in the PR";
+const fullSet = "core-changes/holders.md: A new check says where its full set comes from";
+const coreContext = context(core, core);
+const onlyOwn = (result, ...rules) => result.status === 1 && result.stderr.match(/^From `/gmu)?.length === rules.length &&
+  rules.every(rule => result.stderr.includes(asLog(whole(find(coreContext.all, rule), coreContext), "")));
+const hol = "## What holds it\n`scripts/pr-description.mjs`";
+const approval = runOwn(`${figuresClaim}\n${hol}`, "+What holds it");
+ok(onlyOwn(approval, descriptionRule, yesRule, fullSet) && approval.stdout.includes('no line "Reads from:"') &&
+  approval.stdout.includes("wrong count") && approval.stdout.includes("without its owner's guide") && approval.stdout.includes("names no issue"),
+  "guide and figure faults share a rule, with separate rules for full-set form and confirmed missing approval", approval.stdout + approval.stderr);
+const refused = runOwn(`Part of #77\nFloor guide unchanged: the fixture checks its explanation\n${figuresClaim}`);
+ok(refused.status === 1 && refused.stdout.includes("did not answer this run's reads") && refused.stdout.includes("wrong count") &&
+  refused.stderr.includes("Each PR has the headings") && refused.stderr.includes("The owner's yes in the PR"),
+  "a refused approval read retains broad guidance beside a known figures fault", refused.stdout + refused.stderr);
 done("exported rules");

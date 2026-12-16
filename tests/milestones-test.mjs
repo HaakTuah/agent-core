@@ -115,6 +115,17 @@ ok(under("## What the owner can try\n### Milestone #10\nUse it from start to fin
 ok(["## \u2705 What the owner can try", "## What  the owner can try", "## **What the owner can try**", "### what the owner can try (now)"].every(h => under(`${h}\nUse #20.\n## Next\n`, "What the owner can try") === "Use #20.")
   && under("## What the owner can trying\n#20\n", "What the owner can try") === null, "the heading is found as the description check finds a part: marks before it, blanks as one, any case, its words whole");
 
+const formRule = "tasks/planning.md: Milestones, named in order";
+const reachRule = "tasks/planning.md: The pull request that takes out a milestone's last line reaches it";
+ok([empty, unnamed2, shut].every(result => result.keys?.join() === formRule) &&
+  [kept, dropped, unnamed].every(result => result.keys?.join() === reachRule),
+  "new heading faults and closed issues on addition have the form rule, dropping or closing a milestone the rule for reaching it");
+ok([limited, flood].every(result => result.keys?.length === 1 && result.keys[0] === null) && unread.keys?.length === 0,
+  "neither read limit names a rule and an unread item only gives a note");
+const mixed = run(file, `${file}### Milestone: nameless\n- #1\n${many}`);
+ok(mixed.keys?.length === 2 && mixed.keys[0] === formRule && mixed.keys[1] === null,
+  "the read limit leaves the new form failure intact", mixed);
+
 // asked only of a pull request opened since the copy on its base held it
 const holds = "export const PLAN_SINCE = \"x\";";
 ok(planAsked("2026-11-18T00:00:00Z", holds) && planAsked(PLAN_SINCE, holds), "asked of a pull request opened on or after the day, its base's copy holding it");

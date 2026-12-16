@@ -164,7 +164,8 @@ function freshOf(asked, { read, ls, base, core }) {
 
 // The part, run by copies.mjs from the project's root: `core`, the copy's path from the root ("" in the core's own
 // repository); `config`, the check's config, `configPath` its path as given and `configAt` from the root, the config
-// itself never read for values, since its "twice" names them; `base`, the pull request's base or ""; `ls(specs)`, the
+// itself never read for values, since its "twice" names them; `base`, the verified base commit or "", and `baseRef`,
+// the original name shown in mends; `ls(specs)`, the
 // files pathspecs read, as copies.mjs lists them; `listed`, the baseline's "values", or undefined where it holds none
 // yet, and `listedBase`, the base's, the same; `baseline` and `self`, the baseline's path and how a session runs the
 // check, for the mends. It prints its notes and failures and returns whether anything failed.
@@ -221,7 +222,7 @@ function values(run) {
   return fresh.length > 0 || raised > 0 || shrunk > 0;
 }
 
-function report({ asked, fresh, kept, stale, base, configPath, listed, raised = 0, shrunk = 0, baseline, self }) {
+function report({ asked, fresh, kept, stale, base, baseRef = base, configPath, listed, raised = 0, shrunk = 0, baseline, self }) {
   // (a pin by its first 12 characters, so a secret written twice never stands whole in a log: its file and line find it)
   const shown = v => {
     if (pinsIn(v).has(v)) return `${v.slice(0, 12)}...`;
@@ -241,7 +242,7 @@ function report({ asked, fresh, kept, stale, base, configPath, listed, raised = 
     const first = was[0] ?? [...places.keys()][0];
     console.error(ownMend`FAIL: ${logged(`a value written twice: ${shown(v)} stands in ${where(places)}`)}. Mend: read the value from ${logged(first)} (import it, or read the file), or say in ${logged(configPath)}'s "twice" why both must hold it`);
   }
-  listFailed({ raised, shrunk, base, baseline, self, configPath });
+  listFailed({ raised, shrunk, base: baseRef, baseline, self, configPath });
   if (!fresh.length && !raised && !shrunk) console.log(`ok   no value newly written twice (a pin or a pattern${kept.length ? `; ${kept.length} said in ${logged(configPath)}'s "twice"` : ""})`);
 }
 

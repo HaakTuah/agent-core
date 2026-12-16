@@ -10,7 +10,7 @@
 // pr-description.mjs, beside this file, says what the check asks as a whole, runs this one and exports what it holds.
 import { MOST, takesIt } from "./done-when.mjs";
 import { milestonesOf } from "./milestones.mjs";
-import { outlineMends, PAGE_MOST, pageFaults, pageHeads, pageOf } from "./outline.mjs";
+import { outlineMends, PAGE_MOST, pageHeads, pageOf } from "./outline.mjs";
 import { whole } from "./reading.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -38,7 +38,7 @@ export const pageAtHead = (dir, file) => whole(gitSync(["show", `HEAD:${file}`],
 // null where it could not be read; `read(item)` an item as done-when.mjs's readItem gives it, `already` the items the
 // run's other lines read through it, with which it reads MOST at most (the rest named and asked nothing); `pageAt(file)`
 // the page at the head, by default as pageAtHead reads it in the checkout at `dir`, refused unread past PAGE_MOST
-// bytes, which fails only a pull request that adds a milestone heading (addsHeading). Gives { line } where nothing is asked, else outline.mjs's { mends, notes }.
+// bytes, which fails only a pull request that adds a milestone heading (addsHeading). Gives { line } where nothing is asked, else outline.mjs's { mends, keys, notes }.
 export function outlineCheck({ asked, why, queue, at = "", read, already = new Set(), dir = ".", pageAt = file => pageAtHead(dir, file) }) {
   const not = "the form of a queue planned from an outline is not asked here: ";
   if (!asked) return { line: `${not}${why}` };
@@ -50,8 +50,9 @@ export function outlineCheck({ asked, why, queue, at = "", read, already = new S
   if (page === null) return { line: `${not}no purpose page stands at ${file}` };
   // a page past PAGE_MOST is not read to tell which milestones it lists, so only a pull request that adds a milestone
   // heading of any kind is failed for it; what stood before asks nothing ("Nothing locks a project")
-  if (Buffer.byteLength(page) > PAGE_MOST) return addsHeading(queue) ? { mends: pageFaults(page, file, at), notes: [] }
+  const check = () => outlineMends({ page, file, queue: queue.after, read, at, most: MOST, already });
+  if (Buffer.byteLength(page) > PAGE_MOST) return addsHeading(queue) ? check()
     : { line: `${not}the purpose page ${file} is past ${PAGE_MOST} bytes, so it is not read, and this pull request adds no milestone heading` };
   if (!addsFirst({ page, before: queue.before, after: queue.after })) return { line: `${not}it adds no first heading of a milestone the purpose page ${file} lists` };
-  return outlineMends({ page, file, queue: queue.after, read, at, most: MOST, already });
+  return check();
 }

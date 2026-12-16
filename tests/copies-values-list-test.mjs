@@ -37,9 +37,9 @@ try {
   put("core/setup/pins.txt", `${SHA}\n`);
   put("src/use.mjs", `export const REF = "${SHA}";\n`);
   g("init", "-q");
-  const run = (flag, env = {}) => {
+  const run = (flag, env = {}, nodeArgs = []) => {
     g("add", "-A");
-    const s = spawnSync(process.execPath, ["core/scripts/copies.mjs", "checks/copies.json", ...(flag ? [flag] : [])], { cwd: dir, encoding: "utf8", env: { ...process.env, COPIES_BASE: "", ...env } });
+    const s = spawnSync(process.execPath, [...nodeArgs, "core/scripts/copies.mjs", "checks/copies.json", ...(flag ? [flag] : [])], { cwd: dir, encoding: "utf8", env: { ...process.env, COPIES_BASE: "", ...env } });
     return { status: s.status, out: `${s.stdout}${s.stderr}` };
   };
   const baselineNow = () => JSON.parse(fs.readFileSync(path.join(dir, BASELINE), "utf8"));
@@ -70,14 +70,38 @@ try {
   // (against a base that holds the list, an entry added or raised fails, with its mend)
   r = run("", { COPIES_BASE: listedAt });
   ok(r.status === 0, "a list as its base held it passes", r.out);
+  // Move a named base as soon as Git resolves it, so all checks must read the commit Git already returned.
+  const moving = "refs/heads/copies-moving-base";
+  g("update-ref", moving, before);
+  put("move-base.mjs", `
+    import childProcess from "node:child_process";
+    import { syncBuiltinESMExports } from "node:module";
+    const exec = childProcess.execFileSync;
+    childProcess.execFileSync = (command, args, options) => {
+      const result = exec(command, args, options);
+      const base = process.env.COPIES_BASE;
+      if (command === "git" && args[0] === "rev-parse" && args[1] === "--verify" && args[2] === base + "^{commit}") {
+        exec("git", ["update-ref", base, process.env.NEXT_COPIES_BASE], options);
+      }
+      return result;
+    };
+    syncBuiltinESMExports();
+  `);
+  r = run("", { COPIES_BASE: moving, NEXT_COPIES_BASE: listedAt }, ["--import", "./move-base.mjs"]);
+  ok(g("rev-parse", moving).trim() === listedAt && r.status === 1 && mended(r.out, { from: dir }) && r.out.includes(`FAIL: a value written twice: ${OTHER.slice(0, 12)}... stands in src/again.mjs:1 and src/more.mjs:1`),
+    "a value copied since the resolved base fails even when its ref moves to a commit that holds the copy", r.out);
+  drop("move-base.mjs");
   drop("src/again.mjs"); drop("src/more.mjs");
   fs.writeFileSync(path.join(dir, BASELINE), `${JSON.stringify({ ...baselineNow(), values: list })}\n`);
   const lowered = commit("the list lowered");
   put("src/again.mjs", `const ref = "${OTHER}";\n`); put("src/more.mjs", `const ref = "${OTHER}";\n`);
   fs.writeFileSync(path.join(dir, BASELINE), `${JSON.stringify({ ...baselineNow(), values: { ...list, [keyOf(OTHER)]: 2, [keyOf(DIGEST)]: 3 } })}\n`);
-  r = run("", { COPIES_BASE: lowered });
-  ok(r.status === 1 && mended(r.out, { from: dir }) && new RegExp(`^FAIL: ${BASELINE}'s "values" adds or raises 2 values against ${lowered}, and the list only shrinks\\. Mend: take it back as `, "m").test(r.out),
-    "an entry the change adds to the list, or raises, against the base's list fails, with its mend", r.out);
+  for (const [base, description] of [[lowered, "the exact base commit"], ["HEAD", "the supplied name of the base"]]) {
+    r = run("", { COPIES_BASE: base });
+    const failure = `FAIL: ${BASELINE}'s "values" adds or raises 2 values against ${base}, and the list only shrinks. Mend: take it back as ${base} holds it (git checkout ${base} -- ${BASELINE})`;
+    ok(r.status === 1 && mended(r.out, { from: dir }) && r.out.split(/\r?\n/u).some(line => line.startsWith(failure)),
+      `an entry the change adds or raises fails, with ${description} in the diagnostic and its mend`, r.out);
+  }
   drop("src/again.mjs"); drop("src/more.mjs");
   fs.writeFileSync(path.join(dir, BASELINE), `${JSON.stringify({ ...baselineNow(), values: list })}\n`);
   // (a value read from one file now: the list fails until --write lowers it, and --write never adds one)

@@ -1,6 +1,7 @@
 {
   "rule": "tasks/test-writing.md: A test asserts no time measured on a real clock",
-  "holder": "audit",
-  "behind": [257],
+  "holder": ["audit", "check: tests/reading-project-test.mjs, in part"],
+  "moment": "task",
+  "behind": [257, "#2697.12"],
   "number": "findings; outcome: robust"
 }

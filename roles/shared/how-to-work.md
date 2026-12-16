@@ -18,9 +18,8 @@ Finish the most at full quality and least lifetime cost.
 - **Match effort to the task:** the cheapest approach that does it well; docs, small fixes and config in one pass.
 - **A choice that one pull request cannot reverse gets a record**.
   Weigh upkeep and access (`tasks/choices.md`).
-- **A need is stated in numbers where there is one:** whoever writes a task for a feature whose users will feel its
-  speed, size or memory writes that need as a number. It does not mean a number made up where users feel none.
-  Reason: a need nobody wrote down never shows a miss.
+- **A need is stated in numbers where there is one:** in feature tasks quantify speed, size or memory
+  needs users feel. Invent none. Unstated needs hide misses.
 - **Read little, print little.** Write as briefly as readers' knowledge and access reliably allow.
   Prefer changes and source links. Keep requirements, authority, judgment and uncertainty.
   Prefer deterministic execution for mechanical work (setup, checks). On repeats or
@@ -38,20 +37,20 @@ Finish the most at full quality and least lifetime cost.
 - **Don't loop:** if one approach fails twice, write down what you tried and take another, or take its brief (the
   problem, what was tried, the files and lines) to escalation (`tasks/roles.md`), or mark the task blocked with it and
   go on to the next that does not depend on it.
-- **One fact, one place:** in code, data, tests, docs and rules. Keep one source even for
-  context and quotes. Move to a better home and update links in one PR. Nothing changes it.
-  Reason: copies diverge. Held in part by copy checks.
-- **No description left untrue:** a change updates, in the same PR, every place that describes
-  what it changes (the *descriptions*). Dated records stay as they were.
+- **One fact, one place:** one source for code, data, tests, docs and rules, even context and quotes.
+  Move to a better home and relink in one PR. No exceptions. Copies diverge. Held partly by copy checks.
+- **No description left untrue:** update all affected *descriptions* in the same PR. Dated records stay.
 - **Keep it lean.** Improve examples as you go. Seek reuse first (`tasks/code-shape.md`).
   PRs drop all they replace, comment out or leave unused. Reason: agents copy. Held partly by core CI.
-- **Split by meaning, from the start:** each file holds one thing people look up on its own, as
-  small as that thing is; new work goes into its own file.
-  - A split goes in its own PR, behaviour proven unchanged; a file past the *size marks*' split mark asks, before it is
-    changed, how a split lets someone read less (`tasks/cleaning.md`).
-- **Principles over rules:** where a rule's letter would defeat its purpose, follow the purpose, say
-  so under "Readings taken", and flag the rule to be fixed.
-  - Never for the floor, nor for a rule the project's `AGENTS.md` marks as a safety rule.
+- **Split by meaning, from the start:** one file per topic read on its own, however small.
+  New work gets its own file. Each split has its own PR proving unchanged behaviour.
+  Before editing past the *size marks*' split mark ask who could read less and how (`tasks/cleaning.md`).
+- **Principles over rules:** if the letter defeats the purpose, follow the purpose, flag the rule for
+  repair and explain under "Readings taken". Never override the floor or `AGENTS.md` safety rules.
+  - All metrics, benchmarks and quality gates are proxies (Goodhart's law). In work and review
+    check real outcomes. Rethink misleading measures. Never sacrifice correctness, completeness,
+    maintainability, generality or meaningful test coverage to score or pass. Keep safeguards.
+    Reading tests check delivery.
 - **A project's own rules add to the core's:** one that replaces a module's yields unless its
   manifest lists it under "Differences", on its owner's word; never against who reviews or merges, or the
   review guidelines, which hold it to the core's test for a rule.

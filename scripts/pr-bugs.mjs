@@ -5,7 +5,7 @@
 // nothing and named, and one GitHub's rate limit refused fails, since an outsider can spend the limit to pass a bug
 // unasked. It reads that the lines are there, never whether they are true: that stays with the reviews.
 // pr-description.mjs, beside this file, says what the check asks as a whole, runs this one and exports what it holds.
-import { closes, headingOf, shown, takesIt } from "./done-when.mjs";
+import { closes, descriptionFailures, headingOf, shown, takesIt } from "./done-when.mjs";
 import { testFiles } from "./weakened.mjs";
 import { own } from "./own-mend.mjs";
 
@@ -21,26 +21,29 @@ export const said = (body, mark) => lines(body).some(l => {
 });
 const heading = (body, name) => lines(body).some(l => headingOf(l)?.toLowerCase().startsWith(name.toLowerCase()));
 
-// { mends, notes }: `read(item)` gives an issue as done-when.mjs's readItem does ({ labels }, { limited }, or null);
+// { mends, keys, notes, bugs }: `read(item)` gives an issue as done-when.mjs's readItem does ({ labels }, { limited }, or null);
 // `tested`, the test files the pull request changes, null where they cannot be read.
 export function bugMends({ body, read, tested, at = "" }) {
-  const items = closes(body), notes = [], bugs = [], mends = [];
+  const items = closes(body), notes = [], bugs = [], { mends, keys, fail } = descriptionFailures();
   // (past the most read, it fails, as doneMends does: a bug placed past them would pass unasked)
-  if (items.length > MOST) return { mends: [own`this pull request closes ${items.length} issues, more than the ${MOST} the description check reads for a bug. Mend: split it into pull requests that each close ${MOST} or fewer (${at}tasks/bugs.md)`], notes, bugs };
+  if (items.length > MOST) {
+    fail(null, own`this pull request closes ${items.length} issues, more than the ${MOST} the description check reads for a bug. Mend: split it into pull requests that each close ${MOST} or fewer (${at}tasks/bugs.md)`);
+    return { mends, keys, notes, bugs };
+  }
   for (const item of items) {
     const got = read(item);
-    if (got?.limited) mends.push(own`${shown(item)} could not be read: GitHub's rate limit for this repository's token was reached. Mend: run the check again once the hour turns (re-run its job), or later (${at}tasks/bugs.md)`);
+    if (got?.limited) fail(null, own`${shown(item)} could not be read: GitHub's rate limit for this repository's token was reached. Mend: run the check again once the hour turns (re-run its job), or later (${at}tasks/bugs.md)`);
     else if (!got) notes.push(`${shown(item)} could not be read, so whether it is a bug is not asked`);
     else if ((got.labels ?? []).includes(KIND)) bugs.push(item);
   }
-  if (!bugs.length) return { mends, notes, bugs };
+  if (!bugs.length) return { mends, keys, notes, bugs };
   const of = `it closes ${bugs.join(", ")}, labelled \`${KIND}\` (${at}tasks/bugs.md)`;
-  if (!said(body, CAUSE)) mends.push(own`${of}, and holds no line "${CAUSE}". Mend: add it, in a line or two what caused the bug and why the change removes it; where the fix is one of the five shapes that mend a symptom, why nothing better exists`);
-  if (!said(body, SIBLINGS)) mends.push(own`${of}, and holds no line "${SIBLINGS}". Mend: search for the same fault elsewhere, mend or file what you find, and add the line, saying where you looked and what you found`);
+  if (!said(body, CAUSE)) fail("tasks/bugs.md: A bug is mended at its cause", own`${of}, and holds no line "${CAUSE}". Mend: add it, in a line or two what caused the bug and why the change removes it; where the fix is one of the five shapes that mend a symptom, why nothing better exists`);
+  if (!said(body, SIBLINGS)) fail("tasks/bugs.md: A bug's siblings are looked for", own`${of}, and holds no line "${SIBLINGS}". Mend: search for the same fault elsewhere, mend or file what you find, and add the line, saying where you looked and what you found`);
   if (tested === null) notes.push("the test files it changes could not be read, so a test is not asked");
-  else if (!tested.length && !said(body, NO_TEST)) mends.push(own`${of}, and changes no test the shape check's config names. Mend: add a test that fails on the commit the work started from and passes now, with a neighbour on each side of the reported case; where none can be written, add the line "${NO_TEST}" saying why and what you ran instead`);
-  if (!heading(body, THROUGH)) mends.push(own`${of}, and has no heading "${THROUGH}". Mend: add "## ${THROUGH}" with three lines: what should have caught it (which test, check or review), why it did not, and what does now`);
-  return { mends, notes, bugs };
+  else if (!tested.length && !said(body, NO_TEST)) fail("tasks/bugs.md: A bug is made to happen before it is mended", own`${of}, and changes no test the shape check's config names. Mend: add a test that fails on the commit the work started from and passes now, with a neighbour on each side of the reported case; where none can be written, add the line "${NO_TEST}" saying why and what you ran instead`);
+  if (!heading(body, THROUGH)) fail("tasks/bugs.md: What let a bug through is named", own`${of}, and has no heading "${THROUGH}". Mend: add "## ${THROUGH}" with three lines: what should have caught it (which test, check or review), why it did not, and what does now`);
+  return { mends, keys, notes, bugs };
 }
 
 // What the description check does of a bug's lines (pr-description.mjs runs it): `asked`, its day come and the base's

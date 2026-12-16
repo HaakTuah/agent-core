@@ -1,5 +1,7 @@
 {
   "rule": "tasks/keeps-working.md: Speed has a budget that never gets worse",
-  "behind": ["#318"],
+  "noCheck": "A check cannot infer which workloads and counts represent users or how much runner variation hides a regression.",
+  "moment": "task",
+  "behind": ["#318", "#2697.12"],
   "number": "correction: does not work; outcome: fast"
 }
