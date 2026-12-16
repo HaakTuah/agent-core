@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { rules } from "../scripts/rules.mjs";
 import { hostSays, removeScratch, scratch, tally } from "../scripts/scratch-core.mjs";
-import { caseOf, forRelease, TOOL } from "../scripts/staged.mjs";
+import { caseOf, forRelease, setupRulesFit, TOOL } from "../scripts/staged.mjs";
 import { OWNER, REPO, memo, memoOf, sealOf } from "../scripts/staged/scratch.mjs";
 
 const { ok, done } = tally();
@@ -18,7 +18,7 @@ function unrun(script, dir, ...flags) {
   const before = reports.map(file => fs.readFileSync(file));
   const result = s.run(s.core, path.join(s.core, "scripts", script), "--read", wanted.name, dir, ...flags);
   const label = [script, "--read", ...flags].join(" ");
-  ok(result.status === 1 && result.out.includes("unrun") && result.out.includes("Mend:")
+  ok(result.status === 1 && directs(result.out) && result.out.includes("Mend:")
     && !/\b(pass|fail):/u.test(result.out), `${label} refuses a verdict without a verified launch`, result.out);
   ok(reports.every((file, i) => before[i].equals(fs.readFileSync(file))), `${label} leaves both records alone`);
 }
@@ -53,7 +53,7 @@ for (const [script, prunes] of [["staged.mjs", false], ["pruning.mjs", true]]) {
     if (!prunes) {
       const refused = s.run(s.core, path.join(s.core, "scripts", "pruning.mjs"), "--read", wanted.name, dir);
       ok(refused.status === 1 && refused.out.includes("pruning.mjs --set stop") && directs(refused.out),
-        "pruning refuses an ordinary setup and points to its own isolated rerun", refused.out);
+        "pruning refuses isolated staged setup and points to its own isolated rerun", refused.out);
     }
     const meta = memoOf(dir, "meta");
     const kept = new Set(rules(path.join(project, "core")).map(rule => rule.key));
@@ -72,7 +72,12 @@ for (const [script, prunes] of [["staged.mjs", false], ["pruning.mjs", true]]) {
   }
 }
 
-// Give each CLI an ordinary setup so both rejected metadata and successful recording can be observed.
+// A pin may predate some or all of the rules. Missing entries still differ from explicit nulls.
+const pair = { holds: ["first", "second"] };
+ok(!setupRulesFit(pair, { first: null }) && setupRulesFit(pair, { first: null, second: "abcdef012345" })
+  && setupRulesFit(pair, { first: null, second: null }), "pins need every key even where the rule did not yet exist");
+
+// Exercise the ordinary readers' record formats in the disposable copy only. No helper ran.
 for (const [i, script] of ["staged.mjs", "pruning.mjs"].entries()) {
   const dir = path.join(at, `ordinary-${script}`), cli = path.join(s.core, "scripts", script);
   hostSays(path.join(dir, "project"), false);
@@ -86,22 +91,29 @@ for (const [i, script] of ["staged.mjs", "pruning.mjs"].entries()) {
   const reset = () => reports.forEach((file, j) => fs.writeFileSync(file, seed[j]));
   const read = () => s.run(s.core, cli, "--read", wanted.name, dir, ...(i === 0 ? ["--record"] : []));
   const bad = [
-    ["missing", undefined], ["empty", {}], ["array", []],
-    ["unrelated", { [otherRule]: null }], ["extra", { ...meta.rules, [otherRule]: null }],
+    ["missing", { rules: undefined }], ["empty", { rules: {} }], ["array", { rules: [] }],
+    ["unrelated", { rules: { [otherRule]: null } }], ["extra", { rules: { ...meta.rules, [otherRule]: null } }],
+    ["bad fingerprint", { rules: { [wanted.holds[0]]: 42 } }], ["wrong case", { case: "another" }],
+    ["short revision", { commit: meta.commit.slice(0, 8) }], ["wrong source", { source: "unknown" }],
+    ["malformed JSON", null],
   ];
-  for (const [label, rules] of bad) {
-    memo(dir, "meta", { ...meta, rules });
+  for (const [label, change] of bad) {
+    if (change === null) fs.writeFileSync(path.join(sealOf(dir), "meta.json"), "{");
+    else memo(dir, "meta", { ...meta, ...change });
     reset();
     const result = read();
-    ok(result.status === 1 && result.out.includes("Mend:") && !/\b(pass|fail):/u.test(result.out)
+    ok(result.status === 1 && directs(result.out) && result.out.includes("Mend:") && !/\b(pass|fail):/u.test(result.out)
       && reports.every((file, j) => fs.readFileSync(file, "utf8") === seed[j]),
-    `${script} refuses ${label} fingerprint metadata without a verdict or record change`, result.out);
+    `${script} refuses ${label} setup metadata without a verdict or record change`, result.out);
   }
   memo(dir, "meta", meta);
   reset();
   const result = read(), saved = JSON.parse(fs.readFileSync(reports[i], "utf8"))[fields[i]];
   ok(result.status === 0 && result.out.includes("pass:") && Array.isArray(saved) && saved.length === 2
-    && (i !== 0 || meta.commit === s.pin) && meta.source === (i === 0 ? "staged" : "pruning")
+    && (i === 0 ? saved[1].commit === s.pin && meta.commit === s.pin && saved[1].cases?.[wanted.name]?.verdict === "pass"
+      && JSON.stringify(saved[1].cases[wanted.name].rules) === JSON.stringify(meta.rules)
+      : saved[1].without?.[wanted.name]?.verdict === "pass")
+    && meta.source === (i === 0 ? "staged" : "pruning")
     && JSON.stringify(saved[0]) === JSON.stringify(old) && fs.readFileSync(reports[1 - i], "utf8") === seed[1 - i],
   `${script} records an ordinary setup from its own source and preserves historical evidence`, result.out);
   const stagedRead = () => s.run(s.core, path.join(s.core, "scripts", "staged.mjs"), "--read", wanted.name, dir, "--record");

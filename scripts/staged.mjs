@@ -351,6 +351,11 @@ export function unplaced(why) {
 
 const fail = msg => { console.error(`FAIL: ${msg}`); process.exitCode = 1; };
 
+// Retrying without the original launch constraints could expose the task before verification.
+export function rejectSetup(why) {
+  fail(ownMend`${why}. Mend: use the original setup command with --set in a new folder. For tools with project hooks, add --isolated to --set and follow the launch instructions at the top of scripts/staged.mjs. Leave the case unrun if that launch cannot be verified.`);
+}
+
 // An unreadable setup is distinct from an unreadable case the operator ran.
 export function readSetupMemo(dir) {
   try {
@@ -360,7 +365,7 @@ export function readSetupMemo(dir) {
     return meta;
   } catch (e) {
     if (!(e instanceof Unreadable)) throw e;
-    fail(ownMend`${dir} has unreadable setup metadata: ${e.message}. Mend: leave the case unrun and use --set in a new folder`);
+    rejectSetup(`${dir} has unreadable setup metadata: ${e.message}`);
     return null;
   }
 }
@@ -375,7 +380,7 @@ export function setupRulesFit(c, rules, { pruned = false } = {}) {
 // Setup records only the mode, never proof of delivery. Older seals do not distinguish the modes.
 export function unrun(meta) {
   if (meta?.isolated === false) return false;
-  fail(ownMend`isolated setup or unknown setup mode: no verified launch and delivery. Mend: leave the case unrun. For an older setup, use --set in a new folder and follow the launch instructions at the top of scripts/staged.mjs`);
+  rejectSetup("isolated setup or unknown setup mode: no verified launch and delivery");
   return true;
 }
 
@@ -403,9 +408,9 @@ function readCmd(argv, get) {
   if (!dir || !fs.existsSync(dir) || !fs.existsSync(path.join(sealOf(fs.realpathSync(dir)), "meta.json"))) return fail(ownMend`${dir ?? "(no folder)"} holds no case set by --set. Mend: give the folder the case was set in`);
   const at = fs.realpathSync(dir), meta = readSetupMemo(at);
   if (!meta || unrun(meta)) return;
-  if (meta.case !== c.name || !setupRulesFit(c, meta.rules)) return fail(ownMend`${dir} has invalid setup metadata for ${c.name}. Mend: leave the case unrun and use --set for ${c.name} in a new folder`);
+  if (meta.case !== c.name || !setupRulesFit(c, meta.rules)) return rejectSetup(`${dir} has invalid setup metadata for ${c.name}`);
   if (!isStagedSetup(meta))
-    return fail(ownMend`${dir} has no clear staged setup source. Mend: leave the case unrun and use staged.mjs --set in a new folder`);
+    return rejectSetup(`${dir} has no clear staged setup source`);
   // (a case whose repositories the session made unreadable, a link or another's git folder in them, fails)
   let v;
   try { v = c.read(at); } catch (e) { if (!(e instanceof Unreadable)) throw e; v = { pass: false, why: `its repositories could not be read: ${e.message}` }; }
