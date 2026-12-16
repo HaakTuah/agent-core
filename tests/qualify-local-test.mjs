@@ -4,14 +4,17 @@ import { spawnSync } from "node:child_process";
 import { RETRIED } from "../scripts/removal-retries.mjs";
 import path from "node:path";
 import { tally } from "../scripts/scratch-core.mjs";
-import { localReport, windowsEvidence, windowsFixture } from "../scripts/qualify-local.mjs";
+import { entryProblem, localReport } from "../scripts/qualify-local.mjs";
+import { core, windowsEvidence, windowsFixture } from "./qualify-local-fixture.mjs";
 
 const { ok, done } = tally();
+ok(entryProblem(null, 2)?.includes("tests/qualify-local-fixture.mjs") && entryProblem(core, 2) === null
+  && entryProblem(core, 3) && entryProblem(null, 3), "the project command cannot stand in for a core run, and neither accepts arguments");
 const secret = "/made/up/private";
 const pass = () => ({ status: "passed", detail: "available" });
 const missing = () => ({ status: "unavailable", detail: "missing" });
 const failed = () => { throw new Error(secret); };
-const windows = { platform: "win32", checkout: true, available: () => true };
+const windows = { platform: "win32", core: { ...core, revision: () => null }, available: () => true };
 const time = "20,000 Markdown files below agents are read in seconds (11.7 s)";
 const timing = { status: 0, stdout: "note the cases with links are run on Linux and macOS alone\n" + "ok   fixture\n".repeat(6) + "ok   " + time + "\nok   7 assertions on the fixture\n", stderr: "" };
 const shells = { status: 0, stdout: "ok   fixture\n".repeat(7) + ["cmd", "PowerShell", "pwsh"].map(shell => ("ok   " + shell + ": fixture\n").repeat(28)).join("") + "ok   91 assertions on the Codex hooks' Windows commands\n", stderr: "" };
@@ -49,13 +52,18 @@ function launch(program, args, { cwd, env, timeout, maxBuffer }) {
   if (test.endsWith("agent-tools-large-test.mjs")) return enclosed(timing);
   throw new Error(secret);
 }
-const run = (options = {}) => localReport({ ...windows, launch, kit: pass, discover: missing, revision: () => null, ...options });
-for (const options of [{ checkout: false }, { platform: "darwin" }]) {
+const run = (options = {}) => localReport({ ...windows, launch, kit: pass, discover: missing, ...options });
+for (const options of [{ core: null }, { platform: "darwin" }]) {
   const r = await run(options);
   ok(r.status === "passed" && r.kit.status === "passed" && r.timing.status === "not-applicable" && r.commands.status === "not-applicable" && launched === 0, "the kit alone is applicable outside the supported systems or a Windows core checkout");
 }
-const linux = await run({ platform: "linux", discover: pass, checkout: false });
+const linux = await run({ platform: "linux", discover: pass, core: null });
 ok(linux.status === "passed" && linux.discovery.status === "passed" && !launched, "a Linux project copy can pass without the core tests");
+const portable = await run({ core: null });
+const checkout = await run({ platform: "darwin" });
+ok(portable.installation === "project" && checkout.installation === "core" && !launched
+  && [portable, checkout].every(r => /^[a-f0-9]{64}$/u.test(r.packageSha256))
+  && portable.packageSha256 !== checkout.packageSha256, "project and core identify the different files each runs");
 const absent = await run({ platform: "linux" });
 ok(absent.status === "partial" && absent.discovery.status === "deferred", "missing Linux capabilities stay visible");
 const missingGit = await run({ available: () => false });
@@ -68,7 +76,7 @@ const invalid = await run({ kit: failed });
 ok(invalid.status === "failed" && invalid.commands.status === "deferred" && invalid.timing.status === "passed", "unreadable declarations block their consumers alone");
 const noShell = await run({ available: name => name !== "pwsh.exe" });
 ok(noShell.status === "partial" && noShell.commands.status === "deferred" && noShell.timing.status === "passed", "missing PowerShell 7 defers only the shell workload");
-const noKit = await run({ kit: missing, checkout: false });
+const noKit = await run({ kit: missing, core: null });
 ok(noKit.status === "deferred", "no completed evidence is never a pass");
 ok(temp.length === 4 && temp.every(dir => !fs.existsSync(dir)), "confirmed completions clean up");
 for (const tool of ["cmd.exe", "pwsh.exe", "where.exe", "Git Bash"]) {

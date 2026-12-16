@@ -271,7 +271,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      directory or hook key. No network requests. hostile tests: `tests/codex-hook-observations-test.mjs`.
    - local fixture results (`scripts/qualify-local.mjs`, `scripts/qualify-local-codex.mjs`,
      `tests/qualify-local-fixture.mjs`).
-     Only fixed checks, local revision and measurements. No child log or ID is printed.
+     Only the core entry runs Windows fixtures. Fixed checks and local measurements only. No child log or ID is printed.
      limits: 256 bytes of Git HEAD in 5 s, 1 MiB per stream and 300 s per Windows test,
      1 MiB of app-server v2 output, 128 messages, 200 JSON levels and 256 characters
      per thread ID in 15 s. No network. hostile tests: `tests/qualify-local-test.mjs`,
