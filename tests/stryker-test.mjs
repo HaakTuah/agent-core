@@ -12,10 +12,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { mended } from "../scripts/mend.mjs";
-import { limitOf } from "../scripts/mutate.mjs";
+import { alone as soleCatches, record } from "../scripts/test-record.mjs";
+import { limitOf, run as runTest } from "../scripts/mutate.mjs";
 import { chosen } from "../scripts/stryker-choice.mjs";
 import { coreIgnorer, coreReporter, named, progress, strykerPlugins } from "../scripts/stryker-plugin.mjs";
-import { argsOf, asItStands, counted, dispatch, optionsOf, stopTests, strykers, testsFor, vitestAt, word } from "../scripts/stryker.mjs";
+import { argsOf, asItStands, attributed, counted, dispatch, optionsOf, stopTests, strykers, testsFor, vitestAt, word } from "../scripts/stryker.mjs";
 import { handed } from "../scripts/stryker-vm.mjs";
 import { counted as countedFaults, faultsOf } from "../scripts/strength-report.mjs";
 import { inTime, linkedAway, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
@@ -98,6 +99,48 @@ try {
     "a test is run as it stands once for the whole run, and a fault no test fails on survives", JSON.stringify(calls));
   ok((await asItStands("test/a-test.mjs", map.asIs, () => { throw new Error("run again"); })).result === "failed", "a test's run as it stands is kept for the faults after");
   ok(await dispatch(map, "7", fake({ "test/b-test.mjs with": { result: "timeout", took: 9 } })) === 1, "a test past its limit with the fault in catches it");
+  const every = { ...map, every: true, files: { "src/a.mjs": [...map.files["src/a.mjs"], "test/c-test.mjs"] } };
+  calls.length = 0;
+  ok(await dispatch({ ...every, every: false }, "7", run1) === 1 && calls.length === 1,
+    "by default the dispatcher stops at the first failure");
+  const later = fake({ "test/b-test.mjs with": { result: "timeout" }, "test/c-test.mjs": { result: "passed", took: 1 }, "test/c-test.mjs with": { result: "failed" } });
+  calls.length = 0;
+  ok(await dispatch(every, "7", later) === 1 && same(calls.map(([t]) => t), ["test/b-test.mjs", "test/c-test.mjs", "test/c-test.mjs"]),
+    "with --every a timeout catches the fault and the next test still runs", calls);
+  const killed = { id: "7", status: "Killed" }, sample = (...mutants) => ({ files: { "src/a.mjs": { mutants } } });
+  const partial = ["Pending", "RuntimeError", "Timeout", "CompileError"].map(status => attributed(sample({ ...killed }, { id: "9", status }), map.plan));
+  ok(partial.every(r => !r.testFiles && soleCatches(r) === null), "an incomplete run names no tests, even where a finished fault had catchers");
+  const measured = attributed(sample(killed), map.plan);
+  ok(same(Object.keys(measured.testFiles), ["test/b-test.mjs", "test/c-test.mjs"]) && soleCatches(measured)?.size === 0,
+    "a timeout and a failure both count as catches, neither as a sole catch");
+  let missing = "";
+  try { attributed(sample({ id: "9", status: "Killed" }), map.plan); } catch (e) { missing = `FAIL: ${e.message}`; }
+  ok(missing.includes("no complete test list") && mended(missing), "a dispatcher failure without test results is refused for --every", missing);
+  for (const before of [true, false]) {
+    const test = before ? "before.mjs" : "after.mjs", id = before ? "10" : "11";
+    fs.writeFileSync(path.join(scratch, test), "");
+    fs.writeFileSync(map.plan, JSON.stringify({ ...planned(), [id]: "src/a.mjs" }));
+    let starts = 0, refusal = "";
+    const launch = (t, seconds, env) => runTest(t, ("__STRYKER_ACTIVE_MUTANT__" in env) === before ? scratch : path.join(scratch, "absent"), seconds, env, () => starts++);
+    await dispatch({ ...every, files: { "src/a.mjs": [test] } }, id, launch);
+    const raw = sample({ id: "7", status: "Killed" }, { id, status: "Killed" });
+    try { attributed(raw, map.plan); } catch (e) { refusal = `FAIL: ${e.message}`; }
+    ok(starts === (before ? 0 : 1) && refusal.includes(test) && mended(refusal) && soleCatches(raw) === null,
+      `a test that could not start ${before ? "as it stands" : "with a fault"} prevents attribution for the whole run`, refusal);
+  }
+  for (const first of ["passed", "failed"]) {
+    const test = `${first}.mjs`, concurrent = { ...every, files: { "src/a.mjs": [test] } };
+    fs.writeFileSync(map.plan, JSON.stringify({ ...planned(), 12: "src/a.mjs", 13: "src/a.mjs" }));
+    let baselines = 0;
+    const check = async (_test, _seconds, env) => {
+      if ("__STRYKER_ACTIVE_MUTANT__" in env) return { result: "failed" };
+      const result = ++baselines === 1 ? first : first === "failed" ? "passed" : "failed";
+      return { result, took: 1 };
+    };
+    const exits = await Promise.all(["12", "13"].map(id => dispatch(concurrent, id, check)));
+    ok(baselines === 1 && same(exits, first === "passed" ? [1, 1] : [0, 0]) && (await asItStands(test, map.asIs, check)).result === first,
+      `two faults share one baseline when the first test ${first}`, JSON.stringify({ baselines, exits }));
+  }
   // (a real test past its limit, which leaves a process of its own running: it is stopped with it, off Windows, where
   // a test runs in a group of its own)
   if (process.platform !== "win32") {
@@ -178,6 +221,8 @@ try {
     const said = inTime(`import { vitestAt } from ${JSON.stringify(new URL("../scripts/stryker.mjs", import.meta.url).href)};\nconsole.log(JSON.stringify(vitestAt(${JSON.stringify(vt)})));`);
     ok(said?.trim() === "null", "nor one a link leads to that the system reads out of it, though its spelling stays inside", said ?? "stopped past its time");
   }
+  const filtered = spawnSync(process.execPath, [SCRIPT, "--tool", ".", "--runner", "vitest", "--every", "--report", "r.json"], { encoding: "utf8" }).stderr;
+  ok(filtered.includes("filter") && mended(filtered), "a vitest filter may run several files, so --every refuses to guess which one failed", filtered);
   const jest = spawnSync(process.execPath, [SCRIPT, "--tool", ".", "--runner", "jest", "--report", "r.json"], { encoding: "utf8" }).stderr;
   ok(/told to run its tests with jest.*--runner vitest/.test(jest) && mended(jest), "another runner is refused, saying the mend", jest);
 
@@ -226,6 +271,27 @@ try {
     ok(run.stdout.includes("left out, failing or past 60 s as they stand: test/broken-test.mjs"), "a test that fails as it stands is left out, and the run says so", run.stdout);
     ok(fs.readFileSync(path.join(dir, "src/a.mjs"), "utf8") === SOURCE && git("worktree", "list").trim().split("\n").length === 1 && git("status", "--porcelain").trim() === "?? report.json",
       "the project's own files are left as they were, and the working copy taken away", git("status", "--porcelain"));
+    ok(!got.some(m => m.killedBy) && soleCatches(JSON.parse(fs.readFileSync(out, "utf8"))) === null,
+      "an ordinary run provides no names to the test record");
+    const audit = repoOf("audit", "test/a-test.mjs");
+    audit.write("src/barrel.mjs", "export { same } from './a.mjs';\n");
+    audit.write("test/b-test.mjs", "import { same } from '../src/barrel.mjs';\nif (!same(1, 1) || same(1, 2)) process.exit(1);\n");
+    audit.write("test/broken-test.mjs", "import '../src/a.mjs';\nprocess.exit(1);\n");
+    audit.git("add", "-A"); audit.git("commit", "-q", "-m", "base");
+    const report = path.join(audit.dir, "audit.json");
+    const checked = spawnSync(process.execPath, [SCRIPT, "--tool", TOOL, "--every", "--report", report], { cwd: audit.dir, encoding: "utf8" });
+    const result = fs.existsSync(report) ? JSON.parse(fs.readFileSync(report, "utf8")) : {};
+    const caught = result.files?.["src/a.mjs"]?.mutants.filter(m => m.status === "Killed") ?? [];
+    const direct = caught.filter(m => m.location.start.line === 1), shared = caught.filter(m => m.location.start.line === 2);
+    const names = new Map(Object.entries(result.testFiles ?? {}).flatMap(([f, t]) => t.tests.map(test => [test.id, f])));
+    const killers = m => m.killedBy?.map(id => names.get(id)).sort();
+    ok(checked.status === 0 && direct.length && shared.length && direct.every(m => same(killers(m), ["test/a-test.mjs"]))
+      && shared.every(m => same(killers(m), ["test/a-test.mjs", "test/b-test.mjs"])) && same([...(soleCatches(result) ?? [])], [["test/a-test.mjs", direct.length], ["test/broken-test.mjs", null]]),
+      "with Stryker --every the test record counts only sole catches, including a second test through a barrel in shared catches and leaving out a broken test",
+      checked.stdout + checked.stderr + JSON.stringify(result));
+    const rows = record({ tests: ["test/b-test.mjs", "test/broken-test.mjs"], runs: [], alone: soleCatches(result), named: new Set(), proof: new Set(), screens: new Set() });
+    ok(rows[0].alone === 0 && rows[1].alone === null && rows[1].verdict.startsWith("not weighed"),
+      "the audit weighs a shared catcher but never proposes the test that failed as it stood for removal", JSON.stringify(rows));
     write("test/a-test.mjs", `${fs.readFileSync(path.join(dir, "test/a-test.mjs"), "utf8")}await new Promise(r => setTimeout(r, 4000));\n`);
     const slow = spawnSync(process.execPath, [SCRIPT, "--tool", TOOL, "--report", out, "--budget", "6", "src/a.mjs:1-2"], { cwd: dir, encoding: "utf8" });
     const late = faults();

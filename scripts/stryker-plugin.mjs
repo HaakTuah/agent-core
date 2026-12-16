@@ -13,7 +13,7 @@
 //   once the run ends, the report is Stryker's own, of the faults kept. It also writes which file each fault is in, for
 //   the tests each runs against (stryker.mjs, its dispatcher). What a test printed (Stryker's "statusReason") is left
 //   out, so the report stays small, and so are the tests that caught a fault ("killedBy"), which Stryker's command
-//   runner cannot name (it names its command "0").
+//   runner cannot name. For --every, stryker.mjs adds those from its dispatcher once the run finishes.
 // The paths come from the run's own options, under "coreRun": { report, plan, sources, lines, took }, `sources` a JSON
 // file of each file's text as it stood before Stryker wrote its own into it, in place, which its faults' places count
 // in.
@@ -89,12 +89,13 @@ export function coreIgnorer(options) {
 }
 coreIgnorer.inject = ["options"];
 
+// (each file written whole beside its place and then moved there, so a run stopped mid-write leaves the last whole one)
+export const whole = (at, value) => { const part = `${at}.part`; fs.writeFileSync(part, `${JSON.stringify(value)}\n`); fs.renameSync(part, at); };
+
 // The reporter Stryker builds with its options.
 export function coreReporter(options) {
   const { report, plan, sources, pick } = runOf(options);
   const before = parseBounded(readOwn(sources, { root: path.dirname(sources), bound: 64 * MIB })); // (every file measured, whole)
-  // (each file written whole beside its place and then moved there, so a run stopped mid-write leaves the last whole one)
-  const whole = (at, value) => { const part = `${at}.part`; fs.writeFileSync(part, `${JSON.stringify(value)}\n`); fs.renameSync(part, at); };
   const state = progress({ read: f => before[named(f)] ?? readOwn(f, { root: process.cwd() }), keep: pick.within }), write = r => whole(report, r);
   return {
     onMutationTestingPlanReady({ mutantPlans }) { const p = state.plan(mutantPlans); whole(plan, p.of); write(p.report); },
