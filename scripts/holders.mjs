@@ -217,7 +217,7 @@ if (guard(import.meta.url) && process.argv.includes("--own")) {
 } else if (guard(import.meta.url)) {
   unchecked();
   const h = holders(), base = baseOf(process.argv);
-  if (base !== null) h.wrong.push(...(await import("./holders-named.mjs")).unnamedAt(ROOT, base, h));
+  if (base !== null) h.wrong.push(...(await import("./holders-named.mjs")).unnamedAt(ROOT, base, h, true));
   const lines = report().map(l => l.slice(2));
   console.log((process.argv.includes("--list") ? lines : lines.slice(0, 1)).map(asText).join("\n"));
   for (const w of h.wrong) console.error(asText(`FAIL ${w}`));
