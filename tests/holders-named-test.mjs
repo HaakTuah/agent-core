@@ -93,7 +93,7 @@ fixture.git(fixture.core, "add", "tasks/fixture.md");
 fixture.git(fixture.core, "commit", "-qm", "add a rule");
 const added = printed(fixture.pin);
 ok(added.status === 1 && added.out.includes("is added or changed here and names nothing that holds it") && mended(added.out)
-  && added.out.match(/^From `/gmu)?.length === 1 && added.out.includes("**A rule added or changed names what holds it.**"),
+  && added.out.match(/^From `/gmu)?.length === 1 && added.out.includes("**A rule added or changed names what holds it**."),
   "the rule for naming a holder is given whole when only that part of the check fails", added.out);
 const gone = "tasks/fixture.md: Gone";
 fs.writeFileSync(path.join(fixture.core, "scripts", "holders", entryFile(gone)), JSON.stringify({ rule: gone, holder: "audit" }));
