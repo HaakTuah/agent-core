@@ -32,10 +32,10 @@ Each issue in a row gets its own PR.
 | Issue | Who | Waits on |
 | --- | --- | --- |
 | #2649, #2697 | rule builder | |
-| #534, examples and reuse | rule builder | |
-| #534, ccusage and costs | builder | |
-| #534, CI costs | builder | |
-| #534, ruleset JSON | builder | |
+| #534 | rule builder; examples and reuse | |
+| #534 | builder; ccusage and costs | |
+| #534 | builder; CI costs | |
+| #534 | builder; ruleset JSON | |
 | #2676 | builder; investigate | |
 | #2681 | rule builder | |
 | #2265, points 2 to 10 | each by its kind | |
