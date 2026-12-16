@@ -5,7 +5,8 @@
 A session in any project that takes the core files what it finds wrong, missing or unclear in the core itself here, as
 an issue on one of this repository's three forms (`.github/ISSUE_TEMPLATE/`, which a project holds as
 `core/.github/ISSUE_TEMPLATE/`): a bug, an idea or a question (`roles/shared/inbox.md`, "The core itself"). This repository
-is public, and so is every word of an issue, so a report holds only what the light of day can take.
+is public. For findings from projects' trials, reports and reviews, apply the [adviser's limits on
+disclosure and use](../roles/adviser.md) even where a form or the guidance below asks for more.
 
 - **It says:** which rule, hook, check or script of the core (its file, and its section or line), and, of a rule it
   questions, which of the reasons `core/scripts/reasons.mjs` prints for it does not hold, and why; the commit of the core

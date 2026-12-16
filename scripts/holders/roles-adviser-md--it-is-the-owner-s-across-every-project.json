@@ -1,5 +1,7 @@
 {
   "rule": "roles/adviser.md: It is the owner's, across every project",
-  "behind": ["#492"],
-  "number": "correction: rule missing; outcome: usable"
+  "behind": ["#492", "#2385"],
+  "number": "correction: rule missing; outcome: usable",
+  "moment": "start",
+  "noCheck": "A public issue cannot show which private findings were missed or whether a core check tests the same claim."
 }
