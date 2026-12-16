@@ -54,20 +54,27 @@ function impact(data) {
 
 const clear = body => blockingOf(body) === 0 && otherOf(body) !== null;
 
-export function combinedPost(body, paths) {
-  if (typeof body !== "string" || !clear(body)) return null;
+// The declaration itself can carry blockers. Only combinedPost judges a clear reading for acceptance.
+export function combinedDeclaration(body) {
+  if (typeof body !== "string") return null;
   const head = /^Code review: ([0-9a-f]{40})\r?\n/u.exec(body)?.[1];
   const text = seen(body), data = fields(text), writers = attribution(data);
-  if (!head || !writers || !showsRead(body, paths)) return null;
+  if (!head || !writers) return null;
   const focus = Boolean(data.Focus), material = impact(data);
   if (!material) return null;
+  return { head, base: data.Base, design: data.Design, focus, effects: material, reader: data.Reader, writers };
+}
+
+export function combinedPost(body, paths) {
+  const post = combinedDeclaration(body);
+  if (!post || !clear(body) || !showsRead(body, paths)) return null;
   const rules = paths.filter(rulePath);
-  if (!focus && rules.length && !data.Design) return null;
-  const kept = new Set(pathsOf(text));
-  const challenge = material.length || rules.some(path => !kept.has(path));
+  if (!post.focus && rules.length && !post.design) return null;
+  const kept = new Set(pathsOf(seen(body)));
+  const challenge = post.effects.length || rules.some(path => !kept.has(path));
   const stance = stanceOf(body);
   if (!stance || (challenge && stance !== "adversarial")) return null;
-  return { head, base: data.Base, design: data.Design, focus, effects: material, reader: data.Reader, writers };
+  return post;
 }
 
 function matches(parsed, selected) {
@@ -78,7 +85,7 @@ function matches(parsed, selected) {
     && Date.parse(selected[0].created_at) <= Date.parse(selected[1].created_at));
 }
 
-const original = (c, ready) => positive(c.id) && c.user.type === "User" && WRITERS.includes(c.author_association)
+export const originalReview = (c, ready) => positive(c.id) && c.user.type === "User" && WRITERS.includes(c.author_association)
   && asPosted(c) && Date.parse(c.created_at) > ready;
 
 // A missing hosted review adds no duty. An actual outcome must be readable.
@@ -100,7 +107,7 @@ function readings(comments, whose, ready) {
   const primary = codes.findLast(c => !/^Focus:/mu.test(seen(c.body)));
   if (!primary) return null;
   const selected = primary === codes.at(-1) ? [primary] : [primary, codes.at(-1)];
-  if (!selected.every(c => original(c, ready)) || !declaredSelection(selected, comments, whose)) return null;
+  if (!selected.every(c => originalReview(c, ready)) || !declaredSelection(selected, comments, whose)) return null;
   if (codes.some(c => !asPosted(c) && !(Date.parse(c.updated_at) < Date.parse(primary.created_at)))) return null;
   return selected;
 }

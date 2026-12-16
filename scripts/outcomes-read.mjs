@@ -65,7 +65,9 @@ export function read(repo, from, to, owner = repo.split("/")[0], ghRaw = ghApi, 
   const issues = pagesOf(`repos/${repo}/issues?state=all&since=${sinceIncluding(from)}`, gh).filter(i => !i.pull_request);
   const notes = n => pagesOf(`repos/${repo}/issues/${n}/comments`, gh).map(c => ({ issue: n, at: c.created_at, login: c.user?.login, user: c.user, body: c.body ?? "" }));
   const events = n => pagesOf(`repos/${repo}/issues/${n}/events`, gh).map(e => ({ event: e.event, at: e.created_at, number: n, label: e.label?.name ?? null }));
-  return gather({ repo, owner, to, pulls, issues, notes, events, gh });
+  // Keep the PR tips already listed, including unmerged work, for the pruning's direct findings.
+  const heads = new Map(pulls.map(p => [p.number, p.head?.sha]));
+  return { ...gather({ repo, owner, to, pulls, issues, notes, events, gh }), heads };
 }
 
 const labelsOf = i => (i.labels ?? []).map(l => (typeof l === "string" ? l : l.name));
