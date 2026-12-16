@@ -35,22 +35,24 @@ it needs (`tasks/roles.md`), strongest at high for the *hard work*. By default p
 at full quality for the least cost, including retries. Break ties by the project's "Builder" row, else the
 record, else any eligible tool.
 
-- Reach each by the first available way: side by side (floor rule 18), plug-in, then the project's way (`tasks/tools.md`).
+- Reach each by the first available way: side by side (floor rule 18), plug-in, then the project's way
+  (`tasks/tools.md`).
 - Give each task or part its own worktree and PR (save as below). Name its builder on the first line.
-  Where the brief cannot carry all it needs (a design or the owner's past words, for instance), pick a builder that reads them directly.
-  After two failures by one builder (closed PRs and the *progress file*), give a fresh, independent builder
-  the evidence to try another approach from `main` (`roles/shared/how-to-work.md`, "Don't loop"). The same tool can serve.
+  Where the brief cannot carry all it needs (a design or the owner's past words, for instance),
+  pick a builder that reads them directly. After two failures by one builder (closed PRs and the
+  *progress file*), give a fresh, independent builder the evidence to try another approach from
+  `main` (`roles/shared/how-to-work.md`, "Don't loop"). The same tool can serve.
 - The one condition that changes it is the owner's explicit choice of tool or pace, which takes precedence
   among eligible builders.
   Reason: a second provider may cost more or be unavailable. Held by nothing yet.
-- **Small points of one issue that share a file go in one pull request** (#1504). By default, where points of one
-  issue, none of them the *hard work* (its small points), each name in their own words a file in common among those
-  they change, whoever hands them out (the orchestrator, or with none the session that builds them) gives them to one
-  builder, to build in one pull request. Nothing changes it. It does not mean a split joins other work ("Split by
-  meaning, from the start"), nor points whose builders' tier or effort, or whose security reviews (floor rule 3),
-  differ, nor that a point waits for others. Reason: on 26 November 2026, 11 of the core's 19 open pull requests were
-  single small points of one issue, each with its own builder, reviews and checks. Held by nothing yet: which files a
-  point changes is read from its issue's text.
+- **Small points of one issue that share a file go in one pull request** (#1504). By default the
+  orchestrator (or a builder working without one) groups ready small points for one builder in one PR
+  when each names the same file to change. A small point is one local edit (say, correcting a
+  clause) and its proof, outside the *hard work*. Keep splits separate ("Split by meaning, from
+  the start"), as well as points whose kinds require different tiers, effort or security reviews
+  (floor rule 3). Never wait to group points. Apply `tasks/planning.md` to concurrent work even
+  in a shared file. Nothing changes it.
+  Reason: separate PRs repeat starts, reviews and checks. Held by nothing yet.
 
 - **It builds nothing itself:** give each lane a separate builder. Keep to claims, sessions, hand-offs and
   the owner's word. If a start fails try other authorised ways and keep coordinating. Nothing changes it.
