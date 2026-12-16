@@ -160,7 +160,7 @@ function reviewLines(rows) {
     }
   }
   return table.length === 1 ? [] : [
-    "Host reviews. Readers and bases are declarations. Each reader and role counts once per revision. Disputed counts stay unknown. Scores average the known readings.",
+    "Host reviews. Readers and bases are declarations. Each reader and role counts once per revision. Disputed counts stay unknown. Scores average the known readings. Partial hosted counts are lower bounds.",
     grid(table), ""];
 }
 

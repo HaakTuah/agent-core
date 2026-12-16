@@ -1,13 +1,13 @@
 // What the historical reviews of a merged PR declared (#1121). Preserve earlier blockers and corrections.
 // The counts say nothing about clearance. A reader is the declared alias of a session.
 import { isDeepStrictEqual } from "node:util";
-import { seen } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
 import { combinedDeclaration, originalReview } from "./review-assessment.mjs";
-import { codexs } from "./review-codex.mjs";
+import { codexs, codexState, foundNone, OPENS } from "./review-codex.mjs";
 import { blockingOf, otherOf, perPull, postedKind, scoreOf } from "./review-comments.mjs";
 import { named } from "./review-stands.mjs";
 
+const positive = id => Number.isSafeInteger(id) && id > 0;
 const empty = { blocking: null, other: null, score: null };
 
 // A broken combined declaration must not fall back to an older paired reading with no reader or base.
@@ -15,14 +15,15 @@ function declaration(body, kind) {
   const heads = named(body), head = heads.length === 1 ? heads[0] : null;
   const post = kind === "code" && combinedDeclaration(body);
   if (post) return { role: post.focus ? "focus" : "primary", reader: post.reader, head: post.head, base: post.base };
-  const combined = kind === "code" && /^(?:Base|Reader|Writers|Focus|Effects):/mu.test(seen(body));
+  const combined = kind === "code" && body.split("\n").some(line =>
+    /^(?:Base|Reader|Writers|Focus|Effects)\s*:/iu.test(line.replaceAll("**", "").replaceAll("__", "").trimStart()));
   return { role: combined ? "combined" : kind, reader: null, head, base: null };
 }
 
 function reading(c, kind, cutoff, { heads, onMain }) {
-  const at = timeOf(c.created_at), id = Number.isSafeInteger(c.id) && c.id > 0 ? c.id : null;
+  const at = timeOf(c.created_at), id = positive(c.id) ? c.id : null;
   const r = { id, ...declaration(c.body, kind), state: "unverified", ...empty };
-  if (at === null || cutoff === null) return r;
+  if (at === null) return r;
   if (at >= cutoff) return { ...r, state: "late" };
   if (timeOf(c.updated_at) !== null && c.created_at !== c.updated_at) return { ...r, state: "edited" };
   if (!originalReview(c, -Infinity) || r.role === "combined" || !heads?.has(r.head) || (r.base && !onMain?.(r.base))) return r;
@@ -33,39 +34,71 @@ function reading(c, kind, cutoff, { heads, onMain }) {
 // Where declarations differ, no single value for the disputed measure can stand for that reading.
 function reduceRound(group) {
   const last = group.at(-1), values = {};
-  for (const key of Object.keys(empty)) values[key] = group.every(r => r[key] === last[key]) ? last[key] : null;
-  for (const r of group.slice(0, -1)) r.state = Object.keys(empty).every(k => r[k] === last[k]) ? "repost" : "superseded";
+  if ((!last.row.reader && group.length > 1) || group.some(r => r.body !== last.body && r.at === last.at)) {
+    for (const r of group) r.row.state = "ambiguous";
+    return empty;
+  }
+  for (const key of Object.keys(empty)) values[key] = group.every(r => r.row[key] === last.row[key]) ? last.row[key] : null;
+  for (const r of group.slice(0, -1)) r.row.state = r.body === last.body ? "repost" : "superseded";
   return values;
 }
 
-// The app's summary is mutable. Read only what was already visible before the merge. Keep the
-// hosted counts separate from the owner's posts, including where the app reports missing findings.
-function appCounts(comments, inline, cutoff) {
+// A completed summary needs an actual PR revision and explicit, consistent flags. Even a
+// positive summary cannot replace missing badges. An absent review makes no claim.
+function known(review, heads) {
+  if (review === undefined || review === null) return true;
+  if (review.status === null) return foundNone(review);
+  if (review.status !== "completed" || !heads?.has(review.commit_sha)) return false;
+  return foundNone(review) || (review.has_any_findings === true && typeof review.has_unresolved_findings === "boolean");
+}
+
+function readable(comments, heads) {
+  const { state, unread } = codexState(comments);
+  return !unread && comments.filter(c => OPENS.test(c.body)).length <= 1
+    && known(state?.code_review, heads) && known(state?.security_review, heads);
+}
+
+// A later comment says nothing about the merge. A pre-merge comment changed since then
+// leaves a gap. Keep what was seen on other pages as lower bounds, never as exact zeros.
+function appCounts(issues, findings, cutoff, heads) {
+  let partial = !issues.complete || !findings.complete;
   const before = c => {
+    if (!codexs(c) || (c.in_reply_to_id ?? null) !== null) return false;
     const at = timeOf(c.created_at), updated = timeOf(c.updated_at);
-    return codexs(c) && at !== null && updated !== null && at <= updated && updated < cutoff;
+    if (at !== null && at >= cutoff) return false;
+    if (!positive(c.id) || at === null || updated === null || updated < at || updated >= cutoff) {
+      partial = true;
+      return false;
+    }
+    return true;
   };
-  const { codexCode, codexSecurity } = perPull(comments.filter(before), inline.filter(before), "");
+  const comments = issues.posts.filter(before), inline = findings.posts.filter(before);
+  const { codexCode, codexSecurity } = perPull(comments, inline, "");
+  partial ||= !readable(comments, heads) || codexCode.blocked === "unread" || codexSecurity.blocked === "unread";
   const counts = [];
-  for (const [role, r] of [["hosted-code", codexCode], ["hosted-security", codexSecurity]]) {
-    if (r.got) counts.push({ role, ...empty, ...(r.blocked !== "unread" && { blocking: r.points, other: r.other }) });
+  for (const [role, r] of Object.entries({ "hosted-code": codexCode, "hosted-security": codexSecurity })) {
+    if (!r.got) continue;
+    if (partial) counts.push({ role, state: "partial", ...empty, blocking: r.points || null, other: r.other || null });
+    else counts.push({ role, state: "aggregate", ...empty, blocking: r.points, other: r.other });
   }
+  if (partial && !counts.length) counts.push({ role: "hosted", state: "partial", ...empty });
   return counts;
 }
 
 const total = values => values.length && values.every(Number.isFinite) ? values.reduce((a, b) => a + b) : null;
 
-// A page boundary may return an ID twice. Conflicting replies cannot establish that comment.
-function unique(posts) {
-  if (!Array.isArray(posts)) return null;
-  const ids = new Map();
-  for (const c of posts) {
-    if (!c || typeof c !== "object") return null;
-    const key = c.id ?? c;
-    if (ids.has(key) && !isDeepStrictEqual(ids.get(key), c)) return null;
-    ids.set(key, c);
+// A page boundary may return an ID twice. A conflict loses that ID alone. Avoid
+// discarding an independent reading on the same page, even if the total is lost.
+function page(list, cutoff) {
+  const posts = [];
+  if (!Array.isArray(list)) return { posts, complete: false };
+  let complete = true;
+  for (const [c, ...rest] of Map.groupBy(list, item => positive(item?.id) ? item.id : item).values()) {
+    if (!c || typeof c !== "object") { complete = false; continue; }
+    if (rest.every(copy => isDeepStrictEqual(copy, c))) posts.push(c);
+    else if ([c, ...rest].some(copy => (timeOf(copy.created_at) ?? -Infinity) < cutoff)) complete = false;
   }
-  return [...ids.values()];
+  return { posts, complete };
 }
 
 function posted(comments, owner, cutoff, context) {
@@ -73,21 +106,23 @@ function posted(comments, owner, cutoff, context) {
   for (const c of comments) {
     if (typeof c.body !== "string" || typeof c.user?.login !== "string" || c.user.login.toLowerCase() !== owner.toLowerCase()) continue;
     const kind = postedKind(c.body);
-    if (["code", "security", "design"].includes(kind)) rounds.push(reading(c, kind, cutoff, context));
+    if (["code", "security", "design"].includes(kind)) rounds.push({ body: c.body, at: timeOf(c.created_at), row: reading(c, kind, cutoff, context) });
   }
-  return rounds.sort((a, b) => a.id - b.id);
+  return rounds.sort((a, b) => a.at - b.at || a.row.id - b.row.id);
 }
 
 /** A confirmed merge supplies the cutoff, PR commit names and a test of the declared base in local history. */
 export function originalOf(issues, findings, owner, context = {}) {
-  const cutoff = timeOf(context.merged_at), comments = unique(issues), inline = unique(findings);
-  const rounds = posted(comments ?? [], owner, cutoff, context);
-  const read = rounds.filter(r => r.state === "read");
-  const groups = Map.groupBy(read, r => [r.head, r.base, r.role, r.reader].join("/"));
+  const cutoff = timeOf(context.merged_at);
+  if (cutoff === null) return empty;
+  const comments = page(issues, cutoff), inline = page(findings, cutoff);
+  const entries = posted(comments.posts, owner, cutoff, context), rounds = entries.map(r => r.row);
+  const read = entries.filter(r => r.row.state === "read");
+  const groups = Map.groupBy(read, ({ row: r }) => [r.head, r.base, r.role, r.reader].join("/"));
   const counts = [...groups.values()].map(reduceRound);
-  if (!comments || !inline || rounds.some(r => r.state === "edited" || r.state === "unverified")) counts.push(empty);
-  const hosted = appCounts(comments ?? [], inline ?? [], cutoff);
-  counts.push(...hosted);
+  if (rounds.some(r => r.state === "edited" || r.state === "unverified")) counts.push(empty);
+  const hosted = appCounts(comments, inline, cutoff, context.heads);
+  counts.push(...hosted.map(r => r.state === "partial" ? empty : r));
   const scores = counts.map(r => r.score).filter(Number.isFinite);
   return { blocking: total(counts.map(r => r.blocking)), other: total(counts.map(r => r.other)),
     score: scores.length ? total(scores) / scores.length : null, ...(rounds.length && { rounds }), ...(hosted.length && { hosted }) };
