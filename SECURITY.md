@@ -376,7 +376,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      are its folder's name, a replay's base its merge's first parent in the core's clone, the same merge in every
      setup and a commit after its start on the replay branch. For host measures the reader requires GitHub to give
      the pull number, a valid merge time and the exact merge. A contrary answer excludes that replay. With no answer the local diff stays
-     unverified and supplies no host measures or paired means. The rework count requires a complete list of distinct
+     unverified and supplies no host measures or paired means. For owner readings before merge, the original comment
+     ID, times, account and association must stand. The full head must be listed on the PR. A combined reading's
+     base must be in the merge parent's first-parent history. The report prints declared aliases, revisions and
+     counts without comment text (`scripts/replay-attribution.mjs`). The rework count requires a complete list of distinct
      commits with valid parents, no cycle and just one tip matching the pull request's head. The tool and model are the
      recorded labels alone. Each build's start is the base for setups A
      and A2 and for any other the one its setup's list makes on that base, made again outside every copy from the core's
@@ -415,7 +418,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      keeps the reader's sign-ins out by accident alone and is no isolation: the checks run as the reader's own account,
      so they can read what it can, reach the network and leave a process running past their limit, and `--read` runs
      only where the rebuild's code may run with whatever that account holds (floor rule 18); hostile tests:
-     `tests/replay-test.mjs`, `tests/replay-setups-test.mjs`, `tests/replay-results-test.mjs`.
+     `tests/replay-test.mjs`, `tests/replay-attribution-test.mjs`, `tests/replay-setups-test.mjs`, `tests/replay-results-test.mjs`.
    - a model's answer to a check that asks it of the lines a pull request adds (`scripts/model-check.mjs`; #1119): only
      a JSON object whose one field `answer` is `yes` or `no`, in the one text block of a finished answer, is read, and
      anything else, a refusal, a cut answer or a count of tokens out of range among them, is said as unread and fails
