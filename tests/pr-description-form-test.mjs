@@ -118,6 +118,10 @@ try {
   const read = readingOnlyAt(dir, git);
   ok(JSON.stringify(read?.map(r => r.key)) === JSON.stringify(["AGENTS.md: Own", "tasks/x.md: Changed", "tasks/x.md: Claimed", "tasks/x.md: Itself"]),
     "from git, a rule of AGENTS.md and one of a module the head changes are asked, and so are new ones whose entry names as its check a text that is no path nor a setting of holder-form.mjs's list, or a rule file's path (#1708, point 3); new ones held by a script's path or a setting of that list are not", JSON.stringify(read));
+  write("scripts/holders/agents-md--own.json", JSON.stringify({ rule: "AGENTS.md: Own", noCheck: "the session decides" }));
+  write("scripts/holders/tasks-x-md--changed.json", JSON.stringify({ rule: "tasks/x.md: Changed", noCheck: "..." }));
+  ok(readingOnlyAt(dir, git)?.map(r => r.lead).join() === "Changed,Claimed,Itself",
+    "only the valid noCheck answers its own rule's Reading only line");
   ok(readingOnlyAt(dir, () => { throw new Error("no base"); }) === null, "where the base cannot be read, nothing is asked");
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 

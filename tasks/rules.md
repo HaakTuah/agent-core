@@ -37,9 +37,10 @@ Issue numbers refer to agent-core.
   written or changed: the design check reads each for it, and blocks one held by reading alone where a checkable form
   exists and the pull request gives no such reason (`roles/shared/review-guidelines.md`, "A rule file changed"); and at
   each pruning in the core ("Rules are pruned by their numbers") the session that takes it proposes, for each rule
-  with no holder, beside its other proposal, a slightly different form a check could hold, or why none exists (`form` or `noForm` in
-  the rule's proposal, which `scripts/pruning-list.mjs` reads; a proposal of a check, which holds the rule as worded, or that the rule describes needs
-  neither). A project's design checks read its own rules the same way, from the release that brings it. It does not mean
+  with no holder, a slightly different form a check could hold or why none exists. For a case, a move or a removal,
+  `scripts/pruning-list.mjs` reads the proposal's `form` or `noForm`, falling back to the rule's `noCheck` in
+  `scripts/holders/`. A proposed check that holds the rule as worded or a proposal that it describes needs neither.
+  A project's design checks read its own rules the same way, from the release that brings it. It does not mean
   that a rule is turned into a line a pull request declares where what it asks is what the work does, that a check
   that guesses is written, nor that a rule that stands and no change touches is
   rewritten for it outside a pruning's proposal. Reason: under the core's release 7 plan, a rule a check holds
@@ -47,9 +48,10 @@ Issue numbers refer to agent-core.
   Held, for the pruning, by `scripts/pruning.mjs`, whose test reads that the list gives each rule
   with no holder its checkable form or the reason it has none, or says it has neither yet, and whose `--record` refuses
   to end a pruning while a case, a move or a removal has neither; for the reason, in the core's own repository, by the
-  description check (`scripts/pr-form.mjs`), which fails a pull request that adds or changes a rule no check (named by the
-  path of a script, test, workflow or setup file, or by a setting `scripts/holder-form.mjs` lists: #1708) or staged case holds without a line `Reading only: <its lead>: <why>` under "What holds it"; whether a form exists, by no check,
-  since none can tell without guessing.
+  description check (`scripts/pr-form.mjs`). For each added or changed rule held by no staged case or check
+  (a script, test, workflow or setup path or a setting `scripts/holder-form.mjs` lists, #1708), it requires
+  `noCheck` or a line `Reading only: <its lead>: <why>` under "What holds it". No check can tell whether a form
+  exists without guessing.
 - **What can be read is never asked or declared**. By default a fact about a project's set-up
   that can be read exactly, from its repository, its host, the tools at hand or the record of its past work, is read by
   a script, and a row of its manifest, or the owner's word, only overrides what was read; what the owner wants (a pace,

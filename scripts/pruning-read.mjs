@@ -71,7 +71,7 @@ export async function stepsAt(root = ROOT, run) {
   }
   return out;
 }
-export const holdersAt = async root => (await import("./holders.mjs")).named(root).json;
+export const holdersAt = async root => (await import("./holders.mjs")).holders(root);
 
 // Each rule's findings from `from` on: `findings`, a Map ruleOf-key -> the merged pull requests whose reviews name it on
 // a line "Rule:" (review-record.mjs); `inline`, the inline comments read for it; and `merged`, those pull requests.

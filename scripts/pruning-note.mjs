@@ -11,7 +11,7 @@ export function proposal(refs, key, where, x, by, harm, form) {
   refs.unheld.set(key, ref);
   const issue = by ? ` ${by}` : ["case", "check"].includes(x?.mark) ? " (no issue)" : "";
   const reason = String(x?.why ?? "").trim() ? "" : ", missing reason";
-  const how = x ? `${x.mark}${issue}${form}${reason}` : "no proposal";
+  const how = x ? `${x.mark}${issue}${form}${reason}` : `no proposal${form}`;
   const warning = harm && !["case", "check"].includes(x?.mark) ? " (rare and severe harm, check or case only)" : "";
   return `- ${refs.indexed ? ref : `${ref} ${key}`} — ${where}, ${how}${warning}`;
 }
@@ -51,7 +51,7 @@ export function note(full, render, counts) {
   for (const indexed of [false, true]) {
     const brief = render({ unheld: new Map(), indexed });
     const lookup = indexed ? " U and J number the no-holder and decision rows respectively in that list. N gives the position on the line for rules the record cannot judge. All start at 1." : "";
-    brief.splice(-1, 0, `- ${FULL}${lookup} Find a proposal by its rule key in \`${UNHELD}/\`. Role and tool mean read at that start, need means read on need. Each form or noForm is in that proposal.`);
+    brief.splice(-1, 0, `- ${FULL}${lookup} Find a proposal by its rule key in \`${UNHELD}/\`. Role and tool mean read at that start, need means read on need. Find form or noForm there and noCheck in the rule's entry in \`scripts/holders/\`.`);
     if (brief.join("\n").length <= LIMIT) return brief;
   }
   return [`- This pruning exceeds one note even in short form. ${FULL}`, ...counts];

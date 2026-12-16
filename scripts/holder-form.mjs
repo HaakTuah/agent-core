@@ -64,11 +64,15 @@ export const SETTINGS = new Set([
   "a game's own tests, which replay its seeds",
   "a game's own test, where it has one, which compares what the computer players are shown with what the game shows a person",
 ]);
+// (a reason: a string of two words of letters at least, so that a mark alone gives none)
+export const reason = v => typeof v === "string" && (v.match(/\p{L}{2,}/gu) ?? []).length >= 2;
+
 // Whether a rule's holders (`h`, [{ kind, by, part }]) name a check or staged case that holds it, as a rule a pull
 // request adds or changes is asked (pr-form.mjs's "Reading only:"; holders-named.mjs): a check named by a path of CHECKS
 // or a setting of SETTINGS, save a hook, which a session of another tool never runs; or a staged case; or "describes"
 // alone, which binds no one.
-export const checkHeld = h => h.some(x => (x.kind === "check" && !hook(x) && (CHECKS.test(x.by) || SETTINGS.has(x.by))) || x.kind === "case") || (h.length > 0 && h.every(x => x.kind === "describes"));
+const checkOrCase = x => (x.kind === "check" && !hook(x) && (CHECKS.test(x.by) || SETTINGS.has(x.by))) || x.kind === "case";
+export const checkHeld = h => h.some(checkOrCase) || (h.length > 0 && h.every(x => x.kind === "describes"));
 
 // One holder as an entry names it for the rule `key`: { kind, by, part }, the line of what is wrong, with its mend,
 // or null for one that is no string or an empty one, which the schema says (a project's list, which no schema reads,
@@ -106,6 +110,13 @@ export const baseOf = argv => {
   return at < 0 ? null : argv[at].startsWith("--base=") ? argv[at].slice(7) : argv[at + 1] ?? "";
 };
 
-// The entries whose "noCheck" names no rule as they stand (`isRule`: whether a key is one), each with its mend (#2471).
-export const noCheckWrong = (noChecks = {}, isRule) => Object.keys(noChecks).filter(key => !isRule(key))
-  .map(key => ownMend`${FILE}/${entryFile(key)} ("noCheck") names "${key}", which is no rule as they stand. Mend: write the key as the rule's file and bold lead now read, and rename the file to match, or take it out where the rule has gone`);
+// An entry's reason belongs to a current rule with no check or staged case, even in part.
+export function noCheckWrong(noChecks = {}, heldBy) {
+  const wrong = [];
+  for (const key of Object.keys(noChecks)) {
+    const held = heldBy(key);
+    if (!held) wrong.push(ownMend`${FILE}/${entryFile(key)} ("noCheck") names "${key}", which is no rule as they stand. Mend: write the key as the rule's file and bold lead now read, and rename the file to match, or take it out where the rule has gone`);
+    else if (held.some(checkOrCase)) wrong.push(ownMend`${FILE}/${entryFile(key)} gives "noCheck" for "${key}", held by a check or staged case. Mend: remove "noCheck" from this entry`);
+  }
+  return wrong;
+}

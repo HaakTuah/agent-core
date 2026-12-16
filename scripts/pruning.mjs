@@ -36,6 +36,8 @@
 // pruning-list.mjs (pure functions over the rules, numbers, steps and record), what is read from git, the workflows, the
 // holders' list and gh in pruning-read.mjs, the record and when a pruning is due in pruning-record.mjs; this file holds
 // the commands.
+// Last line: yes
+// Done: Refuse invalid holder evidence in the list and --record. Refuse to record a case, move or removal proposal without a checkable form or reason.
 //
 //   node scripts/pruning.mjs                               the list, from the record's newest pruning
 //   node scripts/pruning.mjs --full                        the list with every reason and number, even past one note
@@ -51,7 +53,7 @@
 //                                                          the counts of the span since the last pruning, read through
 //                                                          gh and written into the pruning in progress, which ends it; refused,
 //                                                          with its mend, while a proposal for a case, a move or a
-//                                                          removal in UNHELD/ gives neither "form" nor "noForm" (#896)
+//                                                          removal lacks both a form and a reason (#896)
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -61,6 +63,8 @@ import { git, holdersAt, joinedCounter, joinedIn, startOf, stepsAt, counts } fro
 import { checksOf, formsMend, list, readUnheld, stepsOf, without } from "./pruning-list.mjs";
 import { EVERY, RECORD, due, effect, open, overlapNote, readRecord, spanOf, writeRecord } from "./pruning-record.mjs";
 import { calledOf, checkFiles, hooksOf } from "./pruning-questions.mjs";
+import { real } from "./reading.mjs";
+import { FILE } from "./holder-form.mjs";
 import { ROOT, rules } from "./rules.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -128,16 +132,19 @@ async function recordCmd(get) {
   const repo = get("--repo");
   if (!/^[\w-]+\/[\w.-]+$/u.test(repo ?? "")) return fail(own`--record needs --repo <owner/name>. Mend: name the core's repository, as GitHub spells it`);
   // (a proposal for a case, a move or a removal with neither form nor why none exists keeps the pruning open; #896, part 2)
-  const forms = formsMend(readUnheld(ROOT).proposals);
+  const h = real(ROOT, FILE) === "folder" ? await holdersAt(ROOT) : null;
+  const forms = formsMend(readUnheld(ROOT).proposals, h?.noChecks);
   if (forms) return fail(forms);
+  if (!h) return fail(own`no holder entries could be read. Mend: restore ${FILE}/ as a folder of the checkout itself`);
+  if (h.wrong.length) return fail(h.wrong.join("\n"));
   const { ghApi } = await import("./labels.mjs");
   const record = readRecord(), span = spanOf(record);
   let c;
-  const h = await holdersAt(ROOT), steps = await stepsRead();
+  const steps = await stepsRead();
   if (!steps) return;
-  const stepsOfRule = key => checksOf(key, h.holders ?? {}).flatMap(by => stepsOf(by, steps));
-  const all = rules(ROOT, { agents: true }), files = checkFiles(all.flatMap(r => checksOf(r.key, h.holders ?? {})));
-  try { c = await counts({ repo, ...span, owner: get("--owner") ?? repo.split("/")[0], gh: ghApi, all, files, numbers: h.numbers ?? {}, stepsOfRule, steps, known: new Set(Object.entries(steps).flatMap(([w, list]) => list.map(x => `${w}#${x.name}`))) }); }
+  const stepsOfRule = key => checksOf(key, h.named).flatMap(by => stepsOf(by, steps));
+  const all = rules(ROOT, { agents: true }), files = checkFiles(all.flatMap(r => checksOf(r.key, h.named)));
+  try { c = await counts({ repo, ...span, owner: get("--owner") ?? repo.split("/")[0], gh: ghApi, all, files, numbers: h.numbers, stepsOfRule, steps, known: new Set(Object.entries(steps).flatMap(([w, list]) => list.map(x => `${w}#${x.name}`))) }); }
   catch (e) { return fail(own`the counts for ${repo} could not be recorded: ${String(e.message).split("\n")[0]}. Mend: run --record where gh answers for the owner's account once the results are available`); }
   Object.assign(open(record, get("--model")), span, c, { recorded: true });
   writeRecord(record);
@@ -155,18 +162,19 @@ async function main(argv) {
   const { startRules } = await import("./cited.mjs");
   const { CASES } = await import("./staged.mjs");
   // (the core's AGENTS.md, which every builder here reads at its start, with the floor and the modules)
-  const all = rules(ROOT, { agents: true }), h = await holdersAt(ROOT), starts = new Set([...all.filter(r => r.file === "AGENTS.md").map(r => r.key), ...[...startRules(all).values()].flatMap(x => [...x])]);
-  const { counts: heldCounts, holders } = await import("./holders.mjs");
+  const all = rules(ROOT, { agents: true }), starts = new Set([...all.filter(r => r.file === "AGENTS.md").map(r => r.key), ...[...startRules(all).values()].flatMap(x => [...x])]);
+  const { counts: heldCounts } = await import("./holders.mjs");
   const steps = await stepsRead();
   if (!steps) return;
   // (what picks each rule file for a task, and the scripts Claude Code's hooks run at the action)
   const { whenOf } = await import("./reading.mjs"), read = f => { try { return readOwn(path.join(ROOT, f), { root: ROOT }); } catch { return ""; } };
   const called = Object.fromEntries([...new Set(all.map(r => r.file))].map(f => [f, calledOf(whenOf(read(f)))]));
-  const held = holders(), counter = joinedCounter();
-  const lines = list({ full: argv.includes("--full"), all, named: h.holders ?? {}, numbers: h.numbers ?? {}, record: readRecord(), cases: CASES, steps, starts, since: startOf(), toolStarts: new Set(all.filter(r => r.file.startsWith("tools/")).map(r => r.key)), called, hooks: hooksOf(read(".claude/settings.json")), joined: counter.joined,
+  const held = await holdersAt(ROOT), counter = joinedCounter();
+  const lines = list({ full: argv.includes("--full"), all, named: held.named, numbers: held.numbers, noChecks: held.noChecks, record: readRecord(), cases: CASES, steps, starts, since: startOf(), toolStarts: new Set(all.filter(r => r.file.startsWith("tools/")).map(r => r.key)), called, hooks: hooksOf(read(".claude/settings.json")), joined: counter.joined,
     none: heldCounts(held).none, ownNone: heldCounts(held.own).none, ...readUnheld() });
   // (a count refused for a shallow clone is no "too early" and no unread rule: the list is not printed, and the failure says why)
   if (counter.gap()) return fail(`the list could not be made: ${counter.gap()}`);
+  if (held.wrong.length) return fail(held.wrong.join("\n"));
   console.log(lines.join("\n"));
 }
 
