@@ -84,9 +84,11 @@ for (const name of near) write(theCore, name, "a file of the core's, kept in the
 git(theCore, "add", "-A");
 git(theCore, "commit", "-q", "-m", "F");
 const F = git(theCore, "rev-parse", "HEAD");
-// G: a .gitattributes with a line for a near name and none for AGENTS.md or CLAUDE.md, which the copy then holds: the
-// line is read as a fixed string, never a pattern in which the dot stands for any letter
-write(theCore, ".gitattributes", fs.readFileSync(path.join(theCore, ".gitattributes"), "utf8").split("\n").filter(line => !/^\/(?:AGENTS|CLAUDE)\.md export-ignore$/.test(line)).concat("/AGENTSxmd export-ignore", "").join("\n"));
+// G: the copy keeps the top-level AGENTS.md. Its .gitattributes line must match literally (the dot in AGENTS.md
+// cannot match the x in AGENTSxmd) and in full (/AGENTS.md export-ignore also ends the line for /x/AGENTS.md).
+write(theCore, ".gitattributes", fs.readFileSync(path.join(theCore, ".gitattributes"), "utf8").split("\n")
+  .filter(line => !/^\/(?:AGENTS|CLAUDE)\.md export-ignore$/.test(line))
+  .concat("/AGENTSxmd export-ignore", "/x/AGENTS.md export-ignore", "").join("\n"));
 git(theCore, "rm", "-q", "--", ...near);
 git(theCore, "add", "-A");
 git(theCore, "commit", "-q", "-m", "G");
@@ -173,7 +175,7 @@ fails("at a pin whose .gitattributes holds the lines, a copy that holds the core
 fails("and one that holds its AGENTS.md", "core/ differs from the core at its pin", { "core/AGENTS.md": "the core's own rule file\n" });
 passes("a copy of a commit with top-level files named near the core's rule files (AGENTS_md, AGENTSxmd, AGENTS.mdx), which the copy keeps (#2611)", { "core-manifest.md": MANIFEST(F) }, { at: F });
 for (const name of near) fails(`at that commit, a copy without ${name}`, "core/ differs from the core at its pin", { "core-manifest.md": MANIFEST(F) }, { at: F, without: name });
-passes("a copy of a commit whose .gitattributes has a line for a near name (/AGENTSxmd) and none for AGENTS.md, which the copy then holds (#2611)", { "core-manifest.md": MANIFEST(G) }, { at: G });
+passes("a copy with AGENTS.md where .gitattributes excludes /AGENTSxmd and /x/AGENTS.md (#2611, #2629)", { "core-manifest.md": MANIFEST(G) }, { at: G });
 fails("at that commit, a copy without AGENTS.md", "core/ differs from the core at its pin", { "core-manifest.md": MANIFEST(G) }, { at: G, without: "AGENTS.md" });
 passes("a call in a comment, which is no call", { ".github/workflows/core.yml": `${CALLS()}# once: ${CORE}/.github/workflows/core.yml@main\n` });
 
