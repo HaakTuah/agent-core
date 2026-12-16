@@ -1,6 +1,7 @@
 {
   "rule": "core-changes/releases.md: Taking the core is measured at each release",
-  "holder": ["check: tests/upgrade-test.mjs, in part", "check: scripts/trial-adoption.mjs, in part"],
-  "behind": ["#1113"],
+  "holder": ["check: tests/upgrade-test.mjs, in part", "check: scripts/trial-adoption.mjs, in part", "check: scripts/release-trial.mjs, in part"],
+  "behind": ["#1113", "#534.17"],
+  "moment": "task",
   "number": "check fires; outcome: usable"
 }
