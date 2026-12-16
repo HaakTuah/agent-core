@@ -1,8 +1,6 @@
-// Tests steps.mjs (what a release asks of a project) on projects the starter kit of this commit writes in a scratch
-// folder (kit-files.mjs's `files`, read from the working folder), each a git repository with nothing committed: every entry
-// of the sync notes has its step, every kit's project has every step done and no difference from a fresh start, and each
-// step taken out is reported alone, with its mend, which makes it done. The readers the steps use, and the project's
-// differences from a fresh start, are tested in the steps-*-test.mjs files beside it. Node's own modules and git.
+// Tests steps.mjs on scratch git projects from this commit's kit. Each sync note has a step, done in every
+// fresh project. Each one taken out is reported with its mend, which makes it done. See steps-*-test.mjs
+// for the readers and differences from a fresh start.
 //
 //   node tests/steps-test.mjs
 import { execFileSync } from "node:child_process";
@@ -57,9 +55,16 @@ const dirs = Object.fromEntries(Object.entries(kinds).map(([name, o]) => [name, 
 // (the pairs of options no other kit of this file is made with: npm in a private repository, a private game and an npm
 // game, all three in one kit, and a game built with NuGet)
 const pairs = Object.fromEntries(Object.entries({ "a-private-npm-game": { packages: ".", private: true, game: true }, "a-dotnet-game": { nuget: "src", game: true } }).map(([name, o]) => [name, kit(name, o)]));
-// (a manifest with no `Core:` line, or one in neither form: the copy is read at core/, the default, and nothing throws;
-// beside a fresh start nothing is listed, since the one process never writes the manifest once it stands: #1361,
-// point 27)
+{
+  const migration = only("16 December 2026, replacing the core's old mutation tool");
+  const check = tool => migration[0]?.check({ manifest: "| *mutation tool* | `" + tool + "` |" });
+  const mend = check("node core/scripts/mutate.mjs --report {report} {lines}");
+  ok(mend?.includes("core/scripts/stryker.mjs --tool") && mend.includes("lock file") &&
+    check("node --no-warnings ./core/scripts/mutate.mjs") === mend &&
+    check("node scripts/mutate.mjs core/scripts/mutate.mjs") === null && check("none") === null,
+    "#815: only the old core command asks for a replacement with its install", mend);
+}
+// (no usable Core: line defaults to core/. The one process keeps the manifest.)
 {
   const at = pairs["a-dotnet-game"], manifest = path.join(at, "core-manifest.md"), was = fs.readFileSync(manifest, "utf8");
   for (const [what, text] of [["no `Core:` line", was.replace(/^Core: .*\n/m, "")], ["a `Core:` line in neither form", was.replace(/^Core: .*$/m, "Core: a line the reader does not know")]]) {

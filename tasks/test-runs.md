@@ -10,8 +10,8 @@ Issue numbers refer to agent-core.
   failed for a real reason, how often it failed for no reason (it failed, and passed, on the same commit in the same
   job), and what it alone catches of the faults put in on purpose (#253). `core/scripts/test-record.mjs` reads them,
   from the runs of the workflow that runs the tests, or from the JUnit reports the project's runner writes, and from a
-  mutation report whose faults name every test that caught them (`core/scripts/mutate.mjs --every`, or a tool's with
-  its bail turned off). The trigger is the audit (`tasks/cleaning.md`): the session that takes its task runs the
+  mutation report whose faults name every test that caught them (for tests run by Node, add
+  `--every` to the `core/scripts/stryker.mjs` command). The trigger is the audit (`tasks/cleaning.md`): the session that takes its task runs the
   record, and the audit's report shows its table. It does not mean that a number fails anything, nor that a project
   writes the reports for this alone: one whose job runs its tests in one step and writes no report has its suite's
   numbers until it does. Reason: nothing asked what each test is worth, while every session waits on all of them.

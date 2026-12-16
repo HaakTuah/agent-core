@@ -21,13 +21,23 @@ import path from "node:path";
 import { parseBounded } from "./guards.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 
+// The parts named on the command line, the arguments split at their commas, each <file>[:<first>-<last>]: { part, file,
+// first, last }, a part with no lines naming every line.
+// A file told from "./", as strength.mjs tells it so that none reads as an option, is read as the file's own name: one
+// leading "./" is taken off each part.
+export const partsOf = args => args.flatMap(a => a.split(",")).filter(Boolean).map(told => {
+  const part = told.replace(/^\.\//u, "");
+  const m = /^(.+?)(?::(\d+)-(\d+))?$/su.exec(part); // (s: a name may hold a line break)
+  return { part, file: m[1], first: Number(m[2] ?? 1), last: Number(m[3] ?? Infinity) };
+});
+
 // A file's name as Stryker is told it: the letters and digits of ASCII and . _ - / as they are, and each other
 // character (each unit of one that takes two) as ?, which stands for any one. So told, a name can only be read as
 // itself, or as itself and a file whose name differs where it holds the ?.
 export const told = file => file.replace(/[^A-Za-z0-9._/-]/g, "?");
 
 // The lines told of each file, as the plug-in reads them: { file: [[first, last], ...] }, from `parts`
-// ([{ file, first, last }], mutate.mjs's partsOf) or, where no lines were named (null), each file whole: one run from
+// ([{ file, first, last }], partsOf) or, where no lines were named (null), each file whole: one run from
 // line 1 on (a last line of Infinity is written as null).
 export function linesOf(parts, files) {
   const out = new Map(files.map(f => [f, []]));

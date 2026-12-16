@@ -1,4 +1,5 @@
 {
   "rule": "tasks/test-runs.md: Each test is measured",
-  "holder": "audit"
+  "holder": "audit",
+  "noCheck": "A project may have only suite totals. Its repository cannot show which per-test results the audit reader could get from the runner or whether a failure had a real cause."
 }

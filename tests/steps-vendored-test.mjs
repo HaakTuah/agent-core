@@ -37,7 +37,40 @@ for (const [name, dir] of Object.entries(vendored)) {
   const dir = vendored["a-vendored-npm-project"], manifest = path.join(dir, "core-manifest.md"), was = fs.readFileSync(manifest, "utf8");
   const strong = STEPS.find(s => s.lead === "16 November 2026, how strong the tests are"), passed = STEPS.find(s => s.lead.endsWith("a tree that passed is not run again"));
   const flow = path.join(dir, ".github/workflows/strength.yml"), select = path.join(dir, ".github/workflows/select.yml");
-  fs.writeFileSync(manifest, was.replace(/^\| \*mutation tool\* \|.*$/m, "| *mutation tool* | `node vendor/core/scripts/mutate.mjs --report {report} {lines}` |"));
+  const old = "vendor/core/scripts/mutate.mjs";
+  const withTool = args => was.replace(/^\| \*mutation tool\* \|.*$/m, `| *mutation tool* | \`node ${args} --report {report} {lines}\` |`);
+  fs.writeFileSync(manifest, withTool(old));
+  const migration = STEPS.filter(s => s.lead.endsWith("replacing the core's old mutation tool"));
+  const [step] = notDone(dir, migration);
+  ok(step?.work && step.mend.includes("node vendor/core/scripts/stryker.mjs --tool"),
+    "#815: the mend names the copy, as work that leaves the project attached", step?.mend);
+  const checkTool = args => migration[0]?.check({ manifest: withTool(args) });
+  const check = args => checkTool(`${args} ${old}`);
+  ok(["--import ./setup.mjs", "--require ./setup.cjs", "-r ./setup.cjs", "--", "--import=./setup.mjs --"].every(args => check(args) === step?.mend),
+    "#815: Node preloads and the option terminator leave the old script as the entry");
+  ok(["--eval", "-e", "--eval=0", "--require ./setup.cjs own.mjs", `-r ${old} own.mjs`, "-- own.mjs"].every(args => check(args) === null),
+    "#815: evaluation, a preload or an argument to another script leaves the row alone");
+  ok([`--env-file-if-exists .env ${old}`, `--env-file-if-exists=.env -- ${old}`, `${old} --run=mutation`].every(args => checkTool(args) === step?.mend)
+    && checkTool(`--env-file-if-exists ${old} own.mjs`) === null,
+    "#815: an optional env file or a script argument does not change which script Node runs");
+  ok(["--run mutation --", "--run=mutation --", "--env-file-if-exists .env --run=mutation --", "--run=mutation"].every(args => check(args) === null),
+    "#815: a package script can receive the old path without running it as Node's entry script");
+  ok(["--disable-warning DEP0040", "--diagnostic-dir tmp", "--disable-warning=DEP0040"].every(args => check(args) === step?.mend)
+    && ["--disable-warning", "--diagnostic-dir"].every(flag => checkTool(`${flag} ${old} own.mjs`) === null),
+    "#815: a Node option value can precede the retiring script or name it as data");
+  ok(["--trace-warnings", "--enable-source-maps", "--no-deprecation", "--max-old-space-size=4096", "-C prod", "-r ./preload.cjs",
+    "--conditions=prod", "--require=./preload.cjs"].every(args => check(args) === step?.mend),
+    "#815: documented Node options and long aliases preserve the retiring entry");
+  const unread = args => {
+    fs.writeFileSync(manifest, withTool(args));
+    const [reading] = notDone(dir, migration);
+    return reading?.unread && !reading.mend.includes("replace the command");
+  };
+  ok(unread(`--unknown-option ${old} own.mjs`) && checkTool("--unknown-option own.mjs") === null,
+    "#815: an unresolved Node invocation is reported without a replacement instruction");
+  ok(["-C=prod", "-r=./preload.cjs", "--max-old-space-size=bad", "--max-old-space-size 4096"].every(args => unread(`${args} ${old}`)),
+    "#815: malformed Node options leave the mutation command unread");
+  fs.writeFileSync(manifest, withTool(old));
   const said = body => { fs.writeFileSync(flow, `name: strength\non:\n  pull_request:\njobs:\n  tests:\n    runs-on: ubuntu-latest\n    steps:\n${body}`); return notDone(dir, [strong])[0]?.mend ?? null; };
   const bare = said("      - run: node vendor/core/scripts/strength.mjs\n"), runs = said("      - run: node vendor/core/scripts/strength.mjs\n        env:\n          STRENGTH_BASE: origin/main\n");
   ok(runs === null && bare?.includes("`node vendor/core/scripts/strength.mjs`"), "a workflow that runs the strength check at the copy's path with its base reads done, and the mend asks for the step at that path", `${bare}\n${runs}`);

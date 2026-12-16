@@ -7,8 +7,7 @@
 //   node tests/stryker-choice-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { partsOf } from "../scripts/mutate.mjs";
-import { chosen, linesOf, miscounted, notTaken, told, untaken } from "../scripts/stryker-choice.mjs";
+import { chosen, linesOf, miscounted, notTaken, partsOf, told, untaken } from "../scripts/stryker-choice.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;

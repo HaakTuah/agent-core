@@ -2,8 +2,8 @@
 // Each file gets its median time, case totals and failures. A failure alongside a pass on the
 // same commit in the same job is named separately. Non-runs add neither time nor failures
 // (tasks/test-writing.md, #457). The shape readers supply screens, clocks and processes for
-// their shares of the total time. For faults caught by one file alone use mutate.mjs --every
-// or Stryker with bail off, so the mutation report names every test that caught each fault.
+// their shares of the total time. For faults caught by one file alone use a report
+// naming every test that caught each fault (for tests run by Node, add --every to stryker.mjs).
 // Under tasks/tests.md, "A test keeps its place by one of three", propose removal or merging
 // only where those faults were counted. Keep the project's proof. The reader decides.
 // This report gates nothing.

@@ -46,7 +46,8 @@ const OWN = /^::(?:error|warning|notice|add-mask)::/u;
  *  a failure's line with more than one mend's marker as defused() writes it. A check's own mend, between two of `mark`
  *  (own-mend.mjs), is passed on between two of `out`, where there is one (a printer below another), and else shown as
  *  "Mend: " and the mend, which is given to `field` where it stands as one (mend.mjs, asField), so it stands apart from the words. By default the mark is this
- *  process's own (markOf), as a script that prints what a script of the core below it said passes it on. */
+ *  process's own (markOf), as a script that prints what a script of the core below it said passes it on.
+ *  @param {(mend: string, shown: string) => void} [field] */
 export const asLogLine = (line, mark = markOf(), out = mark, field = () => {}) => {
   // (a line that is a check's own mend alone opens with the mark that opens its field, which stays for fields() below)
   const rest = mark && line.startsWith(mark) && !line.startsWith(`${mark}Mend: `) ? line.slice(mark.length) : line;

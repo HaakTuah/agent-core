@@ -87,6 +87,7 @@ export const afterCleared = heads => heads.flatMap((h, i) => i > 0 && cleared(he
 // The lines the orchestrator reads at its wake (stalled.mjs), from `loops` as { number, title, rounds, files, unread,
 // after } (loopOf's answer, where the pull request is in a loop, and afterCleared's; or { number, title, problem }
 // where it could not be read), each naming the mend.
+/** @param {(text: string) => string} [clean] */
 export function loopLines(loops, clean = String) {
   const read = loops.filter(l => !l.problem && l.files), not = loops.filter(l => l.problem), after = loops.filter(l => !l.problem && l.after?.length);
   const out = !read.length && !not.length ? [`No pull request at its round ${LOOP} of review or past it.`] : [

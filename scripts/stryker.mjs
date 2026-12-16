@@ -1,16 +1,15 @@
 // Stryker run as a *mutation tool* (tasks/test-strength.md, "How strong the tests are"; #581): the core's own, as its
 // AGENTS.md names it, and one any project whose code is JavaScript or TypeScript, and whose tests are files run by
 // `node <file>`, or by its own vitest (`vitest run <file>`, with --runner vitest; #1274), may name too, with Stryker
-// installed where it says. Stryker puts faults into the lines named (more
-// kinds of fault than mutate.mjs, beside this file, puts in) and this script gives it what the core's measure needs:
+// installed where it says. Stryker puts faults into the lines named. This script supplies:
 // - the tests: Stryker's command runner runs, for each fault, this script again (with --tests), which runs the tests
-//   that name the fault's file (mutate.mjs's testsOf), one after the other until one fails, as mutate.mjs runs them:
+//   that name the fault's file one after the other until one fails (for --every see below):
 //   each is run once as it stands before a fault first reaches it (with no fault switched on), one that fails there
-//   or takes longer than LONGEST left out, and the run says so, and with a fault in it is held to mutate.mjs's limit,
+//   or takes longer than LONGEST left out, and the run says so, and with a fault in it is held to the time limit from limitOf,
 //   past which it is stopped and the fault counts as caught; Stryker's own first run, which only times the tests, runs
 //   none; a test node runs is given a preload (stryker-vm.mjs, beside this file) that hands the fault to the code it
 //   runs in a `vm` context, which holds no `process` to read it from (#1361, point 26);
-// - a working copy of the project's own (mutate.mjs's copyOf: a git worktree of HEAD with the files that differ from
+// - a working copy of the project's own (a git worktree of HEAD with the files that differ from
 //   it), in which Stryker changes the files in place, so the project's own files are never changed and its tests find
 //   git as they do in the project;
 // - the budget: past it Stryker is stopped, with every test it was running, and the faults it had not run stand in
@@ -41,7 +40,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { LONGEST, Refused, copyOf, fileWord, limitOf, partsOf, projectOf, refuse, run, stopAll, takeAway, testsAgainst, wantedOf } from "./mutate.mjs";
+import { LONGEST, copyOf, fileWord, limitOf, projectOf, run, stopAll, takeAway, testsAgainst } from "./mutation-run.mjs";
 import { recordScratch } from "./remove-worktree.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
@@ -49,8 +48,8 @@ import { own } from "./own-mend.mjs";
 import { MIB, coreText, readOwn } from "./own-read.mjs";
 import { catchers, catchesAt, whole } from "./stryker-plugin.mjs";
 import { ACTIVE } from "./stryker-vm.mjs";
-import { linesOf, miscounted, told, untaken } from "./stryker-choice.mjs";
-import { CAUGHT, SURVIVED } from "./strength-report.mjs";
+import { linesOf, miscounted, partsOf, told, untaken } from "./stryker-choice.mjs";
+import { CAUGHT, Refused, SURVIVED, refuse } from "./strength-report.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -102,7 +101,7 @@ export function vitestAt(root) {
   } catch { return null; }
 }
 
-// One run of a test with `node`, its fault switched on or not: mutate.mjs's run, which stops past its time the test
+// One run of a test with `node`, its fault switched on or not: run stops a test past its time
 // and all it started, named in `groups` while it runs.
 async function once(test, seconds, env) {
   let at = null;
@@ -229,12 +228,12 @@ function setUp(scratch, { wanted, parts, project, every, report, prefix }) {
   const { texts } = project, testsFor = testsAgainst(project, every);
   fs.mkdirSync(asIs);
   fs.mkdirSync(path.join(scratch, "groups"));
-  fs.writeFileSync(mapAt, JSON.stringify({ files: Object.fromEntries([...wanted.keys()].map(f => [f, testsFor(f)])), every, plan, asIs, groups: path.join(scratch, "groups"), runner: prefix }));
+  fs.writeFileSync(mapAt, JSON.stringify({ files: Object.fromEntries(wanted.map(f => [f, testsFor(f)])), every, plan, asIs, groups: path.join(scratch, "groups"), runner: prefix }));
   // (each file's text as it stands, for the report: Stryker writes its own into the files in place)
   const sources = path.join(scratch, "sources.json"), lines = path.join(scratch, "lines.json"), took = path.join(scratch, "took");
-  fs.writeFileSync(sources, JSON.stringify(Object.fromEntries([...wanted.keys()].map(f => [f, texts[f]]))));
-  fs.writeFileSync(lines, JSON.stringify(linesOf(parts, [...wanted.keys()])));
-  fs.writeFileSync(configAt, JSON.stringify(optionsOf({ mutate: [...new Set([...wanted.keys()].map(told))], mapAt, scratch, report, plan, sources, lines, took })));
+  fs.writeFileSync(sources, JSON.stringify(Object.fromEntries(wanted.map(f => [f, texts[f]]))));
+  fs.writeFileSync(lines, JSON.stringify(linesOf(parts, wanted)));
+  fs.writeFileSync(configAt, JSON.stringify(optionsOf({ mutate: [...new Set(wanted.map(told))], mapAt, scratch, report, plan, sources, lines, took })));
   return { configAt, asIs, took, plan };
 }
 
@@ -284,7 +283,7 @@ function said(report, { asIs, ended, files, every, plan }) {
     if (final.testFiles) whole(report, final);
     else console.log("no tests named for the record because a fault did not finish");
   }
-  if (left.length) console.log(`left out, failing or past ${LONGEST} s as they stand: ${left.join(", ")}`);
+  if (left.length) console.log(`left out, failing or past ${LONGEST} s as they stand: ${left.join(", ")}${process.env.CORE_OFFLINE ? " (the network is cut off here, so a test that reaches it may be among them)" : ""}`);
   if (!ended && !all) console.log("the budget ran out before Stryker had planned its faults: nothing was measured");
   const n = statuses => statuses.reduce((a, s) => a + (c[s] ?? 0), 0), others = Object.keys(c).filter(s => ![...CAUGHT, ...SURVIVED, "Pending"].includes(s));
   console.log(`stryker: ${all} faults in ${files} files: ${n(CAUGHT)} caught, ${n(SURVIVED)} survived${c.Ignored ? ` (${c.Ignored} passed over by Stryker, so run against no test)` : ""}, ${c.Pending ?? 0} not run${ended ? "" : " (the budget)"}${others.length ? `, ${n(others)} counted as neither (${others.join(", ")})` : ""}; the report is written`);
@@ -299,6 +298,16 @@ export function strykers(named, code, endings = ENDINGS) {
   const parts = partsOf(named), mine = parts.filter(p => ours(p.file)).map(p => p.part);
   const left = [...new Set((parts.length ? parts.map(p => p.file) : code).filter(f => !ours(f)))];
   return { named: parts.length && !mine.length ? null : mine, code: code.filter(ours), left };
+}
+
+// Select each source once even if several line ranges were requested.
+function wantedOf(parts, code) {
+  if (!parts) return code;
+  const wanted = [...new Set(parts.map(p => p.file))];
+  for (const file of wanted) {
+    if (!code.includes(file)) refuse(`${file} is no file of the code the shape check's config reads`, 'name a file of its "code" that is no test, with its lines as <file>:<first>-<last>');
+  }
+  return wanted;
 }
 
 // Refuses the run with what the choice gives ({ what, mend }), where it gives one.
@@ -317,7 +326,8 @@ async function main(argv) {
     console.log("stryker: no file of a language Stryker measures, so nothing was measured; the report is written");
     return 0;
   }
-  const wanted = wantedOf(named, code), parts = named.length ? partsOf(named) : null;
+  const parts = named.length ? partsOf(named) : null;
+  const wanted = wantedOf(parts, code);
   unless(miscounted(parts, texts));
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "stryker-")), copies = [], scratch = path.join(tmp, "run");
   const made = new Map(), cleanup = () => takeAway(copies, tmp, undefined, { made });
@@ -334,10 +344,10 @@ async function main(argv) {
     stopTests(path.join(scratch, "groups"));
     if (ran.ended && ran.code !== 0) refuse(`Stryker ended with ${ran.code}: ${ran.out.trim().split("\n").slice(-12).join("\n")}`, "run the tests that name the files as they stand, and Stryker by hand with the options above, and mend what it says");
     // (asked once Stryker has planned its faults, ended or stopped: by then it has read every file it reads)
-    const missed = ran.ended || fs.existsSync(plan) ? untaken([...wanted.keys()], took) : null;
+    const missed = ran.ended || fs.existsSync(plan) ? untaken(wanted, took) : null;
     if (missed) fs.rmSync(out, { force: true });
     unless(missed);
-    said(out, { asIs, every, plan, ended: ran.ended, files: wanted.size });
+    said(out, { asIs, every, plan, ended: ran.ended, files: wanted.length });
   } finally { cleanupStatus = cleanup(); }
   return cleanupStatus;
 }
