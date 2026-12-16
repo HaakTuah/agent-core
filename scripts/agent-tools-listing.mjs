@@ -106,7 +106,7 @@ export function textOf(root, rev, at) {
   if (item) {
     // A path lookup here could silently substitute a replacement. Never displace the active batch for a reread.
     const again = fetchBatch(root, [item]).get(key);
-    if (!again) throw new Error(own`git could not reread blob ${item.id} for the agent-tools check. Mend: restore the missing or damaged object and run the check again`);
+    if (!again) throw new Error(own`FAIL: git could not reread blob ${item.id} for the agent-tools check. Mend: restore the missing or damaged object and run the check again`);
     return keep(key, again).toString("utf8");
   }
   sources.set(pathKey, null);

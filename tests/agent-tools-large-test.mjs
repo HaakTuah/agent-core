@@ -14,6 +14,8 @@ import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { SCRIPT, git, env, KIT } from "../scripts/agent-tools-scratch.mjs";
 import { listing, prefetch, textOf, texts } from "../scripts/agent-tools-listing.mjs";
 import { afresh } from "../scripts/agent-tools.mjs";
+import { mended, unknown } from "../scripts/mend.mjs";
+import { ownMendOf } from "../scripts/own-mend.mjs";
 
 const { ok, done } = tally();
 const LINKS = process.platform !== "win32";
@@ -119,13 +121,15 @@ for (const [n, what] of [[300, "a path 300 folders deep, a file on each"], [1500
   prefetch(dir, "HEAD", ["alternate"]);
   ok(textOf(dir, "HEAD", "alternate") === alternate, "the replacement itself can be read in a separate batch");
   const saved = process.env.GIT_OBJECT_DIRECTORY;
-  let failure;
+  let failure, output;
   try {
     process.env.GIT_OBJECT_DIRECTORY = scratchDir("empty-objects-");
     textOf(dir, "HEAD", "a");
-  } catch (e) { failure = e.message; }
+  } catch (e) { failure = e.message; output = unknown(SCRIPT, e); }
   finally { if (saved === undefined) delete process.env.GIT_OBJECT_DIRECTORY; else process.env.GIT_OBJECT_DIRECTORY = saved; }
   ok(failure?.includes(id("a")) && failure.includes("Mend:"), "a lost original object stops the reread with the blob and its mend", failure);
+  ok(mended(output) && output === failure && !output.includes("\n") && ownMendOf(output)?.startsWith("restore "),
+    "the command reports the failed reread in one line with its own restoration advice", output);
   afresh();
   prefetch(dir, "HEAD", ["alias"]);
   const first = textOf(dir, "HEAD", "single");
