@@ -119,6 +119,7 @@ one small bug you can reproduce. Can a second session tell what remains to be do
 ## Reporting to the core
 
 For a bug, idea or question, follow the [reporting instructions](setup/reference-project.md#reporting-to-the-core).
+See how the [adviser](roles/adviser.md) reports findings from projects for the core to verify.
 Issues here are public. Keep secrets, project details and personal information out. For a weakness use
 the Security tab’s “Report a vulnerability” in this repository, never a public issue.
 
