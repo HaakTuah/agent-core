@@ -2,7 +2,8 @@
 // core's own list, and holders-own.mjs, which reads a project's, both read a holder and its counts by.
 import fs from "node:fs";
 import path from "node:path";
-import { inProject, parseBounded } from "./guards.mjs";
+import { inProject, parseBounded, seen } from "./guards.mjs";
+import { ownRuleText } from "./rules.mjs";
 import { real } from "./reading.mjs";
 import { ownText } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -86,6 +87,33 @@ export function holderOf(key, value, root, file = FILE, paths = PATHS, show = t 
   const kind = m[1] ?? m[3] ?? m[4], what = m[2] ?? "";
   if (kind === "check" && paths.test(what) && (!inProject(what) || !fs.existsSync(path.join(root, what)))) return ownMend`${file}: ${show(key)} is held by ${show(what)}, which is not there. Mend: name the check as it now stands, or take the holder out`;
   return { kind, by: what, part: Boolean(m[5]) };
+}
+
+// Only an explicit limit on the holder counts (#2183). Leave other sentences, examples and
+// qualifications of what the check reads ("it tests … in part") to the reviewer.
+function limited(text) {
+  const prose = seen(text).replace(/^[ \t]*>.*$/gmu, "").replace(/`[^`]*`|"[^"]*"|“[^“”]*”/gu, "…")
+    .replace(/\s+/gu, " ");
+  const held = prose.split(/(?<=[.!?]) |\*\* /u).filter(s => /^Held[ ,]/u.test(s));
+  // A separate whole holder can be the one the entry names.
+  if (held.length !== 1 || /\b(?:in full|in whole|wholly|fully|whole by)\b/u.test(held[0])) return false;
+  const sentence = held[0].replace(/^Held,? in the core,? /u, "Held ");
+  if (/^Held,? in part,? by\b/u.test(sentence)) return true;
+  if (!sentence.startsWith("Held by ")) return false;
+  return /^Held by [^,;]+, in part[.;:,]/u.test(sentence) ||
+    /(?:^Held|[,;]|the rest) by nothing yet\b/u.test(sentence);
+}
+
+// A mixed entry need not say which holder the qualification concerns. Check the entries
+// before staged cases join them: a case has its own record of how much it holds.
+export function partialWrong(all, heldBy) {
+  const wrong = [];
+  for (const r of all) {
+    const entry = heldBy(r.key);
+    if (!entry.some(x => x.kind === "check" && !hook(x)) || entry.some(x => x.part)) continue;
+    if (limited(ownRuleText(r, all))) wrong.push(ownMend`${FILE}/${entryFile(r.key)} counts "${r.key}" as held whole by a check, but its Held sentence says otherwise. Mend: append ", in part" to each check that holds only part of the rule, or remove a holder that holds none`);
+  }
+  return wrong;
 }
 
 // The counts: rules held whole, in part, described only, and with no holder; and the rules with none.

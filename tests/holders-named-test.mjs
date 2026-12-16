@@ -46,6 +46,39 @@ ok(asked({}, { proposals: odd }).length === 3, "a move, a check a project keeps,
 const noChecks = { [k("2. The next one")]: "its breach lies in what a session thinks", [k("Its own item")]: "x", [k("A new rule")]: 5 };
 ok(JSON.stringify(asked({}, { noChecks })) === JSON.stringify([k("Its own item"), k("A new rule")]), "why no check can read the breach names one, given in two words at least; a mark alone or no text does not", JSON.stringify(asked({}, { noChecks })));
 
+// A whole check beside a rule's own admission of a gap (#2183), even without --base.
+{
+  const ruleset = "GitHub's ruleset on the default branch", shape = "check: scripts/shape.mjs";
+  const file = [
+    `**Approval.** Wait. Held, in part, by ${ruleset}; that an agent never approves, by nothing yet.`,
+    "- **Not run.** Count it. Held, in\n  part, by the shape check and by the record.",
+    "- **Plain.** Held in part by the shape check.",
+    "- **Gap.** Held by `scripts/shape.mjs`; the rest, by\n  nothing yet.",
+    "- **Postfix.** Held by the shape check, in part.",
+    "- **Empty.** Held by nothing yet.",
+    "- **Whole.** Held by the shape check. An example says it is held in part, by nothing yet.",
+    "- **Parent.** A separate rule follows.",
+    "  - **Nested.** Held in part by a check.",
+    "**Examples.** Read \"One. Held by nothing yet.\" and `Two. Held in part by a check.`.",
+    "> Example. Held in part by another check.",
+    "```", "Held in part by another check.", "```",
+    "**Mixed.** Held in part by the first check.",
+    "**Another.** Held in part by the audit and in full by the shape check.",
+  ].join("\n");
+  const inspect = suffix => holders(project({
+    [k("Approval")]: `check: ${ruleset}${suffix}`, [k("Not run")]: shape + suffix, [k("Gap")]: [shape + suffix],
+    [k("Plain")]: shape + suffix, [k("Postfix")]: shape + suffix,
+    [k("Parent")]: shape, ...(!suffix && { [k("Empty")]: shape }),
+    [k("Whole")]: shape, [k("Another")]: shape, [k("Examples")]: shape, [k("Mixed")]: [shape, "check: scripts/a-check.mjs, in part"],
+  }, { "tasks/x.md": file, "scripts/shape.mjs": "" }), []).wrong;
+  const wrong = inspect("");
+  ok(wrong.length === 6 && ["Approval", "Not run", "Gap", "Plain", "Postfix", "Empty"].every(lead => wrong.some(w =>
+    w.includes(entryFile(k(lead))) && w.includes(k(lead)) && w.includes(", in part") && mended(`FAIL ${w}`))),
+    "the approval (#2168) and not-run (#2190) gaps and an explicit unheld remainder each name the entry and mend", wrong.join("\n"));
+  const fixed = inspect(", in part");
+  ok(!fixed.length, "partial and mixed entries pass, and examples, other sentences and nested rules cannot qualify a whole check", fixed.join("\n"));
+}
+
 // ---- on a scratch git repository, its entries and proposals as files ----
 const env = { ...withoutGitVars(), GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
 const git = (dir, ...args) => gitExec(args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
