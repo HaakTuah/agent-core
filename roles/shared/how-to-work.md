@@ -41,9 +41,9 @@ Aim for the most finished work of full quality at the lowest cost now and later.
   lives, never copy it. When a better home appears, it moves there in one PR, its pointers updated.
 - **No description left untrue:** a change updates, in the same PR, every place that describes
   what it changes (the *descriptions*). Dated records stay as they were.
-- **Keep it lean.** Agents copy examples. Improve them as you work. Seek helpers or packages
-  first (`tasks/code-shape.md`). Always remove all you replace, comment out or leave unused
-  in the same PR. No check yet.
+- **Keep it lean.** Improve examples as you go. Seek reuse first (`tasks/code-shape.md`).
+  In each PR remove all you replace, comment out or leave unused. Nothing changes it.
+  Reason: agents copy. Held by nothing yet.
 - **Split by meaning, from the start:** each file holds one thing people look up on its own, as
   small as that thing is; new work goes into its own file.
   - A split goes in its own PR, behaviour proven unchanged; a file past the *size marks*' split mark asks, before it is

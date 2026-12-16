@@ -157,9 +157,9 @@ one declared entrance.
   it over. Held by the reviews and the audit's twelfth question (`tasks/cleaning.md`).
 - **A job a maintained package does is done by it** (#486, #534). Before building or extending a
   solution, use suitable platform facilities first (including test runners and argument readers).
-  Reuse suitable solutions. Prefer standards and maintained tools or packages, with only the project's
-  policy and necessary glue on top. For example, use a maintained lock file reader, then apply
-  the project's licence rules.
+  Reuse suitable helpers, standards and maintained tools or packages with only the project's
+  policy and necessary glue on top. Use a maintained lock file reader, for example, then apply
+  project licence rules.
   - Apply this across the core, projects and products, including tests, workflows, general processing
     and repeated administration. Follow floor rules 7, 10 and 15, including dependency order.
     Maintained means a release within the last year and an unarchived repository, a first guess.
@@ -172,17 +172,17 @@ one declared entrance.
   - Before writing more than about 50 lines for one job, search the web and the language's registry
     for a maintained package. Name what you sought on a PR line opening `Looked for:`
     (`tasks/choices.md`). Write by hand only when cheaper overall. Give evidence in a PR line
-    for one of four exceptions (small and stable, no fit such as project-specific settings, excessive
-    integration cost or excessive scope or dependencies). Size alone never suffices. Even for
-    small jobs use what the platform provides.
+    for a small stable job, no fit (such as project-specific settings), excessive integration
+    cost or too much baggage (scope or dependencies). Size alone never suffices. Use the platform
+    even for small jobs.
   - As authorised work reaches existing solutions, reconcile assignments with decisions, inventories
     and shipped behaviour. Compare replacements on equivalent inputs, consolidate equivalent solutions
     and retire superseded work once proved. No new audit or blanket rewrite. Respect project choices
     including manifest "Differences" such as a product shipping without dependencies. A project picks
-    its own tools.
+    its own tools. Nothing changes it.
   Reason: even a tiny reader of someone else's evolving format or language (YAML, shell syntax,
-  a grammar, workflow files or Markdown) can demand years of upkeep. Reviews read exceptions
-  (`roles/shared/review-guidelines.md`). No check can infer fit.
+  a grammar, workflow files or Markdown) can demand years of upkeep. Held by reviews alone
+  (`roles/shared/review-guidelines.md`).
 - **A port or a rewrite states what it keeps.** By default a change that moves code proves behaviour unchanged. A port,
   or a part that is rewritten, states in its pull request what it keeps and what it is free to change. What it keeps
   is what the program owes: its rules, what it saves, what its users see. How the old code got there is not owed: the
