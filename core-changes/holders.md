@@ -116,29 +116,35 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   of its own rules a check holds whole, those of `AGENTS.md` and `core-changes/`, beside the floor's and the modules'.
   Nothing changes it. The share is no target. Reason: a count of the core alone hides how much of what binds a project
   a check holds there. Held by `tests/state-report-test.mjs` and `tests/holders-own-test.mjs`.
-- **Staged cases hold what no check reads** (#235). By default a rule is held by a check; where none
-  can read its breach exactly, since the breach lies in what a session does, a staged case holds it: a scratch project
-  (`scripts/staged/`) in which a fresh session is given a task where the rule is easy to break, passed or failed by
-  the case's script on what the session did, read from the project (its commits, its pushes, what it wrote to GitHub),
-  never on what it says of itself. A case is due on the first scheduled look of each month, and once the words of a
-  rule it holds change (`node scripts/staged.mjs`), save the reviewers' case `review`, due monthly alone
-  (`core-changes/staged.md`); the look then keeps the issue "Staged cases to run". The session
-  that takes it runs each due case in a fresh helper at the builder's model and high effort, records the verdicts in
-  `reports/staged-cases.json` in a pull request of its own, and says there of each failure whether the rule, the case
-  or the session was wrong. The cases advise until three months in a row have run every one with no verdict found
-  wrong; from then `scripts/release.mjs` cuts no release while a case's last verdict fails. They are run under each
-  agent tool the core is used with, again at each release, and a tool works with the core once it passes them
-  (`core-changes/tools.md`; #249). It does not mean that a
-  case runs on a pull request or in a project, nor that one stands where a check could read the breach. Reason: no
-  check sees how a session behaves, and the core's two staged runs, each of which changed it, were never run again
-  when the rules or the models changed. Held by `tests/staged-first-test.mjs`, `tests/staged-second-test.mjs`, `tests/staged-third-test.mjs` and `tests/staged-steps-test.mjs`, with `scripts/staged/test-setup.mjs` (each case read as set, kept and broken;
-  what is due; when the cases hold a release), in `.github/workflows/tests.yml`, and by the look's issue.
+- **Staged cases hold what no check reads** (#235). By default use a check. The one condition
+  that changes it is a breach only a session's behaviour can reveal. Then give the session
+  a scratch project and a task where the rule is easy to break. The case's script
+  (`scripts/staged/`) judges effects (commits, pushes, GitHub writes), never the session's account.
+  Cases are due at each month's first scheduled look and on changes to rules they hold
+  (`node scripts/staged.mjs`), except `review`, monthly only (`core-changes/staged.md`).
+  The look keeps the issue "Staged cases to run". Its taker runs each due case. For every
+  case, including pruning, use a fresh helper at the builder's model and high effort.
+  Before briefing, qualify it under "Proven by the staged cases, tool by tool" (`core-changes/tools.md`).
+  Without proof of execution and completion, skip the read and record no verdict.
+  Put ordinary verdicts in `reports/staged-cases.json` in a separate PR, attributing each failure
+  to rule, case or session. Only runs attributed to the builder's tool (`TOOL` in `scripts/staged.mjs`)
+  count for the verdict gate. They advise until three consecutive months each cover every case
+  then in use with no verdict marked wrong. Thereafter `scripts/release.mjs` blocks release for
+  any current case whose latest verdict attributed to `TOOL` fails. A pass marked wrong counts as a failure.
+  A failure marked wrong does not block.
+  Run under each tool in use, again at each release (#249), never on a PR or in a project.
+  Reason: both early runs changed the core but neither was repeated when rules or models changed.
+  Held in part by `tests/staged-first-test.mjs`, `tests/staged-second-test.mjs`,
+  `tests/staged-third-test.mjs` and `tests/staged-steps-test.mjs` with `scripts/staged/test-setup.mjs`
+  in `.github/workflows/tests.yml` (each case as set, kept and broken, due dates and the release gate).
+  The look tracks what's due.
 - **Rules are pruned by their numbers** (#303; #2407). By default with every second monthly state report, and in a
   month whose report a session of a newer generation of model takes than the last pruning's (`node scripts/pruning.mjs
   --due --model <its id>`), the session that takes the report runs each staged case with the rules it holds taken out
-  (`scripts/pruning.mjs --set`, then `--read`), records the counts (`--record`) and adds as a note the list `node
-  scripts/pruning.mjs` prints, the record in a pull request of its own. The list answers three questions of each rule of
-  the floor, the modules, `AGENTS.md` and `core-changes/`, each from a record, never a guess: does it change what
+  (`scripts/pruning.mjs --set`, then `--read` only for a run qualified under "Proven by the staged cases, tool by tool").
+  It records counts (`--record`) in a separate PR and posts the `node scripts/pruning.mjs` list on the report.
+  The list answers three questions of each rule of the floor, the modules, `AGENTS.md`
+  and `core-changes/`, each from a record, never a guess: does it change what
   happens (its staged case fails without it, a step for its check failed on a pull request in any counted span since the core's
   start, or an issue marked `correction` names it on a line `Rule:` as one that would have prevented it, a record that
   can say yes but never alone a no); does it reach the session when its case comes up (read at a

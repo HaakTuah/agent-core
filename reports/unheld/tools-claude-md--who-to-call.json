@@ -2,5 +2,5 @@
   "rule": "tools/claude.md: Who to call",
   "mark": "goes",
   "why": "the table above says it, and the tool picks helpers by its own judgement",
-  "form": "\"where the share of the pull request on the line scripts/session-cost.mjs prints names Sonnet and not Opus, the description's first line names Sonnet\", which a check on the description reads exactly, both lines standing in it already (scripts/pr-description.mjs asks the cost line); it keeps what the rule asks of a Sonnet builder's pull request, so it needs no yes; a Sonnet builder that handed work to Opus names both on that line and escapes, and whether a helper for judgement ranks above its caller, whether a fresh eye was called, and what a Sonnet builder handed on stay a reading"
+  "noForm": "The cost line from scripts/session-cost.mjs is a session observation. It leaves the pull request's share unallocated and does not identify its builder. Even a recorded historical share can include answers from helpers. A description check using either source would guess which family built the pull request. Which work needed judgement, its routing, the helper's rank and the use of a fresh eye stay a reading. A new reporting requirement would go to the owner (#1118, point 2)."
 }

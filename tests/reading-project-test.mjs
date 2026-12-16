@@ -10,7 +10,7 @@ import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
 import { READ_LINE, coreAt, knownOf, leftOut, library, lineMend, listed, reading, taken } from "../scripts/reading.mjs";
 import { eq, file, run, scratchProject } from "../scripts/reading-scratch.mjs";
-import { root, tally } from "../scripts/scratch-core.mjs";
+import { loadedBy, root, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
 
@@ -49,6 +49,10 @@ for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
   ok(reading(lib, { role: "orchestrator", kinds: ["planning"] }).task.some(t => t.file === "tasks/planning.md") &&
     procedure.includes("worker capacity (`tasks/planning.md`)"),
     `${prefix || "core itself"}: a nested assignment points to the worker capacity procedure available to the planner`);
+  const planning = "tasks/planning.md";
+  ok(reading(available, { role: "builder", kinds: ["experiment"] }).task.some(t => t.file === planning) &&
+    fs.readFileSync(path.join(dir, prefix, planning), "utf8").includes("**Finding out is a task of its own"),
+    `${prefix || "core itself"}: a builder planning an experiment gets the trial guidance before the run`);
   ok(text.includes("Prefer deterministic execution") &&
     reading(lib, { role: "builder", kinds: ["automation"] }).task.some(t => t.file === helpers),
     `${prefix || "core itself"}: the shared guidance leads to the automation procedure for recurring work`);
@@ -148,12 +152,26 @@ fs.writeFileSync(shape, '{"tests":["other"]}'.padEnd((1 << 20) + 1));
 r = at("builder", "--path", "tests/x-test.mjs", "--line");
 ok(r.status === 1 && /configured test suite/.test(r.out) && /within 1 MiB/.test(r.out) && mended(r.out), "an oversized shape configuration is unread and does not use fallback names", r.out);
 const manySpecs = [...Array.from({ length: (1 << 14) + 1 }, (_, i) => `src/${i}`), "qa"];
-config(manySpecs);
-const gitMatch = spawnSync("git", ["ls-files", "--others", "--exclude-standard", "--", ...manySpecs], { cwd: project, encoding: "utf8" });
-r = at("builder", "--changed", "HEAD", "--line");
-ok(gitMatch.status === 0 ? r.status === 0 && listed(r.out)?.includes("core/tasks/tests.md")
-  : r.status === 1 && /configured test suite/.test(r.out) && mended(r.out),
-  "a large configured suite matches when Git can read it and reports unread at an argument limit", r.out);
+// Keep the tracked tree small to isolate the cost of Git's pathspec matching.
+const tracked = manySpecs.at(-2), fresh = "qa/run.js";
+const large = scratchProject("reading-suite-test-", {
+  copy: ["floor/security.md", "roles/builder.md", "tasks/tests.md", ...loadedBy("reading.mjs").map(file => `scripts/${file}`)],
+  files: { "checks/shape.json": JSON.stringify({ tests: manySpecs }), [tracked]: "before\n" },
+});
+fs.mkdirSync(path.join(large.project, "qa"));
+fs.writeFileSync(path.join(large.project, fresh), "untracked\n");
+const gitMatch = spawnSync("git", ["ls-files", "--others", "--exclude-standard", "-z", "--", ...manySpecs], { cwd: large.project, encoding: "utf8", env: large.env });
+const atLimit = gitMatch.error?.code === "E2BIG" || (process.platform === "win32" && gitMatch.error?.code === "ENAMETOOLONG");
+const readLarge = () => large.at("builder", "--changed", "HEAD", "--line");
+const untracked = readLarge();
+fs.rmSync(path.join(large.project, fresh));
+fs.writeFileSync(path.join(large.project, tracked), "changed\n");
+const modified = readLarge();
+for (const [kind, result] of [["untracked", untracked], ["modified", modified]]) {
+  ok(atLimit ? result.status === 1 && /configured test suite/.test(result.out) && mended(result.out) && listed(result.out) === null
+    : gitMatch.status === 0 && gitMatch.stdout === `${fresh}\0` && result.status === 0 && listed(result.out)?.includes("core/tasks/tests.md"),
+    `a large configured suite matches the ${kind} test or reports unread at an argument limit`, () => `${gitMatch.error ?? gitMatch.stderr}\n${result.out}`);
+}
 config([":(unknown)qa"]);
 for (const args of [["--path", "tests/x-test.mjs"], ["--changed", "HEAD"]]) {
   r = at("builder", ...args, "--line");

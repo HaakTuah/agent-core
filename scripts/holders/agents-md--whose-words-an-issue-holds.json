@@ -4,5 +4,6 @@
     "check: scripts/owner-yes.mjs, in part",
     "check: scripts/labels.mjs, in part"
   ],
-  "behind": [211, 212]
+  "behind": [211, 212, "#2697.11"],
+  "number": "correction: misread; outcome: asked"
 }

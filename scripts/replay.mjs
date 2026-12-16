@@ -14,7 +14,7 @@
 //             before the merge and nothing later, on a branch replay/<pr> there (the reading takes the merged change
 //             from this clone); brief.md, the issue as GitHub gives it now and the owner's notes on it posted before
 //             the pull request opened; and replay.json, what the reading needs. The setup's list of changes, as
-//             setups.json on main records it (replay-start.mjs's listsOnMain: the readers' patch, then for B to D its
+//             setups.json on main records it (replay-start.mjs's listsOnMain: the readers' patch, then for B to D or R its
 //             list of operations and its own patch), applied to that commit and committed on the branch, the copy's
 //             start, which replay.json records beside the base, so the reading counts the rebuild from it alone;
 //   --line    the same for a queue line (#692's point 13 plan, "The lines"), makes <dir>/<name>-line-<issue>/ at the
@@ -36,11 +36,11 @@
 //   --staged  makes <dir>/staged-<commit>/, the clone the staged cases of a setup run from: this clone's HEAD, the
 //             trial's tools, checked out on a branch tools, with the setup's commit as its origin/main, so init.mjs,
 //             which takes only a commit of main as its clone knows it, takes that one, and this clone's origin/main
-//             is never moved; the commit one setups.json on main names for A to D, holding the tree named beside it,
+//             is never moved; the commit one setups.json on main names for a setup, holding the tree named beside it,
 //             before the clone is made and in it (namedSetup, madeStaged), never a commit taken for being a
 //             setup branch's tip or on its line;
 //   --read    replay-read.mjs, beside this file: what each rebuild changed against what was merged, the work it did
-//             twice, its reviews and the blind verdicts, by setup, tool and model, and the plan's decision rule
+//             twice, its reviews and the blind verdicts, by setup, tool, model and effort, and the plan's decision rule
 //             (replay-decide.mjs); each start held to the one its setup's list of changes, as setups.json on main
 //             records it, makes again outside every copy; with --results, a folder
 //             outside it too, each build's cost at --prices and what it read, the staged cases' verdicts and the later
@@ -52,6 +52,12 @@
 // Git, gh and Node's own modules.
 // Last line: yes
 // Done: refuse invalid queue lines, missing or mismatched issues, issues filed by other accounts and saved briefs with a different heading.
+//
+//   --revised <start> selects the further trial on --setup, --line, --staged or --read. Use a full main SHA.
+//   Fetch both recorded setup commits first. Give --name A, R or A2. Repeat --revised only on --read,
+//   once for each wave in the folder. Omit it for the first trial. Record format in replay-start.mjs.
+//   Revised --read accepts --results without --prices. It gives descriptive observations only. Its blind packets
+//   exclude the merged answer. These tools alone do not freeze or redact issue text or verify trial isolation.
 //
 //   node scripts/replay.mjs --pick [--count N] [--since YYYY-MM-DD] [--before <commit>] [--seed S]
 //   node scripts/replay.mjs --setup <pr> --name <A to D, or A2> --tool <tool> --model <model family> [--effort <e>] --dir <folder> [--brief <file>]
@@ -75,9 +81,9 @@ import { gitExec, gitSync } from "./git-entry.mjs";
 import { guardProcess } from "./revision.mjs";
 import { OWN_FILES, hostReader, readMode } from "./replay-read.mjs";
 import { rank } from "./replay-judge.mjs";
-import { MAX_ISSUES, SETUPS, WORD, branchOf, idOf, lineNumbers, partFit, recordOf, sha256 } from "./replay-record.mjs";
+import { MAX_ISSUES, WORD, branchOf, idOf, lineNumbers, partFit, recordOf, setupNames, sha256 } from "./replay-record.mjs";
 import { COMMAND } from "./replay-run.mjs";
-import { MAIN_REF, SETUPS_FILE, applySetup, listsOnMain, setupsOnMain } from "./replay-start.mjs";
+import { MAIN_REF, SETUPS_FILE, applySetup, listsOnMain, setupsOnMain, wavesOnMain } from "./replay-start.mjs";
 import { ownText } from "./own-read.mjs";
 guardProcess();
 
@@ -282,18 +288,19 @@ export function heldBy(root, commit) {
 }
 
 /** The setup `commit` is, the one commit of it the staged cases may run from (the security finding on #2132):
- *  `{ setup, tree }` where SETUPS_FILE, as MAIN_REF of the clone at `root` holds it, names `commit` whole for one of A
- *  to D and the commit's tree there is the one it names beside it; else `{ why }`. A setup's branch (`trial/692-A` to
+ *  `{ setup, tree }` where SETUPS_FILE, as MAIN_REF of the clone at `root` holds it, names `commit` whole for the selected trial
+ *  and the commit's tree there is the one it names beside it; else `{ why }`. A setup's branch (`trial/692-A` to
  *  `-D`) is no proof: no ruleset guards it, so an account that can write could move its tip or add a commit on its line
  *  with no review. Replaced objects are not followed. */
-export function namedSetup(root, commit) {
-  const setups = setupsOnMain(root)?.setups;
-  if (!setups) return { why: `main as this clone knows it holds no ${SETUPS_FILE} that reads` };
-  const [setup, named] = Object.entries(setups).find(([name, s]) => /^[A-D]$/u.test(name) && s?.commit === commit) ?? [];
-  if (!setup) return { why: `${commit} is none of the setups' commits ${SETUPS_FILE} on main names` };
+export function namedSetup(root, commit, wave = null) {
+  const at = wave?.at ?? SETUPS_FILE;
+  const setups = wave ? wave.setups : setupsOnMain(root)?.setups;
+  if (!setups) return { why: `main as this clone knows it holds no ${at} that reads` };
+  const [setup, named] = Object.entries(setups).find(([name, s]) => name !== "A2" && setupNames(wave).test(name) && s?.commit === commit) ?? [];
+  if (!setup) return { why: `${commit} is none of the setups' commits ${at} on main names` };
   let tree = null;
   try { tree = git(root, ["--no-replace-objects", "rev-parse", "--verify", "--quiet", `${commit}^{tree}`]); } catch { tree = null; }
-  if (!/^[0-9a-f]{40}$/u.test(named.tree ?? "") || tree !== named.tree) return { why: `${commit}'s tree in this clone is not the one ${SETUPS_FILE} on main names for setup ${setup}` };
+  if (!/^[0-9a-f]{40}$/u.test(named.tree ?? "") || tree !== named.tree) return { why: `${commit}'s tree in this clone is not the one ${at} on main names for setup ${setup}` };
   return { setup, tree };
 }
 
@@ -367,18 +374,33 @@ function pick(args) {
   console.log(pickLines(repo, since, seed, count, mergedHere(root, repo, since, before), before));
 }
 
+// Only whole, distinct starts. No path or setup list comes from the caller or a copy.
+function revisedWaves(args, many = false) {
+  const starts = args.flatMap((arg, i) => arg === "--revised" ? [args[i + 1]] : []);
+  if (!starts.length) return null;
+  if (!many && starts.length !== 1) fail(own`only --read takes several starts. Mend: give --revised once for this copy`);
+  try { return wavesOnMain(rootOrFail(), starts); }
+  catch (e) { fail(own`the revised setups do not read (${e.message}). Mend: give each start once after --revised and fetch main and both recorded setup commits`); }
+}
+
+const selectedWave = args => revisedWaves(args)?.values().next().value;
+
 // (the options --setup and --line share, each checked: the setup's letter, tool, model, effort and folder; and the
 // trial's start and the setup's list of changes, as setups.json on main records them)
 function buildOptions(args, mode) {
   const o = { setup: value(args, "--name"), tool: value(args, "--tool"), model: value(args, "--model"), effort: value(args, "--effort"), dir: value(args, "--dir"), brief: null };
-  if (!SETUPS.test(o.setup ?? "")) fail(own`--name takes the setup's name. Mend: give A, B, C or D after --name, or A2 for A built a second time, the noise`);
+  const wave = selectedWave(args);
+  if (!setupNames(wave).test(o.setup ?? "")) {
+    if (wave) fail(own`the further trial takes A, R or A2. Mend: give one after --name`);
+    fail(own`--name takes the setup's name. Mend: give A, B, C or D after --name, or A2 for A built a second time, the noise`);
+  }
   for (const name of ["tool", "model"]) if (!WORD.test(o[name] ?? "")) fail(own`--${name} takes a word. Mend: give the ${name} after --${name}, a letter then letters, digits, dots or hyphens`);
   if (o.effort !== null && !WORD.test(o.effort)) fail(own`--effort takes a word. Mend: give the effort (low, medium, high) after --effort, or leave it out`);
   if (!o.dir) fail(own`${mode} needs --dir. Mend: give a folder under the system's temporary folder after --dir`);
   if (args.includes("--ops")) fail(own`--ops is no option: each setup's list of changes is the one ${SETUPS_FILE} on main records. Mend: leave --ops out`);
   let trial;
-  try { trial = listsOnMain(rootOrFail()); } catch (e) { fail(own`${e.message}, so the setup's list of changes is not known. Mend: run it from a clone of the core whose origin/main holds the trial's record (\`git fetch origin main\`)`); }
-  return { ...o, trialStart: trial.start, list: trial.lists[o.setup], brief: briefGiven(args) };
+  try { trial = wave ?? listsOnMain(rootOrFail()); } catch (e) { fail(own`${e.message}, so the setup's list of changes is not known. Mend: run it from a clone of the core whose origin/main holds the trial's record (\`git fetch origin main\`)`); }
+  return { ...o, ...(wave ? { wave: wave.start } : {}), atFile: wave?.at ?? SETUPS_FILE, trialStart: trial.start, list: trial.lists[o.setup], brief: briefGiven(args) };
 }
 
 // (--brief: the brief --write-brief made, from outside every git repository, or null where none is given)
@@ -439,11 +461,12 @@ function makeCopy(root, dest, o, { branch, base, brief, record, what }) {
   try { cloneReplay(root, dest, { branch, base }); } catch (e) { fail(e.message); }
   try { start = applySetup(dest, o.list); } catch (e) { fs.rmSync(dest, { recursive: true, force: true, ...RETRIED }); fail(e.message); }
   try { tree = git(dest, ["--no-replace-objects", "rev-parse", "--verify", "--quiet", `${start}^{tree}`]); } catch { tree = null; }
-  if (base === o.trialStart && tree !== o.list.tree) { fs.rmSync(dest, { recursive: true, force: true, ...RETRIED }); fail(own`the copy's start does not hold setup ${o.setup}'s tree as ${SETUPS_FILE} on main names it, so the copy was removed. Mend: run it again from a clone of the core whose objects are whole (\`git fsck\`) and whose origin/main is main as it stands`); }
+  if (base === o.trialStart && tree !== o.list.tree) { fs.rmSync(dest, { recursive: true, force: true, ...RETRIED }); fail(own`the copy's start does not hold setup ${o.setup}'s tree as ${o.atFile} on main names it, so the copy was removed. Mend: run it again from a clone of the core whose objects are whole (\`git fsck\`) and whose origin/main is main as it stands`); }
   fs.writeFileSync(path.join(dest, "brief.md"), brief);
   fs.writeFileSync(path.join(dest, "replay.json"), `${JSON.stringify(recordOf({ ...o, ...record, base, start, brief: sha256(brief), made: new Date().toISOString() }), null, 2)}\n`);
   console.log([`Made ${dest}: a copy with no remote, on ${branch} at ${what}${start === base ? "" : `, the setup's list committed on it as ${start}`}; origin/main at ${start}, so its hooks print the setup's reading; brief.md and replay.json in it.`,
-    `Start the builder of setup ${o.setup} (${o.tool}, ${o.model}${o.effort ? ` at ${o.effort}` : ""}) in it, briefed with brief.md alone; its reviews go in reviews/ there, a file each in the posted form, its fix round's in reviews/fix/.`,
+    o.wave ? "Before any builder starts, verify material contrast, the frozen brief, isolation and independent observation."
+      : `Start the builder of setup ${o.setup} (${o.tool}, ${o.model}${o.effort ? ` at ${o.effort}` : ""}) in it, briefed with brief.md alone; its reviews go in reviews/ there, a file each in the posted form, its fix round's in reviews/fix/.`,
     ...(o.brief === null ? ["Its brief was made from the host's text now: the trial makes each build's brief once with --write-brief and every setup's copy with --brief, so each is briefed with the same text."] : [])].join("\n"));
 }
 
@@ -491,7 +514,7 @@ function line(args) {
   };
   if (args.includes("--write-brief")) return writeBrief(args, () => made(repoOrFail()));
   const o = buildOptions(args, "--line"), root = rootOrFail(), at = commitOrFail(root, args, "--at", { main: true }), repo = repoOrFail();
-  if (at !== o.trialStart) fail(own`${at} is not the trial's start, and every setup builds a queue line at the start ${SETUPS_FILE} on main names, so its tree can be checked against the one named there. Mend: give ${o.trialStart} after --at`);
+  if (at !== o.trialStart) fail(own`${at} is not the trial's start, and every setup builds a queue line at the start ${o.atFile} on main names, so its tree can be checked against the one named there. Mend: give ${o.trialStart} after --at`);
   const record = { pr: null, line: issues.length === 1 ? issues[0] : issues, issue: issues[0], part };
   const dest = placeOrFail(o, `${o.setup}-${idOf(record)}`, root);
   makeCopy(root, dest, o, { branch: branchOf(record), base: at, brief: briefOrFail(made(repo), o.brief), record, what: `the commit given, ${at}` });
@@ -500,32 +523,38 @@ function line(args) {
 function staged(args) {
   const root = rootOrFail(), dir = value(args, "--dir");
   const commit = commitOrFail(root, args, "--staged");
-  const named = namedSetup(root, commit);
-  if (named.why) fail(own`${named.why}, and the staged cases would run its scripts. Mend: give, whole, the commit ${SETUPS_FILE} on main names for the setup, fetched first (\`git fetch origin main trial/692-<its letter>\`)`);
+  const wave = selectedWave(args), at = wave?.at ?? SETUPS_FILE;
+  const named = namedSetup(root, commit, wave);
+  if (named.why) fail(own`${named.why}, and the staged cases would run its scripts. Mend: fetch main and the recorded setup commit, then give its full SHA as ${at} on main names it`);
   if (!dir) fail(own`--staged needs --dir. Mend: give a folder under the system's temporary folder after --dir`);
   const dest = placeOrFail({ dir }, `staged-${commit}`, root);
   let why = null;
   try { why = madeStaged(root, dest, commit, named.tree); } catch (e) { fail(e.message); }
-  if (why) fail(own`${why}, setup ${named.setup}'s as ${SETUPS_FILE} on main names it, so the clone was removed. Mend: run it again from a clone of the core whose objects are whole (\`git fsck\`)`);
-  console.log([`Made ${dest}: this clone's HEAD on a branch tools, its origin/main at ${commit}, setup ${named.setup}'s commit as ${SETUPS_FILE} on main names it, its tree checked there, with no remote.`,
+  if (why) fail(own`${why}, setup ${named.setup}'s as ${at} on main names it, so the clone was removed. Mend: run it again from a clone of the core whose objects are whole (\`git fsck\`)`);
+  console.log([`Made ${dest}: this clone's HEAD on a branch tools, its origin/main at ${commit}, setup ${named.setup}'s commit as ${at} on main names it, its tree checked there, with no remote.`,
     `Set each case from it: node ${path.join(dest, "scripts", "staged.mjs")} --set <case> <a new folder under the system's temporary folder> --at ${commit}`].join("\n"));
 }
 
 function main(args) {
+  if (args.includes("--revised") && ["--lists", "--ops", "--pick", "--write-brief"].some(flag => args.includes(flag))) {
+    fail(own`--revised selects setup records on main only. Mend: use it with --setup, --line, --staged or --read without a list or --write-brief`);
+  }
   if (args.includes("--pick")) return pick(args);
   if (args.includes("--setup")) return setup(args);
   if (args.includes("--line")) return line(args);
   if (args.includes("--staged")) return staged(args);
-  if (args.includes("--read")) {
-    const repo = repoOf(), seed = value(args, "--seed"), check = value(args, "--check");
-    if (args.includes("--lists")) fail(own`--lists is no option: each setup's list of changes is the one ${SETUPS_FILE} on main records. Mend: leave --lists out`);
-    if (args.includes("--seed") && !seed) fail(own`--seed takes a word. Mend: give the seed after --seed, or leave it out for a random one`);
-    if (args.includes("--check") && !(check?.trim() && COMMAND.test(check))) fail(own`--check takes a command on one line. Mend: give the command that runs the checks, quoted, after --check, or leave it out for the quick check each replay's base names`);
-    const given = flag => args.includes(flag) ? value(args, flag) ?? "" : null;
-    return readMode(value(args, "--read"), { blind: args.includes("--blind"), seed, check, source: rootOrFail(), host: repo ? hostReader(repo, pages, runsReader(repo, pages)) : null,
-      results: given("--results"), prices: given("--prices") }, fail);
-  }
+  if (args.includes("--read")) return read(args);
   fail(own`no mode given. Mend: give --pick, --setup <pr>, --line <issue>, --staged <commit> or --read <folder> (the usage stands at the top of scripts/replay.mjs)`);
+}
+
+function read(args) {
+  const repo = repoOf(), seed = value(args, "--seed"), check = value(args, "--check");
+  if (args.includes("--lists")) fail(own`--lists is no option: each setup's list of changes is the one ${SETUPS_FILE} on main records. Mend: leave --lists out`);
+  if (args.includes("--seed") && !seed) fail(own`--seed takes a word. Mend: give the seed after --seed, or leave it out for a random one`);
+  if (args.includes("--check") && !(check?.trim() && COMMAND.test(check))) fail(own`--check takes a command on one line. Mend: give the command that runs the checks, quoted, after --check, or leave it out for the quick check each replay's base names`);
+  const given = flag => args.includes(flag) ? value(args, flag) ?? "" : null;
+  return readMode(value(args, "--read"), { blind: args.includes("--blind"), seed, check, source: rootOrFail(), host: repo ? hostReader(repo, pages, runsReader(repo, pages)) : null,
+    waves: revisedWaves(args, true), results: given("--results"), prices: given("--prices") }, fail);
 }
 
 if (started(import.meta.url)) main(process.argv.slice(2));

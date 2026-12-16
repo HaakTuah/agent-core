@@ -89,34 +89,31 @@ settles an ask is the session making the call again, never a person, so a check 
 Held in the core by `tests/tool-hooks-test.mjs`, each hook failing and passing through each tool's command, and by
 the check of the table of what the core offers each tool (`scripts/tools-offer.mjs`).
 
-**Owner decisions.** Verify authority at its source. Apply the default below. The one condition
-that changes it is permitted project policy on authority, approval granularity, reporting or
-interruptions (owner instructions, project rules and manifest "Differences").
-Always keep the floor, binding restrictions, independent review, holds and owner control of usage
-and spending. Silence grants nothing.
+**Owner decisions.** Verify authority at source. Use this default. The one condition that
+changes it is permitted policy on authority, approval granularity, reports or interruptions
+(owner instructions, project rules and manifest "Differences"). Keep the floor, restrictions,
+platform decisions, independent review, holds and owner control of usage and spending.
 
-- By default an approved objective covers reasonably necessary implementation, corrections and
-  support. Resolve ordinary technical choices. Refresh affected proof on revision. Seek approval
-  again for a new revision only if the grant explicitly requires it or a binding rule does.
-  Never infer authority for expanded scope, new material risk or reserved choices. Honour actual
-  platform approvals. Hold only affected steps and continue independent work.
-- Before escalation check current instructions, scope, actual host state and material trade-offs.
-  Through the coordinator if present, group foreseeable related decisions. Give the binding limit
-  or choice, alternatives tried, recommendation, consequences, work held and continuing, exact step
-  and direct link if available.
-- Keep one concise list in the existing hand-off (lease issue, otherwise task or adviser record).
-  Track pending and already reported decisions. On change or succession verify sources, carry
-  forward authority, preferences and reporting state, retire obsolete requests promptly and update
-  superseded questions, briefs and continuation prompts. Correct stale `Waits on:` lines and
-  `needs-owner` labels. Keep history. Share records and links only within their permitted audience.
-- By default raise each once, when urgent or at the next suitable briefing. Repeat only for
-  material change, new urgency, an explicit request for full status or to explain why no
-  productive work remains.
-  Keep routine checks, worker updates, scheduled wakes and unchanged blockers internal. Unattended,
-  interrupt only for time-critical action, required notices or requested events. Never delay
-  mandatory alerts.
+- An approved objective covers reasonably necessary implementation, fixes, support,
+  verification, recovery and integration. Estimates guide planning. Only explicit owner or
+  project budgets bind. Ordinary method, file, estimate or revision changes need fresh
+  consent only if binding terms require it. Refresh affected proof on revision.
+  Silence or uncertainty grants nothing. Never infer authority for wider scope, new
+  material risk or reserved choices. Hold only affected steps. Continue the rest.
+- Before escalating check instructions, scope, host state and trade-offs. Group foreseeable
+  related decisions through the coordinator if present. Give the limit or choice, alternatives tried,
+  recommendation, consequences, work held and continuing, exact step and direct link if available.
+- List pending and reported decisions together in the hand-off (lease issue, else task or
+  adviser record). Verify sources on change or succession. Retain authority, preferences,
+  reporting state and history. Promptly retire stale requests and update questions, briefs,
+  continuation prompts, `Waits on:` and `needs-owner`. Respect audience limits.
+- Raise each once, when urgent or at the next suitable briefing. Repeat only for material change,
+  new urgency, requested full status or to explain why no productive work remains.
+  Keep routine checks, worker updates, scheduled wakes and unchanged blockers internal.
+  Unattended, interrupt only for time-critical action, required notices or requested
+  events. Never delay mandatory alerts.
 
-Reason: hand-offs can revive settled questions. Held in part by the reading test for delivery.
+Reason: repeated asks stall work. Held in part by the reading test.
 
 **A change of tool loses nothing.** Keep state in the repository. Push each commit with its next
 step. Keep the *progress file* line and PR description with its wait (`roles/shared/work-flow.md`).

@@ -122,7 +122,7 @@ export function order(r) {
 
 /** What it read, from the host through `ask` (gh's arguments, its output back) and from the workflows in `dir`, the
  *  checkout's own, or none (null) where `repo` is another repository's. */
-export function read({ repo, last = LAST, warning = null, dir = ".github/workflows", ask, local = true, parse }) {
+export function read({ repo, last = LAST, warning = null, dir = ".github/workflows", ask, local = true, parse = undefined }) {
   let priv = null;
   try { const v = JSON.parse(ask(["api", `repos/${repo}`]))?.private; priv = typeof v === "boolean" ? v : null; } catch { /* (not read) */ }
   const w = workflowsAt(dir, parse);

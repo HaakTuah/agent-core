@@ -64,8 +64,9 @@ See [workflow calls](reference-workflows.md) for scheduling and packages.
 
 ## Branches, tools and the copy’s own files
 
-- **The default branch is `main`,** which the hooks read their scripts from, letting every call through where there
-  is none (`core.yml` fails another name).
+- **The default branch is `main`,** which the hooks read their scripts from (`core.yml` fails another name).
+  When invoked, a safety hook wrapper refuses the call if Git cannot supply its script
+  ([hook failures](../tasks/tools.md)).
 - **On Windows** Claude Code runs its hooks in Git Bash, and those of Node scripts need Node on the path (how a
   machine is set up for them: [Windows](reference-settings.md#machines)). Where Node is missing, those hooks
   stop nothing, and the work-saved hook says so in a line at the start, with its mend; where Git Bash is missing,
@@ -74,9 +75,9 @@ See [workflow calls](reference-workflows.md) for scheduling and packages.
   the copy merged into `main`, by `main`'s own roles and modules). The
   core's own tests run the scripts and the hooks there once an hour where `main` moved, and in full before each
   release (`.github/workflows/tests.yml`; #733).
-- **Another tool's session** reads what `AGENTS.md` names through its own entry file, and runs the work-saved
-  hook and `tool-hooks.mjs`'s where its tool has the events (Kiro and Codex, from the hook files the starter kit
-  writes); no rule rests on a hook alone (`tasks/tools.md`).
+- **Another tool's session** reads what `AGENTS.md` names through its own entry file. The kit configures
+  work-saved and `tool-hooks.mjs` hooks for Kiro and Codex. For when Codex runs them see
+  [Codex's part](../tools/codex.md). No rule rests on a hook alone (`tasks/tools.md`).
 - **The copy's own files** (`core/.github/`, `core/.claude/`) are this repository's, not the project's: its issue
   templates and settings are its own, written for its *owner's account*. The core's `AGENTS.md` and `CLAUDE.md`,
   which bind no project, stay out of the copy ([point 1](reference-adoption.md#how-a-project-takes-the-core)): a tool that loads a rule file of any folder it works in

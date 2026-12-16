@@ -267,6 +267,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      steps per workflow version. The run batch has at most 4,096 distinct commit and path pairs and 1 MiB each
      of input and output. Where history cannot identify a failed step, the affected rule needs other evidence or
      stays unjudged. hostile tests: `tests/pruning-read-test.mjs`, `tests/pruning-history-test.mjs`.
+   - Codex app-server hook data in memory for a disposable fixture (`scripts/codex-hook-observations.mjs`).
+     Only the Unix kit commands match. Output omits commands, paths, IDs and entry text. limits: one directory,
+     five definitions, 1,024 notifications, 64 entry kinds per notification, 256 characters per ID and 4,096 per
+     directory or hook key. No network requests. hostile tests: `tests/codex-hook-observations-test.mjs`.
    - a GitHub Actions jobs export supplied on standard input (`scripts/ci-observations.mjs`). Numeric job, run and
      attempt IDs, commit hashes, final conclusions and timestamps supply observations. Job names, commands, paths and
      runner details are ignored. limits: 64 MiB across all the pages, 200 JSON nesting levels, no network requests. hostile tests:
@@ -356,8 +360,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      which the judge writes in (#1121): `replay.json`, the reviews in `reviews/`, each key in `blind-key/` and each
      `verdict.md`, read by the reader of the replays (`scripts/replay-read.mjs`); a record and a key only where each
      field read has its shape (`scripts/replay-record.mjs`: a number or a queue line's list of distinct issue numbers,
-     whole commit names, a setup's name, A to D or A2, words; a key's letters U to Z mapped once each to the
-     accepted setups and, for a pull request alone, the merged change, with no other label) and a record's setup and id
+     whole commit names, words, A to D for the first trial or A and R for the further trial, A2 in either; a key's letters U to Z mapped once each to the
+     accepted setups and, for a first-trial pull request alone, the merged change, with no other label) and a record's setup and id
      are its folder's name, a replay's base its merge's first parent in the core's clone, the same merge in every
      setup and a commit after its start on the replay branch. For host measures the reader requires GitHub to give
      the pull number, a valid merge time and the exact merge. A contrary answer excludes that replay. With no answer the local diff stays
@@ -368,22 +372,26 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      total unknown. The report prints declared aliases, revisions and
      counts without comment text (`scripts/replay-attribution.mjs`). The rework count requires a complete list of distinct
      commits with valid parents, no cycle and just one tip matching the pull request's head. The tool and model are the
-     recorded labels alone. Each build's start is the base for setups A
-     and A2 and for any other the one its setup's list makes on that base, made again outside every copy from the core's
+     recorded labels alone. Each build's start is the one its setup's list makes on its base,
+     A2 taking A's list, made again outside every copy from the core's
      clone (`scripts/replay-start.mjs`), so no copy's own refs, which its session can move, decide it, its replace refs
      never honoured (they would swap the start's tree), and the copy's origin/main, on its branch's line and the one that branch holds; a setup whose list is not given or does not apply
      is not read; and every build of one pull request or queue line on one base and
-     briefed with one text (its SHA-256, required for a group, optional for legacy numeric records), else named not read and left out of the blind packets, a folder's name printed
+     briefed with one text (its SHA-256, required for a group or revised wave, optional for legacy numeric records), else named not read and left out of the blind packets, a folder's name printed
      with its control characters written out; the brief that `--brief` gives `--setup` or `--line`, which
      `--write-brief` makes once for every setup: a file of at most 1 MiB with no second name, outside every git
      repository as git itself tells, so never a copy's own, read through the one reader and taken only where its first
      line is the build's; the commit `--staged` gives the staged cases' clone as its origin/main: only the one
-     `setups.json` on main, as the trial's clone knows it, names for a setup A to D, its tree the one named beside it,
+     `setups.json` on main, as the trial's clone knows it, names for the selected trial's setup, its tree the one named beside it,
      checked before the clone is made and again in it, never a commit taken for being a setup branch's tip or on its
      line (`trial/692-A` to `-D` have no ruleset, unlike main), the staged cases run `--at` that commit alone; each setup's list of changes, which a build's copy and the reading's start made
      again apply (the readers' patch, its operations, its own patch), read only from that same file on main and the
      files it names in its folder there, never one given beside it, and a queue line's copy, made at the start it names
-     alone, held to the tree it names, else removed; a review as text, only its count lines taken; a verdict as text, only its line "Rank:" where it names each letter of
+     alone, held to the tree it names, else removed. For the further trial each `--revised` names a start on main's
+     first-parent line. One snapshot of main supplies the records under those starts, both commits' trees checked
+     against the lists. Each revised copy names its wave and start. Only whole A and R pairs within a wave may be
+     reported or sent for blind judging. Revised packets and observations omit the merged answer. The report
+     distinguishes matched assignment labels from mismatches, without a decision or prices. A review as text, only its count lines taken; a verdict as text, only its line "Rank:" where it names each letter of
      its key once and its lines "Guess" each in its shape (`scripts/replay-judge.mjs`). A verdict counts only where
      every letter's saved diff matches the diff made again for that letter. The folder `--results` gives,
      which the trial's runner fills and no build writes in, refused where it lies inside the replays' folder or holds
@@ -406,7 +414,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      keeps the reader's sign-ins out by accident alone and is no isolation: the checks run as the reader's own account,
      so they can read what it can, reach the network and leave a process running past their limit, and `--read` runs
      only where the rebuild's code may run with whatever that account holds (floor rule 18); hostile tests:
-     `tests/replay-test.mjs`, `tests/replay-attribution-test.mjs`, `tests/replay-setups-test.mjs`, `tests/replay-results-test.mjs`.
+     `tests/replay-test.mjs`, `tests/replay-attribution-test.mjs`, `tests/replay-setups-test.mjs`, `tests/replay-revised-test.mjs`, `tests/replay-results-test.mjs`.
    - a model's answer to a check that asks it of the lines a pull request adds (`scripts/model-check.mjs`; #1119): only
      a JSON object whose one field `answer` is `yes` or `no`, in the one text block of a finished answer, is read, and
      anything else, a refusal, a cut answer or a count of tokens out of range among them, is said as unread and fails

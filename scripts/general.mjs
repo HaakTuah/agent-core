@@ -25,7 +25,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { OWNER } from "./core-address.mjs";
-import { asText, parseBounded } from "./guards.mjs";
+import { asText, parseBounded, reportRules } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { real, regular } from "./reading.mjs";
 import { ownText } from "./own-read.mjs";
@@ -37,30 +37,38 @@ guardProcess();
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
 
+const links = new Set();
+let found = 0;
+// An input problem can follow a word violation or a link already found.
+function badInput(message) {
+  if (!found && !links.size) reportRules([]);
+  console.log(message);
+  process.exit(1);
+}
+
 const args = process.argv.slice(2);
 const at = args.indexOf("--base");
 const baseRev = at >= 0 ? args[at + 1] : null;
 // (a commit, never an option: git is asked whether it is one, and it stands after --end-of-options)
-if (at >= 0 && (!/^[\w^~./][\w^~./-]*$/.test(baseRev ?? "") || (() => { try { gitExec(["rev-parse", "--verify", "--quiet", "--end-of-options", `${baseRev}^{commit}`], { stdio: "ignore" }); return false; } catch { return true; } })())) { console.log(own`FAIL --base needs a commit of this repository, and "${baseRev ?? ""}" is none. Mend: fetch the base (git fetch origin main) and name its commit after --base`); process.exit(1); }
+if (at >= 0 && (!/^[\w^~./][\w^~./-]*$/.test(baseRev ?? "") || (() => { try { gitExec(["rev-parse", "--verify", "--quiet", "--end-of-options", `${baseRev}^{commit}`], { stdio: "ignore" }); return false; } catch { return true; } })())) badInput(own`FAIL --base needs a commit of this repository, and "${baseRev ?? ""}" is none. Mend: fetch the base (git fetch origin main) and name its commit after --base`);
 const configFile = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--base") ?? "scripts/general.json";
 const configText = ownText(configFile, { linked: false });
-if (configText === null) { console.log(asText(own`FAIL the config ${configFile} is not here as a regular file. Mend: name the config's own file, scripts/general.json in the core`)); process.exit(1); }
+if (configText === null) badInput(asText(own`FAIL the config ${configFile} is not here as a regular file. Mend: name the config's own file, scripts/general.json in the core`));
 const config = parseBounded(configText);
 // (each file and folder read only where it is a real one of the checkout's own, no link on its way, and each link met
 // where the rules stand fails: reading.mjs)
-const links = new Set();
 const kindOf = p => { const kind = real(".", p); if (kind === "link") links.add(p); return kind; };
 const filesIn = (dir, kinds) => kindOf(dir) !== "folder" ? [] : fs.readdirSync(dir).filter(f => kinds.test(f)).map(f => path.posix.join(dir, f)).filter(f => kindOf(f) === "file");
 const linesOf = file => (regular(".", file) ?? "").split("\n");
 const account = { pattern: OWNER.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"), say: "the *owner's account*, or the repository's own address" };
 const words = [...config.words, account].map(w => ({ re: new RegExp(w.pattern, w.case ? "u" : "iu"), say: w.say, why: w.why ?? "fits only some projects", outside: w.outside ?? [] }));
 const exempt = new Set(config.exempt);
-if (!config.words.length) { console.log(own`FAIL the config's list \"words\" is empty, so the check would pass anything. Mend: put its words back in scripts/general.json`); process.exit(1); }
+if (!config.words.length) badInput(own`FAIL the config's list \"words\" is empty, so the check would pass anything. Mend: put its words back in scripts/general.json`);
 const files = config.paths
   .flatMap(dir => filesIn(dir, /\.md$/u))
   .filter(f => !exempt.has(f))
   .sort();
-if (!files.length) { console.log(own`FAIL no file of the floor or the modules was read (${config.paths.join(", ")}), so the check would pass anything. Mend: run it from the core's root, or name in the config's "paths" the folders that hold them`); process.exit(1); }
+if (!files.length) badInput(own`FAIL no file of the floor or the modules was read (${config.paths.join(", ")}), so the check would pass anything. Mend: run it from the core's root, or name in the config's "paths" the folders that hold them`);
 
 // The lines a change adds under the given files and folders, against the base: each line a hunk of git's own diff
 // adds, counted by the hunk's own header (so no added line is taken for a file's), by its file and line number; one the
@@ -84,7 +92,6 @@ function addedLines(where) {
 }
 const quoted = text => /^\s*>/.test(text);
 
-let found = 0;
 for (const file of files) {
   linesOf(file).forEach((line, i) => {
     for (const { re, say, why, outside } of words) {
@@ -109,13 +116,13 @@ for (const w of config.words.filter(w => w.added?.length)) {
 
 // the phrases a rule may not use: each that stands reported, each in a line this change adds failed
 const { paths: phrasePaths = [], list: phraseList = [] } = config.phrases ?? {};
-if (!phraseList.length) { console.log(own`FAIL the config's list of phrases a rule may not use is empty, so the check would pass anything. Mend: put its phrases back in scripts/general.json`); process.exit(1); }
+if (!phraseList.length) badInput(own`FAIL the config's list of phrases a rule may not use is empty, so the check would pass anything. Mend: put its phrases back in scripts/general.json`);
 const phrases = phraseList.map(p => ({ re: new RegExp(p.pattern, "iu"), say: p.say }));
 const used = text => quoted(text) ? [] : phrases.map(p => ({ ...p, hit: text.replace(/`[^`]*`/gu, "").match(p.re) })).filter(p => p.hit);
 const absent = phrasePaths.filter(p => kindOf(p) === null);
-if (absent.length) { console.log(own`FAIL the files and folders read for the phrases are not there: ${absent.join(", ")}. Mend: run it from the core's root, or name in the config's "phrases" the files that stand`); process.exit(1); }
+if (absent.length) badInput(own`FAIL the files and folders read for the phrases are not there: ${absent.join(", ")}. Mend: run it from the core's root, or name in the config's "phrases" the files that stand`);
 const ruleFiles = phrasePaths.flatMap(p => kindOf(p) === "file" ? [p] : filesIn(p, /\.md(\.tmpl)?$/u)).sort();
-if (!ruleFiles.length) { console.log(own`FAIL no rule file was read for the phrases, so the check would pass anything. Mend: run it from the core's root, or name in the config's \"phrases\" the folders that hold the rules`); process.exit(1); }
+if (!ruleFiles.length) badInput(own`FAIL no rule file was read for the phrases, so the check would pass anything. Mend: run it from the core's root, or name in the config's \"phrases\" the folders that hold the rules`);
 const fresh = new Set();
 let failedPhrases = 0, reported = 0;
 if (baseRev) {

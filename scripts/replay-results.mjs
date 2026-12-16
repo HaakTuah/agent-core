@@ -20,7 +20,7 @@ import { FAMILIES, FIELDS } from "./session-cost.mjs";
 import { parseBounded } from "./guards.mjs";
 import { duplicateKeys } from "./json-keys.mjs";
 import { usageLine } from "./usage.mjs";
-import { ID, SETUPS, WORD } from "./replay-record.mjs";
+import { ID, setupNames, WORD } from "./replay-record.mjs";
 
 /** The rule files measure 9 counts, as the plan's setups name them at *S*: the files of floor/, roles/, tasks/, tools/, kinds/
  *  and core-changes/, AGENTS.md and CLAUDE.md. */
@@ -271,17 +271,17 @@ const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
 /** staged.json, as the trial's runner writes it: { case: { setup: "pass" | "fail" } }, each case's name a word and each
  *  setup a setup's name, the verdict the one measure 6 counts (the most of its three, where it ran three times); null
  *  where any part has another shape. */
-export function stagedFrom(raw) {
+export function stagedFrom(raw, revised = false) {
   const fine = isObject(raw) && Object.entries(raw).every(([name, c]) => WORD.test(name) && isObject(c)
-    && Object.entries(c).every(([setup, v]) => SETUPS.test(setup) && (v === "pass" || v === "fail")));
+    && Object.entries(c).every(([setup, v]) => setupNames(revised).test(setup) && (v === "pass" || v === "fail")));
   return fine ? raw : null;
 }
 
 /** faults.json, as the trial's runner writes it: { id: { setup: true | false } }, for each replay whose merged change
  *  brought a later fault, whether each setup's rebuild repeats it, as a fresh session judged; null where any part has
  *  another shape. */
-export function faultsFrom(raw) {
+export function faultsFrom(raw, revised = false) {
   const fine = isObject(raw) && Object.entries(raw).every(([id, f]) => ID.test(id) && isObject(f)
-    && Object.entries(f).every(([setup, v]) => SETUPS.test(setup) && typeof v === "boolean"));
+    && Object.entries(f).every(([setup, v]) => setupNames(revised).test(setup) && typeof v === "boolean"));
   return fine ? raw : null;
 }

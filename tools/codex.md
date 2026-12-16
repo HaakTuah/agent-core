@@ -84,28 +84,34 @@ owner's to accept: floor rule 18):
   and description offered ahead of the work and its file opened when a task matches (its page on skills,
   learn.chatgpt.com, read on 30 November 2026), which is where the kit's skills stand (`tasks/tools.md`, "Each tool
   loads what a task needs").
-- Its hooks run at a session's start and at its stop, Claude Code's way (exit 2 and a reason keep it going), from a
-  repository's `.codex/hooks.json` once the owner trusts that folder in Codex: the starter kit's runs the work-saved
-  hook's copy merged into `main` at both (its documentation on hooks, read on 15 November 2026), and `tool-hooks.mjs`'s
-  before `apply_patch` and `Bash` and at its stop (its page on hooks, learn.chatgpt.com, read on 30 November 2026:
-  before a tool, exit 2 and a reason on stderr refuse the call; `apply_patch` gives its patch in `tool_input.command`).
-  On Windows each has a `commandWindows`, the override Codex's page on hooks offers there and names no shell for (read
-  by the owner's adviser on 8 December 2026): Windows' own `cmd.exe`, named by its full path, setting
-  `NoDefaultCurrentDirectoryInExePath`, which every script a hook runs inherits, a project's quick check among them,
-  and starting a `node -e` program that cmd, Windows PowerShell and PowerShell 7 each pass as it is, reading the same
-  copy and running the work-saved hook in the Git Bash beside git, which the quick check's stop puts first on its path;
-  where one cannot run (no `main` fetched, no Git Bash, a project on a network path, where `cmd.exe` starts in Windows'
-  own folder instead, Windows not under `C:\Windows`) it lets the call through, and the start says so once, with its
-  mend, save the last. On the core's #2277 the owner tests whether Codex runs them on Windows;
-  the core's `tests/codex-windows-test.mjs` runs just the commands in all three shells.
+- The starter kit's `.codex/hooks.json` configures `work-saved.sh` at SessionStart and Stop and
+  `tool-hooks.mjs` at PreToolUse (edits and `Bash`) and Stop, from `main`. Exit 2 with a reason on stderr
+  refuses a tool call or requests continuation at Stop. `apply_patch` supplies `tool_input.command`
+  (Codex Hooks, read on 15 and 30 November 2026, learn.chatgpt.com).
+  These command hooks are supported when orchestration and execution are both local.
+  Cloud orchestration excludes local hooks even on a connected computer. It supports only
+  Global MCP hooks in eligible managed workspaces. A PreToolUse error can let a call through
+  (developers.openai.com/codex/hooks/, "Hooks with cloud orchestration", read on 16 December 2026).
+  Installation, folder trust and discovery cannot tell you whether a hook ran. By default Codex
+  skips untrusted non-managed hooks even when listed as enabled. An eligible hook may never match.
+  Execution stays unknown without evidence for that hook and event in that session.
+  Ordinary work continues under existing safeguards and holds (`tasks/tools.md`).
+  Trust settings stay with the owner.
+  On Windows the kit's `commandWindows` uses `C:\Windows\System32\cmd.exe`, sets
+  `NoDefaultCurrentDirectoryInExePath` for child processes and passes `node -e` through cmd,
+  Windows PowerShell or PowerShell 7 (Codex Hooks, read on 8 December 2026, leaves the shell unspecified).
+  The work-saved hook needs Git Bash beside git. The quick check puts it first on its path when
+  available. The start command can report missing `main`, missing Git Bash or a network path
+  where cmd starts in the Windows folder. For safety hook failures see `tasks/tools.md`.
+  The core's `tests/codex-windows-test.mjs` tests commands in those shells. Whether Codex runs
+  them on Windows is a separate question (core #2277).
 - *Reads a page for another session:* not yet: the adviser's read of its page on subagents, on 10 December 2026,
   found no built-in helper that holds no tool but a read of the web and no field that lists a helper's tools; until the open
   point on the core's #679 is read, a Codex adviser sends such reads to the owner
   (`tasks/ways.md`).
 - *Condenses at:* the point a project sets as `model_auto_compact_token_limit`, in tokens, in its .codex/config.toml,
-  which Codex loads once the owner trusts the project; unset, the model's own, which its documentation gives in no number. After
-  it condenses a root session, a `SessionStart` hook whose matcher takes the source `compact` runs before the next
-  request, mid-turn too, its words added to the context, so a hook can give the hand-off again. The starter kit sets
-  no point, and its start hook, with no matcher, runs `work-saved.sh` at a condense too, which names no hand-off
-  (core #2172). Its pages "Configuration Reference" and "Hooks" (developers.openai.com), read on 5 December 2026.
+  loaded for a trusted project. Unset, the model's own limit (number unspecified). After a root session
+  condenses, even mid-turn, `SessionStart` can add context before the next request. The kit sets no limit.
+  Its start hook has no matcher, so it matches `compact` too, but `work-saved.sh` gives no hand-off
+  (core #2172). Configuration Reference and Hooks, developers.openai.com, read on 5 December 2026.
 - Its folder .codex, where it is the project's, is protected (floor rule 3).

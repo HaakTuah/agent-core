@@ -27,17 +27,20 @@ Issue numbers refer to agent-core.
 - **A rule is written in the form a check can hold**. By default a rule of the floor, the modules, `AGENTS.md` or
   `core-changes/` takes a form whose breach a check reads without guessing: whoever writes or changes one looks first
   for such a form, the rule as asked or one slightly different, writes it, and names the check under "What holds it".
-  A checkable form must preserve the intended outcome without adding needless restrictions for the sake of a check.
-  Before adding a requirement, try removing an assumption, reusing a general mechanism or leaving a choice to the
-  project where it has authority to decide.
+  Preserve the outcome without needless restrictions. First try fewer assumptions, a shared
+  mechanism or leaving the choice to the project where it can decide. Keep lasting requirements
+  separate from project choices and temporary workarounds. On revision, reassess fixes for past
+  model behaviour against current evidence. Retire needless steps through normal review and
+  approval, preserving protections.
   The one condition that changes it is that checking would materially change what the rule asks or protects.
   Then keep the form only a reading holds and say why in the pull request. The trigger is a rule
   written or changed: the design check reads each for it, and blocks one held by reading alone where a checkable form
   exists and the pull request gives no such reason (`roles/shared/review-guidelines.md`, "A rule file changed"); and at
   each pruning in the core ("Rules are pruned by their numbers") the session that takes it proposes, for each rule
-  with no holder, beside its other proposal, a slightly different form a check could hold, or why none exists (`form` or `noForm` in
-  the rule's proposal, which `scripts/pruning-list.mjs` reads; a proposal of a check, which holds the rule as worded, or that the rule describes needs
-  neither). A project's design checks read its own rules the same way, from the release that brings it. It does not mean
+  with no holder, a slightly different form a check could hold or why none exists. For a case, a move or a removal,
+  `scripts/pruning-list.mjs` reads the proposal's `form` or `noForm`, falling back to the rule's `noCheck` in
+  `scripts/holders/`. A proposed check that holds the rule as worded or a proposal that it describes needs neither.
+  A project's design checks read its own rules the same way, from the release that brings it. It does not mean
   that a rule is turned into a line a pull request declares where what it asks is what the work does, that a check
   that guesses is written, nor that a rule that stands and no change touches is
   rewritten for it outside a pruning's proposal. Reason: under the core's release 7 plan, a rule a check holds
@@ -45,9 +48,10 @@ Issue numbers refer to agent-core.
   Held, for the pruning, by `scripts/pruning.mjs`, whose test reads that the list gives each rule
   with no holder its checkable form or the reason it has none, or says it has neither yet, and whose `--record` refuses
   to end a pruning while a case, a move or a removal has neither; for the reason, in the core's own repository, by the
-  description check (`scripts/pr-form.mjs`), which fails a pull request that adds or changes a rule no check (named by the
-  path of a script, test, workflow or setup file, or by a setting `scripts/holder-form.mjs` lists: #1708) or staged case holds without a line `Reading only: <its lead>: <why>` under "What holds it"; whether a form exists, by no check,
-  since none can tell without guessing.
+  description check (`scripts/pr-form.mjs`). For each added or changed rule held by no staged case or check
+  (a script, test, workflow or setup path or a setting `scripts/holder-form.mjs` lists, #1708), it requires
+  `noCheck` or a line `Reading only: <its lead>: <why>` under "What holds it". No check can tell whether a form
+  exists without guessing.
 - **What can be read is never asked or declared**. By default a fact about a project's set-up
   that can be read exactly, from its repository, its host, the tools at hand or the record of its past work, is read by
   a script, and a row of its manifest, or the owner's word, only overrides what was read; what the owner wants (a pace,

@@ -57,7 +57,7 @@
 // ("No description left untrue" in roles/shared/how-to-work.md; #1136). And, of any, that each line "Taken as obvious:"
 // links a comment and stands in no pull request that changes a file asking the owner's yes (pr-obvious.mjs; #1632).
 // And, in the core's own repository, of one opened since the copy on its base held FORM_SINCE, a line "Reading only:"
-// under "What holds it" for each rule it adds or changes that a reading alone holds (pr-form.mjs; #896, part 1), and,
+// under "What holds it" for each rule it adds or changes held by reading alone without "noCheck" (pr-form.mjs), and,
 // since READS_FROM_SINCE, the line "Reads from:" where that part names a file of a check it adds or changes (#593,
 // point 11). Since FIGURES_SINCE it also checks exact byte counts in the forms pr-figures.mjs reads (#1968). These
 // four of the core's own repository fail there where its base is not in the checkout (pr-form.mjs's ownLines; #1708).

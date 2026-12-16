@@ -1,8 +1,8 @@
 # Planning
 
-Read when a queue is planned (#322): the kind `planning`, a task that adds lines to the *progress
-file*, changes their order, names a milestone or starts builders on them; and by whoever builds a line in more than one PR, or design-checks one of them (#1111, point 3): the kind
-`stepped`.
+Read when planning a queue, adding or reordering *progress file* lines, naming milestones,
+starting builders (#322), planning or running experiments, or building or design-checking
+a line across PRs (#1111, point 3), the kinds `planning`, `experiment` and `stepped`.
 
 Issue and PR citations refer to agent-core. Queue examples and `#n` use the project's own issues.
 
@@ -138,16 +138,29 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
   to close. Held, in part, by the description check (`scripts/pr-line.mjs`), which fails a ready pull request that
   names such an issue and neither closes nor names an earlier part of any of them; whether it built the whole,
   by the reviews.
-- **Finding out is a task of its own.** By default, where a task is the *hard work* and no one can name its approach
-  before it starts (which of two ways will do, whether a tool can, a number not yet measured), whoever queues it queues
-  first a trial, a task whose pull request carries its *report* (what was tried, measured and found), and the build
-  after it, waiting on the trial. The one condition that changes it: a builder that finds so only at its task's start
-  makes the trial its pull request, which closes nothing, and the build follows from its report in the line's next
-  pull request. It does not mean a trial for a task whose approach is known, nor a document of its own beyond the
-  report. Reason: measured on 11 to 15 November 2026, the longest tenth of the pull requests held about four fifths of
-  all open hours in two projects, each with the measuring and the building in one. Held by no check: the design check
-  asks of a pull request that does the *hard work* whether its approach was known before it was built
-  (`tasks/reviews.md`, point 4).
+- **Finding out is a task of its own.** When nobody can name the approach to *hard work*
+  before it starts (which of two ways will do, whether a tool can do the job, a number not
+  yet measured), whoever queues it puts a trial first. The build waits for the *report* in
+  the trial's pull request. The one condition that changes it is finding this out only when
+  the builder starts. Then the builder uses that pull request for the trial, closes nothing
+  and builds from its findings in the line's next pull request. A known approach needs no
+  such task. No separate document is needed.
+  - Before any experiment, try deterministic analysis. Match effort to the question and
+    consequences. Before running, state the question, material conditions, measures, stopping
+    point and decision criteria. Keep exploration economical.
+  - For a controlled comparison, run each alternative and its control independently from
+    matched starts. Vary only what is being tested. History can supply problems and supporting
+    evidence but cannot stand in for a current control.
+  - Report what actually ran and changed, measurements, negative results, missing observations
+    and remaining confounders. Distinguish success, failure and inconclusive results from an
+    infeasible trial, invalid execution (such as testing the wrong implementation) or limits
+    of measurement. Claim only what the design and sample can show. Finding no difference in a
+    small trial alone does not establish equivalence.
+  - Reason: from 11 to 15 November 2026 the longest tenth of pull requests in two projects
+    accounted for about four fifths of all open hours. Each combined measuring and building.
+    Uncontrolled differences can mislead. Held in part by the reading test for delivery.
+    The design check asks whether the approach was known (`tasks/reviews.md`, point 4).
+    No check judges the evidence.
 - **Each entry of a busy record stands in a file of its own** (#750, point 1). By default a busy record
   of a project's, one that two pull requests merged in one week of the last month each added an entry to (a line, a row or an item each),
   such as a running table in its *progress file* or its own archive, stands as a folder of one file per entry, each file named to stand between

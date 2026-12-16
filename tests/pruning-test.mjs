@@ -1,8 +1,8 @@
 // Tests of the rules' pruning (pruning.mjs; core-changes/holders.md, "Rules are pruned by their numbers"; #303): when one is due, the
 // rules taken out of a case's core, and the list: each rule's three questions (#2407), the step, "too early", the floor
 // and "in use"; the rules
-// with no holder are tested in tests/pruning-unheld-test.mjs (#895). Node's own modules only; the calls to gh and git
-// are the script's own and are not made here, save a run that fails, --record's refusal among them.
+// with no holder are tested in tests/pruning-unheld-test.mjs (#895). Also runs the pruning and fixes commands against
+// one local shallow clone to check their exit status and mend (#1433).
 //
 //   node tests/pruning-test.mjs
 import { spawnSync } from "node:child_process";
@@ -14,9 +14,9 @@ import { mended } from "../scripts/mend.mjs";
 import { checksOf, list, rare, stepsOf, without } from "../scripts/pruning-list.mjs";
 import { firedOf, joinedCounter, joinedIn, startOf, stepsAt } from "../scripts/pruning-read.mjs";
 import { scratchHistory } from "../scripts/scratch-shallow.mjs";
-import { DIRECT, due, generation, open, said } from "../scripts/pruning-record.mjs";
+import { DIRECT, due, generation, open, RECORD, said } from "../scripts/pruning-record.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
-import { root, scratchDir } from "../scripts/scratch-core.mjs";
+import { ghStandIn, root, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 import * as facade from "../scripts/pruning.mjs";
 import { R, marked, agents, still, moved, quiet, loud, floor, passed, stand, young, unknown, own, unreached, numbers, named, p, cases } from "../scripts/pruning-scratch.mjs";
 
@@ -79,8 +79,9 @@ ok(core[".github/workflows/tests.yml"].length > 30 && core[".github/workflows/te
 // the pruning prints it as its failure. A copy of the core's scripts and one workflow stands in a scratch folder with a tests/
 // folder (so no install is made for it), the installed packages copied in or not, and a workflow that holds no YAML stays
 // without steps either way.
+const yamlFixture = scratchDir("pruning-yaml-");
 {
-  const dir = scratchDir("pruning-yaml-"), node = args => spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8" });
+  const dir = yamlFixture, node = args => spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8" });
   const run = () => node(["--input-type=module", "-e", 'import { stepsAt } from "./scripts/pruning-read.mjs"; const s = await stepsAt(); console.log(JSON.stringify(Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v.length]))));']);
   fs.mkdirSync(path.join(dir, ".github", "workflows"), { recursive: true }); fs.mkdirSync(path.join(dir, "tests"));
   fs.cpSync(path.join(root, "scripts"), path.join(dir, "scripts"), { recursive: true });
@@ -166,7 +167,7 @@ ok(open(r, null, "2026-11-02").at === "2026-11-02" && r.prunings.length === 3, "
 // ---- a shallow clone is no whole history (#1422): the count of merges since a rule joined is refused, with its mend ----
 {
   const days = ["2026-11-01", "2026-11-04", "2026-11-08", "2026-11-12", "2026-11-16", "2026-11-20"];
-  const steps = days.map((day, i) => ({ day, subject: `A change (#${i + 1})`, files: { "rules.md": `**Early rule** holds, ${i}.\n${i >= 4 ? "**Fresh rule** holds.\n" : ""}` } }));
+  const steps = days.map((day, i) => ({ day, subject: `A change (#${i + 1})`, files: { "AGENTS.md": `**Early rule** holds, ${i}.\n${i >= 4 ? "**Fresh rule** holds.\n" : ""}` } }));
   const h = scratchHistory("pruning-shallow-", steps), early = { lead: "Early rule" }, fresh = { lead: "Fresh rule" };
   const whole = h.clone("whole"), cut = h.clone("cut", 3);
   ok(joinedIn(early, whole) === 6 && joinedIn(fresh, whole) === 2, "in a whole clone each rule counts the merged pull requests since it joined", `${joinedIn(early, whole)} / ${joinedIn(fresh, whole)}`);
@@ -178,6 +179,22 @@ ok(open(r, null, "2026-11-02").at === "2026-11-02" && r.prunings.length === 3, "
   ok(counter.joined(early) === null && counter.joined(fresh) === 2 && /git fetch --unshallow/.test(counter.gap() ?? "") && joinedCounter(whole).gap() === null,
     "a list of rules keeps the first refusal, for the command to fail with, and no rule's count stands for another's", String(counter.gap()));
   ok(startOf(whole) === "2026-11-01" && startOf(cut) === null, "the core's start is its first commit's day in a whole clone, and unknown in a shallow one, whose first commit is its boundary's", `${startOf(whole)} / ${startOf(cut)}`);
+
+  // Reuse the YAML test's scripts and packages. A recorded correction makes the list ask when the early rule joined.
+  for (const dir of ["scripts", ".packages"]) fs.renameSync(path.join(yamlFixture, dir), path.join(cut, dir));
+  fs.mkdirSync(path.join(cut, ".github/workflows"), { recursive: true });
+  fs.mkdirSync(path.join(cut, path.dirname(RECORD)), { recursive: true });
+  fs.writeFileSync(path.join(cut, RECORD), JSON.stringify({ prunings: [{ at: days.at(-1), recorded: true, prevented: { "AGENTS.md: Early rule": 1 } }] }));
+  // The stand-in has no answers. Asking it would make the command fail before it could give the shallow history mend.
+  const { env, ghData } = ghStandIn(scratchEnv(h.src, h.dir), h.dir, h.src);
+  fs.writeFileSync(ghData, "{}");
+  const cli = (script, ...args) => spawnSync(process.execPath, [script, ...args],
+    { cwd: cut, encoding: "utf8", env: { ...env, GITHUB_REPOSITORY: "someone/project", CORE_PACKAGES_UNREACHED: "1" } });
+  const prune = cli("scripts/pruning.mjs"), fixes = cli("scripts/fixes.mjs", "--since", days[0]);
+  ok(prune.status === 1 && prune.stdout === "" && /^FAIL: the list could not be made: the clone is shallow.*the day the rule joined.*Mend: run git fetch --unshallow.*\r?\n$/u.test(prune.stderr) && mended(prune.stderr),
+    "the pruning command refuses a partial rule list and gives the mend on stderr", `${prune.status} ${prune.stdout}${prune.stderr}`);
+  ok(fixes.status === 1 && fixes.stdout === "" && /^FAIL: the clone is shallow.*--since 2026-11-01 reaches before it.*Mend: run git fetch --unshallow.*\r?\n$/u.test(fixes.stderr) && mended(fixes.stderr),
+    "the fixes command gives the shallow history mend before asking for closed bugs or printing a partial count", `${fixes.status} ${fixes.stdout}${fixes.stderr}`);
 }
 
 // ---- run, a failure says its mend ----

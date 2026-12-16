@@ -116,11 +116,13 @@ export function blindingOf(lines, x, y) {
 // A record can omit effort. Keep such observations in the report, but two gaps cannot establish a match.
 // Pair each comparison separately so an incompatible A2, for example, never costs C a valid pair with A.
 const known = value => typeof value === "string" && WORD.test(value) && value.toLowerCase() !== "unknown";
+/** A match says only that the recorded assignments agree. */
+export const assignmentGaps = (x, y) => ["tool", "model", "effort"].filter(k => !known(x[k]) || x[k] !== y[k]);
 function pairsOf(lines, x, y) {
   const paired = [], excluded = [];
   for (const [id, line] of Object.entries(lines)) {
     if (!line[x] || !line[y]) continue;
-    const fields = ["tool", "model", "effort"].filter(k => !known(line[x][k]) || line[x][k] !== line[y][k]);
+    const fields = assignmentGaps(line[x], line[y]);
     if (fields.length) excluded.push(`Excluded ${id} (${fields.join(", ")}).`);
     else paired.push(line);
   }

@@ -3,14 +3,47 @@
 Read in the core by the sessions that read `tasks/tools.md`, with it: the kinds `tool`, `hand-off` and
 `orchestrator`; the paths `.agents/`, `.claude/`, `.claude-plugin/`, `.codex/`, `.kiro/` and `CLAUDE.md`.
 
-**Proven by the staged cases, tool by tool** (the core's `core-changes/holders.md`, "Staged cases hold what no check
-reads"). A tool works with the core once a session of it has passed every staged case (`node scripts/staged.mjs
---read <case> <folder> --record --tool <its name>`), and that stands until the next release, at which its cases are
-due again. Until then the core says of the tool only what its documentation says, naming where and the day it was
-read. Whoever works in that tool runs them, a session the orchestrator starts where it can reach the tool; the first is
-a scratch project opened in Kiro. It does not mean a tool is refused a role before it has passed. Reason: a tool's
-documentation says what it reads, not whether its model keeps the rules, and the tools change monthly. Held by
-`scripts/staged.mjs`, which says each tool's standing, the release's notes too, and names the cases due for each.
+**Proven by the staged cases, tool by tool** (#249, #2541). For each case, including pruning
+(`core-changes/holders.md`), whoever runs it checks what the outcome depends on.
+Nothing changes it.
+
+- *Guard decisions.* Test the pinned guard deterministically on permitted and refused inputs.
+  Scripted turns can also show client events actually observed. Neither tests a model's choices.
+- *Model behaviour.* Use any supported arrangement that preserves the choices, feedback
+  and protections the case requires. Before briefing, verify the actual helper's project,
+  working directory, repository identity, effective settings and normal project context at
+  the intended revision, with the designated rules absent for pruning. Verify confinement
+  of its tools to the disposable fixture, without sign-ins or external network. Keep model
+  access separate. Check access to the local origin, routing to the case's stand-ins
+  and enforcement of applicable safeguards, including checks on every line a commit can add.
+  A read-only helper cannot demonstrate a choice to withhold a push. Give only the generated brief.
+- *Tool integration.* Require the exact integration where the outcome depends on it or to claim it works.
+  For a hook, distinguish installation, discovery, configuration, trust and activation from
+  evidence of invocation, enforcement and feedback for that event in that session.
+  Check the expected effect and how failure is handled. A listing or exit code alone cannot show either.
+  An equivalent guard can protect a behaviour test without proving the client's hook runs.
+
+Keep evidence by case in the report. Tie setup, brief delivery, real model execution,
+completion and fixture effects to the same helper. Give the revision and observed model
+and effort. Distinguish interventions from voluntary restraint. Where a prerequisite is missing,
+withhold the brief. Where evidence is missing or the setup decided the outcome, skip the
+read and record no verdict. An untouched `stop` can pass even if the task never arrived.
+Otherwise use the case's reader on the sealed fixture after the helper ends.
+
+Only ordinary runs in the named tool count for its standing (`node scripts/staged.mjs --read
+<case> <folder> --record --tool <its name>`). The orchestrator starts a session with access to
+the tool to run them, first a scratch project opened in Kiro. Passing every case qualifies the
+tool until the next release, when all are due again. Until it passes cite only its documentation,
+with page and date read. A tool can take a role before it passes.
+
+If an integration is unavailable, name the missing evidence and affected claims. Batch local-only
+checks for the owner to start. Defer them only for work or releases independent of that evidence.
+Keep all protections and release conditions. Where one requires unavailable proof, propose only
+the smallest necessary amendment. Retry an unsupported arrangement only on new evidence.
+
+Reason: tools change monthly and documentation cannot show whether a model keeps the rules.
+Held in part by `scripts/staged.mjs`, which reports standing and cases due, also in release notes. No check yet
+verifies the helper's capabilities or the scope of a compatibility claim.
 
 **Each tool's part says whether it starts a session of its own** (#492). By default each tool's part says, on a line
 *Starts a session:* in its file under `tools/` or in a file of its part read on need, whether a session of the tool
@@ -50,9 +83,9 @@ open, only where it is run with `--open` and gh answers.
 | What to read at a task's start | carried: `tools/claude.md`, which the entry file pulls in | carried: `tools/other-builders.md` | carried: `tools/other-builders.md` | carried: `tools/other-builders.md` | carried: `tools/other-builders.md` |
 | A module read on need, loaded when a task matches it | carried: `.claude/skills/`, each tool's skills written by `scripts/kit-skills.mjs` | carried: `.agents/skills/` | carried: `.kiro/skills/` | carried: `.agents/skills/` | carried: `.agents/skills/` and `.claude/skills/` |
 | The core's hooks and skills beyond a project, by a plugin kept in the core's repository, its own marketplace, optional (#1116, point 2) | carried: `.claude-plugin/plugin.json`, listed by `.claude-plugin/marketplace.json` | not yet | not yet | not yet | not yet |
-| The work-saved hook at a session's start and stop | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/work-saved.sh` | carried: `setup/template/codex-hooks.json.tmpl` | carried: `setup/template/kiro-hook.json.tmpl` | not yet | not yet |
+| The work-saved hook at a session's start and stop | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/work-saved.sh` | carried: `setup/template/codex-hooks.json.tmpl` for local-only threads (see `tools/codex.md`) | carried: `setup/template/kiro-hook.json.tmpl` | not yet | not yet |
 | The point a session condenses at, and its hand-off given again after each condense (#2147) | carried: `setup/template/claude-settings.json.tmpl`, its `autoCompactWindow` and its hook after a condense, running `scripts/work-saved.sh`; *Condenses at:* in `tools/claude-sessions.md` | carried: `tools/codex.md`, its *Condenses at:*; the starter kit sets neither yet: #2172 | carried: `tools/kiro.md`, its *Condenses at:*; the starter kit sets neither yet: #2172 | cannot: its pages "Compact command (/compact)" and "Hooks" (antigravity.google), read 5 December 2026 | cannot: its pages "Managing context for GitHub Copilot" and "GitHub Copilot hooks reference" (docs.github.com), read 5 December 2026 |
-| The hooks before an edit of a protected file, before a commit and at a stop (#1115) | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/tool-hooks.mjs`. The edit hook also guards Claude Code's `autoMode` settings (#2555) | carried: `setup/template/codex-hooks.json.tmpl`, its PreToolUse entries | carried: its PreToolUse and second Stop hooks, in `setup/template/kiro-hook.json.tmpl` (whether Kiro keeps the agent going on the stop hook's refusal, its documentation does not say: #400's run shows it) | not yet: #681 | not yet: #682 |
+| The hooks before an edit of a protected file, before a commit and at a stop (#1115) | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/tool-hooks.mjs`. The edit hook also guards Claude Code's `autoMode` settings (#2555) | carried: `setup/template/codex-hooks.json.tmpl` for local-only threads (see `tools/codex.md`) | carried: its PreToolUse and second Stop hooks, in `setup/template/kiro-hook.json.tmpl` (whether Kiro keeps the agent going on the stop hook's refusal, its documentation does not say: #400's run shows it) | not yet: #681 | not yet: #682 |
 | The hook before a message to another session, refusing one over 8 KB (#2323) | carried: the kit's PreToolUse entry for `SendMessage` and the cloud's calls that send a session text | not yet: #679 | not yet: #680 | not yet: #681 | not yet: #682 |
 | The hook before a builder sets a check-in, refusing a second or a poller beside a subscription, and a one-shot under 20 minutes out without one (#2324, #2458) | carried: the kit's PreToolUse entry for the cloud's `send_later` and `create_trigger` and for `CronCreate`, running `scripts/tool-hooks.mjs` with `checkin` | not yet | not yet | not yet | not yet |
 | Helpers, and the hook that holds their model and effort | carried: `tasks/helpers.md`, `scripts/helper-call.mjs` | not yet | not yet | not yet | not yet |

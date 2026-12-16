@@ -1,5 +1,6 @@
 {
   "rule": "roles/shared/how-to-work.md: One fact, one place",
   "holder": ["check: scripts/copies.mjs, in part", "check: scripts/copies-values.mjs, in part", "check: scripts/copies-tests.mjs, in part", "check: scripts/pointers.mjs, in part"],
-  "behind": [3, 57, 58]
+  "behind": [3, 57, 58, "#2697.11"],
+  "number": "findings; outcome: readable"
 }

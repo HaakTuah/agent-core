@@ -73,7 +73,7 @@ export const CHANGE_MARKS = {
 export const FIRST_READS = ["javascript"];
 
 // The language of each file of code the readers follow, by its extension; a file of none is no code to them.
-const LANGUAGE = new Map([...CODE.map(e => [e, "JavaScript and TypeScript"]), [".cs", "C#"], [".py", "Python"]]);
+const LANGUAGE = new Map([...CODE.map(/** @returns {[string, string]} */ e => [e, "JavaScript and TypeScript"]), [".cs", "C#"], [".py", "Python"]]);
 export const isCode = file => LANGUAGE.has(path.posix.extname(file));
 // The languages they read, by name (read-nothing.mjs says them).
 export const LANGUAGES = [...new Set(LANGUAGE.values())];
