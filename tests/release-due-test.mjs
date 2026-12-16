@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { CLOSES, DAYS, LINES, TITLE, closedSince, closesRead, closesSince, dueIssue, dueness, faultOf, ghApi, headed, loginsMasked, readGit, routeSaid, trialRuns, withFault } from "../scripts/release-due.mjs";
 import { DUE } from "../scripts/look.mjs";
+import { RUN_FIELDS } from "../scripts/main-checks.mjs";
 import { trialRecord } from "../scripts/release-trial.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -153,10 +154,28 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
     "an unreadable conclusion or status on the commit tried proves no failure even where main's newest passed");
   const pushes = Array.from({ length: 100 }, (_, i) => ({ ...fullOf("push", "success"), id: i + 10 }));
   const reason = "the tests in full (their hourly run): failure";
+  ok(fullFault([...pushes, fullOf("schedule", null, 300)]) === null,
+    "a numeric status on page two is no finished failure");
+  ok(fullFault([...pushes, fullOf("schedule", {})]) === null,
+    "an object for a completed run's conclusion on page two is no failure");
+  ok(["", "unknown", "../failure", "<b>", ["failure"], "x".repeat(2000)].every(c => fullFault([fullOf("schedule", c)]) === null)
+    && fullFault([{ ...fail, status: "unknown" }]) === null,
+    "an unknown status or conclusion never becomes the reason for a renewed trial");
+  ok(fullFault([fullOf("schedule", "timed_out")])?.join() === "the tests in full (their hourly run): timed_out",
+    "a completed timeout still counts");
   ok(fullFault([...pushes, fail])?.join() === reason && fullFault([fail], [...pushes, pass])?.join() === reason,
     "the full run can be on the second page of either commit's tests");
   const rerun = { ...pass, id: 4, run_started_at: "2026-11-15T00:00:00Z" };
   const first = [fail, ...pushes.slice(1)];
+  ok(fullFault([...first, first.at(-1)]) === null,
+    "a repeated run between pages can hide a later pass on the commit tried even with the same total");
+  ok(fullFault([fail], [pass, ...pushes.slice(1), pushes.at(-1)]) === null,
+    "a repeated run between pages can hide a later failure on main too");
+  ok(fullFault([fail, fail]) === null && [0, "5", null, 2 ** 53].every(id => fullFault([{ ...fail, id }]) === null),
+    "a single page needs distinct positive run numbers too");
+  ok([{ event: null }, { path: null }, { event: "workflow_dispatch", display_title: {} }, { run_started_at: "never" }]
+    .every(fields => fullFault([fail, { ...rerun, ...fields }]) === null && fullFault([fail], [pass, { ...rerun, ...fields }]) === null),
+    "an unreadable run could change which full run started last on either commit");
   ok(fullFault(first)?.join() === reason && fullFault([...first, rerun]) === null,
     "a pass on a later page that started more recently clears a failure on the first page");
   ok(fullFault(page => page === 1 ? { total_count: 101, workflow_runs: first } : null) === null
@@ -165,12 +184,23 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
   ok([undefined, -1, 2, "1", "<b>", "../"].every(total_count => fullFault(() => ({ total_count, workflow_runs: [fail] })) === null)
     && fullFault(page => page === 1 ? { total_count: 101, workflow_runs: first } : { total_count: 100, workflow_runs: [fail] }) === null,
     "a missing, malformed or changing count or a short list proves no failure");
-  ok(fullFault(page => ({ total_count: 1000, workflow_runs: page === 10 ? first : pushes }))?.join() === reason,
+  const endingInFailure = n => [...Array.from({ length: n - 1 }, (_, i) => ({ ...pushes[0], id: n - i })), { ...fail, id: 1 }];
+  asked.length = 0;
+  ok(fullFault(endingInFailure(1000))?.join() === reason
+    && asked.filter(r => r.includes(`/workflows/tests.yml/runs?head_sha=${T}`)).at(-1).endsWith("&page=10"),
     "at the ten-page limit a failure on the last page still counts");
+  for (const total_count of [101, 1001]) {
+    ok(fullFault(() => ({ total_count, workflow_runs: endingInFailure(total_count) })) === null,
+      `a single page with ${total_count} distinct runs proves no failure even with a matching count`);
+  }
   asked.length = 0;
   ok(fullFault(() => ({ total_count: 1001, workflow_runs: first })) === null
-    && asked.filter(r => r.includes("/workflows/tests.yml/")).length === 10 && asked.at(-1).endsWith("&page=10"),
-    "past ten pages of tests the reading stops without inferring a fault or asking about main's full runs");
+    && asked.filter(r => r.includes("/workflows/tests.yml/")).length === 1 && asked.at(-1).includes(`head_sha=${T}`),
+    "a count past the ten-page limit stops the reading at once, before asking about main's full runs");
+  const argsOf = route => ghApi(route, false, (_, args) => ({ status: 0, stdout: args.join() }));
+  ok(argsOf(asked.at(-1)) === `api,${asked.at(-1)},--jq,${RUN_FIELDS}`
+    && asked.slice(0, -1).every(route => argsOf(route) === `api,${route}`),
+    "gh keeps just the fields of the tests workflow's runs and leaves push names and Windows run times intact");
   ok(fault({ tried: runs("failure"), tip: runs("failure") }) === null, "where main's newest has a failed check too, its fix has not merged: no renewed trial yet");
   ok(fault({ tried: runs(null) }) === null && fault({ tried: "not json" }) === null && fault({ release: [run(2, "2026-11-14T04:41:00Z")] }) === null && fault({ release: "none" }) === null,
     "a check still going, or a list or a run's jobs not read, makes no trial due: a reading never guesses one");

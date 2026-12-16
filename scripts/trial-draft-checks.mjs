@@ -8,6 +8,7 @@ import { own as ownMend } from "./own-mend.mjs";
 // What each check said, from GitHub's check runs and statuses: skipped, passed, failed or waiting, a name twice its worse.
 const RANK = { skipped: 0, passed: 1, failed: 2, waiting: 3 };
 const RUN = { skipped: "skipped", success: "passed", neutral: "passed", failure: "failed", timed_out: "failed", cancelled: "failed", action_required: "failed", startup_failure: "failed", stale: "failed" };
+export const knownConclusion = value => typeof value === "string" && Object.hasOwn(RUN, value);
 const STATUS = { success: "passed", failure: "failed", error: "failed", pending: "waiting" };
 export function saidOf(runs, statuses) {
   const out = Object.create(null);
@@ -21,7 +22,7 @@ export function saidOf(runs, statuses) {
 }
 
 // Each item of a list GitHub gives page by page at `route` under `key`, all of `total_count`: { items } or { why }.
-export function pagesOf(route, key, ask) {
+function pagesOf(route, key, ask) {
   const items = [];
   for (let page = 1; page <= 10; page++) {
     const got = ask(`${route}${route.includes("?") ? "&" : "?"}per_page=100&page=${page}`);

@@ -26,9 +26,10 @@ import { CORE } from "./core-address.mjs";
 import { aCommit, aLogin, aRepository, oneLine, parseBounded } from "./guards.mjs";
 import { LARGEST, linesOf } from "./queue.mjs";
 import { TRIAL, TRIAL_BRANCH, trialAt } from "./release-trial.mjs";
-import { TESTS, fullRun } from "./full-tests.mjs";
-import { MAIN_LEG, TRIED_LEG } from "./main-checks.mjs";
-import { pagesOf } from "./trial-draft-checks.mjs";
+import { TESTS, fullRun, inFull } from "./full-tests.mjs";
+import { MAIN_LEG, RUN_FIELDS, TRIED_LEG, runsAt } from "./main-checks.mjs";
+import { knownConclusion } from "./trial-draft-checks.mjs";
+import { timeOf } from "./moment.mjs";
 import { OWN, RELEASE, going, held } from "./releases.mjs";
 import { cutWay } from "./release-way.mjs";
 import { writersOf } from "./review-writers.mjs";
@@ -49,8 +50,11 @@ const gitIn = dir => args => gitExec(args, { cwd: dir, encoding: "utf8", stdio: 
 // wherever it stands, an account being no part of what the look may log.
 export const loginsMasked = text => text.replace(/\/collaborators\/[^/\s"]+/gu, "/collaborators/<login>");
 export const routeSaid = route => loginsMasked(route.split("?")[0]);
+const TEST_RUNS = `/actions/workflows/${path.basename(TESTS)}/runs?`;
 export const ghApi = (route, head = false, run = spawnSync) => {
-  const r = run("gh", ["api", ...(head ? ["-i"] : []), route], { encoding: "utf8", maxBuffer: 1 << 26, timeout: 60000 });
+  // Push checks need names and Windows retries need creation times, both omitted by RUN_FIELDS.
+  const fields = route.includes(TEST_RUNS) ? ["--jq", RUN_FIELDS] : [];
+  const r = run("gh", ["api", ...(head ? ["-i"] : []), route, ...fields], { encoding: "utf8", maxBuffer: 1 << 26, timeout: 60000 });
   if (r.status !== 0) throw new Error(`gh could not read ${routeSaid(route)}: ${loginsMasked(String(r.stderr ?? r.error)).trim().slice(0, 200)}`);
   return r.stdout;
 };
@@ -128,22 +132,29 @@ export function faultOf(repo, tried, tip, since, ask = ghApi) {
   return reasons.length ? reasons : null;
 }
 
+// A missing run can hide a later retry. runsAt checks counts and distinct IDs across pages but hands a
+// single page back as it came. Check the fields that classify runs before inFull, then the results it uses.
+function readableTests(list) {
+  const runs = list?.workflow_runs;
+  if (!Array.isArray(runs) || runs.length !== list.total_count) return false;
+  if (runs.length <= 100) {
+    const ids = runs.map(r => r?.id);
+    if (ids.some(id => !Number.isSafeInteger(id) || id < 1) || new Set(ids).size !== runs.length) return false;
+  }
+  if (runs.some(r => r.path !== TESTS || !["push", "pull_request", "workflow_dispatch", "schedule"].includes(r.event)
+      || (r.event === "workflow_dispatch" && typeof r.display_title !== "string"))) return false;
+  return inFull(list).every(r => r.status === "completed" && knownConclusion(r.conclusion) && timeOf(r.run_started_at) !== null);
+}
+
 // The tests in full of the commit tried, as fullRun reads them, where their newest run finished other than passed and
 // those of main's newest passed: none where either is unread, still going or not run yet.
 function fullFault(repo, tried, tip, read) {
   const full = sha => {
-    const route = `repos/${repo}/actions/workflows/${path.basename(TESTS)}/runs?head_sha=${sha}&branch=main`;
-    // A re-run on a later page can be the newest. A count that changes mid-read gives no verdict.
-    let total;
-    const { items } = pagesOf(route, "workflow_runs", url => {
-      const body = read(url);
-      total ??= body?.total_count;
-      return { body: body?.total_count === total ? body : undefined };
-    });
-    return items && items.length === total ? fullRun({ workflow_runs: items }) : undefined;
+    const list = runsAt(`repos/${repo}${TEST_RUNS}head_sha=${sha}&branch=main`, read);
+    return readableTests(list) ? fullRun(list) : undefined;
   };
   const why = full(tried);
-  if (typeof why !== "string" || !why.startsWith("the tests in full (") || waiting(why) || why.endsWith(": unreadable")) return [];
+  if (typeof why !== "string" || !why.startsWith("the tests in full (")) return [];
   return full(tip) === null ? [oneLine(why).slice(0, 120)] : [];
 }
 
