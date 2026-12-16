@@ -124,6 +124,27 @@ if (process.platform !== "win32") {
 }
 
 {
+  const dir = project(), config = JSON.parse(fs.readFileSync(path.join(dir, ".github/unused.json"), "utf8"));
+  const current = "tests/unused-config/unused-baseline.json", previous = config.baseline;
+  config.baseline = current;
+  const file = path.join(dir, current);
+  fs.mkdirSync(path.dirname(file));
+  give(dir, two);
+  fs.writeFileSync(file, JSON.stringify({ "scripts/a.mjs": { exports: 3 } }));
+  const original = { "scripts/a.mjs": { exports: 2 } };
+  const from = "main";
+  const oldBase = (_, c) => c.baseline === previous ? original : null;
+  let rejected = "";
+  try { check(dir, config, { from, at: oldBase }); } catch (e) { rejected = e.message; }
+  ok(/holds more than main's/u.test(rejected) && rejected.includes(`from ${previous} at main`),
+    "moving the core baseline cannot hide growth against a base that still holds the previous path", rejected);
+  fs.writeFileSync(file, JSON.stringify(original));
+  ok(check(dir, config, { from, at: oldBase }).length === 1, "an unchanged moved baseline passes against a base with the previous path");
+  const updatedBase = (_, c) => c.baseline === current ? original : { "scripts/a.mjs": { exports: 1 } };
+  ok(check(dir, config, { from, at: updatedBase }).length === 1, "a base with the current path supplies the comparison");
+}
+
+{
   const none = project({ installed: false });
   let r = run(none);
   ok(r.code === 1 && /read nothing: knip is not installed in tests\/unused\//u.test(r.text) && /node scripts\/install\.mjs unused/u.test(r.text) && mended(r.text, { from: root }), "in the core, a knip that is not installed fails, saying how to install it", r.text);

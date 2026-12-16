@@ -244,10 +244,14 @@ ok(lines.includes("/.claude/skills export-ignore") && kept(skill) && !stays(skil
   "the core's Claude skills stay out of projects, still subject to trial");
 const loaded = tracked.filter((file) => /(?:^|\/)(?:CLAUDE|CLAUDE\.local|AGENTS)\.md$|(?:^|\/)\.claude\/rules\//.test(file) && !kept(file));
 ok(lines.includes("/AGENTS.md export-ignore") && lines.includes("/CLAUDE.md export-ignore") && loaded.length === 0, "no rule file Claude Code loads by itself stands in the copy (#2590)", loaded.join(" "));
-// The exceptions pin test tools and map the suites. Projects run none of them (#614).
-const tool = (file) => /^tests\/(?:mutation|lint|unused)\/(?:package\.json|package-lock\.json|\.npmrc)$/.test(file) || file === "tests/parts.json" || file === "tests/pure-sync-fixture.mjs" || file === windowsFixture;
+// The exceptions pin and configure test tools and map the suites. Projects run none of them (#614, #555).
+const knipConfig = ["knip.jsonc", "unused.json", "unused-baseline.json"].map(file => `tests/unused-config/${file}`);
+const tool = (file) => /^tests\/(?:mutation|lint|unused)\/(?:package\.json|package-lock\.json|\.npmrc)$/.test(file)
+  || knipConfig.includes(file) || file === "tests/parts.json" || file === "tests/pure-sync-fixture.mjs" || file === windowsFixture;
 const strays = tracked.filter((file) => file.startsWith("tests/") && !/^tests\/[^/]+-test\.mjs$/.test(file) && !tool(file));
 ok(strays.length === 0, "tests/ holds the core's tests alone, their fixtures, tool packages and parts map, so nothing a project runs can lean on a file the copy leaves out (#614)", strays.join(" "));
+ok(knipConfig.every(file => tracked.includes(file) && kept(file) && !tracked.includes(`.github/${path.basename(file)}`)),
+  "the core's Knip inputs are tracked under tests/ and have no duplicate in the project copy (#555)");
 
 // the core's archive unpacked into a folder whose path tar would misread were it given: GNU tar unquotes a backslash's
 // escape in it (`kits\now` as Windows writes the path, a line's end), and Windows' own tar knows no --force-local (#1212)

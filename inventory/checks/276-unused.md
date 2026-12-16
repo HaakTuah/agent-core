@@ -1,4 +1,4 @@
-- `scripts/unused.mjs`, `.github/unused.json`, `.github/knip.jsonc`, `.github/unused-baseline.json`, `tests/unused/`:
+- `scripts/unused.mjs`, `tests/unused-config/unused.json`, `tests/unused-config/knip.jsonc`, `tests/unused-config/unused-baseline.json`, `tests/unused/`:
   runs knip, a tool that only runs, over a copy of the core's scripts and tests and fails an export no file imports
   above the baseline, naming it and its mend, or a baseline larger than the branch's it merges into (#591); `tests.yml`
   runs it, installed from `tests/unused/`'s lock file by `install.mjs unused`. *Runs:* any session and the runners, in

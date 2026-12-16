@@ -1,0 +1,7 @@
+{
+  "tool": "tests/unused",
+  "knip": "tests/unused-config/knip.jsonc",
+  "baseline": "tests/unused-config/unused-baseline.json",
+  "reads": ["scripts", "tests"],
+  "paths": ["scripts"]
+}
