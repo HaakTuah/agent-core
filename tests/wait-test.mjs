@@ -38,6 +38,20 @@ const page2 = [{ merged_at: at(56), updated_at: at(56), head: { sha: sha("c") } 
 const paged = route => (route.includes("/pulls?") ? JSON.stringify([page1, page2][Number(/&page=(\d+)/.exec(route)[1]) - 1] ?? []) : JSON.stringify({ check_runs: checks[/commits\/(\w+)\//.exec(route)[1][0]] }));
 const deep = measure({ repo: "o/n", count: 2, gh: paged });
 ok(deep.median === 300 && deep.read === 2, "the newest merges are found past a page of older ones updated lately", JSON.stringify(deep));
+// A genuine empty list gives an empty sample. A missing page invalidates the entire sample (#2523).
+for (const empty of [() => "[]", route => route.includes("/pulls?") ? JSON.stringify(pulls) : '{"check_runs":[]}']) {
+  const sample = measure({ repo: "o/n", gh: empty });
+  ok(sample.read === 0 && sample.billedRead === 0 && !sample.unread && !pushWait("o/n", ".", null, empty).includes("GitHub did not answer"),
+    "an empty pull request or check run list has zero observations", JSON.stringify(sample));
+}
+for (const [where, bad] of [[/pulls.*&page=1$/, ""], [/pulls.*&page=2$/, "{}"], [/commits\/b/, '{"check_runs":null}']]) {
+  const interrupted = route => where.test(route) ? bad : paged(route);
+  const sample = measure({ repo: "o/n", count: 2, gh: interrupted });
+  const lines = pushWait("o/n", ".", null, interrupted);
+  ok(sample.median === null && sample.billed === null && sample.read === null && sample.billedRead === null
+    && lines === `${line(sample)}\n${billedLine(sample)}` && lines.match(/not read \(GitHub did not answer/gu)?.length === 2,
+    `an unread list at ${where} leaves neither a partial wait nor a partial bill`, lines);
+}
 let m = measure({ repo: "o/n", count: 2, mark: 600, gh });
 ok(m.median === 300 && m.read === 2, "the last merged pull requests are read, newest first, one not merged left out", JSON.stringify(m));
 ok(/5\.0 min, the median of the last 2 merged pull requests' checks, within its mark of 10\.0 min/.test(line(m)), "the state report's line gives the median within its mark", line(m));
