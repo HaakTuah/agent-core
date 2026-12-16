@@ -74,7 +74,7 @@ export const modules = new Map();
 const once = (key, ask) => { if (!modules.has(key)) modules.set(key, ask()); return modules.get(key); };
 // A run keeps small blobs by git object within their repository (#2460). Above that budget, textOf still reads a
 // batch at a time, holding only the current batch's bytes and decoding each file when asked for it. A single path's
-// fallback (which may see replace objects) never supplies another path's text.
+// fallback (which may see replace objects) takes precedence only for that path and revision.
 export const texts = new Map();
 const TEXT_KEPT = 1 << 16, TEXT_ALL = 1 << 26, BATCH = 4096, BYTES = 1 << 23;
 const planned = new Map();
@@ -90,13 +90,14 @@ function keep(key, text) {
   return text;
 }
 export function textOf(root, rev, at) {
+  const pathKey = `${root}\0${rev}\0${at}`;
+  if (texts.has(pathKey)) return texts.get(pathKey);
   const key = keyOf(root, blobAt(listing(root, rev), at));
   if (texts.has(key)) return texts.get(key).toString("utf8");
   if (planned.has(key)) current = fetchBatch(root, planned.get(key));
   const body = current.get(key);
   if (body) return keep(key, body).toString("utf8");
-  const pathKey = `${root}\0${rev}\0${at}`;
-  return texts.has(pathKey) ? texts.get(pathKey) : keep(pathKey, textAt(root, rev, at));
+  return keep(pathKey, textAt(root, rev, at));
 }
 // The listing names the objects directly, replace objects unread. Leave a failed call to textAt for each path, as
 // before. A batch has at most BATCH headers (SHA-256, type, size and both line ends fit in 80 bytes each).

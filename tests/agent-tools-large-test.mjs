@@ -95,6 +95,8 @@ for (const [n, what] of [[300, "a path 300 folders deep, a file on each"], [1500
   prefetch(dir, "main", ["b", "README.md"]);
   prefetch(dir, "HEAD", ["README.md"]);
   ok(single === files.d && textOf(dir, "main", "b") === full, "a path read with git's replacement never supplies a batch's unreplaced object");
+  ok(textOf(dir, "HEAD", "a") === files.d, "reading the shared blob leaves the first path's replacement intact");
+  ok(textOf(dir, "main", "b") === full, "rereading the replaced path leaves the shared blob intact");
   ok(textOf(dir, "main", "README.md") === "a\n" && textOf(dir, "HEAD", "README.md") === "b\n", "the same path with changed contents is read separately");
 }
 // (what git ignores of them is still left unread where it is asked together with the rest, and a file the project tracks
