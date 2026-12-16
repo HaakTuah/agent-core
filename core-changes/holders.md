@@ -141,10 +141,10 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
 - **Rules are pruned by their numbers** (#303; #2407). By default with every second monthly state report, and in a
   month whose report a session of a newer generation of model takes than the last pruning's (`node scripts/pruning.mjs
   --due --model <its id>`), the session that takes the report runs each staged case with the rules it holds taken out
-  (`scripts/pruning.mjs --set`, then `--read` only for a qualified run, as above). It records the counts
-  (`--record`) in a separate PR and adds the list `node scripts/pruning.mjs` prints as a note on the report.
-  The list answers three questions of each rule of
-  the floor, the modules, `AGENTS.md` and `core-changes/`, each from a record, never a guess: does it change what
+  (`scripts/pruning.mjs --set`, then `--read` only for a run qualified under "Proven by the staged cases, tool by tool").
+  It records counts (`--record`) in a separate PR and posts the `node scripts/pruning.mjs` list on the report.
+  The list answers three questions of each rule of the floor, the modules, `AGENTS.md`
+  and `core-changes/`, each from a record, never a guess: does it change what
   happens (its staged case fails without it, a step for its check failed on a pull request in any counted span since the core's
   start, or an issue marked `correction` names it on a line `Rule:` as one that would have prevented it, a record that
   can say yes but never alone a no); does it reach the session when its case comes up (read at a
