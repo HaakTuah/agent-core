@@ -44,8 +44,7 @@ Finish the most at full quality and least lifetime cost.
 - **No description left untrue:** a change updates, in the same PR, every place that describes
   what it changes (the *descriptions*). Dated records stay as they were.
 - **Keep it lean.** Improve examples as you go. Seek reuse first (`tasks/code-shape.md`).
-  Each PR drops what it replaces, comments out or leaves unused.
-  Reason: agents copy. No holder yet.
+  PRs drop all they replace, comment out or leave unused. Reason: agents copy. Held partly by core CI.
 - **Split by meaning, from the start:** each file holds one thing people look up on its own, as
   small as that thing is; new work goes into its own file.
   - A split goes in its own PR, behaviour proven unchanged; a file past the *size marks*' split mark asks, before it is
