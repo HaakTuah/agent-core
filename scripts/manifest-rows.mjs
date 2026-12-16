@@ -25,7 +25,7 @@ function listIndent(marker) {
   return marker[0].length - gap + (gap > 4 || !gap ? 1 : gap);
 }
 
-function topLevel(lines, visible) {
+function topLevel(lines, visible, listContinuations) {
   let end = null;
   let indent = 0;
   let separated = false;
@@ -46,7 +46,10 @@ function topLevel(lines, visible) {
       const continuesItem = indent && (content >= indent || (!separated && !BLOCK.test(line)));
       separated = false;
       emptyItem = false;
-      if (continuesItem) return "";
+      if (continuesItem) {
+        listContinuations?.add(i);
+        return "";
+      }
       const marker = LIST.exec(line);
       indent = marker ? listIndent(marker) : 0;
       if (marker) {
@@ -102,12 +105,12 @@ function tableRows(lines, visible) {
   return standalone.every(({ line }) => /^ {0,3}\|[ \t]*\*/u.test(line)) ? standalone : [];
 }
 
-function looseRow(lines, name) {
+function looseRow(lines, name, listContinuations) {
   let stop = 0;
   for (const [i, line] of lines.entries()) {
     if (i < stop) continue;
-    if (tableHeader(line, lines[i + 1]) && !tableHeader(line, lines[i + 1], true)) stop = tableEnd(lines, i + 2);
-    else if (ROW.exec(line)?.[1] === name) return true;
+    if (tableHeader(line, lines[i + 1]) && (listContinuations || !tableHeader(line, lines[i + 1], true))) stop = tableEnd(lines, i + 2);
+    else if ((!listContinuations || (listContinuations.has(i) && line.startsWith("|"))) && ROW.exec(line)?.[1] === name) return true;
   }
   return false;
 }
@@ -121,15 +124,19 @@ export function slotRows(manifest, name, { closingPipe = true, rejectLoose = fal
   const lines = String(manifest ?? "").replaceAll(/\r\n?/gu, "\n").split("\n");
   // Mark source blank lines so seen() can remove those inside hidden blocks along with their contents.
   const marked = lines.map(line => BLANK.test(line) ? BLANK_MARK : line).join("\n");
-  const visible = topLevel(lines, seen(marked).split("\n"));
+  const shown = seen(marked).split("\n"), listContinuations = rejectLoose ? new Set() : null;
+  const visible = topLevel(lines, shown, listContinuations);
   const rows = tableRows(lines, visible).flatMap(({ line, raw }) => {
     const row = ROW.exec(line) ?? ROW.exec(raw);
     if (row?.[1] !== name) return [];
     return [line === raw ? cellOf(row[2], closingPipe) : ""];
   });
-  // A follows declaration outside the selected table can stop a sync without selecting its channel.
-  if (rejectLoose && !rows.length && looseRow(visible, name)) return [""];
-  return rows;
+  if (!rejectLoose || rows.length) return rows;
+  if (looseRow(visible, name)) return [""];
+  // Column-one declarations used to count even on a list continuation. Refuse them outside a table without using their value.
+  if (!listContinuations.size) return rows;
+  const withLists = visible.map((line, i) => listContinuations.has(i) ? shown[i] : line);
+  return looseRow(withLists, name, listContinuations) ? [""] : rows;
 }
 
 export function slotChoice(manifest, name, { closingPipe = true } = {}) {

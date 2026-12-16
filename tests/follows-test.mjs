@@ -44,6 +44,16 @@ ok(followsOf(`1. Example:\n${main}`, { login: "someone-else", type: "User" }) ==
   "a bare row continued inside a numbered item leaves the default in place");
 ok(followsOf(`## Slots\n- Project settings.\n\n<!-- Note -->\n${tableAfterList.replace("someone-else", OWNER)}${releases}`) === "releases",
   "a comment after a separating blank leaves the explicit release choice in place");
+const beforeDifferences = owner => `${manifest(owner).replace("| Slot | Here |", "## Slots\n| Slot | Here |")}
+## Differences\n\n- "13 November 2026, a declared note": left undone here on purpose.\n`;
+const looseReleases = "| *follows* | `releases` |\n", looseMain = "| *follows* | `main` |\n";
+ok(followsOf(`${beforeDifferences(OWNER)}${looseReleases}`) === null,
+  "a legacy follows row appended to a Differences list refuses the channel instead of taking the owner's default");
+ok(followsOf(`${beforeDifferences("someone-else")}${looseMain}${looseReleases}`) === null,
+  "conflicting legacy follows rows appended to a Differences list leave no channel to infer");
+ok(followsOf(beforeDifferences(OWNER)) === "main" && followsOf(beforeDifferences("someone-else")) === "releases"
+  && followsOf(`## Slots\n- Example:\n${tableAfterList}${looseMain}`) === "releases",
+  "an absent follows row and a complete list example leave the owners' defaults in place");
 ok([" | *follows* | `releases` | example", " | *follows* | `releases`", " | *follows* | `releases` | <!-- example -->"]
   .every(row => followsOf(`${slots}${main}${row}`) === null), "a second follows row refuses even if its cell has trailing text or a missing pipe");
 ok(followsOf(manifest(OWNER, "| *follows* | releases |\n")) === null && followsOf(manifest(OWNER, "| *follows* | `main` or `releases` |\n")) === null && followsOf(manifest(OWNER, "| *follows* | `tags` |\n")) === null, "a row that says anything else, or says it without backticks, gives no answer");
