@@ -16,17 +16,18 @@ export class Refused extends Error {}
 export const refuse = (what, mend) => { throw new Refused(own`${what}. Mend: ${mend}`); };
 export const json = text => parseBounded(text || "null");
 
-// A full tenth page or a missing row can hide the removal of a label. Expose that uncertainty to merge-wait.mjs.
+// An invalid page, a full tenth page or a missing row can hide the removal of a label.
 export function timeline(repo, n, gh) {
-  const all = [];
+  const all = [], perPage = 100;
   let complete = true;
   for (let page = 1; page <= 10; page++) {
-    const rows = listPage(`repos/${repo}/issues/${n}/timeline?per_page=100&page=${page}`, gh);
+    const rows = listPage(`repos/${repo}/issues/${n}/timeline?per_page=${perPage}&page=${page}`, gh);
+    if (rows.length > perPage) return { rows: all, complete: false };
     for (const e of rows) {
       if (e && typeof e === "object") all.push(e);
       else complete = false;
     }
-    if (rows.length < 100) return { rows: all, complete };
+    if (rows.length < perPage) return { rows: all, complete };
   }
   return { rows: all, complete: false };
 }

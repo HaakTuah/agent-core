@@ -125,9 +125,10 @@ Issue numbers refer to agent-core.
   with no reason, and by the scheduled look, whose state report gives the median.
 - **Ready work has a time mark**. By default the scheduled look takes the last 30 pull requests merged into the
   default branch. From each wait between the last marking ready (opening if never a draft) and merge it subtracts
-  the time labeled `needs-owner`, counting each moment once. Where the timeline is incomplete it keeps that pull
-  request's elapsed wait and says so. The look compares the median of those waits, before rounding, with the
-  config's "merge-wait" mark, 8 hours where it gives none, raised only with a reason as "wait" is.
+  the time labeled `needs-owner`, counting each moment once. The one condition that changes it: where the timeline
+  is incomplete, the look keeps that pull request's elapsed wait and says so. The look rounds the median of those
+  waits to a tenth of an hour before comparing it with the config's "merge-wait" mark, 8 hours where it gives none,
+  raised only with a reason as "wait" is.
   While the median exceeds the mark the look keeps "Ready pull requests wait past the mark" open. It closes the
   issue at or below the mark. The issue splits the full elapsed wait of each pull request over the mark
   (reviews, rounds of fixes, turn in the line, checks and the owner), gives the sums and names the slowest
@@ -136,6 +137,6 @@ Issue numbers refer to agent-core.
   (`roles/orchestrator.md`, "A new lane only where it merges sooner"), as its first line says. The monthly state
   report gives both medians and the elapsed 90th percentile beside the merge line's measure. It does not mean a
   pull request fails or merges past a gate for its time, a review or check is cut or a builder holds back fixes.
-  Reason: a quick push or turn can
-  hide a long wait, and waiting for the owner alone must never hold other work (floor rule 14). Held in part by
+  Reason: a quick push or turn can hide a long wait, and waiting for the owner alone must never hold other work
+  (floor rule 14). Held in part by
   the scheduled look and the shape check, as "wait" is. Nothing yet checks that the orchestrator follows the hold.

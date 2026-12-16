@@ -184,20 +184,50 @@ ok(held.laneMedian === 10 && /lane median of 10.0 h/.test(detail) && /#4: 15 h \
 const many = sample(Array(30).fill(9), Object.fromEntries(Array.from({ length: 15 }, (_, i) => [i + 1, [off(4), label(1), label(3), label(5), off(6)]])));
 ok(many.read === 30 && many.laneMedian === 7 && many.median === 9, "sort label events, union repeated adds and count two intervals on each of half of 30 PRs");
 const near = sample([9], { 1: [label(0), off(0.99)] });
-ok(near.laneMedian === 8.01 && issue(near).body && !issue(sample([9], { 1: [label(0), off(1)] })).body,
-  "an unrounded median just over the mark holds, an exact tie releases");
+const justOver = sample([9], { 1: [label(0), off(0.949)] });
+ok(near.laneMedian === 8 && !issue(near).body && justOver.laneMedian === 8.1 && /lane median of 8.1 h/.test(issue(justOver).body),
+  "deduct precise intervals, then round the median to tenths before comparing it to the mark");
+const unlabeledNear = sample([8.01], {});
+ok(unlabeledNear.laneMedian === unlabeledNear.median && !issue(unlabeledNear).body && !issue(sample([9], { 1: [label(0), off(1)] })).body,
+  "a wait that rounds to the mark closes the issue with and without owner time");
 const reranked = sample([7, 9, 11, 13], { 1: [label(2)], 3: [label(4)] });
 ok(reranked.laneMedian === 6.5, "subtract on every observation before ranking, including waits below the mark");
+const afterMerge = sample([10], { 1: [label(1), off(3), { event: "unlabeled", label: { name: 42 }, created_at: at(12) }] });
+ok(afterMerge.laneMedian === 8 && afterMerge.pulls[0].ownerSpans?.length === 1 && !issue(afterMerge).body,
+  "a malformed label after merge does not spoil the valid owner interval during the wait");
+const ready = { event: "ready_for_review", created_at: at(2) };
+const beforeOpen = sample([11], { 1: [label(-1), ready] });
+ok(beforeOpen.laneMedian === 9 && /incomplete.*#1/i.test(issue(beforeOpen).body),
+  "an impossible label transition before opening leaves owner time unknown and keeps elapsed time");
+const duringDraft = sample([11], { 1: [label(1), ready] });
+ok(duringDraft.laneMedian === 0 && !issue(duringDraft).body,
+  "a label applied during the draft counts from ready through merge");
 
 for (const rows of [[label(1), { ...off(2), created_at: "soon" }], [label(1), null], [label(1), { event: "unlabeled" }],
   [label(1), { event: "ready_for_review" }], [off(1), label(3)], Array(100).fill(label(1))]) {
   const uncertain = sample([9], { 1: rows });
   ok(uncertain.laneMedian === 9 && /incomplete.*#1/i.test(issue(uncertain).body), "an incomplete timeline keeps elapsed time and names the PR");
 }
+const oversized = [...Array(98).fill({ event: "commented", created_at: at(22) }), label(21), off(25), { event: "ready_for_review", created_at: at(25) }];
+const timelineReads = [];
+const overfull = measure({ repo: "o/n", count: 1, gh: route => {
+  if (!route.includes("issues/3/timeline")) return gh(route);
+  timelineReads.push(route);
+  return JSON.stringify(route.endsWith("page=1") ? oversized : []);
+} });
+ok(timelineReads.length === 1 && overfull.median === 10 && overfull.laneMedian === 10 && /incomplete.*#3/i.test(issue(overfull).body),
+  "an overfull timeline page contributes no ready mark or label events and keeps the elapsed wait");
 for (const route of ["o/n", "state=open", "timeline"]) {
   const read = repo => measure({ repo, gh: r => (route === "o/n" ? r === "repos/o/n" : r.includes(route)) ? "{}" : gh(r) });
   ok(dueIssue({ repo: "o/n", manifest }, read, root, none, none).unread, `no list or branch at ${route} leaves the issue alone`);
 }
+const withClosed = rows => measure({ repo: "o/n", gh: route => route.includes("state=closed") ? JSON.stringify(rows) : gh(route) });
+for (const rows of [[{}], [pulls[0], { merged_at: "soon" }]]) {
+  const unreadClosed = dueIssue({ repo: "o/n", manifest }, () => withClosed(rows), root, none, none);
+  ok(unreadClosed.body === null && unreadClosed.unread, "a malformed closed pull request row leaves the issue alone");
+}
+ok(withClosed([]).read === 0 && !issue(withClosed([])).body && !issue(withClosed([])).unread,
+  "a genuinely empty closed pull request list allows the issue to close");
 const broken = issue(held, n => inlineOf("o/n", n, r => r.endsWith("page=1") ? JSON.stringify(Array(100).fill({})) : "{}"));
 ok(/checks or comments/.test(broken.unread), "an unread second inline page leaves the issue alone");
 

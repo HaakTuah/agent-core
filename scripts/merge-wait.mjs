@@ -44,9 +44,8 @@ export const HELD = { owner: "waiting on the owner (`needs-owner`)", fixes: "rou
 const HOUR = 3600000;
 
 const tenth = x => Math.round(x * 10) / 10;
-// Compare the median before rounding. Display elapsed hours and the nearest-rank 90th percentile in tenths.
-const median = xs => { const s = [...xs].sort((a, b) => a - b), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
-export const medianOf = xs => xs.length ? tenth(median(xs)) : null;
+// Round each median and the elapsed nearest-rank 90th percentile to tenths of an hour.
+export const medianOf = xs => { const s = [...xs].sort((a, b) => a - b), k = s.length >> 1; return s.length ? tenth(s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2) : null; };
 export const p90Of = xs => { const s = [...xs].sort((a, b) => a - b); return s.length ? tenth(s[Math.ceil(0.9 * s.length) - 1]) : null; };
 
 // The pull requests open now, ready and draft apart, of at most 10 pages.
@@ -70,14 +69,15 @@ export function measure({ repo, count = COUNT, gh = ghApi }) {
   const pulls = [];
   merged.forEach((p, i) => {
     if (i === 0 && merged.length > count) return;
-    const { rows, complete } = timeline(repo, p.number, gh), done = timeOf(p.merged_at), ready = readyIn(rows) ?? timeOf(p.created_at);
+    const { rows, complete } = timeline(repo, p.number, gh), done = timeOf(p.merged_at), opened = timeOf(p.created_at);
+    const ready = readyIn(rows) ?? opened;
     if (ready === null || ready > done) refuse(`no valid start for #${p.number}`, "check its opening and ready times");
-    const spans = complete ? ownerSpans(rows, ready, done) : null;
+    const spans = complete ? ownerSpans(rows, ready, done, opened) : null;
     pulls.push({ number: p.number, ready, merged: done, before: i > 0 ? timeOf(merged[i - 1].merged_at) : null, hours: (done - ready) / HOUR, rows, ownerSpans: spans });
   });
   const hours = pulls.map(p => p.hours);
-  const waits = pulls.map(p => p.merged - p.ready - (p.ownerSpans?.reduce((sum, [a, b]) => sum + (b - a), 0) ?? 0));
-  return { read: pulls.length, pulls, median: medianOf(hours), p90: p90Of(hours), laneMedian: waits.length ? median(waits) / HOUR : null, open: openNow(repo, gh) };
+  const waits = pulls.map(p => (p.merged - p.ready - (p.ownerSpans?.reduce((sum, [a, b]) => sum + (b - a), 0) ?? 0)) / HOUR);
+  return { read: pulls.length, pulls, median: medianOf(hours), p90: p90Of(hours), laneMedian: medianOf(waits), open: openNow(repo, gh) };
 }
 
 // The spans of a commit's checks, each the latest run of a check that ran, from its start to its end: [[from, to], ...],
@@ -110,23 +110,25 @@ const inlineRow = c => ({ in_reply_to_id: Number.isSafeInteger(c.in_reply_to_id)
 const at = e => timeOf(e.created_at ?? e.submitted_at ?? e.committer?.date);
 
 // A missing event, unknown label or unreadable transition can hide a removal, so deduct nothing on that PR.
-function ownerEvents(rows, merged) {
+function ownerEvents(rows, merged, opened) {
   const events = [];
   for (const e of rows) {
     if (!text(e.event) || (e.event === "ready_for_review" && timeOf(e.created_at) === null)) return null;
     if (e.event !== "labeled" && e.event !== "unlabeled") continue;
-    if (!text(e.label?.name)) return null;
-    if (e.label.name !== "needs-owner") continue;
     const t = timeOf(e.created_at);
-    if (t === null) return null;
-    if (t <= merged) events.push({ t, on: e.event === "labeled" });
+    if (t !== null && t > merged) continue;
+    const label = text(e.label?.name);
+    if (!label) return null;
+    if (label !== "needs-owner") continue;
+    if (t === null || t < (opened ?? -Infinity)) return null;
+    events.push({ t, on: e.event === "labeled" });
   }
   return events.sort((a, b) => a.t - b.t);
 }
 
 // A label is either on or off. Repeated adds cannot reset its start. Clip the disjoint spans to the wait.
-function ownerSpans(rows, ready, merged) {
-  const events = ownerEvents(rows, merged), out = [];
+function ownerSpans(rows, ready, merged, opened = null) {
+  const events = ownerEvents(rows, merged, opened), out = [];
   if (!events) return null;
   let since = null;
   for (const { t, on } of events) {
@@ -198,8 +200,7 @@ export function line(m, mark) {
   if (!m?.read) return "- the wait from ready to merge: not read (no merged pull request could be read).";
   const unknown = m.pulls.filter(p => p.ownerSpans === null).map(p => `#${p.number}`);
   const note = unknown.length ? ` Incomplete timelines for ${unknown.join(", ")}. Elapsed time retained, owner time unknown.` : "";
-  const lane = m.laneMedian > mark && tenth(m.laneMedian) <= mark ? `just over ${mark}` : m.laneMedian.toFixed(1);
-  return `- the wait from ready to merge: of the last ${m.read} merged pull requests, a median of ${m.median.toFixed(1)} h and a 90th percentile of ${m.p90.toFixed(1)} h from a pull request's last marking ready to its merge, a lane median of ${lane} h excluding \`needs-owner\` against the mark of ${mark} h; open when read, ${m.open.ready} ready and ${m.open.draft} draft (\`merge-wait.mjs\`).${note}`;
+  return `- the wait from ready to merge: of the last ${m.read} merged pull requests, a median of ${m.median.toFixed(1)} h and a 90th percentile of ${m.p90.toFixed(1)} h from a pull request's last marking ready to its merge, a lane median of ${m.laneMedian.toFixed(1)} h excluding \`needs-owner\` against the mark of ${mark} h; open when read, ${m.open.ready} ready and ${m.open.draft} draft (\`merge-wait.mjs\`).${note}`;
 }
 
 // The state report's line, read through gh, which says "not read", and why, where GitHub did not answer.
