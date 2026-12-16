@@ -427,7 +427,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - what an agent tool hands the core's hooks before an edit, before a shell command, before a message to another session, before a check-in is set and at a stop, which the tool
      writes from the agent's call and so holds what outsiders' text led it to, and what a commit may add: read by
      `scripts/tool-hooks.mjs` (#1115, #1861, #2323, #2324), run from `main`'s copy alone, so past the shared reader below, as the
-     merge-report hook is; only the paths an edit names (a field, or the files a patch names), the shell command, the
+     merge-report hook is; only the paths an edit names (a field, or the files a patch names), whether a Claude Code
+     Edit or Write to `settings.json` or `settings.local.json` supplies the `autoMode` key in its new text, the shell command, the
      session's id (else the record's path), the folder and whether a stop follows one are taken from the input, and of a message only the call's name and its text's size in bytes, the text counted, never kept or quoted, and an input it cannot read let through; of a call that sets a check-in
      only its id, name, recurrence and moment (minutes, a time or a cron expression), and of the session's record, the
      transcript at the path that input gives, with tool results and so outsiders' text in it, only the first message's
