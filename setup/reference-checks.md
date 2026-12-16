@@ -95,6 +95,13 @@ For the part each check plays, see [what each check leaves out](../README.md#wha
   `TODO`, `XXX`, `FIXME`, "to be added"; `pr-head.mjs`, #1136); the lines only of a pull request opened since the
   project's copy held them. The original cost line is recognised by its opening (#750).
   A launcher snapshot must match the printed line in full and stand alone.
+  In the core's own repository, for pull requests opened since the base gained
+  `pr-figures.mjs` (#1968), it also compares exact byte counts with the pull request's head. A sentence can open
+  with a file's path in backticks and "is N bytes" (the regular file as git stores it) or "under the split mark
+  (N bytes of M)", "the reviewer's start is N bytes of M" (any role, cap optional), or "the size marks leave a
+  project builder's start N bytes after it". If the head and the merge differ in the files that measure a
+  start, it says to check those figures in review and still checks the named files' sizes.
+  The check asks for no count. Estimates, dated records and other wording stay with the reviews.
 - **Session usage from a launcher.** The description takes one observation where available.
   Without one, use the usual missing-line mark. Running `session-cost.mjs` with no arguments
   now prints nothing even with local records. It leaves old private tallies alone. Existing PR

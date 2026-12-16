@@ -140,6 +140,7 @@
     "tests/pr-description-form-test.mjs": "rest",
     "tests/pr-description-time-test.mjs": "rest",
     "tests/pr-description-yes-test.mjs": "rest",
+    "tests/pr-figures-test.mjs": "rest",
     "tests/weakened-test.mjs": "rest",
     "tests/done-when-test.mjs": "rest",
     "tests/milestones-test.mjs": "rest",

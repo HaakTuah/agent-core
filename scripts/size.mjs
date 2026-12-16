@@ -88,7 +88,7 @@ export const AGENTS = { file: "AGENTS.md", mark: 18 * 1024 };
 // spelled exactly so.
 export const PROJECT = { what: "the core's part of a project builder's start", mark: 39 * 1024 };
 // A role's cap, its line in CAPS with AGENTS.md's share where its start counts that file.
-const capOf = (role, agents = true) => CAPS[role] === undefined ? undefined : CAPS[role] + (agents ? AGENTS.mark : 0);
+export const capOf = (role, agents = true) => CAPS[role] === undefined ? undefined : CAPS[role] + (agents ? AGENTS.mark : 0);
 // What a cap is called in a failure: a role's, or AGENTS.md's share of every role's.
 const nameOf = role => (role === AGENTS.file ? `${AGENTS.file}'s share of every role's start` : `the role ${role}`);
 const WRITERS = ["OWNER", "MEMBER", "COLLABORATOR"]; // GitHub's own word for who wrote a comment, not the comment's
