@@ -330,13 +330,15 @@ ok(throughBlind && throughKey && fs.existsSync(path.join(elsewhere, "7", "keep.t
 fs.unlinkSync(path.join(folder, "blind-key"));
 
 // --- the merged pull request's reviews and checks, through a stand-in host ---
-const note = (login, body) => ({ at: "2026-01-03T00:00:00Z", user: { login, type: "User" }, body });
+const postedAt = "2026-01-03T00:00:00Z";
+const note = (login, body) => ({ id: login === "owner" ? 15 : 16, author_association: "OWNER",
+  created_at: postedAt, updated_at: postedAt, user: { login, type: "User" }, body });
 const first = "1".repeat(40), last = "2".repeat(40);
 const original = { number: 7, merged_at: "2026-01-04T00:00:00Z", merge_commit_sha: merged, commits: 2, head: { sha: last } };
 const answers = {
   "repos/owner/core/pulls/7?": [original],
-  "repos/owner/core/issues/7/comments?": [note("owner", "Code review: abc1234\nStance: regular.\n\nBlocking findings: 2.\nOther findings: 1.\nScore: 7 of 10.\n"),
-    note("someone", "Code review: abc1234\n\nBlocking findings: 9.\nOther findings: 9.\nScore: 1 of 10.\n")],
+  "repos/owner/core/issues/7/comments?": [note("owner", "Code review: " + first + "\nStance: regular.\n\nBlocking findings: 2.\nOther findings: 1.\nScore: 7 of 10.\n"),
+    note("someone", "Code review: " + first + "\n\nBlocking findings: 9.\nOther findings: 9.\nScore: 1 of 10.\n")],
   "repos/owner/core/pulls/7/comments?": [],
   "repos/owner/core/pulls/7/commits?": [{ sha: first, parents: [{ sha: base }] }, { sha: last, parents: [{ sha: first }] }],
 };
@@ -346,6 +348,14 @@ const mergedOn = h => readFolder(folder, source, h, () => [{ conclusion: "succes
 const hosted = mergedOn(host);
 ok(hosted.blocking === 2 && hosted.other === 1 && hosted.score === 7 && hosted.twice === 1,
   "the merged pull request's row reads its reviews on the host, the owner's account's alone, and the work its checks found twice", JSON.stringify(hosted));
+const direct = from => mergedOn({ ...host, comments: () => [note("owner", [
+  "Code review: " + first, "Base: " + from, "Reader: initial", "Writers: builder", "Effects: none",
+  "Reason: Added text.", "Checks: Read `a.txt`. Private detail.", "Stance: regular.", "Blocking findings: 1.", "Other findings: 0.",
+].join("\n"))] });
+const round = direct(base), evidence = print([round], []);
+ok(round.blocking === 1 && round.rounds?.[0].id === 15 && evidence.includes("initial") && evidence.includes("primary")
+  && evidence.includes(base) && evidence.includes(first) && !evidence.includes("Private detail") && direct(merged).blocking === null,
+  "the report identifies the original reading and checks the declared base against the merge's first-parent history");
 const silent = mergedOn({ ...host, comments: () => { throw new Error("no answer"); } });
 ok(silent.blocking === null && silent.other === null && silent.score === null && silent.twice === 1, "a host that does not answer on the reviews leaves them not read, never none", JSON.stringify(silent));
 const incomplete = mergedOn({ ...host, commits: () => [{ sha: first, parents: [{ sha: base }] }] });

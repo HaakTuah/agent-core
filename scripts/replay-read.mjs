@@ -12,7 +12,7 @@
 //                    start, it fails), a head that failed and was then changed counted; none named, not read;
 //   reviews          of the rebuild, the files reviews/*.md in its folder, each in the posted form (review-lines.mjs),
 //                    the first round's, which the decision rule tests, and its fix round's in reviews/fix/, kept apart;
-//                    of the pull request merged, its comments on the host (gh), through review-comments.mjs's perPull,
+//                    of the pull request merged, its comments on the host (gh), through replay-attribution.mjs,
 //                    the owner's account the repository's; one not read is "not read", never none;
 //   blind verdicts   <folder>/blind/<id>/verdict.md's ranking and guesses (replay-judge.mjs), the letters read through
 //                    the key <folder>/blind-key/<id>.json, the id as replay-record.mjs's idOf gives it;
@@ -35,11 +35,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { grid } from "./core-cost.mjs";
 import { timeOf } from "./moment.mjs";
-import { blockingOf as pullBlocking } from "./builder-trial.mjs";
-import { FIVE, findingsOf } from "./review-record.mjs";
+import { originalOf } from "./replay-attribution.mjs";
 import { checksOn } from "./review-checks.mjs";
 import { SHA } from "./review-stands.mjs";
-import { blockingOf, otherOf, perPull, postedKind, scoreOf } from "./review-comments.mjs";
+import { blockingOf, otherOf, postedKind, scoreOf } from "./review-comments.mjs";
 import { leadsOut, parseBounded } from "./guards.mjs";
 import { ID, branchOf, idOf, keyFrom, recordFrom } from "./replay-record.mjs";
 import { LETTERS, VERDICT_FORM, judgedOf, lettersFor } from "./replay-judge.mjs";
@@ -96,16 +95,7 @@ export function reviewsOf(files) {
   return { read: posted.length, blocking: sumRead(posted.map(f => blockingOf(f.body))), other: sumRead(posted.map(f => otherOf(f.body))), score: mean(scores) };
 }
 
-/** What the merged pull request's reviews found on the host, from its issue comments and inline comments as GitHub's
- *  API gives them and the owner's account: { blocking, other, score }, each null where not read, and the counts null
- *  where no review of the five is found there, as reviewsOf reads none. */
-export function originalOf(issueComments, inline, owner) {
-  const reviews = perPull(issueComments, inline, owner), any = FIVE.some(key => reviews[key].got);
-  const blocking = any ? pullBlocking(reviews) : null, all = any ? findingsOf(reviews) : null;
-  const scores = issueComments.filter(c => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase() && POSTED.includes(postedKind(c.body)))
-    .map(c => scoreOf(c.body)).filter(s => s !== null);
-  return { blocking, other: blocking === null || all === null ? null : all - blocking, score: mean(scores) };
-}
+export { originalOf };
 
 /** Each row's place in the judge's ranking and the judge's guesses on it, from `blind`: { id: { key, rank, guesses } },
  *  the key mapping a letter to a setup or "merged" (replay-judge.mjs's judgedOf). */
@@ -160,6 +150,20 @@ function comparisons(rows) {
   return lines;
 }
 
+// Only aliases, comment IDs, commit names and counts leave the reader. The app gives aggregate evidence.
+function reviewLines(rows) {
+  const table = [["PR", "role", "reader", "comment", "state", "blocking", "other", "score", "head", "base"]];
+  for (const row of rows.filter(r => r.setup === "merged")) {
+    for (const r of [...(row.rounds ?? []), ...(row.hosted ?? [])]) {
+      table.push([`#${row.pr}`, r.role, r.reader ?? "-", fmt(r.id), r.state ?? "aggregate",
+        fmt(r.blocking), fmt(r.other), fmt(r.score), r.head ?? "-", r.base ?? "-"]);
+    }
+  }
+  return table.length === 1 ? [] : [
+    "Host reviews. Readers and bases are declarations. Each reader and role counts once per revision. Disputed counts stay unknown. Scores average the known readings. Partial hosted counts are lower bounds.",
+    grid(table), ""];
+}
+
 /** The printout, from the rows read (one a replay, and one a merged pull request, its setup "merged"), what was not,
  *  the staged cases' verdicts and how often the judge named the merged change (mergedGuessed). */
 export function print(rows, unread, staged = {}, guessed = { named: 0, right: 0 }) {
@@ -169,8 +173,8 @@ export function print(rows, unread, staged = {}, guessed = { named: 0, right: 0 
   const out = [`Replays read: ${replays.length}, of ${new Set(replays.filter(r => r.pr !== null).map(r => r.pr)).size} pull requests${lines.size ? ` and ${lines.size} queue lines` : ""}. Each a mean over those it was read for (how many: in brackets); a measure not read is "-", never zero.`,
     ...[...lines].filter(([, issues]) => Array.isArray(issues)).map(([id, issues]) => `${id}: #${issues.join(", #")}`),
     "Work done twice: the heads whose checks failed and were then changed (review-checks.mjs's count). The rows \"merged\" read the host's checks and reviews of the pull requests merged. Blind rank: the judge's place for it, 1 the best.", "",
-    "Tool and model are recorded labels only. Effective settings are unknown. Later fault repeated is 1 for yes and 0 for no. Host reviews are aggregate counts without attribution by round.",
-    ...comparisons(rows),
+    "Tool and model are recorded labels only. Effective settings are unknown. Later fault repeated is 1 for yes and 0 for no.",
+    ...comparisons(rows), ...reviewLines(rows),
     "All recorded rows, including local diffs with unverified merges. Overlap is shared paths divided by all paths in either change.",
     groupLines(rows, r => r.setup === "merged" ? "merged" : `${r.setup}, ${r.tool}, ${r.model}`, "setup, tool, model"), "",
     groupLines(replays, r => r.tool, "tool"), "", groupLines(replays, r => r.model, "model"), "",
@@ -388,20 +392,37 @@ function oneHead(commits, head) {
 }
 
 // GitHub can truncate a PR's list of commits. A partial list cannot tell how many heads failed before the tip.
-function hostFailures(host, pull) {
+function hostFailures(host, pull, commits) {
   if (!wholeSha(pull.head?.sha) || !Number.isSafeInteger(pull.commits) || pull.commits < 1) return null;
-  const commits = host.commits(pull.number);
   if (!Array.isArray(commits) || commits.length !== pull.commits || !commits.every(linkedCommit) || !oneHead(commits, pull.head.sha)) return null;
   return checksOn(commits, host.runsOf)?.failed ?? null;
 }
 
+// A PR commit the host lists by name is evidence even if the list is too short to count rework.
+// A combined reading names a default-branch checkout, possibly earlier than the merge's first parent.
+function reviewContext(source, merged, pull, commits) {
+  const heads = new Set([pull.head?.sha, ...commits.map(c => c?.sha)].filter(wholeSha));
+  let history;
+  const onMain = base => {
+    if (!source) return false;
+    try {
+      history ??= new Set(git(source, ["--no-lazy-fetch", "rev-list", "--first-parent", `${merged}^1`]).split("\n"));
+      return history.has(base);
+    } catch { return false; }
+  };
+  return { merged_at: pull.merged_at, heads, onMain };
+}
+
 /** The original row for a recorded merge, with host measures only for a confirmed pull (confirmedPull).
  *  Keep the exact merge and paths alongside the counts so the pairs survive outside the printed tables. */
-export function mergedRow(pr, lines, host, pull, merged) {
+export function mergedRow(pr, lines, host, pull, merged, source) {
   let reviews = { blocking: null, other: null, score: null }, twice = null;
   if (pull) {
-    try { reviews = originalOf(host.comments(pr), host.inline(pr), host.owner); } catch { /* (not read) */ }
-    try { twice = hostFailures(host, pull); } catch { /* (not read) */ }
+    const read = what => { try { return what(pr); } catch { return null; } };
+    const commits = read(host.commits);
+    try { twice = hostFailures(host, pull, commits); } catch { /* (not read) */ }
+    const context = reviewContext(source, merged, pull, Array.isArray(commits) ? commits : []);
+    reviews = originalOf(read(host.comments), read(host.inline), host.owner, context);
   }
   return { id: String(pr), pr, line: null, setup: "merged", tool: "-", model: "-", merged, verified: Boolean(pull), overlap: null, ...lines, twice, ...reviews };
 }
@@ -427,7 +448,7 @@ export function readFolder(folder, source, host, runsOf = checkRun, check = null
       if (mergedLines) mergedOf.set(record.pr, { lines: { ...mergedLines, base: record.base }, pull, merged: record.merged });
     } catch (e) { unread.push(shown(`${name} (${String(e.message).split("\n")[0]})`)); }
   }
-  for (const [pr, { lines, pull, merged }] of mergedOf) rows.push(mergedRow(pr, lines, host, pull, merged));
+  for (const [pr, { lines, pull, merged }] of mergedOf) rows.push(mergedRow(pr, lines, host, pull, merged, source));
   const blind = matchingPackets(rows, folder, source);
   return { rows: withBlind(rows, blind), unread, guessed: mergedGuessed(blind) };
 }
@@ -469,8 +490,8 @@ export const hostReader = (repo, pages, runsOf) => ({
     const rows = pages(`repos/${repo}/pulls/${pr}?`, "{number, merged_at, merge_commit_sha, commits, head: {sha: .head.sha}} | @json");
     return rows.length === 1 ? rows[0] : null;
   },
-  comments: pr => pages(`repos/${repo}/issues/${pr}/comments?`, ".[] | {at: .created_at, user: {login: .user.login, type: .user.type}, body} | @json"),
-  inline: pr => pages(`repos/${repo}/pulls/${pr}/comments?`, ".[] | {in_reply_to_id, at: .created_at, commit_id, original_commit_id, user: {login: .user.login, type: .user.type}, body} | @json"),
+  comments: pr => pages(`repos/${repo}/issues/${pr}/comments?`, ".[] | {id, created_at, updated_at, author_association, user: {login: .user.login, type: .user.type}, body} | @json"),
+  inline: pr => pages(`repos/${repo}/pulls/${pr}/comments?`, ".[] | {id, in_reply_to_id, original_commit_id, created_at, updated_at, user: {login: .user.login, type: .user.type}, body} | @json"),
   commits: pr => pages(`repos/${repo}/pulls/${pr}/commits?`, ".[] | {sha, parents: [.parents[] | {sha}]} | @json"),
   runsOf,
 });
