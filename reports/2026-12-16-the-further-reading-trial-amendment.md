@@ -1,0 +1,106 @@
+# Can the core compare current reading with revised C reliably?
+
+For #692 point 13 use this procedure under the [owner's amendment](https://github.com/HaakTuah/agent-core/issues/692#issuecomment-7775412723)
+to the [proposal](https://github.com/HaakTuah/agent-core/issues/692#issuecomment-7770003365)
+and “Finding out is a task of its own” in `tasks/planning.md`. It replaces conflicting
+instructions in the [10 December plan](2026-12-10-the-further-reading-trial-plan.md)
+and its predecessors. Retain the other safeguards. Release 10 and the first trial's
+19 December measure 5 follow-up stay independent.
+
+## Before any builder starts
+
+1. Verify [the prerequisites](https://github.com/HaakTuah/agent-core/issues/692#issuecomment-7589973886)
+   in #2537 order. Complete pruning and subsequent checks (#1968, #2407, `reports/unheld/`,
+   #2471), account for settled #1118 and applicable #692 points 8–12, then recount whole
+   holders with `node scripts/holders.mjs`. Keep conditional moves off main.
+2. Use the 10 December plan's tested setups at green starts and its replay eligibility,
+   exclusions and kind limits. Freeze cutoffs, candidates, tree and brief hashes, criteria,
+   controls, outcomes, limits and recovery in the reviewed record before execution.
+   For each candidate reproduce both setups offline on the same pre-merge base. Check the
+   recorded trees, exact application and quick check. Leave out bases that need a fallback.
+   Freeze one task and acceptance brief as of PR opening. Screen every context for later
+   edits, history, discussions, answers, documentation, findings and memory. Even with
+   `--brief`, setup reads host metadata. Use the recorded host. A posting date cannot prove
+   mutable text. Exclude and explain unverifiable inputs.
+3. Declare applicable obligations independently. Use `scripts/reading-contrast.mjs` (#2829) to compare
+   required files, rules, checks and lookup on those trees. Verify actual bytes delivered
+   in advance, on demand and on failure. Check timing, deterministic failure delivery
+   and observability. Planned bytes alone cannot show actual reading. Improve coverage
+   and recheck. Require a material change to delivery of applicable rules per task.
+   Layout alone cannot qualify.
+4. Prove isolation separately from #2541. Test the actual launcher's access boundaries,
+   independent observation, packet separation and recovery offline. Keep the December plan's
+   isolated scratch copies, restricted tools, independent receiver, protected-file limits
+   and permission requirements. No extra spending, paid API, purchases, new sign-ins,
+   subscriptions, infrastructure or downstream work. No queue builds or winner PRs.
+
+## Freeze the six assignments
+
+Use ordinary first assignments over the previous 30 complete days where available, including
+failures and keeping retries with their original assignment. Choose routine configurations
+by use, cost, power and expected information, including weaker and intermediate builders
+alongside stronger ones where feasible. Keep role qualifications. No search-only builder.
+With three configurations assign two tasks each. Mix eligible kinds across the block.
+
+Draw independent random seeds for scheduling and blind packets. Freeze their digests and
+keep seeds and mappings with the receiver, away from participants. Use `rank` and
+`lettersFor` from `scripts/replay-judge.mjs` with decimal PR numbers as ids. Walk the frozen
+eligible list in ascending `rank(schedule, "pick:" + id)` order within the declared sampling
+slots. Designate the lowest `rank(schedule, "repeat:" + id)` per configuration for A2.
+Launch in `Object.values(lettersFor(schedule, id, repeat ? ["A","R","A2"] : ["A","R"]))`
+order. Record exclusions and assignments before building. Keep every started task.
+
+## Run and recover
+
+Reserve resources for whole tasks including follow-up. With three configurations, 15 builds,
+15 independent first readings and six rankings give an estimate of 36 starts. Ordinary
+verification, retries, fixes and recovery are covered. Historical providers, prices and
+dollar budgets no longer govern. Keep applicable limits. Investigate abnormal cost or
+repeated failure. Stop for leakage, failed isolation or critical failure. If a bound prevents
+follow-up, record the block as incomplete. Never stop for favourable results or decide by
+arm during the block.
+
+- Use `scripts/replay.mjs` (#2826), `--setup` with the frozen `--brief` and
+  `--revised <start>`. Match revision and initial state except the reading treatment,
+  task, acceptance, provider, assigned model and effort, tools, permissions, dependencies,
+  environment, obligations, retries, corrections, completion and resources. Give each build
+  its own fresh context. Retry a no-commit build once fresh. Preserve both attempts.
+  Rank a second empty submission last and leave its findings unknown. A missing build
+  cannot supply an empty submission.
+  Disclose a generation or access change as a break. Never pool mismatched pairs.
+- Use `--read` with `--revised <start>` for each wave and `--blind --seed` with the
+  separate packet seed. Verify every expected submission including designated repeats.
+  Inspect packets for leaks before delivery. Keep keys, setup clues, costs and other
+  judgments out. Give each strong independent reader only one anonymous submission
+  and the common requirements and evidence needed to check it. Correct blockers and
+  recheck afresh under the same controls. Preserve all required independent roles.
+  A fresh blinded judge ranks the final packet per task, including A2, against the
+  requirements. Allow ties. Record suspected unblinding. Never include a historical solution.
+- Checkpoint each attempt and judgment by digest with the receiver under the December
+  plan's disclosure limits. On recovery verify identity, isolation and outstanding
+  reservations before resuming. Preserve missing and invalid observations as such.
+
+## Read once
+
+Report A2 noise first, then per pair and configuration, model and tool. Keep failures,
+abandonments, incomplete work, reviews, retries, fixes, completion, omitted obligations,
+required checks, failed heads subsequently changed, blockers, ranks, later defects and
+regressions. Keep the December plan's separate staged measures including repeated
+`red-main`. Judge rare severe harms by staged cases alone. Distinguish assigned from
+verified execution. Report observed reading, uncertainty and confounders. Attribute only
+the combined changes under control. With assignment evidence alone, report its effect only.
+
+Use observed total native tokens for comparable complete builder work including failed
+attempts and fixes where available. Separate cache, reviewers, judges, CI and elapsed time.
+Keep missing observations unknown. Bytes, starts, calls and price estimates cannot show
+subscription savings.
+
+For a larger study take results, resources, expected information and updated power to the
+owner under proposal points 5–6. The confirmatory thresholds and minimums apply there alone.
+Under [#2537](https://github.com/HaakTuah/agent-core/issues/2537) a reviewed inconclusive
+record can meet Release 11's point 7 condition only if meaningful contrast, reliable
+measurement or adequate power proves infeasible within constraints after reasonable
+improvements. Show attempts, results, unknowns, alternatives, why further immediate cost
+is unjustified and measurable triggers to revisit. Difficulty, a first failure or unfinished
+prerequisites cannot suffice. Merge the record, retain current reading and the longer-term
+objective. Keep other deliverables and holds. The 20 KB objective follows adoption only.
