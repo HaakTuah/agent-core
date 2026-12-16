@@ -236,6 +236,7 @@ try {
     "if (false) assert.ok(choose(3));",
   ].join("\n"));
   sh("add", "-A");
+  const trees = sh("worktree", "list", "--porcelain");
   r = run([], { STRENGTH_BASE: "HEAD" });
   const reports = (where, result) => r.stdout.includes(where + " " + result);
   ok(r.status === 0 && reports("trial.yaml:1 workflow line", "Killed") && reports("trial.yaml:2 workflow line", "Survived")
@@ -245,6 +246,22 @@ try {
     && reports("one.mjs:7 empty assertion", "has no condition to prove") && reports("one.mjs:8 assertion", "Survived"),
   "the core reports caught and missed faults of all four kinds on changed lines, separate from the tool", r.stdout + r.stderr);
   ok(fs.readFileSync(path.join(dir, "src/cases.mjs"), "utf8") === code && !sh("diff"), "the trials changed no file of the working folder");
+  ok(sh("worktree", "list", "--porcelain") === trees, "reported trials remove their temporary worktree");
+
+  // #2760: make Git refuse the removal after running the trials. The lock survives later test invocations.
+  const recovery = scratchDir("strength-recovery-");
+  try {
+    fs.appendFileSync(path.join(dir, "cases/one.mjs"), "\nimport { spawnSync } from 'node:child_process';\nspawnSync('git', ['worktree', 'lock', '.']);\n");
+    sh("add", "--", "cases/one.mjs");
+    r = run([], { STRENGTH_BASE: "HEAD", TMPDIR: recovery, TEMP: recovery, TMP: recovery });
+    ok(r.status === 0 && r.stdout.includes("Extra trials in the core could not be measured") && r.stdout.includes("resolve the cleanup refusal")
+      && !r.stdout.includes("reported only:") && !/\b(?:Killed|Survived)\b/u.test(r.stdout),
+    "refused cleanup leaves the extra trials unmeasured and the primary verdict passes", r.stdout + r.stderr);
+    const kept = fs.readdirSync(recovery).find(name => name.startsWith("strength-cases-"));
+    ok(kept && fs.existsSync(path.join(recovery, kept, "copy", "src", "cases.mjs"))
+      && sh("worktree", "list", "--porcelain").includes("\nlocked") && /temporary worktree .*Mend: /u.test(r.stderr),
+    "refused cleanup names the remedy and leaves the locked worktree for recovery", r.stdout + r.stderr);
+  } finally { removeScratch(recovery); }
 } finally { removeScratch(dir); }
 
 console.log(`\n${count - failed} of ${count} passed`);

@@ -2,6 +2,8 @@
 
 Read in a project by the sessions that read `tasks/moves.md`, with it: the kinds `port` and `trial`.
 
+The cited issue is in agent-core.
+
 - **What the project would be built on today** (#515). By default a project's foundations stand as recorded, and one
   whose every record was argued as `tasks/choices.md` says, a new project's among them, has had them weighed so. The
   trigger: in a project whose records stood before, the sync that brings this rule reports its step

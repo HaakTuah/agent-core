@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { KINDS, NUMBER } from "./outcomes.mjs";
+import { sinceIncluding, timeOf } from "./moment.mjs";
 import { DIRECT } from "./pruning-record.mjs";
 import { ROOT } from "./rules.mjs";
 import { parseBounded } from "./guards.mjs";
@@ -12,6 +13,9 @@ import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { installed, notInstalled } from "./packages.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { runBlobs, stepHistory } from "./pruning-history.mjs";
+import { parseYaml } from "./parse-yaml.mjs";
+import { currentFiles, uncertainStep } from "./pruning-questions.mjs";
 import { pullNumberOf } from "./pull-number.mjs";
 guardProcess();
 
@@ -47,18 +51,23 @@ export function joinedCounter(root = ROOT) {
   return { joined: r => { try { return joinedIn(r, root); } catch (e) { gap ??= e.message; return null; } }, gap: () => gap };
 }
 
-// The workflows' named steps at `root`: { path: [{ name, run, lines }] }, read by the core's reader of YAML
-// (parse-yaml.mjs), `lines` those each spans (check-cost.mjs's stepLines); a workflow it cannot read has none, but
-// where the YAML package is not installed it throws, with the mend, rather than read every one as having none (#1849).
-export async function stepsAt(root = ROOT) {
+// Keep the span's batch reader beside the workflows without making it a workflow itself.
+const blobsOf = Symbol("blobsOf");
+
+// The workflows' named steps at `root`, with shared lookup of a recorded name in each workflow's history.
+// A workflow it cannot read has no steps. A missing YAML package prevents reading any of them.
+export async function stepsAt(root = ROOT, run) {
   if (!installed("yaml")) throw new Error(`no step of any workflow was read: ${notInstalled("yaml")}`);
-  const { parseYaml } = await import("./parse-yaml.mjs"), { stepLines } = await import("./check-cost.mjs"), dir = path.join(root, ".github", "workflows"), out = {};
+  const { stepLines } = await import("./check-cost.mjs"), dir = path.join(root, ".github", "workflows"), out = {};
+  const history = stepHistory(root, out, run);
+  out[blobsOf] = runs => runBlobs(root, out, runs, run);
   for (const f of fs.readdirSync(dir).filter(x => /\.ya?ml$/u.test(x))) {
     let yaml = {}, text = "";
     try { text = readOwn(path.join(dir, f), { root }); yaml = parseYaml(text); } catch { /* (none read) */ }
     const list = Object.values(yaml.jobs ?? {}).flatMap(j => (Array.isArray(j?.steps) ? j.steps : [])).filter(st => typeof st?.name === "string").map(st => ({ name: st.name, run: st.run ?? "" }));
-    const spans = stepLines(text, list);
-    out[`.github/workflows/${f}`] = list.map((st, i) => ({ ...st, lines: spans[i] }));
+    const file = `.github/workflows/${f}`, spans = stepLines(text, list);
+    out[file] = list.map((st, i) => ({ ...st, lines: spans[i] }));
+    out[file].resolve = history(file, text);
   }
   return out;
 }
@@ -66,12 +75,35 @@ export const holdersAt = async root => (await import("./holders.mjs")).named(roo
 
 // Each rule's findings from `from` on: `findings`, a Map ruleOf-key -> the merged pull requests whose reviews name it on
 // a line "Rule:" (review-record.mjs); `inline`, the inline comments read for it; and `merged`, those pull requests.
-async function findingsOf({ repo, from, to, owner, gh }) {
-  const { pagesOf } = await import("./labels.mjs"), { mergedIn } = await import("./cited.mjs"), { rulesNamed } = await import("./review-record.mjs");
-  const numberOf = url => Number(/\/(\d+)$/u.exec(String(url ?? ""))?.[1]), route = r => `repos/${repo}/${r}?since=${from}&sort=created&direction=asc`;
-  const issueComments = pagesOf(route("issues/comments"), gh), inline = pagesOf(route("pulls/comments"), gh), out = new Map(), merged = mergedIn(repo, from, to, gh);
+export async function findingsOf({ repo, from, to, owner, gh }) {
+  const { pagesOf } = await import("./labels.mjs"), { mergedIn } = await import("./cited.mjs"), { codexFind, rulesNamed } = await import("./review-record.mjs");
+  // A finding belongs to the merge, but its review can predate the span. Inline check costs
+  // still need the whole span, including comments on unmerged PRs. GitHub's since is exclusive.
+  const merged = mergedIn(repo, from, to, gh);
+  let earliest = Date.parse(from);
   for (const m of merged) {
-    const named = rulesNamed(issueComments.filter(c => numberOf(c.issue_url) === m.number), inline.filter(c => numberOf(c.pull_request_url) === m.number), owner);
+    const opened = timeOf(m.created_at);
+    if (opened === null) throw new Error(`pull request ${m.number} has no readable created_at`);
+    earliest = Math.min(earliest, opened);
+  }
+  const since = sinceIncluding(earliest);
+  const numberOf = url => Number(/\/(\d+)$/u.exec(String(url ?? ""))?.[1]), route = r => `repos/${repo}/${r}?since=${since}&sort=created&direction=asc`;
+  const pulls = new Set(merged.map(m => m.number)), out = new Map();
+  const userOf = c => ({ login: c.user?.login, type: c.user?.type });
+  const issueComments = pagesOf(route("issues/comments"), gh, c => {
+    const issue = numberOf(c?.issue_url);
+    if (!pulls.has(issue) || !(codexFind(c) || String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase())) return null;
+    return { issue, user: userOf(c), body: c.body, in_reply_to_id: c.in_reply_to_id };
+  });
+  // A weak check can be named even on a pull request that did not merge in this span (check-cost.mjs).
+  const inline = pagesOf(route("pulls/comments"), gh, c => {
+    if (!c || !codexFind(c)) return null;
+    const { pull_request_url, created_at, body, path, line, original_line } = c;
+    return { pull_request_url, created_at, body, path, line, original_line, user: userOf(c) };
+  });
+  const threads = Map.groupBy(issueComments, c => c.issue), finds = Map.groupBy(inline, c => numberOf(c.pull_request_url));
+  for (const m of merged) {
+    const named = rulesNamed(threads.get(m.number) ?? [], finds.get(m.number) ?? [], owner);
     for (const rule of named) out.set(rule, (out.get(rule) ?? 0) + 1);
   }
   return { findings: out, inline, merged };
@@ -92,7 +124,7 @@ export async function questionsOf({ repo, from, to, owner, gh, all, files, merge
   const ours = ownIn({ from, to, owner });
   const keyOf = new Map(all.map(r => [ruleOf(r.key), r.key])), byKey = m => Object.fromEntries([...m].map(([k, n]) => [keyOf.get(k), n]).filter(([k]) => k));
   const named = new Map();
-  for (const c of pagesOf(`repos/${repo}/issues?labels=correction&state=all&since=${from}`, gh).filter(ours)) {
+  for (const c of pagesOf(`repos/${repo}/issues?labels=correction&state=all&since=${sinceIncluding(Date.parse(from))}`, gh).filter(ours)) {
     for (const k of new Set(rulesIn(c.body ?? ""))) named.set(k, (named.get(k) ?? 0) + 1);
   }
   return { merged: merged.length, picked, bugs: bugsNaming(bugs.filter(ours), files), rounds: byKey(findings), prevented: byKey(named) };
@@ -121,7 +153,8 @@ async function outcomesOf({ repo, from, to, owner, gh }) {
 function pagedOf(route, key, gh) {
   const out = [];
   for (let page = 1; page <= 50; page++) {
-    const got = parseBounded(gh(`${route}&per_page=100&page=${page}`) || "{}")[key] ?? [];
+    const got = parseBounded(gh(`${route}&per_page=100&page=${page}`) || "{}")[key];
+    if (!Array.isArray(got)) throw new Error(`GitHub gave no ${key} list for ${route}`);
     out.push(...got);
     if (got.length < 100) break;
   }
@@ -134,18 +167,68 @@ function pagedOf(route, key, gh) {
 // steps reaches the record.
 export const firedOf = span => runsRead(span).fired;
 
-// The same runs read once for the checks' cost too (check-cost.mjs): { fired, ran: { step: { heads, prs, seconds } } },
+// A later span will never revisit a run created in this one. Refuse a partial snapshot before
+// --record writes its end, even if a rerun started between reading the run and its jobs.
+const active = row => row.status !== undefined && row.status !== "completed";
+function requireFinal(run, row, what) {
+  if (active(row) || !row.conclusion) throw new Error(`run ${run.id} has no final ${what} result. Retry --record once the run and its jobs finish`);
+}
+
+function stepsIn(run, gh, repo) {
+  const jobs = pagedOf(`repos/${repo}/actions/runs/${run.id}/jobs?filter=all`, "jobs", gh);
+  return jobs.flatMap(job => {
+    // With no job metadata, only a finished run with final step results supplies evidence.
+    if ("status" in job || "conclusion" in job || "completed_at" in job || !job.steps?.length) requireFinal(run, job, "job");
+    return job.steps ?? [];
+  });
+}
+
+// The same runs read once for the checks' cost too (check-cost.mjs). Save the version at which each workflow's
+// keys were assigned, plus the workflows with failures whose attribution remains unknown. Keep `ran` by step,
 // for each step of `known` the run read: the heads and the pull requests it failed on, and how long it ran each time
 // it passed or failed (a step skipped after a failure ran no time).
-export function runsRead({ repo, from, to, gh, known }) {
-  const fired = {}, ran = {}, read = x => x.path && Number.isInteger(x.id) && (!["success", "skipped"].includes(x.conclusion) || x.run_attempt > 1);
-  for (const run of pagedOf(`repos/${repo}/actions/runs?event=pull_request&created=${from.slice(0, 10)}..${to.slice(0, 10)}`, "workflow_runs", gh).filter(read)) {
-    for (const x of pagedOf(`repos/${repo}/actions/runs/${run.id}/jobs?filter=all`, "jobs", gh).flatMap(j => j.steps ?? [])) {
-      const id = `${run.path}#${x.name}`;
+export function runsRead({ repo, from, to, gh, known, steps }) {
+  const start = Date.parse(from), end = Date.parse(to);
+  const fireRevisions = {}, unreadFires = new Set();
+  const fired = {}, ran = {};
+  const read = x => typeof x.path === "string" && x.path.length && Number.isInteger(x.id)
+    && (active(x) || !["success", "skipped"].includes(x.conclusion) || x.run_attempt > 1);
+  const runs = pagedOf(`repos/${repo}/actions/runs?event=pull_request&created=${from.slice(0, 10)}..${to.slice(0, 10)}`, "workflow_runs", gh).filter(read).filter(run => {
+    // GitHub returns both calendar days. Assign all attempts by the run's creation time.
+    const created = timeOf(run.created_at);
+    if (created === null) throw new Error(`run ${run.id} has no readable created_at`);
+    if (!(created >= start && created < end)) return false;
+    requireFinal(run, run, "workflow");
+    return true;
+  });
+  const blobs = steps?.[blobsOf]?.(runs);
+  for (const run of runs) {
+    for (const x of stepsIn(run, gh, repo)) {
+      requireFinal(run, x, "step");
+      const match = runStep(steps, run, x?.name, blobs);
+      if (x?.conclusion === "failure") {
+        if (match === null) unreadFires.add(run.path);
+        if (match?.revision && known.has(match.key)) fireRevisions[run.path] = match.revision;
+      }
+      const id = match?.key;
       if (known.has(id)) tally(ran[id] ??= { heads: [], prs: [], seconds: [] }, fired, id, run, x);
     }
   }
-  return { fired, ran };
+  return { fired, ran, fireRevisions, unreadFires: [...unreadFires] };
+}
+
+// Keep path and name separate while reading the run. A Git-backed workflow needs proof of what ran.
+// A job from an unknown workflow cannot donate a key by putting part of a known path in its step name.
+function runStep(steps, run, name, blobs) {
+  const list = steps?.[run.path];
+  if (!list && blobs) return undefined;
+  if (typeof name !== "string") return null;
+  if (!list?.resolve) return { key: `${run.path}#${name}` };
+  const blob = blobs?.get(run);
+  if (!blob) return null;
+  const match = list.resolve(name, undefined, blob);
+  if (!match || currentFiles(match.key, steps).length !== 1) return null;
+  return match;
 }
 
 // One known step `x` of the run `run` added to its counts `r` and to `fired`.
@@ -170,21 +253,27 @@ async function citedOf({ repo, from, to, gh, all }) {
 }
 
 // The counts of `repo` from `from` to `to` (ISO times), through `gh` (labels.mjs's ghApi form): { numbers, direct,
-// corrections, fired, cited, checks, merged, picked, bugs, rounds, prevented }, the last five questionsOf's, `bugs` by
+// corrections, fired, fireRevisions, unreadFires, cited, checks, merged, picked, bugs, rounds, prevented }, the last five questionsOf's, `bugs` by
 // each path of `files`; `checks` each check's cost (check-cost.mjs's costs, from the workflows' `steps`), each rule's number as `numbers` (an entry's) names it: its findings, its check's
 // fires (of the steps `stepsOfRule(key)` gives), or the corrections of a kind; the failed steps only of `known`.
 export async function counts({ repo, from, to, owner, gh, all, numbers, stepsOfRule, known, steps = {}, files = [] }) {
   const span = { repo, from, to, owner, gh }, { ruleOf } = await import("./review-record.mjs"), cost = await import("./check-cost.mjs"), { pagesOf } = await import("./labels.mjs");
-  const { findings, inline, merged } = await findingsOf(span), { direct, corrections } = await outcomesOf(span), { fired, ran } = runsRead({ ...span, known }), cited = await citedOf({ ...span, all });
-  const bugs = pagesOf(`repos/${repo}/issues?labels=bug&state=all&since=${from}`, gh);
-  const checks = cost.costs({ fired, ran, wrongly: cost.wronglyOf(bugs, { ...span, known }), weak: cost.weakOf(inline, { from, to, steps, known }) });
+  const { fired, ran, fireRevisions, unreadFires } = runsRead({ ...span, known, steps });
+  const { findings, inline, merged } = await findingsOf(span), { direct, corrections } = await outcomesOf(span);
+  const cited = await citedOf({ ...span, all });
+  const bugs = pagesOf(`repos/${repo}/issues?labels=bug&state=all&since=${sinceIncluding(Date.parse(from))}`, gh);
+  const checks = cost.costs({ fired, ran, wrongly: cost.wronglyOf(bugs, { ...span, known, steps }), weak: cost.weakOf(inline, { from, to, steps, known }) });
   const of = {
     findings: key => findings.get(ruleOf(key)) ?? 0,
-    "check fires": key => stepsOfRule(key).reduce((sum, x) => sum + (fired[x] ?? 0), 0),
+    "check fires": key => {
+      const ids = [...new Set(stepsOfRule(key))];
+      if (ids.some(id => uncertainStep(id, unreadFires))) return null;
+      return ids.reduce((sum, x) => sum + (fired[x] ?? 0), 0);
+    },
   };
   const nums = Object.fromEntries(Object.entries(numbers).filter(([, n]) => NUMBER.test(n)).map(([key, n]) => {
     const what = NUMBER.exec(n)[1];
     return [key, of[what] ? of[what](key) : corrections?.[what.slice("correction: ".length)] ?? null];
   }));
-  return { numbers: nums, direct, corrections, fired, cited, checks, ...await questionsOf({ ...span, all, files, merged, bugs, findings }) };
+  return { numbers: nums, direct, corrections, fired, fireRevisions, unreadFires, cited, checks, ...await questionsOf({ ...span, all, files, merged, bugs, findings }) };
 }

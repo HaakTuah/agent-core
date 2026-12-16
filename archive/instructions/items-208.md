@@ -25,6 +25,7 @@ The index, and how an item is written: `archive/instructions.md`.
      orchestrator's builders could change none while that line named only the sessions the owner starts. The floor
      itself stood against none of it: a change to it or to the review guidelines still waits for the owner's yes in its
      pull request (floor rule 3), whoever builds it.
+     Changed by: #2697.2.
 
 209. **14 November 2026** (the core, the same chat as the first quotes of item 208, as quoted on issue #255). Asked:
      what to do after a builder session had opened a draft pull request here, pushed its commits with every check green,

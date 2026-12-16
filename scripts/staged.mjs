@@ -169,7 +169,7 @@ export const wayNames = (ways = waysOf()) => ways.ways.map(w => w.name);
 
 // The cases due on the day `at` (an ISO time): each with why, and the tool where it is not TOOL. A case is due where no
 // run of it falls in the month of `at`, where a rule it holds reads otherwise than at its last run (save a case marked
-// `monthly`, the reviewers': tasks/review-record.md, "The reviewers are tested"; #1134, point 6), or where it has no
+// `monthly`, the reviewers': core-changes/staged.md, "The reviewers are tested"; #1134, point 6), or where it has no
 // run on or after `since` (the newest release's day, or null); and for each other tool that has run, where that tool
 // has no run of it on or after `since`.
 export function due({ at, record = readRecord(), root = ROOT, cases = CASES, since = null }) {

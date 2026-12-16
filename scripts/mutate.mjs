@@ -30,10 +30,12 @@ import path from "node:path";
 import { RETRIED } from "./removal-retries.mjs";
 import { OTHER, tokens } from "./code-shape.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
+import { leadsOut } from "./guards.mjs";
 import { andHidden } from "./hidden.mjs";
 import { links, reached } from "./select-reach.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { started } from "./started.mjs";
+import { addWorktree, removeWorktree, scratchProblem } from "./remove-worktree.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -213,9 +215,10 @@ function noLinkOnTheWay(dir, f) {
 }
 
 // A working copy of the project: a git worktree of HEAD, with the files that differ from it, staged or not, and the new
-// ones copied in, those deleted taken out, and its installed dependencies linked.
-export function copyOf(dir) {
-  git(["worktree", "add", "--detach", "--quiet", dir, "HEAD"]);
+// ones copied in, those deleted taken out, and its installed dependencies linked. The path is returned for the
+// worker. The registration goes into copies for takeAway before any copying or linking can throw.
+export function copyOf(dir, copies) {
+  addWorktree(copies, ".", dir, "HEAD");
   const differ = [...git(["diff", "-z", "--name-only", "--no-renames", "HEAD"]).split("\0"), ...git(["ls-files", "-z", "--others", "--exclude-standard"]).split("\0")].filter(Boolean);
   for (const f of differ) {
     const from = path.join(".", f), to = path.join(dir, f);
@@ -334,13 +337,35 @@ export function report(texts, jobs) {
   return { schemaVersion: "1", thresholds: { high: 80, low: 60 }, files, ...(named.length ? { testFiles: Object.fromEntries(named.map(t => [t, { tests: [{ id: t, name: t }] }])) } : {}) };
 }
 
-// The working copies taken away, as the run ends or is stopped: the links first (`links`, as linkInstalled gathered
-// them), then each copy, worktrees of the repository at `root`, whether or not it was finished.
-export function takeAway(copies, scratch, links = linked, root = ".") {
-  for (const to of links.splice(0)) unlink(to);
-  for (const dir of copies.splice(0)) try { git(["worktree", "remove", "--force", dir], root); } catch { /* (taken away below) */ }
-  fs.rmSync(scratch, { recursive: true, force: true, ...RETRIED });
-  try { git(["worktree", "prune"], root); } catch { /* (nothing to prune) */ }
+// Remove only links still inside this checkout. A junction on Windows must be gone before Git removes the tree.
+function releaseLinks(tree, links) {
+  for (const to of links) {
+    if (!to.startsWith(tree + path.sep)) continue;
+    if (leadsOut(tree, path.dirname(to))) throw new Error("link outside checkout");
+    const stat = fs.lstatSync(to, { throwIfNoEntry: false });
+    if (!stat) continue;
+    if (stat.isSymbolicLink()) unlink(to);
+    if (fs.lstatSync(to, { throwIfNoEntry: false })) throw new Error("dependency link changed or still present");
+  }
+}
+
+// The working copies taken away as the run ends or is stopped, even when a copy was never finished.
+// Keep refused copies for recovery and give the command a failing exit status.
+export function takeAway(copies, scratch, links = linked, contents = undefined) {
+  const source = copies[0];
+  for (const copy of copies.splice(0)) {
+    const problem = removeWorktree(copy, () => releaseLinks(copy.tree, links));
+    if (problem) { console.error(`FAIL ${problem}`); copies.push(copy); }
+  }
+  if (copies.length) return 1;
+  links.length = 0;
+  const problem = scratchProblem(scratch, source, contents);
+  if (problem) { console.error(`FAIL ${problem}`); return 1; }
+  try { fs.rmSync(scratch, { recursive: true, force: true, ...RETRIED }); } catch {
+    console.error(ownMend`FAIL could not remove the temporary folder ${scratch}. Mend: check which files are still open and remove only this run's temporary files`);
+    return 1;
+  }
+  return 0;
 }
 
 // The project's code and tests, as the shape check's config (where shape.mjs finds it) reads them: the config, each
@@ -377,17 +402,18 @@ async function main(argv) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mutate-")), copies = [];
   const stop = () => { stopAll(); takeAway(copies, scratch); process.exit(130); };
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stop);
+  let cleanupStatus;
   try {
     const jobs = jobsOf({ wanted, texts, tests, testTexts, config, every });
     const width = Math.max(1, Math.min(os.cpus().length, jobs.length));
-    for (let i = 0; i < width; i++) copies.push(copyOf(path.join(scratch, String(i))));
-    const left = await judge(jobs, copies, budget, every);
+    for (let i = 0; i < width; i++) copyOf(path.join(scratch, String(i)), copies);
+    const left = await judge(jobs, copies.map(copy => copy.tree), budget, every);
     fs.writeFileSync(out, `${JSON.stringify(report(texts, jobs))}\n`);
     const count = s => jobs.filter(j => j.status === s).length;
     if (left.length) console.log(`left out, failing or past ${LONGEST} s as they stand: ${left.join(", ")}${process.env.CORE_OFFLINE ? " (the network is cut off here, so a test that reaches it may be among them)" : ""}`);
     console.log(`mutate: ${jobs.length} faults in ${wanted.size} files: ${count("Killed") + count("Timeout")} caught, ${count("Survived") + count("NoCoverage")} survived, ${count("Pending")} not run (the budget); the report is written`);
-  } finally { takeAway(copies, scratch); }
-  return 0;
+  } finally { cleanupStatus = takeAway(copies, scratch); }
+  return cleanupStatus;
 }
 
 if (started(import.meta.url)) {

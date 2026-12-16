@@ -1,0 +1,4 @@
+{
+  "rule": "AGENTS.md: A batch is sized by what the projects can take",
+  "noCheck": "Release thresholds cannot establish whether the owner received the measures from each project after sync or chose the next batch from them."
+}

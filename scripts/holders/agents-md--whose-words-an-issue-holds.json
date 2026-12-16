@@ -1,4 +1,8 @@
 {
   "rule": "AGENTS.md: Whose words an issue holds",
+  "holder": [
+    "check: scripts/owner-yes.mjs, in part",
+    "check: scripts/labels.mjs, in part"
+  ],
   "behind": [211, 212]
 }

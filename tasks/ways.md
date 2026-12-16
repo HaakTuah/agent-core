@@ -6,6 +6,8 @@ and the adviser it asks to read one: the kind `cloud`; the paths `setup/server.m
 agent tool's session, such as the cloud, a tool that runs the agents side by side on a machine of the owner's, or a
 plain terminal; what the tool inside does stands in its own part (`tasks/tools.md`, "Each tool's part").
 
+Issue numbers refer to agent-core.
+
 **A way of running sessions has a part of its own** (#397). By default each way has a part below, named in backticks.
 It says how a task is handed over (*Task:*), how a session's state is read (*State:*), how a review is asked and
 whether the reviewer takes a brief (*Review:*), what the way installs (*Installs:*) and what of the floor it meets
@@ -35,7 +37,7 @@ adviser or the owner is asked for a successor, nor that a builder or a reviewer 
 allows to sessions started by sessions and could not start its successor, and the work would have stopped but for the
 adviser. Held by nothing yet.
 
-**A host the network refuses is read by the adviser** (#2278, points 1 and 2; #2306). By default a session whose
+**A host the network refuses is read by the adviser**. By default a session whose
 environment's network refuses a host it needs, as the cloud's proxy says, neither tries again nor reaches the host
 another way (another command, tool, helper or session), and the step goes to the owner, as one auto mode refused does
 (`tools/claude-auto-mode.md`); whichever way it goes, where an adviser runs, the session tells it of the refusal with
@@ -59,13 +61,13 @@ A redirect's target the session may ask for anew, held to the same bound. The ad
 each page's address and the date read, which the session takes as data. Where the adviser
 cannot tell the address and the questions are such, or its tool's part names no such helper its session can start, the
 read goes to the owner. The adviser counts each such read with its host, and
-each refusal a read cannot stand in for (a tool's own call to the host, for one), and names the count to the owner in
-its daily tally (`roles/adviser.md`); where a host's refusals persist, the owner weighs the environment's network
+each refusal a read cannot stand in for (a tool's own call to the host, for one), and includes the count in
+its daily tally for the next briefing (`roles/adviser.md`). Where a host's refusals persist, the owner weighs the environment's network
 again. That network is a setting of the environment, the hosts it allows, which the owner alone gives in the cloud's
 settings for it. It does not mean that a write, a sign-in, a credentialed call or a step auto mode refused goes to the
 adviser: each goes to the owner; nor that the adviser or any other session changes an environment; nor that where no
-adviser runs the read goes anywhere but to the owner. Reason: on 8 December 2026 a builder stood still on a read of a
-tool's documentation that the owner then allowed in one word. Held, in part, by `scripts/tools-offer.mjs`, which fails
+adviser runs the read goes anywhere but to the owner. Reason: waiting for the owner to allow a refused read of a
+tool's documentation stalls the builder. Held, in part, by `scripts/tools-offer.mjs`, which fails
 a tool's cell left empty in the table's row for that helper, and one that says `carried` whose file holds no such line
 with the day its documentation was read; what a session does at a refusal, what the adviser's questions and a helper's
 answers hold, and what the adviser has read, by nothing yet.
@@ -78,14 +80,14 @@ orchestrator and the adviser, at each wake, write the records the way gives of t
 that they can read (in the cloud, the session tool's own record of each) to a file outside the clone and give it to
 `core/scripts/session-watch.mjs --sessions <file>`, which names, with its link, each with no repository attached, each
 whose tool condenses above the point the project sets, and each past that point (the core's hand-over mark where it
-sets none), past $40, or waiting on a person (a permission prompt or a question) for over 30 minutes; the adviser brings each waiting one to the owner, with its link and the line to type.
+sets none), past $40, or blocked for over 30 minutes (possibly a permission prompt or a question).
+Investigate the actual prompt and who can resolve it. A blocked state or a timer alone never warrants
+an interruption. The adviser handles any owner action under "Owner decisions" (`tasks/tools.md`),
+including the link and exact response needed.
 The one condition that changes it: a session that truly cannot have the repository attached says so when it starts,
 as its starter's brief asks it to, since it holds no copy of this rule, and its starter keeps its work in one session rather than splitting it across two. It does not mean a session reads
-more than its task needs. Reason: on 8 December 2026 the release trial's runner had no repository attached and its
-receiver worked on a branch with no `.claude/settings.json`; both condensed at about 784,000 tokens in place of about
-200,000 and ended at 609,000 and 503,000, cache reads were about $91 of their $136.58 and each status-only wake of the
-runner cost $0.25 to $0.67; held near 200,000 they would have cost about $60 less, and nothing told anyone until the
-day's tally. Held, in part, by `scripts/session-watch.mjs` and its test, which name a session with no repository
+more than its task needs. Reason: without the project's settings a session can condense too late and run up
+cache costs unnoticed. Held, in part, by `scripts/session-watch.mjs` and its test, which name a session with no repository
 attached or that condenses above the project's point; that the script is run at each wake, by nothing yet.
 
 ## The cloud: `cloud`

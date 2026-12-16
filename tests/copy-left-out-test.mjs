@@ -92,7 +92,7 @@ const NOT_CHECKS = {
   "signatures.yml": "its one step runs checks.mjs signatures, the row `checks.mjs signatures`",
   "nuget.yml": "its one step runs checks.mjs nuget, whose scripts are the row nuget.mjs and named here",
   "licences.yml": "its steps run licences.mjs, which runs exact-versions.mjs and npm's lookup itself (#1093), and agent-tools.mjs, each a row or named here",
-  "security-review.yml": "its steps run security-review.mjs, pure-sync.mjs, pure-revert.mjs, clean-merges.mjs, power.mjs and code-review-wait.mjs, each a row or named here",
+  "security-review.yml": "its steps run review-every.mjs, security-review.mjs, pure-sync.mjs, pure-revert.mjs, clean-merges.mjs, power.mjs and code-review-wait.mjs, each a row or named here",
   "delete-merged-branches.yml": "it deletes merged branches on the host and checks nothing",
   "look.yml": "it runs on the daily schedule and fails no pull request",
   "preview.yml": "it runs once a game's build has run, publishes its preview to gh-pages and fails no pull request",
@@ -181,7 +181,16 @@ const ownHook = JSON.stringify({ hooks: { ...JSON.parse(tools[".claude/settings.
 
 // Each row's pair: () => [inside reported, outside reported, details], with how it is staged.
 const PAIRS = {
-  "security-review.mjs": ["in-process, judge(): a changed workflow step asks floor rule 3's second security review", () => {
+  "review-every.mjs": ["--policy in the default branch checkout: an invalid review mode", () => {
+    const file = ".github/review-policy.json", invalid = '{"mode":"other"}';
+    return inProject({}, { [`core/${file}`]: invalid }, { [file]: invalid }, ({ dir }) => {
+      const result = node(dir, "review-every.mjs", ["--policy"], { REVIEW_BASE: git(dir, "rev-parse", "HEAD") });
+      const mode = result.out.trim();
+      if (result.failed || !["combined", "unknown"].includes(mode)) return { failed: null, out: result.out };
+      return { failed: mode === "unknown", out: mode };
+    });
+  }],
+  "security-review.mjs": ["in-process, judge(): in paired mode a changed workflow step asks for a second security review", () => {
     const asks = name => securityReview({ ...PULL, changed_files: 1 }, [reviewed], [], undefined, changed(name), true)?.done === false;
     return [asks("core/.github/workflows/x.yml"), asks(".github/workflows/x.yml"), ""];
   }],

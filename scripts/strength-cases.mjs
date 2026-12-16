@@ -97,13 +97,15 @@ async function tryInCopy(jobs, until) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "strength-cases-")), copies = [];
   const stop = () => { stopAll(); takeAway(copies, scratch); process.exit(130); };
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stop);
+  let result, cleanupStatus;
   try {
-    copies.push(copyOf(path.join(scratch, "copy")));
-    return await judge(jobs, copies, (until - Date.now()) / 1000, false, bounded(until));
+    const dir = copyOf(path.join(scratch, "copy"), copies);
+    result = await judge(jobs, [dir], (until - Date.now()) / 1000, false, bounded(until));
   } finally {
     for (const signal of ["SIGINT", "SIGTERM"]) process.off(signal, stop);
-    takeAway(copies, scratch);
+    cleanupStatus = takeAway(copies, scratch);
   }
+  return cleanupStatus ? null : result;
 }
 
 // No source text in the summary. Show each location as plain text even in Markdown. Put survivors first.
@@ -122,6 +124,7 @@ export async function examples(config, code, changed, unchanged) {
     const until = Date.now() + BUDGET;
     const { jobs, unread, empty } = plan(config, code, changed, unchanged, until);
     const left = jobs.length ? await tryInCopy(jobs, until) : [];
+    if (left === null) return ["Extra trials in the core could not be measured. Inspect the temporary working copy and resolve the cleanup refusal."];
     const lines = [];
     if (unread.length) lines.push(`Extra trials: ${unread.length} files not read within the limits.`);
     if (left.length) lines.push(`Extra trials: ${left.length} tests left out, failing or past their limit as they stand.`);
