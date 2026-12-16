@@ -138,6 +138,22 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
     "the newest finished result of that part on the commit tried alone decides whether it has passed since");
   ok(fault({ release: [run(3, twoRuns[0].created_at), twoRuns[0]], jobs: { 2: paired, 3: again } })?.join() === oldFault,
     "a run started at the same time proves no later pass");
+  for (const created of [2027, [twoRuns[1].created_at], "2026-11-15", "2026-11-31T00:00:00Z"]) {
+    asked.length = 0;
+    ok(fault({ release: [twoRuns[0], run(3, created)], jobs: { 2: paired, 3: again } })?.join() === oldFault
+      && !asked.some(route => route.includes("/runs/3/jobs")),
+      `a malformed creation time (${JSON.stringify(created)}) proves no later Windows pass and selects no jobs`);
+  }
+  const tied = [...twoRuns, run(4, "2026-11-15T05:41:00+01:00")];
+  const conflict = { 2: paired, 3: again, 4: [leg("failure")] };
+  ok([tied, tied.toReversed()].every(release => fault({ release, jobs: conflict })?.join() === oldFault),
+    "conflicting retries at the same instant cannot clear a Windows failure in either response order");
+  ok(fault({ release: tied, jobs: { ...conflict, 4: again } }) === null
+    && fault({ release: [...tied, run(5, "2026-11-15T04:41:01Z")], jobs: { ...conflict, 5: again } }) === null,
+    "two agreeing passes or a strictly newer pass after a tie still clear that part");
+  asked.length = 0;
+  ok(faultOf(R, T, H, [since], askOf({ tried: runs("failure") })) === null && !asked.length,
+    "the record change must also have a readable time before asking about any run");
   ok(fault({ release: twoRuns, jobs: { 2: [leg("failure"), leg(null, "main")], 3: again }, tried: runs("failure") }) === null,
     "a later pass does not override the wait for a finished comparison on main");
   const fullOf = (event, conclusion, status = "completed") => ({ path: ".github/workflows/tests.yml", event, status, conclusion, id: 5, display_title: "tests", run_started_at: "2026-11-14T00:00:00Z" });

@@ -120,13 +120,14 @@ const DONE = ["success", "skipped", "neutral"];
 // failure (windowsAfter). The reasons, or null where there is none, a check is still going, or a list was not read
 // whole: a reading never makes a trial due. Only a repository's name, two whole SHAs and a run's number reach gh's route.
 export function faultOf(repo, tried, tip, since, ask = ghApi) {
-  if (!aRepository(repo) || !aCommit(tried) || !aCommit(tip) || tried === tip || Number.isNaN(Date.parse(since))) return null;
+  const changed = timeOf(since);
+  if (!aRepository(repo) || !aCommit(tried) || !aCommit(tip) || tried === tip || changed === null) return null;
   const read = route => { try { return parseBounded(ask(route)); } catch { return undefined; } };
   const pushed = sha => held(read(`repos/${repo}/actions/runs?head_sha=${sha}&branch=main&event=push&per_page=100`));
   if (pushed(tip).length) return null;
   const pushedFaults = pushed(tried);
   if (pushedFaults.some(r => waiting(r) || unreadList(r))) return null;
-  const windows = windowsAfter(repo, since, read);
+  const windows = windowsAfter(repo, changed, read);
   if (windows === null) return null;
   const reasons = [...pushedFaults, ...fullFault(repo, tried, tip, read), ...windows];
   return reasons.length ? reasons : null;
@@ -164,17 +165,21 @@ function fullFault(repo, tried, tip, read) {
 function windowsAfter(repo, since, read) {
   const runs = read(`repos/${repo}/actions/workflows/${path.basename(OWN)}/runs?branch=main&status=completed&per_page=20`)?.workflow_runs;
   if (!Array.isArray(runs)) return null;
-  const after = runs.filter(r => Number.isSafeInteger(r?.id) && Date.parse(r.created_at) > Date.parse(since)).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const after = runs.map(r => ({ id: r?.id, at: timeOf(r?.created_at) }))
+    .filter(r => Number.isSafeInteger(r.id) && r.id > 0 && r.at !== null && r.at > since)
+    .sort((a, b) => b.at - a.at);
   const latest = new Map();
-  for (const run of after) {
-    const jobs = read(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`)?.jobs;
+  for (const { id, at } of after) {
+    const jobs = read(`repos/${repo}/actions/runs/${id}/jobs?per_page=100`)?.jobs;
     if (!Array.isArray(jobs)) return null;
     const has = leg => jobs.some(j => leg.test(String(j?.name)));
-    const at = Date.parse(run.created_at);
     if (has(TRIED_LEG) && has(MAIN_LEG)) return windowsFault(jobs, latest, at);
     for (const job of jobs) {
-      if (job?.status !== "completed" || !TRIED_LEG.test(String(job.name)) || latest.has(job.name)) continue;
-      latest.set(job.name, { at, passed: job.conclusion === "success" });
+      if (job?.status !== "completed" || !TRIED_LEG.test(String(job.name))) continue;
+      // The host's row order cannot break a tie. Every finished result at the newest instant must pass.
+      const seen = latest.get(job.name);
+      if (!seen) latest.set(job.name, { at, passed: job.conclusion === "success" });
+      else if (seen.at === at && job.conclusion !== "success") seen.passed = false;
     }
   }
   return [];
