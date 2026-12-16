@@ -28,6 +28,26 @@ const LINKS = process.platform !== "win32"; // (a link, a device and a pipe need
   ok(Buffer.isBuffer(bytes) && bytes.toString("utf8") === "inside\n", "given bytes, its bytes are read, as a Buffer");
   ok(own("a.md", { bound: 7 }) === "inside\n" && own("a.md", { bound: 6 }) === null && code(() => readOwn(at("a.md"), { root: top, bound: 6 })) === "ENOTOWN",
     "too long: a file of its bound exactly is read, and one a byte past it is not, readOwn throwing");
+  // (#2684: the open file measures seven bytes. Hand the reader the bytes it then gives, a short read at a time
+  // where asked, so a change after the measurement needs no race.)
+  const readAs = (text, bound = MIB, piece = Infinity) => {
+    const { readSync } = fs, data = Buffer.from(text), sizes = [];
+    let sent = 0;
+    fs.readSync = (_fd, chunk, offset, length) => {
+      sizes.push(chunk.length);
+      const n = data.copy(chunk, offset, sent, sent + Math.min(length, piece));
+      sent += n;
+      return n;
+    };
+    try { return { text: own("a.md", { bound }), sizes }; } finally { fs.readSync = readSync; }
+  };
+  const tiny = readAs("inside\n");
+  ok(tiny.text === "inside\n" && tiny.sizes.length === 2 && tiny.sizes[0] <= 8 && tiny.sizes[1] === 1,
+    "a small file asks for at most its size and one more byte, and one byte to tell it ended", JSON.stringify(tiny.sizes));
+  ok(readAs("123456789", 9).text === "123456789" && readAs("1234567890", 9).text === null,
+    "a file that grew is read to the bound, and refused one byte beyond it");
+  ok(readAs("short", 7, 2).text === "short" && readAs("", 7).text === "" && readAs("inside\n", 7, 2).text === "inside\n",
+    "short reads continue to the end, even where the file shrank or became empty");
   ok(own("a.md", { head: 3 }) === "ins" && own("a.md", { head: 3, bound: 1 }) === "ins" && own("a.md", { head: 99 }) === "inside\n" && own("a.md", { head: 3, tail: 3 }) === "ins" && own("dir", { head: 3 }) === null,
     "given head, a file's first bytes alone are read, whatever its size, given tail too, and still only of a regular file");
   ok(own("a.md", { tail: 3 }) === "de\n" && own("a.md", { tail: 99 }) === "inside\n" && own("a.md", { tail: 2, bound: 1 }) === "e\n" && own("dir", { tail: 3 }) === null,

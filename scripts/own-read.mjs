@@ -122,7 +122,7 @@ export function openedInside(fd, root) {
 // any size is read so, never past them. Undefined where neither was.
 const partOf = (head, tail) => [["head", head], ["tail", tail]].find(([, n]) => Number.isSafeInteger(n) && n >= 0)?.[0];
 // What is read of the open file: all of it within `bound`, or its first `head` or last `tail` bytes, as `part` names.
-const readPart = (fd, size, { bound, head, tail, part }) => (part === undefined ? readAtMost(fd, bound) : part === "tail" ? readEnd(fd, size, tail) : readAtMost(fd, head, true));
+const readPart = (fd, size, { bound, head, tail, part }) => (part === undefined ? readAtMost(fd, bound, false, size) : part === "tail" ? readEnd(fd, size, tail) : readAtMost(fd, head, true));
 // The flags a file is opened with: to read, without waiting, and without following a link where `linked` is false, where
 // the platform gives those flags.
 const flags = linked => { const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants; return O_RDONLY | (linked ? 0 : O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0); };
@@ -141,11 +141,14 @@ function readEnd(fd, size, n) {
 }
 // The bytes an open descriptor holds, or null past `bound` bytes: one byte past it is asked, so that a file grown since
 // it was checked is read as past it. Given `first`, its first `bound` bytes, never null.
-function readAtMost(fd, bound, first = false) {
+function readAtMost(fd, bound, first = false, size = Infinity) {
   const chunks = [];
   let total = 0;
   while (first ? total < bound : total <= bound) {
-    const chunk = Buffer.alloc(Math.min(1 << 16, bound + (first ? 0 : 1) - total));
+    // (use the open file's size only to save allocating two full chunks for a small file. Ask beyond it too,
+    // and once past it take full chunks again, still within the caller's bound and the byte that tests it)
+    const room = total <= size ? size + 1 - total : Infinity;
+    const chunk = Buffer.alloc(Math.min(1 << 16, bound + (first ? 0 : 1) - total, room));
     let n;
     // (a pipe on Windows ends with the error EOF, where elsewhere a read of none ends it)
     try { n = fs.readSync(fd, chunk, 0, chunk.length, null); } catch (e) { if (e.code === "EOF") break; throw e; }

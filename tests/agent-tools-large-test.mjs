@@ -12,8 +12,10 @@ import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { SCRIPT, git, env, KIT } from "../scripts/agent-tools-scratch.mjs";
-import { listing } from "../scripts/agent-tools-listing.mjs";
+import { listing, prefetch, textOf, texts } from "../scripts/agent-tools-listing.mjs";
 import { afresh } from "../scripts/agent-tools.mjs";
+import { mended, unknown } from "../scripts/mend.mjs";
+import { ownMendOf } from "../scripts/own-mend.mjs";
 
 const { ok, done } = tally();
 const LINKS = process.platform !== "win32";
@@ -26,11 +28,11 @@ function big(files) {
   git(dir, "init", "-q", "-b", "main");
   const all = new Map([[".claude/settings.json", KIT], ["checks/licences.json", JSON.stringify({ lockfiles: [] })], ["README.md", "a\n"], ...Object.entries(files)]);
   const commit = (ref, message, map, from) => {
-    let s = `commit ${ref}\ncommitter t <t@example.invalid> 1700000000 +0000\ndata ${message.length}\n${message}\n${from ? `from ${from}\n` : ""}deleteall\n`;
+    let s = `commit ${ref}\ncommitter t <t@example.invalid> 1700000000 +0000\ndata ${message.length}\n${message}\n${from ? `from ${from}\n` : "deleteall\n"}`;
     for (const [at, text] of map) s += typeof text === "object" ? `M 120000 inline ${at}\ndata ${text.link.length}\n${text.link}\n` : `M 100644 inline ${at}\ndata ${Buffer.byteLength(text)}\n${text}\n`;
     return s;
   };
-  const head = new Map(all).set("README.md", "b\n");
+  const head = new Map([["README.md", "b\n"]]);
   execFileSync("git", ["fast-import", "--quiet"], { cwd: dir, env, input: commit("refs/heads/main", "base", all) + commit("refs/heads/change", "change", head, "refs/heads/main"), maxBuffer: 1 << 28 });
   const merge = git(dir, "commit-tree", git(dir, "rev-parse", "change^{tree}"), "-p", "main", "-p", "change", "-m", "merge");
   // (the merge is checked out, but a path past WORKTREE_PATH characters stays in the index and the commit, unwritten as a
@@ -72,6 +74,68 @@ for (const [n, what] of [[300, "a path 300 folders deep, a file on each"], [1500
   for (let i = 0; i < 20000; i++) files[`.claude/agents/g${i % 50}/a${i}.md`] = `# a${i}\n`;
   const r = ran(big(files));
   ok(clean(r) && r.seconds < 12, `20,000 Markdown files below agents are read in seconds (${r.seconds.toFixed(1)} s)`, `status ${r.status}: ${r.out.slice(0, 300)}`);
+}
+// (#2460: one batch of bodies alone is larger than the heap, and larger than the whole cache)
+{
+  const files = {};
+  for (let i = 0; i < 4096; i++) files[`.claude/agents/g${i % 50}/a${i}.md`] = `# a${i}\n`.padEnd(24 * 1024, "x");
+  const r = ran(big(files), 80);
+  ok(clean(r) && r.seconds < 12, `4,096 distinct 24 KiB agent files are read in an 80 MiB heap in seconds (${r.seconds.toFixed(1)} s)`, `status ${r.status}: ${r.out.slice(0, 300)}`);
+}
+{
+  const full = "a".repeat(65536), files = { a: full, b: full, c: full + "x", d: "é\n\0z", e: "" };
+  const dir = big(files);
+  afresh();
+  for (const rev of ["HEAD", "main"]) {
+    prefetch(dir, rev, Object.keys(files));
+    ok(Object.entries(files).every(([name, text]) => textOf(dir, rev, name) === text), `the batch at ${rev} reads a repeated blob, one beyond the cache limit, UTF-8 with a NUL and an empty file exactly`);
+  }
+  ok(texts.size === 3, "the cache counts each blob within its limit once across paths and commits", texts.size);
+  afresh();
+  git(dir, "replace", git(dir, "rev-parse", "HEAD:a"), git(dir, "rev-parse", "HEAD:d"));
+  const single = textOf(dir, "HEAD", "a");
+  prefetch(dir, "main", ["b", "README.md"]);
+  prefetch(dir, "HEAD", ["README.md"]);
+  ok(single === files.d && textOf(dir, "main", "b") === full, "a path read with git's replacement never supplies a batch's unreplaced object");
+  ok(textOf(dir, "HEAD", "a") === files.d, "reading the shared blob leaves the first path's replacement intact");
+  ok(textOf(dir, "main", "b") === full, "rereading the replaced path leaves the shared blob intact");
+  ok(textOf(dir, "main", "README.md") === "a\n" && textOf(dir, "HEAD", "README.md") === "b\n", "the same path with changed contents is read separately");
+}
+{
+  const large = "a".repeat(65537), other = "z".repeat(65537), alternate = "alternate";
+  const dir = big({ a: large, b: large, alternate, single: "s", alias: "s", other });
+  afresh();
+  const id = name => git(dir, "rev-parse", `HEAD:${name}`);
+  git(dir, "replace", id("a"), id("alternate"));
+  git(dir, "replace", id("single"), id("other"));
+  for (const rev of ["HEAD", "main"]) {
+    prefetch(dir, rev, ["a", "b"]);
+    const first = textOf(dir, rev, "a");
+    prefetch(dir, rev, ["README.md"]);
+    const readme = textOf(dir, rev, "README.md");
+    const second = textOf(dir, rev, "a"), shared = textOf(dir, rev, "b");
+    prefetch(dir, rev, ["a"]);
+    ok(first === large && second === large && shared === large && textOf(dir, rev, "a") === large && readme === (rev === "HEAD" ? "b\n" : "a\n"),
+      `at ${rev} an unretained blob survives another batch, a second path and a new prefetch without reading its replacement`);
+  }
+  prefetch(dir, "HEAD", ["alternate"]);
+  ok(textOf(dir, "HEAD", "alternate") === alternate, "the replacement itself can be read in a separate batch");
+  const saved = process.env.GIT_OBJECT_DIRECTORY;
+  let failure, output;
+  try {
+    process.env.GIT_OBJECT_DIRECTORY = scratchDir("empty-objects-");
+    textOf(dir, "HEAD", "a");
+  } catch (e) { failure = e.message; output = unknown(SCRIPT, e); }
+  finally { if (saved === undefined) delete process.env.GIT_OBJECT_DIRECTORY; else process.env.GIT_OBJECT_DIRECTORY = saved; }
+  ok(failure?.includes(id("a")) && failure.includes("Mend:"), "a lost original object stops the reread with the blob and its mend", failure);
+  ok(mended(output) && output === failure && !output.includes("\n") && ownMendOf(output)?.startsWith("restore "),
+    "the command reports the failed reread in one line with its own restoration advice", output);
+  afresh();
+  prefetch(dir, "HEAD", ["alias"]);
+  const first = textOf(dir, "HEAD", "single");
+  prefetch(dir, "HEAD", ["single"]);
+  ok(first === other && textOf(dir, "HEAD", "alias") === "s" && textOf(dir, "HEAD", "single") === first,
+    "an unplanned path keeps its own unretained replacement when another path plans and reads the original");
 }
 // (what git ignores of them is still left unread where it is asked together with the rest, and a file the project tracks
 // is read, whatever a .gitignore names)
