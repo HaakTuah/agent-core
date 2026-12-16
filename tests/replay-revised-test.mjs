@@ -1,0 +1,127 @@
+// #692 point 13, further trial step 1 item 3. Synthetic waves only, including a replay and a noise build.
+import fs from "node:fs";
+import path from "node:path";
+import { ghStandIn, root, scratch, scratchEnv, tally } from "../scripts/scratch-core.mjs";
+import { MAIN_REF, applySetup, wavesOnMain } from "../scripts/replay-start.mjs";
+import { replaysIn } from "../scripts/replay-read.mjs";
+import { cloneReplay, namedSetup } from "../scripts/replay.mjs";
+import { recordFrom, keyFrom } from "../scripts/replay-record.mjs";
+import { faultsFrom, stagedFrom } from "../scripts/replay-results.mjs";
+import { decide } from "../scripts/replay-decide.mjs";
+
+const { ok, done } = tally();
+const { tmp, env, git, run, fresh } = scratch("revised-");
+const source = fresh("source"), folder = path.join(tmp, "copies");
+const host = ghStandIn(scratchEnv(source, tmp), tmp, source);
+Object.assign(env, host.env, { GITHUB_REPOSITORY: "some-one/core" });
+const cli = (...args) => run(source, path.join(root, "scripts", "replay.mjs"), ...args);
+const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+const json = (file, data) => write(file, JSON.stringify(data));
+const read = file => JSON.parse(fs.readFileSync(file, "utf8"));
+const commit = (dir, message) => {
+  git(dir, "add", "-A");
+  git(dir, "commit", "-qm", message);
+  return git(dir, "rev-parse", "HEAD");
+};
+const ops = "move `tasks/a.md: An item` to hidden/kept.md\n";
+const recordFile = start => path.join(source, "reports/2026-12-10-the-further-reading-trial-setups", start, "setups.json");
+function wave(n) {
+  write(path.join(source, "tasks/a.md"), `# Word ${n}\n\n- **An item.** A sentence.\n`);
+  const start = commit(source, "start"), copy = path.join(tmp, `make-${n}`);
+  cloneReplay(source, copy, { branch: "line/1", base: start });
+  const revised = applySetup(copy, { ops });
+  git(source, "fetch", "-q", copy, revised);
+  const setup = sha => ({ commit: sha, tree: git(source, "rev-parse", `${sha}^{tree}`) });
+  const record = { start, setups: { A: setup(start), R: { ...setup(revised), ops: "R.ops" } } };
+  write(path.join(path.dirname(recordFile(start)), "R.ops"), ops);
+  json(recordFile(start), record);
+  git(source, "update-ref", MAIN_REF, commit(source, "wave"));
+  return record;
+}
+const first = wave(1), next = wave(2);
+const { start, setups } = first;
+json(host.ghData, {
+  "/issues/12[?]": { number: 12, title: "A line", body: "Make a change", login: "some-one", labels: [] },
+  "/issues/12/comments[?]": { jsonLines: [] },
+  "/pulls/13[?]": { number: 13, title: "Change (#12)", body: "", created_at: "2026-12-01T00:00:00Z", merged_at: "2026-12-02T00:00:00Z", merge_commit_sha: next.start },
+});
+const build = (name, ...args) => cli("--name", name, "--tool", "c", "--model", "m", "--effort", "high", "--dir", folder, ...args);
+const line = ["--line", "12", "--notes-before", "2026-12-05T00:00:00Z", "--at", start];
+const one = ["--revised", start], both = [...one, "--revised", next.start];
+const copyFile = (name, file = "replay.json") => path.join(folder, name, file);
+const report = (...args) => cli("--read", folder, ...args);
+const refused = r => r.status === 1 && r.out.includes("Mend:");
+const trial = build("R", ...line, ...one);
+ok(trial.status === 0, "R can build a line from a reviewed wave record", trial.out);
+if (trial.status !== 0) process.exit(1);
+const revised = read(copyFile("R-line-12"));
+ok(revised.wave === start && revised.start === setups.R.commit && !recordFrom(revised)
+  && recordFrom(revised, true)?.setup === "R", "only the further trial accepts R with a wave, an actual start and a brief");
+for (const field of ["setup", "wave", "start", "brief"]) {
+  const bad = [undefined, null, "", 0, -1, "<b>", "../file", "1".repeat(65), [revised[field]]];
+  ok(bad.every(v => !recordFrom({ ...revised, [field]: v }, true)), `reject missing or invalid ${field} even in a named folder`);
+}
+ok(!recordFrom({ ...revised, wave: next.start }, true) && !recordFrom({ ...revised, setup: "C" }, true)
+  && !recordFrom({ ...revised, setup: "A" }), "queue bases, names and trial must agree");
+const setup = ["--setup", "13", "--revised", next.start];
+for (const [name, args] of [["A", line.concat(one)], ["A2", line.concat(one)], ["R", setup], ["A", setup]]) {
+  const result = build(name, ...args);
+  ok(result.status === 0, `${name} for ${args[0]} uses its own start`, result.out);
+  if (result.status !== 0) process.exit(1);
+}
+ok(read(copyFile("A2-line-12")).start === start && read(copyFile("A-line-12")).wave === start
+  && read(copyFile("R-13")).wave === next.start && read(copyFile("R-13")).base !== next.start, "A2 repeats A and a replay applies the wave list at its own base");
+for (const name of fs.readdirSync(folder)) {
+  write(copyFile(name, "result"), "work\n");
+  commit(path.join(folder, name), "work");
+}
+const blind = report(...both, "--blind", "--seed", "one");
+ok(blind.status === 0, "blind packets for two waves", blind.out);
+if (blind.status !== 0) process.exit(1);
+for (const [id, labels] of [["13", "A R merged"], ["line-12", "A A2 R"]]) {
+  const keyFile = copyFile("blind-key", `${id}.json`), key = read(keyFile), letters = Object.keys(key);
+  const dir = copyFile("blind", id);
+  ok(!keyFrom(key, id) && keyFrom(key, id, true) && Object.values(key).sort().join(" ") === labels
+    && fs.readdirSync(dir).length === 3 && letters.every(l => /^[U-Z]$/u.test(l) && !fs.readFileSync(path.join(dir, `${l}.diff`), "utf8").includes("hidden/")),
+  "only letters in each packet, the key apart, no setup change");
+  write(path.join(dir, "verdict.md"), `Rank: ${letters.join(", ")}\n`);
+}
+const counted = report(...both);
+ok(counted.status === 0 && counted.out.includes("Replays read: 5") && /- R against A: .*over 2 lines/u.test(counted.out)
+  && /- A2 against A: .*over 1 lines/u.test(counted.out) && !/- [BCD] against/u.test(counted.out),
+"one comparison over both waves and the noise over one pair", counted.out.slice(-1200));
+ok(decide([]).filter(l => /^- /u.test(l)).map(l => l.slice(2, l.indexOf(":"))).join() === "A2 against A,C against A,C against B,B against C,D against C",
+  "the first trial still gets all four comparisons after noise");
+const verdicts = { test: { A: "pass", R: "fail" } }, faults = { 13: { A: true, R: false } };
+ok(stagedFrom(verdicts, true) && faultsFrom(faults, true) && !stagedFrom(verdicts) && !faultsFrom(faults)
+  && !stagedFrom({ test: { ...verdicts.test, B: "pass" } }, true) && !faultsFrom({ 13: { ...faults[13], C: true } }, true)
+  && !keyFrom({ U: "A", V: "R", W: "B" }, "13", true), "verdicts, faults and keys cannot mix trials");
+ok(refused(report()), "the historical mode cannot count revised records");
+const replayFile = copyFile("R-13"), replay = read(replayFile);
+write(replayFile, JSON.stringify(replay).replace("{", '{"setup":"A",'));
+ok(replaysIn(folder, true).some(r => r.name === "R-13" && !r.record), "a second setup field cannot override the first");
+json(replayFile, { ...replay, wave: start });
+ok(refused(report(...both, "--blind")), "a split wave on the same base cannot yield a packet");
+json(replayFile, { ...replay, setup: undefined });
+ok(refused(report(...both)), "a filename cannot make a record without a setup count");
+json(replayFile, replay);
+ok(refused(report(...one, ...one)) && refused(report("--revised", "../elsewhere")) && refused(report(...one, "--lists", tmp))
+  && refused(build("R", ...line)) && refused(build("C", ...line, ...one)), "reject duplicate starts, paths, outside lists and incompatible names");
+const problem = () => { try { wavesOnMain(source, [start]); return ""; } catch (e) { return e.message; } };
+function badRecord(changes) {
+  json(recordFile(start), { ...first, ...changes });
+  git(source, "update-ref", MAIN_REF, commit(source, "bad record"));
+  return problem();
+}
+json(recordFile(start), {});
+const selected = wavesOnMain(source, [start]).get(start);
+ok(namedSetup(source, setups.R.commit, selected).setup === "R" && namedSetup(source, next.setups.R.commit, selected).why,
+  "only the selected wave's commit qualifies, ignoring the checkout's uncommitted record");
+ok(badRecord({ start: next.start }).includes("this start") && badRecord({ setups: { ...setups, B: setups.R } }).includes("distinct R")
+  && badRecord({ setups: { A: setups.A } }).includes("no setup R"), "reject another start, mixed records and missing R");
+const badR = delta => badRecord({ setups: { ...setups, R: { ...setups.R, ...delta } } });
+ok(badR({ ops: "../R.ops" }).includes("no file") && badR({ ops: "missing.ops" }).includes("no file")
+  && badR({ ops: undefined }).includes("distinct R"), "R needs its list beside the record on main");
+ok(badR({ commit: start }).includes("recorded tree") && badR({ tree: [setups.R.tree] }).includes("no setup R")
+  && badR(next.setups.R).includes("reproduce"), "check the named commit, tree type and the tree reproduced by the list");
+done("the revised reading trial's setups");
