@@ -242,24 +242,45 @@ const placeHere = bound => {
     return at;
   };
 };
-// An empty list checks nothing: git ls-files would list every file. `env` names another index (lsAt, below).
+// An empty list checks nothing: git ls-files would list every file. `env` can name a temporary index.
 const ls = (specs, env = process.env) => {
   if (!specs.length) return [];
   try { return gitExec(["ls-files", "-z", "--", ...specs], { env, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] }).split("\0").filter(Boolean); }
   catch (e) { return fail(own`git cannot read the pathspecs ${specs.join(" ")}: ${unrooted(String(e.stderr || e.message).trim().split(/\r?\n/u)[0], ROOT)}. Mend: write each as a plain git pathspec, a path or a glob, with ":!" before one to leave it out, where it stands: in the config's "code", "prose" or "tests", or, for a rule file, on SECURITY.md's "the rule files:" line`); }
 };
-// The files pathspecs read of an index that `fill` writes, in a folder of its own taken away after, so that every
-// pathspec reads as it does in the tree as it stands: a commit's tree (lsAt), or files the work tree holds no more (`went`).
-// Each writer of it runs with git's split index off, which would leave a shared index in the project's own git folder.
+// An index of its own, so Git applies the same pathspecs as it does in the work tree. Each writer runs with Git's
+// split index off, which would leave a shared index in the project's own Git folder.
+function temporaryIndex(fill) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "copies-")), env = { ...process.env, GIT_INDEX_FILE: path.join(dir, "index") };
+  const remove = () => fs.rmSync(dir, { recursive: true, force: true, ...RETRIED });
+  try { fill(env); } catch (e) { remove(); throw e; }
+  return { env, remove };
+}
 function lsIn(fill, specs) {
   if (!specs.length) return [];
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "copies-")), env = { ...process.env, GIT_INDEX_FILE: path.join(dir, "index") };
-  try {
-    fill(env);
-    return ls(specs, env);
-  } finally { fs.rmSync(dir, { recursive: true, force: true, ...RETRIED }); }
+  const { env, remove } = temporaryIndex(fill);
+  try { return ls(specs, env); } finally { remove(); }
 }
-const lsAt = (commit, specs) => lsIn(env => gitExec(["-c", "core.splitIndex=false", "read-tree", commit], { env, stdio: "ignore" }), specs);
+// Reuse a temporary index for the pathspecs read together at the verified base. Open it for the first nonempty
+// query and close it before other work. An early refusal also removes it.
+function listingAt(commit) {
+  let index;
+  const list = specs => {
+    if (!specs.length) return [];
+    if (!index) {
+      index = temporaryIndex(env => gitExec(["-c", "core.splitIndex=false", "read-tree", commit], { env, stdio: "ignore" }));
+      process.once("exit", index.remove);
+    }
+    return ls(specs, index.env);
+  };
+  const close = () => {
+    if (!index) return;
+    process.removeListener("exit", index.remove);
+    index.remove();
+    index = null;
+  };
+  return { list, close };
+}
 // What became of a commit's files in the tree as git holds it now: { to: each renamed file's new name, gone: those
 // deleted, grown: those added or changed, each with its blob at the commit (null where it is new) and now }, read by
 // the blob ids git gives, never by a path, which a name such as "0:x" would turn to another file. A file of the core's
@@ -336,7 +357,7 @@ function configAt(commit, at) {
 // followed); what is no config of this check's is passed over where it is read (configAt).
 const CALLED = [/^[ \t-]*config:[ \t]*(["']?)([^\s"']+)\1[ \t]*$/u, /copies\.mjs["']?[ \t]+(["']?)([^\s"';&|]+)\1/gu];
 function called(commit) {
-  const files = (commit ? lsAt(commit, [".github/workflows"]) : ls([".github/workflows"])).filter(f => /\.ya?ml$/iu.test(f));
+  const files = (commit ? lsBase : ls)([".github/workflows"]).filter(f => /\.ya?ml$/iu.test(f));
   const found = new Set();
   for (const f of files) {
     let text = "";
@@ -374,7 +395,7 @@ const TOOL_ONLY = toolsOnly(null, null, ls);
 // What a commit held of the copies in those files: each prose window that stood there with one of its places in such a
 // file, by its hash, and in how many places. Read only where a copy or the baseline asks it.
 function toolCopiesAt(commit) {
-  const place = placeAt(commit), show = readAt(commit, place), list = dir => lsAt(commit, [`:(literal)${dir}`]), there = specs => once(lsAt(commit, specs), place);
+  const place = placeAt(commit), show = readAt(commit, place), list = dir => lsBase([`:(literal)${dir}`]), there = specs => once(lsBase(specs), place);
   const tools = toolsOnly(show, list, there);
   if (!tools.size) return new Map();
   let rules;
@@ -382,8 +403,6 @@ function toolCopiesAt(commit) {
   const { dup } = find(there(PROSE_SPECS.concat(rules)), proseUnits, WORDS, " ", 0, f => show(f) ?? "");
   return new Map([...dup].filter(([, at]) => at.some(p => tools.has(p.file))).map(([h, at]) => [h, at.length]));
 }
-let atBase = null;
-const stood = (h, n) => !!process.env.COPIES_BASE && TOOL_ONLY.size > 0 && ((atBase ??= toolCopiesAt(process.env.COPIES_BASE)).get(h) ?? 0) >= n;
 const CODE_FILES = once(ls(CODE_SPECS), placeHere(CODE));
 // (the files of the config's "tests" among them, and the copies between one of them and a file that is none: copies-tests.mjs)
 // (read at the first copy, so a config whose pathspecs git cannot read fails with the values' mend where no copy stands)
@@ -458,8 +477,15 @@ let listedBase;
 // The baseline only shrinks against the branch a PR merges into (COPIES_BASE, set by the workflow): a window it adds or a
 // count it raises there fails, whoever wrote it.
 const from = process.env.COPIES_BASE;
+const verifiedBase = () => {
+  try { return git(["rev-parse", "--verify", `${from}^{commit}`]).trim(); }
+  catch { console.error(own`FAIL: COPIES_BASE ${from} is not a commit here. Mend: fetch it (git fetch origin ${from}) before the check runs`); process.exit(1); }
+};
+const baseCommit = from ? verifiedBase() : null;
+const { list: lsBase, close: closeBase } = listingAt(baseCommit);
+let atBase = null;
+const stood = (h, n) => !!baseCommit && TOOL_ONLY.size > 0 && ((atBase ??= toolCopiesAt(baseCommit)).get(h) ?? 0) >= n;
 if (from) {
-  try { git(["rev-parse", "--verify", `${from}^{commit}`]); } catch { console.error(own`FAIL: COPIES_BASE ${from} is not a commit here. Mend: fetch it (git fetch origin ${from}) before the check runs`); process.exit(1); }
   // The config is held to the base's too, so that the check never reads less than it did there (#348): the baseline
   // stays where the base keeps it (one moved would be held to nothing), and every file the base's config read is read
   // still, as code or prose as it was: each the base's specs read in the tree as it stands, and each they read at the
@@ -468,7 +494,7 @@ if (from) {
   // each config its workflows called that the tree's workflows call no more, so that a config moved with its call is
   // held all the same (#370). A config beside one still called, or where the base called none, is the check's first
   // on that branch, held to nothing. Any widening passes.
-  const held = heldTo(from);
+  const held = heldTo(baseCommit);
   if (held.length) {
     const at = held.map(h => h.at).join(" and "), moved = held[0].at !== CONFIG_AT;
     const who = moved ? `${CONFIG_AT}, called in place of ${at} (the config ${from}'s workflows call),` : CONFIG_AT;
@@ -476,22 +502,22 @@ if (from) {
     if (!held.some(h => h.config.baseline === BASELINE)) fail(`${who} moves the baseline from ${held.map(h => h.config.baseline).join(" and ")} to ${BASELINE} against ${from}, and a baseline moved is held to nothing there. ${back}`);
     // (each config the base called read on its own: one's ":!" leaves out only what that one read)
     const specs = (h, key) => Array.isArray(h.config[key]) ? h.config[key].filter(x => typeof x === "string" && x) : [];
-    const moves = renamed(from), movedTo = linesMoved(from, moves.grown), was = new Map();
+    const moves = renamed(baseCommit), movedTo = linesMoved(baseCommit, moves.grown), was = new Map();
     const lost = (kind, before, now) => {
-      const keep = new Set(ls(now)), at = lsAt(from, before);
+      const keep = new Set(ls(now)), at = lsBase(before);
       for (const f of at.filter(f => moves.gone.has(f))) { const to = movedTo(f); if (to) was.set(to, f); }
       const read = new Set([...ls(before), ...at.map(f => (moves.gone.has(f) ? movedTo(f) : moves.to.get(f) ?? f)).filter(Boolean)]);
       return [...read].filter(f => !keep.has(f)).map(f => `${f} (${kind}${was.has(f) ? `, which took in most of the lines of ${was.get(f)}, deleted` : ""})`);
     };
     // (the base's rule files as its own SECURITY.md lists them, so a file taken off that list is no narrowing unseen)
     let wasRules = [];
-    if (held.some(h => h.config.proseFromSecurity === true)) try { wasRules = withTools(readAt(from), dir => lsAt(from, [`:(literal)${dir}`])); } catch { /* the base read none */ }
+    if (held.some(h => h.config.proseFromSecurity === true)) try { wasRules = withTools(readAt(baseCommit), dir => lsBase([`:(literal)${dir}`])); } catch { /* the base read none */ }
     const less = [...new Set(held.flatMap(h => lost("code", specs(h, "code"), CODE_SPECS).concat(lost("prose", specs(h, "prose").concat(h.config.proseFromSecurity === true ? wasRules : []), proseSpecs))))];
     if (less.length) fail(`${who} reads ${less.length} files fewer than ${from}'s config read: ${less.slice(0, 5).join(", ")}${less.length > 5 ? ", and more" : ""}. ${back}`);
   }
   let there = true;
-  try { git(["cat-file", "-e", `${from}:${BASELINE}`]); } catch { there = false; } // no baseline on that branch yet
-  const atBaseline = there ? parseBounded(git(["show", `${from}:${BASELINE}`])) : null;
+  try { git(["cat-file", "-e", `${baseCommit}:${BASELINE}`]); } catch { there = false; } // no baseline on that branch yet
+  const atBaseline = there ? parseBounded(git(["show", `${baseCommit}:${BASELINE}`])) : null;
   const old = there ? counted(atBaseline.windows, `${from}:${BASELINE}`) || null : null;
   listedBase = there ? valuesOf(atBaseline, `${from}:${BASELINE}`) : undefined;
   // (save a window of a copy that stands in an agent tool's file and that the base held there in as many places:
@@ -499,6 +525,7 @@ if (from) {
   const raised = old ? Object.entries(base.windows).filter(([h, n]) => (!(h in old) || n > old[h]) && !(toolWindows.has(h) && stood(h, n - (went.get(h) ?? 0)))) : [];
   if (raised.length) { console.error(own`FAIL: ${logged(BASELINE)} adds or raises ${raised.length} windows against ${logged(from)}, and the baseline only shrinks. Mend: take it back as ${logged(from)} holds it (git checkout ${logged(from)} -- ${logged(BASELINE)}), point the new copy to one place, and run --write`); process.exit(1); }
 }
+closeBase();
 // Near-copies (tasks/code-shape.md, "Near-copies are reported"; #246): the runs of code that match once names and
 // numbers are set aside, and are no exact copy. Reported, never failed: code that only looks alike is no second copy
 // of a fact, and whether one function should serve both is a reader's call, the audit's.
@@ -540,6 +567,7 @@ if (CORE && candidates.size) try {
 } catch { /* (no kit to compare with) */ }
 const kits = c => c.files.every(f => written.has(f));
 const fresh = above.filter(c => !kits(c) && !before(c)), unlisted = above.filter(c => !kits(c) && before(c));
+closeBase();
 for (const c of above.filter(kits)) console.log(`note ${logged(`a copy in the core's own files, as the starter kit writes them: ${c.places.join(" and ")} (it starts "${c.starts}")`)}: the core's text, failing nothing`);
 // (a listed window gone with an entry file of that kind: noted, failing nothing, and dropped by --write as any gone)
 const kitOut = WRITE ? [] : Object.keys(base.windows).filter(h => went.has(h) && !places.has(h));
