@@ -81,12 +81,14 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   if (tool === "Claude Code") {
     const change = (tool_name, file_path, fields) => run(t.edit, { session_id: "settings", cwd: dir, tool_name, tool_input: { file_path, ...fields } });
     const user = path.join(home, ".claude", "settings.json"), local = path.join(dir, ".claude", "settings.local.json");
-    const write = file => change("Write", file, { content: '{"autoMode":{}}' });
+    const marker = "TestMark";
+    const write = file => change("Write", file, { content: JSON.stringify({ [marker]: {}, autoMode: {} }) });
     const replace = () => change("Edit", local, { old_string: '"example":{}', new_string: '"autoMode" \n : {}' });
     const denied = [write(user), write(user), replace(), replace(), write("settings.json"), write("other\\settings.local.json"),
       change("Edit", "other/settings.json", { new_string: '"auto\\u004dode": {}' })];
-    ok(denied.every(x => x.status === 2 && /only the owner/i.test(x.stderr) && /autoMode/.test(x.stderr) && /do not ask/i.test(x.stderr)),
-      "Claude Code refuses a Write or Edit with an autoMode key in either settings file every time, in any folder, with its mend", denied.map(x => x.status).join());
+    ok(denied.every(x => x.status === 2 && /only the owner/i.test(x.stderr) && /autoMode/.test(x.stderr) && /do not ask/i.test(x.stderr)
+      && !x.stdout.includes(marker) && !x.stderr.includes(marker)),
+      "Claude Code refuses a Write or Edit with an autoMode key in either settings file every time, in any folder, with its mend and no settings content", denied.map(x => x.status).join());
     const ordinary = [write("mysettings.json"), write("settings.json.example"), change("Write", user, { content: '{"example":"autoMode","autoModes":{},"AutoMode":{}}' }),
       change("Write", user, { content: ['"autoMode": {}'] }),
       change("Edit", user, { old_string: '"autoMode":{},', new_string: "" })];

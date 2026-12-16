@@ -3356,7 +3356,8 @@ function writesAutoMode({ tool_name: tool, tool_input: call }) {
   const text = tool === "Edit" ? call?.new_string : tool === "Write" ? call?.content : null;
   if (typeof text !== "string" || typeof call.file_path !== "string" || !/(?:^|[\\/])settings(?:\.local)?\.json$/iu.test(call.file_path)) return false;
   for (const [, key] of text.matchAll(/("(?:[A-Za-z]|\\u[\da-fA-F]{4}){8}")\s*:/gu)) {
-    if (JSON.parse(key) === "autoMode") return true;
+    // The match is a complete JSON string. If decoding ever fails, refuse without quoting the key in a parse error.
+    try { if (JSON.parse(key) === "autoMode") return true; } catch { return true; }
   }
   return false;
 }
