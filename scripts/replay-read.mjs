@@ -26,7 +26,8 @@
 // comparison. Before the decision it shows each build beside its recorded merge and the differences by tool and
 // model where the host confirms that merge. It writes nothing but the blind packets (writeBlind). Git, gh and Node.
 // Last line: yes
-// Done: exclude conflicting merges, unbuilt PRs and stale packet labels. Pair host measures only with a confirmed merge.
+// Done: exclude conflicting merges, unbuilt PRs and stale packets. Require a confirmed merge for host measures,
+// a complete history for work done twice and a replay for fault recurrence.
 //
 //   node scripts/replay.mjs --read <folder> [--check <command>] [--results <folder> --prices <family>:<in>,<written>,<read>,<out>[/...]] [--blind [--seed S]]
 import crypto from "node:crypto";
@@ -37,6 +38,7 @@ import { timeOf } from "./moment.mjs";
 import { blockingOf as pullBlocking } from "./builder-trial.mjs";
 import { FIVE, findingsOf } from "./review-record.mjs";
 import { checksOn } from "./review-checks.mjs";
+import { SHA } from "./review-stands.mjs";
 import { blockingOf, otherOf, perPull, postedKind, scoreOf } from "./review-comments.mjs";
 import { leadsOut, parseBounded } from "./guards.mjs";
 import { ID, branchOf, idOf, keyFrom, recordFrom } from "./replay-record.mjs";
@@ -163,6 +165,7 @@ function comparisons(rows) {
 export function print(rows, unread, staged = {}, guessed = { named: 0, right: 0 }) {
   const replays = rows.filter(r => r.setup !== "merged");
   const lines = new Map(replays.filter(r => r.pr === null).map(r => [r.id, r.line]));
+  const followed = replays.filter(r => r.pr === null && typeof r.followUp === "boolean");
   const out = [`Replays read: ${replays.length}, of ${new Set(replays.filter(r => r.pr !== null).map(r => r.pr)).size} pull requests${lines.size ? ` and ${lines.size} queue lines` : ""}. Each a mean over those it was read for (how many: in brackets); a measure not read is "-", never zero.`,
     ...[...lines].filter(([, issues]) => Array.isArray(issues)).map(([id, issues]) => `${id}: #${issues.join(", #")}`),
     "Work done twice: the heads whose checks failed and were then changed (review-checks.mjs's count). The rows \"merged\" read the host's checks and reviews of the pull requests merged. Blind rank: the judge's place for it, 1 the best.", "",
@@ -171,6 +174,7 @@ export function print(rows, unread, staged = {}, guessed = { named: 0, right: 0 
     "All recorded rows, including local diffs with unverified merges. Overlap is shared paths divided by all paths in either change.",
     groupLines(rows, r => r.setup === "merged" ? "merged" : `${r.setup}, ${r.tool}, ${r.model}`, "setup, tool, model"), "",
     groupLines(replays, r => r.tool, "tool"), "", groupLines(replays, r => r.model, "model"), "",
+    ...(followed.length ? ["Queue follow-up (reported only)", ...followed.map(r => `${r.id} ${r.setup} ${r.tool}/${r.model}: ${r.followUp ? "yes" : "no"}`), ""] : []),
     `The judge named one letter the merged change in ${guessed.named} packets holding it, rightly in ${guessed.right}.`, "",
     ...decide(replays, staged)];
   if (unread.length) out.push("", `Not read: ${unread.join("; ")}`);
@@ -277,8 +281,11 @@ export function readReplay(dir, record, source, runsOf = checkRun, check = null,
 // own files decide nothing of it)
 function measuredIn(dir, record, results) {
   const records = results ? recordsIn(path.join(results.folder, `${record.setup}-${idOf(record)}`)) : null;
-  const repeats = results?.faults?.[idOf(record)]?.[record.setup];
-  return { cost: records ? costOf(records, results.prices) : null, read: records ? readOf(dir, record.start, records) : null, repeats: typeof repeats === "boolean" ? repeats : null };
+  const fault = results?.faults?.[idOf(record)]?.[record.setup];
+  const observed = typeof fault === "boolean" ? fault : null;
+  // Measure 5: only one queue build merges. Report its follow-up apart from recurrence on historical replays.
+  return { cost: records ? costOf(records, results.prices) : null, read: records ? readOf(dir, record.start, records) : null,
+    repeats: record.pr === null ? null : observed, followUp: record.pr === null ? observed : null };
 }
 const readOf = (dir, start, records) => {
   const sizes = new Map(git(dir, ["ls-tree", "-r", "-l", "-z", "--full-tree", start]).split("\0").filter(Boolean)
@@ -313,15 +320,32 @@ export function blindIn(folder) {
   return out;
 }
 
-// A verdict can outlive its builds. Only accepted pull requests have a merged row, and every setup in
-// the packet must still be present for its ranking and guesses to describe these builds.
-function matchingPackets(rows, packets) {
+// Generate exactly the same diff when checking a verdict as when writing the judge's packet.
+const packetDiff = (dir, start, tip, paths = []) => git(dir, ["diff", "--no-color", "--no-renames", start, tip, ...paths]);
+const buildDiff = (dir, start, tip) => packetDiff(dir, start, tip, ["--", ".", ...EXCLUDED]);
+
+// A verdict can outlive its builds even with the same labels. No rank or guess stands where any letter's
+// saved diff is missing or no longer matches the change being measured.
+function matchesDiff(folder, source, row, letter) {
+  if (row.setup !== "merged" && !row.tip) return false;
+  try {
+    const saved = readOwn(path.join(folder, "blind", row.id, `${letter}.diff`), { root: folder, bytes: true, linked: false });
+    const diff = row.setup === "merged" ? packetDiff(source, row.base, row.merged)
+      : buildDiff(path.join(folder, `${row.setup}-${row.id}`), row.start, row.tip);
+    return Buffer.from(diff).equals(saved);
+  } catch { return false; }
+}
+
+function matchingPackets(rows, folder, source) {
+  const packets = blindIn(folder);
   const matched = {};
   for (const [id, builds] of Map.groupBy(rows, row => row.id)) {
     const packet = packets[id];
     if (!packet) continue;
-    const labels = Object.values(packet.key);
-    if (labels.length === builds.length && builds.every(row => labels.includes(row.setup))) matched[id] = packet;
+    const bySetup = new Map(builds.map(r => [r.setup, r]));
+    const letters = Object.entries(packet.key);
+    if (letters.length === builds.length && letters.every(([letter, setup]) => bySetup.has(setup)
+      && matchesDiff(folder, source, bySetup.get(setup), letter))) matched[id] = packet;
   }
   return matched;
 }
@@ -339,11 +363,35 @@ function confirmedPull(host, { pr, merged }, pulls) {
   return timeOf(pull.merged_at) === null ? null : pull;
 }
 
+const wholeSha = sha => typeof sha === "string" && SHA.test(sha);
+const linkedCommit = c => wholeSha(c?.sha) && Array.isArray(c.parents) && c.parents.length > 0
+  && c.parents.every(p => wholeSha(p?.sha)) && new Set(c.parents.map(p => p.sha)).size === c.parents.length;
+
+// checksOn can fall back to list order for ambiguous histories. Prove the unique tip first. Walk back from it
+// only after every child of a commit has been seen. A cycle leaves commits behind. Parents outside the PR
+// (for instance, an update from main) need no check.
+function oneHead(commits, head) {
+  const children = new Map(commits.map(c => [c.sha, 0]));
+  if (children.size !== commits.length) return false;
+  for (const c of commits) for (const { sha } of c.parents) {
+    if (children.has(sha)) children.set(sha, children.get(sha) + 1);
+  }
+  const pending = commits.filter(c => children.get(c.sha) === 0);
+  if (pending.length !== 1 || pending[0].sha !== head) return false;
+  const bySha = new Map(commits.map(c => [c.sha, c]));
+  for (const c of pending) for (const { sha } of c.parents) {
+    if (!children.has(sha)) continue;
+    children.set(sha, children.get(sha) - 1);
+    if (!children.get(sha)) pending.push(bySha.get(sha));
+  }
+  return pending.length === commits.length;
+}
+
 // GitHub can truncate a PR's list of commits. A partial list cannot tell how many heads failed before the tip.
 function hostFailures(host, pull) {
+  if (!wholeSha(pull.head?.sha) || !Number.isSafeInteger(pull.commits) || pull.commits < 1) return null;
   const commits = host.commits(pull.number);
-  if (!commits?.length || commits.length !== pull.commits || new Set(commits.map(c => c.sha)).size !== commits.length
-    || commits.some(c => typeof c.sha !== "string" || !/^[0-9a-f]{40}$/u.test(c.sha) || !Array.isArray(c.parents))) return null;
+  if (!Array.isArray(commits) || commits.length !== pull.commits || !commits.every(linkedCommit) || !oneHead(commits, pull.head.sha)) return null;
   return checksOn(commits, host.runsOf)?.failed ?? null;
 }
 
@@ -376,11 +424,11 @@ export function readFolder(folder, source, host, runsOf = checkRun, check = null
       const pull = confirmedPull(host, record, pulls);
       const { mergedLines, ...row } = readReplay(dir, record, source, runsOf, check, results, { tip, original: mergedOf.get(record.pr)?.lines });
       rows.push(row);
-      if (mergedLines) mergedOf.set(record.pr, { lines: mergedLines, pull, merged: record.merged });
+      if (mergedLines) mergedOf.set(record.pr, { lines: { ...mergedLines, base: record.base }, pull, merged: record.merged });
     } catch (e) { unread.push(shown(`${name} (${String(e.message).split("\n")[0]})`)); }
   }
   for (const [pr, { lines, pull, merged }] of mergedOf) rows.push(mergedRow(pr, lines, host, pull, merged));
-  const blind = matchingPackets(rows, blindIn(folder));
+  const blind = matchingPackets(rows, folder, source);
   return { rows: withBlind(rows, blind), unread, guessed: mergedGuessed(blind) };
 }
 
@@ -401,8 +449,8 @@ export function writeBlind(folder, seed, source, lists = null) {
   const written = [];
   for (const [id, builds] of byId) {
     const { record } = builds[0];
-    const diffs = record.merged ? { merged: git(source, ["diff", "--no-color", "--no-renames", record.base, record.merged]) } : {};
-    for (const r of builds) { const tip = tipOf(r.dir, r.record); diffs[r.record.setup] = tip ? git(r.dir, ["diff", "--no-color", "--no-renames", r.record.start, tip, "--", ".", ...EXCLUDED]) : ""; }
+    const diffs = record.merged ? { merged: packetDiff(source, record.base, record.merged) } : {};
+    for (const r of builds) { const tip = tipOf(r.dir, r.record); diffs[r.record.setup] = tip ? buildDiff(r.dir, r.record.start, tip) : ""; }
     const key = lettersFor(seed, id, Object.keys(diffs)), at = inside(folder, path.join(folder, "blind", id));
     fs.rmSync(at, { recursive: true, force: true });
     fs.mkdirSync(inside(folder, at), { recursive: true });
@@ -418,7 +466,7 @@ export function writeBlind(folder, seed, source, lists = null) {
 export const hostReader = (repo, pages, runsOf) => ({
   owner: repo.split("/")[0],
   pull: pr => {
-    const rows = pages(`repos/${repo}/pulls/${pr}?`, "{number, merged_at, merge_commit_sha, commits} | @json");
+    const rows = pages(`repos/${repo}/pulls/${pr}?`, "{number, merged_at, merge_commit_sha, commits, head: {sha: .head.sha}} | @json");
     return rows.length === 1 ? rows[0] : null;
   },
   comments: pr => pages(`repos/${repo}/issues/${pr}/comments?`, ".[] | {at: .created_at, user: {login: .user.login, type: .user.type}, body} | @json"),

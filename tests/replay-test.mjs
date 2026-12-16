@@ -17,7 +17,7 @@ import { gitExec } from "../scripts/git-entry.mjs";
 import { briefText, chosen, cloneReplay, insideRepository, issueOf, kindOfPull, leftOut, pickLines, pointOf } from "../scripts/replay.mjs";
 import { checkRun, quickCheckOf, runEnv, Unprepared } from "../scripts/replay-run.mjs";
 import { quick } from "../scripts/hostile.mjs";
-import { blindIn, groupLines, hostReader, numstatOf, originalOf, overlapOf, print, readFolder, readMode, replaysIn, reviewsOf, writeBlind } from "../scripts/replay-read.mjs";
+import { blindIn, groupLines, hostReader, mergedRow as originalRow, numstatOf, originalOf, overlapOf, print, readFolder, readMode, replaysIn, reviewsOf, writeBlind } from "../scripts/replay-read.mjs";
 import { LETTERS, judgedOf, lettersFor } from "../scripts/replay-judge.mjs";
 import { keyFrom, recordFrom, recordOf } from "../scripts/replay-record.mjs";
 import { MAIN_REF, SETUPS_FILE } from "../scripts/replay-start.mjs";
@@ -331,8 +331,8 @@ fs.unlinkSync(path.join(folder, "blind-key"));
 
 // --- the merged pull request's reviews and checks, through a stand-in host ---
 const note = (login, body) => ({ at: "2026-01-03T00:00:00Z", user: { login, type: "User" }, body });
-const original = { number: 7, merged_at: "2026-01-04T00:00:00Z", merge_commit_sha: merged, commits: 2 };
 const first = "1".repeat(40), last = "2".repeat(40);
+const original = { number: 7, merged_at: "2026-01-04T00:00:00Z", merge_commit_sha: merged, commits: 2, head: { sha: last } };
 const answers = {
   "repos/owner/core/pulls/7?": [original],
   "repos/owner/core/issues/7/comments?": [note("owner", "Code review: abc1234\nStance: regular.\n\nBlocking findings: 2.\nOther findings: 1.\nScore: 7 of 10.\n"),
@@ -352,6 +352,25 @@ const incomplete = mergedOn({ ...host, commits: () => [{ sha: first, parents: [{
 const duplicate = mergedOn({ ...host, commits: () => Array(2).fill({ sha: first, parents: [{ sha: base }] }) });
 ok(incomplete.twice === null && incomplete.blocking === 2 && duplicate.twice === null,
   "a truncated list of commits or a repeat in place of a commit cannot give zero work done twice");
+const step = (sha, ...parents) => ({ sha, parents: parents.map(p => ({ sha: p })) });
+const early = step(first, base), end = step(last, first), middle = "3".repeat(40);
+const history = (commits, head = last) => {
+  const checked = [];
+  const h = { ...host, commits: () => commits, runsOf: sha => { checked.push(sha); return host.runsOf(sha); } };
+  const result = originalRow(7, { added: 3, removed: 1 }, h, { ...original, commits: commits.length, head: { sha: head } }, merged);
+  return { result, checked };
+};
+const backwards = history([end, early]), alongside = history([step(last, first, middle), early, step(middle, base)]);
+ok(backwards.result.twice === 1 && same(backwards.checked, [first]) && alongside.result.twice === 1 && same(alongside.checked, [first, middle]),
+  "a valid head listed first, even one merging two branches, leaves the earlier failing check visible");
+const unreadHistory = [
+  ...[null, undefined, 1, [first], first.slice(1), first + "0", "x".repeat(40)].map(p => history([step(last, p), early])),
+  history([step(last, first, null), early]), history([step(last, first, first), early]), history([step(last), early]),
+  history([step(last, base), early]), history([end, early], first), history([end, early], null),
+  history([end, step(first, last)]), history([end, step(first, middle), step(middle, first)]),
+];
+ok(unreadHistory.every(({ result, checked }) => !checked.length && result.twice === null && result.blocking === 2 && result.added === 3),
+  "malformed parents, duplicate edges, ambiguous or inconsistent heads and cycles withhold only the work done twice, before reading check runs");
 const unverified = mergedOn({ ...host, pull: () => { throw new Error("offline"); } });
 ok(unverified?.verified === false && unverified.blocking === null && unverified.twice === null && unverified.added === 3
   && print(read.rows, []).includes("unverified") && !print(read.rows, []).includes("Rebuild minus original"),
@@ -361,6 +380,37 @@ const wrong = [{ number: 8 }, { merge_commit_sha: base }, { merged_at: null }, {
   readFolder(folder, source, { ...host, pull: () => ({ ...original, ...change }) }, () => []));
 ok(wrong.every(r => !r.rows.length && r.unread.some(u => u.startsWith("A-7") && u.includes("merge"))),
   "a contrary pull number, merge or unmerged pull gives no row to the results or decision");
+
+// Same labels, same verified merge, different evidence.
+writeBlind(folder, "seed", source);
+write(packet, "verdict.md", `Rank: ${letterOf("merged")}, ${letterOf("A")}\nGuess ${letterOf("merged")}: merged yes; rules few; confidence 4 of 10.\n`);
+const judgeAgain = () => readFolder(folder, source, host, () => []);
+const before = judgeAgain();
+write(dest, "c.txt", "x\ny\nz\n");
+commit(dest, "a change after the judgment");
+const after = judgeAgain();
+const noVerdict = result => same(result.guessed, { named: 0, right: 0 }) && result.rows.every(r => r.rank === null && r.guess === null);
+ok(before.rows.find(r => r.setup === "A").rank === 2 && same(before.guessed, { named: 1, right: 1 }) && noVerdict(after)
+  && after.rows.find(r => r.setup === "A").added === 4 && after.rows.find(r => r.setup === "merged").blocking === 2
+  && /#7\s+A\s+claude\/opus.*7\/6\s+-\/-/u.test(print(after.rows, after.unread)),
+  "a later build with the same labels loses the previous ranks and guesses in both the pairs and the tally without losing its measures");
+write(dest, "c.txt", "x\ny\n");
+commit(dest, "return to the judged diff");
+const saved = path.join(packet, `${letterOf("merged")}.diff`), content = fs.readFileSync(saved);
+const restored = judgeAgain();
+fs.unlinkSync(saved);
+const absent = judgeAgain();
+fs.writeFileSync(saved, Buffer.concat([content, Buffer.from("another line\n")]));
+const altered = judgeAgain();
+fs.writeFileSync(saved, Buffer.alloc((1 << 20) + 1));
+const oversized = judgeAgain();
+fs.unlinkSync(saved);
+fs.mkdirSync(saved);
+const directory = judgeAgain();
+fs.rmdirSync(saved);
+fs.writeFileSync(saved, content);
+ok(same(restored.guessed, { named: 1, right: 1 }) && [absent, altered, oversized, directory].every(noVerdict),
+  "the same judged diffs count again but a missing, changed or oversized original diff or a folder there withholds the whole packet");
 
 // Two PRs, two tools, two models. PR 8 has checks but no reviews. A second build of 7 shares its host reading.
 write(source, "z.txt", "one\ntwo\nthree\nfour\nfive\n");
@@ -417,6 +467,20 @@ write(another, "replay.json", JSON.stringify(recordOf({ ...recorded, setup: "B",
 const split = readFolder(folder, source, null, () => []);
 ok(split.unread.filter(u => u.includes("-7 (")).length === 2 && split.rows.every(r => r.pr === 8) && same(writeBlind(folder, "seed", source), ["8"]),
   "two different merges with the same first parent for one PR leave no comparison or blind packet for it");
+
+const queue = path.join(folder, "A-line-12"), results = path.join(tmp, "follow-up");
+cloneReplay(source, queue, { branch: "line/12", base });
+write(queue, "replay.json", JSON.stringify(recordOf({ line: 12, base, setup: "A", tool: "codex", model: "opus" })));
+write(queue, "q.txt", "built\n");
+commit(queue, "queue build");
+write(results, "faults.json", JSON.stringify({ 8: { A: false }, "line-12": { A: true } }));
+const follow = [];
+console.log = s => follow.push(String(s));
+try { readMode(folder, { blind: false, source, host, results, prices: "opus:4,5,0.2,20", check: "node -e 0" }, m => { throw new Error(m); }); } finally { console.log = logWas; }
+ok(follow[0].includes("Queue follow-up (reported only)") && follow[0].includes("line-12 A codex/opus: yes")
+  && ["A, codex, opus", "codex", "opus"].every(label => follow[0].split("\n").some(l => l.startsWith(label) && l.endsWith("0 (1)")))
+  && !follow[0].includes("0.50 (2)"),
+  "one queue follow-up is reported apart from a replay with the same labels in the setup, tool and model recurrence rates", follow[0]);
 
 // --- the grouping and the pairs ---
 const rows = [
