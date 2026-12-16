@@ -10,7 +10,7 @@
 import { given, Unread, folded, copyAt } from "./workflow-calls.mjs";
 import { inside } from "./step-paths.mjs";
 import { fromRuns } from "./own-runs.mjs";
-import { slotRows } from "./manifest-rows.mjs";
+import { configSlotCell } from "./manifest-rows.mjs";
 
 // The files the calls pass as `key`, an input the workflow requires: a call that passes none, or no text, is not read.
 const passed = (p, name, key = "config") => given(p, name, key).map(({ where, value }) => {
@@ -44,11 +44,11 @@ function one(found, what) {
   if (files.length > 1) throw new Unread(`${what} is given as ${found.map(f => `${f.value} (${f.where})`).join(", ")}, files that differ`);
   return files[0];
 }
-// The slot's own cell alone. A second row cannot select a different check's config by its position.
+// A disagreement leaves the config unread.
 function slot(manifest, name) {
-  const cells = slotRows(manifest, name, { closingPipe: false }).map(row => row.split("|", 1)[0].trim());
-  if (new Set(cells).size > 1) throw new Unread(`the manifest's *${name}* rows differ`);
-  return cells[0] ?? "";
+  const cell = configSlotCell(manifest, name);
+  if (cell === null) throw new Unread(`the manifest's *${name}* rows differ`);
+  return cell;
 }
 export const KIT_CONFIGS = { licences: "checks/licences.json", audit: "checks/licences-audit.json", copies: "checks/copies.json", baseline: "checks/copies-baseline.json", sizes: "checks/sizes.json" };
 // What a check's config names under `name`, as a path: null where the config is not there or names none; where the

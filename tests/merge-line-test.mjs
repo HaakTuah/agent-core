@@ -76,6 +76,12 @@ ok([`${releaseRow}\n ${releaseRow}`, `${releaseRow}\n | *users get* | \`merges\`
   "a repeated or ambiguous choice cannot change what users get");
 const billed = rows => facts({ repo: "o/n", manifest: slots(rows), gh: host({ priv: true }) }).billed;
 const free = "| *billed minutes* | `no` |";
+const note = " <!-- plan | an editorial note -->";
+const annotated = facts({ repo: "o/n", manifest: slots(`${free.replace("`no`", "`yes`")}${note}\n${releaseRow}${note}`), gh: host({}) });
+ok(annotated.billed && annotated.users === "releases" && !billed(free + note),
+  "a note after the closing pipe leaves complete billing and release choices in effect");
+ok(billed(` ${free}${note}`) && billed(`${free.slice(0, -1)}${note}`) && billed(free.replace("`no`", "`n<!-- plan -->o`"))
+  && billed(`<!--\n${free}\n-->`), "notes do not make indented, open-ended, hidden or comment-assembled billing choices valid");
 ok(!billed(free) && !billed(free.slice(0, -1)) && billed(` ${free}`) && billed(` ${free.slice(0, -1)}`)
   && billed(free.slice(2)) && billed(` ${free.slice(2)}`)
   && billed(`${free}\n | *billed minutes* | \`yes\` |`) && billed(`~~~\n${free}\n~~~`)

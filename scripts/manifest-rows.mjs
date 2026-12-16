@@ -2,7 +2,8 @@
 import { seen } from "./guards.mjs";
 
 const ROW = /^ {0,3}(?:\|[ \t]*)?\*([^*|]+)\*[ \t]*\|(.*)$/u;
-const SLOTS = /^ {0,3}##[ \t]+Slots(?:[ \t]+#+)?[ \t]*$/u;
+const SLOTS = { heading: /^ {0,3}##[ \t]+Slots(?:[ \t]+#+)?[ \t]*$/u, headers: ["Slot", "Here"] };
+const TOOLS = { heading: /^ {0,3}##[ \t]+Tools(?:[ \t]+#+)?[ \t]*$/u, headers: ["Role", "Preferred", "When it is not at hand"] };
 const ALIGN = /^:?-+:?$/u;
 const BLOCK = /^(?: {4}| {0,3}\t| {0,3}(?:#{1,6}(?:[ \t]|$)|[<>]|`{3,}|~{3,}|(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)|(?:[-*_][ \t]*){3,}$))/u;
 const PREAMBLE = /^(?:# Core manifest$|Core: |Paths: |Floor: )/u;
@@ -78,29 +79,30 @@ function tableCells(line = "") {
   return cells.map(cell => cell.trim());
 }
 
-function tableHeader(line, separator, slotsOnly = false) {
+function tableHeader(line, separator, headers) {
   const cells = tableCells(line);
-  if (cells.length !== 2 || cells.some(cell => !cell)) return false;
-  if (slotsOnly && (cells[0] !== "Slot" || cells[1] !== "Here")) return false;
+  if (cells.length !== (headers?.length ?? 2) || cells.some(cell => !cell)) return false;
+  if (headers?.some((cell, i) => cells[i] !== cell)) return false;
   const align = tableCells(separator);
-  return align.length === 2 && align.every(cell => ALIGN.test(cell));
+  return align.length === cells.length && align.every(cell => ALIGN.test(cell));
 }
 
-function slotsStart(lines) {
-  const heading = lines.findIndex(line => SLOTS.test(line));
-  if (heading < 0) return lines.findIndex(line => line.trim() && !PREAMBLE.test(line));
-  // Introductory text may precede the table. Search only within the top-level Slots section.
+function tableStart(lines, table, bare) {
+  const heading = lines.findIndex(line => table.heading.test(line));
+  if (heading < 0) return bare ? lines.findIndex(line => line.trim() && !PREAMBLE.test(line)) : -1;
+  // Introductory text may precede the table. Search only within its top-level section.
   const end = lines.findIndex((line, i) => i > heading && BLOCK.test(line));
-  return lines.findIndex((line, i) => i > heading && (end < 0 || i < end) && tableHeader(line, lines[i + 1], true));
+  return lines.findIndex((line, i) => i > heading && (end < 0 || i < end) && tableHeader(line, lines[i + 1], table.headers));
 }
 
-function tableRows(lines, visible, boundaries = lines) {
+function tableRows(lines, visible, { table = SLOTS, bare = true, boundaries = lines } = {}) {
   const pairs = visible.map((line, i) => ({ line, raw: lines[i], number: i + 1 }));
-  const start = slotsStart(pairs.map(({ line, raw }) => line === raw ? line : ""));
-  if (start >= 0 && tableHeader(lines[start], lines[start + 1], true)) {
+  const start = tableStart(pairs.map(({ line, raw }) => line === raw ? line : ""), table, bare);
+  if (start >= 0 && tableHeader(lines[start], lines[start + 1], table.headers)) {
     return pairs.slice(start + 2, tableEnd(boundaries, start + 2));
   }
   // Older manifests and callers can give just the rows, optionally after the manifest preamble.
+  if (!bare) return [];
   const standalone = pairs.filter(({ line }) => line.trim() && !PREAMBLE.test(line));
   return standalone.every(({ line }) => /^ {0,3}\|[ \t]*\*/u.test(line)) ? standalone : [];
 }
@@ -109,7 +111,7 @@ function looseRow(lines, name, listContinuations) {
   let stop = 0;
   for (const [i, line] of lines.entries()) {
     if (i < stop) continue;
-    if (tableHeader(line, lines[i + 1]) && (listContinuations || !tableHeader(line, lines[i + 1], true))) stop = tableEnd(lines, i + 2);
+    if (tableHeader(line, lines[i + 1]) && (listContinuations || !tableHeader(line, lines[i + 1], SLOTS.headers))) stop = tableEnd(lines, i + 2);
     else if ((!listContinuations || (listContinuations.has(i) && line.startsWith("|"))) && ROW.exec(line)?.[1] === name) return true;
   }
   return false;
@@ -128,23 +130,39 @@ function manifestTable(manifest, listContinuations = null) {
   return { lines, marked, shown, visible: topLevel(lines, shown, listContinuations) };
 }
 
+// The visible cells must be a contiguous prefix of the source row, right through its closing pipe.
+function completeRow(line, raw) {
+  if (line === raw) return true;
+  const end = line.trimEnd();
+  return end.endsWith("|") && raw.startsWith(end) && raw.slice(end.length).trimStart().startsWith("<!--");
+}
+
+/** The visible cells in the selected, aligned Slots or Tools table of a project's manifest. */
+export function manifestTableRows(manifest, section) {
+  const { lines, visible } = manifestTable(manifest);
+  const table = section === "Tools" ? TOOLS : SLOTS;
+  return tableRows(lines, visible, { table, bare: false })
+    .filter(({ line, raw }) => completeRow(line, raw)).map(({ line }) => tableCells(line)).filter(cells => cells.length >= 2);
+}
+
 // The printer keeps the comments that supply historical wording inside the selected Slots table.
 // Operational readers use the original table boundaries and require whole visible rows.
 export function slotEntries(manifest) {
   const { lines, marked, shown, visible } = manifestTable(manifest);
   const comments = seen(marked, { comments: true }).split("\n");
   const boundaries = lines.map((line, i) => !shown[i].trim() && comments[i] ? "|" : line);
-  return tableRows(lines, visible, boundaries).filter(({ raw }) => raw.includes("|"))
-    .map(({ raw, number }) => ({ cells: tableCells(raw), number }));
+  return tableRows(lines, visible, { boundaries }).filter(({ raw }) => raw.includes("|"))
+    .map(({ line, raw, number }) => ({ cells: tableCells(raw), line, raw, number }));
 }
 
-export function slotRows(manifest, name, { closingPipe = true, rejectLoose = false, columnOne = false } = {}) {
+export function slotRows(manifest, name, { closingPipe = true, rejectLoose = false, columnOne = false, trailingNote = false } = {}) {
   const listContinuations = rejectLoose ? new Set() : null;
   const { lines, shown, visible } = manifestTable(manifest, listContinuations);
   const rows = tableRows(lines, visible).flatMap(({ line, raw }) => {
     const row = ROW.exec(line) ?? ROW.exec(raw);
     if (row?.[1] !== name) return [];
-    return [line === raw && (!columnOne || raw.startsWith("|")) ? cellOf(row[2], closingPipe) : ""];
+    const complete = trailingNote ? completeRow(line, raw) : line === raw;
+    return [complete && (!columnOne || raw.startsWith("|")) ? cellOf(row[2], closingPipe) : ""];
   });
   if (!listContinuations || rows.length) return rows;
   if (looseRow(visible, name)) return [""];
@@ -154,7 +172,13 @@ export function slotRows(manifest, name, { closingPipe = true, rejectLoose = fal
   return looseRow(withLists, name, listContinuations) ? [""] : rows;
 }
 
-export function slotChoice(manifest, name, { closingPipe = true, columnOne = false } = {}) {
-  const rows = slotRows(manifest, name, { closingPipe, columnOne });
+export function slotChoice(manifest, name, options = {}) {
+  const rows = slotRows(manifest, name, options);
   return rows.length === 1 ? /^[ \t]*`([a-z-]+)`[ \t]*$/u.exec(rows[0])?.[1] : undefined;
+}
+
+/** The first value cell of a config slot, or null where repeated rows disagree. */
+export function configSlotCell(manifest, name) {
+  const cells = slotRows(manifest, name, { closingPipe: false, trailingNote: true }).map(row => row.split("|", 1)[0].trim());
+  return new Set(cells).size > 1 ? null : cells[0] ?? "";
 }

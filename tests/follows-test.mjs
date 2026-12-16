@@ -47,6 +47,8 @@ ok(followsOf(`## Slots\n- Project settings.\n\n<!-- Note -->\n${tableAfterList.r
 const beforeDifferences = owner => `${manifest(owner).replace("| Slot | Here |", "## Slots\n| Slot | Here |")}
 ## Differences\n\n- "13 November 2026, a declared note": left undone here on purpose.\n`;
 const looseReleases = "| *follows* | `releases` |\n", looseMain = "| *follows* | `main` |\n";
+ok(followsOf(`${slots}${main.trimEnd()} <!-- channel still requires the exact row -->`) === null,
+  "a follows declaration still requires the exact row");
 ok(followsOf(`${beforeDifferences(OWNER)}${looseReleases}`) === null,
   "a legacy follows row appended to a Differences list refuses the channel instead of taking the owner's default");
 ok(followsOf(`${beforeDifferences("someone-else")}${looseMain}${looseReleases}`) === null,

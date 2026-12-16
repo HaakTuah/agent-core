@@ -40,7 +40,7 @@ import { started } from "./started.mjs";
 import { billedLine, line as waitLine, measure as measureWait, selfHosted } from "./wait.mjs";
 import { parseBounded } from "./guards.mjs";
 import { archived, ownWhole } from "./own-repo.mjs";
-import { slotChoice, slotRows } from "./manifest-rows.mjs";
+import { configSlotCell, slotChoice } from "./manifest-rows.mjs";
 import { readOwn } from "./own-read.mjs";
 import { unreadWhy } from "./mend.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -55,9 +55,8 @@ export const before = month => { const [y, m] = month.split("-").map(Number); re
 // The copies check's baseline, as the manifest's *copies check* row names its config: { at, count }, the count of old
 // copies (windows) it lists; null where the project keeps none.
 export function copies(root, manifest) {
-  const cells = slotRows(manifest, "copies check", { closingPipe: false }).map(row => row.split("|", 1)[0].trim());
-  if (new Set(cells).size > 1) return null;
-  const config = /^.*`([^`]+\.json)`/u.exec(cells[0] ?? "")?.[1];
+  const cell = configSlotCell(manifest, "copies check");
+  const config = /^.*`([^`]+\.json)`/u.exec(cell ?? "")?.[1];
   if (!config) return null;
   try {
     const at = JSON.parse(readOwn(path.join(root, config), { root })).baseline;

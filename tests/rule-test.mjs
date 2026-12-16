@@ -70,6 +70,12 @@ const strictSlots = manifestSlots(manifest + " | *owner's account* | `other` |\n
 ok(!strictSlots.has("owner's account") && !strictSlots.has("billed minutes")
   && strictOrigins.get("owner's account") === null && strictOrigins.get("billed minutes") === null,
   "a rule cannot suggest or credit an indented account or billing override");
+const ownerRow = "| *owner's account* | `other` |";
+const ownerExample = `## Slots\n| Slot | Here |\n| --- | --- |\n ${ownerRow}\n\n## Examples\n~~~\n${ownerRow}\n~~~\n`;
+const ownerOrigins = new Map();
+ok(!manifestSlots(ownerExample, ownerOrigins).has("owner's account") && ownerOrigins.get("owner's account") === null
+  && manifestSlots(manifest + ownerRow).get("owner's account") === "`other`",
+  "the source of an account must itself be a wholly visible column-one declaration");
 const realistic = "## Slots\nAn introduction to the choices.\n\nSlot | Here\n--- | ---\n *progress file* | `docs/Q.md`\n\n";
 const examples = "| Name | Example |\n| --- | --- |\n| *progress file* | `example.md` |\n| *report* | `elsewhere.md` |";
 const realisticOrigins = new Map();

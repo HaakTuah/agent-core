@@ -104,6 +104,11 @@ ok(paths(" ").sizes === "m/s.json" && paths("   ").copies === "m/c.json" && path
   "the two configs may be indented up to the code boundary");
 const openRows = configs(inMemory({}, {}, " | *size marks* | `m/s.json`\n   | *copies check* | `m/c.json`\n"));
 ok(openRows.sizes === "m/s.json" && openRows.copies === "m/c.json", "the configs still read without Markdown's optional closing pipe");
+const noted = configs(inMemory({}, {}, "## Slots\n| Slot | Here |\n| --- | --- |\n | *size marks* | `m/s.json` | <!-- size note | edited -->\n"
+  + "  | *copies check* | `core/scripts/copies.mjs` with `m/c.json` | <!-- copies note -->\n"));
+ok(noted.sizes === "m/s.json" && noted.copies === "m/c.json", "notes after complete config rows leave both custom paths in effect", noted);
+const assembled = configs(inMemory({}, {}, "| *size marks* | `m/<!-- join -->s.json` |\n| *copies check* | `m/<!-- join -->c.json` |\n"));
+ok(assembled.sizes === "checks/sizes.json" && assembled.copies === "checks/copies.json", "comments in config cells cannot assemble a custom path", assembled);
 ok(passing("echo none", " | *copies check* | `a.json` |\n| *copies check* | `b.json` |") === null,
   "two different copies configs are unread, including when one is indented");
 const signed = configs(inMemory({ "s.yml": coreCall("signatures.yml", { directory: "${{ inputs.at }}" }) }));

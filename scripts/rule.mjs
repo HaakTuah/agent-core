@@ -101,17 +101,18 @@ export function unheld(line) {
 // ---- the slots and the names ----
 
 const READ_CHOICES = new Set(["billed minutes", "users get", "merge queue", "test platform", "test runners", "shares its counts"]);
-function acceptedSlot(manifest, name, value) {
+function acceptedSlot(manifest, name, value, { line, raw }) {
   if (name !== "owner's account") return !READ_CHOICES.has(name) || Boolean(declaredChoice(manifest, name));
-  // The owner's account uses the exact form core.yml reads.
-  const owner = ownerOf(manifest);
-  return Boolean(owner) && value === `\`${owner}\``;
+  // The selected row itself must use the exact form core.yml reads.
+  const owner = line === raw ? ownerOf(raw) : null;
+  return owner !== null && owner === ownerOf(manifest) && value === `\`${owner}\``;
 }
 
 /** The slots a project's manifest fills, with the source line for each name or null for an unclear declaration. */
 export function manifestSlots(manifest, origins = new Map()) {
   const out = new Map();
-  for (const { cells: [first, here, ...extra], number } of slotEntries(manifest)) {
+  for (const entry of slotEntries(manifest)) {
+    const { cells: [first, here, ...extra], number } = entry;
     const value = first?.startsWith("*") ? here : undefined;
     const clear = !extra.length || extra[0].startsWith("<!--") && !seen(extra.join("|")).trim();
     for (const m of (first ?? "").matchAll(/\*([^*]+)\*/gu)) {
@@ -120,15 +121,11 @@ export function manifestSlots(manifest, origins = new Map()) {
         out.delete(name);
         origins.set(name, null);
       } else {
-        if (value) out.set(name, value);
-        origins.set(name, value && clear ? number : null);
+        const fills = value && acceptedSlot(manifest, name, value, entry);
+        if (fills) out.set(name, value);
+        origins.set(name, fills && clear ? number : null);
       }
     }
-  }
-  for (const [name, value] of out) {
-    if (acceptedSlot(manifest, name, value)) continue;
-    out.delete(name);
-    origins.set(name, null);
   }
   return out;
 }
