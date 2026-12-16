@@ -80,8 +80,12 @@ const named = (all, options = {}) => watch(read(all), { now: NOW, point: POINT, 
   const w = named([record("session_J1", { ...big, status: "SESSION_STATUS_ARCHIVED" }), record("session_K2", { ...big, bucket: "SESSION_STATUS_BUCKET_COMPLETED" }),
     record("session_L3", { ...big, bucket: "failed" }), record("session_M4", { ...big, status: "SESSION_STATUS_IDLE", bucket: "SESSION_STATUS_BUCKET_REVIEW_READY" })]);
   ok(w.named.length === 1 && w.named[0].id === "session_M4", "a session archived, completed or failed is passed over; one idle and not done still runs", JSON.stringify(w));
-  const bare = named([{ id: "session_N5" }, { ccr: record("session_O6", { cost: 41 }) }, { id: "session_P7", status_bucket: "blocked", external_metadata: { context_usage: { used_tokens: 1 }, usage: { cost_usd: 1 } } }]);
-  ok(bare.unread === 2 && bare.named.length === 1 && bare.named[0].id === "session_O6", "a record under `ccr` is read; one without its context, cost or, blocked, its time counts as not read against every mark", JSON.stringify(bare));
+  const withoutTime = record("session_P7", { bucket: "blocked" });
+  delete withoutTime.updated_at;
+  const bare = named([{ id: "session_N5" }, { ccr: record("session_O6", { cost: 41 }) }, withoutTime]);
+  ok(bare.unread === 2 && bare.named.length === 1 && bare.named[0].id === "session_O6", "a record under `ccr` is read; a bare record and a blocked session missing only its timestamp count as unread", JSON.stringify(bare));
+  ok(named([{ ...withoutTime, status_bucket: "working" }]).unread === 0,
+    "a working session needs no timestamp to check its marks");
   const odd = named([record("session_Q8", { used: -1, cost: "41", at: "yesterday", bucket: "blocked" })]);
   ok(odd.named.length === 0 && odd.unread === 1, "figures in no form read (a negative count, a cost as text, a time that is none) are taken as not given", JSON.stringify(odd));
   const huge = named([record("session_Q9", { used: 2 ** 53 - 1, threshold: 2 ** 53 - 1, cost: 1e308 }), record("session_Q0", { used: 100_000_001, cost: 1_000_001 })]);
