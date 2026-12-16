@@ -10,14 +10,9 @@
 // and prints, week by week, how many of each merged, the share that was the core's upkeep (sync and upkeep together)
 // and the lines of its own work that changed. With --split it prints the same for all before a day and all from it
 // on, as for the day the project took the core. Weeks and days are UTC's. With --cost it also reads each pull request's description (gh, page by
-// page) for the line session-cost.mjs prints. A snapshot alone adds coverage, never an allocation.
-// What a pull request took: the answers and output tokens of its
-// own share, where the line gives one (#1051), else what its session's line rose by since that session's pull request
-// before it. That line was no steady count before
-// session-cost.mjs kept a tally of its own (a session's record can lose answers, and the line then dropped), and
-// drops still where a tally is lost, so a pull request with no share of its own is priced only where its session's
-// line rose in every part, the rest are counted as not priced, and what is printed is a floor. It reads; it writes nothing and
-// changes nothing. With --cap it reads the same and says the cap of a move that must happen all at once (core/tasks/
+// page) for usage. Only an explicit historical PR share (#1051) supplies an estimate. A session can work
+// on several PRs between reports, so even steadily increasing totals give coverage alone.
+// With --cap it says the cap of a move that must happen all at once (core/tasks/
 // moves.md, "A move that pays is built in steps"; #515): what the pull requests merged in the 14 days up to the
 // newest merge took; with --pulls, what the pull requests named took, a move's own. Git, gh for --cost, --cap and
 // --pulls, and Node's own modules.
@@ -26,7 +21,7 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { execFileSync } from "node:child_process";
-import { scoped } from "./pr-cost.mjs";
+import { NO_COST, scoped } from "./pr-cost.mjs";
 import { CORE } from "./core-address.mjs";
 import { ruleFiles } from "./rule-files.mjs";
 import { started } from "./started.mjs";
@@ -68,88 +63,63 @@ export function weekOf(iso) {
   return d.toISOString().slice(0, 10);
 }
 
-// The counts of a session-cost line, or null where the text has none: the session's whole, and as `own` the pull
-// request's own share where the line gives it (#1051), else null.
+// Historical session-cost lines, still used for review sessions and reported PR shares.
+export const PARTS = ["answers", "input", "written", "read", "out"];
 const COUNTS = String.raw`([\d,]+) answers[^;]*; tokens in ([\d,]+), cache written ([\d,]+), cache read ([\d,]+), out ([\d,]+)\.`;
-const LINE = new RegExp(String.raw`^Session so far: ${COUNTS}(?: This pull request: ${COUNTS})?`, "mu");
-const countsOf = found => { const [answers, input, written, read, out] = found.map(n => Number(n.replace(/,/g, "")));
-  return [answers, input, written, read, out].every(Number.isSafeInteger) ? { answers, input, written, read, out } : null; };
+const LINE = new RegExp(String.raw`^Session so far: ${COUNTS}(?: This pull request: (?:${COUNTS}|not told apart, .+))?$`, "u");
+function countsOf(found) {
+  if (!found.every(n => /^(?:\d+|\d{1,3}(?:,\d{3})+)$/u.test(n))) return null;
+  const [answers, input, written, read, out] = found.map(n => Number(n.replaceAll(",", "")));
+  if (![answers, input + written + read, out].every(Number.isSafeInteger)) return null;
+  return { answers, input, written, read, out };
+}
 export function reading(body) {
   return scoped(body) === null ? allocation(body) : null;
 }
 
 function allocation(body) {
-  const m = LINE.exec(String(body ?? ""));
+  if (typeof body !== "string" || !body.includes("Session so far:")) return null;
+  const lines = body.split(/\r\n|\r|\n/u).filter(l => l.trimStart().startsWith("Session so far:") || l.trim() === NO_COST);
+  const m = lines.length === 1 ? LINE.exec(lines[0].trimEnd()) : null;
   const whole = m && countsOf(m.slice(1, 6));
-  return whole && { ...whole, own: m[6] === undefined ? null : countsOf(m.slice(6, 11)) };
+  if (!whole) return null;
+  const own = m[6] && countsOf(m.slice(6, 11));
+  return { ...whole, own: own && PARTS.every(k => own[k] <= whole[k]) ? own : null };
 }
 
-// The session a description names (the link a cloud session ends it with: the last, so a link it quotes of another
-// session's further up is not taken for its own), or "" where it names none.
-export const sessionOf = body => [...String(body ?? "").matchAll(/claude\.ai\/code\/(session_[A-Za-z0-9]+)/g)].at(-1)?.[1] ?? "";
-
 // The pull requests whose descriptions count, from what gh gave of each ([number, the repository its branch is in, its
-// description]): only those from a branch of the repository itself, at or past the oldest merge read. A fork's is left
-// out whole, as if it were not there: anyone can open one, name a session in it and write a line of any size, and
-// counted even as "no line" it would wipe that session's reading.
+// description]): only those from a branch of the repository itself. Anyone can write a fork's line.
 export function readings(rows, repo, oldest) {
   // (a number that is no whole number GitHub could give, text "12" or one past the safe integer, is read as none)
   return rows.filter(([number, from]) => Number.isSafeInteger(number) && number > 0 && number >= oldest && String(from ?? "").toLowerCase() === repo.toLowerCase())
     .map(([number, , body]) => {
       const snapshot = scoped(body);
-      return { number, body, session: sessionOf(body), reading: snapshot === null ? allocation(body) : null, observed: snapshot || false };
+      return { number, body, reading: snapshot === null ? allocation(body) : null, observed: snapshot || false };
     });
 }
 
-// What each pull request took: `pulls` are { number, session, reading } in any order. A line that gives the pull
-// request's own share (#1051) prices it by that share, where it holds an answer, whatever its session. Else a pull
-// request is priced by how far its session's line rose since that session's pull request before it, and only where
-// every part of the line rose or stood: the first of a session, one with no session or no line, and one whose line
-// dropped are not priced. Nor is the one after a pull request of that session with no line, since what rose since the
-// reading before belongs to both. Each priced one: the answers, the line's four counts and the tokens carried in (input,
-// cache written and read) it took.
-export const PARTS = ["answers", "input", "written", "read", "out"];
-/** @typedef {{ answers: number, input: number, written: number, read: number, out: number, into: number }} Took */
-export const less = (r, b) => { const d = Object.fromEntries(PARTS.map(k => [k, r[k] - (b?.[k] ?? 0)])); return /** @type {Took} */ ({ ...d, into: d.input + d.written + d.read }); };
-// A shifting page boundary can repeat a PR. Equal readings agree, but there is no reliable
-// ordering for conflicting ones. Break every affected session's history at that PR.
-function reconciled(pulls) {
-  const byNumber = new Map();
-  for (const p of pulls) {
-    const prev = byNumber.get(p.number);
-    if (!prev) byNumber.set(p.number, p);
-    else if (prev.gaps) prev.gaps.add(p.session);
-    else if (!isDeepStrictEqual(prev, p)) {
-      byNumber.set(p.number, { number: p.number, gaps: new Set([prev.session, p.session]) });
-    }
-  }
-  return [...byNumber.values()].sort((a, b) => a.number - b.number);
-}
+export const withInputTotal = r => ({ ...r, into: r.input + r.written + r.read });
 
+// A shifting page boundary can repeat a PR. Discard conflicting versions, even if one recurs.
 // The trials need the same unambiguous descriptions for model, effort and family prices.
 export function priced(pulls, seen = new Set(), bodies = undefined) {
-  const last = new Map(), took = new Map();
-  for (const p of reconciled(pulls)) {
-    if (p.gaps) {
-      for (const session of p.gaps) last.delete(session);
-      continue;
-    }
+  const byNumber = new Map(), took = new Map();
+  for (const p of pulls) {
+    if (!byNumber.has(p.number)) byNumber.set(p.number, p);
+    else if (!isDeepStrictEqual(byNumber.get(p.number), p)) byNumber.set(p.number, null);
+  }
+  for (const p of byNumber.values()) {
+    if (!p) continue;
     bodies?.set(p.number, p.body);
     if (p.observed || p.reading) seen.add(p.number);
     const own = p.reading?.own;
-    if (own?.answers) took.set(p.number, less(own));
-    if (!p.session) continue;
-    if (!p.reading) { last.delete(p.session); continue; }
-    const before = last.get(p.session);
-    last.set(p.session, p.reading);
-    if (!before || own) continue;
-    if (PARTS.every(k => p.reading[k] >= before[k]) && p.reading.answers > before.answers) took.set(p.number, less(p.reading, before));
+    if (own?.answers) took.set(p.number, withInputTotal(own));
   }
   return took;
 }
 
 // What the pull requests numbered `numbers` took, of those `took` (priced()) prices: { answers, out, into, priced, of },
-// a floor, since one not priced adds nothing.
+// with coverage since a missing allocation leaves the total unknown.
 export function sumOf(took, numbers) {
   const unique = new Set(numbers);
   const sum = { answers: 0, out: 0, into: 0, priced: 0, of: unique.size };
@@ -170,7 +140,11 @@ export function cap(merged, took) {
 }
 
 // A sum as one line: what it is, then the answers, output tokens and tokens carried in, and how many were priced.
-export const summed = (what, s) => !s.priced ? `${what}: unknown, 0 of ${s.of} pull requests priced.` : `${what}: ${s.answers.toLocaleString("en-US")} answers, ${s.out.toLocaleString("en-US")} output tokens, ${s.into.toLocaleString("en-US")} tokens carried in, from ${s.priced} of ${s.of} pull requests priced (a floor: one not priced adds nothing).`;
+export function summed(what, s) {
+  if (!s.priced) return `${what}: unknown, 0 of ${s.of} pull requests priced.`;
+  const coverage = s.priced === s.of ? "historical estimates" : "incomplete estimates, remaining budget unknown";
+  return `${what}: ${s.answers.toLocaleString("en-US")} answers, ${s.out.toLocaleString("en-US")} output tokens, ${s.into.toLocaleString("en-US")} tokens carried in, from ${s.priced} of ${s.of} pull requests priced (${coverage}).`;
+}
 
 // The pull requests --pulls names, as numbers, or null where it is not given; `fail` where it names none.
 export function pullsOf(argv, fail) {
@@ -289,12 +263,9 @@ export function mergedPulls(rules, since = null) {
 }
 
 // What each pull request took (priced()), read from the descriptions gh gives of the repository's pull requests,
-// page by page, newest first, until the oldest of `merged` is passed: a cloud session's gh cannot follow pages by
-// itself. Every pull request of the repository's own from that one on is read, merged or not, open or closed: one a
-// session left unmerged between two merged ones holds a reading of its own, and without it the later one would be
-// charged for both.
-function tookFrom(repo, merged) {
-  const pulls = [], oldest = Math.min(...merged.map(m => m.number));
+// newest first. A move can name open PRs outside the range of merged PRs.
+function tookFrom(repo, merged, named) {
+  const pulls = [], oldest = Math.min(...merged.map(m => m.number), ...(named ?? []));
   for (let page = 1; page <= 200; page++) {
     const out = execFileSync("gh", ["api", `repos/${repo}/pulls?state=all&sort=created&direction=desc&per_page=100&page=${page}`,
       "--jq", ".[] | [.number, (.head.repo.full_name // \"\"), (.body // \"\")] | @json"], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 1 << 28 });
@@ -315,7 +286,7 @@ const fail = msg => { console.error(`FAIL: ${msg}`); process.exit(1); };
 // either is given (sums()).
 function addCosts(merged, repo, capped, named) {
   if (!repo) fail("--cost: the repository is not known (GITHUB_REPOSITORY, or origin's address)");
-  const { took, seen } = tookFrom(repo, merged);
+  const { took, seen } = tookFrom(repo, merged, named);
   for (const m of merged) {
     m.took = took.get(m.number) ?? null;
     m.observed = seen.has(m.number);
@@ -343,7 +314,7 @@ function main(argv) {
   const rows = table(merged, groupOf);
   if (split) rows.sort((a, b) => a.key.startsWith("before") ? -1 : 1);
   console.log(print(rows, cost));
-  if (cost) console.log("\nAnswers and output tokens are the median of the pull requests that could be priced (of how many: in brackets), and a floor: a session's line can lose answers. Scoped only means a session or thread reading with no allocation. Unknown means no usable reading. A core PR is a sync or other upkeep.");
+  if (cost) console.log("\nAnswers and output tokens are medians of historical PR estimates (sample size in brackets). A reported share may include unrelated work or omit work. Scoped only means a session or thread reading with no allocation. Unknown means no usable reading. A core PR is a sync or other upkeep.");
 }
 
 if (started(import.meta.url)) main(process.argv.slice(2));

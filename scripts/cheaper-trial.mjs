@@ -17,7 +17,7 @@
 // It reads; it writes nothing. Git, gh and Node's own modules.
 //
 //   node core/scripts/cheaper-trial.mjs [--reviewers] [--since YYYY-MM-DD] [--prices <family>:<in>,<written>,<read>,<out>[/...]] [--owner login]
-import { DAY, PARTS, grid, less, reading } from "./core-cost.mjs";
+import { DAY, PARTS, grid, reading, withInputTotal } from "./core-cost.mjs";
 import { WANTED, builderOf, changedAt, effortOf, familiesOf, kindOf, lines, mean, measuresOf, readAll, verdict } from "./builder-trial.mjs";
 import { firstLine, postedKind } from "./review-record.mjs";
 import { WORKFLOW, gitTree, setOf } from "./power.mjs";
@@ -97,7 +97,7 @@ export function reviewsOf(comments, owner) {
   }
   const all = [...heads.values()];
   return { group: named.size === 1 && !named.has(null) ? [...named][0] : null,
-    cost: all.length && all.every(Boolean) ? { ...less(Object.fromEntries(PARTS.map(k => [k, all.reduce((s, r) => s + r[k], 0)]))),
+    cost: all.length && all.every(Boolean) ? { ...withInputTotal(Object.fromEntries(PARTS.map(k => [k, all.reduce((s, r) => s + r[k], 0)]))),
       families: [...new Set(all.flatMap(r => r.families.split(", ")).filter(Boolean))].join(", ") } : null };
 }
 

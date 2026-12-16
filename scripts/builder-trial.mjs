@@ -13,8 +13,8 @@
 // kind and group it prints the pull requests and the mean, per pull request, of the findings its reviews raised
 // (blocking and other, of review-record.mjs's five; a pull request with a review that ran and whose count was not read
 // is left out of it), the blocking ones among them, its rounds of review, the bugs tied to it that reached `main` all
-// the same, and what it cost (core-cost.mjs, priced: its own share where its line gives one, else what its session's
-// line rose by; answers, output and tokens carried in), each
+// the same, and what it cost (core-cost.mjs, priced: only historical PR shares estimate answers, output
+// and tokens carried in), each
 // over the pull requests it could be read for. Then, for each kind, on findings, rounds and bugs alone, whether the
 // first group comes out worse than the second: its mean above the other's by more than twice the standard error of
 // the difference. The bug fixes' verdicts decided the first trial, since tests were Sonnet's already; in the second,

@@ -8,11 +8,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { CAP_DAYS, mergedPulls, EVERY, REPO, cap, classify, pullsOf, sumOf, summed, sums, rulesFor, defaultRef, median, priced, print, reading, readings, sessionOf, table, weekOf } from "../scripts/core-cost.mjs";
+import { CAP_DAYS, mergedPulls, EVERY, REPO, cap, classify, pullsOf, sumOf, summed, sums, rulesFor, defaultRef, median, priced, print, reading, readings, table, weekOf } from "../scripts/core-cost.mjs";
 import { SHOWN_LEAD, shownSince } from "../scripts/review-record.mjs";
 import { dayOf, shallowGap } from "../scripts/shallow.mjs";
 import { CORE } from "../scripts/core-address.mjs";
-import { line } from "../scripts/session-cost.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -34,46 +33,38 @@ ok(weekOf("2026-11-09T00:00:00Z") === "2026-11-09" && weekOf("2026-11-15T23:59:5
 ok(dayOf("2026-11-09T00:30:00+02:00") === "2026-11-08" && dayOf("2026-11-08T23:30:00-02:00") === "2026-11-09" && dayOf("2026-11-09T12:00:00Z") === "2026-11-09", "a day is UTC's too, whatever offset the moment was written with, so the split and the weeks agree");
 ok(defaultRef(() => true) === "refs/remotes/origin/HEAD" && defaultRef(n => n !== "refs/remotes/origin/HEAD") === "refs/remotes/origin/main" && defaultRef(n => n === "refs/heads/main") === "refs/heads/main" && defaultRef(() => false) === null, "the merges read are the default branch's, origin's first, and never the branch checked out");
 
-const sample = line({ answers: 1234, sum: { input_tokens: 7, cache_creation_input_tokens: 2000000, cache_read_input_tokens: 30000000, output_tokens: 456789 }, families: ["Opus"] });
-ok(JSON.stringify(reading(`The change.\n\n${sample}\n\nmore`)) === JSON.stringify({ answers: 1234, input: 7, written: 2000000, read: 30000000, out: 456789, own: null }), "the line session-cost.mjs prints is read back, count for count", sample);
-const share = line({ answers: 2000, sum: { input_tokens: 9, cache_creation_input_tokens: 3000000, cache_read_input_tokens: 40000000, output_tokens: 500000 }, families: ["Opus", "Sonnet"] },
-  { answers: 300, sum: { input_tokens: 2, cache_creation_input_tokens: 100, cache_read_input_tokens: 1000, output_tokens: 50 }, families: ["Sonnet"] });
-ok(JSON.stringify(reading(`${share}\n`)?.own) === JSON.stringify({ answers: 300, input: 2, written: 100, read: 1000, out: 50 }) && reading(share).answers === 2000, "a line with the pull request's own share: both read back", share);
-ok(reading(line({ answers: 5, sum: { input_tokens: 1, cache_creation_input_tokens: 1, cache_read_input_tokens: 1, output_tokens: 1 }, families: [] }, { why: "run on no branch" })).own === null, "a line that gives the session's whole has no share of its own");
+// Historical lines from the format that reported a branch share (#1051).
+const sample = "Session so far: 1,234 answers (Opus, Sonnet); tokens in 7, cache written 2,000,000, cache read 30,000,000, out 456,789.";
+const share = sample + " This pull request: 300 answers (Sonnet); tokens in 2, cache written 100, cache read 1,000, out 50.";
+ok(JSON.stringify(reading(`The change.\n\n${sample}\n\nmore`)) === JSON.stringify({ answers: 1234, input: 7, written: 2000000, read: 30000000, out: 456789, own: null }), "the historical session total is read back, count for count");
+ok(JSON.stringify(reading(share + "\n")?.own) === JSON.stringify({ answers: 300, input: 2, written: 100, read: 1000, out: 50 }) && reading(share).answers === 1234, "the session total and its stated share are distinct");
+ok(reading(sample + " This pull request: not told apart, so the line gives the session's whole (run on no branch).").own === null, "an unknown share stays unknown");
 ok(reading("no line here") === null && reading(`> ${sample}`) === null && reading(null) === null, "a description without the line at a line's start gives none");
-ok(sessionOf("x\nhttps://claude.ai/code/session_01AbC\n") === "session_01AbC" && sessionOf("nothing") === "", "the session is the one the description's link names");
-ok(sessionOf("Follows https://claude.ai/code/session_01Old.\n\nhttps://claude.ai/code/session_01New\n") === "session_01New", "a description that cites another session's link above its own is its own session's");
 
-const r = (answers, out) => ({ answers, input: 1, written: answers * 10, read: answers * 100, out });
-const took = priced([
-  { number: 5, session: "a", reading: r(150, 900) }, { number: 3, session: "a", reading: r(100, 500) }, // (given out of order)
-  { number: 4, session: "b", reading: r(40, 80) },
-  { number: 6, session: "a", reading: r(120, 700) }, // (the line dropped: the record lost answers)
-  { number: 7, session: "a", reading: r(130, 760) },
-  { number: 8, session: "", reading: r(999, 999) }, { number: 9, session: "a", reading: null },
-  { number: 10, session: "a", reading: r(130, 760) }, // (nothing spent since)
-]);
-ok(took.get(5)?.answers === 50 && took.get(5)?.out === 400 && took.get(7)?.answers === 10 && took.get(7)?.out === 60, "a pull request took what its session's line rose by since that session's one before");
-ok(!took.has(3) && !took.has(4) && !took.has(6) && !took.has(8) && !took.has(9) && !took.has(10) && took.size === 2, "the first of a session, a line that dropped, no session, no line and no rise are not priced");
-const gap = priced([{ number: 1, session: "a", reading: r(100, 500) }, { number: 2, session: "a", reading: null }, { number: 3, session: "a", reading: r(180, 900) }, { number: 4, session: "a", reading: r(200, 950) }]);
-ok(!gap.has(3) && gap.get(4)?.answers === 20, "after a pull request of the session with no line, the next is not priced with what both took, and the one after is again");
-const shares = priced([{ number: 1, session: "a", reading: r(100, 500) }, { number: 2, session: "a", reading: { ...r(150, 700), own: r(30, 90) } },
-  { number: 3, session: "", reading: { ...r(9, 9), own: r(4, 8) } }, { number: 4, session: "a", reading: r(160, 800) }, { number: 5, session: "a", reading: { ...r(200, 900), own: { ...r(0, 0), answers: 0 } } }]);
-ok(shares.get(2)?.answers === 30 && shares.get(2)?.out === 90 && shares.get(2)?.into === 3301 && shares.get(3)?.answers === 4 && shares.get(4)?.answers === 10 && !shares.has(1) && !shares.has(5),
-  "a pull request's own share prices it, whatever its session or the rise; the rest by the rise; a share of no answer prices none", JSON.stringify([...shares]));
-ok(reading(`${line({ answers: 5, sum: { input_tokens: 1, cache_creation_input_tokens: 1, cache_read_input_tokens: 1, output_tokens: 1 }, families: [] })} This pull request: 99999999999999999999 answers; tokens in 1, cache written 1, cache read 1, out 1.`).own === null,
-  "a share whose count is past a safe whole number is read as none");
-const fell = priced([{ number: 1, session: "a", reading: r(100, 500) }, { number: 2, session: "a", reading: r(150, 400) }]);
-ok(!fell.has(2), "a line whose answers rose while another part dropped is not priced");
-const unmerged = priced([{ number: 1, session: "a", reading: r(100, 500) }, { number: 2, session: "a", reading: r(150, 700) }, { number: 3, session: "a", reading: r(180, 900) }]);
-ok(unmerged.get(3)?.answers === 30, "given every pull request of a session, one left unmerged between two merged ones keeps the later from being charged for both (the program reads them all)");
+const repo = "some/project";
+const link = "https://claude.ai/code/session_a";
+const body = n => `Session so far: ${n} answers (Opus); tokens in 1, cache written ${n * 10}, cache read ${n * 100}, out ${n * 5}.`;
+const scoped = [body(100), body(150), body(160)];
+const stated = scoped.with(1, body(150) + " This pull request: 30 answers; tokens in 1, cache written 300, cache read 3,000, out 90.");
+const pages = lines => readings(lines.map((l, i) => [i + 1, repo, l + "\n" + link]), repo, 1);
+const seen = new Set(), took = priced(pages(scoped), seen);
+ok(took.size === 0 && seen.size === 3, "a rise of 50 can include 20 answers on another PR, and even the next 10 have no owner");
+const shares = priced(pages(stated).reverse());
+ok(shares.size === 1 && shares.get(2)?.answers === 30 && shares.get(2)?.out === 90 && shares.get(2)?.into === 3301,
+  "only the stated 30 count, independent of page order and without starting a new series");
+ok(priced(readings([[1, repo, share]], repo, 1)).get(1)?.answers === 300, "an explicit share needs no session link");
+ok(!priced(pages([body(100), "", body(180), body(200), body(150), body(150)])).size, "gaps, rises, drops and repeated totals are all unallocated");
+const invalid = [share.replace("300 answers", "0 answers"), share.replace("300 answers", "99999999999999999999 answers"),
+  share.replace("300 answers", "1235 answers"), share.replace("out 50", "out 456790"), share + "\n" + sample];
+ok(reading(share.replace("1,000", "1,,0"))?.own === null && !reading(share.replace("2,000,000", "9007199254740991")), "invalid grouping and an unsafe input sum are rejected");
+ok(invalid.every(l => !priced(pages([body(1), l])).size), "empty, unsafe, impossible or conflicting shares never fall back to a session rise");
 // the cap of a move (#515): what the pull requests merged in the 14 days up to the newest merge took
 const tookOf = new Map([[1, { answers: 10, out: 100, into: 1000 }], [2, { answers: 20, out: 200, into: 2000 }], [3, { answers: 40, out: 400, into: 4000 }]]);
 const capOf = cap([{ number: 1, when: "2026-10-01T10:00:00Z" }, { number: 2, when: "2026-11-03T10:00:01Z" }, { number: 3, when: "2026-11-17T10:00:00Z" }, { number: 4, when: "2026-11-16T09:00:00Z" }], tookOf);
 ok(CAP_DAYS === 14 && capOf.answers === 60 && capOf.out === 600 && capOf.into === 6000 && capOf.priced === 2 && capOf.of === 3 && capOf.from === "2026-11-03" && capOf.to === "2026-11-17",
   "the cap sums what the pull requests merged in the 14 days up to the newest merge took, one not priced counted and adding nothing, one older left out", JSON.stringify(capOf));
 ok(cap([], tookOf) === null && sumOf(tookOf, [1, 3, 9]).answers === 50 && sumOf(tookOf, [1, 3, 9]).priced === 2 && sumOf(tookOf, []).of === 0, "with no merge there is no cap, and a move's own pull requests are summed by their numbers");
-ok(summed("x", sumOf(tookOf, [2, 3])) === "x: 60 answers, 600 output tokens, 6,000 tokens carried in, from 2 of 2 pull requests priced (a floor: one not priced adds nothing).", "a sum is said in one line");
+ok(summed("x", sumOf(tookOf, [2, 3])) === "x: 60 answers, 600 output tokens, 6,000 tokens carried in, from 2 of 2 pull requests priced (historical estimates).", "a sum is said in one line");
 const refused = [];
 ok(pullsOf(["--cap"], m => refused.push(m)) === null && pullsOf(["--pulls", "3,15"], m => refused.push(m)).join() === "3,15" && !refused.length, "--pulls names pull requests by their numbers, and with none given there are none");
 pullsOf(["--pulls", "3;rm"], m => refused.push(m)); pullsOf(["--pulls"], m => refused.push(m));
@@ -82,17 +73,16 @@ const both = sums([{ number: 2, when: "2026-11-10T00:00:00Z" }, { number: 3, whe
 ok(both.length === 2 && both[0].startsWith("The cap of a move (core/tasks/moves.md), what the pull requests merged from 2026-11-03 to 2026-11-17 took: 60 answers") && both[1].startsWith("What pull requests #1 took: 10 answers")
   && sums([], tookOf, false, null) === "", "--cap and --pulls each print their line, and neither asked prints nothing", both.join("\n"));
 // what gh gives of each pull request: only the repository's own count, a fork's is as if it were not there
-const link = "https://claude.ai/code/session_a", body = n => `x\n\nSession so far: ${n} answers (Opus); tokens in 1, cache written ${n * 10}, cache read ${n * 100}, out ${n * 5}.\n\n${link}`;
-const own = [[1, "Some/Project", body(100)], [3, "some/project", body(150)]];
-const honest = priced(readings(own, "some/project", 1)).get(3)?.answers;
-ok(honest === 50, "a session's two pull requests, read from their descriptions, price the second by what rose", String(honest));
-for (const [what, forged] of [["a lower line", body(1)], ["a line just below the next", body(149)], ["the session's link and no line", `x\n${link}`]]) {
-  const got = priced(readings([...own, [2, "outsider/project", forged]], "some/project", 1)).get(3)?.answers;
-  ok(got === 50, `a fork's pull request between them that names the session, with ${what}, changes nothing`, String(got));
+const own = [[3, "Some/Project", share]];
+for (const from of ["outsider/project", null, ""]) {
+  const kept = readings([...own, [2, from, share], [1, repo, share]], repo, 2);
+  ok(kept.length === 1 && priced(kept).get(3)?.answers === 300, "a fork, a missing source and earlier pulls add no shares");
 }
-ok(priced(readings([...own, [2, null, body(1)]], "some/project", 1)).get(3)?.answers === 50 && readings([[2, "", body(1)], [0, "some/project", body(1)]], "some/project", 1).length === 0, "nor does one whose fork is gone, and one from before the oldest merge is not read");
 ok(median([3, 1, 2]) === 2 && median([4, 1, 3, 2]) === 2.5 && median([]) === null, "the median");
 
+const dates = [1, 2, 3].map(number => ({ number, when: "2026-11-10T10:00:00Z" }));
+ok(sums(dates, took, true, [1, 2, 3]).split("\n").every(l => l.includes("unknown, 0 of 3")), "session deltas cannot set a move cap or its spending");
+ok(sums(dates, shares, true, [2, 3]).split("\n").every(l => l.includes("30 answers") && l.includes("incomplete")), "a partial estimate cannot establish spare budget");
 const merged = [
   { number: 1, when: "2026-11-03T10:00:00Z", kind: "own", lines: 100, took: null },
   { number: 2, when: "2026-11-10T10:00:00Z", kind: "own", lines: 40, took: { answers: 30, out: 3000 } },
