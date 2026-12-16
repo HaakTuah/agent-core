@@ -40,6 +40,9 @@ const theCore = path.join(tmp, "the-core");
 const env = scratchEnv(theCore, tmp);
 const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }).trim();
 const write = (dir, f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
+// Make the same archive as the sync's bare repository, even when the fixture checkout folds case.
+const archive = (pin, ...paths) => execFileSync("git", ["-c", "core.ignorecase=false", "archive", pin, ...paths],
+  { cwd: theCore, env, maxBuffer: 1 << 28 });
 
 // the core: A, then B (the core as it stands, its personal-terms workflow changed since A), and a commit off main
 // (without the folders of scripts and records that no case here reads, which are most of the files each project's copy
@@ -109,6 +112,7 @@ const caseBefore = git(theCore, "rev-parse", "HEAD");
 write(theCore, ".gitattributes", attrs);
 git(theCore, "commit", "-q", "-am", "upper-case skills at a pin with the exclusion");
 const caseAfter = git(theCore, "rev-parse", "HEAD");
+git(theCore, "config", "core.ignorecase", "true");
 const workflow = git(theCore, "show", `${B}:.github/workflows/core.yml`);
 
 const MANIFEST = (pin = B, more = "") => `# Core manifest\n\nCore: ${CORE} at ${pin}, copied whole under core/ (never edited here).\nFloor: whole. Modules: all.\n\n## Slots\n| Slot | Here |\n| --- | --- |\n| *owner's account* | \`${OWNER}\` |\n${more}`;
@@ -122,9 +126,8 @@ function check(files = {}, { branch = "main", at = B, without = null, under = "c
   const dir = path.join(tmp, `project-${++n}`);
   fs.mkdirSync(path.join(dir, under), { recursive: true });
   git(dir, "init", "-q", "-b", "main");
-  const archive = (...paths) => execFileSync("git", ["archive", at, ...paths], { cwd: theCore, env, maxBuffer: 1 << 28 });
-  execFileSync("tar", ["-x", "-f", "-", "-C", under], { cwd: dir, input: archive() });
-  if (floor) { fs.mkdirSync(path.join(dir, floor), { recursive: true }); execFileSync("tar", ["-x", "-f", "-", "-C", floor, "--strip-components=1"], { cwd: dir, input: archive("floor") }); }
+  execFileSync("tar", ["-x", "-f", "-", "-C", under], { cwd: dir, input: archive(at) });
+  if (floor) { fs.mkdirSync(path.join(dir, floor), { recursive: true }); execFileSync("tar", ["-x", "-f", "-", "-C", floor, "--strip-components=1"], { cwd: dir, input: archive(at, "floor") }); }
   for (const [f, text] of Object.entries({ "core-manifest.md": MANIFEST(), ".github/workflows/core.yml": CALLS(), ...files })) write(dir, f, text);
   if (without) fs.rmSync(path.join(dir, under, without));
   if (then) then(dir);
@@ -176,7 +179,7 @@ fails("a call written in another form", "a call to the core not written", { ".gi
 fails("a call written in other letters, and in another form", "a call to the core not written", { ".github/workflows/core.yml": CALLS().replace(`${CORE}/.github/workflows/core.yml@${A}`, `${CORE.toLowerCase()}/.github/workflows/core.yml@main`) });
 fails("a call in a workflow ending .yaml, quoted", `personal-terms.yml: ${SIDE} is not a commit of the core's main`, { ".github/workflows/other.yaml": `on: push\njobs:\n  terms:\n    uses: "${CORE}/.github/workflows/personal-terms.yml@${SIDE}"\n` });
 const skill = ".claude/skills/core-tasks-reviews/SKILL.md";
-const inheritedCase = { ...env, GIT_ICASE_PATHSPECS: "1" };
+const inheritedCase = { ...env, GIT_ICASE_PATHSPECS: "1", GIT_CONFIG_PARAMETERS: "'core.ignorecase=true'" };
 passes("a copy of an older commit of the core's main, each call at it", { "core-manifest.md": MANIFEST(A), ".github/workflows/core.yml": CALLS(A, A) },
   { at: A, base: inheritedCase, then: dir => ok(fs.existsSync(path.join(dir, "core", skill)), "  (the older copy still has its skills)") });
 fails("a call pinned past the manifest's pin, where its workflow differs from the one at the pin", `personal-terms.yml at ${B} differs`, { "core-manifest.md": MANIFEST(A), ".github/workflows/core.yml": CALLS(B, A) }, { at: A });
@@ -232,7 +235,7 @@ if (inPart("places")) {
   const libRepo = path.join(tmp, "the-library"), address = "https://example.invalid/the-library";
   fs.mkdirSync(path.join(libRepo, "core"), { recursive: true });
   git(libRepo, "init", "-q", "-b", "main");
-  execFileSync("tar", ["-x", "-f", "-", "-C", "core"], { cwd: libRepo, input: execFileSync("git", ["archive", B], { cwd: theCore, env, maxBuffer: 1 << 28 }) });
+  execFileSync("tar", ["-x", "-f", "-", "-C", "core"], { cwd: libRepo, input: archive(B) });
   write(libRepo, "core-manifest.md", MANIFEST());
   git(libRepo, "add", "-A"); git(libRepo, "commit", "-q", "-m", "the library");
   git(libRepo, "config", "uploadpack.allowAnySHA1InWant", "true");

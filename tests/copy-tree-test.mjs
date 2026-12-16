@@ -41,8 +41,10 @@ const commit = (attributes) => {
 const archived = (pin) => {
   const out = fs.mkdtempSync(path.join(tmp, "copy-"));
   git(out, "init", "-q");
+  // Match the archive from the sync's bare repository even if this checkout folds case.
+  const archive = execFileSync("git", ["-c", "core.ignorecase=false", "archive", pin], { cwd: core, maxBuffer: 1 << 26 });
   // ("-f -": Windows' own tar reads a tape drive unless told to read its input)
-  execFileSync("tar", ["-x", "-f", "-"], { cwd: out, input: execFileSync("git", ["archive", pin], { cwd: core, maxBuffer: 1 << 26 }) });
+  execFileSync("tar", ["-x", "-f", "-"], { cwd: out, input: archive });
   git(out, "add", "-A");
   return git(out, "write-tree");
 };
@@ -115,6 +117,7 @@ const caseSkill = ".claude/SKILLS/fixture";
 write(caseSkill, "kept\n");
 const caseBefore = commit("* -text\n/reports export-ignore\n");
 const caseAfter = commit("* -text\n/reports export-ignore\n/.claude/skills export-ignore\n");
+git(core, "config", "core.ignorecase", "true");
 const caseBeforeArchive = archived(caseBefore), caseAfterArchive = archived(caseAfter);
 const caseTree = copyTree(caseAfter, repo);
 ok(caseTree === caseAfterArchive && paths(caseTree).includes(caseSkill),
