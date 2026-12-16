@@ -249,6 +249,12 @@ ok(unknownDraft.laneMedian === 9 && /incomplete.*#1/i.test(issue(unknownDraft).b
 const knownReadySpan = missingOpening([label(3), off(5)]);
 ok(knownReadySpan.laneMedian === 7 && !issue(knownReadySpan).body,
   "a sound interval with both events after the known ready time can still count");
+const redrafted = withClosed([{ ...firstSlow, created_at: "soon", merged_at: at(14) }], route => route.includes("timeline")
+  ? JSON.stringify([{ event: "ready_for_review", created_at: at(1) }, { event: "convert_to_draft", created_at: at(2) },
+    label(3), { event: "ready_for_review", created_at: at(5) }, off(7)])
+  : gh(route));
+ok(redrafted.median === 9 && redrafted.laneMedian === 7 && !issue(redrafted).body && !issue(redrafted).unread,
+  "with opening unreadable, the first ready mark validates a label during a later draft and the last starts the wait");
 const broken = issue(held, n => inlineOf("o/n", n, r => r.endsWith("page=1") ? JSON.stringify(Array(100).fill({})) : "{}"));
 ok(/checks or comments/.test(broken.unread), "an unread second inline page leaves the issue alone");
 

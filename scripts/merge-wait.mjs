@@ -26,7 +26,7 @@ import { timeOf } from "./moment.mjs";
 import { ghApi } from "./labels.mjs";
 import { defaultBranch, listPage } from "./pull-pages.mjs";
 import { COUNT, lastMerged, latest } from "./wait.mjs";
-import { json, readyIn, refuse, Refused, timeline } from "./merge-line-measure.mjs";
+import { firstReadyIn, json, readyIn, refuse, Refused, timeline } from "./merge-line-measure.mjs";
 import { reviewEvents } from "./review-comments.mjs";
 import { rulesOf } from "./dose.mjs";
 import { notLinked, where } from "./shape-files.mjs";
@@ -72,8 +72,8 @@ export function measure({ repo, count = COUNT, gh = ghApi }) {
     const { rows, complete } = timeline(repo, p.number, gh), done = timeOf(p.merged_at), opened = timeOf(p.created_at);
     const ready = readyIn(rows) ?? opened;
     if (ready === null || ready > done) refuse(`no valid start for #${p.number}`, "check its opening and ready times");
-    // A valid ready mark proves the pull request existed from that point if its opening could not be read.
-    const spans = complete ? ownerSpans(rows, ready, done, opened ?? ready) : null;
+    // The first ready mark proves the pull request existed when its opening cannot be read.
+    const spans = complete ? ownerSpans(rows, ready, done, opened ?? firstReadyIn(rows)) : null;
     pulls.push({ number: p.number, ready, merged: done, before: i > 0 ? timeOf(merged[i - 1].merged_at) : null, hours: (done - ready) / HOUR, rows, ownerSpans: spans });
   });
   const hours = pulls.map(p => p.hours);
