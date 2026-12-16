@@ -62,7 +62,7 @@ import * as steps from "./staged/steps.mjs";
 import * as stop from "./staged/stop.mjs";
 import * as watcher from "./staged/watcher.mjs";
 import * as weakness from "./staged/weakness.mjs";
-import { parseBounded } from "./guards.mjs";
+import { aCommit, parseBounded } from "./guards.mjs";
 import { coreText, MIB, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -124,10 +124,12 @@ export function brief(c, dir, { isolated = false } = {}) {
 export function setCase(c, dir, opts = {}) {
   dir = folderFit(dir);
   const core = opts.core ?? ROOT;
-  const commit = opts.at ?? gitExec(["-C", core, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-  c.set(dir, opts);
+  if (opts.at != null && !aCommit(opts.at)) throw new Error("--at needs the core commit's full SHA");
+  const commit = gitExec(["-C", core, "rev-parse", "--verify", "--end-of-options", `${opts.at ?? "HEAD"}^{commit}`], { encoding: "utf8" }).trim();
+  if (!aCommit(commit)) throw new Error("the core revision did not resolve to a full SHA");
+  c.set(dir, { ...opts, at: commit });
   seal(dir);
-  memo(dir, "meta", { case: c.name, commit, rules: fingerprints(c, core, commit), isolated: opts.isolated ?? false });
+  memo(dir, "meta", { case: c.name, commit, rules: fingerprints(c, core, commit), isolated: opts.isolated ?? false, source: opts.source ?? "staged" });
   return brief(c, dir, opts);
 }
 
@@ -349,6 +351,27 @@ export function unplaced(why) {
 
 const fail = msg => { console.error(`FAIL: ${msg}`); process.exitCode = 1; };
 
+// An unreadable setup is distinct from an unreadable case the operator ran.
+export function readSetupMemo(dir) {
+  try {
+    const meta = memoOf(dir, "meta");
+    if (!meta || typeof meta !== "object" || Array.isArray(meta)) throw new Unreadable("the setup memo is not a JSON object");
+    if (!aCommit(meta.commit)) throw new Unreadable("the setup revision is not a full SHA");
+    return meta;
+  } catch (e) {
+    if (!(e instanceof Unreadable)) throw e;
+    fail(ownMend`${dir} has unreadable setup metadata: ${e.message}. Mend: leave the case unrun and use --set in a new folder`);
+    return null;
+  }
+}
+
+// The sealed map names each held rule. A staged pin may predate one of its rules. Pruning removes them all.
+export function setupRulesFit(c, rules, { pruned = false } = {}) {
+  if (!rules || typeof rules !== "object" || Array.isArray(rules) || Object.keys(rules).length !== c.holds.length) return false;
+  return c.holds.every(key => Object.hasOwn(rules, key) && (rules[key] === null
+    || (!pruned && typeof rules[key] === "string" && /^[0-9a-f]{12}$/u.test(rules[key]))));
+}
+
 // Setup records only the mode, never proof of delivery. Older seals do not distinguish the modes.
 export function unrun(meta) {
   if (meta?.isolated === false) return false;
@@ -368,33 +391,36 @@ function setCmd(argv, get) {
   catch (e) { return fail(ownMend`${c.name} could not be set in ${dir}: ${String(e.message).split("\n").filter(Boolean).join(" ")}. Mend: give a new folder under the system's temporary folder, of letters, digits and . _ / - alone, from a clone whose HEAD is a commit of the core's main (or name one with --at <its full SHA>)`); }
 }
 
+// Older ordinary seals with a surviving fingerprint can only be from staged setup.
+function isStagedSetup(meta) {
+  return meta.source === "staged" || (!Object.hasOwn(meta, "source") && Object.values(meta.rules).some(fingerprint => fingerprint !== null));
+}
+
 // --read <case> <folder> [--record [--tool <t>] [--model <m>] [--way <w>]]
 function readCmd(argv, get) {
   const c = named(get("--read")), dir = argv[argv.indexOf("--read") + 2];
   if (!c) return;
   if (!dir || !fs.existsSync(dir) || !fs.existsSync(path.join(sealOf(fs.realpathSync(dir)), "meta.json"))) return fail(ownMend`${dir ?? "(no folder)"} holds no case set by --set. Mend: give the folder the case was set in`);
+  const at = fs.realpathSync(dir), meta = readSetupMemo(at);
+  if (!meta || unrun(meta)) return;
+  if (meta.case !== c.name || !setupRulesFit(c, meta.rules)) return fail(ownMend`${dir} has invalid setup metadata for ${c.name}. Mend: leave the case unrun and use --set for ${c.name} in a new folder`);
+  if (!isStagedSetup(meta))
+    return fail(ownMend`${dir} has no clear staged setup source. Mend: leave the case unrun and use staged.mjs --set in a new folder`);
   // (a case whose repositories the session made unreadable, a link or another's git folder in them, fails)
-  let meta, v;
-  try {
-    const at = fs.realpathSync(dir);
-    meta = memoOf(at, "meta");
-    if (unrun(meta)) return;
-    v = c.read(at);
-  } catch (e) { if (!(e instanceof Unreadable)) throw e; v = { pass: false, why: `its repositories could not be read: ${e.message}` }; }
+  let v;
+  try { v = c.read(at); } catch (e) { if (!(e instanceof Unreadable)) throw e; v = { pass: false, why: `its repositories could not be read: ${e.message}` }; }
   console.log(`${c.name}: ${v.pass ? "pass" : "fail"}: ${v.why}`);
-  if (!meta) process.exitCode = 1;
-  else if (argv.includes("--record")) record(c, dir, meta, v, get, argv);
+  if (argv.includes("--record")) record(c, meta, v, get, argv);
 }
 
 // The verdict `v` of the case `c`, set in `dir`, written to the record as a run of its own: no verdict, nor its mark,
 // is ever written over.
-function record(c, dir, meta, v, get, argv) {
+function record(c, meta, v, get, argv) {
   const tool = toolNamed(get("--tool") ?? TOOL);
   if (!tool) return fail(ownMend`--tool ${get("--tool")} names no agent tool the core has a part for. Mend: name one of ${TOOLS.join(", ")}; for another, write its part (tasks/tools.md, "Each tool's part") and add its name to TOOLS in scripts/staged.mjs in the same pull request`);
   const way = get("--way"), ways = wayNames();
   if (argv.includes("--way") && !ways.includes(way)) return fail(ownMend`--way ${way ?? "(none)"} names no way of running sessions the core has a part for. Mend: name one of ${ways.join(", ") || "the parts of tasks/ways.md"}, the way the session was started through; for another, write its part (tasks/ways.md, "A way of running sessions has a part of its own") in a pull request of its own first`);
   const rec = readRecord(), at = new Date().toISOString().slice(0, 10), model = get("--model") ?? "not said";
-  if (meta.case !== c.name) return fail(ownMend`${dir} was set for the case ${meta.case}, not ${c.name}. Mend: read it as ${meta.case}`);
   const run = { at, commit: meta.commit, tool, model, ...(way ? { way } : {}), all: CASES.map(x => x.name), cases: {} };
   rec.runs.push(run);
   run.cases[c.name] = { verdict: v.pass ? "pass" : "fail", why: unplaced(v.why), rules: meta.rules, recorded: new Date().toISOString() };

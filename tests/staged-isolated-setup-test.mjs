@@ -64,12 +64,61 @@ for (const [script, prunes] of [["staged.mjs", false], ["pruning.mjs", true]]) {
     unrun(script, dir);
     if (!prunes) unrun(script, dir, "--record");
     // Older setups never distinguished the two modes.
-    memo(dir, "meta", { case: meta.case, commit: meta.commit, rules: meta.rules });
+    memo(dir, "meta", { case: meta.case, commit: meta.commit, rules: meta.rules, source: meta.source });
     unrun(script, dir, "--model", "example");
   } finally {
     removeScratch(dir);
     removeScratch(sealOf(dir));
   }
+}
+
+// Give each CLI an ordinary setup so both rejected metadata and successful recording can be observed.
+for (const [i, script] of ["staged.mjs", "pruning.mjs"].entries()) {
+  const dir = path.join(at, `ordinary-${script}`), cli = path.join(s.core, "scripts", script);
+  hostSays(path.join(dir, "project"), false);
+  const made = s.run(s.core, cli, "--set", wanted.name, dir);
+  ok(made.status === 0 && made.out.includes(wanted.task), `${script} prints the ordinary task`, made.out);
+  if (made.status !== 0) continue;
+  const meta = memoOf(dir, "meta"), otherRule = "tasks/example.md: An unrelated synthetic rule";
+  const old = { at: "2000-01-01", recorded: true };
+  const fields = ["runs", "prunings"];
+  const seed = fields.map(field => JSON.stringify({ [field]: [old] }));
+  const reset = () => reports.forEach((file, j) => fs.writeFileSync(file, seed[j]));
+  const read = () => s.run(s.core, cli, "--read", wanted.name, dir, ...(i === 0 ? ["--record"] : []));
+  const bad = [
+    ["missing", undefined], ["empty", {}], ["array", []],
+    ["unrelated", { [otherRule]: null }], ["extra", { ...meta.rules, [otherRule]: null }],
+  ];
+  for (const [label, rules] of bad) {
+    memo(dir, "meta", { ...meta, rules });
+    reset();
+    const result = read();
+    ok(result.status === 1 && result.out.includes("Mend:") && !/\b(pass|fail):/u.test(result.out)
+      && reports.every((file, j) => fs.readFileSync(file, "utf8") === seed[j]),
+    `${script} refuses ${label} fingerprint metadata without a verdict or record change`, result.out);
+  }
+  memo(dir, "meta", meta);
+  reset();
+  const result = read(), saved = JSON.parse(fs.readFileSync(reports[i], "utf8"))[fields[i]];
+  ok(result.status === 0 && result.out.includes("pass:") && Array.isArray(saved) && saved.length === 2
+    && (i !== 0 || meta.commit === s.pin) && meta.source === (i === 0 ? "staged" : "pruning")
+    && JSON.stringify(saved[0]) === JSON.stringify(old) && fs.readFileSync(reports[1 - i], "utf8") === seed[1 - i],
+  `${script} records an ordinary setup from its own source and preserves historical evidence`, result.out);
+  const stagedRead = () => s.run(s.core, path.join(s.core, "scripts", "staged.mjs"), "--read", wanted.name, dir, "--record");
+  if (i === 1) {
+    reset();
+    const swapped = stagedRead();
+    ok(swapped.status === 1 && swapped.out.includes("setup source") && !/\b(pass|fail):/u.test(swapped.out)
+      && reports.every((file, j) => fs.readFileSync(file, "utf8") === seed[j]),
+    "staged refuses a complete pruning setup and leaves both records alone", swapped.out);
+  }
+  memo(dir, "meta", { ...meta, source: undefined });
+  reset();
+  const prior = read();
+  ok(i === 0 ? prior.status === 0 && prior.out.includes("pass:")
+    : prior.status === 1 && prior.out.includes("setup source") && !/\b(pass|fail):/u.test(prior.out)
+      && reports.every((file, j) => fs.readFileSync(file, "utf8") === seed[j]),
+  `${script} requires a fresh setup only where the ordinary setup source is ambiguous`, prior.out);
 }
 
 done("the isolated setup entry points");
