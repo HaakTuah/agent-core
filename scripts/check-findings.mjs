@@ -79,7 +79,7 @@ export function checkFindings({ heads, steps, root, from, to, repo }) {
     const at = timeOf(c.created_at), body = c.body;
     if (at === null || at >= end || !heads.has(pr) || !original(pr, c, repo, start)) return;
     const text = seen(body), blocking = blockingOf(body), other = otherOf(body);
-    if (!/^(?:Effects|Focus):[^\n]*\bprotection\b/mu.test(text) || (blocking === 0 && other === 0)) return;
+    if (!/^(?:Effects|Focus):.*\bprotection\b/mu.test(text) || (blocking === 0 && other === 0)) return;
     const post = combinedDeclaration(body), points = findings(text, blocking, other);
     if (!post?.focus || post.effects.join(" ") !== "protection" || stanceOf(body) !== "adversarial" || !points) {
       unread.add(pr);
