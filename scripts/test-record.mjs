@@ -92,57 +92,63 @@ export function fromJobs(jobs, steps) {
   return out;
 }
 
-// A case's body with what it printed taken out (its <system-out> and <system-err>, and any CDATA), so that a case
-// whose output holds "<skipped/>" or "<failure>" is read by its own elements alone.
-const statusOf = body => withoutOutput(withoutCdata(String(body ?? "")));
-// (each <system-out> or <system-err> taken out to its closing tag or its "/>", whichever comes first, in one pass: a
-// ending is looked for again only once an opening lies past where it was last found, or never where it is nowhere
-// after one, so neither unclosed openings nor far-off endings hold it up; #2019, point 7's sibling)
-function withoutOutput(text) {
-  let out = "", at = 0;
-  const found = {};
-  for (const m of text.matchAll(/<(system-out|system-err)\b/gu)) {
-    if (m.index < at) continue;
-    const from = m.index + m[0].length;
-    const ends = [`</${m[1]}>`, "/>"].map(end => {
-      if (found[end] === undefined || (found[end] >= 0 && found[end] < from)) found[end] = text.indexOf(end, from);
-      return found[end] < 0 ? -1 : found[end] + end.length;
-    }).filter(i => i >= 0);
-    if (!ends.length) continue;
-    out += text.slice(at, m.index);
-    at = Math.min(...ends);
-  }
-  return out + text.slice(at);
-}
-// (a text with each CDATA section taken out in one pass, each opening looked past to the next "]]>" once, so that none
-// unclosed holds it up; one never closed stays as it stands; #2019, point 7)
-function withoutCdata(text) {
-  let out = "", at = 0;
-  for (;;) {
-    const open = text.indexOf("<![CDATA[", at), close = open < 0 ? -1 : text.indexOf("]]>", open + 9);
-    if (close < 0) return out + text.slice(at);
-    out += text.slice(at, open);
-    at = close + 3;
+// A report may be a sequence of fragments or end part way through a case. Only complete cases
+// count. Scan past each tag once, including '>' inside quotes, and never retry a missing end
+// for a comment, processing instruction or CDATA section (#2019, #2434).
+function* junitTags(text) {
+  const tags = /<(!--|!\[CDATA\[|\?|!ENTITY)|<(\/?)([^\s<>"'\/!?]+)(?=[\s/>])(?:[^<>"']|"[^"<]*"|'[^'<]*')*>/gu;
+  const ends = new Map([["!--", "-->"], ["![CDATA[", "]]>"], ["?", "?>"]]);
+  let match, output = 0;
+  while ((match = tags.exec(text))) {
+    const [tag, special, closing, name] = match;
+    if (special === "!ENTITY") return; // never resolve declared entities
+    if (special) {
+      const end = ends.get(special);
+      if (!end) continue;
+      const at = text.indexOf(end, tags.lastIndex);
+      if (at < 0) ends.delete(special);
+      else tags.lastIndex = at + end.length;
+      continue;
+    }
+    const empty = tag.endsWith("/>");
+    if (name === "system-out" || name === "system-err") {
+      if (!empty) output = closing ? Math.max(0, output - 1) : output + 1;
+    } else if (!output) yield { name, tag, closing, empty };
   }
 }
-const attrs = tag => Object.fromEntries([...tag.matchAll(/([\w:-]+)="([^"]*)"/gu)].map(m => [m[1], m[2]]));
 
-// Search past each tag once. After a missing closing tag only self-closing cases can still count (#2434).
 function* junitCases(text) {
-  const open = /<testcase\b/gu, closing = "</testcase>";
-  let close = 0;
-  while (open.test(text)) {
-    const from = open.lastIndex, end = text.indexOf(">", from);
-    if (end < 0) return;
-    open.lastIndex = end + 1;
-    if (text[end - 1] === "/") yield [text.slice(from, end - 1), ""];
-    else if (close >= 0) {
-      close = text.indexOf(closing, end + 1);
-      if (close < 0) continue;
-      yield [text.slice(from, end), text.slice(end + 1, close)];
-      open.lastIndex = close + closing.length;
+  let current, depth;
+  for (const { name, tag, closing, empty } of junitTags(text)) {
+    if (name === "testcase") {
+      if (!closing) {
+        current = { tag, status: "passed" };
+        depth = 0;
+      }
+      if (current && (closing || empty)) { yield current; current = null; }
+    } else if (current) {
+      // Only direct children give an outcome. Diagnostics may themselves contain XML.
+      if (!depth && !closing) {
+        if (name === "failure" || name === "error") current.status = "failed";
+        if (name === "skipped" && current.status === "passed") current.status = "notRun";
+      }
+      if (!empty) depth = closing ? Math.max(0, depth - 1) : depth + 1;
     }
   }
+}
+
+// XML attribute whitespace and character references, decoded once after taking each quoted value whole.
+function attrs(tag) {
+  const values = Object.create(null);
+  for (const [, name, double, single] of tag.matchAll(/\s([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gu)) {
+    if (name !== "file" && name !== "classname" && name !== "time") continue;
+    values[name] = (double ?? single).replace(/\r\n?|[\t\n]/gu, " ").replace(/&(amp|lt|gt|apos|quot|#\d+|#x[\da-fA-F]+);/gu, (ref, key) => {
+      if (!key.startsWith("#")) return { amp: "&", lt: "<", gt: ">", apos: "'", quot: '"' }[key];
+      const code = Number(key.slice(1).replace(/^x/u, "0x"));
+      return code >= 32 && code <= 0x10ffff ? String.fromCodePoint(code) : ref;
+    });
+  }
+  return values;
 }
 
 // The runs of each test file from JUnit reports ({ name: text }, each one run, in the order given): one observation for
@@ -152,11 +158,12 @@ export function fromJunit(reports) {
   const out = [];
   for (const [name, text] of Object.entries(reports)) {
     const files = new Map();
-    for (const [tag, body] of junitCases(text)) {
+    if (typeof text !== "string") continue;
+    for (const { tag, status } of junitCases(text)) {
       const a = attrs(tag), file = a.file || a.classname || "(unnamed)", f = files.get(file) ?? { seconds: 0, cases: { passed: 0, failed: 0, notRun: 0 } };
-      f.seconds += Number(a.time) || 0;
-      const status = statusOf(body);
-      f.cases[/<(failure|error)\b/u.test(status) ? "failed" : /<skipped\b/u.test(status) ? "notRun" : "passed"]++;
+      const seconds = Number(a.time);
+      if (Number.isFinite(seconds) && seconds > 0) f.seconds += seconds;
+      f.cases[status]++;
       files.set(file, f);
     }
     for (const [test, f] of files) out.push({ test, key: name, at: name, ...f, passed: f.cases.failed ? false : f.cases.passed ? true : null });
@@ -245,7 +252,7 @@ function runsOf(opts, tests) {
   if (opts["--junit"]) {
     const dir = opts["--junit"], files = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith(".xml")).sort() : refuse(`there is no folder at ${dir}`, "name the folder that holds the JUnit reports, one a run");
     // (a run's report can pass a mebibyte where it holds many tests)
-    runs.push(...fromJunit(Object.fromEntries(files.map(f => [f, readOwn(path.join(dir, f), { root: dir, bound: 64 * MIB })]))));
+    runs.push(...fromJunit(Object.fromEntries(files.map(f => [f, asOwn(() => readOwn(path.join(dir, f), { root: dir, bound: 64 * MIB }))]))));
   }
   return runs;
 }

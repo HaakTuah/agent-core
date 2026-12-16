@@ -329,6 +329,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      256 MB of git's diff of a file, 1 GB of the engine's answer, and the description whole as
      the host gives it, at most 65,536 characters; hostile tests: of the code `tests/code-scan-test.mjs`, of the
      description `tests/code-scan-logic-test.mjs`.
+   - JUnit reports for the test record (`scripts/test-record.mjs`). Only complete cases count,
+     including in partial reports. File and class names are labels. No declared entities are resolved.
+     Limits: 64 MiB per regular file within the report folder. Hostile tests: `tests/test-record-test.mjs`.
    - the `global.json` of a project a release's trial runs on, and the .NET SDK it pins: read by `scripts/toolchain.mjs`,
      which reads only the file at the project's root, a plain file not reached through a link out of the project,
      fetches only a build its own list holds the SHA-512 of, checked before the archive is opened, and runs every

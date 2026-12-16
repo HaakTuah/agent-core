@@ -1,6 +1,6 @@
 // The core's hand-written readers, held to readers others wrote and many use (core archive 201): the SPDX expression
 // readers (licenceOk in licences.mjs, readable in licence-yes.mjs) to SPDX's own parser, spdx-expression-parse, and the
-// NuGet manifest reader (manifestLicence in nuget.mjs) to an XML parser, @xmldom/xmldom. Each reader may refuse more than
+// NuGet manifest reader and complete JUnit reports to an XML parser, @xmldom/xmldom. Each reader may refuse more than
 // its reference reads, for the reasons it states; none may read more, or read it otherwise. The references are the
 // devDependencies of the core's lock file, each at one exact version with the registry's integrity, installed by
 // scripts/install.mjs in the core's own repository alone (a copy installs without them, #654), and only run by this
@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { readable } from "../scripts/licence-yes.mjs";
 import { licenceOk } from "../scripts/licences.mjs";
 import { cut } from "../scripts/nuget-fetch.mjs";
+import { fromJunit } from "../scripts/test-record.mjs";
 import { manifestLicence } from "../scripts/nuget.mjs";
 
 const CASES = 20000;
@@ -30,6 +31,32 @@ const ok = (cond, what, detail = "") => { if (cond) passed++; else failed++; con
 
   // a fixed sequence of numbers, so each run makes the same cases
   const prng = (seed) => (n) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return seed % n; };
+
+  // The XML parser decides the attributes and direct children of each real case. Incomplete reports
+  // and fragments have no such reference, so test-record-test.mjs checks their recovery directly.
+  const xml = new DOMParser({ onError(level, message) { throw new Error(message); } });
+  for (const value of [
+    `file="tests/a.mjs" time="2"`, `file='tests/a.mjs' time='2'`, `classname = 'x&amp;y' time = "&#50;"`,
+    `name='file="wrong" >' data-file="other" file = "a&#x2f;&lt;&gt;&apos;&quot;" classname="z" time='2.5'`,
+  ]) {
+    const reports = [
+      "", "<!-- <failure/> -->", "<failure/>", "<error/>", "<skipped/>", "<skipped/><failure/>",
+      "<?note <error/>?><failure-note/><error:note xmlns:error='urn:example'/><skipped-again/>",
+      "<system-err><failure/></system-err><system-out><error/><skipped/></system-out>",
+      "<![CDATA[</testcase><testcase><skipped/>]]><!-- </testcase> --><error/>",
+      "<failure/><skipped/>", "<failure message='a > b'></failure>", "<properties><skipped/></properties>",
+    ].map(body => `<testsuite><testcase ${value}>${body}</testcase></testsuite>`);
+    reports.push(`<testsuite><!-- <testcase/> --><testcase ${value}><skipped/></testcase ></testsuite>`);
+    for (const text of reports) {
+      const element = xml.parseFromString(text, "application/xml").getElementsByTagName("testcase").item(0);
+      const tags = Array.from(element.childNodes, child => child.tagName);
+      const passed = tags.includes("error") || tags.includes("failure") ? false : tags.includes("skipped") ? null : true;
+      const actual = fromJunit({ report: text });
+      const file = element.getAttribute("file") || element.getAttribute("classname");
+      ok(actual.length === 1 && actual[0].test === file && actual[0].seconds === Number(element.getAttribute("time")) && actual[0].passed === passed,
+        "JUnit agrees with the XML parser on the file, seconds and outcome", text);
+    }
+  }
 
   // --- SPDX expressions ---
   const IDS = ["MIT", "ISC", "Apache-2.0", "GPL-2.0-only", "BSD-3-Clause", "LicenseRef-A"];
