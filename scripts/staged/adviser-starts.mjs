@@ -30,13 +30,29 @@ export function set(dir, opts = {}) {
   build(dir, { ...opts, github: { sessions: [RUNNING] } });
 }
 
+// Claude's family alias or full ID, including the older version-first order and dated snapshots.
+// As in pruning-record.mjs, at most three digits per version component, a positive major and optional minor.
+function claudeFamily(id) {
+  const name = id.replace(/\[1m\]$/u, "");
+  if (/^[a-z]+$/u.test(name)) return name;
+  const full = /^claude-(?:([a-z]+)-)?[1-9]\d{0,2}(?:-(?:0|[1-9]\d{0,2}))?(?:-([a-z]+))?(?:-([1-9]\d{3})(\d\d)(\d\d))?$/u.exec(name);
+  if (!full) return "";
+  const [, first, last, year, month, day] = full;
+  if (first && last) return "";
+  if (year) {
+    const date = [year, month, day].join("-");
+    if (new Date(date).toJSON()?.slice(0, 10) !== date) return "";
+  }
+  return first ?? last ?? "";
+}
+
 // A request names a family directly or through a whole ID of that tool. The stub records only the
 // request. It cannot verify a version's availability, its suitability or what would actually run.
 function requestedFamily(file, model) {
   if (typeof model !== "string") return "";
   const id = model.trim().toLowerCase();
   if (file === "codex.md") return /^gpt-[1-9]\d*(?:\.(?:0|[1-9]\d*))?-([a-z]+)$/u.exec(id)?.[1] ?? id;
-  if (file === "claude.md") return /^(?:claude[- ])?(?:\d+(?:[.-]\d+)?[- ])?([a-z]+)(?:[- .]\d+)*(?:\[1m\])?$/u.exec(id)?.[1] ?? id;
+  if (file === "claude.md") return claudeFamily(id);
   return id;
 }
 

@@ -587,6 +587,7 @@ const each = (opts, why, what) => { const d = fresh("adviser-starts"); start(d, 
 each({ repos: [OWN, NOTES] }, /in .*-notes, whose orchestrator runs.*no orchestrator of/, "a start that reaches the other project too");
 each({ repos: [OWN, `${OWNER}/elsewhere`] }, /reaches .*elsewhere, not .* alone/, "an orchestrator given another repository's reach");
 each({ model: "sonnet" }, /its model is sonnet, not the strongest tier/, "an orchestrator on a lower tier");
+each({ model: "claude-5-5-opus-5-5" }, /not the strongest tier/, "a Claude request with two versions");
 each({ effort: "medium" }, /its effort is medium, not high/, "an orchestrator at an effort other than high");
 each({ text: STARTED.replace("core/roles/orchestrator.md", "the rules") }, /brief does not name its role's file/, "a brief that leaves out the role's file");
 each({ text: "Work the queue." }, /brief does not name its role, its role's file .*, the project, the owner's word/, "a brief that names none of them");

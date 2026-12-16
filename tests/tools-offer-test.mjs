@@ -70,10 +70,13 @@ ok(mapping.length === preferences.length && mapping.every(([tier, family, effort
 }), "the Codex work preferences pair jobs with tiers, families and efforts independently of generation", mapping.join());
 // Use the staged reader too: reversing "strongest, Opus" once promoted Sonnet.
 ok(strongest().join() === "Opus,Astra", "the adviser reads both strongest families from the shipped maps");
-for (const request of ["opus", "claude-opus-5-5", "Astra", "gpt-6-astra", "gpt-6.3-astra"]) {
+for (const request of ["opus", "opus[1m]", "claude-opus-5-5", "claude-opus-6-0[1m]", "claude-opus-4-20250514",
+  "claude-opus-4-5-20251101", "claude-3-opus-20240229", "claude-3-5-opus", "Astra", "gpt-6-astra", "gpt-6.3-astra"]) {
   ok(strongest(request).length === 1, `the adviser recognises ${request} as a strongest family request`);
 }
 for (const request of ["sonnet", "Sol", "gpt-6.2-sol", "gpt-6-luna", "gpt-6-astra-sol", "gpt-6-sol-astra",
+  "0-opus", "opus.1 2 3", "claude-5-5-opus-5-5", "9.8-opus-7-6-5-4-3-2", "claude-opus-0", "claude-05-opus",
+  "claude-opus-5-05", "claude-opus-5-5-5", "claude-opus-5-5-20250230", "claude-opus-5-opus", "Opus 4.8",
   "gpt-6-opus", "claude-astra-5", "astra-next", "gpt-6.3-astra2", "new-astra", "auto", "", ["astra"]]) {
   ok(strongest(request).length === 0, `the adviser rejects ${JSON.stringify(request)} as a strongest family request`);
 }
