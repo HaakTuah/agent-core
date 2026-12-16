@@ -10,7 +10,10 @@ import { toolOf } from "../strength.mjs";
 import { installIn } from "../stryker.mjs";
 
 // strength.mjs passes the words directly. Only Node's options precede the script.
-function entryOf([program, ...args]) {
+/** @param {string[]} command */
+function entryOf(command) {
+  const [program, ...args] = command;
+  if (!program) return null;
   if (!NODE.test(path.basename(program))) return program;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
