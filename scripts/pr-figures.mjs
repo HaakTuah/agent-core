@@ -22,7 +22,7 @@ import { linesOf } from "./pr-head.mjs";
 import { projectStart } from "./project-start.mjs";
 import { total, tree } from "./read-total.mjs";
 import { REVISION, guardProcess } from "./revision.mjs";
-import { PROJECT, capsAt } from "./size.mjs";
+import { AGENTS, PROJECT, capOf } from "./size.mjs";
 guardProcess();
 
 const N = String.raw`(\d{1,3}(?:,\d{3})+|\d+)`;
@@ -79,24 +79,46 @@ function sameMeasure(rev, git) {
   return r.status === 0;
 }
 
+// The snapshot readers also work on older trees where a role, skill or hook can be absent. Give them the
+// directories from the recursive listing. A failed read of a listed file cannot count as an absent input.
+function startsAt(t, files) {
+  const markdown = [...files.keys()].filter(file => file.endsWith(".md")).sort();
+  const list = folder => markdown.filter(file => file.startsWith(folder + "/") && file.lastIndexOf("/") === folder.length);
+  let missing = false;
+  const checked = get => file => {
+    if (!files.has(file)) return null;
+    const value = get(file);
+    if (value == null) missing = true;
+    return value;
+  };
+  const read = checked(t.read), starts = total({ read, list, size: checked(t.size) }, []);
+  if (missing) return null;
+  const project = projectStart(read, list);
+  return { starts, project: missing ? null : project };
+}
+
 // One listing regardless of the number of names. No request for a role, no reading of the rule files. A test uses
 // HEAD in a checkout without a merge. A missing checkout or an incomplete answer gives no evidence.
 export function counts(starts, rev = "HEAD^2", git = gitSync, snapshot = tree) {
   if (!REVISION.test(rev)) return null;
   const r = git(["ls-tree", "-rlz", rev], { encoding: "utf8", maxBuffer: 1 << 22 });
-  if (r.status !== 0 || r.error) return null;
+  if (r.status !== 0 || r.error || !r.stdout?.endsWith("\0")) return null;
   const same = !starts || sameMeasure(rev, git);
   if (same === null) return null;
   const files = new Map(), roles = new Map(), t = snapshot(rev);
   for (const entry of r.stdout.split("\0")) {
-    const m = /^100(?:644|755) blob [a-f0-9]+ +(\d+)\t([\w./-]+)$/u.exec(entry);
+    const m = /^100(?:644|755) blob [a-f0-9]+ +(\d+)\t([^]+)$/u.exec(entry);
     if (m) files.set(m[2], Number(m[1]));
+    else if (entry.startsWith("100")) return null;
   }
+  if (!files.size) return null;
   if (starts && same) {
-    const caps = capsAt(rev), read = total(t, []);
-    for (const role of read.roles) roles.set(role, { bytes: read.readers.get(`the role ${role}, at its start`).bytes, cap: caps[role] });
-    const project = projectStart(t.read, t.list);
-    if (project) roles.set(PROJECT.what, { bytes: project.total, cap: caps[PROJECT.what] });
+    const measured = startsAt(t, files);
+    if (!measured) return null;
+    // size.mjs matches the head. Its own cap calculation can reuse the listing for AGENTS.md's share.
+    const { starts: read, project } = measured;
+    for (const role of read.roles) roles.set(role, { bytes: read.readers.get(`the role ${role}, at its start`).bytes, cap: capOf(role, files.has(AGENTS.file)) });
+    if (project) roles.set(PROJECT.what, { bytes: project.total, cap: PROJECT.mark });
   }
   return { files, roles, changed: !same, split: parseBounded(t.read(".github/sizes.json") ?? "{}")?.split };
 }

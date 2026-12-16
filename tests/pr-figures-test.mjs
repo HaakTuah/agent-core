@@ -105,6 +105,35 @@ const incomplete = counts(true, "HEAD", gitSync, rev => {
 const missing = figures("`AGENTS.md` is " + blob("AGENTS.md").length + " bytes. " + room, () => incomplete);
 ok(incomplete && !incomplete.changed && !incomplete.roles.has(PROJECT.what) && missing.count === 1 && missing.mend === unread.mend,
   "a valid file count cannot hide an unreadable project start when the measuring files match");
+
+// A failed read of an existing skill or hook must not silently shrink the total. Keep the rest of the real tree.
+const snapshot = tree("HEAD");
+const withInput = overrides => counts(true, "HEAD", gitSync, () => ({ ...snapshot, ...overrides }));
+for (const file of ["scripts/work-saved.sh", "tasks/tests.md"]) {
+  const partial = withInput({ read: f => f === file ? null : snapshot.read(f) });
+  ok(got.files.has(file) && figures(room, () => partial).mend === unread.mend,
+    `a failed read of the listed ${file} refuses the project balance instead of comparing a partial total`);
+}
+const reviewer = "The reviewer's start is 1 byte.";
+const short = withInput({ size: f => f === "AGENTS.md" ? null : snapshot.size(f) });
+ok(figures(reviewer, () => short).mend === unread.mend, "a failed size read of a listed start file cannot reduce the role total");
+const noFolders = withInput({ list: () => [] });
+ok(noFolders?.roles.get(PROJECT.what)?.bytes === got.roles.get(PROJECT.what).bytes,
+  "the recursive listing supplies the skills even if a separate directory read would return nothing");
+ok(figures(reviewer, () => noFolders).mend?.includes("the head has " + got.roles.get("reviewer").bytes + " bytes"),
+  "the listed reviewer cannot disappear after an empty directory read");
+ok(figures(reviewer, starts => counts(starts, "HEAD", () => ({ status: 0, stdout: "" }))).mend === unread.mend,
+  "an empty listing is no evidence of an unknown role");
+const listedWithout = file => args => {
+  const r = gitSync(args, { encoding: "utf8", maxBuffer: 1 << 22 });
+  if (args[0] !== "ls-tree") return r;
+  return { ...r, stdout: r.stdout.split("\0").filter(entry => !entry.endsWith("\t" + file)).join("\0") };
+};
+const noEntry = counts(true, "HEAD", listedWithout("AGENTS.md"), () => snapshot);
+ok(noEntry?.roles.get("reviewer")?.cap === CAPS.reviewer && !noEntry.files.has("AGENTS.md"),
+  "a genuinely absent entry contributes neither a file nor a share of the cap");
+ok(counts(false, "HEAD", () => ({ status: 0, stdout: "100644 blob aaaa BAD\ty\0" })) === null,
+  "a regular file whose size Git could not determine makes the listing unreadable");
 ok(got?.files.get("AGENTS.md") === blob("AGENTS.md").length && !got.files.has("scripts"), "the listed size is the byte length at the commit, and a directory has no size");
 const start = counted("reviewer").reduce((sum, f) => sum + bytesOf(blob(f)), 0);
 ok(got?.roles.get("reviewer")?.bytes === start && got.roles.get("reviewer").cap === CAPS.reviewer + AGENTS.mark, "the same bytes as size.mjs counts for the reviewer, its cap with the entry's share");
