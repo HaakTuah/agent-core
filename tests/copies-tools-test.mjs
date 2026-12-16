@@ -100,6 +100,17 @@ try {
   r = check({ COPIES_BASE: written });
   ok(r.status === 0 && !/not yet in the baseline/.test(r.out), "and once it stands on the base, it passes there too", r.out);
 
+  // (two unmerged index stages list the same worktree file twice)
+  const conflicted = "docs/a.md";
+  const ours = g("rev-parse", `${written}:${conflicted}`).trim(), theirs = g("rev-parse", `${written}:AGENTS.md`).trim();
+  execFileSync("git", ["update-index", "--index-info"], { cwd: dir,
+    input: `0 ${"0".repeat(ours.length)}\t${conflicted}\n100644 ${ours} 2\t${conflicted}\n100644 ${theirs} 3\t${conflicted}\n` });
+  const unmerged = g("ls-files", "-z", "--", conflicted);
+  const withStages = check({ COPIES_BASE: written });
+  ok(unmerged === `${conflicted}\0${conflicted}\0` && withStages.status === 0 && withStages.out === r.out,
+    "two unmerged stages of a file count as one worktree place in an old copy", `${JSON.stringify(unmerged)}\n${withStages.out}`);
+  g("add", "--", conflicted);
+
   // (a baseline that lists a copy the base did not hold fails, though --tools wrote it)
   put(".agents/rules/new.md", `# A rule\n\n${OTHER}.\n`);
   g("add", "-A");
