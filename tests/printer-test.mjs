@@ -202,7 +202,9 @@ console.log(String(process.env.CORE_PRINTER_MARK === undefined) + " " + seen.joi
   for (const [status, ...args] of [[1, "scripts/size.mjs", "--no-such-option"], [1, "scripts/size.mjs", "--raise", base], [1, "scripts/size.mjs", "--base"],
     [2, "scripts/security-review.mjs"], [1, "scripts/security-review.mjs", base, comments]]) {
     const unused = printed([process.execPath, ...args], { cwd: root });
-    ok(unused.status === status && /^(?:usage: |FAIL: .*Mend: )[^\n]*\n$/u.test(unused.stderr),
+    // The runner gets the structured mend too. Its argument quoting can differ from the display line.
+    const mend = process.env.GITHUB_ACTIONS === "true" ? /^FAIL: .*Mend: .+\n::notice title=Mend::.+\n$/u : /^FAIL: .*Mend: .+\n$/u;
+    ok(unused.status === status && (status === 2 ? /^usage: .+\n$/u : mend).test(unused.stderr),
       `a check that cannot run gives only its usage or mend and keeps its status (${args.join(" ")})`, unused.stderr.slice(0, 600));
   }
   ok(last === failedAbove({ count: 1, first }) && failedAbove({ count: 0, first: "" }) === "The check's failures stand above.",
