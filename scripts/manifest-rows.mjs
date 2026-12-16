@@ -1,35 +1,86 @@
 // The manifest's rows (#2359). Up to three spaces leave a table row; a tab or four start code.
-// Keep each occurrence, even one with extra cells, so the caller can refuse a repeated or ambiguous answer.
 import { seen } from "./guards.mjs";
 
-const ROW = /^ {0,3}\|[ \t]*\*([^*|]+)\*[ \t]*\|(.*)$/u;
+const ROW = /^ {0,3}(?:\|[ \t]*)?\*([^*|]+)\*[ \t]*\|(.*)$/u;
+const SLOTS = /^##[ \t]+Slots(?:[ \t]+#+)?[ \t]*$/u;
+const HEADER = /^ {0,3}(?:\|[ \t]*)?Slot[ \t]*\|[ \t]*Here[ \t]*\|?[ \t]*$/u;
+const DIVIDER = /^ {0,3}\|? *:?-+:? *\| *:?-+:? *\|? *$/u;
+const TABLE_HEADER = /^ {0,3}(?:\|[ \t]*)?[^|\s][^|]*\|[ \t]*[^|\s][^|]*\|?[ \t]*$/u;
+const BLOCK = /^(?: {4}| {0,3}\t| {0,3}(?:#{1,6}(?:[ \t]|$)|[<>]|`{3,}|~{3,}|(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)|(?:[-*_][ \t]*){3,}$))/u;
+const PREAMBLE = /^(?:# Core manifest$|Core: |Paths: |Floor: )/u;
+
+function htmlEnd(line) {
+  const block = /^ {0,3}<(pre|script|style|textarea)(?=[ \t/>]|$)/iu.exec(line);
+  if (block) return new RegExp(`</${block[1]}>`, "iu");
+  if (/^ {0,3}<\?/u.test(line)) return /\?>/u;
+  if (/^ {0,3}<!\[CDATA\[/u.test(line)) return /\]\]>/u;
+  if (/^ {0,3}<![A-Z]/iu.test(line)) return />/u;
+  if (/^ {0,3}<\/?[A-Z][\w-]*(?=[ \t/>]|$)/iu.test(line)) return /^[ \t]*$/u;
+  return null;
+}
+
+function withoutHtml(lines) {
+  let end = null;
+  return lines.map(line => {
+    end ??= htmlEnd(line);
+    if (!end) return line;
+    if (end.test(line)) end = null;
+    return "";
+  });
+}
+
+function tableEnd(lines, start) {
+  const end = lines.findIndex((line, i) => i >= start && (!line.trim() || BLOCK.test(line)));
+  return end < 0 ? lines.length : end;
+}
+
+function slotsStart(lines) {
+  const heading = lines.findIndex(line => SLOTS.test(line));
+  if (heading < 0) return lines.findIndex(line => line.trim() && !PREAMBLE.test(line));
+  // Prose and spacing may introduce the table. A new block such as a heading, list or fence ends the search.
+  const end = lines.findIndex((line, i) => i > heading && BLOCK.test(line));
+  return lines.findIndex((line, i) => i > heading && (end < 0 || i < end) && HEADER.test(line) && DIVIDER.test(lines[i + 1] ?? ""));
+}
+
+function tableRows(lines, visible) {
+  const pairs = visible.map((line, i) => ({ line, raw: lines[i] }));
+  const start = slotsStart(pairs.map(({ line, raw }) => line === raw ? line : ""));
+  if (start >= 0 && HEADER.test(lines[start]) && DIVIDER.test(lines[start + 1] ?? "")) {
+    return pairs.slice(start + 2, tableEnd(lines, start + 2));
+  }
+  // Older manifests and callers can give just the rows, optionally after the manifest preamble.
+  const standalone = pairs.filter(({ line }) => line.trim() && !PREAMBLE.test(line));
+  return standalone.every(({ line }) => /^ {0,3}\|/u.test(line)) ? standalone : [];
+}
+
+function looseRow(lines, name) {
+  let stop = 0;
+  for (const [i, line] of lines.entries()) {
+    if (i < stop) continue;
+    if (TABLE_HEADER.test(line) && DIVIDER.test(lines[i + 1] ?? "")) stop = tableEnd(lines, i + 2);
+    else if (ROW.exec(line)?.[1] === name) return true;
+  }
+  return false;
+}
 
 function cellOf(rest, closingPipe) {
   const closed = /^(.*)\|[ \t]*$/u.exec(rest)?.[1];
-  return closed ?? (closingPipe ? undefined : rest);
+  return closed ?? (closingPipe ? "" : rest);
 }
 
-export function slotRows(manifest, name, { choice = false, closingPipe = true } = {}) {
-  const text = String(manifest ?? "").replaceAll("\r\n", "\n"), lines = text.split("\n"), visible = seen(text).split("\n");
-  const rows = [], start = visible.findIndex((line, i) => line === lines[i] && /^## Slots[ \t]*$/u.test(line));
-  let inTable = start < 0;
-  for (const [i, line] of lines.entries()) {
-    if (!visible[i].trim()) continue; // (a fence or a comment hides the line)
-    if (i === start) { inTable = true; continue; }
-    if (start < 0 && /^(?:# Core manifest$|Core: )/u.test(line)) continue;
-    if (!/^ {0,3}\|/u.test(line)) inTable = false;
-    const row = ROW.exec(line);
-    if (row?.[1] !== name) continue;
-    // A choice must be in the Slots table (or the table alone, with no heading). Never assemble a choice
-    // by stripping a comment, or take a row from an example in prose or another section.
-    const cell = cellOf(row[2], closingPipe);
-    if (choice && (!inTable || line !== visible[i] || cell === undefined)) return [];
-    if (cell !== undefined) rows.push(cell);
-  }
+export function slotRows(manifest, name, { closingPipe = true, rejectLoose = false } = {}) {
+  const text = String(manifest ?? "").replaceAll(/\r\n?/gu, "\n"), lines = text.split("\n"), visible = withoutHtml(seen(text).split("\n"));
+  const rows = tableRows(lines, visible).flatMap(({ line, raw }) => {
+    const row = ROW.exec(line) ?? ROW.exec(raw);
+    if (row?.[1] !== name) return [];
+    return [line === raw ? cellOf(row[2], closingPipe) : ""];
+  });
+  // A loose follows declaration in a longer manifest can stop a sync, but cannot select what it follows.
+  if (rejectLoose && !rows.length && looseRow(visible, name)) return [""];
   return rows;
 }
 
 export function slotChoice(manifest, name, { closingPipe = true } = {}) {
-  const rows = slotRows(manifest, name, { choice: true, closingPipe });
+  const rows = slotRows(manifest, name, { closingPipe });
   return rows.length === 1 ? /^[ \t]*`([a-z-]+)`[ \t]*$/u.exec(rows[0])?.[1] : undefined;
 }

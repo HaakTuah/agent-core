@@ -26,6 +26,13 @@ ok(followsOf(manifest(OWNER, releases)) === "releases" && followsOf("   |*follow
 ok(followsOf(manifest(OWNER, " | *follows* | `tags` |")) === null && followsOf(manifest(OWNER, `${releases}| *follows* | \`main\` |`)) === null,
   "an indented wrong or second row still prevents a guess from the owner or another row");
 ok(followsOf(manifest(OWNER, `   ~~~\n${releases}   ~~~\n    ${releases}`)) === "main", "a code example leaves the owner's default in place");
+const slots = "## Slots\n\nProject settings.\n\nSlot | Here\n--- | ---\n| *owner's account* | `someone-else` |\n";
+const main = " | *follows* | `main` |\n";
+ok(followsOf(`${slots}\n## Examples\n\nExample | Value\n--- | ---\n${main}`) === "releases",
+  "an example table in another section leaves another owner's default in place");
+ok(followsOf(`${slots}${main}`) === "main", "the Slots table selects what the project follows after introductory prose");
+ok([" | *follows* | `releases` | example", " | *follows* | `releases`", " | *follows* | `releases` | <!-- example -->"]
+  .every(row => followsOf(`${slots}${main}${row}`) === null), "a second follows row refuses even if its cell has trailing text or a missing pipe");
 ok(followsOf(manifest(OWNER, "| *follows* | releases |\n")) === null && followsOf(manifest(OWNER, "| *follows* | `main` or `releases` |\n")) === null && followsOf(manifest(OWNER, "| *follows* | `tags` |\n")) === null, "a row that says anything else, or says it without backticks, gives no answer");
 ok(followsOf(manifest(OWNER, "| *follows* | `main` |\n| *follows* | `releases` |\n")) === null, "two rows give no answer");
 ok(followsOf("| *owner's account* | someone |\n") === null, "no row and no owner's account to go by give no answer");
