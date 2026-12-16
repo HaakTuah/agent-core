@@ -27,9 +27,11 @@ Issue numbers refer to agent-core.
 - **A rule is written in the form a check can hold**. By default a rule of the floor, the modules, `AGENTS.md` or
   `core-changes/` takes a form whose breach a check reads without guessing: whoever writes or changes one looks first
   for such a form, the rule as asked or one slightly different, writes it, and names the check under "What holds it".
-  A checkable form must preserve the intended outcome without adding needless restrictions for the sake of a check.
-  Before adding a requirement, try removing an assumption, reusing a general mechanism or leaving a choice to the
-  project where it has authority to decide.
+  Preserve the outcome without needless restrictions. First try fewer assumptions, a shared
+  mechanism or leaving the choice to the project where it can decide. Keep lasting requirements
+  separate from project choices and temporary workarounds. On revision, reassess fixes for past
+  model behaviour against current evidence. Retire needless steps through normal review and
+  approval, preserving protections.
   The one condition that changes it is that checking would materially change what the rule asks or protects.
   Then keep the form only a reading holds and say why in the pull request. The trigger is a rule
   written or changed: the design check reads each for it, and blocks one held by reading alone where a checkable form

@@ -49,6 +49,10 @@ for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
   ok(reading(lib, { role: "orchestrator", kinds: ["planning"] }).task.some(t => t.file === "tasks/planning.md") &&
     procedure.includes("worker capacity (`tasks/planning.md`)"),
     `${prefix || "core itself"}: a nested assignment points to the worker capacity procedure available to the planner`);
+  const planning = "tasks/planning.md";
+  ok(reading(available, { role: "builder", kinds: ["experiment"] }).task.some(t => t.file === planning) &&
+    fs.readFileSync(path.join(dir, prefix, planning), "utf8").includes("**Finding out is a task of its own"),
+    `${prefix || "core itself"}: a builder planning an experiment gets the trial guidance before the run`);
   ok(text.includes("Prefer deterministic execution") &&
     reading(lib, { role: "builder", kinds: ["automation"] }).task.some(t => t.file === helpers),
     `${prefix || "core itself"}: the shared guidance leads to the automation procedure for recurring work`);

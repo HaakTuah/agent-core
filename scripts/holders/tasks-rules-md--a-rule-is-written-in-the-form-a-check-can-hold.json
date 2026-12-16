@@ -1,6 +1,7 @@
 {
   "rule": "tasks/rules.md: A rule is written in the form a check can hold",
   "holder": ["check: tests/pruning-unheld-test.mjs, in part", "check: scripts/pr-form.mjs, in part"],
-  "behind": ["#887", "#1118.2"],
+  "behind": ["#887", "#1118.2", "#2697.10"],
+  "moment": "task",
   "number": "findings; outcome: fast"
 }
