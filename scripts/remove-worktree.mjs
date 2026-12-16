@@ -14,18 +14,19 @@ function key(file) {
   return `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`;
 }
 
+const worktreesAt = options => path.join(gitExec(["rev-parse", "--path-format=absolute", "--git-common-dir"], options).replace(/\r?\n$/u, ""), "worktrees");
+const pointsTo = admin => path.resolve(admin, readOwn(path.join(admin, "gitdir"), { root: admin, linked: false }).replace(/\r?\n$/u, ""));
+
 // Git resolves the checkout's pointer (including relative worktree paths), and its registration must still
 // point back to this file. Use the directory identities too: both names can be reused. A merge changes HEAD.
 function identity({ tree, root, env }) {
   const options = { cwd: tree, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] };
-  const rev = (cwd, arg) => gitExec(["rev-parse", "--path-format=absolute", arg], { ...options, cwd }).replace(/\r?\n$/u, "");
   const real = fs.realpathSync.native;
-  const admin = rev(tree, "--absolute-git-dir");
-  const worktrees = path.join(rev(root, "--git-common-dir"), "worktrees");
+  const admin = gitExec(["rev-parse", "--absolute-git-dir"], options).replace(/\r?\n$/u, "");
+  const worktrees = worktreesAt({ ...options, cwd: root });
   if (path.relative(real(worktrees), real(path.dirname(admin)))) return null;
-  const back = readOwn(path.join(admin, "gitdir"), { root: admin, linked: false }).replace(/\r?\n$/u, "");
   const marker = path.join(tree, ".git");
-  if (path.relative(real(marker), real(path.resolve(admin, back))) ||
+  if (path.relative(real(marker), real(pointsTo(admin))) ||
       gitSync(["symbolic-ref", "-q", "HEAD"], options).status !== 1) return null;
   const keys = [tree, marker, admin].map(key);
   return keys.includes(null) ? null : keys.join("/");
@@ -51,15 +52,32 @@ export function addWorktree(copies, root, tree, revision, env = undefined) {
 
 const retained = at => own`cannot safely remove temporary files around ${at}. Mend: inspect this path and git worktree list --verbose, preserve any other work and remove only this run's temporary files`;
 
-// A registration can survive a missing .git file. Git 2.31's porcelain lists the absolute path
-// after "worktree ". Decline an ambiguous listing instead of guessing where a checkout stands.
-function registeredBelow(dir, { root, env }) {
-  const top = fs.realpathSync.native(dir);
-  const list = gitExec(["-c", "core.quotePath=false", "worktree", "list", "--porcelain"],
-    { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  for (const line of list.split("\n")) {
-    if (!line.startsWith("worktree ")) continue;
-    const at = line.slice("worktree ".length);
+// A path may contain a literal newline. On older Git that rejects -z, read each registration's
+// return path whole, even for a temporarily missing checkout. Any other listing failure stops removal.
+function registrations({ root, env }) {
+  const options = { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] };
+  const list = gitSync(["worktree", "list", "--porcelain", "-z"], options);
+  if (list.status === 129) {
+    const dir = worktreesAt(options);
+    const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
+    if (!stat) return [];
+    if (!stat.isDirectory()) return null;
+    return fs.readdirSync(dir, { withFileTypes: true }).map(entry => {
+      const marker = entry.isDirectory() && pointsTo(path.join(dir, entry.name));
+      return marker && path.basename(marker) === ".git" ? path.dirname(marker) : "";
+    });
+  }
+  if (list.status !== 0 || !list.stdout.endsWith("\0\0")) return null;
+  return list.stdout.split("\0\0").slice(0, -1).map(record => {
+    const first = record.split("\0", 1)[0];
+    return first.startsWith("worktree ") ? first.slice("worktree ".length) : "";
+  });
+}
+
+function registeredBelow(dir, source) {
+  const top = fs.realpathSync.native(dir), paths = registrations(source);
+  if (!paths) return retained(dir);
+  for (const at of paths) {
     if (!path.isAbsolute(at)) return retained(dir);
     const rel = path.relative(top, at);
     if (rel && rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel)) return retained(path.join(dir, rel));

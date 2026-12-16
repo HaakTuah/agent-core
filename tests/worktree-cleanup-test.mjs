@@ -175,7 +175,10 @@ swapped("replay-swap", () => {
 });
 
 // The original checkout can still be in place while another owner moves work into the cleanup area.
-for (const where of ["beside", "home", "inside", "ready", "unmarked", "foreign"]) {
+const places = ["beside", "home", "inside", "ready", "unmarked", "foreign"];
+// Git can print a literal newline in the temporary root or a child's name on systems that allow it.
+if (process.platform !== "win32") places.push("multiline", "leading");
+for (const where of places) {
   const sibling = path.join(tmp, "owner-" + where), recorded = sibling + "-path";
   const owner = where === "foreign" ? repo("other-project") : root;
   if (owner !== root) git(owner, "commit", "-qm", "another project", "--allow-empty");
@@ -183,14 +186,18 @@ for (const where of ["beside", "home", "inside", "ready", "unmarked", "foreign"]
   write(sibling, "work", "staged");
   git(sibling, "add", "work");
   write(sibling, "work", "unfinished");
-  write(root, "park.json", JSON.stringify({ where, root: owner, sibling, recorded }));
+  const unmarked = ["unmarked", "multiline", "leading"].includes(where);
+  const name = where === "leading" ? "\nsecond" : "second";
+  write(root, "park.json", JSON.stringify({ where, root: owner, sibling, recorded, unmarked, name }));
   write(root, "park.cjs", `const fs = require("node:fs"), path = require("node:path");
-const { where, root, sibling, recorded } = JSON.parse(fs.readFileSync("park.json", "utf8"));
-const at = path.join(["home", "unmarked", "foreign"].includes(where) ? require("node:os").tmpdir() : where === "inside" ? __dirname : path.dirname(__dirname), "second");
+const { where, root, sibling, recorded, unmarked, name } = JSON.parse(fs.readFileSync("park.json", "utf8"));
+const beside = where === "beside" || where === "ready";
+const inside = where === "inside" || where === "leading";
+const at = path.join(beside ? path.dirname(__dirname) : inside ? __dirname : require("node:os").tmpdir(), name);
 const git = (...args) => require("node:child_process").execFileSync("git", ["-C", root, "worktree", ...args]);
 git("move", sibling, at);
 git("lock", at);
-if (where === "unmarked") fs.renameSync(path.join(at, ".git"), path.join(at, "saved"));
+if (unmarked) fs.renameSync(path.join(at, ".git"), path.join(at, "saved"));
 fs.writeFileSync(recorded, at);
 `);
   step("node park.cjs");
@@ -200,12 +207,17 @@ fs.writeFileSync(recorded, at);
     const result = run(root, text, "--base", "HEAD");
     if (result.status === 1) message = result.out;
   } else {
+    if (where === "multiline") {
+      process.env.TMPDIR = path.join(tmp, "two\nlines");
+      fs.mkdirSync(process.env.TMPDIR);
+    }
     try { checkRun(root, "HEAD", "node park.cjs"); } catch (e) { if (e instanceof Unprepared) message = e.message; }
+    finally { process.env.TMPDIR = tmp; }
   }
   const at = fs.readFileSync(recorded, "utf8");
-  if (where === "unmarked" && fs.existsSync(path.join(at, "saved"))) fs.renameSync(path.join(at, "saved"), path.join(at, ".git"));
+  if (unmarked && fs.existsSync(path.join(at, "saved"))) fs.renameSync(path.join(at, "saved"), path.join(at, ".git"));
   ok(fs.existsSync(path.join(at, ".git")) && git(at, "show", ":work") === "staged" &&
-    fs.readFileSync(path.join(at, "work"), "utf8") === "unfinished" && message?.includes(at) && message.includes("Mend:"),
+    fs.readFileSync(path.join(at, "work"), "utf8") === "unfinished" && message?.includes(at.replaceAll("\n", "\\u{A}")) && message.includes("Mend:"),
     `${where}: cleanup reports and preserves a second locked checkout with staged and unstaged work`, message);
 }
 {
