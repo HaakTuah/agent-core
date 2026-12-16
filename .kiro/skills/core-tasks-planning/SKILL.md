@@ -1,6 +1,6 @@
 ---
 name: core-tasks-planning
-description: "Read when planning a queue, planning or running experiments, or building or design-checking a line across PRs."
+description: "Read when planning a queue, adding or reordering *progress file* lines, naming milestones, starting builders, planning or running experiments, or building or design-checking a line across PRs."
 ---
 # The core's `tasks/planning.md`
 

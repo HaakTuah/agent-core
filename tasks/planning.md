@@ -1,7 +1,7 @@
 # Planning
 
-Read when planning a queue (adding or reordering *progress file* lines, naming milestones
-or starting builders, #322), planning or running experiments, or building or design-checking
+Read when planning a queue, adding or reordering *progress file* lines, naming milestones,
+starting builders (#322), planning or running experiments, or building or design-checking
 a line across PRs (#1111, point 3), the kinds `planning`, `experiment` and `stepped`.
 
 Issue and PR citations refer to agent-core. Queue examples and `#n` use the project's own issues.
@@ -138,12 +138,13 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
   to close. Held, in part, by the description check (`scripts/pr-line.mjs`), which fails a ready pull request that
   names such an issue and neither closes nor names an earlier part of any of them; whether it built the whole,
   by the reviews.
-- **Finding out is a task of its own.** When nobody can name the approach to *hard work*,
-  whoever queues it puts a trial first. The build waits for the *report* in the trial's pull
-  request. The one condition that changes it is finding this out only when the builder starts.
-  Then the builder uses that pull request for the trial, closes nothing and builds from its
-  findings in the line's next pull request. A known approach needs no such task. No
-  separate document is needed.
+- **Finding out is a task of its own.** When nobody can name the approach to *hard work*
+  before it starts (which of two ways will do, whether a tool can do the job, a number not
+  yet measured), whoever queues it puts a trial first. The build waits for the *report* in
+  the trial's pull request. The one condition that changes it is finding this out only when
+  the builder starts. Then the builder uses that pull request for the trial, closes nothing
+  and builds from its findings in the line's next pull request. A known approach needs no
+  such task. No separate document is needed.
   - Before any experiment, try deterministic analysis. Match effort to the question and
     consequences. Before running, state the question, material conditions, measures, stopping
     point and decision criteria. Keep exploration economical.
@@ -155,9 +156,11 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
     infeasible trial, invalid execution (such as testing the wrong implementation) or limits
     of measurement. Claim only what the design and sample can show. Finding no difference in a
     small trial alone does not establish equivalence.
-  - Reason: combining discovery and building delayed delivery, and uncontrolled differences
-    can mislead. Held in part by the reading test for delivery. The design check asks whether
-    the approach was known (`tasks/reviews.md`, point 4). No check judges the evidence.
+  - Reason: from 11 to 15 November 2026 the longest tenth of pull requests in two projects
+    accounted for about four fifths of all open hours. Each combined measuring and building.
+    Uncontrolled differences can mislead. Held in part by the reading test for delivery.
+    The design check asks whether the approach was known (`tasks/reviews.md`, point 4).
+    No check judges the evidence.
 - **Each entry of a busy record stands in a file of its own** (#750, point 1). By default a busy record
   of a project's, one that two pull requests merged in one week of the last month each added an entry to (a line, a row or an item each),
   such as a running table in its *progress file* or its own archive, stands as a folder of one file per entry, each file named to stand between
