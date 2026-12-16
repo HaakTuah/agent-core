@@ -58,6 +58,12 @@ explains(designWait(post("Design check", after, middle)), "a design review stand
 const owner = post("Code review", changed, head, "owner");
 const stance = { ...owner, body: owner.body.replace("Stance: regular.", "") };
 explains(runCode([stance, review]), "a replacement declares its stance");
+const unstanced = { ...review, body: stance.body };
+const mixed = (login, more) => runCode([summary(), design, { ...unstanced, user: { ...review.user, login } }], more, "tasks/x.md");
+explains(mixed("another"), "another unread account's missing stance cannot hide the designer");
+ok(mixed("another", allowed).done, "naming only the designer suffices");
+keeps(mixed("Helper"), "no design check", "the designer's own incomplete code review would count too");
+keeps(mixed("Helper", allowed), "no stance", "naming one account counts all its posts");
 const warning = runCode([{ ...summary(), body: "<!-- codex-pull-request-review-summary -->" }, stance, review]);
 ok(warning.warning, "the unread summary warning remains");
 explains(warning, "the whole mend fits beside an unread summary warning");
@@ -67,6 +73,11 @@ keeps(runCode([blocking, review]), "blocking findings", "a posted blocking findi
 const initial = post("Security review", changed, head, "owner");
 const missing = { ...initial, body: initial.body.replace("No blocking finding.", "") };
 explains(runSecurity([missing, sec]), "security review missing its blocking count");
+const tied = post("Security review", changed);
+explains(runSecurity([missing, tied]), "a replacement later in the list within the same second");
+ok(runSecurity([missing, tied], allowed).done, "naming the later poster clears the missing count");
+for (const more of [{}, allowed])
+  keeps(runSecurity([tied, missing], more), "lacks lines", "the same second in reverse leaves the missing count open");
 keeps(runSecurity([missing, post("Security review", before)]), "lacks lines", "a replacement must follow the incomplete post");
 keeps(runSecurity([{ ...initial, body: initial.body.replace("No blocking finding.", "Blocking findings: 1.") }, sec]),
   "blocking findings", "a security blocker keeps its own mend");
@@ -113,10 +124,38 @@ const early = "2026-12-12T01:05:00Z", late = "2026-12-12T01:30:00Z";
 const pairAfter = (kind, at) => [active, post(kind, early, head, "owner"), post(kind, at)];
 const waiting = at => runSecurity(pairAfter("Security review", at), {}, [], undefined, recent);
 const coding = at => runCode(pairAfter("Code review", at), {}, undefined, recent);
+for (const at of [since, early, late]) {
+  const lone = more => runCode([active, post("Code review", at)], more, undefined, recent);
+  keeps(lone({}), "still running", "a lone post cannot supply the pair");
+  keeps(lone(allowed), "runs", "naming one poster still leaves the pair short");
+}
 for (const run of [coding, waiting]) {
   explains(run(late), "a fallback posted once the wait has passed");
   keeps(run(early), "runs", "the wait has not passed");
   keeps(run(since), "runs", "a review posted before Codex began");
+}
+// Combined replacements must pass the installed selection and the wait. A clean merge
+// carries a separate paired answer but a combined resolution still has to name the head.
+const checkout = "d".repeat(40);
+const combined = { ...pull, number: 17, base: { ref: "main", repo: { ...pull.base.repo, id: 55, default_branch: "main" } } };
+const options = { checkout, ready: Date.parse(before) };
+const primary = { ...review, id: 1, body: review.body + `\nBase: ${checkout}\nReader: one\nWriters: builder\nEffects: none\nReason: No change.\nChecks: Read \`src/x.js\`.` };
+const replace = (minutes, c, more) => runCode([{ ...running, updated_at: `2026-12-10T10:${minutes}:00Z` }, c],
+  { ...options, ...more }, undefined, combined);
+explains(replace(40, primary), "a combined reading at the twenty minute boundary");
+ok(replace(40, primary, allowed).done, "naming the combined reader works after the wait");
+for (const [minutes, c] of [[40, { ...primary, body: primary.body.replace(checkout, old) }], [41, primary], [55, primary]]) {
+  keeps(replace(minutes, c), "still running", "the wrong base or an early post cannot replace the running review");
+  ok(!replace(minutes, c, allowed).done, "naming that reader does not clear the wait");
+}
+const merged = [commits[0], commits[1], { sha: head, parents: [{ sha: middle }, { sha: checkout }] }];
+const resolution = (sha, mode, more) => security(combined, [open, { ...primary, user: owner.user }, post("Security review", after, sha)],
+  [], merged, files("src/x.js"), true, { ...options, mode, rights: [], merges: [head], ...more });
+for (const more of [{}, allowed])
+  keeps(resolution(middle, "combined", more), "finding hidden. Mend:", "a combined resolution cannot carry over a clean merge");
+for (const [sha, mode] of [[head, "combined"], [middle, "paired"]]) {
+  explains(resolution(sha, mode), "an eligible answer under " + mode, "Codex finding hidden. ");
+  ok(resolution(sha, mode, allowed).done, "naming the eligible responder settles the finding");
 }
 console.log(`${passed} passed, ${failed} failed`);
 if (failed) process.exitCode = 1;

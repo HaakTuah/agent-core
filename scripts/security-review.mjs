@@ -80,15 +80,16 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   const extra = () => sinceBegun(unread(), review, read.began, WAIT.security, Date.parse(pull.created_at));
   // (a pull request proved queue-only by its caller, #750, counts as one only where its files show the one Markdown file)
   const queue = more.queue === true && queueOnly(pull, files, more.copy), pure = more.pure === true || queue;
-  let verdict = judgeWith({ sha, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost, unread, late });
+  const integrated = asksCombined(pull, more, pure, commits);
+  let verdict = judgeWith({ sha, integrated, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost, unread, late });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
-  if (asksCombined(pull, more, pure, commits)) {
+  if (integrated) {
     verdict = combined(verdict, { pull, list, files, more, read, reviewComments, lost, running, forHead, inPlace });
   } else {
     verdict = floorTwo(verdict, { extra, afterReady: late, sha, pull, files, posted, late: posted.filter(late), waited: inPlace.filter(late), standing: forHead, review, running, bound, pure, copy: more.copy, power: more.power, every: everyOf(pull, commits, files, sha, more.merges) });
   }
   if (edited && !verdict.done && editedForHead(all, theirs, chain)) verdict = { ...verdict, why: EDITED };
-  verdict = declaredClear(verdict, { sha, theirs, bound, unread, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
+  verdict = declaredClear(verdict, { sha, list, theirs, bound, unread, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
   return warning ? { ...verdict, warning } : verdict;
 }
 // All open PRs under the active policy use the checks on the default branch.
@@ -141,8 +142,8 @@ function editedForHead(all, theirs, chain) {
 // no one count, or was edited since it was posted, and no later one of the commit it names or a later one declares none
 // (blocksWait, review-marks.mjs: `stands`, the head and the commits only updates from main follow; `commits`, the pull
 // request's), whatever else passed
-function declaredClear(verdict, { sha, theirs, bound, unread, stands, commits }) {
-  const why = verdict.done ? blocksWait(theirs, () => true, { kinds: ["security"], bound, stands, commits, unread }) : null;
+function declaredClear(verdict, { sha, list, theirs, bound, unread, stands, commits }) {
+  const why = verdict.done ? blocksWait(theirs, () => true, { kinds: ["security"], bound, stands, commits, unread, order: list }) : null;
   if (why === null) return verdict;
   // (one whose head does not hold this check as the default branch does stood before it came: reported)
   return bound ? { sha, done: false, why } : { sha, done: true, why: `before this check came, so not waited for: ${why}` };
@@ -230,12 +231,13 @@ const latestFinding = (list, reviewComments) => newest([...list, ...flat(reviewC
 // a finding of it is marked open: only a review posted after its newest finding, and its summary's last change,
 // settles it, and one that names the head (or a commit only updates from main follow); a check of the fix, which
 // stands in for no review of Codex's, counts posted on the draft too (`settles`, `ever`: every one, #2497)
-function codexFound({ sha, short, list, reviewComments, settles, ever: posted, changed, bound, hold, unread }, on) {
+function codexFound({ sha, integrated, short, list, reviewComments, settles, ever: posted, changed, bound, hold, unread }, on) {
   const found = latestFinding(list, reviewComments);
   const last = newest(settles.map((comment) => Date.parse(comment.created_at) || -Infinity));
   const ever = newest(posted.map((comment) => Date.parse(comment.created_at) || -Infinity));
   // Keep the finding visible. An answer on the draft can settle it too, but only after both times.
-  const answer = why => unread().some(c => Date.parse(c.created_at) > Math.max(changed, found))
+  // Like covered(), a combined resolution must name this exact head.
+  const answer = why => unread().some(c => (!integrated || named(c.body).includes(sha)) && Date.parse(c.created_at) > Math.max(changed, found))
     ? `${found === -Infinity ? "Codex finding hidden" : "Codex finding open"}. ${RIGHTS_UNREAD}` : why;
   if (found !== -Infinity) {
     if (last <= found) {
