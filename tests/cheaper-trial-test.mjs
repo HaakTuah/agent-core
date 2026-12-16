@@ -7,7 +7,9 @@
 //   node tests/cheaper-trial-test.mjs
 import { setOf } from "../scripts/power.mjs";
 import { ARMS, EARLY, KEPT, REVIEWER_ARM, armGroupOf, armsPrint, boundOf, cheaperKind, dollarsOf, lowerOf, missedOf, plain, powerOf, reviewerOf, reviewsOf } from "../scripts/cheaper-trial.mjs";
-import { WANTED } from "../scripts/builder-trial.mjs";
+import { NO_COST } from "../scripts/pr-cost.mjs";
+import { reading } from "../scripts/core-cost.mjs";
+import { WANTED, builderOf, familiesOf } from "../scripts/builder-trial.mjs";
 import { pricesFrom } from "../scripts/replay-results.mjs";
 
 let failed = 0, count = 0;
@@ -66,14 +68,35 @@ ok(reviewerOf("Code review: x\n\nReviewer: Sonnet at high.\nNo blocking finding.
 const two = [by(OWNER, `Code review: of ${A}.\nReviewer: Sonnet at high.\nNo blocking finding.`), by(OWNER, `Security review: of ${A}.\nReviewer: Sonnet at high.\n\n${line(10)}`),
   by(OWNER, `Code review: of ${B}, for what it changes since ${A}.\nReviewer: Sonnet at high.\n${line(4)}`), by(OWNER, `Security review: of ${B}.\nReviewer: Sonnet at high.\n${line(6)}`),
   by(OWNER, "Design check: Reviewer: Opus at high."), by("someone", `Code review: of ${A}.\nReviewer: Opus at high.`)];
+const isolated = reviewsOf([two[0], two[1], ...two.slice(4)], OWNER);
+ok(isolated.group === "Sonnet at high" && same(isolated.cost, { answers: 10, input: 1, written: 2, read: 3, out: 4, into: 6, families: "Sonnet" }),
+  "one review session on one head gives an estimate, excluding design checks and other accounts");
 const both = reviewsOf(two, OWNER);
-ok(both.group === "Sonnet at high" && same(both.cost, { answers: 16, input: 2, written: 4, read: 6, out: 8, into: 12, families: "Sonnet" }),
-  "the reviews' cost is, per head reviewed, the cost line with the most answers, summed; a design check and another account's review are not read");
+ok(both.group === "Sonnet at high" && both.cost === null && reviewsOf(two.slice(2, 4), OWNER).cost === null,
+  "neither a new head nor multiple readings on a single head establish disjoint costs");
+const continued = by(OWNER, two[2].body.replace(line(4), line(16)));
+ok(reviewsOf([two[1], continued], OWNER).cost === null,
+  "10 then 16 may be cumulative across revisions and cannot establish a 26-answer cost");
+ok(reviewsOf([two[1], by(OWNER, two[0].body + "\n" + NO_COST)], OWNER).cost === null &&
+  reviewsOf([by(OWNER, two[1].body.replace(A, "unknown"))], OWNER).cost === null, "conflicting or unscoped review costs stay unknown");
 ok(reviewsOf([two[0], two[1], by(OWNER, `Code review: of ${B}.\nReviewer: Opus at high.`)], OWNER).group === null
   && reviewsOf([two[0], by(OWNER, `Security review: of ${A}.\nNo blocking finding.`)], OWNER).group === null && reviewsOf([], OWNER).group === null,
   "the reviewer is read only where every posted review names the same one");
 ok(reviewsOf([two[0], two[2]], OWNER).cost === null && reviewsOf([], OWNER).cost === null,
   "a head whose reviews hold no cost line leaves the pull request's cost unread, never counted as none");
+
+ok(dollarsOf(took, "Mythos, Sonnet", prices, "high") === null, "an unpriced family cannot disappear from a mixed share");
+const stated = line(10) + line(3).replace("Session so far:", " This pull request:");
+ok(builderOf("> " + stated) === null && builderOf("Opus or Sonnet\n" + stated) === null, "quoted costs and conflicting builder declarations give no attribution");
+const unnamed = stated.replace("3 answers (Sonnet)", "3 answers");
+ok(reading(unnamed)?.own?.answers === 3 && builderOf(unnamed) === null &&
+  dollarsOf(reading(unnamed)?.own, familiesOf(unnamed), prices) === null, "the session family cannot price or identify an unnamed share");
+for (const invalid of [stated + "\n" + NO_COST, stated.replace("3 answers", "11 answers"), stated.replace("out 4.", "out unknown.")]) {
+  ok(builderOf(invalid) === null && !familiesOf(invalid) && builderOf("Opus builder at high.\n" + invalid) === "Opus",
+    "a rejected line cannot supply a family or override an independent builder declaration");
+}
+ok(dollarsOf({ ...took, read: null }, "Sonnet", prices) === null && dollarsOf({ ...took, out: undefined }, "Sonnet", prices) === null,
+  "missing counts cannot be priced as zero");
 
 // the blockers missed
 const r = (got, blocked, points) => ({ got, blocked, points });

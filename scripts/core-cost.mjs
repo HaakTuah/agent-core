@@ -1,21 +1,13 @@
-// What the core costs a project and what the project gets done beside it (core-changes/releases.md of the core, "The core is measured
-// as a feature is"): run in a project's clone, it reads every pull request merged into the default branch (the merge
-// commits and the squash commits, whose subject ends (#N), on its first-parent line; a pull request merged any other way is not seen, but for the commits of a rebase whose subject ends (#N), each counted by that number; a shallow clone that cannot show every merge is refused, with its
-// mend, #1027) and sorts each by what it
-// changed:
-//   sync     only the copy of the core, the manifest and workflows, the copy among them: what a sync PR holds
-//   upkeep   only the copy, the manifest, the rule files (rule-files.mjs), .github/ and .claude/: rules and checks
-//   update   one of Dependabot's own
-//   own      anything else: the project's own work, its docs included
-// and prints, week by week, how many of each merged, the share that was the core's upkeep (sync and upkeep together)
-// and the lines of its own work that changed. With --split it prints the same for all before a day and all from it
-// on, as for the day the project took the core. Weeks and days are UTC's. With --cost it also reads each pull request's description (gh, page by
-// page) for usage. Only an explicit historical PR share (#1051) supplies an estimate. A session can work
-// on several PRs between reports, so even steadily increasing totals give coverage alone.
-// With --cap it says the cap of a move that must happen all at once (core/tasks/
-// moves.md, "A move that pays is built in steps"; #515): what the pull requests merged in the 14 days up to the
-// newest merge took; with --pulls, what the pull requests named took, a move's own. Git, gh for --cost, --cap and
-// --pulls, and Node's own modules.
+// Weekly UTC counts, own lines changed and upkeep share (core-changes/releases.md). Reads
+// first-parent merges and squash subjects ending (#N), including rebased commits with such a
+// subject. Other merges are invisible. Reject shallow gaps (#1027). --split groups before or from a UTC day.
+//   sync    the copy plus optional manifest and workflows
+//   upkeep  only the copy, manifest, rules, .github/ or .claude/
+//   update  Dependabot
+//   own     everything else, including project docs
+// --cost reads descriptions via gh. Session totals give coverage alone. Only historical PR shares
+// (#1051) supply estimates. --cap always covers 14 days ending at the newest merge, regardless
+// of --since (tasks/moves.md). --pulls sums the PRs named. Both imply --cost.
 //
 //   node core/scripts/core-cost.mjs [--since YYYY-MM-DD] [--split YYYY-MM-DD] [--cost] [--cap] [--pulls <n,n,...>]
 import { createHash } from "node:crypto";
@@ -64,27 +56,39 @@ export function weekOf(iso) {
 }
 
 // Historical session-cost lines, still used for review sessions and reported PR shares.
-export const PARTS = ["answers", "input", "written", "read", "out"];
-const COUNTS = String.raw`([\d,]+) answers[^;]*; tokens in ([\d,]+), cache written ([\d,]+), cache read ([\d,]+), out ([\d,]+)\.`;
+const PARTS = ["answers", "input", "written", "read", "out"];
+const COUNTS = String.raw`([\d,]+) answers(?: \(([A-Za-z]+(?:, [A-Za-z]+)*)\))?; tokens in ([\d,]+), cache written ([\d,]+), cache read ([\d,]+), out ([\d,]+)\.`;
 const LINE = new RegExp(String.raw`^Session so far: ${COUNTS}(?: This pull request: (?:${COUNTS}|not told apart, .+))?$`, "u");
-function countsOf(found) {
+function countsOf(fields) {
+  const [answerCount, families = "", ...tokens] = fields;
+  const found = [answerCount, ...tokens];
   if (!found.every(n => /^(?:\d+|\d{1,3}(?:,\d{3})+)$/u.test(n))) return null;
   const [answers, input, written, read, out] = found.map(n => Number(n.replaceAll(",", "")));
   if (![answers, input + written + read, out].every(Number.isSafeInteger)) return null;
-  return { answers, input, written, read, out };
+  return { answers, input, written, read, out, families };
 }
 export function reading(body) {
   return scoped(body) === null ? allocation(body) : null;
+}
+
+// A full share describes the very same answers. A partial one can only use a subset.
+function fits(whole, own) {
+  if (!own?.answers) return false;
+  const full = own.answers === whole.answers;
+  if (!PARTS.every(k => full ? own[k] === whole[k] : own[k] <= whole[k])) return false;
+  if (!whole.families || !own.families) return true;
+  const names = new Set(whole.families.split(", "));
+  return full ? whole.families === own.families : own.families.split(", ").every(f => names.has(f));
 }
 
 function allocation(body) {
   if (typeof body !== "string" || !body.includes("Session so far:")) return null;
   const lines = body.split(/\r\n|\r|\n/u).filter(l => l.trimStart().startsWith("Session so far:") || l.trim() === NO_COST);
   const m = lines.length === 1 ? LINE.exec(lines[0].trimEnd()) : null;
-  const whole = m && countsOf(m.slice(1, 6));
+  const whole = m && countsOf(m.slice(1, 7));
   if (!whole) return null;
-  const own = m[6] && countsOf(m.slice(6, 11));
-  return { ...whole, own: own && PARTS.every(k => own[k] <= whole[k]) ? own : null };
+  const own = m[7] && countsOf(m.slice(7));
+  return { ...whole, own: fits(whole, own) ? own : null };
 }
 
 // The pull requests whose descriptions count, from what gh gave of each ([number, the repository its branch is in, its
@@ -113,7 +117,7 @@ export function priced(pulls, seen = new Set(), bodies = undefined) {
     bodies?.set(p.number, p.body);
     if (p.observed || p.reading) seen.add(p.number);
     const own = p.reading?.own;
-    if (own?.answers) took.set(p.number, withInputTotal(own));
+    if (own) took.set(p.number, withInputTotal(own));
   }
   return took;
 }
@@ -123,20 +127,27 @@ export function priced(pulls, seen = new Set(), bodies = undefined) {
 export function sumOf(took, numbers) {
   const unique = new Set(numbers);
   const sum = { answers: 0, out: 0, into: 0, priced: 0, of: unique.size };
-  for (const n of unique) { const t = took.get(n); if (t) { sum.answers += t.answers; sum.out += t.out; sum.into += t.into; sum.priced++; } }
+  for (const n of unique) {
+    const t = took.get(n);
+    if (!t || ![t.answers, t.out, t.into].every(Number.isSafeInteger)) continue;
+    sum.answers += t.answers; sum.out += t.out; sum.into += t.into; sum.priced++;
+  }
   return sum;
 }
 
 // The days a move's cap reads back from the newest merge (#515, point 9: a first guess).
 export const CAP_DAYS = 14;
 
-// The cap of a move that must happen all at once: what the pull requests `merged` (mergedPulls()) in the CAP_DAYS up
-// to the newest of them took, as sumOf() gives it, with the days it read from and to; null where none merged.
+function capWindow(merged) {
+  const newest = merged.reduce((max, m) => Math.max(max, Date.parse(m.when)), -Infinity);
+  const from = newest - CAP_DAYS * 86400000;
+  return { from, newest, pulls: merged.filter(m => Date.parse(m.when) > from) };
+}
+
 export function cap(merged, took) {
   if (!merged.length) return null;
-  const newest = Math.max(...merged.map(m => Date.parse(m.when)));
-  const from = newest - CAP_DAYS * 86400000;
-  return { ...sumOf(took, merged.filter(m => Date.parse(m.when) > from).map(m => m.number)), from: dayOf(new Date(from).toISOString()), to: dayOf(new Date(newest).toISOString()) };
+  const { from, newest, pulls } = capWindow(merged);
+  return { ...sumOf(took, pulls.map(m => m.number)), from: dayOf(new Date(from).toISOString()), to: dayOf(new Date(newest).toISOString()) };
 }
 
 // A sum as one line: what it is, then the answers, output tokens and tokens carried in, and how many were priced.
@@ -230,10 +241,9 @@ function pullOf(line, owner, repo) {
   return { number, sha, when, branch: bot ? "dependabot/" : "", ours: Boolean(repo) };
 }
 
-// The pull requests merged into the default branch from `since` (a day, or none), as { number, when, kind, lines, files (paths) },
-// and the repository ({ repo, merged }): read from the clone the process runs in, whose root is its directory. It
-// throws where the clone knows no default branch. Without a repository no branch counts as Dependabot's, which it says.
-export function mergedPulls(rules, since = null) {
+// A cap needs the entire time window but no per-merge file diffs.
+export function mergedPulls(rules, since = null, capped = false) {
+  if (capped) since = null;
   const ref = defaultRef(name => { try { git(["rev-parse", "--verify", "--quiet", `${name}^{commit}`]); return true; } catch { return false; } });
   if (!ref) throw new Error("the clone knows no default branch: neither origin's, nor a main of origin's or of its own");
   const gap = shallowGap(since);
@@ -243,10 +253,10 @@ export function mergedPulls(rules, since = null) {
   // (said, never passed over: without it no branch counts as Dependabot's, and its merges count by what they changed)
   if (!repo) console.error("note: the repository is not known (GITHUB_REPOSITORY, or origin's address), so no merge is counted as an update of Dependabot's");
   const owner = repo?.split("/")[0].toLowerCase();
+  const pulls = log.split("\n").filter(Boolean).map(line => pullOf(line, owner, repo)).filter(Boolean);
+  if (capped) return { repo, merged: capWindow(pulls).pulls };
   const merged = [];
-  for (const line of log.split("\n").filter(Boolean)) {
-    const pull = pullOf(line, owner, repo);
-    if (!pull) continue;
+  for (const pull of pulls) {
     const { number, sha, when } = pull;
     const files = git(["diff", "--name-only", "-z", "--no-renames", `${sha}^1`, sha]).split("\0").filter(Boolean);
     const kind = classify(pull.branch, files, rules, pull.ours);
@@ -302,7 +312,7 @@ function main(argv) {
   let rules;
   try { process.chdir(git(["rev-parse", "--show-toplevel"]).trim()); rules = rulesFor(repoOf()); } catch (e) { fail(`run it in a project that takes the core: ${e.message.split("\n")[0]}`); }
   let repo, merged;
-  try { ({ repo, merged } = mergedPulls(rules, since)); } catch (e) { fail(e.message); }
+  try { ({ repo, merged } = mergedPulls(rules, since, capped)); } catch (e) { fail(e.message); }
   if (!merged.length) fail("no merged pull request found on the default branch's first-parent line");
 
   if (cost) {
