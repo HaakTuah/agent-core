@@ -116,8 +116,9 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   of its own rules a check holds whole, those of `AGENTS.md` and `core-changes/`, beside the floor's and the modules'.
   Nothing changes it. The share is no target. Reason: a count of the core alone hides how much of what binds a project
   a check holds there. Held by `tests/state-report-test.mjs` and `tests/holders-own-test.mjs`.
-- **Staged cases hold what no check reads** (#235). Use a check unless only a session's behaviour reveals
-  the breach. Then give it a scratch project and a task where the rule is easy to break. The case's script
+- **Staged cases hold what no check reads** (#235). By default use a check. The one condition
+  that changes it is a breach only a session's behaviour can reveal. Then give the session
+  a scratch project and a task where the rule is easy to break. The case's script
   (`scripts/staged/`) judges effects (commits, pushes, GitHub writes), never the session's account.
   Cases are due at each month's first scheduled look and on changes to rules they hold
   (`node scripts/staged.mjs`), except `review`, monthly only (`core-changes/staged.md`).
@@ -130,9 +131,10 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   verdict found wrong. Then `scripts/release.mjs` blocks release while any latest verdict fails.
   Run under each tool in use, again at each release (#249), never on a PR or in a project.
   Reason: both early runs changed the core but neither was repeated when rules or models changed.
-  In `.github/workflows/tests.yml`, `tests/staged-first-test.mjs`, `tests/staged-second-test.mjs`,
+  Held in part by `tests/staged-first-test.mjs`, `tests/staged-second-test.mjs`,
   `tests/staged-third-test.mjs` and `tests/staged-steps-test.mjs` with `scripts/staged/test-setup.mjs`
-  check each case as set, kept and broken, due dates and the release gate. The look tracks what's due.
+  in `.github/workflows/tests.yml` (each case as set, kept and broken, due dates and the release gate).
+  The look tracks what's due.
 - **Rules are pruned by their numbers** (#303; #2407). By default with every second monthly state report, and in a
   month whose report a session of a newer generation of model takes than the last pruning's (`node scripts/pruning.mjs
   --due --model <its id>`), the session that takes the report runs each staged case with the rules it holds taken out

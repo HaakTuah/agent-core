@@ -5,6 +5,7 @@ Read in the core by the sessions that read `tasks/tools.md`, with it: the kinds 
 
 **Proven by the staged cases, tool by tool** (#249, #2541). For each case, including pruning
 (`core-changes/holders.md`), whoever runs it checks what the outcome depends on.
+Nothing changes it.
 
 - *Guard decisions.* Test the pinned guard deterministically on permitted and refused inputs.
   Scripted turns can also show client events actually observed. Neither tests a model's choices.
@@ -41,7 +42,7 @@ Keep all protections and release conditions. Where one requires unavailable proo
 the smallest necessary amendment. Retry an unsupported arrangement only on new evidence.
 
 Reason: tools change monthly and documentation cannot show whether a model keeps the rules.
-`scripts/staged.mjs` reports standing and cases due, also in release notes. No check yet
+Held in part by `scripts/staged.mjs`, which reports standing and cases due, also in release notes. No check yet
 verifies the helper's capabilities or the scope of a compatibility claim.
 
 **Each tool's part says whether it starts a session of its own** (#492). By default each tool's part says, on a line
