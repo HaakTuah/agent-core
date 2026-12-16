@@ -107,11 +107,11 @@ const tmp = scratchDir("replay-results-");
 const write = (dir, file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
 const usage = (id, n, model = "claude-opus-x") => JSON.stringify({ type: "assistant", message: { id, model, usage: { input_tokens: n, cache_creation_input_tokens: n, cache_read_input_tokens: n, output_tokens: n } } });
 const prices = pricesFrom("opus:4,5,0.2,20/sonnet:2.4,3,0.12,12");
-ok(near(costOf([`${usage("m1", 1e6)}\n${usage("m1", 1e6)}`, usage("m2", 0, "<synthetic>")], prices), 29.2) && costOf([], prices) === null
+const paid = usage("m1", 1e6), zero = usage("z", 0), synthetic = usage("m2", 0, "<synthetic>");
+ok(near(costOf([[paid, synthetic, paid].join("\n"), paid], prices), 29.2) && costOf([], prices) === null
   && near(costOf([usage("m1", 1e6), usage("h1", 1e6, "claude-sonnet-x")], prices), 29.2 + 17.52) && costOf([usage("h1", 1e6, "claude-haiku-x")], prices) === null
   && costOf([usage("u1", 1, "another")], prices) === null,
   "a build's cost prices each answer once at its model family's prices, a helper's on another model at its own, and is not read where a family that used tokens has none");
-const paid = usage("m1", 1e6), zero = usage("z", 0);
 const invalid = ["", "  ", "{}", "null", "{", '{"type":"response_item"}', '{"type":"assistant","message":{}}',
   paid.replace('"input_tokens":1000000,', ""), paid.replace("1000000", "-1"), paid.replace("1000000", '"1"'),
   paid.replace("1000000", "1.5"), paid.replace("1000000", "9007199254740992"), paid.replace("1000000", '0,"input_tokens":1'),
@@ -122,9 +122,13 @@ ok(invalid.every(text => costOf([text], prices) === null && costOf([paid, text],
 ok(costOf([paid, usage("m1", 1, "claude-sonnet-x")], prices) === null &&
   costOf([usage("s", 0, "<synthetic>")], prices) === null && costOf([zero], new Map()) === null,
   "conflicting model identities, synthetic messages alone and missing prices provide no cost evidence");
-ok(costOf([zero], prices) === 0 && near(costOf([paid, usage("m1", 2e6)], prices), 58.4)
+const updated = usage("m1", 2e6);
+ok(costOf([zero], prices) === 0 && near(costOf([paid + "\n" + updated], prices), 58.4)
   && near(costOf(['{"type":"user","message":{"content":"a prompt"}}\n' + paid + "\n"], prices), 29.2),
   "measured zero stands, a resumed answer counts at its last usage, and ordinary non-answer events do not obscure a measured answer");
+ok(costOf([paid, updated], prices) === null && costOf([updated, paid], prices) === null
+  && near(costOf([updated, paid + "\n" + updated], prices), 58.4),
+  "separate transcripts must agree on the final count for an answer regardless of filename order");
 ok(["", "4,5,0.2,20", "opus:4,5,0.2", "opus:4,5,0.2,20/opus:4,5,0.2,20", "gpt:1,1,1,1", "opus:4,5,0.2,20/", "opus:1234567,1,1,1", "Opus:4,5,0.2,20"].every(t => pricesFrom(t) === null)
   && pricesFrom("haiku:1,1.25,0.1,5")?.get("haiku")?.join() === "1,1.25,0.1,5",
   "the prices are refused where a part has another shape, a family is not session-cost.mjs's, or one is given twice");
@@ -223,8 +227,13 @@ write(results, "A-7/helpers/b.jsonl", "{}");
 const partial = measure();
 ok(partial?.cost === null && partial.read === null,
   "a foreign helper leaves both build measures unknown, including any assumed startup imports");
-const verdict = compare(linesOf(build(2, (id, i) => [row(id, "A"), row(id, "C", { cost: i ? partial?.cost : 4 })])), {}, "C", "A");
+const secondPair = cost => verdictOf(build(2, (id, i) => [row(id, "A", { cost: 58.4 }), row(id, "C", { cost: i ? cost : 29.2 })]));
+const verdict = secondPair(partial?.cost);
 ok(verdict.costs === 1 && verdict.verdict === "too few to tell", "a partial build cannot supply the second cost pair");
+write(results, "A-7/helpers/b.jsonl", synthetic);
+const missing = measure(), insufficient = secondPair(missing?.cost);
+ok(missing?.cost === null && missing.read === null && insufficient.costs === 1 && insufficient.verdict === "too few to tell"
+  && secondPair(built.cost).verdict === "ahead", "a synthetic-only helper cannot turn a single measured pair into a win");
 write(results, "A-7/helpers/b.jsonl", usage("h1", 1e6, "claude-haiku-x") + "\n" + use(dir, "Read", { file_path: "AGENTS.md" }));
 const unpriced = measure();
 ok(unpriced?.cost === null && unpriced.read === built.read, "a missing price alone does not erase a transcript's reads");
@@ -254,6 +263,25 @@ ok(!measurements([envelope], prices).snapshot && !observe(envelope.padEnd(1024 *
   && !observe(envelope.replace(expectedId, "44444444-4444-4444-8444-444444444444"))
   && !measurements([envelope, paid], prices, "codex").snapshot && costOf([paid, envelope], prices) === null,
   "wrong launcher, oversized, hostile, mismatched or mixed session observations provide no build totals");
+
+// A fresh session per build, including the noise run. Reuse across lines even when the helper counts differ.
+const copies = path.join(tmp, "reuse");
+fs.mkdirSync(copies);
+for (const line of [8, 9]) for (const setup of ["A", "A2", "C"]) {
+  const name = `${setup}-line-${line}`, copy = path.join(copies, name);
+  cloneReplay(source, copy, { branch: `line/${line}`, base });
+  write(copy, "replay.json", JSON.stringify(recordOf({ line, issue: line, base, setup, tool: "claude", model: "opus", effort: "high" })));
+  write(results, `${name}/builder.jsonl`, setup === "C" ? paid : usage(name, 2e6));
+  if (setup === "A2") write(results, `${name}/helpers/h.jsonl`, usage("private-helper", line * 1e6));
+}
+const reused = readFolder(copies, source, null, () => [], null, { results: { folder: results, prices } });
+const byLine = linesOf(reused.rows.map(r => ({ ...r, blocking: 0 })));
+const comparison = compare(byLine, {}, "C", "A"), repeated = noiseOf(byLine, {});
+ok(!reused.unread.length && reused.rows.length === 6 && reused.rows.every(r => r.setup === "A" ? near(r.cost, 58.4) : r.cost === null)
+  && !JSON.stringify(reused).includes("private-helper") && !print(reused.rows, []).includes("private-helper"),
+  "a shared builder or helper answer voids both costs, leaves unrelated builds priced and keeps answer IDs private");
+ok(comparison.costs === 0 && comparison.verdict === "too few to tell" && repeated.comparison.costs === 0 && !repeated.raised,
+  "reused answers cannot decide the comparison or raise the noise threshold");
 
 // --- what the reading refuses ---
 const refusal = options => { try { readMode(folder, { blind: false, source, host: null, check: "node -e 0", ...options }, m => { throw new Error(m); }); return null; } catch (e) { return e.message; } };

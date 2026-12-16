@@ -14,6 +14,7 @@
 //   import { costOf, faultsFrom, openedIn, pricesFrom, readBytes, recordsIn, stagedFrom } from "./replay-results.mjs";
 import fs from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { MIB, ownText } from "./own-read.mjs";
 import { FAMILIES, FIELDS } from "./session-cost.mjs";
 import { parseBounded } from "./guards.mjs";
@@ -66,7 +67,7 @@ export function pricesFrom(text) {
 }
 
 // Session tallies deliberately skip damaged rows and zero-fill missing counters. A comparison needs
-// all four counters in each supplied file. As in answersIn, retain the last count by answer id.
+// all four counters in each supplied file. Only rows within a file have an established order.
 const metadata = new Set(["user", "system", "progress", "summary", "file-history-snapshot", "queue-operation",
   "attachment", "permission-mode", "last-prompt", "custom-title", "agent-name", "ai-title", "pr-link"]);
 const modelOf = new RegExp(`^claude-(?:[0-9]+-)*(${FAMILIES.join("|")})(?:-[a-z0-9.]+)*$`, "iu");
@@ -107,7 +108,7 @@ function recordAnswer({ id, model, usage }, answers) {
 }
 
 function transcript(text, answers) {
-  let counted = false, content = false, readable = true;
+  let content = false, readable = true;
   for (const row of text.split("\n")) {
     if (!row.trim()) continue;
     const entry = entryOf(row);
@@ -120,14 +121,30 @@ function transcript(text, answers) {
     readable &&= parts.readable;
     if (parts.toolOnly) continue;
     if (!recordAnswer(m, answers)) return null;
-    counted = true;
   }
-  return counted ? { readable: content && readable } : null;
+  return answers.size ? { readable: content && readable } : null;
+}
+
+// Within a file recordAnswer keeps the last count. Separate copies must agree on that final
+// observation. Keep measured IDs even for an unpriced build so another build cannot claim them.
+function claudeUsage(records, prices, answers) {
+  let consistent = true;
+  const sessions = records.map(text => {
+    const file = new Map(), session = transcript(text, file);
+    for (const [id, answer] of file) {
+      if (answers.has(id) && !isDeepStrictEqual(answers.get(id), answer)) consistent = false;
+      answers.set(id, answer);
+    }
+    return session;
+  });
+  const complete = sessions.every(Boolean);
+  return { cost: complete && consistent ? estimate(answers, prices) : null,
+    readable: complete && sessions.every(s => s.readable) };
 }
 
 /** Estimated dollars for the supplied complete Claude records, or null. Reading needs tool content
  *  as well, but does not need prices. A launcher snapshot can give only a session observation. */
-export function measurements(records, prices, tool = "claude", snapshots = new Map()) {
+export function measurements(records, prices, tool = "claude", snapshots = new Map(), answers = new Map()) {
   const unknown = { cost: null, readable: false };
   if (!records?.length || records.some(text => typeof text !== "string")) return unknown;
   if (records.length === 1 && Buffer.byteLength(records[0]) <= MIB) {
@@ -142,10 +159,7 @@ export function measurements(records, prices, tool = "claude", snapshots = new M
     }
   }
   if (tool.toLowerCase() !== "claude") return unknown;
-  const answers = new Map();
-  const sessions = records.map(text => transcript(text, answers));
-  if (!answers.size || sessions.some(s => !s)) return unknown;
-  return { cost: estimate(answers, prices), readable: sessions.every(s => s.readable) };
+  return claudeUsage(records, prices, answers);
 }
 
 export const costOf = (records, prices) => measurements(records, prices).cost;
