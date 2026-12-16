@@ -193,16 +193,16 @@ function mainCommits(repo, depth, trial) {
 
 // Following main (#733): newest of its last `depth` first parents whose push passed and whose scheduled and Windows checks
 // passed where they ran (#2613). For a trial (#2023) only the requested SHA may stand. Allow five minutes for that
-// reading, leaving the rest of try-list's ten minutes to count the projects. No such commit or no answer: null SHA.
+// reading. No such commit or no answer: null SHA.
 // `dir` holds refs/heads/main in a bare repository or a work tree. Unreadable history throws.
-export function greenMain(dir, ask = undefined, depth = 30, now = () => performance.now(), dailyRun = "", trial = "") {
+export function greenMain(dir, ask = undefined, depth = 30, now = () => performance.now(), trial = "") {
   const until = trial ? now() + 300000 : Infinity;
   const repo = gitDirOf(dir), blocked = new Set();
   const shas = mainCommits(repo, depth, trial);
   const readGit = (args, timeout) => inBare(repo, args, { timeout, killSignal: "SIGKILL" });
   for (const [i, sha] of shas.entries()) {
     try {
-      if (!checksAt(sha, { ask, now, readGit, held, blocked, dailyRun, until })) continue;
+      if (!checksAt(sha, { ask, now, readGit, held, blocked, until })) continue;
     } catch { return { sha: null, said: `the host could not be asked (gh signed in answers it) or the checks and their targets could not be read in time, so no commit is taken` }; }
     if (trial) {
       if (sha === trial) return { sha, said: `the requested commit of main at ${sha.slice(0, 7)} passed its checks` };

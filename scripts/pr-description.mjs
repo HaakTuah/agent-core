@@ -91,7 +91,7 @@ import { calledFor, coreHere } from "./pr-reads.mjs";
 import { MANIFEST_MAX, REASONS, UNREADABLE, differencesAdded, reasonsMend } from "./pr-reasons.mjs";
 import { OBVIOUS, obviousMend } from "./pr-obvious.mjs";
 import { BASE_FORM, HOST_TIME, WAITS, heldAt, outOfForm, repoInForm, waitsMend, waitsOn } from "./pr-waits.mjs";
-import { asText, logged, opener, parseBounded } from "./guards.mjs";
+import { asText, logged, opener, parseBounded, reportRules } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
@@ -351,6 +351,6 @@ if (guard(import.meta.url)) {
       else if (!copy && part === "What it asks of a project") keys.push("AGENTS.md: A pull request says what it asks of a project");
       else keys.push("tasks/reviews.md: Each PR has the headings");
     }
-    console.error(opener("rules") + JSON.stringify([...new Set(keys.filter(Boolean))]));
+    reportRules(keys.filter(Boolean));
   }
 }

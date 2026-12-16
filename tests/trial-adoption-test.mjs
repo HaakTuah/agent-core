@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ANSWER, answerOf, said as measureSaid } from "../scripts/adoption.mjs";
-import { RECORD, RECORD_ALONE, trial, trialAt, trialOptions, trialRecord } from "../scripts/release-trial.mjs";
+import { RECORD, trial, trialAt as current, historicalTrialAt as trialAt, trialOptions, trialRecord } from "../scripts/release-trial.mjs";
 import { ADOPTION_SINCE, adoptionAnswerOf, adoptionFormed, adoptionIn, adoptionOf, adoptionSaid } from "../scripts/trial-adoption.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
@@ -69,15 +69,12 @@ ok(/takes one `--adoption/.test(refusal([TRIED, "--adoption", "f", "--adoption",
 // (each command the mend of a cut held for its trial prints, its commit and files filled in, is taken by the options
 // --trial reads, the measure among them)
 let made = 0;
-const printedMend = String(trialAt(TRIED, () => "").held ?? "");
+const printedMend = String(current(TRIED, () => "").held ?? "");
 const commands = [...printedMend.matchAll(/`(node scripts\/release\.mjs --trial [^`]+)`/g)].map(m => m[1]);
 const options = c => trialOptions(TRIED, c.replace("<the commit tried>", TRIED).replace("<run id>", "23").replace(/<[^>]+>/g, () => file(`given-${++made}.txt`, "")).split(" ").slice(4));
-const [withProjects, noProject] = commands.map(options);
-ok(JSON.stringify(commands) === JSON.stringify([RECORD, RECORD_ALONE])
-  && [withProjects, noProject].every(o => o.refused === null && typeof o.measured === "string")
-  && withProjects.run === 23 && withProjects.syncs.length === 1 && withProjects.drafts.length === 1 && noProject.run === undefined,
-  "the mend of a cut held for its trial prints the commands that record one, with the projects tried and with none, and --trial takes each with its --adoption",
-  printedMend);
+const [only] = commands.map(options);
+ok(JSON.stringify(commands) === JSON.stringify([RECORD]) && only.refused === null && typeof only.measured === "string",
+  "the only mend records fixture results with the required adoption measure", printedMend);
 
 // (the record: its numbers, their form from ADOPTION_SINCE on, and what it says)
 const day = ADOPTION_SINCE, earlier = "2026-12-11";

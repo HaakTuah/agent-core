@@ -24,6 +24,7 @@ ok(c.answers === 4 && c.sum.input_tokens === 13 && c.sum.cache_creation_input_to
 ok(c.families.join() === "Haiku,Opus", "models by family alone, a model of no known family unnamed", c.families.join());
 ok(line(c) === "Session so far: 4 answers (Haiku, Opus); tokens in 13, cache written 120, cache read 3,000, out 11.", "the line", line(c));
 ok(line(cost([])) === "" && line(cost(["{}\n"])) === "", "nothing to say where there is no answer");
+ok(cost([answer("#pulls", "claude-opus-9", usage(1, 1, 1, 1))]).answers === 0, "a reserved id beginning with # cannot count as an answer");
 
 const tmp = scratchDir("session-cost-test-");
 const session = "01234567-89ab-cdef-0123-456789abcdef", other = "11111111-2222-3333-4444-555555555555";
@@ -105,6 +106,10 @@ const blocked = path.join(tmp, "blocked");
 fs.mkdirSync(path.join(blocked, "projects", "-f"), { recursive: true });
 fs.writeFileSync(path.join(blocked, "projects", "-f", `${session}.jsonl`), own);
 fs.writeFileSync(path.join(blocked, "session-cost"), "a file where the tallies' folder would be");
+
+ok(context(own) === 2001, "context counts the newest answer's input and cache reads");
+ok(context(helper.split("\n")[0]) === 22, "context includes cache writes");
+ok(context("") === 0, "an empty record has no context");
 
 // A sidechain can share the main record. It still costs tokens, but has its own context (#2069).
 const main = answer("main", "claude-opus-9", usage(290, 6000, 100000, 8));

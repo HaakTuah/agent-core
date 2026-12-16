@@ -2,7 +2,8 @@
 // is JavaScript run by Node, and whose tests are files run by `node <file>`, may name as its *mutation tool*; the core
 // names Stryker, run by stryker.mjs beside this file, which takes its helpers from here (#581; retiring it: #815). It puts faults into the code on purpose, one at a time: an equality or comparison
 // turned (=== to !==, < to <=), and or or swapped, true and false swapped, a ! dropped, + and - swapped; and for each
-// it runs the tests that name the changed file, until one fails. A fault no test catches survives. It writes what it
+// it runs the tests that name the changed file, until one fails. A test that cannot start stops the report.
+// A fault no test catches survives. It writes what it
 // found in the open form of a mutation report (the mutation-testing-elements schema, as Stryker writes it), which
 // strength.mjs, beside this file, reads.
 //
@@ -175,21 +176,28 @@ export const fileWord = file => (path.isAbsolute(file) ? file : `./${file}`);
 export function run(test, cwd, limit, env = process.env, started = () => {}, tail = 0) {
   return new Promise(done => {
     // (in a group of its own off Windows, so that a test past its time is stopped with what it started)
-    const start = Date.now(), group = process.platform !== "win32", child = spawn(process.execPath, typeof test === "string" ? [fileWord(test)] : test, { cwd, env, stdio: tail ? ["ignore", "ignore", "pipe"] : "ignore", detached: group });
+    const start = Date.now(), group = process.platform !== "win32", args = typeof test === "string" ? [fileWord(test)] : test;
+    let child, err = "", over = false;
+    const finish = (result, launchError = "") => done({ result, took: result === "timeout" ? limit : (Date.now() - start) / 1000, ...(tail ? { err } : {}), ...(launchError ? { launchError } : {}) });
+    // Some OS failures throw before spawn returns a child. Leave argument and other errors to the caller.
+    try { child = spawn(process.execPath, args, { cwd, env, stdio: tail ? ["ignore", "ignore", "pipe"] : "ignore", detached: group }); }
+    catch (e) {
+      if (e?.syscall !== "spawn") throw e;
+      return finish("failed", e.code);
+    }
     const stop = () => { try { if (group) process.kill(-child.pid, "SIGKILL"); else child.kill("SIGKILL"); } catch { /* (it ended) */ } };
-    let err = "", over = false;
     const end = (result, launchError = "") => {
       if (over) return;
       over = true; clearTimeout(timer); live.delete(stop);
       if (tail) { stop(); child.stderr?.destroy(); }
-      done({ result, took: result === "timeout" ? limit : (Date.now() - start) / 1000, ...(tail ? { err } : {}), ...(launchError ? { launchError } : {}) });
+      finish(result, launchError);
     };
     if (child.pid) started(child.pid);
     live.add(stop);
     const timer = setTimeout(() => { stop(); end("timeout"); }, limit * 1000);
     child.on("error", e => end("failed", "code" in e ? String(e.code) : "unknown error"));
     if (!tail) { child.on("exit", code => end(code === 0 ? "passed" : "failed")); return; }
-    child.stderr.on("data", d => { err = (err + d).slice(-tail); });
+    child.stderr?.on("data", d => { err = (err + d).slice(-tail); });
     // (its errors read to their end, or, where something it started holds them open, a second after it exits)
     child.on("close", code => end(code === 0 ? "passed" : "failed"));
     child.on("exit", code => setTimeout(() => end(code === 0 ? "passed" : "failed"), 1000));
@@ -289,8 +297,15 @@ export function linkInstalled(installed, to, dir, links = linked, project = ".")
 // LONGEST, is left out.
 async function judge(jobs, copies, budget, every = false) {
   const until = Date.now() + budget * 1000, asIs = new Map(), left = new Set();
+  // Refuse only once the other workers have finished with their copies.
+  let problem;
+  const trial = async (test, dir, limit) => {
+    const r = await run(test, dir, limit);
+    if (r.launchError) problem ??= `node could not start ${test} (${r.launchError})`;
+    return r;
+  };
   const checked = (test, dir) => {
-    if (!asIs.has(test)) asIs.set(test, run(test, dir, LONGEST).then(r => (r.result === "passed" ? limitOf(r.took) : (left.add(test), 0))));
+    if (!asIs.has(test)) asIs.set(test, trial(test, dir, LONGEST).then(r => (r.result === "passed" ? limitOf(r.took) : (left.add(test), 0))));
     return asIs.get(test);
   };
   const one = async (job, dir) => {
@@ -298,12 +313,14 @@ async function judge(jobs, copies, budget, every = false) {
     let ran = false, status = null;
     job.killedBy = [];
     for (const test of job.tests) {
+      if (problem) return "Pending";
       const limit = await checked(test, dir);
       if (!limit) continue;
       ran = true;
       fs.writeFileSync(target, mutated);
-      const { result } = await run(test, dir, limit);
+      const { result, launchError } = await trial(test, dir, limit);
       fs.writeFileSync(target, job.text);
+      if (launchError) return "Pending";
       if (result === "passed") continue;
       job.killedBy.push(test);
       status ??= result === "timeout" ? "Timeout" : "Killed";
@@ -313,12 +330,13 @@ async function judge(jobs, copies, budget, every = false) {
   };
   let next = 0;
   const worker = async dir => {
-    while (next < jobs.length) {
+    while (!problem && next < jobs.length) {
       const job = jobs[next++];
       job.status = Date.now() > until ? "Pending" : await one(job, dir);
     }
   };
   await Promise.all(copies.map(worker));
+  if (problem) refuse(problem, "check the working directory and process limits, then rerun the mutation tool");
   return [...left];
 }
 

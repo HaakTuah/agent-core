@@ -79,8 +79,9 @@ older than release-1. If a library carries the copy, update it there (point 8).
    A project follows the core's `main`, or its releases (core archive 195). A release is a tag `release-N` on
    a commit of `main`, cut by this repository's `release` workflow by itself as its trial's record merges, or in its
    daily run where one was held, on the criteria the owner set, only where that commit's checks have passed and its
-   trial on a real project, with the draft of its sync in each of the owner's own projects, found no check it broke
-   (`core-changes/releases.md`'s "A release is cut on the owner's word"; `scripts/release.mjs`). A project whose *owner's
+   trial passed on the core's own install and upgrade fixtures (`core-changes/releases.md`, "A release is cut
+   on the owner's word", `scripts/release.mjs`). No project tests a candidate for the core. The fixtures cannot
+   establish compatibility with each project's workflows or live services. A project whose *owner's
    account* is not the account the core is under follows the releases, unless its manifest's *follows* row says `main`;
    the projects of the core's own owner follow `main`, unless theirs says `releases` (`scripts/releases.mjs`). Following
    `main`, the sync script and the core-moved check take its newest commit whose checks all passed, never one ahead of

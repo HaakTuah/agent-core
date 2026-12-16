@@ -16,14 +16,17 @@ Issue numbers refer to agent-core.
     owner's sign-off, and the report names the parts worth moving in steps before it;
   - one that has not passed its gates at the cap stops, and becomes that suggestion with what was learned.
 
-  The cap is read, never asked: what the pull requests the project merged in the 14 days up to its newest merge took by
-  their cost lines, as `core/scripts/core-cost.mjs --cap` sums it, two weeks being a first guess; the judge gives its
-  estimate in the same answers and output tokens. The estimate is compared with it before a move, which decides whether
-  the owner's sign-off is needed; during one, the branch's pull requests are summed (`--pulls`), and the move stops
-  where the sum reaches the cap. Count only recorded PR shares as estimates. A session observation alone
-  leaves a PR's share unknown. Where the tool gives no complete allocation, use the same fallback as for
-  missing lines, 14 days from the move's first commit. Keep any earlier stop and the owner's sign-off
-  where due. Never treat unknown work as free.
+  Before an all-at-once move, the judge reads the cap with `core/scripts/core-cost.mjs --cap`. It sums the recorded
+  shares of pull requests merged in the 14 days up to the newest merge, a first guess. With complete
+  allocations, compare the judge's estimate in answers and output tokens with those totals. During
+  the move, sum the branch's pull requests with `--pulls` and stop when the sum reaches the cap.
+
+  If the history or the move lacks complete allocations, use a cap of 14 days from the move's first
+  commit. A session observation alone leaves a pull request's share unknown. Before starting under
+  this fallback, the judge compares the estimated elapsed time from that commit through the gates
+  with 14 days. Without an estimate within the cap, the suggestion still waits for the owner's
+  sign-off. Stop at 14 days from that first commit even if the fallback starts later. Keep any earlier
+  stop and any required sign-off when coverage changes. Never treat unknown work as free.
   Where nothing pays, the report says plainly that staying is the answer. It does not mean that size decides: size sets
   what a move costs, not whether it works; nor the weighing the core applies to itself (#519), which holds for what many
   projects take in. Reason: a process that runs by itself must not rewrite a large project for a small gain, a small

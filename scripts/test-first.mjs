@@ -13,7 +13,7 @@
 //   - passes on the base: it proves nothing of the change, said as a note with its mend;
 //   - cannot be imported on the base (a file or an export the change brings, or a package not installed yet, as node's
 //     error names it): said as such, and not counted against it;
-//   - stopped at its limit, past the budget, a link in the pull request, or of a kind node does not run by itself:
+//   - unable to start, stopped at its limit, past the budget, a link in the pull request, or of a kind node does not run by itself:
 //     named, and nothing told of it.
 // Where the copy holds nothing the project installed and a test could not import a package there, a note says so with
 // its mend where the project's root holds nothing installed either (no node_modules there, nor beside a package.json the
@@ -68,9 +68,10 @@ export function unimported(err, dir = "") {
 // Whether a run's errors say node could not find a package, a name that is no path (and so what the project installs).
 export const aPackage = err => /Cannot find (?:module|package) '(?![./\\]|[A-Za-z]:|file:)[^'\n]{1,300}'/u.test(String(err ?? ""));
 
-// What one run showed, as { kind, line }: `r` { file, result, took, err }, `at` the base's short commit, `dir` the copy.
+// What one run showed, as { kind, line }: `r` { file, result, took, err, launchError? }, `at` the base's short commit, `dir` the copy.
 export function shown(r, at, dir = "") {
   const f = plain(r.file);
+  if (r.launchError) return { kind: "stopped", line: `ok   ${f} could not start on the base ${at} (${plain(r.launchError)}), so whether it fails there is not told` };
   if (r.result === "timeout") return { kind: "stopped", line: `ok   ${f} was stopped on the base ${at} at its limit of ${Math.round(r.took)} s, so whether it fails there is not told` };
   if (r.result === "passed") return { kind: "passes", line: own`note ${f}, a test file this pull request adds or changes, passes on its base ${at}, so it proves nothing of the change (${RULE}). Mend: change it until it fails on the base and passes on the head (check the base out with the test file alone written in, and run it there), or, where it guards what already stood (a check of a rule that stands, a part that had no test), say so in the pull request's description` };
   const what = unimported(r.err, dir);

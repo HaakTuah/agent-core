@@ -100,7 +100,7 @@ The main lane follows file order.
   difference from that module and `roles/shared/records.md`, where only the design session writes rules from the owner's
   words.
 - **A bug a release's trial finds is built at once** (#1413, point 7). By default, where the trial of a release
-  (`core-changes/releases.md`, "Each release is tried on a real project first") finds a bug of the core's, it is filed and built like any bug
+  (`core-changes/releases.md`, "Each release is tried on core fixtures first") finds a bug of the core's, it is filed and built like any bug
   (`roles/shared/inbox.md`, "Bugs don't wait"), the orchestrator giving it a lane with no line in this file first.
   Nothing changes it. It does not mean the release is cut before its trial passes on the fix, nor that an idea the
   trial brings joins without a line. Reason: 47 of the 392 pull requests merged in the core from 19 to 26 November
@@ -145,9 +145,10 @@ The main lane follows file order.
     routing, failure, rework and cost evidence.
   - Reason: large batches delayed fixes. Held in part by `tests/release-due-test.mjs` (counts,
     marks and look's issue). Nothing checks dispatch or reporting.
-- **A batch is sized by what the projects can take:** once its release is synced, the count of "The core is measured
-  as a feature is" is taken again in each of the owner's projects and named to the owner, who sizes the next by it, the marks of `scripts/release-due.mjs` changed on the owner's
-  word. It holds back no line the owner has said yes to: there is no pause on new rules.
+- **A batch is sized by what the projects can take:** after a sync, give the owner available measures
+  from "The core is measured as a feature is" (`core-changes/releases.md`). Only the owner's word
+  changes the marks in `scripts/release-due.mjs`. No work waits for figures. Reason: upkeep competes
+  with projects' work. Held by nothing yet.
 
 ## Pace
 

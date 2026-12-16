@@ -6,6 +6,7 @@
 // --tool in the suites, and with it in the step that installs Stryker for the tests' strength.
 //
 //   node tests/stryker-test.mjs [--tool <folder>]
+import * as adapter from "../scripts/stryker.mjs";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -127,6 +128,70 @@ try {
     try { attributed(raw, map.plan); } catch (e) { refusal = `FAIL: ${e.message}`; }
     ok(starts === (before ? 0 : 1) && refusal.includes(test) && mended(refusal) && soleCatches(raw) === null,
       `a test that could not start ${before ? "as it stands" : "with a fault"} prevents attribution for the whole run`, refusal);
+  }
+  // The command runner calls any nonzero exit Killed, even if the dispatcher itself stopped (#2799).
+  const ordinary = coreReporter({ coreRun }), killedIds = ["14", "15", "16", "17", "18"];
+  ordinary.onMutationTestingPlanReady({ mutantPlans: killedIds.map(id => plan(id, 0)) });
+  const outcomes = () => JSON.parse(fs.readFileSync(coreRun.report, "utf8")).files[named(file)].mutants;
+  const tests = test => ({ plan: coreRun.plan, asIs: map.asIs, files: { [named(file)]: [test] } });
+  for (const id of ["14", "15"]) {
+    const test = `ordinary-${id}.mjs`, before = id === "14";
+    fs.writeFileSync(path.join(scratch, test), "");
+    const status = await dispatch(tests(test), id, (t, seconds, env) =>
+      runTest(t, ("__STRYKER_ACTIVE_MUTANT__" in env) === before ? scratch : path.join(scratch, "absent"), seconds, env));
+    ok(status === 2, `the ordinary dispatcher distinguishes a missing ${before ? "baseline" : "mutated"} launch from a catch`, status);
+  }
+  for (const [id, result] of [["16", "failed"], ["17", "timeout"]]) {
+    const status = await dispatch(tests("test/b-test.mjs"), id, () => ({ result }));
+    ok(status === 1, `a launched test that ended ${result} still caught the fault`);
+  }
+  const reported = outcomes().map(m => ({ ...m, status: "Killed" }));
+  for (const m of reported) ordinary.onMutantTested(m);
+  const confirmed = () => same(outcomes().map(m => m.status), ["Pending", "Pending", "Killed", "Killed", "Pending"])
+    && outcomes().slice(0, 2).every(m => m.statusReason?.includes(`ordinary-${m.id}.mjs`) && m.statusReason.includes("ENOENT"))
+    && outcomes()[4].statusReason?.includes("no complete test list");
+  ok(confirmed(), "a budget stop keeps only confirmed catches, leaving launch errors and an absent dispatcher pending", JSON.stringify(outcomes()));
+  ordinary.onMutationTestReportReady({ files: { [named(file)]: { source: "x === 1;", mutants: reported } } });
+  ok(confirmed(), "the final report cannot restore unsupported catches", JSON.stringify(outcomes()));
+  // A command timeout can happen before the dispatcher ever starts. A later --every launch error can
+  // interrupt the list of catchers after a real catch. Neither supplies a complete audit (#2799).
+  for (const [id, status] of [["19", "Timeout"], ["20", "Killed"]]) {
+    const audit = status === "Killed", replay = coreReporter({ coreRun });
+    replay.onMutationTestingPlanReady({ mutantPlans: [plan(id, 0)] });
+    const event = { ...outcomes()[0], status, statusReason: "runner output", killedBy: ["0"] };
+    const suite = { plan: coreRun.plan, asIs: map.asIs, every: true, files: { [named(file)]: ["test/b-test.mjs", "test/c-test.mjs"] } };
+    if (audit) {
+      const exit = await dispatch(suite, id, fake({ "test/b-test.mjs with": { result: "failed" }, "test/c-test.mjs with": { result: "failed", launchError: "ENOENT" } }));
+      ok(exit === 2, "a later launch failure still stops --every");
+    }
+    replay.onMutantTested(event);
+    const final = { files: { [named(file)]: { source: "x === 1;", mutants: [event] } } };
+    for (const ended of [false, true]) {
+      if (ended) replay.onMutationTestReportReady(final);
+      const text = fs.readFileSync(coreRun.report, "utf8"), snapshot = JSON.parse(text);
+      const { caught, pending } = countedFaults(faultsOf(text, null));
+      const reason = audit ? "ENOENT" : "no complete test list";
+      ok(caught === Number(audit) && pending === Number(!audit) && outcomes()[0].statusReason?.includes(reason)
+        && !snapshot.testFiles && !outcomes()[0].killedBy && !text.includes("runner output") && soleCatches(snapshot) === null,
+        `${ended ? "final" : "budget"} report counts ${audit ? "the catch before a launch error once" : "no catch for an outer timeout"} without attribution`, text);
+      let diagnostic = "", refused = false;
+      try { adapter.checkDispatch(snapshot, ended, audit, warning => { diagnostic = warning; }); }
+      catch (e) { refused = true; diagnostic = `FAIL: ${e.message}`; }
+      ok(refused === ended && diagnostic.includes(reason) && diagnostic.includes(audit ? "rerun --every" : "rerun the mutation command")
+        && diagnostic.startsWith(ended ? "FAIL:" : "warning:") && mended(ended ? diagnostic : `FAIL: ${diagnostic}`),
+        `${ended ? "completion refuses" : "a budget stop warns of"} ${reason}`, diagnostic);
+    }
+    if (audit) {
+      const retry = coreReporter({ coreRun });
+      retry.onMutationTestingPlanReady({ mutantPlans: [plan(id, 0)] });
+      retry.onMutantTested(event);
+      await dispatch(suite, id, later);
+      retry.onMutantTested(event);
+      ok(outcomes()[0].status === "Killed" && !("statusReason" in outcomes()[0]), "a successful retry clears the earlier launch error");
+      await dispatch(suite, id, () => ({ result: "passed" }));
+      retry.onMutantTested({ ...event, status: "Timeout" });
+      ok(outcomes()[0].status === "Pending", "a command timeout cannot borrow an earlier attempt's catch");
+    }
   }
   for (const first of ["passed", "failed"]) {
     const test = `${first}.mjs`, concurrent = { ...every, files: { "src/a.mjs": [test] } };

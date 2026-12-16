@@ -92,6 +92,19 @@ function audit(jobs, output) {
   return { runs, asked, warnings };
 }
 
+// #1549. Only an older CLI rejecting the flag warrants a second call.
+const old = [], unavailable = [];
+const older = audit([job], route => {
+  old.push(route);
+  if (old.length === 1) throw new Error("unknown flag: --allow-escape-sequences");
+  return body;
+});
+assert.deepEqual(older.asked, [[old[0], "--allow-escape-sequences"], [old[0], undefined]]);
+assert.equal(older.runs.length, 4);
+const failed = audit([job], route => { unavailable.push(route); throw new Error("gh: Server Error (HTTP 502)"); });
+assert.deepEqual(failed.asked, [[unavailable[0], "--allow-escape-sequences"]]);
+assert.deepEqual(failed.runs.map(r => r.test), ["tests/d-test.mjs"]);
+
 const result = audit([job, job], log(["##[group]Run unrelated", start, pass, ...lines, "##[group]Run next", start, pass]));
 assert.deepEqual(result.asked, [["repos/org/test/actions/jobs/42/logs", "--allow-escape-sequences"]]);
 assert.deepEqual(result.warnings, []);

@@ -1,7 +1,7 @@
 {
   "rule": "tasks/choices.md: A choice that is hard to undo gets a record",
   "holder": "check: scripts/choices.mjs, in part",
-  "behind": [
-    "#310"
-  ]
+  "behind": ["#310", "#534.15"],
+  "moment": "task",
+  "number": "findings; outcome: robust"
 }
