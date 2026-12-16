@@ -59,11 +59,12 @@ its own intent instead of the diff. Held by nothing yet: builder and reviewer po
 | Scarce top | planning design, final escalation, work the owner assigns by name | high |
 
 Whoever starts the session uses the tool's dated map. Keep qualifications, pins and project overrides.
-Across providers follow owner preference, else use models that passed staged cases. Prefer suitable
-native family aliases. Match required IDs and efforts to actual offers. Prefer the family's current
+Across providers use owner preference, else models passing staged cases. Prefer suitable
+native family aliases. Match exact IDs and efforts to actual offers. Prefer the family's current
 suitable generation by capability, results and cost, never number alone. Reassess on material
-model, capability, price, result or effort changes. Reuse evidence between changes. Without a match,
-discovery or control use a qualified fallback the constraints allow, even automatic.
+model, capability, price, result or effort changes. Reuse evidence between changes.
+The one condition that changes it is no match, discovery or control. Use a permitted qualified
+fallback by job, even automatic.
 In PRs and comparisons keep tool and exact IDs. Separate requests and inheritance from verified
 model and effort (else unknown).
 Reason: fixed defaults age. Held in part by `scripts/general.mjs` and `scripts/tools-offer.mjs`.

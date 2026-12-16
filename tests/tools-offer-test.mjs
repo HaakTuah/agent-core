@@ -56,9 +56,17 @@ ok(kit.wrong.length === 2 && kit.wrong[0].startsWith("setup/template/kiro-steeri
 ok(says(check(cell("The map of the tiers to its models", "Codex", "carried: `tools/other-builders.md`")), "says no day its documentation was read"), "a map whose part says no day its documentation was read fails");
 // The provisional map itself (#2649). Exact requests and evidence can still name versions.
 const mapping = readWithHidden(root, "tools/codex.md").split(/\r?\n/u)
-  .filter(line => line.startsWith("| ")).slice(2).map(line => line.split("|").slice(1, 4).map(c => c.trim()).join("/"));
-ok(mapping.join() === "Strongest or scarce top/Astra/high,Middle/Sol/high,Middle/Sol/medium,Light/Luna/low or medium",
-  "the Codex work preferences name the intended families and efforts independently of generation", mapping.join());
+  .filter(line => line.startsWith("| ")).slice(2).map(line => line.split("|").slice(1, 5).map(c => c.trim()));
+const preferences = [
+  ["Strongest or scarce top", "Astra", "high", "Orchestration"],
+  ["Middle", "Sol", "high", "Routine implementation"],
+  ["Middle", "Sol", "medium", "Straightforward implementation"],
+  ["Light", "Luna", "low or medium", "Narrow searches"],
+];
+ok(mapping.length === preferences.length && mapping.every(([tier, family, effort, work], index) => {
+  const [role, model, level, job] = preferences[index];
+  return tier === role && family === model && effort === level && work?.includes(job);
+}), "the Codex work preferences pair jobs with tiers, families and efforts independently of generation", mapping.join());
 // (the row of a session of its own, its file read through `read` with its line written anew: #492)
 const startsRow = "Starts a session of its own, for the adviser (`roles/adviser.md`)";
 const sessions = readWithHidden(root, "tools/claude-sessions.md");
