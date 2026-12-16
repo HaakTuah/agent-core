@@ -21,10 +21,10 @@
 //                    decide what is diffed, checked or shown blind, its replace refs not honoured;
 //   cost and reading with --results, from the records of its sessions kept outside the copies, and the staged cases'
 //                    verdicts and the later faults beside them (replay-results.mjs).
-// It prints, for each group of setup, tool and model, then each tool and each model, the mean of each measure over the
+// It prints, by setup, tool, model and effort, then each tool and each model, the mean of each measure over the
 // replays it was read for, with their count, and the plan's decision rule (replay-decide.mjs): the noise, then each
-// comparison. Before the decision it shows each build beside its recorded merge and the differences by tool and
-// model where the host confirms that merge. It writes nothing but the blind packets (writeBlind). Git, gh and Node.
+// comparison. Before the decision it shows each build beside its recorded merge and the differences by the same
+// groups where the host confirms that merge. It writes nothing but the blind packets (writeBlind). Git, gh and Node.
 // Last line: yes
 // Done: exclude conflicting merges, unbuilt PRs and stale packets. Require a confirmed merge for host measures,
 // a complete history for work done twice and a replay for fault recurrence.
@@ -126,13 +126,18 @@ export function groupLines(rows, keyOf, title, measures = MEASURES) {
     ...[...groups].sort(([a], [b]) => a.localeCompare(b)).map(([key, rs]) => [key, String(rs.length), ...measures.map(([k]) => cell(rs, k))])]);
 }
 
+// Parentheses cannot occur in a recorded word, even the literal label "unknown".
+const effortOf = r => r.effort ?? "(unknown)";
+const byAssignment = (rows, measures = MEASURES) => groupLines(rows, r => r.setup === "merged" ? "merged"
+  : `${r.setup}, ${r.tool}, ${r.model}, ${effortOf(r)}`, "setup, tool, model, effort", measures);
+
 // An original has no recorded builder. Group differences by the rebuild's labels only. Each cell keeps its own
 // denominator: a missing check or review on either side says nothing about the difference on that measure.
 const BOTH = MEASURES.filter(([k]) => ["added", "removed", "twice", "blocking", "other", "score", "rank"].includes(k));
 function comparisons(rows) {
   const originals = new Map(rows.filter(r => r.setup === "merged" && r.merged).map(r => [r.id, r]));
   if (!originals.size) return [];
-  const table = [["PR", "setup", "tool/model", "paths", "added", "removed", "twice", "blocking", "other", "score", "rank", "fix", "repeat", "merge"]];
+  const table = [["PR", "setup", "tool/model", "paths", "added", "removed", "twice", "blocking", "other", "score", "rank", "fix", "repeat", "effort", "merge"]];
   const differences = [];
   for (const r of rows) {
     const m = originals.get(r.id);
@@ -140,13 +145,14 @@ function comparisons(rows) {
     const pair = BOTH.map(([k]) => `${fmt(m[k])}/${fmt(r[k])}`);
     table.push([`#${r.pr}`, r.setup, `${r.tool}/${r.model}`, [r.shared, r.onlyMerged, r.onlyBuilt].join("/"), ...pair,
       [r.fixBlocking, r.fixOther, r.fixScore].map(fmt).join("/"), fmt(r.repeats === null ? null : Number(r.repeats)),
-      m.verified ? m.merged : `${m.merged} unverified`]);
-    if (m.verified) differences.push({ tool: r.tool, model: r.model, ...Object.fromEntries(BOTH.map(([k]) =>
-      [k, Number.isFinite(m[k]) && Number.isFinite(r[k]) ? r[k] - m[k] : null])) });
+      effortOf(r), m.verified ? m.merged : `${m.merged} unverified`]);
+    if (m.verified) differences.push({ setup: r.setup, tool: r.tool, model: r.model, effort: r.effort,
+      ...Object.fromEntries(BOTH.map(([k]) =>
+        [k, Number.isFinite(m[k]) && Number.isFinite(r[k]) ? r[k] - m[k] : null])) });
   }
   const lines = ["Original/rebuild by PR. Paths are shared/original only/rebuild only. Fix is blocking/other/score on the rebuild. Unverified means the host could not confirm the PR's merge.", grid(table), ""];
   if (differences.length) lines.push("Rebuild minus original where the host confirms the merge. Each mean uses only values read on both sides.",
-    groupLines(differences, r => r.tool, "tool", BOTH), groupLines(differences, r => r.model, "model", BOTH), "");
+    byAssignment(differences, BOTH), groupLines(differences, r => r.tool, "tool", BOTH), groupLines(differences, r => r.model, "model", BOTH), "");
   return lines;
 }
 
@@ -173,14 +179,14 @@ export function print(rows, unread, staged = {}, guessed = { named: 0, right: 0 
   const out = [`Replays read: ${replays.length}, of ${new Set(replays.filter(r => r.pr !== null).map(r => r.pr)).size} pull requests${lines.size ? ` and ${lines.size} queue lines` : ""}. Each a mean over those it was read for (how many: in brackets); a measure not read is "-", never zero.`,
     ...[...lines].filter(([, issues]) => Array.isArray(issues)).map(([id, issues]) => `${id}: #${issues.join(", #")}`),
     "Work done twice: the heads whose checks failed and were then changed (review-checks.mjs's count). The rows \"merged\" read the host's checks and reviews of the pull requests merged. Blind rank: the judge's place for it, 1 the best.", "",
-    "Tool and model are recorded labels only. Effective settings are unknown. Later fault repeated is 1 for yes and 0 for no.",
+    "Tool, model and effort are recorded labels only. Missing effort appears as (unknown). Effective settings are unknown. Later fault repeated is 1 for yes and 0 for no.",
     "Costs are estimated at the supplied run-day API prices. Subscription usage remains unknown. Rule bytes estimate Claude imports and paths named by tools. Only priced pairs with positive estimates enter cost comparisons. Coverage depends on the supplied records.",
-    ...replays.filter(r => r.snapshot).map(r => `${r.setup}-${r.id} session only: ${r.snapshot.line ?? "snapshot shared across builds, usage unknown"}`),
+    ...replays.filter(r => r.snapshot).map(r => `${r.setup}-${r.id} ${r.tool}/${r.model} at ${effortOf(r)} session only: ${r.snapshot.line ?? "snapshot shared across builds, usage unknown"}`),
     ...comparisons(rows), ...reviewLines(rows),
     "All recorded rows, including local diffs with unverified merges. Overlap is shared paths divided by all paths in either change.",
-    groupLines(rows, r => r.setup === "merged" ? "merged" : `${r.setup}, ${r.tool}, ${r.model}`, "setup, tool, model"), "",
+    byAssignment(rows), "",
     groupLines(replays, r => r.tool, "tool"), "", groupLines(replays, r => r.model, "model"), "",
-    ...(followed.length ? ["Queue follow-up (reported only)", ...followed.map(r => `${r.id} ${r.setup} ${r.tool}/${r.model}: ${r.followUp ? "yes" : "no"}`), ""] : []),
+    ...(followed.length ? ["Queue follow-up (reported only)", ...followed.map(r => `${r.id} ${r.setup} ${r.tool}/${r.model}: ${r.followUp ? "yes" : "no"}, effort ${effortOf(r)}`), ""] : []),
     `The judge named one letter the merged change in ${guessed.named} packets holding it, rightly in ${guessed.right}.`, "",
     ...decide(replays, staged)];
   if (unread.length) out.push("", `Not read: ${unread.join("; ")}`);
