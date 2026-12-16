@@ -8,3 +8,4 @@ The index, and how an item is written: `archive/instructions.md`.
      It stands behind "A release is cut on the owner's word" and "The owner's own projects try the core each day"
      in `core-changes/releases.md`.
      Changes: #1084, #1413.1, #1413.5.
+     Changed by: #534.17.

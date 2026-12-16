@@ -68,15 +68,6 @@
   "scripts/core-path.mjs": {
     "TS2554": 1
   },
-  "scripts/daily-try-file.mjs": {
-    "TS2339": 3
-  },
-  "scripts/daily-try.mjs": {
-    "TS2339": 7,
-    "TS2345": 1,
-    "TS2353": 2,
-    "TS2554": 1
-  },
   "scripts/done-when.mjs": {
     "TS2339": 1
   },
@@ -374,9 +365,6 @@
   },
   "scripts/tools-offer.mjs": {
     "TS2554": 1
-  },
-  "scripts/trial-draft.mjs": {
-    "TS2339": 11
   },
   "scripts/twice.mjs": {
     "TS2339": 2
