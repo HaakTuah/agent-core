@@ -1,3 +1,6 @@
+// Windows workloads for a reviewed core checkout. Project copies omit this module and the tests.
+export const files = { commands: "tests/codex-windows-test.mjs", timing: "tests/agent-tools-large-test.mjs" };
+
 // A PowerShell process owns a single unnamed Windows Job Object. It joins before starting
 // Node. No child inherits the handle or gets breakaway permission. If the outer deadline
 // or output bound kills PowerShell, closing its handle kills the whole job. On normal exit

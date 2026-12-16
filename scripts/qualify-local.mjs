@@ -9,15 +9,17 @@ import { MANIFEST, manifestText, readCore } from "./core-path.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { CORE_ROOT, MIB, ownText } from "./own-read.mjs";
 import { qualifyKit, qualifyLocalCodex } from "./qualify-local-codex.mjs";
-import { interop, supervise } from "./qualify-local-windows.mjs";
 import { RETRIED } from "./removal-retries.mjs";
 import { guardProcess } from "./revision.mjs";
 import { started } from "./started.mjs";
 guardProcess();
 
-const files = { commands: "tests/codex-windows-test.mjs", timing: "tests/agent-tools-large-test.mjs" };
 const inside = file => ownText(path.join(CORE_ROOT, file), { root: CORE_ROOT, linked: false });
 const checkout = inside("AGENTS.md") !== null && fs.existsSync(path.join(CORE_ROOT, ".git"));
+// A project copy has neither the fixture nor its tests. Never load the module there.
+const fixturePath = "tests/qualify-local-fixture.mjs";
+const fixture = checkout && inside(fixturePath) !== null
+  ? await import("../tests/qualify-local-fixture.mjs").catch(() => null) : null;
 const outside = detail => ({ status: "not-applicable", detail });
 const deferred = detail => ({ status: "deferred", detail });
 const failed = detail => ({ status: "failed", detail });
@@ -49,7 +51,9 @@ function revision() {
 
 function digest() {
   const hash = createHash("sha256");
-  for (const name of ["scripts/qualify-local.mjs", "scripts/qualify-local-codex.mjs", "scripts/qualify-local-windows.mjs", "scripts/codex-hook-observations.mjs", "setup/template/codex-hooks.json.tmpl"]) {
+  const files = ["scripts/qualify-local.mjs", "scripts/qualify-local-codex.mjs", "scripts/codex-hook-observations.mjs", "setup/template/codex-hooks.json.tmpl"];
+  if (checkout) files.push(fixturePath);
+  for (const name of files) {
     const text = inside(name);
     if (text === null) return null;
     hash.update(text);
@@ -90,6 +94,8 @@ export function windowsEvidence(kind, result) {
 // including after SIGKILL. A job close requests termination but does not prove it finished.
 const uncertain = () => ({ ...failed("Job exit or cleanup unconfirmed. Check the ql- folder only after all fixture work has stopped."), cleanup: "unconfirmed" });
 export function windowsFixture(kind, launch = spawnSync) {
+  if (!fixture) return failed("Restore the core Windows fixture.");
+  const { files, interop, supervise } = fixture;
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "ql-"));
   const env = { ...tools, PATHEXT: ".COM;.EXE;.BAT;.CMD", HOME: cwd, TEMP: cwd, TMP: cwd, TMPDIR: cwd, USERPROFILE: cwd, APPDATA: cwd, LOCALAPPDATA: cwd,
     POWERSHELL_TELEMETRY_OPTOUT: "1", POWERSHELL_UPDATECHECK: "Off", npm_config_offline: "true",
@@ -113,7 +119,7 @@ function windows(kind, options, kit) {
   if (options.platform !== "win32") return outside("Windows only.");
   if (kind === "commands" && kit.status !== "passed") return deferred("Requires valid kit commands.");
   try {
-    if (inside(files[kind]) === null) return failed("Restore the missing or unreadable core test.");
+    if (!fixture || inside(fixture.files[kind]) === null) return failed("Restore the missing or unreadable Windows fixture or core test.");
     const needed = ["git.exe", "powershell.exe"];
     if (kind === "commands") needed.push("cmd.exe", "pwsh.exe", "where.exe", "Git Bash");
     const missing = needed.filter(name => !options.available(name));

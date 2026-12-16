@@ -58,6 +58,8 @@ write("reportsx/near.md", "a name that only starts the same stays\n");
 write("reports/one.md", "the core's own\n");
 write("reports/deep/two.md", "the core's own\n");
 write("words/items-001.md", "the owner's own words\n");
+const windowsFixture = "tests/qualify-local-fixture.mjs";
+write(windowsFixture, "core only\n");
 write("tests/one-test.mjs", "the core's own tests\n");
 write("core-changes/rules.md", "core only\n");
 write("setup/core-changes/x", "kept\n");
@@ -98,6 +100,8 @@ const all = commit("* -text\n/reports export-ignore\n/words export-ignore\n/test
 const allTree = copyTree(all, repo);
 ok(["AGENTS.md", "CLAUDE.md"].every((p) => paths(allTree).includes(p)), "a pin without the rule files' lines keeps both (#2590)");
 ok(allTree === archived(all) && !paths(allTree).some((p) => /^(reports|words|tests)\//.test(p)), "a pin with the tests line too: none of the three, exactly as git archive copies (#527)", `${allTree} against ${archived(all)}`);
+ok(paths(bothTree).includes(windowsFixture) && !paths(allTree).includes(windowsFixture),
+  "the local Windows qualification fixture stays out of project copies with the tests it names (#2541)");
 const changes = commit("* -text\n/core-changes export-ignore\n");
 ok(paths(ruleTree).includes("core-changes/rules.md") && copyTree(changes, repo) === archived(changes),
   "only pins with the line leave core-changes/ out at the root (#692)");
@@ -241,9 +245,9 @@ ok(lines.includes("/.claude/skills export-ignore") && kept(skill) && !stays(skil
 const loaded = tracked.filter((file) => /(?:^|\/)(?:CLAUDE|CLAUDE\.local|AGENTS)\.md$|(?:^|\/)\.claude\/rules\//.test(file) && !kept(file));
 ok(lines.includes("/AGENTS.md export-ignore") && lines.includes("/CLAUDE.md export-ignore") && loaded.length === 0, "no rule file Claude Code loads by itself stands in the copy (#2590)", loaded.join(" "));
 // The exceptions pin test tools and map the suites. Projects run none of them (#614).
-const tool = (file) => /^tests\/(?:mutation|lint|unused)\/(?:package\.json|package-lock\.json|\.npmrc)$/.test(file) || file === "tests/parts.json" || file === "tests/pure-sync-fixture.mjs";
+const tool = (file) => /^tests\/(?:mutation|lint|unused)\/(?:package\.json|package-lock\.json|\.npmrc)$/.test(file) || file === "tests/parts.json" || file === "tests/pure-sync-fixture.mjs" || file === windowsFixture;
 const strays = tracked.filter((file) => file.startsWith("tests/") && !/^tests\/[^/]+-test\.mjs$/.test(file) && !tool(file));
-ok(strays.length === 0, "tests/ holds the core's tests alone, their fixture, tool packages and parts map, so nothing a project runs can lean on a file the copy leaves out (#614)", strays.join(" "));
+ok(strays.length === 0, "tests/ holds the core's tests alone, their fixtures, tool packages and parts map, so nothing a project runs can lean on a file the copy leaves out (#614)", strays.join(" "));
 
 // the core's archive unpacked into a folder whose path tar would misread were it given: GNU tar unquotes a backslash's
 // escape in it (`kits\now` as Windows writes the path, a line's end), and Windows' own tar knows no --force-local (#1212)

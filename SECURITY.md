@@ -270,7 +270,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      five definitions, 1,024 notifications, 64 entry kinds per notification, 256 characters per ID and 4,096 per
      directory or hook key. No network requests. hostile tests: `tests/codex-hook-observations-test.mjs`.
    - local fixture results (`scripts/qualify-local.mjs`, `scripts/qualify-local-codex.mjs`,
-     `scripts/qualify-local-windows.mjs`).
+     `tests/qualify-local-fixture.mjs`).
      Only fixed checks, local revision and measurements. No child log or ID is printed.
      limits: 256 bytes of Git HEAD in 5 s, 1 MiB per stream and 300 s per Windows test,
      1 MiB of app-server v2 output, 128 messages, 200 JSON levels and 256 characters
