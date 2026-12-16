@@ -76,6 +76,20 @@ when they cost the same in total. Reviews, checks and upgrades also take time, a
 the jobs. For a one-off script you intend to inspect yourself, a short instruction file can be enough.
 The core has more to offer where work repeatedly passes between sessions or projects.
 
+To compare CI time on a delivered pull request, export the GitHub Actions jobs for the runs you want
+to count. Include earlier runs for failed pushes and use `filter=all` for reruns.
+
+```sh
+gh api --paginate --slurp "repos/$repo/actions/runs/$run_id/jobs?filter=all&per_page=100" > jobs.json &&
+  node core/scripts/ci-observations.mjs "$repo" "$pr" < jobs.json
+```
+
+Set `repo` to `owner/name`, `run_id` to the workflow run ID and `pr` to the pull request number. In the
+core's own checkout, use `node scripts/ci-observations.mjs`. With older `gh`, omit `--slurp` and pipe
+the pages through `jq -s` with `pipefail` enabled. The script accepts pages combined from several
+selected runs. It reports summed job seconds, wall spans including idle gaps, and gaps in the
+evidence. PR coverage stays partial and billing is outside the measurement.
+
 ## Which tools work together
 
 The roles belong to the project. You can run them with one provider, using fresh sessions for independent
