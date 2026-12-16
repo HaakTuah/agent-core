@@ -20,7 +20,10 @@ Issue numbers refer to agent-core.
   their cost lines, as `core/scripts/core-cost.mjs --cap` sums it, two weeks being a first guess; the judge gives its
   estimate in the same answers and output tokens. The estimate is compared with it before a move, which decides whether
   the owner's sign-off is needed; during one, the branch's pull requests are summed (`--pulls`), and the move stops
-  where the sum reaches the cap; where its tool prints no cost line, the cap is 14 days from the move's first commit.
+  where the sum reaches the cap. Count only recorded PR shares as estimates. A session observation alone
+  leaves a PR's share unknown. Where the tool gives no complete allocation, use the same fallback as for
+  missing lines, 14 days from the move's first commit. Keep any earlier stop and the owner's sign-off
+  where due. Never treat unknown work as free.
   Where nothing pays, the report says plainly that staying is the answer. It does not mean that size decides: size sets
   what a move costs, not whether it works; nor the weighing the core applies to itself (#519), which holds for what many
   projects take in. Reason: a process that runs by itself must not rewrite a large project for a small gain, a small

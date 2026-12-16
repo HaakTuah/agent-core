@@ -14,10 +14,12 @@
   A session also reads the other records
   (`scripts/stand-in-record.mjs`, `scripts/review-record.mjs`, `scripts/core-cost.mjs`, and `scripts/builder-trial.mjs`,
   #767's trial read from them, and `scripts/cheaper-trial.mjs`, #2463's arms; the replays of #692's point 13 trial, `scripts/replay.mjs` and its reader, #1121, and the operations that make its setups, `scripts/replay-ops.mjs` and `scripts/replay-start.mjs`, step 2 of its plan, and the reading of its results, `scripts/replay-judge.mjs`, `scripts/replay-results.mjs` and `scripts/replay-decide.mjs`, step 3; and `scripts/evidence.mjs`, which gathers what they print on the public page, #1114). *Runs:* any session. *Else:* for the cost line,
-  **keep** the Claude tally. On synthetic records ccusage 20.1.3 (MIT, Linux x64, offline) matched
-  9,350 tokens including a helper and replay. After truncation it saw 3,100. Its message/request
-  deduplication also differed and its JSON lacks answer IDs and branches. The tally preserved 9,350
-  and the split. For sessions without it **use** existing provider reports where available (#534).
+  **use** optional selected reports (#534). With synthetic Claude records, offline ccusage
+  20.1.3 (MIT, Linux x64) matched 9,350 tokens including a helper and replay, then saw 3,100
+  after truncation. Its duplicate policy differs. A shrinking observation is adequate if identified
+  as such. Keeping private answer IDs and branches cost a second reader and still assigned earlier
+  work to the next branch. Retire that tally and never infer PR shares from session deltas.
+  Keep the historical reader and the separate Claude context, marked helper and replay paths.
   Codex App Server v2 gives cumulative usage or thread estimates independently of limits. The
   ccusage selected Codex session reported 4,400 tokens across repeated events and an archived copy.
   Both providers' selected JSON reports work as optional inputs. No rollout parser, pricing table or
