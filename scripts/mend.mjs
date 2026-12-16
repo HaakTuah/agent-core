@@ -11,8 +11,7 @@
 // files, the lines), read with it. Each check's own test reads its failures here (tests/mend-test.mjs holds that it
 // does). A check's entry runs through guard(), so that an error it did not catch fails with its mend too (#1140, point
 // 1); and a mend that names a script to run (`node <path>`) names one that is there from the folder the check ran in,
-// where the caller gives that folder, or else the process's own (point 3; #1488). Node's own modules, guards.mjs and
-// started.mjs beside it.
+// where the caller gives that folder, or else the process's own (point 3; #1488).
 //
 //   import { guard, mended, unmended } from "./mend.mjs";
 //   if (guard(import.meta.url)) { ... }      (a check's entry, in place of started())

@@ -2,8 +2,7 @@
 // the first without a word, so a list such as .github/sizes.json reads as two marks while one counts and no one can tell
 // which. Every tracked file ending .json is read, but the dated records whose words stay as written (archive/, words/;
 // the lists of reports/, which scripts read, are read), lock files, which a tool writes,
-// and a link, which may point out of the repository; a file that is no JSON is left to the readers of it. Node's own
-// modules and own-read.mjs beside it.
+// and a link, which may point out of the repository; a file that is no JSON is left to the readers of it.
 //
 // Its cases and a run over the tracked files are in tests/parse-errors-test.mjs.
 //

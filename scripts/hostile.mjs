@@ -1,8 +1,7 @@
 // What the hostile tests of the core's own inputs share (SECURITY.md, rule 5; #359): a scratch folder that is removed
 // when the test ends, a project written into it, a check's failures read for their mend, and a read timed against the
 // few seconds a hostile input may take; and, for the tests of what reads a project's configs
-// (tests/hostile-configs-*-test.mjs), the scratch project they share the setup of. Node's own modules, check-runs.mjs,
-// mend.mjs, packages.mjs and scratch-core.mjs, beside this file.
+// (tests/hostile-configs-*-test.mjs), the scratch project they share the setup of.
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, spawnSync } from "./check-runs.mjs";

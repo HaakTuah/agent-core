@@ -3,7 +3,7 @@
 // scripts/one-reader.mjs holds. A file is read only where it lies inside the folder its reader names (`root`, the
 // project's by default), every link on its way followed (guards.mjs, leadsOut), and only where it is a regular file
 // within a bound, through one descriptor opened without waiting, so that a link out of the project, a device, a pipe, a
-// folder or a file past the bound is never read. Node's own modules and guards.mjs beside it.
+// folder or a file past the bound is never read.
 //
 //   import { ownText, readOwn } from "./own-read.mjs";
 //   ownText(file, { root, bound, bytes, linked, head, tail, single })   the text, or null where it is not read

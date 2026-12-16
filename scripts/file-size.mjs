@@ -3,7 +3,7 @@
 // on every machine: where git converts line endings on checkout (Windows, with core.autocrlf) every line lies on disk
 // one byte longer than GitHub holds it, and a count of the bytes on disk would pass on GitHub and fail there, or set
 // a mark there that is too high for GitHub's. A repository that stores carriage returns counts them out on every
-// machine alike. Node's own modules and own-read.mjs beside it.
+// machine alike.
 import { MIB, named, readOwn } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
 
