@@ -94,6 +94,11 @@ r = doneMends({ body: "Fixes #6\n## Proved by use\n- Ran: a. Saw: b.\n- Ran: c. 
 ok(calls === 1 && r.mends.length === 0, "an item both queued and closed is read once", calls);
 r = doneMends({ body: "Fixes #6\n", queue: queue("#5"), read: () => ({ limited: true }) });
 ok(r.mends.length === 2 && r.mends.every(m => /rate limit/.test(m) && mended(`FAIL ${m}`)) && r.notes.length === 0, "an item the rate limit refused fails, saying to run the check again", r);
+ok(r.keys?.length === 2 && r.keys.every(key => key === null), "a rate-limited read is a failed run, never a breach of the entry rules");
+const joinedAndClosed = doneMends({ body: "Fixes #5, fixes #6", queue: queue("#5"), read });
+ok(joinedAndClosed.keys?.join() === ["An entry says how done will be judged", "Where an entry has none, the builder writes them before any code",
+  "The builder proves the change by using it"].map(lead => `tasks/done-when.md: ${lead}`).join(),
+  "a missing heading, missing replacement lines and missing proof have distinct rules, even for overlapping issues", joinedAndClosed);
 r = doneMends({ body: "Fixes #8\n", queue: queue(), read });
 ok(r.mends.length === 0 && r.notes.length === 1, "a closed issue that cannot be read is asked nothing, and that is said", r);
 

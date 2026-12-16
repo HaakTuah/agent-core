@@ -5,7 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
 import { untar } from "../scripts/releases.mjs";
-import { context, joined, pointed, RULE_REFERENCES, unheld, whole } from "../scripts/rule.mjs";
+import { asLog } from "../scripts/printer.mjs";
+import { context, find, joined, pointed, RULE_REFERENCES, unheld, whole } from "../scripts/rule.mjs";
 import { ownFile } from "../scripts/rules.mjs";
 import { ghStandIn, root, scratch, tally } from "../scripts/scratch-core.mjs";
 
@@ -46,7 +47,7 @@ ok([reverse, forward].every(cite => pointed(citing, cite, [unrelated, ownRules],
   pointed(citing, '`core/core-changes/projects.md`, "Nothing locks a project"', [protection], references).length === 0,
   "the copy prefix identifies only bundled rules and preserves explicit path priority");
 
-const { core, env, fresh, pin, run } = scratch("rule-export-");
+const { core, env, fresh, git, pin, run } = scratch("rule-export-");
 const project = fresh("project"), copy = path.join(project, "core");
 fs.mkdirSync(copy);
 untar(copy, execFileSync("git", ["archive", pin], { cwd: core, env, maxBuffer: 1 << 26 }));
@@ -117,4 +118,44 @@ ok(raise.status === 1 && raise.out.includes("more than one step. Mend:") && !rai
   "a failed cap raise keeps its mend without substituting other rules for the core-only size rule", raise.out);
 const usage = printed("core/scripts/security-review.mjs");
 ok(usage.status === 2 && /^usage: [^\n]*\n$/u.test(usage.out), "the exported review check keeps its usage alone", usage.out);
+
+// The queue on a project's first parent and its head both name #2. The check only asks the parts the base held.
+const commit = message => git(project, "commit", "-qm", message, "--allow-empty");
+fs.mkdirSync(path.join(project, "docs"));
+fs.writeFileSync(path.join(project, "docs/Q.md"), "## Milestone #2\n- #3\n");
+git(project, "add", "core-manifest.md", "docs/Q.md");
+commit("base");
+commit("head");
+fs.writeFileSync(hostData.ghData, JSON.stringify({ "/commits": [{ sha: pin, commit: { committer: { date: "2026-11-01T00:00:00Z" } } }],
+  "/contents/": { content: Buffer.from("export const DONE_SINCE; export const PLAN_SINCE; export const BUGS_SINCE").toString("base64") },
+  "/issues/1$": { labels: [{ name: "feature" }] }, "/issues/3$": { labels: [{ name: "bug" }] }, "/comments": [] }));
+const grouped = body => spawnSync(process.execPath, ["core/scripts/printer.mjs", process.execPath, "core/scripts/pr-description.mjs"],
+  { cwd: project, encoding: "utf8", env: { ...hostData.env, BASE_SHA: pin, GITHUB_REPOSITORY: "someone/project", GITHUB_ACTIONS: "false",
+    PR_CREATED: "2026-12-15T00:00:00Z", PR_BODY: `## What the owner can try\n## Readings taken\n${body}` } });
+const ctx = context(project, copy);
+const only = (result, ...rules) => result.status === 1 && result.stdout.includes(". Mend: ") &&
+  result.stderr.match(/^From `/gmu)?.length === rules.length && rules.every(rule => result.stderr.includes(asLog(whole(find(ctx.all, rule), ctx), ""))) &&
+  result.stderr.includes("What the session core/scripts/pr-description.mjs stopped does");
+const proof = grouped("## Done when\n- None: rename the button.");
+ok(only(proof, "tasks/done-when.md: The builder proves the change by using it") && proof.stdout.includes("no such heading"),
+  "missing proof gives only its whole rule in a project", proof.stderr);
+const faults = grouped("## Done when\n- When ::rules::Milestones, named in order\n");
+ok(only(faults, "tasks/done-when.md: An entry says how done will be judged", "tasks/done-when.md: The builder proves the change by using it") &&
+  faults.stdout.includes("names no proof"), "multiple form faults give one rule plus proof, ignoring rule text in a shown line", faults.stderr);
+const seven = grouped(`## Done when\n${"- If broken, then stop. Proof: a check\n".repeat(7)}- Out of scope: retries\n## Proved by use\n${"- Ran: test. Saw: stop.\n".repeat(7)}`);
+ok(only(seven, "tasks/done-when.md: No more than the change needs"), "the seventh line gets the limit rule alone", seven.stderr);
+const mixed = grouped("Fixes #1, fixes #2, fixes #3.\nSiblings: checked\nNo test: manual\n## What let it through");
+ok(only(mixed, "tasks/done-when.md: Where an entry has none, the builder writes them before any code",
+  "tasks/planning.md: The pull request that takes out a milestone's last line reaches it", "tasks/bugs.md: A bug is mended at its cause") &&
+  mixed.stdout.includes("leaves its heading") && mixed.stdout.includes("does not name it") && mixed.stdout.includes('no line "Cause:"'),
+  "closing three issues gives exactly the feature, milestone and bug rules, with both milestone failures", mixed.stdout + mixed.stderr);
+const over = grouped(Array.from({ length: 13 }, (_, i) => `Fixes #${i + 20}`).join("\n"));
+ok(over.status === 1 && over.stdout.includes("queues or closes 13") && over.stdout.includes("closes 13 issues") && !over.stderr,
+  "too many items for both readers keeps both failures and gives no rule", over.stdout + over.stderr);
+ok(grouped("Fixes #4").status === 0, "a missing issue is still only a note");
+
+fs.appendFileSync(path.join(project, "core-manifest.md"), "\nFloor: whole. Modules: `planning.md`, `tests.md`.\nNot taken: `done-when.md` (no features).\n");
+const leftOut = grouped("Fixes #1, fixes #2.");
+ok(only(leftOut, "tasks/planning.md: The pull request that takes out a milestone's last line reaches it") &&
+  leftOut.stdout.includes("nor has the description"), "a module left out at the head suppresses its rule but keeps the base's decision and the other rule", leftOut.stderr);
 done("exported rules");

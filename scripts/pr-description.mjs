@@ -75,7 +75,7 @@
 //   PR_BODY="$(...)" node core/scripts/pr-description.mjs "+Part three"     the two, and that one as well
 import { spawnSync } from "node:child_process";
 import { corePath } from "./core-path.mjs";
-import { doneMends, ownerAt, queueAt, readItem, takesIt } from "./done-when.mjs";
+import { descriptionFailures, doneMends, ownerAt, queueAt, readItem, takesIt } from "./done-when.mjs";
 import { isPart, milestoneMends } from "./milestones.mjs";
 import { asking, coreAtBase, issuesOf, textsOf, yesOf } from "./owner-yes.mjs";
 import { numberOf, statedWhole } from "./meaning-kept.mjs";
@@ -207,10 +207,8 @@ if (guard(import.meta.url)) {
   console.log(`${absent.length ? "FAIL" : "ok  "} the description's parts: ${absent.length} of ${parts.length} missing${absent.length ? ownMend`. Mend: add each heading above as it says` : ""}`);
   // (each line asked only of a pull request opened since the copy on its base gained it)
   const created = String(process.env.PR_CREATED ?? ""), base = String(process.env.BASE_SHA ?? ""), repo = String(process.env.GITHUB_REPOSITORY ?? "");
-  const mends = [], keys = [], holds = "core-changes/holders.md: Every rule says what holds it";
-  // Each key comes from the failed part, never the words it shows. An unclassified mend keeps
-  // the full lookup. A run prevented by its inputs (null) names no rule.
-  const fail = (key, ...failures) => { for (const mend of failures) { keys.push(key); mends.push(mend); } };
+  const { mends, keys, fail } = descriptionFailures(), holds = "core-changes/holders.md: Every rule says what holds it";
+  const append = group => { mends.push(...group.mends); keys.push(...group.keys); };
   if (HOST_TIME.test(created) && created >= WAITS_SINCE && BASE_FORM.test(base) && repoInForm(repo)) {
     const file = copyAtBase(".");
     const gh = (...a) => { const r = spawnSync("gh", ["api", ...a], { encoding: "utf8", maxBuffer: 1 << 24 }); if (r.status !== 0) throw new Error("no answer"); return r.stdout; };
@@ -247,7 +245,7 @@ if (guard(import.meta.url)) {
     else if (queue) {
       const done = doneMends({ body: process.env.PR_BODY, queue, read, at });
       for (const note of done.notes) console.log(`ok   ${note}`);
-      if (done.mends.length) mends.push(...done.mends);
+      if (done.mends.length) append(done);
       else console.log("ok   how done will be judged: the entries this pull request queues or closes are in the form, and proved");
     } else console.log(`ok   how done will be judged is not asked here: ${doneAsked(created, then) ? "the change could not be read against its base" : why}`);
     if (queue && !planAsked(created, then)) console.log(`ok   the milestones are not asked here: ${why}`);
@@ -255,7 +253,7 @@ if (guard(import.meta.url)) {
     else if (queue) {
       const plan = milestoneMends({ body: process.env.PR_BODY, queue, read, at, already: new Set(seen.keys()) });
       for (const note of plan.notes) console.log(`ok   ${note}`);
-      if (plan.mends.length) mends.push(...plan.mends);
+      if (plan.mends.length) append(plan);
       else console.log("ok   the milestones of the progress file are in their form, and each one reached is named");
     } else console.log(`ok   the milestones are not asked here: ${planAsked(created, then) ? "the change could not be read against its base" : why}`);
     const outline = outlineCheck({ asked: outlined, why, queue, at, read, already: new Set(seen.keys()), dir: process.cwd() });
@@ -269,7 +267,7 @@ if (guard(import.meta.url)) {
     if (bug.line) console.log(`ok   ${bug.line}`);
     else {
       for (const note of bug.notes) console.log(`ok   ${note}`);
-      if (bug.mends.length) mends.push(...bug.mends);
+      if (bug.mends.length) append(bug);
       else console.log(bug.bugs.length ? "ok   the bug it closes: the lines of tasks/bugs.md are there" : "ok   it closes no issue labelled `bug`");
     }
     const line = lineCheck({ asked: lined, why, queue, at, body: process.env.PR_BODY, dir: process.cwd() });
