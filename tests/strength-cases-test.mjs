@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { branches, read } from "../scripts/strength-branches.mjs";
-import { bounded, details, judge, spread, trialText, workflow, workflowReaders } from "../scripts/strength-cases.mjs";
+import { bounded, details, judge, spread, summary, trialText, workflow, workflowReaders } from "../scripts/strength-cases.mjs";
 import { MIB } from "../scripts/own-read.mjs";
 import { LARGEST } from "../scripts/tree-walk.mjs";
 import { LONGEST as YAML_LIMIT } from "../scripts/yaml-keys.mjs";
@@ -97,6 +97,11 @@ const part = (text, f) => text.slice(f.at, f.at + f.length);
   assert.match(shown[0], /Survived \(column 22\)$/u);
   assert.doesNotMatch(shown[0], /[\n<\[]|::/u);
   assert.equal(shown.at(-1), "1 more locations omitted.");
+  const empty = { file: "t.mjs", kind: "empty assertion", line: 2 };
+  const crowded = details([missed], Array(100).fill(empty));
+  assert.equal(crowded[0], shown[0]);
+  assert.match(crowded[1], /empty assertion/u);
+  assert.equal(crowded.at(-1), "1 more locations omitted.");
 }
 {
   let calls = [];
@@ -138,6 +143,7 @@ const part = (text, f) => text.slice(f.at, f.at + f.length);
     };
     await judge([alone, both], dir, 5000, launches, () => 1);
     assert.equal(alone.status, "Pending");
+    assert.match(summary([alone, both]), /1 of 1 .*1 pending\.$/u);
     assert.equal(both.status, "Killed");
     assert.deepEqual(both.killedBy, ["fast"]);
     assert.equal(fs.readFileSync(target, "utf8"), job.text);
@@ -153,6 +159,21 @@ const part = (text, f) => text.slice(f.at, f.at + f.length);
     await judge([during], dir, 5000, late, () => 1);
     assert.equal(during.status, "Killed");
     assert.deepEqual(during.killedBy, ["fast"]);
+  } finally { removeScratch(dir); }
+}
+{
+  // Changing a term must not join it to return or turn a new statement into a call.
+  const dir = scratchDir("strength-terms-");
+  try {
+    const file = "allow.mjs", test = "test.mjs";
+    fs.writeFileSync(path.join(dir, test), 'import assert from "node:assert/strict"; import {allow} from "./allow.mjs"; assert.equal(allow(false,true),true);');
+    for (const body of ["return !a&&b", "return!a&&b", "return(!a)&&b", "String()\n!a&&b;return true"]) {
+      const text = `export function allow(a,b){${body}}`;
+      fs.writeFileSync(path.join(dir, file), text);
+      const jobs = branches(text, new Set([1, 2]), false).map(f => ({ ...f, file, text, tests: [test] }));
+      await judge(jobs, dir, 5000, undefined, () => 1);
+      assert.deepEqual(jobs.map(j => j.status), ["Survived", "Survived"], body);
+    }
   } finally { removeScratch(dir); }
 }
 console.log("ok   changed workflow and JavaScript lines, empty assertions, the budget and plain locations");

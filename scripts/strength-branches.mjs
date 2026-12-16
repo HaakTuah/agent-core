@@ -19,7 +19,9 @@ function codeAt(node, put) {
   if (and(node)) {
     for (const field of ["left", "right"]) {
       const term = node.childForFieldName(field);
-      if (!and(term) && term.type !== "true") put(term, "&& term", "true");
+      // Separate the first term from a keyword in e.g. return!a&&b. Parentheses can
+      // continue a previous statement as a call where a semicolon was omitted.
+      if (!and(term) && term.type !== "true") put(term, "&& term", field === "left" ? " true" : "true");
     }
   }
   if (node.type !== "if_statement" && node.type !== "ternary_expression") return;

@@ -69,9 +69,9 @@ export function faultsOf(text, wanted, root = ".") {
 }
 
 // The counts of a run, and its line: caught, survived, not run.
-export function counted(faults) {
+export function counted(faults, pendingLabel = "not run (the tool's budget)") {
   const n = statuses => faults.filter(f => statuses.includes(f.status)).length;
   const caught = n(CAUGHT), survived = n(SURVIVED), pending = n(["Pending"]), judged = caught + survived;
   const share = judged ? `${Math.round((1000 * caught) / judged) / 10}%` : "none judged";
-  return { caught, survived, pending, line: `${caught} of ${judged} faults put in on purpose were caught (${share})${survived ? `, ${survived} survived` : ""}${pending ? `, ${pending} not run (the tool's budget)` : ""}` };
+  return { caught, survived, pending, line: `${caught} of ${judged} faults put in on purpose were caught (${share})${survived ? `, ${survived} survived` : ""}${pending ? `, ${pending} ${pendingLabel}` : ""}` };
 }

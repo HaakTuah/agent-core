@@ -148,11 +148,14 @@ const location = j => `${logged(j.file).replace(/[^\w./ -]/gu, "?")}:${j.line} $
 export function details(jobs, empty) {
   const first = jobs.filter(j => SURVIVED.includes(j.status));
   const last = jobs.filter(j => CAUGHT.includes(j.status));
-  const all = [...empty, ...first, ...last], lines = [];
+  const all = [...first, ...empty, ...last], lines = [];
   for (const j of all.slice(0, 100)) lines.push(`${location(j)} ${j.status ?? "has no condition to prove"} (column ${j.column ?? 1})`);
   if (all.length > 100) lines.push(`${all.length - 100} more locations omitted.`);
   return lines;
 }
+
+// Pending includes failed launches as well as trials that ran out of time.
+export const summary = jobs => `Extra trials in the core, reported only: ${counted(jobs, "pending").line}.`;
 
 export async function examples(config, code, changed, unchanged) {
   try {
@@ -163,7 +166,7 @@ export async function examples(config, code, changed, unchanged) {
     const lines = [];
     if (unread.length) lines.push(`Extra trials: ${unread.length} files not read within the limits.`);
     if (left.length) lines.push(`Extra trials: ${left.length} tests left out, failing or past their limit as they stand.`);
-    if (jobs.length) lines.push(`Extra trials in the core, reported only: ${counted(jobs).line}.`);
+    if (jobs.length) lines.push(summary(jobs));
     return [...lines, ...details(jobs, empty)];
   } catch {
     return ["Extra trials in the core could not be measured. Check the parser install and the temporary working copy."];
