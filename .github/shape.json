@@ -5,7 +5,7 @@
   "processes": ["scripts/check-runs.mjs"],
   "select": {
     "whole": ["tests/init-test.mjs", "tests/init-dotnet-test.mjs", "tests/upgrade-test.mjs", "tests/staged-first-test.mjs", "tests/staged-second-test.mjs", "tests/staged-third-test.mjs", "tests/staged-steps-test.mjs", "tests/core-yml-test.mjs", "tests/pure-sync-test.mjs", "tests/pure-sync-later-test.mjs", "tests/copy-tree-test.mjs", "tests/copy-left-out-test.mjs", "tests/parse-errors-test.mjs"],
-    "none": ["QUEUE.md", "archive/", ":(glob)reports/*.md", ":(exclude)reports/*-the-floor-s-start-file-measured.md", ":(exclude)reports/*-the-review-guidelines-measured.md"]
+    "none": [":(glob)reports/*.md", ":(exclude)reports/*-the-floor-s-start-file-measured.md", ":(exclude)reports/*-the-review-guidelines-measured.md"]
   },
   "wait": 1200,
   "systems": {
@@ -30,7 +30,7 @@
     "suites-core-places": { "win32": 450 },
     "suites-licences": { "win32": 450 },
     "suites-rest": { "win32": 480 },
-    "suites-rest-two": { "win32": 480 },
+    "suites-rest-two": { "linux": 675, "win32": 480 },
     "suites-rest-three": { "win32": 480 },
     "suites-scans": { "win32": 450 },
     "suites-tools": { "win32": 450 },

@@ -31,6 +31,9 @@ export function movedOf(text) {
 }
 // Old path to new: { "<old>": "<new>" }.
 export const moved = (core = HERE) => Object.fromEntries(Object.entries(movedMap(core)).map(([old, e]) => [old, e.to]));
+// Each old path to the file the sync can name under the size marks' "read", or null where a folder or a rule
+// standing apart leaves the choice of files to the project (#2566).
+export const movedFiles = (core = HERE) => new Map(Object.entries(movedMap(core)).map(([old, { to, apart }]) => [old, to.endsWith("/") || apart.length ? null : to]));
 // What stands elsewhere than the rest of an old path's file, by its lead: { old path: [{ lead, to }] }.
 moved.apart = (core = HERE) => Object.fromEntries(Object.entries(movedMap(core)).map(([old, e]) => [old, e.apart]).filter(([, parts]) => parts.length));
 // The modules that left modules/, by their old name, each to the path its text went to: { "<name>.md": path }, which

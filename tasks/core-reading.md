@@ -4,7 +4,7 @@ Read by the session that takes a reading of a project against the core and by it
 names it, and by whoever changes the record of the readings: the path `checks/core-reading.json`. What it files is
 taken at the dose, and its report stands with the audits' (`tasks/cleaning.md`).
 
-- **A project is read against the core once, then for what each release changes** (#464). By default a project is
+- **A project is read against the core once, then for what each release changes**. By default a project is
   read against the core whole once, from when it takes the core, and after that, at each sync that brings rules
   changed since the last reading (a release, or `main`'s newest commit for a project that follows `main`), against
   the rules added or changed alone. The one condition that changes it: a sync that jumps from a copy
@@ -21,14 +21,14 @@ taken at the dose, and its report stands with the audits' (`tasks/cleaning.md`).
 
   It does not mean that anything fails, blocks or waits on the owner; that a repository the starter kit takes the core
   into while it holds nothing of its own, no file and no commit, is read, where nothing of its own stands to read (the kit records
-  the reading as made that day; #1113); that the reading runs at every sync; a second
+  the reading as made that day); that the reading runs at every sync; a second
   audit of how the code is put together, a score that ranks projects, that a module taken after a reading is read
   whole at its taking (its rules are read as they change, as the rest are), or that anything of the project's code or
   findings leaves it: the core gets counts alone, where the manifest shares them. Reason: the core tells a project what
   it lacks through checks and steps, each for one rule, and a reading of a whole project against the whole core found
   what none had: rules met only in part, many held by review or habit alone. Held by the sync's step
   (`core/scripts/steps.mjs`), read from the record; that a jump is said, by the sync's report alone.
-- **The reading asks what a project holds twice** (#1087). By default the reading of a project against the core
+- **The reading asks what a project holds twice**. By default the reading of a project against the core
   (above) asks too what the project holds twice or against the core, in this order of harm: a rule of its own that
   contradicts or loosens one it takes from the core and that the manifest's "Differences" does not declare; one that
   says what a rule of the core says, in meaning and intent, in other words; the same rule stated twice in its own files;
@@ -53,6 +53,6 @@ taken at the dose, and its report stands with the audits' (`tasks/cleaning.md`).
   goes for a likeness of words, that a script decides by meaning or takes out a rule's text, that a rule of the
   project's that adds to the core's goes, nor that the floor's text, or a project rule its `AGENTS.md` calls a safety
   rule, goes without its owner's word. Reason: a project that held its own rules before it took the core keeps
-  rules the core now holds, read twice by every session, and they drift apart. Held, for the script, by
-  `tests/twice-test.mjs` and `tests/twice-kept-test.mjs`, on a project holding each kind exactly and nearly; for the rest, by the reading's record and
-  its step, and by the reviews of each pull request that takes out or moves anything.
+  rules the core now holds, read twice by every session, and they drift apart. Held, for the script, in the core by
+  `tests/twice-test.mjs` and `tests/twice-kept-test.mjs` on exact and near matches of each kind in a project;
+  for the rest, by the reading's record and step and the reviews of each pull request that removes or moves anything.

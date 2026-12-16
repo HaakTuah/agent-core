@@ -4,6 +4,8 @@
 // in an issue template's assignee and in the *owner's account* slot: core-address-test.mjs names each place that must
 // follow when it changes, and fails where the repository it runs in is not the one named here.
 export const CORE = "HaakTuah/agent-core";
+// GitHub repository ID. A transfer or a new repository at this address needs a fresh policy decision.
+export const CORE_ID = 1451568089;
 export const OWNER = CORE.split("/")[0];
 // CORE as a regular expression's source, for a pattern built around it (with or without the `u` flag)
 export const CORE_SOURCE = CORE.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");

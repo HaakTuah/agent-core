@@ -100,6 +100,10 @@ const updated = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD,
   ok(is(secured({ has_any_findings: false }), true, "only checked fixes") && is(secured({}), true, "only checked fixes")
     && is(secured({ has_any_findings: true, has_unresolved_findings: false }), false, "no code review") && is(secured({ has_unresolved_findings: true }), false, "no code review") && is(secured({ commit_sha: OLD }), false, "no code review"),
     "Codex's security review of the later commit that found nothing checks it, as a posted review does, in either form it gives (false, or null in both fields); one that found something, or of another commit, does not");
+  for (const field of ["has_any_findings", "has_unresolved_findings"]) {
+    ok([undefined, "false", 0].every(value => is(secured({ [field]: value }), false, "no code review")),
+      "a missing or unreadable " + field + " checks no fix under the earlier project policy");
+  }
   ok(is(found({ findings: [] }), true, "only checked fixes") && is(found({ findings: codexFinds("P2") }), true, "only checked fixes") && is(found({ findings: codexFinds("P2", { commit_id: OLD, in_reply_to_id: null }) }), true, "only checked fixes"),
     "Codex's of an earlier commit with no blocking finding stands so too");
   ok(is(found({ findings: codexFinds("P1") }), false, "no code review") && is(found({ findings: codexFinds("P0", {}) }), false, "no code review") && is(found({ findings: codexFinds("P1", { commit_id: "1".repeat(40) }) }), true, "only checked fixes") && is(found(), false, "no code review"),

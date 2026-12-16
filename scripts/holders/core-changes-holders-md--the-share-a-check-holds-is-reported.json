@@ -1,6 +1,0 @@
-{
-  "rule": "core-changes/holders.md: The share a check holds is reported",
-  "holder": ["check: tests/state-report-test.mjs", "check: tests/holders-own-test.mjs"],
-  "behind": ["#459"],
-  "number": "findings; outcome: robust"
-}

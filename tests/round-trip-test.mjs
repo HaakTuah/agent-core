@@ -65,6 +65,7 @@ const ELSEWHERE = {
   "types.mjs": "Pyright's config of the check's own, in a temporary folder removed after the run",
   "size.mjs": "a base's own count of a project's start, in a temporary folder removed after the run",
   "toolchain.mjs": "a toolchain for a release's trial, in a folder under the home folder outside every repository",
+  "core-path.mjs": "nothing itself: the text it gives the kit's edit and commit forms holds a program that writes main's hook, as the hook runs, in a temporary folder removed after (#2616)",
   "core-moved.mjs": "an issue's text, handed to gh", "helper-call.mjs": "a helper's mark, read by nothing of a project's", "tool-hooks.mjs": "a session's marks, in a private folder outside every repository, read by itself alone",
   "lint.mjs": "its own baseline, which the core's check alone reads: a project holds no linter",
   "unused.mjs": "its own baseline, which the core's check alone reads, and a copy of the folders knip reads, in a temporary folder: a project holds no knip",
@@ -165,6 +166,10 @@ for (const c of CASES) {
   ok(at.unread.length === 0 && at.licences === KIT_CONFIGS.licences && at.copies === KIT_CONFIGS.copies && at.sizes === KIT_CONFIGS.sizes && at.baseline === KIT_CONFIGS.baseline && at.audit === KIT_CONFIGS.audit,
     `${o.name}: the configs' readers find each config where the kit wrote it`, JSON.stringify(at));
   ok(at.packages === (o.packages ?? undefined) || (o.packages === undefined && at.packages === null), `  the signature check's folder read as the kit was given it`, `${at.packages} / ${o.packages}`);
+  const readingFor = file => run(p.dir, "core/scripts/reading.mjs", "builder", "--path", file, "--line");
+  const test = readingFor("src/test_sample.py"), fixture = readingFor("src/sample.py");
+  ok(test.status === 0 && test.out.includes("core/tasks/tests.md") && fixture.status === 0 && !fixture.out.includes("core/tasks/tests.md"),
+    `  the reading script finds the kit's test suite without a file on disk`, `${test.out} / ${fixture.out}`);
   // each config read by the check that reads it: the licence check (its config and the audit it names), the agent tools'
   // (the tools' settings and hooks the kit writes: .claude/settings.json, .codex/hooks.json) and the size marks'
   for (const [script, file, what] of [["licences.mjs", at.licences, "the licence check reads its config and the audit it names"],

@@ -12,5 +12,5 @@ The index, and how an item is written: `archive/instructions.md`.
      mending the code. The owner agreed to it among the additions a session set out after checking the core's rules
      against the field's practice, the owner having asked what mistakes the process does not prompt the models to
      avoid or detect, and set the test's timing by time rather than by release, since releases can come daily. It
-     stands behind "The reviewers are tested" in `tasks/reviews.md`, the worked examples in the review guidelines, "A
+     stands behind "The reviewers are tested" in `core-changes/staged.md`, the worked examples in the review guidelines, "A
      test taken out or weakened is said" in `tasks/code-shape.md`, `scripts/weakened.mjs` and the staged case `review`.

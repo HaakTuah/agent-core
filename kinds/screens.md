@@ -4,6 +4,8 @@ Read when a screen is designed, added or changed, in a project people use throug
 the kinds `screen` and `polish`. A screen is what a project's users see and act through: a page of a site, an app's
 view, a desktop program's window. A project with no screen has nothing here to act on.
 
+The cited issue is in agent-core.
+
 **Whom it binds, and when.** By default each point below binds the builder of a pull request that adds or changes a
 screen, for what that change touches, and the critique (point 18) reads it there. It does not mean that a screen no
 change touches is redone on demand: the polish lane and the checks' baselines bring what stands to it, task by task.

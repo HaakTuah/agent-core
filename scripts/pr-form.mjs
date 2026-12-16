@@ -1,5 +1,5 @@
-// Last line: yes. The description driver takes these findings without checking the core's own lines again.
-// Done: report each failed check asked here in the core's own repository, including a missing base.
+// Last line: yes. The description driver takes the four findings of ownLines without checking them again.
+// Done: report each failed check asked of ownLines in the core's own repository, including a missing base.
 //
 // The reason a pull request gives for a rule only a reading holds (#896, part 1; tasks/rules.md, "A rule is written
 // in the form a check can hold"; #887): in the core's own repository, each rule of the floor, the modules, its AGENTS.md
@@ -11,18 +11,38 @@
 // the pull request writes or widens (readsFromMend, below; #593, point 11), and ownLines: the four checks of the core's
 // own repository read from the base, these two, pr-number.mjs's "Number:" in step with the entries and the byte counts
 // of pr-figures.mjs (#1968), which fail where the base is not in the checkout (fromBase; #1708, point 2).
+//
+// GitHub cannot require an accompanying edit or an explanation for a change to a rule source (#831).
+// Last line: no, behind it: the independent review of the floor change and its meaning for the owner.
+// Done: catch an omitted page update or explanation. Only the reviewer can judge the wording.
 import { MANIFEST, OWN } from "./core-path.mjs";
 import { holders } from "./holders.mjs";
 import { CHECKS, checkHeld } from "./holder-form.mjs";
 import { figures } from "./pr-figures.mjs";
 import { coreAtBase } from "./owner-yes.mjs";
 import { HOLDS, entriesChanged, entriesMend, partOf } from "./pr-number.mjs";
-import { FLOOR } from "./reading.mjs";
+import { FLOOR, regular, textOf } from "./reading.mjs";
 import { changedRules, rules, rulesAt } from "./rules.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
+
+// The core's own paths before any exemptions for unchanged meaning, including both names of a move.
+// A topic can change in a paragraph outside a numbered heading, so take its whole file.
+export function guideMend(body, paths, dir = ".") {
+  const page = "floor/owner-guide.md";
+  if (paths.includes(page)) return regular(dir, page)?.trim() ? null :
+    ownMend`the owner's guide is missing or empty. Mend: restore ${page} with a line for each floor rule`;
+  if (!paths.some(p => p === FLOOR || (p.startsWith("floor/topics/") && p.endsWith(".md")))) return null;
+  const label = "Floor guide unchanged: ";
+  const explained = textOf(body).split(/\r\n|\r|\n/u).some(line => {
+    if (!line.startsWith(label)) return false;
+    const reason = line.slice(label.length).trim();
+    return !reason.startsWith("<") && /\p{L}/u.test(reason);
+  });
+  return explained ? null : ownMend`a floor rule file changed without its owner's guide (#831). Mend: update the corresponding line in ${page} in this pull request or explain why its wording still applies in the description on a line "${label}<reason>"`;
+}
 
 export const READING = "Reading only:";
 

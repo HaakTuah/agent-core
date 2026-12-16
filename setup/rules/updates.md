@@ -4,6 +4,8 @@ Read in a project by the sessions that read `tasks/updates.md`, with it: the kin
 `core-manifest.md`, `.node-least`, `.node-version` and `.github/dependabot.yml`; and before a session questions a rule of the
 core.
 
+The cited issue is in agent-core.
+
 **A question or difference about a rule of the core starts from its reasons** (#756). By default a session about to
 question a rule of the core (in an issue it files with the core, or to its project's owner) or to list a difference from
 one in its manifest (`README.md`, "How a project takes the core", point 7), at the project's adoption of the core or at

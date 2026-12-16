@@ -1,6 +1,8 @@
 # How the owner's word is recorded
 
-Read at its start by the adviser and the design session, and by any session before it records the owner's decision.
+Read at its start by the adviser and the design session, and by any session before recording the owner's decision
+or at hand-off (the kinds `hand-off` and `orchestrator`). For confidential decisions or to leave or recover work,
+see "Recovering work" in `tasks/hosts.md`, even where the manifest's *private records* slot is empty.
 
 - **The owner's words are kept once** (floor rule 11).
   - A session the owner works with records an instruction in the issue, PR or report that acts on it, and nothing

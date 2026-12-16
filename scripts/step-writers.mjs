@@ -18,7 +18,7 @@ import { NOTED } from "./copies-kit.mjs";
 import { atCopy } from "./core-path.mjs";
 import { runCopy } from "./copy-runs.mjs";
 import { MOVED_GLOB, MOVED_GLOBS, namers, partCut, readsOldAlone, sure } from "./step-checks-moved.mjs";
-import { moved } from "./moved.mjs";
+import { moved, movedFiles } from "./moved.mjs";
 import { rewritten } from "./step-checks-modules.mjs";
 import { MANIFEST, pinsOnly } from "./sync-pins.mjs";
 import { plain, shown } from "./step-checks.mjs";
@@ -236,7 +236,7 @@ export function writeMoved(p, busy) {
   let marks = null;
   try { marks = marksConfig(p); } catch { /* (marks whose path cannot be read are read as any other file) */ }
   for (const f of sure(p, namers(p))) {
-    const text = p.read(f) ?? "", c = partCut(f, text), own = t => movedIn(f === marks ? marksMoved(t, map) : t, map, oldPath, c?.[1]?.split("\n").map(l => l.replace(/\r$/u, "")), f);
+    const text = p.read(f) ?? "", c = partCut(f, text), own = t => movedIn(f === marks ? marksMoved(t) : t, map, oldPath, c?.[1]?.split("\n").map(l => l.replace(/\r$/u, "")), f);
     if (!c) continue;
     let next = c.length === 3 ? `${own(c[0])}${c[1]}${own(c[2])}` : own(text);
     if (oldPath && readsOldAlone(p, f, copy)) next = next.split(atCopy(MOVED_GLOB, copy)).join(atCopy(`${MOVED_GLOB}, ${MOVED_GLOBS}`, copy));
@@ -326,13 +326,13 @@ function leadStart(line, at) {
 // now lead to one merged at the larger mark, since a key named twice is no JSON a reader reads one way (#1247, point
 // 4); its own line ends kept, the rest laid out as `marksWritten` lays it out, two spaces deep, so a file kept in another
 // layout is written whole where a key moves. Marks that are no JSON object with "read" stand as they are.
-function marksMoved(text, map) {
+function marksMoved(text) {
   let json;
   try { json = JSON.parse(text); } catch { return text; }
   if (!json?.read || typeof json.read !== "object" || Array.isArray(json.read)) return text;
-  const apart = moved.apart(), read = {};
+  const files = movedFiles(), read = {};
   for (const [f, mark] of Object.entries(json.read)) {
-    const old = /^core\/(.+)$/u.exec(f)?.[1], to = old && map[old] && !map[old].endsWith("/") && !(apart[old]?.length) ? `core/${map[old]}` : f;
+    const file = files.get(/^core\/(.+)$/u.exec(f)?.[1]), to = file ? `core/${file}` : f;
     read[to] = Object.hasOwn(read, to) && Number.isInteger(read[to]) && Number.isInteger(mark) ? Math.max(read[to], mark) : mark;
   }
   if (JSON.stringify(read) === JSON.stringify(json.read)) return text;
