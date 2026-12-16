@@ -1,5 +1,6 @@
 {
   "rule": "AGENTS.md: A bug a release's trial finds is built at once",
   "behind": ["#1413.7"],
-  "number": "correction: misread; outcome: fast"
+  "number": "correction: misread; outcome: fast",
+  "noCheck": "The issue and fix dates cannot establish when the trial first exposed the bug or when the orchestrator assigned a lane."
 }
