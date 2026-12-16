@@ -15,7 +15,7 @@
 // A run of code that stands in a test (the config's "tests") and in a file that is none is reported as a kind of its own, a copy of
 // product code in a test, which fails as any new copy does (copies-tests.mjs, beside this file; #460, point 3).
 // The files an agent tool takes its instructions from are rule files too, read since #405 (rule-files.mjs, `toolFiles`),
-// and a project may hold copies in them from before. Nothing locks a project (AGENTS.md of the core): until the
+// and a project may hold copies in them from before. Nothing locks a project (core-changes/projects.md of the core): until the
 // baseline lists it, a copy in one of those files that the pull request's base held, in as many places, is noted and
 // fails nothing, as is every such copy where there is no base to read against (a push to main); one the base did not
 // hold fails. --tools lists them, and against the base the baseline may grow by those alone.
