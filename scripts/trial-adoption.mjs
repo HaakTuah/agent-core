@@ -3,6 +3,9 @@
 // numbers, their form and what they say. A record of a day from ADOPTION_SINCE on holds them, so a trial cannot leave
 // the measure out; one written before then holds none and is read as it stands. Node's own modules and own-read.mjs
 // beside it.
+// Last line: yes
+// Done: refuse a missing or malformed adoption answer or one for another commit, and reject a trial record missing
+// required adoption evidence or holding it in an invalid form.
 import path from "node:path";
 import { ANSWER, MEASURES, growthSaid, unmeasured } from "./adoption.mjs";
 import { ownText } from "./own-read.mjs";

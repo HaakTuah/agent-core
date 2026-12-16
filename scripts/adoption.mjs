@@ -88,8 +88,8 @@ const measures = [
   {
     name: "the seconds",
     available: m => !m.wrong && /^attached: (?:yes$|no(?:,|$))/u.test(m.verdict) && Number.isFinite(m.seconds) && m.seconds >= 0,
-    // Runs vary with the machine: name timing growth only past one fifth above the previous time.
-    increased: (now, before) => now.seconds > before.seconds * 1.2,
+    // Compare recorded tenths as integers so rounding cannot report growth at exactly one fifth above the previous time.
+    increased: (now, before) => 5 * Math.round(now.seconds * 10) > 6 * Math.round(before.seconds * 10),
   },
   { name: "the bytes", available: m => Number.isInteger(m.bytes) && m.bytes > 0, increased: (now, before) => now.bytes > before.bytes },
 ];

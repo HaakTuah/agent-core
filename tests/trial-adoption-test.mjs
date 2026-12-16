@@ -27,6 +27,10 @@ ok(JSON.stringify(grown) === JSON.stringify({ commit: TRIED, verdict: "attached:
   "adoption.mjs's last line gives the commit measured, its verdict, seconds and bytes, and what it stood beside with what grew past it, null where it stood beside nothing",
   JSON.stringify([grown, alone]));
 
+const threshold = [3.5, 3.6, 3.7].map(seconds => numbers(answerOf({ ...now, seconds, bytes: before.bytes }, { ...before, seconds: 3 }, "release-9")).grew);
+ok(JSON.stringify(threshold) === JSON.stringify([[], [], ["the seconds"]]),
+  "timing growth starts one recorded tenth past the 20% threshold", JSON.stringify(threshold));
+
 const printed = `taking the core at ${TRIED.slice(0, 7)}: attached: yes in 9 s\nneither grew\n${answerOf(now, before, "release-9")}\n`;
 const read = adoptionAnswerOf(printed, TRIED);
 ok(JSON.stringify(read) === JSON.stringify({ adoption: { verdict: "attached: yes", seconds: 9, bytes: 40000, beside: "release-9", grew: ["the seconds", "the bytes"], uncompared: [] } })
