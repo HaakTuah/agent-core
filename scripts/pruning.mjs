@@ -137,7 +137,7 @@ async function recordCmd(get) {
   const stepsOfRule = key => checksOf(key, h.holders ?? {}).flatMap(by => stepsOf(by, steps));
   const all = rules(ROOT, { agents: true }), files = checkFiles(all.flatMap(r => checksOf(r.key, h.holders ?? {})));
   try { c = await counts({ repo, ...span, owner: get("--owner") ?? repo.split("/")[0], gh: ghApi, all, files, numbers: h.numbers ?? {}, stepsOfRule, steps, known: new Set(Object.entries(steps).flatMap(([w, list]) => list.map(x => `${w}#${x.name}`))) }); }
-  catch (e) { return fail(own`GitHub did not answer for ${repo}: ${String(e.message).split("\n")[0]}. Mend: run it where gh answers for the owner's account, or try again once GitHub does`); }
+  catch (e) { return fail(own`the counts for ${repo} could not be recorded: ${String(e.message).split("\n")[0]}. Mend: run --record where gh answers for the owner's account once the results are available`); }
   Object.assign(open(record, get("--model")), span, c, { recorded: true });
   writeRecord(record);
   console.log(`the counts from ${span.from} up to but excluding ${span.to} recorded in ${RECORD}`);

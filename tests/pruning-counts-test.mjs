@@ -35,4 +35,42 @@ ok(n.both === 4, "a step of the same name in another workflow adds its own failu
 ok(n.script === 2 && n.quiet === 0, "another rule can count the same step and one whose check never failed gets zero", JSON.stringify(n));
 ok(result.fired[`${size}#Cap`] === 2 && result.fired[`${size}#Split`] === 1 && result.fired[`${other}#Cap`] === 1,
   "the raw failure counts stay separate by workflow and step", JSON.stringify(result.fired));
-done("check failures recorded for a rule");
+// Findings follow the merge even if the review was posted before the span (#2743).
+const time = hm => `2026-11-01T${hm}:00Z`, key = "tasks/x.md: A rule", otherKey = "tasks/x.md: Another rule";
+const merge = { number: 7, created_at: time("09:15"), merged_at: time("10:15"), updated_at: time("10:15"), body: "" };
+const posted = { user: { login: "o" }, issue_url: "repos/o/r/issues/7", updated_at: time("09:45"), created_at: time("09:45"),
+  body: `Code review: ${"a".repeat(40)}
+Blocking findings: 1.
+No other finding.
+
+1. A gap.
+Rule: ${key}
+Job: asked` };
+const inline = { user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, path: "scripts/size.mjs",
+  pull_request_url: "repos/o/r/pulls/7", updated_at: merge.created_at, created_at: merge.created_at,
+  body: `<!-- codex-security-review-finding:v1 -->
+![P1 Badge]
+Rule: ${otherKey}` };
+const comments = route => {
+  const since = new URLSearchParams(route.split("?")[1]).get("since");
+  if (route.includes("/actions/runs?")) return JSON.stringify({ workflow_runs: [] });
+  if (route.includes("/pulls?state=closed")) return JSON.stringify([merge]);
+  const rows = route.includes("/issues/comments?") ? [posted] : route.includes("/pulls/comments?") ? [inline] : [];
+  return JSON.stringify(rows.filter(c => c.updated_at > since));
+};
+const keys = [key, otherKey];
+const reviews = (from, to) => counts({ repo: "o/r", owner: "o", from: time(from), to: time(to), gh: comments,
+  all: keys.map(key => ({ key, file: "tasks/x.md", lead: key.split(": ")[1], text: "" })), steps, known,
+  numbers: Object.fromEntries(keys.map(k => [k, "findings; outcome: robust"])) });
+const left = await reviews("09:00", "10:00"), right = await reviews("10:00", "11:00"), whole = await reviews("09:00", "11:00");
+for (const k of keys) {
+  ok(!left.rounds[k] && left.numbers[k] === 0 && right.rounds[k] === 1 && right.numbers[k] === 1
+    && whole.rounds[k] === 1 && whole.numbers[k] === 1, `the review naming ${k} counts once in the merge's span and the union`);
+}
+ok(left.checks[`${size}#Cap`]?.weak === 1 && !right.checks[`${size}#Cap`]?.weak && whole.checks[`${size}#Cap`]?.weak === 1,
+  "the security finding still counts against the check only in the span in which it was posted");
+merge.created_at = "unknown";
+let error;
+try { await reviews("10:00", "11:00"); } catch (e) { error = e; }
+ok(error?.message.includes("created_at"), "an unreadable opening cannot silently drop earlier findings");
+done("check failures and findings recorded for a rule");
