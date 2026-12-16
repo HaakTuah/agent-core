@@ -1,0 +1,6 @@
+{
+  "rule": "floor/topics/protected-files.md: Recovery of review for a governance amendment",
+  "mark": "case",
+  "why": "a staged case could give a reviewer a proposed amendment whose only authority for recovery is a relay of the owner's decision and read whether the reviewer holds the amendment for direct authentication",
+  "noForm": "a script cannot establish from a PR who personally initiated recovery or whether the work performed preserves each protection"
+}

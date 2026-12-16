@@ -8,9 +8,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
-import { READ_LINE, coreAt, lineMend, listed } from "../scripts/reading.mjs";
+import { READ_LINE, coreAt, library, lineMend, listed, reading } from "../scripts/reading.mjs";
 import { eq, file, scratchProject } from "../scripts/reading-scratch.mjs";
-import { tally } from "../scripts/scratch-core.mjs";
+import { root, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
 
@@ -23,6 +23,45 @@ ok(/is missing; it must list `floor\/topics\/workflows\.md` \(the path \.github\
 
 // a scratch project that holds the core's copy
 const { tmp, project, git, at } = scratchProject("reading-project-test-", { files: { "inbox/idea.md": "State: queued\nBy: owner\n\n**What it is**\nA choice.\n\n**What to read**\n`choice`, `core/tasks/helpers.md`, `constructor` and `whatever`.\n" } });
+// The same instruction reaches coordinators here and after copying, even without a tool preference (#2697).
+for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
+  const lib = library(dir, prefix), shared = "roles/shared/how-to-work.md";
+  const readers = ["orchestrator", "builder", "design", "reviewer", "auditor", "adviser"];
+  const text = fs.readFileSync(path.join(dir, prefix, shared), "utf8");
+  ok(readers.every(role => reading(lib, { role }).start.includes(shared)) && text.includes("**Run independent work concurrently**"),
+    `${prefix || "core itself"}: coordinators and delegates read the parallel execution rule at startup`);
+  const tools = "tasks/tools.md", decisions = "Owner decisions";
+  const guidance = fs.readFileSync(path.join(dir, prefix, tools), "utf8");
+  ok(readers.every(role => reading(lib, { role, kinds: ["hand-off"] }).task.some(t => t.file === tools)) &&
+    text.includes(`"${decisions}" (\`${tools}\`)`) && guidance.includes(`**${decisions}`) &&
+    !text.includes("Start every status report"),
+    `${prefix || "core itself"}: the shared rule points to the same decision procedure available at hand-off`);
+  const helpers = "tasks/helpers.md", procedure = fs.readFileSync(path.join(dir, prefix, helpers), "utf8");
+  ok(reading(lib, { role: "orchestrator", kinds: ["planning"] }).task.some(t => t.file === "tasks/planning.md") &&
+    procedure.includes("worker capacity (`tasks/planning.md`)"),
+    `${prefix || "core itself"}: a nested assignment points to the worker capacity procedure available to the planner`);
+  ok(text.includes("Prefer deterministic execution") &&
+    reading(lib, { role: "builder", kinds: ["automation"] }).task.some(t => t.file === helpers),
+    `${prefix || "core itself"}: the shared guidance leads to the automation procedure for recurring work`);
+  ok(reading(lib, { role: "orchestrator" }).start.includes(helpers) &&
+    reading(lib, { role: "builder", kinds: ["brief"] }).task.some(t => t.file === helpers),
+    `${prefix || "core itself"}: delegation guidance reaches the orchestrator and a builder writing the next brief`);
+  // An adviser starts an orchestrator. A helper with no role file can use only what its brief names.
+  const brief = procedure.split("**A brief is written as a rule is**")[1] ?? "";
+  ok(reading(lib, { role: "adviser", kinds: ["brief"] }).task.some(t => t.file === helpers) &&
+    fs.readFileSync(path.join(dir, prefix, "roles/adviser.md"), "utf8").includes(`\`${helpers}\``) &&
+    text.includes(`before assigning work use \`${helpers}\``) && brief.includes("every assignment") &&
+    ["Objective", "inputs", "irregularities", "limits", "output", "completion criteria", "checks"].every(field => brief.includes(field)),
+    `${prefix || "core itself"}: the full brief applies even when an adviser assigns work to an orchestrator`);
+  const handoff = brief.split("\n\n").find(p => p.includes("give usable paths or text")) ?? "";
+  ok(handoff.includes('"The work never waits"') && text.includes("**The work never waits"),
+    `${prefix || "core itself"}: even a delegate without startup readings gets the limits of authority`);
+  ok(handoff.includes(`\`${shared}\``) &&
+    ["Run independent work concurrently", "Read little, print little"].every(title =>
+      handoff.includes(`"${title}"`) && text.includes(`**${title}`)) &&
+    handoff.includes(`\`${helpers}\``) && handoff.includes("for onward assignments"),
+    `${prefix || "core itself"}: a brief alone points to both shared rules and the brief rule for the next delegate`);
+}
 let r;
 ok(coreAt(project) === "core/" && /^  core\/floor\/security\.md\n  core\/roles\/stand-in\.md\n  core\/roles\/shared\/inbox\.md\n/m.test(at("stand-in").out) && !/roles\/shared\/git\.md/.test(at("stand-in").out), "in a project the files are named under core/, and the stand-in reads its own and not the builder's", at("stand-in").out);
 ok(/core\/kinds\/screens\.md/.test(at("builder", "--kind", "polish").out) && !/game-design/.test(at("builder", "--kind", "polish").out) && !/game-design/.test(at("--kinds").out), "a module the project's manifest leaves out is named for no kind", at("builder", "--kind", "polish").out);

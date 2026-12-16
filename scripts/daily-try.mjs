@@ -1,6 +1,6 @@
 // The daily try (#1413, point 5; core-changes/releases.md, "The owner's own projects try the core each day"): once a day, jobs of the
 // core's scheduled look (.github/workflows/own-look.yml) try the core at main's newest commit whose checks all passed
-// (releases.mjs, greenMain) on each of the owner's own projects that take it, as a release's trial does (#1084): each
+// (releases.mjs, greenMain) on each active project of the owner's own that pins it, as a release's trial does (#1084): each
 // project alone, on a fresh runner of its own that holds no other project's clone, in a scratch clone, its checks run
 // before the sync and after it (check.mjs --own --own-repository --verdicts), the two set side by side as the trial sets them
 // (release-trial.mjs, compared), and a project held where the trial's record would hold a cut (trialAt). Nothing is
@@ -11,9 +11,9 @@
 // bug it files names no project; a session where gh answers for the owner's account runs --local to see which project
 // each number was, which runs no project's code. Git, gh and Node's own modules.
 // Last line: yes
-// Done: only the core's scheduled daily try may ask greenMain to disregard its own active look.
+// Done: only the core's scheduled daily try may disregard its own active look. Never try an archive or count a run that could not restore the writers.
 //
-//   node scripts/daily-try.mjs --green                  the commit to try: main's newest whose checks all passed
+//   node scripts/daily-try.mjs --green                  main's newest green commit, or TRIAL_SHA alone where given
 //   node scripts/daily-try.mjs --list                   the owner's own projects counted (GH_TOKEN: the owner's
 //                                                       read-only sign-in, PROJECTS_READ, where given; SIGNED_IN says
 //                                                       whether it was), each name masked, no name printed; the counts
@@ -38,16 +38,17 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
 import { readCore, manifestText } from "./core-path.mjs";
 import { opener, parseBounded, withoutMark } from "./guards.mjs";
+import { archived } from "./own-repo.mjs";
 import { ownText } from "./own-read.mjs";
 import { LEGS_MAX, LINE, OWNER, SECRET, SHA, file, gather, legLines, legOf } from "./daily-try-file.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { greenMain } from "./releases.mjs";
-import { COUNTS, trialAt, trialRecord } from "./release-trial.mjs";
+import { COUNTS, MEASURED, trialAt, trialRecord } from "./release-trial.mjs";
 import { started } from "./started.mjs";
 import { pinned } from "./toolchain.mjs";
 import { SAFE, guardProcess, guardedEnv } from "./revision.mjs";
 import { gitCall, gitSync } from "./git-entry.mjs";
-import { STAND_IN } from "./check.mjs";
+import { RUN_FROM, STAND_IN } from "./check.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
@@ -59,7 +60,7 @@ const MINUTES = 25;
 const MANIFEST_MAX = 1 << 20, VERDICTS_MAX = 16 << 20;
 
 // The owner's own projects that take the core, as state-report.mjs --projects finds them, kept to the repositories the
-// owner's account owns, never a fork of another's (never another owner's, tried only at a release): with the owner's sign-in, every one it owns;
+// owner's account owns, never a fork of another's: with the owner's sign-in, every one it owns;
 // without, its public ones; in the order of their names, so that each runner's number names the same project in each
 // reading. Each { name, private }. GitHub's answer that a repository holds no manifest (404) means "not a project"; any
 // other failure throws, so that a reading not taken is never taken for none.
@@ -73,7 +74,7 @@ export function owned(signedIn, gh = ghApi, owner = OWNER) {
     try { const content = parseBounded(gh(`repos/${name}/contents/core-manifest.md`))?.content; manifest = typeof content === "string" ? Buffer.from(content, "base64").toString("utf8") : ""; }
     catch (e) { if (/\(HTTP 404\)\s*$/u.test(String(e?.message).trim())) continue; throw e; }
     if (manifest.length > MANIFEST_MAX) continue;
-    if (readCore(manifest).form) found.push({ name, private: !!r.private });
+    if (readCore(manifest).pin) found.push({ name, private: !!r.private });
   }
   return found.sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
 }
@@ -91,7 +92,7 @@ function ownFork(name, owner, gh) {
 // Whether a listed repository may be one of the owner's projects: the owner's account's, not the core, not archived,
 // and the owner's own all the way back.
 function ownRepo(r, name, owner, gh) {
-  if (String(r?.owner?.login ?? "").toLowerCase() !== owner.toLowerCase() || name.toLowerCase() === CORE.toLowerCase() || r.archived) return false;
+  if (String(r?.owner?.login ?? "").toLowerCase() !== owner.toLowerCase() || name.toLowerCase() === CORE.toLowerCase() || archived(r)) return false;
   return r.fork === false || ownFork(name, owner, gh);
 }
 
@@ -145,7 +146,15 @@ export function runLogged(cmd, args, cwd, log, env = bare()) {
   try { return spawnSync(cmd, args, { cwd, env, stdio: ["ignore", fd, fd], timeout: MINUTES * 60000 }).status === 0; } finally { fs.closeSync(fd); }
 }
 
-const readJson = file => { try { const text = ownText(file, { root: path.dirname(file), bound: VERDICTS_MAX }); if (text === null) return null; const v = parseBounded(text); return v !== null && typeof v === "object" ? v : null; } catch { return null; } };
+// The trial accepts only verdicts check.mjs writes, and no empty run after a baseline with jobs.
+export function verdicts(file) {
+  try {
+    const v = parseBounded(ownText(file, { root: path.dirname(file), bound: VERDICTS_MAX }));
+    const valid = ([job, x]) => job === RUN_FROM ? typeof x === "string" : MEASURED.includes(x) || ["stopped", "unrun", "unread"].includes(x);
+    return v && typeof v === "object" && !Array.isArray(v) && Object.entries(v).every(valid) ? v : null;
+  } catch { return null; }
+}
+const hasJobs = v => Object.keys(v).some(j => j !== RUN_FROM);
 
 // Whether the trial's reading holds a pair of runs, [before, after], as its record would hold a release's cut: the
 // trial's own judgement (release-trial.mjs, trialAt), on a record of that one project, so that what holds is one fact.
@@ -154,15 +163,34 @@ export function holds(pair, sha) {
   return trialAt(sha, args => (args[0] === "show" ? JSON.stringify(record) : "")).held !== null;
 }
 
-// The scripts a project's run before the sync takes, and its sync: the copy's own where it has them (its check where it
-// writes verdicts), else those of the core under try, as a release's trial takes them.
-function scriptsOf(at, copy, core) {
-  const own = copy.path ? path.join(at, copy.path, "scripts") : null, theirs = name => (own && fs.existsSync(path.join(own, name)) ? path.join(own, name) : null);
-  const check = theirs("check.mjs");
-  return {
-    before: check && ownText(check, { root: at })?.includes("--verdicts") ? check : path.join(core, "scripts", "check.mjs"),
-    sync: theirs("sync.mjs") ?? path.join(core, "scripts", "sync.mjs"),
+// Use a verdict-writing copy for the baseline alone. The candidate supplies both the sync and the checker after it.
+function baselineCheck(at, copy, core) {
+  const check = copy.path && path.join(at, copy.path, "scripts", "check.mjs");
+  return check && ownText(check, { root: at })?.includes("--verdicts") ? check : path.join(core, "scripts", "check.mjs");
+}
+
+// A fresh scratch clone has no stash. Give the candidate's sync an identity for steps.mjs's setAside. Keep its pure
+// commit separate, then take the writers' stash, where there is one, into HEAD for the comparison (#1091, #2023).
+function syncForTry(at, core, sha, log, env, run) {
+  const git = args => { const [cmd, a, o] = gitCall(args, { cwd: at, env }); return run(cmd, a, at, log, o.env); };
+  const commit = message => {
+    if (!git(["add", "-A"])) return "stageRefused";
+    if (!git(["-c", `user.name=${STAND_IN.name}`, "-c", `user.email=${STAND_IN.email}`, "commit", "--quiet", "--no-verify", "-m", message])) return "commitRefused";
+    return null;
   };
+  const stash = () => gitSync(["stash", "list", "-1", "--format=%H"], { cwd: at, env, encoding: "utf8" });
+  if (!git(["switch", "--quiet", "-c", "daily-try"])) return "branchRefused";
+  const previous = stash();
+  if (previous.status !== 0 || previous.stdout) return "writersRefused";
+  const identity = { GIT_AUTHOR_NAME: STAND_IN.name, GIT_AUTHOR_EMAIL: STAND_IN.email, GIT_COMMITTER_NAME: STAND_IN.name, GIT_COMMITTER_EMAIL: STAND_IN.email };
+  if (!run(process.execPath, [path.join(core, "scripts", "sync.mjs"), sha], at, log, { ...env, ...identity })) return "syncRefused";
+  const failed = commit("The daily try's sync (never pushed)");
+  if (failed) return failed;
+  const aside = stash();
+  if (aside.status !== 0) return "writersRefused";
+  if (!aside.stdout) return null;
+  if (!git(["stash", "pop", "--quiet"])) return "writersRefused";
+  return commit("The sync's step writers (never pushed)");
 }
 
 // The toolchain the project at `at` pins, fetched as a release's trial fetches it (toolchain.mjs), what it said to the
@@ -186,7 +214,6 @@ export function tryOne(at, core, sha, out, run = runLogged, tools = toolsFor, pr
   const manifest = manifestText(path.join(at, "core-manifest.md"));
   const copy = readCore(manifest ?? "");
   if (copy.pin === sha) return { came: "atPin" };
-  const scripts = scriptsOf(at, copy, core);
   const main = (gitSync(["rev-parse", "HEAD"], { cwd: at, encoding: "utf8" }).stdout ?? "").trim();
   // (CORE_PRIVATE: the sync, given no sign-in, would read it from GitHub's API with none, which a shared runner's limit
   // sometimes refuses; it takes the host's answer the listing read, as its mend says: #1561)
@@ -195,21 +222,14 @@ export function tryOne(at, core, sha, out, run = runLogged, tools = toolsFor, pr
   const knows = script => ownText(script, { root: path.dirname(script) })?.includes("--own-repository") ?? false;
   const check = (script, file) => go(process.execPath, [script, "--base", main, "--own", ...(knows(script) ? ["--own-repository"] : []), "--verdicts", file]);
   const before = path.join(out, "before.json"), after = path.join(out, "after.json");
-  check(scripts.before, before);
-  if (!readJson(before)) return { came: "untried", why: "beforeUnread" };
-  // (git through the one entry, git-entry.mjs, in the environment it gives)
-  const git = args => { const [cmd, a, o] = gitCall(args, { cwd: at, env }); return [cmd, a, o.env]; };
-  const steps = [
-    ["branchRefused", ...git(["switch", "--quiet", "-c", "daily-try"])],
-    ["syncRefused", process.execPath, [scripts.sync, sha], env],
-    ["stageRefused", ...git(["add", "-A"])],
-    ["commitRefused", ...git(["-c", `user.name=${STAND_IN.name}`, "-c", `user.email=${STAND_IN.email}`, "commit", "--quiet", "--no-verify", "-m", "The daily try's sync (never pushed)"])],
-  ];
-  const stopped = steps.find(([, cmd, args, e]) => !run(cmd, args, at, log, e));
-  if (stopped) return { came: "syncFailed", why: stopped[0] };
+  check(baselineCheck(at, copy, core), before);
+  const baseline = verdicts(before);
+  if (!baseline) return { came: "untried", why: "beforeUnread" };
+  const why = syncForTry(at, core, sha, log, env, run);
+  if (why) return { came: "syncFailed", why };
   check(path.join(core, "scripts", "check.mjs"), after);
-  const pair = [readJson(before), readJson(after)];
-  if (!pair[1]) return { came: "afterUnread" };
+  const pair = [baseline, verdicts(after)];
+  if (!pair[1] || (hasJobs(baseline) && !hasJobs(pair[1]))) return { came: "afterUnread" };
   return { came: holds(pair, sha) ? "held" : "tried", pair };
 }
 
@@ -221,7 +241,7 @@ export function runLeg(dir, core, leg, { run = runLogged, tools, sha = (gitSync(
   const priv = ownText(path.join(dir, PRIVATE_FILE), { root: dir }) ?? undefined;
   const r = fs.existsSync(at) ? tryOne(at, core, sha, dir, run, tools, priv) : { came: "untried", why: "notCloned" };
   const counts = trialRecord(sha, "2000-01-01", r.pair ? [r.pair] : []);
-  return { leg, commit: sha, came: r.came, ...(r.why && { why: r.why }), ...Object.fromEntries(COUNTS.map(k => [k, counts[k]])) };
+  return { leg, commit: sha, came: r.came, ...(r.why && { why: r.why }), baselineFromClone: counts.baselineFromClone, ...Object.fromEntries(COUNTS.map(k => [k, counts[k]])) };
 }
 
 const fail = why => { console.error(`FAIL ${why}`); return 1; };
@@ -231,10 +251,12 @@ const whole = v => (/^\d+$/u.test(String(v)) ? Number(v) : NaN);
 // tree or a bare repository) and printed alone; the exit code. No commit to try is no failure: it prints nothing, and
 // the try's steps after it do not run. Main's history unread is one, saying the mend (#1544).
 export function green(root, ask, env = process.env) {
-  const dailyRun = env.GITHUB_REPOSITORY === CORE && env.GITHUB_EVENT_NAME === "schedule" ? env.GITHUB_RUN_ID : "";
+  const { TRIAL_SHA: trial = "" } = env;
+  const dailyRun = trial === "" && env.GITHUB_REPOSITORY === CORE && env.GITHUB_EVENT_NAME === "schedule" ? env.GITHUB_RUN_ID : "";
   let g;
-  try { g = greenMain(root, ask, undefined, undefined, dailyRun); }
+  try { g = greenMain(root, ask, undefined, undefined, dailyRun, trial); }
   catch { return fail(ownMend`main's history could not be read from the core's checkout, so no commit to try was found (not none green). Mend: check out the core with its branch main and its history (actions/checkout with fetch-depth: 0, as own-look.yml's try-list does), then start the look again.`); }
+  if (!g.sha && trial !== "") return fail(ownMend`the requested trial commit could not be confirmed green on main. Mend: check the full SHA on main and its push, scheduled and Windows results, then retry the daily try when the checks pass and can be read in time.`);
   if (g.sha) console.log(g.sha); else console.error(`${g.said}: nothing to try today; the next day's run tries again.`);
   return 0;
 }

@@ -17,6 +17,7 @@ import { reading as shapeReading, rulesOf } from "./dose.mjs";
 import { parseBounded } from "./guards.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { unreadWhy } from "./mend.mjs";
+import { sinceIncluding } from "./moment.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { FIRST, LABEL, LEAST, MEASURES, MONTHS, SAMPLE, corrections, growth, lines, measure, same, windowOf } from "./outcomes.mjs";
 import { ownerOf } from "./releases.mjs";
@@ -61,7 +62,7 @@ export function read(repo, from, to, owner = repo.split("/")[0], ghRaw = ghApi, 
     pulls.push(...rows);
     if (rows.length < 100 || rows.every(p => String(p.updated_at) < iso)) break;
   }
-  const issues = pagesOf(`repos/${repo}/issues?state=all&since=${iso}`, gh).filter(i => !i.pull_request);
+  const issues = pagesOf(`repos/${repo}/issues?state=all&since=${sinceIncluding(from)}`, gh).filter(i => !i.pull_request);
   const notes = n => pagesOf(`repos/${repo}/issues/${n}/comments`, gh).map(c => ({ issue: n, at: c.created_at, login: c.user?.login, user: c.user, body: c.body ?? "" }));
   const events = n => pagesOf(`repos/${repo}/issues/${n}/events`, gh).map(e => ({ event: e.event, at: e.created_at, number: n, label: e.label?.name ?? null }));
   return gather({ repo, owner, to, pulls, issues, notes, events, gh });

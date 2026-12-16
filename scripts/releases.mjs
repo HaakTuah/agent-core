@@ -13,10 +13,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { CORE, OWNER } from "./core-address.mjs";
 import { readCore } from "./core-path.mjs";
+import { aCommit, aRepository, logged } from "./guards.mjs";
 import { slotRows } from "./manifest-rows.mjs";
-import { aRepository, logged } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
-import { ownText } from "./own-read.mjs";
+import { MIB, ownText } from "./own-read.mjs";
 import { MODULES, THERE, leftOut } from "./reading.mjs";
 import { elsewhere, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -180,19 +180,37 @@ export function jumped(old, dir) {
   return !!second && past(old, "refs/heads/main", dir) && !past(second.sha, old, dir);
 }
 
+// A trial may reach further back than the usual search. Keep every newer first parent: a release job
+// there may have tested the requested commit on Windows (#2613). One MiB of history, 40 digits and LF per SHA.
+function mainCommits(repo, depth, trial) {
+  if (trial !== "" && !aCommit(trial)) return [];
+  const count = trial ? Math.floor(MIB / 41) : depth;
+  const history = inBare(repo, ["rev-list", "--first-parent", "-n", String(count), "refs/heads/main"],
+    trial ? { timeout: 30000, killSignal: "SIGKILL" } : {});
+  const shas = history.trim().split("\n").filter(x => SHA.test(x));
+  return trial ? shas.slice(0, shas.indexOf(trial) + 1) : shas;
+}
+
 // Following main (#733): newest of its last `depth` first parents whose push passed and whose scheduled and Windows checks
-// passed where they ran (#2613). `ask` returns the route's answer as text. No such commit or no answer: null SHA.
+// passed where they ran (#2613). For a trial (#2023) only the requested SHA may stand. Allow five minutes for that
+// reading, leaving the rest of try-list's ten minutes to count the projects. No such commit or no answer: null SHA.
 // `dir` holds refs/heads/main in a bare repository or a work tree. Unreadable history throws.
-export function greenMain(dir, ask = undefined, depth = 30, now = () => performance.now(), dailyRun = "") {
+export function greenMain(dir, ask = undefined, depth = 30, now = () => performance.now(), dailyRun = "", trial = "") {
+  const until = trial ? now() + 300000 : Infinity;
   const repo = gitDirOf(dir), blocked = new Set();
-  const shas = git(["rev-list", "--first-parent", "-n", String(depth), "refs/heads/main"], repo).split("\n").filter(x => SHA.test(x));
+  const shas = mainCommits(repo, depth, trial);
   const readGit = (args, timeout) => inBare(repo, args, { timeout, killSignal: "SIGKILL" });
   for (const [i, sha] of shas.entries()) {
     try {
-      if (!checksAt(sha, { ask, now, readGit, held, blocked, dailyRun })) continue;
+      if (!checksAt(sha, { ask, now, readGit, held, blocked, dailyRun, until })) continue;
     } catch { return { sha: null, said: `the host could not be asked (gh signed in answers it) or the checks and their targets could not be read in time, so no commit is taken` }; }
+    if (trial) {
+      if (sha === trial) return { sha, said: `the requested commit of main at ${sha.slice(0, 7)} passed its checks` };
+      continue;
+    }
     return { sha, said: i === 0 ? `the core's main is at ${sha.slice(0, 7)}, its checks all passed` : `the core's main is at ${shas[0].slice(0, 7)}, whose checks have not all passed; the newest whose have is ${sha.slice(0, 7)}, ${i} commits back` };
   }
+  if (trial) return { sha: null, said: "the requested commit could not be confirmed green on main" };
   return { sha: null, said: `none of the last ${shas.length} commits of the core's main has passed all its checks yet` };
 }
 

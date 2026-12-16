@@ -49,22 +49,25 @@ point 1) use the revision and fallback row, including for design. Use the app ro
 mean a second tool is needed: a fresh session of the same tool serves. Reason: a reviewer that wrote the change reads
 its own intent instead of the diff. Held by nothing yet: builder and reviewer post under one login (#187).
 
-**The rules name tiers, never a model** (#467). By default a rule names the tier a job takes, with its effort:
+**The rules name tiers, never a model** (#467). Assign by job and effort.
 
 | Tier | Its jobs | Effort |
 | --- | --- | --- |
-| Strongest | the main lane, design readings and the *hard work*, the orchestrator, the adviser, the revision's and fallback reviewers, the design and leanness checks, the stand-in, the auditor, a choice's challenger, blind picker and judge, escalation's first step, a helper that needs design judgement | high |
-| Middle | routine lanes (polish, docs, splits, tests) and parallel helpers (`tasks/helpers.md`) | high for a builder; a helper medium, high for the hard work |
+| Strongest | main lane, design readings, *hard work*, orchestrator, adviser, revision's and fallback reviewers, design and leanness checks, stand-in, auditor, choice's challenger, blind picker and judge, first escalation, helpers needing design judgement | high |
+| Middle | routine lanes (polish, docs, splits, tests) and parallel helpers (`tasks/helpers.md`) | builders high, helpers medium (hard work high) |
 | Light | search | low |
-| Scarce top | planning design, escalation's last step, work the owner gives it by name | high |
+| Scarce top | planning design, final escalation, work the owner assigns by name | high |
 
-Each tool's part maps the tiers to its models, with the day its documentation was read; where it offers several
-providers', the owner's preference decides, else the models that passed the staged cases. With no map, or a mapped
-model gone, whoever starts the session picks by the jobs, or takes the tool's automatic choice, and the PR says which
-tool, model and effort built it. It does not mean the models are equal, that one provider is preferred by rule, or that
-a session picks its own. Reason: a running session can seldom change its model, and one left to choose takes the
-strongest, which the owner's usage pays for. Held by `scripts/general.mjs` and `scripts/tools-offer.mjs`; what built
-a PR, by nothing yet.
+Whoever starts the session uses the tool's dated map. Keep qualifications, pins and project overrides.
+Across providers use owner preference, else models passing staged cases. Prefer suitable
+native family aliases. Match exact IDs and efforts to actual offers. Prefer the family's current
+suitable generation by capability, results and cost, never number alone. Reassess on material
+model, capability, price, result or effort changes. Reuse evidence between changes.
+The one condition that changes it is no match, discovery or control. Use a permitted qualified
+fallback by job, even automatic.
+In PRs and comparisons keep tool and exact IDs. Separate requests and inheritance from verified
+model and effort (else unknown).
+Reason: fixed defaults age. Held in part by `scripts/general.mjs` and `scripts/tools-offer.mjs`.
 
 **Planning design** is asked at most once per task (its PR says when it was), when it needs a new or better plan.
 

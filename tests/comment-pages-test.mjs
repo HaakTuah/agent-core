@@ -1,0 +1,99 @@
+// #2574: keep only what a comment reader needs, count a page before filtering it and never report partial coverage.
+import assert from "node:assert/strict";
+import { CODEX } from "../scripts/review-codex.mjs";
+import * as reviews from "../scripts/review-record.mjs";
+import * as prune from "../scripts/pruning-read.mjs";
+import * as records from "../scripts/stand-in-record.mjs";
+import { weakOf } from "../scripts/check-cost.mjs";
+import { pagesOf } from "../scripts/labels.mjs";
+import { dueIssue, readFrom } from "../scripts/stand-in-missed.mjs";
+
+const repo = "o/r", owner = "o", filed = "2026-10-10T00:00:00Z", at = "2026-10-11T00:00:00Z";
+const idea = { number: 1, created_at: filed, user: { login: owner } };
+const comment = { issue_url: "issues/2", created_at: at, user: { login: "O" }, body: "The stand-in's verdict: yes, sure." };
+const full = JSON.stringify(Array(100).fill({ ...comment, body: "an unrelated comment" }));
+const asked = [];
+function gh(route) {
+  asked.push(route);
+  if (route.includes("/issues?")) return JSON.stringify([idea]);
+  if (route.includes("/events?")) return "[]";
+  if (route.endsWith("page=1")) return full;
+  return JSON.stringify([{ ...comment, user: { login: "other" } }, comment]);
+}
+
+const read = readFrom(repo, owner, gh);
+assert.equal(read.comments.length, 1, "drop unrelated and other accounts' comments, including a whole page");
+assert.match(asked[1], /issues\/comments\?.*since=2026-10-09T23:59:59Z&per_page=100&page=1$/u);
+assert.match(asked[2], /&page=2$/u);
+assert.match(dueIssue({ repo, owner }, gh).body, /#1 .*missed by the call whose verdict stands on #2/u);
+assert.equal(dueIssue({ repo, owner }, route => {
+  assert.match(route, /issues\?/u);
+  return "[]";
+}).body, null, "no ideas need no comment history");
+let count = 0;
+const emptyPage = JSON.stringify(Array(100).fill(null));
+const lastShort = pagesOf("comments", () => ++count < 500 ? emptyPage : JSON.stringify([...Array(98).fill(null), comment]), c => c);
+assert.deepEqual(lastShort, [comment]);
+count = 0;
+const capped = dueIssue({ repo, owner }, route => {
+  if (route.includes("/issues?")) return JSON.stringify([idea]);
+  count++;
+  return emptyPage;
+});
+assert.equal(count, 500);
+assert.match(capped.unread, /500/u);
+assert.equal(capped.body, null);
+let projected = 0;
+const rows = pagesOf("comments", route => {
+  if (route === "comments?per_page=100&page=1") return full;
+  assert.equal(route, "comments?per_page=100&page=2");
+  assert.equal(projected, 100, "reduce each page before asking for another");
+  return JSON.stringify([comment]);
+}, c => { projected++; return c.body === comment.body ? c.created_at : null; });
+assert.deepEqual(rows, [at]);
+console.log("ok   comments reduced before the next page, partial history unread and only relevant dates read");
+for (const bad of ["", "null", "{}", "<body>", "../page", JSON.stringify(Array(101).fill(null))]) {
+  const failed = dueIssue({ repo, owner }, route => route.includes("/issues?") ? JSON.stringify([idea]) : bad);
+  assert.ok(failed.unread && failed.body === null);
+}
+const unknown = readFrom(repo, owner, route => {
+  assert.ok(!route.includes("since="));
+  return JSON.stringify(route.includes("/issues?") ? [idea, { ...idea, number: 3, created_at: "../day" }] : [comment]);
+});
+assert.equal(unknown.comments.length, 1);
+
+const record = open => records.recordOf(repo, owner, open, (route, jq, keep) => {
+  if (route.includes("/issues?")) return [["1", "Missing", "O", false, filed], ["2", "Later", "o", false, at], ["3", "Pull", "o", true, at]];
+  assert.equal(route.endsWith("since=2026-10-09T23:59:59Z"), open);
+  return [["2", at, "o", "The stand-in's verdict matched"], ["2", filed, "O", "The stand-in's verdict: later, sure."],
+    ["1", filed, "other", comment.body], ["4", at, "o", "unrelated"]].map(keep).filter(Boolean);
+});
+assert.match(record(false), /from 4 comments:[\s\S]*sure later 1[\s\S]*matched 1 \(sure: 1 of 1\)/u);
+assert.match(record(true), /no verdict of the stand-in's: 1\n  #1 Missing[\s\S]*"later": 1\n  #2 Later$/u);
+
+const bot = { login: CODEX, type: "Bot" };
+const find = { user: bot, body: "<!-- codex-security-review-finding:v1 -->\n![P1 Badge]\nRule: core/tasks/x.md: One" };
+const review = { user: { login: "O" }, body: "Code review: read\nRule: tasks/x.md: Two" };
+const pull = { number: 7, created_at: filed, merged_at: at };
+const span = { owner, repo, from: filed, to: "2026-10-12T00:00:00Z" };
+const inline = { ...find, pull_request_url: "pulls/8", created_at: at, path: "x.yml", original_line: 8 };
+const pruning = await prune.findingsOf({ ...span, gh: route => {
+  if (route.includes("/pulls?")) return JSON.stringify([pull]);
+  assert.ok(route.includes("?since=2026-10-09T23:59:59Z&sort=created&direction=asc&per_page=100&page=1"));
+  if (route.includes("/issues/comments")) return JSON.stringify([null, { ...review, issue_url: "issues/7" }]);
+  return JSON.stringify([{ ...inline, diff_hunk: "discard", user: { ...bot, id: 1 } }, { ...inline, pull_request_url: "pulls/7" }, { ...inline, in_reply_to_id: 4 }]);
+} });
+assert.deepEqual(pruning.findings, new Map([["tasks/x.md: one", 1], ["tasks/x.md: two", 1]]));
+assert.equal(pruning.inline.length, 2);
+assert.ok(!("diff_hunk" in pruning.inline[0]) && !("id" in pruning.inline[0].user));
+assert.deepEqual(weakOf(pruning.inline, { ...span, steps: { "x.yml": [{ name: "a", lines: [8, 9] }] }, known: ["x.yml#a"] }), { "x.yml#a": 2 });
+
+const mark = { ...review, issue: 7, login: "O" }, bug = { ...mark, issue: 9 }, receipt = { issue: 7, ...find };
+const result = reviews.commentsOf(repo, [pull], [{ number: 9 }], owner, (route, jq, keep) => {
+  assert.match(jq, /@json$/u);
+  const projected = route.includes("/issues/comments") ? [mark, receipt, bug, { ...mark, issue: 8 }, { ...mark, login: "other" }]
+    : [{ ...find, pull: 7 }, { ...find, pull: 8 }, { ...find, pull: 7, in_reply_to_id: 1 }];
+  return projected.map(keep).filter(Boolean);
+});
+assert.deepEqual(result, { issueComments: [mark, receipt, bug], inline: [{ ...find, pull: 7 }] });
+console.log("ok   hostile pages unread, review threads retained, weak checks include unmerged pulls");

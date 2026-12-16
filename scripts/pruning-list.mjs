@@ -1,7 +1,7 @@
 // The list a pruning prints (split from pruning.mjs, #888; core-changes/holders.md, "Rules are pruned by their numbers"; #303): pure
 // functions over the rules, their numbers, the checks' steps and the record, which read nothing from the host, and the
 // proposals folder UNHELD. pruning.mjs, beside this file, says what the list holds and exports these.
-import { UNHELD, ordered } from "./pruning-record.mjs";
+import { UNHELD, ordered, overlapNote } from "./pruning-record.mjs";
 import { changes, reaches, costs, step, costSaid, costOrder, checkFiles, ever } from "./pruning-questions.mjs";
 import { byReason, decisions, note, proposal } from "./pruning-note.mjs";
 import { ROOT } from "./rules.mjs";
@@ -92,13 +92,13 @@ export function formsMend(proposals) {
   return lacking.length ? own`the pruning cannot end while ${lacking.length} proposal${lacking.length === 1 ? "" : "s"} for a case, a move or a removal give${lacking.length === 1 ? "s" : ""} neither form nor why none exists: ${lacking.map(k => `${UNHELD}/${entryFile(k)} (${flat(k)})`).join("; ")}. Mend: in each file, add "form", a slightly different form of the rule whose breach a check reads without guessing, or "noForm", why none exists (tasks/rules.md, "A rule is written in the form a check can hold"), and run --record again` : null;
 }
 
-// The list's leading lines: each rule of `all` whose key `none` (holders.mjs's rules with no holder) names, those
-// `starts` or `toolStarts` (the rules of a tool's part, read at the start of that tool's sessions) names first, each with
-// its proposal of `proposals`; then the proposals whose rule now has a holder or no
-// longer stands.
-export function unheldLines({ all, none = [], starts, toolStarts = new Set(), proposals = {}, numbers = {}, wrong = null }, refs) {
+// The list's leading lines: each floor or module rule of `all` whose key `none` (holders.mjs) names, those `starts`
+// or `toolStarts` names first, each with its proposal. Proposals outside `none` and `ownNone` (the core's own rules
+// with no holder) are stale: their rule has gained a holder or no longer stands.
+export function unheldLines({ all, none = [], ownNone = [], starts, toolStarts = new Set(), proposals = {}, numbers = {}, wrong = null }, refs) {
   const first = r => starts.has(r.key) || toolStarts.has(r.key);
-  const without = new Set(none), keys = all.filter(r => without.has(r.key)), rest = Object.keys(proposals).filter(k => !without.has(k));
+  const unheld = new Set(none), ownUnheld = new Set(ownNone);
+  const keys = all.filter(r => unheld.has(r.key)), rest = Object.keys(proposals).filter(k => !unheld.has(k) && !ownUnheld.has(k));
   const fault = refs?.indexed && wrong ? `Some proposal files could not be read. See --full for each file and its mend` : wrong;
   if (!keys.length && !rest.length) return fault ? [`- ${fault}.`] : [];
   const say = r => {
@@ -133,7 +133,7 @@ function judged(r, { named, numbers, cases, steps, starts, toolStarts, called, h
 // A listed rule's line: its step, the question that decided it, each answer and its numbers.
 const lineOf = (r, { a, s }, n, now) => `- ${r.key}: ${s.what} Decided by: ${s.question}. Changes what happens: ${a.changes.answer}, ${a.changes.why.join("; ")}. Reaches the session: ${a.reaches.answer}, ${a.reaches.why.join("; ")}. Costs where it lives: ${costSaid(a.cost)}. Its number: ${n ?? "none named"}; cited ${now.cited?.[r.key] ?? 0} times.`;
 
-const reading = (p, now, seen) => `- Read: the pruning of ${now.at}, against ${p.at(-2)?.at ?? "none before it"}; ${Object.keys(now.without ?? {}).length} staged cases run with their rules taken out; counts from ${now.from ?? "the start"}, over ${now.merged ?? "an uncounted number of"} merged pull requests; checks' fires from ${seen.from ?? "the start"}, ${seen.whole ? "the core's start" : "not reaching back to the core's start"} (\`scripts/pruning.mjs\`).`;
+const reading = (p, now, seen) => `- Read: the pruning of ${now.at}, against ${p.at(-2)?.at ?? "none before it"}; ${Object.keys(now.without ?? {}).length} staged cases run with their rules taken out; counts from ${now.from ?? "the start"}, over ${now.merged ?? "an uncounted number of"} merged pull requests; step failures counted from ${seen.from ?? "the start"}, ${seen.whole ? "the core's start" : "not reaching back to the core's start"} (\`scripts/pruning.mjs\`).`;
 
 // The list's lines. `all`: the rules (rules.mjs's); `named`: the entries' "holder"; `numbers`: their "number";
 // `record`; `cases`: the staged cases ({ name, holds }); `steps`: the workflows' steps, { path: [{ name, run }] };
@@ -141,8 +141,8 @@ const reading = (p, now, seen) => `- Read: the pruning of ${now.at}, against ${p
 // day of the core's first commit, or null where git cannot say (the fires counted reach back to it); `called`: for
 // each rule file reading.mjs picks for a task, what picks it; `hooks`: the scripts a hook runs at the action;
 // `joined(r)`: how many merged pull requests came under the rule since it joined, or null, asked only of a rule that
-// would move or go; `none`: the keys of the rules with no holder (holders.mjs), and `proposals`, UNHELD's, which lead
-// the list, those of `toolStarts` sorted with a role's start. Each rule is answered the three questions
+// would move or go; `none`, `ownNone`, `proposals`: the inputs to unheldLines, which lead the list, those of
+// `toolStarts` sorted with a role's start. Each rule is answered the three questions
 // (pruning-questions.mjs); a rule that moves or goes is listed first, then one that may be made cheaper, costliest
 // first (costOrder), then the count of those that stay. Where the list would exceed one note, only the rendering is
 // repeated in short form, never the decisions or the calls to git. `full` always prints the detailed list.
@@ -169,9 +169,12 @@ export function list(input) {
     ...first(refs),
     reading(p, now, seen),
     ...(goes.length ? [] : ["- Nothing moves or goes: every rule judged changes what happens and reaches the session."]),
+    "- A failed step counts toward change. A shared step cannot identify which check failed. An intervention alone cannot show harm prevented. Silence cannot rule out deterrence. Compare the outcome with and without the rule in staged cases and examine what correction reports attribute to it. Say where the benefit remains unknown.",
     ...(refs ? decisions(rows, refs, now, numbers) : rows.map(x => lineOf(x.r, x, numbers[x.r.key], now))),
     `- Stays: ${stays} rule${stays === 1 ? "" : "s"} read on need, with no check that costs, that change what happens and reach the session, however rarely they fire.`,
     ...costLines(p),
+    ...(now.to ? [`- Runs created from ${now.from} up to but excluding ${now.to}.`] : []),
+    ...overlapNote(p),
     ...closing({ all, numbers, now, early, unjudged, unread }, refs),
   ], [`- ${goes.length} move or go, ${cheaper.length} may be made cheaper, ${stays} stay, ${early.length} too early, ${unread.length} unknown joining date, ${unjudged.length} not judged for lack of evidence.`]);
 }

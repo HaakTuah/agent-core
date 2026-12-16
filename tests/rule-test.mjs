@@ -143,7 +143,9 @@ ok(titlesOf(ctx.all, [fs.readFileSync(path.join(root, "roles/shared/inbox.md"), 
 // ---- run as a project's session runs it, from its root ----
 const dir = scratchDir("rule-");
 {
-  fs.writeFileSync(path.join(dir, "core-manifest.md"), `# Core manifest\n\nCore: ${CORE} at ${"a".repeat(40)}, copied whole under core/ (never edited here).\n\n## Names\n- A task: an entry of \`docs/Q.md\`.\n\n## Slots\n| Slot | Here |\n| --- | --- |\n| *progress file* | \`docs/Q.md\` |\n`);
+  const file = path.join(dir, "core-manifest.md");
+  const header = `# Core manifest\n\nCore: ${CORE} at ${"a".repeat(40)}, copied whole under core/ (never edited here).\n\n## Names\n- A task: an entry of \`docs/Q.md\`.\n\n## Slots\n| Slot | Here |\n| --- | --- |\n`;
+  fs.writeFileSync(file, `${header}| *progress file* | \`docs/Q.md\` |\n`);
   const one = run(["core/roles/shared/inbox.md: The progress file holds order only"], dir);
   ok(one.code === 0 && one.out.startsWith("**The progress file (`docs/Q.md`) holds order only**") && one.out.includes("In this project, a task: an entry of `docs/Q.md`."),
     "from a project's root, a rule asked by its path in the copy is given with the project's own slots and names", one.out);
@@ -154,6 +156,39 @@ const dir = scratchDir("rule-");
   const below = run(["core/roles/shared/inbox.md: The progress file holds order only"], path.join(dir, "docs"));
   ok(below.code === 1 && /Mend: run it from the project's root/u.test(below.out) && !below.out.includes(dir), "run from a folder that is neither a project's root nor the core's, it fails rather than fill the core's slots, naming no absolute path", below.out);
   ok(none.code === 1 && /^FAIL: .*Mend: /mu.test(none.out) && bare.code === 1 && /^FAIL: .*Mend: /mu.test(bare.out), "a rule it cannot find, or no rule asked, fails with its mend");
+  const ask = name => run(["--slot", name], dir);
+  const project = ask("progress file"), core = run(["--slot", "progress file"], root), read = ask("test runners");
+  ok(project.out.includes("core-manifest.md:") && project.out.includes("`docs/Q.md`") && project.out.includes("core/scripts/slots.json")
+    && core.out.includes("AGENTS.md") && core.out.includes("`QUEUE.md`"), "the slot names the local source and the definition it overrides");
+  ok(read.out.includes("scripts/runners.mjs") && read.out.includes("No live settings") && ask("unknown").code === 1, "a reader is a pointer only, an unknown name an error");
+  fs.appendFileSync(file, "| *report* | |\n");
+  ok(ask("report").code === 1, "an empty local row is distinct from no row");
+  fs.appendFileSync(file, "| *other builders' checks* | make test |\n");
+  const quick = ask("quick check");
+  ok(quick.code === 0 && quick.out.includes("make test") && quick.out.includes("core-manifest.md:"), "a default can name a local choice");
+  fs.appendFileSync(file, "| *other builders' checks* | npm test |\n");
+  const clash = ask("quick check");
+  ok(clash.code === 1 && clash.out.includes("Mend:") && !clash.out.includes("npm test"), "a disagreement has no silent winner");
+
+  const lookup = (...lines) => {
+    fs.writeFileSync(file, header + [...lines, ""].join("\n"));
+    return ask("progress file");
+  };
+  const glossary = lookup("| *progress file* | `docs/Q.md` |", "", "## Glossary", "| *progress file* | Here is an example. |");
+  ok(glossary.code === 0 && glossary.out.includes("core-manifest.md:11 — `docs/Q.md`"),
+    "a glossary row does not compete with the Slots declaration", glossary.out);
+  const hidden = lookup("<!--", "| *progress file* | `docs/Q.md` |", "-->", "", "## Examples", "| *progress file* | `docs/Q.md` |");
+  ok(hidden.code === 0 && hidden.out.includes("core-manifest.md:12 — `docs/Q.md`"),
+    "the lookup names the row the printer reads even inside a comment", hidden.out);
+  const inline = lookup("| *progress file* | `docs/Q.md` <!-- note --> |");
+  ok(inline.code === 0 && inline.out.includes("core-manifest.md:11 — `docs/Q.md` <!-- note -->"),
+    "an inline comment does not obscure the source of the wording the printer reads", inline.out);
+  const omitted = lookup();
+  ok(omitted.code === 0 && omitted.out.includes("core/scripts/slots.json — `docs/PROGRESS.md`"),
+    "an omitted slot uses the core's default", omitted.out);
+  const malformed = lookup("| *progress file* | `docs/Q.md` | extra |");
+  ok(malformed.code === 1 && malformed.out.includes("Mend:") && context(dir).own.get("progress file") === "`docs/Q.md`",
+    "an extra cell makes the source unclear while the printer still fills the same wording", malformed.out);
 }
 
 // ---- a check that fired (#692, point 12; tasks/tests.md, "A check that fires names its rule, and the session it stopped says whether it fired rightly") ----

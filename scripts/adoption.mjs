@@ -3,7 +3,7 @@
 // from an empty repository to the copy's verdict, the starter kit of that commit run in one (its init.mjs, which ends
 // with attached.mjs; at a commit whose kit does not, attached.mjs run after it, timed too); second, the bytes a builder
 // reads at its start, as that commit's size.mjs counts them. Each commit is run from a worktree of this clone, so its
-// own scripts are what is timed. It writes nothing in the clone but the worktrees it takes out again. It fails where
+// own scripts are what is timed. A worktree it cannot safely remove is left for recovery. It fails where
 // the commit's verdict is not `attached: yes`, or the run passes ten minutes; a number that grew past the newest
 // release's it names, and fails nothing on it. Its last line, ANSWER's, is what a trial's record takes of it (#1113).
 // Git and Node's own modules only.
@@ -18,6 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { plainEnv, releasesIn } from "./releases.mjs";
+import { addWorktree, recordScratch, removeWorktree, scratchProblem } from "./remove-worktree.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { started } from "./started.mjs";
@@ -52,11 +53,14 @@ export const bytesOf = text => {
 
 // The two numbers of the commit `sha`, its kit run in an empty repository under `tmp`: { sha, seconds, verdict, bytes,
 // wrong }, `wrong` saying what could not be run.
-export function measure(sha, tmp) {
+export function measure(sha, tmp, made = new Map()) {
   const tree = path.join(tmp, `core-${sha.slice(0, 12)}`), project = path.join(tmp, `project-${sha.slice(0, 12)}`);
-  git(["worktree", "add", "-q", "--detach", tree, sha]);
+  const copies = [];
+  let result, problem;
   try {
+    addWorktree(copies, ROOT, tree, sha, plainEnv());
     fs.mkdirSync(project);
+    recordScratch(made, project, "project");
     git(["init", "-q", "-b", "main"], project);
     const node = (args, cwd, timeout) => spawnSync(process.execPath, args, { cwd, encoding: "utf8", timeout: timeout * 1000, maxBuffer: 1 << 26 });
     const start = Date.now();
@@ -68,10 +72,14 @@ export function measure(sha, tmp) {
     const seconds = Math.round((Date.now() - start) / 100) / 10;
     const bytes = bytesOf(node([path.join(tree, "scripts", "size.mjs")], tree, 120).stdout);
     const wrong = kit.status !== 0 ? `its starter kit stopped: ${String(kit.error ?? kit.stderr ?? "").trim().split("\n").at(-1)}` : null;
-    return { sha, seconds, verdict, bytes, wrong };
+    result = { sha, seconds, verdict, bytes, wrong };
   } finally {
-    git(["worktree", "remove", "--force", tree]);
+    if (copies.length) problem = removeWorktree(copies[0]);
+    // If measurement threw, report the retained checkout without replacing the original exception.
+    if (problem && !result) console.error(`FAIL: ${problem}`);
   }
+  if (problem) throw new Error(problem);
+  return result;
 }
 
 // Which of the two numbers grew past `before`'s, or null where there is none to stand beside.
@@ -109,8 +117,11 @@ function run(argv) {
   const newest = o.against ? null : releasesIn(git(["rev-parse", "--absolute-git-dir"]), at).find(r => r.sha !== at);
   const against = o.against ? commit(o.against) : newest?.sha ?? null;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "adoption-"));
+  const made = new Map();
+  const now = measure(at, tmp, made), before = against && against !== at ? measure(against, tmp, made) : null;
+  const problem = scratchProblem(tmp, { root: ROOT, env: plainEnv() }, { made });
+  if (problem) throw new Error(problem);
   try {
-    const now = measure(at, tmp), before = against && against !== at ? measure(against, tmp) : null;
     const { lines, passes } = said(now, before, newest?.name ?? o.against);
     console.log([...lines, answerOf(now, before, newest?.name ?? o.against)].join("\n"));
     if (!passes) process.exitCode = 1;

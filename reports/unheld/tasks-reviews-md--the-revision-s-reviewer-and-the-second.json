@@ -1,6 +1,0 @@
-{
-  "rule": "tasks/reviews.md: The revision's reviewer and the second",
-  "mark": "case",
-  "why": "The host counts verdicts under one login. A staged case could compare the same proposal with direct delivery and with a hosted second, recording the separate launches, functions, verdicts and the fallback where the app gives no sign.",
-  "noForm": "Session links as proposed for the fallback reviewer are unavailable in some tools. Even where present, a link in a comment cannot prove who received the brief, what they read or whether they worked independently."
-}

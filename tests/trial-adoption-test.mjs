@@ -65,11 +65,11 @@ ok(/takes one `--adoption/.test(refusal([TRIED, "--adoption", "f", "--adoption",
 let made = 0;
 const printedMend = String(trialAt(TRIED, () => "").held ?? "");
 const commands = [...printedMend.matchAll(/`(node scripts\/release\.mjs --trial [^`]+)`/g)].map(m => m[1]);
-const options = c => trialOptions(TRIED, c.replace("<the commit tried>", TRIED).replace(/<[^>]+>/g, () => file(`given-${++made}.txt`, "")).split(" ").slice(4));
+const options = c => trialOptions(TRIED, c.replace("<the commit tried>", TRIED).replace("<run id>", "23").replace(/<[^>]+>/g, () => file(`given-${++made}.txt`, "")).split(" ").slice(4));
 const [withProjects, noProject] = commands.map(options);
 ok(JSON.stringify(commands) === JSON.stringify([RECORD, RECORD_ALONE])
   && [withProjects, noProject].every(o => o.refused === null && typeof o.measured === "string")
-  && withProjects.files.length === 2 && withProjects.syncs.length === 1 && withProjects.drafts.length === 1 && noProject.files.length === 0,
+  && withProjects.run === 23 && withProjects.syncs.length === 1 && withProjects.drafts.length === 1 && noProject.run === undefined,
   "the mend of a cut held for its trial prints the commands that record one, with the projects tried and with none, and --trial takes each with its --adoption",
   printedMend);
 

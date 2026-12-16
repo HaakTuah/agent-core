@@ -166,16 +166,37 @@ try {
   const tip = commit(head), withTrial = fetched();
   const tried = { ...windows, name: "upgrade (windows-latest, older-npm, the release)" };
   const jobs = (...rows) => ({ jobs: rows, total_count: rows.length });
-  function following(runs, first, second, repo = withTrial, last = tip) {
+  function following(runs, first, second, repo = withTrial, last = tip, trial = "") {
     return greenMain(repo, route => {
       if (route.includes("/4/jobs?")) return JSON.stringify(first);
       if (route.includes("/5/jobs?")) return JSON.stringify(second);
       const params = new URLSearchParams(route.split("?")[1]), event = params.get("event");
       const all = params.get("head_sha") === last ? runs : [push, hourly];
       return JSON.stringify(list(all.filter(r => !event || r.event === event)));
-    }, 3).sha;
+    }, 3, undefined, "", trial).sha;
   }
   const atTip = [push, release], mixed = jobs({ ...windows, conclusion: "success" }, tried);
+  const pinned = (runs, first) => following(runs, first, null, withTrial, tip, c4);
+  assert.equal(pinned([push]), c4, "a newer green commit cannot replace a trial's requested commit");
+  assert.equal(pinned(atTip, mixed), null, "a newer failed upgrade of the trial's commit prevents trying it");
+  assert.equal(pinned(atTip, jobs(windows)), c4, "a newer failure on main alone leaves a trial of A clear");
+  assert.equal(pinned(atTip, { jobs: [windows], total_count: 2 }), null, "a missing job may have tested the trial's commit");
+  assert.equal(pinned([push, { ...release, status: "queued", conclusion: null }]), null, "a pending upgrade might test the trial's commit");
+  assert.equal(greenMain(dir, answers([push, versions]), 2, undefined, "", c4).sha, null, "a failed schedule holds a pinned commit");
+  assert.equal(greenMain(dir, answers([push, failed]), 2, undefined, "", c4).sha, null, "a failed full run holds a pinned commit");
+  assert.equal(greenMain(dir, answers([push]), 1, undefined, "", c3).sha, c3, "a pinned trial can reach behind the usual search depth");
+  elapsed = 0;
+  const trialLimits = [];
+  const end = greenMain(dir, (route, timeout) => {
+    trialLimits.push(timeout);
+    elapsed += 500;
+    return answers([push])(route);
+  }, 2, () => {
+    if (elapsed === 0) { elapsed = 299500; return 0; }
+    return elapsed;
+  }, "", c3);
+  assert.equal(end.sha, null, "a trial cannot take a late answer");
+  assert.deepEqual(trialLimits, [500], "the remaining time for all commits limits the next read");
   assert.equal(following(atTip, mixed), c3, "B's failed upgrade of A holds A too, leaving C");
   assert.equal(following(atTip, jobs(windows, { ...tried, conclusion: "success" })), c4, "a failure on main alone leaves A clear");
   assert.equal(following(atTip, jobs(cut, { ...tried, conclusion: "success" })), tip, "a refused cut alone leaves B clear");
