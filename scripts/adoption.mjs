@@ -106,6 +106,10 @@ function growthOf(now, before) {
   return { grew, uncompared };
 }
 
+/**
+ * @param {{ grew: string[], uncompared?: string[] }} comparison Legacy records can omit comparison coverage.
+ * @param {(names: string) => string} sayGrew
+ */
 export function growthSaid({ grew, uncompared }, sayGrew) {
   const growth = grew.length ? sayGrew(grew.join(" and ")) : "";
   if (uncompared === undefined) return growth || "no growth was recorded";
