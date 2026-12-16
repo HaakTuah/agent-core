@@ -15,7 +15,7 @@ import { tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const shown = fns => fns.map(f => `${f.name}:${f.line}:${f.lines}:${f.depth}:${f.branches}`);
+const shown = (fns, describe = f => `${f.name}:${f.line}:${f.lines}:${f.depth}:${f.branches}`) => fns?.map(describe) ?? "functions unavailable";
 
 // ---- C# ----
 const board = `using System;
@@ -69,7 +69,7 @@ ok(same(nested.namespaces, ["A", "A.B", "E"]) && same(nested.types, ["A.B.C", "A
 // C#'s usings, declarations, tokens and comments on the parser (#530, item 6): where the lexer misread, as the trial old
 // against new found, and where the grammar cannot read a file whole
 const csMisread = readCsharp("namespace N {\n  class A<T> where T : class\n  {\n    void M() { foreach (var x in y) { } var s = @\"\"\"q\"\"\"; DateTime.Now.ToString(); }\n    double d = 1e-9 + 1.5.GetHashCode();\n  }\n}\n");
-ok(same(csMisread.types, ["N.A"]) && csMisread.toks.some(t => t.v === "1e-9") && csMisread.toks.filter(t => t.v === "DateTime").length === 1 && csMisread.functions.length === 1,
+ok(same(csMisread.types, ["N.A"]) && csMisread.toks.some(t => t.v === "1e-9") && csMisread.toks.filter(t => t.v === "DateTime").length === 1 && csMisread.functions?.length === 1,
   "C#: a class constraint before in names no type, a verbatim string that opens with escaped quotes is no raw string, and a number with its exponent is one token", JSON.stringify([csMisread.types, csMisread.functions]));
 const csLines = readCsharp("var s = @\"\n#not a directive\n\";\n#if A\nint x = 1; // one\n#else\nint x = 2; /* two\r\n   lines */\n#endif\nusing global::G.H;\n");
 ok(same(csLines.comments.map(c => `${c.line}:${c.text}`), ["5: one", "7: two\r", "8:   lines "]) && csLines.usings.length === 0 && csLines.toks.filter(t => t.v === "x").length === 2,
@@ -410,8 +410,11 @@ ok(sized(LARGEST.csharp / 9).length <= LARGEST.csharp && same(shown(readCsharp(s
   "C#: a file past the largest the grammar is given is lost unread, and one under it is read whole");
 // (and one within the largest size whose tree holds more nodes than the most a reader walks, lost unread: #880)
 const csNodes = n => `class A { void M() { F(a${",a".repeat(n)}); } }\n`;
-ok(csNodes(MOST_NODES / 3 + 100).length <= LARGEST.csharp && readCsharp(csNodes(MOST_NODES / 3 + 100)).functions === null && same(shown(readCsharp(csNodes(MOST_NODES / 6)).functions), ["M:1:1:0:0"]),
-  "C#: a file within the largest size whose tree holds more nodes than the most a reader walks is lost unread, and one under it is read whole");
+const csAbove = csNodes(MOST_NODES / 3 + 100);
+const csRejected = csAbove.length <= LARGEST.csharp && readCsharp(csAbove).functions === null;
+const csBelow = csRejected && shown(readCsharp(csNodes(MOST_NODES / 6)).functions);
+ok(csRejected && same(csBelow, ["M:1:1:0:0"]),
+  "C#: a file within the largest size whose tree holds more nodes than the most a reader walks is lost unread, and one under it is read whole", csRejected ? JSON.stringify(csBelow) : "the larger tree did not meet the rejection check");
 // A reader of the test's own, run in the parser's thread as any reader is (inParser): the thread's id, a fault of the
 // parser's WebAssembly thrown as the parser's own would be, and the text csharp-text.mjs gives the parser for a file.
 const own = `data:text/javascript,${encodeURIComponent(`import { threadId } from "node:worker_threads"; import { asIdentifiers } from ${JSON.stringify(new URL("../scripts/csharp-text.mjs", import.meta.url).href)};
@@ -465,16 +468,19 @@ const blockErrors = ["static class P\n{\n    extension(int x)\n    {\n        pu
 // (a < or > in a comment among a block's type arguments counts for none: its keyword is kept, never written as a word;
 // #1763, point 3)
 const commented = "static class P { extension<T /* > */>(T x = 1) { public void D() { } } }\n";
-ok(same(shown(readCsharp(members).functions).map(f => f.split(":").slice(0, 2).join(":")), ["Make:8", "extension:9"]) && same(shown(readCsharp(attributed).functions), ["D:3:1:0:0"])
+const nameAndLine = f => `${f.name}:${f.line}`;
+const memberFns = readCsharp(members).functions;
+ok(same(shown(memberFns, nameAndLine), ["Make:8", "extension:9"]) && same(shown(readCsharp(attributed).functions), ["D:3:1:0:0"])
   && blockErrors.every(src => readCsharp(src).functions === null) && readCsharp(commented).functions === null && inParser(own, "kept", commented) === commented,
-  "C#: a member whose type is named extension is read, and its file is not lost; an extension block behind an attribute stays one, and one with an error in it is lost", JSON.stringify([shown(readCsharp(members).functions), ...blockErrors.map(src => readCsharp(src).functions)]));
+  "C#: a member whose type is named extension is read, and its file is not lost; an extension block behind an attribute stays one, and one with an error in it is lost", JSON.stringify([shown(memberFns), ...blockErrors.map(src => readCsharp(src).functions)]));
 // Types named extension inside one another, beside one another and many in a file: each one's constructor is read as
 // one, and an extension block between them as a block, its member read.
 const kin = "class extension\n{\n    class extension\n    {\n        extension(int x) { }\n    }\n    extension(int y) { }\n}\nstatic class P\n{\n    extension(char c) { public int Y() { return 1; } }\n}\nclass extension\n{\n    extension() { }\n}\n";
 const manyKin = readCsharp(`${"class extension { extension(int x) { } }\n".repeat(2000)}static class P { extension(char c) { public int Y() { return 1; } } }\n`).functions;
-ok(same(shown(readCsharp(kin).functions).map(f => f.split(":").slice(0, 2).join(":")), ["extension:5", "extension:7", "Y:11", "extension:15"])
-  && manyKin.length === 2001 && manyKin.at(-1).name === "Y" && manyKin.slice(0, -1).every(f => f.name === "extension"),
-  "C#: types named extension, nested, side by side or many, each keep their constructor, and a block between them is read as one", shown(readCsharp(kin).functions));
+const kinFns = readCsharp(kin).functions;
+ok(same(shown(kinFns, nameAndLine), ["extension:5", "extension:7", "Y:11", "extension:15"])
+  && manyKin?.length === 2001 && manyKin.at(-1).name === "Y" && manyKin.slice(0, -1).every(f => f.name === "extension"),
+  "C#: types named extension, nested, side by side or many, each keep their constructor, and a block between them is read as one", JSON.stringify({ kin: shown(kinFns), many: manyKin?.length ?? "functions unavailable" }));
 // Both sides of an #if read as code, as the lexer read them: an if on each side, one block after.
 const sides = "class S\n{\n    void M()\n    {\n#if WINDOWS\n        if (a)\n#else\n        if (b)\n#endif\n        {\n            Go();\n        }\n    }\n}\n";
 ok(same(shown(readCsharp(sides).functions), ["M:4:10:1:2"]), "C#: both sides of an #if are read as code, the block after them the second if's", shown(readCsharp(sides).functions));
