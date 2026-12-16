@@ -30,9 +30,9 @@ for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
   const text = fs.readFileSync(path.join(dir, prefix, shared), "utf8");
   ok(readers.every(role => reading(lib, { role }).start.includes(shared)) && text.includes("**Run independent work concurrently**"),
     `${prefix || "core itself"}: coordinators and delegates read the parallel execution rule at startup`);
-  const helpers = "tasks/helpers.md";
+  const helpers = "tasks/helpers.md", procedure = fs.readFileSync(path.join(dir, prefix, helpers), "utf8");
   ok(reading(lib, { role: "orchestrator", kinds: ["planning"] }).task.some(t => t.file === "tasks/planning.md") &&
-    fs.readFileSync(path.join(dir, prefix, helpers), "utf8").includes("worker capacity (`tasks/planning.md`)"),
+    procedure.includes("worker capacity (`tasks/planning.md`)"),
     `${prefix || "core itself"}: a nested assignment points to the worker capacity procedure available to the planner`);
   ok(text.includes("Prefer deterministic execution") &&
     reading(lib, { role: "builder", kinds: ["automation"] }).task.some(t => t.file === helpers),
@@ -40,6 +40,19 @@ for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
   ok(reading(lib, { role: "orchestrator" }).start.includes(helpers) &&
     reading(lib, { role: "builder", kinds: ["brief"] }).task.some(t => t.file === helpers),
     `${prefix || "core itself"}: delegation guidance reaches the orchestrator and a builder writing the next brief`);
+  // An adviser starts an orchestrator. A helper with no role file can use only what its brief names.
+  const brief = procedure.split("**A brief is written as a rule is**")[1] ?? "";
+  ok(reading(lib, { role: "adviser", kinds: ["brief"] }).task.some(t => t.file === helpers) &&
+    fs.readFileSync(path.join(dir, prefix, "roles/adviser.md"), "utf8").includes(`\`${helpers}\``) &&
+    text.includes(`before assigning work use \`${helpers}\``) && brief.includes("every assignment") &&
+    ["Objective", "inputs", "irregularities", "limits", "output", "completion criteria", "checks"].every(field => brief.includes(field)),
+    `${prefix || "core itself"}: the full brief applies even when an adviser assigns work to an orchestrator`);
+  const handoff = brief.split("\n\n").find(p => p.includes("give usable paths or text")) ?? "";
+  ok(handoff.includes(`\`${shared}\``) &&
+    ["Run independent work concurrently", "Read little, print little"].every(title =>
+      handoff.includes(`"${title}"`) && text.includes(`**${title}`)) &&
+    handoff.includes(`\`${helpers}\``) && handoff.includes("for onward assignments"),
+    `${prefix || "core itself"}: a brief alone points to both shared rules and the brief rule for the next delegate`);
 }
 let r;
 ok(coreAt(project) === "core/" && /^  core\/floor\/security\.md\n  core\/roles\/stand-in\.md\n  core\/roles\/shared\/inbox\.md\n/m.test(at("stand-in").out) && !/roles\/shared\/git\.md/.test(at("stand-in").out), "in a project the files are named under core/, and the stand-in reads its own and not the builder's", at("stand-in").out);

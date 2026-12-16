@@ -20,8 +20,8 @@ Aim for the most finished work of full quality at the lowest cost now and later.
   speed, size or memory writes that need as a number. It does not mean a number made up where users feel none.
   Reason: a need nobody wrote down never shows a miss.
 - **Read little, print little.** Prefer deterministic execution for mechanical work, including
-  preparation and validation. On repetition apply `tasks/helpers.md`. Preserve judgment and
-  uncertainty. Recheck results when relevant inputs or assumptions change.
+  preparation and validation. On repetition or before assigning work use `tasks/helpers.md`.
+  Preserve judgment and uncertainty. Recheck results when relevant inputs or assumptions change.
   Read only what the task names. Search a *large file* and read matching ranges only. Scripts print
   summaries and failures, never full logs. Run long jobs in background, never poll. Nothing changes it.
   Reason: repeated reads cost time. Held in part by the reading checks.

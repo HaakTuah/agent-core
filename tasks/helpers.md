@@ -22,20 +22,20 @@ Read before starting helpers, writing a brief or repeating mechanical work: the 
   execute checks. Held by nothing yet.
 - **Fresh eyes:** a review or an escalation step.
 
-**A brief is written as a rule is**. Whoever assigns work to a builder, reviewer or helper
-(including starter kit template writers) gives four things in a self-contained brief:
-- Role by action ("you built none of this; find what is wrong with it").
-- Objective with inputs, known findings and irregularities, limits and files open to change.
+**A brief is written as a rule is**. Give every assignment a self-contained brief, kit templates too:
+- Role by action ("review this independently").
+- Objective, inputs, known findings and irregularities, limits and editable files.
 - Observable completion criteria, checks, output, format and stopping point.
 - Reason. No title ("an expert"), invented stakes or state report targets (`tasks/cleaning.md`).
 
-Keep the owner's task verbatim and pass on any adviser's host-stamped session id from your brief,
-never a title (`roles/adviser.md`). No need to repeat required reading. Templates assigning no work
-(a manifest, a threat model) need no brief.
+Where startup omits them, give usable paths or text for "Run independent work concurrently"
+and "Read little, print little" in `roles/shared/how-to-work.md` and this rule in `tasks/helpers.md`
+for onward assignments.
+Keep the owner's task verbatim. Pass on any adviser's host-stamped session id from your brief,
+never a title (`roles/adviser.md`).
 
-Check results before use. For incomplete work check the brief, context, tools, interruptions and
-reasoning against evidence. Correct the assignment and continue where economical. Escalate when
-justified. Follow "Don't loop". Never demote or exclude a model on one uncontrolled comparison.
-Nothing changes it. Reason: omitted context costs retries and priming failed to help.
-Held in part by `scripts/general.mjs` on templates and review of written
-briefs. Live briefs rely on the writer.
+Verify results before use. Before attributing gaps check evidence on the brief, context, tools, interruptions
+and reasoning. Correct the brief and continue where economical. Escalate when justified.
+Follow "Don't loop". Never demote or exclude a model on one uncontrolled comparison.
+Nothing changes it. Reason: omissions cost retries and priming failed.
+Held in part by template and reading checks and written brief reviews. Live briefs rely on writers.
