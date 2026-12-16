@@ -3,9 +3,7 @@ import { seen } from "./guards.mjs";
 
 const ROW = /^ {0,3}(?:\|[ \t]*)?\*([^*|]+)\*[ \t]*\|(.*)$/u;
 const SLOTS = /^##[ \t]+Slots(?:[ \t]+#+)?[ \t]*$/u;
-const HEADER = /^ {0,3}(?:\|[ \t]*)?Slot[ \t]*\|[ \t]*Here[ \t]*\|?[ \t]*$/u;
-const DIVIDER = /^ {0,3}\|? *:?-+:? *\| *:?-+:? *\|? *$/u;
-const TABLE_HEADER = /^ {0,3}(?:\|[ \t]*)?[^|\s][^|]*\|[ \t]*[^|\s][^|]*\|?[ \t]*$/u;
+const ALIGN = /^:?-+:?$/u;
 const BLOCK = /^(?: {4}| {0,3}\t| {0,3}(?:#{1,6}(?:[ \t]|$)|[<>]|`{3,}|~{3,}|(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)|(?:[-*_][ \t]*){3,}$))/u;
 const PREAMBLE = /^(?:# Core manifest$|Core: |Paths: |Floor: )/u;
 
@@ -34,18 +32,34 @@ function tableEnd(lines, start) {
   return end < 0 ? lines.length : end;
 }
 
+function tableCells(line = "") {
+  if (!/^ {0,3}[^ \t]/u.test(line)) return [];
+  const cells = line.trim().split("|");
+  if (cells[0] === "") cells.shift();
+  if (cells.at(-1) === "") cells.pop();
+  return cells.map(cell => cell.trim());
+}
+
+function tableHeader(line, separator, slotsOnly = false) {
+  const cells = tableCells(line);
+  if (cells.length !== 2 || cells.some(cell => !cell)) return false;
+  if (slotsOnly && (cells[0] !== "Slot" || cells[1] !== "Here")) return false;
+  const align = tableCells(separator);
+  return align.length === 2 && align.every(cell => ALIGN.test(cell));
+}
+
 function slotsStart(lines) {
   const heading = lines.findIndex(line => SLOTS.test(line));
   if (heading < 0) return lines.findIndex(line => line.trim() && !PREAMBLE.test(line));
   // Prose and spacing may introduce the table. A new block such as a heading, list or fence ends the search.
   const end = lines.findIndex((line, i) => i > heading && BLOCK.test(line));
-  return lines.findIndex((line, i) => i > heading && (end < 0 || i < end) && HEADER.test(line) && DIVIDER.test(lines[i + 1] ?? ""));
+  return lines.findIndex((line, i) => i > heading && (end < 0 || i < end) && tableHeader(line, lines[i + 1], true));
 }
 
 function tableRows(lines, visible) {
   const pairs = visible.map((line, i) => ({ line, raw: lines[i] }));
   const start = slotsStart(pairs.map(({ line, raw }) => line === raw ? line : ""));
-  if (start >= 0 && HEADER.test(lines[start]) && DIVIDER.test(lines[start + 1] ?? "")) {
+  if (start >= 0 && tableHeader(lines[start], lines[start + 1], true)) {
     return pairs.slice(start + 2, tableEnd(lines, start + 2));
   }
   // Older manifests and callers can give just the rows, optionally after the manifest preamble.
@@ -57,7 +71,7 @@ function looseRow(lines, name) {
   let stop = 0;
   for (const [i, line] of lines.entries()) {
     if (i < stop) continue;
-    if (TABLE_HEADER.test(line) && DIVIDER.test(lines[i + 1] ?? "")) stop = tableEnd(lines, i + 2);
+    if (tableHeader(line, lines[i + 1])) stop = tableEnd(lines, i + 2);
     else if (ROW.exec(line)?.[1] === name) return true;
   }
   return false;
