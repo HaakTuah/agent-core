@@ -75,8 +75,8 @@ export const holdersAt = async root => (await import("./holders.mjs")).named(roo
 
 // Each rule's findings from `from` on: `findings`, a Map ruleOf-key -> the merged pull requests whose reviews name it on
 // a line "Rule:" (review-record.mjs); `inline`, the inline comments read for it; and `merged`, those pull requests.
-async function findingsOf({ repo, from, to, owner, gh }) {
-  const { pagesOf } = await import("./labels.mjs"), { mergedIn } = await import("./cited.mjs"), { rulesNamed } = await import("./review-record.mjs");
+export async function findingsOf({ repo, from, to, owner, gh }) {
+  const { pagesOf } = await import("./labels.mjs"), { mergedIn } = await import("./cited.mjs"), { codexFind, rulesNamed } = await import("./review-record.mjs");
   // A finding belongs to the merge, but its review can predate the span. Inline check costs
   // still need the whole span, including comments on unmerged PRs. GitHub's since is exclusive.
   const merged = mergedIn(repo, from, to, gh);
@@ -88,9 +88,22 @@ async function findingsOf({ repo, from, to, owner, gh }) {
   }
   const since = sinceIncluding(earliest);
   const numberOf = url => Number(/\/(\d+)$/u.exec(String(url ?? ""))?.[1]), route = r => `repos/${repo}/${r}?since=${since}&sort=created&direction=asc`;
-  const issueComments = pagesOf(route("issues/comments"), gh), inline = pagesOf(route("pulls/comments"), gh), out = new Map();
+  const pulls = new Set(merged.map(m => m.number)), out = new Map();
+  const userOf = c => ({ login: c.user?.login, type: c.user?.type });
+  const issueComments = pagesOf(route("issues/comments"), gh, c => {
+    const issue = numberOf(c?.issue_url);
+    if (!pulls.has(issue) || !(codexFind(c) || String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase())) return null;
+    return { issue, user: userOf(c), body: c.body, in_reply_to_id: c.in_reply_to_id };
+  });
+  // A weak check can be named even on a pull request that did not merge in this span (check-cost.mjs).
+  const inline = pagesOf(route("pulls/comments"), gh, c => {
+    if (!c || !codexFind(c)) return null;
+    const { pull_request_url, created_at, body, path, line, original_line } = c;
+    return { pull_request_url, created_at, body, path, line, original_line, user: userOf(c) };
+  });
+  const threads = Map.groupBy(issueComments, c => c.issue), finds = Map.groupBy(inline, c => numberOf(c.pull_request_url));
   for (const m of merged) {
-    const named = rulesNamed(issueComments.filter(c => numberOf(c.issue_url) === m.number), inline.filter(c => numberOf(c.pull_request_url) === m.number), owner);
+    const named = rulesNamed(threads.get(m.number) ?? [], finds.get(m.number) ?? [], owner);
     for (const rule of named) out.set(rule, (out.get(rule) ?? 0) + 1);
   }
   return { findings: out, inline, merged };
