@@ -1,7 +1,8 @@
 // The reading of replays (#1121; replay.mjs, beside this file, picks and sets them up): for each replay folder in the
 // folder given that holds a replay.json, what was merged set against the rebuild, the work it did twice, its reviews
 // and the blind verdicts on it, and, with --blind, the packets a blind judge reads; a queue line's build (replay.mjs's
-// --line) the same, with no merge to set it against. Per replay it reads
+// --line) the same, with no merge to set it against. The revised mode omits the merged change, host measures,
+// prices and first-trial decision. It reports individual observations and assignment gaps only. Per replay it reads
 //   paths and lines  `git diff --numstat` of the merged change (base to merge, in the core's clone) and of the rebuild
 //                    (the copy's start, its setup's list committed on the base, to `replay/<pr>`, or a line's
 //                    `line/<issues>`, in its copy), OWN_FILES left out, so the setup's own change is never the
@@ -40,9 +41,10 @@ import { checksOn } from "./review-checks.mjs";
 import { SHA } from "./review-stands.mjs";
 import { blockingOf, otherOf, postedKind, scoreOf } from "./review-comments.mjs";
 import { leadsOut, parseBounded } from "./guards.mjs";
+import { duplicateKeys } from "./json-keys.mjs";
 import { ID, branchOf, idOf, keyFrom, recordFrom } from "./replay-record.mjs";
 import { LETTERS, VERDICT_FORM, judgedOf, lettersFor } from "./replay-judge.mjs";
-import { decide } from "./replay-decide.mjs";
+import { assignmentGaps, decide, linesOf } from "./replay-decide.mjs";
 import { listsOnMain, remadeStart } from "./replay-start.mjs";
 import { faultsFrom, measurements, openedIn, pricesFrom, readBytes, recordsIn, stagedFrom, startReading } from "./replay-results.mjs";
 import { checkRun, commandFor } from "./replay-run.mjs";
@@ -193,6 +195,29 @@ export function print(rows, unread, staged = {}, guessed = { named: 0, right: 0 
   return out.join("\n");
 }
 
+// The further trial asks about the procedure. Keep each observation, including unmatched assignments,
+// apart from the historical report, its prices, its comparisons with merged answers and its decision rule.
+function revisedReport(rows, staged) {
+  const out = ["Revised setups. Descriptive observations only. No decision on feasibility or adoption.",
+    "Tool, model and effort are recorded assignments. Effective settings, PR attribution and other controls are unverified.",
+    "A dash means unknown. Snapshot counts cover one session only. Rule bytes estimate reading. Neither demonstrates subscription savings."];
+  const table = [["line", "setup", "assigned tool/model", "effort", "added", "removed", "twice", "blocking", "fix blocking", "blind rank", "rule bytes", "later fault"]];
+  for (const [id, line] of Object.entries(linesOf(rows))) {
+    out.push(`${id} wave ${line.A.wave}, base ${line.A.base}`);
+    for (const setup of ["R", "A2"].filter(s => line[s])) {
+      const gaps = assignmentGaps(line[setup], line.A);
+      out.push(`${id} ${setup} against A: ${gaps.length ? `unmatched (${gaps.join(", ")})` : "recorded labels match"}`);
+    }
+    for (const r of Object.values(line)) {
+      table.push([id, r.setup, `${r.tool}/${r.model}`, effortOf(r), ...[r.added, r.removed, r.twice, r.blocking, r.fixBlocking, r.rank, r.read].map(fmt),
+        String(r.repeats ?? r.followUp ?? "-")]);
+      if (r.snapshot) out.push(`${id} ${r.setup} session only: ${r.snapshot.line ?? "shared snapshot, usage unknown"}`);
+    }
+  }
+  for (const [name, verdicts] of Object.entries(staged)) out.push(`Staged ${name}: ${JSON.stringify(verdicts)}`);
+  return [...out, grid(table)].join("\n");
+}
+
 // --- what reads git, gh and the files ---
 
 // (no copy's replace refs are honoured, which its session could write to swap its start's tree for another; grafts,
@@ -218,9 +243,11 @@ export function faultOf(dir, record, source, startOf = startsFrom(source), tip =
   return branchFault(record, tip, said);
 }
 
-// Check the very tip whose diff the reader will use.
+// Check the very tip whose diff the reader will use. A revised queue branch still at its start
+// establishes an empty change. A missing branch leaves the change unknown.
 function branchFault(record, tip, said) {
   if (record.merged && (!tip || tip === record.start)) return "its replay branch has no build after its start";
+  if (record.wave && !tip) return "its revised branch is missing or unreadable";
   if (tip && said(["merge-base", "--is-ancestor", record.start, tip]) === null) return "its start is not on the line of its branch";
   // (where the branch's work holds a copy's start, by any parent, the record names it: never the base, which would show the setup's change)
   const starts = tip ? (said(["log", "--format=%H %an %P", `${record.base}..${tip}`]) ?? "").split("\n").filter(l => l.endsWith(` replay ${record.base}`)).map(l => l.split(" ")[0]) : [];
@@ -232,15 +259,19 @@ function branchFault(record, tip, said) {
  *  clone `source` (replay-start.mjs's remadeStart), once for each base and setup: the lists setups.json on the clone's
  *  main records (listsOnMain), read once, or `lists` where given ({ setup: applySetup's list }). It throws, saying why,
  *  where main holds no such record, it names no list of the record's setup, or the list does not apply. */
-export function startsFrom(source, lists = null) {
+export function startsFrom(source, lists = null, waves = null) {
   const made = new Map();
   let known = lists;
   return record => {
+    if (waves) {
+      known = waves.get(record.wave)?.lists;
+      if (!known) throw new Error("no such wave selected for the further trial");
+    }
     if (known === null) { try { known = listsOnMain(source).lists; } catch (e) { known = e; } }
     if (known instanceof Error) throw new Error(`${known.message}, so its start cannot be made again outside the copy`);
     const list = Object.hasOwn(known, record.setup) ? known[record.setup] : null;
     if (!list) throw new Error(`no list of setup ${record.setup} is known, so its start cannot be made again outside the copy`);
-    const at = `${record.base} ${record.setup}`;
+    const at = `${record.wave ?? ""} ${record.base} ${record.setup}`;
     if (!made.has(at)) {
       try { made.set(at, remadeStart(source, record.base, list)); } catch (e) { made.set(at, new Error(`its setup's list does not make a start on its base outside the copy (${String(e.message).split("\n")[0]})`)); }
     }
@@ -255,7 +286,7 @@ export function startsFrom(source, lists = null) {
 const splitBases = replays => {
   const seen = new Map();
   for (const { record } of replays.filter(r => r.record && path.basename(r.dir) === `${r.record.setup}-${idOf(r.record)}`)) {
-    seen.set(idOf(record), [...(seen.get(idOf(record)) ?? []), `${record.base} ${record.brief} ${record.merged}`]);
+    seen.set(idOf(record), [...(seen.get(idOf(record)) ?? []), `${record.base} ${record.brief} ${record.merged} ${record.wave ?? ""}`]);
   }
   return new Set([...seen].filter(([, b]) => new Set(b).size > 1).map(([id]) => id));
 };
@@ -276,7 +307,7 @@ const reviewFiles = (dir, round = "reviews") => { const at = path.join(dir, roun
  *  its cost, what it read and whether it repeats its merge's later fault. */
 export function readReplay(dir, record, source, runsOf = checkRun, check = null, results = null, { tip = tipOf(dir, record), original = null } = {}) {
   const diff = ["-c", "core.quotePath=true", "diff", "--numstat", "--no-renames"];
-  const merged = original ?? (record.merged ? numstatOf(git(source, [...diff, record.base, record.merged])) : null);
+  const merged = original ?? (record.merged && !record.wave ? numstatOf(git(source, [...diff, record.base, record.merged])) : null);
   const rebuilt = tip ? numstatOf(git(dir, [...diff, record.start, tip, "--", ".", ...EXCLUDED])) : null;
   const command = tip ? commandFor(source, record.base, check) : null;
   const checks = command ? checksOn(commitsOf(dir, record.start, tip), sha => runsOf(dir, sha, command)) : null;
@@ -307,26 +338,38 @@ const readOf = (dir, start, records) => {
   return readBytes(startReading(textAt), openedIn(records, [dir, fs.realpathSync(dir)]), sizes);
 };
 
+// A later occurrence of a key must never overwrite setup attribution.
+function trialJson(file, root) {
+  const text = readOwn(file, { root });
+  if (duplicateKeys(text).length) throw new Error("a key occurs twice");
+  return parseBounded(text);
+}
+
 /** The replay folders in `folder`: [{ dir, name, record }], each a folder holding a replay.json (record null where it
  *  does not read or a field has another shape: replay-record.mjs). */
-export function replaysIn(folder) {
+export function replaysIn(folder, revised = false) {
   return fs.readdirSync(folder, { withFileTypes: true }).filter(e => e.isDirectory() && fs.existsSync(path.join(folder, e.name, "replay.json")))
     .map(e => { const dir = path.join(folder, e.name);
-      try { return { dir, name: e.name, record: recordFrom(parseBounded(readOwn(path.join(dir, "replay.json"), { root: dir }))) }; } catch { return { dir, name: e.name, record: null }; } })
+      try {
+        const raw = trialJson(path.join(dir, "replay.json"), dir);
+        const record = recordFrom(raw, revised);
+        if (!revised && (raw?.wave !== undefined || raw?.setup === "R")) return { dir, name: e.name, record: null, wrongTrial: true };
+        return { dir, name: e.name, record };
+      } catch { return { dir, name: e.name, record: null }; } })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** The blind verdicts and keys in `folder`: { id: { key, rank, guesses } }, for each pull request or queue line that
  *  has both, its key of the shape replay-record.mjs's keyFrom reads (else its verdict is not read), its verdict as
  *  replay-judge.mjs's judgedOf reads it. */
-export function blindIn(folder) {
+export function blindIn(folder, revised = false) {
   const out = {}, keys = path.join(folder, "blind-key");
   if (!fs.existsSync(keys)) return out;
   for (const f of fs.readdirSync(keys).filter(n => n.endsWith(".json") && ID.test(n.slice(0, -5)))) {
     const id = f.slice(0, -5), said = path.join(folder, "blind", id, "verdict.md");
     if (!fs.existsSync(said)) continue;
     try {
-      const key = keyFrom(parseBounded(readOwn(path.join(keys, f), { root: folder })), id);
+      const key = keyFrom(trialJson(path.join(keys, f), folder), id, revised);
       if (key) out[id] = { key, ...judgedOf(readOwn(said, { root: folder }), Object.keys(key)) };
     } catch { /* (a key that does not read: no verdict) */ }
   }
@@ -349,8 +392,8 @@ function matchesDiff(folder, source, row, letter) {
   } catch { return false; }
 }
 
-function matchingPackets(rows, folder, source) {
-  const packets = blindIn(folder);
+function matchingPackets(rows, folder, source, revised) {
+  const packets = blindIn(folder, revised);
   const matched = {};
   for (const [id, builds] of Map.groupBy(rows, row => row.id)) {
     const packet = packets[id];
@@ -451,11 +494,11 @@ function checkReuse(row, answers, owners) {
 /** Every replay and queue line's build in `folder` read, the merged changes in `source`, with a row for each pull
  *  request merged: { rows, unread, guessed }. `trial` gives what the reading takes from outside the copies: `results`
  *  (readReplay), and `lists` in place of the setups' lists on main (startsFrom). */
-export function readFolder(folder, source, host, runsOf = checkRun, check = null, { lists = null, results = null } = {}) {
-  const rows = [], unread = [], mergedOf = new Map(), pulls = new Map(), startOf = startsFrom(source, lists);
+export function readFolder(folder, source, host, runsOf = checkRun, check = null, { lists = null, results = null, waves = null } = {}) {
+  const rows = [], unread = [], mergedOf = new Map(), pulls = new Map(), startOf = startsFrom(source, lists, waves);
   // (each printed through reading.mjs's shown, since a folder's name and an error that holds it are the rebuilding
   // session's to choose, and a control character would reach the reader's terminal)
-  const replays = replaysIn(folder), split = splitBases(replays);
+  const replays = replaysIn(folder, Boolean(waves)), split = splitBases(replays);
   const snapshots = new Map(), owners = new Map();
   for (const { dir, name, record } of replays) {
     if (!record) { unread.push(shown(`${name} (its replay.json does not read)`)); continue; }
@@ -464,16 +507,17 @@ export function readFolder(folder, source, host, runsOf = checkRun, check = null
     try {
       const tip = tipOf(dir, record), fault = faultOf(dir, record, source, startOf, tip);
       if (fault) throw new Error(fault);
-      const pull = confirmedPull(host, record, pulls);
+      const pull = waves ? null : confirmedPull(host, record, pulls);
       const answers = new Map(), trial = results && { ...results, snapshots, answers };
       const { mergedLines, ...row } = readReplay(dir, record, source, runsOf, check, trial, { tip, original: mergedOf.get(record.pr)?.lines });
+      if (waves) Object.assign(row, { wave: record.wave });
       checkReuse(row, answers, owners);
       rows.push(row);
       if (mergedLines) mergedOf.set(record.pr, { lines: { ...mergedLines, base: record.base }, pull, merged: record.merged });
     } catch (e) { unread.push(shown(`${name} (${String(e.message).split("\n")[0]})`)); }
   }
   for (const [pr, { lines, pull, merged }] of mergedOf) rows.push(mergedRow(pr, lines, host, pull, merged, source));
-  const blind = matchingPackets(rows, folder, source);
+  const blind = matchingPackets(rows, folder, source, Boolean(waves));
   return { rows: withBlind(rows, blind), unread, guessed: mergedGuessed(blind) };
 }
 
@@ -482,20 +526,29 @@ export function readFolder(folder, source, host, runsOf = checkRun, check = null
 const inside = (folder, at) => { if (leadsOut(folder, at)) throw new Error(`${path.relative(folder, at)} leads out of the replay folder, through a link`); return at; };
 
 /** The blind packets: for each pull request replayed or queue line built in `folder`, <folder>/blind/<id>/<letter>.diff
- *  for the merged change, a replay's alone (read in `source`, the core's clone, from its base), and each setup's build,
+ *  for the merged change, a first-trial replay's alone (read in `source`, the core's clone, from its base), and each setup's build,
  *  `git diff` alone from the copy's start, and the key in <folder>/blind-key/<id>.json, the letters shuffled from `seed`.
  *  `lists` as readFolder's. The ids written. */
-export function writeBlind(folder, seed, source, lists = null) {
-  const byId = new Map(), replays = replaysIn(folder), split = splitBases(replays), startOf = startsFrom(source, lists);
+export function writeBlind(folder, seed, source, lists = null, waves = null) {
+  const byId = new Map(), replays = replaysIn(folder, Boolean(waves)), split = splitBases(replays), startOf = startsFrom(source, lists, waves);
   // (only a build whose record holds, as readFolder reads it, so no start the building session chose unblinds its packet)
-  for (const r of replays.filter(r => r.record && r.dir && !split.has(idOf(r.record)) && path.basename(r.dir) === `${r.record.setup}-${idOf(r.record)}` && !faultOf(r.dir, r.record, source, startOf))) {
-    byId.set(idOf(r.record), [...(byId.get(idOf(r.record)) ?? []), r]);
+  for (const { record, dir } of replays) {
+    if (!record || split.has(idOf(record)) || path.basename(dir) !== `${record.setup}-${idOf(record)}`) continue;
+    const tip = tipOf(dir, record);
+    if (faultOf(dir, record, source, startOf, tip)) continue;
+    byId.set(idOf(record), [...(byId.get(idOf(record)) ?? []), { record, dir, tip }]);
+  }
+  if (waves) {
+    const valid = [...byId.values()].flat().map(b => b.record);
+    if (valid.length !== replays.length || !paired(valid.map(r => ({ id: idOf(r), setup: r.setup })))) {
+      throw new Error("the folder must hold whole A and R pairs from the selected waves");
+    }
   }
   const written = [];
   for (const [id, builds] of byId) {
     const { record } = builds[0];
-    const diffs = record.merged ? { merged: packetDiff(source, record.base, record.merged) } : {};
-    for (const r of builds) { const tip = tipOf(r.dir, r.record); diffs[r.record.setup] = tip ? buildDiff(r.dir, r.record.start, tip) : ""; }
+    const diffs = record.merged && !waves ? { merged: packetDiff(source, record.base, record.merged) } : {};
+    for (const { dir, record: build, tip } of builds) diffs[build.setup] = tip ? buildDiff(dir, build.start, tip) : "";
     const key = lettersFor(seed, id, Object.keys(diffs)), at = inside(folder, path.join(folder, "blind", id));
     fs.rmSync(at, { recursive: true, force: true });
     fs.mkdirSync(inside(folder, at), { recursive: true });
@@ -524,41 +577,51 @@ export const hostReader = (repo, pages, runsOf) => ({
 const resultFile = (at, name, shape) => {
   const file = path.join(at, name);
   if (!fs.existsSync(file)) return {};
-  const value = shape(parseBounded(readOwn(file, { root: at })));
+  const value = shape(trialJson(file, at));
   if (!value) throw new Error(`${name} has another shape than replay-results.mjs reads`);
   return value;
 };
 
 // (what the reading takes from outside the replays' folder, refused where it lies inside that folder, which the
-// building sessions write in: the results with their prices)
-function trialFrom(folder, { results, prices }, fail) {
-  if (results !== undefined && results !== null) {
-    if (!results || !fs.existsSync(results) || !fs.statSync(results).isDirectory()) fail(own`--results takes a folder. Mend: give the folder after --results`);
-    if (!leadsOut(folder, results) || !leadsOut(results, folder)) fail(own`--results lies inside the replays' folder, or holds it, where the building sessions write. Mend: keep it outside the folder given after --read`);
-  }
-  const priced = results ? pricesFrom(prices) : null;
-  if (results && !priced) fail(own`--results needs --prices, for each model family the builds ran on, the dollars a million tokens in, written to the cache, read from it and out on the day of the run. Mend: give them after --prices, as opus:4,5,0.2,20/sonnet:2.4,3,0.12,12`);
+// building sessions write in)
+function checkResults(folder, results, fail) {
+  if (!results || !fs.existsSync(results) || !fs.statSync(results).isDirectory()) fail(own`--results takes a folder. Mend: give the folder after --results`);
+  if (!leadsOut(folder, results) || !leadsOut(results, folder)) fail(own`--results lies inside the replays' folder, or holds it, where the building sessions write. Mend: keep it outside the folder given after --read`);
+}
+
+function trialFrom(folder, { results, prices, waves }, fail) {
+  if (results !== undefined && results !== null) checkResults(folder, results, fail);
+  if (waves && prices !== null) return fail(own`the revised report does not price observations. Mend: omit --prices`);
+  const priced = results && !waves ? pricesFrom(prices) : null;
+  if (!waves && results && !priced) fail(own`--results needs --prices, for each model family the builds ran on, the dollars a million tokens in, written to the cache, read from it and out on the day of the run. Mend: give them after --prices, as opus:4,5,0.2,20/sonnet:2.4,3,0.12,12`);
   try {
-    return { staged: results ? resultFile(results, "staged.json", stagedFrom) : {},
-      results: results ? { folder: results, prices: priced, faults: resultFile(results, "faults.json", faultsFrom) } : null };
+    return { waves, staged: results ? resultFile(results, "staged.json", raw => stagedFrom(raw, Boolean(waves))) : {},
+      results: results ? { folder: results, prices: priced, faults: resultFile(results, "faults.json", raw => faultsFrom(raw, Boolean(waves))) } : null };
   } catch (e) { return fail(own`what --results gives does not read (${shown(String(e.message).split("\n")[0])}). Mend: write it as replay-results.mjs says`); }
 }
+
+// A noise build cannot stand in for either member of a pair.
+const paired = rows => [...Map.groupBy(rows, r => r.id).values()].every(group =>
+  ["A", "R"].every(setup => group.some(r => r.setup === setup)));
 
 /** The --read mode: `folder` as given, `blind` whether to write the packets, `seed` theirs, `source` the core's clone,
  *  `host` the reader of the host (or null), `results` and `prices` as given (trialFrom). `fail` is called with what is
  *  wrong. */
-export function readMode(folder, { blind, seed, source, host, check, results = null, prices = null }, fail) {
+export function readMode(folder, { blind, seed, source, host, check, results = null, prices = null, waves = null }, fail) {
   if (!folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) fail(own`--read needs the folder the replays stand in. Mend: give the --dir the setups were made in, after --read`);
-  if (!replaysIn(folder).length) fail(own`no replay found in the folder given (a folder in it holding a replay.json). Mend: make one with --setup or --line and this --dir, or give the folder they stand in`);
-  const trial = trialFrom(folder, { results, prices }, fail);
+  const copies = replaysIn(folder, Boolean(waves));
+  if (copies.some(r => r.wrongTrial)) return fail(own`the folder holds a further trial build. Mend: use --revised for each start and keep the first trial separate`);
+  if (!copies.length) fail(own`no replay found in the folder given (a folder in it holding a replay.json). Mend: make one with --setup or --line and this --dir, or give the folder they stand in`);
+  const trial = trialFrom(folder, { results, prices, waves }, fail);
   if (blind) {
     let ids;
-    try { ids = writeBlind(folder, seed ?? crypto.randomBytes(16).toString("hex"), source); } catch (e) { return fail(own`a blind packet could not be written (${shown(String(e.message).split("\n")[0])}). Mend: run it in the core's clone that holds the merges replayed, \`git fetch --unshallow\` if it is shallow`); }
+    try { ids = writeBlind(folder, seed ?? crypto.randomBytes(16).toString("hex"), source, null, waves); } catch (e) { return fail(own`a blind packet could not be written (${shown(String(e.message).split("\n")[0])}). Mend: run it in the core's clone that holds the merges replayed, \`git fetch --unshallow\` if it is shallow`); }
     console.log([`Blind packets written, one a pull request or queue line, each diff under a letter (${LETTERS.join(", ")}), the key apart.`,
       ...ids.map(id => `Copy to a folder of its own, outside this one, and hand the judge that copy: ${path.join(folder, "blind", id)}`),
-      `Keep from the judge: ${path.join(folder, "blind-key")}, and this folder with it, since the key stands beside the packets. The judge writes its verdict in verdict.md in its copy, these lines: ${VERDICT_FORM.join("; ")}; put that verdict.md back in the packet's folder here, where the reading takes it.`].join("\n"));
+      `Keep from the judge: ${path.join(folder, "blind-key")}, and this folder with it, since the key stands beside the packets. The judge writes its verdict in verdict.md in its copy, these lines: ${waves ? VERDICT_FORM[0] : VERDICT_FORM.join("; ")}; put that verdict.md back in the packet's folder here, where the reading takes it.`].join("\n"));
     return;
   }
   const { rows, unread, guessed } = readFolder(folder, source, host, checkRun, check, trial);
-  console.log(print(rows, unread, trial.staged, guessed));
+  if (waves && (unread.length || !paired(rows))) return fail(own`incomplete or invalid revised pairs (${unread.join("; ")}). Mend: keep whole A and R pairs from the selected waves together and correct any named records`);
+  console.log(waves ? revisedReport(rows, trial.staged) : print(rows, unread, trial.staged, guessed));
 }

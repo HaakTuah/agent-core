@@ -9,6 +9,8 @@ import crypto from "node:crypto";
 /** A setup's name: its letter, A to D, or A2, the noise's build, A built a second time by fresh sessions (the plan's
  *  A', "The decision rule and the noise"). */
 export const SETUPS = /^(?:[A-D]|A2)$/u;
+/** Accepted names depend on the trial the caller selected, never on the folder or its contents. */
+export const setupNames = revised => revised ? /^(?:A2?|R)$/u : SETUPS;
 /** The noise's build's name. */
 export const NOISE = "A2";
 /** A tool's, a model's or an effort's name. */
@@ -34,10 +36,12 @@ const slug = part => `${part.toLowerCase().replace(/[^a-z0-9]+/gu, "-").slice(0,
 export const sha256 = text => crypto.createHash("sha256").update(text).digest("hex");
 const SHA256 = /^[0-9a-f]{64}$/u;
 
+const waveOf = r => Object.hasOwn(r, "wave") ? { wave: r.wave } : {};
+
 /** replay.json: what the reading of a replay or a queue line's build needs; `start` the copy's start, its setup's list
  *  of changes committed on the base (replay-start.mjs's applySetup), the base itself where it changes nothing. */
 export const recordOf = r => ({ pr: r.pr ?? null, line: r.line ?? null, part: r.part ?? null, brief: r.brief ?? null, issue: r.issue, kind: r.kind ?? null, base: r.base, start: r.start ?? r.base,
-  merged: r.merged ?? null, setup: r.setup, tool: r.tool, model: r.model, effort: r.effort ?? null, made: r.made });
+  ...waveOf(r), merged: r.merged ?? null, setup: r.setup, tool: r.tool, model: r.model, effort: r.effort ?? null, made: r.made });
 
 /** What names a record's build in its folder, its blind packet and its key: the pull request's number for a replay,
  *  "line-<issue>" for a queue line, with its part after it where it takes one ("line-1758-step-2-<8 of its hash>").
@@ -56,15 +60,15 @@ const is = (shape, v) => typeof v === "string" && shape.test(v);
  *  request's number and `merged` a whole commit name, its `line` and `part` none; a queue line's `line` an issue's
  *  number and optional `part`, or a list of whole issues with `issue` the first, its `pr` and `merged` none;
  *  `brief` the SHA-256 of its brief (optional only for older numeric forms); `base` a whole commit name (so git can never read one as an option), and `start` one or
- *  none (then the base), `setup` a setup's name (A to D, or A2), `tool` and `model` words, `effort` a word or none. No command is read
+ *  none (then the base), `setup` a setup's name (A to D, or A and R with a wave SHA, plus A2 in either trial), `tool` and `model` words, `effort` a word or none. No command is read
  *  from it: replay-run.mjs. */
-export function recordFrom(raw) {
+export function recordFrom(raw, revised = false) {
   const r = raw !== null && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const kind = kindOf(r);
-  if (!kind || !builtBy(r) || !marked(r)) return null;
+  if (!kind || !builtBy(r, revised) || !marked(r) || !waveFits(r, revised)) return null;
   const replay = kind === "replay";
   return { pr: replay ? r.pr : null, line: replay ? null : r.line, part: replay ? null : r.part ?? null, brief: r.brief ?? null, base: r.base, start: r.start ?? r.base,
-    merged: replay ? r.merged : null, setup: r.setup, tool: r.tool, model: r.model, effort: r.effort ?? null };
+    ...waveOf(r), merged: replay ? r.merged : null, setup: r.setup, tool: r.tool, model: r.model, effort: r.effort ?? null };
 }
 // (groups never predate brief digests, so two missing values cannot establish the same text)
 const marked = r => (none(r.start) || is(SHA, r.start)) && (none(r.brief) ? !Array.isArray(r.line) : is(SHA256, r.brief));
@@ -77,16 +81,21 @@ const queueLine = r => Array.isArray(r.line)
 const kindOf = r => number(r.pr) && is(SHA, r.merged) && none(r.line) && none(r.part) ? "replay"
   : queueLine(r) && none(r.pr) && none(r.merged) ? "line" : null;
 // (its base, setup, tool, model and effort each of its shape)
-const builtBy = r => is(SHA, r.base) && is(SETUPS, r.setup) && is(WORD, r.tool) && is(WORD, r.model) && (none(r.effort) || is(WORD, r.effort));
+const builtBy = (r, revised) => is(SHA, r.base) && is(setupNames(revised), r.setup) && is(WORD, r.tool) && is(WORD, r.model) && (none(r.effort) || is(WORD, r.effort));
+
+// Revised copies always record the wave, the actual copy start and the brief digest.
+const waveFits = (r, revised) => revised
+  ? is(SHA, r.wave) && is(SHA, r.start) && is(SHA256, r.brief) && (!none(r.pr) || r.wave === r.base)
+  : !Object.hasOwn(r, "wave");
 
 const LETTER = /^[U-Z]$/u;
 
-/** A blind key, blind-key/<id>.json, as writeBlind writes it: each letter U to Z mapped to "merged" (a replay only) or a setup, no
+/** A blind key, blind-key/<id>.json, as writeBlind writes it: each letter U to Z mapped to "merged" (a first-trial replay only) or a setup, no
  *  label twice; null where it has another shape, so its verdict is not read. */
-export function keyFrom(raw, id = "") {
+export function keyFrom(raw, id = "", revised = false) {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
   const entries = Object.entries(raw);
-  const fine = entries.length > 0 && entries.every(([l, label]) => LETTER.test(l) && (label === "merged" ? !id.startsWith("line-") : is(SETUPS, label)))
+  const fine = entries.length > 0 && entries.every(([l, label]) => LETTER.test(l) && (label === "merged" ? !revised && !id.startsWith("line-") : is(setupNames(revised), label)))
     && new Set(entries.map(([, label]) => label)).size === entries.length;
   return fine ? Object.fromEntries(entries) : null;
 }
