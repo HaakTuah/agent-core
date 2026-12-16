@@ -21,3 +21,4 @@ The index, and how an item is written: `archive/instructions.md`.
      and no trace of a setup, as #692's note of 30 November 2026 asks; and that the trial's record read by
      `scripts/release.mjs` comes with point 13's trial and not here, are this builder's readings.
      It stands behind "Point 13's trial replays the core's own history" in `core-changes/trials.md`.
+     Changed by: #692.13.
