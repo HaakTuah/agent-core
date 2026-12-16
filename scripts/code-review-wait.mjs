@@ -35,8 +35,8 @@ import { WRITERS, asPosted, counted, reviewersOf, unreadBy, writersOf } from "./
 import { named, standsFrom, unproved } from "./review-stands.mjs";
 import { pinsAlone, queueOnly, whole } from "./review-two.mjs";
 import { RIGHTS_UNREAD, status } from "./review-status.mjs";
-import { afterReady, boundOf, dependabots, eventsOf, readyOf } from "./security-review.mjs";
-import { direct, everyAsked, impactOf, incomplete, missingOf, policyOf } from "./review-every.mjs";
+import { afterReady, boundOf, eventsOf, pairedCount, readyOf } from "./security-review.mjs";
+import { direct, impactOf, incomplete, missingOf, policyOf } from "./review-every.mjs";
 import { guard } from "./mend.mjs";
 import { PASSED } from "./pure-revert.mjs";
 import { own } from "./own-mend.mjs";
@@ -58,8 +58,11 @@ export function judge(pull, comments, commits, files, rules = [], bound = true, 
   }
   const sha = pull.head.sha;
   const read = codexState(flat(comments));
-  // (the pull request's commits, against which a receipt of Codex's names its commit: foundNothing)
-  const every = everyOf(pull, sha, { commits, files, merges, copy, more });
+  // Only proved rule 8 exceptions spare a combined reading. Keep the earlier
+  // bot count confined to paired review, just as the protection status does.
+  const queue = commits !== undefined && more.queue === true && queueOnly(pull, files, copy);
+  const every = more.revert !== true && more.pure !== true && !queue
+    && (direct(pull, more) || pairedCount(pull, commits, files, sha, merges));
   const duties = every ? impactOf(pull, flat(comments), flat(files), more.checkout, more) : undefined;
   more = { ...more, every, duties, bound, shas: flat(commits).map((commit) => commit.sha).filter((at) => typeof at === "string") };
   // (one reading of Codex's code review, commit by commit, every path takes: no carry passes a commit it bars, neither
@@ -106,8 +109,8 @@ function withMarks(verdict, pull, list, commits, files, bound, merges, more, che
   if (why === null) return verdict;
   return bound ? { sha: verdict.sha, done: false, why } : { sha: verdict.sha, done: true, why: `before this check came, so not waited for: ${why}` };
 }
-// every code review the pull request asks (review-every.mjs; #2581), once the rest has passed: of one opened from the
-// count's day that needs a code review (not docs alone, queue-only, a pure revert or Dependabot's own), a posted code
+// Once the rest has passed, require the combined evidence or the paired count (#2581).
+// For PRs subject to that count (except docs alone), require a posted code
 // review that names a commit of the head's chain or, declaring no blocking finding, one the pull request's checked
 // fixes lead from (as the design check is read: review-marks.mjs's designed), the revision's reviewer's, and, where
 // Codex's code review has not completed, a second posted that stands so too, the one after the ready mark that
@@ -144,16 +147,10 @@ function waitForReading(verdict, bound, missing, running, lost = false) {
     : missing === "posted" ? own`code review not posted. Mend: new comment opens: ${formOf("Code review")}` : own`second code review due. Mend: fallback posts: ${formOf("Code review")}`;
   return bound ? { sha: verdict.sha, done: false, why } : { sha: verdict.sha, done: true, why: `before this check came, so not waited for: ${why}` };
 }
-// whether withEvery asks its count of a pull request: opened from the count's day, its commits and files read, needing a
-// code review, and none of the kinds held as before
+// Only the earlier policy can spare docs alone a combined reading.
 function docsAlone(pull, files, rules, copy, more, duties) {
   if (duties !== undefined) return false;
   return whole(pull, files) && !needs(pull, flat(files), rules, copy, more?.folders ?? [], more?.all === true);
-}
-function everyOf(pull, sha, { commits, files, merges, copy, more }) {
-  if ((!direct(pull, more) && !everyAsked(pull)) || more?.revert === true || more?.pure === true) return false;
-  if (commits === undefined || files === undefined) return direct(pull, more);
-  return !(more?.queue === true && queueOnly(pull, files, copy)) && !dependabots(pull, flat(commits), sha, merges);
 }
 // the whole SHAs a posted code review names, never a prefix: an old review naming the first characters of another
 // commit must not stand for this one; only from an account security-review.mjs counts (more: the accounts the

@@ -109,6 +109,54 @@ ok(!pass([one, change(receipt(clean, clean), "v1", "v2")]), "unread hosted evide
 const when = (comment, at) => ({ ...comment, created_at: at, updated_at: at });
 const old = "2026-12-15T11:29:00Z", fresh = "2026-12-15T11:31:00Z";
 const separate = change(answered, "Design check", "Security review");
+
+// #2778: a signed update on a signed bot commit. Check each status, including
+// the evidence the workflow folds together, with the normal power classification.
+{
+  const bot = { login: "dependabot[bot]", type: "Bot" };
+  const signed = { committer: { login: "web-flow" }, commit: { verification: { verified: true } } };
+  const history = [{ ...commits[0], ...signed, author: bot }, { ...merged[1], ...signed }];
+  const packages = [".packages/package.json", ".packages/package-lock.json"].map(filename => ({ filename }));
+  const pin = [{ filename: ".github/workflows/test.yml", status: "modified",
+    patch: `@@ -1 +1 @@\n-uses: actions/checkout@${base}\n+uses: actions/checkout@${head}` }];
+  const bump = { ...later, user: bot, head: { sha: next, repo }, created_at: project.created_at };
+  for (const paths of [packages, pin]) {
+    const pr = { ...bump, changed_files: paths.length };
+    const names = paths.map(f => f.filename);
+    const more = { ...options, merges: [next], power: new Set(names) };
+    const reading = c => change(change(change(c, head, next), file, names.join("` and `")), "builder helper", "dependabot");
+    const primary = reading(one), material = reading(a), focus = reading(b);
+    const cr = (posts, extra) => code(pr, posts, history, paths, [], true, extra?.merges ?? more.merges, null, { ...more, ...extra });
+    const sr = (posts, extra) => security(pr, posts, [], history, paths, true, { ...more, ...extra });
+    const holds = (posts, extra) => !cr(posts, extra).done && !sr(posts, extra).done;
+    const stands = posts => {
+      const result = withCode(sr(posts), cr(posts));
+      return result.done && Boolean(result.impact);
+    };
+    ok(stands([primary]), "both statuses accept the same current bot reading for " + names, sr([primary]).why);
+    ok(holds([]) && holds([change(primary, next, head)]) && holds([change(primary, base, head)])
+      && holds([{ ...primary, user: bot }], { reviewers: [bot.login] })
+      && holds([change(primary, "Reader: one", "Reader: dependabot")]) && holds([primary], { mode: null }),
+      "no bot signature, stale confirmation, self-review or invalid policy supplies coverage for " + names);
+    ok(holds([material]) && holds([material, change(focus, "verification", "authority")])
+      && stands([material, focus]), "material bot effects still require a matching second judgment for " + names);
+    const dissent = change(change(conflict, head, next), "Design check", "Security review");
+    ok(!sr([primary, dissent]).done && !sr([primary, other(dissent)], { rights: [] }).done,
+      "a separate blocking finding or unread rights still hold " + names);
+    ok(!sr([primary], { mode: "paired", merges: [] }).done && !cr([primary], { mode: "paired", merges: [] }).done,
+      "an unproved host merge earns no paired exception for " + names);
+    const paired = sr([primary], { mode: "paired" });
+    const old = security(pr, [primary], [], history, paths, true, { merges: more.merges, power: more.power });
+    ok(paired.done === (paths === pin) && paired.done === old.done && !paired.impact && !old.impact,
+      "paired and old callers keep the earlier pin and power checks for " + names);
+  }
+  const partial = { ...bump, changed_files: 2 };
+  ok(!pass([change(change(one, head, next), file, packages[0].filename)], partial, proof, packages.slice(0, 1), history)
+    && !pass([], partial, { ...proof, queue: true }, packages, history)
+    && pass([], pull, { queue: true }, [{ filename: "QUEUE.md" }])
+    && pass([], pull, { pure: true, revert: true, reverted: true }),
+    "incomplete bot files and misplaced queue proof hold, proved queue and revert remain exempt");
+}
 const pairedPower = power => security(pull, [separate], [], commits, files, true, { ...options, mode: "paired", power });
 ok(pairedPower(new Set()).done && !pairedPower(null).done && !pairedPower(options.power).done,
   "paired reviews still require the pair for powered files and fall back conservatively on a failed read");

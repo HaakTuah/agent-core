@@ -26,7 +26,7 @@ The [Claude Code plugin](../README.md#setting-up-the-owners-part) is optional.
 
 - Where the project chooses hosted Codex reviews, its GitHub app on the project's repository with
   the app's automatic code review off (core archive 18) and
-  its security review on, for team PRs (Dependabot's own need none: floor rule 8), on PR open, reporting Medium and
+  its security review on, for team PRs (review Dependabot updates under rule 17), on PR open, reporting Medium and
   above, reading the project's threat model and `SECURITY.md` with the floor (core archive 51).
 - This repository's `NOTICE`: the holder's name, where the owner wants one there in place of the account, typed in by
   the owner on github.com, in a pull request of its own; no session is told it (floor rule 11).
