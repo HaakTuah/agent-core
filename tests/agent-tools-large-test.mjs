@@ -99,6 +99,40 @@ for (const [n, what] of [[300, "a path 300 folders deep, a file on each"], [1500
   ok(textOf(dir, "main", "b") === full, "rereading the replaced path leaves the shared blob intact");
   ok(textOf(dir, "main", "README.md") === "a\n" && textOf(dir, "HEAD", "README.md") === "b\n", "the same path with changed contents is read separately");
 }
+{
+  const large = "a".repeat(65537), other = "z".repeat(65537), alternate = "alternate";
+  const dir = big({ a: large, b: large, alternate, single: "s", alias: "s", other });
+  afresh();
+  const id = name => git(dir, "rev-parse", `HEAD:${name}`);
+  git(dir, "replace", id("a"), id("alternate"));
+  git(dir, "replace", id("single"), id("other"));
+  for (const rev of ["HEAD", "main"]) {
+    prefetch(dir, rev, ["a", "b"]);
+    const first = textOf(dir, rev, "a");
+    prefetch(dir, rev, ["README.md"]);
+    const readme = textOf(dir, rev, "README.md");
+    const second = textOf(dir, rev, "a"), shared = textOf(dir, rev, "b");
+    prefetch(dir, rev, ["a"]);
+    ok(first === large && second === large && shared === large && textOf(dir, rev, "a") === large && readme === (rev === "HEAD" ? "b\n" : "a\n"),
+      `at ${rev} an unretained blob survives another batch, a second path and a new prefetch without reading its replacement`);
+  }
+  prefetch(dir, "HEAD", ["alternate"]);
+  ok(textOf(dir, "HEAD", "alternate") === alternate, "the replacement itself can be read in a separate batch");
+  const saved = process.env.GIT_OBJECT_DIRECTORY;
+  let failure;
+  try {
+    process.env.GIT_OBJECT_DIRECTORY = scratchDir("empty-objects-");
+    textOf(dir, "HEAD", "a");
+  } catch (e) { failure = e.message; }
+  finally { if (saved === undefined) delete process.env.GIT_OBJECT_DIRECTORY; else process.env.GIT_OBJECT_DIRECTORY = saved; }
+  ok(failure?.includes(id("a")) && failure.includes("Mend:"), "a lost original object stops the reread with the blob and its mend", failure);
+  afresh();
+  prefetch(dir, "HEAD", ["alias"]);
+  const first = textOf(dir, "HEAD", "single");
+  prefetch(dir, "HEAD", ["single"]);
+  ok(first === other && textOf(dir, "HEAD", "alias") === "s" && textOf(dir, "HEAD", "single") === first,
+    "an unplanned path keeps its own unretained replacement when another path plans and reads the original");
+}
 // (what git ignores of them is still left unread where it is asked together with the rest, and a file the project tracks
 // is read, whatever a .gitignore names)
 {

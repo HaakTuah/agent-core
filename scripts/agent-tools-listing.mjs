@@ -4,6 +4,7 @@ import path from "node:path";
 import { textAt, exactPath, objectAt as objectIn } from "./git-objects.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 // A commit's files as its one listing holds them, nothing followed: what a path is (reached()), a file's text, the names
@@ -77,30 +78,42 @@ const once = (key, ask) => { if (!modules.has(key)) modules.set(key, ask()); ret
 // fallback (which may see replace objects) takes precedence only for that path and revision.
 export const texts = new Map();
 const TEXT_KEPT = 1 << 16, TEXT_ALL = 1 << 26, BATCH = 4096, BYTES = 1 << 23;
-const planned = new Map();
+// Only prefetched paths use the listing's object. A null source keeps an unretained single read
+// on that path's reader. For a displaced batch, known holds only the verified headers, never the bodies.
+const sources = new Map(), planned = new Map(), known = new Map();
 let textsHeld = 0, current = new Map();
-export const forgetTexts = () => { texts.clear(); textsHeld = 0; planned.clear(); current.clear(); };
+export const forgetTexts = () => { texts.clear(); textsHeld = 0; sources.clear(); planned.clear(); known.clear(); current.clear(); };
 const keyOf = (root, id) => `${root}\0${id}`;
+const pathOf = (root, rev, at) => `${root}\0${rev}\0${at}`;
 const blobAt = (l, at) => l.blobs.has(at) || l.linked.has(at) ? l.ids.get(at) : null;
 function keep(key, text) {
   if (text !== null && (text.length > TEXT_KEPT || textsHeld + text.length > TEXT_ALL)) return text;
   if (text !== null) textsHeld += text.length;
   // (copy a retained slice so that it keeps no other part of the batch alive)
   texts.set(key, Buffer.isBuffer(text) ? Buffer.from(text) : text);
+  known.delete(key);
   return text;
 }
 export function textOf(root, rev, at) {
-  const pathKey = `${root}\0${rev}\0${at}`;
+  const pathKey = pathOf(root, rev, at);
   if (texts.has(pathKey)) return texts.get(pathKey);
-  const key = keyOf(root, blobAt(listing(root, rev), at));
+  const key = sources.get(pathKey);
   if (texts.has(key)) return texts.get(key).toString("utf8");
   if (planned.has(key)) current = fetchBatch(root, planned.get(key));
   const body = current.get(key);
   if (body) return keep(key, body).toString("utf8");
+  const item = known.get(key);
+  if (item) {
+    // A path lookup here could silently substitute a replacement. Never displace the active batch for a reread.
+    const again = fetchBatch(root, [item]).get(key);
+    if (!again) throw new Error(own`git could not reread blob ${item.id} for the agent-tools check. Mend: restore the missing or damaged object and run the check again`);
+    return keep(key, again).toString("utf8");
+  }
+  sources.set(pathKey, null);
   return keep(pathKey, textAt(root, rev, at));
 }
-// The listing names the objects directly, replace objects unread. Leave a failed call to textAt for each path, as
-// before. A batch has at most BATCH headers (SHA-256, type, size and both line ends fit in 80 bytes each).
+// The listing names the objects directly, replace objects unread. Leave a failed first read to textAt for each
+// path. A batch has at most BATCH headers (SHA-256, type, size and both line ends fit in 80 bytes each).
 function askBatch(root, mode, ids) {
   try { return gitExec(["--no-replace-objects", "cat-file", mode], { cwd: root, input: `${ids.join("\n")}\n`, maxBuffer: BYTES + BATCH * 80, stdio: ["pipe", "pipe", "ignore"] }); }
   catch { return null; }
@@ -117,7 +130,9 @@ function fetchBatch(root, batch) {
     got.set(key, out.subarray(start, end));
     at = end + 1;
   }
-  return at === out.length ? got : new Map();
+  if (at !== out.length) return new Map();
+  for (const item of batch) known.set(item.key, item);
+  return got;
 }
 // Plan by byte count before fetching any bodies, in the order of the reader's walk (which may run backwards).
 // A file larger than a batch, a missing object or a non-blob stays with the single reader.
@@ -138,8 +153,13 @@ function plan(root, ids) {
 export function prefetch(root, rev, paths) {
   const l = listing(root, rev), ids = new Set();
   for (const at of paths) {
-    const id = blobAt(l, at), key = keyOf(root, id);
-    if (id && !texts.has(key) && !planned.has(key)) ids.add(id);
+    const pathKey = pathOf(root, rev, at);
+    if (sources.get(pathKey) === null) continue;
+    const id = blobAt(l, at);
+    if (!id) continue;
+    const key = keyOf(root, id);
+    sources.set(pathKey, key);
+    if (!texts.has(key) && !planned.has(key)) ids.add(id);
   }
   const want = [...ids];
   for (let from = 0; from < want.length; from += BATCH) plan(root, want.slice(from, from + BATCH));
