@@ -80,12 +80,14 @@ const monthComments = [
   ].map(([at, label]) => ({ ...comment(at, `Code review: ${label}`), updated_at: at })),
 ];
 for (const route of ["issues/comments", "pulls/comments"]) {
+  let requestedSince;
   const result = texts("o/n", "2026-10", request => {
     const [endpoint, query] = request.split("?");
     if (endpoint !== `repos/o/n/${route}`) return "[]";
-    const since = new URLSearchParams(query).get("since");
-    return JSON.stringify(monthComments.filter(c => c.updated_at > since));
+    requestedSince = new URLSearchParams(query).get("since");
+    return JSON.stringify(monthComments.filter(c => c.updated_at > requestedSince));
   });
+  ok(requestedSince === "2026-09-30T23:59:59Z", `${route} asks for updates from exactly one second before the month`, requestedSince);
   ok(result.comments === 2 && result.items.map(i => i.text).join("|") === "Code review: first second|Code review: one second later",
     `${route} counts the first second and its successor, excluding earlier and next-month creations`, JSON.stringify(result));
 }

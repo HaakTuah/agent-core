@@ -160,11 +160,12 @@ ok(stale(0, "Packages the project holds that have gone stale\n\n- a\n").what ===
   // the host's rights, as GitHub's collaborators/<login>/permission gives them: the owner's admin, a member's read
   const right = (login, role_name, permission, push) => ({ role_name, permission, user: { login, type: "User", permissions: { push } } });
   const rights = { owner: right("owner", "admin", "admin", true), reader: right("reader", "read", "read", false) };
+  const commentsPage = (route, rows) => {
+    const query = new URLSearchParams(route.split("?")[1]);
+    return JSON.stringify(query.get("page") === "1" ? rows.filter(c => (c.updated_at ?? c.created_at) > query.get("since")) : []);
+  };
   const gh = route => {
-    if (route.startsWith("repos/o/r/pulls/comments?")) {
-      const query = new URLSearchParams(route.split("?")[1]);
-      return JSON.stringify(query.get("page") === "1" ? inline.filter(c => (c.updated_at ?? c.created_at) > query.get("since")) : []);
-    }
+    if (route.startsWith("repos/o/r/pulls/comments?")) return commentsPage(route, inline);
     const who = /collaborators\/([^/]+)\/permission$/.exec(route)?.[1];
     if (who) {
       if (!rights[who]) throw new Error("HTTP 404");
@@ -205,6 +206,26 @@ ok(stale(0, "Packages the project holds that have gone stale\n\n- a\n").what ===
   const capped = [];
   lateFinding("o/r", (title, w, unread = null) => capped.push({ what: w, unread }), "2026-11-18T12:00:00Z", route => JSON.stringify(route.startsWith("repos/o/r/pulls/comments") ? (/page=1$/.test(route) ? many : []) : { merged_at: "2026-11-18T09:00:00Z" }));
   ok(capped[0].what?.includes("discussion_r331") && !capped[0].what.includes("discussion_r300") && /Not read this run: Codex's findings on 2 older pull requests/.test(capped[0].what), "past the pull requests' cap the newest are read, and the rest are said to be unread, never dropped", capped[0].what);
+  const before = codex(900, 999, "2026-11-11T11:59:59Z", `${badge("P1")} Before the week`, { updated_at: "2026-11-11T12:00:00Z" });
+  const beforeReply = { ...crowd[1], in_reply_to_id: before.id, created_at: "2026-11-18T11:30:00Z", user: { login: "earlier", type: "User" } };
+  const checkBudget = rows => {
+    let issue;
+    const pullsRead = [], rightsRead = [];
+    lateFinding("o/r", (title, what, unread) => { issue = { what, unread }; }, "2026-11-18T12:00:00Z", route => {
+      if (route.startsWith("repos/o/r/pulls/comments?")) return commentsPage(route, rows);
+      const who = /collaborators\/([^/]+)\/permission$/.exec(route)?.[1];
+      if (who) { rightsRead.push(who); return JSON.stringify(right(who, "write", "write", true)); }
+      pullsRead.push(Number(/pulls\/(\d+)$/.exec(route)?.[1]));
+      return JSON.stringify({ merged_at: "2026-11-11T10:00:00Z" });
+    });
+    return { ...issue, pullsRead, rightsRead };
+  };
+  const pullBudget = checkBudget([...many.slice(0, LATE_PULLS), before]);
+  ok(pullBudget.pullsRead.length === LATE_PULLS && !pullBudget.pullsRead.includes(999) && pullBudget.what?.includes("discussion_r300") && !pullBudget.what.includes("Not read"),
+    "a finding from before the week cannot use the pull-request budget (#2768)", JSON.stringify(pullBudget.pullsRead));
+  const rightsBudget = checkBudget([beforeReply, ...crowd.slice(0, LATE_PULLS * 2), before]);
+  ok(rightsBudget.rightsRead.length === LATE_PULLS && !rightsBudget.rightsRead.includes("earlier") && rightsBudget.what === null && !rightsBudget.unread,
+    "a reply to a finding from before the week cannot use the rights budget (#2768)", JSON.stringify(rightsBudget));
   const full = Array.from({ length: 100 }, (_, i) => ({ id: i, pull_request_url: "https://api.github.com/repos/o/r/pulls/1", created_at: "2026-11-18T10:00:00Z", user: { login: "someone", type: "User" }, body: "x" }));
   let calls = 0; const flood = [];
   lateFinding("o/r", (title, w, unread = null) => flood.push({ what: w, unread }), "2026-11-18T12:00:00Z", route => { calls++; return JSON.stringify(route.startsWith("repos/o/r/pulls/comments") ? full : {}); });
