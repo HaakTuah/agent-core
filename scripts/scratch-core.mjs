@@ -292,7 +292,8 @@ export function checkoutStandIn(env, tmp) {
 
 /** The stand-in for GitHub's API, for a test that runs a workflow or a script calling gh
  *  (clean-merges-test.mjs, pure-sync-test.mjs, hostile-pr-changes-*-test.mjs, upgrade-test.mjs): a `gh` first on the
- *  PATH that answers a GET from the JSON file `ghData` (a route's pattern to its answer; none found: gh's own "Not
+ *  PATH that answers a GET from the JSON file `ghData` (a route's pattern to its answer, with `{ jsonLines: [...] }`
+ *  for a --jq answer of one JSON value per line, distinct from an ordinary array; none found: gh's own "Not
  *  Found"), and logs each call with -X, its route and what it was sent, to `ghLog`; and the project's address,
  *  https://github.com/someone/project, rewritten to the repository `origin`. It gives `env`, the environment to run the
  *  workflow in, with the paths of the two files. (On Windows, where Node starts no stub with no extension, a `gh.exe`
@@ -306,7 +307,9 @@ const route = a.find((x, i) => i > 0 && !x.startsWith("-") && !["-X", "--input",
 if (a.includes("-X")) { fs.appendFileSync(process.env.GH_LOG, route + " " + fs.readFileSync(0, "utf8") + "\\n"); process.exit(0); }
 const found = Object.entries(data).find(([pattern]) => new RegExp(pattern).test(route));
 if (!found) { console.error("gh: Not Found (HTTP 404)"); process.exit(1); }
-console.log(JSON.stringify(a.includes("--slurp") ? [found[1]] : found[1]));
+if (a.includes("--jq") && Array.isArray(found[1]?.jsonLines)) {
+  for (const row of found[1].jsonLines) console.log(JSON.stringify(row));
+} else console.log(JSON.stringify(a.includes("--slurp") ? [found[1]] : found[1]));
 process.exit(0);
 `;
   fs.writeFileSync(path.join(stubs, "gh"), `#!/usr/bin/env node\nconst a = process.argv.slice(2);\n${answer}`, { mode: 0o755 });

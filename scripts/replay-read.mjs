@@ -4,7 +4,7 @@
 // --line) the same, with no merge to set it against. Per replay it reads
 //   paths and lines  `git diff --numstat` of the merged change (base to merge, in the core's clone) and of the rebuild
 //                    (the copy's start, its setup's list committed on the base, to `replay/<pr>`, or a line's
-//                    `line/<issue>`, in its copy), OWN_FILES left out, so the setup's own change is never the
+//                    `line/<issues>`, in its copy), OWN_FILES left out, so the setup's own change is never the
 //                    rebuild's; the overlap is the paths both changed over those either changed;
 //   work done twice  the rebuild's commits after its start, as review-checks.mjs's checksOn reads the host's checks: its
 //                    the command --check gives, else the base's quick check, never one of the replay's own, run on
@@ -15,7 +15,7 @@
 //                    of the pull request merged, its comments on the host (gh), through review-comments.mjs's perPull,
 //                    the owner's account the repository's; one not read is "not read", never none;
 //   blind verdicts   <folder>/blind/<id>/verdict.md's ranking and guesses (replay-judge.mjs), the letters read through
-//                    the key <folder>/blind-key/<id>.json, the id the pull request's number or "line-<issue>";
+//                    the key <folder>/blind-key/<id>.json, the id as replay-record.mjs's idOf gives it;
 //   its start        held to its setup: the start its setup's list of changes, as setups.json on the core's main
 //                    records it, makes again on its base outside every copy (replay-start.mjs), so no copy's own refs
 //                    decide what is diffed, checked or shown blind, its replace refs not honoured;
@@ -25,6 +25,8 @@
 // replays it was read for, with their count, and the plan's decision rule (replay-decide.mjs): the noise, then each
 // comparison. It writes nothing but the blind packets (writeBlind). Git, gh (for the merged pull request's reviews
 // alone) and Node's own modules.
+// Last line: yes
+// Done: exclude verdicts and merged guesses whose packet does not match the accepted builds and their merged change, if any.
 //
 //   node scripts/replay.mjs --read <folder> [--check <command>] [--results <folder> --prices <family>:<in>,<written>,<read>,<out>[/...]] [--blind [--seed S]]
 import crypto from "node:crypto";
@@ -130,8 +132,10 @@ export function groupLines(rows, keyOf, title) {
 /** The printout, from the rows read (one a replay, and one a merged pull request, its setup "merged"), what was not,
  *  the staged cases' verdicts and how often the judge named the merged change (mergedGuessed). */
 export function print(rows, unread, staged = {}, guessed = { named: 0, right: 0 }) {
-  const replays = rows.filter(r => r.setup !== "merged"), lines = new Set(replays.filter(r => r.pr === null).map(r => r.id)).size;
-  const out = [`Replays read: ${replays.length}, of ${new Set(replays.filter(r => r.pr !== null).map(r => r.pr)).size} pull requests${lines ? ` and ${lines} queue lines` : ""}. Each a mean over those it was read for (how many: in brackets); a measure not read is "-", never zero.`,
+  const replays = rows.filter(r => r.setup !== "merged");
+  const lines = new Map(replays.filter(r => r.pr === null).map(r => [r.id, r.line]));
+  const out = [`Replays read: ${replays.length}, of ${new Set(replays.filter(r => r.pr !== null).map(r => r.pr)).size} pull requests${lines.size ? ` and ${lines.size} queue lines` : ""}. Each a mean over those it was read for (how many: in brackets); a measure not read is "-", never zero.`,
+    ...[...lines].filter(([, issues]) => Array.isArray(issues)).map(([id, issues]) => `${id}: #${issues.join(", #")}`),
     "Work done twice: the heads whose checks failed and were then changed (review-checks.mjs's count). The rows \"merged\" read the host's checks and reviews of the pull requests merged. Blind rank: the judge's place for it, 1 the best.", "",
     groupLines(rows, r => r.setup === "merged" ? "merged" : `${r.setup}, ${r.tool}, ${r.model}`, "setup, tool, model"), "",
     groupLines(replays, r => r.tool, "tool"), "", groupLines(replays, r => r.model, "model"), "",
@@ -263,11 +267,24 @@ export function blindIn(folder) {
     const id = f.slice(0, -5), said = path.join(folder, "blind", id, "verdict.md");
     if (!fs.existsSync(said)) continue;
     try {
-      const key = keyFrom(parseBounded(readOwn(path.join(keys, f), { root: folder })));
+      const key = keyFrom(parseBounded(readOwn(path.join(keys, f), { root: folder })), id);
       if (key) out[id] = { key, ...judgedOf(readOwn(said, { root: folder }), Object.keys(key)) };
     } catch { /* (a key that does not read: no verdict) */ }
   }
   return out;
+}
+
+// A verdict can outlive its builds. Only accepted pull requests have a merged row, and every setup in
+// the packet must still be present for its ranking and guesses to describe these builds.
+function matchingPackets(rows, packets) {
+  const matched = {};
+  for (const [id, builds] of Map.groupBy(rows, row => row.id)) {
+    const packet = packets[id];
+    if (!packet) continue;
+    const labels = Object.values(packet.key);
+    if (labels.length === builds.length && builds.every(row => labels.includes(row.setup))) matched[id] = packet;
+  }
+  return matched;
 }
 
 /** The merged pull request's own row: its lines, and its reviews and checks on the host where `host` reads them
@@ -302,7 +319,7 @@ export function readFolder(folder, source, host, runsOf = checkRun, check = null
     } catch (e) { unread.push(shown(`${name} (${String(e.message).split("\n")[0]})`)); }
   }
   for (const [pr, lines] of mergedOf) rows.push(mergedRow(pr, lines, host));
-  const blind = blindIn(folder);
+  const blind = matchingPackets(rows, blindIn(folder));
   return { rows: withBlind(rows, blind), unread, guessed: mergedGuessed(blind) };
 }
 

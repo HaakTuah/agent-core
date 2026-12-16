@@ -295,6 +295,17 @@ const judged = readFolder(folder, source, null, () => [{ conclusion: "success" }
 const scored = judged.rows;
 ok(scored.find(r => r.setup === "A").rank === 2 && scored.find(r => r.setup === "merged").rank === 1 && scored.find(r => r.setup === "A").guess?.rules === "many" && same(judged.guessed, { named: 1, right: 1 }),
   "the judge's ranking and guesses are read through the key, and how often it named the merged change", JSON.stringify(judged.rows));
+write(folder, "A-6/replay.json", JSON.stringify(recordOf({ ...recorded, pr: 6, base: merged })));
+write(folder, "blind-key/6.json", JSON.stringify(key));
+write(folder, "blind/6/verdict.md", fs.readFileSync(path.join(packet, "verdict.md"), "utf8"));
+const accepted = readFolder(folder, source, null, () => []);
+ok(accepted.unread.some(s => s.includes("A-6")) && same(accepted.guessed, { named: 1, right: 1 }),
+  "only the accepted pull request counts in the merged guesses, even with a verdict for a rejected record", JSON.stringify(accepted.guessed));
+write(folder, "blind-key/7.json", JSON.stringify({ ...key, [letterOf("A")]: "B" }));
+const stale = readFolder(folder, source, null, () => []);
+ok(same(stale.guessed, { named: 0, right: 0 }) && stale.rows.every(r => r.rank === null && r.guess === null),
+  "a packet with another setup's label cannot rank or count against this replay", JSON.stringify(stale.guessed));
+for (const made of ["A-6", "blind-key/6.json", "blind/6"]) fs.rmSync(path.join(folder, made), { recursive: true });
 const UV = ["U", "V", "W"];
 ok(same(judgedOf("Rank: V, U = W\n**Rank:** U, V, W", UV).rank, { V: 1, U: 2, W: 2 }) && [ "Rank: U, V", "Rank: U, V, W, W", "Rank: U, V, X", "Rank: U V W", "Rank:"].every(t => judgedOf(t, UV).rank === null)
   && same(judgedOf("Guess U: merged yes; rules few; confidence 10 of 10.\nGuess U: merged no; rules many; confidence 1 of 10.\nGuess X: merged no; rules few; confidence 2 of 10.\nGuess V: merged maybe; rules few; confidence 2 of 10.\nGuess W: merged no; rules few; confidence 11 of 10.", UV).guesses, { U: { merged: true, rules: "few", confidence: 10 } }),
