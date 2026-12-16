@@ -45,8 +45,8 @@ try {
   spawnSync(process.execPath, ["core/scripts/copies.mjs", "checks/copies.json", "--first"], { cwd: dir });
   put(".kiro/steering/own.md", `# Steering\n\n${SAID}.\n`);
   const base = commit("base");
-  const check = (env = {}, ...flags) => {
-    const r = spawnSync(process.execPath, ["core/scripts/copies.mjs", "checks/copies.json", ...flags], { cwd: dir, encoding: "utf8", env: { ...process.env, COPIES_BASE: "", ...env } });
+  const check = ({ copy = "core/", ...env } = {}, ...flags) => {
+    const r = spawnSync(process.execPath, [`${copy}scripts/copies.mjs`, "checks/copies.json", ...flags], { cwd: dir, encoding: "utf8", env: { ...process.env, COPIES_BASE: "", ...env } });
     return { status: r.status, out: `${r.stdout}${r.stderr}` };
   };
   const OLD = /^note an old copy in an agent tool's file, not yet in the baseline: (AGENTS\.md:3-3 and \.kiro\/steering\/own\.md:3-3|\.kiro\/steering\/own\.md:3-3 and AGENTS\.md:3-3) /m;
@@ -230,6 +230,33 @@ try {
         "with the packages not installed, a config that is no object, or names no baseline, fails with its mend, the shape's warning said", bad.map(r => r.out).join("\n"));
       ok(!/TypeError|at file:/.test(odd.out) && /::warning::The config's shape was not checked/.test(odd.out) && !/AGENTS\.md/.test(odd.out), "and lists of the wrong shape are read as no paths, and a proseFromSecurity that is not true reads no rule file, never crashing", odd.out);
     } finally { fs.renameSync(aside, packages); }
+  }
+
+  // (a carried kit names the same copy in both manifests, and the library pins it)
+  const copy = "lib/core/", manifest = "core-manifest.md", libraryManifest = `lib/${manifest}`;
+  fs.mkdirSync(path.join(dir, "lib"));
+  fs.renameSync(path.join(dir, "core"), path.join(dir, copy));
+  removeScratch(path.join(dir, copy, ".packages/node_modules"));
+  const pinned = at => `Core: ${CORE} at ${"a".repeat(40)}, copied whole under ${at} (never edited here).\n`;
+  put(manifest, pinned(copy));
+  put(".agents/rules/own.md", "# Antigravity\n");
+  put("checks/copies.json", JSON.stringify({ baseline: "checks/copies-baseline.json", code: [], prose: [kiro, other], proseFromSecurity: false }));
+  put("checks/copies-baseline.json", JSON.stringify({ windows: {} }));
+  const nested = project(dir), nestedKit = new Map(kits(nested, null, kind(nested, {})).kit);
+  put(kiro, nestedKit.get(kiro));
+  put(other, nestedKit.get(other));
+  g("add", "--", manifest, kiro, other);
+  const credit = /the core's text, failing nothing/u, unchecked = /::warning::The config's shape was not checked/u;
+  r = check({ copy });
+  ok(r.status === 0 && credit.test(r.out) && unchecked.test(r.out), "a directly pinned copy at a nested path gets the kit note even without installed packages", r.out);
+  put(manifest, `Core: ${CORE}, carried by lib/ under ${copy} (never edited here).\n`);
+  put(libraryManifest, pinned("core/"));
+  r = check({ copy });
+  ok(r.status === 0 && credit.test(r.out) && unchecked.test(r.out), "a consistently pinned carried copy gets the kit note even without installed packages", r.out);
+  for (const [line, why] of [["", "the library names no pin"], [pinned("other/"), "the manifests name different paths"]]) {
+    put(libraryManifest, line);
+    r = check({ copy });
+    ok(r.status === 1 && unchecked.test(r.out) && /^FAIL: a new copy: .*Mend: keep it in the one place/m.test(r.out) && !credit.test(r.out), `a carried copy fails with the copy's mend when ${why}`, r.out);
   }
 } finally { removeScratch(dir); }
 process.exit(failed ? 1 : 0);

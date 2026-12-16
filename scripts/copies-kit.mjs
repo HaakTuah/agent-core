@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { atCopy, readCore } from "./core-path.mjs";
+import { atCopy, carriedAt, readCore } from "./core-path.mjs";
 import { TOOL_PARTS } from "./kit-tool-parts.mjs";
 import { ownText } from "./own-read.mjs";
 
@@ -36,7 +36,9 @@ export async function asWritten(root, copy, files) {
   const { project } = await import("./steps.mjs");
   const { fresh, kind } = await import("./fresh.mjs");
   const p = project(root);
-  if (readCore(p.manifest).path !== copy) return new Set();
+  const core = readCore(p.manifest);
+  const pinned = core.form === "carried" ? carriedAt(core, p.read) : core;
+  if (!pinned.pin || pinned.path !== copy) return new Set();
   const render = host => {
     const rendered = new Map();
     for (const [to, text] of fresh(p, undefined, { kitOnly: true, k: kind(p, host) })) rendered.set(to, text);

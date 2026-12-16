@@ -20,6 +20,10 @@
 // fails nothing, as is every such copy where there is no base to read against (a push to main); one the base did not
 // hold fails. --tools lists them, and against the base the baseline may grow by those alone.
 //
+// Last line: yes
+// Done: refuse disallowed new copies, newly repeated values, and changes that weaken the baseline or file coverage.
+// In a project, require a valid pin for the running kit and a byte-for-byte match for every file in an exempted copy.
+//
 //   node core/scripts/copies.mjs <config>            the check
 //   node core/scripts/copies.mjs <config> --write    lower the baseline to what still stands (it never adds a copy)
 //   node core/scripts/copies.mjs <config> --tools    list in the baseline the copies in an agent tool's files, and
