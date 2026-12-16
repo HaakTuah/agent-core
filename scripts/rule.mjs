@@ -2,8 +2,9 @@
 // #692, point 9): the rule's text as rules.mjs beside this file reads it (one a trial's setup hid, hidden.mjs, under its
 // old key), its own items with it, each line joined as one;
 // its citations taken out (a bracket that holds only pointers: an issue, a point, a rule's number, a file's path, a
-// quoted title of a rule or heading of the core), so no pointer is left to follow; its "Held by" sentence left out, so
-// the session is given the rule and never how a check finds a breach or where it stops; in a project, each path of the
+// quoted title of a rule or heading of the core), with references into the core's omitted files named apart in a
+// project; its "Held by" sentence left out so the session never learns how a check finds a breach or where it stops;
+// in a project, each path of the
 // core's own named as its copy holds it; each slot filled, from the manifest's row (in the core, from its AGENTS.md's
 // "The slots here:"), else from the default scripts/slots.json gives, and each word the manifest's "Names" gives beside
 // it. A check that fires gives it with what in the change breaks the rule and the mend: the printer gives, after a
@@ -50,15 +51,19 @@ export function citation(inner, titles) {
 }
 
 /** A line with each bracket that holds only citations taken out, nested brackets read from the inside out, and the
- *  spaces and stops around what was taken mended. A bracket in a code span is left as it stands. */
-export function uncited(line, titles) {
+ *  spaces and stops around what was taken mended. A bracket in a code span is left as it stands.
+ *  @param {string} line
+ *  @param {Set<string>} titles
+ *  @param {(ref: string) => void} [removed] Receives the contents of each removed citation. */
+export function uncited(line, titles, removed) {
   const spans = [];
   let text = String(line).replace(/`[^`]*`/gu, s => { spans.push(s); return `\u0000${spans.length - 1}\u0000`; });
   const back = s => s.replace(/\u0000(\d+)\u0000/gu, (_, i) => spans[Number(i)]);
   for (let before = null; before !== text;) {
     before = text;
     text = text.replace(/ ?\(([^()]*)\)/gu, (whole, inner) => {
-      if (citation(back(inner), titles)) return "";
+      const content = back(inner);
+      if (citation(content, titles)) { removed?.(content); return ""; }
       // (a bracket that says something keeps it, and loses each part set off by a semicolon that holds only an issue,
       // a point or a number, which names no file a reader would need)
       const parts = inner.split("; "), kept = parts.filter(p => !(citation(back(p), titles) && !new RegExp(FILE_REF, "u").test(back(p))));
@@ -190,13 +195,24 @@ export function pointed(rule, text, all) {
   return out;
 }
 
-const OWN_PATH = /`((?:floor|roles|tasks|tools|kinds|scripts|setup|archive|core-changes)\/[^`]*)`/gu;
+const OWN_PATH = /`((?:floor|roles|tasks|tools|kinds|scripts|setup|archive)\/[^`]*)`/gu;
+// `core-changes/` is excluded from the export. These references belong to the upstream repository.
+const SOURCE_FILE = /`(core-changes\/[\w.-]+\.md)`/gu;
 /** The rule whole: `rule` of rules.mjs, given `titles` (titlesOf), the slots' `values` (a Map, name to what fills it,
  *  or null), the manifest's `names` (namesOf), in a project the `copy` its manifest names (else ""), and, where `all`
  *  (the rules of rules.mjs) is given, each rule its text names, in its running text or a citation, given whole after
- *  it, one level deep. */
-export function whole(rule, { titles, values = new Map(), names = [], copy = "", all = null }) {
-  const raw = joined(rule.text).map(unheld).filter(l => l.trim()), bare = raw.map(l => uncited(l, titles));
+ *  it, one level deep. `sources` keeps track of the available rule files during that expansion. */
+export function whole(rule, { titles, values = new Map(), names = [], copy = "", all = null, sources = all }) {
+  const refs = new Set();
+  const keepSource = ref => {
+    for (const [, file] of ref.matchAll(SOURCE_FILE)) {
+      if (sources?.some(r => r.file === file)) continue;
+      refs.add(ref);
+      break;
+    }
+  };
+  const raw = joined(rule.text).map(unheld).filter(l => l.trim());
+  const bare = raw.map(l => uncited(l, titles, copy ? keepSource : undefined));
   const give = l => {
     let t = copy ? l.replace(OWN_PATH, (_, p) => `\`${copy}${p}\``) : l;
     // (a slot's value may name another slot, as the quick check's default does: filled again, three times at most, so
@@ -206,11 +222,12 @@ export function whole(rule, { titles, values = new Map(), names = [], copy = "",
   };
   const parts = [bare.map(give).join("\n")];
   for (const r of all ? pointed(rule, raw.join("\n"), all) : []) {
-    parts.push(`It names ${give(`\`${r.file}\``)}, "${r.lead}":\n${whole(r, { titles, values, copy })}`);
+    parts.push(`It names ${give(`\`${r.file}\``)}, "${r.lead}":\n${whole(r, { titles, values, copy, sources })}`);
   }
   const text = parts.join("\n\n");
   const said = names.filter(n => new RegExp(`\\b${words(n.word)}s?\\b`, "iu").test(text)).map(n => `In this project, ${n.line.replace(/^./u, c => c.toLowerCase())}`);
-  return [text, ...said].join("\n");
+  const origin = refs.size ? [`\nReferences in the core repository\n${[...refs].map(ref => `- ${ref}`).join("\n")}`] : [];
+  return [text, ...said, ...origin].join("\n");
 }
 
 /** The rule `ask` names among `all`: its key, or a lead that one rule alone has; else { wrong } with the mend. */
