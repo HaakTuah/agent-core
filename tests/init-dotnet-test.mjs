@@ -69,7 +69,8 @@ ok(sdk || !process.env.GITHUB_ACTIONS, "on GitHub's runners there is a .NET SDK 
 // Exercise failures without another connection or a wait.
 const failure = async request => diagnosis({ status: 1, stdout: await probe(request) });
 ok(await probe(() => new Response(null, { status: 204 })) === "", "a successful HEAD needs no diagnosis");
-ok(await failure(() => new Response(null, { status: 503, statusText: "private" })) === "HEAD returned HTTP 503", "a refused HEAD gives only the HTTP status");
+const refusedHead = spawnSync(process.execPath, ["-e", `const fetch = () => new Response(null, { status: 503, statusText: "private" });\n${command}`], { env, encoding: "utf8" });
+ok(refusedHead.status === 1 && refusedHead.stdout === "503" && refusedHead.stderr === "" && diagnosis(refusedHead) === "HEAD returned HTTP 503", "a refused HEAD exits with failure and gives only the HTTP status");
 ok(await failure(() => { throw new DOMException("private", "TimeoutError"); }) === "HEAD timed out after 15 seconds", "a HEAD timeout names the limit");
 ok(await failure(() => { throw new TypeError("private"); }) === "HEAD fetch failed", "another fetch failure omits the exception");
 ok(diagnosis({ status: null, error: new Error("private") }) === "local probe failed" && diagnosis({ status: 1, stdout: "503 private" }) === "local probe failed", "a failed or unreadable probe keeps local details private");
