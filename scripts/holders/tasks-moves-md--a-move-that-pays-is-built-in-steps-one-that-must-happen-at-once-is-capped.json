@@ -1,5 +1,6 @@
 {
   "rule": "tasks/moves.md: A move that pays is built in steps; one that must happen at once is capped",
-  "behind": [251],
+  "holder": ["check: tests/core-cost-test.mjs, in part"],
+  "behind": [251, "#534.16"],
   "number": "correction: does not work; outcome: robust"
 }
