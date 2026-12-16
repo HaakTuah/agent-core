@@ -138,16 +138,16 @@ ok(changedSince("o/r", () => JSON.stringify(["ahead", 0, 2, ["a.mjs", "b.mjs"]])
   const body = "Fixes #42\nPart of #17\nCloses #43\nResolves #4\n## Hand-off: ⚑\nWaits on: checks\nWaits on: x/y#5";
   const pageOf = first => Array.from({ length: 100 }, (_, i) => row(first + i));
   const calls = [];
-  const all = await openInventory(repo, route => {
+  const { pulls: all, pagination } = await openInventory(repo, route => {
     calls.push(route);
     return JSON.stringify(route.endsWith("page=1") ? pageOf(2).reverse() : [row(1, body, ["needs-owner"])]);
   });
   const [p, empty] = all;
-  ok(all.length === 101 && all.at(-1).number === 101 && calls.join() === "repos/o/r/pulls?state=open&per_page=100&page=1,repos/o/r/pulls?state=open&per_page=100&page=2", "inventory uses only the paged pull route and sorts all open pull requests by number");
+  ok(all.length === 101 && all.at(-1).number === 101 && pagination.pages === 2 && pagination.mayOmitOpenPulls && calls.join() === "repos/o/r/pulls?state=open&per_page=100&page=1,repos/o/r/pulls?state=open&per_page=100&page=2", "inventory uses the paged route, sorts by number and flags a cross-page read");
   ok(p.number === 1 && p.ref === "lane/x" && p.sha === head && p.headRepo === "fork/r" && p.draft && p.base === "main", "inventory preserves exact head and branches, fork source and draft state");
   ok(p.wait?.said === "x/y#5" && p.wait.kind === "item" && p.handOff && p.declaredIssues.join() === "42,17,43" && p.needsOwner && p.ownerMismatch, "inventory shares the declared wait, hand-off and issue readers and shows a contradictory owner label");
   ok(!empty.handOff && empty.wait === null && empty.declaredIssues.length === 0 && empty.bodyHash.length === 64 && empty.needsOwner === false && empty.ownerMismatch === false, "an explicitly empty description or label list gives known absences");
-  const one = async value => (await openInventory(repo, () => JSON.stringify([value])))[0];
+  const one = async value => (await openInventory(repo, () => JSON.stringify([value]))).pulls[0];
   const second = await one(row(1, body, ["needs-owner"]));
   const changed = await one(row(1, `${body}\nExtra text`, ["needs-owner"]));
   ok(JSON.stringify(p) === JSON.stringify(second) && p.bodyHash !== changed.bodyHash && JSON.stringify({ ...changed, bodyHash: p.bodyHash }) === JSON.stringify(p), "unchanged data gives an identical row and an unrelated body edit changes only its fingerprint");
@@ -173,7 +173,8 @@ ok(changedSince("o/r", () => JSON.stringify(["ahead", 0, 2, ["a.mjs", "b.mjs"]])
     try { await openInventory(repo, answer); } catch (caught) { error = caught; }
     ok(problem.test(error?.message), `inventory refuses incomplete or malformed pages (${problem.source})`);
   }
-  ok((await openInventory(repo, () => "[]")).length === 0, "an empty inventory is an explicit empty list");
+  const none = await openInventory(repo, () => "[]");
+  ok(none.pulls.length === 0 && none.pagination.pages === 1 && !none.pagination.mayOmitOpenPulls, "an empty single-page inventory is an explicit empty list");
 }
 
 console.log(`\n${count - failed} of ${count} passed`);

@@ -120,6 +120,8 @@ export function standingStill({ queue, closed, pulls, notices, now, latest = nul
 export const MERGES_SKIPPED = 10;
 
 const OPEN_PAGES = 50;
+const PAGE_BYTES = 64 * (1 << 20);
+const BODY_BYTES = 256 * (1 << 10);
 const openRoute = repo => `repos/${repo}/pulls?state=open`;
 // A missing body projects as false. GitHub's explicit null says the pull request has no description.
 const PULL_ROW = '[.number, .title, .head.ref, .head.sha, .head.repo.full_name, .draft, (if has("body") then .body else false end), (.labels | if type == "array" then map(if type == "object" then .name else null end) else null end), .base.ref, .base.repo.default_branch]';
@@ -168,6 +170,7 @@ export function paged(api, route, jq, most = 30, readPage = text => text.split("
 }
 
 function inventoryPage(text, page) {
+  if (typeof text !== "string" || Buffer.byteLength(text) > PAGE_BYTES) throw new Error(`open pull request page ${page} exceeds the 64 MiB limit or is unreadable`);
   let rows;
   try { rows = parseBounded(text); } catch { throw new Error(`open pull request page ${page} is no JSON`); }
   if (!Array.isArray(rows) || rows.length > 100) throw new Error(`open pull request page ${page} is no list of up to 100 pull requests`);
@@ -175,10 +178,19 @@ function inventoryPage(text, page) {
   return rows;
 }
 
+// Git's rules for a branch name, checked without starting a process for each row.
+function branchOf(ref) {
+  if (typeof ref !== "string" || Buffer.byteLength(ref) > 255 || ref === "@" || ref.startsWith("-")) return null;
+  if (/[\u0000-\u0020\u007f~^:?*\[\\]|\.\.|@\{|\.$/u.test(ref)) return null;
+  return ref.split("/").every(part => part && !part.startsWith(".") && !part.endsWith(".lock")) ? ref : null;
+}
+
+const labelName = name => typeof name === "string" && /^[^\u0000-\u001f\u007f-\u009f]{1,50}$/u.test(name) && name === name.trim();
+
 function descriptionFacts(body, labels, { waitsOn, issuesOf, createHash }) {
-  const description = body === null ? "" : typeof body === "string" ? body : null;
+  const description = body === null ? "" : typeof body === "string" && Buffer.byteLength(body) <= BODY_BYTES ? body : null;
   const wait = description === null ? null : waitsOn(description);
-  const needsOwner = Array.isArray(labels) && labels.every(label => typeof label === "string") ? labels.includes("needs-owner") : null;
+  const needsOwner = Array.isArray(labels) && labels.every(labelName) ? labels.includes("needs-owner") : null;
   return {
     wait: wait?.said.length > 200 ? { ...wait, said: wait.said.slice(0, 200), truncated: true } : wait,
     handOff: description === null ? null : handedOff(description),
@@ -191,13 +203,13 @@ function descriptionFacts(body, labels, { waitsOn, issuesOf, createHash }) {
 // Metadata for every open PR, ordered by number for comparison. Issue references are the description's first three
 // as issuesOf reads them. A null hash marks an unread body. With a hash, null wait means the line is absent and a
 // null wait kind means it was unrecognised. Label disagreement is unknown where the body or labels were unread.
-// The list has the usual GitHub pagination limits, including changes to the list during a read.
+// Separate page responses can omit a PR that stays open while other PRs move. See pagination before using absence.
 export async function openInventory(repo, api) {
   const [{ BASE_FORM, repoInForm, waitsOn }, { issuesOf }, { createHash }] = await Promise.all([
     import("./pr-waits.mjs"), import("./owner-yes.mjs"), import("node:crypto"),
   ]);
   const seen = new Set();
-  const name = value => typeof value === "string" && value !== "" ? value : null;
+  let pages = 0;
   const summarize = row => {
     if (!Array.isArray(row) || row.length !== 10 || !Number.isSafeInteger(row[0]) || row[0] < 1) throw new Error("the open pull request list contains a malformed row");
     const [number, , ref, sha, from, draft, body, labels, base] = row;
@@ -205,14 +217,17 @@ export async function openInventory(repo, api) {
     seen.add(number);
     const headRepo = typeof from === "string" && repoInForm(from) ? from : null;
     return {
-      number, ref: name(ref), base: name(base), sha: typeof sha === "string" && BASE_FORM.test(sha) ? sha : null, headRepo,
+      number, ref: branchOf(ref), base: branchOf(base), sha: typeof sha === "string" && BASE_FORM.test(sha) ? sha : null, headRepo,
       draft: typeof draft === "boolean" ? draft : null,
       ...descriptionFacts(body, labels, { waitsOn, issuesOf, createHash }),
     };
   };
   const jq = `if type == "array" then map(if .state == "open" then ${PULL_ROW} else null end) else null end | @json`;
-  return paged(api, openRoute(repo), jq, OPEN_PAGES, (text, page) => inventoryPage(text, page).map(summarize))
-    .sort((a, b) => a.number - b.number);
+  const pulls = paged(api, openRoute(repo), jq, OPEN_PAGES, (text, page) => {
+    pages = page;
+    return inventoryPage(text, page).map(summarize);
+  }).sort((a, b) => a.number - b.number);
+  return { pulls, pagination: { pages, mayOmitOpenPulls: pages > 1 } };
 }
 
 // The files changed from `sha` to `head` (git diff <sha> <head>), read from GitHub's comparison of the two, or null
@@ -264,8 +279,9 @@ function main(args) {
     repo = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(gitExec(["remote", "get-url", "origin"], { encoding: "utf8" }).trim())?.[1];
   } catch { /* (no origin) */ }
   if (!REPO.test(repo ?? "")) fail("the repository is not known: give --repo owner/name, or run in a clone of it");
-  const api = (path, jq) => execFileSync("gh", ["api", path, "--jq", jq], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 1 << 26 });
-  if (args.includes("--inventory")) {
+  const inventory = args.includes("--inventory");
+  const api = (path, jq) => execFileSync("gh", ["api", path, "--jq", jq], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: PAGE_BYTES, timeout: inventory ? 30000 : undefined });
+  if (inventory) {
     const read = (...params) => {
       try { return api(...params); } catch { throw new Error("could not read the open pull requests from GitHub"); }
     };

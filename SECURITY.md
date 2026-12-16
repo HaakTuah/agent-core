@@ -187,7 +187,13 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      `queue-only.mjs` 16 MB of an issue's answer and 3 pages of its notes, 12 issues, the pull request's answer, the
      first page of its files and the comparison that gives them read whole, at GitHub's own size (its count of one
      file read first), 1 MB of the progress file, 240 characters of a line it adds, 90 s and a job of 3 minutes;
-     hostile tests: `tests/hostile-github-test.mjs`, for the look's read of the repository `tests/look-order-test.mjs`, for the wait from ready to merge `tests/merge-wait-test.mjs`, for the busy records `tests/busy-records-test.mjs`, and for the last `tests/queue-only-test.mjs`.
+     for the optional stalled inventory, 50 pages of 100 open pull requests, 64 MiB of projected JSON and 30 s per page,
+     and 200 levels of JSON nesting. It reads positive safe pull request numbers, a head repository name, head and base
+     branch names of up to 255 UTF-8 bytes, a 40-digit head SHA, a draft boolean, label names of 1 to 50 characters,
+     and descriptions of up to 256 KiB. The description supplies a hash, hand-off presence, at most 3 issue references
+     and up to 200 UTF-16 units of declared wait text. Unavailable fields stay unknown and a multi-page read flags
+     possible omissions. This mode reads the base branch name. It makes no per-pull-request reads.
+     hostile tests: `tests/hostile-github-test.mjs`, for the inventory `tests/stalled-input-test.mjs` and `tests/stalled-test.mjs`, for the look's read of the repository `tests/look-order-test.mjs`, for the wait from ready to merge `tests/merge-wait-test.mjs`, for the busy records `tests/busy-records-test.mjs`, and for the last `tests/queue-only-test.mjs`.
    - the repository's open pull requests, each one's number, its head's commit and its head's and base's repositories,
      a fork's among them: read by the check that a head comes from a branch of the repository itself
      (`scripts/own-head.mjs`, for `scripts/pure-sync.mjs`, `scripts/pure-revert.mjs` and `scripts/attached.mjs`), which compares the repositories
