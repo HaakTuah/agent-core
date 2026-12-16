@@ -55,6 +55,14 @@ for (const [name, dir] of Object.entries(vendored)) {
     "#815: an optional env file or a script argument does not change which script Node runs");
   ok(["--run mutation --", "--run=mutation --", "--env-file-if-exists .env --run=mutation --", "--run=mutation"].every(args => check(args) === null),
     "#815: a package script can receive the old path without running it as Node's entry script");
+  ok(["--disable-warning DEP0040", "--diagnostic-dir tmp", "--disable-warning=DEP0040"].every(args => check(args) === step?.mend)
+    && ["--disable-warning", "--diagnostic-dir"].every(flag => checkTool(`${flag} ${old} own.mjs`) === null),
+    "#815: a Node option value can precede the retiring script or name it as data");
+  fs.writeFileSync(manifest, withTool(`--unknown-option ${old} own.mjs`));
+  const [unknown] = notDone(dir, migration);
+  ok(unknown?.unread && !unknown.mend.includes("replace the command") && checkTool("--unknown-option own.mjs") === null,
+    "#815: an unresolved Node invocation is reported without a replacement instruction", unknown?.mend);
+  fs.writeFileSync(manifest, withTool(old));
   const said = body => { fs.writeFileSync(flow, `name: strength\non:\n  pull_request:\njobs:\n  tests:\n    runs-on: ubuntu-latest\n    steps:\n${body}`); return notDone(dir, [strong])[0]?.mend ?? null; };
   const bare = said("      - run: node vendor/core/scripts/strength.mjs\n"), runs = said("      - run: node vendor/core/scripts/strength.mjs\n        env:\n          STRENGTH_BASE: origin/main\n");
   ok(runs === null && bare?.includes("`node vendor/core/scripts/strength.mjs`"), "a workflow that runs the strength check at the copy's path with its base reads done, and the mend asks for the step at that path", `${bare}\n${runs}`);

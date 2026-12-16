@@ -34,6 +34,14 @@ ok(["node $GITHUB_WORKSPACE/core/scripts/copies.mjs config/c.json", 'node "${{ g
   "node ${GITHUB_WORKSPACE}/core/scripts/copies.mjs ./config/c.json", "node --no-warnings core/scripts/copies.mjs --first config/c.json"]
   .every(run => copiesOf({ "a.yml": stepped(run, {}, { "runs-on": "ubuntu-latest" }) }) === "config/c.json"), "the checkout's root as a workflow names it and node's options read as the shell reads them");
 {
+  const withOptions = options => ({ "a.yml": stepped(`node --env-file-if-exists .env ${options} core/scripts/copies.mjs config/c.json`) });
+  ok(["--", "--disable-warning DEP0040", "--diagnostic-dir=tmp"].every(options => copiesOf(withOptions(options)) === "config/c.json"),
+    "#815: Node's env file and documented option values leave its entry script and config read");
+  ok(["--eval=0", "-p 0", "--run=mutation --", "--check", "--unknown-option", "--title $TITLE", "--disable-warning --"]
+    .every(options => notRead("copies", withOptions(options))),
+    "#815: a script mentioned in another Node mode or after unresolved options is left unread");
+}
+{
   const rooted = (run, step = {}, job = {}, top = {}) => copiesOf({ "a.yml": stepped(`node core/scripts/copies.mjs ${run}/config/c.json`, step, job, top) });
   ok(rooted("%GITHUB_WORKSPACE%", { shell: "cmd" }) === "config/c.json" && rooted("$env:GITHUB_WORKSPACE", {}, { "runs-on": "windows-latest" }) === "config/c.json"
     && rooted("$GITHUB_WORKSPACE", {}, { "runs-on": ["self-hosted", "linux"], defaults: { run: { shell: "bash -e {0}" } } }) === "config/c.json"
