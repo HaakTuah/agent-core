@@ -94,7 +94,9 @@ export function figuresFrom({ wave1, addendum, wave2, measures, notes, record, f
   });
   // Wave 1's builds: a build that ended ("success") with its cost and commits; the one stopped by the hold (D-1283) is no build.
   const commits = {};
-  for (const [, setup, line, num, cost, n] of sectionOf(wave1, "The builds").matchAll(/^- \*\*([A-D])-(line-)?(\d+)\*\*: \$([\d.]+), (\d+) commits .*?, success,/gmu)) {
+  for (const [, setup, line, num, cost, n] of sectionOf(wave1, "The builds").matchAll(/^- \*\*([A-D]|A2)-(line-)?(\d+)\*\*: \$([\d.]+), (\d+) commits .*?, success,/gmu)) {
+    // Keep the original count intact. Measure 5 needs an individual A2 replay, never the noise's aggregate.
+    if (setup === NOISE && (faults === undefined || line)) continue;
     at(idOf(num, !line), setup).own = Number(cost); commits[`${idOf(num, !line)} ${setup}`] = Number(n);
   }
   // The late builds' final costs, in place of the snapshots wave 1's list holds for them.

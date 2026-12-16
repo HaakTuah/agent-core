@@ -38,7 +38,8 @@ ok(sensitivity?.includes("the ratio of totals 0.70") && sensitivity.includes("2 
 
 // Measure 5. Two replays share numbers with queue lines. Only one has both judgments.
 const replays = { ...files, wave1: files.wave1.replace("## The builds", ["## The builds",
-  ...["A-101", "C-101", "A-102", "C-102"].map(name => `- **${name}**: $5, 1 commits made, success,`)].join("\n")) };
+  ...["A-101", "C-101", "A2-101", "A-102", "C-102", "A2-line-102"].map(name => `- **${name}**: $5, 1 commits made, success,`),
+  "- **A2-102**: $3, 1 commits made, stopped,"].join("\n")) };
 const faults = path.join(scratchDir("historical-count-"), "faults.json");
 const options = countOptions(["--faults", faults, "--state", "abc123"]);
 ok(countOptions([]).state === STATE && countOptions([]).faults === undefined && options.state === "abc123" && options.faults === faults,
@@ -68,6 +69,14 @@ ok(judged["r101 A"].repeats === false && judged["r101 C"].repeats === true && ju
 ok(sign(judged)?.includes("later faults repeated (sign): 1 of 1 against")
   && withoutOf(judged, staged, ["103 C"]).some(line => line.startsWith("- C against A:") && line.includes("later faults repeated (sign): 1 of 1 against")),
   "only the complete pair reaches the decision and its sensitivity check");
+ok(!original["r101 A2"] && refused('{"102":{"A2":true}}'),
+  "the original row set stays fixed and neither a stopped replay nor a queue build establishes an A2 replay");
+fs.writeFileSync(faults, '{"101":{"A":false,"A2":true}}');
+const repeated = read();
+ok(repeated["r101 A2"].repeats === true && repeated["101 A2"].repeats === null && repeated["r101 A2"].rank === null
+  && repeated["r101 A2"].blocking === null && repeated["r101 A2"].cost === null
+  && decide(Object.values(repeated), staged).some(line => line.startsWith("- A2 against A:") && line.includes("later faults repeated (sign): 1 of 1 against")),
+  "a successful A2 replay identified individually can carry a judgment into the noise comparison without a rank or review");
 ok(['{"101":{"A":true},"101":{"C":false}}', '{"101":{"A":false,"\\u0041":true}}'].every(refused),
   "a duplicate PR or setup cannot replace an earlier judgment");
 ok(["line-101", "line-101+102", "r101", "103", "999"].every(id => refused(JSON.stringify({ 101: { A: true }, [id]: { C: true } })))
