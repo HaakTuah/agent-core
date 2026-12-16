@@ -84,7 +84,7 @@ function earlier(before, after) {
 // key or under such a place.
 function unreadBefore(before, after) {
   const now = jobsOf(after).map(([job]) => job);
-  const whole = jobsOf(before).filter(([job, v]) => (v === "unread" || (v === "failed" && !job.includes("/")) || v === "invalid-call" || v === "failed-unread")
+  const whole = jobsOf(before).filter(([job, v]) => (v === "unread" || v === "failed" || v === "invalid-call" || v === "failed-unread")
     && !Object.hasOwn(after ?? {}, job) && now.some(a => within(a, job, v !== "failed")));
   // Count a rejected call with its children. We know they did not run unless the baseline contradicts itself
   // by also giving the child a verdict.
@@ -131,7 +131,11 @@ const FOLDED = new Map([
 export function fixtureLosses(before, after, ran) {
   if (!before || !after) return ["Missing or incomplete verdicts " + (!before ? "before sync" : "after sync")];
   if (after["own-checks.yml/own"] !== "passed") return ["own-checks.yml/own"];
-  return regressions(compared(before, after), ran);
+  const counts = compared(before, after);
+  // Fixture verdicts name actual jobs. A failed key cannot be a legacy unread file
+  // even when a new call now reports a child beneath it.
+  counts.failedBeforeAlone = jobsOf(before).filter(([key, v]) => v === "failed" && !Object.hasOwn(after, key)).map(([key]) => key);
+  return regressions(counts, ran);
 }
 
 export function regressions(c, ran = undefined) {
