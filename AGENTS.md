@@ -82,15 +82,15 @@ The main lane follows file order.
 - **The file holds no note.** Where a module asks for one in the *progress file* (a lane that waits), it goes in the
   description of the line's own PR, which the next builder reads with the branch, as a hand-off note does
   (`tasks/tools.md`, "A change of tool loses nothing").
-- **Whose words an issue holds.** Of the issues open on 14 November 2026 and labelled `queued` and `by:chat`, the owner
-  said the decisions quoted in them are the owner's, and so are the answers on other issues that their notes name.
-  What the chat session records is the owner's word on any day: an issue or note from the
-  *owner's account*, labelled `by:chat` or opening as from a chat session with the owner, carries the owner's decision
-  where it quotes the owner's words, and equally where it sets out a design and says the owner agreed to it, since a
-  bare yes is never quoted (#252). Such a record sets the design out in full, as what binds, and says plainly that the
-  owner agreed to it, as the notes on #244 and #252 do; it covers what it sets out and nothing beyond, and a view of
-  the session's own, marked as not a decision, binds nothing. The builder relays the record word for word, and the
-  review reads the change against the design it sets out. What any other session adds to an issue is that session's word.
+- **Whose words an issue holds.** For issues open on 14 November 2026 labelled both `queued` and
+  `by:chat`, the owner confirmed the quoted decisions and answers their notes cite on other issues.
+  On any date an issue or note from the *owner's account*, labelled `by:chat` or opening as from a
+  chat session with the owner, binds only for what it quotes from the owner or records as the full
+  design the owner explicitly agreed to, as on #244 and #252. Never quote a bare yes (#252).
+  Mark the session's own views as nonbinding. Other sessions speak for themselves. The builder
+  links the exact record and gives changes and missing context safe to share. Quote word for word
+  where meaning or proof requires it, including the floor yes above. Review against the full record. Nothing changes it. Reason: summaries
+  grant no authority. Held in part by owner and label checks.
 - **Who builds a line, the line says.** A bug, a test and a check for a rule that already stands go to any builder
   session. A new or changed rule goes to the design session or to a builder at the strongest tier (`tasks/roles.md`), as its
   line names. That builder

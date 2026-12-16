@@ -17,7 +17,7 @@ A weakness is never filed here: the Security tab, "Report a vulnerability", whic
 The file, and its section or line. The commit of the core your project holds.
 
 **The two readings, or what it leaves open**
-Each in a line.
+State the alternatives or the gap and how they affect the next step. Refer to the section above.
 
 **The rule's reasons**
 Where the issue names a rule of the core: which of the reasons `node core/scripts/reasons.mjs "<the rule>"` prints for it does not hold for your project, and why, from what you read of the project (`setup/rules/updates.md`, "A question or difference about a rule of the core starts from its reasons").
