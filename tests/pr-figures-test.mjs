@@ -9,6 +9,7 @@ import { mended } from "../scripts/mend.mjs";
 import { FIGURES_SINCE, figuresAsked } from "../scripts/pr-description.mjs";
 import { counts, figures } from "../scripts/pr-figures.mjs";
 import { ownLines } from "../scripts/pr-form.mjs";
+import { tree } from "../scripts/read-total.mjs";
 import { AGENTS, CAPS, PROJECT, counted } from "../scripts/size.mjs";
 
 let failed = 0;
@@ -44,6 +45,28 @@ ok(good(report, 1) && bad(report.replace("47,398", "47,276"), "the head has 4739
 ok(bad("The stand-in's start is 49 bytes.", "40 bytes") && bad("The stand-in's start is 40 of 49 bytes.", "40 bytes of 50"), "a wrong total with no cap, and the cap alone wrong before the unit");
 const room = "The size marks leave a project builder's start 16 bytes after it.";
 ok(good(room, 1) && bad(room.replace("16", "14"), "38896 bytes of 38912") && good(room.replace("leave", "left"), 0), "the space the size marks leave (#2349), leaving a dated record alone");
+// A qualification can be part of the subject, a parenthesis or the end of the sentence (#2643).
+const stale = bare.replace("1,001", "999");
+const outside = [
+  "At `abc1234`, that saves a byte, which keeps " + stale + ".",
+  "On main, the change fits, which keeps " + stale + ".",
+  stale.replace(")", "; on main)."),
+  split.replace("the rest stays", "at `abc1234`"),
+  "On main this fits what every role reads at its start: the reviewer's is at 47,397 bytes.",
+  room.replace("16 bytes after it.", "14 bytes after it, on main."),
+  room.replace("16 bytes after it.", "14 bytes after it; at `abc1234`."),
+  "`a/x` is 999 bytes; on main.",
+  "The reviewer's start is at 47,397 bytes; on the base.",
+  report.replace("the newest main merged in", "at `abc1234`"),
+];
+for (const sentence of outside) {
+  ok(figures(sentence, () => null).mend === null, "no head lookup for " + sentence);
+}
+ok(bad(outside[0] + " `y` is 2 bytes.", "the head has 1 byte."), "a qualified comparison leaves a later head claim to check");
+const choice = "- **The choice stands in a file of its own from the start** (`roles/shared/how-to-work.md`, \"Split by meaning\"), which keeps "
+  + bare.replace(")", "; the refusals' words stand in the choice's file).");
+ok(good(choice, 1) && bad(choice.replace("1,001", "999"), "1001 bytes of 20480"), "the split comparison with its rule citation and file note (#2433)");
+ok(good(report.replace("the newest main", "`main`'s newest commit"), 1), "the report with the merge note of #2426");
 const historical = ["`a/x` was 99 bytes.", "`a/x` is 99 bytes on main.", "At abc1234, `a/x` is 99 bytes.", "The reviewer's start is 3 bytes more.", "The reviewer's start is about 3 bytes.", "The reviewer's start is 3 KB.", "Session so far: 23 answers.", "33 alerts to file.", "In a project, the reviewer's start is 1 byte."].join("\n");
 ok(good(historical, 0) && figures(historical, () => null).mend === null, "dated, relative, rounded, volatile and project figures cost no git call");
 ok(good("`x` is 999 bytes. The writer's start is 8 bytes.", 0), "no guessed paths or roles");
@@ -75,6 +98,13 @@ ok(figures(room, from("scripts/project-start.mjs", 128)).mend === unread.mend, "
 
 // Read git independently of the listing. Changes in a working tree must not change a commit's file sizes.
 const got = counts(true, "HEAD"), blob = file => gitSync(["show", `HEAD:${file}`], {}).stdout;
+const incomplete = counts(true, "HEAD", gitSync, rev => {
+  const t = tree(rev);
+  return { ...t, read: file => file === "setup/template/AGENTS.md.tmpl" ? null : t.read(file) };
+});
+const missing = figures("`AGENTS.md` is " + blob("AGENTS.md").length + " bytes. " + room, () => incomplete);
+ok(incomplete && !incomplete.changed && !incomplete.roles.has(PROJECT.what) && missing.count === 1 && missing.mend === unread.mend,
+  "a valid file count cannot hide an unreadable project start when the measuring files match");
 ok(got?.files.get("AGENTS.md") === blob("AGENTS.md").length && !got.files.has("scripts"), "the listed size is the byte length at the commit, and a directory has no size");
 const start = counted("reviewer").reduce((sum, f) => sum + bytesOf(blob(f)), 0);
 ok(got?.roles.get("reviewer")?.bytes === start && got.roles.get("reviewer").cap === CAPS.reviewer + AGENTS.mark, "the same bytes as size.mjs counts for the reviewer, its cap with the entry's share");

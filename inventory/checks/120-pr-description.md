@@ -7,4 +7,4 @@
   run with a token, dropped on a measure: 14.1.0 installs 86 packages (34 MB), and the check's rules, the headings and
   lines the core asks, would be written again in its file, Danger giving only the description the workflow already
   reads; the semantic title actions, dropped on fact: a vendor's wrapper (#534, point 6) reading the title alone.
-  *Bugs:* 2, and 1 naming `pr-description.yml`. **Keep:** nothing fits; the headings are the core's.
+  *Bugs:* 2, and 1 naming `pr-description.yml`. **Keep:** GitHub does not compare a description with the head’s files or role totals. Danger JS would still need the core’s rules for those counts and headings.

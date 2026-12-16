@@ -7,6 +7,7 @@
 // to the base never changes a count. Git gives the sizes of regular files as stored. The total read (read-total.mjs)
 // gives each role's start in bytes, without the cost of opens, and size.mjs reads the caps, AGENTS.md's share included.
 // The space left for a project builder is that mark less the start that project-start.mjs measures on the same tree.
+// GitHub can require a check but has no rule comparing description text to blob sizes or the core's start caps.
 // The description supplies no argument to git, no path to open and no code to run. No count is required.
 //
 // On one line, a sentence or list item opening with a path in backticks and "is N bytes" or "(N bytes)", or "the
@@ -26,18 +27,21 @@ guardProcess();
 
 const N = String.raw`(\d{1,3}(?:,\d{3})+|\d+)`;
 const FILE = new RegExp("^`([\\w./-]+)`(?: is (?:now )?|: | \\()" + N + " bytes?\\b", "iu");
-const SPLIT = new RegExp("(?:^|, which keeps )`([\\w./-]+)` (under|past) the split mark \\(" + N + " bytes? of " + N + "(?:;[^()]*)?\\)", "iu");
+// Read the whole claim. A free prefix, parenthesis or trailing clause can name another revision.
+// In #2433 the quoted rule title in the citation becomes a bar in linesOf.
+const splitLead = /^(?:the change fits|\*\*the choice stands in a file of its own from the start\*\* \(`roles\/shared\/how-to-work\.md`, \|\)), which keeps /iu;
+const SPLIT = new RegExp("^`([\\w./-]+)` (under|past) the split mark \\(" + N + " bytes? of " + N + "(?:; the (?:rest stays|refusals' words stand in the choice's file))?\\)", "iu");
 const START = new RegExp("^the ([a-z][a-z-]*)['’]s start (?:is (?:now )?(?:at )?|at )" + N + "(?: bytes?(?: of " + N + ")?| of " + N + " bytes?)", "iu");
 const ROOM = new RegExp("^the size marks leave a project builder['’]s start " + N + " bytes? after it", "iu");
 const number = text => Number(text.replaceAll(",", ""));
-const end = /^(?: here| on this branch| at this head)?(?:[.;](?: |$)|$)|^ on this branch, /iu;
+const end = /^(?: here| at this head| on this branch(?:, (?:the newest main|`main`'s newest commit) merged in)?)?\.?$/iu;
 const report = "`node scripts/size.mjs`", given = report + " gives ";
 const keep = span => span === report || /^`[\w./-]+`$/u.test(span);
 
 // A whole subject names its own start, or follows "what every role reads at its start:" (#2383).
 function startOf(sentence) {
   const words = sentence.startsWith(given) ? sentence.slice(given.length) : sentence;
-  const line = words.replace(/^(?:[a-z ]+ fits )?what every role reads at its start: the ([a-z-]+['’]s) is /iu, "the $1 start is ");
+  const line = words.replace(/^(?:the new item fits )?what every role reads at its start: the ([a-z-]+['’]s) is /iu, "the $1 start is ");
   const m = START.exec(line);
   if (!m || !end.test(line.slice(m[0].length))) return null;
   const cap = m[3] ?? m[4];
@@ -55,9 +59,9 @@ function claims(body) {
       const file = FILE.exec(sentence);
       if (file && end.test(sentence.slice(file[0].length).replace(/^\)/u, ""))) out.push({ at, file: file[1], bytes: number(file[2]) });
       const room = ROOM.exec(sentence);
-      if (room && /^(?:[.,;]|$)/u.test(sentence.slice(room[0].length))) out.push({ at, role: PROJECT.what, left: number(room[1]) });
-      const split = SPLIT.exec(sentence);
-      if (split && end.test(sentence.slice(split.index + split[0].length))) out.push({ at, file: split[1], under: split[2].toLowerCase() === "under", bytes: number(split[3]), cap: number(split[4]) });
+      if (room && end.test(sentence.slice(room[0].length))) out.push({ at, role: PROJECT.what, left: number(room[1]) });
+      const comparison = sentence.replace(splitLead, ""), split = SPLIT.exec(comparison);
+      if (split && end.test(comparison.slice(split[0].length))) out.push({ at, file: split[1], under: split[2].toLowerCase() === "under", bytes: number(split[3]), cap: number(split[4]) });
       const start = startOf(sentence);
       if (start) out.push({ at, ...start });
     }
@@ -126,7 +130,11 @@ export function figures(body, read = counts) {
   if (!got) return { count, mend: unread };
   for (const c of asked) {
     const role = got.roles.get(c.role), bytes = c.file ? got.files.get(c.file) : role?.bytes;
-    if (bytes === undefined) continue;
+    // The project builder is a known subject. A missing template can prevent its measurement (size.mjs).
+    if (bytes === undefined) {
+      if (c.left != null && !got.changed) return { count, mend: unread };
+      continue;
+    }
     count++;
     const mend = mismatch(c, bytes, c.file ? got.split : role.cap);
     if (mend) return { count, mend };
