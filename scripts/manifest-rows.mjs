@@ -1,0 +1,145 @@
+// The manifest's rows (#2359). Up to three spaces leave a table row; a tab or four start code.
+import { seen } from "./guards.mjs";
+
+const ROW = /^ {0,3}(?:\|[ \t]*)?\*([^*|]+)\*[ \t]*\|(.*)$/u;
+const SLOTS = /^ {0,3}##[ \t]+Slots(?:[ \t]+#+)?[ \t]*$/u;
+const ALIGN = /^:?-+:?$/u;
+const BLOCK = /^(?: {4}| {0,3}\t| {0,3}(?:#{1,6}(?:[ \t]|$)|[<>]|`{3,}|~{3,}|(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)|(?:[-*_][ \t]*){3,}$))/u;
+const PREAMBLE = /^(?:# Core manifest$|Core: |Paths: |Floor: )/u;
+const LIST = /^ {0,3}(?:[-+*]|\d{1,9}[.)])([ \t]+|$)/u;
+const BLANK = /^[ \t]*$/u;
+const BLANK_MARK = "\0";
+
+function htmlEnd(line) {
+  const block = /^ {0,3}<(pre|script|style|textarea)(?=[ \t/>]|$)/iu.exec(line);
+  if (block) return new RegExp(`</${block[1]}>`, "iu");
+  if (/^ {0,3}<\?/u.test(line)) return /\?>/u;
+  if (/^ {0,3}<!\[CDATA\[/u.test(line)) return /\]\]>/u;
+  if (/^ {0,3}<![A-Z]/iu.test(line)) return />/u;
+  if (/^ {0,3}<\/?[A-Z][\w-]*(?=[ \t/>]|$)/iu.test(line)) return /^[ \t]*$/u;
+  return null;
+}
+
+function listIndent(marker) {
+  const gap = marker[1].length;
+  return marker[0].length - gap + (gap > 4 || !gap ? 1 : gap);
+}
+
+function topLevel(lines, visible, listContinuations) {
+  let end = null;
+  let indent = 0;
+  let separated = false;
+  let emptyItem = false;
+  return visible.map((shown, i) => {
+    const blank = shown === BLANK_MARK && BLANK.test(lines[i]);
+    const line = blank ? "" : shown;
+    if (!end) {
+      const content = line.search(/[^ \t]/u);
+      if (content < 0) {
+        if (blank) {
+          separated = true;
+          if (emptyItem) indent = 0;
+        }
+        return "";
+      }
+      // A paragraph in a list can continue at a lower indentation without a blank line or a new block.
+      const continuesItem = indent && (content >= indent || (!separated && !BLOCK.test(line)));
+      separated = false;
+      emptyItem = false;
+      if (continuesItem) {
+        listContinuations?.add(i);
+        return "";
+      }
+      const marker = LIST.exec(line);
+      indent = marker ? listIndent(marker) : 0;
+      if (marker) {
+        emptyItem = marker[0].length === line.length;
+        separated = emptyItem;
+        return "";
+      }
+      end = htmlEnd(line);
+    }
+    if (!end) return line;
+    if (end.test(line)) end = null;
+    return "";
+  });
+}
+
+function tableEnd(lines, start) {
+  const end = lines.findIndex((line, i) => i >= start && (!line.trim() || BLOCK.test(line)));
+  return end < 0 ? lines.length : end;
+}
+
+function tableCells(line = "") {
+  if (!/^ {0,3}[^ \t]/u.test(line)) return [];
+  const cells = line.trim().split("|");
+  if (cells[0] === "") cells.shift();
+  if (cells.at(-1) === "") cells.pop();
+  return cells.map(cell => cell.trim());
+}
+
+function tableHeader(line, separator, slotsOnly = false) {
+  const cells = tableCells(line);
+  if (cells.length !== 2 || cells.some(cell => !cell)) return false;
+  if (slotsOnly && (cells[0] !== "Slot" || cells[1] !== "Here")) return false;
+  const align = tableCells(separator);
+  return align.length === 2 && align.every(cell => ALIGN.test(cell));
+}
+
+function slotsStart(lines) {
+  const heading = lines.findIndex(line => SLOTS.test(line));
+  if (heading < 0) return lines.findIndex(line => line.trim() && !PREAMBLE.test(line));
+  // Introductory text may precede the table. Search only within the top-level Slots section.
+  const end = lines.findIndex((line, i) => i > heading && BLOCK.test(line));
+  return lines.findIndex((line, i) => i > heading && (end < 0 || i < end) && tableHeader(line, lines[i + 1], true));
+}
+
+function tableRows(lines, visible) {
+  const pairs = visible.map((line, i) => ({ line, raw: lines[i] }));
+  const start = slotsStart(pairs.map(({ line, raw }) => line === raw ? line : ""));
+  if (start >= 0 && tableHeader(lines[start], lines[start + 1], true)) {
+    return pairs.slice(start + 2, tableEnd(lines, start + 2));
+  }
+  // Older manifests and callers can give just the rows, optionally after the manifest preamble.
+  const standalone = pairs.filter(({ line }) => line.trim() && !PREAMBLE.test(line));
+  return standalone.every(({ line }) => /^ {0,3}\|[ \t]*\*/u.test(line)) ? standalone : [];
+}
+
+function looseRow(lines, name, listContinuations) {
+  let stop = 0;
+  for (const [i, line] of lines.entries()) {
+    if (i < stop) continue;
+    if (tableHeader(line, lines[i + 1]) && (listContinuations || !tableHeader(line, lines[i + 1], true))) stop = tableEnd(lines, i + 2);
+    else if ((!listContinuations || (listContinuations.has(i) && line.startsWith("|"))) && ROW.exec(line)?.[1] === name) return true;
+  }
+  return false;
+}
+
+function cellOf(rest, closingPipe) {
+  const closed = /^(.*)\|[ \t]*$/u.exec(rest)?.[1];
+  return closed ?? (closingPipe ? "" : rest);
+}
+
+export function slotRows(manifest, name, { closingPipe = true, rejectLoose = false } = {}) {
+  const lines = String(manifest ?? "").replaceAll(/\r\n?/gu, "\n").split("\n");
+  // Mark source blank lines so seen() can remove those inside hidden blocks along with their contents.
+  const marked = lines.map(line => BLANK.test(line) ? BLANK_MARK : line).join("\n");
+  const shown = seen(marked).split("\n"), listContinuations = rejectLoose ? new Set() : null;
+  const visible = topLevel(lines, shown, listContinuations);
+  const rows = tableRows(lines, visible).flatMap(({ line, raw }) => {
+    const row = ROW.exec(line) ?? ROW.exec(raw);
+    if (row?.[1] !== name) return [];
+    return [line === raw ? cellOf(row[2], closingPipe) : ""];
+  });
+  if (!rejectLoose || rows.length) return rows;
+  if (looseRow(visible, name)) return [""];
+  // Column-one declarations used to count even on a list continuation. Refuse them outside a table without using their value.
+  if (!listContinuations.size) return rows;
+  const withLists = visible.map((line, i) => listContinuations.has(i) ? shown[i] : line);
+  return looseRow(withLists, name, listContinuations) ? [""] : rows;
+}
+
+export function slotChoice(manifest, name, { closingPipe = true } = {}) {
+  const rows = slotRows(manifest, name, { closingPipe });
+  return rows.length === 1 ? /^[ \t]*`([a-z-]+)`[ \t]*$/u.exec(rows[0])?.[1] : undefined;
+}
