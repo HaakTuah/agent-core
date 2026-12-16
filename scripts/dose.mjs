@@ -93,13 +93,18 @@ const tolerant = (read, otherwise) => { try { return read(); } catch { return ot
 // How often each file changed in the newest non-merge commits matching the configured source and test paths.
 function changesOf(config, root) {
   const unread = own`could not read the history for the cleaning order. Mend: check that git can read this branch's history with the shape check's code and tests pathspecs, then run again`;
-  const log = tolerant(() => git(["log", "--no-merges", "-n", String(HISTORY), "--format=%x00%cI", "--name-only", "--", ...config.code, ...config.tests], root), null);
+  const log = tolerant(() => git(["log", "--no-merges", "-n", String(HISTORY), "--format=%x00%cI", "--name-only", "-z", "--", ...config.code, ...config.tests], root), null);
   if (log === null) return { changes: new Map(), commits: 0, gap: unread };
-  const commits = log.split("\0").slice(1), changes = new Map();
-  for (const c of commits) for (const f of new Set(c.split("\n").slice(1).map(s => s.trim()).filter(Boolean))) changes.set(f, (changes.get(f) ?? 0) + 1);
+  // Git ends each field with NUL and our format adds a NUL before each date. Git adds one newline before the first path.
+  const commits = log ? log.slice(1, -1).split("\0\0") : [], changes = new Map();
+  for (const commit of commits) {
+    const [, ...files] = commit.split("\0");
+    if (files.length) files[0] = files[0].slice(1);
+    for (const file of new Set(files)) changes.set(file, (changes.get(file) ?? 0) + 1);
+  }
   // (a shallow clone's oldest commit lists every file it holds as changed, and a count from it would pass a part for the
   // whole: the span read is the newest HISTORY commits, so the clone must hold them, or all the history where fewer came)
-  const oldest = commits.length >= HISTORY ? dayOf(commits.at(-1).split("\n")[0]) : null;
+  const oldest = commits.length >= HISTORY ? dayOf(commits.at(-1).split("\0", 1)[0]) : null;
   return { changes, commits: commits.length, gap: tolerant(() => shallowGap(oldest, root, `the oldest of the ${HISTORY} commits read (${oldest})`), unread) };
 }
 

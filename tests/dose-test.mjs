@@ -58,7 +58,7 @@ git("init", "-q", "-b", "main");
 put("core-manifest.md", manifest);
 put("src/a.js", long("one", 70) + long("two", 80) + "export const fine = 1;\n");
 put("src/b.js", long("three", 90));
-put("spec/frequent-test.mjs", "new Date();\n");
+put("spec/café-test.mjs", "new Date();\n");
 put("src/overlap-test.mjs", "new Date();\n");
 commit("a project");
 ok(reading(manifest, dir) === null && cleaningDue({ manifest, at: now, root: dir }).body === null && auditIsDue({ manifest, at: now, root: dir }).body === null && /No config of the shape check/.test(run(script).out),
@@ -90,13 +90,13 @@ commit("b cleaned");
 cleaning = cleaningDue({ manifest, at: new Date().toISOString(), root: dir });
 ok(/1 of the 7 changes/.test(cleaning.body) && !/src\/b\.js/.test(cleaning.body), "a change that lowers the baseline counts to the cleaning lane's share", cleaning.body);
 ok(/a cleaning batch is done/.test(auditIsDue({ manifest, at: now, root: dir }).body), "and a batch done makes the next audit due");
-for (const n of [1, 2, 3]) { put("spec/frequent-test.mjs", `new Date();\n// touched ${n}\n`); commit(`change ${n} to the test`); }
+for (const n of [1, 2, 3]) { put("spec/café-test.mjs", `new Date();\n// touched ${n}\n`); commit(`change ${n} to the test`); }
 put("spec/helper.mjs", "export const helper = 1;\n");
 commit("a file outside the configured paths");
 cleaning = cleaningDue({ manifest, at: new Date().toISOString(), root: dir });
 const order = cleaning.body?.split("\n").filter(line => line.startsWith("- `"));
-ok(same(order, ["- `spec/frequent-test.mjs`: 1 listed, changed 4 times", "- `src/a.js`: 2 listed, changed 1 times", "- `src/overlap-test.mjs`: 1 listed, changed 1 times"])
-  && /newest 8 commits/.test(cleaning.body), "cleaning history counts each selected source and test path once per commit", cleaning.body);
+ok(same(order, ["- `spec/café-test.mjs`: 1 listed, changed 4 times", "- `src/a.js`: 2 listed, changed 1 times", "- `src/overlap-test.mjs`: 1 listed, changed 1 times"])
+  && /newest 8 commits/.test(cleaning.body), "cleaning history preserves selected path names and counts each once per commit", cleaning.body);
 git("symbolic-ref", "HEAD", "refs/heads/unborn");
 try {
   const unavailable = cleaningDue({ manifest, at: now, root: dir }), cli = run(script);
