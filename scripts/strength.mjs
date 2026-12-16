@@ -218,8 +218,9 @@ async function onPullRequest(p, base) {
   // Only in the core. These extra trials report separately, with no say in the verdict or the baseline.
   if (p.home === "" && coreItself()) {
     // Read both nominated workflow readers as the base holds them. Git's changed lines alone miss a deletion.
+    const listed = () => git(["ls-tree", "-z", "--name-only", base, "--", "tests/"]).split("\0");
     const unchanged = (file, text) => tolerant(() => git(["show", `${base}:${file}`]).replaceAll("\r\n", "\n")) === text.replaceAll("\r\n", "\n");
-    lines.push(...await examples(p.config, changed, files => changedLines(base, files), unchanged));
+    lines.push(...await examples(p.config, changed, files => changedLines(base, files), { listed, unchanged }));
   }
   for (const l of lines) (l.startsWith("FAIL") ? console.error : console.log)(logged(l));
   summary(lines);

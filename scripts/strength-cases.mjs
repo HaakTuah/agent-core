@@ -14,7 +14,8 @@ import { WORKFLOW } from "./power.mjs";
 import { notLinked, testsListed } from "./shape-files.mjs";
 import { branches } from "./strength-branches.mjs";
 import { CAUGHT, SURVIVED, counted } from "./strength-report.mjs";
-import { WORKFLOW as TESTS } from "./tests-parts.mjs";
+import { WORKFLOW as MATRIX } from "./tests-parts.mjs";
+import { TEST, TESTS } from "./tests-run.mjs";
 import { LONGEST as YAML_LIMIT } from "./yaml-keys.mjs";
 
 const WORKFLOWS = [".github/workflows/*.yaml", ".github/workflows/*.yml"];
@@ -23,9 +24,14 @@ const JS = /\.[cm]?js$/u;
 // A name in the text is not enough: some tests actually run the workflow's shell. Only these reviewed readers,
 // and only while unchanged: tests-parts reads the tests matrix directly and job-holds reads every workflow as YAML.
 export function workflowReaders(file, tests, unchanged) {
-  const readers = file === TESTS ? ["tests/tests-parts-test.mjs"] : [];
-  readers.push("tests/job-holds-test.mjs");
-  return readers.filter(t => Object.hasOwn(tests, t) && tests[t] && unchanged(t, tests[t]));
+  const allowed = file === MATRIX ? ["tests-parts", "job-holds"] : ["job-holds"];
+  const readers = new Map();
+  for (const name of Object.keys(tests)) {
+    if (!name.startsWith(`${TESTS}/`)) continue;
+    const id = TEST.exec(name.slice(TESTS.length + 1))?.[1];
+    if (allowed.includes(id) && tests[name] && unchanged(name, tests[name])) readers.set(id, name);
+  }
+  return allowed.filter(id => readers.has(id)).map(id => readers.get(id));
 }
 
 export function trialText(file, root = ".") {
@@ -60,10 +66,13 @@ export function spread(jobs) {
   return ranked.sort((a, b) => a.rank - b.rank).map(r => r.job);
 }
 
-function plan(config, code, changed, unchanged, until) {
+function plan(config, code, changed, { listed, unchanged }, until) {
   const files = testsListed(config).filter(f => JS.test(f));
   const tests = Object.fromEntries(files.map(f => [f, trialText(f) ?? ""]));
   const extra = changed([...WORKFLOWS, ...files]);
+  // Only Git's base tree supplies reader paths. The checkout can disqualify a reader but cannot nominate one.
+  const readers = [...extra.keys()].some(f => WORKFLOW.test(f))
+    ? Object.fromEntries(listed().filter(f => Object.hasOwn(tests, f)).map(f => [f, tests[f]])) : {};
   const jobs = [], unread = [], empty = [];
   for (const [file, lines] of [...extra, ...code]) {
     const flow = WORKFLOW.test(file);
@@ -72,7 +81,7 @@ function plan(config, code, changed, unchanged, until) {
     const test = Object.hasOwn(tests, file), text = trialText(file);
     const found = text === null ? null : flow ? workflow(text, lines) : branches(text, lines, test);
     if (!found) { unread.push(file); continue; }
-    const against = flow ? workflowReaders(file, tests, unchanged) : test ? [file] : testsOf(file, tests);
+    const against = flow ? workflowReaders(file, readers, unchanged) : test ? [file] : testsOf(file, tests);
     for (const fault of found) {
       if (fault.replacement === null) empty.push({ ...fault, file });
       else jobs.push({ ...fault, file, text, tests: against });
@@ -157,10 +166,10 @@ export function details(jobs, empty) {
 // Pending includes failed launches as well as trials that ran out of time.
 export const summary = jobs => `Extra trials in the core, reported only: ${counted(jobs, "pending").line}.`;
 
-export async function examples(config, code, changed, unchanged) {
+export async function examples(config, code, changed, base) {
   try {
     const until = Date.now() + BUDGET;
-    const { jobs, unread, empty } = plan(config, code, changed, unchanged, until);
+    const { jobs, unread, empty } = plan(config, code, changed, base, until);
     const left = jobs.length ? await tryInCopy(jobs, until) : [];
     if (left === null) return ["Extra trials in the core could not be measured. Inspect the temporary working copy and resolve the cleanup refusal."];
     const lines = [];

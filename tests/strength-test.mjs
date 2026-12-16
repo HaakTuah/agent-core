@@ -225,6 +225,14 @@ try {
   ].join("\n"));
   sh("add", "-A");
   const trees = sh("worktree", "list", "--porcelain");
+  // A project with the same tracked names must stay on its own tool, even when a base is supplied.
+  write("core-manifest.md", MANIFEST("`node tool.mjs --report {report} {lines}`"));
+  for (const args of [[], ["--whole"]]) {
+    const project = run(args, { STRENGTH_BASE: "HEAD" });
+    ok(project.status === 0 && !project.stdout.includes("Extra trials"), `a project's ${args[0] ?? "pull request"} run excludes the core's trials`, project.stdout + project.stderr);
+  }
+  fs.unlinkSync(path.join(dir, "core-manifest.md"));
+  fs.unlinkSync(path.join(dir, "own/strength-baseline.json"));
   r = run([], { STRENGTH_BASE: "HEAD" });
   const reports = (where, result) => r.stdout.includes(where + " " + result);
   ok(r.status === 0 && reports("trial.yaml:1 workflow line", "Killed") && reports("trial.yaml:2 workflow line", "Survived")
@@ -235,6 +243,12 @@ try {
   "the core reports caught and missed faults of all four kinds on changed lines, separate from the tool", r.stdout + r.stderr);
   ok(fs.readFileSync(path.join(dir, "src/cases.mjs"), "utf8") === code && !sh("diff"), "the trials changed no file of the working folder");
   ok(sh("worktree", "list", "--porcelain") === trees, "reported trials remove their temporary worktree");
+
+  const reader = "tests/job-holds-test.mjs", original = fs.readFileSync(path.join(dir, reader), "utf8");
+  write(reader, original + "\n// changed");
+  r = run([], { STRENGTH_BASE: "HEAD" });
+  ok(r.status === 0 && reports("trial.yaml:1 workflow line", "NoCoverage"), "a changed reader is ineligible even when it could catch the fault", r.stdout + r.stderr);
+  write(reader, original);
 
   // #2760: make Git refuse the removal after running the trials. The lock survives later test invocations.
   const recovery = scratchDir("strength-recovery-");

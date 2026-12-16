@@ -30,6 +30,9 @@ const part = (text, f) => text.slice(f.at, f.at + f.length);
   assert.deepEqual(workflowReaders(".github/workflows/tests.yml", { ...tests, [direct]: "changed" }, same), [all]);
   assert.deepEqual(workflowReaders(".github/workflows/trial.yaml", { ...tests, [all]: "" }, same), []);
   assert.deepEqual(workflowReaders(".github/workflows/tests.yml", {}, same), []);
+  const others = ["tests/other/job-holds-test.mjs", "other/job-holds-test.mjs", "tests/Job-holds-test.mjs",
+    "tests/job-holds-test.js", "tests/job-holds-test-test.mjs", "tests/tests-parts-test.mjs.bak"];
+  assert.deepEqual(workflowReaders(".github/workflows/tests.yml", Object.fromEntries(others.map(t => [t, "other"])), () => true), []);
 }
 {
   const root = scratchDir("strength-bounds-");
