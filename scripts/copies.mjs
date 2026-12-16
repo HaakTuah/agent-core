@@ -589,6 +589,6 @@ if (WRITE) {
   const oldTests = found.filter(c => inTest(c) && !fresh.includes(c));
   for (const line of standing(oldTests, logged)) console.log(line);
   // (a value written out in two files, a pin or a pattern, too short for the runs above: copies-values.mjs)
-  const values = valuesTwice({ ...RUN, base: process.env.COPIES_BASE || "", listed, listedBase });
+  const values = valuesTwice({ ...RUN, base: baseCommit ?? "", baseRef: from, listed, listedBase });
   if (fresh.length || shrunk.length || values) process.exit(1);
 }
