@@ -99,6 +99,14 @@ export function run(root, c) {
 
 const total = counts => Object.values(counts).reduce((s, k) => s + Object.values(k).reduce((a, n) => a + n, 0), 0);
 
+// Compare to the previous path when the target predates the move into tests/ (#555).
+function comparisonBase(root, c, from, at) {
+  const base = from ? at(root, c, from) : null;
+  if (from && base === null && c.baseline === CORE_BASELINE)
+    return { base: at(root, { ...c, baseline: PREVIOUS_BASELINE }, from), baseFile: PREVIOUS_BASELINE };
+  return { base, baseFile: c.baseline };
+}
+
 /** The check, from the project's root `root`: its output lines, or a Failed. `from` is the branch a pull request merges
  *  into, whose baseline the project's may not exceed; `at` reads it. */
 export function check(root, c, { write = false, from = "", at = baselineAt, config = "the config", own = isCore } = {}) {
@@ -122,12 +130,7 @@ export function check(root, c, { write = false, from = "", at = baselineAt, conf
     fail(ownMend`${worse.length} counts of exports nothing imports stand above the baseline: ${worse.map(w => `${w.file} ${w.rule} ${w.n} (baseline ${w.was})`).join("; ")}. Mend: take out each export no file imports (the code itself where nothing uses it, the word export where its own file does), or, where it is used in a way knip cannot follow, tell ${c.knip} so with its reason, in a pull request of its own; never raise ${c.baseline}`,
       ...worse.flatMap(w => by[w.file][w.rule].map(f => `  ${w.file}:${f.line} ${w.rule}: ${f.name} is exported, and no file imports it`)));
   }
-  let base = from ? at(root, c, from) : null, baseFile = c.baseline;
-  // Keep comparing to a base from before the core's Knip files moved out of the copy (#555).
-  if (from && base === null && c.baseline === CORE_BASELINE) {
-    baseFile = PREVIOUS_BASELINE;
-    base = at(root, { ...c, baseline: baseFile }, from);
-  }
+  const { base, baseFile } = comparisonBase(root, c, from, at);
   const raised = base ? above(then, base) : [];
   if (raised.length) fail(ownMend`${c.baseline} holds more than ${from}'s: ${raised.map(w => `${w.file} ${w.rule} ${w.n} (was ${w.was})`).join("; ")}. Mend: restore ${c.baseline} from ${baseFile} at ${from}, then run node scripts/unused.mjs ${config} --write to lower it`);
   const debt = paid(now, then);
