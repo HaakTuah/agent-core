@@ -65,6 +65,8 @@ function countsOf(fields) {
   if (!found.every(n => /^(?:\d+|\d{1,3}(?:,\d{3})+)$/u.test(n))) return null;
   const [answers, input, written, read, out] = found.map(n => Number(n.replaceAll(",", "")));
   if (![answers, input + written + read, out].every(Number.isSafeInteger)) return null;
+  const names = families ? families.split(", ") : [];
+  if (names.length > answers || new Set(names).size !== names.length) return null;
   return { answers, input, written, read, out, families };
 }
 export function reading(body) {
@@ -77,8 +79,9 @@ function fits(whole, own) {
   const full = own.answers === whole.answers;
   if (!PARTS.every(k => full ? own[k] === whole[k] : own[k] <= whole[k])) return false;
   if (!whole.families || !own.families) return true;
-  const names = new Set(whole.families.split(", "));
-  return full ? whole.families === own.families : own.families.split(", ").every(f => names.has(f));
+  if (full) return whole.families === own.families;
+  const remaining = new Set(whole.families.split(", "));
+  return own.families.split(", ").every(f => remaining.delete(f)) && remaining.size <= whole.answers - own.answers;
 }
 
 function allocation(body) {

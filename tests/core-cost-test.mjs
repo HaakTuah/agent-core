@@ -56,6 +56,14 @@ ok(invalid.every(l => !priced(pages([body(1), l])).size), "empty, unsafe, imposs
 const full = body(1) + body(1).replace("Session so far:", " This pull request:");
 ok(priced(pages([full])).get(1)?.out === 5 && !priced(pages([full.replace(/5\.$/u, "4.")])).size,
   "claiming every answer requires matching token counts");
+const split = body(3).replace("(Opus)", "(Opus, Sonnet)") + body(2).replace("Session so far:", " This pull request:");
+const unfittable = split.replace("(Opus, Sonnet)", "(Haiku, Opus, Sonnet)");
+ok(priced(pages([split])).get(1)?.answers === 2 && reading(unfittable)?.answers === 3 && !priced(pages([unfittable])).size,
+  "every named family absent from the share needs an answer outside it, and the session reading still gives coverage");
+ok(!priced(pages([split.replace("2 answers (Opus)", "1 answers (Opus, Sonnet)")])).size
+  && !priced(pages([split.replace("(Opus, Sonnet)", "(Opus, Opus)")])).size
+  && reading(split.replace("3 answers (Opus, Sonnet)", "1 answers (Opus, Sonnet)")) === null,
+  "each named family needs an answer and a family is listed only once");
 const tookOf = new Map([[1, { answers: 10, out: 100, into: 1000 }], [2, { answers: 20, out: 200, into: 2000 }], [3, { answers: 40, out: 400, into: 4000 }]]);
 const capOf = cap([{ number: 1, when: "2026-10-01T10:00:00Z" }, { number: 2, when: "2026-11-03T10:00:01Z" }, { number: 3, when: "2026-11-17T10:00:00Z" }, { number: 4, when: "2026-11-16T09:00:00Z" }], tookOf);
 ok(CAP_DAYS === 14 && capOf.answers === 60 && capOf.out === 600 && capOf.into === 6000 && capOf.priced === 2 && capOf.of === 3 && capOf.from === "2026-11-03" && capOf.to === "2026-11-17",

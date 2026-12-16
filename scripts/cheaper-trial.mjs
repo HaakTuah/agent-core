@@ -21,6 +21,8 @@ import { DAY, grid, reading, withInputTotal } from "./core-cost.mjs";
 import { WANTED, builderOf, changedAt, effortOf, kindOf, lines, mean, measuresOf, readAll, verdict } from "./builder-trial.mjs";
 import { NO_COST } from "./pr-cost.mjs";
 import { snapshotLine } from "./usage.mjs";
+import { seen } from "./guards.mjs";
+import { combinedDeclaration } from "./review-assessment.mjs";
 import { firstLine, postedKind } from "./review-record.mjs";
 import { WORKFLOW, gitTree, setOf } from "./power.mjs";
 import { pricesFrom } from "./replay-results.mjs";
@@ -38,8 +40,8 @@ export const REVIEWER_ARM = { reviews: ["Sonnet at high", "Opus at high"] };
 export const KEPT = /^(?:\.github|\.claude|setup|floor|roles|tasks|core-changes|tools|kinds)\/|(?:^|\/)(?:AGENTS|CLAUDE|GEMINI|REVIEW)\.md$|(?:^|\/)\.agents?\/|^(?:README|SECURITY|QUEUE)\.md$/u;
 
 // What `took` (core-cost.mjs's priced, or reviewsOf's cost) cost in dollars at `prices` (pricesFrom) of the families of
-// MODELS `families` names: of one, at its prices; of more, where `side` is given, at the dearest of them for "high" and
-// the cheapest for "low", which no line splits by family; else, or where one has no price or none is named, null.
+// MODELS `families` names: of one, at its prices; of more, bound each token category at its highest or lowest
+// family rate for the given `side`. Without a side for a mixed share, named families, or their rates, return null.
 // The cheaper group is priced high and the dearer low, so a cost reads lower only where it is so however it splits;
 // one that reads not lower on such a bound decides nothing (boundOf).
 function namedIn(families) {
@@ -50,9 +52,10 @@ export const boundOf = families => namedIn(families).length > 1;
 export function dollarsOf(took, families, prices, side) {
   const named = namedIn(families), each = named.map(m => prices?.get(m.toLowerCase()));
   if (!took || !named.length || each.some(p => !p) || named.length > 1 && !side) return null;
-  if (![took.input, took.written, took.read, took.out].every(n => Number.isSafeInteger(n) && n >= 0)) return null;
-  const at = each.map(p => (took.input * p[0] + took.written * p[1] + took.read * p[2] + took.out * p[3]) / 1e6);
-  return side === "low" ? Math.min(...at) : Math.max(...at);
+  const counts = [took.input, took.written, took.read, took.out];
+  if (!counts.every(n => Number.isSafeInteger(n) && n >= 0)) return null;
+  const bound = side === "low" ? Math.min : Math.max;
+  return counts.reduce((sum, count, i) => sum + count * bound(...each.map(rates => rates[i])), 0) / 1e6;
 }
 
 // The side a group's mixed lines are priced at: "high" for its arm's cheaper group, "low" for the dearer.
@@ -90,11 +93,20 @@ export function reviewerOf(body) {
   return said.size === 1 ? [...said][0] : null;
 }
 
+// Historical code and security comments omit a reader alias. A direct
+// declaration must identify its primary reader before its cost can count.
+function costReader(body) {
+  if (!/^(?:Reader|Focus|Effects):/mu.test(seen(body))) return undefined;
+  const declaration = combinedDeclaration(body);
+  return declaration && !declaration.focus ? declaration.reader : null;
+}
+
 // The last review may report its helper session for the whole revision (#2463). Two
 // observations can overlap, and a change of head says nothing about a change of session.
 function reviewCost(mine) {
   const heads = new Set(mine.map(c => /\b[0-9a-f]{40}\b/u.exec(firstLine(c.body))?.[0]));
-  if (heads.size !== 1 || heads.has(undefined)) return null;
+  const readers = new Set(mine.map(c => costReader(c.body)));
+  if (heads.size !== 1 || heads.has(undefined) || readers.size !== 1 || readers.has(null)) return null;
   let cost = null;
   for (const { body } of mine) {
     if (!lines(body).some(l => l.trimStart().startsWith("Session so far:") || l.trim() === NO_COST || snapshotLine(l.trim()))) continue;
