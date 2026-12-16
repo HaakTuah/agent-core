@@ -67,10 +67,10 @@ again. That network is a setting of the environment, the hosts it allows, which 
 settings for it. It does not mean that a write, a sign-in, a credentialed call or a step auto mode refused goes to the
 adviser: each goes to the owner; nor that the adviser or any other session changes an environment; nor that where no
 adviser runs the read goes anywhere but to the owner. Reason: waiting for the owner to allow a refused read of a
-tool's documentation stalls the builder. Held, in part, by `scripts/tools-offer.mjs`, which fails
-a tool's cell left empty in the table's row for that helper, and one that says `carried` whose file holds no such line
-with the day its documentation was read; what a session does at a refusal, what the adviser's questions and a helper's
-answers hold, and what the adviser has read, by nothing yet.
+tool's documentation stalls the builder. Held, in part, by `scripts/tools-offer.mjs`, which checks the helper's row
+in the core's table of what it offers each tool. It fails an empty cell or one marked `carried` whose file lacks
+that line with the day its documentation was read. Nothing yet checks what a session does at a refusal,
+what the adviser's questions and a helper's answers hold, or what the adviser has read.
 
 **A session the core starts runs under the project's settings** (#2322). By default every session the core starts (a
 builder, a trial's sessions, a reviewer, a helper session) has the project's repository as its source and works on a
