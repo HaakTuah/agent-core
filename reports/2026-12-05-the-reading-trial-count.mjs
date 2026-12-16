@@ -13,12 +13,21 @@
 // build whose fix round was due and never ran.
 //
 //   git fetch origin trial/692-wave1-state
-//   node reports/2026-12-05-the-reading-trial-count.mjs [--state <commit>]
+//   node reports/2026-12-05-the-reading-trial-count.mjs [--state <commit>] [--faults <faults.json>]
+// After measure 5's window closes, --faults takes the fresh judgments in replay-results.mjs's format
+// (numeric PRs only). Queue follow-ups are reported apart. Without the file every judgment stays unread.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { parseBounded } from "../scripts/guards.mjs";
+import { duplicateKeys } from "../scripts/json-keys.mjs";
+import { ownText } from "../scripts/own-read.mjs";
 import { COMPARISONS, compare, comparisonLines, decide, linesOf, noiseOf } from "../scripts/replay-decide.mjs";
 import { NOISE, SETUPS } from "../scripts/replay-record.mjs";
+import { faultsFrom } from "../scripts/replay-results.mjs";
+import { REVISION } from "../scripts/revision.mjs";
 
 /** The state's commit every figure here was read at: `trial/692-wave1-state` once wave2-measures.json held measure 3
  *  for every wave-2 build. */
@@ -57,17 +66,37 @@ export function withFix(own, blocking, fix) {
   return fix.cost;
 }
 
-/** Every figure the rule reads, from the four published files and the record: { builds: { "<line> <setup>": row },
+// Only an existing replay row can take a judgment. The same digits alone name a queue line here.
+function applyFaults(builds, file) {
+  const text = ownText(file, { root: path.dirname(file) });
+  if (text === null) throw new Error("Cannot read faults.json. Give a regular file of at most 1 MiB.");
+  let faults;
+  try { faults = faultsFrom(parseBounded(text)); }
+  catch { throw new Error("Cannot parse faults.json. Give valid JSON within the nesting limit."); }
+  if (!faults || duplicateKeys(text).length) throw new Error("Invalid faults.json. Give each PR and setup once with a boolean judgment.");
+  for (const [pr, judgments] of Object.entries(faults)) {
+    if (pr.startsWith("line-") || !Object.keys(judgments).length) throw new Error("Give only replay PR numbers with judgments in faults.json.");
+    for (const [setup, repeats] of Object.entries(judgments)) {
+      const build = builds[`${idOf(pr, true)} ${setup}`];
+      if (!build) throw new Error(`No replay build for PR ${pr}, setup ${setup}. Check faults.json against the recorded builds.`);
+      build.repeats = repeats;
+    }
+  }
+}
+
+/** Every figure the rule reads, from the published files, record and optional faults.json: { builds: { "<line> <setup>": row },
  *  staged }. A row has its id, setup and documented assignment (tool, model, effort), then its measures:
  *  { own, cost, rank, blocking, guess, repeats, twice }, `own` the build's sessions alone and `cost` measure 7's,
  *  with its fix round; each measure null where not published. */
-export function figuresFrom({ wave1, addendum, wave2, measures, notes, record }) {
+export function figuresFrom({ wave1, addendum, wave2, measures, notes, record, faults }) {
   const builds = {}, at = (id, setup) => (builds[`${id} ${setup}`] ??= {
     id, setup, ...ASSIGNMENT, own: null, cost: null, rank: null, blocking: null, guess: null, repeats: null, twice: null,
   });
   // Wave 1's builds: a build that ended ("success") with its cost and commits; the one stopped by the hold (D-1283) is no build.
   const commits = {};
-  for (const [, setup, line, num, cost, n] of sectionOf(wave1, "The builds").matchAll(/^- \*\*([A-D])-(line-)?(\d+)\*\*: \$([\d.]+), (\d+) commits .*?, success,/gmu)) {
+  for (const [, setup, line, num, cost, n] of sectionOf(wave1, "The builds").matchAll(/^- \*\*([A-D]|A2)-(line-)?(\d+)\*\*: \$([\d.]+), (\d+) commits .*?, success,/gmu)) {
+    // Keep the original count intact. Measure 5 needs an individual A2 replay, never the noise's aggregate.
+    if (setup === NOISE && (faults === undefined || line)) continue;
     at(idOf(num, !line), setup).own = Number(cost); commits[`${idOf(num, !line)} ${setup}`] = Number(n);
   }
   // The late builds' final costs, in place of the snapshots wave 1's list holds for them.
@@ -108,6 +137,7 @@ export function figuresFrom({ wave1, addendum, wave2, measures, notes, record })
       b.cost = m ? withFix(b.own, b.blocking, m.fix ? { cost: m.fixcost, session: m.fixsession } : null) : null;
     }
   }
+  if (faults !== undefined) applyFaults(builds, faults);
   // Measure 6: each case's counted verdict, the bold word where it ran three times; A2 the noise's own run.
   const staged = {};
   for (const [name, ...cells] of tableRows(sectionOf(wave2, "Measure 6"))) staged[name] = Object.fromEntries(["A", "B", "C", "D", NOISE].map((s, i) => [s, cells[i].match(/\b(pass|fail)\b/u)[1]]));
@@ -149,17 +179,32 @@ export function withoutOf(builds, staged, doubtful) {
 /** The two stored costs that equal another build's to the cent (the record's "Readings taken"). */
 export const DOUBTFUL = ["663 B", "679 B"];
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const i = process.argv.indexOf("--state"), state = i > 0 ? process.argv[i + 1] : STATE;
+export function countOptions(args) {
+  const usage = "Give [--state <commit>] [--faults <faults.json>] once each.";
+  let parsed;
+  try { parsed = parseArgs({ args, tokens: true, options: { state: { type: "string" }, faults: { type: "string" } } }); }
+  catch { throw new Error(usage); }
+  const { state = STATE, faults } = parsed.values;
+  if (parsed.tokens.length !== Object.keys(parsed.values).length || !REVISION.test(state) || faults === "") throw new Error(usage);
+  return { state, faults };
+}
+
+function run({ state, faults }) {
   const show = file => execFileSync("git", ["show", `${state}:${file}`], { encoding: "utf8", maxBuffer: 1 << 24 });
-  const files = { wave1: show("wave1-state.md"), addendum: show("addendum-485-650.md"), wave2: show("wave2.md"),
+  const files = { faults, wave1: show("wave1-state.md"), addendum: show("addendum-485-650.md"), wave2: show("wave2.md"),
     measures: JSON.parse(show("wave2-measures.json")), notes: show("builder-notes.md"), record: fs.readFileSync(RECORD, "utf8") };
   const { builds, staged } = figuresFrom(files);
   console.log(`Read from trial/692-wave1-state at ${state} and the record: ${Object.keys(builds).length} builds, ${Object.keys(staged).length} staged cases. Each cell: cost with the fix round / the judge's rank / measure 3's first-round blocking findings, "-" where none was published.\n`);
   console.log(`The trial record assigns ${ASSIGNMENT.tool}, ${ASSIGNMENT.model} at ${ASSIGNMENT.effort} to the builds.\n`);
+  if (faults !== undefined) console.log(`Measure 5 judgments read from faults.json: ${Object.values(builds).filter(b => b.repeats !== null).length}.\n`);
   console.log([...tableOf(builds), "", ...decide(Object.values(builds), staged), "", ownNoiseOf(builds, staged), "",
     "Costs with no fix round recorded where one was due (the build's own sessions published, its measure 7 not):", "",
     ...gapsOf(builds).map(g => `- ${g}`), "",
     `With the costs of ${DOUBTFUL.map(k => k.split(" ").reverse().join("-")).join(" and ")} taken as unpublished:`, "",
     ...withoutOf(builds, staged, DOUBTFUL)].join("\n"));
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  try { run(countOptions(process.argv.slice(2))); }
+  catch (e) { console.error(e.message); process.exitCode = 1; }
 }
