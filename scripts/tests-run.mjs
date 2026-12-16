@@ -35,7 +35,7 @@ guardProcess();
 export const MAP = "tests/parts.json";
 export const TESTS = "tests";
 // (the name of a test file the runner runs; tests-named.mjs fails one of another name ending -test.mjs)
-export const TEST = /^[\w.-]+-test\.mjs$/u;
+export const TEST = /^([\w.-]+)-test\.mjs$/u;
 // (the part whose tests reach the network: the workflow names each of its steps, never the map)
 export const NETWORK = "network";
 const RUN = /(?:^|[\s;&|(])node\s+(?:-[^\s;&|(]+\s+)*["']?(tests\/[\w.-]+-test\.mjs)(?=$|["'\s;&|)])/gu;

@@ -201,6 +201,69 @@ try {
   // The mixed Go/JavaScript project (#2280) runs with Stryker in tests/stryker-test.mjs.
   r = run([], { STRENGTH_BASE: "no-such-branch" });
   ok(r.status === 1 && mended(r.stderr), "a base that is no commit here is refused, with its mend", r.stderr);
+  // #1968: unlike a project, the core also tries changes outside the mutation tool's report.
+  sh("rm", "-q", "core-manifest.md");
+  write("scripts/core-path.mjs", "");
+  write("AGENTS.md", MANIFEST("`node tool.mjs --report {report} {lines}`"));
+  write("tool.mjs", "import fs from 'node:fs'; fs.writeFileSync(process.argv[3], JSON.stringify({ files: {} }));\n");
+  write("checks/shape.json", JSON.stringify({ baseline: "own/shape.json", code: ["src"], tests: ["cases", "tests"] }));
+  write("tests/job-holds-test.mjs", "import fs from 'node:fs'; import assert from 'node:assert/strict'; assert.match(fs.readFileSync('.github/workflows/trial.yaml','utf8'), /name: example/);");
+  write("tests/own-description-test.mjs", "import fs from 'node:fs'; import assert from 'node:assert/strict'; assert.match(fs.readFileSync('.github/workflows/trial.yaml','utf8'), /run: echo example/);");
+  sh("add", "-A"); sh("commit", "-qm", "core");
+  write(".github/workflows/trial.yaml", "name: example\nrun: echo example\n");
+  const code = "export function choose(x) { if (x) return x; else return 0; }\nexport const both = (a,b) => a && b;\n";
+  write("src/cases.mjs", code);
+  write("cases/one.mjs", [
+    "import assert from 'node:assert/strict'; import fs from 'node:fs';",
+    "import { choose, both } from '../src/cases.mjs';",
+    "assert.match(fs.readFileSync('.github/workflows/trial.yaml','utf8'), /name: example/);",
+    "assert.equal(choose(2), 2); assert.equal(both(false,true), false);",
+    "assert.ok([].every(Boolean));",
+    "assert.ok([true].every(Boolean));",
+    "assert.ok(true);",
+    "if (false) assert.ok(choose(3));",
+  ].join("\n"));
+  sh("add", "-A");
+  const trees = sh("worktree", "list", "--porcelain");
+  // A project with the same tracked names must stay on its own tool, even when a base is supplied.
+  write("core-manifest.md", MANIFEST("`node tool.mjs --report {report} {lines}`"));
+  for (const args of [[], ["--whole"]]) {
+    const project = run(args, { STRENGTH_BASE: "HEAD" });
+    ok(project.status === 0 && !project.stdout.includes("Extra trials"), `a project's ${args[0] ?? "pull request"} run excludes the core's trials`, project.stdout + project.stderr);
+  }
+  fs.unlinkSync(path.join(dir, "core-manifest.md"));
+  fs.unlinkSync(path.join(dir, "own/strength-baseline.json"));
+  r = run([], { STRENGTH_BASE: "HEAD" });
+  const reports = (where, result) => r.stdout.includes(where + " " + result);
+  ok(r.status === 0 && reports("trial.yaml:1 workflow line", "Killed") && reports("trial.yaml:2 workflow line", "Survived")
+    && reports("cases.mjs:1 branch", "Killed") && reports("cases.mjs:1 branch", "Survived")
+    && reports("cases.mjs:2 && term", "Killed") && reports("cases.mjs:2 && term", "Survived")
+    && reports("one.mjs:5 every assertion", "Survived") && reports("one.mjs:6 every assertion", "Killed")
+    && reports("one.mjs:7 empty assertion", "has no condition to prove") && reports("one.mjs:8 assertion", "Survived"),
+  "the core reports caught and missed faults of all four kinds on changed lines, separate from the tool", r.stdout + r.stderr);
+  ok(fs.readFileSync(path.join(dir, "src/cases.mjs"), "utf8") === code && !sh("diff"), "the trials changed no file of the working folder");
+  ok(sh("worktree", "list", "--porcelain") === trees, "reported trials remove their temporary worktree");
+
+  const reader = "tests/job-holds-test.mjs", original = fs.readFileSync(path.join(dir, reader), "utf8");
+  write(reader, original + "\n// changed");
+  r = run([], { STRENGTH_BASE: "HEAD" });
+  ok(r.status === 0 && reports("trial.yaml:1 workflow line", "NoCoverage"), "a changed reader is ineligible even when it could catch the fault", r.stdout + r.stderr);
+  write(reader, original);
+
+  // #2760: make Git refuse the removal after running the trials. The lock survives later test invocations.
+  const recovery = scratchDir("strength-recovery-");
+  try {
+    fs.appendFileSync(path.join(dir, "cases/one.mjs"), "\nimport { spawnSync } from 'node:child_process';\nspawnSync('git', ['worktree', 'lock', '.']);\n");
+    sh("add", "--", "cases/one.mjs");
+    r = run([], { STRENGTH_BASE: "HEAD", TMPDIR: recovery, TEMP: recovery, TMP: recovery });
+    ok(r.status === 0 && r.stdout.includes("Extra trials in the core could not be measured") && r.stdout.includes("resolve the cleanup refusal")
+      && !r.stdout.includes("reported only:") && !/\b(?:Killed|Survived)\b/u.test(r.stdout),
+    "refused cleanup leaves the extra trials unmeasured and the primary verdict passes", r.stdout + r.stderr);
+    const kept = fs.readdirSync(recovery).find(name => name.startsWith("strength-cases-"));
+    ok(kept && fs.existsSync(path.join(recovery, kept, "copy", "src", "cases.mjs"))
+      && sh("worktree", "list", "--porcelain").includes("\nlocked") && /temporary worktree .*Mend: /u.test(r.stderr),
+    "refused cleanup names the remedy and leaves the locked worktree for recovery", r.stdout + r.stderr);
+  } finally { removeScratch(recovery); }
 } finally { removeScratch(dir); }
 
 console.log(`\n${count - failed} of ${count} passed`);

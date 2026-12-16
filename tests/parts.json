@@ -93,6 +93,7 @@
     "tests/bug-age-test.mjs": "rest",
     "tests/runners-test.mjs": "rest",
     "tests/strength-test.mjs": "rest",
+    "tests/strength-cases-test.mjs": "rest",
     "tests/strength-report-test.mjs": "rest",
     "tests/strength-verdict-test.mjs": "rest",
     "tests/git-path-test.mjs": "rest",
