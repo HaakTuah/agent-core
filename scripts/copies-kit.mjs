@@ -37,11 +37,12 @@ export async function asWritten(root, copy, files) {
   const { fresh, kind } = await import("./fresh.mjs");
   const p = project(root);
   const core = readCore(p.manifest);
-  const pinned = core.form === "carried" ? carriedAt(core, p.read) : core;
-  if (!pinned.pin || pinned.path !== copy) return new Set();
+  const { pin, path: copyPath } = core.form === "carried" ? carriedAt(core, p.read) : core;
+  if (!pin || copyPath !== copy) return new Set();
   const render = host => {
     const rendered = new Map();
-    for (const [to, text] of fresh(p, undefined, { kitOnly: true, k: kind(p, host) })) rendered.set(to, text);
+    const k = { ...kind(p, host), pin };
+    for (const [to, text] of fresh(p, undefined, { kitOnly: true, k })) rendered.set(to, text);
     return rendered;
   };
   const kit = render({}), matches = new Set();

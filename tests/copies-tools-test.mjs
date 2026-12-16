@@ -237,26 +237,53 @@ try {
   fs.mkdirSync(path.join(dir, "lib"));
   fs.renameSync(path.join(dir, "core"), path.join(dir, copy));
   removeScratch(path.join(dir, copy, ".packages/node_modules"));
-  const pinned = at => `Core: ${CORE} at ${"a".repeat(40)}, copied whole under ${at} (never edited here).\n`;
+  const pin = "a".repeat(40), carried = `Core: ${CORE}, carried by lib/ under ${copy} (never edited here).\n`;
+  const pinned = (at, sha = pin) => `Core: ${CORE} at ${sha}, copied whole under ${at} (never edited here).\n`;
+  const copiesOf = prose => put("checks/copies.json", JSON.stringify({ baseline: "checks/copies-baseline.json", code: [], prose, proseFromSecurity: false }));
   put(manifest, pinned(copy));
   put(".agents/rules/own.md", "# Antigravity\n");
-  put("checks/copies.json", JSON.stringify({ baseline: "checks/copies-baseline.json", code: [], prose: [kiro, other], proseFromSecurity: false }));
+  copiesOf([kiro, other]);
   put("checks/copies-baseline.json", JSON.stringify({ windows: {} }));
   const nested = project(dir), nestedKit = new Map(kits(nested, null, kind(nested, {})).kit);
   put(kiro, nestedKit.get(kiro));
   put(other, nestedKit.get(other));
   g("add", "--", manifest, kiro, other);
   const credit = /the core's text, failing nothing/u, unchecked = /::warning::The config's shape was not checked/u;
+  const refused = result => result.status === 1 && /^FAIL: a new copy: .*Mend: keep it in the one place/m.test(result.out) && !credit.test(result.out);
   r = check({ copy });
   ok(r.status === 0 && credit.test(r.out) && unchecked.test(r.out), "a directly pinned copy at a nested path gets the kit note even without installed packages", r.out);
-  put(manifest, `Core: ${CORE}, carried by lib/ under ${copy} (never edited here).\n`);
+  put(manifest, carried);
   put(libraryManifest, pinned("core/"));
   r = check({ copy });
   ok(r.status === 0 && credit.test(r.out) && unchecked.test(r.out), "a consistently pinned carried copy gets the kit note even without installed packages", r.out);
   for (const [line, why] of [["", "the library names no pin"], [pinned("other/"), "the manifests name different paths"]]) {
     put(libraryManifest, line);
     r = check({ copy });
-    ok(r.status === 1 && unchecked.test(r.out) && /^FAIL: a new copy: .*Mend: keep it in the one place/m.test(r.out) && !credit.test(r.out), `a carried copy fails with the copy's mend when ${why}`, r.out);
+    ok(refused(r) && unchecked.test(r.out), `a carried copy fails with the copy's mend when ${why}`, r.out);
   }
+
+  // (both manifests can name the same pin, so pin-bearing outputs from the kit get the same decision)
+  const look = ".github/workflows/look.yml", deleteMerged = ".github/workflows/delete-merged-branches.yml";
+  const publicOnly = ".github/workflows/codeql.yml", otherPin = "b".repeat(40);
+  for (const file of [look, deleteMerged, publicOnly]) put(file, nestedKit.get(file));
+  g("add", "--", look, deleteMerged, publicOnly);
+  copiesOf([look, deleteMerged]);
+  put(manifest, pinned(copy));
+  r = check({ copy });
+  ok(r.status === 0 && credit.test(r.out), "exact workflows with a direct pin get the kit note", r.out);
+  put(manifest, pinned(copy, otherPin));
+  r = check({ copy });
+  ok(refused(r), "workflows written at a different direct pin fail with the copy's mend", r.out);
+  put(manifest, carried);
+  put(libraryManifest, pinned("core/"));
+  r = check({ copy });
+  ok(r.status === 0 && credit.test(r.out), "exact workflows with a carried pin get the kit note", r.out);
+  put(libraryManifest, pinned("core/", otherPin));
+  r = check({ copy });
+  ok(refused(r), "workflows written at a different carried pin fail with the copy's mend", r.out);
+  put(libraryManifest, pinned("core/"));
+  copiesOf([look, publicOnly]);
+  r = check({ copy });
+  ok(refused(r), "an exact public-only workflow fails with the copy's mend when repository privacy is unknown", r.out);
 } finally { removeScratch(dir); }
 process.exit(failed ? 1 : 0);
