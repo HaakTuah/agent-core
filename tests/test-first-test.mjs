@@ -113,9 +113,15 @@ const absent = () => {
     import child from "node:child_process";
     import { syncBuiltinESMExports } from "node:module";
     const spawn = child.spawn;
-    child.spawn = (command, args, options) => spawn(command, args,
-      command === process.execPath && args[0].endsWith("absent.test.mjs")
-        ? { ...options, cwd: "./no-such-directory" } : options);
+    child.spawn = (command, args, options) => {
+      if (command === process.execPath) {
+        if (args[0].endsWith("absent.test.mjs")) options = { ...options, cwd: "./no-such-directory" };
+        // On Linux a regular file as cwd throws synchronously. A failed spawn may also lack a pipe.
+        if (args[0].endsWith("bad-dir.mjs")) options = { ...options, cwd: "./missing.mjs" };
+        if (args[0].endsWith("no-pipe.mjs")) options = { ...options, cwd: "./no-such-directory", stdio: "ignore" };
+      }
+      return spawn(command, args, options);
+    };
     syncBuiltinESMExports();
   `);
 };
@@ -136,6 +142,21 @@ const report = checked(new URL("../scripts/test-first.mjs", import.meta.url));
 ok(report.status === 0 && /absent\.test\.mjs .*could not start.*ENOENT/u.test(report.stdout)
   && /later\.test\.mjs fails on the base/u.test(report.stdout) && /1 fail there, 0 pass there .*0 cannot be imported there, 1 told nothing of/u.test(report.stdout),
   "the summary counts only the test that ran as failing", report.stdout + report.stderr);
+
+merged("launch-errors", () => {
+  absent();
+  for (const file of ["bad-dir", "no-pipe", "pass"]) put(`test/${file}.mjs`, test("../src/sum.mjs", "sum([]) !== 0"));
+  put("test/real.mjs", test("../src/sum.mjs", "sum([1]) !== 1"));
+});
+const launchErrors = out => /bad-dir\.mjs .*could not start.*(?:ENOTDIR|ENOENT)/u.test(out)
+  && /no-pipe\.mjs .*could not start.*ENOENT/u.test(out);
+proof = gate();
+ok(proof.status === 0 && launchErrors(proof.stdout) && /pass\.mjs on the base: passed/u.test(proof.stdout)
+  && /real\.mjs, .*fails on its base/u.test(proof.stdout), "the gate keeps running after a bad directory and a missing pipe", proof.stdout + proof.stderr);
+const mixed = checked(new URL("../scripts/test-first.mjs", import.meta.url));
+ok(mixed.status === 0 && launchErrors(mixed.stdout) && /real\.mjs fails on the base/u.test(mixed.stdout)
+  && /1 fail there, 1 pass there .*0 cannot be imported there, 3 told nothing of/u.test(mixed.stdout),
+  "the summary still sees the pass and failure after both kinds of launch error", mixed.stdout + mixed.stderr);
 
 merged("no-test", () => put("src/sum.mjs", "export const sum = xs => xs.reduce((a, b) => a + b, 0);\n"));
 r = runIt();
