@@ -1,5 +1,5 @@
 {
   "rule": "AGENTS.md: A pull request says what it asks of a project",
-  "holder": "check: .github/workflows/own-description.yml",
+  "holder": "check: .github/workflows/own-description.yml, in part",
   "behind": [215]
 }

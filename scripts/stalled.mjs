@@ -15,10 +15,11 @@
 // 0 where it could read: what to do with a stalled lane stays the orchestrator's. gh and Node's own modules.
 //
 //   node core/scripts/stalled.mjs [--hours N] [--repo owner/name] [--states <file>]
+//   node core/scripts/stalled.mjs --inventory [--repo owner/name]
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { REPO } from "./core-cost.mjs";
-import { jsonWithin, parseBounded } from "./guards.mjs";
+import { aBranch, jsonWithin, parseBounded } from "./guards.mjs";
 import { readOwn } from "./own-read.mjs";
 import { read } from "./queue.mjs";
 import { reviewEvents } from "./review-comments.mjs";
@@ -118,20 +119,23 @@ export function standingStill({ queue, closed, pulls, notices, now, latest = nul
 // How many merge commits at a branch's head openPulls steps back over to find a commit's message that is no merge's.
 export const MERGES_SKIPPED = 10;
 
+const OPEN_PAGES = 50;
+const PAGE_BYTES = 64 * (1 << 20);
+const BODY_BYTES = 256 * (1 << 10);
+const openRoute = repo => `repos/${repo}/pulls?state=open`;
+// A missing body projects as false. GitHub's explicit null says the pull request has no description.
+const PULL_ROW = '[.number, .title, .head.ref, .head.sha, .head.repo.full_name, .draft, (if has("body") then .body else false end), (.labels | if type == "array" then map(if type == "object" then .name else null end) else null end), .base.ref, .base.repo.default_branch]';
+
 // The open pull requests of `repo`, through `api` (gh api's route and --jq, as main gives it), page by page, since a
 // cloud session's gh cannot follow pages by itself: each { number, title, ref, sha, own, draft, body, labels, base,
 // trunk, at, message }, `base` the branch it merges into and `trunk` the repository's default branch, `at` the time of its newest commit and `message` the message of its newest commit that is no merge (a merge of
 // the base into the branch carries no next step; the first parent is followed, up to MERGES_SKIPPED merges back), where
 // its branch is in this repository. Also read by the scheduled look (look.mjs).
 export function openPulls(repo, api) {
-  const pulls = [];
-  for (let page = 1; page <= 50; page++) {
-    const rows = api(`repos/${repo}/pulls?state=open&per_page=100&page=${page}`,
-      ".[] | [.number, .title, .head.ref, .head.sha, ((.head.repo.full_name // \"\") | ascii_downcase), .draft, (.body // \"\"), [.labels[].name], (.base.ref // \"\"), (.base.repo.default_branch // \"\")] | @json")
-      .split("\n").filter(Boolean).map(l => parseBounded(l));
-    for (const [number, title, ref, sha, from, draft, body, labels, base, trunk] of rows) pulls.push({ number, title, ref, sha, own: from === repo.toLowerCase(), draft, body, labels, base, trunk });
-    if (rows.length < 100) break;
-  }
+  const pulls = paged(api, openRoute(repo), `.[] | ${PULL_ROW} | @json`, OPEN_PAGES)
+    .map(([number, title, ref, sha, from, draft, body, labels, base, trunk]) => ({
+      number, title, ref, sha, own: from?.toLowerCase() === repo.toLowerCase(), draft, body: body || "", labels, base: base ?? "", trunk: trunk ?? "",
+    }));
   for (const p of pulls) {
     if (!p.own || !/^[0-9a-f]{40}$/.test(p.sha)) continue;
     let sha = p.sha;
@@ -153,15 +157,72 @@ export function openPulls(repo, api) {
 }
 
 // The rows of a list GitHub gives a page at a time, through `api` as openPulls takes it, each row a line of JSON that
-// `jq` writes; up to `most` pages.
-export function paged(api, route, jq, most = 30) {
+// `jq` writes unless a reader is given for the whole page; up to `most` pages.
+/** @param {(text: string, page: number) => any[]} [readPage] */
+export function paged(api, route, jq, most = 30, readPage = text => text.split("\n").filter(Boolean).map(l => parseBounded(l))) {
   const rows = [];
   for (let page = 1; page <= most; page++) {
-    const got = api(`${route}${route.includes("?") ? "&" : "?"}per_page=100&page=${page}`, jq).split("\n").filter(Boolean).map(l => parseBounded(l));
+    const got = readPage(api(`${route}${route.includes("?") ? "&" : "?"}per_page=100&page=${page}`, jq), page);
     rows.push(...got);
     if (got.length < 100) break;
   }
   return rows;
+}
+
+function inventoryPage(text, page) {
+  if (typeof text !== "string" || Buffer.byteLength(text) > PAGE_BYTES) throw new Error(`open pull request page ${page} exceeds the 64 MiB limit or is unreadable`);
+  let rows;
+  try { rows = parseBounded(text); } catch { throw new Error(`open pull request page ${page} is no JSON`); }
+  if (!Array.isArray(rows) || rows.length > 100) throw new Error(`open pull request page ${page} is no list of up to 100 pull requests`);
+  if (page === OPEN_PAGES && rows.length === 100) throw new Error(`the open pull request list may continue past ${OPEN_PAGES} pages`);
+  return rows;
+}
+
+const branchOf = ref => typeof ref === "string" && Buffer.byteLength(ref) <= 255 && aBranch(ref) ? ref : null;
+
+const labelName = name => typeof name === "string" && /^[^\u0000-\u001f\u007f-\u009f]{1,50}$/u.test(name) && name === name.trim();
+
+function descriptionFacts(body, labels, { waitsOn, issuesOf, createHash }) {
+  const description = body === null ? "" : typeof body === "string" && Buffer.byteLength(body) <= BODY_BYTES ? body : null;
+  const wait = description === null ? null : waitsOn(description);
+  const needsOwner = Array.isArray(labels) && labels.every(labelName) ? labels.includes("needs-owner") : null;
+  return {
+    wait: wait?.said.length > 200 ? { ...wait, said: wait.said.slice(0, 200), truncated: true } : wait,
+    handOff: description === null ? null : handedOff(description),
+    declaredIssues: description === null ? null : issuesOf(description),
+    needsOwner, ownerMismatch: description === null || needsOwner === null ? null : needsOwner !== (wait?.kind === "the owner"),
+    bodyHash: description === null ? null : createHash("sha256").update(description).digest("hex"),
+  };
+}
+
+// Metadata for every open PR, ordered by number for comparison. Issue references are the description's first three
+// as issuesOf reads them. A null hash marks an unread body. With a hash, null wait means the line is absent and a
+// null wait kind means it was unrecognised. Label disagreement is unknown where the body or labels were unread.
+// Separate page responses can omit a PR that stays open while other PRs move. See pagination before using absence.
+export async function openInventory(repo, api) {
+  const [{ BASE_FORM, repoInForm, waitsOn }, { issuesOf }, { createHash }] = await Promise.all([
+    import("./pr-waits.mjs"), import("./owner-yes.mjs"), import("node:crypto"),
+  ]);
+  const seen = new Set();
+  let pages = 0;
+  const summarize = row => {
+    if (!Array.isArray(row) || row.length !== 10 || !Number.isSafeInteger(row[0]) || row[0] < 1) throw new Error("the open pull request list contains a malformed row");
+    const [number, , ref, sha, from, draft, body, labels, base] = row;
+    if (seen.has(number)) throw new Error(`the open pull request list repeats #${number}`);
+    seen.add(number);
+    const headRepo = typeof from === "string" && repoInForm(from) ? from : null;
+    return {
+      number, ref: branchOf(ref), base: branchOf(base), sha: typeof sha === "string" && BASE_FORM.test(sha) ? sha : null, headRepo,
+      draft: typeof draft === "boolean" ? draft : null,
+      ...descriptionFacts(body, labels, { waitsOn, issuesOf, createHash }),
+    };
+  };
+  const jq = `if type == "array" then map(if .state == "open" then ${PULL_ROW} else null end) else null end | @json`;
+  const pulls = paged(api, openRoute(repo), jq, OPEN_PAGES, (text, page) => {
+    pages = page;
+    return inventoryPage(text, page).map(summarize);
+  }).sort((a, b) => a.number - b.number);
+  return { pulls, pagination: { pages, mayOmitOpenPulls: pages > 1 } };
 }
 
 // The files changed from `sha` to `head` (git diff <sha> <head>), read from GitHub's comparison of the two, or null
@@ -213,7 +274,15 @@ function main(args) {
     repo = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(gitExec(["remote", "get-url", "origin"], { encoding: "utf8" }).trim())?.[1];
   } catch { /* (no origin) */ }
   if (!REPO.test(repo ?? "")) fail("the repository is not known: give --repo owner/name, or run in a clone of it");
-  const api = (path, jq) => execFileSync("gh", ["api", path, "--jq", jq], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 1 << 26 });
+  const inventory = args.includes("--inventory");
+  const api = (path, jq) => execFileSync("gh", ["api", path, "--jq", jq], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: PAGE_BYTES, timeout: inventory ? 30000 : undefined });
+  if (inventory) {
+    const read = (...params) => {
+      try { return api(...params); } catch { throw new Error("could not read the open pull requests from GitHub"); }
+    };
+    openInventory(repo, read).then(rows => console.log(JSON.stringify(rows))).catch(e => fail(e.message));
+    return;
+  }
   const pulls = openPulls(repo, api);
   console.log(print(stalled(pulls, Date.now(), hours, states), pulls.length, hours, reported(pulls, states)));
   console.log(loopLines(loops(repo, api, pulls, repo.split("/")[0]), plain));

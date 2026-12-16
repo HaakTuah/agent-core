@@ -6,9 +6,9 @@
 //   node tests/security-review-record-test.mjs
 import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { verdictOf } from "../scripts/security-review-host.mjs";
+import { recordings, verdictOf } from "../scripts/security-review-host.mjs";
 import { keep, recordOf, standIns } from "../scripts/security-review-record.mjs";
-import { CODEX, HEAD, ME, OTHER, SEEN, BASE, answer, cleared, commit, finding, found, host, posted, record, review, same, summary } from "./security-review-host-test.mjs";
+import { CODEX, HEAD, ME, OTHER, SEEN, BASE, answer, cleared, commit, finding, found, host, posted, record, review, same, summary, withTarget } from "./security-review-host-test.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -65,6 +65,12 @@ ok(same(kept.pull, { ...raw.pull }) && kept.threads === raw.threads && !("unread
 ok(keep(record({ unread: "refused" }), standIns()).unread === "refused", "rights the host refused are recorded as not read, with why");
 ok(same(verdictOf(kept), verdictOf(raw, raw.rights)), "the status judges what is kept as it judges what the host gave");
 
+for (const { file, record: one } of recordings()) {
+  const full = withTarget(one);
+  const replay = recordOf(full);
+  ok(same(verdictOf(full), verdictOf(one)) && same(verdictOf(replay), verdictOf(one)),
+    file + ": replay a host response with today's target metadata and its cut under the same historical policy");
+}
 ok(same(recordOf(raw), kept), "a pull request whose cut keeps the verdict is recorded");
 ok(same(recordOf(record({ comments: [summary(found, "2026-11-12T12:00:00Z"), posted(HEAD, "2026-11-12T11:00:00Z")] })).comments[0].updated_at, "2026-11-12T12:00:00Z"), "a summary that last changed at the merge is recorded");
 const dropping = (() => { try { recordOf(record({ comments: [summary(cleared), posted(HEAD, "2026-11-12T11:00:00Z")] }), (got, as) => ({ ...keep(got, as), comments: [] })); return ""; } catch (e) { return e.message; } })();

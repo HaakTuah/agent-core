@@ -15,7 +15,7 @@
 import { aLogin, aRepository, oneLine } from "./guards.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { timeOf } from "./moment.mjs";
-import { byAgent, lacking, plain, verdict } from "./stand-in-record.mjs";
+import { byAgent, lacking, plain, sinceFiling, verdict } from "./stand-in-record.mjs";
 import { started } from "./started.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
@@ -61,15 +61,20 @@ export const body = (found, more = 0) => {
 // An issue's number as a route may hold it, or null (a number in no form names no route, and none reaches the body).
 const numberOf = n => /^[1-9]\d{0,9}$/.test(String(n ?? "")) ? String(n) : null;
 
-// What GitHub gives, as missed() reads it: the open ideas and every comment, each read by `gh`.
+// Only the owner's comments on open ideas and verdicts anywhere can matter (sinceFiling bounds both).
 export function readFrom(repo, who, gh = ghApi) {
-  const same = login => String(login ?? "").toLowerCase() === who.toLowerCase(); // (GitHub's logins ignore case)
-  const comments = pagesOf(`repos/${repo}/issues/comments?sort=created`, gh)
-    .map(c => ({ issue: numberOf(String(c?.issue_url ?? "").split("/").pop()), at: c?.created_at, body: c?.body, writer: same(c?.user?.login) }))
-    .filter(c => c.issue !== null);
+  const same = login => String(login ?? "").toLowerCase() === who.toLowerCase();
   const ideas = pagesOf(`repos/${repo}/issues?state=open&labels=enhancement`, gh)
     .filter(i => i && !i.pull_request && Number.isSafeInteger(i.number) && numberOf(i.number) !== null)
     .map(i => ({ issue: String(i.number), title: i.title, owner: same(i.user?.login), at: i.created_at }));
+  if (!ideas.length) return { ideas, comments: [] };
+  const open = new Set(ideas.map(i => i.issue));
+  const comments = pagesOf(`repos/${repo}/issues/comments?sort=created${sinceFiling(ideas)}`, gh, c => {
+    if (!same(c?.user?.login)) return null;
+    const issue = numberOf(String(c.issue_url ?? "").split("/").pop());
+    if (!issue || (!open.has(issue) && !verdict(c.body))) return null;
+    return { issue, at: c.created_at, body: c.body, writer: true };
+  });
   return { ideas, comments };
 }
 

@@ -1,6 +1,7 @@
 # The threat model: what every project shares
 
-Each project's own threat model adds its users, their ways in and its lower stakes, and a security review reads both.
+Use both threat models to identify the protections to verify under rule 8. The project's own adds
+its users, inputs and lower stakes.
 Rules cited: the floor's.
 
 - **Everything counts as public,** whoever can read it today: every file, its history, every PR, issue, comment and

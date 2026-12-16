@@ -61,16 +61,36 @@ const routes = {
   "pulls/comments": [comment("2026-10-08T00:00:00Z", "This breaks floor rule 4.", "NONE", "chatgpt-codex-connector[bot]"),
     comment("2026-10-08T00:00:00Z", "floor rule 4, from an account named like Codex's", "NONE", "chatgpt-codex-connector")],
 };
-const asked = [];
-const gh = route => { asked.push(route); const key = Object.keys(routes).find(k => route.startsWith(`repos/o/n/${k}?`)); if (!key) throw new Error(`no fixture: ${route}`); return /[?&]page=1(?:&|$)/u.test(route) ? JSON.stringify(routes[key]) : "[]"; };
+const gh = route => { const key = Object.keys(routes).find(k => route.startsWith(`repos/o/n/${k}?`)); if (!key) throw new Error(`no fixture: ${route}`); return /[?&]page=1(?:&|$)/u.test(route) ? JSON.stringify(routes[key]) : "[]"; };
 const read = texts("o/n", "2026-10", gh);
 ok(read.pulls === 1 && read.comments === 3 && read.items.map(i => i.role).join() === "builder,builder,reviewer,reviewer",
   "the month's merged pull requests and comments are read, each as its role: none of another month, another account's or Codex's receipt", JSON.stringify(read));
 routes.pulls.push(pull(5, "2026-10-01T00:00:00Z", "the first second"));
-routes["issues/comments"].push(comment("2026-10-01T00:00:00Z", "Code review: the first second"), comment("2026-11-01T00:00:00Z", "Code review: the month after"));
 const edges = texts("o/n", "2026-10", gh);
-ok(edges.pulls === 2 && edges.comments === 4, "from the month's first second, and to the month after's first left out", JSON.stringify(edges));
-routes.pulls.pop(); routes["issues/comments"].splice(-2);
+ok(edges.pulls === 2, "pulls merged from the first second through month end are counted", JSON.stringify(edges));
+routes.pulls.pop();
+
+// GitHub returns comments updated strictly after `since` (#2767).
+const monthComments = [
+  { ...comment("2026-09-30T23:59:59Z", "Code review: before October, edited in October"), updated_at: "2026-10-02T00:00:00Z" },
+  ...[
+    ["2026-10-01T00:00:00Z", "first second"],
+    ["2026-10-01T00:00:01Z", "one second later"],
+    ["2026-11-01T00:00:00Z", "next month"],
+  ].map(([at, label]) => ({ ...comment(at, `Code review: ${label}`), updated_at: at })),
+];
+for (const route of ["issues/comments", "pulls/comments"]) {
+  let requestedSince;
+  const result = texts("o/n", "2026-10", request => {
+    const [endpoint, query] = request.split("?");
+    if (endpoint !== `repos/o/n/${route}`) return "[]";
+    requestedSince = new URLSearchParams(query).get("since");
+    return JSON.stringify(monthComments.filter(c => c.updated_at > requestedSince));
+  });
+  ok(requestedSince === "2026-09-30T23:59:59Z", `${route} asks for updates from exactly one second before the month`, requestedSince);
+  ok(result.comments === 2 && result.items.map(i => i.text).join("|") === "Code review: first second|Code review: one second later",
+    `${route} counts the first second and its successor, excluding earlier and next-month creations`, JSON.stringify(result));
+}
 // (a page of 100 asks for the next, until a page is short or holds only what was last updated before the month)
 const pages = { 1: Array.from({ length: 100 }, (_, i) => pull(100 + i, i ? "2026-09-30T00:00:00Z" : "2026-10-31T23:59:59Z")).map(p => ({ ...p, updated_at: "2026-10-02T00:00:00Z" })),
   2: Array.from({ length: 100 }, (_, i) => ({ ...pull(300 + i, i ? null : "2026-10-02T00:00:00Z"), updated_at: i ? "2026-09-01T00:00:00Z" : "2026-10-02T00:00:00Z" })),
@@ -82,7 +102,7 @@ const all100 = Array.from({ length: 100 }, (_, i) => ({ ...pull(600 + i, "2026-1
 const paged2 = [];
 mergedIn("o/n", "2026-10-01T00:00:00Z", "2026-11-01T00:00:00Z", r => { paged2.push(r); return JSON.stringify(paged2.length === 1 ? all100 : []); });
 ok(paged2.length === 1, "and stop at a full page whose every one was last updated before the month");
-ok(asked.some(r => r.includes("issues/comments?since=2026-10-01T00:00:00Z")) && after("2026-12") === "2027-01" && after("2026-09") === "2026-10", "the comments are asked for from the month's first day, and the month after is the next");
+ok(after("2026-12") === "2027-01" && after("2026-09") === "2026-10", "the month after is the next");
 const counted = count(read.items, m), starts = new Map(ROLES.map(r => [r, new Set(r === "builder" ? all.map(x => x.key) : [])]));
 const out = lines({ month: "2026-10", pulls: read.pulls, comments: read.comments, counted, starts });
 ok(out[0].startsWith("- Read: the descriptions of 1 pull requests merged in 2026-10 and 3 comments written in it")
@@ -91,6 +111,17 @@ ok(out[0].startsWith("- Read: the descriptions of 1 pull requests merged in 2026
   && out.includes("- orchestrator: no text."), "the lines say, for each role, its texts, the rules cited, its start reading not cited and the most cited", out.join("\n"));
 const notRead = report({ repo: "o/n", month: "2026-10", gh: () => { throw new Error("403"); } });
 ok(notRead.length === 1 && /^- Not read: GitHub did not answer .* `pull-requests: read`/u.test(notRead[0]), "where GitHub does not answer, one line says so and why");
+const fullCommentPage = JSON.stringify(Array(100).fill(monthComments[0]));
+for (const route of ["issues/comments", "pulls/comments"]) {
+  let pagesRead = 0;
+  const saturated = report({ repo: "o/n", month: "2026-10", gh: request => {
+    if (!request.startsWith(`repos/o/n/${route}?`)) return "[]";
+    pagesRead++;
+    return fullCommentPage;
+  } });
+  ok(pagesRead === 500 && saturated.length === 1 && saturated[0].startsWith("- Not read:"),
+    `${route} leaves a month unread when the final host page is full, even when the comments are outside the month`, JSON.stringify({ pagesRead, saturated }));
+}
 // (hostile answers: one nested past what the core reads, one that is no list, a row that is none, and texts of another type)
 const answering = (pulls, comments = "[]") => r => (r.includes("/pulls?") ? pulls : comments);
 const hostile = [answering("[".repeat(300) + "]".repeat(300)), answering('{"message":"x"}'), answering("[null]"), answering("[]", '{"a":1}')]

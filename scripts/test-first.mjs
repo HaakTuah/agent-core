@@ -102,10 +102,10 @@ export async function firstRuns(root, base, { limit = LIMIT, budget = BUDGET, en
   const { run: wanted, left, why } = runnable(files, git("show", `${sha}:package.json`));
   const lines = left.map(f => `ok   not run on the base: ${plain(f)}${why ? `: ${why}` : ", which node does not run by itself"}`);
   if (!wanted.length) return lines;
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "test-first-")), links = [], kinds = { fails: 0, passes: 0, unimported: 0, stopped: 0 };
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "test-first-")), links = [], copies = [], kinds = { fails: 0, passes: 0, unimported: 0, stopped: 0 };
   let spent = 0, unrun = left.length, packages = 0;
   try {
-    const copy = copyAt(root, sha, wanted, scratch, links);
+    const copy = copyAt(root, sha, wanted, scratch, links, copies);
     if (!copy) return [...lines, `ok   a working copy of the base ${at} could not be made, so no test is run on it`];
     const skipped = new Map(copy.skipped);
     for (const file of wanted) {
@@ -118,7 +118,7 @@ export async function firstRuns(root, base, { limit = LIMIT, budget = BUDGET, en
       if (s.kind === "unimported" && aPackage(r.err)) packages++;
       lines.push(s.line);
     }
-  } finally { takeAway([path.join(scratch, "base")], scratch, links, root); }
+  } finally { takeAway(copies, scratch, links); }
   if (packages && !links.length) lines.push(unlinked(root, git, at, packages));
   lines.push(`The tests this pull request adds or changes, run on its base ${at}: ${kinds.fails} fail there, ${kinds.passes} pass there (proving nothing of the change), ${kinds.unimported} cannot be imported there, ${kinds.stopped + unrun} told nothing of.`);
   return lines;

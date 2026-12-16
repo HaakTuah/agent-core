@@ -42,6 +42,10 @@ let m = measure({ repo: "o/n", count: 3, gh: measured });
 ok(m.read === 3 && m.minutes.join() === "19,30,30", "each merge's minutes run from its turn, the later of the merge before it and its last marking ready", JSON.stringify(m));
 ok(m.built.join() === "5,70", "a lane's minutes run from its opening to its first marking ready, of those that opened as drafts alone (new-lane.mjs)", JSON.stringify(m));
 ok(m.pushes.join() === "2,2,2","the pushes whose checks ran are counted once each, from its opening to its merge, past a full page", JSON.stringify(m));
+let badRuns;
+try { measure({ repo: "o/n", gh: route => route.includes("/actions/runs") ? '{"workflow_runs":"none"}' : measured(route) }); }
+catch (e) { badRuns = e; }
+ok(/no list.*actions\/runs/.test(badRuns?.message), "the report still rejects a malformed run list", badRuns?.message);
 const all = measure({ repo: "o/n", count: 10, gh: measured });
 ok(all.read === 3 && all.minutes.join() === "19,30,30", "with fewer merged than asked, the oldest counts from its own marking ready", JSON.stringify(all));
 m = measure({ repo: "o/n", count: 2, gh: measured });

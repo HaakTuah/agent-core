@@ -1,5 +1,5 @@
 // Tests of the brief of a release's trial (scripts/trial-brief.mjs; #1413, point 1): the brief read for each step the
-// trial's rules ask (read-only and the blocks on the clone, the run before the sync and the run after it, the pure-sync
+// trial's rules ask (read-only and the blocks on the clone, the daily try's counts, the pure-sync
 // reading, the drafts in the owner's own projects, the record), each command one the script it names takes, the projects
 // found through a stand-in for gh, and no brief where gh gives no answer. Every name is invented. Node's own modules.
 //
@@ -13,7 +13,8 @@ import { brief, briefFor, carryWhy, run } from "../scripts/trial-brief.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { ownCount } from "../scripts/release-trial.mjs";
-import { projects } from "../scripts/state-report.mjs";
+import { owned } from "../scripts/daily-try.mjs";
+import { projects, ownTakers } from "../scripts/state-report.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -32,7 +33,7 @@ const step = n => text.split("\n").reduce((acc, line) => {
 // the projects: each found one of the owner's own with a draft, the one given of another owner's with none, named in
 // no public text
 ok(OWN.every(n => text.includes(`\`${n}\`, the owner's own: tried read-only, its sync opened as a draft pull request`)), "each of the owner's own projects is tried read-only and gets a draft", text.slice(0, 900));
-ok(text.includes(`\`${OTHER}\`, of another owner, which allows it: tried read-only, nothing at all written to it`) && /Name it in no public text/.test(text) && /given in private/.test(text), "the project of another owner is tried read-only, written to not at all, and named in no public text");
+ok(text.includes(`\`${OTHER}\`, of another owner: outside the daily try`) && /Name it in no public text/.test(text) && /given in private/.test(text), "the project of another owner is left untried, written to not at all, and named in no public text");
 ok(/no project of the owner's takes the core, and none of another owner's was given\. Step 8 records a trial of none/.test(brief(SHA, [], [])), "with no project found or given, the brief says to record a trial of none");
 
 // read-only, and the blocks on the clone
@@ -40,7 +41,7 @@ const one = step(1);
 ok(/keeping its remote `origin`/.test(one) && /remote set-url --push origin no-push:\/\/the-trial/.test(one) && /remote get-url --push origin` prints `no-push:\/\/the-trial`/.test(one), "the clone keeps its remote, its push address is blocked, and the block is checked by reading it", one);
 ok(/Never check it by trying a push/.test(one) && !/(try|attempt)[a-z]* (a|to) push(?! and waiting)/i.test(text.replace("Never check it by trying a push and waiting for a refusal", "")), "no step asks for a push expected to be refused, which on a project the account can write goes through (release 6's fault)");
 ok(/Nothing is written to the project's repository but the draft step 6 opens/.test(one), "nothing is written to a project but the draft in the owner's own");
-ok(/floor rule 18/.test(one) && /machine of its own, holding no clone, verdict or reading of another project's/.test(one) && /on a machine of its own after the owner's own projects/.test(text) && /never in the one of the owner's projects/.test(text) && /has a scratch folder of its own, set up the same way, on its own machine/.test(step(0)) && /from its own machine, read as data alone \(floor rule 4\), and nothing of the owner's projects goes to that machine/.test(step(8)) && /`gh auth status` fails/.test(one) && /git credential fill/.test(one) && /none in its files, and none its network adds/.test(one) && /Where that is not shown[^.]*run nothing of it/.test(one) && /only through `<scratch>\/core\/scripts\/check\.mjs`/.test(one), "another owner's code runs only where no sign-in answers, and only through the release's check.mjs");
+ok(/Never clone, run, send to a runner or write to it/.test(text) && !text.includes("someone-else--their-app") && text.split(OTHER).length === 2, "another owner's project appears only in private, with neither a clone nor a run");
 ok(/outside every repository/.test(step(0)) && new RegExp(`checkout --detach ${SHA}`).test(step(0)), "the scratch folder lies outside every repository, and the core is cloned at the commit tried");
 ok(new RegExp(`push origin ${SHA}:refs/heads/release-trial\``).test(step(0)) && /never force it/.test(step(0)) && !/--force[^-]/.test(step(0)), "the trial marks the commit it tries with the branch the merge line reads, before any project, never forcing it (#2445)", step(0));
 const mark = "refs/heads/release-trial";
@@ -48,14 +49,12 @@ ok(step(0).includes(`origin\` reads and writes only \`${CORE}\``) && step(0).inc
   && !/go on/.test(step(0)), "a refused push or an unconfirmed mark stops the trial before the first project (#2522)", step(0));
 ok(step(0).includes(`node <scratch>/core/scripts/adoption.mjs --at ${SHA} > <scratch>/adoption.txt`) && text.indexOf("adoption.mjs --at") < text.indexOf("--adoption <scratch>/adoption.txt"), "the trial measures taking the core at the commit tried, into the file the record is given (#1113)", step(0));
 
-// the toolchain, the run before the sync and the run after it, in that order
-const order = ["toolchain.mjs .", "-before.json", "sync.mjs " + SHA, "pure-sync.mjs --trial " + SHA, "trial-draft.mjs <owner>/<name> <its number> " + SHA, "-after.json", "release.mjs --trial " + SHA].map(s => text.indexOf(s));
-ok(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])), "the toolchain, the run before, the sync, its reading, the draft, the run after and the record come in that order", JSON.stringify(order));
-// (the toolchain prints a line for the pin and one for npm: each line's export is set for both runs, and one that
-// fetches nothing does not stop the next being read; #1598, point 2)
-ok(/the npm the release's checks need/.test(step(2)) && /set, for both runs, what each line says to export/.test(step(2)) && /Where a line fetches nothing, it says why: go on with the next/.test(step(2)) && !/its line/.test(step(2)), "the toolchain's step sets what each line it prints says to export, the SDK's and npm's, for both runs", step(2));
-ok(/--own --own-repository --verdicts <scratch>\/<name>-before\.json/.test(step(3)) && /no check\.mjs, or one without `--verdicts`, and for every project of another owner, run `node <scratch>\/core\/scripts\/check\.mjs`/.test(step(3)), "the run before is the copy's check.mjs, or the release's where the copy has none or the project is another owner's");
-ok(/git stash pop/.test(step(7)) && /never pushed/.test(step(7)) && /--own --own-repository --verdicts <scratch>\/<name>-after\.json/.test(step(7)), "the run after holds the steps' writes, committed and never pushed");
+// The single run replaces both local checks, keeping the sync and draft.
+const order = ["workflow run own-look.yml", "run watch", "sync.mjs " + SHA, "pure-sync.mjs --trial " + SHA, "trial-draft.mjs <owner>/<name> <its number> " + SHA, "release.mjs --trial " + SHA].map(s => text.indexOf(s));
+ok(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])), "the daily try, sync, its reading, draft and record come in order", JSON.stringify(order));
+ok(step(2).includes(`gh workflow run own-look.yml --repo ${CORE} --ref main -f trial_sha=${SHA}`) && step(2).includes("the core's runners fetch the toolchain"), "the core's workflow gets the full commit as an input on main");
+ok(step(3).includes(`gh run watch <run id> --repo ${CORE} --exit-status`) && step(3).includes(SHA) && /repeat the whole try/.test(step(3)), "wait for exactly the requested try and reject partial runs");
+ok(/git stash pop/.test(step(7)) && /never pushed/.test(step(7)) && !/after\.json/.test(step(7)), "step writes stay local and no run after is asked of the builder");
 
 // the pure-sync reading, and the drafts
 ok(/pure-sync\.mjs --trial [0-9a-f]{40} > <scratch>\/<name>-sync\.txt/.test(step(5)) && /stops no cut; a trial recorded without it for a project does/.test(step(5)), "the sync's reading is taken against the commit tried, to a file outside every repository");
@@ -70,8 +69,8 @@ const later = brief("fedcba9876543210fedcba9876543210fedcba98", OWN);
 const branches = t => [...t.matchAll(/(?:switch -c |refs\/heads\/|head=(?:<owner>:)?)([\w-]+)/g)].map(m => m[1]);
 ok(branches(text).join() === branches(later).join() && branches(text).includes("core-trial") && /--force HEAD:refs\/heads\/core-trial`/.test(six) && /open no second draft/.test(six) && /ls-remote https:\/\/github\.com\/<owner>\/<name> refs\/heads\/core-trial` prints nothing, or the branch of an open draft/.test(six) && /ls-remote https:\/\/github\.com\/<owner>\/<name> refs\/heads\/agents-stop`/.test(six) && /push https:\/\/github\.com\/<owner>\/<name> --force/.test(six) && /a branch of the project's own, push nothing/.test(six) && /fresh scratch folder/.test(six), "a trial moved to a newer commit pushes to the same branch, so the same draft moves forward, from a fresh scratch folder, and no second draft is opened (#1334)", branches(text).join());
 ok(/switch -c core-trial-after/.test(step(7)) && /stays the pure sync/.test(step(7)) && !/core-trial-after/.test(six), "the steps' writes are committed on a branch of their own, never the draft's, so a retry pushes the pure sync alone");
-ok(/another owner, run `node <scratch>\/core\/scripts\/check\.mjs` with the same options, save `--own-repository`, instead, as in step 3, never the copy's/.test(step(7)), "the run after runs another owner's project through the release's check.mjs, as the run before does");
-ok(/`--own-repository` says the clone is of the owner's own project, so that its NuGet check runs its restores: leave it out where the copy's check\.mjs does not know it, and for every project of another owner/.test(step(3)), "only the owner's own projects are run as the repository's own, so their NuGet check restores");
+ok(!/check\.mjs|toolchain\.mjs|--verdicts|--own-repository|before\.json|after\.json/.test(text) && text.includes("No session runs a project's checks"), "no step runs checks or supplies local verdicts");
+ok(brief(SHA, []).includes("Skip them where none was found"), "no try or sync is asked for where no project takes the core");
 
 // the record
 const nine = step(9);
@@ -81,10 +80,10 @@ ok(nine.includes("Keep the mark until the cut") && nine.includes("drops the tria
   "only a dropped trial with no successor clears its own mark, conditional on the exact commit tried (#2522)", nine);
 ok(/^9\. \*\*The clean-up\.\*\* Once the record's pull request merges/.test(nine) && nine.includes("`rm -rf <scratch>`") && /each machine that held one/.test(nine) && six.includes("fresh scratch folder, the old one removed at once (`rm -rf <scratch>`, as step 9 does)") && text.indexOf("9. **The clean-up") > text.indexOf("8. **The record"), "the brief ends by removing the scratch folder, so the hook stops reading its clones, and a trial moved forward removes the old one", nine);
 const eight = step(8);
-ok(/changes `reports\/release-trial\.json` alone/.test(eight) && /--sync <scratch>\/<name>-sync\.txt --draft <scratch>\/<name>-draft\.txt/.test(eight) && /naming no project/.test(eight) && new RegExp(`release\\.mjs --trial ${SHA} --adoption <scratch>/adoption\\.txt\` alone`).test(eight) && (eight.match(/--adoption <scratch>\/adoption\.txt/g) ?? []).length === 2,"the record is written by release.mjs --trial with each project's four files, in a pull request of its own that names no project");
+ok(/changes `reports\/release-trial\.json` alone/.test(eight) && /--run <run id> --sync <scratch>\/<name>-sync\.txt --draft <scratch>\/<name>-draft\.txt/.test(eight) && /naming no project/.test(eight) && new RegExp(`release\\.mjs --trial ${SHA} --adoption <scratch>/adoption\\.txt\` alone`).test(eight) && (eight.match(/--adoption <scratch>\/adoption\.txt/g) ?? []).length === 2,"the record is written by release.mjs --trial with one run id and each project's two readings, in a pull request of its own that names no project");
 
 // each script the brief runs is the core's, and takes the options the brief gives it
-const takes = { "check.mjs": ["--base", "--own", "--verdicts"], "pure-sync.mjs": ["--trial"], "trial-draft.mjs": ["none", "--gate"], "release.mjs": ["--trial", "--adoption", "--sync", "--draft"], "adoption.mjs": ["--at"], "sync.mjs": [], "toolchain.mjs": [], "trial-commit.mjs": [] };
+const takes = { "pure-sync.mjs": ["--trial"], "trial-draft.mjs": ["none", "--gate"], "release.mjs": ["--trial", "--run", "--adoption", "--sync", "--draft"], "adoption.mjs": ["--at"], "sync.mjs": [], "trial-commit.mjs": [] };
 const named = [...new Set([...text.matchAll(/scripts\/([\w-]+\.mjs)/g)].map(m => m[1]))].filter(f => f !== "trial-brief.mjs");
 ok(named.length === Object.keys(takes).length && named.every(f => Object.hasOwn(takes, f)), "the brief runs the trial's scripts alone", named.join(", "));
 const missing = Object.entries(takes).flatMap(([f, opts]) => { const src = fs.readFileSync(path.join(ROOT, "scripts", f), "utf8"); return opts.filter(o => !src.includes(`"${o}"`) && !src.includes(`${o} `)).map(o => `${f} ${o}`); });
@@ -237,7 +236,7 @@ ok(!refused.text && /cannot carry the cut/.test(refused.why ?? "") && mended(`FA
   const manifest = Buffer.from(`# Core manifest\n\nCore: ${CORE} at ${SHA}, copied whole under core/ (never edited here).\n`).toString("base64");
   const own = { login: "example-owner" }, theirs = { login: "friend" };
   // (forks as a list gives them, with no parent: one of the owner's own repository, one of another's)
-  const repos = [{ full_name: "example-owner/game-one", private: true, fork: false, owner: own }, { full_name: "example-owner/notes", private: false, fork: false, owner: own }, { full_name: "friend/shared", private: true, fork: false, owner: theirs }, { full_name: CORE, private: false, fork: false, owner: own }, { full_name: "example-owner/game-copy", private: true, fork: true, owner: own }, { full_name: "example-owner/shared", private: true, fork: true, owner: own }, { full_name: "example-owner/no-field", private: true, owner: own }, { full_name: "example-owner/half", private: true, fork: true, owner: own }];
+  const repos = [{ full_name: "example-owner/game-one", private: true, fork: false, owner: own }, { full_name: "example-owner/notes", private: false, fork: false, owner: own }, { full_name: "friend/shared", private: true, fork: false, owner: theirs }, { full_name: CORE, private: false, fork: false, owner: own }, { full_name: "example-owner/game-copy", private: true, fork: true, owner: own }, { full_name: "example-owner/shared", private: true, fork: true, owner: own }, { full_name: "example-owner/no-field", private: true, owner: own }, { full_name: "example-owner/half", private: true, fork: true, owner: own }].map(r => ({ ...r, archived: false }));
   const whole = { "repos/example-owner/game-copy": { full_name: "example-owner/game-copy", fork: true, owner: own, parent: { owner: own }, source: { owner: own } }, "repos/example-owner/shared": { full_name: "example-owner/shared", fork: true, owner: own, parent: { owner: theirs }, source: { owner: theirs } },
     "repos/example-owner/no-field": { full_name: "example-owner/no-field", fork: false, owner: own }, "repos/example-owner/half": { full_name: "example-owner/half", fork: true, owner: own, parent: { owner: own }, source: { owner: theirs } } };
   const gh = (...a) => {
@@ -249,6 +248,8 @@ ok(!refused.text && /cannot carry the cut/.test(refused.why ?? "") && mended(`FA
     if (m && m[1] !== "example-owner/notes") return JSON.stringify({ content: manifest });
     throw new Error("gh: Not Found (HTTP 404)");
   };
+  const onlyOther = briefFor(SHA, [OTHER], (...args) => args[0].startsWith("user/repos") ? JSON.stringify([repos[1]]) : gh(...args));
+  ok(!onlyOther.text && /keep the trial open/.test(onlyOther.why ?? ""), "a request to try only another owner's project cannot become a trial of none");
   const got = briefFor(SHA, [OTHER], gh);
   ok(got.text?.includes("`example-owner/game-one`, the owner's own") && !/example-owner\/notes|friend\/shared/.test(got.text) && !got.text.includes(`\`${CORE}\`, the owner's`), "of what gh lists, only the account's own repositories whose manifest pins a copy are the owner's projects", got.why ?? "");
   ok(got.text?.includes("`example-owner/game-copy`, the owner's own") && !got.text.includes("example-owner/shared") && !got.text.includes("example-owner/half"), "a fork is the owner's own only where its parent and source are the account's too: a fork of another's repository, under the account's name, is not, nor one whose source is another's", got.why ?? "");
@@ -259,6 +260,28 @@ ok(!refused.text && /cannot carry the cut/.test(refused.why ?? "") && mended(`FA
   try { projects([], gh); } finally { console.log = log; }
   const rows = printed.join("\n");
   ok(ownCount(rows) === 3 && (rows.match(/^- a project of another owner: /gm) ?? []).length === 3, "--projects names as the owner's own the same three, and the forks of another's beside another owner's project as another owner's", rows);
+  // Read one active pin, one private archive and a consumer whose library alone pins a copy by all three routes.
+  const frozen = { ...repos[0], full_name: "example-owner/retired", archived: true };
+  const sample = [{ ...repos[0], archived: false }, frozen, { ...repos[0], full_name: "example-owner/consumer", archived: false }];
+  const mixed = (...args) => {
+    if (args[0].startsWith("user/repos")) return JSON.stringify(sample);
+    if (args[0] === "repos/example-owner/consumer/contents/core-manifest.md") return JSON.stringify({ content: Buffer.from(`Core: ${CORE}, carried by lib/ under lib/core/\n`).toString("base64") });
+    return gh(...args);
+  };
+  const reading = briefFor(SHA, [], mixed), printedMixed = [];
+  console.log = l => printedMixed.push(l);
+  try { projects([], mixed); } finally { console.log = log; }
+  const report = printedMixed.join("\n");
+  ok(ownTakers([], mixed).join() === "example-owner/game-one" && owned(true, mixed, own.login).map(p => p.name).join() === "example-owner/game-one" && ownCount(report) === 1,
+    "the brief, draft record and signed-in daily try count the same one active owner pin", report);
+  ok(/archived.*read-only/i.test(report) && /1 archived.*no draft/i.test(reading.text ?? "") && !/retired|consumer/.test(report + reading.text),
+    "the archive stays visible, read-only and unmeasured, and no private name escapes", report);
+  const onlyArchive = briefFor(SHA, [], (...args) => args[0].startsWith("user/repos") ? JSON.stringify([frozen]) : gh(...args));
+  ok(/1 archived.*Step 8 records a trial of none/.test(onlyArchive.text ?? "") && !onlyArchive.text.includes("retired"), "a confirmed archive alone records why there is no active target");
+  delete frozen.archived;
+  let held = 0;
+  for (const read of [() => projects([], mixed), () => owned(true, mixed, own.login)]) try { read(); } catch { held++; }
+  ok(held === 2 && !!briefFor(SHA, [], mixed).why, "unknown archive state refuses the reading everywhere");
   const unread = briefFor(SHA, [], (...a) => { if (a[0] === "repos/example-owner/shared") throw new Error("gh: HTTP 502 Bad Gateway"); return gh(...a); });
   ok(!unread.text && /Mend: run it again where gh answers/.test(unread.why ?? ""), "where a fork's own answer cannot be read, no brief, never the fork read as the owner's own or not", unread.why ?? "");
   const down = briefFor(SHA, [], (...a) => { if (a[0] === "--paginate" || a[0].startsWith(`repos/${CORE}/`)) return core(...a); throw new Error("gh: connection refused"); });
@@ -267,7 +290,7 @@ ok(!refused.text && /cannot carry the cut/.test(refused.why ?? "") && mended(`FA
   ok(!empty.text && /Mend: run it again where gh answers/.test(empty.why ?? ""), "where gh lists no repository at all, no brief, never one that records a trial of none");
   ok(/Mend: give --other only for a project of another owner/.test(briefFor(SHA, ["Example-Owner/game-one"], gh).why ?? ""), "an --other that names one of the owner's own projects is refused");
   const asked = [];
-  const named = briefFor(SHA, [], (...a) => { asked.push(a[0]); if (a[0].startsWith("user/repos")) throw new Error("gh: listing refused (HTTP 403)"); if (a[0] === "repos/example-owner/game-two") return JSON.stringify({ full_name: "example-owner/game-two", private: false, fork: false, owner: own, permissions: { push: true } }); if (a[0] === "repos/example-owner/shared") return JSON.stringify({ ...whole[a[0]], private: true, permissions: { push: true } }); return gh(...a); }, ["example-owner/game-two", "example-owner/shared"]);
+  const named = briefFor(SHA, [], (...a) => { asked.push(a[0]); if (a[0].startsWith("user/repos")) throw new Error("gh: listing refused (HTTP 403)"); if (a[0] === "repos/example-owner/game-two") return JSON.stringify({ full_name: "example-owner/game-two", archived: false, private: false, fork: false, owner: own, permissions: { push: true } }); if (a[0] === "repos/example-owner/shared") return JSON.stringify({ ...whole[a[0]], private: true, permissions: { push: true } }); return gh(...a); }, ["example-owner/game-two", "example-owner/shared"]);
   ok(named.text?.includes("release.mjs --trial " + SHA + " --adoption <scratch>/adoption.txt --repo example-owner/game-two ") && !named.text.includes("--repo example-owner/shared"), "with --repo, step 8's command carries each project's repository found there, so it can be copied as written (#1598)");
   ok(named.text?.includes("`example-owner/game-two`, the owner's own") && !named.text.includes("game-one") && !named.text.includes("example-owner/shared") && !asked.some(r => r.startsWith("user/repos")), "with --repo, the repositories named are read in place of the account's list", named.why ?? asked.join(" "));
 }

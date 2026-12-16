@@ -10,3 +10,4 @@ The index, and how an item is written: `archive/instructions.md`.
      pure-sync reading, the drafts in the owner's own projects and the record. The reason: release 6's trial took four
      rounds, and at least one fault lay in hand-written instructions, one asking for a test that could never pass on a
      project the account can write. It stands behind "A release is cut on the owner's word" in `AGENTS.md`.
+     Changed by: #2023.
