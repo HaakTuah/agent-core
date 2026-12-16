@@ -3,8 +3,8 @@
 Read by the tool `claude` at the start of every task.
 
 Anthropic's models, read on 18 November 2026:
-Opus strongest, Sonnet middle (also bug fixes) and test rework at medium, Haiku light,
-Fable scarce top (xhigh for final escalation if at high).
+strongest, Opus; middle, Sonnet (also bug fixes) and test rework at medium; light, Haiku;
+scarce top, Fable (xhigh for final escalation if at high).
 
 - **Pass both model and effort** to each session or helper you start, save a helper whose
   definition gives them: one of a type the project defines, or a plug-in's own (`codex:codex-rescue`). Never above high,

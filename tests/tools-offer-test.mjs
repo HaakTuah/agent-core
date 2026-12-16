@@ -9,6 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { strongest } from "../scripts/staged/adviser-starts.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { readWithHidden } from "../scripts/hidden.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -67,6 +68,15 @@ ok(mapping.length === preferences.length && mapping.every(([tier, family, effort
   const [role, model, level, job] = preferences[index];
   return tier === role && family === model && effort === level && work?.includes(job);
 }), "the Codex work preferences pair jobs with tiers, families and efforts independently of generation", mapping.join());
+// Use the staged reader too: reversing "strongest, Opus" once promoted Sonnet.
+ok(strongest().join() === "Opus,Astra", "the adviser reads both strongest families from the shipped maps");
+for (const request of ["opus", "claude-opus-5-5", "Astra", "gpt-6-astra", "gpt-6.3-astra"]) {
+  ok(strongest(request).length === 1, `the adviser recognises ${request} as a strongest family request`);
+}
+for (const request of ["sonnet", "Sol", "gpt-6.2-sol", "gpt-6-luna", "gpt-6-astra-sol", "gpt-6-sol-astra",
+  "gpt-6-opus", "claude-astra-5", "astra-next", "gpt-6.3-astra2", "new-astra", "auto", "", ["astra"]]) {
+  ok(strongest(request).length === 0, `the adviser rejects ${JSON.stringify(request)} as a strongest family request`);
+}
 // (the row of a session of its own, its file read through `read` with its line written anew: #492)
 const startsRow = "Starts a session of its own, for the adviser (`roles/adviser.md`)";
 const sessions = readWithHidden(root, "tools/claude-sessions.md");
