@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { NO_DAY } from "../scripts/fixes.mjs";
 import { entryFile } from "../scripts/holder-form.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { checksOf, list, rare, stepsOf, without } from "../scripts/pruning-list.mjs";
@@ -225,10 +226,14 @@ ok(open(r, null, "2026-11-02").at === "2026-11-02" && r.prunings.length === 3, "
     };
     syncBuiltinESMExports();
   `);
-  const counted = cli(whole, "--import", pathToFileURL(stub).href, path.join(cut, "scripts/fixes.mjs"), "--since", firstDay);
+  const fromDay = day => cli(whole, "--import", pathToFileURL(stub).href, path.join(cut, "scripts/fixes.mjs"), "--since", day);
+  const counted = fromDay(firstDay);
   const fixed = [...counted.stdout.matchAll(/^#(\d+) fixed in /gmu)].map(match => match[1]);
   ok(counted.status === 0 && fixed.join() === "1,2" && counted.stdout.endsWith(`2 fixes of 2 bugs closed since ${firstDay} changed a script that is no test.\n`),
     "the fixes command counts closures at midnight and one second later, and excludes a prior closure updated later", counted.stdout + counted.stderr);
+  const invalid = fromDay("2026-02-30");
+  ok(invalid.status === 1 && invalid.stdout === "" && invalid.stderr.trim() === `FAIL: ${NO_DAY}`,
+    "the fixes command refuses a date that has no UTC midnight", `${invalid.status} ${invalid.stdout}${invalid.stderr}`);
 }
 
 // ---- run, a failure says its mend ----
