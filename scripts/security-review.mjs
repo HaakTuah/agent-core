@@ -268,7 +268,7 @@ function codexNotRun({ sha, integrated, short, review, pure, queue, reverted, fo
   if (forHead.length > 0) return { sha, done: true, why: postedWhy };
   // Only the earlier paired check credits bot provenance here (rule 17).
   const all = flat(commits);
-  if (!integrated && dependabots(pull, all, sha, merges) && !(review !== null && typeof review === "object" && typeof review.status === "string")) return { sha, done: true, why: "Dependabot's own, which floor rule 17 holds" };
+  if (!integrated && dependabots(pull, all, sha, merges) && typeof review?.status !== "string") return { sha, done: true, why: "Dependabot's own, which floor rule 17 holds" };
   // (a review of the head whose poster's rights went unread says so, with the mend that clears it: #792)
   // (it waits whatever `bound` says, as the line below does: a review not counted must not pass an older pull request)
   if (lost) return { sha, done: false, why: RIGHTS_UNREAD };

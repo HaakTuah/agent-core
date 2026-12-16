@@ -58,11 +58,7 @@ export function judge(pull, comments, commits, files, rules = [], bound = true, 
   }
   const sha = pull.head.sha;
   const read = codexState(flat(comments));
-  // Only proved rule 8 exceptions spare a combined reading. Keep the earlier
-  // bot count confined to paired review, just as the protection status does.
-  const queue = commits !== undefined && more.queue === true && queueOnly(pull, files, copy);
-  const every = more.revert !== true && more.pure !== true && !queue
-    && (direct(pull, more) || pairedCount(pull, commits, files, sha, merges));
+  const every = everyOf(pull, sha, { commits, files, merges, copy, more });
   const duties = every ? impactOf(pull, flat(comments), flat(files), more.checkout, more) : undefined;
   more = { ...more, every, duties, bound, shas: flat(commits).map((commit) => commit.sha).filter((at) => typeof at === "string") };
   // (one reading of Codex's code review, commit by commit, every path takes: no carry passes a commit it bars, neither
@@ -146,6 +142,13 @@ function waitForReading(verdict, bound, missing, running, lost = false) {
   const why = lost ? RIGHTS_UNREAD : running ? own`Codex's runs. Mend: start+${WAIT.code / 60000}m, fallback posts: ${formOf("Code review")}`
     : missing === "posted" ? own`code review not posted. Mend: new comment opens: ${formOf("Code review")}` : own`second code review due. Mend: fallback posts: ${formOf("Code review")}`;
   return bound ? { sha: verdict.sha, done: false, why } : { sha: verdict.sha, done: true, why: `before this check came, so not waited for: ${why}` };
+}
+// Only proved rule 8 exceptions spare a combined reading. Keep the earlier
+// bot count confined to paired review, just as the protection status does.
+function everyOf(pull, sha, { commits, files, merges, copy, more }) {
+  if (more.revert === true || more.pure === true) return false;
+  if (commits !== undefined && more.queue === true && queueOnly(pull, files, copy)) return false;
+  return direct(pull, more) || pairedCount(pull, commits, files, sha, merges);
 }
 // Only the earlier policy can spare docs alone a combined reading.
 function docsAlone(pull, files, rules, copy, more, duties) {
