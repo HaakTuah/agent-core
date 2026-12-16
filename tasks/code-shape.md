@@ -155,15 +155,14 @@ one declared entrance.
   does not mean a rule on names' length or comments' number, nor a rewrite of code that stands outside the cleaning
   lane. Reason: each session meets the project as a newcomer does, and the owner must be able to audit the code and take
   it over. Held by the reviews and the audit's twelfth question (`tasks/cleaning.md`).
-- **A job a maintained package does is done by it** (#486, #534). Before building or extending a
-  solution, use suitable platform facilities first (including test runners and argument readers).
-  Reuse suitable helpers, standards and maintained tools or packages with only the project's
-  policy and necessary glue on top. Use a maintained lock file reader, for example, then apply
-  project licence rules.
-  - Apply this across the core, projects and products, including tests, workflows, general processing
+- **A job a maintained package does is done by it** (#486, #534). For new and existing work,
+  use suitable platform facilities first (including test runners and argument readers), even
+  for small jobs. Reuse helpers, standards and maintained tools or packages. Keep project policy
+  and minimal glue. For example, apply local licence rules after a maintained reader parses a lock file.
+  - Cover the core, projects and products, including tests, workflows, general processing
     and repeated administration. Follow floor rules 7, 10 and 15, including dependency order.
     Maintained means a release within the last year and an unarchived repository, a first guess.
-    Fewer dependencies count in favour.
+    Prefer fewer dependencies.
   - Compare correctness, reliability, upkeep, upstream quality, footprint, licensing, supply chain,
     speed, compatibility, portability, migration and future reading. Include likely reuse and imitation by
     future agents in total cost. Make sound patterns easy to find and reuse in code, tests,
@@ -171,12 +170,14 @@ one declared entrance.
     Reconcile instructions and behaviour at source, prioritising widely copied faults.
   - Before writing more than about 50 lines for one job, search the web and the language's registry
     for a maintained package. Name what you sought on a PR line opening `Looked for:`
-    (`tasks/choices.md`). Write by hand only when cheaper overall. Give evidence in a PR line
-    for a small stable job, no fit (such as project-specific settings), excessive integration
-    cost or too much baggage (scope or dependencies). Size alone never suffices. Use the platform
-    even for small jobs.
-  - As authorised work reaches existing solutions, reconcile assignments with decisions, inventories
-    and shipped behaviour. Compare replacements on equivalent inputs, consolidate equivalent solutions
+    (`tasks/choices.md`). Write by hand only if cheaper overall. Show why on a PR line
+    naming one of four exceptions. Size alone never suffices.
+    - Small (about 50 lines or fewer, a first guess) and stable.
+    - No package fits the project's own job, such as reading its settings.
+    - Fitting a package takes more code than the job itself.
+    - The package brings many dependencies or far more than needed.
+  - In authorised work, reconcile assignments with decisions, inventories and shipped behaviour.
+    Compare replacements on equivalent inputs, consolidate equivalent solutions
     and retire superseded work once proved. No new audit or blanket rewrite. Respect project choices
     including manifest "Differences" such as a product shipping without dependencies. A project picks
     its own tools. Nothing changes it.
