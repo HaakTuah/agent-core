@@ -18,7 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { plainEnv, releasesIn } from "./releases.mjs";
-import { addWorktree, recordScratch, removeWorktree, scratchProblem } from "./remove-worktree.mjs";
+import { addWorktree, recordScratch, removeOwnedScratch, removeWorktree } from "./remove-worktree.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { started } from "./started.mjs";
@@ -119,15 +119,19 @@ function run(argv) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "adoption-"));
   const made = new Map();
   const now = measure(at, tmp, made), before = against && against !== at ? measure(against, tmp, made) : null;
-  const problem = scratchProblem(tmp, { root: ROOT, env: plainEnv() }, { made });
-  if (problem) throw new Error(problem);
+  const source = { root: ROOT, env: plainEnv() };
+  let problem;
   try {
-    const { lines, passes } = said(now, before, newest?.name ?? o.against);
-    console.log([...lines, answerOf(now, before, newest?.name ?? o.against)].join("\n"));
-    if (!passes) process.exitCode = 1;
+    problem = removeOwnedScratch(tmp, source, { made });
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    // A returned ownership refusal withholds the record. A thrown removal error still leaves the measure available.
+    if (!problem) {
+      const { lines, passes } = said(now, before, newest?.name ?? o.against);
+      console.log([...lines, answerOf(now, before, newest?.name ?? o.against)].join("\n"));
+      if (!passes) process.exitCode = 1;
+    }
   }
+  if (problem) throw new Error(problem);
 }
 
 if (started(import.meta.url)) {
