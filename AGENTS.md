@@ -56,6 +56,8 @@ before finishing, builders using any tool here run the local checks in `tasks/re
 Defer only what required host checks will cover. Outside a PR or where no host checks are due,
 run the suites above in full. Every file here is protected (`SECURITY.md`).
 
+For confidential decisions and hand-offs see "Recovering work" in `tasks/hosts.md`.
+
 ## The queue
 
 Each `QUEUE.md` line is a task. Its issue and any gathered note give its spec and conditions.
