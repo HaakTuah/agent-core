@@ -49,10 +49,10 @@ the daily reading files; the mend and the judgement, by none yet.
 - By default CI runs the exact version in the core's `.node-version`, the pin, and a cloud setup runs
   `scripts/node.sh`, which keeps a machine's own Node where it is at or above the least long-term line in the core's
   `.node-least` and fetches the pin where it is below or there is none, by the checksums it holds; the core's own
-  suites run on both (#526).
+  suites run on both.
 - When a new Node becomes long-term support, both the pin and CI move to it, proven by the full suites. When the line in
   `.node-least` leaves long-term support (Node 22 at the end of April 2027), the session that takes the issue saying
-  so moves it to the next long-term line, proven by the suites on it; no check opens that issue yet (#538).
+  so moves it to the next long-term line, proven by the suites on it; no check opens that issue yet (core #538).
 - It does not mean that a project's CI or its own code runs on the least line, that a session must run on it, or that
   a line above it but outside long-term support, which `node.sh` keeps all the same, is tested: what is proven is the
   least line and the pin. Reason: a project's machine holds whatever Node it holds, and every later step of the core's

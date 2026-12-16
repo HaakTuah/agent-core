@@ -1,5 +1,6 @@
 {
   "rule": "roles/adviser.md: It writes to the owner for three things",
-  "behind": ["#2278.1", "#2278.2", "#2355"],
-  "number": "correction: rule missing; outcome: asked"
+  "behind": ["#2278.1", "#2278.2", "#2355", "#2697.9"],
+  "number": "correction: rule missing; outcome: asked",
+  "noCheck": "No repository check sees all private requests and briefing preferences."
 }

@@ -4,5 +4,6 @@
   "behind": [
     "#310"
   ],
-  "number": "findings; outcome: readable"
+  "number": "findings; outcome: readable",
+  "noCheck": "a second implementation can be implicit or live in another repository, and the code need not mark which interfaces a framework requires or which layers serve a declared contract"
 }

@@ -138,7 +138,7 @@ export function found(line, texts) {
 export function yesOf({ paths, body, texts, read = true, refused = [] }) {
   if (!paths.length) return { note: "the owner's yes is not asked here: the change touches neither the floor nor the review guidelines" };
   const lines = quoted(body), issues = issuesOf(body), named = `${paths.slice(0, 3).join(", ")}${paths.length > 3 ? ", …" : ""}`;
-  const how = `quote under a heading "## ${WORD}", in lines that open with ">", the owner's words word for word from the issue's text (its description or a comment) written by an account the host gives maintain or admin, whole words in their order, one piece of ${WORDS} or more, details floor rule 11 keeps out written "[…]"; correct nothing in the quote: only a session the owner works with corrects the owner's words, in its record on the issue (AGENTS.md, "Whose words an issue holds"), so where the issue holds them uncorrected, quote them as they stand there, and never write that record yourself; or, where the change only keeps the meaning (a path, a spelling, text moved unchanged, a name), ask a reviewer who did not write it for a "Design check:" naming the head that states it on a line "Meaning unchanged: <the paths>" (meaning-kept.mjs), then edit the description so this check runs again`;
+  const how = `quote under a heading "## ${WORD}", in lines that open with ">", the owner's words word for word from the issue's text (its description or a comment) written by an account the host gives maintain or admin, whole words in their order, one piece of ${WORDS} or more, details floor rule 11 keeps out written "[…]"; correct nothing in the quote: only a session the owner works with corrects the owner's words, in its record on the issue (AGENTS.md, "Whose words an issue holds"), so where the issue holds them uncorrected, quote them as they stand there, and never write that record yourself; or, where the change only keeps the meaning (a path, a spelling, text moved unchanged, a name), ask an independent reviewer to give the design judgment ("Design:" in the combined code review or a separate "Design check:" in paired mode) naming the head, stating it on a line "Meaning unchanged: <the paths>" (meaning-kept.mjs), then edit the description so this check runs again`;
   if (issues.length && lines.some(l => found(l, texts))) return { note: `the owner's yes is quoted, found word for word on ${issues.map(n => `#${n}`).join(", ")}` };
   const unanswered = refused.length ? own` The host did not answer this run's reads of ${[...new Set(refused)].join(", ")}, so what they read could not be read whole. Mend: check that each issue named stands in this repository and that a design check names a commit of it by its whole SHA, and run the check again; where it fails again, the reads no longer reach the host's answers in its run, a bug of the description check, to be filed and fixed, never passed by hand` : "";
   if (refused.length && issues.length) return { mend: `this pull request changes ${named}, which asks the owner's yes (floor rule 3).${unanswered}` };
@@ -205,7 +205,7 @@ function counts(node, higher) {
 
 // Of the issues `issues` of `repo` (a pull request is one), the texts written by an account the host gives the higher
 // right, and edited, where at all, by such accounts alone, through gh (a REST route, or "graphql" with its query):
-// { notes: [{ body, comment }], read }, in the host's order (the issue's description, then its comments, oldest first;
+// { notes: [{ body, comment, edited }], read }, in the host's order (the issue's description, then its comments, oldest first;
 // `comment` false for the description), read false where an issue, a page of its comments, an account's right or a
 // text's editors could not be read, or the comments or a text's editors ran past what is read (the texts read so far are
 // kept); `refused`, of those, what the host did not answer (a bound is none), so the run can fail where it reads less
@@ -226,10 +226,10 @@ export function countedOf(repo, issues, gh = ghCall) {
     if (!got.read) read = false;
     // (a kept text whose id is of no node's form, or whose editors the host does not give, is unread)
     const by = editsOf(kept.map(note => note.id).filter(id => typeof id === "string" && NODE.test(id)), gh, refused);
-    const verdicts = kept.map(note => [note, counts(by.get(note.id), higher)]);
-    if (verdicts.some(([, v]) => v === "past")) read = false;
-    if (verdicts.some(([, v]) => v === "unread")) refused.push("a text's editors");
-    const notes = verdicts.filter(([, v]) => v === "yes").map(([note]) => ({ body: String(note.body ?? ""), comment: note.comment }));
+    const verdicts = kept.map(note => ({ note, verdict: counts(by.get(note.id), higher) }));
+    if (verdicts.some(({ verdict }) => verdict === "past")) read = false;
+    if (verdicts.some(({ verdict }) => verdict === "unread")) refused.push("a text's editors");
+    const notes = verdicts.filter(({ verdict }) => verdict === "yes").map(({ note }) => ({ body: String(note.body ?? ""), comment: note.comment, edited: by.get(note.id).lastEditedAt !== null }));
     return { notes, read: read && refused.length === 0, refused: [...new Set(refused)] };
   } catch { return { notes: [], read: false, refused: ["an answer of the host's"] }; }
 }

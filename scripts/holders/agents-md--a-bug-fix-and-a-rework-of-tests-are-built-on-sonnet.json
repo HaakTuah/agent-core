@@ -1,5 +1,9 @@
 {
   "rule": "AGENTS.md: A bug fix and a rework of tests are built on Sonnet",
+  "holder": [
+    "check: tests/review-record-test.mjs, in part",
+    "check: tests/cheaper-trial-test.mjs, in part"
+  ],
   "behind": ["#767", "#767.4", "#2463"],
   "number": "findings; outcome: robust"
 }

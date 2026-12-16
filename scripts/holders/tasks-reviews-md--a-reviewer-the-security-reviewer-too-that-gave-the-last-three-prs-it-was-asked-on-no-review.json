@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/reviews.md: A reviewer, the security reviewer too, that gave the last three PRs it was asked on no review",
+  "behind": ["#2649"],
+  "noCheck": "The host records no start for some direct reviews. No record proves which reader was reachable or when the builder reassigned it."
+}

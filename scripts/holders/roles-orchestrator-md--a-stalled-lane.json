@@ -1,5 +1,6 @@
 {
   "rule": "roles/orchestrator.md: A stalled lane",
   "holder": "check: scripts/stalled.mjs, in part",
-  "behind": [133, 200, "#306"]
+  "behind": [133, 200, "#306", "#2697.2"],
+  "number": "correction: does not work; outcome: fast"
 }

@@ -19,9 +19,8 @@ package found bad, and by a security review: the kinds `dependency`, `update`, `
   a weakness, naming every key and sign-in the build or a session could reach while that version was installed.
   Replacing those is the owner's. Nothing changes it.
   - It does not mean a weakness with a fix, which an update takes (`tasks/updates.md`), nor that the pull request
-    waits for the owner. Reason: the floor said this of a leaked secret and nothing of a bad package, and the first
-    hour is when it matters.
-- **A model's weights the product fetches are pinned** (#485). By default whoever adds or updates weights that the
+    waits for the owner. Reason: a bad package can expose secrets, and the first hour matters.
+- **A model's weights the product fetches are pinned**. By default whoever adds or updates weights that the
   product fetches when it runs takes them at one exact version, never "the newest", from a publisher it names, checked
   against a digest the project holds before they are loaded, and under a licence on rule 10's list for what ships, and
   lists them, as it lists weights that ship or are built in, in the licence check's audit with their licence, version,

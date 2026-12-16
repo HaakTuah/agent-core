@@ -49,9 +49,9 @@ export const readWithHidden = (root, file) => withHidden(root, file) ?? readOwn(
  *  own repository alone (core-path.mjs, coreItself), its part in the hidden place after it, read by `read` (a text, or
  *  null where none stands; left out, regular): what a script that reads the core's AGENTS.md for its slots, or a rule
  *  file in its own way, reads, so that what a trial's setup moved there changes nothing it gives. A project's own folder
- *  of that name is never read: the place is the copy's. */
-export function andHidden(root, file, text, read = f => regular(root, f)) {
-  const more = coreItself(root) ? read(`${HIDDEN}/${file}`) : null;
+ *  of that name is never read: the place is the copy's. The selector already knows `core` from its list of settings. */
+export function andHidden(root, file, text, read = f => regular(root, f), core = coreItself(root)) {
+  const more = core ? read(`${HIDDEN}/${file}`) : null;
   if (typeof more !== "string") return text;
   return typeof text === "string" && text !== "" ? `${text}\n\n${more}` : more;
 }

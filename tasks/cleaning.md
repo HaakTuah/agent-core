@@ -5,6 +5,8 @@ state report and by its auditor, by the orchestrator handing out lanes, and by w
 asks something of every or all of a kind (#593): the kinds `cleaning`, `audit` and `sweep`. What the
 code is held to: `tasks/code-shape.md`; the reading of a project against the core: `tasks/core-reading.md`.
 
+Issue numbers refer to agent-core.
+
 - **The state of a codebase sets the dose.** By default a codebase is in one of three states, which
   `core/scripts/dose.mjs` reads from the shape check's baseline: the share of the functions and imports the check
   reads that the baseline lists.
@@ -19,8 +21,8 @@ code is held to: `tasks/code-shape.md`; the reading of a project against the cor
   in one line of the manifest, its *dose*, and is not asked to. The trigger is the scheduled look
   (`roles/orchestrator.md`): it keeps one issue for the cleaning the state makes due and one for each audit that is due,
   each a task an agent takes alone, and the orchestrator hands out lanes by the share, to the cleanups alone that
-  "Choose work before starting builders" (`tasks/planning.md`) chooses, the share left unspent where it chooses none
-  (#2043.1). The share is shown: the cleaning issue says what the lane got, of the changes of the last 30 days those
+  "Choose work before starting builders" (`tasks/planning.md`) chooses, the share left unspent where it chooses none.
+  The share is shown: the cleaning issue says what the lane got, of the changes of the last 30 days those
   that lowered the baseline, against its target. In debt the baseline is smaller at each audit than at the last; where
   an audit comes due by its days and it is not, the look labels the audit's issue `needs-owner`, which, where the share
   went unspent because that rule chose no cleanup, shows the owner the debt and asks no word to leave it so. It does not
@@ -101,7 +103,7 @@ code is held to: `tasks/code-shape.md`; the reading of a project against the cor
   (`tasks/code-shape.md`) was asked by nothing whether something maintained does its job. Held by the
   scheduled look, whose issue for an audit says this brief, and by the reviews of the pull request that holds the
   report, which read that each question is answered on the scale.
-- **A sweep's scope is read, not listed** (#593). By default an issue names what it covers. The one condition that
+- **A sweep's scope is read, not listed**. By default an issue names what it covers. The one condition that
   changes it: an issue asks something of every or all of a kind (an inventory, an audit, a sorting, a check of each
   file), a *sweep*. The trigger is such an issue written: whoever writes it names the source a script counts that kind
   from (the tracked files, a workflow's steps, the manifest's rows, `core/scripts/holders/`), and whoever builds the
@@ -110,7 +112,7 @@ code is held to: `tasks/code-shape.md`; the reading of a project against the cor
   saying the mend. It does not mean a sweep may leave nothing out: what it leaves out is said. Reason: a scope written
   as a list is as complete as its writer's memory, and nothing reads what a list forgot. Held by each sweep's own check,
   which reads from the source its issue names.
-- **An inventory or an audit is challenged once for what it missed** (#593). By default one session makes an inventory
+- **An inventory or an audit is challenged once for what it missed**. By default one session makes an inventory
   or an audit. The trigger is its record written: the session that took its task then starts a fresh session that wrote
   no part of it, which reads the whole once and asks what it lacks: a part not listed, a tool not weighed, a question
   not put. Its finds are written into the record, with a line that opens `Challenged` and gives the day. It does not
@@ -128,7 +130,7 @@ code is held to: `tasks/code-shape.md`; the reading of a project against the cor
   beside the count of its lines, on a line that opens `Both counts:`. It does not mean a script written for one pass
   alone. Reason: a pass that skips is the fault "A sweep's scope is read, not listed" is about, one level up. Held by
   nothing yet: the record's two counts, which a review reads.
-- **The state report leads with the outcomes** (#302). By default the monthly state report names the five outcomes the
+- **The state report leads with the outcomes**. By default the monthly state report names the five outcomes the
   owner named, the product does what was asked, is fast, can be read and changed by a newcomer, can be used by a new
   user, does not break, each with its direct measure first or the words that it has none yet, every other number under
   the outcome it stands for, and what the work cost last; each count stands with the range chance alone gives it, twice
@@ -143,7 +145,7 @@ code is held to: `tasks/code-shape.md`; the reading of a project against the cor
   property of the code keeps a baseline that may not get worse (`tasks/code-shape.md`). It does not mean a session may
   not read them. Reason: a number made a goal stops measuring what it stood for. Held by no check: none reads a target
   set in prose without guessing; the brief's rule (`tasks/helpers.md`) and the reviews carry it.
-- **Size asks; a reader who reads less answers** (#469). By default a file past the *size marks*' split mark (about 20
+- **Size asks; a reader who reads less answers**. By default a file past the *size marks*' split mark (about 20
   KB where they name none) sets whoever changes it one question: in what ways could it be split so that someone reads
   less? That builder lists the ways found in the pull request, each with the reader who would read
   less, a role or a kind of task. Where there is one, the file is split along it, in a pull request of its own with
@@ -153,7 +155,7 @@ code is held to: `tasks/code-shape.md`; the reading of a project against the cor
   split. A dated record (the reports) is cut by month where it is cut at all, those that stand kept as they are. It
   does not mean a file is cut to meet a number, nor that the caps on what a role reads at its start go, where size is
   the cost itself (the core's `core-changes/rules.md`, on its size caps), nor that a line of `"past"` that stood is written again
-  before its file is next changed, nor that the pull request that changes it fails for it (#1413, point 6): a question
+  before its file is next changed, nor that the pull request that changes it fails for it: a question
   it leaves open the scheduled look keeps as a task, as it keeps a cap the default branch stands past. Reason: a mark on
   size is a weak sign that a file holds two things, and files were cut where nothing was gained; failing a pull request
   for it sent back work whose own change was sound. Held by the reading-size check (`core/scripts/reading-size.mjs`),
