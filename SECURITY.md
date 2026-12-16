@@ -265,6 +265,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      steps per workflow version. The run batch has at most 4,096 distinct commit and path pairs and 1 MiB each
      of input and output. Where history cannot identify a failed step, the affected rule needs other evidence or
      stays unjudged. hostile tests: `tests/pruning-read-test.mjs`, `tests/pruning-history-test.mjs`.
+   - Codex app-server hook data in memory for a disposable fixture (`scripts/codex-hook-observations.mjs`).
+     Only the Unix kit commands match. Output omits commands, paths, IDs and entry text. limits: one directory,
+     five definitions, 1,024 notifications, 64 entry kinds per notification, 256 characters per ID and 4,096 per
+     directory or hook key. No network requests. hostile tests: `tests/codex-hook-observations-test.mjs`.
    - a GitHub Actions jobs export supplied on standard input (`scripts/ci-observations.mjs`). Numeric job, run and
      attempt IDs, commit hashes, final conclusions and timestamps supply observations. Job names, commands, paths and
      runner details are ignored. limits: 64 MiB across all the pages, 200 JSON nesting levels, no network requests. hostile tests:
