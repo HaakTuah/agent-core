@@ -240,5 +240,32 @@ const dir = scratchDir("rule-");
   ok(fired("core/scripts/size.mjs", path.join(dir, "docs")) === "", "run from a folder that is neither a project's root nor the core's, it gives none rather than fill the core's slots");
 }
 
+// ---- automatic delivery uses the project's module selection (#2786) ----
+{
+  const project = scratchDir("rule-modules-");
+  const game = "A game's copy of a rule of its kind goes at the sync that brings it";
+  const manifest = path.join(project, "core-manifest.md"), copies = "core/scripts/copies.mjs";
+  const delivery = selection => {
+    fs.writeFileSync(manifest, `# Core manifest\n\nCore: ${CORE} at ${"a".repeat(40)}, copied whole under core/ (never edited here).\n${selection}\n`);
+    return fired(copies, project);
+  };
+  const ordinary = delivery("Floor: whole. Kinds: none.");
+  ok(!ordinary.includes(game) && ordinary.includes("**Near-copies are reported.") && ordinary.includes("**One fact, one place:")
+    && ordinary.includes(`What the session ${copies} stopped does`),
+    "a project without the game module gets the applicable copies rules and stopped-session guidance", ordinary.slice(0, 350));
+  const lookup = run(["--check", copies], project);
+  ok(lookup.code === 0 && lookup.out.includes(game) && run([`core/kinds/game/game-design.md: ${game}`], project).code === 0,
+    "a project without the game module can still explicitly look up its rule and the check's full list");
+  const takingGame = delivery("Floor: whole. Kinds: game.");
+  ok(takingGame.includes(game) && fired("scripts/copies.mjs", root).includes(game),
+    "a project taking the game module and the core itself still get the game rule for copies");
+  ok(!delivery("Modules: code-shape, game-design.\nNot taken: `game-design` (contradicted), `tests` (left out).").includes(`What the session ${copies} stopped does`),
+    "a legacy module list can leave out the stopped-session rule with its module");
+  ok(!delivery("Modules: code-shape.\nNot taken: `game-design` (left out).").includes(game),
+    "a legacy module list and exclusion omit the game rule from automatic delivery");
+  ok(delivery("Kinds: unknown.") === takingGame,
+    "an unreadable selection keeps the full delivery, as it excludes no module from reading");
+}
+
 console.log(`${count - failed} of ${count} passed`);
 process.exit(failed ? 1 : 0);

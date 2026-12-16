@@ -151,8 +151,8 @@ Each now stands on its part's line above and in the order below:
    set-up, as its own program" widens it): **try** a registry's own lock file first, for each tool a registry carries
    (#654), and aqua or mise only for what no registry carries, mise through only its backends that check a download
    against its digest (aqua, github and http), never asdf's or vfox's (floor rule 15).
-6. The owner's steps on the host's account: **try** the rulesets of `README.md` kept as the host's own JSON, applied
-   with one command, a new line.
+6. The owner's steps on the host's account: the trial compared the host's own ruleset JSON with project variants.
+   See the [inventory result](inventory/hooks/070-the-steps-an-owner-takes-once-on-the-hos.md).
 7. What a session runs by hand: **try** ccusage under the cost line (`scripts/session-cost.mjs`), a new line.
 
 ## What the verdicts ask, in #534's order
@@ -167,7 +167,7 @@ The owner agreed to all twelve on 17 November 2026, and to the challenge's seven
    with actionlint, and knip after the linter. The challenge's seven widen these: TruffleHog beside gitleaks, ghalint
    and poutine beside zizmor and actionlint, promptfoo in the harness's trial; and they add, ahead of the first such
    tool, the **try** of its fetcher, a registry's own lock file first (#654), and the **try**s of the rulesets as the
-   host's JSON and of ccusage under the cost line.
+   host's JSON and of ccusage under the cost line. For the latter see the [comparison and decision](inventory/jobs/080-what-a-session-runs-by-hand.md).
 2. The reading under the package checks: **replace** with `npm sbom`; **try** nuget-license and the SDK's own list.
 3. The packages, installed from the core's lock file (#654): as #486's inventory and #519's path have them.
 4. The form the rules are delivered in: **try** the skill format (#534, point 8), weighing each tool's own rule files

@@ -92,7 +92,7 @@ export const MEASURES = [
   { key: "failed", outcome: "robust", direct: true, label: "merges followed within two weeks by a fix or a revert", of: (d, w) => failed(d, w) },
   { key: "live", outcome: "robust", direct: true, median: true, label: "from a bug's report to its fix live, the median", of: (d, w) => spanOf(d.bugs.filter(b => within(b.closed, w)).map(b => (ms(b.closed) - ms(b.at)) / HOUR)) },
   { key: "broke", outcome: "robust", label: "corrections that it does not work, for every ten merged tasks", of: (d, w) => perTen(d, w, ["does not work"]) },
-  { key: "mending", outcome: "robust", label: "merged work that was unplanned mending", of: (d, w) => { const t = tasks(d, w), m = t.filter(p => p.mends).length; return { n: m, text: `${counted(m)} of ${t.length}, ${pct(m, t.length)}` }; } },
+  { key: "mending", outcome: "robust", label: "merged work that was unplanned mending", of: (d, w) => rate(tasks(d, w).map(p => p.mends)) },
   { key: "corrected", outcome: "cost", label: "corrections of every kind, for every ten merged tasks", of: (d, w) => perTen(d, w, KINDS) },
   { key: "cost", outcome: "cost", label: "the cost of a merged task, in answers and output tokens, the mean", of: (d, w) => cost(d, w) },
   { key: "uncorrected", outcome: "cost", label: "the cost of a task merged and not corrected after, the mean", of: (d, w) => cost(d, w, true) },
@@ -102,15 +102,34 @@ export const MEASURES = [
 ];
 
 const tasks = (d, w) => d.merged.filter(p => within(p.when, w));
+function rate(results) {
+  const read = results.filter(value => value !== null), unknown = results.length - read.length;
+  if (unknown && !read.length) return { n: 0, text: `none read, of ${unknown}` };
+  const n = read.filter(Boolean).length;
+  const missing = unknown ? ` (${unknown} not read)` : "";
+  return { n, text: `${counted(n)} of ${read.length}, ${pct(n, read.length)}${missing}` };
+}
 function perTen(d, w, kinds) {
   const t = tasks(d, w).length, c = d.corrections.filter(c => kinds.includes(c.kind) && within(c.at, w)).length;
   return { n: c, text: `${counted(c)} of ${t} merged, ${t ? Math.round((1000 * c) / t) / 100 : "none"} for every ten` };
 }
 const spanOf = v => ({ n: v.length, text: v.length ? `${hours(median(v))} (of ${v.length})` : "none" });
 function failed(d, w) {
-  const t = tasks(d, w), after = p => x => ms(x) >= ms(p.when) && ms(x) - ms(p.when) <= DAYS * 24 * HOUR;
-  const hit = t.filter(p => d.corrections.some(c => c.pull === p.number && after(p)(c.at)) || d.reverts.some(r => r.of === p.number && after(p)(r.when))).length;
-  return { n: hit, text: `${counted(hit)} of ${t.length}, ${pct(hit, t.length)}` };
+  return rate(tasks(d, w).map(p => {
+    const after = x => ms(x) >= ms(p.when) && ms(x) - ms(p.when) <= DAYS * 24 * HOUR;
+    if (d.corrections.some(c => c.pull === p.number && after(c.at))) return true;
+    const hit = v => v.of === p.number && after(v.when);
+    let result = false;
+    for (const r of d.reverts) {
+      if (!r.versions) {
+        if (hit(r)) return true;
+      } else {
+        if (r.versions.every(hit)) return true;
+        if (r.versions.some(hit)) result = null;
+      }
+    }
+    return result;
+  }));
 }
 function cost(d, w, uncorrected = false) {
   const t = tasks(d, w), p = t.filter(x => x.took);

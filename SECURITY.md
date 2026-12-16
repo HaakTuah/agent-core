@@ -265,6 +265,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      steps per workflow version. The run batch has at most 4,096 distinct commit and path pairs and 1 MiB each
      of input and output. Where history cannot identify a failed step, the affected rule needs other evidence or
      stays unjudged. hostile tests: `tests/pruning-read-test.mjs`, `tests/pruning-history-test.mjs`.
+   - a GitHub Actions jobs export supplied on standard input (`scripts/ci-observations.mjs`). Numeric job, run and
+     attempt IDs, commit hashes, final conclusions and timestamps supply observations. Job names, commands, paths and
+     runner details are ignored. limits: 64 MiB across all the pages, 200 JSON nesting levels, no network requests. hostile tests:
+     `tests/ci-observations-test.mjs`, `tests/hostile-github-test.mjs` (command line), and `tests/own-read-test.mjs`
+     (shared input bound).
    - a project's build, package and workflow files: read by the licence, exact-versions, NuGet, workflow and agent-tools
      checks and the reader of where the tests run (`scripts/licences.mjs`, `scripts/exact-versions.mjs`,
      `scripts/nuget.mjs`, `scripts/workflows.mjs`, `scripts/agent-tools.mjs`, `scripts/runners.mjs`), the reader of a
@@ -436,6 +441,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      three times at most) and once sent counted by the API's own count, or by its bytes and its output's limit where
      its answer gives none, so the cap is passed by one request's at most; hostile tests:
      `tests/model-check-test.mjs`.
+   - one observed usage report supplied by a launcher to `scripts/session-cost.mjs --usage`
+     (`scripts/usage.mjs`). It matches the intended UUID and emits only a fixed source and token
+     counts. It calls no account and retains no report. Limits: 1 MiB on stdin, 200 levels of JSON,
+     80 characters per label and safe nonnegative integers. Hostile tests: `tests/usage-test.mjs`,
+     `tests/session-cost-test.mjs`.
    - a Claude Code session's own record, the transcript whose path the hook's input gives, with tool results and so
      outsiders' text in it, and that input, which Claude Code writes: read by the merge-report hook
      (`scripts/merge-report.mjs`; #1181, #2073), run from `main`'s copy as text, so past the shared reader below, which
