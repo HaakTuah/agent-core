@@ -154,6 +154,20 @@ const dir = scratchDir("rule-");
   const below = run(["core/roles/shared/inbox.md: The progress file holds order only"], path.join(dir, "docs"));
   ok(below.code === 1 && /Mend: run it from the project's root/u.test(below.out) && !below.out.includes(dir), "run from a folder that is neither a project's root nor the core's, it fails rather than fill the core's slots, naming no absolute path", below.out);
   ok(none.code === 1 && /^FAIL: .*Mend: /mu.test(none.out) && bare.code === 1 && /^FAIL: .*Mend: /mu.test(bare.out), "a rule it cannot find, or no rule asked, fails with its mend");
+  const ask = name => run(["--slot", name], dir);
+  const project = ask("progress file"), core = run(["--slot", "progress file"], root), read = ask("test runners");
+  ok(project.out.includes("core-manifest.md:") && project.out.includes("`docs/Q.md`") && project.out.includes("core/scripts/slots.json")
+    && core.out.includes("AGENTS.md") && core.out.includes("`QUEUE.md`"), "the slot names the local source and the definition it overrides");
+  ok(read.out.includes("scripts/runners.mjs") && read.out.includes("No live settings") && ask("unknown").code === 1, "a reader is a pointer only, an unknown name an error");
+  const file = path.join(dir, "core-manifest.md");
+  fs.appendFileSync(file, "| *report* | |\n");
+  ok(ask("report").code === 1, "an empty local row is distinct from no row");
+  fs.appendFileSync(file, "| *other builders' checks* | make test |\n");
+  const quick = ask("quick check");
+  ok(quick.code === 0 && quick.out.includes("make test") && quick.out.includes("core-manifest.md:"), "a default can name a local choice");
+  fs.appendFileSync(file, "| *other builders' checks* | npm test |\n");
+  const clash = ask("quick check");
+  ok(clash.code === 1 && clash.out.includes("Mend:") && !clash.out.includes("npm test"), "a disagreement has no silent winner");
 }
 
 // ---- a check that fired (#692, point 12; tasks/tests.md, "A check that fires names its rule, and the session it stopped says whether it fired rightly") ----

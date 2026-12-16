@@ -11,13 +11,14 @@
 //
 //   node scripts/rule.mjs "<file>: <lead>"   the rule scripts/holders/ names so (a lead alone, where one rule has it)
 //   node scripts/rule.mjs --check <path>     each rule whose entry in scripts/holders/ names that check
+//   node scripts/rule.mjs --slot <name>      where the printer gets the wording of one slot
 //   (in a project: node core/scripts/rule.mjs ..., from its root)
 import path from "node:path";
 import { corePath, manifestText, MANIFEST } from "./core-path.mjs";
 import { withHidden } from "./hidden.mjs";
 import { named } from "./holders.mjs";
 import { guard } from "./mend.mjs";
-import { slotDefinitions } from "./slots.mjs";
+import { explainSlot, slotDefinitions } from "./slots.mjs";
 import { ROOT, rules } from "./rules.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
@@ -245,7 +246,7 @@ export function context(cwd = process.cwd(), root = ROOT) {
   for (const [n, v] of own) if (!values.has(n)) values.set(n, v);
   for (const [n, v] of values) if (v) values.set(n, uncited(v, titles));
   const copy = manifest === null ? "" : corePath(cwd);
-  return { all, titles, values, names: namesOf(manifest), copy };
+  return { all, titles, values, names: namesOf(manifest), copy, defaults, own, manifest };
 }
 
 /** The rule that says what a session a check stopped does (tasks/tests.md; #692, point 12), as scripts/holders/ names it. */
@@ -276,6 +277,7 @@ export function run(args, cwd = process.cwd()) {
   const at = args.indexOf("--check");
   if (manifestText(path.join(cwd, MANIFEST)) === null && path.resolve(cwd) !== ROOT) return { code: 1, out: ownMend`FAIL: no ${MANIFEST} stands in the folder it runs from, which is not the core's own, so the slots would be filled with the core's own. Mend: run it from the project's root, where its ${MANIFEST} stands, or from the core's own root` };
   const ctx = context(cwd);
+  if (args[0] === "--slot") return explainSlot(args.slice(1), ctx);
   const strip = p => (ctx.copy && p.startsWith(ctx.copy) ? p.slice(ctx.copy.length) : p);
   if (at >= 0) {
     if (!args[at + 1]) return { code: 1, out: ownMend`FAIL: --check names no check. Mend: give its path, as scripts/holders/ names it (\`node scripts/rule.mjs --check scripts/size.mjs\`)` };
