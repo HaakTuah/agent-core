@@ -542,7 +542,7 @@ function toolParts(lib, tools) {
 // (only a session of Claude alone expands CLAUDE.md's imports: another tool beside it does not)
 const lone = tools => tools.length === 1 && tools[0] === "claude";
 // `loaded`: files the tool's session already holds (Claude's imports, `importedBy`); the start leaves them out and names them.
-export function reading(lib, { role, tools = [], kinds = [], paths = [], named = [], own = [], within, isTest = usualTest, loaded = [] }) {
+export function reading(lib, { role, tools = [], kinds = [], paths = [], named = [], own = [], within = undefined, isTest = usualTest, loaded = [] }) {
   const file = Object.keys(lib.roles).find(f => lib.roles[f].name === role);
   if (!file) return { error: ownMend`"${role}" is no role the core has a file for. Mend: give one of ${Object.values(lib.roles).map(r => r.name).join(", ")} (the builder, where your brief names none)` };
   const start = [FLOOR], task = new Map(), parts = toolParts(lib, tools);

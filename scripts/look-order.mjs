@@ -80,7 +80,7 @@ export function filesOf(repo, n, gh = ghApi) {
 
 // The finding, through `add`: the pairs, or why they could not be read. `pulls` as look-pulls.mjs's idleFinding gives
 // them, or null where they could not be read; `read` the text of the progress file placed; `gh` ghApi's form.
-export function orderFinding({ repo, manifest, pulls, gh = ghApi, read }, add) {
+export function orderFinding({ repo, manifest, pulls, gh = ghApi, read = undefined }, add) {
   if (!pulls) return add(TITLES.order, null, "the open pull requests could not be read");
   try {
     const queue = progressRead(manifest, read);

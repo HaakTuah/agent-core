@@ -241,7 +241,7 @@ function adviceOf(w, priv) {
 }
 
 // Where the tests run, who pays and how often the slow suites run: { where, billed, cadence, said, when, advice }.
-export function read({ repo, dir = ".github/workflows", manifest = null, gh = ghApi, parse }) {
+export function read({ repo, dir = ".github/workflows", manifest = null, gh = ghApi, parse = undefined }) {
   const w = workflowsIn(dir, parse), priv = privateOf(repo, gh), s = settled(w, priv, manifest);
   // (where every merge goes live, each merge is a release: the slow suites run before it, on its pull request)
   const users = override(manifest, "users get", ["merges", "releases"]) ?? "merges";

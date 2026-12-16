@@ -240,7 +240,9 @@ export function readWithin(read, budget = READ_BUDGET) {
   try { const value = read(); return readHit ? { value: null, past: true } : { value, past: false }; } catch (e) { if (e instanceof ReadPast || readHit) return { value: null, past: true }; throw e; } finally { readHit = hit || (readHit && outer !== Infinity && (readBy === outer || Date.now() > outer)); readBy = outer; }
 }
 function wordsOf(part) {
-  const words = [], slashed = part.includes("\\");
+  /** @type {string[] & { open?: boolean, opens?: boolean }} */
+  const words = [];
+  const slashed = part.includes("\\");
   let word = "", quote = null, quoted = false, open = false, built = false, braced = false, fd = false, cut = -1, amp = -1, bare = Infinity;
   const seen = { odd: false };
   Object.assign(words, { built: new Set(), escaped: new Set(), patterned: new Set(), literal: new Set(), inner: new Map(), plain: new Map(), fills: new Set() });
