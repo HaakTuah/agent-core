@@ -1,41 +1,16 @@
-// A mutation tool the core wrote (tasks/test-strength.md, "How strong the tests are"; #253), one any project whose code
-// is JavaScript run by Node, and whose tests are files run by `node <file>`, may name as its *mutation tool*; the core
-// names Stryker, run by stryker.mjs beside this file, which takes its helpers from here (#581; retiring it: #815). It puts faults into the code on purpose, one at a time: an equality or comparison
-// turned (=== to !==, < to <=), and or or swapped, true and false swapped, a ! dropped, + and - swapped; and for each
-// it runs the tests that name the changed file, until one fails. A test that cannot start stops the report.
-// A fault no test catches survives. It writes what it
-// found in the open form of a mutation report (the mutation-testing-elements schema, as Stryker writes it), which
-// strength.mjs, beside this file, reads.
-//
-// The tests of a file are the files the shape check's config lists under "tests" whose text names the file (by its
-// name, as an import or a path a test starts it by). Each is run once as it stands first: one that fails there, or
-// takes longer than LONGEST, catches nothing and is left out, and the run says so. Each fault runs in a working copy of
-// its own (a git worktree of HEAD, with the files that differ from it copied in), several side by side, so the
-// project's own files are never changed; a fault whose tests run past their time is caught (a timeout, as Stryker
-// counts it). Past the budget, the faults left are written as not run ("Pending"). What the project installed (its
-// node_modules) is shared with the working copies by links, not copied, so a test that writes or removes there does so in it; a
-// workspace's own package is linked to the copy's.
-//
-//   node core/scripts/mutate.mjs --report <file> [--budget <seconds>] [--every] [<file>[:<first>-<last>],...]
-//       the faults on those lines, or with no file named every file of the config's "code" that is no test (the
-//       whole run, outside the suite); the config is the one the shape check reads (shape.mjs, where()). A file named
-//       of another language the shape check knows is left out, and the run names it. The budget,
-//       where none is given, is MUTATE_BUDGET's, else none. Each fault caught names the tests that failed on it
-//       ("killedBy"); with --every, all of them, each fault run against every test that names its file, so that what
-//       a test alone catches can be counted (test-record.mjs; tasks/tests.md), at a cost of more runs.
-// Reads the project; writes the report and its working copies, which it takes away. git and Node's own modules.
+// Run the project's tests in a temporary checkout. Stryker selects tests for each file here.
+// The checks that try a test on the base share the runner and cleanup. Installed packages
+// are linked, so a test that writes there changes the project's own install.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { RETRIED } from "./removal-retries.mjs";
-import { OTHER, tokens } from "./code-shape.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { leadsOut } from "./guards.mjs";
 import { andHidden } from "./hidden.mjs";
 import { links, reached } from "./select-reach.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
-import { started } from "./started.mjs";
+import { refuse } from "./strength-report.mjs";
 import { addWorktree, removeOwnedScratch, removeWorktree } from "./remove-worktree.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -47,87 +22,6 @@ export const LONGEST = 60; // seconds: a test slower as it stands (a whole upgra
 export const limitOf = took => Math.max(10, Math.ceil(3 * took + 5));
 // (git's settings that run a command by themselves, off: no hook runs as a working copy is checked out)
 const git = (args, cwd = ".") => gitExec([...SAFE, ...args], { cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
-const OPERATORS = { "===": "!==", "!==": "===", "==": "!=", "!=": "==", "<=": "<", ">=": ">", "&&": "||", "||": "&&" };
-const SINGLE = { "<": "<=", ">": ">=" };
-const NAMES = { "&&": "LogicalOperator", "||": "LogicalOperator", "+": "ArithmeticOperator", "-": "ArithmeticOperator" };
-const VALUE = new Set(["str", "num", "regex"]);
-
-export class Refused extends Error {}
-export const refuse = (what, mend) => { throw new Refused(ownMend`${what}. Mend: ${mend}`); };
-
-// The line and column (both from 1) of an offset in a text.
-function placeOf(src, at) {
-  const before = src.slice(0, at), line = before.split("\n").length;
-  return { line, column: at - before.lastIndexOf("\n") };
-}
-
-// Whether a token holds a value, so that a + or - after it joins two values (not a sign).
-const aValue = tok => !!tok && (VALUE.has(tok.t) || (tok.t === "id" && !["return", "typeof", "case", "in", "of", "new", "void", "throw", "await", "yield"].includes(tok.v)) || (tok.t === "punct" && (tok.v === ")" || tok.v === "]")));
-
-// The operator that starts at a punctuation token, and what it becomes: [text, replacement, name] or null. One that is
-// part of a longer operator (<<=, >>>, =>, ++, -=) is none.
-function operatorAt(src, k, toks) {
-  const at = toks[k].at;
-  if ("<>=!&|".includes(src[at - 1] ?? "")) return null;
-  const long = Object.keys(OPERATORS).find(op => src.startsWith(op, at) && !"<>=&|".includes(src[at + op.length] ?? ""));
-  if (long) return [long, OPERATORS[long], NAMES[long] ?? "EqualityOperator"];
-  return shortAt(src, at, aValue(toks[k - 1]));
-}
-
-// A one-character operator at `at`: a comparison, a ! that negates, or a + or - between two values.
-function shortAt(src, at, afterValue) {
-  const c = src[at], after = src[at + 1] ?? "";
-  if (c in SINGLE && !"<>=".includes(after)) return [c, SINGLE[c], "EqualityOperator"];
-  if (c === "!" && after !== "=") return ["!", "", "BooleanLiteral"];
-  const sign = (c === "+" || c === "-") && !"+-=".includes(after) && !"+-".includes(src[at - 1] ?? "");
-  return sign && afterValue ? [c, c === "+" ? "-" : "+", "ArithmeticOperator"] : null;
-}
-
-// The faults a file's text can take on the lines wanted (a function of a line number; all where none is given):
-// each { at, length, original, replacement, mutatorName }.
-export function faults(src, wanted = () => true) {
-  const toks = tokens(src), out = [];
-  let skip = -1;
-  for (let k = 0; k < toks.length; k++) {
-    const tok = toks[k];
-    if (tok.at < skip || !wanted(tok.line)) continue;
-    let found = null;
-    if (tok.t === "id" && (tok.v === "true" || tok.v === "false") && toks[k - 1]?.v !== ".") found = [tok.v, tok.v === "true" ? "false" : "true", "BooleanLiteral"];
-    else if (tok.t === "punct") found = operatorAt(src, k, toks);
-    if (!found) continue;
-    const [original, replacement, mutatorName] = found;
-    out.push({ at: tok.at, length: original.length, original, replacement, mutatorName });
-    skip = tok.at + original.length;
-  }
-  return out;
-}
-
-// The parts named on the command line, the arguments split at their commas, each <file>[:<first>-<last>]: { part, file,
-// first, last }, a part with no lines naming every line. This and stryker.mjs read them by it alone.
-// A file told from "./", as strength.mjs tells it so that none reads as an option, is read as the file's own name: one
-// leading "./" is taken off each part.
-export const partsOf = args => args.flatMap(a => a.split(",")).filter(Boolean).map(told => {
-  const part = told.replace(/^\.\//u, "");
-  const m = /^(.+?)(?::(\d+)-(\d+))?$/su.exec(part); // (s: a name may hold a line break)
-  return { part, file: m[1], first: Number(m[2] ?? 1), last: Number(m[3] ?? Infinity) };
-});
-
-// The files and lines named on the command line: a Map of file to a function of a line number; with none named, every
-// line of every file of the code. A file of a language the shape check knows that this tool puts no fault into (OTHER's
-// endings, which strength.mjs names to it beside the rest: #2280) is passed over; passedOver names those.
-const elsewhere = f => OTHER.includes(path.posix.extname(f));
-export const passedOver = args => [...new Set(partsOf(args).map(p => p.file).filter(elsewhere))];
-export function wantedOf(args, code) {
-  if (!args.length) return new Map(code.map(f => [f, () => true]));
-  const out = new Map();
-  for (const { file, first, last } of partsOf(args)) {
-    if (elsewhere(file)) continue;
-    if (!code.includes(file)) refuse(`${file} is no file of the code the shape check's config reads`, "name a file of its \"code\" that is no test, with its lines as <file>:<first>-<last>");
-    const was = out.get(file) ?? (() => false);
-    out.set(file, line => was(line) || (line >= first && line <= last));
-  }
-  return out;
-}
 
 // The tests that name a file: the test files whose text holds its name, not as the end of a longer one, or that import
 // it by a path ending in its name without its ending, or with a JavaScript one, as TypeScript's imports are written
@@ -146,16 +40,11 @@ function reachersOf(texts, tests, config) {
   return out;
 }
 
-// For either mutation tool, the tests of a file: those that name it, and with --every those that reach it too.
+// The tests of a file: those that name it, and with --every those that reach it too.
 // Build the reach map only once for the run.
 export function testsAgainst({ texts, tests, testTexts, config }, every) {
   const reaching = every ? reachersOf(texts, tests, config) : null;
   return file => (reaching ? [...new Set([...testsOf(file, testTexts), ...(reaching.get(file) ?? [])])] : testsOf(file, testTexts));
-}
-
-function jobsOf(project) {
-  const { wanted, texts, every } = project, testsFor = testsAgainst(project, every);
-  return [...wanted].flatMap(([file, lines]) => faults(texts[file], lines).map(f => ({ ...f, file, text: texts[file], tests: testsFor(file) })));
 }
 
 // The tests running now, each stopped with what it started where the run is stopped (`stopAll`).
@@ -173,6 +62,7 @@ export const fileWord = file => (path.isAbsolute(file) ? file : `./${file}`);
 // `started` is told the test's process id as it starts (off Windows, its group's too). Given `tail`, a count of
 // bytes, it keeps that much of the end of the run's errors, as `err` (test-first.mjs reads what node could not import),
 // and once the run ends stops what it left running and lets its errors go, so that nothing it started holds the caller.
+/** @param {(pid: number) => void} [started] */
 export function run(test, cwd, limit, env = process.env, started = () => {}, tail = 0) {
   return new Promise(done => {
     // (in a group of its own off Windows, so that a test past its time is stopped with what it started)
@@ -292,66 +182,6 @@ export function linkInstalled(installed, to, dir, links = linked, project = ".")
   }
 }
 
-// Each fault's status, in working copies side by side: Killed, Survived, NoCoverage, Timeout or Pending. Each test is
-// run once as it stands before a fault is first run against it (`asIs`, shared): one that fails there, or runs past
-// LONGEST, is left out.
-async function judge(jobs, copies, budget, every = false) {
-  const until = Date.now() + budget * 1000, asIs = new Map(), left = new Set();
-  // Refuse only once the other workers have finished with their copies.
-  let problem;
-  const trial = async (test, dir, limit) => {
-    const r = await run(test, dir, limit);
-    if (r.launchError) problem ??= `node could not start ${test} (${r.launchError})`;
-    return r;
-  };
-  const checked = (test, dir) => {
-    if (!asIs.has(test)) asIs.set(test, trial(test, dir, LONGEST).then(r => (r.result === "passed" ? limitOf(r.took) : (left.add(test), 0))));
-    return asIs.get(test);
-  };
-  const one = async (job, dir) => {
-    const target = path.join(dir, job.file), mutated = job.text.slice(0, job.at) + job.replacement + job.text.slice(job.at + job.length);
-    let ran = false, status = null;
-    job.killedBy = [];
-    for (const test of job.tests) {
-      if (problem) return "Pending";
-      const limit = await checked(test, dir);
-      if (!limit) continue;
-      ran = true;
-      fs.writeFileSync(target, mutated);
-      const { result, launchError } = await trial(test, dir, limit);
-      fs.writeFileSync(target, job.text);
-      if (launchError) return "Pending";
-      if (result === "passed") continue;
-      job.killedBy.push(test);
-      status ??= result === "timeout" ? "Timeout" : "Killed";
-      if (!every) return status;
-    }
-    return status ?? (ran ? "Survived" : "NoCoverage");
-  };
-  let next = 0;
-  const worker = async dir => {
-    while (!problem && next < jobs.length) {
-      const job = jobs[next++];
-      job.status = Date.now() > until ? "Pending" : await one(job, dir);
-    }
-  };
-  await Promise.all(copies.map(worker));
-  if (problem) refuse(problem, "check the working directory and process limits, then rerun the mutation tool");
-  return [...left];
-}
-
-// The report, in the mutation-testing-elements schema: each file's text and its faults with their status.
-export function report(texts, jobs) {
-  const files = {};
-  for (const [i, j] of jobs.entries()) {
-    files[j.file] ??= { language: "javascript", source: texts[j.file], mutants: [] };
-    const start = placeOf(j.text, j.at), end = placeOf(j.text, j.at + j.length);
-    files[j.file].mutants.push({ id: String(i + 1), mutatorName: j.mutatorName, replacement: j.replacement, location: { start, end }, status: j.status, ...(j.killedBy?.length ? { killedBy: j.killedBy } : {}) });
-  }
-  const named = [...new Set(jobs.flatMap(j => j.killedBy ?? []))].sort();
-  return { schemaVersion: "1", thresholds: { high: 80, low: 60 }, files, ...(named.length ? { testFiles: Object.fromEntries(named.map(t => [t, { tests: [{ id: t, name: t }] }])) } : {}) };
-}
-
 // Remove only links still inside this checkout. A junction on Windows must be gone before Git removes the tree.
 function releaseLinks(tree, links) {
   for (const to of links) {
@@ -394,48 +224,4 @@ export function projectOf() {
   const { texts, tests } = standing(config);
   const code = Object.keys(texts).filter(f => !tests.has(f) && !f.endsWith("package.json"));
   return { config, texts, tests, code, testTexts: Object.fromEntries([...tests].filter(t => t in texts).map(t => [t, texts[t]])) };
-}
-
-// The files named that this tool passes over, named; where no file named is left, the report written with none and
-// true returned, so that nothing more is done.
-function noneLeft(named, wanted, texts, out) {
-  const passed = passedOver(named);
-  if (passed.length) console.log(`left out, of languages this tool puts no fault into: ${passed.join(", ")}`);
-  if (!named.length || wanted.size) return false;
-  fs.writeFileSync(out, `${JSON.stringify(report(texts, []))}\n`);
-  console.log("mutate: no file of a language this tool puts faults into, so nothing was measured; the report is written");
-  return true;
-}
-
-async function main(argv) {
-  const at = argv.indexOf("--report"), out = at >= 0 ? argv[at + 1] : null;
-  const b = argv.indexOf("--budget"), budget = Number(b >= 0 ? argv[b + 1] : process.env.MUTATE_BUDGET || Infinity);
-  if (!out || !(budget > 0)) refuse("the mutation tool was not told where to write its report, or its budget is no number of seconds", "run node scripts/mutate.mjs --report <file> [--budget <seconds>] [<file>[:<first>-<last>],...]");
-  const every = argv.includes("--every"), named = argv.filter((a, i) => i !== at && i !== at + 1 && i !== b && i !== b + 1 && a !== "--every");
-  const { config, texts, tests, code, testTexts } = projectOf();
-  const wanted = wantedOf(named, code);
-  if (noneLeft(named, wanted, texts, out)) return 0;
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mutate-")), copies = [];
-  const stop = () => { stopAll(); takeAway(copies, scratch); process.exit(130); };
-  for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stop);
-  let cleanupStatus;
-  try {
-    const jobs = jobsOf({ wanted, texts, tests, testTexts, config, every });
-    const width = Math.max(1, Math.min(os.cpus().length, jobs.length));
-    for (let i = 0; i < width; i++) copyOf(path.join(scratch, String(i)), copies);
-    const left = await judge(jobs, copies.map(copy => copy.tree), budget, every);
-    fs.writeFileSync(out, `${JSON.stringify(report(texts, jobs))}\n`);
-    const count = s => jobs.filter(j => j.status === s).length;
-    if (left.length) console.log(`left out, failing or past ${LONGEST} s as they stand: ${left.join(", ")}${process.env.CORE_OFFLINE ? " (the network is cut off here, so a test that reaches it may be among them)" : ""}`);
-    console.log(`mutate: ${jobs.length} faults in ${wanted.size} files: ${count("Killed") + count("Timeout")} caught, ${count("Survived") + count("NoCoverage")} survived, ${count("Pending")} not run (the budget); the report is written`);
-  } finally { cleanupStatus = takeAway(copies, scratch); }
-  return cleanupStatus;
-}
-
-if (started(import.meta.url)) {
-  main(process.argv.slice(2)).then(code => { process.exitCode = code; }, e => {
-    if (!(e instanceof Refused)) throw e;
-    console.error(`FAIL: ${e.message}`);
-    process.exitCode = 1;
-  });
 }

@@ -26,7 +26,7 @@
 //            feature. With --output <file>, it adds the line bugs=<the bugs and such features it closes> to it, as
 //            GitHub reads a step's outputs (the name a project's own workflow already reads).
 //   --run    runs the test files in a working copy of the base (a git worktree, the files written in from HEAD, and
-//            what the project installed beside each package.json linked in by mutate.mjs's linkInstalled, so that a
+//            what the project installed beside each package.json linked in by mutation-run.mjs's linkInstalled, so that a
 //            link to a workspace's own package leads to the base's copy of it, never HEAD's), each file a run of its
 //            own with `node <the file's path in the copy>` from the copy's root, at most LIMIT seconds each and BUDGET
 //            in all, until one fails. A test stopped at its limit or left past the budget counts as no failure and
@@ -56,7 +56,7 @@ import { KIND, MOST, NO_TEST, said } from "./pr-bugs.mjs";
 import { baseOf, configAt, gitIn, plain, testFiles } from "./weakened.mjs";
 import { testRunner } from "./mutation-tools.mjs";
 import { addWorktree } from "./remove-worktree.mjs";
-import { linkInstalled, run, takeAway } from "./mutate.mjs";
+import { linkInstalled, run, takeAway } from "./mutation-run.mjs";
 import { withoutMark } from "./guards.mjs";
 import { coreHere } from "./pr-reads.mjs";
 import { guard } from "./mend.mjs";
@@ -229,7 +229,7 @@ export const bare = env => Object.fromEntries(Object.entries(withoutMark(env)).f
 // Stop at the first failure. Once the runs spend their budget, name each remaining file without starting it.
 async function runEach(copy, wanted) {
   const results = [], skipped = new Set(copy.skipped.map(([f]) => f));
-  let remaining = BUDGET * 1000; // whole milliseconds, as mutate.mjs measures them
+  let remaining = BUDGET * 1000; // whole milliseconds, as run measures them
   for (const file of wanted.filter(f => !skipped.has(f))) {
     const limit = Math.min(LIMIT, remaining / 1000);
     if (limit <= 0) {

@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { inTime, loadedBy, root as core } from "../scripts/scratch-core.mjs";
 import { ok, done, tmp, env, git, write, repo, description, run, trees } from "../scripts/before-ready-scratch.mjs";
 import { copyAt } from "../scripts/bug-fails-first.mjs";
-import { copyOf, takeAway as removeCopies } from "../scripts/mutate.mjs";
+import { copyOf, takeAway as removeCopies } from "../scripts/mutation-run.mjs";
 import { checkRun, Unprepared } from "../scripts/replay-run.mjs";
 import { RETRIED } from "../scripts/removal-retries.mjs";
 import { adoptionAnswerOf } from "../scripts/trial-adoption.mjs";

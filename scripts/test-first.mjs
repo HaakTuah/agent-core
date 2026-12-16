@@ -5,7 +5,7 @@
 // not counted), those node runs by itself as the base's package.json reads it (bug-fails-first.mjs's runnable) are run
 // in a working copy of the base (bug-fails-first.mjs's copyAt: a git worktree, the test files written in from HEAD, what
 // the project installed linked in), each a run of its own, `node <the file>` from the copy's root, at most LIMIT seconds
-// each and BUDGET in all, what a run left running stopped as it ends (mutate.mjs's run), with an environment in which
+// each and BUDGET in all, what a run left running stopped as it ends (mutation-run.mjs's run), with an environment in which
 // no variable holds a token, a secret or the printer's mark or names a file a step's commands write (bug-fails-first.mjs's
 // bare). That is no wall: the step holds no more power than the steps that run the tests themselves, and none that holds
 // more is put after it. Each file is said, and the whole counted on the job's summary:
@@ -36,7 +36,7 @@ import os from "node:os";
 import path from "node:path";
 import { bare, copyAt, runnable } from "./bug-fails-first.mjs";
 import { asText } from "./guards.mjs";
-import { run, takeAway } from "./mutate.mjs";
+import { run, takeAway } from "./mutation-run.mjs";
 import { gitIn, plain, testFiles } from "./weakened.mjs";
 import { guard } from "./mend.mjs";
 import { own } from "./own-mend.mjs";

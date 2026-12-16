@@ -65,8 +65,8 @@ For the part each check plays, see [what each check leaves out](../README.md#wha
   written its baseline, beside the shape check's, a fault that survives there unlisted fails; where the row names
   no tool, it says that it reads no report and measures nothing (`tasks/code-shape.md`). For code run by Node with tests that are files run by `node`, or by the project's own
   vitest (`--runner vitest`), `stryker.mjs` runs Stryker as such a tool, installed from a lock file of the project's
-  (the core's own, in `tests/mutation/`), and `mutate.mjs` is a tool the core wrote, with fewer kinds of fault, which
-  with `--every` names each test that catches one.
+  (the core's own, in `tests/mutation/`). For the audit's test record, add `--every` to the command for tests
+  run by Node. A completed run names every test that caught each fault. Vitest cannot use this option.
 - **What the tests cost** (`tasks/tests.md`, `tasks/test-runs.md`, `tasks/test-writing.md`): `select.mjs`, a step of the same job before the tests, with
   `SELECT_BASE` set to the pull request's base, selects the tests the change can reach and always includes the
   project's proof. Pull requests, including reruns without a base, need a complete checkout. A tracked path

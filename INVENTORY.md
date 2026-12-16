@@ -161,7 +161,8 @@ The owner agreed to all twelve on 17 November 2026, and to the challenge's seven
 `QUEUE.md` of its own or a widening of the line it belongs to.
 
 1. The tools that only run: **replace** the matching of `personal-terms.yml` with gitleaks or Betterleaks; **replace**
-   `scripts/workflows.mjs` with zizmor and actionlint; **replace** `scripts/mutate.mjs` with Stryker; **try** a link
+   `scripts/workflows.mjs` with zizmor and actionlint; **replace** `scripts/mutate.mjs` with Stryker
+   ([done](inventory/tests/020-mutate.md), #651 and #815); **try** a link
    checker, offline, under `scripts/pointers.mjs`; **try** jscpd under `scripts/copies.mjs`; **try** a harness under the
    staged cases; and of what the core lacks, **try** a general linter for its scripts (oxlint, then Biome), ShellCheck
    with actionlint, and knip after the linter. The challenge's seven widen these: TruffleHog beside gitleaks, ghalint
