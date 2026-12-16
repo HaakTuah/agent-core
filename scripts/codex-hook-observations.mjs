@@ -5,10 +5,11 @@
 // isolation and effects. A run reports neither a definition hash nor a tool call ID. Even a
 // completed pair only describes what Codex reported. There is no qualification verdict here.
 import path from "node:path";
+import { parseBounded } from "./guards.mjs";
 import { fetchedBy } from "./hook-source.mjs";
 import { coreText } from "./own-read.mjs";
 
-const kit = JSON.parse(coreText("setup/template/codex-hooks.json.tmpl")).hooks;
+const kit = parseBounded(coreText("setup/template/codex-hooks.json.tmpl")).hooks;
 const expected = Object.entries(kit).flatMap(([event, groups]) => groups.flatMap(group =>
   group.hooks.map(({ command, timeout }) => ({
     eventName: event[0].toLowerCase() + event.slice(1), matcher: group.matcher ?? null,
