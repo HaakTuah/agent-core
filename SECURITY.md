@@ -118,9 +118,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      from the workflow that started it, at the commit GitHub names, through `scripts/parse-yaml.mjs`; #1363) and the
      personal terms' take-out (`scripts/issue-terms.mjs`, which edits only an
      insider's text), the orchestrator's lease (`scripts/lease.mjs`, at each wake and in the look), the ideas a call of the
-     stand-in's missed (`scripts/stand-in-missed.mjs`, in the look: of every comment its issue, time, body and whether
-     the owner's account wrote it, a comment whose issue's number is in no form dropped; of the open ideas their number,
-     above 0, title, opener and filing, never a pull request's; and the events of at most 100 of those a call missed by
+     stand-in's missed (`scripts/stand-in-missed.mjs`, in the look, which like the open ideas report reads from the
+     earliest filing where known and skips comments where no idea is open: of the owner's comments on open ideas and
+     verdicts on any issue, the issue, time and body, a comment whose issue's number is in no form dropped; of the
+     open ideas their number, above 0, title, opener and filing, never a pull request's; and the events of at most 100 of those a call missed by
      their filing or take-up, of which it keeps the last label `enhancement`'s time; each title written into the look's
      issue as a span of code, no more than 100 of them), and the age of the
      open bugs (`scripts/bug-age.mjs`, in the look: of each open bug its number, above 0, opening time, labels and
@@ -130,7 +131,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      look already lists, the first 65,536 characters of a description, for the issues and the inbox's files it closes
      or names; where issues cannot be read and the inbox is its folder, each file of the repository's own, at most
      1 MiB, and git's time of the commit that added it; and 100 bugs of each kind in its issue); limits: 256 MB
-     of an answer (16 MB for the inbox's own), 500 pages of 100, for the take-out 1,048,576 characters of a text, past
+     of an answer (16 MB for the inbox's own), 500 pages of 100 (a full 500th page leaves the comment history
+     unread for the two records, missed ideas and `scripts/pruning-read.mjs`), for the take-out 1,048,576 characters of a text, past
      which it is left unread, and the first 100 edits of its history, and for the lease 16 MB of an answer, 10 pages of
      30 comments from the newest, 4,000 characters of a comment's body, past which each is unread, and 60 s a call;
      with the lease's sessions, the checkout's commits that name one, by the reader of the orchestrator's own commits
@@ -141,7 +143,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      past which it names no session;
      hostile tests: `tests/hostile-issues-test.mjs`, for the reasons `tests/reasons-said-test.mjs`, for the take-out `tests/issue-terms-test.mjs`, for the lease
      `tests/lease-test.mjs`, for the commits `tests/built-itself-test.mjs`, for the ideas missed
-     `tests/stand-in-missed-test.mjs`, and for the bugs' age `tests/bug-age-test.mjs`.
+     `tests/stand-in-missed-test.mjs`, for comment pages `tests/comment-pages-test.mjs`, and for the bugs' age `tests/bug-age-test.mjs`.
    - the open Dependabot alerts' fields (never an advisory's text), the open pull requests' titles, branches, descriptions
      and authors, and the titles and authors of every issue, whatever its label, never a pull request's: read by the daily reading of the alerts (`scripts/alerts.mjs`),
      which counts a pull request only of Dependabot's own login and reads its description only ahead of the first
@@ -168,7 +170,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - what GitHub's API answers, releases and tags, runs and checks, pull requests, whose account holds a repository (the
      workflow's event too) and an account's rights to it: read by `scripts/core-moved.mjs`, `scripts/releases.mjs`,
      `scripts/wait.mjs`, `scripts/stalled.mjs`, `scripts/core-cost.mjs`, `scripts/clean-merges.mjs`,
-     `scripts/security-review.mjs` with its readers (the entry on comments and reviews above), `scripts/merge-line.mjs` with `scripts/merge-line-measure.mjs`, the wait from ready to merge (`scripts/merge-wait.mjs`, the pull requests' timelines, inline comments and their commits' checks, from the scheduled look), `scripts/runners.mjs`, `scripts/stage-order.mjs`,
+     `scripts/security-review.mjs` with its readers (the entry on comments and reviews above), `scripts/merge-line.mjs` with `scripts/merge-line-measure.mjs`, the open inventory for `scripts/new-lane.mjs`, the wait from ready to merge (`scripts/merge-wait.mjs`, the pull requests' timelines, inline comments and their commits' checks, from the scheduled look), `scripts/runners.mjs`, `scripts/stage-order.mjs`,
      `scripts/tools-offer.mjs`, the owner's settings (`scripts/owner-settings.mjs`: a repository's settings, its default
      branch's rules and its secrets' names, never a value) and the scheduled look's reader of the default branch's newest commit, read as a time
      alone (`scripts/look.mjs`, in `scripts/look-pulls.mjs`), the scheduled look's reader of the core's own repository for its secret scanning and its push protection (`scripts/look-host.mjs`'s `scanningOf`, one read of the repository's answer through `ghAsk`, of which it takes the booleans `private` and `permissions.admin` and each scanning state, and nothing else), and
@@ -180,14 +182,20 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      it is not of the form read, a file's name printed on one line), and a pull request's one file and the issues its lines name, by `scripts/queue-only.mjs`; limits: 1 MB of
      an answer to `core-moved.mjs`, `releases.mjs` and `tools-offer.mjs`, 64 MB or 256 MB to the others, 30 commits and
      30 s each for the green main of `releases.mjs`, 30 merged pull requests for the wait, 50 pages and, a lane, 11 commits for the
-     stalled look, 200 for the cost, 10 for the merge line, 50 pages of 100 of the merged pull requests and 500 of a
+     stalled look, 200 for the cost, 10 for the merge line, 10 pages of 100 open PRs for lane starts, 50 pages of 100 of the merged pull requests and 500 of a
      pull request's files for the busy records, and for the wait from ready to merge 31 merged pull requests, 10 pages of a timeline, of the open ones or of a pull request's inline comments and 10 commits' checks a pull request, 20 s for the tools' offer, 30 s for the host's account, 16 MB and 30 s
      each of at most five reads for the owner's settings and one for the look's read of the repository, a name it prints being text alone of at most 100 characters,
      and 20 checks named, and for
      `queue-only.mjs` 16 MB of an issue's answer and 3 pages of its notes, 12 issues, the pull request's answer, the
      first page of its files and the comparison that gives them read whole, at GitHub's own size (its count of one
      file read first), 1 MB of the progress file, 240 characters of a line it adds, 90 s and a job of 3 minutes;
-     hostile tests: `tests/hostile-github-test.mjs`, for the look's read of the repository `tests/look-order-test.mjs`, for the wait from ready to merge `tests/merge-wait-test.mjs`, for the busy records `tests/busy-records-test.mjs`, and for the last `tests/queue-only-test.mjs`.
+     for the optional stalled inventory, 50 pages of 100 open pull requests, 64 MiB of projected JSON and 30 s per page,
+     and 200 levels of JSON nesting. It reads positive safe pull request numbers, a head repository name, head and base
+     branch names of up to 255 UTF-8 bytes, a 40-digit head SHA, a draft boolean, label names of 1 to 50 characters,
+     and descriptions of up to 256 KiB. The description supplies a hash, hand-off presence, at most 3 issue references
+     and up to 200 UTF-16 units of declared wait text. Unavailable fields stay unknown and a multi-page read flags
+     possible omissions. This mode reads the base branch name. It makes no per-pull-request reads.
+     hostile tests: `tests/hostile-github-test.mjs`, for the inventory `tests/stalled-input-test.mjs` and `tests/stalled-test.mjs`, for the look's read of the repository `tests/look-order-test.mjs`, for lane starts `tests/new-lane-test.mjs`, for the wait from ready to merge `tests/merge-wait-test.mjs`, for the busy records `tests/busy-records-test.mjs`, and for the last `tests/queue-only-test.mjs`.
    - the repository's open pull requests, each one's number, its head's commit and its head's and base's repositories,
      a fork's among them: read by the check that a head comes from a branch of the repository itself
      (`scripts/own-head.mjs`, for `scripts/pure-sync.mjs`, `scripts/pure-revert.mjs` and `scripts/attached.mjs`), which compares the repositories
@@ -427,7 +435,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - what an agent tool hands the core's hooks before an edit, before a shell command, before a message to another session, before a check-in is set and at a stop, which the tool
      writes from the agent's call and so holds what outsiders' text led it to, and what a commit may add: read by
      `scripts/tool-hooks.mjs` (#1115, #1861, #2323, #2324), run from `main`'s copy alone, so past the shared reader below, as the
-     merge-report hook is; only the paths an edit names (a field, or the files a patch names), the shell command, the
+     merge-report hook is; only the paths an edit names (a field, or the files a patch names), whether a Claude Code
+     Edit or Write to `settings.json` or `settings.local.json` supplies the `autoMode` key in its new text, the shell command, the
      session's id (else the record's path), the folder and whether a stop follows one are taken from the input, and of a message only the call's name and its text's size in bytes, the text counted, never kept or quoted, and an input it cannot read let through; of a call that sets a check-in
      only its id, name, recurrence and moment (minutes, a time or a cron expression), and of the session's record, the
      transcript at the path that input gives, with tool results and so outsiders' text in it, only the first message's

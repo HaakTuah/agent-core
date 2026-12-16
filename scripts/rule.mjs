@@ -11,13 +11,15 @@
 //
 //   node scripts/rule.mjs "<file>: <lead>"   the rule scripts/holders/ names so (a lead alone, where one rule has it)
 //   node scripts/rule.mjs --check <path>     each rule whose entry in scripts/holders/ names that check
+//   node scripts/rule.mjs --slot <name>      where the printer gets the wording of one slot
 //   (in a project: node core/scripts/rule.mjs ..., from its root)
 import path from "node:path";
 import { corePath, manifestText, MANIFEST } from "./core-path.mjs";
+import { seen } from "./guards.mjs";
 import { withHidden } from "./hidden.mjs";
 import { named } from "./holders.mjs";
 import { guard } from "./mend.mjs";
-import { slotDefinitions } from "./slots.mjs";
+import { explainSlot, slotDefinitions } from "./slots.mjs";
 import { ROOT, rules } from "./rules.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
@@ -98,13 +100,25 @@ export function unheld(line) {
 
 // ---- the slots and the names ----
 
-/** The slots a project's manifest fills: each row of its table under "Slots", its italic names and what is "Here". */
-export function manifestSlots(manifest) {
-  const part = String(manifest ?? "").split(/^## Slots\s*$/mu)[1]?.split(/^## /mu)[0] ?? "";
+/** The slots a project's manifest fills, with the source line for each name or null for an unclear declaration. */
+export function manifestSlots(manifest, origins = new Map()) {
+  const text = String(manifest ?? ""), heading = /^## Slots\s*$/mu.exec(text);
   const out = new Map();
-  for (const row of part.split("\n").filter(l => /^\|\s*\*/u.test(l))) {
-    const cells = row.split("|").slice(1, -1).map(c => c.trim());
-    if (cells[1]) for (const m of cells[0].matchAll(/\*([^*]+)\*/gu)) out.set(m[1].trim(), cells[1]);
+  if (!heading) return out;
+  const start = heading.index + heading[0].length;
+  const firstLine = text.slice(0, start).split("\n").length;
+  const part = text.slice(start).split(/^## /mu)[0];
+  for (const [i, row] of part.split("\n").entries()) {
+    if (!/^ {0,3}\|/u.test(row)) continue;
+    const [, names, here = "", ...rest] = row.split("|");
+    const value = /^\|\s*\*/u.test(row) && rest.length ? here.trim() : "";
+    // A malformed or repeated declaration makes the origin unclear without changing what the printer fills.
+    const source = value && !seen(rest.join("|")).trim() ? firstLine + i : null;
+    for (const m of names.matchAll(/\*([^*]+)\*/gu)) {
+      const name = m[1].trim();
+      if (value) out.set(name, value);
+      origins.set(name, origins.has(name) ? null : source);
+    }
   }
   return out;
 }
@@ -239,13 +253,14 @@ export function context(cwd = process.cwd(), root = ROOT) {
   const titles = titlesOf(all, [...new Set(all.map(r => r.file))].map(f => withHidden(root, f)));
   const defaults = slotDefinitions(root);
   const manifest = manifestText(path.join(cwd, MANIFEST));
-  const own = manifest === null ? coreSlots(withHidden(root, "AGENTS.md")) : manifestSlots(manifest);
+  const origins = new Map();
+  const own = manifest === null ? coreSlots(withHidden(root, "AGENTS.md")) : manifestSlots(manifest, origins);
   // (a value is given as a rule is, its citations taken out)
   const values = new Map([...defaults].map(([n, v]) => [n, own.get(n) ?? v.default]));
   for (const [n, v] of own) if (!values.has(n)) values.set(n, v);
   for (const [n, v] of values) if (v) values.set(n, uncited(v, titles));
   const copy = manifest === null ? "" : corePath(cwd);
-  return { all, titles, values, names: namesOf(manifest), copy };
+  return { all, titles, values, names: namesOf(manifest), copy, defaults, own, manifest, origins };
 }
 
 /** The rule that says what a session a check stopped does (tasks/tests.md; #692, point 12), as scripts/holders/ names it. */
@@ -276,6 +291,7 @@ export function run(args, cwd = process.cwd()) {
   const at = args.indexOf("--check");
   if (manifestText(path.join(cwd, MANIFEST)) === null && path.resolve(cwd) !== ROOT) return { code: 1, out: ownMend`FAIL: no ${MANIFEST} stands in the folder it runs from, which is not the core's own, so the slots would be filled with the core's own. Mend: run it from the project's root, where its ${MANIFEST} stands, or from the core's own root` };
   const ctx = context(cwd);
+  if (args[0] === "--slot") return explainSlot(args.slice(1), ctx);
   const strip = p => (ctx.copy && p.startsWith(ctx.copy) ? p.slice(ctx.copy.length) : p);
   if (at >= 0) {
     if (!args[at + 1]) return { code: 1, out: ownMend`FAIL: --check names no check. Mend: give its path, as scripts/holders/ names it (\`node scripts/rule.mjs --check scripts/size.mjs\`)` };

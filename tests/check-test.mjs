@@ -19,11 +19,11 @@ import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { npmWithCache, root, scratch, scratchEnv, tally } from "../scripts/scratch-core.mjs";
 import { npmOnce } from "../scripts/npm-once.mjs";
-import { trialRecord } from "../scripts/release-trial.mjs";
+import { trial, trialRecord } from "../scripts/release-trial.mjs";
 
 const { ok, done } = tally();
 const win = process.platform === "win32";
-const { tmp, git, core, project } = scratch("check-test-");
+const { tmp, git, core, project, fresh } = scratch("check-test-");
 // (the core's packages installed by the real npm once, and linked into each job's clone after: npm-once.mjs; the real
 // npm reading a copy of the machine's cache first, so no job reaches the registry: scratch-core.mjs, npmWithCache, #772)
 const env = npmOnce(scratchEnv(core, tmp), tmp, { real: npmWithCache(tmp) });
@@ -365,4 +365,61 @@ fs.rmSync(path.join(dir, "core-manifest.md"));
 commit(dir, "no manifest");
 r = check(dir);
 ok(r.status === 1 && r.out.includes("core-manifest.md is not in the commit") && mended(r.out), "a commit with no manifest fails, saying its mend", r.out);
+
+// #1282: the checker from a clone, with tiny workflows at a scratch pin.
+{
+  const workflows = repo => path.join(repo, ".github", "workflows");
+  const write = (repo, file, wf) => fs.writeFileSync(path.join(workflows(repo), file), JSON.stringify(wf));
+  const job = steps => ({ "runs-on": "ubuntu-latest", steps });
+  const unknown = { run: ":", shell: "pwsh" };
+  write(core, "core.yml", { on: { workflow_call: { inputs: { mode: { type: "string" } } } }, jobs: {
+    core: job([{ run: ":" }, { name: "Where the core's copy stands", run: ":" },
+      { if: "inputs.mode == 'mixed'", run: "exit 2" }, { ...unknown, if: "always() && inputs.mode != 'good'" }]),
+  } });
+  write(core, "called.yml", { on: { workflow_call: {
+    inputs: { mode: { type: "string", required: true } }, secrets: { sample: { required: true } },
+  } }, jobs: { check: job([{ run: ":" }]) } });
+  fs.writeFileSync(path.join(workflows(core), "odd.yml"), "jobs: [");
+  commit(core, "called workflows");
+  const small = fresh("calls"), pin = git(core, "rev-parse", "HEAD");
+  fs.mkdirSync(workflows(small), { recursive: true });
+  fs.writeFileSync(path.join(small, "core-manifest.md"), `Core: ${CORE} at ${pin}, copied whole under core/\n| *owner's account* | \`someone\` |\n`);
+  const callAt = name => `${CORE}/.github/workflows/${name}.yml@${pin}`;
+  const valid = { uses: callAt("called"), with: { mode: "one" }, secrets: { sample: "${{ secrets.PERSONAL_TERMS }}" } };
+  write(small, "calls.yml", { on: "push", jobs: {
+    valid, extra: { ...valid, with: { ...valid.with, more: true } }, input: { ...valid, with: {} }, secret: { ...valid, secrets: {} },
+    odd: { uses: callAt("odd") },
+    mixed: job([{ name: "First failure", run: "echo first-output && exit 3" }, { ...unknown, if: "always()" }]),
+    behind: { ...job([{ run: ":" }]), needs: "mixed", if: "always()" },
+  } });
+  const run = mode => {
+    write(small, "core.yml", { on: "push", jobs: { core: { uses: callAt("core"), with: { mode } } } });
+    commit(small, mode);
+    const file = path.join(tmp, `calls-${mode}.json`);
+    const result = spawnSync(process.execPath, [path.join(root, "scripts", "check.mjs"), "--own", "--verdicts", file], { cwd: small, env, encoding: "utf8" });
+    return { status: result.status, out: result.stdout + result.stderr, file, v: JSON.parse(fs.readFileSync(file, "utf8")) };
+  };
+  const { status, out, file, v } = run("good");
+  ok(status === 1 && v["calls.yml/valid/check"] === "passed" && ["extra", "input", "secret"].every(id => v[`calls.yml/${id}`] === "invalid-call")
+    && ["does not take: more", "required input: mode", "required secret: sample"].every(why => out.includes(`${why}). Mend: match the call`)),
+    "bad inputs and missing secrets fail the call with its mend, a valid call passes", out);
+  ok(v["calls.yml/odd"] === "unread" && /FAIL calls\.yml\/odd: .*Mend: run that check on the host/.test(out),
+    "unreadable YAML keeps the runner's mend", out);
+  ok(v["calls.yml/mixed"] === "failed-unread" && v["calls.yml/behind"] === "unread" && /FAIL calls\.yml\/mixed: its step "First failure" failed.*Mend: .*\r?\n +first-output/m.test(out)
+    && /FAIL calls\.yml\/mixed: .*shell this runner does not know: pwsh.*Mend: run it on the host/.test(out) && out.includes("the project's own: 2 failed, 0 not run, 1 ran"),
+    "a mixed job counts once, keeps its output and both mends and leaves its dependent unread", out);
+  for (const mode of ["unread", "mixed"]) {
+    const stopped = run(mode);
+    const rest = ["valid/check", "extra/check", "input/check", "secret/check", "odd", "mixed", "behind"];
+    ok(stopped.status === 1 && stopped.v["core.yml/core/core"] === (mode === "mixed" ? "failed-unread" : "unread")
+      && rest.every(id => stopped.v[`calls.yml/${id}`] === "stopped") && stopped.out.includes("so no other check runs"),
+      `core.yml stops all other calls and own jobs (${mode})`, JSON.stringify(stopped.v));
+  }
+  // No sync reading, so the parser stops before any host call or write.
+  const invalid = path.join(tmp, "unknown-verdict.json");
+  fs.writeFileSync(invalid, JSON.stringify({ "calls.yml/job": "unknown" }));
+  const refusal = after => trial([pin, file, after], why => why);
+  ok(refusal(file).includes("with no --sync") && refusal(invalid).includes("is no run's verdicts"),
+    "the trial accepts the checker's verdict file and still refuses unknown verdicts");
+}
 done("the core's checks from plain git");

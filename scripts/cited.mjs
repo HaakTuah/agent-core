@@ -112,9 +112,9 @@ export function texts(repo, month, gh = ghApi) {
   const pulls = mergedIn(repo, from, to, gh).filter(p => WRITING.has(p.author_association));
   for (const p of pulls) items.push({ role: "builder", text: p.body ?? "" });
   let comments = 0;
+  const inMonth = c => c.created_at >= from && c.created_at < to ? c : null;
   for (const route of ["issues/comments", "pulls/comments"]) {
-    for (const c of pagesOf(`repos/${repo}/${route}?since=${since}&sort=created&direction=asc`, gh)) {
-      if (!(c.created_at >= from && c.created_at < to)) continue;
+    for (const c of pagesOf(`repos/${repo}/${route}?since=${since}&sort=created&direction=asc`, gh, inMonth)) {
       // (Codex's findings are its comments on a pull request's lines; its receipts and summaries cite nothing)
       const role = codexs(c) ? (route === "pulls/comments" ? "reviewer" : null) : WRITING.has(c.author_association) ? roleOf(c.body) : null;
       if (role) { comments++; items.push({ role, text: c.body ?? "" }); }

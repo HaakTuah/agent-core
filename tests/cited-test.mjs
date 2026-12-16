@@ -111,6 +111,17 @@ ok(out[0].startsWith("- Read: the descriptions of 1 pull requests merged in 2026
   && out.includes("- orchestrator: no text."), "the lines say, for each role, its texts, the rules cited, its start reading not cited and the most cited", out.join("\n"));
 const notRead = report({ repo: "o/n", month: "2026-10", gh: () => { throw new Error("403"); } });
 ok(notRead.length === 1 && /^- Not read: GitHub did not answer .* `pull-requests: read`/u.test(notRead[0]), "where GitHub does not answer, one line says so and why");
+const fullCommentPage = JSON.stringify(Array(100).fill(monthComments[0]));
+for (const route of ["issues/comments", "pulls/comments"]) {
+  let pagesRead = 0;
+  const saturated = report({ repo: "o/n", month: "2026-10", gh: request => {
+    if (!request.startsWith(`repos/o/n/${route}?`)) return "[]";
+    pagesRead++;
+    return fullCommentPage;
+  } });
+  ok(pagesRead === 500 && saturated.length === 1 && saturated[0].startsWith("- Not read:"),
+    `${route} leaves a month unread when the final host page is full, even when the comments are outside the month`, JSON.stringify({ pagesRead, saturated }));
+}
 // (hostile answers: one nested past what the core reads, one that is no list, a row that is none, and texts of another type)
 const answering = (pulls, comments = "[]") => r => (r.includes("/pulls?") ? pulls : comments);
 const hostile = [answering("[".repeat(300) + "]".repeat(300)), answering('{"message":"x"}'), answering("[null]"), answering("[]", '{"a":1}')]

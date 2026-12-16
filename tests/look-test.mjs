@@ -207,7 +207,8 @@ ok(stale(0, "Packages the project holds that have gone stale\n\n- a\n").what ===
   lateFinding("o/r", (title, w, unread = null) => capped.push({ what: w, unread }), "2026-11-18T12:00:00Z", route => JSON.stringify(route.startsWith("repos/o/r/pulls/comments") ? (/page=1$/.test(route) ? many : []) : { merged_at: "2026-11-18T09:00:00Z" }));
   ok(capped[0].what?.includes("discussion_r331") && !capped[0].what.includes("discussion_r300") && /Not read this run: Codex's findings on 2 older pull requests/.test(capped[0].what), "past the pull requests' cap the newest are read, and the rest are said to be unread, never dropped", capped[0].what);
   const before = codex(900, 999, "2026-11-11T11:59:59Z", `${badge("P1")} Before the week`, { updated_at: "2026-11-11T12:00:00Z" });
-  const beforeReply = { ...crowd[1], in_reply_to_id: before.id, created_at: "2026-11-18T11:30:00Z", user: { login: "earlier", type: "User" } };
+  const beforeReply = { ...crowd[1], id: 901, in_reply_to_id: before.id, pull_request_url: before.pull_request_url,
+    created_at: "2026-11-18T11:30:00Z", user: { login: "earlier", type: "User" } };
   const checkBudget = rows => {
     let issue;
     const pullsRead = [], rightsRead = [];

@@ -1,4 +1,5 @@
 {
   "rule": "AGENTS.md: Queued means wanted: nothing queued waits for a second word",
+  "holder": "check: scripts/owner-yes.mjs, in part",
   "behind": [211]
 }
