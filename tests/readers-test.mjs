@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { readable } from "../scripts/licence-yes.mjs";
 import { licenceOk } from "../scripts/licences.mjs";
 import { cut } from "../scripts/nuget-fetch.mjs";
-import { fromJunit } from "../scripts/test-record.mjs";
+import { fromJunit, record } from "../scripts/test-record.mjs";
 import { manifestLicence } from "../scripts/nuget.mjs";
 
 const CASES = 20000;
@@ -58,6 +58,35 @@ const ok = (cond, what, detail = "") => { if (cond) passed++; else failed++; con
     }
   }
 
+  for (const text of [
+    '<testsuite><testcase file="a" time="2"><failure><testcase file="b" time="8"/></failure></testcase><testcase file="c"/></testsuite>',
+    '<testsuite><testcase file="a&#9;b" time="2"><failure/></testcase><testcase file="a&amp;#9;b" time="3"/><testcase classname="a&#xA;b"/></testsuite>',
+    '<testsuite><properties><testcase file="printed"/></properties><testcase file="real"/></testsuite>',
+  ]) {
+    const suite = xml.parseFromString(text, "application/xml").documentElement;
+    const expected = Array.from(suite.childNodes).filter(e => e.tagName === "testcase").map(e =>
+      [e.getAttribute("file") || e.getAttribute("classname"), Number(e.getAttribute("time")), !e.getElementsByTagName("failure").length]);
+    const actual = fromJunit({ report: text }).map(r => [r.test, r.seconds, r.passed]);
+    ok(JSON.stringify(actual) === JSON.stringify(expected), "only suite cases count, under distinct XML labels", text);
+  }
+  for (const fragment of [
+    '<testcase file="broken"><system-out>log</testcase>',
+    '<testcase file="broken"><system-err>log',
+    '<testcase file="broken"><system-out>log</testsuite><testsuite>',
+    '<system-out><testcase file="printed"/></system-out>',
+  ]) {
+    const report = '<testsuite><testcase file="a"/>' + fragment + '<testcase file="b" time="8"><failure/></testcase><testcase file="c"/></testsuite>';
+    const cases = fromJunit({ report }).map(r => [r.test, r.seconds, r.passed]);
+    ok(JSON.stringify(cases) === '[["a",0,true],["b",8,false],["c",0,true]]', "complete cases survive damaged output", report);
+  }
+  for (const opening of ["<!--", "<?note", "<![CDATA["]) {
+    const report = `<testcase file="a"/><testcase file="b">${opening}<testcase file="printed"/></testcase>`;
+    const cases = fromJunit({ report });
+    ok(cases.length === 1 && cases[0].test === "a", "truncated text cannot complete or add cases", report);
+  }
+  const runs = fromJunit({ "r.xml": '<testcase file="a&#10;b"><failure/></testcase>', "b\nr.xml": '<testcase file="a"/>' });
+  const rows = record({ runs, tests: [], alone: new Map(), named: new Set(), proof: new Set(), screens: new Set() });
+  ok(rows[1]?.real === 1 && !rows[1].flaky, "a newline in a file or report cannot pair unrelated runs", JSON.stringify(rows));
   // --- SPDX expressions ---
   const IDS = ["MIT", "ISC", "Apache-2.0", "GPL-2.0-only", "BSD-3-Clause", "LicenseRef-A"];
   const EXCEPTIONS = ["Classpath-exception-2.0", "LLVM-exception"];

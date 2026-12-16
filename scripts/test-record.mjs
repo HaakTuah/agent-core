@@ -92,49 +92,49 @@ export function fromJobs(jobs, steps) {
   return out;
 }
 
-// A report may be a sequence of fragments or end part way through a case. Only complete cases
-// count. Scan past each tag once, including '>' inside quotes, and never retry a missing end
-// for a comment, processing instruction or CDATA section (#2019, #2434).
-function* junitTags(text) {
+// Scan each quoted tag and text section once. Stop at declarations or unfinished text.
+// #2019 also accepts broken CDATA in output up to the end of that output.
+function* junitTags(text, stack) {
   const tags = /<(!--|!\[CDATA\[|\?|!ENTITY)|<(\/?)([^\s<>"'\/!?]+)(?=[\s/>])(?:[^<>"']|"[^"<]*"|'[^'<]*')*>/gu;
   const ends = new Map([["!--", "-->"], ["![CDATA[", "]]>"], ["?", "?>"]]);
-  let match, output = 0;
+  let match, broken = false;
   while ((match = tags.exec(text))) {
     const [tag, special, closing, name] = match;
-    if (special === "!ENTITY") return; // never resolve declared entities
-    if (special) {
-      const end = ends.get(special);
-      if (!end) continue;
-      const at = text.indexOf(end, tags.lastIndex);
-      if (at < 0) ends.delete(special);
-      else tags.lastIndex = at + end.length;
-      continue;
-    }
-    const empty = tag.endsWith("/>");
-    if (name === "system-out" || name === "system-err") {
-      if (!empty) output = closing ? Math.max(0, output - 1) : output + 1;
-    } else if (!output) yield { name, tag, closing, empty };
+    if (!special) { yield { name, tag, closing, empty: tag.endsWith("/>") }; continue; }
+    const end = ends.get(special);
+    if (!end) return;
+    const at = broken && end === "]]>" ? -1 : text.indexOf(end, tags.lastIndex);
+    if (at >= 0) { tags.lastIndex = at + end.length; continue; }
+    const parent = stack.at(-1)?.name;
+    if (end !== "]]>" || !["system-out", "system-err"].includes(parent)) return;
+    broken = true;
+    tags.lastIndex = text.indexOf(`</${parent}>`, tags.lastIndex);
+    if (tags.lastIndex < 0) return;
   }
 }
 
+function outcome(name, status) {
+  if (name === "failure" || name === "error") return "failed";
+  return name === "skipped" && status === "passed" ? "notRun" : status;
+}
+
+// Keep a nested case provisionally. A closed diagnostic or case owns its contents,
+// but an unfinished one must not swallow later complete fragments (#2434).
 function* junitCases(text) {
-  let current, depth = 0;
-  for (const { name, tag, closing, empty } of junitTags(text)) {
-    if (name === "testcase") {
-      if (!closing) {
-        current = { tag, status: "passed" };
-        depth = 0;
-      }
-      if (current && (closing || empty)) { yield current; current = null; }
-    } else if (current) {
-      // Only direct children give an outcome. Diagnostics may themselves contain XML.
-      if (!depth && !closing) {
-        if (name === "failure" || name === "error") current.status = "failed";
-        if (name === "skipped" && current.status === "passed") current.status = "notRun";
-      }
-      if (!empty) depth = closing ? Math.max(0, depth - 1) : depth + 1;
-    }
+  const stack = [], pending = [];
+  for (const { name, tag, closing, empty } of junitTags(text, stack)) {
+    const suite = name === "testsuite" || name === "testsuites";
+    if (suite && !stack.length) continue;
+    const parent = stack.at(-1);
+    if (closing && parent?.name !== name) { stack.length = 0; continue; }
+    if (!closing && parent?.name === "testcase") parent.status = outcome(name, parent.status);
+    const entry = closing ? stack.pop() : { name, tag, status: "passed", start: pending.length };
+    if (!closing && !empty) { stack.push(entry); continue; }
+    if (!suite) pending.length = entry.start;
+    if (name === "testcase") pending.push(entry);
+    if (!stack.length) { yield* pending; pending.length = 0; }
   }
+  yield* pending;
 }
 
 // XML attribute whitespace and character references, decoded once after taking each quoted value whole.
@@ -145,15 +145,13 @@ function attrs(tag) {
     values[name] = (double ?? single).replace(/\r\n?|[\t\n]/gu, " ").replace(/&(amp|lt|gt|apos|quot|#\d+|#x[\da-fA-F]+);/gu, (ref, key) => {
       if (!key.startsWith("#")) return { amp: "&", lt: "<", gt: ">", apos: "'", quot: '"' }[key];
       const code = Number(key.slice(1).replace(/^x/u, "0x"));
-      return code >= 32 && code <= 0x10ffff ? String.fromCodePoint(code) : ref;
+      return [9, 10, 13].includes(code) || code >= 32 && code <= 0x10ffff ? String.fromCodePoint(code) : ref;
     });
   }
   return values;
 }
 
-// The runs of each test file from JUnit reports ({ name: text }, each one run, in the order given): one observation for
-// each file of tests in each report, its cases' seconds summed and counted passed, failed (a failure or an error) and
-// not run (<skipped>); failed where one of them failed or erred, passed null where none of them ran.
+// One run per file per report. Failures outrank skips, a run entirely skipped has no result.
 export function fromJunit(reports) {
   const out = [];
   for (const [name, text] of Object.entries(reports)) {
@@ -192,9 +190,9 @@ export function alone(report) {
 // each alone catches (null where not counted), `named` the tests a rule names, `proof`, `screens`, `clocks` and
 // `processes` sets of tests (the last two: those that reach a real clock and that start another process; #457).
 export function record({ tests, runs, alone: caught, named, proof, screens, clocks = new Set(), processes = new Set() }) {
-  const passedOn = new Set(runs.filter(r => r.passed).map(r => `${r.test}\n${r.key}`));
   return [...new Set([...tests, ...runs.map(r => r.test)])].sort().map(test => {
     const all = runs.filter(r => r.test === test), mine = all.filter(r => r.passed !== null), fails = mine.filter(r => !r.passed);
+    const passedOn = new Set(mine.filter(r => r.passed).map(r => `${r.test}\n${r.key}`));
     const cases = Object.fromEntries(["passed", "failed", "notRun"].map(k => [k, all.reduce((n, r) => n + r.cases[k], 0)]));
     const flaky = fails.filter(r => passedOn.has(`${r.test}\n${r.key}`)), real = fails.filter(r => !passedOn.has(`${r.test}\n${r.key}`));
     const only = caught === null ? null : caught.get(test) ?? 0;
@@ -206,9 +204,10 @@ export function record({ tests, runs, alone: caught, named, proof, screens, cloc
 
 // The table the audit's report shows, and what it asks.
 export function table(rows) {
+  const label = r => "`" + JSON.stringify(r.test).slice(1, -1).replaceAll("`", "\\u0060") + "`";
   const cell = v => (v === null ? "-" : String(v));
   const lines = ["| Test | Runs | Passed | Failed | Not run | Seconds (median) | Real failures (last) | For no reason | Alone catches | Screen | Clock | Process | Verdict |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
-    ...rows.map(r => `| \`${r.test}\` | ${r.runs} | ${r.cases.passed} | ${r.cases.failed} | ${r.cases.notRun} | ${cell(r.seconds === null ? null : Math.round(r.seconds * 10) / 10)} | ${r.real}${r.last ? ` (${String(r.last).slice(0, 10)})` : ""} | ${r.flaky} | ${cell(r.alone)} | ${r.screen ? "yes" : ""} | ${r.clock ? "yes" : ""} | ${r.process ? "yes" : ""} | ${r.verdict} |`)];
+    ...rows.map(r => `| ${label(r).replaceAll("|", "\\|")} | ${r.runs} | ${r.cases.passed} | ${r.cases.failed} | ${r.cases.notRun} | ${cell(r.seconds === null ? null : Math.round(r.seconds * 10) / 10)} | ${r.real}${r.last ? ` (${String(r.last).slice(0, 10)})` : ""} | ${r.flaky} | ${cell(r.alone)} | ${r.screen ? "yes" : ""} | ${r.clock ? "yes" : ""} | ${r.process ? "yes" : ""} | ${r.verdict} |`)];
   const flaky = rows.filter(r => r.flaky), proposed = rows.filter(r => r.verdict.startsWith("proposed")), screened = rows.filter(r => r.screen);
   const time = rs => Math.round(rs.reduce((s, r) => s + (r.seconds ?? 0), 0));
   // (each share from the summed medians as they stand, rounded only as it is shown)
@@ -217,8 +216,8 @@ export function table(rows) {
   const clocked = rows.filter(r => r.clock), spawning = rows.filter(r => r.process);
   const cases = k => rows.reduce((n, r) => n + r.cases[k], 0);
   lines.push("", `${rows.length} tests, ${time(rows)} s in all by their medians; their cases ${cases("passed")} passed, ${cases("failed")} failed, ${cases("notRun")} not run. ${screened.length} open a screen, ${time(screened)} s of it. ${clocked.length} reach a real clock, ${time(clocked)} s of it${share(clocked)}; ${spawning.length} start another process, ${time(spawning)} s of it${share(spawning)}.`);
-  if (flaky.length) lines.push(`Failed for no reason, each to be mended or removed, never retried in silence: ${flaky.map(r => `\`${r.test}\` (${r.flaky})`).join(", ")}.`);
-  if (proposed.length) lines.push(`Proposed for removal or merging, for the reader to decide, each in a small pull request that leaves the tests' strength no worse: ${proposed.map(r => `\`${r.test}\``).join(", ")}.`);
+  if (flaky.length) lines.push(`Failed for no reason, each to be mended or removed, never retried in silence: ${flaky.map(r => `${label(r)} (${r.flaky})`).join(", ")}.`);
+  if (proposed.length) lines.push(`Proposed for removal or merging, for the reader to decide, each in a small pull request that leaves the tests' strength no worse: ${proposed.map(label).join(", ")}.`);
   return lines;
 }
 

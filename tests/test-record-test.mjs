@@ -118,6 +118,9 @@ const unweighed = record({ tests: new Set(["test/x-test.mjs"]), runs: [], alone:
 const proved = record({ tests: new Set(["test/x-test.mjs"]), runs: [], alone: new Map(), named: new Set(), proof: new Set(["test/x-test.mjs"]), screens: new Set() });
 ok(/^not weighed/.test(unweighed[0].verdict) && /^kept: the project's proof/.test(proved[0].verdict), "where no fault was counted no test is proposed, and the project's proof is kept", JSON.stringify([unweighed, proved]));
 const said = table(rows).join("\n");
+const labels = fromJunit({ xml: '<testcase classname="one&#124;two&#96;&#10;three"/>' });
+const shown = table(record({ tests: [], runs: labels, alone: new Map(), named: tests, proof: tests, screens: tests }));
+ok(shown[2].startsWith("| `one\\|two\\u0060\\nthree` | 1 | 1 | 0 |") && shown.at(-1).endsWith("`one|two\\u0060\\nthree`."), "XML labels stay in one cell and one code span in the summary", shown.join("\n"));
 ok(said.includes("| `test/b-test.mjs` |") && /Failed for no reason, each to be mended or removed, never retried in silence: `test\/b-test\.mjs` \(1\)/.test(said) && /Proposed for removal or merging.*`test\/b-test\.mjs`/.test(said) && /1 open a screen, 3 s of it/.test(said)
   && /1 reach a real clock, 4 s of it \(\d+%\); 2 start another process, 7 s of it \(\d+%\)/.test(said) && row("test/a-test.mjs").clock && row("test/d-test.mjs").process && !row("test/d-test.mjs").clock,
   "the table names each test, what fails for no reason, what is proposed, and the share of the time the tests that open a screen, reach a real clock or start another process take (#457)", said);
