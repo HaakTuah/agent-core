@@ -256,20 +256,24 @@ export function attributed(result, plan, c = counted(result), left = []) {
   return { ...result, testFiles: Object.fromEntries([...tested, ...left.map(name => [name, { tests: [] }])]) };
 }
 
+// A budget stop still leaves useful progress. A completed run must account for every reported catch.
+function checkDispatch(result, ended, every) {
+  for (const file of Object.values(result.files)) {
+    const problem = file.mutants.find(m => m.status === "Pending" && m.statusReason)?.statusReason;
+    if (!problem) continue;
+    if (ended) refuse(problem, rerun(every));
+    console.warn(`warning: ${problem}. Mend: ${rerun(every)}`);
+    return;
+  }
+}
+
 // What the run says once it ends: the tests left out, and the counts, of every status the report holds, each as the
 // strength check counts it (strength-report.mjs): a fault Stryker passed over among those that survived.
 function said(report, { asIs, ended, files, every, plan }) {
   if (!fs.existsSync(report)) fs.writeFileSync(report, EMPTY);
   const result = parseBounded(readOwn(report, { root: path.dirname(report), bound: 64 * MIB }));
   const c = counted(result), all = Object.values(c).reduce((a, b) => a + b, 0), left = leftOut(asIs);
-  // A budget stop still leaves useful progress. A completed run must account for every reported catch.
-  for (const file of Object.values(result.files)) {
-    const problem = file.mutants.find(m => m.status === "Pending" && m.statusReason)?.statusReason;
-    if (!problem) continue;
-    if (ended) refuse(problem, rerun(every));
-    console.warn(`warning: ${problem}. Mend: ${rerun(every)}`);
-    break;
-  }
+  checkDispatch(result, ended, every);
   if (every && ended) {
     const final = attributed(result, plan, c, left);
     if (final.testFiles) whole(report, final);
