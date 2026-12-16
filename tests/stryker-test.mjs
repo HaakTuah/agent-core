@@ -272,10 +272,16 @@ try {
     const odd = "/tmp/a $HOME `id` 'q' \\ \"d\"";
     ok(spawnSync("sh", ["-c", `printf %s ${word(odd)}`], { encoding: "utf8" }).stdout === odd, "a path is one word of the shell, read as it is written: nothing in it is expanded");
   }
-  const bare = spawnSync(process.execPath, [SCRIPT, "--report", path.join(scratch, "r.json")], { encoding: "utf8" });
+  const usage = "Mend: run node scripts/stryker.mjs --tool <the folder Stryker is installed in> --report <file> [--budget <seconds>] [--every] [<file>[:<first>-<last>],...]";
+  const noReport = spawnSync(process.execPath, [SCRIPT, "--tool", "."], { encoding: "utf8" });
+  ok(noReport.status === 1 && noReport.stderr.includes("where to write its report") && noReport.stderr.includes(usage) && mended(noReport.stderr),
+    "omitting --report gives the command usage before Stryker's installation is checked", noReport.stderr);
+  const noTool = spawnSync(process.execPath, [SCRIPT, "--report", path.join(scratch, "r.json")], { encoding: "utf8" });
+  ok(noTool.status === 1 && noTool.stderr.includes(usage) && mended(noTool.stderr),
+    "omitting --tool gives the command usage", noTool.stderr);
   const none = spawnSync(process.execPath, [SCRIPT, "--tool", path.join(scratch, "none"), "--report", path.join(scratch, "r.json")], { encoding: "utf8" });
-  ok(bare.status === 1 && mended(bare.stderr) && none.status === 1 && /Stryker is not installed in/.test(none.stderr) && mended(none.stderr) && /npm ci --ignore-scripts/.test(none.stderr),
-    "a run not told where Stryker is, or told a folder without it, fails, saying the mend", `${bare.stderr}\n${none.stderr}`);
+  ok(none.status === 1 && /Stryker is not installed in/.test(none.stderr) && mended(none.stderr) && /npm ci --ignore-scripts/.test(none.stderr),
+    "a folder without Stryker fails with the install command", none.stderr);
 
   // ---- tests vitest runs (#1274) ----
   const vt = path.join(scratch, "vt"), pkg = path.join(vt, "node_modules/vitest"), V = "node_modules/vitest/v.mjs";
