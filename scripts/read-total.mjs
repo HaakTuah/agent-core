@@ -16,7 +16,7 @@
 // settings that run commands off; what it reads of a pull request is data, held to LIMITS, its names printed safe.
 //
 //   node scripts/read-total.mjs [--from <rev>]          the sum on this tree, the tasks from <rev>'s history (HEAD)
-//   node scripts/read-total.mjs --compare <base>        the base's sum beside this tree's, and the three conditions
+//   node scripts/read-total.mjs --compare <base>        the sums and conditions, with exact deltas for a split by place
 //   node scripts/read-total.mjs --candidates            the files several kinds of task open, by what is read of each
 //   node scripts/read-total.mjs --line                  one line for the state report
 import fs from "node:fs";
@@ -259,6 +259,19 @@ export function neverNeeded(body) {
 // weigh the two halves together, the core's and a project's; a split by place, where every file added is one and none
 // is taken out, is held to the first and the third alone (core-changes/rules.md, "A file is taken or left whole").
 export const both = t => t.sum + t.project.sum;
+
+function splitRead(before, after) {
+  const opensOf = t => [...t.readers.values(), ...t.project.readers.values()].reduce((sum, reader) => sum + reader.opens, 0);
+  const opens = opensOf(after) - opensOf(before), estimate = both(after) - both(before);
+  const bytes = estimate - opens * OPEN;
+  const signed = n => n > 0 ? `+${n}` : String(n);
+  const summary = `Split by place (combined change from base): bytes read ${signed(bytes)}, file opens ${signed(opens)}, estimated bytes ${signed(estimate)} at ${OPEN} bytes per open.`;
+  if (bytes * opens >= 0) return summary;
+  const weight = -bytes / opens;
+  const exact = Number.isInteger(weight) ? weight : `${Math.abs(bytes)}/${Math.abs(opens)}`;
+  return `${summary} Break-even at ${exact} bytes per open.`;
+}
+
 // The topics of the moves of the floor the owner agreed to, each move named with its issue in .github/read-total.json (#2141)
 // A config of any other shape, or past its bounds, names none: every entry must be a list of topic paths, or none counts.
 export function agreedTopics(text) {
@@ -376,6 +389,7 @@ if (guard(import.meta.url)) {
     const changes = classify(before, after), lost = unmapped(before, after, movedMap(ROOT), changes);
     for (const f of lost) console.error(safe(ownMend`FAIL: ${shown(f)}, a module the base held, stands no more, and scripts/moved.json leads nowhere from it, so a sync cannot rewrite a project's mentions of it. Mend: give it an entry there whose "to" names the file or folder that holds its rules now (core-changes/rules.md, "The rules for a kind of project stand in a folder of their own")`));
     const { cut, split, failures, admitted } = conditions(before, after, process.env.PR_BODY, AGREED, changes);
+    if (split) console.log(splitRead(before, after));
     if (!cut && lost.length) process.exit(1);
     if (!cut) { console.log("ok   no file the reading script names is added with text the base held, or taken out with its text standing in another: no cut or join to hold to the three conditions"); process.exit(0); }
     for (const f of failures) console.error(safe(`FAIL: ${f}`));
