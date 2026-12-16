@@ -18,7 +18,7 @@ import { named } from "./holders.mjs";
 import { guard } from "./mend.mjs";
 import { readOwn } from "./own-read.mjs";
 import { explainSlot, slotDefinitions } from "./slots.mjs";
-import { ownFile, ROOT, rules } from "./rules.mjs";
+import { ownFile, ROOT, rules, takenRules } from "./rules.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
 // ---- the citations ----
@@ -290,9 +290,9 @@ export function context(cwd = process.cwd(), root = ROOT) {
 export const FIRED = "tasks/tests.md: A check that fires names its rule, and the session it stopped says whether it fired rightly";
 
 /** What a check that failed gives after its failures (FIRED), as the printer writes it once the program it ran exits
- *  failed: each rule whose entry in scripts/holders/ names the script at `script` (a path from `cwd`, or a whole one) as
- *  its check, whole, under the file it stands in, then FIRED itself, whole, for what the session it stopped does, where
- *  the rules read hold it (a project may not take its module). ""
+ *  failed: each applicable rule whose entry in scripts/holders/ names `script` (a path from `cwd`, or a whole one) as
+ *  its check, whole, under the file it stands in, then FIRED itself, whole, where its module applies. In a project the
+ *  manifest's module selection determines which rules apply. ""
  *  where the script is none of the core's (in a project, one outside its copy, so that a project's own check is never
  *  given the core's rule of a script of the same name), where no entry names it, or where `cwd` holds no manifest and is
  *  not the core's own, since then the slots could not be filled. */
@@ -301,9 +301,10 @@ export function fired(script, cwd = process.cwd()) {
   const ctx = context(cwd);
   const rel = path.relative(cwd, path.resolve(cwd, String(script))).replace(/\\/gu, "/");
   if (ctx.copy && !rel.startsWith(ctx.copy)) return "";
-  const found = ofCheck(ctx.all, named(ROOT).named, ctx.copy ? rel.slice(ctx.copy.length) : rel);
+  const applicable = ctx.copy ? takenRules(ctx.all, ctx.manifest) : ctx.all;
+  const found = ofCheck(applicable, named(ROOT).named, ctx.copy ? rel.slice(ctx.copy.length) : rel);
   if (!found.length) return "";
-  const one = found.length === 1, ask = find(ctx.all, FIRED);
+  const one = found.length === 1, ask = find(applicable, FIRED);
   return [`The check ${rel} holds ${one ? "the rule" : `the ${found.length} rules`} below, given whole: judge each failure above against what ${one ? "it is" : "they are"} for.`,
     ...found.map(r => `\nFrom \`${ctx.copy}${r.file}\`:\n${whole(r, ctx)}`),
     ...(ask.wrong ? [] : [`\nWhat the session ${rel} stopped does, from \`${ctx.copy}${ask.file}\`:\n${whole(ask, ctx)}`])].join("\n");
