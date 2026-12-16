@@ -12,3 +12,4 @@ The index, and how an item is written: `archive/instructions.md`.
      lease and hand-off in `tasks/tools.md`, with the reference in `tools/claude.md`. The builder order in
      `tasks/roles.md` settles ties on expected cost. A warning alone leaves work going and stalls visible.
      Changes: 162, 163, 200, 208, 232, 248, #471, #1106, #1413.2, #2324.
+     Changed by: #2697.9.

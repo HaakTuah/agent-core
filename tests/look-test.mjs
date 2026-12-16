@@ -152,18 +152,35 @@ ok(stale(0, "Packages the project holds that have gone stale\n\n- a\n").what ===
     codex(5, 9, "2026-11-18T10:00:00Z", `${badge("P1")} On an open pull request`), { ...codex(6, 7, "2026-11-18T10:00:00Z", `${badge("P1")} Not Codex's`), user: { login: "someone", type: "User" } },
     codex(7, 7, "2026-11-18T10:00:00Z", `<!-- codex-security-review-finding:v1 -->\n${badge("P0")} A late security finding`),
     codex(8, 7, "2026-11-18T10:00:00Z", `${badge("P1")} Replied to by another account alone`), { id: 9, in_reply_to_id: 8, pull_request_url: "https://api.github.com/repos/o/r/pulls/7", created_at: "2026-11-18T11:00:00Z", user: { login: "someone", type: "User" }, author_association: "NONE", body: "Done." },
-    codex(10, 11, "2026-11-01T10:00:00Z", `${badge("P1")} Made before the week, edited since`),
-    codex(12, 7, "2026-11-18T10:00:00Z", `${badge("P1")} Replied to by a member who may only read`), { id: 13, in_reply_to_id: 12, pull_request_url: "https://api.github.com/repos/o/r/pulls/7", created_at: "2026-11-18T11:00:00Z", user: { login: "reader", type: "User" }, author_association: "MEMBER", body: "Done." }];
+    codex(10, 11, "2026-11-11T11:59:59Z", `${badge("P1")} Made before the week, edited since`, { updated_at: "2026-11-11T13:00:00Z" }),
+    codex(12, 7, "2026-11-18T10:00:00Z", `${badge("P1")} Replied to by a member who may only read`), { id: 13, in_reply_to_id: 12, pull_request_url: "https://api.github.com/repos/o/r/pulls/7", created_at: "2026-11-18T11:00:00Z", user: { login: "reader", type: "User" }, author_association: "MEMBER", body: "Done." },
+    codex(14, 11, "2026-11-11T12:00:00Z", `${badge("P1")} Made as the week begins`),
+    codex(15, 11, "2026-11-11T12:00:01Z", `${badge("P1")} Made one second later`)];
   const merged = { 7: "2026-11-18T09:00:00Z", 8: "2026-11-18T09:00:00Z", 9: null, 11: "2026-10-30T09:00:00Z" };
   // the host's rights, as GitHub's collaborators/<login>/permission gives them: the owner's admin, a member's read
   const right = (login, role_name, permission, push) => ({ role_name, permission, user: { login, type: "User", permissions: { push } } });
   const rights = { owner: right("owner", "admin", "admin", true), reader: right("reader", "read", "read", false) };
-  const gh = route => { if (route.startsWith("repos/o/r/pulls/comments")) return JSON.stringify(route.includes("page=1") ? inline : []); const who = /collaborators\/([^/]+)\/permission$/.exec(route)?.[1]; if (who) { if (!rights[who]) throw new Error("HTTP 404"); return JSON.stringify(rights[who]); } const n = /pulls\/(\d+)$/.exec(route)?.[1]; return JSON.stringify({ merged_at: merged[n] ?? null }); };
+  const commentsPage = (route, rows) => {
+    const query = new URLSearchParams(route.split("?")[1]);
+    return JSON.stringify(query.get("page") === "1" ? rows.filter(c => (c.updated_at ?? c.created_at) > query.get("since")) : []);
+  };
+  const gh = route => {
+    if (route.startsWith("repos/o/r/pulls/comments?")) return commentsPage(route, inline);
+    const who = /collaborators\/([^/]+)\/permission$/.exec(route)?.[1];
+    if (who) {
+      if (!rights[who]) throw new Error("HTTP 404");
+      return JSON.stringify(rights[who]);
+    }
+    const n = /pulls\/(\d+)$/.exec(route)?.[1];
+    return JSON.stringify({ merged_at: merged[n] ?? null });
+  };
   const found = [];
   lateFinding("o/r", (title, what, unread = null) => found.push({ title, what, unread }), "2026-11-18T12:00:00Z", gh);
   const what = found[0]?.what ?? "";
   ok(found.length === 1 && found[0].title === TITLES.late && what.includes("discussion_r1") && !/discussion_r([23456]|10)\b/.test(what) && !what.includes("Not read"),
     "when a finding stands unanswered on a merged pull request, the look lists it; one made before the merge, one answered, one on an open pull request, one made before the week and another account's are not", what);
+  const edgeLinks = what.match(/discussion_r1[045]\b/gu)?.sort().join(",");
+  ok(edgeLinks === "discussion_r14,discussion_r15", "the look lists findings made at the week's start and one second later, excluding a finding made earlier and edited later (#2767)", edgeLinks);
   ok(what.includes("discussion_r8"), "a reply from an account the host does not let write answers no finding (floor rule 4)", what);
   ok(what.includes("discussion_r12"), "a reply from a member whose right, as the host gives it, is to read alone answers no finding", what);
   const blind = [];
@@ -189,6 +206,27 @@ ok(stale(0, "Packages the project holds that have gone stale\n\n- a\n").what ===
   const capped = [];
   lateFinding("o/r", (title, w, unread = null) => capped.push({ what: w, unread }), "2026-11-18T12:00:00Z", route => JSON.stringify(route.startsWith("repos/o/r/pulls/comments") ? (/page=1$/.test(route) ? many : []) : { merged_at: "2026-11-18T09:00:00Z" }));
   ok(capped[0].what?.includes("discussion_r331") && !capped[0].what.includes("discussion_r300") && /Not read this run: Codex's findings on 2 older pull requests/.test(capped[0].what), "past the pull requests' cap the newest are read, and the rest are said to be unread, never dropped", capped[0].what);
+  const before = codex(900, 999, "2026-11-11T11:59:59Z", `${badge("P1")} Before the week`, { updated_at: "2026-11-11T12:00:00Z" });
+  const beforeReply = { ...crowd[1], id: 901, in_reply_to_id: before.id, pull_request_url: before.pull_request_url,
+    created_at: "2026-11-18T11:30:00Z", user: { login: "earlier", type: "User" } };
+  const checkBudget = rows => {
+    let issue;
+    const pullsRead = [], rightsRead = [];
+    lateFinding("o/r", (title, what, unread) => { issue = { what, unread }; }, "2026-11-18T12:00:00Z", route => {
+      if (route.startsWith("repos/o/r/pulls/comments?")) return commentsPage(route, rows);
+      const who = /collaborators\/([^/]+)\/permission$/.exec(route)?.[1];
+      if (who) { rightsRead.push(who); return JSON.stringify(right(who, "write", "write", true)); }
+      pullsRead.push(Number(/pulls\/(\d+)$/.exec(route)?.[1]));
+      return JSON.stringify({ merged_at: "2026-11-11T10:00:00Z" });
+    });
+    return { ...issue, pullsRead, rightsRead };
+  };
+  const pullBudget = checkBudget([...many.slice(0, LATE_PULLS), before]);
+  ok(pullBudget.pullsRead.length === LATE_PULLS && !pullBudget.pullsRead.includes(999) && pullBudget.what?.includes("discussion_r300") && !pullBudget.what.includes("Not read"),
+    "a finding from before the week cannot use the pull-request budget (#2768)", JSON.stringify(pullBudget.pullsRead));
+  const rightsBudget = checkBudget([beforeReply, ...crowd.slice(0, LATE_PULLS * 2), before]);
+  ok(rightsBudget.rightsRead.length === LATE_PULLS && !rightsBudget.rightsRead.includes("earlier") && rightsBudget.what === null && !rightsBudget.unread,
+    "a reply to a finding from before the week cannot use the rights budget (#2768)", JSON.stringify(rightsBudget));
   const full = Array.from({ length: 100 }, (_, i) => ({ id: i, pull_request_url: "https://api.github.com/repos/o/r/pulls/1", created_at: "2026-11-18T10:00:00Z", user: { login: "someone", type: "User" }, body: "x" }));
   let calls = 0; const flood = [];
   lateFinding("o/r", (title, w, unread = null) => flood.push({ what: w, unread }), "2026-11-18T12:00:00Z", route => { calls++; return JSON.stringify(route.startsWith("repos/o/r/pulls/comments") ? full : {}); });

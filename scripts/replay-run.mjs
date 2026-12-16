@@ -19,6 +19,7 @@ import { leadsOut, parseBounded } from "./guards.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
 import { lockFaults, npmrcOthers } from "./packages.mjs";
+import { addWorktree, recordScratch, removeWorktree, scratchProblem } from "./remove-worktree.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -58,7 +59,7 @@ const LOCK_MAX = 64 * MIB;
 /** One install, at most. */
 export const INSTALL_LIMIT = 10 * 60 * 1000;
 
-/** Thrown where a commit's packages cannot be installed: the replay is not read, since its checks would fail for that. */
+/** Installation or safe cleanup failed. The replay is unread, so neither failure counts as a failed check. */
 export class Unprepared extends Error {}
 
 /** What keeps the install of the package folder `folder` of the worktree at `at` from running, as install.mjs holds
@@ -109,19 +110,32 @@ export function installIn(at, home, from = process.env) {
   }
 }
 
-/** One run of `command` on commit `sha` of the clone at `dir`, in a detached worktree of its own that is removed after,
- *  its packages installed first (installIn, which throws Unprepared): [{ conclusion }], "success" where it ended with
+/** One run of `command` on commit `sha` of the clone at `dir`, in a temporary detached worktree,
+ *  its packages installed first. Unprepared leaves the replay unread on installation failure or if cleanup cannot
+ *  safely remove its worktree, which is left for recovery. Returns [{ conclusion }], "success" where it ended with
  *  0, else "failure", as checksOn reads a commit's check runs. */
 export function checkRun(dir, sha, command) {
-  const at = fs.mkdtempSync(path.join(os.tmpdir(), "replay-run-")), home = fs.mkdtempSync(path.join(os.tmpdir(), "replay-home-"));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "replay-run-"));
+  const at = path.join(scratch, "tree"), home = path.join(scratch, "home");
+  const copies = [], made = new Map();
+  let problem, unprepared;
+  let conclusion = "failure";
   try {
-    git(dir, ["worktree", "add", "--detach", "--quiet", at, sha]);
+    addWorktree(copies, dir, at, sha);
+    fs.mkdirSync(home);
+    recordScratch(made, home);
     installIn(at, home);
     const r = spawnSync(command, { cwd: at, shell: true, stdio: "ignore", timeout: RUN_LIMIT, env: runEnv(home) });
-    return [{ conclusion: !r.error && r.status === 0 ? "success" : "failure" }];
-  } catch (e) { if (e instanceof Unprepared) throw e; return [{ conclusion: "failure" }]; } finally {
-    try { git(dir, ["worktree", "remove", "--force", at]); } catch { /* (removed below, and pruned) */ }
-    for (const made of [at, home]) fs.rmSync(made, { recursive: true, force: true, ...RETRIED });
-    try { git(dir, ["worktree", "prune"]); } catch { /* (nothing to prune) */ }
+    if (!r.error && r.status === 0) conclusion = "success";
+  } catch (e) { if (e instanceof Unprepared) unprepared = e; } finally {
+    if (copies.length) problem = removeWorktree(copies[0]);
+    problem ??= scratchProblem(scratch, copies[0], { made });
+    if (!problem) fs.rmSync(scratch, { recursive: true, force: true, ...RETRIED });
   }
+  if (unprepared) {
+    if (problem) console.error(`FAIL ${problem}`);
+    throw unprepared;
+  }
+  if (problem) throw new Unprepared(problem);
+  return [{ conclusion }];
 }

@@ -7,8 +7,9 @@ See [workflow calls](reference-workflows.md) for scheduling and packages.
 - **The security-review check** runs through the project's `security-review.yml` with the
   triggers and permissions in its template. Both statuses, `code-review` and `security-review`,
   use the default branch's rules and evidence for the PR head. A pending code review holds
-  the security status too (#1339). See [Direct review here](../README.md#direct-review-here) for the
-  combined review, the project's choice of paired checks and how to switch.
+  the security status too (#1339). See [Which policy runs in a project](../README.md#which-policy-runs-in-a-project)
+  for the combined default, the project's choice of paired checks and how to switch. This repository's
+  own requirements are under [Direct review here](../README.md#direct-review-here).
   The job reads new review comments from the owner, members and collaborators. It checks
   the poster's write access or explicit inclusion in the caller's `reviewers` input where
   needed. One login can relay multiple readings. The statuses cannot prove who performed them.

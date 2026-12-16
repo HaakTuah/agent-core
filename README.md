@@ -50,8 +50,10 @@ Suppose you report that a calendar export drops the last day of a trip.
    what can go wrong when the calendar reads the exported file.
 4. **Pick up where work stopped.** If the builder hits a usage limit, another session takes the pushed
    branch and reads the hand-off in the pull request. Even after a sudden stop, the latest work commit
-   has a `Next:` line. The new builder checks the work and outstanding findings. Only a pull request
-   that passes its checks, reviews and required approvals can change `main`.
+   has a `Next:` line. The new builder checks which results still apply to the current revision and
+   picks up the outstanding findings. See [Recovering work](tasks/hosts.md) for what to verify and
+   where confidential hand-offs belong. Only a pull request that passes its checks, reviews and
+   required approvals can change `main`.
 
 A paragraph in an agent's instructions could ask for all that. The difference shows up when the agent
 forgets. A repository check can flag a missing section in the pull request.
@@ -65,6 +67,7 @@ Agents handle ordinary decisions and leave a record. A step that can't be undone
 budget waits for you. To stop agents in one repository, create the branch `agents-stop` there. Sessions
 look for it at the start and before committing, so the stop takes effect at those points. The
 [owner's guide](setup/owner-guide.md) covers decisions, costs and settings. Read it first.
+[What the floor protects](floor/owner-guide.md) explains each protection and your part in it.
 
 The aim in every project, whatever tools you use, is to run independent work in parallel whenever it
 can finish sooner at the same or better quality without raising the expected total cost. That includes
@@ -76,9 +79,10 @@ The core has more to offer where work repeatedly passes between sessions or proj
 ## Which tools work together
 
 The roles belong to the project. You can run them with one provider, using fresh sessions for independent
-reviews, or mix tools. For example, Claude Code can organise work and Codex can build a change. Where you use it on GitHub,
-the Codex app can review a pull request but can't push a fix. The commands and ways to start agents depend
-on which tools you have installed, signed in and given access.
+reviews, or mix tools. For example, Claude Code can organise work and Codex can build a change. If
+your project enables hosted reviews, the Codex app on GitHub can review a pull request. Direct
+assignments use the work's required tier and effort and the model families available in the launcher.
+See [roles and tool choices](tasks/roles.md) for how assignments are made and recorded.
 
 The kit supplies files for Claude Code and Codex, and shared skills for tools including Copilot.
 It adds Kiro and Antigravity files where it detects their use. Coverage varies by tool. GitHub is the
@@ -193,11 +197,15 @@ check a project runs that the list leaves out.
 
 ## Slots
 
+From the project root, run `node core/scripts/rule.mjs --slot "quick check"` to see which wording a rule
+uses, where it comes from and what applies if you omit the row. For live settings, consult the named reader.
+
 Where projects differ only in a name, a path or an example, the core leaves a **slot**, in italics (*progress file*),
 and a manifest's row says what fills it. A task is a project's unit of work; the main lane is its queue.
 Each slot carries the mark `tasks/rules.md` asks ("What can be read is never asked or declared"), in the third
 column; a row overrides what was read and the default alike, and a slot with no row takes them, so no row is asked
-for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit still writes its rows.
+for. The starter kit still writes its rows. Scripts take the names, marks and defaults from [slots.json](scripts/slots.json).
+`scripts/manifest-reads.mjs --core` checks the marks and that this table agrees.
 
 | Slot | What the project fills in | Mark |
 | --- | --- | --- |
@@ -212,10 +220,10 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 | *descriptions* | every place that describes what a change changes, for each kind of reader | choice: left out, the project's README and `AGENTS.md` |
 | *copies check* | the check that fails a new copy, and its config for `scripts/copies.mjs` | choice: left out, `core/scripts/copies.mjs` with `checks/copies.json`, which the starter kit writes |
 | *size marks* | the reading-size check's marks, its config for `scripts/reading-size.mjs` | choice: left out, `checks/sizes.json` |
-| *shape check* | the check of how the code is put together, and its config for `scripts/shape.mjs`, in backticks: the project's names for its systems, its marks and its suites' time marks (`tasks/code-shape.md`), and what the tests cost: the suites moved off a pull request for their time ("slow"), the tests never selected out ("select.proof"), those that reach every file and the files no test reads, what a test imports that opens a screen, the time mark on a push's checks ("wait"), the hours mark on the median wait from ready to merge ("merge-wait", 8 where none is given), the days mark past which an open bug is counted ("bug-age", 7 where none is given) and the seconds from which a measurement runs outside the session ("long", an hour where none is given) (`tasks/tests.md`, `tasks/test-runs.md`, `tasks/test-writing.md`) ; or `none` with the owner's reason, which turns the check off, then the config's path where it is not the starter kit's (`tasks/code-shape.md`, "Only the owner turns the shape check off") | choice: left out, `checks/shape.json`, which the starter kit writes |
+| *shape check* | the check of how the code is put together, and its config for `scripts/shape.mjs`, in backticks: the project's names for its systems, its marks and its suites' time marks (`tasks/code-shape.md`), and what the tests cost: the suites moved off a pull request for their time ("slow"), the tests never selected out ("select.proof"), those that reach every file and the files no test reads, what a test imports that opens a screen, the time mark on a push's checks ("wait"), the hours mark on the median wait from ready to merge excluding time labeled `needs-owner` ("merge-wait", 8 where none is given), the days mark past which an open bug is counted ("bug-age", 7 where none is given) and the seconds from which a measurement runs outside the session ("long", an hour where none is given) (`tasks/tests.md`, `tasks/test-runs.md`, `tasks/test-writing.md`) ; or `none` with the owner's reason, which turns the check off, then the config's path where it is not the starter kit's (`tasks/code-shape.md`, "Only the owner turns the shape check off") | choice: left out, `checks/shape.json`, which the starter kit writes |
 | *dose* | `in debt`, `paying down` or `in standard`, in backticks, where the project's owner names the state its codebase is cleaned and audited by (`tasks/cleaning.md`) | read: the state the shape check's baseline shows (`scripts/dose.mjs`) |
 | *mutation tool* | the command, in backticks, that runs the project's mutation tool, a tool of development only, the project's own or one of the core's list, on the lines given in `{lines}` (`./<file>:<first>-<last>`, each file told from `./`, which a tool that matches names as text takes off, joined by commas, so a file of the code whose name holds a comma is refused) and writes its report to `{report}` in the form `scripts/strength-report.mjs` sets out for any tool (`tasks/test-strength.md`; `scripts/strength.mjs` runs it, with no shell); or `none`, in backticks, with its reason, where the core's list (`scripts/mutation-tools.json`) gives no tool for the project's code and tests or the owner turns the measure off | read: by `scripts/mutation-tools.mjs`, which the starter kit runs and its `--write` after it: the core's list's tool for the languages of the project's code by their endings, whether it has tests and what the project's package list runs them with; a command of the project's own tool, or a `none` with a reason of the owner's own, overrides it |
-| *private records* | the private repository of the *owner's account*, as `<owner>/<repository>` in backticks, where the details of a weakness the host's private report could not take stand as issues any session of the owner's can write and pick up (floor rule 9, "A private record any session can write") | choice: left out, none: a weakness is fixed at once with no record but the messages that pass it on |
+| *private records* | the private repository of the *owner's account*, as `<owner>/<repository>` in backticks, for confidential hand-offs ("Recovering work" in `tasks/hosts.md`) and, separately, weakness reports the host refused (floor rule 9, "A private record any session can write") | choice: left out, none: a weakness is fixed at once with no record but the messages that pass it on |
 | *audits* | the folder that holds the reports of the audits of how its code is put together, each named by its day (`tasks/cleaning.md`) | choice: left out, `docs/audits/` |
 | *large file* | how large a file is before it is never read whole | choice: left out, past about 50 KB |
 | *one at a time* | what is built side by side but merges only in the *progress file*'s order (`tasks/planning.md`) | choice: left out, the main lane's tasks |
@@ -336,21 +344,20 @@ its security: `SECURITY.md`.
 ### Direct review here
 
 Use the policy, checks and host requirements **already in force** to amend or replace them.
-A proposed evaluator or preview cannot approve its own adoption. Keep hosted ChatGPT and Codex
-reviews disabled in this repository. The owner removed `security-review` from the Proc ruleset's
-required checks on 15 December 2026. Check the
-[effective rules](https://github.com/HaakTuah/agent-core/rules) at integration. Require both
-review statuses to pass and verify the actual reviews. Only an already adopted floor rule can
-permit [review recovery](setup/review-recovery.md) for a later amendment with a pending
-review status. Every host requirement still applies.
+This repository uses direct review. Keep hosted ChatGPT and Codex reviews disabled.
+Verify the actual reviews and require both review statuses to pass, even where GitHub does
+not require them. Check the [effective rules](https://github.com/HaakTuah/agent-core/rules)
+at integration. Only an already adopted floor rule can permit
+[review recovery](setup/review-recovery.md) for a later amendment with a pending review
+status. Every host requirement still applies.
 
 #### Which policy runs in a project
 
-The updated reusable workflow supplies `REVIEW_BASE` from its checkout of the default branch.
-For PRs into that branch it uses **combined** review unless the project chooses paired checks.
-A stock sync updates the pin. No hosted AI, second provider, new job or account setting is
-needed. An older caller that supplies no checkout keeps the earlier checks, as do other targets.
-Read the effective caller, pin and policy from the default branch.
+The reusable workflow supplies `REVIEW_BASE` from its checkout of the default branch. For PRs
+into that branch it uses **combined** review by default. To see which policy applies, read the
+effective caller, pin and policy from the default branch. Older workflow pins that do not supply
+`REVIEW_BASE` and PRs into other branches keep the earlier paired checks. A routine sync brings
+the new pin without adding hosted AI, a second provider, a job or an account setting.
 
 To keep the earlier **paired** checks, first merge a reviewed change putting
 `{"mode":"paired"}` in the project's own `.github/review-policy.json`. Do this before the sync
@@ -366,7 +373,9 @@ separately even when the statuses pass. A mode change never alters host settings
    and head and the diff. Follow `tasks/reviews.md` for stance, applicable design and
    protections. One session can cover these in the code review. Use another supported tool
    if helpful or a separate session of the same tool. Check actual access, assignment,
-   capabilities and replies. Keep any refusal. Require proof for each uncovered outcome.
+   capabilities and replies. Record the tool, requested model and effort, and the observed model
+   and effort where verified. Mark unobserved settings as unknown. Keep any refusal. Require
+   proof for each uncovered outcome.
 2. Post the reader's answer as a new, unedited PR comment after the last ready mark.
    Use full lowercase commit IDs, the actual default branch tip for the base (the PR's
    reported base can lag) and distinct local aliases for the sessions. Start each alias with

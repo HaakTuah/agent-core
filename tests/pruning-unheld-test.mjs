@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { MARKS, formsMend, list, readUnheld } from "../scripts/pruning-list.mjs";
 import { entryFile } from "../scripts/holder-form.mjs";
+import { counts, holders } from "../scripts/holders.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { R, still, loud, floor, own, numbers, named, p, cases } from "../scripts/pruning-scratch.mjs";
 
@@ -68,6 +69,24 @@ fs.rmSync(path.join(scratch, "reports", "unheld"), { recursive: true, force: tru
 const plain = readUnheld(scratch);
 let linked = null;
 try { at2({}); fs.writeFileSync(path.join(scratch, "outside.json"), '{"rule": "tasks/a.md: One", "mark": "goes"}'); fs.symlinkSync(path.join(scratch, "outside.json"), path.join(scratch, "reports", "unheld", entryFile("tasks/a.md: One"))); linked = readUnheld(scratch); } catch { linked = null; }
+
+// #2755: a proposal for an unheld core-only rule stays alongside the floor and module proposals.
+const moduleRule = "tasks/x.md: Pending", ownRule = "core-changes/x.md: Pending";
+const nowHeld = "core-changes/x.md: Held", gone = "core-changes/x.md: Removed";
+fs.mkdirSync(path.join(scratch, "tasks"));
+fs.mkdirSync(path.join(scratch, "core-changes"));
+fs.mkdirSync(path.join(scratch, "scripts", "holders"), { recursive: true });
+fs.writeFileSync(path.join(scratch, "tasks", "x.md"), "**Pending.** A task rule.\n");
+fs.writeFileSync(path.join(scratch, "core-changes", "x.md"), "**Pending.** A core-only rule.\n\n**Held.** Another core-only rule.\n");
+fs.writeFileSync(path.join(scratch, "scripts", "holders", entryFile(nowHeld)), JSON.stringify({ rule: nowHeld, holder: "audit, in part" }));
+const classified = holders(scratch, []), moduleCounts = counts(classified), ownCounts = counts(classified.own);
+const current = at2(Object.fromEntries([moduleRule, ownRule, nowHeld, gone].map(key => [key, { mark: "check", why: "a script reads it" }])));
+const scoped = list({ all: [...classified.rules, ...classified.own.rules], starts: new Set(), record: rec(), none: moduleCounts.none, ownNone: ownCounts.none, ...current });
+ok(!classified.wrong.length && !current.wrong && moduleCounts.all === 1 && moduleCounts.none.length === 1 && ownCounts.all === 2 && ownCounts.none.length === 1 && ownCounts.part === 1
+  && scoped[0].startsWith("- No holder: 1 rule (") && scoped.some(l => l.startsWith(`- ${moduleRule}: no holder`)) && !scoped.some(l => l.startsWith(`- ${ownRule}:`)),
+  "the floor and module list and count exclude core-only rules, which the holder reader counts separately", scoped.join("\n"));
+ok(scoped.find(l => l.startsWith("- Proposed for a rule")) === `- Proposed for a rule that now has a holder or no longer stands, to take out of \`reports/unheld/\`: ${nowHeld}; ${gone}.`,
+  "a standing unheld core-only proposal stays, while a partially held and a removed core-only rule are flagged", scoped.join("\n"));
 fs.rmSync(scratch, { recursive: true, force: true });
 ok(!none0.wrong && !Object.keys(none0.proposals).length && !empty.wrong && !Object.keys(empty.proposals).length, "no folder, or an empty one, reads as no proposals");
 ok([bad, nameless, listed, nulled, stray].every(r => /Mend: \S+ \S/u.test(r.wrong) && !Object.keys(r.proposals).length) && /Mend: rename the file to k\.json/u.test(misnamed.wrong) && /"other", which an entry does not read\. Mend: /u.test(extra.wrong) && /e\.json/u.test(seen.wrong) && seen.proposals["tasks/a.md: One"].mark === "goes",

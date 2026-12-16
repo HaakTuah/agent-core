@@ -61,8 +61,8 @@ A redirect's target the session may ask for anew, held to the same bound. The ad
 each page's address and the date read, which the session takes as data. Where the adviser
 cannot tell the address and the questions are such, or its tool's part names no such helper its session can start, the
 read goes to the owner. The adviser counts each such read with its host, and
-each refusal a read cannot stand in for (a tool's own call to the host, for one), and names the count to the owner in
-its daily tally (`roles/adviser.md`); where a host's refusals persist, the owner weighs the environment's network
+each refusal a read cannot stand in for (a tool's own call to the host, for one), and includes the count in
+its daily tally for the next briefing (`roles/adviser.md`). Where a host's refusals persist, the owner weighs the environment's network
 again. That network is a setting of the environment, the hosts it allows, which the owner alone gives in the cloud's
 settings for it. It does not mean that a write, a sign-in, a credentialed call or a step auto mode refused goes to the
 adviser: each goes to the owner; nor that the adviser or any other session changes an environment; nor that where no
@@ -80,7 +80,10 @@ orchestrator and the adviser, at each wake, write the records the way gives of t
 that they can read (in the cloud, the session tool's own record of each) to a file outside the clone and give it to
 `core/scripts/session-watch.mjs --sessions <file>`, which names, with its link, each with no repository attached, each
 whose tool condenses above the point the project sets, and each past that point (the core's hand-over mark where it
-sets none), past $40, or waiting on a person (a permission prompt or a question) for over 30 minutes; the adviser brings each waiting one to the owner, with its link and the line to type.
+sets none), past $40, or blocked for over 30 minutes (possibly a permission prompt or a question).
+Investigate the actual prompt and who can resolve it. A blocked state or a timer alone never warrants
+an interruption. The adviser handles any owner action under "Owner decisions" (`tasks/tools.md`),
+including the link and exact response needed.
 The one condition that changes it: a session that truly cannot have the repository attached says so when it starts,
 as its starter's brief asks it to, since it holds no copy of this rule, and its starter keeps its work in one session rather than splitting it across two. It does not mean a session reads
 more than its task needs. Reason: without the project's settings a session can condense too late and run up

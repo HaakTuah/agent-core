@@ -9,7 +9,7 @@
 //   project         in a project, not in the core
 //   kind:<word>     in a kind of project alone (game, screen, repositories, team, sold)
 //   fact:<word>     where a fact read from the host or the files holds (private, public, github, a language, a tool)
-// A block that applies and names a slot of the manifest (README.md, "Slots") counts as read through a placeholder.
+// A block that applies and names a slot of the manifest (scripts/slots.json) counts as read through a placeholder.
 // A repository's profile is the tags it meets (the tags file's "core" for the core; --is for a project, which meets
 // `project`); of what a role reads at its start, of what each kind of task calls for, of each file and of all, it
 // prints the bytes under each tag, the bytes that apply, behind a placeholder and not about the repository, and both
@@ -20,7 +20,7 @@
 // record cannot skip one. The tags file stands for the commit it read ("read"): run there, it gives the record's sums.
 // It reads files and writes none of its own; in a copy, loading `marked` may run the copy's installer once
 // (packages.mjs). It imports Node's own modules, `marked` through markdown.mjs, and the scripts beside it:
-// file-size.mjs, guards.mjs, markdown.mjs, mend.mjs, own-read.mjs, owner-yes.mjs (for `asks` alone) and reading.mjs.
+// file-size.mjs, guards.mjs, markdown.mjs, mend.mjs, own-read.mjs, slots.mjs, owner-yes.mjs (for `asks` alone) and reading.mjs.
 // Through those two last it loads code that calls `git` and `gh`, which runs nothing on import and none of which it calls.
 //
 //   node scripts/applies.mjs <tags>                                  the core as it reads itself
@@ -37,6 +37,7 @@ import { readOwn } from "./own-read.mjs";
 import { asks } from "./owner-yes.mjs";
 import { FLOOR, FLOOR_WHEN, kindsOf, leftOut, library, reading, taken } from "./reading.mjs";
 import { own } from "./own-mend.mjs";
+import { slotDefinitions } from "./slots.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const TAG = /^(?:always|core|project|(?:kind|fact):[a-z][a-z0-9-]*)$/u;
@@ -58,11 +59,6 @@ export function blocks(text, md) {
   });
 }
 
-// The slots of the manifest, from README.md's table under "Slots": each italic name in a row's first cell.
-export function slots(readme) {
-  const part = String(readme).split(/^## Slots\s*$/mu)[1]?.split(/^## /mu)[0] ?? "";
-  return [...new Set(part.split("\n").filter(l => /^\|\s*\*/u.test(l)).flatMap(l => [...l.split("|")[1].matchAll(/\*([^*]+)\*/gu)].map(m => m[1].trim())))];
-}
 // (in single asterisks, a name wrapped across lines too: a bold phrase of the same words names no slot)
 const escaped = s => s.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 const named = (text, names) => names.some(n => new RegExp(`(?<!\\*)\\*${n.trim().split(/\s+/u).map(escaped).join("\\s+")}\\*(?!\\*)`, "u").test(text));
@@ -147,7 +143,7 @@ export const renderLine = s => {
 // whether its rules are rendered.
 export function report({ tags, profile, md, manifest = null, tool = "claude", root = ROOT }) {
   const lib0 = library(root, ""), lib = manifest === null ? lib0 : taken(lib0, leftOut(manifest), "core/");
-  const read = f => readOwn(path.join(root, f), { root }), names = slots(read("README.md")), out = [], untagged = new Map();
+  const read = f => readOwn(path.join(root, f), { root }), names = [...slotDefinitions(root).keys()], out = [], untagged = new Map();
   const add = (name, files) => { const s = measure(files, read, tags, profile, names, md); out.push(line(name, s)); for (const [f, k] of s.untagged) untagged.set(`${f} ${k}`, true); return s; };
   const starts = new Map(Object.values(lib.roles).map(x => x.name).sort().map(r => [r, add(`start, ${r}`, reading(lib, { role: r, tools: [tool] }).start)]));
   for (const [k, files] of kindsOf(lib)) add(`kind ${k}`, files.filter(f => f in lib.modules || f in FLOOR_WHEN));

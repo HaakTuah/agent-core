@@ -1,6 +1,6 @@
 {
   "rule": "roles/orchestrator.md: One yes covers a whole job",
-  "behind": [133, 134, 137, "#594", "#1413.2", "#2242", "#2697.2"],
+  "behind": [133, 134, 137, "#594", "#1413.2", "#2242", "#2697.2", "#2697.9"],
   "number": "correction: misread; outcome: fast",
   "noCheck": "A record cannot establish which operations remain feasible or what a prior decision covered."
 }

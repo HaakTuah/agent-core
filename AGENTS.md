@@ -1,18 +1,15 @@
 # agent-core
 
-This file is the core's own, which a project's copy of the core leaves out: a session working in a project follows the
-project's own `AGENTS.md` (`README.md`, "The copy's own files").
-
-The shared core of the owner's agent-built projects: a floor every project takes whole and modules each project picks
-(`README.md`).
+This core serves the owner's agent-built projects. Copies omit this file. In a project follow
+its own `AGENTS.md` (`README.md`, "The copy's own files"). Each takes the whole floor and picks modules.
 
 ## The core this repository takes
 
-The floor whole, and every module but those "Not taken" below gives its reason for.
-`scripts/own-modules.mjs` fails a module of `roles/shared/`, `tasks/`, `tools/` or `kinds/` this section neither names
-nor gives one. A builder reads these whole at the start of every task (Claude Code imports them); what else a task calls for, and
-what another role reads, `node scripts/reading.mjs <role> --issue <its line's issue>` prints (`tasks/tools.md`, "One
-script says what to read"):
+The whole floor and all modules except "Not taken" below. `scripts/own-modules.mjs` fails any
+module of `roles/shared/`, `tasks/`, `tools/` or `kinds/` neither named nor excused here.
+For additional or other roles' readings run `node scripts/reading.mjs <role> --issue <its line's issue>`
+(`tasks/tools.md`, "One script says what to read"). Builders read these whole at every task's
+start (Claude Code imports them):
 
 @floor/security.md
 @roles/builder.md
@@ -20,12 +17,10 @@ script says what to read"):
 @roles/shared/inbox.md
 @roles/shared/work-flow.md
 
-The last is read so that whoever builds here finishes the PR. Its sync of a copy of
-the core in "Sessions" has nothing to act on here, which holds none.
+The last makes builders finish their PRs. Its "Sessions" sync has no copy here to act on.
 
-Read at the start of every task too: by Claude, `tools/claude.md` (`CLAUDE.md` imports it); by a session of any
-other tool, `tools/other-builders.md` and its tool's part (`tasks/tools.md`, "Each tool's part"),
-which its entry file pulls in.
+Also read at every start, via the tool's entry file, `tools/claude.md` for Claude (`CLAUDE.md` imports
+it), otherwise `tools/other-builders.md` and the tool's part (`tasks/tools.md`, "Each tool's part").
 
 Read on need, as its opening line says: the files of `floor/topics/` and `core-changes/`, `floor/threat-model.md`,
 `tasks/roles.md`, `tasks/helpers.md`, `tasks/reviews.md`, `tasks/review-record.md`, `roles/shared/review-guidelines.md`,
@@ -36,14 +31,12 @@ Read on need, as its opening line says: the files of `floor/topics/` and `core-c
 
 Not taken, each for its reason:
 
-- `kinds/game/game-design.md`: the core is no game; it has no players or rules of play, all that module governs.
-- `kinds/screens.md`: the core has no screen, so none of its points, critique or checks has anything to act on here,
-  and `scripts/screens.mjs` is held by its test alone.
-- `tasks/users-data.md`: the core's users are projects, not people.
+- `kinds/game/game-design.md`: no game, players or rules of play.
+- `kinds/screens.md`: no screens to critique or check. Only its test holds `scripts/screens.mjs`.
+- `tasks/users-data.md`: projects use the core.
 
 The slots here: the *progress file*: `QUEUE.md` ("The queue"); the *milestone*: a batch and its release ("One batch,
-then one release"; #322), and of `tasks/planning.md` the point on a task's release and `tasks/core-reading.md` (#259 is its
-reading here) have nothing to act on here, which holds no copy; the *report*: the PR's description (`reports/` keeps
+then one release"; #322), no copy for `tasks/planning.md`'s release point or `tasks/core-reading.md` (#259 here); the *report*: the PR's description (`reports/` keeps
 those written before 12 November 2026, the staged cases' record and the trial's); the *audits*: `reports/`; the *choice records*:
 `CHOICES.md`, a file each in `choices/` (#870); the *shape check*: `scripts/shape.mjs` with `.github/shape.json` (one system, the scripts, as `CHOICES.md` records);
 the *mutation tool*: `node scripts/stryker.mjs --tool tests/mutation --report {report} {lines}`, Stryker at the version
@@ -51,9 +44,8 @@ the *mutation tool*: `node scripts/stryker.mjs --tool tests/mutation --report {r
 the archive is `archive/instructions.md`, the items behind each rule listed in `scripts/holders/`; the *settling references* and the *descriptions*:
 `README.md`; the *copies check*: `scripts/copies.mjs` on `.github/copies.json`, in
 `tests.yml`, its baseline empty (#259); the *owner's account*: `HaakTuah`; the *private records*: none until a session creates `HaakTuah/private-records`, private, on the owner's yes in that session, and then that repository (#2356, point 4); the *users get*:
-`releases`, its users taking the core from a release or, following `main`, from its newest commit whose checks all
-passed (#733); *one at a time*: the queue's lines
-that change the same file, and all that add to what a role reads at its start, whose caps they share; the
+`releases`, or latest green commit for followers of `main` (#733); *one at a time*: lines changing
+the same file and all growing any role's start (shared caps); the
 *design-checked PRs*: those that add or change a rule of the floor or the modules; the *review reference*: the line's
 issue, with the owner's words quoted on it; the *tools*: the core's defaults (`tasks/roles.md`); the *pace*:
 "Pace" below and `roles/orchestrator.md`; the *hard work*: a new or changed rule; the *size marks*: the marks
@@ -64,10 +56,12 @@ before finishing, builders using any tool here run the local checks in `tasks/re
 Defer only what required host checks will cover. Outside a PR or where no host checks are due,
 run the suites above in full. Every file here is protected (`SECURITY.md`).
 
+For confidential decisions and hand-offs see "Recovering work" in `tasks/hosts.md`.
+
 ## The queue
 
-A task is a line of `QUEUE.md`; its issue is the item and its spec, read with the note that gathers it where
-one says it does, and its conditions stand there. The main lane is the lines in order.
+Each `QUEUE.md` line is a task. Its issue and any gathered note give its spec and conditions.
+The main lane follows file order.
 
 - **An idea is built only from a line, and a line joins in a PR of its own.** A new or changed rule
   joins only where that PR relays the owner's yes to its issue, as the chat session records it ("Whose words an issue
@@ -133,22 +127,24 @@ one says it does, and its conditions stand there. The main lane is the lines in 
 - **An orchestrator may work the file** when the owner starts it or directs the adviser to
   (`roles/adviser.md`). Even with no free line, stop only under "One yes covers a whole job" in `roles/orchestrator.md`.
   Skip the sync and `setup/sync-notes.md` steps here. Nothing changes it. Reason: the core has no copy. Held by nothing yet.
-- **One batch, then one release** (#1413, point 4). By default a batch is the lines of the file merged since the
-  commit the newest release stands on, and the release after it is cut on the owner's standing word (`core-changes/releases.md`, "A release is cut
-  on the owner's word"; #2355). Its trial is due once ten lines have merged since that commit, or seven
-  days have passed since it with at least one merged, as `node scripts/release-due.mjs` counts them, a line merged
-  where its issue's close was made by a merged PR or an account that can write, a close it cannot read
-  named and not counted. The one condition
-  that changes it: the file holds no line a session can take, no PR of a session's is open, every check on `main`'s
-  newest commit has passed and no open issue is left that is to be queued; then the trial is due whatever the count.
-  The trigger is the scheduled look's issue "A release's trial is due", or the orchestrator finding the queue worked
-  through: the orchestrator gives the trial a lane, and the cut follows its record's merge by
-  itself (`.github/workflows/release.yml`); the lines that merge after the commit tried go to the
-  next batch. It does not mean that a second trial is due while a trial's
-  record that holds no cut, past the newest release, stands, save a renewed one (#2413), nor that a line waits for a
-  release. Reason: a big batch
-  held every fix in it back for weeks, and points 1, 3 and 5 of #1413 made each release cheaper. Held by `tests/release-due-test.mjs` (the
-  count, the marks and the look's issue); that the orchestrator starts the trial, by nothing yet.
+- **One batch, then one release** (#1413, point 4). Batch queue lines merged since the latest
+  release commit. Trial due after ten lines or seven days with one or more, from that commit.
+  `node scripts/release-due.mjs` counts closes by merged PR or writer, naming unreadable closes
+  without counting them. The one condition that changes it makes trial due at any count with no
+  available line, open session PR or open issue to queue and all checks green on latest `main`.
+  No repeat while an uncut trial record past the newest release stands, save renewal (#2413).
+  On the look's "A release's trial is due" or finding the queue worked through, the orchestrator
+  assigns a trial lane. Its record's merge triggers the cut (`.github/workflows/release.yml`, standing
+  authority under `core-changes/releases.md`, #2355). Merges after the tried commit join the next batch.
+  - Ship 10 (#2474) before 11 (#2537). Advance both now. Favour blockers, critical paths, valuable
+    work underway, features then upkeep, adjusting for urgency, risk or measured gains. Keep draft,
+    isolation, trial and publication holds. No line waits for release. Backlog clearance is no gate.
+  - Apply "Owner decisions" (`tasks/tools.md`). Use existing records in substantive reports for
+    each release's requirements met and left, #692 point 7 and further trial, dependencies cleared
+    and left, features vs support, integration rate, inventory, material idle capacity and why,
+    routing, failure, rework and cost evidence.
+  - Reason: large batches delayed fixes. Held in part by `tests/release-due-test.mjs` (counts,
+    marks and look's issue). Nothing checks dispatch or reporting.
 - **A batch is sized by what the projects can take:** once its release is synced, the count of "The core is measured
   as a feature is" is taken again in each of the owner's projects and named to the owner, who sizes the next by it, the marks of `scripts/release-due.mjs` changed on the owner's
   word. It holds back no line the owner has said yes to: there is no pause on new rules.

@@ -39,9 +39,9 @@
 //     (release-due.mjs; #1413, point 4); and of the
 //     choices that are hard to undo (choices.mjs), the pass over them twice a year, and a sign written in a measure the
 //     shape check keeps, while it holds.
-//   - Ready pull requests that wait past the mark (merge-wait.mjs; #2217): while the median hours from the last merged
-//     pull requests' marking ready to their merge stand past the shape check's mark "merge-wait", in the core and in
-//     every project, with where the hours of those past it went; the orchestrator starts no new lane while it stands.
+//   - Ready pull requests that wait past the mark (merge-wait.mjs; #2217, #2343): while the median adjusted for owner
+//     time exceeds "merge-wait", with the elapsed breakdown described in tasks/test-runs.md ("Ready work has a time mark").
+//     The lane hold and its urgent defect exception are in roles/orchestrator.md ("A new lane only where it merges sooner").
 //   - Bugs left open past the mark (bug-age.mjs; #2222): while an open bug stands past the shape check's mark "bug-age"
 //     in days with no fix in flight, as the open pull requests listed above show, and a state that does not say it
 //     waits, in the core and in every project, oldest first, those that wait apart.

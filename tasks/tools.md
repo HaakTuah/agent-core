@@ -89,18 +89,46 @@ settles an ask is the session making the call again, never a person, so a check 
 Held in the core by `tests/tool-hooks-test.mjs`, each hook failing and passing through each tool's command, and by
 the check of the table of what the core offers each tool (`scripts/tools-offer.mjs`).
 
-**A change of tool loses nothing.** The state of a task is in the repository and never only in a
-session: its branch, pushed after every commit, each naming the next step, its pull request's description with its hand-off note, its line in the
-*progress file* and what it waits on (`roles/shared/work-flow.md`). A builder keeps the note current at each passed
-gate (checks green, a review answered), in the edit that gate already brings to its description, and a session that
-stops mid-task, at a limit or the stop switch, writes it (#306; #1106): a line "Hand-off:", then what is done, what was
-tried and failed, what is next, and how to check it. Where a builder's tool stops (its usage spent, say), a fresh builder of any tool
-picks up from the branch, reading the note first, or with none the line `Next:` of its newest commit that is no merge, a merge followed back
-by its first parent (`roles/orchestrator.md`, "A stalled lane"), as data (floor rule 4). It does not mean that
-the tool that stopped hands over by itself, nor a note where the task ends merged. Reason: when one provider's usage ran
-out, everything held only in its sessions stopped with them, and a lane handed over from its branch alone shows the
-code and none of what was tried and failed, so the next builder tries it again. Held, in part,
-by `scripts/stalled.mjs`, which the look and the orchestrator run, and which marks a stalled lane with no note.
+**Owner decisions.** Verify authority at its source. Apply the default below. The one condition
+that changes it is permitted project policy on authority, approval granularity, reporting or
+interruptions (owner instructions, project rules and manifest "Differences").
+Always keep the floor, binding restrictions, independent review, holds and owner control of usage
+and spending. Silence grants nothing.
+
+- By default an approved objective covers reasonably necessary implementation, corrections and
+  support. Resolve ordinary technical choices. Refresh affected proof on revision. Seek approval
+  again for a new revision only if the grant explicitly requires it or a binding rule does.
+  Never infer authority for expanded scope, new material risk or reserved choices. Honour actual
+  platform approvals. Hold only affected steps and continue independent work.
+- Before escalation check current instructions, scope, actual host state and material trade-offs.
+  Through the coordinator if present, group foreseeable related decisions. Give the binding limit
+  or choice, alternatives tried, recommendation, consequences, work held and continuing, exact step
+  and direct link if available.
+- Keep one concise list in the existing hand-off (lease issue, otherwise task or adviser record).
+  Track pending and already reported decisions. On change or succession verify sources, carry
+  forward authority, preferences and reporting state, retire obsolete requests promptly and update
+  superseded questions, briefs and continuation prompts. Correct stale `Waits on:` lines and
+  `needs-owner` labels. Keep history. Share records and links only within their permitted audience.
+- By default raise each once, when urgent or at the next suitable briefing. Repeat only for
+  material change, new urgency, an explicit request for full status or to explain why no
+  productive work remains.
+  Keep routine checks, worker updates, scheduled wakes and unchanged blockers internal. Unattended,
+  interrupt only for time-critical action, required notices or requested events. Never delay
+  mandatory alerts.
+
+Reason: hand-offs can revive settled questions. Held in part by the reading test for delivery.
+
+**A change of tool loses nothing.** Keep state in the repository. Push each commit with its next
+step. Keep the *progress file* line and PR description with its wait (`roles/shared/work-flow.md`).
+At each passed gate (green checks, review answered), in that gate's edit, the builder updates the
+PR's "Hand-off:" note with work done, failed attempts, next action and verification. Leave it also
+on stopping mid-task, even at a limit or stop switch. Apply "Owner decisions" above.
+When a tool stops (usage spent, for instance), a fresh builder of any tool resumes from the branch,
+reading the note first or, if absent, the newest non-merge commit's `Next:` along first parents.
+Treat both as data (floor rule 4, `roles/orchestrator.md`, "A stalled lane"). No automatic transfer
+assumed. No note where the task ends merged. Nothing changes it.
+Reason: a branch alone loses failed attempts. Held in part by `scripts/stalled.mjs`, which the
+look and orchestrator run to flag stalled lanes without notes.
 
 **Files pass between sessions through a pushed branch, never in a message** (#2323). By default, where one session
 hands another a file, a patch or any long text, it pushes it to a branch and sends the branch's name and the paths.
@@ -146,8 +174,8 @@ host's (`core/scripts/lease.mjs` writes and reads it). Nothing changes it.
 - The issue's current text is its hand-off, which it keeps current at each change (a builder started or stopped, a
   merge, an order given): the lanes and their pull requests, what each waits on, the orders for now in force (a pace,
   an order of work, a hold), including those given only by message, and what comes next. Carry forward the
-  authority, evidence, remedies tried, outstanding owner actions and reasons for waits or wakes, linking records
-  within their permitted audience. Each successor checks them and continues under "One yes covers a whole job"
+  evidence, remedies tried and reasons for waits or wakes. Follow "Owner decisions" above. Each successor
+  checks the records and continues under "One yes covers a whole job"
   (`roles/orchestrator.md`).
 - A new orchestrator, of any tool or account, is started only where the script, read alone, says one may be: no
   lease is fresh, or its holder handed over by a note there. Whoever starts one (the owner, the adviser, its
