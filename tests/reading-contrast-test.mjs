@@ -1,0 +1,112 @@
+// #692. A rule can leave required reading without leaving the lookup or failure message.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { gitExec } from "../scripts/git-entry.mjs";
+import { projectIn } from "../scripts/holders-scratch.mjs";
+import { contrast } from "../scripts/reading-contrast.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
+
+const start = "floor/security.md", module = "tasks/example.md";
+const note = "**Handle with care.** Keep café text.", key = module + ": Handle with care";
+const opening = "# Example\n\nRead for the kind `sample` or the path `src/`.\n\n";
+const check = "scripts/check.mjs", holder = "check: " + check;
+const task = { tool: "codex", kinds: ["sample"], applicable: [key] };
+const project = projectIn(scratchDir("contrast-"));
+function setup(files = {}, holds = { [key]: holder }) {
+  return project({ [start + ": Always"]: "check: GitHub's ruleset on the default branch", ...holds }, {
+    "AGENTS.md": "# Core", [start]: "# Floor\n\n**Always.** Take care.",
+    "roles/builder.md": "# Builder\n\nRead at the start by the role `builder`.",
+    "tools/codex.md": "# Tool\n\nRead by the tool `codex`.",
+    "scripts/slots.json": '[{"names":["word"],"mark":"choice","default":"default"}]',
+    [module]: opening + note, [check]: "throw new Error('never run')", ...files,
+  });
+}
+const a = setup(), hidden = setup({ [module]: opening, ["hidden/" + module]: note });
+
+test("required once, lookup still available, failure conditional, no observed reads", () => {
+  const { planned: { A, R, delta }, rows, observed } = contrast(a, hidden,
+    { ...task, paths: ["src/new"], named: [module], applicable: [...task.applicable, "Always"] });
+  const bytes = Buffer.byteLength(note);
+  assert.deepEqual(delta, { start: 0, task: -bytes });
+  assert.equal(A.files.filter(f => f.file === module).length, 1);
+  assert.equal(A.rules[0].advance, "task");
+  assert.equal(R.rules[0].advance, null);
+  assert.equal(R.rules[0].onDemand.bytes, bytes);
+  assert.deepEqual(R.rules[0].onDemand, A.rules[0].onDemand);
+  const [held] = R.rules[0].checks;
+  assert.equal(held.by, check);
+  assert.equal(held.coverage, "whole");
+  assert.equal(held.onFailure, "if printed without report");
+  assert.equal(rows[0].onDemandDelta, 0);
+  assert.equal(R.rules[1].advance, "start");
+  assert.equal(R.rules[1].checks[0].onFailure, "unknown");
+  assert.deepEqual(rows.map(r => [r.change, r.advanceDelta]), [["changed", -bytes], ["unchanged", 0]]);
+  assert.equal(observed, null);
+});
+
+test("task selection matters, unrelated file size alone shows no withheld rule", () => {
+  const other = { ...task, kinds: [] };
+  assert.equal(contrast(a, hidden, other).contrast, "unchanged");
+  assert.equal(contrast(a, hidden, { ...other, paths: ["src/new"] }).contrast, "changed");
+  const extra = setup({ [module]: opening + note + "\n\n**Other.** More text." });
+  const result = contrast(a, extra, task);
+  assert.ok(result.planned.delta.task > 0);
+  assert.equal(result.contrast, "unchanged");
+});
+
+test("explicit path spellings select the same configured test and expose the hidden rule", () => {
+  const read = opening.replace("`sample`", "`test`"), config = { "checks/shape.json": '{"tests":["tests/*-test.mjs"]}' };
+  const A = setup({ ...config, [module]: read + note });
+  const R = setup({ ...config, [module]: read, ["hidden/" + module]: note });
+  for (const cwd of [A, R]) gitExec(["init", "-q", "-b", "main"], { cwd });
+  const result = file => contrast(A, R, { ...task, kinds: [], paths: [file] });
+  const wanted = result("tests/new-test.mjs");
+  assert.equal(wanted.contrast, "changed");
+  assert.equal(wanted.planned.delta.task, -Buffer.byteLength(note));
+  for (const path of ["./tests/new-test.mjs", "tests\\new-test.mjs", "old/../tests//new-test.mjs"])
+    assert.deepEqual(result(path), wanted);
+  assert.equal(result("tests/fixture.mjs").contrast, "unchanged");
+  assert.equal(contrast(A, R, { ...task, kinds: [], paths: null }).contrast, "unknown");
+  for (const path of ["../tests/new-test.mjs", "/tests/new-test.mjs", ".git/index", ""])
+    assert.equal(result(path).contrast, "unknown");
+});
+
+test("only an absent holder field on a valid entry means no check, and check order has no effect", () => {
+  const empty = setup({ behind: { [key]: [1] } }, {});
+  assert.deepEqual(contrast(a, empty, task).planned.R.rules[0].checks, []);
+  const invalid = contrast(a, setup({}, { [key]: null }), task);
+  assert.equal(invalid.contrast, "unknown");
+  assert.equal(invalid.rows[0].advanceDelta, null);
+  assert.equal(invalid.rows[0].onDemandDelta, null);
+  const first = [holder + ", in part", "check: scripts/a-check.mjs, in part"];
+  const ordered = values => setup({}, { [key]: values });
+  assert.equal(contrast(ordered(first), ordered(first.toReversed()), task).contrast, "unchanged");
+});
+
+test("format, wording, check coverage and delivery moment are distinct", () => {
+  const wrapped = setup({ [module]: opening + note.replace("Keep ", "Keep\n  ") });
+  assert.equal(contrast(a, wrapped, task).contrast, "format-only");
+  const moved = setup({ [module]: opening, "tasks/new.md": opening + note }, { "tasks/new.md: Handle with care": holder });
+  assert.equal(contrast(a, moved, { ...task, applicable: ["Handle with care"] }).contrast, "format-only");
+  assert.equal(contrast(a, setup({ [check]: "different" }), task).contrast, "changed");
+  const other = setup({ [module]: opening + note.replace("Keep", "Drop") });
+  assert.equal(contrast(a, other, task).contrast, "changed");
+  const partial = contrast(a, setup({}, { [key]: holder + ", in part" }), task);
+  assert.equal(partial.contrast, "changed");
+  assert.equal(partial.planned.R.rules[0].checks[0].coverage, "partial");
+  const earlier = setup({ "roles/builder.md": "# Builder\n\nRead at the start.\n\n**Reads at its start:** `tasks/example.md`." });
+  assert.equal(contrast(a, earlier, task).planned.R.rules[0].advance, "start");
+});
+
+test("an unreadable selection, lost rule, ambiguous lead or missing check stays unknown", () => {
+  const lost = setup({ [module]: opening });
+  const result = contrast(a, lost, task);
+  assert.equal(result.contrast, "unknown");
+  assert.equal(result.rows[0].advanceDelta, null);
+  assert.equal(result.planned.R.rules[0].missing, "unique rule");
+  assert.equal(contrast(a, setup({ [start]: note }), { ...task, applicable: ["Handle with care"] }).contrast, "unknown");
+  for (const bad of [setup({}, {}), setup({}, { [key]: "check: scripts/missing.mjs" }), setup({ "scripts/slots.json": "?" })])
+    assert.equal(contrast(a, bad, task).contrast, "unknown");
+  for (const bad of [{ applicable: [] }, { tool: "absent" }, { kinds: ["missing"] }, { named: ["tasks/missing.md"] }])
+    assert.equal(contrast(a, a, { ...task, ...bad }).contrast, "unknown");
+});

@@ -7,7 +7,7 @@ import { gitSync } from "./git-entry.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
 guardProcess();
 
-const validName = file => !/^(?:[A-Za-z]:|\/)/u.test(file) && file.split("/").every(part => part && part !== "." && part !== ".." && part.toLowerCase() !== ".git" && !part.includes("\0"));
+export const validName = file => !/^(?:[A-Za-z]:|\/)/u.test(file) && file.split("/").every(part => part && part !== "." && part !== ".." && part.toLowerCase() !== ".git" && !part.includes("\0"));
 
 // Git cannot put a file and its descendants in one index. Normally one batch is enough, but a historical list
 // can contain both sides of a file-to-directory change. Each path goes in the batch for its number of ancestors.
