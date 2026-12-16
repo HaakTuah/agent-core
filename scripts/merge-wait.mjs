@@ -64,7 +64,7 @@ function openNow(repo, gh) {
 export function measure({ repo, count = COUNT, gh = ghApi }) {
   if (!aRepository(repo)) refuse(`${JSON.stringify(String(repo)).slice(0, 80)} names no repository`, "name it as <owner>/<name>");
   const branch = defaultBranch(repo, gh);
-  const into = p => Number.isSafeInteger(p.number) && p.base?.ref === branch && timeOf(p.merged_at) !== null;
+  const into = p => p.base.ref === branch;
   const merged = lastMerged(repo, count + 1, gh, into).sort((a, b) => timeOf(a.merged_at) - timeOf(b.merged_at));
   const pulls = [];
   merged.forEach((p, i) => {
@@ -72,7 +72,8 @@ export function measure({ repo, count = COUNT, gh = ghApi }) {
     const { rows, complete } = timeline(repo, p.number, gh), done = timeOf(p.merged_at), opened = timeOf(p.created_at);
     const ready = readyIn(rows) ?? opened;
     if (ready === null || ready > done) refuse(`no valid start for #${p.number}`, "check its opening and ready times");
-    const spans = complete ? ownerSpans(rows, ready, done, opened) : null;
+    // A valid ready mark proves the pull request existed from that point if its opening could not be read.
+    const spans = complete ? ownerSpans(rows, ready, done, opened ?? ready) : null;
     pulls.push({ number: p.number, ready, merged: done, before: i > 0 ? timeOf(merged[i - 1].merged_at) : null, hours: (done - ready) / HOUR, rows, ownerSpans: spans });
   });
   const hours = pulls.map(p => p.hours);

@@ -221,13 +221,34 @@ for (const route of ["o/n", "state=open", "timeline"]) {
   const read = repo => measure({ repo, gh: r => (route === "o/n" ? r === "repos/o/n" : r.includes(route)) ? "{}" : gh(r) });
   ok(dueIssue({ repo: "o/n", manifest }, read, root, none, none).unread, `no list or branch at ${route} leaves the issue alone`);
 }
-const withClosed = rows => measure({ repo: "o/n", gh: route => route.includes("state=closed") ? JSON.stringify(rows) : gh(route) });
+const withClosed = (rows, read = gh) => measure({ repo: "o/n", gh: route => route.includes("state=closed") ? JSON.stringify(rows) : read(route) });
 for (const rows of [[{}], [pulls[0], { merged_at: "soon" }]]) {
   const unreadClosed = dueIssue({ repo: "o/n", manifest }, () => withClosed(rows), root, none, none);
   ok(unreadClosed.body === null && unreadClosed.unread, "a malformed closed pull request row leaves the issue alone");
 }
 ok(withClosed([]).read === 0 && !issue(withClosed([])).body && !issue(withClosed([])).unread,
   "a genuinely empty closed pull request list allows the issue to close");
+const firstSlow = { ...pulls[0], number: 1, created_at: at(0), merged_at: at(11) };
+const secondSlow = { ...firstSlow, number: 2, merged_at: at(12) };
+const waitHistory = route => route.includes("timeline") ? JSON.stringify(route.includes("issues/1/") ? [label(1), off(4)] : []) : gh(route);
+const bothSlow = withClosed([firstSlow, secondSlow], waitHistory);
+ok(bothSlow.laneMedian === 10 && issue(bothSlow).body, "both default-branch waits are required to establish the ten-hour hold");
+for (const bad of [{ number: undefined }, { number: 0 }, { number: -1 }, { number: 1.5 }, { base: undefined }, { base: { ref: " " } },
+  { base: { ref: 42 } }, { base: { ref: "feature..broken" } }]) {
+  const indeterminate = dueIssue({ repo: "o/n", manifest }, () => withClosed([firstSlow, { ...secondSlow, ...bad }], waitHistory), root, none, none);
+  ok(indeterminate.body === null && indeterminate.unread, "an unknown pull request identity or target leaves the hold alone", JSON.stringify(bad));
+}
+const firstOnly = withClosed([firstSlow, { ...secondSlow, base: { ref: "feature/next" } }, { merged_at: null }], waitHistory);
+ok(firstOnly.laneMedian === 8 && firstOnly.read === 1 && !issue(firstOnly).body && !issue(firstOnly).unread,
+  "a valid other branch and an explicitly unmerged pull request leave the sample");
+const missingOpening = labels => withClosed([{ ...firstSlow, created_at: "soon" }],
+  route => route.includes("timeline") ? JSON.stringify([ready, ...labels]) : gh(route));
+const unknownDraft = missingOpening([label(1)]);
+ok(unknownDraft.laneMedian === 9 && /incomplete.*#1/i.test(issue(unknownDraft).body),
+  "an unreadable opening prevents deduction for a pre-ready label");
+const knownReadySpan = missingOpening([label(3), off(5)]);
+ok(knownReadySpan.laneMedian === 7 && !issue(knownReadySpan).body,
+  "a sound interval with both events after the known ready time can still count");
 const broken = issue(held, n => inlineOf("o/n", n, r => r.endsWith("page=1") ? JSON.stringify(Array(100).fill({})) : "{}"));
 ok(/checks or comments/.test(broken.unread), "an unread second inline page leaves the issue alone");
 

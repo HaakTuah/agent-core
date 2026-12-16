@@ -19,7 +19,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { REPO } from "./core-cost.mjs";
-import { jsonWithin, parseBounded } from "./guards.mjs";
+import { aBranch, jsonWithin, parseBounded } from "./guards.mjs";
 import { readOwn } from "./own-read.mjs";
 import { read } from "./queue.mjs";
 import { reviewEvents } from "./review-comments.mjs";
@@ -178,12 +178,7 @@ function inventoryPage(text, page) {
   return rows;
 }
 
-// Git's rules for a branch name, checked without starting a process for each row.
-function branchOf(ref) {
-  if (typeof ref !== "string" || Buffer.byteLength(ref) > 255 || ref === "@" || ref.startsWith("-")) return null;
-  if (/[\u0000-\u0020\u007f~^:?*\[\\]|\.\.|@\{|\.$/u.test(ref)) return null;
-  return ref.split("/").every(part => part && !part.startsWith(".") && !part.endsWith(".lock")) ? ref : null;
-}
+const branchOf = ref => typeof ref === "string" && Buffer.byteLength(ref) <= 255 && aBranch(ref) ? ref : null;
 
 const labelName = name => typeof name === "string" && /^[^\u0000-\u001f\u007f-\u009f]{1,50}$/u.test(name) && name === name.trim();
 
