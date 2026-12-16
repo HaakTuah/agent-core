@@ -118,22 +118,28 @@ export function stopTests(dir) {
   }
 }
 
-// A test as it stands, run once for the whole run, the first fault that reaches it running it with no fault switched
-// on, and kept in the folder `asIs` for those after: { result, took }. Two faults that reach it at once may both run
-// it, each writing the same.
+// Each dispatcher is a separate process. Only the first to claim the test runs it as it stands. Its claim stays
+// in the scratch folder for the run. Others wait for the whole result, at most the test's limit and a second to
+// write it, in case the dispatcher itself stopped.
 export async function asItStands(test, asIs, run1 = once) {
   const at = path.join(asIs, `${Buffer.from(test).toString("hex")}.json`);
-  try { return JSON.parse(readOwn(at, { root: asIs })); } catch { /* (not yet run) */ }
+  const read = () => parseBounded(readOwn(at, { root: asIs }));
+  if (fs.existsSync(at)) return read();
+  try { fs.mkdirSync(`${at}.run`); } catch (e) {
+    if (e.code !== "EEXIST") throw e;
+    const until = Date.now() + (LONGEST + 1) * 1000;
+    while (!fs.existsSync(at) && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 50));
+    return read();
+  }
   const env = { ...process.env };
   delete env[ACTIVE];
-  const r = await run1(test, LONGEST, env), part = `${at}.${process.pid}`;
-  fs.writeFileSync(part, JSON.stringify(r));
-  fs.renameSync(part, at);
+  const r = await run1(test, LONGEST, env);
+  whole(at, r);
   return r;
 }
 
 // The command runner sees one exit code. Keep the actual failures beside the plan, one file per fault, only
-// after the last test. The id is data from the runner, never a path.
+// after the last test, or the reason a test could not start. The id is data from the runner, never a path.
 const catchesAt = (plan, id) => `${plan}.${Buffer.from(id).toString("hex")}`;
 
 // The tests of one fault run one after the other, each as it stands first, all with --every or until one fails:
@@ -144,8 +150,13 @@ export async function dispatch(map, active, run1 = once) {
   const caught = [];
   for (const test of testsFor(map, active)) {
     const was = await asItStands(test, map.asIs, run1);
-    if (was.result !== "passed") continue;
-    if ((await run1(test, limitOf(was.took), process.env)).result === "passed") continue;
+    const now = was.result === "passed" ? await run1(test, limitOf(was.took), process.env) : null;
+    const launchError = was.launchError || now?.launchError;
+    if (map.every && launchError) {
+      whole(catchesAt(map.plan, active), { test, launchError });
+      return 1;
+    }
+    if (!now || now.result === "passed") continue;
     if (!map.every) return 1;
     caught.push(test);
   }
@@ -230,21 +241,25 @@ function setUp(scratch, { wanted, parts, project, every, report, prefix }) {
 const EMPTY = `${JSON.stringify({ schemaVersion: "1", thresholds: { high: 80, low: 60 }, files: {} })}\n`;
 // test-record.mjs treats even one named catch as a measurement of the whole suite. Publish the names together,
 // only on completion. Use short ids since the same test may catch thousands of faults.
-export function attributed(result, plan, c = counted(result)) {
+export function attributed(result, plan, c = counted(result), left = []) {
   if (Object.keys(c).some(status => !["Killed", ...SURVIVED].includes(status))) return result;
-  const ids = new Map();
+  const ids = new Map(), catches = new Map();
   for (const file of Object.values(result.files)) for (const m of file.mutants) {
     if (m.status !== "Killed") continue;
     let names;
     try { names = parseBounded(readOwn(catchesAt(plan, m.id), { root: path.dirname(plan), bound: 64 * MIB })); } catch { /* refused below */ }
+    if (names?.launchError)
+      refuse(`node could not start ${names.test} (${names.launchError}) for fault ${m.id}`, "check the working folder and process limits, then rerun --every before using the test record");
     if (!Array.isArray(names) || !names.length || !names.every(n => typeof n === "string" && n))
       refuse(`no complete test list for fault ${m.id}`, "check that the dispatcher finished and rerun --every before using the test record");
-    m.killedBy = names.map(name => {
+    catches.set(m, names.map(name => {
       if (!ids.has(name)) ids.set(name, String(ids.size));
       return ids.get(name);
-    });
+    }));
   }
-  return { ...result, testFiles: Object.fromEntries([...ids].map(([name, id]) => [name, { tests: [{ id, name }] }])) };
+  for (const [m, by] of catches) m.killedBy = by;
+  const tested = [...ids].map(([name, id]) => [name, { tests: [{ id, name }] }]);
+  return { ...result, testFiles: Object.fromEntries([...tested, ...left.map(name => [name, { tests: [] }])]) };
 }
 
 // What the run says once it ends: the tests left out, and the counts, of every status the report holds, each as the
@@ -254,7 +269,7 @@ function said(report, { asIs, ended, files, every, plan }) {
   const result = parseBounded(readOwn(report, { root: path.dirname(report), bound: 64 * MIB }));
   const c = counted(result), all = Object.values(c).reduce((a, b) => a + b, 0), left = leftOut(asIs);
   if (every && ended) {
-    const final = attributed(result, plan, c);
+    const final = attributed(result, plan, c, left);
     if (final.testFiles) whole(report, final);
     else console.log("no tests named for the record because a fault did not finish");
   }

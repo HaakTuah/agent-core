@@ -165,7 +165,8 @@ export function fromJunit(reports) {
 }
 
 // What each test alone catches, from a mutation report whose faults name the tests that caught them ("killedBy", by
-// the ids "testFiles" gives a name): the test's name to the count; null where no fault names its tests.
+// the ids "testFiles" gives a name): the test's name to the count; null where no fault names its tests. A named
+// file with no tests ran against no fault (stryker.mjs leaves it out), so its count too is unknown.
 export function alone(report) {
   const names = new Map(Object.entries(report?.testFiles ?? {}).flatMap(([file, f]) => (f.tests ?? []).map(t => [t.id, file])));
   const counts = new Map();
@@ -176,6 +177,7 @@ export function alone(report) {
     const files = new Set(m.killedBy.map(id => names.get(id) ?? id)); // (two cases of one file are that file alone)
     if (files.size === 1) { const [t] = files; counts.set(t, (counts.get(t) ?? 0) + 1); }
   }
+  for (const [file, f] of Object.entries(report?.testFiles ?? {})) if (f.tests?.length === 0) counts.set(file, null);
   return named ? counts : null;
 }
 
@@ -190,7 +192,7 @@ export function record({ tests, runs, alone: caught, named, proof, screens, cloc
     const all = runs.filter(r => r.test === test), mine = all.filter(r => r.passed !== null), fails = mine.filter(r => !r.passed);
     const cases = Object.fromEntries(["passed", "failed", "notRun"].map(k => [k, all.reduce((n, r) => n + r.cases[k], 0)]));
     const flaky = fails.filter(r => passedOn.has(`${r.test}\n${r.key}`)), real = fails.filter(r => !passedOn.has(`${r.test}\n${r.key}`));
-    const only = caught === null ? null : caught.get(test) ?? 0;
+    const only = caught === null ? null : caught.has(test) ? caught.get(test) : 0;
     const keeps = [only ? `alone catches ${only}` : "", named.has(test) ? "it guards a stated rule" : "", real.length ? "failed for a real reason" : "", proof.has(test) ? "the project's proof" : ""].filter(Boolean);
     const verdict = keeps.length ? `kept: ${keeps.join(", ")}` : only === null ? "not weighed: no run counted what it alone catches" : "proposed: for removal, or for merging with its neighbour";
     return { test, runs: mine.length, seconds: median(mine.map(r => r.seconds)), real: real.length, last: real.map(r => r.at).sort().at(-1) ?? null, flaky: flaky.length, cases, alone: only, screen: screens.has(test), clock: clocks.has(test), process: processes.has(test), verdict };

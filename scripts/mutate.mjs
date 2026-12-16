@@ -168,7 +168,7 @@ export const fileWord = file => (path.isAbsolute(file) ? file : `./${file}`);
 
 // One run of a test file in a working copy: "passed", "failed" or "timeout", and how long it took, in seconds. `test`
 // is the file node runs, told as `fileWord` tells it, or the words node is given (a runner's program, its words and the
-// file: stryker.mjs, argsOf, which tells the file the same way).
+// file: stryker.mjs, argsOf, which tells the file the same way). A failure to start also carries `launchError`.
 // `started` is told the test's process id as it starts (off Windows, its group's too). Given `tail`, a count of
 // bytes, it keeps that much of the end of the run's errors, as `err` (test-first.mjs reads what node could not import),
 // and once the run ends stops what it left running and lets its errors go, so that nothing it started holds the caller.
@@ -178,16 +178,16 @@ export function run(test, cwd, limit, env = process.env, started = () => {}, tai
     const start = Date.now(), group = process.platform !== "win32", child = spawn(process.execPath, typeof test === "string" ? [fileWord(test)] : test, { cwd, env, stdio: tail ? ["ignore", "ignore", "pipe"] : "ignore", detached: group });
     const stop = () => { try { if (group) process.kill(-child.pid, "SIGKILL"); else child.kill("SIGKILL"); } catch { /* (it ended) */ } };
     let err = "", over = false;
-    const end = result => {
+    const end = (result, launchError = "") => {
       if (over) return;
       over = true; clearTimeout(timer); live.delete(stop);
       if (tail) { stop(); child.stderr?.destroy(); }
-      done({ result, took: result === "timeout" ? limit : (Date.now() - start) / 1000, ...(tail ? { err } : {}) });
+      done({ result, took: result === "timeout" ? limit : (Date.now() - start) / 1000, ...(tail ? { err } : {}), ...(launchError ? { launchError } : {}) });
     };
     if (child.pid) started(child.pid);
     live.add(stop);
     const timer = setTimeout(() => { stop(); end("timeout"); }, limit * 1000);
-    child.on("error", () => end("failed"));
+    child.on("error", e => end("failed", "code" in e ? String(e.code) : "unknown error"));
     if (!tail) { child.on("exit", code => end(code === 0 ? "passed" : "failed")); return; }
     child.stderr.on("data", d => { err = (err + d).slice(-tail); });
     // (its errors read to their end, or, where something it started holds them open, a second after it exits)

@@ -12,8 +12,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { mended } from "../scripts/mend.mjs";
-import { alone as soleCatches } from "../scripts/test-record.mjs";
-import { limitOf } from "../scripts/mutate.mjs";
+import { alone as soleCatches, record } from "../scripts/test-record.mjs";
+import { limitOf, run as runTest } from "../scripts/mutate.mjs";
 import { chosen } from "../scripts/stryker-choice.mjs";
 import { coreIgnorer, coreReporter, named, progress, strykerPlugins } from "../scripts/stryker-plugin.mjs";
 import { argsOf, asItStands, attributed, counted, dispatch, optionsOf, stopTests, strykers, testsFor, vitestAt, word } from "../scripts/stryker.mjs";
@@ -116,6 +116,31 @@ try {
   let missing = "";
   try { attributed(sample({ id: "9", status: "Killed" }), map.plan); } catch (e) { missing = `FAIL: ${e.message}`; }
   ok(missing.includes("no complete test list") && mended(missing), "a dispatcher failure without test results is refused for --every", missing);
+  for (const before of [true, false]) {
+    const test = before ? "before.mjs" : "after.mjs", id = before ? "10" : "11";
+    fs.writeFileSync(path.join(scratch, test), "");
+    fs.writeFileSync(map.plan, JSON.stringify({ ...planned(), [id]: "src/a.mjs" }));
+    let starts = 0, refusal = "";
+    const launch = (t, seconds, env) => runTest(t, ("__STRYKER_ACTIVE_MUTANT__" in env) === before ? scratch : path.join(scratch, "absent"), seconds, env, () => starts++);
+    await dispatch({ ...every, files: { "src/a.mjs": [test] } }, id, launch);
+    const raw = sample({ id: "7", status: "Killed" }, { id, status: "Killed" });
+    try { attributed(raw, map.plan); } catch (e) { refusal = `FAIL: ${e.message}`; }
+    ok(starts === (before ? 0 : 1) && refusal.includes(test) && mended(refusal) && soleCatches(raw) === null,
+      `a test that could not start ${before ? "as it stands" : "with a fault"} prevents attribution for the whole run`, refusal);
+  }
+  for (const first of ["passed", "failed"]) {
+    const test = `${first}.mjs`, concurrent = { ...every, files: { "src/a.mjs": [test] } };
+    fs.writeFileSync(map.plan, JSON.stringify({ ...planned(), 12: "src/a.mjs", 13: "src/a.mjs" }));
+    let baselines = 0;
+    const check = async (_test, _seconds, env) => {
+      if ("__STRYKER_ACTIVE_MUTANT__" in env) return { result: "failed" };
+      const result = ++baselines === 1 ? first : first === "failed" ? "passed" : "failed";
+      return { result, took: 1 };
+    };
+    const exits = await Promise.all(["12", "13"].map(id => dispatch(concurrent, id, check)));
+    ok(baselines === 1 && same(exits, first === "passed" ? [1, 1] : [0, 0]) && (await asItStands(test, map.asIs, check)).result === first,
+      `two faults share one baseline when the first test ${first}`, JSON.stringify({ baselines, exits }));
+  }
   // (a real test past its limit, which leaves a process of its own running: it is stopped with it, off Windows, where
   // a test runs in a group of its own)
   if (process.platform !== "win32") {
@@ -261,9 +286,12 @@ try {
     const names = new Map(Object.entries(result.testFiles ?? {}).flatMap(([f, t]) => t.tests.map(test => [test.id, f])));
     const killers = m => m.killedBy?.map(id => names.get(id)).sort();
     ok(checked.status === 0 && direct.length && shared.length && direct.every(m => same(killers(m), ["test/a-test.mjs"]))
-      && shared.every(m => same(killers(m), ["test/a-test.mjs", "test/b-test.mjs"])) && same([...(soleCatches(result) ?? [])], [["test/a-test.mjs", direct.length]]),
+      && shared.every(m => same(killers(m), ["test/a-test.mjs", "test/b-test.mjs"])) && same([...(soleCatches(result) ?? [])], [["test/a-test.mjs", direct.length], ["test/broken-test.mjs", null]]),
       "with Stryker --every the test record counts only sole catches, including a second test through a barrel in shared catches and leaving out a broken test",
       checked.stdout + checked.stderr + JSON.stringify(result));
+    const rows = record({ tests: ["test/b-test.mjs", "test/broken-test.mjs"], runs: [], alone: soleCatches(result), named: new Set(), proof: new Set(), screens: new Set() });
+    ok(rows[0].alone === 0 && rows[1].alone === null && rows[1].verdict.startsWith("not weighed"),
+      "the audit weighs a shared catcher but never proposes the test that failed as it stood for removal", JSON.stringify(rows));
     write("test/a-test.mjs", `${fs.readFileSync(path.join(dir, "test/a-test.mjs"), "utf8")}await new Promise(r => setTimeout(r, 4000));\n`);
     const slow = spawnSync(process.execPath, [SCRIPT, "--tool", TOOL, "--report", out, "--budget", "6", "src/a.mjs:1-2"], { cwd: dir, encoding: "utf8" });
     const late = faults();
