@@ -6,6 +6,7 @@
 // Done: refuse trial counts from the wrong workflow, attempt or commit and any incomplete set of runner results.
 import { spawnSync } from "node:child_process";
 import { CORE } from "./core-address.mjs";
+import { jobLog, LOG_MAX } from "./job-log.mjs";
 import { parseBounded } from "./guards.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { BOT, LABELS, OWNERS, text } from "./look-keep.mjs";
@@ -29,7 +30,7 @@ const DAY = /^\d{4}-\d\d-\d\d$/u;
 // no runner's line can push the sum past what formed reads and stop the filing for every project); a runner's job log
 // of 16 MB, past which its line is read as none; and 256 runners, GitHub's most for one matrix, the projects past them
 // not tried.
-export const CHECKS_MAX = 10000, COUNTS_MAX = 4096, LOG_MAX = 16 << 20, LEGS_MAX = 256;
+export const CHECKS_MAX = 10000, COUNTS_MAX = 4096, LEGS_MAX = 256;
 // The counts --file sums and files, each a whole number: the projects found and how many of them are private; those
 // tried; those already at the commit; those whose run before wrote no verdicts (the copy's check, not the commit's, so
 // untried), with those whose runner said nothing; those whose sync to the commit failed, or whose run after wrote no
@@ -148,18 +149,6 @@ export function trialCounts(sha, run, expected, gh = ghApi) {
     }
     return { run, attempt, baselineFromClone, ...counts };
   } catch { return null; } // No raw log or host error reaches the record or terminal.
-}
-
-// A job's log through `gh` (ghApi's form) (#1549). Every log holds the runner's colour codes, which a gh from 2.97.0 on
-// refuses to print without ESCAPES; an older one takes no such flag, so its refusal of the flag alone is asked again
-// without it. Safe only while what it returns reaches no terminal, issue or write: legLines reads its counts' line
-// alone, held to its form (legOf), and nothing else may print it.
-const ESCAPES = "--allow-escape-sequences";
-function jobLog(gh, route) {
-  try { return String(gh(route, ESCAPES)); } catch (e) {
-    if (!String(e?.message).includes(`unknown flag: ${ESCAPES}`)) throw e;
-    return String(gh(route));
-  }
 }
 
 // Whether counts are in the form gather sums; nothing else is read by file, which builds its text from numbers alone.

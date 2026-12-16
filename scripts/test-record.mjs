@@ -1,28 +1,26 @@
-// What each test is worth (tasks/test-runs.md, "Each test is measured", and tasks/tests.md, "A test keeps its place by
-// one of three"; #275), for every project that takes the core, read at its audit (tasks/cleaning.md), whose report shows the table
-// this prints. For each test file: how long it takes (the median of its runs), how often it failed for a real reason
-// and when last, how often it failed for no reason (it failed, and passed, on the same commit in the same job), what it
-// alone catches of the faults put in on purpose (a mutation report whose faults name every test that caught them:
-// mutate.mjs --every, beside this file, or Stryker's with its bail turned off), whether it guards a rule the project
-// states (a rule file names its path, or its opening line names a rule file or an issue), whether it is the project's proof (the shape check's config, "select.proof") and whether it opens a screen, reaches a real clock or starts
-// another process (the shape check's entries of the readers "screens", "clocks" and "processes"), with the share of the
-// tests' time each of those three takes (#457), and the cases it passed, failed and did not run, summed over the runs
-// read, a case a JUnit report marks <skipped> counted as not run, never as passed, and a run of which no case ran
-// counted in no time nor failure (tasks/test-writing.md, "A test that did not run is counted as not run"; #457, point 3).
-// A test that none of the three keeps (it alone catches a fault, it
-// guards a stated rule, it failed for a real reason) is proposed for removal or for merging with its neighbour; the reader of the
-// audit decides, never by coverage alone, and one whose faults are not counted yet is never proposed. A test that
-// failed for no reason is named, to be mended or removed. It reports and fails nothing.
+// What each test is worth at an audit (tasks/test-runs.md, "Each test is measured", #275).
+// Each file gets its median time, case totals and failures. A failure alongside a pass on the
+// same commit in the same job is named separately. Non-runs add neither time nor failures
+// (tasks/test-writing.md, #457). The shape readers supply screens, clocks and processes for
+// their shares of the total time. For faults caught by one file alone use mutate.mjs --every
+// or Stryker with bail off, so the mutation report names every test that caught each fault.
+// Under tasks/tests.md, "A test keeps its place by one of three", propose removal or merging
+// only where those faults were counted. Keep the project's proof. The reader decides.
+// This report gates nothing.
 //
-// The runs are read from the workflow's own jobs through gh (each step that starts a test file the config names, one
-// a step and one case, a step skipped one not run; the core's tests workflow runs most of its tests in one step, scripts/tests-run.mjs), or from JUnit reports a project's runner writes (each file one run;
-// each <testcase> counted under its "file", else its "classname").
+// Read single-file steps from the workflow's jobs and the core's tests-run results from
+// their logs (one download per completed runner step). Each JUnit report gives one run
+// per file, counting each <testcase> under its "file", else its "classname".
 //
 //   node core/scripts/test-record.mjs [<config>] [--repo <owner>/<name> --workflow <file> [--count <n>]]
 //                                     [--junit <folder>] [--mutation <report>]
-//       Reads only; gh, git and Node's own modules.
+//       Reads only; gh, git, Node and the core's installed packages.
 import fs from "node:fs";
 import path from "node:path";
+import { timeOf } from "./moment.mjs";
+import { singleTest } from "./test-step.mjs";
+import { parseYaml } from "./parse-yaml.mjs";
+import { RUNNER, runnerResults } from "./test-job-log.mjs";
 import { ghApi } from "./labels.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { coreItself, rulesFile } from "./core-path.mjs";
@@ -43,50 +41,51 @@ export const COUNT = 30;
 
 // ---- the runs ----
 
-// Each step of a workflow that starts a test file, by its name: the step's name to the test. Read line by line (a
-// step's "- name:" and the "run:" under it, on its line or, after | or >, on the lines indented under it), so a
-// workflow's every form of YAML is read alike. A name that two steps give to different tests (in two jobs) is left
-// out, since a job's runs cannot be told apart by it: no run is put on the wrong test.
+// Only a step naming exactly one test gives that file its time. The core's runner has its own
+// results instead. GitHub gives a step's name, so leave out a name that could mean another step.
 export function stepsOf(workflowText, tests) {
-  const out = new Map(), aTest = run => [...tests].find(t => new RegExp(`(^|[\\s/])${t.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?=\\s|$)`, "um").test(run));
-  const lines = String(workflowText).split(/\r?\n/u), indent = l => /^\s*/u.exec(l)[0].length;
-  let name = null;
-  const twice = new Set();
-  for (let i = 0; i < lines.length; i++) {
-    // (a step's name and its command, the blanks around each left out, each blank read once; a name of blanks alone is
-    // its last blank, as a lazy read of it gave)
-    const step = /^\s*- name:\s*(\S(?:[^\S\n\r\u2028\u2029]*\S)*|[^\S\n\r\u2028\u2029](?=[\n\r\u2028\u2029]*$))\s*$/u.exec(lines[i]), run = /^\s*(?:- )?run:\s*(?!\s)((?:\S(?:[^\S\n\r\u2028\u2029]*\S)*)?)\s*$/u.exec(lines[i]);
-    if (step) name = step[1].replace(/^(["'])(.*)\1$/u, "$2");
-    else if (/^\s*- /u.test(lines[i])) name = null;
-    if (!run || name === null) continue;
-    let text = run[1];
-    if (/^[|>][-+0-9]*$/u.test(text)) { // (a block: the lines indented under it, to the first that is not)
-      const under = [];
-      for (let j = i + 1; j < lines.length && (!lines[j].trim() || indent(lines[j]) > indent(lines[i])); j++) under.push(lines[j]);
-      text = under.join("\n");
+  const named = new Map();
+  const wf = parseYaml(workflowText);
+  for (const job of Object.values(wf.jobs ?? {})) {
+    if (!Array.isArray(job?.steps)) continue;
+    for (const step of job.steps) {
+      if (typeof step?.name !== "string") continue;
+      const dir = step["working-directory"] ?? job.defaults?.run?.["working-directory"] ?? wf.defaults?.run?.["working-directory"] ?? ".";
+      const run = typeof step.run === "string" && !step.uses && [".", "./"].includes(dir) ? step.run.trim() : "";
+      const test = run === RUNNER ? RUNNER : singleTest(run, tests);
+      const name = step.name;
+      named.set(name, named.has(name) && named.get(name) !== test ? null : test);
     }
-    const test = aTest(text);
-    if (test) { if (out.has(name) && out.get(name) !== test) twice.add(name); out.set(name, test); }
   }
-  for (const name of twice) out.delete(name);
-  return out;
+  return new Map([...named].filter(([, test]) => test));
 }
 
-// The runs of a test, from the jobs GitHub gives (each { name, run_attempt, head_sha, created_at, steps }): one
-// observation for each step that ran a test, { test, key, at, seconds, passed, cases }, key the commit and the job,
-// cases the step as one case passed, failed or not run; a step skipped is one not run, passed null, save one that follows
-// a failed step of its job, which that failure skipped.
+// A skipped step counts as one non-run, except after a failure stopped the job. A skipped
+// runner has no file list. Its completed runs supply their own seconds and conclusions.
 const CASES = { success: { passed: 1, failed: 0, notRun: 0 }, failure: { passed: 0, failed: 1, notRun: 0 }, skipped: { passed: 0, failed: 0, notRun: 1 } };
-export function fromJobs(jobs, steps) {
+function stepRuns(test, job, step, stopped, read) {
+  const { conclusion, started_at, completed_at } = step;
+  if (!test) return [];
+  if (conclusion === "skipped" && !stopped && test !== RUNNER) return [{ test, conclusion, seconds: 0 }];
+  if (!["success", "failure"].includes(conclusion)) return [];
+  if (test === RUNNER) return read(job, step);
+  const start = timeOf(started_at), end = timeOf(completed_at);
+  if (start === null || end === null) return [];
+  const seconds = (end - start) / 1000;
+  return seconds >= 0 ? [{ test, conclusion, seconds }] : [];
+}
+
+export function fromJobs(jobs, steps, read = () => []) {
   const out = [];
   for (const job of jobs) {
-    // (a step after a failed one is skipped by that failure, not by its own condition: no case that did not run)
-    const failedAt = (job.steps ?? []).findIndex(s => s.conclusion === "failure");
-    for (const [i, s] of (job.steps ?? []).entries()) {
-      const test = steps.get(s.name), key = `${job.head_sha} ${job.name}`;
-      if (test && s.conclusion === "skipped" && (failedAt < 0 || i < failedAt)) out.push({ test, key, at: job.created_at ?? s.started_at, seconds: 0, passed: null, cases: CASES.skipped });
-      if (!test || !["success", "failure"].includes(s.conclusion) || !s.started_at || !s.completed_at) continue;
-      out.push({ test, key, at: job.created_at ?? s.started_at, seconds: (Date.parse(s.completed_at) - Date.parse(s.started_at)) / 1000, passed: s.conclusion === "success", cases: CASES[s.conclusion] });
+    const key = `${job.head_sha} ${job.name}`;
+    let stopped = false;
+    for (const step of job.steps ?? []) {
+      const at = [step.started_at, job.started_at].find(t => timeOf(t) !== null) ?? null;
+      for (const { test, seconds, conclusion } of stepRuns(steps.get(step.name), job, step, stopped, read)) {
+        out.push({ test, key, at, seconds, passed: conclusion === "skipped" ? null : conclusion === "success", cases: CASES[conclusion] });
+      }
+      if (step.conclusion === "failure") stopped = true;
     }
   }
   return out;
@@ -232,15 +231,39 @@ function guarding(tests, texts) {
   return new Set([...tests].filter(t => rules.includes(t) || saysWhatItGuards(texts[t] ?? "")));
 }
 
+// The audit reads each job once, including separate attempts of the same job on one commit.
+export function workflowRuns(repo, wf, count, steps, tests, gh = ghApi, warn = console.error) {
+  const base = `repos/${repo}/actions`, seen = new Set(), runs = [];
+  let missing = 0;
+  const read = (job, step) => {
+    const results = runnerResults(job, step, steps, tests, gh, repo);
+    if (!results) missing++;
+    return results ?? [];
+  };
+  const ids = parseBounded(gh(`${base}/workflows/${wf}/runs?status=completed&per_page=${Math.min(100, count)}`)).workflow_runs.slice(0, Math.min(100, count));
+  for (const run of ids) {
+    if (!Number.isSafeInteger(run.id) || run.id <= 0) continue;
+    const jobs = parseBounded(gh(`${base}/runs/${run.id}/jobs?filter=all&per_page=100`)).jobs;
+    for (const job of jobs.slice(0, 100)) {
+      if (seen.has(job.id)) continue;
+      if (job.id !== undefined) seen.add(job.id);
+      for (const result of fromJobs([job], steps, read)) runs.push(result);
+    }
+  }
+  if (missing) warn(`Incomplete test record: ${missing} runner step(s) had no readable, consistent job log. Check Actions log access and retention.`);
+  return runs;
+}
+
 function runsOf(opts, tests) {
   const runs = [];
   if (opts["--repo"]) {
     const wf = opts["--workflow"];
     if (!/^[\w.-]+\/[\w.-]+$/u.test(opts["--repo"]) || !/^[\w.-]+\.ya?ml$/u.test(wf ?? "")) refuse("--repo needs <owner>/<name> and --workflow the file of the workflow that runs the tests", "run it with --repo <owner>/<name> --workflow <file>.yml");
-    const at = `.github/workflows/${wf}`, steps = stepsOf(fs.existsSync(at) ? readOwn(at) : refuse(`there is no workflow at ${at}`, "name the workflow that runs the tests, as it stands under .github/workflows/"), tests);
-    const count = Number(opts["--count"] ?? COUNT);
-    const ids = parseBounded(ghApi(`repos/${opts["--repo"]}/actions/workflows/${wf}/runs?status=completed&per_page=${Math.min(100, count)}`)).workflow_runs.slice(0, count);
-    for (const run of ids) runs.push(...fromJobs(parseBounded(ghApi(`repos/${opts["--repo"]}/actions/runs/${run.id}/jobs?filter=all&per_page=100`)).jobs.map(j => ({ ...j, created_at: run.created_at })), steps));
+    const at = `.github/workflows/${wf}`, workflow = fs.existsSync(at) ? readOwn(at) : refuse(`there is no workflow at ${at}`, "name the workflow that runs the tests, as it stands under .github/workflows/");
+    let steps;
+    try { steps = stepsOf(workflow, tests); }
+    catch { console.error("Incomplete test record: cannot read the workflow. Check its YAML and the core's parser and packages."); }
+    if (steps) for (const r of workflowRuns(opts["--repo"], wf, Number(opts["--count"] ?? COUNT), steps, tests)) runs.push(r);
   }
   if (opts["--junit"]) {
     const dir = opts["--junit"], files = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith(".xml")).sort() : refuse(`there is no folder at ${dir}`, "name the folder that holds the JUnit reports, one a run");
