@@ -42,7 +42,7 @@ import { ownText } from "./own-read.mjs";
 import { LEGS_MAX, LINE, OWNER, SECRET, SHA, file, gather, legLines, legOf } from "./daily-try-file.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { greenMain } from "./releases.mjs";
-import { COUNTS, trialAt, trialRecord } from "./release-trial.mjs";
+import { COUNTS, MEASURED, trialAt, trialRecord } from "./release-trial.mjs";
 import { started } from "./started.mjs";
 import { pinned } from "./toolchain.mjs";
 import { SAFE, guardProcess, guardedEnv } from "./revision.mjs";
@@ -149,7 +149,7 @@ export function runLogged(cmd, args, cwd, log, env = bare()) {
 function verdicts(file) {
   try {
     const v = parseBounded(ownText(file, { root: path.dirname(file), bound: VERDICTS_MAX }));
-    const valid = ([job, x]) => job === RUN_FROM ? typeof x === "string" : ["passed", "failed", "stopped", "unrun", "unread"].includes(x);
+    const valid = ([job, x]) => job === RUN_FROM ? typeof x === "string" : MEASURED.includes(x) || ["stopped", "unrun", "unread"].includes(x);
     return v && typeof v === "object" && !Array.isArray(v) && Object.entries(v).every(valid) ? v : null;
   } catch { return null; }
 }

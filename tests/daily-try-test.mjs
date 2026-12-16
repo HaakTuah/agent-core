@@ -109,7 +109,14 @@ for (const name of ["game-one", "tool-two"]) {
   // (each project as its runner finds it: one tried and held, one passing, one whose run before wrote nothing, one whose
   // sync failed, one already at the commit)
   const priv = { held: "true", passing: "false", untried: "false", unsynced: "false", atPin: "false" };
-  const plan = { held: { before: { "a/x": "passed" }, after: { "a/x": "failed" } }, passing: { before: { "(run from)": "a clone of the core", "a/x": "passed" }, after: { "a/x": "passed" } }, untried: { before: null }, unsynced: { before: { "a/x": "passed" }, sync: false }, atPin: { at: SHA } };
+  const plan = {
+    held: {
+      before: { "a/x": "passed", "a/y": "failed", "a/z": "failed-unread" },
+      after: { "a/x": "failed", "a/y": "failed-unread", "a/z": "failed", "a/call": "invalid-call" },
+    },
+    passing: { before: { "(run from)": "a clone of the core", "a/x": "passed", "a/call": "invalid-call" }, after: { "a/x": "passed", "a/call": "invalid-call" } },
+    untried: { before: null }, unsynced: { before: { "a/x": "passed" }, sync: false }, atPin: { at: SHA },
+  };
   const ran = [], legsSaid = [];
   for (const [i, [k, p]] of Object.entries(plan).entries()) {
     const leg = path.join(tmp, "legs", k), at = path.join(leg, "project");
@@ -132,6 +139,8 @@ for (const name of ["game-one", "tool-two"]) {
   ok(legsSaid.map(l => l.came).join() === "held,tried,untried,syncFailed,atPin" && legsSaid[0].failedAfter === 1 && legsSaid[1].passedBoth === 1 && legsSaid.every((l, i) => l.leg === i + 1 && l.commit === SHA), "each runner's counts: what its project came to, and the trial's classes of its runs", JSON.stringify(legsSaid.map(l => [l.leg, l.came])));
   ok(!JSON.stringify(legsSaid).includes(OWNER) && Object.keys(legsSaid[0]).every(k => k === "leg" || k === "commit" || k === "came" || Number.isInteger(legsSaid[0][k])), "a runner's counts are numbers, the commit and what it came to, no name", JSON.stringify(legsSaid[0]));
   ok(legsSaid[1].baselineFromClone === 1 && legsSaid[0].baselineFromClone === 0, "a runner carries the baseline source into the counts, leaving the project and jobs out");
+  ok(legsSaid[0].unreadBefore === 1 && legsSaid[0].unreadAfter === 1 && legsSaid[0].failedAfterAlone === 1 && legsSaid[1].failedBoth === 1,
+    "the runner distinguishes failures with unread steps and a newly rejected call from a standing rejected call");
   const held = ran.filter(r => r.k === "held"), runs = held.filter(r => !("tools" in r));
   ok(!ran.some(r => r.k === "atPin") && held[0]?.tools === true && runs.length >= 6 && runs.every(r => r.root === "/sdk-held" && r.bare) && runs.every(r => path.dirname(r.log) === path.dirname(r.cwd) && path.basename(r.log) === "project.log"),
     "a project already at the commit is not run; the toolchain it pins is fetched first, and every run before, of the sync and after is given what it sets, with no sign-in, its output to the log beside the clone", JSON.stringify(held).slice(0, 400));

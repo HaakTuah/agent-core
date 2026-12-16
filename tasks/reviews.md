@@ -179,7 +179,7 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      declares its score as above. The one condition that changes it: a review posted from 5 December 2026 on a
      routine pull request, one with a posted code review and each saying "Stance: regular." (point 1), which leaves
      the score out; one with no posted code review is still asked it. The trigger of its end: once twenty
-     routine pull requests have merged since that day, the next pruning (`core-changes/holders.md`, "Rules are pruned
+     routine pull requests have merged since that day, agent-core's next pruning (`core-changes/holders.md`, "Rules are pruned
      by their numbers") sets them beside as many routine pull requests merged before it, on rounds and blocking
      findings per pull request (`scripts/review-record.mjs`) and bugs that reached `main` from them (the issues
      labelled `correction` that name them under "Brought in by:"), ending the trial where they took more rounds or let
@@ -236,8 +236,8 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      --quiet <the commit it named> HEAD -- <the file>`); the builder files it in a follow-up issue for the pull
      request, unfixed, and it holds no merge. It does not mean a security finding, or one a failing test shows, stops
      blocking, save a way around a guard whose line says `no`, a security finding still, which holds no merge in any
-     round and is reported as floor topic 9 says (#2251). Reason: 47 of 371 pull requests took six rounds or more, one 67. Held, in part, by `scripts/stalled.mjs`, as the next
-     rule says; which finding is new, by no check.
+     round and is reported as floor topic 9 says (#2251). Reason: a review can take dozens of rounds.
+     Held, in part, by `scripts/stalled.mjs`, as the next rule says; which finding is new, by no check.
    - **A pull request's rounds are read while it is reviewed** (#1182). By default a pull request's rounds are counted
      only at the reviews of the core and at the pruning (`scripts/review-rounds.mjs`: "nothing fails or waits for it").
      Nothing changes it. The trigger is a pull request reaching its fourth round, as that script counts rounds: at the

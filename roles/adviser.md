@@ -77,7 +77,7 @@ queue, not at each hand-over (`tasks/ways.md`), it starts that project's orchest
 may be (`tasks/tools.md`, "One orchestrator works a queue"), asking the owner where that cannot be read. The
 orchestrator is a session of its own that outlives the adviser's, never a helper inside it, at the strongest tier and
 high effort, as the tool's part maps them, unless the owner's word or the manifest's "Pace" says otherwise. Its brief
-names the role, the role's file, the project, the owner's word that started it and the adviser's session id. It reaches
+(`tasks/helpers.md`) also names the role, its file, the project, the owner's word that started it and the adviser's session id. It reaches
 only its own repository, which the owner sets where it starts: the adviser hands down none of its own reach, and the
 orchestrator attaches no other repository save to read one, and runs on the owner's computer only where the owner said
 so. Once it runs, the adviser reads back that it is a session of its own, in its role, reaching that repository alone,

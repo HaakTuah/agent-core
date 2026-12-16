@@ -1,36 +1,41 @@
 # Helpers: when they pay
 
-Read by a builder before it starts helpers, however started, and by any session before it writes a
-brief: the kinds `helper` and `brief`.
+Read before starting helpers, writing a brief or repeating mechanical work: the kinds `helper`,
+`brief` and `automation`.
 
-A helper pays only for work of one of these shapes:
-
-- **Parallel and independent:** about three parts or more in different files, needing nothing from each other. Writers
-  run in parallel only when their briefs fix every choice they share; otherwise one writer does it.
-- **Competing approaches:** two to four candidate fixes, each in its own worktree, measured the same way; the best kept.
-- **Bulk to brief:** about ten files or more read to answer one narrow question; it returns file:line and a sentence.
+- **Parallel and independent.** Apply "Run independent work concurrently" (`roles/shared/how-to-work.md`)
+  at every delegation. Coordinate shared choices before affected edits. Count context, coordination,
+  checks and rework. Use the tier and effort in `tasks/roles.md`. Avoid passive waits.
+  Discover and reuse worker capacity (`tasks/planning.md`).
+  Nothing changes it. Reason: hourly usage hides total cost. Held by nothing yet.
+- **Competing approaches.** When comparison pays, test candidate fixes in separate worktrees on
+  the same measure and keep the best. Nothing changes it. Reason: fair comparison. Held by nothing yet.
+- **Bulk to brief.** Reuse commands, APIs, structured data and scripts when more efficient, reliable
+  or reproducible. Batch large inputs. Keep models for judgment, investigation, creativity and adaptation.
+  Supply compact changes, decisions, exceptions and evidence with full sources accessible (for a
+  narrow search, file:line and a sentence). Separate facts from judgment. Reuse valid results.
+  Scripts must expose gaps, conflicts and uncertainty. Never invent proof or approval.
+  Automate one-offs temporarily when economical. For costly or frequent work, weigh reuse and savings
+  against build, maintenance, compatibility, execution, context and error costs. Implement justified
+  improvements within authority as tested, portable additions to existing tools. Consolidate duplicates.
+  Measure on real work before claiming savings. Nothing changes it. Reason: instructions cannot
+  execute checks. Held by nothing yet.
 - **Fresh eyes:** a review or an escalation step.
 
-How:
-- Not for one-pass work, steps that depend on each other, or waiting on a run.
-- At most five at a time, each at its tier and effort: `tasks/roles.md`,
-  "The rules name tiers, never a model".
-- Check every result before using it.
+**A brief is written as a rule is**. Give every assignment a self-contained brief, kit templates too:
+- Role by action ("review this independently").
+- Objective, inputs, known findings and irregularities, limits and editable files.
+- Observable completion criteria, checks, output, format and stopping point.
+- Reason. No title ("an expert"), invented stakes or state report targets (`tasks/cleaning.md`).
 
-**A brief is written as a rule is**. Whoever hands a session or helper its work writes its
-brief: the orchestrator for each builder, a session for each helper or reviewer it starts, and whoever writes a
-template of the starter kit for the sessions that read it.
-- By default it stands alone and says four things: the role, by what it does ("you built none of this; find what is
-  wrong with it"); the task, with the files it may change; what done looks like, which is what it returns, in what form,
-  and where it stops; and the reason.
-- Where the task is the owner's word, that goes word for word, the four things around it.
-- Where its writer's own brief names the adviser's session, it names it too, by the id the host stamps on its
-  messages, never a title (`roles/adviser.md`, "It carries three yeses of the owner's, logged first").
-- It gives no title ("an expert"), no stakes that are not real, and no number of the state report as a target
-  (`tasks/cleaning.md`, "No process number is a builder's goal").
-- It does not mean a brief repeats what its reader reads anyway (`AGENTS.md` and what that names), nor that a template
-  that hands no work (a manifest, a threat model) takes the four parts.
-- Reason: a session's whole view of its task comes from its brief; in tests a title or a stake changed no score, and
-  a stake that is not real is untrue.
-- Held by the core's phrase list, which reads its starter kit's templates too, and the review guidelines' point on a
-  brief a PR writes; a brief written in the moment, by discipline alone.
+Where startup omits them, give usable paths or text for "Run independent work concurrently"
+and "Read little, print little" in `roles/shared/how-to-work.md` and this rule in `tasks/helpers.md`
+for onward assignments.
+Keep the owner's task verbatim. Pass on any adviser's host-stamped session id from your brief,
+never a title (`roles/adviser.md`).
+
+Verify results before use. Before attributing gaps check evidence on the brief, context, tools, interruptions
+and reasoning. Correct the brief and continue where economical. Escalate when justified.
+Follow "Don't loop". Never demote or exclude a model on one uncontrolled comparison.
+Nothing changes it. Reason: omissions cost retries and priming failed.
+Held in part by template and reading checks and written brief reviews. Live briefs rely on writers.
