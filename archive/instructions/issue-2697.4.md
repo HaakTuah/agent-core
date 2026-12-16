@@ -9,3 +9,4 @@ The index, and how an item is written: `archive/instructions.md`.
      completed work in parallel. An inventory count alone can idle builders while downstream work clears.
      Behind “A new lane only where it merges sooner” in `roles/orchestrator.md`.
      Changes: #2697.3.
+     Changed by: #2697.8.

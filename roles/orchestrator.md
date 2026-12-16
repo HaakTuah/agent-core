@@ -97,12 +97,12 @@ record, else any eligible tool.
 - **A new lane only where it merges sooner**. By default every coordinator builds authorised independent
   lines concurrently when faster at equal or better quality and no higher expected total cost. Respect owner
   preferences, capabilities and merge order (`tasks/planning.md`).
-  - Each wake, check drafts for work left, dependencies, holds and reusable proof. Take the next step. Promote
-    as capacity allows without waiting on ready-only checks. Advance reviews, fixes and merges alongside builds
-    (`tasks/reviews.md`, `tasks/hosts.md`). Keep every gate.
-  - Before each start use `core/scripts/new-lane.mjs --repo owner/name` as its header says. Forecast review,
-    CI and merge demand at arrival, counting earlier starts including exceptions. Use measured times where
-    needed. Compare likewise on other hosts. Record evidence and verdict in the lease.
+  - Each wake, check drafts for work left, dependencies, holds and reusable proof. Act on each. Promote
+    deliveries as room allows, never their components. Never wait for ready-only checks or to fill a group.
+    Advance reviews, fixes and merges alongside builds (`tasks/reviews.md`, `tasks/hosts.md`). Keep every gate.
+  - Before each start use `core/scripts/new-lane.mjs --repo owner/name` per its header. Forecast demand at
+    review, CI and merge on arrival. Count all starts including exceptions, one merge per delivery.
+    Compare likewise on other hosts. Record evidence and verdict in the lease.
   - The one condition that changes it is a hold (`hold`, unread inventory or the look's ready wait past the
     mark under `tasks/test-runs.md`). Delay only the affected operation. Continue active work. Prioritise
     urgent defects even under the look's hold, recording the harm. A throughput or dependency fix may pass
@@ -110,7 +110,6 @@ record, else any eligible tool.
     capacity first, record what stopped and reassess.
   - While the cleaning issue stands, aim to give it most lines in debt, a quarter while paying down
     (`tasks/cleaning.md`). Never delay an owner request for that share. Reason: stale work repeats checks.
-    Idle builders delay delivery.
     Held in part by `core/scripts/new-lane.mjs`. Nothing checks estimates or compliance.
 - **One queue-only pull request at a time** (#1413, point 7). By default the orchestrator keeps open at most one pull
   request that changes the *progress file* alone, adding each new line to it. Nothing changes it. It does not mean a

@@ -1,6 +1,7 @@
 // Tests new-lane.mjs through its command with GitHub replies. Active work, promotion, measured throughput,
 // missing evidence, shared review and CI, dependencies and priority all affect the same decision.
 import { main } from "../scripts/new-lane.mjs";
+import { integrations } from "../scripts/pull-pages.mjs";
 import { Refused } from "../scripts/merge-line-measure.mjs";
 
 let failed = 0, count = 0;
@@ -178,17 +179,92 @@ for (const bad of ["--ci-window 0-10", "--reviews 1 --review-window 10-20 --merg
   ok(/\. Mend:/.test(refused(["--repo", "o/n", ...bad.split(" ")])), "invalid forecast refused with a mend", bad);
 }
 
+// Three deliveries, each incorporating three drafts. Only the three delivery PRs have merge bookings.
+const group = Array.from({ length: 12 }, (_, i) => ({
+  ...pull(i + 1, i < 9), head: { sha: (i + 1).toString(16).repeat(40) },
+}));
+const pin = n => `${n}@${group[n - 1].head.sha}`;
+const assignments = [10, 11, 12].map((n, i) =>
+  pin(n) + "=" + group.slice(3 * i, 3 * i + 3).map(p => pin(p.number)).join(","));
+const combined = " --integrations " + assignments.join(";");
+const booked = "--reviews 13 --ci 13 --merge-window 135-150,0-45,45-90,90-135";
+v = run(group, booked, true);
+ok(v.code === 1 && /9 unplaced/.test(v.line), "ordinary drafts retain independent delivery by default", v.line);
+v = run(group, booked + combined, true);
+ok(v.code === 0 && /9 components/.test(v.line) && /3 deliveries/.test(v.line) && /0 unplaced/.test(v.line),
+  "the nine assigned drafts need no separate delivery turns alongside three integrations", v.line);
+
+const splitPlan = " --integrations " + assignments.slice(0, 2).join(";");
+v = run(group, booked + splitPlan, true);
+ok(v.code === 1 && /3 unplaced/.test(v.line), "splitting one delivery restores its independent turns", v.line);
+ok(run(group, booked + combined + " --blocked", true).code === 1,
+  "needing a component's code still blocks implementation");
+ok(run(group, booked + combined + " --building 1", true).code === 1, "a start without a PR still counts");
+ok(run(group, booked + combined + " --exempt open-pr --pr 1").code === 0,
+  "a component's active work can continue");
+ok(run(group, combined + " --lane 135", true).code === 1 && run(group, combined, false).code === 1,
+  "a delivery plan cannot supply missing review and CI evidence");
+for (const stage of ["reviews", "ci"]) {
+  ok(run(group, booked.replace(`--${stage} 13`, `--${stage} 12`) + combined, true).code === 1,
+    `active components keep their ${stage} commitments`);
+}
+const quiet = "--reviews 4 --ci 4 --lane 135" + combined;
+const doneStage = ",0-0".repeat(9);
+v = run(group, quiet + " --parked 1,2,3,4,5,6,7,8,9", true);
+ok(v.code === 0 && v.line.includes("3 × 45 min a merge"),
+  "the delivery turns still count when components use no capacity");
+ok(run(group, quiet + ` --review-window 120-135${doneStage} --ci-window 105-135${doneStage}`, true).code === 0,
+  "already finished reviews and checks leave their slots free");
+const pending = group.map(p => p.number === 10 ? { ...p, draft: true } : p);
+v = run(pending, booked + combined + " --complete 10", true);
+ok(v.code === 0 && /1 identified for promotion/.test(v.line), "the delivery draft can be promoted", v.line);
+
+const inventory = new Map(group.map(p => [p.number, p]));
+const interrupted = integrations(assignments[0] + ";" + assignments[1].slice(0, -1), inventory, "main");
+ok(interrupted.problem && !interrupted.components.size && !interrupted.deliveries.size,
+  "other readers receive no partial assignment after an interruption");
+const planned = integrations(assignments.slice().reverse().join(";"), inventory, "main");
+ok(planned.components.get(1) === 10 && planned.components.get(9) === 12 && planned.deliveries.size === 3,
+  "component identity survives reordering");
+
+const trunk = group.map(p => /** @type {const} */ ([p.number, { ...p, base: { ref: "trunk" } }]));
+const alternate = integrations(pin(10) + "=" + pin(1), new Map(trunk), "trunk");
+ok(alternate.components.get(1) === 10 && alternate.deliveries.size === 1,
+  "a project with a different default branch can name one component");
+ok(integrations(assignments[0], inventory, null).problem && integrations(assignments[0], null, "main").problem,
+  "an unavailable branch or inventory earns no discount");
+
+function rejected(rows, flags) {
+  try { run(rows, flags); return false; }
+  catch (e) { return e instanceof Refused && /\. Mend:/.test(e.message); }
+}
+for (const bad of [
+  pin(1), pin(1) + "=", pin(1) + "=" + pin(1), pin(10) + "=" + pin(11),
+  assignments[0] + ";", assignments[0] + "," + pin(2), assignments[0] + ";" + pin(11) + "=" + pin(2),
+  assignments[0] + ";" + pin(1) + "=" + pin(6), assignments[0] + ";" + pin(10) + "=" + pin(4),
+  assignments[0] + "=" + pin(4), assignments[0].slice(0, -1), assignments[0].replace("1@", "01@"),
+]) ok(rejected(group, booked + " --integrations " + bad), "interrupted or inconsistent delivery plan refused", bad);
+for (const n of [1, 10]) {
+  for (const change of [{ head: null }, { head: group[8].head }, { base: { ref: "other" } }]) {
+    ok(rejected(group.map(p => p.number === n ? { ...p, ...change } : p), combined),
+      "a missing or changed head or retargeted PR invalidates the plan");
+  }
+  ok(rejected(group.filter(p => p.number !== n), combined), "a closed PR invalidates the plan");
+}
+ok(rejected(group, combined + " --complete 1") && rejected(group, combined + " --parked 10"),
+  "no separate promotion of a component or delivery through a parked PR");
+
 // A full timing sample needs no workflow-run access. A handover needs only the open inventory.
 const history = Array.from({ length: 31 }, (_, i) => ({ ...merged[0], number: 200 + i,
   merged_at: new Date(Date.UTC(2026, 11, 10, 10, 1 + i)).toISOString() }));
-function callsFor(flags) {
+function callsFor(flags, rows = drafts) {
   const calls = [];
   const read = route => {
     calls.push(route);
     if (route.includes("state=closed")) return JSON.stringify(history);
     if (route.includes("/timeline")) return "[]";
     if (route.includes("/actions/runs")) return '{"workflow_runs":"none"}';
-    return reply(route, drafts);
+    return reply(route, rows);
   };
   let line;
   try {
@@ -199,6 +275,9 @@ function callsFor(flags) {
 const timed = callsFor(["--lane", "1"]);
 ok(timed.code === 1 && /median of 30/.test(timed.line) && timed.calls.length === 33 && !timed.calls.some(r => r.includes("/actions/")),
   "30 timed merges need only the branch, two lists and 30 timelines", timed.line);
+const grouped = callsFor((booked + combined).split(" "), group);
+ok(grouped.code === 0 && grouped.calls.join() === timed.calls.join(),
+  "planning the grouped delivery adds no host calls or Actions reads", grouped.line);
 const handover = callsFor(["--exempt", "open-pr", "--pr", "8"]);
 ok(handover.code === 0 && handover.calls.length === 1 && handover.calls[0].includes("state=open"),
   "a verified handover can continue without historical reads", handover.line);

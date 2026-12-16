@@ -1,6 +1,7 @@
 // Before each new lane (roles/orchestrator.md). Reads GitHub, writes nothing. Exit 0 start, 1 hold, 2 unread.
 //   node core/scripts/new-lane.mjs --repo owner/name [--lane minutes] [--reviews N] [--ci N] [--building N]
 //     [--review-window 30-60,0-30] [--ci-window 40-70,0-0] [--merge-window 70-80,30-40]
+//     [--integrations '10@head=1@head,2@head;11@head=3@head']
 //     [--complete 4,7] [--parked 9,10] [--blocked] [--late]
 //     [--exempt open-pr|faster-merge|others-wait --pr N | --exempt bug --urgent issue-number]
 //
@@ -13,6 +14,13 @@
 // Give --reviews and --ci as simultaneous slots for windows, otherwise the number each stage can serve
 // through readiness and the next turn. Allow for outside users. In a shared worker pool, deduct competing
 // non-review assignments still occupying slots at review. Count each commitment once. Keep CI separate.
+// Only for a chosen combined delivery, give its PR on the left of = and its component drafts on the
+// right. Use full current head SHAs in this repository. Each PR must target the default branch and appear
+// once. The plan replaces only the components' separate merge turns. It proves no inclusion or checks.
+// Keep active components in review and CI estimates (0-0 for a stage already done or not needed).
+// Without both estimates measured throughput still stands in for their shared review or CI demand.
+// Verify each change alone and in combination, even on a clean merge. Preserve separate recovery.
+// On a change, interruption or split, refresh or omit the plan. Never promote a component separately.
 // --building counts starts without PRs. Name promotable drafts and separately PRs unable to use any capacity
 // in that interval (e.g. an owner hold). Use --blocked only when the operation itself must wait, including
 // for a required worker. Direct or mechanical steps in active work need no new lane. --late means the look's
@@ -24,7 +32,7 @@ import { parseArgs } from "node:util";
 import { aRepository, oneLine } from "./guards.mjs";
 import { ghApi } from "./labels.mjs";
 import { Refused, measure, refuse } from "./merge-line-measure.mjs";
-import { listPage } from "./pull-pages.mjs";
+import { integrations, listPage } from "./pull-pages.mjs";
 import { medianOf } from "./merge-wait.mjs";
 import { started } from "./started.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -33,7 +41,7 @@ const usage = "run node core/scripts/new-lane.mjs --repo owner/name with the opt
 const string = /** @type {const} */ ({ type: "string", multiple: false }), flag = /** @type {const} */ ({ type: "boolean" });
 const options = { repo: string, lane: string, reviews: string, ci: string, building: string,
   "review-window": string, "ci-window": string, "merge-window": string,
-  complete: string, parked: string, blocked: flag, late: flag, exempt: string, pr: string, urgent: string };
+  integrations: string, complete: string, parked: string, blocked: flag, late: flag, exempt: string, pr: string, urgent: string };
 
 function count(value, field) {
   if (!/^\d+$/u.test(value) || !Number.isSafeInteger(Number(value))) refuse(`--${field} needs a nonnegative whole number`, usage);
@@ -129,7 +137,18 @@ function forecast(name, capacity, total, window) {
   return { demand, unknown, peak, text: `${name} ${load} at ${start}-${end} min (${unknown} unplaced)` };
 }
 
+function deliveryPlan(v, open, branch) {
+  const { components, deliveries, problem } = integrations(v.integrations, open, branch);
+  if (problem) refuse(problem, usage);
+  for (const n of deliveries) if (v.parked.has(n)) refuse("a parked PR cannot carry a planned delivery", usage);
+  for (const n of components.keys()) if (v.complete.has(n)) refuse("a component cannot be promoted separately", usage);
+  const assigned = [...components.keys()].filter(n => !v.parked.has(n)).length;
+  const text = components.size ? `, ${components.size} components in ${deliveries.size} deliveries planned` : "";
+  return { assigned, text };
+}
+
 function workload(v, open, branch) {
+  const plan = deliveryPlan(v, open, branch);
   let ready = 0, drafts = 0, other = 0;
   for (const [n, p] of open) {
     if (v.parked.has(n)) continue;
@@ -141,9 +160,11 @@ function workload(v, open, branch) {
   const observed = v.reviews !== undefined && v.ci !== undefined;
   const review = forecast("Review", v.reviews, active, v.reviewWindow);
   const ci = forecast("CI", v.ci, active, v.ciWindow);
-  const merge = forecast("Merge", 1, active - other, v.mergeWindow);
-  return { active, observed, review, ci, merge, other,
-    text: `${ready} ready, ${drafts} drafts into default branch, ${other} into other branches, ${v.complete.size} identified for promotion, ${v.building} without PRs, ${v.parked.size} parked` };
+  // With a missing stage estimate, keep shared work in the measured throughput fallback only.
+  const shared = other + plan.assigned;
+  const merge = forecast("Merge", 1, active - shared, v.mergeWindow);
+  return { active, observed, review, ci, merge, shared,
+    text: `${ready} ready, ${drafts} drafts into default branch, ${other} into other branches, ${v.complete.size} identified for promotion, ${v.building} without PRs, ${v.parked.size} parked${plan.text}` };
 }
 
 // A measured turn stands in for missing stage evidence. With no timing, require room at both stages to
@@ -179,7 +200,7 @@ function finishAhead(window, remaining, turn) {
 function timing(v, work, m) {
   const turn = medianOf(m.minutes), lane = v.lane ?? medianOf(m.built);
   const arrival = v.mergeWindow?.start ?? (earliestMerge(v, lane) || null);
-  const remaining = work.merge.unknown + (work.observed ? 0 : work.other);
+  const remaining = work.merge.unknown + (work.observed ? 0 : work.shared);
   const ahead = turn > 0 ? finishAhead(v.mergeWindow, remaining, turn) : null;
   const wait = turn > 0 ? `${remaining} × ${turn} min a merge (median of ${m.read})${v.mergeWindow ? " around existing bookings" : ""} = ${ahead} min ahead` : "merge time unknown";
   const duration = v.lane ? `${lane} min to ready (--lane)` : lane > 0 ? `${lane} min draft floor` : "lane time unknown";
