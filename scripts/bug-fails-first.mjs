@@ -14,7 +14,7 @@
 //
 // Last line: yes. This is the final automated check for the required test failure on the base.
 // Done: When proof is required and eligible tests can run here, fail the check unless one fails on the base within
-// LIMIT (300 seconds per file) and BUDGET (1,200 seconds total). Passes, timeouts and files left unrun when the
+// LIMIT (300 seconds per file) and BUDGET (1,200 seconds total). Passes, launch errors, timeouts and files left unrun when the
 // budget runs out supply no proof.
 //
 // It runs in two steps, so that the step that runs the pull request's tests holds no token:
@@ -119,11 +119,16 @@ export function readsNone(packageJson, tests) {
   return runs.length ? null : `the shape check's config names under "tests" no file node runs by itself (${NODE_RUNS.join(", ")}), and this check runs only those`;
 }
 
-// The verdict on the runs `results` ([{ file, result, took }]): { failed, line, mend }. `bugs` names the issues closed,
+// A process that did not start also returns "failed". Only a test that ran can decide the check.
+const failedOnBase = r => r.result === "failed" && !r.launchError;
+
+// The verdict on the runs `results` ([{ file, result, took, launchError? }]): { failed, line, mend }. `bugs` names the issues closed,
 // bugs and features whose proof is a test written first alike.
 export function verdict(results, { base, bugs = "the bug it closes" }) {
-  const failed = results.filter(r => r.result === "failed"), at = String(base).slice(0, 12);
+  const failed = results.filter(failedOnBase), at = String(base).slice(0, 12);
   if (failed.length) return { failed, line: `${plain(failed[0].file)}, a test file it adds or changes, fails on its base ${at}, so a test is seen to fail where ${bugs} is not yet mended or built` };
+  const missing = results.find(r => r.launchError);
+  if (missing) return { failed, mend: own`proof for ${bugs} is incomplete: no test was seen to fail on the base ${at} and ${plain(missing.file)} could not start (${plain(missing.launchError)}). Mend: check the working directory and process limits, then rerun the check on the base (tasks/bugs.md, tasks/done-when.md)` };
   if (results.some(r => r.result === "timeout" || r.result === "unrun")) {
     return { failed, mend: own`proof for ${bugs} is incomplete: no test was seen to fail on the base ${at} and some runs timed out or could not start within the ${BUDGET} s budget (tasks/bugs.md, tasks/done-when.md). Mend: shorten the slow tests or move unrelated changes to a separate pull request so the test that fails on the base and passes with the change runs within the budget. Where a bug cannot be made to happen, the pull request closes nothing and says so` };
   }
@@ -234,9 +239,10 @@ async function runEach(copy, wanted) {
     }
     const r = await run(path.join(copy.dir, file), copy.dir, limit, bare(process.env));
     remaining -= Math.round(r.took * 1000);
-    console.log(`ok   ${plain(file)} on the base: ${r.result === "timeout" ? `stopped at its limit of ${limit} s, which counts as no failure` : `${r.result} (${r.took.toFixed(1)} s)`}`);
+    if (r.launchError) console.log(`ok   ${plain(file)} on the base: could not start (${plain(r.launchError)}), which counts as no failure`);
+    else console.log(`ok   ${plain(file)} on the base: ${r.result === "timeout" ? `stopped at its limit of ${limit} s, which counts as no failure` : `${r.result} (${r.took.toFixed(1)} s)`}`);
     results.push({ file, ...r });
-    if (r.result === "failed") break;
+    if (failedOnBase(r)) break;
   }
   return results;
 }

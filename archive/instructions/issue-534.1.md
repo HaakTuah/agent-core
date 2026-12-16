@@ -12,3 +12,4 @@ The index, and how an item is written: `archive/instructions.md`.
      the core alone maintains, and the owner wants every part that can be replaced by what does it already handed over
      and followed. It stands behind "A part of the core gives way to what is maintained", "A tool that only runs is
      fetched at set-up, as its own program" and "A part is asked again" in `AGENTS.md`.
+     Changed by: #534.15.

@@ -94,6 +94,16 @@ if (pipe(path.join(outside, "pipe"))) {
 } else console.log("not run: reading-size.mjs: a file read that is a link to a pipe: no pipe can be made here (Windows)");
 r = sizes(marks({ read: Object.fromEntries(Array.from({ length: BIG }, (_, i) => [`f${i}.md`, 5])) }));
 ok(fails(r) && r.ms < 5000, `reading-size.mjs: refuses with its mend ${BIG} files read that are not there, in ${r.ms} ms`);
+ok(r.out.includes("FAIL: f0.md is listed") && r.out.includes("FAIL: f4.md is listed") && !r.out.includes("f5.md")
+  && r.out.includes(`FAIL: ${BIG - 5} more untracked paths`) && r.out.length < 5000 && r.out.includes("git ls-files --recurse-submodules"),
+  `reading-size.mjs: names the first five missing paths and counts the rest in ${r.out.length} characters (#2806)`);
+const five = { ["gone\n::error::" + "x".repeat(10000)]: 5, b: 5, c: 5, d: 5, e: 5 };
+r = sizes(marks({ read: five }));
+ok(fails(r) && r.out.includes("gone") && r.out.includes("…") && !r.out.includes("::error::") && r.out.length < 5000
+  && r.out.includes("FAIL: e is listed") && !r.out.includes("more untracked"), "reading-size.mjs: shortens a long name safely and omits no path at five");
+r = sizes(marks({ read: { ...five, sixth: 5, "core/modules/how-to-work.md": 5, "a.md": 1 } }));
+ok(fails(r) && r.out.includes('FAIL: 1 more untracked path under "read"') && !r.out.includes("sixth") && r.out.includes("now core/roles/shared/how-to-work.md")
+  && r.out.includes("past its mark of 1"), "reading-size.mjs: after five missing paths, still notes a move and checks a tracked file without counting either as missing");
 fs.rmSync(path.join(outside, "pipe"), { force: true });
 ok(confined("x"), "reading-size.mjs: nothing was written outside the project");
 done("reading-size.mjs's hostile configs");

@@ -17,6 +17,7 @@ The index, and how an item is written: `archive/instructions.md`.
      features are measured: what a merged PR of a project's own work costs, and the share of its PRs that are the core's
      upkeep, before the core and since. Behind: "A new rule says what holds it" in `AGENTS.md` and the heading its check
      asks for (`.github/workflows/own-description.yml`); and the other three, each in a PR of its own.
+     Changed by: #534.17.
 
 196. **13 November 2026** (the core, the same chat as item 195). Asked: the session reported that the four improvements
      were merged, that both games now followed the releases, and that one step was left to the owner, cutting the first
@@ -70,6 +71,7 @@ The index, and how an item is written: `archive/instructions.md`.
      condition is measured, as `scripts/stand-in-record.mjs --open` lists them; a reading departing from an owner's
      answer given by the stand-in and listed with that answer's date; and "Its record", which the same script counts at
      each review of the core (`AGENTS.md`, "The core is measured as a feature is").
+     Changed by: #534.17.
 
 200. **13 November 2026** (the core, the same chat as item 199). Asked: the session showed an orchestrator's own account
      of a lane it called alive at one check, from a status line, while its branch had had no push for two hours, which

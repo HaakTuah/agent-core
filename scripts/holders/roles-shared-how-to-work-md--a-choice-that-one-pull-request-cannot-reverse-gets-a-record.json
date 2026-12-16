@@ -1,4 +1,7 @@
 {
   "rule": "roles/shared/how-to-work.md: A choice that one pull request cannot reverse gets a record",
-  "holder": "describes"
+  "holder": "check: tests/reading-project-test.mjs, in part",
+  "behind": ["#534.15"],
+  "moment": "start",
+  "number": "findings; outcome: robust"
 }

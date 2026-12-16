@@ -162,14 +162,14 @@ ok(run.status === 1 && mended(run.stdout + run.stderr), "a month or repository i
   let unread = false;
   try { projects([], route => route === "user" ? "o\n" : "[]"); } catch { unread = true; } finally { console.log = log; }
   ok(unread && !said.length, "an account that reaches no repository at all is an unread answer, not 'None found'");
-  // the issue's own case: --trial with no files and a gh that fails refuses and says the mend (a stub gh first on PATH;
+  // --trial with no file must refuse before asking the host (a stub gh first on PATH;
   // not on Windows, where Node runs no extension-less stub and gh.exe would be called)
   if (process.platform !== "win32") {
     const dir = scratchDir("stub-gh-");
     {
       fs.writeFileSync(path.join(dir, "gh"), "#!/bin/sh\necho 'gh: HTTP 502 Bad Gateway' >&2\nexit 1\n", { mode: 0o755 });
       const down = spawnSync(process.execPath, [path.join(root, "scripts", "release.mjs"), "--trial", "a".repeat(40)], { encoding: "utf8", env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}` } });
-      ok(down.status === 1 && /could not be read/.test(down.stderr) && /Mend: run it where gh answers/.test(down.stderr), "--trial with no files and a gh that fails refuses, saying what could not be read and the mend", down.stderr);
+      ok(down.status === 1 && /given no --adoption/.test(down.stderr) && /Mend: run .*adoption/.test(down.stderr), "--trial without the install evidence refuses without looking up projects", down.stderr);
     }
   }
 }

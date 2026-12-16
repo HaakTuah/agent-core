@@ -13,3 +13,4 @@ The index, and how an item is written: `archive/instructions.md`.
      forms the runner could not read, so a cut would have gone ahead with that project's own checks measuring nothing.
      It stands behind "A release is cut on the owner's word" in `AGENTS.md`.
      Changes: #1084.
+     Changed by: #534.17.

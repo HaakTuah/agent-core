@@ -17,6 +17,9 @@ let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500).replace(/\n/g, "\n     ")}`}`); } };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const SCRIPT = fileURLToPath(new URL("../scripts/mutate.mjs", import.meta.url));
+let invalid;
+try { await runTest("test.mjs", 123, 1); } catch (e) { invalid = e; }
+ok(invalid?.code === "ERR_INVALID_ARG_TYPE", "an invalid runner argument still rejects instead of becoming test evidence");
 const pairs = src => faults(src).map(f => `${f.original}>${f.replacement}`);
 
 // ---- the faults ----
@@ -73,6 +76,29 @@ try {
   const cutRun = spawnSync(process.execPath, [SCRIPT, "--report", out, "src/a.mjs:1-1"], { cwd: dir, encoding: "utf8", env: { ...process.env, CORE_OFFLINE: "1" } });
   ok(cutRun.stdout.includes("the network is cut off here, so a test that reaches it may be among them"), "where the network is cut off, it says a test that reaches it may be among those left out", cutRun.stdout + cutRun.stderr);
   ok(fs.readFileSync(path.join(dir, "src/a.mjs"), "utf8") === SOURCE && git("worktree", "list").trim().split("\n").length === 1 && git("status", "--porcelain").trim() === "?? report.json", "the project's own files are left as they were, and its working copies taken away", git("status", "--porcelain"));
+  // A launch error on the unchanged or mutated run must never produce a mutation report (#2800).
+  write("launch.mjs", `
+    import child from "node:child_process";
+    import { syncBuiltinESMExports } from "node:module";
+    const spawn = child.spawn;
+    let calls = 0;
+    child.spawn = (command, args, options) => {
+      if (command === process.execPath && args[0].endsWith("a-test.mjs") && ++calls === Number(process.env.FAIL_AT)) {
+        options = { ...options, cwd: "./launch.mjs" };
+      }
+      return spawn(command, args, options);
+    };
+    syncBuiltinESMExports();
+  `);
+  for (const turn of ["1", "2"]) {
+    fs.rmSync(out, { force: true });
+    const launch = spawnSync(process.execPath, ["--import", "./launch.mjs", SCRIPT, "--report", out, "src/a.mjs:1-1"],
+      { cwd: dir, encoding: "utf8", env: { ...process.env, FAIL_AT: turn } });
+    ok(launch.status === 1 && !fs.existsSync(out) && /could not start .*a-test\.mjs.*(?:ENOTDIR|ENOENT)/u.test(launch.stderr)
+      && mended(launch.stderr) && git("worktree", "list").trim().split("\n").length === 1,
+      `a launch failure on run ${turn} refuses the report after cleanup`, launch.stdout + launch.stderr);
+  }
+  fs.rmSync(path.join(dir, "launch.mjs"));
   // (a file of a language the shape check knows and this tool puts no fault into, as strength.mjs names every changed
   // file of the code to the tool: #2280)
   write("src/c.go", "package c\n\nfunc Big(x int) bool { return x > 10 }\n"); git("add", "src/c.go"); git("commit", "-q", "-m", "go");

@@ -1,68 +1,122 @@
-// Tests of #2023, a release's counts from a complete attempt of the core's daily try (core-changes/releases.md).
-// Synthetic job logs from the runner's record format, and actual sync, draft and adoption lines in scratch files.
+// #534, #1528. The current push of the core alone can supply the fixture matrix, both at record and cut.
 import fs from "node:fs";
 import path from "node:path";
-import { CORE } from "../scripts/core-address.mjs";
-import { LINE, COUNTS_MAX } from "../scripts/daily-try-file.mjs";
-import { COUNTS, trialResult, trialAt, trialRecord } from "../scripts/release-trial.mjs";
+import { CORE, CORE_ID } from "../scripts/core-address.mjs";
+import { TESTS } from "../scripts/full-tests.mjs";
+import { PARTS, STEP, fixtures } from "../scripts/trial-fixtures.mjs";
+import { compared, fixtureLosses, fixtureVerdicts, regressions, trialAt, trialResult } from "../scripts/release-trial.mjs";
+import { run } from "../scripts/trial-brief.mjs";
+import { whyNot } from "../scripts/release.mjs";
 import { answerOf } from "../scripts/adoption.mjs";
-import { DRAFT_COUNTS } from "../scripts/trial-draft-record.mjs";
+import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
-const sha = "a".repeat(40), tmp = scratchDir("trial-counts-");
+const sha = "a".repeat(40), other = "b".repeat(40), tmp = scratchDir("trial-counts-");
 const file = (name, text) => { const at = path.join(tmp, name); fs.writeFileSync(at, text); return at; };
-const measure = file("adoption", answerOf({ sha, seconds: 9, verdict: null, bytes: 40000 }, null));
-const sync = file("sync", `trial answer: ${JSON.stringify({ commit: sha, pure: true, from: "main" })}`);
-const drafts = Object.fromEntries(DRAFT_COUNTS.map(k => [k, 0]));
-const draft = (id, what) => file(String(id), `draft answer: ${JSON.stringify({ repo: String(id).repeat(12), commit: sha, ...what })}`);
-const pair = d => ["--sync", sync, "--draft", d];
-const first = pair(draft(1, drafts)), second = pair(draft(2, { none: "stop-switch" }));
-const base = [sha, "--adoption", measure], args = [...base, "--run", "23", ...first, ...second];
-const success = { status: "completed", conclusion: "success" };
-const run = { ...success, id: 23, run_attempt: 2, path: ".github/workflows/own-look.yml", head_repository: { full_name: CORE }, head_branch: "main", event: "workflow_dispatch" };
-const jobs = ["try-list", "try 2", "try 1"].map((name, i) => ({ ...success, name, id: i + 1, run_id: 23, run_attempt: 2 }));
-const leg = (n, pair) => {
-  const counts = trialRecord(sha, "2000-01-01", [pair]);
-  return { leg: n, came: "tried", commit: sha, baselineFromClone: counts.baselineFromClone, ...Object.fromEntries(COUNTS.map(k => [k, counts[k]])) };
-};
-const a = leg(1, [{ "(run from)": "clone", x: "passed" }, { x: "passed" }]);
-const b = leg(2, [{ y: "failed" }, { y: "passed", z: "passed" }]);
-const result = (r, commit = sha) => trialAt(commit, a => a[0] === "show" ? JSON.stringify(r) : a[0] === "diff" && commit !== r.commit ? "changed.mjs" : "");
-function record({ argv = args, own = 2, metadata = run, rows = jobs, total = rows.length, one = a, two = b, missing = false } = {}) {
-  const calls = [];
-  const gh = route => {
-    calls.push(route);
-    const where = `repos/${CORE}/actions`;
-    if (route === `${where}/runs/23`) return JSON.stringify(metadata);
-    if (route === `${where}/runs/23/attempts/2/jobs?per_page=100&page=1`) return JSON.stringify({ total_count: total, jobs: rows });
-    if (route === `${where}/jobs/2/logs`) return `${LINE}${JSON.stringify(two)}\n`;
-    if (route === `${where}/jobs/3/logs` && !missing) return `private text\n${LINE}${JSON.stringify(one)}\n`;
-    throw new Error("private text");
+const measure = { sha, seconds: 9, verdict: "attached: yes", bytes: 40000 };
+const args = [sha, "--adoption", file("measure", answerOf(measure, null))];
+const passed = { status: "completed", conclusion: "success" };
+const repo = { id: CORE_ID, full_name: CORE };
+const push = { ...passed, path: TESTS, id: 77, run_attempt: 2, event: "push", head_sha: sha, head_branch: "main", repository: repo, head_repository: repo };
+const jobs = PARTS.map((part, i) => ({ ...passed, id: i + 1, run_id: push.id, run_attempt: push.run_attempt, head_sha: sha,
+  name: `upgrade (ubuntu-latest, ${part})`, steps: [{ ...passed, name: STEP }] }));
+const pushes = { total_count: 1, workflow_runs: [push] };
+const full = { ...passed, path: TESTS, event: "schedule", id: 22 };
+const pushFile = file("runs", JSON.stringify(pushes)), fullFile = file("full", JSON.stringify({ workflow_runs: [full] }));
+const route = `repos/${CORE}/actions`, asked = [];
+const green = (root, ask, depth, clock, target) => ({ sha: target });
+const host = ({ initial = pushes, latest = initial, matrix = jobs, count = matrix.length } = {}) => {
+  let seen = false;
+  return arg => {
+    asked.push(arg);
+    if (arg === `${route}/workflows/tests.yml/runs?head_sha=${sha}&branch=main&event=push&per_page=100`) {
+      const data = seen ? latest : initial;
+      seen = true;
+      return JSON.stringify(data);
+    }
+    if (arg === `${route}/runs/77/attempts/2/jobs?per_page=100`) return JSON.stringify({ total_count: count, jobs: matrix });
+    if (arg === `repos/${CORE}/commits/main`) return sha;
+    if (arg === `${route}/runs?head_sha=${sha}&branch=main&event=push&per_page=100`) return JSON.stringify(pushes);
+    if (arg === "--paginate") return JSON.stringify(full);
+    throw new Error("unexpected route");
   };
-  const { why, record: written } = trialResult(argv, { gh, projects: () => own });
-  return { calls, written, refused: !written && !!why && !String(why).includes("private text") };
-}
-const good = record(), r = good.written;
-ok(r?.run === 23 && r.attempt === 2 && r.projects === 2 && r.passedBoth === 1 && r.fixedAfter === 1 && r.ranAfterAlone === 1 && r.baselineFromClone === 1 && !JSON.stringify(r).includes("private text")
-  && r.drafts === 1 && r.draftsStopped === 1 && r.syncPure === 2 && r.adoption.seconds === 9 && result(r).held === null, "one complete attempt at the trial SHA supplies just the counts, with every reading and the measure");
-ok(record({ argv: base, own: 0 }).written?.projects === 0 && [null, 1].every(own => record({ argv: base, own }).refused), "a trial of none needs a positive reading of no projects and no run");
-for (const bad of ["", "0", "-1", "2e1", "1".repeat(17), "<b>", "../1", "1.1"]) {
-  const rejected = record({ argv: [...base, "--run", bad, ...first, ...second] });
-  ok(rejected.refused && !rejected.calls.length, "a malformed run id reaches no route");
-}
-ok([{ id: 42 }, { run_attempt: 0 }, { head_repository: null }, { head_branch: "other" }, { event: "pull_request" }, { path: "other" }, { status: "queued" }, { conclusion: "failure" }].every(diff => record({ metadata: { ...run, ...diff } }).refused), "only a successful completed own-look on main in this repository supplies counts");
-ok([{ total: 4 }, { rows: jobs.slice(1) }, { rows: jobs.slice(0, 2) }, { rows: [...jobs, jobs[2]] }, { rows: [...jobs, { ...jobs[2], name: "try 3" }] },
-  ...[{ id: null }, { name: "try 2" }, { conclusion: "failure" }, { run_id: 22 }, { run_attempt: 1 }].map(diff => ({ rows: [...jobs.slice(0, 2), { ...jobs[2], ...diff }] })), { missing: true }].every(o => record(o).refused), "incomplete, duplicate, extra, failed, mixed or unread jobs refuse the record");
-ok([{ commit: "b".repeat(40) }, { leg: 2 }, { baselineFromClone: 2 }, { baselineFromClone: undefined }, { passedBoth: -1 }, { passedBoth: 10001 }, { passedBoth: null }, { more: "x".repeat(COUNTS_MAX) },
-  ...["held", "atPin", "syncFailed", "untried", "afterUnread"].map(came => ({ came }))].every(diff => record({ one: { ...a, ...diff } }).refused), "a wrong SHA or runner, malformed counts, a contradictory hold or an incomplete try refuses the record");
-ok([null, 0, 1, 3].every(own => record({ own }).refused) && record({ argv: [...base, "--run", "23", ...first] }).refused && record({ argv: [...base, "--run", "23", ...first, ...pair(draft(3, { none: "another-owner" }))] }).refused, "the project list and both kinds of reading must match exactly");
-const retry = message => message?.includes("No session runs a project's checks") && message.includes("--run <run id>") && !/check\.mjs|--verdicts/u.test(message);
-ok(retry(result(null).held) && retry(result(r, "b".repeat(40)).held) && retry(result({ ...r, draftFailedAlone: 1 }).held), "missing, stale and failed draft results ask for an exact runner source and no local check");
-for (const k of ["failedAfter", "failedAfterAlone", "unreadAfter", "unreadBefore", "stoppedAfter", "unrunAfterRan"]) {
-  const held = record({ one: { ...a, came: "held", [k]: 1 } }).written;
-  ok(held?.[k] === 1 && retry(result(held).held), `${k} from a runner holds the cut`);
-}
-ok(record({ metadata: { ...run, event: "schedule", head_sha: "b".repeat(40) } }).written?.run === 23, "a scheduled look may try an older green commit than the run head");
-ok([{ run: 0 }, { attempt: 0 }, { attempt: undefined, run: undefined }].every(diff => result({ ...r, ...diff }).held !== null), "a new trial with projects cannot lose its run and attempt");
-done("the daily try as a release's count source");
+};
+const recordOf = (gh = host(), input = args) => trialResult(input, { gh, green }).record;
+const record = recordOf();
+const read = (value, at = sha) => trialAt(at, () => JSON.stringify(value));
+const hold = (gh = host(), value = record) => whyNot("release-10", sha, sha, { held: null }, read(value), pushFile, fullFile, gh);
+ok(record?.commit === sha && record.fixtures === 5 && record.run === 77 && record.attempt === 2 && record.adoption.seconds === 9
+  && !Object.hasOwn(record, "projects") && read(record).said.includes("were not measured") && hold() === null,
+  "a complete push qualifies only as a synthetic trial for the precise commit and attempt");
+const brief = run([sha], host());
+ok(brief.text?.includes("run 77, attempt 2") && asked.every(a => a.startsWith(`repos/${CORE}/`) || a === "--paginate"),
+  "the brief, record and cut read only the core and identify one attempt", brief.why);
+const workflow = name => parseYaml(fs.readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), "utf8"));
+const linux = workflow("tests").jobs.upgrade, windows = workflow("release").jobs;
+const step = linux.steps.find(s => s.name === STEP);
+ok(step?.run.includes('node tests/upgrade-test.mjs --part "$PART"') && step.env.PART === "${{ matrix.part }}"
+  && PARTS.every(p => linux.strategy.matrix.include.includes(`"part":"${p}"`)) && windows.upgrade.strategy.matrix.part.join() === PARTS.join()
+  && windows.release.needs.includes("upgrade") && windows.upgrade["runs-on"] === "windows-latest",
+  "the five observed Linux legs run the upgrade suite and the cut still requires their Windows counterparts");
+const rejects = opts => !recordOf(host(opts)) && !!hold(host(opts)) && !run([sha], host(opts)).text;
+const changed = change => ({ ...pushes, workflow_runs: [{ ...push, ...change }] });
+const badRuns = [{ path: "../tests.yml" }, { event: "pull_request" }, { head_branch: "side" }, { head_sha: other },
+  { repository: { ...repo, id: 5 } }, { head_repository: null }, { status: "in_progress" }, { conclusion: "failure" },
+  { id: "<b>1</b>" }, { id: "../x" }, { id: 0 }, { id: null }, { run_attempt: Number.MAX_SAFE_INTEGER + 1 }, { run_attempt: "2" }];
+ok(badRuns.every(change => rejects({ initial: changed(change) })) && [null, {}, { ...pushes, total_count: 2 },
+  { total_count: 2, workflow_runs: [push, push] }].every(initial => rejects({ initial })),
+  "wrong source, missing, malformed, failed, incomplete or ambiguous push evidence never qualifies");
+const alter = change => [{ ...jobs[0], ...change }, ...jobs.slice(1)];
+const stepFailed = conclusion => [{ name: STEP, status: "completed", conclusion }];
+const badJobs = [{ id: jobs[1].id }, { head_sha: other }, { run_id: 8 }, { run_attempt: 1 }, { status: "queued" },
+  { conclusion: "failure" }, { name: jobs[1].name }, { steps: [] }, { steps: null }, { steps: stepFailed("failure") },
+  { steps: stepFailed("skipped") }, { steps: [{ ...passed, name: "Other" }] }, { steps: [...jobs[0].steps, ...jobs[0].steps] }];
+ok(badJobs.every(change => rejects({ matrix: alter(change) })) && rejects({ count: 6 }) && rejects({ matrix: jobs.slice(1) })
+  && rejects({ matrix: [...jobs, ...Array.from({ length: 96 }, (_, i) => ({ id: i + 70, name: "other" }))] }),
+  "jobs must be complete, unique and successful including the tested step, in a single page and attempt");
+ok(rejects({ latest: changed({ run_attempt: 3 }) }) && rejects({ latest: changed({ conclusion: "cancelled" }) })
+  && !!hold(host(), { ...record, run: 9 }) && !!hold(host(), { ...record, attempt: 1 }) && !!hold(() => { throw new Error("offline"); }),
+  "a rerun while jobs are read, an unreadable host, a different run or a superseded record stops the cut");
+ok([null, {}, { ...record, fixtures: 0 }, { ...record, projects: 0 }, { ...record, day: "2026-02-30" }, { ...record, run: 0 },
+  { ...record, adoption: null }, { ...record, adoption: { ...record.adoption, verdict: null } }].every(value => read(value).held)
+  && read(record, other).held && !trialResult(args, { gh: host(), green: () => ({ sha: other }) }).record,
+  "no empty, mixed, failed or malformed record, no substitute commit");
+ok(["--sync", "--draft", "--repo", "--run", "--other"].every(flag => !recordOf(host(), [...args, flag, "a/b"]))
+  && !recordOf(host(), [sha]) && [{ sha: other }, { verdict: null }, { verdict: "attached: no" }, { seconds: 601 }]
+    .every(change => !recordOf(host(), [sha, "--adoption", file("bad", answerOf({ ...measure, ...change }, null))])),
+  "no project arguments or exception for an absent, failed or unrelated synthetic install");
+ok(!fixtures("<b>", host()) && !fixtures(sha, () => "{") && !fixtures(sha, () => "[".repeat(201) + "]".repeat(201)),
+  "invalid input, unreadable or overly deep answers cannot supply evidence");
+const losses = (before, after) => regressions(compared({ job: before }, { job: after }));
+ok(["stopped", "unread", "unrun", "failed"].every(state => losses("passed", state).includes("job"))
+  && losses("unread", "failed").includes("job") && regressions(compared({}, { job: "failed" })).includes("job")
+  && !losses("failed", "failed").length, "earlier failures stay distinct from regressions and lost measurements");
+ok(["passed", "failed"].every(state => regressions(compared({ job: state }, {})).includes("job")),
+  "a check that disappears after the sync is lost whatever its earlier result");
+// The same reader and loss check as the upgrade legs. Each side must stand independently.
+const core = { "(run from)": "a clone of the core", "core.yml/core/core": "passed" };
+const checks = { ...core, "own-checks.yml/own": "passed" };
+const evidence = (run, status = 0, expected = [], fresh = false) => fixtureVerdicts(JSON.stringify(run), status, expected, fresh);
+ok(evidence(checks) && evidence(core, 0, [], true) && !evidence(core) && !evidence(checks, 0, ["a.yml/test"])
+  && !evidence(checks, 1) && !evidence(checks, null) && !fixtureVerdicts("{", 0, [])
+  && [undefined, null, [], {}, { "own-checks.yml/own": "passed" }, { ...checks, "(run from)": "unknown" }].every(r => !evidence(r)),
+  "a missing, malformed, incomplete or contradictory result cannot serve as a baseline, after run or fresh install");
+ok(["unknown", "unread", "stopped", "unrun", "failed-unread", "invalid-call", null, 0, ["passed"]]
+  .every(v => !evidence({ ...checks, "a.yml/test": v })) && !evidence({ ...core, "a.yml/test": "failed" }, 1, [], true),
+  "a fixture measures all local jobs and a fresh install needs actual passes");
+const dropped = { ...checks, "copies.yml/copies/copies": "passed", "nuget.yml/nuget/nuget": "failed" };
+const former = evidence({ ...checks, "a.yml/test": "failed" }, 1, ["a.yml/test"]);
+const nested = evidence({ ...checks, "a.yml/test/renamed": "passed" }, 0, ["a.yml/test/renamed"]);
+ok(former && nested && fixtureLosses(former, nested).join() === "a.yml/test",
+  "a passing call under the old job name cannot erase the loss of a failing local job");
+ok(fixtureLosses(evidence({}), evidence(checks)).length && fixtureLosses(checks, evidence(null)).length
+  && fixtureLosses(checks, { ...checks, "own-checks.yml/own": "failed" }).length
+  && !fixtureLosses(evidence(checks), evidence(checks)).length,
+  "green checks cannot conceal an empty baseline, a missing second run or an own check failure");
+const gone = ran => fixtureLosses(evidence(dropped, 1), evidence(checks), ran);
+ok(gone().length === 2 && gone(step => step === "No new copies").join() === "nuget.yml/nuget/nuget"
+  && !gone(() => true).length && fixtureLosses({ ...dropped, "other.yml/job": "passed" }, checks, () => true).join() === "other.yml/job"
+  && fixtureLosses(dropped, { ...checks, "core.yml/core/core": "failed" }, () => true).length === 3,
+  "only the exact jobs folded into the passing core job can be replaced by observed steps");
+done("core fixture qualification");

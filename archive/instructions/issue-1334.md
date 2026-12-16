@@ -13,3 +13,4 @@ The index, and how an item is written: `archive/instructions.md`.
      failed the host's dependency review at their syncs after the cut, a check that runs only on a pull request. It
      stands behind "A release is cut on the owner's word" in `AGENTS.md`.
      Changes: #1084.
+     Changed by: #534.17.
