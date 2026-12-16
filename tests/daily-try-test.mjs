@@ -25,11 +25,11 @@ const manifest = `# Manifest\n\nCore: ${CORE} at ${PIN}, copied whole under core
 
 // A stand-in for gh api: the repositories by route, each manifest by name, and any other route a 404.
 const REPOS = [
-  { full_name: `${OWNER}/game-one`, owner: { login: OWNER }, fork: false, private: true },
-  { full_name: `${OWNER}/tool-two`, owner: { login: OWNER }, fork: false, private: false },
-  { full_name: `${OWNER}/no-manifest`, owner: { login: OWNER }, fork: false, private: false },
-  { full_name: `${OWNER}/old-one`, owner: { login: OWNER }, fork: false, private: false, archived: true },
-  { full_name: CORE, owner: { login: OWNER }, fork: false, private: false },
+  { full_name: `${OWNER}/game-one`, owner: { login: OWNER }, archived: false, fork: false, private: true },
+  { full_name: `${OWNER}/tool-two`, owner: { login: OWNER }, archived: false, fork: false, private: false },
+  { full_name: `${OWNER}/no-manifest`, owner: { login: OWNER }, archived: false, fork: false, private: false },
+  { full_name: `${OWNER}/old-one`, owner: { login: OWNER }, archived: true, fork: false, private: false },
+  { full_name: CORE, owner: { login: OWNER }, archived: false, fork: false, private: false },
   { full_name: "someone-else/their-game", owner: { login: "someone-else" }, fork: false, private: true },
 ];
 const MANIFESTS = { [`${OWNER}/game-one`]: manifest, [`${OWNER}/tool-two`]: manifest, [`${OWNER}/old-one`]: manifest, [CORE]: manifest, "someone-else/their-game": manifest };
@@ -212,7 +212,7 @@ for (const name of ["game-one", "tool-two"]) {
     [`${OWNER}/own-fork`]: { fork: true, parent: of(OWNER), source: of(OWNER) },
     [`${OWNER}/unsaid`]: { fork: false },
   };
-  const listed = Object.keys(forks).map(full_name => ({ full_name, owner: { login: OWNER }, private: true, ...(full_name.endsWith("unsaid") ? {} : { fork: true }) }));
+  const listed = Object.keys(forks).map(full_name => ({ full_name, owner: { login: OWNER }, archived: false, private: true, ...(full_name.endsWith("unsaid") ? {} : { fork: true }) }));
   const ghForks = (route, fail = null) => {
     if (/repos\?/u.test(route)) return JSON.stringify(listed);
     const m = /^repos\/(.+)\/contents\/core-manifest\.md$/u.exec(route);
@@ -228,6 +228,43 @@ for (const name of ["game-one", "tool-two"]) {
   ok(threw instanceof Error, "a fork whose own answer cannot be read throws, never read as none or as the owner's", String(threw?.message ?? threw));
 }
 
+// A real scratch branch and the sync's own setAside, with a candidate whose writer alone breaks a check. The
+// old copy's sync would refuse. Read HEAD at each check, as the checker does, so an uncommitted pop cannot pass.
+for (const mode of ["writes", "none", "conflict"]) {
+  const leg = path.join(tmp, "writers", mode), at = path.join(leg, "project"), core = path.join(leg, "candidate");
+  fs.mkdirSync(path.join(at, "core/scripts"), { recursive: true });
+  fs.mkdirSync(path.join(core, "scripts"), { recursive: true });
+  fs.writeFileSync(path.join(leg, "private"), "true");
+  fs.writeFileSync(path.join(at, "core-manifest.md"), manifest);
+  fs.writeFileSync(path.join(at, "core/scripts/sync.mjs"), "process.exit(1)");
+  const check = String.raw`// --verdicts
+    import fs from "node:fs";
+    import { gitExec } from ${JSON.stringify(new URL("../scripts/git-entry.mjs", import.meta.url).href)};
+    const files = gitExec(["ls-tree", "--name-only", "HEAD"], { encoding: "utf8" }).split("\n");
+    fs.writeFileSync(process.argv.at(-1), JSON.stringify({ "a/x": files.includes("writer") ? "failed" : "passed" }));`;
+  fs.writeFileSync(path.join(at, "core/scripts/check.mjs"), check);
+  fs.writeFileSync(path.join(core, "scripts/check.mjs"), check);
+  fs.writeFileSync(path.join(core, "scripts/sync.mjs"), `
+    import fs from "node:fs";
+    import { setAside } from ${JSON.stringify(new URL("../scripts/steps.mjs", import.meta.url).href)};
+    fs.writeFileSync("core-manifest.md", ${JSON.stringify(manifest)}.replace("${PIN}", process.argv[2]));
+    if ("${mode}" !== "none") {
+      fs.writeFileSync("writer", "the step");
+      if (!setAside(process.cwd(), ["writer"])) process.exit(1);
+      if ("${mode}" === "conflict") fs.writeFileSync("writer", "the sync");
+    }`);
+  git(at, "init", "-q", "-b", "main");
+  git(at, "add", "-A");
+  git(at, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "before");
+  const result = runLeg(leg, core, 1, { sha: SHA, tools: () => ({}) });
+  if (mode === "writes") {
+    ok(result.came === "held" && result.failedAfter === 1 && git(at, "show", "HEAD^:core-manifest.md").includes(SHA) &&
+      !git(at, "ls-tree", "--name-only", "HEAD^").includes("writer") && git(at, "show", "HEAD:writer") === "the step",
+    "the candidate sync alone is pure and the runner checks its writer's commit, holding the release", JSON.stringify(result));
+  } else if (mode === "none") ok(result.came === "tried" && result.passedBoth === 1 && git(at, "rev-list", "--count", "main..HEAD") === "1", "a sync with no writes needs no second commit", JSON.stringify(result));
+  else ok(result.came === "syncFailed" && result.why === "writersRefused" && !fs.existsSync(path.join(leg, "after.json")), "a conflict restoring the writers stops the run before any comparison", JSON.stringify(result));
+}
+
 // the hostile cases of what the try reads (SECURITY.md, rule 5): GitHub's answers, the projects' verdicts and what
 // --list found (those of the runners' lines: tests/daily-try-file-test.mjs)
 {
@@ -235,7 +272,7 @@ for (const name of ["game-one", "tool-two"]) {
   const said = envs.map(e => spawnSync(process.execPath, [path.join(import.meta.dirname, "..", "scripts", "daily-try.mjs"), "--file"], { encoding: "utf8", env: { PATH: process.env.PATH, GH_TOKEN: "", ...e } })).map(r => [r.status, r.stderr + r.stdout]);
   ok(said.every(([st, o]) => st === 1 && /no form/u.test(o) && /Mend:/u.test(o)), "what --list found, in no form (a commit, counts out of range, a run that is no number), is refused before anything is read or written, saying the mend", JSON.stringify(said).slice(0, 300));
   const odd = [
-    { full_name: `${OWNER}/huge`, owner: { login: OWNER }, fork: false }, { full_name: `${OWNER}/odd`, owner: { login: OWNER }, fork: false }, { full_name: `${OWNER}/fine`, owner: { login: OWNER }, fork: false },
+    { full_name: `${OWNER}/huge`, owner: { login: OWNER }, archived: false, fork: false }, { full_name: `${OWNER}/odd`, owner: { login: OWNER }, archived: false, fork: false }, { full_name: `${OWNER}/fine`, owner: { login: OWNER }, archived: false, fork: false },
     { full_name: 5, owner: null }, "not a repository",
   ];
   const answer = { [`${OWNER}/huge`]: { content: Buffer.from(manifest + "x".repeat((1 << 20) + 1)).toString("base64") }, [`${OWNER}/odd`]: { content: 42 }, [`${OWNER}/fine`]: { content: Buffer.from(manifest).toString("base64") } };

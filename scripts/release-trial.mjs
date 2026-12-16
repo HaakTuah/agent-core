@@ -188,7 +188,7 @@ const checksSaid = r => (r.projects === 0
   : `The trial on a real project ran on ${r.commit.slice(0, 7)} on ${r.day}, in ${plural(r.projects, "project")}: ${plural(r.passedBoth, "check")} passed before and after the update, ${r.fixedAfter} failed before and passed after, ${r.failedBoth} failed before and after (standing before the release), ${r.failedAfter} passed before and failed after (the release's), ${r.failedAfterAlone} ran after alone and failed (the release's too), ${r.stoppedAfter} ran before and stopped after it behind a failure, ${r.stoppedNeither} stopped after it that ran not before (holding nothing), ${r.unreadAfter} run before and not read after it and ${r.unreadBefore} not read before it and failed after (not measured), ${r.unreadNeither} read in neither run (not measured, holding nothing), ${r.ranAfterAlone} ran after alone and passed, ${r.ranBeforeAlone} ran before alone and passed, ${r.failedBeforeAlone} ran before alone and failed, ${r.unrunAfter} not run after on this machine, and ${r.unrunAfterRan} not run after it there though they ran before; ${r.baselineFromClone} of the baselines taken by the release's check.mjs from a clone of the core, the copy's holding none that writes verdicts. ${syncSaid(r)} ${draftSaid(r)} ${BLIND}`);
 
 
-// How many of the owner's own projects take the core, as scripts/state-report.mjs --projects lists them (a line each,
+// How many of the owner's active projects pin the core, as scripts/state-report.mjs --projects lists them (a line each,
 // another owner's named as such), or null where it could not read them.
 export const stateReportArgs = (named = []) => ["--projects", ...named.flatMap(n => ["--repo", n])];
 function ownProjects(named = []) {
@@ -197,9 +197,9 @@ function ownProjects(named = []) {
   return ownCount(r.stdout);
 }
 
-// Of what state-report.mjs --projects prints, how many lines name a project of the owner's: each project is a line
+// Of what state-report.mjs --projects prints, how many lines name an active project of the owner's: each project is a line
 // "- <how shownAs names it>: <its counts>.", another owner's named "a project of another owner"; its other lines (a
-// heading, "None found.", a note in brackets) name none. release-trial-test.mjs holds it to shownAs's words.
+// heading, "None found.", a note in brackets, "Archived (read-only): ...") name no active one. release-trial-test.mjs holds it to shownAs's words.
 export const ownCount = printed => printed.split("\n").filter(l => /^- (`[^`]+`|a private project of the owner's): /.test(l)).length;
 
 

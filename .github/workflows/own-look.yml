@@ -8,6 +8,8 @@
 # one for each project clones it alone on a fresh runner with the owner's read-only sign-in, and runs its checks as a
 # user outside sudo with no environment, so that no process of the runner's that holds the sign-in can be read, and the
 # last files what the try came to from the counts alone, reading the runners' logs, and may write issues; nothing else.
+# Last line: yes
+# Done: only main may start the try for a supplied SHA. Keep each project alone and its checks away from the sign-in.
 name: own-look
 
 on:

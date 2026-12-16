@@ -8,6 +8,8 @@
 // orchestrator in private, never found, kept or written anywhere but in what it prints. It prints the brief and writes
 // nothing; where gh gives no answer it prints no brief, since nothing read is not none found (#1112). gh and Node's own
 // modules.
+// Last line: yes
+// Done: refuse an unread project list and keep archives outside the daily try and the draft instructions.
 //
 //   node scripts/trial-brief.mjs <the commit tried, a full SHA> [--other <owner>/<name>]... [--repo <owner>/<name>]...
 //         --repo names the repositories to read in place of the account's, where gh lists none (as state-report.mjs)
@@ -32,17 +34,18 @@ const short = sha => sha.slice(0, 7);
 const folder = name => `${SCRATCH}/${name.replace("/", "--")}`;
 
 // Only the owner's projects are eligible for the daily try (#1413, point 5).
-function projectLines(own, other) {
-  if (!own.length && !other.length) return ["- None: no project of the owner's takes the core, and none of another owner's was given. Step 8 records a trial of none."];
+function projectLines(own, other, archives) {
+  if (!own.length && !other.length && !archives.length) return ["- None: no project of the owner's takes the core, and none of another owner's was given. Step 8 records a trial of none."];
   return [
-    ...own.map(n => `- \`${n}\`, the owner's own: tried read-only, its sync opened as a draft pull request (step 6). Its clone: \`${folder(n)}\`.`),
+    ...own.map(n => `- \`${n}\`, the owner's own: tried read-only, its sync opened as a draft pull request unless its stop switch stands (step 6). Its clone: \`${folder(n)}\`.`),
     ...other.map(n => `- \`${n}\`, of another owner: outside the daily try. Name it in no public text. Never clone, run, send to a runner or write to it. Say only how many could not be tried and why.`),
+    ...(archives.length ? [`- ${archives.length} archived: read-only, outside the try, no draft. Give only the count and reason in the record's pull request.${!own.length ? " Step 8 records a trial of none." : ""}`] : []),
   ];
 }
 
 // The brief for the commit `sha`, the owner's own projects `own` and another owner's `other`, as one text.
-export function brief(sha, own, other = [], named = []) {
-  const repos = own.filter(o => named.some(n => n.toLowerCase() === o.toLowerCase())).map(n => ` --repo ${n}`).join("");
+export function brief(sha, own, other = [], named = [], archives = []) {
+  const repos = [...own, ...archives].filter(o => named.some(n => n.toLowerCase() === o.toLowerCase())).map(n => ` --repo ${n}`).join("");
   const c = `\`${sha}\``, s = short(sha);
   const each = (lines) => lines.map(l => `   - ${l}`);
   return [
@@ -51,7 +54,7 @@ export function brief(sha, own, other = [], named = []) {
     `You build the trial of the core's release at the commit ${c} (core-changes/releases.md of the core, "Each release is tried on a real project first"; "A release's trial opens its update as a draft in the owner's own projects"; "The trial's machine fetches what a project pins"). This brief was printed by \`node scripts/trial-brief.mjs\`; it names projects, so it is given in private and copied into no public text. Read the core's stop switch (\`git ls-remote https://github.com/${CORE} refs/heads/agents-stop\`) at your start; where it stands, stop.`,
     "",
     "The projects:",
-    ...projectLines(own, other),
+    ...projectLines(own, other, archives),
     "",
     "Steps 1 to 7 concern the owner's own projects alone. Skip them where none was found. No session runs a project's checks. `<n>` below is the project's clone, `<owner>/<name>` its name.",
     "",
@@ -68,7 +71,7 @@ export function brief(sha, own, other = [], named = []) {
       `Block its pushes: \`git -C <n> remote set-url --push origin ${NOWHERE}\`. Check the block by reading it: \`git -C <n> remote get-url --push origin\` prints \`${NOWHERE}\`. Never check it by trying a push and waiting for a refusal: on a project the account can write, the push goes through.`,
       "Nothing is written to the project's repository but the draft step 6 opens in a project of the owner's own: no other branch, no issue, comment, label or setting.",
     ]),
-    `2. **One daily try for the whole trial.** Use a complete run of own-look.yml on main that tried ${c}, or start one: \`gh workflow run own-look.yml --repo ${CORE} --ref main -f trial_sha=${sha}\`. Only the core's runners fetch the toolchain, run each project's checks before the sync and after it and compare them.`,
+    `2. **One daily try for the whole trial.** Use a complete run of own-look.yml on main that tried ${c}, or start one: \`gh workflow run own-look.yml --repo ${CORE} --ref main -f trial_sha=${sha}\`. Only the core's runners fetch the toolchain, run each project's checks before the sync and after it and compare them. Each runner uses the candidate's sync and commits the writes it set aside on top of the pure sync before the second run.`,
     `3. **Read that run.** Take its numeric run id from Actions. Wait for it to finish (\`gh run watch <run id> --repo ${CORE} --exit-status\`). Step 8 reads the counts directly by that id. The commit each runner tried must be ${c}, even if main moved. If a runner is missing or its counts cannot be read, repeat the whole try. Never fill a gap locally.`,
     "4. **The sync.** In `<n>`: `git switch -c " + BRANCH + "`, then `node " + AT + "/scripts/sync.mjs " + sha + "`, then commit what it wrote with the core's script, which reads the commit as the core's commit hook reads one, since that hook refuses a commit outside the session's own repository (`node " + AT + "/scripts/trial-commit.mjs <n> \"Sync the core to " + s + " for the release's trial\"`). The steps' writes it sets aside stay in their stash until step 7.",
     "5. **The pure-sync reading.** With that branch checked out and committed: `node " + AT + "/scripts/pure-sync.mjs --trial " + sha + " > " + SCRATCH + "/<name>-sync.txt`. Its answer stops no cut; a trial recorded without it for a project does.",
@@ -85,8 +88,8 @@ export function brief(sha, own, other = [], named = []) {
     "   A check that passed before and failed after, or failed after alone, is the release's, and so is one that ran before and was stopped, not run or not read after. A check unread before and failed after holds the cut too. Mend the fault and repeat the trial at the new commit, as step 6 says.",
     "8. **The record,** in a pull request of the core's own, branched from its main, that changes `reports/release-trial.json` alone:",
     ...each([
-      `\`node scripts/release.mjs --trial ${sha} --adoption ${SCRATCH}/adoption.txt${repos} --run <run id> --sync ${SCRATCH}/<name>-sync.txt --draft ${SCRATCH}/<name>-draft.txt\`, the run id once and the two readings repeated for each of the owner's projects. Where gh lists none of the account's repositories, the command carries \`--repo <owner>/<name>\` for each of the owner's projects it found among the repositories it was given.`,
-      `Where no project allowed a trial: \`node scripts/release.mjs --trial ${sha} --adoption ${SCRATCH}/adoption.txt${repos}\` alone, which it refuses where a project of the owner's takes the core.`,
+      `\`node scripts/release.mjs --trial ${sha} --adoption ${SCRATCH}/adoption.txt${repos} --run <run id> --sync ${SCRATCH}/<name>-sync.txt --draft ${SCRATCH}/<name>-draft.txt\`, the run id once and the two readings repeated for each of the owner's active projects. Where gh lists none of the account's repositories, the command carries \`--repo <owner>/<name>\` for each of the owner's projects it found among the repositories it was given.`,
+      `Where no project allowed a trial: \`node scripts/release.mjs --trial ${sha} --adoption ${SCRATCH}/adoption.txt${repos}\` alone, which it refuses where an active project of the owner's pins the core.`,
       "Its description gives counts and conclusions alone, naming no project: how each baseline was taken, each check set apart by `--gate` and why, with whether its condition stands in the project's own workflow or the core's and that the sync left it unchanged, how many checks the reading names as passed on main with no run at all on the draft and of which kind (a job of a push alone, a workflow its pull_request types or paths leave out, or a status or an app's check), never a name that says anything of the project, which steps a writer did and which a session mended by hand, and why any project was outside the try or has no draft.",
     ]),
     `9. **The clean-up.** Once the record's pull request merges, remove the scratch folder, its clones and all (\`rm -rf ${SCRATCH}\`), and so on each machine that held one: the core's commit hook reads the unpushed commits of each clone trial-commit.mjs ran in before every command on the machine, until its folder is gone.`,
@@ -128,11 +131,12 @@ export function briefFor(sha, other, gh, named = []) {
   const blocked = carryWhy(sha, gh);
   if (blocked) return { why: blocked };
   let own;
-  try { own = gh ? ownTakers(named, gh) : ownTakers(named); } catch { return { why: ownMend`gh gave no answer, or none that could be read, for the owner's projects, and nothing read is not none found. Mend: run it again where gh answers for the owner's account` }; }
-  const twice = other.find(n => own.some(o => o.toLowerCase() === n.toLowerCase()));
+  const archives = [];
+  try { own = ownTakers(named, gh, archives); } catch { return { why: ownMend`gh gave no answer, or none that could be read, for the owner's projects, and nothing read is not none found. Mend: run it again where gh answers for the owner's account` }; }
+  const twice = other.find(n => [...own, ...archives].some(o => o.toLowerCase() === n.toLowerCase()));
   if (twice !== undefined) return { why: ownMend`an --other names one of the owner's own projects, which the brief finds itself and tries with a draft. Mend: give --other only for a project of another owner` };
   if (!own.length && other.length) return { why: ownMend`only another owner's project was given and the daily try cannot measure it. Mend: report the missing coverage to the orchestrator in private and keep the trial open` };
-  return { text: brief(sha, own, other, named) };
+  return { text: brief(sha, own, other, named, archives) };
 }
 
 // The brief for the command line `args` (the commit, then --other and --repo, each with its name), or { why } not.

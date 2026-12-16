@@ -2,6 +2,8 @@
 // what pure-sync.mjs --trial printed of each project's sync, against the commit tried, counted in the trial's record
 // (release-trial.mjs, beside this file) with the copy each run before the update started from. A reading: it holds no
 // cut, since floor rule 8 proves a sync pure only against a release. Node's own modules and own-read.mjs beside it.
+// Last line: yes
+// Done: refuse a missing or unreadable sync reading or one for a different commit.
 import path from "node:path";
 import { ownText } from "./own-read.mjs";
 

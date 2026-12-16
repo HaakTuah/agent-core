@@ -32,7 +32,7 @@
 //                                     the daily try's counts at <sha> from one run of own-look.yml on main (#2023),
 //                                     with each project's pure-sync.mjs --trial reading and trial-draft.mjs reading,
 //                                     and what adoption.mjs --at <sha> printed, outside every repository. Only where
-//                                     state-report.mjs --projects finds no project of the owner's own, omit --run
+//                                     state-report.mjs --projects finds no active project of the owner's own, omit --run
 //                                     and the readings. Where gh lists none, --repo names each repository to read.
 import fs from "node:fs";
 import os from "node:os";

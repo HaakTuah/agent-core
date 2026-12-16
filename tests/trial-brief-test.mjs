@@ -13,7 +13,8 @@ import { brief, briefFor, carryWhy, run } from "../scripts/trial-brief.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { ownCount } from "../scripts/release-trial.mjs";
-import { projects } from "../scripts/state-report.mjs";
+import { owned } from "../scripts/daily-try.mjs";
+import { projects, ownTakers } from "../scripts/state-report.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -221,7 +222,7 @@ ok(!refused.text && /cannot carry the cut/.test(refused.why ?? "") && mended(`FA
   const manifest = Buffer.from(`# Core manifest\n\nCore: ${CORE} at ${SHA}, copied whole under core/ (never edited here).\n`).toString("base64");
   const own = { login: "example-owner" }, theirs = { login: "friend" };
   // (forks as a list gives them, with no parent: one of the owner's own repository, one of another's)
-  const repos = [{ full_name: "example-owner/game-one", private: true, fork: false, owner: own }, { full_name: "example-owner/notes", private: false, fork: false, owner: own }, { full_name: "friend/shared", private: true, fork: false, owner: theirs }, { full_name: CORE, private: false, fork: false, owner: own }, { full_name: "example-owner/game-copy", private: true, fork: true, owner: own }, { full_name: "example-owner/shared", private: true, fork: true, owner: own }, { full_name: "example-owner/no-field", private: true, owner: own }, { full_name: "example-owner/half", private: true, fork: true, owner: own }];
+  const repos = [{ full_name: "example-owner/game-one", private: true, fork: false, owner: own }, { full_name: "example-owner/notes", private: false, fork: false, owner: own }, { full_name: "friend/shared", private: true, fork: false, owner: theirs }, { full_name: CORE, private: false, fork: false, owner: own }, { full_name: "example-owner/game-copy", private: true, fork: true, owner: own }, { full_name: "example-owner/shared", private: true, fork: true, owner: own }, { full_name: "example-owner/no-field", private: true, owner: own }, { full_name: "example-owner/half", private: true, fork: true, owner: own }].map(r => ({ ...r, archived: false }));
   const whole = { "repos/example-owner/game-copy": { full_name: "example-owner/game-copy", fork: true, owner: own, parent: { owner: own }, source: { owner: own } }, "repos/example-owner/shared": { full_name: "example-owner/shared", fork: true, owner: own, parent: { owner: theirs }, source: { owner: theirs } },
     "repos/example-owner/no-field": { full_name: "example-owner/no-field", fork: false, owner: own }, "repos/example-owner/half": { full_name: "example-owner/half", fork: true, owner: own, parent: { owner: own }, source: { owner: theirs } } };
   const gh = (...a) => {
@@ -245,6 +246,28 @@ ok(!refused.text && /cannot carry the cut/.test(refused.why ?? "") && mended(`FA
   try { projects([], gh); } finally { console.log = log; }
   const rows = printed.join("\n");
   ok(ownCount(rows) === 3 && (rows.match(/^- a project of another owner: /gm) ?? []).length === 3, "--projects names as the owner's own the same three, and the forks of another's beside another owner's project as another owner's", rows);
+  // Read one active pin, one private archive and a consumer whose library alone pins a copy by all three routes.
+  const frozen = { ...repos[0], full_name: "example-owner/retired", archived: true };
+  const sample = [{ ...repos[0], archived: false }, frozen, { ...repos[0], full_name: "example-owner/consumer", archived: false }];
+  const mixed = (...args) => {
+    if (args[0].startsWith("user/repos")) return JSON.stringify(sample);
+    if (args[0] === "repos/example-owner/consumer/contents/core-manifest.md") return JSON.stringify({ content: Buffer.from(`Core: ${CORE}, carried by lib/ under lib/core/\n`).toString("base64") });
+    return gh(...args);
+  };
+  const reading = briefFor(SHA, [], mixed), printedMixed = [];
+  console.log = l => printedMixed.push(l);
+  try { projects([], mixed); } finally { console.log = log; }
+  const report = printedMixed.join("\n");
+  ok(ownTakers([], mixed).join() === "example-owner/game-one" && owned(true, mixed, own.login).map(p => p.name).join() === "example-owner/game-one" && ownCount(report) === 1,
+    "the brief, draft record and signed-in daily try count the same one active owner pin", report);
+  ok(/archived.*read-only/i.test(report) && /1 archived.*no draft/i.test(reading.text ?? "") && !/retired|consumer/.test(report + reading.text),
+    "the archive stays visible, read-only and unmeasured, and no private name escapes", report);
+  const onlyArchive = briefFor(SHA, [], (...args) => args[0].startsWith("user/repos") ? JSON.stringify([frozen]) : gh(...args));
+  ok(/1 archived.*Step 8 records a trial of none/.test(onlyArchive.text ?? "") && !onlyArchive.text.includes("retired"), "a confirmed archive alone records why there is no active target");
+  delete frozen.archived;
+  let held = 0;
+  for (const read of [() => projects([], mixed), () => owned(true, mixed, own.login)]) try { read(); } catch { held++; }
+  ok(held === 2 && !!briefFor(SHA, [], mixed).why, "unknown archive state refuses the reading everywhere");
   const unread = briefFor(SHA, [], (...a) => { if (a[0] === "repos/example-owner/shared") throw new Error("gh: HTTP 502 Bad Gateway"); return gh(...a); });
   ok(!unread.text && /Mend: run it again where gh answers/.test(unread.why ?? ""), "where a fork's own answer cannot be read, no brief, never the fork read as the owner's own or not", unread.why ?? "");
   const down = briefFor(SHA, [], (...a) => { if (a[0] === "--paginate" || a[0].startsWith(`repos/${CORE}/`)) return core(...a); throw new Error("gh: connection refused"); });
@@ -253,7 +276,7 @@ ok(!refused.text && /cannot carry the cut/.test(refused.why ?? "") && mended(`FA
   ok(!empty.text && /Mend: run it again where gh answers/.test(empty.why ?? ""), "where gh lists no repository at all, no brief, never one that records a trial of none");
   ok(/Mend: give --other only for a project of another owner/.test(briefFor(SHA, ["Example-Owner/game-one"], gh).why ?? ""), "an --other that names one of the owner's own projects is refused");
   const asked = [];
-  const named = briefFor(SHA, [], (...a) => { asked.push(a[0]); if (a[0].startsWith("user/repos")) throw new Error("gh: listing refused (HTTP 403)"); if (a[0] === "repos/example-owner/game-two") return JSON.stringify({ full_name: "example-owner/game-two", private: false, fork: false, owner: own, permissions: { push: true } }); if (a[0] === "repos/example-owner/shared") return JSON.stringify({ ...whole[a[0]], private: true, permissions: { push: true } }); return gh(...a); }, ["example-owner/game-two", "example-owner/shared"]);
+  const named = briefFor(SHA, [], (...a) => { asked.push(a[0]); if (a[0].startsWith("user/repos")) throw new Error("gh: listing refused (HTTP 403)"); if (a[0] === "repos/example-owner/game-two") return JSON.stringify({ full_name: "example-owner/game-two", archived: false, private: false, fork: false, owner: own, permissions: { push: true } }); if (a[0] === "repos/example-owner/shared") return JSON.stringify({ ...whole[a[0]], private: true, permissions: { push: true } }); return gh(...a); }, ["example-owner/game-two", "example-owner/shared"]);
   ok(named.text?.includes("release.mjs --trial " + SHA + " --adoption <scratch>/adoption.txt --repo example-owner/game-two ") && !named.text.includes("--repo example-owner/shared"), "with --repo, step 8's command carries each project's repository found there, so it can be copied as written (#1598)");
   ok(named.text?.includes("`example-owner/game-two`, the owner's own") && !named.text.includes("game-one") && !named.text.includes("example-owner/shared") && !asked.some(r => r.startsWith("user/repos")), "with --repo, the repositories named are read in place of the account's list", named.why ?? asked.join(" "));
 }

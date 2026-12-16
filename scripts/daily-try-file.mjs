@@ -2,6 +2,8 @@
 // prints at the end of its log, how the filing job reads it back from each runner's own log alone and sums the runners'
 // counts, and what it files from them on GitHub: counts and conclusions alone, naming no project. gh and Node's own
 // modules.
+// Last line: yes
+// Done: refuse trial counts from the wrong workflow, attempt or commit and any incomplete set of runner results.
 import { spawnSync } from "node:child_process";
 import { CORE } from "./core-address.mjs";
 import { parseBounded } from "./guards.mjs";
@@ -38,7 +40,7 @@ export const CAME = ["tried", "held", "atPin", "untried", "syncFailed", "afterUn
 // Why a project came to "untried" or "syncFailed", a word of this list the script sets from the step that stopped it,
 // never a line of the project's own output (the core is public: floor rules 4, 11 and 13); a runner's line holds one
 // only for those two, and where it came to another it holds none.
-export const WHY = ["notCloned", "noHostAnswer", "beforeUnread", "branchRefused", "syncRefused", "stageRefused", "commitRefused"];
+export const WHY = ["notCloned", "noHostAnswer", "beforeUnread", "branchRefused", "syncRefused", "stageRefused", "commitRefused", "writersRefused"];
 
 // Whether a runner's counts are in the form --run prints: its number within the `found` (at most LEGS_MAX), the
 // commit tried (`sha`, or any commit where none is given), what it came to, a reason only of WHY's words and only beside untried or syncFailed (none beside the rest), and the
