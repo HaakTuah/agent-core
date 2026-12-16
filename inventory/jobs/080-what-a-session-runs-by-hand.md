@@ -1,4 +1,4 @@
-- **What a session runs by hand** (`scripts/session-cost.mjs`, `scripts/usage.mjs`, `tests/usage-test.mjs`, `scripts/labels.mjs`, `scripts/reasons-said.mjs`, `scripts/labels.json`,
+- **What a session runs by hand** (`scripts/session-cost.mjs`, `scripts/usage.mjs`, `tests/usage-test.mjs`, `scripts/labels.mjs`, `tests/labels-window-test.mjs`, `scripts/reasons-said.mjs`, `scripts/labels.json`,
   `scripts/pruning-note.mjs`, `tests/pruning-counts-test.mjs`, `scripts/pruning-history.mjs`,
   `scripts/inbox.mjs`, `scripts/state-report.mjs`, `scripts/pruning.mjs`, `scripts/pruning-list.mjs`, `scripts/pruning-read.mjs`, `scripts/pruning-record.mjs`, `scripts/pruning-questions.mjs`, `tests/pruning-questions-test.mjs`, `scripts/check-cost.mjs`, `scripts/check-findings.mjs`, `tests/pruning-unheld-test.mjs`, `scripts/pruning-scratch.mjs`, `scripts/cited.mjs`, `scripts/outcomes.mjs`,
   `scripts/outcomes-read.mjs`, `tests/outcomes-budget-test.mjs`, `scripts/stand-in-record.mjs`, `scripts/review-record.mjs`, `scripts/review-comments.mjs`, `scripts/review-lines.mjs`, `scripts/review-rounds.mjs`, `scripts/review-checks.mjs`,

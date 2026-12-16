@@ -47,7 +47,7 @@ import { namesNoHost, repoOf } from "./inbox.mjs";
 import { KINDS, LABEL, kindOf } from "./outcomes.mjs";
 import { readPages } from "./gh-pages.mjs";
 import { broughtBy } from "./review-record.mjs";
-import { timeOf } from "./moment.mjs";
+import { sinceIncluding, timeOf } from "./moment.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { ownerOf } from "./releases.mjs";
 import { VERDICT, byAgent, verdict } from "./stand-in-record.mjs";
@@ -366,7 +366,10 @@ export function gather(repo, since, gh = ghApi) {
   const open = pages(`repos/${repo}/issues?state=open`);
   const issues = open.filter(i => !i.pull_request);
   const numbers = new Set(open.map(i => i.number));
-  const comments = pages(`repos/${repo}/issues/comments?since=${since}`).map(c => ({ ...c, issue: Number(String(c.issue_url).split("/").at(-1)) })).filter(c => numbers.has(c.issue));
+  // The host selects updates strictly after its cutoff. check uses the original creation-time boundary.
+  const start = timeOf(since?.length === 10 ? `${since}T00:00:00Z` : since);
+  const commentSince = start === null ? since : sinceIncluding(start);
+  const comments = pages(`repos/${repo}/issues/comments?since=${commentSince}`).map(c => ({ ...c, issue: Number(String(c.issue_url).split("/").at(-1)) })).filter(c => numbers.has(c.issue));
   const notes = new Map(issues.filter(i => (i.labels ?? []).some(l => l.name === "queued" || l.name === "stand-in-yes")).map(i => [i.number, pages(`repos/${repo}/issues/${i.number}/comments`)]));
   return { have, issues, comments, notes, templates: templatesIn() };
 }
