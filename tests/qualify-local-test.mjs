@@ -1,5 +1,7 @@
 // #2541. The owner's offline batch preserves omissions, isolates Windows tests and never echoes subprocess logs.
 import fs from "node:fs";
+import { spawnSync } from "node:child_process";
+import { RETRIED } from "../scripts/removal-retries.mjs";
 import path from "node:path";
 import { tally } from "../scripts/scratch-core.mjs";
 import { localReport, windowsEvidence, windowsFixture } from "../scripts/qualify-local.mjs";
@@ -32,15 +34,19 @@ ok(slow.status === "failed" && slow.seconds === 13 && !JSON.stringify(slow).incl
 
 let launched = 0;
 const temp = [];
-function launch(program, [test], { cwd, env, timeout, maxBuffer }) {
+function launch(program, args, { cwd, env, timeout, maxBuffer }) {
   launched++;
   temp.push(cwd);
   fs.writeFileSync(path.join(cwd, "fixture"), "fake");
   ok(env.TEMP === cwd && env.HOME === cwd && env.USERPROFILE === cwd && env.GIT_ALLOW_PROTOCOL === "file" && !env.NODE_OPTIONS && !env.CODEX_HOME,
     "each test gets a private home and temp and local-only Git");
-  ok(program === process.execPath && timeout === 300000 && maxBuffer === 1048576, "the running Node starts the bounded test");
-  if (test.endsWith("codex-windows-test.mjs")) return shells;
-  if (test.endsWith("agent-tools-large-test.mjs")) return timing;
+  ok(Object.hasOwn(env, "NODE_V8_COVERAGE") && env.NODE_V8_COVERAGE === undefined, "Node cannot add the parent coverage path");
+  ok(program.endsWith("powershell.exe") && args.includes("-NoProfile") && timeout === 300000 && maxBuffer === 1048576
+    && env.QL_NODE === process.execPath, "the bounded supervisor starts the running Node without loading a profile");
+  const test = env.QL_TEST;
+  const enclosed = result => ({ ...result, stdout: result.stdout + "job drained\r\n" });
+  if (test.endsWith("codex-windows-test.mjs")) return enclosed(shells);
+  if (test.endsWith("agent-tools-large-test.mjs")) return enclosed(timing);
   throw new Error(secret);
 }
 const run = (options = {}) => localReport({ ...windows, launch, kit: pass, discover: missing, revision: () => null, ...options });
@@ -64,6 +70,39 @@ const noShell = await run({ available: name => name !== "pwsh.exe" });
 ok(noShell.status === "partial" && noShell.commands.status === "deferred" && noShell.timing.status === "passed", "missing PowerShell 7 defers only the shell workload");
 const noKit = await run({ kit: missing, checkout: false });
 ok(noKit.status === "deferred", "no completed evidence is never a pass");
-try { windowsFixture("commands", (...args) => { launch(...args); throw new Error(secret); }); } catch { /* reported by localReport */ }
-ok(temp.length === 5 && temp.every(dir => !fs.existsSync(dir)), "temporary projects were removed on success and failure");
+ok(temp.length === 4 && temp.every(dir => !fs.existsSync(dir)), "confirmed completions clean up");
+for (const tool of ["cmd.exe", "pwsh.exe", "where.exe", "Git Bash"]) {
+  const r = await run({ available: name => name !== tool });
+  ok(r.commands.status === "deferred" && r.commands.detail.includes(tool) && r.timing.status === "passed", "the exact unavailable shell prerequisite is named");
+}
+const receipt = { ...shells, stdout: shells.stdout + "job drained\r\n" };
+for (const result of [shells, { ...receipt, signal: "SIGKILL" }, { ...receipt, error: Error(secret) }, { ...receipt, status: null }]) {
+  const dirs = [];
+  const r = await run({ launch: (_, args, { cwd }) => { dirs.push(cwd); return result; } });
+  try {
+    ok(dirs.length === 1 && fs.existsSync(dirs[0]) && r.commands.status === "failed" && r.commands.cleanup === "unconfirmed"
+      && r.timing.status === "deferred" && !JSON.stringify(r).includes(secret), "no cleanup or later launch without confirmed tree exit");
+  } finally { for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true, ...RETRIED }); }
+}
+const unsupported = await run({ launch: () => ({ status: 125, stdout: "job unavailable\r\n" }) });
+ok(unsupported.commands.status === "deferred" && unsupported.timing.status === "deferred", "no unguarded fallback on systems refusing jobs");
+
+// Windows CI exercises the real supervisor with a parent that exits before its detached child.
+// No other platform can test this Windows API.
+if (process.platform === "win32") {
+  let drained = false;
+  const r = windowsFixture("timing", (program, args, options) => {
+    const file = path.join(options.cwd, "short test.cjs");
+    const child = 'setTimeout(() => require("node:fs").writeFileSync("child-finished", "done"), 150)';
+    fs.writeFileSync(file, `if (process.env.NODE_V8_COVERAGE) process.exit(1);
+const p = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(child)}], { detached: true, stdio: "ignore" });
+p.unref();
+process.stdout.write(${JSON.stringify(timing.stdout)});`);
+    options.env.QL_TEST = file;
+    const result = spawnSync(program, args, options);
+    drained = fs.existsSync(path.join(options.cwd, "child-finished"));
+    return result;
+  });
+  ok(r.status === "passed" && drained, "a real Windows job accounts for detached descendants before returning");
+}
 done("owner-initiated local qualification");

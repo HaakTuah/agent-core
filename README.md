@@ -371,7 +371,9 @@ the shipped kit, independently of any personal settings.
   A listing proves no execution.
 - **Windows core checkout only** runs the kit commands in cmd and both Windows PowerShell
   and PowerShell 7 (#2277), and the ordinary large agent-file test (#2684). Use Git for Windows
-  with Git Bash and allow up to five minutes per test. The 20,000-file time is rounded to
+  with Git Bash and allow up to five minutes per test. Both tests require Windows PowerShell
+  to create a private Windows Job Object using `Add-Type`. If local policy prevents that, the
+  command defers them without changing policy. The 20,000-file time is rounded to
   tenths after the original test judges its strict 12-second limit. Link checks remain on Unix.
 
 Keep the printed JSON if needed. It identifies the runtime and package, with checkout HEAD
@@ -379,10 +381,11 @@ or copy pin when available. Use a clean checkout because HEAD omits local edits.
 marked `not-applicable` are outside this platform or copy and count for nothing. Exit 2
 means partial or deferred. Read each result for missing capabilities. Exit 1 means failure.
 Check the named test, tools and temporary space. Exit 0 covers only the listed local checks.
-Disposable state is removed at the end. After interruption check the system temporary
-folder for this run's `ql-` directory. No result qualifies in-session behaviour or a staged
-case. These optional observations leave all release checks and unrelated work unchanged.
-
+Normal cleanup waits for the Windows job's descendants. If cleanup is unconfirmed,
+further Windows checks stop. After that or an interruption, check the system temporary
+folder for this run's `ql-` directory. Remove it only after all fixture work has stopped.
+No result qualifies in-session behaviour or a staged case. These optional observations
+leave all release checks and unrelated work unchanged.
 
 - The core beyond a project, in Claude Code (#1116, point 2), optional and never required: this repository is a Claude
   Code plugin and its own marketplace (`.claude-plugin/`), carrying the core's hooks and its skills of the modules read

@@ -9,6 +9,7 @@ import { MANIFEST, manifestText, readCore } from "./core-path.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { CORE_ROOT, MIB, ownText } from "./own-read.mjs";
 import { qualifyKit, qualifyLocalCodex } from "./qualify-local-codex.mjs";
+import { interop, supervise } from "./qualify-local-windows.mjs";
 import { RETRIED } from "./removal-retries.mjs";
 import { guardProcess } from "./revision.mjs";
 import { started } from "./started.mjs";
@@ -22,8 +23,16 @@ const deferred = detail => ({ status: "deferred", detail });
 const failed = detail => ({ status: "failed", detail });
 const folders = [path.dirname(process.execPath), ...(process.env.PATH ?? "").split(path.delimiter)]
   .filter(dir => path.isAbsolute(dir) && !dir.startsWith("\\\\") && !dir.startsWith("//"));
-const available = name => folders.some(dir => fs.statSync(path.join(dir, name), { throwIfNoEntry: false })?.isFile());
-const tools = { PATH: folders.join(path.delimiter), SystemRoot: process.env.SystemRoot, GIT_ALLOW_PROTOCOL: "file",
+const powershell = path.join(process.env.SystemRoot ?? "C:/Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+const isFile = name => fs.statSync(name, { throwIfNoEntry: false })?.isFile();
+function available(name) {
+  if (name === "powershell.exe") return isFile(powershell);
+  if (name !== "Git Bash") return folders.some(dir => isFile(path.join(dir, name)));
+  const dir = folders.find(d => isFile(path.join(d, "git.exe")));
+  return dir && ["..", "../.."].some(up => isFile(path.join(dir, up, "bin", "bash.exe")));
+}
+// Node otherwise copies the parent coverage directory even into an explicit child environment.
+const tools = { NODE_V8_COVERAGE: undefined, PATH: folders.join(path.delimiter), SystemRoot: process.env.SystemRoot, GIT_ALLOW_PROTOCOL: "file",
   GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0", NoDefaultCurrentDirectoryInExePath: "1" };
 
 // A HEAD or copy pin is context only. Also identify the actual command and kit on disk, even without Git.
@@ -40,7 +49,7 @@ function revision() {
 
 function digest() {
   const hash = createHash("sha256");
-  for (const name of ["scripts/qualify-local.mjs", "scripts/qualify-local-codex.mjs", "scripts/codex-hook-observations.mjs", "setup/template/codex-hooks.json.tmpl"]) {
+  for (const name of ["scripts/qualify-local.mjs", "scripts/qualify-local-codex.mjs", "scripts/qualify-local-windows.mjs", "scripts/codex-hook-observations.mjs", "setup/template/codex-hooks.json.tmpl"]) {
     const text = inside(name);
     if (text === null) return null;
     hash.update(text);
@@ -77,18 +86,25 @@ export function windowsEvidence(kind, result) {
     : { ...problem, seconds };
 }
 
-// Constrain scratch-core's sweep to a new directory. Each test makes its own local Git repositories.
-// A failed final removal must reach the caller, even if the workload passed.
+// Constrain scratch-core's sweep to a new directory. No positive drain receipt means no removal,
+// including after SIGKILL. A job close requests termination but does not prove it finished.
+const uncertain = () => ({ ...failed("Job exit or cleanup unconfirmed. Check the ql- folder only after all fixture work has stopped."), cleanup: "unconfirmed" });
 export function windowsFixture(kind, launch = spawnSync) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "ql-"));
+  const env = { ...tools, PATHEXT: ".COM;.EXE;.BAT;.CMD", HOME: cwd, TEMP: cwd, TMP: cwd, TMPDIR: cwd, USERPROFILE: cwd, APPDATA: cwd, LOCALAPPDATA: cwd,
+    POWERSHELL_TELEMETRY_OPTOUT: "1", POWERSHELL_UPDATECHECK: "Off", npm_config_offline: "true",
+    QL_NODE: process.execPath, QL_TEST: path.join(CORE_ROOT, files[kind]), QL_INTEROP: interop };
   try {
-    const env = { ...tools, PATHEXT: ".COM;.EXE;.BAT;.CMD", HOME: cwd, TEMP: cwd, TMP: cwd, TMPDIR: cwd, USERPROFILE: cwd, APPDATA: cwd, LOCALAPPDATA: cwd,
-      POWERSHELL_TELEMETRY_OPTOUT: "1", POWERSHELL_UPDATECHECK: "Off", npm_config_offline: "true" };
-    const result = launch(process.execPath, [path.join(CORE_ROOT, files[kind])], {
+    const result = launch(powershell, ["-NoProfile", "-NonInteractive", "-Command", supervise], {
       env, cwd, encoding: "utf8", timeout: 300000, killSignal: "SIGKILL", maxBuffer: MIB, windowsHide: true,
     });
-    return windowsEvidence(kind, result);
-  } finally { fs.rmSync(cwd, { recursive: true, force: true, ...RETRIED }); }
+    if (result.error || result.signal || result.status === null) return uncertain();
+    const refused = result.status === 125 && /^job unavailable\r?\n$/u.test(result.stdout);
+    if (!refused && !/job drained\r?\n$/u.test(result.stdout)) return uncertain();
+    fs.rmSync(cwd, { recursive: true, force: true, ...RETRIED });
+    if (refused) return deferred("Windows PowerShell could not create a private Job Object. No fixture started.");
+    return windowsEvidence(kind, { ...result, stdout: result.stdout.replace(/job drained\r?\n$/u, "") });
+  } catch { return uncertain(); }
 }
 
 function windows(kind, options, kit) {
@@ -97,11 +113,12 @@ function windows(kind, options, kit) {
   if (kind === "commands" && kit.status !== "passed") return deferred("Requires valid kit commands.");
   try {
     if (inside(files[kind]) === null) return failed("Restore the missing or unreadable core test.");
-    if (!options.available("git.exe")) return deferred("Requires Git for Windows.");
-    if (kind === "commands" && !["cmd.exe", "powershell.exe", "pwsh.exe", "where.exe"].every(options.available))
-      return deferred("Requires cmd, Windows PowerShell and PowerShell 7.");
+    const needed = ["git.exe", "powershell.exe"];
+    if (kind === "commands") needed.push("cmd.exe", "pwsh.exe", "where.exe", "Git Bash");
+    const missing = needed.filter(name => !options.available(name));
+    if (missing.length) return deferred("Requires " + missing.join(", ") + ".");
     return windowsFixture(kind, options.launch);
-  } catch { return failed("Check the Windows tools, temporary space and cleanup of the ql- directory."); }
+  } catch { return failed("Check the Windows tools and temporary space."); }
 }
 
 async function observe(check) {
@@ -118,7 +135,7 @@ export async function localReport(overrides = {}) {
   const discovery = options.platform !== "linux" ? outside("Linux isolation only.")
     : kit.status === "passed" ? await observe(options.discover) : deferred("Requires valid kit commands.");
   const commands = windows("commands", options, kit);
-  const timing = windows("timing", options, kit);
+  const timing = commands.cleanup ? deferred("Previous job cleanup unconfirmed.") : windows("timing", options, kit);
   const states = [kit, discovery, commands, timing].map(item => item.status).filter(s => s !== "not-applicable");
   const status = states.includes("failed") ? "failed" : states.every(s => s === "passed") ? "passed"
     : states.includes("passed") ? "partial" : "deferred";

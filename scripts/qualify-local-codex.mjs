@@ -62,7 +62,7 @@ function sandbox(client, launch) {
     "--dir", cwd + "/.codex", "--ro-bind-data", "3", cwd + "/.codex/hooks.json", "--chdir", cwd,
     "/client", "-c", "analytics.enabled=false", "app-server", "--listen", "stdio://",
   ];
-  const env = guardedEnv({ PATH: "/usr/bin", HOME: home, CODEX_HOME: home, LANG: "C.UTF-8", GIT_ALLOW_PROTOCOL: "file" });
+  const env = guardedEnv({ NODE_V8_COVERAGE: undefined, PATH: "/usr/bin", HOME: home, CODEX_HOME: home, LANG: "C.UTF-8", GIT_ALLOW_PROTOCOL: "file" });
   return launch("/usr/bin/bwrap", args, { cwd: "/", env, stdio: ["pipe", "pipe", "ignore", "pipe", "pipe"] });
 }
 
@@ -158,8 +158,9 @@ function monitor(child) {
         const lines = (pending + decoder.decode(chunk, { stream: true })).split("\n");
         pending = lines.pop();
         for (const line of lines) {
-          if (++count > 128 || duplicateKeys(line).length) throw new Error();
+          if (++count > 128) throw new Error();
           const msg = parseBounded(line);
+          if (duplicateKeys(line).length) throw new Error();
           session.receive(msg);
         }
       } catch { stop(invalid); }

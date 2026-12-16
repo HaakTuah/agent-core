@@ -79,6 +79,7 @@ for (const arg of ["--unshare-net", "--unshare-pid", "--die-with-parent", "--ro-
   assert.ok(ok.argv.includes(arg));
 assert.ok(!ok.argv.includes("--bind"));
 assert.equal(ok.env.HOME, home);
+assert.ok(Object.hasOwn(ok.env, "NODE_V8_COVERAGE") && ok.env.NODE_V8_COVERAGE === undefined);
 assert.equal(ok.env.CODEX_HOME, home);
 assert.equal(ok.env.GIT_ALLOW_PROTOCOL, "file");
 assert.equal(ok.env.PATH, "/usr/bin");
@@ -99,6 +100,7 @@ for (const id of [null, "", 42, hidden, "<tag>", "x".repeat(257)]) {
   assert.equal(bad.sent.length, 3);
 }
 for (const text of ["", "null\n", "<tag>\n", "x".repeat(MIB + 1), json(warning).repeat(129), "[".repeat(201) + "]".repeat(201) + "\n",
+  '{"method":"configWarning","params":' + "[".repeat(201) + "]".repeat(201) + "}\n" + replies(),
   replies({ ...row, warnings: [hidden] }), replies({ ...row, hooks: [] }), replies({ ...row, cwd: hidden }),
   replies(row, { ...start, sandbox: { ...start.sandbox, networkAccess: true } }),
   replies(row, { ...start, thread: { ...thread, turns: [{}] } }), replies(row, start, { ...init, codexHome: hidden }),
