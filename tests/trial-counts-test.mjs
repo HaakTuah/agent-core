@@ -4,7 +4,7 @@ import path from "node:path";
 import { CORE, CORE_ID } from "../scripts/core-address.mjs";
 import { TESTS } from "../scripts/full-tests.mjs";
 import { PARTS, STEP, fixtures } from "../scripts/trial-fixtures.mjs";
-import { compared, regressions, trialAt, trialResult } from "../scripts/release-trial.mjs";
+import { compared, fixtureLosses, fixtureVerdicts, regressions, trialAt, trialResult } from "../scripts/release-trial.mjs";
 import { run } from "../scripts/trial-brief.mjs";
 import { whyNot } from "../scripts/release.mjs";
 import { answerOf } from "../scripts/adoption.mjs";
@@ -92,4 +92,27 @@ const losses = (before, after) => regressions(compared({ job: before }, { job: a
 ok(["stopped", "unread", "unrun", "failed"].every(state => losses("passed", state).includes("job"))
   && losses("unread", "failed").includes("job") && regressions(compared({}, { job: "failed" })).includes("job")
   && !losses("failed", "failed").length, "earlier failures stay distinct from regressions and lost measurements");
+ok(["passed", "failed"].every(state => regressions(compared({ job: state }, {})).includes("job")),
+  "a check that disappears after the sync is lost whatever its earlier result");
+// The same reader and loss check as the upgrade legs. Each side must stand independently.
+const core = { "(run from)": "a clone of the core", "core.yml/core/core": "passed" };
+const checks = { ...core, "own-checks.yml/own": "passed" };
+const evidence = (run, status = 0, expected = [], fresh = false) => fixtureVerdicts(JSON.stringify(run), status, expected, fresh);
+ok(evidence(checks) && evidence(core, 0, [], true) && !evidence(core) && !evidence(checks, 0, ["a.yml/test"])
+  && !evidence(checks, 1) && !evidence(checks, null) && !fixtureVerdicts("{", 0, [])
+  && [undefined, null, [], {}, { "own-checks.yml/own": "passed" }, { ...checks, "(run from)": "unknown" }].every(r => !evidence(r)),
+  "a missing, malformed, incomplete or contradictory result cannot serve as a baseline, after run or fresh install");
+ok(["unknown", "unread", "stopped", "unrun", "failed-unread", "invalid-call", null, 0, ["passed"]]
+  .every(v => !evidence({ ...checks, "a.yml/test": v })) && !evidence({ ...core, "a.yml/test": "failed" }, 1, [], true),
+  "a fixture measures all local jobs and a fresh install needs actual passes");
+const dropped = { ...checks, "copies.yml/copies/copies": "passed", "nuget.yml/nuget/nuget": "failed" };
+ok(fixtureLosses(evidence({}), evidence(checks)).length && fixtureLosses(checks, evidence(null)).length
+  && fixtureLosses(checks, { ...checks, "own-checks.yml/own": "failed" }).length
+  && !fixtureLosses(evidence(checks), evidence(checks)).length,
+  "green checks cannot conceal an empty baseline, a missing second run or an own check failure");
+const gone = ran => fixtureLosses(evidence(dropped, 1), evidence(checks), ran);
+ok(gone().length === 2 && gone(step => step === "No new copies").join() === "nuget.yml/nuget/nuget"
+  && !gone(() => true).length && fixtureLosses({ ...dropped, "other.yml/job": "passed" }, checks, () => true).join() === "other.yml/job"
+  && fixtureLosses(dropped, { ...checks, "core.yml/core/core": "failed" }, () => true).length === 3,
+  "only the exact jobs folded into the passing core job can be replaced by observed steps");
 done("core fixture qualification");

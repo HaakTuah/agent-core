@@ -13,4 +13,4 @@ The index, and how an item is written: `archive/instructions.md`.
      at each release", "The core is measured as a feature is" and "The core's state report
      reads the projects that take it" in `core-changes/releases.md`, and the trial bug and
      batch sizing rules in `AGENTS.md`.
-     Changes: 195, 199, #1084, #1257, #1261, #1334, #1361.21, #1413.1, #1413.5, #2023.
+     Changes: 195, 199, 218, #1084, #1257, #1261, #1334, #1361.21, #1413.1, #1413.5, #2023.

@@ -10,6 +10,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { CLOSES, DAYS, LINES, TITLE, closedSince, closesRead, closesSince, dueIssue, dueness, faultOf, ghApi, headed, loginsMasked, readGit, routeSaid, trialRuns, withFault } from "../scripts/release-due.mjs";
+import { CORE, CORE_ID } from "../scripts/core-address.mjs";
+import { PARTS, STEP, verifyFixtures } from "../scripts/trial-fixtures.mjs";
 import { DUE } from "../scripts/look.mjs";
 import { RUN_FIELDS } from "../scripts/main-checks.mjs";
 import { trialRecord } from "../scripts/release-trial.mjs";
@@ -40,6 +42,34 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   commit("reports/release-trial.json", JSON.stringify({ commit: tried, day: "2026-12-16", run: 11, attempt: 1, fixtures: 5, adoption: { verdict: "attached: yes", seconds: 1, bytes: 15, beside: null, grew: null } }), "2026-11-13T11:00:00Z");
   const ran = readGit(git);
   ok(ran.trialed === tried && ran.tip === git(["rev-parse", "HEAD"]) && Date.parse(ran.since) === Date.parse("2026-11-13T11:00:00Z"), "a trial's record past the release that holds no cut is read as a trial that has run, with main's newest commit and the time the record changed, which faultOf reads", JSON.stringify(ran));
+  // The same successful push can be rerun after its record merged. Only a fresh reading can qualify it.
+  const repo = { id: CORE_ID, full_name: CORE }, passed = { status: "completed", conclusion: "success" };
+  const push = { ...passed, repository: repo, head_repository: repo, head_branch: "main", head_sha: tried,
+    event: "push", path: ".github/workflows/tests.yml", id: 11, run_attempt: 2 };
+  const route = `repos/${CORE}/actions/workflows/tests.yml/runs?head_sha=${tried}&branch=main&event=push&per_page=100`;
+  const host = (changes = {}, parts = PARTS) => query => {
+    if (query === route) return JSON.stringify({ total_count: 1, workflow_runs: [{ ...push, ...changes }] });
+    if (query.endsWith("/runs/11/attempts/2/jobs?per_page=100")) return JSON.stringify({
+      total_count: parts.length, jobs: parts.map((part, i) => ({ ...passed, id: i + 1, run_id: 11, run_attempt: 2, head_sha: tried,
+        name: `upgrade (ubuntu-latest, ${part})`, steps: [{ ...passed, name: STEP }] })) });
+    throw new Error("unread");
+  };
+  const look = ask => dueIssue({ manifest: null, at: ran.since, repo: CORE }, () => ran,
+    () => ({ counted: new Set(), unread: [], other: [] }), ask);
+  const current = { ...ran.record, attempt: 2 }, next = look(host());
+  ok(verifyFixtures(tried, ran.record, host()) && !verifyFixtures(tried, current, host())
+    && next.body?.includes("attempt 2") && next.body.includes("fresh reading and record")
+    && trialRuns({}, () => ran).runs, "a successful rerun holds the old cut, requires a new record and keeps the workflow hold", JSON.stringify(next));
+  const partial = host({}, PARTS.slice(1));
+  ok(verifyFixtures(tried, current, partial) && look(partial).body?.includes("all five"),
+    "even a partial successful rerun supersedes the old attempt but cannot qualify");
+  const unchanged = look(host({ run_attempt: 1 }));
+  ok(!unchanged.body && !unchanged.unread && !dueness(withFault({ ...ran, record: current }, CORE, host()), new Set(), ran.since).due,
+    "no repeat for an unchanged attempt or once the replacement record stands");
+  ok([host({ run_attempt: "2" }), host({ id: 22 }), host({ status: "in_progress" }), () => "{"].every(ask => look(ask).unread),
+    "unconfirmed supersession leaves the scheduled issue alone");
+  ok(ghApi(route, false, (_, args) => ({ status: 0, stdout: args.join() })) === `api,${route}`,
+    "the fixture push retains its repository and attempt fields");
   // (#2413: the commit tried holding workflows main's newest has not, GitHub lets the cut tag none on it)
   commit(".github/workflows/tests.yml", "on: push\n", "2026-11-13T11:10:00Z");
   const onHead = readGit(git);

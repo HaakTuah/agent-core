@@ -40,6 +40,7 @@ The index, and how an item is written: `archive/instructions.md`.
      core's state report reads the projects that take it" in `AGENTS.md`, the line `scripts/pr-description.mjs` asks,
      `scripts/look.mjs`, `scripts/state-report.mjs`, the core's `look.yml` and `own-look.yml` and the starter kit's
      `look.yml`.
+     Changed by: #534.17.
 
 219. **14 November 2026** (the core; in a chat with a session the owner had asked to look through the core, issue #254).
      Asked: shown what a search of how others build with agents had found, as evidence and not instruction, among it

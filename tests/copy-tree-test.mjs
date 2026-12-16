@@ -243,7 +243,7 @@ ok(lines.includes("/AGENTS.md export-ignore") && lines.includes("/CLAUDE.md expo
 // The exceptions pin test tools and map the suites. Projects run none of them (#614).
 const tool = (file) => /^tests\/(?:mutation|lint|unused)\/(?:package\.json|package-lock\.json|\.npmrc)$/.test(file) || file === "tests/parts.json" || file === "tests/pure-sync-fixture.mjs";
 const strays = tracked.filter((file) => file.startsWith("tests/") && !/^tests\/[^/]+-test\.mjs$/.test(file) && !tool(file));
-ok(strays.length === 0, "tests/ holds the core's tests alone, the package files of the core's own mutation tool and of the trial's npm, and the map of the tests' parts, so nothing a project runs can lean on a file the copy leaves out (#614)", strays.join(" "));
+ok(strays.length === 0, "tests/ holds the core's tests alone, their fixture, tool packages and parts map, so nothing a project runs can lean on a file the copy leaves out (#614)", strays.join(" "));
 
 // the core's archive unpacked into a folder whose path tar would misread were it given: GNU tar unquotes a backslash's
 // escape in it (`kits\now` as Windows writes the path, a line's end), and Windows' own tar knows no --force-local (#1212)

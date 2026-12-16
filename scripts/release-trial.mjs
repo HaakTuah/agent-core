@@ -109,8 +109,36 @@ function ranClass(job, now, { was, unreadThen, otherRan }) {
   return "failedAfterAlone";
 }
 
-// The same losses that held a project trial must fail the before/after checks on synthetic projects.
-export const regressions = c => [...c.failedAfter, ...c.failedAfterAlone, ...c.unreadAfter, ...c.unreadBefore, ...c.stoppedAfter, ...c.unrunAfterRan];
+// The fixture runner writes one complete result in a fresh file. The upgrade test independently
+// derives expected jobs from each checkout. A fresh install has no extra own-checks workflow.
+export function fixtureVerdicts(text, status, expected, fresh = false) {
+  let run;
+  try { run = parseBounded(text); } catch { return null; }
+  if (!run || typeof run !== "object" || Array.isArray(run) || run[RUN_FROM] !== "a clone of the core") return null;
+  const jobs = jobsOf(run);
+  if (jobs.some(([key, v]) => !key.includes("/") || (v !== "passed" && v !== "failed"))) return null;
+  if (status !== Number(jobs.some(([, v]) => v === "failed")) || (fresh && status)) return null;
+  const required = [...expected, "core.yml/core/core"];
+  if (!fresh) required.push("own-checks.yml/own");
+  return required.every(job => Object.hasOwn(run, job)) ? run : null;
+}
+
+// #376 consolidated release-5's private checks. Credit a lost job only on proof of its replacement.
+const FOLDED = new Map([
+  ["copies.yml/copies/copies", "No new copies"],
+  ["nuget.yml/nuget/nuget", "Does the pull request change what NuGet reads?"],
+]);
+export function fixtureLosses(before, after, ran) {
+  if (!before || !after) return ["Missing or incomplete verdicts " + (!before ? "before sync" : "after sync")];
+  if (after["own-checks.yml/own"] !== "passed") return ["own-checks.yml/own"];
+  return regressions(compared(before, after), ran);
+}
+
+export function regressions(c, ran = undefined) {
+  const folded = job => c.passedBoth.includes("core.yml/core/core") && FOLDED.has(job) && ran?.(FOLDED.get(job));
+  const gone = [...c.ranBeforeAlone, ...c.failedBeforeAlone].filter(job => !folded(job));
+  return [...c.failedAfter, ...c.failedAfterAlone, ...c.unreadAfter, ...c.unreadBefore, ...c.stoppedAfter, ...c.unrunAfterRan, ...gone];
+}
 
 // Historical project records (#1084). Keep the original counts and verdicts distinct from the fixture matrix.
 export function trialRecord(sha, day, pairs, answers = [], drafts = [], own = 0, adoption = undefined) {
@@ -144,14 +172,8 @@ function formed(r) {
 export const RECORD = "node scripts/release.mjs --trial <the commit tried> --adoption <the measure>";
 const again = "follow `node scripts/trial-brief.mjs <the commit tried>` and record the fixture trial with `" + RECORD + "` in its own pull request";
 
-// What the trial's record says of the release at `sha`, read through `git` (its arguments give its output) as the
-// commit `from` holds it (`sha` itself, or main's newest, where the record merged after the commit it names: #1413,
-// point 3), and why it holds the cut, or null: the record stands for the commit where it names it, or one before it from which the release
-// changes the record alone; it holds the cut where it does not stand, where a check failed after the update that passed
-// before it or did not run then, and where one was not measured, run before and unread after or unread before and
-// failed after (#1263, point 2; #1257), and where one that ran before measured nothing after, stopped behind a failure
-// or not run on the trial's machine (#1257); one stopped, unrun or unread after that ran not before is counted and
-// holds nothing (#1257).
+// Historical trials stood for the tried commit and changes to the record alone. Keep their
+// original holds on failures and lost measurements (#1257, #1263) separate from fixture checks.
 export function historicalTrialAt(sha, git, from = sha) {
   let r = null;
   try { r = JSON.parse(git(["show", `${from}:${TRIAL}`])); } catch { /* (not there, or not read) */ }

@@ -7,6 +7,8 @@
 //   that writes, save a job of HOLDS_BESIDE_CHANGE, each with why none of the change's code runs beside what it holds;
 // - any job that runs project code with a secret or write permission. No exception, including in the look.
 // - a merge key (<<), which the core's YAML reader does not resolve.
+// Last line: yes
+// Done: refuse jobs that expose secrets or write access to project or pull request code.
 // Reviews must catch code run by another name.
 // It reads the core's own workflows (.github/workflows/) and the starter kit's calls (setup/template/workflows/), which
 // say on what events and with what permissions a project starts each workflow of the core's. This repository only; no

@@ -16,7 +16,8 @@ const passed = row => row?.status === "completed" && row.conclusion === "success
 const address = `repos/${CORE}/actions`;
 const fromCore = repo => repo?.id === CORE_ID && repo.full_name === CORE;
 
-function push(sha, gh) {
+export function fixturePush(sha, gh) {
+  if (!aCommit(sha)) return null;
   const list = parseBounded(gh(`${address}/workflows/tests.yml/runs?head_sha=${sha}&branch=main&event=push&per_page=100`));
   const runs = list?.workflow_runs;
   if (!complete(list, runs) || runs.length !== 1) return null;
@@ -46,11 +47,10 @@ function matrix(sha, source, gh) {
 
 // Read the run again after the jobs. A rerun, even a successful partial rerun, invalidates the earlier evidence.
 export function fixtures(sha, gh = ghApi) {
-  if (!aCommit(sha)) return null;
   try {
-    const source = push(sha, gh);
+    const source = fixturePush(sha, gh);
     if (!source || !matrix(sha, source, gh)) return null;
-    const latest = push(sha, gh);
+    const latest = fixturePush(sha, gh);
     return latest?.run === source.run && latest.attempt === source.attempt ? source : null;
   } catch { return null; }
 }
