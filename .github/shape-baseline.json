@@ -433,7 +433,6 @@
     "timed: tests/select-csharp-slow-test.mjs -> Date.now": true,
     "timed: tests/select-matcher-test.mjs -> Date.now": true,
     "timed: tests/select-test.mjs -> Date.now": true,
-    "timed: tests/session-cost-test.mjs -> Date.now": true,
     "timed: tests/shape-breaches-test.mjs -> Date.now": true,
     "timed: tests/shape-readers-csharp-test.mjs -> Date.now": true,
     "timed: tests/shape-readers-python-test.mjs -> Date.now": true,
