@@ -4,7 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { gitSync } from "./git-entry.mjs";
-import { SAFE, elsewhere } from "./revision.mjs";
+import { SAFE, guardProcess } from "./revision.mjs";
+guardProcess();
 
 const validName = file => !/^(?:[A-Za-z]:|\/)/u.test(file) && file.split("/").every(part => part && part !== "." && part !== ".." && part.toLowerCase() !== ".git" && !part.includes("\0"));
 
@@ -26,7 +27,7 @@ export function matchTestPaths(root, names, specs, attrs = []) {
   const batches = batchesOf(names);
   if (!batches.length) return [];
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "reading-pathspec-"));
-  const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !elsewhere.test(name) && name.toUpperCase() !== "GIT_ATTR_SOURCE"));
+  const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== "GIT_ATTR_SOURCE"));
   const until = Date.now() + 2000;
   const run = (env, input, ...args) => gitSync(["--no-optional-locks", ...SAFE, "-c", "core.splitIndex=false", ...args], {
     cwd: root, env, input, encoding: "utf8", stdio: ["pipe", "pipe", "ignore"],
