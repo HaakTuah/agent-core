@@ -40,6 +40,11 @@ ok(["node $GITHUB_WORKSPACE/core/scripts/copies.mjs config/c.json", 'node "${{ g
   ok(["--eval=0", "-p 0", "--run=mutation --", "--check", "--unknown-option", "--title $TITLE", "--disable-warning --"]
     .every(options => notRead("copies", withOptions(options))),
     "#815: a script mentioned in another Node mode or after unresolved options is left unread");
+  ok(["--trace-warnings", "--enable-source-maps", "--no-deprecation", "--max-old-space-size=4096", "-C prod", "-r ./preload.cjs",
+    "--conditions=prod", "--require=./preload.cjs"].every(options => copiesOf(withOptions(options)) === "config/c.json"),
+    "#815: documented Node options and long aliases preserve a direct workflow run");
+  ok(["-C=prod", "-r=./preload.cjs", "--max-old-space-size=bad", "--max-old-space-size 4096"].every(options => notRead("copies", withOptions(options))),
+    "#815: malformed Node options leave the workflow run unread");
 }
 {
   const rooted = (run, step = {}, job = {}, top = {}) => copiesOf({ "a.yml": stepped(`node core/scripts/copies.mjs ${run}/config/c.json`, step, job, top) });

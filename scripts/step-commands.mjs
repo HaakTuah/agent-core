@@ -59,9 +59,10 @@ const WRAPPERS = new Set(["env", "exec", "time", "command", "nohup", "sudo"]);
 const KEYWORDS = new Set(["if", "then", "else", "elif", "do", "while", "until", "{"]);
 // A shell given its commands as one word (`bash -c "…"`), whose commands are read as the step's own.
 const SHELL = /^(?:.*\/)?(?:(?:ba|z|da)?sh|pwsh|powershell)(?:\.exe)?$/iu;
-// The Node CLI forms this reader follows (`node --help`). Value options accept `=` or a separate argument.
+// The Node CLI forms this reader follows (`node --help`). Long value options also accept `=`.
 const NODE_VALUES = new Set(["-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions",
   "--env-file", "--env-file-if-exists", "--title", "--disable-warning", "--diagnostic-dir"]);
+const NODE_SWITCHES = new Set(["--no-warnings", "--trace-warnings", "--enable-source-maps", "--no-deprecation"]);
 const NODE_NO_ENTRY = new Set(["--run", "--input-type", "-c", "--check",
   "-h", "--help", "-v", "--version", "--v8-options"]);
 // The entry script's index in an argument list, null where there is none and undefined where an option is unresolved.
@@ -74,10 +75,14 @@ export function nodeEntry(args, start = 0) {
     if (!arg.startsWith("-")) return i;
     const flag = arg.split("=", 1)[0];
     if (NODE_NO_ENTRY.has(flag) || evaluates(flag)) return null;
-    if (arg === "--no-warnings") continue;
-    if (!NODE_VALUES.has(flag)) return undefined;
-    const value = arg === flag ? args[++i] : arg.slice(flag.length + 1);
-    if (!value || (arg === flag && value.startsWith("-"))) return undefined;
+    if (NODE_SWITCHES.has(arg)) continue;
+    // Node forwards this V8 option in its joined form (`node --v8-options` gives its unsigned integer type).
+    const heapSize = /^--max-old-space-size=(\d+)$/u.exec(arg)?.[1];
+    if (heapSize && Number.isSafeInteger(Number(heapSize))) continue;
+    const joined = arg !== flag;
+    if (!NODE_VALUES.has(flag) || (joined && !flag.startsWith("--"))) return undefined;
+    const value = joined ? arg.slice(flag.length + 1) : args[++i];
+    if (!value || (!joined && value.startsWith("-"))) return undefined;
   }
   return null;
 }

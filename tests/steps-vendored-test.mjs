@@ -58,10 +58,18 @@ for (const [name, dir] of Object.entries(vendored)) {
   ok(["--disable-warning DEP0040", "--diagnostic-dir tmp", "--disable-warning=DEP0040"].every(args => check(args) === step?.mend)
     && ["--disable-warning", "--diagnostic-dir"].every(flag => checkTool(`${flag} ${old} own.mjs`) === null),
     "#815: a Node option value can precede the retiring script or name it as data");
-  fs.writeFileSync(manifest, withTool(`--unknown-option ${old} own.mjs`));
-  const [unknown] = notDone(dir, migration);
-  ok(unknown?.unread && !unknown.mend.includes("replace the command") && checkTool("--unknown-option own.mjs") === null,
-    "#815: an unresolved Node invocation is reported without a replacement instruction", unknown?.mend);
+  ok(["--trace-warnings", "--enable-source-maps", "--no-deprecation", "--max-old-space-size=4096", "-C prod", "-r ./preload.cjs",
+    "--conditions=prod", "--require=./preload.cjs"].every(args => check(args) === step?.mend),
+    "#815: documented Node options and long aliases preserve the retiring entry");
+  const unread = args => {
+    fs.writeFileSync(manifest, withTool(args));
+    const [reading] = notDone(dir, migration);
+    return reading?.unread && !reading.mend.includes("replace the command");
+  };
+  ok(unread(`--unknown-option ${old} own.mjs`) && checkTool("--unknown-option own.mjs") === null,
+    "#815: an unresolved Node invocation is reported without a replacement instruction");
+  ok(["-C=prod", "-r=./preload.cjs", "--max-old-space-size=bad", "--max-old-space-size 4096"].every(args => unread(`${args} ${old}`)),
+    "#815: malformed Node options leave the mutation command unread");
   fs.writeFileSync(manifest, withTool(old));
   const said = body => { fs.writeFileSync(flow, `name: strength\non:\n  pull_request:\njobs:\n  tests:\n    runs-on: ubuntu-latest\n    steps:\n${body}`); return notDone(dir, [strong])[0]?.mend ?? null; };
   const bare = said("      - run: node vendor/core/scripts/strength.mjs\n"), runs = said("      - run: node vendor/core/scripts/strength.mjs\n        env:\n          STRENGTH_BASE: origin/main\n");
