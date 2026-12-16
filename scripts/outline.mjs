@@ -142,7 +142,7 @@ function pageFile(manifest, page, at) {
 // The run from the project's root (the process's directory): its lines and its exit code. `repo` the repository its
 // tasks are read from (none: no issue is read, and it says so); `page` a feature's page, read in place of the
 // project's (--page).
-export function run({ repo = repoOf(), page } = {}) {
+export function run({ repo = repoOf(), page = undefined } = {}) {
   const itself = coreItself();
   const { text: manifest, unread } = itself ? { text: andHidden(".", "AGENTS.md", ownText("AGENTS.md"), ownText), unread: null } : manifestRead("core-manifest.md");
   const at = itself ? "" : corePath(".");

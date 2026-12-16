@@ -140,7 +140,7 @@ export function unrunWhy(r) {
 // otherwise (#1245, points 8 and 9); its verdict still says unrun. The counts hold, with --own, the project's own jobs
 // too, so the line names both, never the core's checks alone (#1275, point 2), and `own` counts those of them that were
 // the project's own apart, so a reader sees how many that failed or did not run were (#1287).
-export function closing({ failed, ran, unrun, own }, say, warn) {
+export function closing({ failed, ran, unrun, own = null }, say, warn) {
   if (unrun) warn(ownMend`FAIL ${unrun} job(s) skipped above could not run here, so proved nothing. Mend: run them where each skip line says, or mend the command it names.`);
   const which = "the core's checks that run from plain git and, with --own, the project's own jobs";
   // (with --own, the project's own jobs counted apart from the core's checks: #1287)

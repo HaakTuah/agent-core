@@ -87,7 +87,7 @@ function heading(e, from, root, text) {
 
 // lychee on the rule files `files` of `root`, as { found, count } or, where it could not run or read them, { unread: why }.
 // Run from an empty folder of its own, so that no lychee.toml or .lycheeignore of the project's is read.
-export function run({ program, root, files, ...at }) {
+export function run({ program, root, files, tracked, folders, text }) {
   const away = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP || os.tmpdir(), "links-"));
   try {
     const go = args => spawnSync(program, ["--offline", "--no-progress", "--root-dir", root, ...args], { cwd: away, encoding: "utf8", maxBuffer: 1 << 28, timeout: TIMEOUT, windowsHide: true });
@@ -97,12 +97,12 @@ export function run({ program, root, files, ...at }) {
     for (const f of files) {
       const r = go(["--dump", "--", path.join(root, f)]);
       if (r.status !== 0) return { unread: why(r) };
-      const got = listed(f, r.stdout, { root, ...at });
+      const got = listed(f, r.stdout, { root, tracked, folders, text });
       found.push(...got.found); count += got.count;
     }
     const r = go(["--include-fragments", "--format", "json", "--", ...files.map(f => path.join(root, f))]);
     if (r.status !== 0 && r.status !== 2) return { unread: why(r) };
-    const headings = reported(r.stdout, { root, ...at });
+    const headings = reported(r.stdout, { root, text });
     return headings ? { found: [...found, ...headings], count } : { unread: "its report was no JSON it writes" };
   } finally { fs.rmSync(away, { recursive: true, force: true, ...RETRIED }); }
 }

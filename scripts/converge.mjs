@@ -67,7 +67,7 @@ const COPY = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*\/$/u;
 
 // What of the project's values does not hold to its form, each a line with its mend, the kind the host could not say
 // first; none, an empty list.
-export function unformed(p, { o, pin, unread }) {
+export function unformed(p, { o, pin, unread = null }) {
   const bad = unread ? [unread] : [];
   if (!LOGIN.test(o.owner)) bad.push(own`the owner's account in core-manifest.md is no GitHub login. Mend: write the row *owner's account* with one login, letters, digits and hyphens`);
   if (!named(o.name)) bad.push(own`the project's name, AGENTS.md's first heading, is not ${NAME}. Mend: write the name so in that heading`);
