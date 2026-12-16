@@ -338,7 +338,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - what the daily try of the core reads of the owner's own projects (`scripts/daily-try.mjs`): GitHub's list of the
      owner's repositories and their manifests, the verdicts the projects' checks write before and after the sync, and
      the counts line ending each runner's log; a repository is kept only where its owner's login is the owner's, a
-     manifest as text, the verdicts only through the trial's reader (`release-trial.mjs`), a runner's line only as whole
+     manifest as text, the verdicts checked by `daily-try.mjs` and compared by `release-trial.mjs`, a runner's line only as whole
      numbers, the commit and what its project came to, and only where it gives that runner's own number, `--local` too;
      the issue filed is built from those numbers alone and names no project; each project runs alone on a fresh runner,
      its code as a user outside sudo with no environment, key, token or runner's file; limits: 500 pages of 100
