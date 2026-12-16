@@ -11,6 +11,7 @@ import { writersOf } from "./review-writers.mjs";
 import { plain, TITLES } from "./look-kinds.mjs";
 import { parseBounded } from "./guards.mjs";
 import { CORE } from "./core-address.mjs";
+import { sinceIncluding } from "./moment.mjs";
 import { OWN, CUT_JOB } from "./releases.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
@@ -82,9 +83,10 @@ export function staleFinding(run = () => spawnSync(process.execPath, [fileURLToP
 // replied are read; a reply of any other counts as none, and that too is said.
 export function lateFinding(repo, add, at, gh = ghApi) {
   try {
-    const since = new Date(Date.parse(at) - LATE_DAYS * 86400000).toISOString().replace(/\.\d{3}Z$/, "Z");
+    const first = Date.parse(at) - LATE_DAYS * 86400000;
+    const since = new Date(first).toISOString().replace(/\.\d{3}Z$/, "Z");
     let pages = 0;
-    const inline = pagesOf(`repos/${repo}/pulls/comments?sort=created&direction=desc&since=${since}`, route => (++pages > LATE_PAGES ? "[]" : gh(route)));
+    const inline = pagesOf(`repos/${repo}/pulls/comments?sort=created&direction=desc&since=${sinceIncluding(first)}`, route => (++pages > LATE_PAGES ? "[]" : gh(route)));
     const all = [...new Set(inline.filter(c => codexFind(c)).map(pullOf).filter(Number.isInteger))].sort((a, b) => b - a);
     const merged = new Map(all.slice(0, LATE_PULLS).map(n => [n, parseBounded(gh(`repos/${repo}/pulls/${n}`)).merged_at ?? null]).filter(([, m]) => typeof m === "string"));
     const left = [pages > LATE_PAGES && `the review comments past the first ${LATE_PAGES * 100} of the week`, all.length > LATE_PULLS && `Codex's findings on ${all.length - LATE_PULLS} older pull requests`].filter(Boolean);
