@@ -34,6 +34,8 @@
 //       imports), with node, and names every test that caught each fault once the run finishes.
 // Reads the project; writes the report, and its working copy, which it takes away. git, Node's own modules and
 // Stryker.
+// Last line: yes
+// Done: Keep unconfirmed catches out of both reports and the audit record. Never publish a partial list of catchers.
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -139,18 +141,20 @@ export async function asItStands(test, asIs, run1 = once) {
   return r;
 }
 
-// Record the first catch (all with --every) before returning 1. A launch failure returns 2 with its reason.
+// Record the first catch (all with --every) before returning 1. A launch failure returns 2 with its reason
+// and any catches already proved on this attempt. A retry starts without the previous attempt's evidence.
 // The reporter checks that record since Stryker itself treats both exits alike.
 export async function dispatch(map, active, run1 = once) {
   groups = map.groups ?? null;
   runner = map.runner ?? [];
-  const caught = [];
+  const caught = [], at = catchesAt(map.plan, active);
+  if (active !== undefined && active !== "") fs.rmSync(at, { force: true });
   for (const test of testsFor(map, active)) {
     const was = await asItStands(test, map.asIs, run1);
     const now = was.result === "passed" ? await run1(test, limitOf(was.took), process.env) : null;
     const launchError = was.launchError || now?.launchError;
     if (launchError) {
-      whole(catchesAt(map.plan, active), { test, launchError });
+      whole(at, { test, launchError, caught });
       return 2;
     }
     if (!now || now.result === "passed") continue;
@@ -158,7 +162,7 @@ export async function dispatch(map, active, run1 = once) {
     if (!map.every) break;
   }
   if (!caught.length) return 0;
-  whole(catchesAt(map.plan, active), caught);
+  whole(at, caught);
   return 1;
 }
 
@@ -257,13 +261,13 @@ export function attributed(result, plan, c = counted(result), left = []) {
   return { ...result, testFiles: Object.fromEntries([...tested, ...left.map(name => [name, { tests: [] }])]) };
 }
 
-// A budget stop still leaves useful progress. A completed run must account for every reported catch.
-function checkDispatch(result, ended, every) {
+// Only the reporter's own dispatch problems survive in statusReason, including an incomplete --every list.
+export function checkDispatch(result, ended, every, warn = console.warn) {
   for (const file of Object.values(result.files)) {
-    const problem = file.mutants.find(m => m.status === "Pending" && m.statusReason)?.statusReason;
+    const problem = file.mutants.find(m => m.statusReason)?.statusReason;
     if (!problem) continue;
     if (ended) refuse(problem, rerun(every));
-    console.warn(own`warning: ${problem}. Mend: ${rerun(every)}`);
+    warn(own`warning: ${problem}. Mend: ${rerun(every)}`);
     return;
   }
 }

@@ -10,7 +10,7 @@
 // - The reporter writes the open mutation report (the mutation-testing-elements schema, which strength.mjs reads) as
 //   the run goes, so that a run stopped at its budget still leaves one. Once Stryker has planned its faults, each is
 //   written as not run ("Pending"), or as Stryker already judged it; each is then written again as it is tested; and
-//   once the run ends, the report is Stryker's own, of the faults kept. Both keep unsupported kills pending.
+//   once the run ends, the report is Stryker's own, of the faults kept. Both keep unsupported catches pending.
 //   It also writes which file each fault is in, for
 //   the tests each runs against (stryker.mjs, its dispatcher). What a test printed (Stryker's "statusReason") is left
 //   out, so the report stays small, and so are the tests that caught a fault ("killedBy"), which Stryker's command
@@ -18,27 +18,30 @@
 // The paths come from the run's own options, under "coreRun": { report, plan, sources, lines, took }, `sources` a JSON
 // file of each file's text as it stood before Stryker wrote its own into it, in place, which its faults' places count
 // in.
-// Node's own modules, and guards.mjs, own-read.mjs and stryker-choice.mjs beside it.
+// Node's own modules and the core's.
+// Last line: yes
+// Done: Keep catches without dispatcher evidence out of the progress and final counts.
 import fs from "node:fs";
 import path from "node:path";
 import { parseBounded } from "./guards.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
+import { CAUGHT } from "./strength-report.mjs";
 import { chosen } from "./stryker-choice.mjs";
 
 // A place in a file as the report writes it: Stryker plans from 0, the report counts lines and columns from 1.
 const fromOne = p => ({ line: p.line + 1, column: p.column + 1 });
 // A file's name in the report: from the folder Stryker runs in, with / between its parts.
 export const named = (file, cwd = process.cwd()) => path.relative(cwd, file).split(path.sep).join("/");
-// Stryker calls any nonzero exit Killed, even a dispatcher that never ran. Only the dispatcher can confirm
-// a catch. The id is data from the runner, never a path.
+// Neither a nonzero exit nor a command timeout proves a test caught the fault. A valid list proves a
+// catch even when a later launch error prevents attribution. The id is data from the runner, never a path.
 export const catchesAt = (plan, id) => `${plan}.${Buffer.from(String(id)).toString("hex")}`;
 export function catchers(plan, id) {
-  let names;
-  try { names = parseBounded(readOwn(catchesAt(plan, id), { root: path.dirname(plan), bound: 64 * MIB })); } catch { /* no complete result */ }
-  if (names?.launchError) return { problem: `node could not start ${names.test} (${names.launchError}) for fault ${id}` };
-  if (!Array.isArray(names) || !names.length || !names.every(n => typeof n === "string" && n))
-    return { problem: `no complete test list for fault ${id}` };
-  return { names };
+  let record;
+  try { record = parseBounded(readOwn(catchesAt(plan, id), { root: path.dirname(plan), bound: 64 * MIB })); } catch { /* no complete result */ }
+  const list = record?.launchError ? record.caught : record;
+  const names = Array.isArray(list) && list.length && list.every(n => typeof n === "string" && n) ? list : null;
+  if (record?.launchError) return { names, problem: `node could not start ${record.test} (${record.launchError}) for fault ${id}` };
+  return names ? { names } : { problem: `no complete test list for fault ${id}` };
 }
 
 // The report's state as the run goes: `plan(mutantPlans)`, `tested(result)` and `ended(report)` each give the report
@@ -46,11 +49,12 @@ export function catchers(plan, id) {
 // a file, at a place, is one the run was told (all, where none is given).
 const ALL = /** @type {(file: string, at: object) => boolean} */ (() => true);
 export function progress({ cwd = process.cwd(), read = f => readOwn(f, { root: cwd }), keep = ALL, plan = null } = {}) {
-  // Keep only the adapter's own reason for an unconfirmed catch, never command output or test ids.
+  // Keep only the adapter's own diagnostic, never command output or test ids.
   const kept = m => {
-    const problem = plan && m.status === "Killed" && catchers(plan, m.id).problem;
+    const evidence = plan && CAUGHT.includes(m.status) ? catchers(plan, m.id) : null;
     return { id: String(m.id), mutatorName: m.mutatorName, replacement: m.replacement, location: m.location,
-      ...(problem ? { status: "Pending", statusReason: problem } : { status: m.status }) };
+      status: evidence && !evidence.names ? "Pending" : m.status,
+      ...(evidence?.problem ? { statusReason: evidence.problem } : {}) };
   };
   const files = {}, byId = new Map();
   const report = () => ({ schemaVersion: "1", thresholds: { high: 80, low: 60 }, files });
@@ -70,7 +74,10 @@ export function progress({ cwd = process.cwd(), read = f => readOwn(f, { root: c
     },
     tested(result) {
       const entry = byId.get(String(result.id));
-      if (entry) Object.assign(entry, kept(result));
+      if (entry) {
+        delete entry.statusReason;
+        Object.assign(entry, kept(result));
+      }
       return report();
     },
     ended(final) {
