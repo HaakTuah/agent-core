@@ -2,7 +2,7 @@
 // The default is the text rule.mjs fills in. The mark is its human form, checked by manifest-reads.mjs --core.
 import path from "node:path";
 import { readCore } from "./core-path.mjs";
-import { logged, parseBounded, seen } from "./guards.mjs";
+import { logged, parseBounded } from "./guards.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 import { readOwn } from "./own-read.mjs";
 
@@ -32,35 +32,21 @@ export function slotDefinitions(root) {
   return out;
 }
 
-// A row the printer dropped must not look like an omission. Count visible declarations even outside the
-// right table or with too many cells. Only the printer's own map supplies text.
-function declarations(manifest, own) {
-  const rows = new Map();
-  for (const [i, line] of seen(manifest).split("\n").entries()) {
-    if (!/^ {0,3}\|/u.test(line)) continue;
-    const [, first, cell, ...more] = line.split("|"), value = cell?.trim(), extra = more.join("|").trim();
-    for (const m of first.matchAll(/\*([^*]+)\*/gu)) {
-      const name = m[1].trim();
-      rows.set(name, rows.has(name) || extra || own.get(name) !== value ? null : i + 1);
-    }
-  }
-  return rows;
-}
-
 // Trace the printer's choices, including a slot named by another, once each even for a cycle.
 // A mark describes where to look. No host, workflow or project command is consulted here.
-export function explainSlot(args, { defaults, own, manifest, values }) {
+export function explainSlot(args, { defaults, own, manifest, origins, values }) {
   const core = manifest === null ? { path: "" } : readCore(manifest);
   if (core.wrong) return { code: 1, out: `FAIL: ${core.wrong}` };
   if (args.length !== 1 || !defaults.has(args[0])) return { code: 1, out: ownMend`FAIL: --slot needs one known name. Mend: give a name from scripts/slots.json without the stars, like "progress file"` };
-  const rows = declarations(manifest, own), names = new Set(args), file = `${core.path}scripts/slots.json`;
+  const names = new Set(args), file = `${core.path}scripts/slots.json`;
   const lines = ["Rule wording only. Local wording takes precedence. No live settings were checked."];
   for (const name of names) {
     const here = own.has(name), value = values.get(name), { mark } = defaults.get(name);
-    if (manifest !== null && (rows.has(name) !== here || rows.get(name) === null)) {
+    const origin = origins.get(name);
+    if (origin === null) {
       return { code: 1, out: ownMend`FAIL: no unambiguous row for *${name}* in core-manifest.md. Mend: keep one readable row in the Slots table or omit it to use the core's wording` };
     }
-    const source = manifest === null ? "AGENTS.md" : `core-manifest.md:${rows.get(name)}`;
+    const source = manifest === null ? "AGENTS.md" : `core-manifest.md:${origin}`;
     lines.push(`*${name}* from ${here ? source : file} — ${value ? logged(value) : "no text to insert"}`);
     if (here || !mark.startsWith("choice:")) lines.push(`  ${file} — ${mark}`);
     for (const m of String(value).matchAll(/(?<!\*)\*([^*]+)\*(?!\*)/gu)) {
