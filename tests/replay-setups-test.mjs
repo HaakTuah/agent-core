@@ -5,8 +5,8 @@
 // commit as the tool clone's own refuses it, the tool clone's refs left as they were; the pick's line before a commit;
 // a queue line's copy, brief, record and blind packets, from an issue and a commit, its start made by the list of
 // changes setups.json on main records and held to the tree named there; and each mode's folder made new under the
-// system's temporary folder, any other refused. On scratch repositories made here; the host is a stand-in gh written
-// here, never the real one. Test data is made up.
+// system's temporary folder, any other refused. On scratch repositories made here with a local stand-in for gh.
+// Test data is made up.
 //
 //   node tests/replay-setups-test.mjs
 import { spawnSync } from "node:child_process";
@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { mock } from "node:test";
 import { RETRIED } from "../scripts/removal-retries.mjs";
-import { root, scratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
+import { ghStandIn, root, scratch, scratchDir, scratchEnv, tally } from "../scripts/scratch-core.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { rulesOf, rulesWithHidden } from "../scripts/rules.mjs";
 import { applyOps, parseOps, pathFit } from "../scripts/replay-ops.mjs";
@@ -521,19 +521,17 @@ ok(cli("--line", "12", "--at", "main", "--notes-before", "2026-12-05T00:00:00Z",
   && cli("--line", "12", "--at", outsiders, "--notes-before", "2026-12-05T00:00:00Z", "--name", "A", "--tool", "c", "--model", "o", "--dir", folder).stderr.includes("is no commit of main")
   && !fs.readdirSync(folder).some(n => n.includes("line-12-")),
   "--at and --before take a whole commit name, --at one of main, --line the time before which the notes are its brief's, --part a part as the queue names it and --brief a file that stands outside every copy, no folder made");
-// (a queue line's copy made from end to end, the host a stand-in gh written here that gives issue #12 by the owner's
-// account and no notes: each setup's start made from the list main records, held to the tree named there)
-if (process.platform !== "win32") {
-  const bin = path.join(tmp, "host-bin");
-  write(bin, "gh", `#!${process.execPath}
-const at = process.argv[3] ?? "";
-if (at.includes("/pulls/13?")) console.log(JSON.stringify({ title: "A change (#12)", body: "", created_at: "2026-12-04T00:00:00Z", merged_at: "2026-12-05T00:00:00Z", merge_commit_sha: "${later}" }));
-if (at.includes("/issues/12?")) console.log(JSON.stringify({ number: 12, title: "A queue line", body: "Do the thing.\\r\\n", login: "some-one", labels: [] }));
-`);
-  fs.chmodSync(path.join(bin, "gh"), 0o755);
+// (a queue line's copy made from end to end, each setup's start held to the tree main records)
+{
+  const { env, ghData } = ghStandIn(scratchEnv(source, tmp), tmp, source);
+  fs.writeFileSync(ghData, JSON.stringify({
+    "/pulls/13[?]": { title: "A change (#12)", body: "", created_at: "2026-12-04T00:00:00Z", merged_at: "2026-12-05T00:00:00Z", merge_commit_sha: later },
+    "/issues/12[?]": { number: 12, title: "A queue line", body: "Do the thing.\r\n", login: "some-one", labels: [] },
+    "/issues/12/comments[?]": { login: "some-one", at: "2026-12-05T00:00:00Z", body: "Too late" },
+  }));
   const built = path.join(tmp, "built");
   const hostCli = (...args) => spawnSync(process.execPath, [path.join(root, "scripts", "replay.mjs"), "--notes-before", "2026-12-05T00:00:00Z", ...args],
-    { cwd: source, encoding: "utf8", env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, GITHUB_REPOSITORY: "some-one/core" } });
+    { cwd: source, encoding: "utf8", env: { ...env, GITHUB_REPOSITORY: "some-one/core" } });
   const lineAt = (name, at = base) => hostCli("--line", "12", "--at", at, "--name", name, "--tool", "c", "--model", "o", "--dir", built);
   const [madeA, madeA2, madeD, wrongC, notStart] = [lineAt("A"), lineAt("A2"), lineAt("D"), lineAt("C"), lineAt("B", later)];
   const builtIn = name => path.join(built, `${name}-line-12`);

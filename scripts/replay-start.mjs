@@ -5,6 +5,8 @@
 // the same record, so the reader of the results holds a record's start to its setup whatever the copy's own refs say
 // (#2091, "A record's start is held to its setup and its copy"). Node's own modules, git, and replay-ops.mjs and
 // replay-record.mjs beside it.
+// Last line: yes
+// Done: refuse a setup list unless the record and every patch and operations file it names are blobs at one commit of main.
 //
 //   import { MAIN_REF, SETUPS_FILE, applySetup, listsOnMain, remadeStart, setupsOnMain } from "./replay-start.mjs";
 import fs from "node:fs";
