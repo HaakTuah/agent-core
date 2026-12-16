@@ -1,12 +1,12 @@
 # How to work
 
-Read at every task start.
+Read at the start of every task.
 
-Finish the most at full quality and lowest cost now and later.
+Finish the most at full quality and least lifetime cost.
 
 - **The work never waits** (floor rule 14). Do approved work and reasonably necessary implementation,
   fixes and support. Recheck affected proof. Renew consent only as scope or binding terms require. Keep holds.
-  Silence grants nothing. Before owner contact use "Owner decisions" (`tasks/tools.md`).
+  Silence grants nothing. Before asking or notifying the owner use "Owner decisions" (`tasks/tools.md`).
   Wake only for concrete expected change or necessary work. Give readings and grounds under
   "Readings taken" in the *report*. Nothing changes it. Reason: asking twice stalls work. Held in part by reading tests.
 - **A question from the owner is a question:** answer it; act on it when the owner says so.
@@ -25,7 +25,7 @@ Finish the most at full quality and lowest cost now and later.
   Prefer changes and source links. Keep requirements, authority, judgment and uncertainty.
   Prefer deterministic execution for mechanical work (setup, checks). On repeats or
   before assigning work use `tasks/helpers.md`. Recheck on relevant input or assumption changes.
-  Read only what tasks name, only matches in a *large file*. Scripts print summaries and failures,
+  Read only what tasks name, only matching ranges in a *large file*. Scripts print summaries and failures,
   never full logs. Background long jobs. Never poll. Nothing changes it.
   Reason: rereads, lookup, errors and rework cost. Held in part by reading checks.
 - **No one is asked before a read** the task needs: any repository, the owner's private ones too, and the web. A tool
