@@ -214,6 +214,29 @@ ok(tagged.status === 1 && tagged.out.includes(`${SIDE} is not a commit of the co
   ok(onY === callFile({ w: Y, o: W, u: W }) && again.moved.length === 2 && again.moved.some(m => m.includes(`o.yml ${SHA(X)} -> ${SHA(W)}, as main holds it`)),
     "a sync pull request synced again to a newer commit moves a call whose workflow changed since main's pin to it, though the branch's pin holds the same workflow, and puts one back at main's pin where its workflow did not change since main's (#1361, point 24)", `${onY}\n${again.moved.join("\n")}`);
   ok(aloneY === callFile({ w: X, o: Y, u: W }) && alone.moved.length === 1, "  with no main to read, each call's own pin is read, as before", `${aloneY}\n${alone.moved.join("\n")}`);
+
+  // The review and proof in one project-owned caller must stay on one pin
+  // even when only one reusable workflow changes (#750, #2649).
+  const queue = "queue-only", review = "security-review";
+  flows.splice(0, flows.length, queue, review);
+  const both = step(["name: proof", "name: review"]);
+  const reviewOnly = step(["name: proof", "name: paired or combined"]);
+  const proofOnly = step(["name: new proof", "name: paired or combined"]);
+  const pair = ".github/workflows/review.yml", single = ".github/workflows/proof.yml";
+  const use = at => callFile({ [queue]: at, [review]: at });
+  const aloneCall = `jobs:\n  proof:\n    uses: ${CORE}/.github/workflows/queue-only.yml@${both}\n`;
+  write(proj, pair, use(both));
+  write(proj, single, aloneCall);
+  git(proj, "add", "-A");
+  process.chdir(proj);
+  try {
+    const move = pin => moveCalls(pin, path.join(core, ".git"), ownFiles(proj), () => new Map());
+    move(reviewOnly);
+    ok(read(proj, pair) === use(reviewOnly) && read(proj, single) === aloneCall,
+      "a changed review moves its own queue proof with it and leaves an unchanged standalone call alone");
+    move(proofOnly);
+    ok(read(proj, pair) === use(proofOnly), "a changed queue proof moves the review that takes it");
+  } finally { process.chdir(here); }
 }
 
 finish("the sync's own refusals, its following of the releases and the proof's reading of calls");

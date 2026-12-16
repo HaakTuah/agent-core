@@ -117,6 +117,8 @@ ok(m.taken.has("a.md") && m.taken.has("b.md") && m.notTaken.get("g.md") === "no 
   const own = facts(kit("`a.md`"), [".kiro/specs/a.md", ".github/copilot-instructions.md", "GEMINI.md"]);
   ok(placeOf("kiro.md", own).take && placeOf("copilot.md", own).take && placeOf("antigravity.md", own).take && !placeOf("kiro.md", own).choice && [...facts(kit("`a.md`"), [".agents/skills/mine/SKILL.md"]).tools].join() === "antigravity.md", "a file of a tool's own folder takes its module, never asked");
   const toolsOf = files => [...facts(kit("`a.md`"), files).tools].join();
+  ok(toolsOf(["pkg/.agent", "x.agents/a", "pkg/.agents-old/a", "app/GEMINI.md/a", "app/xGEMINI.md", "app/.github/hooks/h.json"]) === "",
+    "a tool folder must be a whole folder, GEMINI.md a whole filename and Copilot's hooks at the root");
   ok(toolsOf(["app/GEMINI.md"]) === "antigravity.md" && toolsOf(["pkg/.agents/rules/a.md"]) === "antigravity.md" && toolsOf(["a/b/.agent/x.md"]) === "antigravity.md" && toolsOf([".kiro-x/a"]) === "" && toolsOf(["gemini.md"]) === "" && toolsOf(["src/.kiro/a.md"]) === "" && toolsOf([".kiro/skills/core-Foo/SKILL.md"]) === "kiro.md", "Antigravity's files count at any depth, as path parts; Kiro's and Copilot's at the root; a skill the kit does not write counts as the project's own");
   ok(toolsOf(["core/.agents/skills/core-tasks-reviews/SKILL.md", "core/GEMINI.md", "core/.kiro/x.md"]) === "" && toolsOf(["core/.agents/a.md", "app/GEMINI.md"]) === "antigravity.md" && toolsOf([".github/hooks/h.json"]) === "copilot.md", "the core's own copy holds no project's tool file; Copilot's hooks folder counts");
   // (the tools a project uses, by which the kit writes a tool's own parts: a file of its own, as above, or a row of the
@@ -205,9 +207,22 @@ ok(m.taken.has("a.md") && m.taken.has("b.md") && m.notTaken.get("g.md") === "no 
   ok(core.includes("game-design.md") && core.includes("claude.md") && core.includes("work-flow.md") && !core.some(n => !n.endsWith(".md")), "the core's modules are read from its folders", core.join());
 }
 
+const core = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// The kit sees index paths too deep to check out. Holding every prefix of this one takes over 130 MiB (#2443).
+const deep = spawnSync(process.execPath, ["--max-old-space-size=64", "--input-type=module", "-e", `
+  import assert from "node:assert/strict";
+  import { toolsUsed } from "./scripts/manifest-reads.mjs";
+  const dir = "d/".repeat(12000);
+  const used = name => [...toolsUsed({ files: [dir + name] })];
+  assert.deepEqual(used(".agents/rules/a.md"), ["antigravity.md"]);
+  assert.deepEqual(used("GEMINI.md"), ["antigravity.md"]);
+  assert.deepEqual(used("other.md"), []);
+`], { cwd: core, encoding: "utf8" });
+ok(deep.status === 0,
+  "the kit recognises tool files on deep index paths within a 64 MiB heap", deep.stdout + deep.stderr);
+
 // a project staged with the core's own files as its copy
 const root = scratchDir("manifest-reads-");
-const core = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 try {
   fs.mkdirSync(path.join(root, "core"));
   for (const d of ["scripts", ".packages", "roles", "tasks", "tools", "kinds", "floor"]) fs.cpSync(path.join(core, d), path.join(root, "core", d), { recursive: true });
@@ -245,6 +260,25 @@ ok(self.status === 0, "each slot of the core's own README carries its mark", sel
     execFileSync("git", ["init", "-q"], { cwd: dir, stdio: "ignore" });
     const r = spawnSync(process.execPath, [path.join(dir, "scripts/manifest-reads.mjs"), "--core"], { encoding: "utf8" });
     ok(r.status === 1 && /\*large file\* carries none of the three marks/.test(r.stderr) && mended(r.stderr), "the core's README with a slot's mark taken out fails, saying its mend", r.stdout + r.stderr);
+    const slots = path.join(dir, "scripts/slots.json");
+    const check = rows => {
+      fs.writeFileSync(slots, JSON.stringify(rows));
+      return spawnSync(process.execPath, [path.join(dir, "scripts/manifest-reads.mjs"), "--core"], { encoding: "utf8" });
+    };
+    fs.writeFileSync(path.join(dir, "README.md"), README(ROWS));
+    fs.writeFileSync(path.join(dir, "scripts/a.mjs"), "");
+    const rows = [{ names: ["owner's account"], mark: "read", detail: "the repository's own account (`scripts/a.mjs`)" },
+      { names: ["follows"], mark: "choice", default: "the releases" },
+      { names: ["big file", "tiny file"], mark: "cannot be read", detail: "no script reads a game's names", default: "the module's own words" }];
+    ok(check(rows).status === 0, "the core checks the definitions with the human table, including a shared row");
+    const changed = check(rows.with(1, { ...rows[1], default: "main" }));
+    ok(changed.status === 1 && changed.stderr.includes("*follows* differs") && mended(changed.stderr), "a valid default out of step with the reference fails with its mend", changed.stderr);
+    const bad = check(rows.with(1, { names: ["follows"], mark: "choice" }));
+    ok(bad.status === 1 && /default in slot row 2/.test(bad.stderr) && mended(bad.stderr), "a missing default fails despite a sound human table, saying the row and its mend", bad.stderr);
+    const hidden = check(rows.with(0, { ...rows[0], detail: rows[0].detail + "; left out, unknown" }));
+    ok(hidden.status === 1 && /default in slot row 1/.test(hidden.stderr) && mended(hidden.stderr), "putting a reader's fallback in its description cannot hide it from the resolver", hidden.stderr);
+    const gone = check(rows.with(0, { ...rows[0], detail: "`scripts/gone.mjs`" }));
+    ok(gone.status === 1 && gone.stderr.includes("scripts/slots.json: *owner's account*") && gone.stderr.includes("gone.mjs") && mended(gone.stderr), "an absent reader named only by the definitions fails with its mend", gone.stderr);
   } finally { removeScratch(dir); }
 }
 

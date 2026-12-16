@@ -4,6 +4,8 @@ Read when a task changes what is released, what is saved, how an error is handle
 #318): the kinds `release`, `saved-data`, `error` and `speed`. A project that releases nothing people use has nothing
 here to act on.
 
+Issue numbers refer to agent-core.
+
 - **Undo first.** By default, where a release breaks what worked, as its check after the release or a user's report
   shows, the builder who finds it puts back the last good version before any diagnosis, and says what was seen;
   nobody is asked first, since it restores what the owner had accepted. Where the project publishes each merge, that

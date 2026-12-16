@@ -17,11 +17,12 @@ import { closing, proves, syncCalls } from "../scripts/check-calls.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { npmRefusal } from "../scripts/npm-reads.mjs";
 import { npmWithCache, scratch, scratchEnv, tally } from "../scripts/scratch-core.mjs";
+import { RETRIED } from "../scripts/removal-retries.mjs";
 import { npmOnce } from "../scripts/npm-once.mjs";
 
 const { ok, done } = tally();
 const { tmp, git, core, project } = scratch("check-sync-test-");
-const env = npmOnce(scratchEnv(core, tmp), tmp, { real: npmWithCache(tmp) });
+const env = npmOnce(scratchEnv(core, tmp), tmp, { real: npmWithCache(tmp), retries: RETRIED });
 const check = (dir, ...args) => { const r = spawnSync(process.execPath, [path.join(dir, "core", "scripts", "check.mjs"), ...args], { cwd: dir, env, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
 const commit = (dir, what) => { git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", what); };
 

@@ -8,6 +8,7 @@ import { own as ownMend } from "./own-mend.mjs";
 // What each check said, from GitHub's check runs and statuses: skipped, passed, failed or waiting, a name twice its worse.
 const RANK = { skipped: 0, passed: 1, failed: 2, waiting: 3 };
 const RUN = { skipped: "skipped", success: "passed", neutral: "passed", failure: "failed", timed_out: "failed", cancelled: "failed", action_required: "failed", startup_failure: "failed", stale: "failed" };
+export const knownConclusion = value => typeof value === "string" && Object.hasOwn(RUN, value);
 const STATUS = { success: "passed", failure: "failed", error: "failed", pending: "waiting" };
 export function saidOf(runs, statuses) {
   const out = Object.create(null);

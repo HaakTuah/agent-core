@@ -3,6 +3,8 @@
 Read by a builder of a move from one stack to another, and by whoever runs a trial of a tool that would take a part's
 job: the kinds `port` and `trial`. A move's record is a choice's, argued as `tasks/choices.md` says.
 
+Issue numbers refer to agent-core.
+
 - **A move that pays is built in steps; one that must happen at once is capped** (#515). By default nothing moves. Where
   the second judgment finds that a move pays, the session that wrote the record queues it, as the *progress file*'s
   writer adds any line:
