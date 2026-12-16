@@ -26,7 +26,9 @@ import { CORE } from "./core-address.mjs";
 import { classify } from "./core-cost.mjs";
 import { HEADING as OUTCOMES, outcomesFrom } from "./outcomes.mjs";
 import { pinOf } from "./core-moved.mjs";
-import { configOf, reading, rulesOf } from "./dose.mjs";
+import { baselineReading, configOf, named, reading, rulesOf } from "./dose.mjs";
+import { unreachedReaders } from "./shape-readers.mjs";
+import { notInstalled } from "./packages.mjs";
 import { baselineOf } from "./strength.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { counts as holderCounts, heldThere, ownHolders, report as holdersReport, shareLine } from "./holders.mjs";
@@ -65,11 +67,25 @@ export function copies(root, manifest) {
   } catch { return null; }
 }
 
-// The shape check's baseline, as the project's rules name its config (dose.mjs reads it: its manifest, or, where
-// `manifest` is null, the core's own AGENTS.md): { at, count, state }, the old breaches it lists and the state the
-// codebase is in; null where the project has not taken the check or it cannot be read.
+// Only a measured state needs the survey. A failed survey leaves both baseline counts and the dose named in the rules.
 export function shape(root, manifest) {
-  try { const r = reading(rulesOf(manifest, root).rules, root); return r && { at: r.config.baseline, count: r.listed, state: r.state, strength: strength(root, r.config) }; } catch { return null; }
+  let rules, source;
+  try {
+    rules = rulesOf(manifest, root).rules;
+    source = baselineReading(rules, root);
+  } catch { return null; }
+  if (!source) return null;
+  const counts = { at: source.config.baseline, count: source.baseline.listed.size, strength: strength(root, source.config) };
+  const unread = error => ({ ...counts, state: named(rules), why: unreadWhy(error) });
+  try {
+    const { state, found } = reading(rules, root, source);
+    // A copy can skip a reader after an install failure instead of throwing.
+    if (unreachedReaders().some(r => [...found.readers.values()].includes(r))) {
+      return unread(notInstalled("web-tree-sitter"));
+    }
+    return { ...counts, state };
+  }
+  catch (e) { return unread(e); }
 }
 
 // The tests' strength baseline, beside the shape check's (strength.mjs): { at, count }, the faults no test catches it
@@ -91,12 +107,26 @@ export function pushWait(repo, root, manifest, gh) {
   }
 }
 
+// The survey's reason is already one line. Quote it as a code span so file names and other values cannot become markup.
+function surveyNote(reason) {
+  const ticks = (reason.match(/`+/gu) ?? []).reduce((longest, run) => Math.max(longest, run.length), 0);
+  const fence = "`".repeat(ticks + 1);
+  return `${fence} ${reason} ${fence}`;
+}
+
 // The lines of the measures against their baselines: each with its count at the last report, where that report gave it.
 function measured({ core, measures, shape: shaped, previous, wait = null }) {
   const was = (name, count) => { const then = previous ? new RegExp(`^- ${name}: (\\d+)`, "m").exec(previous)?.[1] : undefined; return then === undefined ? "" : `, ${then} at the last report`; };
   const lines = [];
   if (measures) lines.push(`- copies: ${measures.count} old copies in its baseline (\`${measures.at}\`)${was("copies")}.`);
-  if (shaped) lines.push(`- how the code is put together: ${shaped.count} old breaches in its baseline (\`${shaped.at}\`)${was("how the code is put together")}; the codebase is ${shaped.state}.`);
+  if (shaped) {
+    let state = shaped.state === null ? "state not read" : `the codebase is ${shaped.state}`;
+    if (shaped.why) {
+      if (shaped.state !== null) state += ", as named in the project's rules; code survey not read";
+      state += ` (${surveyNote(shaped.why)})`;
+    }
+    lines.push(`- how the code is put together: ${shaped.count} old breaches in its baseline (\`${shaped.at}\`)${was("how the code is put together")}; ${state}.`);
+  }
   if (shaped?.strength) lines.push(`- how strong the tests are: ${shaped.strength.count} faults no test catches in its baseline (\`${shaped.strength.at}\`)${was("how strong the tests are")}.`);
   if (wait) lines.push(wait);
   if (lines.length) return lines;
