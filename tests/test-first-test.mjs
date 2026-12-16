@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
-import { bare } from "../scripts/bug-fails-first.mjs";
+import { bare, verdict } from "../scripts/bug-fails-first.mjs";
 import { aPackage, shown, unimported } from "../scripts/test-first.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
 
@@ -98,6 +98,44 @@ r = runIt(["--first", "off"]);
 ok(r.status === 0 && !/ on (?:the|its) base /u.test(r.out), "--first off runs no test on the base", r.out);
 r = runIt(["--first", "maybe"]);
 ok(r.status === 1 && /neither on nor off/u.test(r.out), "a word --first does not know is refused", r.out);
+
+// #2800: a launch error proves nothing, even where the same run result usually means failure.
+const missing = { file: "missing.mjs", result: "failed", launchError: "EACCES", took: 0 };
+const incomplete = verdict([missing], { base: "base" }), unknown = shown(missing, "base");
+ok(!incomplete.failed.length && /incomplete.*EACCES/u.test(incomplete.mend) && unknown.kind === "stopped"
+  && unknown.line.includes("EACCES"), "neither check counts a launch error alone as a failing test");
+
+// Only the check loads this hook. Give one test a missing working directory so the real
+// spawn fails, with and without stderr capture. Let the next test run normally.
+const absent = () => {
+  put("test/absent.test.mjs", test("../src/sum.mjs", "false"));
+  put("missing.mjs", `
+    import child from "node:child_process";
+    import { syncBuiltinESMExports } from "node:module";
+    const spawn = child.spawn;
+    child.spawn = (command, args, options) => spawn(command, args,
+      command === process.execPath && args[0].endsWith("absent.test.mjs")
+        ? { ...options, cwd: "./no-such-directory" } : options);
+    syncBuiltinESMExports();
+  `);
+};
+const checked = (script, ...args) => spawnSync(process.execPath, ["--import", "./missing.mjs", fileURLToPath(script), ...args],
+  { cwd: tmp, env: { ...genv, SELECT_BASE: "HEAD^1" }, encoding: "utf8" });
+const gate = () => checked(new URL("../scripts/bug-fails-first.mjs", import.meta.url), "--run");
+merged("missing-and-pass", () => { absent(); put("test/pass.test.mjs", test("../src/sum.mjs", "sum([]) !== 0")); });
+let proof = gate();
+ok(proof.status === 1 && /absent\.test\.mjs .*could not start.*ENOENT/u.test(proof.stdout)
+  && /pass\.test\.mjs on the base: passed/u.test(proof.stdout) && /FAIL .*incomplete.*ENOENT.*Mend:/u.test(proof.stdout)
+  && mended(proof.stdout, { from: projectOf() }), "a launch error and a pass leave proof incomplete with a reason and mend", proof.stdout + proof.stderr);
+
+merged("missing-and-fail", () => { absent(); put("test/later.test.mjs", test("../src/sum.mjs", "sum([1]) !== 1")); });
+proof = gate();
+ok(proof.status === 0 && /absent\.test\.mjs .*could not start.*ENOENT/u.test(proof.stdout)
+  && /later\.test\.mjs, .*fails on its base/u.test(proof.stdout), "only the later failure proves the bug", proof.stdout + proof.stderr);
+const report = checked(new URL("../scripts/test-first.mjs", import.meta.url));
+ok(report.status === 0 && /absent\.test\.mjs .*could not start.*ENOENT/u.test(report.stdout)
+  && /later\.test\.mjs fails on the base/u.test(report.stdout) && /1 fail there, 0 pass there .*0 cannot be imported there, 1 told nothing of/u.test(report.stdout),
+  "the summary counts only the test that ran as failing", report.stdout + report.stderr);
 
 merged("no-test", () => put("src/sum.mjs", "export const sum = xs => xs.reduce((a, b) => a + b, 0);\n"));
 r = runIt();
