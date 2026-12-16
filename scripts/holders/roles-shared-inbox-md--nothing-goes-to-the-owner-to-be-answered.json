@@ -1,5 +1,6 @@
 {
   "rule": "roles/shared/inbox.md: Nothing goes to the owner to be answered",
-  "behind": [134, 199, "#594", "#1094"],
-  "number": "correction: misread; outcome: asked"
+  "behind": [134, 199, "#594", "#1094", "#2697.9"],
+  "number": "correction: misread; outcome: asked",
+  "noCheck": "A check cannot see which decisions the owner reserved or what the session asked."
 }

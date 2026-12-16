@@ -137,9 +137,10 @@ The main lane follows file order.
   - Ship 10 (#2474) before 11 (#2537). Advance both now. Favour blockers, critical paths, valuable
     work underway, features then upkeep, adjusting for urgency, risk or measured gains. Keep draft,
     isolation, trial and publication holds. No line waits for release. Backlog clearance is no gate.
-  - After owner actions, substantive reports use existing records for each release's requirements
-    met and left, #692 point 7 and further trial, dependencies cleared and left, features vs support,
-    integration rate, inventory, material idle capacity and why, routing, failure, rework and cost evidence.
+  - Apply "Owner decisions" (`tasks/tools.md`). Use existing records in substantive reports for
+    each release's requirements met and left, #692 point 7 and further trial, dependencies cleared
+    and left, features vs support, integration rate, inventory, material idle capacity and why,
+    routing, failure, rework and cost evidence.
   - Reason: large batches delayed fixes. Held in part by `tests/release-due-test.mjs` (counts,
     marks and look's issue). Nothing checks dispatch or reporting.
 - **A batch is sized by what the projects can take:** once its release is synced, the count of "The core is measured
