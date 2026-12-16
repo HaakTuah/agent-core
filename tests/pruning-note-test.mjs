@@ -1,7 +1,9 @@
 // The pruning fits one GitHub note without dropping a rule, a proposal or a judgement (#2552).
 //   node tests/pruning-note-test.mjs
 import assert from "node:assert/strict";
+import { EVERY } from "../scripts/pruning.mjs";
 import { list } from "../scripts/pruning-list.mjs";
+import { spanOf } from "../scripts/pruning-record.mjs";
 import { R, agents, cases, floor, loud, named, numbers, p, quiet, still, unknown, unreached, young } from "../scripts/pruning-scratch.mjs";
 
 const rules = Array.from({ length: 200 }, (_, i) => R("tasks/test.md", `A rule read when the task calls for it ${i}`));
@@ -17,6 +19,26 @@ const input = { all: [...rules, tool, floor, quiet, loud, agents, still, young, 
   starts: new Set([first.key, agents.key, still.key]), toolStarts: new Set([tool.key]), record: { prunings: p }, since: "2026-09-01",
   joined: r => r === young ? 3 : r === unknown ? null : 40 };
 const note = list(input), text = note.join("\n"), full = list({ ...input, full: true }).join("\n");
+for (const report of [text, full]) assert.match(report, /2026-11-01 has no exact end.*overlap.*twice/u);
+const cutoff = "2026-11-03T10:00:00Z", later = "2026-11-03T12:00:00Z";
+const exact = { ...p.at(-1), to: cutoff }, next = { at: "2026-11-03" };
+const record = { prunings: [exact, next] };
+assert.ok(list({ ...input, record: { prunings: [exact] }, full: true })
+  .some(line => line.includes(quiet.key) && line.includes(`no recorded step failure from ${exact.from} to ${cutoff}`)));
+const initial = spanOf({ prunings: [] }, Date.parse(later));
+assert.deepEqual(initial, { from: "2026-09-02T12:00:00Z", to: later });
+assert.equal((Date.parse(initial.to) - Date.parse(initial.from)) / 864e5, EVERY * 31,
+  "the first span covers 31 days per month of the published pruning interval");
+const span = spanOf(record, Date.parse(later));
+assert.deepEqual(span, { from: cutoff, to: later });
+Object.assign(next, span, { recorded: true });
+assert.equal(spanOf(record, Date.parse(later) + 1000).from, later);
+const current = list({ ...input, record }).join("\n");
+assert.ok(current.includes(cutoff) && current.includes(later) && !current.includes("overlap"));
+const old = structuredClone(input.record);
+assert.deepEqual(spanOf(old, Date.parse(later)), { from: "2026-11-01T00:00:00Z", to: later });
+assert.deepEqual(old, input.record);
+assert.match(list({ ...input, record: { prunings: [...p, next] } }).join("\n"), /2026-11-01 has no exact end.*overlap/u);
 assert.ok(full.length > 65536 && text.length < 65536, `note ${text.length}, full ${full.length}`);
 assert.match(full, /Its proposal: case, .*why why .*No form a check could hold: a judgement/u);
 assert.match(text, /node scripts\/pruning\.mjs --full/u);
