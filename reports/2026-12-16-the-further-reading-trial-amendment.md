@@ -52,8 +52,8 @@ order. Record exclusions and assignments before building. Keep every started tas
 
 ## Run and recover
 
-Reserve resources for whole tasks including follow-up. With three configurations, 15 builds,
-15 independent first readings and six rankings give an estimate of 36 starts. Ordinary
+Plan for whole tasks including follow-up within available resources. With three configurations,
+15 builds, 15 independent first readings and six rankings give an estimate of 36 starts. Ordinary
 verification, retries, fixes and recovery are covered. Historical providers, prices and
 dollar budgets no longer govern. Keep applicable limits. Investigate abnormal cost or
 repeated failure. Stop for leakage, failed isolation or critical failure. If a bound prevents
@@ -65,11 +65,19 @@ arm during the block.
   task, acceptance, provider, assigned model and effort, tools, permissions, dependencies,
   environment, obligations, retries, corrections, completion and resources. Give each build
   its own fresh context. Retry a no-commit build once fresh. Preserve both attempts.
-  Rank a second empty submission last and leave its findings unknown. A missing build
-  cannot supply an empty submission.
   Disclose a generation or access change as a break. Never pool mismatched pairs.
-- Use `--read` with `--revised <start>` for each wave and `--blind --seed` with the
-  separate packet seed. Verify every expected submission including designated repeats.
+- Before creating packets, the independent receiver checks every expected submission,
+  including repeats, against the frozen assignment. Record last place outside the paired
+  report, with findings unknown, only when independent launcher records show both matched
+  attempts completed without a commit and both replay branches are readable at their
+  verified starts. A branch alone cannot prove a run. Missing, unreadable or unverified
+  builds stay unknown and unranked.
+- Keep each task in its own folder. The reader refuses historical replays at their start.
+  For these, missing inputs or any reader refusal, retain all observations and outstanding
+  review duties. Mark the comparison incomplete and give no comparative credit. Never
+  manufacture a commit, hand-build a packet or omit a required repeat.
+- For complete submissions use `--read` with `--revised <start>` and `--blind --seed` with
+  the separate packet seed.
   Inspect packets for leaks before delivery. Keep keys, setup clues, costs and other
   judgments out. Give each strong independent reader only one anonymous submission
   and the common requirements and evidence needed to check it. Correct blockers and
@@ -77,8 +85,8 @@ arm during the block.
   A fresh blinded judge ranks the final packet per task, including A2, against the
   requirements. Allow ties. Record suspected unblinding. Never include a historical solution.
 - Checkpoint each attempt and judgment by digest with the receiver under the December
-  plan's disclosure limits. On recovery verify identity, isolation and outstanding
-  reservations before resuming. Preserve missing and invalid observations as such.
+  plan's disclosure limits. On recovery verify identity, isolation and remaining
+  capacity for follow-up before resuming. Preserve missing and invalid observations as such.
 
 ## Read once
 
