@@ -1,4 +1,6 @@
 {
   "rule": "tools/codex.md: As a project's own agent",
-  "holder": "describes"
+  "holder": "describes",
+  "behind": ["#2541"],
+  "noCheck": "Which local hooks a client supports depends on its current documentation and orchestration outside this repository."
 }
