@@ -2,8 +2,9 @@
 // Leave compound scripts, extra files and uncertain working folders out of the record.
 import { commands, uncommented } from "./step-commands.mjs";
 
-const DIRECT = new Set(["node", "bash", "sh", "python", "python3", "pytest", "ruby", "php", "bun", "jest", "vitest"]);
-const MULTI = new Set(["python -m pytest", "python3 -m pytest", "node --test", "bun test", "deno test", "dotnet test", "npx jest", "npx vitest"]);
+// A file argument to an interpreter is literal. Test framework filters can match other
+// files too, even when quoted and identical to a known path (Vitest, #2480).
+const INTERPRETERS = new Set(["node", "bash", "sh", "python", "python3", "ruby", "php"]);
 
 // The printer and the suite timer preserve the command's exit status. Each runs the next program.
 function unwrapped(words) {
@@ -18,11 +19,12 @@ function unwrapped(words) {
 }
 
 function target(words) {
-  const args = unwrapped(words);
-  if (args[0] === "node" && args.length === 4 && ["--part", "--tool"].includes(args[2])) return args[1];
-  const program = args.slice(0, -1).join(" ");
-  if (DIRECT.has(program) || MULTI.has(program)) return args.at(-1);
-  return args.length === 1 && args[0]?.startsWith("./") ? args[0] : null;
+  const args = unwrapped(words), [program, file, option] = args;
+  if (args.length === 1 && program?.startsWith("./")) return program;
+  if (args.length === 2 && INTERPRETERS.has(program)) return file;
+  if (program === "node" && args.length === 3 && file === "--test") return option;
+  if (program === "node" && args.length === 4 && ["--part", "--tool"].includes(option)) return file;
+  return null;
 }
 
 export function singleTest(run, tests) {
@@ -32,6 +34,8 @@ export function singleTest(run, tests) {
   if (!last || !lines.every(l => /^echo [\w .-]+$/u.test(l)) || !/^[-\w "'$./:+=\t]+$/u.test(last)) return null;
   const [words, more] = commands(last);
   if (!words || more) return null;
-  const file = target(words.map(w => w.dynamic ? null : w.text))?.replace(/^\.\//u, "");
+  const arg = target(words.map(w => w.dynamic ? null : w.text));
+  if (!arg || arg.startsWith("-")) return null;
+  const file = arg.replace(/^\.\//u, "");
   return tests.has(file) ? file : null;
 }

@@ -40,6 +40,20 @@ for (const run of ["node 'tests/a-test.mjs'", 'node --test "./tests/a-test.mjs"'
   "node tests/a-test.mjs --tool tests/mutation", "node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite upgrade -- node tests/a-test.mjs"]) {
   assert.equal(match(run), "tests/a-test.mjs", run);
 }
+// #2480: a quoted Vitest filter can select both paths. A runner's selector, package
+// script or project is not evidence of an individual file invocation.
+const paths = new Set(["tests/a.test.js", "pkg/tests/a.test.js", "tests/test.py", "--help", "tests/*.js"]);
+const selected = run => stepsOf(JSON.stringify({ jobs: { suite: { steps: [{ name: "run", run }] } } }), paths).get("run");
+for (const program of ["npx vitest", "vitest", "npx jest", "jest", "bun test", "bun", "deno test", "dotnet test",
+  "pytest", "python -m pytest", "python3 -m pytest", "'node --test'", "node scripts/printer.mjs npx vitest"]) {
+  assert.equal(selected(`${program} "tests/a.test.js"`), undefined, program);
+}
+assert.equal(selected("node --help"), undefined);
+assert.equal(selected("node --test 'tests/*.js'"), undefined);
+assert.equal(selected("node --test tests/a.test.js"), "tests/a.test.js");
+assert.equal(selected("./tests/a.test.js"), "tests/a.test.js");
+assert.equal(selected("python3 tests/test.py"), "tests/test.py");
+
 const live = new Set(fs.readdirSync(new URL("../tests/", import.meta.url)).map(f => "tests/" + f));
 const actual = stepsOf(fs.readFileSync(new URL("../.github/workflows/tests.yml", import.meta.url), "utf8"), live);
 assert.ok([...actual.values()].includes("tests/upgrade-test.mjs"));
