@@ -29,7 +29,7 @@ import { readOwn } from "./own-read.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { hostTime } from "./pr-waits.mjs";
 import { started } from "./started.mjs";
-import { addWorktree, removeWorktree } from "./remove-worktree.mjs";
+import { addWorktree, recordScratch, removeWorktree, scratchProblem } from "./remove-worktree.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec, gitSync } from "./git-entry.mjs";
 import { own, ownParts } from "./own-mend.mjs";
@@ -128,7 +128,7 @@ function behind(tree) {
 }
 
 // The checks the host runs, in the merge's worktree `tree`; the names of those that failed.
-function checks({ tree, scratch, project, body, env }) {
+function checks({ tree, scratch, made, project, body, env }) {
   const failed = [];
   const run = (name, cmd, cmdArgs, more = {}) => {
     console.log(`== ${name}`);
@@ -138,6 +138,7 @@ function checks({ tree, scratch, project, body, env }) {
   if (project) {
     const text = path.join(scratch, "description.md");
     fs.writeFileSync(text, body);
+    recordScratch(made, text);
     run("the copies and description checks (checks.mjs)", process.execPath, [path.join(tree, corePath(tree) || "core/", "scripts/checks.mjs"), "copies", "description", "--from-calls", "--description", text, "--base", "HEAD^1"]);
     return failed;
   }
@@ -148,6 +149,7 @@ function checks({ tree, scratch, project, body, env }) {
     if (s.host) { console.log(`== ${s.name}\nnote read on the host alone, from the pull request's comments: a raise of a cap there asks its "Leanness check:" comment`); continue; }
     const script = path.join(scratch, "step.sh");
     fs.writeFileSync(script, s.run);
+    recordScratch(made, script);
     run(s.name, "bash", ["--noprofile", "--norc", "-eo", "pipefail", script], s.env);
   }
   return failed;
@@ -161,15 +163,16 @@ export function main(args) {
   if (both) { console.error(`FAIL ${both}`); return ["the repository"]; }
   if (git(top, "status", "--porcelain", "--untracked-files=no").trim()) console.log("note what is not committed is not read: the checks read the branch's commit, as the host does");
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "before-ready-")), tree = path.join(scratch, "merge");
-  const failed = [], copies = [];
+  const failed = [], copies = [], made = new Map();
   try {
     try { addWorktree(copies, top, tree, base); } catch (e) { console.error(own`FAIL git could not make a worktree for the merge (${String(e.stderr ?? e.message).trim()}). Mend: check the free space and the path git names, and run this again.`); return ["the worktree"]; }
     const merge = gitSync(["-C", tree, ...KEEP_TREES, "-c", "user.name=before-ready", "-c", "user.email=before-ready@example.invalid", "-c", "commit.gpgsign=false", "merge", "-q", "--no-ff", "--no-edit", head], { encoding: "utf8" });
     if (merge.status !== 0) { console.error(own`FAIL the branch does not merge into ${name} without a conflict. Mend: bring the branch up to date with ${name}, mend the conflict, commit, and run this again.`); failed.push("the merge"); return failed; }
     const env = { ...process.env, PR_BODY: body, PR_CREATED: created, BASE_SHA: base, BASE_REF: name.replace(/^(refs\/(remotes\/origin|heads)|origin)\//u, ""), GITHUB_REPOSITORY: repoOf(top) };
-    failed.push(...checks({ tree, scratch, project: fs.existsSync(path.join(top, MANIFEST)) && !coreItself(top), body, env }));
+    failed.push(...checks({ tree, scratch, made, project: fs.existsSync(path.join(top, MANIFEST)) && !coreItself(top), body, env }));
   } finally {
-    const problem = copies.length ? removeWorktree(copies[0]) : null;
+    const problem = (copies.length ? removeWorktree(copies[0]) : null) ??
+      scratchProblem(scratch, copies[0], { made });
     if (problem) {
       console.error(`FAIL ${problem}`);
       failed.push("worktree cleanup");

@@ -18,7 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { plainEnv, releasesIn } from "./releases.mjs";
-import { addWorktree, removeWorktree } from "./remove-worktree.mjs";
+import { addWorktree, recordScratch, removeWorktree, scratchProblem } from "./remove-worktree.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { started } from "./started.mjs";
@@ -53,13 +53,14 @@ export const bytesOf = text => {
 
 // The two numbers of the commit `sha`, its kit run in an empty repository under `tmp`: { sha, seconds, verdict, bytes,
 // wrong }, `wrong` saying what could not be run.
-export function measure(sha, tmp) {
+export function measure(sha, tmp, made = new Map()) {
   const tree = path.join(tmp, `core-${sha.slice(0, 12)}`), project = path.join(tmp, `project-${sha.slice(0, 12)}`);
   const copies = [];
   let result, problem;
-  addWorktree(copies, ROOT, tree, sha, plainEnv());
   try {
+    addWorktree(copies, ROOT, tree, sha, plainEnv());
     fs.mkdirSync(project);
+    recordScratch(made, project, "project");
     git(["init", "-q", "-b", "main"], project);
     const node = (args, cwd, timeout) => spawnSync(process.execPath, args, { cwd, encoding: "utf8", timeout: timeout * 1000, maxBuffer: 1 << 26 });
     const start = Date.now();
@@ -73,7 +74,7 @@ export function measure(sha, tmp) {
     const wrong = kit.status !== 0 ? `its starter kit stopped: ${String(kit.error ?? kit.stderr ?? "").trim().split("\n").at(-1)}` : null;
     result = { sha, seconds, verdict, bytes, wrong };
   } finally {
-    problem = removeWorktree(copies[0]);
+    if (copies.length) problem = removeWorktree(copies[0]);
     // If measurement threw, report the retained checkout without replacing the original exception.
     if (problem && !result) console.error(`FAIL: ${problem}`);
   }
@@ -116,7 +117,10 @@ function run(argv) {
   const newest = o.against ? null : releasesIn(git(["rev-parse", "--absolute-git-dir"]), at).find(r => r.sha !== at);
   const against = o.against ? commit(o.against) : newest?.sha ?? null;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "adoption-"));
-  const now = measure(at, tmp), before = against && against !== at ? measure(against, tmp) : null;
+  const made = new Map();
+  const now = measure(at, tmp, made), before = against && against !== at ? measure(against, tmp, made) : null;
+  const problem = scratchProblem(tmp, { root: ROOT, env: plainEnv() }, { made });
+  if (problem) throw new Error(problem);
   try {
     const { lines, passes } = said(now, before, newest?.name ?? o.against);
     console.log([...lines, answerOf(now, before, newest?.name ?? o.against)].join("\n"));

@@ -174,6 +174,68 @@ swapped("replay-swap", () => {
   return false;
 });
 
+// The original checkout can still be in place while another owner moves work into the cleanup area.
+for (const where of ["beside", "home", "inside", "ready", "unmarked", "foreign"]) {
+  const sibling = path.join(tmp, "owner-" + where), recorded = sibling + "-path";
+  const owner = where === "foreign" ? repo("other-project") : root;
+  if (owner !== root) git(owner, "commit", "-qm", "another project", "--allow-empty");
+  git(owner, "worktree", "add", "-qb", "owner-" + where, sibling);
+  write(sibling, "work", "staged");
+  git(sibling, "add", "work");
+  write(sibling, "work", "unfinished");
+  write(root, "park.json", JSON.stringify({ where, root: owner, sibling, recorded }));
+  write(root, "park.cjs", `const fs = require("node:fs"), path = require("node:path");
+const { where, root, sibling, recorded } = JSON.parse(fs.readFileSync("park.json", "utf8"));
+const at = path.join(["home", "unmarked", "foreign"].includes(where) ? require("node:os").tmpdir() : where === "inside" ? __dirname : path.dirname(__dirname), "second");
+const git = (...args) => require("node:child_process").execFileSync("git", ["-C", root, "worktree", ...args]);
+git("move", sibling, at);
+git("lock", at);
+if (where === "unmarked") fs.renameSync(path.join(at, ".git"), path.join(at, "saved"));
+fs.writeFileSync(recorded, at);
+`);
+  step("node park.cjs");
+  commit("park " + where);
+  let message;
+  if (where === "ready") {
+    const result = run(root, text, "--base", "HEAD");
+    if (result.status === 1) message = result.out;
+  } else {
+    try { checkRun(root, "HEAD", "node park.cjs"); } catch (e) { if (e instanceof Unprepared) message = e.message; }
+  }
+  const at = fs.readFileSync(recorded, "utf8");
+  if (where === "unmarked" && fs.existsSync(path.join(at, "saved"))) fs.renameSync(path.join(at, "saved"), path.join(at, ".git"));
+  ok(fs.existsSync(path.join(at, ".git")) && git(at, "show", ":work") === "staged" &&
+    fs.readFileSync(path.join(at, "work"), "utf8") === "unfinished" && message?.includes(at) && message.includes("Mend:"),
+    `${where}: cleanup reports and preserves a second locked checkout with staged and unstaged work`, message);
+}
+{
+  const other = path.join(tmp, "other-home");
+  write(other, "work", "keep");
+  write(root, "home.json", JSON.stringify({ other }));
+  write(root, "home.cjs", `const fs = require("node:fs"), home = require("node:os").tmpdir();
+const { other } = JSON.parse(fs.readFileSync("home.json", "utf8"));
+fs.renameSync(home, other + "-saved");
+fs.renameSync(other, home);
+fs.writeFileSync(other + "-path", home);
+`);
+  commit("replace home");
+  let problem;
+  try { checkRun(root, "HEAD", "node home.cjs"); } catch (e) { problem = e; }
+  const at = fs.readFileSync(other + "-path", "utf8");
+  ok(problem instanceof Unprepared && problem.message.includes(at) && fs.readFileSync(path.join(at, "work"), "utf8") === "keep",
+    "a replacement at the temporary home's path keeps its files");
+}
+{
+  const scratch = path.join(tmp, "mutation"), copies = [];
+  copyAt(root, "HEAD", [], scratch, [], copies);
+  write(scratch, "unaccounted/work", "keep");
+  const errors = mock.method(console, "error", () => {});
+  try {
+    ok(takeAway(copies, scratch, []) === 1 && errors.mock.calls.length === 1 && fs.existsSync(path.join(scratch, "unaccounted/work")),
+      "mutation preserves unexpected work beside a verified copy");
+  } finally { errors.mock.restore(); }
+}
+
 // An unrelated detached checkout can point to the very same commit. Do not even unlink its files.
 {
   const scratch = path.join(tmp, "copy swap"), copies = [], other = path.join(tmp, "detached");
@@ -208,6 +270,20 @@ swapped("replay-swap", () => {
   const { measure } = await import(pathToFileURL(path.join(source, "scripts/adoption.mjs")).href);
   const sha = git(source, "rev-parse", "HEAD").trim();
   ok(measure(sha, tmp).verdict === "attached: yes" && trees(source) === 1, "a completed measurement returns its verdict after removing its worktree");
+  {
+    const at = fs.mkdtempSync(path.join(tmp, "registration-")), tree = path.join(at, `core-${sha.slice(0, 12)}`);
+    const open = fs.openSync;
+    const fault = mock.method(fs, "openSync", (file, ...args) => {
+      if (path.basename(file) === "gitdir") throw new Error("unreadable");
+      return open(file, ...args);
+    });
+    const errors = mock.method(console, "error", () => {});
+    let caught;
+    try { measure(sha, at); } catch (e) { caught = e; }
+    finally { errors.mock.restore(); fault.mock.restore(); }
+    ok(caught?.message.includes("gitdir") && errors.mock.calls[0]?.arguments[0].includes(tree) && fs.existsSync(path.join(tree, ".git")),
+      "the initial registration read error survives alongside the retained path");
+  }
   for (const fail of [true, false]) {
     const at = fs.mkdtempSync(path.join(tmp, "measure-")), tree = path.join(at, `core-${sha.slice(0, 12)}`);
     const failure = new Error("project setup failed"), mkdir = fs.mkdirSync;

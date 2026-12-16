@@ -19,7 +19,7 @@ import { leadsOut, parseBounded } from "./guards.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
 import { lockFaults, npmrcOthers } from "./packages.mjs";
-import { addWorktree, removeWorktree } from "./remove-worktree.mjs";
+import { addWorktree, recordScratch, removeWorktree, scratchProblem } from "./remove-worktree.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -117,17 +117,19 @@ export function installIn(at, home, from = process.env) {
 export function checkRun(dir, sha, command) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "replay-run-"));
   const at = path.join(scratch, "tree"), home = path.join(scratch, "home");
-  const copies = [];
+  const copies = [], made = new Map();
   let problem, unprepared;
   let conclusion = "failure";
   try {
     addWorktree(copies, dir, at, sha);
     fs.mkdirSync(home);
+    recordScratch(made, home);
     installIn(at, home);
     const r = spawnSync(command, { cwd: at, shell: true, stdio: "ignore", timeout: RUN_LIMIT, env: runEnv(home) });
     if (!r.error && r.status === 0) conclusion = "success";
   } catch (e) { if (e instanceof Unprepared) unprepared = e; } finally {
     if (copies.length) problem = removeWorktree(copies[0]);
+    problem ??= scratchProblem(scratch, copies[0], { made });
     if (!problem) fs.rmSync(scratch, { recursive: true, force: true, ...RETRIED });
   }
   if (unprepared) {

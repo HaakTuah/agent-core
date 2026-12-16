@@ -38,6 +38,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { LONGEST, Refused, copyOf, fileWord, limitOf, partsOf, projectOf, refuse, run, stopAll, takeAway, testsOf, wantedOf } from "./mutate.mjs";
+import { recordScratch } from "./remove-worktree.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { MIB, coreText, readOwn } from "./own-read.mjs";
@@ -253,12 +254,15 @@ async function main(argv) {
   }
   const wanted = wantedOf(named, code), parts = named.length ? partsOf(named) : null;
   unless(miscounted(parts, texts));
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "stryker-")), copies = [];
-  const stop = () => { stopStryker(); stopTests(path.join(scratch, "groups")); stopAll(); takeAway(copies, scratch); process.exit(130); };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "stryker-")), copies = [], scratch = path.join(tmp, "run");
+  const made = new Map(), cleanup = () => takeAway(copies, tmp, undefined, { made });
+  const stop = () => { stopStryker(); stopTests(path.join(scratch, "groups")); stopAll(); cleanup(); process.exit(130); };
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stop);
   let cleanupStatus;
   try {
-    const dir = copyOf(path.join(scratch, "copy"), copies);
+    fs.mkdirSync(scratch);
+    recordScratch(made, scratch);
+    const dir = copyOf(path.join(tmp, "copy"), copies);
     const { configAt, asIs, took, plan } = setUp(scratch, { wanted, parts, texts, testTexts, report: out, prefix: program ? [program, "run"] : [] });
     fs.rmSync(out, { force: true });
     const ran = await stryker(bin, configAt, dir, (until - Date.now()) / 1000);
@@ -269,7 +273,7 @@ async function main(argv) {
     if (missed) fs.rmSync(out, { force: true });
     unless(missed);
     said(out, { asIs, ended: ran.ended, files: wanted.size });
-  } finally { cleanupStatus = takeAway(copies, scratch); }
+  } finally { cleanupStatus = cleanup(); }
   return cleanupStatus;
 }
 

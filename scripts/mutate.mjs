@@ -35,7 +35,7 @@ import { andHidden } from "./hidden.mjs";
 import { links, reached } from "./select-reach.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { started } from "./started.mjs";
-import { addWorktree, removeWorktree } from "./remove-worktree.mjs";
+import { addWorktree, removeWorktree, scratchProblem } from "./remove-worktree.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -344,13 +344,16 @@ function releaseLinks(tree, links) {
 
 // The working copies taken away as the run ends or is stopped, even when a copy was never finished.
 // Keep refused copies for recovery and give the command a failing exit status.
-export function takeAway(copies, scratch, links = linked) {
+export function takeAway(copies, scratch, links = linked, contents = undefined) {
+  const source = copies[0];
   for (const copy of copies.splice(0)) {
     const problem = removeWorktree(copy, () => releaseLinks(copy.tree, links));
     if (problem) { console.error(`FAIL ${problem}`); copies.push(copy); }
   }
   if (copies.length) return 1;
   links.length = 0;
+  const problem = scratchProblem(scratch, source, contents);
+  if (problem) { console.error(`FAIL ${problem}`); return 1; }
   try { fs.rmSync(scratch, { recursive: true, force: true, ...RETRIED }); } catch {
     console.error(ownMend`FAIL could not remove the temporary folder ${scratch}. Mend: check which files are still open and remove only this run's temporary files`);
     return 1;
