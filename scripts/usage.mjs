@@ -56,10 +56,10 @@ function codex(group, account) {
 // ccusage 20.1.3, one selected session (--id --json --offline --no-cost). Both providers give
 // uncached input. Claude's answer entries and Codex's models overlap the session aggregates.
 function ccusage(model, row, claude) {
-  if (!label(model) || !object(row) || row.isFallback === true) return null;
+  if (!label(model) || !object(row) || claude && Object.hasOwn(row, "isFallback")) return null;
   const { inputTokens: fresh, cacheCreationTokens: written, cacheReadTokens: read, outputTokens: output } = row;
   if (![fresh, written, read, output].every(count) ||
-      !claude && ![row.totalTokens, row.reasoningOutputTokens].every(count)) return null;
+      !claude && (![row.totalTokens, row.reasoningOutputTokens].every(count) || row.totalTokens === 0)) return null;
   const input = fresh + written + read;
   return { input, read, written, fresh, output, total: claude ? input + output : row.totalTokens,
     reasoning: claude ? null : row.reasoningOutputTokens, model, effort: null, speed: null };
@@ -95,7 +95,18 @@ function selected(s, expected, claude) {
       /^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-(.*)$/u.exec(s.sessionFile)?.[1] !== expected ||
       typeof s.directory !== "string" ||
       !/^\d{4}\/\d\d\/\d\d$/u.test(s.directory) || s.sessionId !== s.directory + "/" + s.sessionFile) return [];
-  return Object.entries(s.models).map(([model, row]) => ccusage(model, row, false));
+  return Object.entries(s.models).map(([model, row]) => row?.isFallback === false ? ccusage(model, row, false) : null);
+}
+
+// The selected reports use zero for absent cache counters. Codex also defaults reasoning
+// and derives uncached input. Claude computes its total from the partial breakdown.
+// Check raw counts first so uncertainty never hides a disagreement with the session totals.
+function measured(group, claude) {
+  const read = group.read || null, written = group.written || null;
+  const complete = known(read) && known(written);
+  if (claude) return { ...group, read, written, input: complete ? group.input : null, total: complete ? group.total : null };
+  return { ...group, read, written, reasoning: group.reasoning || null, fresh: complete ? group.fresh : null,
+    input: group.input || null, output: group.output || null };
 }
 
 // Each breakdown key is unique within this single report. A missing part leaves its sum unknown.
@@ -115,12 +126,19 @@ export function observation(envelope) {
   if (!groups.length || groups.some(g => !g || !valid(g))) return null;
   const counts = combine(groups);
   if (!counts) return null;
+  if (!source.startsWith("ccusage-")) return { source, groups, counts };
+  return selectedObservation(source, snapshot, groups, counts);
+}
+
+function selectedObservation(source, snapshot, groups, counts) {
   if (source === "ccusage-codex") {
     const check = ccusage("all", snapshot, false);
     if (!check || !fields.every(k => counts[k] === check[k])) return null;
   }
   if (source === "ccusage-claude" && counts.total !== snapshot.totalTokens) return null;
-  return { source, groups, counts };
+  const reported = groups.map(g => measured(g, source === "ccusage-claude"));
+  const measuredCounts = combine(reported);
+  return measuredCounts && { source, groups: reported, counts: measuredCounts };
 }
 
 export const PREFIX = "Observed tokens (";
@@ -141,6 +159,19 @@ export function usageLine(text) {
   } catch { return ""; }
 }
 
+function reportedCounts(source, counts) {
+  const { input, read, written, output, reasoning, total } = counts;
+  if (source === "codex-account") return written === null && reasoning === null;
+  if (source === "codex-thread") return [input, read, output, reasoning, total].every(count);
+  if (read === 0 || written === 0) return false;
+  if (source === "ccusage-claude") {
+    const complete = known(read) && known(written);
+    return reasoning === null && known(output) && known(input) === complete && known(total) === complete;
+  }
+  return known(total) && ![input, output, reasoning, total].includes(0) &&
+    (known(input) || [read, written].every(v => !known(v))) && (known(output) || !known(reasoning));
+}
+
 // A public report has no id or answer count. Count its presence once, never as a PR allocation.
 export function observedLine(line) {
   if (!line.startsWith(PREFIX) || line.length > 256) return false;
@@ -153,8 +184,5 @@ export function observedLine(line) {
     return [k, value === "unknown" ? null : Number(value)];
   }));
   if (!valid(counts) || render(source, counts) !== line) return false;
-  if (source === "codex-account") return counts.written === null && counts.reasoning === null;
-  if (![counts.input, counts.read, counts.output, counts.total].every(count)) return false;
-  return (source === "codex-thread" || count(counts.written)) &&
-    (source === "ccusage-claude" ? counts.reasoning === null : count(counts.reasoning));
+  return reportedCounts(source, counts);
 }

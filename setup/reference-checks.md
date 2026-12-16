@@ -109,7 +109,11 @@ For the part each check plays, see [what each check leaves out](../README.md#wha
     `account/usage/read` result. Its thread groups are estimates. Omit account summaries and amounts.
   - `ccusage-codex` and `ccusage-claude` take an existing selected session report (ccusage 20.1.3,
     `--id`, `--json --offline --no-cost`). Omit Claude's `entries` to save space. A report based on
-    retained records can shrink. Its duplicate policy differs from the tally.
+    retained records can shrink. Its duplicate policy differs from the tally. Each Codex model
+    must have `isFallback: false`. The selected reports can use zero for missing cache counts,
+    and Codex can do the same for input, output and reasoning. Those zeros stay unknown. An
+    uncertain cache count also leaves Claude's computed input and total unknown. Positive counts
+    describe the retained report only. Codex's reported input already includes its cache counts.
   - Use the newest single snapshot available for that session. Replace its previous line. Never
     add sources, helpers already included or successive snapshots. Input includes cache reads and
     writes. Output includes reasoning. Missing counts are unknown. Allowance, API estimates, bills,

@@ -4,6 +4,9 @@
 import { observation, observedLine, usageLine } from "../scripts/usage.mjs";
 import { costMend, NO_COST } from "../scripts/pr-cost.mjs";
 import { priced, print, reading, readings, summed, sumOf, table } from "../scripts/core-cost.mjs";
+import { builderOf, familiesOf } from "../scripts/builder-trial.mjs";
+import { dollarsOf } from "../scripts/cheaper-trial.mjs";
+import { gather } from "../scripts/outcomes-read.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 
@@ -53,10 +56,43 @@ const claude = wrap("ccusage-claude", { sessionId: expectedId, totalTokens: 9350
   entries: [{ ...claudeModel, model: "private" }] });
 const sessionFile = "rollout-2026-10-01T12-00-00-" + expectedId, directory = "2026/10/01";
 const row = { inputTokens: 3000, cacheReadTokens: 1100, cacheCreationTokens: 0, outputTokens: 300, reasoningOutputTokens: 75, totalTokens: 4400 };
-const codex = wrap("ccusage-codex", { sessionId: directory + "/" + sessionFile, directory, sessionFile, ...row, models: { "gpt-5.2": row } });
+const selected = (counts, isFallback) => wrap("ccusage-codex", { sessionId: directory + "/" + sessionFile, directory, sessionFile,
+  ...counts, models: { "gpt-5.2-codex": { ...counts, isFallback } } });
+const codex = selected(row, false);
 ok(line(claude) === "Observed tokens (ccusage Claude session): input 8750, read 1800, written 950, output 600, reasoning unknown, total 9350." &&
-  line(codex) === whole.replace("Codex thread", "ccusage Codex session").replace("written unknown", "written 0"),
+  line(codex) === whole.replace("Codex thread", "ccusage Codex session"),
 "the selected ccusage models counted once, never their overlapping entries or totals");
+const observed = observation(codex);
+ok(observed?.groups[0].written === null && observed.counts.written === null && observed.counts.total === 4400 &&
+  observedLine(line(codex)) && !observedLine(line(codex).replace("written unknown", "written 0")),
+"ccusage emits zero for absent Codex cache writes, so both readers keep them unknown and preserve the reported total");
+ok([true, "true", "false", null, undefined, 0, {}].every(flag => !line(selected(row, flag))) && line(codex),
+"each selected Codex model requires an explicit false fallback flag");
+const writes = selected({ ...row, inputTokens: 2900, cacheCreationTokens: 100 }, false);
+const missing = selected({ ...row, inputTokens: 4100, cacheReadTokens: 0, reasoningOutputTokens: 0 }, false);
+ok(line(writes).includes("written 100") && observedLine(line(writes)) &&
+  line(missing).endsWith("input 4100, read unknown, written unknown, output 300, reasoning unknown, total 4400.") &&
+  observedLine(line(missing)) && observation(missing).groups[0].fresh === null,
+"positive cache writes count once, and defaults for reads and reasoning cannot prove zero or uncached input");
+const zeroOut = selected({ ...row, outputTokens: 0, reasoningOutputTokens: 0, totalTokens: 4100 }, false);
+ok(line(zeroOut).endsWith("output unknown, reasoning unknown, total 4100.") && observedLine(line(zeroOut)) &&
+  !observedLine(line(codex).replace("total 4400", "total unknown")) &&
+  !observedLine(line(codex).replace("input 4100", "input unknown")) &&
+  !observedLine(line(codex).replace("output 300", "output unknown")) &&
+  !line(selected({ ...row, outputTokens: 0 }, false)),
+"Codex defaults never hide contradictory counts or allow a public breakdown without the required counters");
+const noCache = wrap(claude.source, { sessionId: expectedId, totalTokens: 8400,
+  modelBreakdowns: [{ ...claudeModel, cacheCreationTokens: 0 }] });
+ok(line(noCache).endsWith("input unknown, read 1800, written unknown, output 600, reasoning unknown, total unknown.") &&
+  observedLine(line(noCache)) && !observedLine(line(noCache).replace("written unknown", "written 0")),
+"Claude omits defaulted cache counters from its computed total, leaving the input and total uncertain");
+const another = { ...row, inputTokens: 2900, cacheCreationTokens: 100, isFallback: false };
+const twoModels = wrap(codex.source, { ...codex.snapshot, inputTokens: 5900, cacheCreationTokens: 100, cacheReadTokens: 2200,
+  outputTokens: 600, reasoningOutputTokens: 150, totalTokens: 8800, models: { ...codex.snapshot.models, another } });
+ok(line(twoModels).includes("written unknown") && line(twoModels).endsWith("total 8800.") && observedLine(line(twoModels)) &&
+  !line(wrap(codex.source, { ...twoModels.snapshot, cacheCreationTokens: 0, inputTokens: 6000 })) &&
+  !line(wrap(claude.source, { ...claude.snapshot, modelBreakdowns: [{ ...claudeModel, isFallback: true }] })),
+"one uncertain model keeps its sum unknown only after the raw totals agree and each model uses the provider's fields");
 ok(!line(wrap(codex.source, { ...codex.snapshot, sessionId: expectedId })) &&
   !line(wrap(codex.source, { ...codex.snapshot, reasoningOutputTokens: 0 })) &&
   !line(wrap(claude.source, { ...claude.snapshot, totalTokens: 0 })), "a session file, a session id and counts must agree");
@@ -76,7 +112,7 @@ ok(["<script>", "../../etc", -1, 1.5, Number.MAX_SAFE_INTEGER + 1, "1", {}, null
 "markup, paths, non-counts, unsafe numbers and impossible subtotals are refused");
 ok(!line(account({ model: "a", totalTokens: Number.MAX_SAFE_INTEGER }, { model: "b", totalTokens: 1 })) &&
   !line(account({ model: "a", inputTokens: 1 }, { model: "b", outputTokens: 1 })) &&
-  !line(wrap(codex.source, { ...codex.snapshot, reasoningOutputTokens: null, models: { x: { ...row, reasoningOutputTokens: null } } })),
+  !line(wrap(codex.source, { ...codex.snapshot, reasoningOutputTokens: null, models: { x: { ...row, isFallback: false, reasoningOutputTokens: null } } })),
 "overflow, disjoint partial evidence and a missing required count never turn into measured totals");
 const legacy = "Session so far: 3 answers; tokens in 10, cache written 1, cache read 1, out 5.";
 ok([whole.slice(0, -1), whole.replace("4400", "zero"), whole.replace("300", "75"), whole.replace("75", "unknown"),
@@ -119,4 +155,21 @@ ok(costMend(badSource + "\n" + whole) && !reading(badSource + "\n" + own),
 "a report with an unfamiliar source cannot accompany a valid reading");
 const named = sumOf(priced([page(3, own)]), [3, 3]);
 ok(named.priced === 1 && named.of === 1 && named.answers === 1, "a PR named twice in one sum also counts once");
+const family = name => own.replaceAll("answers;", "answers (" + name + ");");
+const same = page(3, family("Sonnet")), changed = page(3, family("Opus"));
+const prices = new Map([["sonnet", [1, 1, 1, 1]], ["opus", [2, 2, 2, 2]]]);
+for (const pages of [[same, changed], [changed, same], [same, same]]) {
+  const bodies = new Map(), counted = new Set();
+  const historyRows = [prior[0], ...pages, next[0]];
+  const took = priced(historyRows, counted, bodies);
+  const pulls = historyRows.map(p => ({ number: p.number, body: p.body, merged_at: "2026-10-12T00:00:00Z", head: { repo: { full_name: repo } } }));
+  const result = gather({ repo, owner: "owner", pulls, issues: [] }).merged;
+  ok(result.length === 3 && result.filter(p => p.took).length === (pages[0] === pages[1] ? 2 : 0),
+    "outcome comparisons count an agreed PR once and use the same gaps in family history");
+  const body = bodies.get(3), cost = dollarsOf(took.get(3), familiesOf(body), prices);
+  if (pages[0] === pages[1]) ok(counted.has(3) && took.get(4)?.answers === 3 && builderOf(body) === "Sonnet" && cost === 5e-6,
+    "identical pages keep one family, one allocation and the following session delta");
+  else ok(!counted.has(3) && !took.size && !body && builderOf(body) === null && cost === null,
+    "a family conflict suppresses coverage, comparison price, attribution and the next delta in either order");
+}
 done("usage snapshots");

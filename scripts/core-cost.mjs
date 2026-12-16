@@ -23,6 +23,7 @@
 // --pulls, and Node's own modules.
 //
 //   node core/scripts/core-cost.mjs [--since YYYY-MM-DD] [--split YYYY-MM-DD] [--cost] [--cap] [--pulls <n,n,...>]
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { execFileSync } from "node:child_process";
 import { scoped } from "./pr-cost.mjs";
@@ -96,7 +97,7 @@ export function readings(rows, repo, oldest) {
   return rows.filter(([number, from]) => Number.isSafeInteger(number) && number > 0 && number >= oldest && String(from ?? "").toLowerCase() === repo.toLowerCase())
     .map(([number, , body]) => {
       const snapshot = scoped(body);
-      return { number, session: sessionOf(body), reading: snapshot === null ? allocation(body) : null, observed: snapshot || false };
+      return { number, body, session: sessionOf(body), reading: snapshot === null ? allocation(body) : null, observed: snapshot || false };
     });
 }
 
@@ -125,13 +126,15 @@ function reconciled(pulls) {
   return [...byNumber.values()].sort((a, b) => a.number - b.number);
 }
 
-export function priced(pulls, seen = new Set()) {
+// The trials need the same unambiguous descriptions for model, effort and family prices.
+export function priced(pulls, seen = new Set(), bodies = undefined) {
   const last = new Map(), took = new Map();
   for (const p of reconciled(pulls)) {
     if (p.gaps) {
       for (const session of p.gaps) last.delete(session);
       continue;
     }
+    bodies?.set(p.number, p.body);
     if (p.observed || p.reading) seen.add(p.number);
     const own = p.reading?.own;
     if (own?.answers) took.set(p.number, less(own));
@@ -296,7 +299,10 @@ function tookFrom(repo, merged) {
     const out = execFileSync("gh", ["api", `repos/${repo}/pulls?state=all&sort=created&direction=desc&per_page=100&page=${page}`,
       "--jq", ".[] | [.number, (.head.repo.full_name // \"\"), (.body // \"\")] | @json"], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 1 << 28 });
     const rows = out.split("\n").filter(Boolean).map(l => parseBounded(l));
-    pulls.push(...readings(rows, repo, oldest));
+    // Compare the whole description, including both family labels, without retaining up to 200 pages of text.
+    for (const { body, ...pull } of readings(rows, repo, oldest)) {
+      pulls.push({ ...pull, version: createHash("sha256").update(String(body ?? "")).digest("hex") });
+    }
     if (rows.length < 100 || rows.some(([number]) => number < oldest)) break;
   }
   const seen = new Set();

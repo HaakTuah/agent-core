@@ -12,7 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { blockingOf, codexFind, otherOf, postedKind } from "./review-record.mjs";
-import { priced, reading as costOf, sessionOf } from "./core-cost.mjs";
+import { priced, readings } from "./core-cost.mjs";
 import { reading as shapeReading, rulesOf } from "./dose.mjs";
 import { parseBounded } from "./guards.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
@@ -139,9 +139,11 @@ const withShort = (out, short) => { const cut = shortLine(short); return cut ? [
 // The merged tasks, Dependabot's left out, each with whether it closes a bug or a correction (`labelled`: each issue's
 // label names) and what it was priced at; and the reverts, each with the pull request it undid.
 function merges(repo, pulls, labelled) {
-  const took = priced(pulls.filter(p => same(p.head?.repo?.full_name, repo)).map(p => ({ number: p.number, session: sessionOf(p.body), reading: costOf(p.body) })));
+  const took = priced(readings(pulls.map(p => [p.number, p.head?.repo?.full_name, p.body]), repo, 1));
   const mends = body => [...String(body ?? "").matchAll(CLOSES)].some(m => (labelled.get(Number(m[1])) ?? []).some(l => l === "bug" || l === LABEL));
-  const merged = pulls.filter(p => p.merged_at && !same(p.user?.login, "dependabot[bot]")).map(p => ({ number: p.number, when: p.merged_at, created: p.created_at, mends: mends(p.body), took: took.get(p.number) ?? null }));
+  // The same PR may cross a page boundary. Compare all readings above before counting its merge once.
+  const tasks = new Map(pulls.filter(p => p.merged_at && !same(p.user?.login, "dependabot[bot]")).map(p => [p.number, p]));
+  const merged = [...tasks.values()].map(p => ({ number: p.number, when: p.merged_at, created: p.created_at, mends: mends(p.body), took: took.get(p.number) ?? null }));
   const reverts = pulls.filter(p => p.merged_at && /^Revert "/u.test(p.title ?? "")).map(p => ({ when: p.merged_at, of: Number(/\bReverts [\w.-]+\/[\w.-]+#(\d{1,9})\b/u.exec(p.body ?? "")?.[1] ?? NaN) }));
   return { merged, reverts };
 }
