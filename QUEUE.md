@@ -12,9 +12,8 @@ Each issue in a row gets its own PR.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #2680 | rule builder; pair | #2679 |
 | #1968 | rule builder; the rules that go or move first | |
-| #692, points 2 to 5, then #2599 | rule builder; rebuilt on `main` from the reading branch | |
+| #692, points 2 to 5 | rule builder; rebuilt on `main` from the reading branch | |
 | #1968's checks | rule builder | #1968 |
 | #1528 | strongest builder | rows above |
 
@@ -22,7 +21,7 @@ Each issue in a row gets its own PR.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #2544 to #2546, #2548, #2554, #2555, worst first; #1118, #1113, #2700, #1116, #1119, #1121, #2023, #2343, #2256's 7, #2458's 1 | rule builder | |
+| #1113, #1116, #1119, #1121, #2256's 7, #2458's 1 | rule builder | |
 | #692, points 8 to 12 | rule builder; a PR a point, in order; point 8's moves past 8 December's wait for 13's trial | |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #2537's 1, built |
 | #1778, part: start files | builder; a split, meaning kept | |
@@ -32,15 +31,19 @@ Each issue in a row gets its own PR.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #2649, #2675, #2697 | rule builder | |
+| #2649, #2697 | rule builder | |
+| #534 | rule builder; examples and reuse | |
+| #534 | builder; ccusage and costs | |
+| #534 | builder; CI costs | |
+| #534 | builder; ruleset JSON | |
 | #2676 | builder; investigate | |
-| #2681, #2682 | rule builder | |
+| #2681 | rule builder | |
 | #2265, points 2 to 10 | each by its kind | |
 | #2463 | rule builder; then its arms in turn | |
 | #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; pair | after #692 |
 | #692, points 1 and 6 | rule builder; a PR a point | |
 | #767 | rule builder; point 5 | |
-| #587 | rule builder; it may change the floor's topics and what every role reads at its start | #530 |
+| #587 | rule builder; it may change the floor's topics and what every role reads at its start | |
 | #502, case 2 | rule builder; it changes what every role reads at its start | |
 | #593, points 4 and 12 | rule builder; it changes what a builder reads at its start | |
 | #650, #679 to #682, #707, #739, #907 | rule builder | |
@@ -84,7 +87,7 @@ Each issue in a row gets its own PR.
 | #812 | middle builder for a test rework | |
 | #593, points 6, 7 widened, 10 and 11 | rule builder | #593's points 1 to 3 |
 | #308, #457 | rule builder | |
-| #355 | builder | #530 |
+| #355 | builder | |
 | #542, point 5 | rule builder | #457 |
 | #486, point 5 | builder | the types record reopening |
 | #416 | builder | |
