@@ -118,7 +118,7 @@ function* junitTags(text) {
 }
 
 function* junitCases(text) {
-  let current, depth;
+  let current, depth = 0;
   for (const { name, tag, closing, empty } of junitTags(text)) {
     if (name === "testcase") {
       if (!closing) {
