@@ -2,14 +2,14 @@
 
 Read by the tool `claude` at the start of every task.
 
-Its map (`tasks/roles.md`, "The rules name tiers, never a model"; Anthropic's models, read on 18 November 2026):
+Map for `tasks/roles.md` (Anthropic's models, read on 18 November 2026):
 strongest, Opus; middle, Sonnet, which builds bug fixes too, and reworks of tests at medium; light, Haiku; scarce top,
 Fable, at xhigh for escalation's last step if you run at high.
 
 - **Pass both model and effort** to each session or helper you start, save a helper whose
   definition gives them: one of a type the project defines, or a plug-in's own (`codex:codex-rescue`). Never above high,
   but for escalation and the adviser (xhigh, as advice to whoever starts it); never max.
-- **Name models by family alone.**
+- **Name models by family alone** in rules. Launch per `tasks/roles.md`.
 - **Fable's usage runs out first:** it takes only what needs judgement; where it is unavailable, its call goes to Opus
   at high.
 - **Who to call:**

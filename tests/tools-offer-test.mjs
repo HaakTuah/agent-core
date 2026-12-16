@@ -54,6 +54,11 @@ const kit = check(cell("The entry file", "Kiro", "carried: it reads `AGENTS.md` 
 ok(kit.wrong.length === 2 && kit.wrong[0].startsWith("setup/template/kiro-steering.md.tmpl is a file of a tool's own") && kit.wrong[1].startsWith(".kiro/steering/core.md is a file") && kit.wrong.every(w => mended(`FAIL ${w}`)),
   "a template of the starter kit for a tool that no cell names fails, and so does the core's own file it writes, which counts as named where its template is", kit.wrong.join("\n"));
 ok(says(check(cell("The map of the tiers to its models", "Codex", "carried: `tools/other-builders.md`")), "says no day its documentation was read"), "a map whose part says no day its documentation was read fails");
+// The provisional map itself (#2649). Exact requests and evidence can still name versions.
+const mapping = readWithHidden(root, "tools/codex.md").split(/\r?\n/u)
+  .filter(line => line.startsWith("| ")).slice(2).map(line => line.split("|").slice(1, 4).map(c => c.trim()).join("/"));
+ok(mapping.join() === "Strongest or scarce top/Astra/high,Middle/Sol/high,Middle/Sol/medium,Light/Luna/low or medium",
+  "the Codex work preferences name the intended families and efforts independently of generation", mapping.join());
 // (the row of a session of its own, its file read through `read` with its line written anew: #492)
 const startsRow = "Starts a session of its own, for the adviser (`roles/adviser.md`)";
 const sessions = readWithHidden(root, "tools/claude-sessions.md");

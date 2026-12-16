@@ -10,3 +10,4 @@ The index, and how an item is written: `archive/instructions.md`.
          and which can be verified. Compare results and observed usage in ordinary work without holding
          up integration. Behind Pace in `AGENTS.md` and the direct mapping in `tools/codex.md`.
          Changes: #2649.
+         Changed by: #2649.3.
