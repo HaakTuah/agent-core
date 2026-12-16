@@ -10,3 +10,4 @@ The index, and how an item is written: `archive/instructions.md`.
      in `roles/shared/how-to-work.md` and "A job a maintained package does is done by it"
      in `tasks/code-shape.md`.
      Changes: 255.
+     Changed by: #534.15.

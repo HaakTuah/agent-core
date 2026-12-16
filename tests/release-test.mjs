@@ -1,6 +1,6 @@
-// Tests of cutting a core release (release.mjs, with the trial on a real project in release-trial.mjs): the next release and
+// Tests of cutting a core release (release.mjs, with the trial on fixtures in release-trial.mjs): the next release and
 // its number, the checks on the commit it would stand on, the full run of the tests, how a copy older than the last two
-// takes one, where a release may be cut and what each ask of a release costs. The trial on a real project and its record,
+// takes one, where a release may be cut and what each ask of a release costs. The trial on fixtures and its record,
 // which holds the cut: release-trial-test.mjs.
 // In a scratch repository that stands in for the core, fetched as the scripts fetch the core (which tags are releases and
 // what a sync asks: releases-test.mjs; what a project follows: follows-test.mjs); on Linux and on Windows. Git and Node's own
@@ -17,7 +17,7 @@ import { cutWay, shipped, stays } from "../scripts/release-way.mjs";
 import { kept as keptInCore } from "../scripts/copy-tree.mjs";
 import { matters } from "../scripts/releases.mjs";
 import { ownMendOf } from "../scripts/own-mend.mjs";
-import { TRIAL, trialRecord } from "../scripts/release-trial.mjs";
+import { TRIAL } from "../scripts/release-trial.mjs";
 import { CASES, RECORD, TOOL } from "../scripts/staged.mjs";
 import { STEPS } from "../scripts/steps.mjs";
 import { NOTICE } from "../scripts/sync-notes.mjs";
@@ -88,7 +88,7 @@ ok(tried(dir) === c4 && next(dir).sha === git(core, "rev-parse", "main"), "or wh
 const put = (file, text) => { fs.writeFileSync(path.join(core, file), text); git(core, "add", "-A"); git(core, "commit", "-q", "-m", file); return git(core, "rev-parse", "main"); };
 const staging = (at, commit, verdict, n = 0) => ({ at, commit, tool: TOOL, cases: { [CASES[n].name]: { verdict, why: "a verdict" } } });
 const triedAt = put(RECORD, JSON.stringify({ runs: [staging("2026-11-19", side, "fail")] }));
-const fix = put(TRIAL, JSON.stringify(trialRecord(triedAt, "2026-11-22", [[{ "a.yml/x": "passed" }, { "a.yml/x": "passed" }]], [{ pure: true, from: "release-1" }], [{ none: "another-owner" }])));
+const fix = put(TRIAL, JSON.stringify({ commit: triedAt, day: "2026-12-16", run: 11, attempt: 1, fixtures: 5, adoption: { verdict: "attached: yes", seconds: 1, bytes: 15, beside: null, grew: null } }));
 put(RECORD, JSON.stringify({ runs: [staging("2026-11-19", side, "fail"), staging("2026-11-20", triedAt, "fail", 1), staging("2026-11-21", fix, "pass")] }));
 dir = fetched();
 const quiet = f => { const log = console.log; console.log = () => {}; try { return f(); } finally { console.log = log; } };

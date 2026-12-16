@@ -1,4 +1,6 @@
 {
   "rule": "core-changes/releases.md: The core is measured as a feature is",
-  "behind": [195, 199]
+  "behind": [195, 199, "#534.17"],
+  "moment": "task",
+  "noCheck": "Records cannot establish whether evidence was volunteered or a change in upkeep was adequately explained."
 }

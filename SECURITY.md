@@ -332,54 +332,23 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - JUnit reports for the test record (`scripts/test-record.mjs`). Only complete cases count,
      including in partial reports. File and class names are labels. No declared entities are resolved.
      Limits: 64 MiB per regular file within the report folder. Hostile tests: `tests/test-record-test.mjs`.
-   - the `global.json` of a project a release's trial runs on, and the .NET SDK it pins: read by `scripts/toolchain.mjs`,
-     which reads only the file at the project's root, a plain file not reached through a link out of the project,
-     fetches only a build its own list holds the SHA-512 of, checked before the archive is opened, and runs every
-     `dotnet` from the file system's root, so no `global.json` of the project's or of the folder it was started in
-     chooses what runs, and names an `sdk.version` out of form by its JSON type alone, nothing of it printed; a folder
-     it fetched before is trusted as the machine's own SDK is, and run only for a build and machine its list holds; the
-     file carries no version number of its own form, the SDK it names being a build the machine holds already, or one
-     the list holds or refuses; limits: 64 KB of the file, nested no deeper than JSON's bounded reader allows (200), 80
-     characters of the SDK it names, 900 s for the download and for each run, 256 MB of a run's output; and, beside it,
-     the npm the trial's runs are given where the machine's own is older (#1598, point 2): the machine's npm read only
-     as an exact version, and the core's own lock file for npm (`tests/trial-npm/`) read bounded, its package list
-     naming one package, at the version its lock entry holds, at or above the least npm that checks a keyless
-     provenance, from the registry's own address, with a SHA-512 integrity, linking programs of plain names; installed
-     by the machine's npm with `npm ci` from that lock file alone, run from the file system's root, no install script
-     run, and no git, web, file or folder address taken: npm's settings refuse them where the machine's npm reads
-     them, and under an older one, which ignores them, the check of the one entry the root reaches holds it, npm taking
-     the rest from that archive; so npm checks the archive by the lock's integrity; each program
-     it links run to give its version before the folder takes its place; a folder it installed before is trusted as the
-     machine's own npm is, on each of its programs giving the lock's version, with no integrity checked again, and is
-     put first on the PATH for both runs: a project's check run as the same user could rewrite it between the runs,
-     which reaches nothing the threat model protects beyond what the SDK's folder reaches, since a trial's machine runs
-     only the owner's own projects; limits: 256 KB of each of its files, the same nesting, the same 900 s and 256 MB;
-     hostile tests: `tests/toolchain-test.mjs`.
    - the core test runner's job logs (`scripts/test-job-log.mjs`, #1615). Only paired results in the runner's command
      group that agree with its totals and step conclusion count, for known files alone. No log text is printed.
      limits: one page each of 100 runs and 100 jobs per run, 256 MiB per gh answer, 16 MiB per log parsed,
      4,096 characters per summary, 10,000 files per group and 99,999.9 seconds per file. The audit runs on
      demand with no deadline on the host. hostile tests:
-     `tests/test-job-log-test.mjs`, `tests/daily-try-file-test.mjs` (shared log reader).
-   - what the daily try of the core reads of the owner's own projects (`scripts/daily-try.mjs`): GitHub's list of the
-     owner's repositories and their manifests, the verdicts the projects' checks write before and after the sync, and
-     the counts line ending each runner's log; a repository is kept only where its owner's login is the owner's, a
-     manifest as text, the verdicts checked by `daily-try.mjs` and compared by `release-trial.mjs`, a runner's line only as whole
-     numbers, the commit and what its project came to, and only where it gives that runner's own number, `--local` too;
-     the issue filed is built from those numbers alone and names no project; each project runs alone on a fresh runner,
-     its code as a user outside sudo with no environment, key, token or runner's file; limits: 500 pages of 100
-     repositories, 256 MB of an answer, 1 MB of a manifest (past it, no project), 16 MB of verdicts (past it, none
-     written), 16 MB of a runner's log, 4 KB of its line and 10,000 of each count (past them, it said nothing), 256
-     runners, 25 minutes a run of a project's checks or sync, 10 a clone, 120 a runner's job, 10 the list's and
-     filing's; hostile tests: `tests/daily-try-test.mjs`, `tests/daily-try-file-test.mjs`.
-   - the daily try for a release (`own-look.yml`, `scripts/release-trial.mjs` and `scripts/daily-try-file.mjs`).
-     Its optional commit must be green on main, including Windows results from newer commits that tried it.
-     The run id selects one successful attempt on the core's main,
-     with one runner per project and the exact commit on every line. Only counts, run id and attempt travel on.
-     limits: 40 hexadecimal digits for the commit, 1 MiB of first-parent SHAs instead of the usual 30 commits,
-     30 s per commit and 5 minutes in all for eligibility, 16 decimal digits for a positive safe integer run id, 3 pages
-     of 100 jobs, the daily try's limits above for logs and counts; hostile tests: `tests/daily-try-test.mjs`,
-     `tests/main-checks-test.mjs`, `tests/trial-counts-test.mjs`.
+     `tests/test-job-log-test.mjs`.
+   - the core's fixture run and job metadata from GitHub and the trial record
+     (`scripts/trial-fixtures.mjs`, `scripts/release-trial.mjs`). Match the candidate to one
+     successful `tests.yml` push to the core's `main`. Require all five distinct Linux upgrade
+     jobs and their steps in one current attempt. Verify the attempt again after reading jobs
+     and when cutting the release. A project record qualifies no commit.
+     Limits: a 40-digit hexadecimal commit, positive safe integer run and attempt, a single
+     page of at most 100 runs or jobs per response, 256 MiB per gh answer, 200 nesting levels.
+     No separate deadline on gh. The adoption result is read from a file of at most 1 MiB
+     and must report attachment within 600 seconds.
+     Hostile tests: `tests/trial-counts-test.mjs`, `tests/trial-adoption-test.mjs`,
+     `tests/release-trial-test.mjs`, `tests/release-trial-record-test.mjs`.
    - a replay's folder, which the session that rebuilds a merged pull request or builds a queue line writes in, and the
      blind packets' folder,
      which the judge writes in (#1121): `replay.json`, the reviews in `reviews/`, each key in `blind-key/` and each
@@ -570,17 +539,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    and checks against its SHA-256 before it runs; and Semgrep's engine (`semgrep-core` from the `semgrep` wheel on PyPI
    at the version and hashes in `.packages/requirements.txt`), which `scripts/install.mjs pypi` installs with pip in the code
    scan's own step for a project the host's CodeQL does not scan, the wheel checked by its SHA-256, no dependency
-   taken and none of its code run, and which the scan runs with no Python; and, for a release's trial alone, the .NET
-   SDK a project's `global.json` pins, which `scripts/toolchain.mjs` fetches by curl from the publisher's own host over
-   HTTPS where its own list holds the SHA-512 of that build for that machine, checked before the archive
-   is opened, to a folder outside every repository (#1361, point 21), and beside it, where the machine's own npm is
-   older, npm at the version the Node of `.node-version` brings, named in a lock file of its own in npm's form
-   (`tests/trial-npm/package-lock.json`, which the licence check reads and Dependabot's alerts watch) and installed
-   from it by the machine's npm with `npm ci`, checked by the lock's integrity, running no install script, to a folder
-   outside every repository (#1598, point 2).
+   taken and none of its code run, and which the scan runs with no Python.
 17. **Dependabot** updates the workflows' GitHub actions and the packages of the core's lock files, `package-lock.json`
-    and `.packages/requirements.txt` (`.github/dependabot.yml`), each a week after its release; the trial's npm, in
-    `tests/trial-npm/`, it proposes for a security advisory alone, since that moves with `.node-version` (#1598).
+    and `.packages/requirements.txt` (`.github/dependabot.yml`), each a week after its release.
 
 The threat model's part: the core has no users of its own; what an attacker would want of it is a rule loosened here
 that every project then takes, so a change reaches a project only through a sync PR there: a pure sync gets no review

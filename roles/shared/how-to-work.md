@@ -17,7 +17,8 @@ Aim for the most finished work of full quality at the lowest cost now and later.
   dependencies, capabilities, constraints and explicit project-owner preferences. Nothing changes it.
   Reason: waiting costs time. Held in part by the project reading test.
 - **Match effort to the task:** the cheapest approach that does it well; docs, small fixes and config in one pass.
-- **A choice that one pull request cannot reverse gets a record** (`tasks/choices.md`).
+- **A choice that one pull request cannot reverse gets a record**.
+  Weigh upkeep and access (`tasks/choices.md`).
 - **A need is stated in numbers where there is one:** whoever writes a task for a feature whose users will feel its
   speed, size or memory writes that need as a number. It does not mean a number made up where users feel none.
   Reason: a need nobody wrote down never shows a miss.
@@ -42,8 +43,8 @@ Aim for the most finished work of full quality at the lowest cost now and later.
 - **No description left untrue:** a change updates, in the same PR, every place that describes
   what it changes (the *descriptions*). Dated records stay as they were.
 - **Keep it lean.** Improve examples as you go. Seek reuse first (`tasks/code-shape.md`).
-  In each PR remove all you replace, comment out or leave unused. Nothing changes it.
-  Reason: agents copy. Held by nothing yet.
+  Each PR drops what it replaces, comments out or leaves unused.
+  Reason: agents copy. No holder yet.
 - **Split by meaning, from the start:** each file holds one thing people look up on its own, as
   small as that thing is; new work goes into its own file.
   - A split goes in its own PR, behaviour proven unchanged; a file past the *size marks*' split mark asks, before it is

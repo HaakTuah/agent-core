@@ -23,7 +23,7 @@ import { OWN, held } from "../scripts/release.mjs";
 import { read as runnersRead } from "../scripts/runners.mjs";
 import { line, measure, median, waited } from "../scripts/wait.mjs";
 import { openPulls, print, stalled } from "../scripts/stalled.mjs";
-import { priced, reading, readings, sessionOf } from "../scripts/core-cost.mjs";
+import { priced, reading, readings } from "../scripts/core-cost.mjs";
 import { isGits, proved } from "../scripts/clean-merges.mjs";
 import { checksOf } from "../scripts/look.mjs";
 import { writersOf } from "../scripts/review-writers.mjs";
@@ -112,8 +112,8 @@ ok(openIssue([issueLine(1, BOT, `${TITLE}<script>`), issueLine(2, `${BOT}<b>`, T
 ok(["release-1<script>", "<b>release-1</b>", "release-1\n", "release-١"].every(n => !RELEASE.test(n)), "a tag with markup, a line break or another script's digit is no release");
 ok(held(runs([run("<script>x</script>", "completed", "failure"), run("r", "completed", "failure", `${OWN}<b>`)])).join() === "<script>x</script>: failure,r: failure", "a run's name or path with markup holds the release, as text");
 ok(!/[\u0000-\u001f]/.test(print([{ number: 1, ref: "a\u001b[2Jb", title: "<script>\r\nx", at: at(0), waited: 9 }], 1, 3).split("\n")[1]), "a lane's branch and title are printed with no control character");
-ok(readings([[1, "a-stranger/a-project", "Session so far: 1 answers\nclaude.ai/code/session_a1"]], repo, 1).length === 0 && sessionOf("<!-- claude.ai/code/session_<script> -->") === "",
-  "a fork's description is not read; a session link with markup names none");
+ok(readings([[1, "a-stranger/a-project", "Session so far: 1 answers\nclaude.ai/code/session_a1"]], repo, 1).length === 0 && reading("<!-- claude.ai/code/session_<script> -->") === null,
+  "a fork's description is not read; a session link with markup supplies no reading");
 ok(checksOf([run("x", "completed", "failure")], { total_count: 1, state: "<script>" }) === "red", "a status with markup does not turn a failed run green");
 
 // ---- a file path ----
@@ -230,7 +230,7 @@ if (process.platform !== "win32") {
 // ---- nothing at all ----
 for (const v of [undefined, null, "", [], {}]) {
   const what = JSON.stringify(v) ?? "undefined";
-  ok(held(v).join() === UNREAD && !RELEASE.test(v) && reading(v) === null && sessionOf(v) === "" && proved(v, v, scratch, A).length === 0,
+  ok(held(v).join() === UNREAD && !RELEASE.test(v) && reading(v) === null && !priced(readings([[1, repo, v]], repo, 1)).size && proved(v, v, scratch, A).length === 0,
     `an answer of ${what} holds the release, and proves and reads nothing`);
 }
 ok(held(runs([])).join() === NONE && held(runs([run("release", "completed", "success", OWN)])).join() === NONE, "no run, or only the release's own: none passed");

@@ -3743,12 +3743,11 @@ function madeAll(root, input) {
   const clones = clonesOf(input).filter(dir => real(dir) !== real(root));
   return process.exitCode === 2 || [root, ...clones].some(dir => (madeOf(dir, input), process.exitCode === 2));
 }
-// The release trial's clones (#2368), where scripts/trial-commit.mjs, the trial's one way to commit outside the
-// project's repository, commits: each folder a command names to it, and each the script itself adds as it runs, kept
+// Historical trial clones (#2368) used by scripts/trial-commit.mjs: each folder a command names to it, and each the script itself adds as it runs, kept
 // among the hooks' private marks (marks), so that the commits made there are read before each later command as the
 // project's own are, in the hook's own setting whatever the command set up for the script; the newest 16 that are still
 // a work tree's top. A command that names the script and runs node, or sets where the script's process keeps or reads
-// its marks and terms, is let through only in the one plain form the brief prints, alone in its command save a `cd`
+// its marks and terms, is let through only in the supported plain form, alone in its command save a `cd`
 // before it.
 const CLONES = "core-trial-clones", CLONES_KEPT = 16;
 // (each word of plain characters the shell takes as they stand, the script and the folder by whole paths, the words
@@ -3760,7 +3759,7 @@ const SETS_PLACES = /\b(?:TMPDIR|XDG_RUNTIME_DIR|XDG_CONFIG_HOME|HOME|env|unset|
 function clonesOf(input) {
   const named = trialFolders(input?.tool_input?.command);
   if (named !== null) return keptClones(named);
-  say(2, "Not run: the command names the core's trial-commit.mjs and runs node, or sets a folder of the environment, in a form other than the one the trial's brief prints, or with a folder that is not the whole path of a work tree's top, so the commit hook could not keep the clone to read what is committed there (floor rules 1 and 11). Mend: run the script alone in its command, as the brief prints it (node <the core's whole path>/scripts/trial-commit.mjs <the clone's whole path> \"<the message>\"), its paths of letters, digits, _ . - and / alone, its words parted by spaces, its message on one line holding no $, ` or \\; or name the script in a command of its own that runs no node and names none of TMPDIR, XDG_RUNTIME_DIR, XDG_CONFIG_HOME, HOME, env, unset or export.");
+  say(2, "Not run: the command names the core's trial-commit.mjs and runs node, or sets a folder of the environment, in a form other than the supported form, or with a folder that is not the whole path of a work tree's top, so the commit hook could not keep the clone to read what is committed there (floor rules 1 and 11). Mend: run the script alone in its command, in this form (node <the core's whole path>/scripts/trial-commit.mjs <the clone's whole path> \"<the message>\"), its paths of letters, digits, _ . - and / alone, its words parted by spaces, its message on one line holding no $, ` or \\; or name the script in a command of its own that runs no node and names none of TMPDIR, XDG_RUNTIME_DIR, XDG_CONFIG_HOME, HOME, env, unset or export.");
   return [];
 }
 /** The trial's clones kept, `added` (whole paths) among them: read through recordOf, as the hook reads each mark, and

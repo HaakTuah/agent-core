@@ -1,5 +1,7 @@
 {
   "rule": "core-changes/parts.md: A part of the core gives way to what is maintained",
-  "behind": ["#534.1"],
+  "behind": ["#534.1", "#534.15"],
+  "moment": "task",
+  "noCheck": "A diff cannot tell what users lose, whose access is needed or whether the core depends on a project for proof.",
   "number": "correction: does not work; outcome: robust"
 }
