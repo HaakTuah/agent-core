@@ -14,14 +14,16 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { closing, proves, syncCalls } from "../scripts/check-calls.mjs";
+import { KEPT } from "../scripts/copy-tree.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { npmRefusal } from "../scripts/npm-reads.mjs";
 import { npmWithCache, scratch, scratchEnv, tally } from "../scripts/scratch-core.mjs";
+import { RETRIED } from "../scripts/removal-retries.mjs";
 import { npmOnce } from "../scripts/npm-once.mjs";
 
 const { ok, done } = tally();
 const { tmp, git, core, project } = scratch("check-sync-test-");
-const env = npmOnce(scratchEnv(core, tmp), tmp, { real: npmWithCache(tmp) });
+const env = npmOnce(scratchEnv(core, tmp), tmp, { real: npmWithCache(tmp), retries: RETRIED });
 const check = (dir, ...args) => { const r = spawnSync(process.execPath, [path.join(dir, "core", "scripts", "check.mjs"), ...args], { cwd: dir, env, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
 const commit = (dir, what) => { git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", what); };
 
@@ -51,8 +53,8 @@ commit(dir, "the starter kit");
 let r;
 const at = /^Core: \S+ at ([0-9a-f]{40})/m.exec(fs.readFileSync(path.join(dir, "core-manifest.md"), "utf8"))[1];
 const coreYml = path.join(core, ".github", "workflows", "core.yml"), stands = fs.readFileSync(coreYml, "utf8");
-const loop = "for kept in reports words tests AGENTS.md CLAUDE.md core-changes; do";
-ok(stands.includes(loop), "core.yml leaves reports, words, tests, the core's own AGENTS.md and CLAUDE.md and core-changes out of the copy it compares, as the test reads it");
+const loop = `for kept in ${KEPT.join(" ")}; do`;
+ok(stands.split("\n").some(line => line.trim() === loop), "core.yml's current copy comparison loops over exactly the entries copy-tree.mjs keeps out", loop);
 fs.writeFileSync(coreYml, stands.replace(loop, "for kept in reports words; do"));
 git(core, "commit", "-q", "-am", "an older core.yml, which compares the copy leaving out less");
 const older = git(core, "rev-parse", "HEAD");

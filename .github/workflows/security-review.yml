@@ -1,19 +1,12 @@
 # The security-review check (floor rule 8: a PR that touches a way in merges only after its security review has run, and
 # none with a blocking security finding open), for every project that takes the core: it gives the head commit of each
 # open pull request that is no draft a commit status, "security-review", that says whether its security review has run,
-# and beside it a second, "code-review", that says whether a code review running on that commit has finished, and
-# whether a pull request that needs a code review has had one (scripts/code-review-wait.mjs; tasks/reviews.md,
-# "Which" and point 2: a review already running is waited for, and one that hangs is taken over, its review posted in a
-# comment that opens "Code review:" naming the commit by its whole SHA, which ends the wait; such a comment starts the
-# job only where the check is not advisory, since an advisory status passes anyway and the next push or Codex's own
-# summary rewrites it, so that no project starts a job for it it did not start before). The same status waits, too,
-# while the newest posted review of a kind from such an account declares no line of its findings or of its score,
-# and, in the core's own repository, while a design-checked pull request has no "Design check:" of its head, which
-# starts the job as "Code review:" does (scripts/review-marks.mjs; tasks/reviews.md, points 3 and 4; #551, #710).
-# While the code-review status waits, the security-review status waits too, saying why, since a ruleset requires the
-# one and not the other: a pull request that needs a code review merges only after one is posted (#1339); not a
-# pure sync the job proved, which needs no review (floor rule 8).
-# Proof is the summary Codex's own app keeps on the pull request, saying its security review is completed, or a comment
+# and beside it the "code-review" status. The default checks the same combined Code review in each,
+# including protective coverage, the design where due and a focused answer on material consequences.
+# The installed policy comes only from .github/review-policy.json on the default branch (#2649).
+# security-review also waits for code-review wherever due (#1339). An advisory status still reports
+# at the previous cadence. A real hosted start or open finding still binds.
+# Under paired policy and for separate security duties, proof comes from the hosted summary or a comment
 # that opens "Security review:" from the repository's owner, a person the host lets write (in a team's project, each
 # owner: kinds/teams.md; the job reads each such commenter's rights from GitHub, #412), or an account the caller
 # names (the input "reviewers"), which is how the fallback reviewer's or another reviewer's is posted
@@ -30,9 +23,9 @@
 # (scripts/security-review.mjs, whose header says what it does not hold); so does a pure revert of the newest merge, which
 # the default branch's scripts/pure-revert.mjs proves on the head of one commit on its base (#309, point 1). So does one the caller proved queue-only (the
 # input "queue": the head a job of the caller's proved with the default branch's scripts/queue-only.mjs, whose token may
-# read issues, which this job's may not; #750), where its files are one Markdown file and nothing that runs by itself. Where the pull request's files show a change
-# to what runs by itself beyond its pins, it asks floor rule 3's two security reviews (the same script says
-# which count, and when one is enough); of a pull request that leaves the check's scripts alone, whose head does
+# read issues, which this job's may not; #750), where its files are one Markdown file and nothing that runs by itself.
+# In paired mode changes to what runs with power beyond its pins can require two security reviews
+# (review-two.mjs). In that mode, of a pull request that leaves the check's scripts alone, whose head does
 # not hold them as the default branch does and that the host says was opened before the script first came to the default branch,
 # which stood before the check came, what the check reads more is said, never waited for. A project
 # calls it (workflow_call) from
@@ -46,12 +39,10 @@
 # until the review has run, and a ruleset can require it: the core's own waits, required once its ruleset names it
 # (#320), a project's only where its owner makes it so. Where every review is a posted comment (none starts by itself,
 # as through a plug-in), the repository's owner's counts with nothing to set, and the status proves that a review was
-# posted for the head, not who made it: builder and reviewer may post under one login (#187). Dependabot's own pull
-# request, every commit of it Dependabot's and signed by GitHub or the host's update of the branch from the default
-# branch alone (#1858, point 1), passes it where no review of Codex's has begun on it
-# (floor rule 17) and the code-review status waits on nothing (#1339), and one that needs no security review and gets
-# none by itself (floor rule 8: it touches no way in) says so in a comment that opens "Security review:", naming the
-# head.
+# posted for the head, not who made it: builder and reviewer may post under one login (#187).
+# Dependabot's own updates also need the combined reading under the default policy. Only the
+# earlier paired counts make allowances for verified bot commits and proved host updates (#1858).
+# Check rule 17 separately, including the scope of the change, release notes and rule 7.
 #
 # In a private repository each run is a job its owner pays for, a dozen or so a pull request, for a status that only
 # advises: there the job is skipped, which GitHub does not bill (core archive 201), unless the caller turns it on with
@@ -67,8 +58,8 @@
 # #1858, point 2; floor rule 2's check of the run's head repository), it runs only for a branch of the repository
 # itself, never a draft (on workflow_run, for the first pull request the run names into the default branch, left once
 # the host's answer shows a draft, which the event does not name), and not for Dependabot,
-# whose token could not write the status (theirs is written when the first comment that counts arrives: on Dependabot's own, Codex's
-# summary, once the code review that floor rule 17 asks for is asked); and the token can read, and write a commit
+# whose token could not write the status. A qualifying combined Code review comment triggers
+# this job only when the caller turns advisory off. The token can read and write a commit
 # status, nothing more. The proofs of a pure sync and of the merges from main fetch the head's commits into a clone of
 # their own and check out nothing, as power.mjs's reading of the light commits does, so no file of the pull request's
 # is written to disk or run (git's merge of two
@@ -96,7 +87,7 @@ on:
         type: boolean
         default: false
       queue:
-        description: The head a job of the caller's proved queue-only with the default branch's scripts/queue-only.mjs, which needs no review (floor rule 8). Left out, none.
+        description: The head proved exempt from combined or paired review by queue-only.yml at this same pin (floor rule 8). Left out, none.
         required: false
         type: string
         default: ""
@@ -142,7 +133,7 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }} # the default branch's script, never the pull request's
           persist-credentials: false # nothing after the checkout needs git's token
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ${{ inputs.root }}/.node-version # the one exact Node ("Node" in tasks/updates.md)
       - name: Has the security review run, and has a running code review finished?
@@ -292,7 +283,7 @@ jobs:
           # where one of its commits is an update from main (a merge whose second parent is no commit of the pull request's)
           shape= merge= revert= cloned= pure= reverted=
           # (the default branch's scripts by their whole path, since the proofs run in the clone, and the words of each
-          # through its printer, once it holds one: scripts/printer.mjs; the proofs' and code-review-wait.mjs's through
+          # through its printer, once it holds one: scripts/printer.mjs; the policy, proofs and code-review-wait.mjs through
           # answered, since this step reads their status itself, --read-status, where the printer takes it: one from before
           # #692's point 12, as a project's copy is until the sync that brings it, takes no flag and gives no rule)
           here="$PWD/$ROOT" printed=() answered=()
@@ -314,11 +305,20 @@ jobs:
             && jq -e --arg h "$head" --arg b "$(jq -r '.base.sha // empty' "$d/pull.json")" '[.[][]] | length == 1
               and .[0].sha == $h and (.[0].parents | length) == 1 and .[0].parents[0].sha == $b' "$d/commits.json" > /dev/null
           then revert=1; fi
-          # and, for which of its files run with power and which of its commits are light, touching none of it (#1134,
-          # points 1 and 4: power.mjs reads the set from each commit's tree, never checking one out), every pull request,
-          # its own commits and their parents alone where neither proof above needs the history whole
+          # Both direct readers bind the review to the default branch they run from.
+          # The pull API's base.sha can lag that branch. Keep its response intact for the proofs.
+          REVIEW_BASE=$(git rev-parse --verify 'HEAD^{commit}' 2>/dev/null) || REVIEW_BASE=
+          export REVIEW_BASE
+          # Power classification decides paired counts or carries a separate reading over light
+          # commits. An exact combined reading without either has no use for that tree fetch.
+          # Keep the proof for other branches, bots, separate reviews and any uncertain case.
           many= depth=()
-          if [ -f "$ROOT/scripts/power.mjs" ] && [[ "$head" =~ ^[0-9a-f]{40}$ ]]; then
+          if [ -f "$ROOT/scripts/review-every.mjs" ] && [[ "$REVIEW_BASE" =~ ^[0-9a-f]{40}$ ]] \
+            && [ "$(env -u GH_TOKEN timeout 5 "${answered[@]}" node "$ROOT/scripts/review-every.mjs" --policy)" = combined ] \
+            && jq -e --arg b "$DEFAULT" '.base.ref == $b and .base.repo.default_branch == $b and .user.type == "User"' "$d/pull.json" >/dev/null \
+            && jq -e 'all(.[][]; (.body | type) == "string" and (.body | test("^(\\*\\*)?Security review:|^<!-- codex-") | not))' "$d/comments.json" >/dev/null
+          then echo "Combined review on this revision uses no power classification."
+          elif [ -f "$ROOT/scripts/power.mjs" ] && [[ "$head" =~ ^[0-9a-f]{40}$ ]]; then
             many=1
             [ -n "$shape$merge" ] || depth=(--depth "$(($(jq '[.[][]] | length' "$d/commits.json") + 1))")
           fi
@@ -429,7 +429,7 @@ jobs:
           code=()
           if [ -f "$ROOT/scripts/code-review-wait.mjs" ]; then
             bound code-review-wait.mjs
-            if ! EVENTS="$d/events.json" RIGHTS="$d/rights.json" FINDINGS="$d/findings.json" REVERT="${reverted:+$pure}" "${answered[@]}" node "$ROOT/scripts/code-review-wait.mjs" "$d/pull.json" \
+            if ! EVENTS="$d/events.json" RIGHTS="$d/rights.json" FINDINGS="$d/findings.json" PURE="$pure" REVERT="${reverted:+$pure}" "${answered[@]}" node "$ROOT/scripts/code-review-wait.mjs" "$d/pull.json" \
               "$d/comments.json" "$d/commits.json" "$d/files.json" "${merges[@]}" > "$d/code.json"; then
               rm -f "$d/code.json"
               echo "::warning::the code-review status could not be worked out: scripts/code-review-wait.mjs failed, so the security-review status waits and the code-review status is not posted"
@@ -477,7 +477,7 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ${{ inputs.root }}/.node-version
       - name: Set back a pure revert's pass, now that the default branch has moved

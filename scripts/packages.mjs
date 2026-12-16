@@ -300,7 +300,7 @@ export function notInstalled(name, rel) {
 }
 
 /** The warning that `what` did not run for want of the package `name`, with why and the mend (notInstalled()). A
- *  warning only: what reads it decides nothing ("Nothing locks a project" in the core's AGENTS.md). */
+ *  warning only: what reads it decides nothing (core-changes/projects.md of the core, "Nothing locks a project"). */
 export function didNotRun(what, name) {
   return `${opener("warning")}${what}: ${notInstalled(name)}`;
 }

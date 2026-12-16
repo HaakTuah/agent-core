@@ -130,7 +130,37 @@ try {
   const rows = "| *test runners* | `local` |\n| *billed minutes* | `no` |\n| *users get* | `releases` |\n";
   r = read({ repo: "o/n", dir: flows({ "ci.yml": ci }), manifest: rows, gh: host(true) });
   ok(r.where === "local" && !r.billed && /manifest's row \*test runners\* says \(read: hosted\)/.test(r.said[0]) && /manifest's row \*billed minutes\* says/.test(r.said[1]), "rows of the manifest override the readings, which are still printed", r.said.join(" | "));
+  const noted = "| *billed minutes* | `yes` | <!-- billing -->\n| *users get* | `releases` | <!-- schedule -->\n";
+  r = read({ repo: "o/n", dir: flows({ "ci.yml": ci }), manifest: noted, gh: host(false) });
+  ok(r.where === "hosted" && r.billed && r.cadence === "nightly", "notes after complete billing and release rows preserve the nightly runner advice", r.said.join(" | "));
   ok(runnersRow("| *test runners* | `the cloud` |") === undefined && runnersRow("| *test runners* | `self-hosted` |") === "self-hosted", "a row with no value the slot takes overrides nothing");
+  const local = " | *test runners* | `local` |";
+  r = read({ repo: "o/n", dir: flows({ "ci.yml": ci }), manifest: `## Slots\r\n| Slot | Here |\r\n| --- | --- |\r\n${local}\r\n`, gh: host(true) });
+  ok(r.where === "local" && r.billed && runnersRow("   |*test runners*|\t`self-hosted` |") === "self-hosted", "indentation keeps the runner override and leaves billing alone");
+  const starter = fs.readFileSync(new URL("../setup/template/core-manifest.md.tmpl", import.meta.url), "utf8");
+  const withProse = starter.replace("## Slots\n", "## Slots\n\nProject settings.\n\n");
+  const actual = withProse.replace("| --- | --- |\n", `| --- | --- |\n${local}\n`);
+  const withoutLeftPipe = actual.replace("| Slot | Here |\n| --- | --- |", "Slot | Here\n--- | ---");
+  ok([actual, withoutLeftPipe].every(manifest => read({ repo: "o/n", dir: flows({ "ci.yml": ci }), manifest, gh: host(true) }).where === "local"),
+    "a runner override survives prose before the starter table and optional pipes on its header");
+  const example = `## Slots\n| Slot | Here |\n| --- | --- |\n| *report* | its look |\n\n| Example | Value |\n| --- | --- |\n${local}`;
+  ok(read({ repo: "o/n", dir: flows({ "ci.yml": ci }), manifest: example, gh: host(true) }).where === "hosted",
+    "a second example table under Slots leaves the workflow runner in place");
+  ok(["| Example | Value |", "Example | Value"].every(header => runnersRow(`# Core manifest\n\n${header}\n| --- | --- |\n${local}`) === undefined),
+    "a standalone example table gives no runner override with or without edge pipes");
+  const list = "## Slots\n1. Example:\n", settings = `| Slot | Here |\n| --- | --- |\n${local}`;
+  ok(read({ repo: "o/n", dir: flows({ "ci.yml": ci }), manifest: `${list}${settings}`, gh: host(true) }).where === "hosted"
+    && read({ repo: "o/n", dir: flows({ "ci.yml": ci }), manifest: `${list}\n${settings}`, gh: host(true) }).where === "local",
+    "only the table separated from a numbered item overrides the workflow runner");
+  const settingsAfterList = starter.replace("| --- | --- |\n", `| --- | --- |\n${local}\n`);
+  const runnerWithComment = settingsAfterList.replace("## Slots\n", "## Slots\n- Project settings.\n\n<!-- Note -->\n");
+  ok(read({ repo: "o/n", dir: flows({ "ci.yml": ci }), manifest: runnerWithComment, gh: host(true) }).where === "local",
+    "a comment after a separating blank leaves the starter manifest's runner override in effect");
+  ok(["", " ", "  ", "   "].every(spaces => runnersRow(`${spaces}| *test runners* | \`local\``) === "local"),
+    "the runner row still reads without Markdown's optional closing pipe");
+  ok([`${local}\n| *test runners* | \`hosted\` |`, " | *test runners* | `local` or `hosted` |", " | *test runners* | `hosted` | extra |", " | *test runners* | hosted |"]
+    .every(m => runnersRow(m) === undefined), "duplicate rows and ambiguous runner names override nothing");
+  ok([`   ${local}`, `~~~\n${local}\n~~~`, `## Examples\n${local}`].every(m => runnersRow(m) === undefined), "an example cannot override a runner");
   // The program: a repository not named is refused, with its mend.
   let said = "";
   const err = console.error; console.error = l => { said += `${l}\n`; };

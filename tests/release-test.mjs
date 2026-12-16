@@ -1,6 +1,6 @@
-// Tests of cutting a core release (release.mjs, with the trial on a real project in release-trial.mjs): the next release and
+// Tests of cutting a core release (release.mjs, with the trial on fixtures in release-trial.mjs): the next release and
 // its number, the checks on the commit it would stand on, the full run of the tests, how a copy older than the last two
-// takes one, where a release may be cut and what each ask of a release costs. The trial on a real project and its record,
+// takes one, where a release may be cut and what each ask of a release costs. The trial on fixtures and its record,
 // which holds the cut: release-trial-test.mjs.
 // In a scratch repository that stands in for the core, fetched as the scripts fetch the core (which tags are releases and
 // what a sync asks: releases-test.mjs; what a project follows: follows-test.mjs); on Linux and on Windows. Git and Node's own
@@ -17,7 +17,7 @@ import { cutWay, shipped, stays } from "../scripts/release-way.mjs";
 import { kept as keptInCore } from "../scripts/copy-tree.mjs";
 import { matters } from "../scripts/releases.mjs";
 import { ownMendOf } from "../scripts/own-mend.mjs";
-import { TRIAL, trialRecord } from "../scripts/release-trial.mjs";
+import { TRIAL } from "../scripts/release-trial.mjs";
 import { CASES, RECORD, TOOL } from "../scripts/staged.mjs";
 import { STEPS } from "../scripts/steps.mjs";
 import { NOTICE } from "../scripts/sync-notes.mjs";
@@ -88,7 +88,7 @@ ok(tried(dir) === c4 && next(dir).sha === git(core, "rev-parse", "main"), "or wh
 const put = (file, text) => { fs.writeFileSync(path.join(core, file), text); git(core, "add", "-A"); git(core, "commit", "-q", "-m", file); return git(core, "rev-parse", "main"); };
 const staging = (at, commit, verdict, n = 0) => ({ at, commit, tool: TOOL, cases: { [CASES[n].name]: { verdict, why: "a verdict" } } });
 const triedAt = put(RECORD, JSON.stringify({ runs: [staging("2026-11-19", side, "fail")] }));
-const fix = put(TRIAL, JSON.stringify(trialRecord(triedAt, "2026-11-22", [[{ "a.yml/x": "passed" }, { "a.yml/x": "passed" }]], [{ pure: true, from: "release-1" }], [{ none: "another-owner" }])));
+const fix = put(TRIAL, JSON.stringify({ commit: triedAt, day: "2026-12-16", run: 11, attempt: 1, fixtures: 5, adoption: { verdict: "attached: yes", seconds: 1, bytes: 15, beside: null, grew: null } }));
 put(RECORD, JSON.stringify({ runs: [staging("2026-11-19", side, "fail"), staging("2026-11-20", triedAt, "fail", 1), staging("2026-11-21", fix, "pass")] }));
 dir = fetched();
 const quiet = f => { const log = console.log; console.log = () => {}; try { return f(); } finally { console.log = log; } };
@@ -221,7 +221,7 @@ ok(JSON.stringify(release.on.push) === JSON.stringify({ branches: ["main"], path
     fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\ncase "$*" in\n  *release-trial.json*) printf '%s\\n' '${record}' ;;\n  *matching-refs/tags/release-*) ${unread ? "exit 1" : `printf '%s\\n' '${refs}'`} ;;\n  *compare/release-${newest}...${record}*) ${compare} ;;\n  *) exit 3 ;;\nesac\n`, { mode: 0o755 });
     fs.writeFileSync(out, "");
     const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", atRun], { encoding: "utf8", env: { PATH: `${bin}${path.delimiter}${process.env.PATH}`, GITHUB_OUTPUT: out, GITHUB_SHA: tip, GITHUB_REPOSITORY: "o/n", EVENT: event, PUBLIC: String(open) } });
-    return { status: r.status, said: fs.readFileSync(out, "utf8"), log: r.stdout };
+    return { status: r.status, said: fs.readFileSync(out, "utf8"), log: r.stdout, err: r.stderr };
   };
   const pushed = step("push"), byHand = step("workflow_dispatch"), noRecord = step("push", { record: "" });
   const eight = "refs/tags/release-8", several = "refs/tags/release-9\nrefs/tags/release-10\nrefs/tags/release-x\nrefs/tags/release-08x";
@@ -246,9 +246,13 @@ ok(JSON.stringify(release.on.push) === JSON.stringify({ branches: ["main"], path
     JSON.stringify({ pushed, byHand, noRecord, held, cutAlready, cutAfter, diverged, byNumber, compareUnread, tagsUnread, recordUnread, heldPrivate, quietPrivate, heldOnTip }));
   ok(misnamed.status === 0 && misnamed.said === at(named, true, named, tip) && misnamedTen.status === 0 && misnamedTen.said === at(named, true, named, tip)
     && warned(compareUnread, "the comparison of release-8 with the commit the trial's record names could not be read") && warned(tagsUnread, "the release tags could not be read") && warned(recordUnread, "names no commit that was tried, or could not be read")
-    && [held, cutAlready, cutAfter, misnamed].every(r => !/::warning::/.test(r.log)),
+    && [held, diverged, cutAlready, cutAfter, misnamed].every(r => !/::warning::/.test(r.log)),
     "the daily run takes as releases only the names releasesIn takes, one with a leading zero or of ten digits counting for none; where the record, the tags or the comparison cannot be read it says which in a warning, and a run that read them all warns of nothing (#2416, point 4)",
     JSON.stringify({ misnamed, misnamedTen, compareUnread, tagsUnread, recordUnread }));
+  const unknown = ["", "aheadx", "behind\n::notice::untrusted", "<tag>", "../path", "9999999999"].map(status => step("schedule", { refs: eight, status }));
+  ok(unknown.every(r => r.status === 0 && r.said === at(tip, false, tip) && !r.err
+    && r.log === `::warning::the comparison of the newest release with the commit the trial's record names returned an unknown status: no cut is tried again today\n${cutAlready.log}`),
+    "an unknown comparison status cuts nothing and adds just one fixed warning without echoing the answer (#2416)", JSON.stringify(unknown));
 }
 
 // where the commit tried holds workflows main's newest has not, GitHub lets the cut's token create no tag on it: the tag
@@ -297,11 +301,16 @@ ok(JSON.stringify(release.on.push) === JSON.stringify({ branches: ["main"], path
   // (a failure where checks hold the cut carries its mend as the check's own, last, and true of each reason above it: a
   // check that failed, a list not read, one still going, none passed yet, and the tests not run in full, whose own
   // reason says the way, #2416, point 5)
-  const mend = "where a check is still going, or none has passed yet, wait for it; run again one that failed or was cancelled (its page under Actions); where the tests have not run in full, do what that reason says; the release workflow then tries the cut again, and reads again a list it could not read whole, by itself in its daily run, or at once where it is started again on main (its page under Actions)";
+  const mend = "If checks have yet to start or finish, wait. If all checks finished skipped or neutral, run them again or try the release on a newer commit of main. Run failed or cancelled checks again under Actions. If the tests have not run in full, follow the guidance above. The daily release workflow reads any incomplete lists again and retries the cut. For an immediate retry, the owner can start the release workflow again on main under Actions.";
   const listFile = (name, ...runs) => { const f = path.join(tmp, name); fs.writeFileSync(f, JSON.stringify(list(...runs))); return f; };
   const going = listFile("head-going.json", run("tests", "in_progress", null)), nonePassed = listFile("head-none.json", run("tests", "completed", "skipped")), noFull = listFile("no-full.json");
   const why = (runs, full, tip) => whyNot("release-50", tried0, tip, { held: null }, { held: null }, runs, full);
-  const holds = [headHeld.failed, unreadRuns.failed, at(tried0, kept, going).failed, at(tried0, kept, nonePassed).failed, why(failedRuns, noFull, tried0), why(passed, noFull, ships), why(passed, path.join(tmp, "no-such-full.json"), tried0)];
+  const neutral = runsFile("head-neutral.json", "neutral"), empty = listFile("head-empty.json");
+  const noPass = [nonePassed, neutral, empty].map(runs => at(tried0, kept, runs));
+  ok(noPass.every(r => !r.sha && r.failed?.includes("\n  no check has passed on it yet\n") && ownMendOf(r.failed) === mend)
+    && ownMendOf(why(neutral, noFull, tried0)) === mend,
+    "before any check or after only skipped or neutral checks, the cut waits and explains when to rerun checks or renew the trial and who can retry the cut (#2416)", JSON.stringify(noPass));
+  const holds = [headHeld.failed, unreadRuns.failed, at(tried0, kept, going).failed, noPass[0].failed, why(failedRuns, noFull, tried0), why(passed, noFull, ships), why(passed, path.join(tmp, "no-such-full.json"), tried0)];
   ok(holds.every(f => f?.endsWith(`\nMend: ${mend}`) && ownMendOf(f) === mend && f.split("\n").length === 3)
     && /\n  tests: failure\n/.test(holds[0]) && /\n  the list of the checks on it could not be read\n/.test(holds[1]) && /\n  tests: in_progress\n/.test(holds[2]) && /\n  no check has passed on it yet\n/.test(holds[3])
     && /\n  tests: failure; the tests have not run in full on it yet[^\n]*start the tests workflow on main by hand[^\n]*\n/.test(holds[4]) && /\n  the tests have not run in full on it[^\n]*try the release on a newer commit of main[^\n]*\n/.test(holds[5]) && /\n  the tests' runs on it could not be read\n/.test(holds[6])

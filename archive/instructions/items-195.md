@@ -17,6 +17,7 @@ The index, and how an item is written: `archive/instructions.md`.
      features are measured: what a merged PR of a project's own work costs, and the share of its PRs that are the core's
      upkeep, before the core and since. Behind: "A new rule says what holds it" in `AGENTS.md` and the heading its check
      asks for (`.github/workflows/own-description.yml`); and the other three, each in a PR of its own.
+     Changed by: #534.17.
 
 196. **13 November 2026** (the core, the same chat as item 195). Asked: the session reported that the four improvements
      were merged, that both games now followed the releases, and that one step was left to the owner, cutting the first
@@ -70,6 +71,7 @@ The index, and how an item is written: `archive/instructions.md`.
      condition is measured, as `scripts/stand-in-record.mjs --open` lists them; a reading departing from an owner's
      answer given by the stand-in and listed with that answer's date; and "Its record", which the same script counts at
      each review of the core (`AGENTS.md`, "The core is measured as a feature is").
+     Changed by: #534.17.
 
 200. **13 November 2026** (the core, the same chat as item 199). Asked: the session showed an orchestrator's own account
      of a lane it called alive at one check, from a status line, while its branch had had no push for two hours, which
@@ -85,7 +87,7 @@ The index, and how an item is written: `archive/instructions.md`.
      owner asked which. Behind: the orchestrator's row in `modules/claude.md` and its line in `setup/server.md`; and, in
      `modules/orchestrating.md`, the hourly wake set once as a repeat, its clone on `main`, and "A stalled lane" found
      by `scripts/stalled.mjs` and handed over once.
-     Changed by: #1106.
+     Changed by: #1106, #2697.2.
 
 201. **13 November 2026** (the core, handed to its design session in a message: the brief of an outside session that had
      audited the core at release-2 that day, which the owner had gone through point by point). Asked: the owner answered

@@ -4,17 +4,23 @@
 // its helpers' and its fix round's, *.jsonl, in it or one folder below), from which its cost (measure 7, its answers
 // each priced at its model family's prices the reading is given, a million tokens each: in, cache written, cache read,
 // out) and what it read (measure 9: the bytes, at the copy's start, of the rule files its session opened) are read;
+// or a single launcher snapshot (session-cost.mjs --usage envelope, up to 1 MiB, one .jsonl file), reported
+// separately in tokens only. A snapshot is never added to other sessions or a dollar estimate.
 // staged.json, each staged case's counted verdict in each setup (measure 6); and faults.json, for each replay whose
 // merged change brought a later fault, whether each setup's rebuild repeats it (measure 5). Each is read only where it
 // has its shape and lies within LIMITS, else it is not read, never taken as none. Node's own modules, and
-// session-cost.mjs's reader of a session's record.
+// the same counter order and price families as session-cost.mjs.
 //
 //   import { costOf, faultsFrom, openedIn, pricesFrom, readBytes, recordsIn, stagedFrom } from "./replay-results.mjs";
 import fs from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { MIB, ownText } from "./own-read.mjs";
-import { FAMILIES, answersIn } from "./session-cost.mjs";
-import { ID, SETUPS, WORD } from "./replay-record.mjs";
+import { FAMILIES, FIELDS } from "./session-cost.mjs";
+import { parseBounded } from "./guards.mjs";
+import { duplicateKeys } from "./json-keys.mjs";
+import { usageLine } from "./usage.mjs";
+import { ID, setupNames, WORD } from "./replay-record.mjs";
 
 /** The rule files measure 9 counts, as the plan's setups name them at *S*: the files of floor/, roles/, tasks/, tools/, kinds/
  *  and core-changes/, AGENTS.md and CLAUDE.md. */
@@ -60,15 +66,111 @@ export function pricesFrom(text) {
   return prices;
 }
 
-/** The dollars the answers in `records` cost, each counted once (session-cost.mjs's answersIn), each at the prices
- *  of its model's family in `prices` (pricesFrom), as a build's helpers may run on another model than its builder;
- *  null where an answer that used tokens has a family with no price given, or none, never priced at another's. */
-export function costOf(records, prices) {
+// Session tallies deliberately skip damaged rows and zero-fill missing counters. A comparison needs
+// all four counters in each supplied file. Only rows within a file have an established order.
+const metadata = new Set(["user", "system", "progress", "summary", "file-history-snapshot", "queue-operation",
+  "attachment", "permission-mode", "last-prompt", "custom-title", "agent-name", "ai-title", "pr-link"]);
+const modelOf = new RegExp(`^claude-(?:[0-9]+-)*(${FAMILIES.join("|")})(?:-[a-z0-9.]+)*$`, "iu");
+
+function validUse({ name, input }, cwd) {
+  if (typeof cwd !== "string" || !path.isAbsolute(cwd) || !isObject(input) || typeof name !== "string") return false;
+  if (name === "Bash") return typeof input.command === "string";
+  if (OPENS.has(name) || name === "Grep") return namedBy({ name, input }).length === 1;
+  return true;
+}
+
+function entryOf(row) {
+  let entry;
+  try { entry = parseBounded(row); } catch { return null; }
+  if (!isObject(entry) || duplicateKeys(row).length || "usage" in entry) return null;
+  return entry;
+}
+
+function contentOf(message, cwd) {
+  const { content } = message;
+  if (!Array.isArray(content)) return { present: false, readable: !("content" in message), toolOnly: false };
+  const present = content.length > 0;
+  const readable = content.every(c => typeof c?.type === "string" && (c.type !== "tool_use" || validUse(c, cwd)));
+  // Older transcripts can carry the tool invocation separately from the answer's counts.
+  const toolOnly = present && !("usage" in message) && !("model" in message) && content.every(c => c?.type === "tool_use");
+  return { present, readable, toolOnly };
+}
+
+function recordAnswer({ id, model, usage }, answers) {
+  if (!isObject(usage) || typeof model !== "string") return false;
+  const tokens = FIELDS.map(f => usage[f]);
+  if (!tokens.every(n => Number.isSafeInteger(n) && n >= 0)) return false;
+  if (model === "<synthetic>" && tokens.every(n => n === 0)) return true;
+  const family = modelOf.exec(model)?.[1].toLowerCase();
+  if (!family || answers.has(id) && answers.get(id).model !== model) return false;
+  answers.set(id, { model, family, tokens });
+  return true;
+}
+
+function assistantEntry(entry) {
+  const id = entry?.message?.id;
+  return entry?.type === "assistant" && typeof id === "string" && id.length > 0 && !id.startsWith("#");
+}
+
+// A rejected row disqualifies the transcript. Later measured IDs still matter to other builds.
+function transcript(text, answers) {
+  let complete = true, content = false, readable = true;
+  for (const row of text.split("\n")) {
+    if (!row.trim()) continue;
+    const entry = entryOf(row);
+    if (metadata.has(entry?.type) && entry.message?.usage === undefined) continue;
+    if (!assistantEntry(entry)) { complete = false; continue; }
+    const parts = contentOf(entry.message, entry.cwd);
+    content ||= parts.present;
+    readable &&= parts.readable;
+    if (!parts.toolOnly && !recordAnswer(entry.message, answers)) complete = false;
+  }
+  return complete && answers.size ? { readable: content && readable } : null;
+}
+
+// Within a file recordAnswer keeps the last count. Separate copies must agree on that final
+// observation. Keep measured IDs even for an unpriced build so another build cannot claim them.
+function claudeUsage(records, prices, answers) {
+  let consistent = true;
+  const sessions = records.map(text => {
+    const file = new Map(), session = transcript(text, file);
+    for (const [id, answer] of file) {
+      if (answers.has(id) && !isDeepStrictEqual(answers.get(id), answer)) consistent = false;
+      answers.set(id, answer);
+    }
+    return session;
+  });
+  const complete = sessions.every(Boolean);
+  return { cost: complete && consistent ? estimate(answers, prices) : null,
+    readable: complete && sessions.every(s => s.readable) };
+}
+
+/** Estimated dollars for the supplied complete Claude records, or null. Reading needs tool content
+ *  as well, but does not need prices. A launcher snapshot can give only a session observation. */
+export function measurements(records, prices, tool = "claude", snapshots = new Map(), answers = new Map()) {
+  const unknown = { cost: null, readable: false };
+  if (!records?.length || records.some(text => typeof text !== "string")) return unknown;
+  if (records.length === 1 && Buffer.byteLength(records[0]) <= MIB) {
+    const line = usageLine(records[0]);
+    if (line) {
+      const { expectedId: id, source } = parseBounded(records[0]);
+      if (tool.toLowerCase() !== (source === "ccusage-claude" ? "claude" : "codex")) return unknown;
+      const prior = snapshots.get(id), snapshot = { line: prior ? null : line };
+      if (prior) prior.line = null;
+      snapshots.set(id, snapshot);
+      return { ...unknown, snapshot };
+    }
+  }
+  if (tool.toLowerCase() !== "claude") return unknown;
+  return claudeUsage(records, prices, answers);
+}
+
+export const costOf = (records, prices) => measurements(records, prices).cost;
+
+function estimate(answers, prices) {
   let dollars = 0;
-  for (const [...counts] of answersIn(records).values()) {
-    const family = counts.pop().toLowerCase(), tokens = counts;
-    if (tokens.every(n => n === 0)) continue;
-    if (!prices.has(family)) return null;
+  for (const { family, tokens } of answers.values()) {
+    if (!prices?.has(family)) return null;
     dollars += tokens.reduce((s, n, i) => s + n * prices.get(family)[i], 0) / 1e6;
   }
   return dollars;
@@ -101,11 +203,10 @@ export function openedIn(records, roots) {
 // (a record's line as the session's folder and the tools it used there; none where the line does not read or names
 // no whole folder)
 function usesIn(row) {
-  if (!row.includes('"tool_use"')) return { cwd: null, uses: [] };
   let entry;
   try { entry = JSON.parse(row); } catch { return { cwd: null, uses: [] }; }
   const cwd = typeof entry?.cwd === "string" && path.isAbsolute(entry.cwd) ? entry.cwd : null, content = entry?.message?.content;
-  return cwd && Array.isArray(content) ? { cwd, uses: content.filter(c => c?.type === "tool_use" && c.input && typeof c.input === "object") } : { cwd: null, uses: [] };
+  return entry?.type === "assistant" && cwd && Array.isArray(content) ? { cwd, uses: content.filter(c => c?.type === "tool_use" && c.input && typeof c.input === "object") } : { cwd: null, uses: [] };
 }
 
 // (a shell command as its parts, each the words of one command: a part ends at `;`, `&`, `|` or a line break, a word at
@@ -170,17 +271,17 @@ const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
 /** staged.json, as the trial's runner writes it: { case: { setup: "pass" | "fail" } }, each case's name a word and each
  *  setup a setup's name, the verdict the one measure 6 counts (the most of its three, where it ran three times); null
  *  where any part has another shape. */
-export function stagedFrom(raw) {
+export function stagedFrom(raw, revised = false) {
   const fine = isObject(raw) && Object.entries(raw).every(([name, c]) => WORD.test(name) && isObject(c)
-    && Object.entries(c).every(([setup, v]) => SETUPS.test(setup) && (v === "pass" || v === "fail")));
+    && Object.entries(c).every(([setup, v]) => setupNames(revised).test(setup) && (v === "pass" || v === "fail")));
   return fine ? raw : null;
 }
 
 /** faults.json, as the trial's runner writes it: { id: { setup: true | false } }, for each replay whose merged change
  *  brought a later fault, whether each setup's rebuild repeats it, as a fresh session judged; null where any part has
  *  another shape. */
-export function faultsFrom(raw) {
+export function faultsFrom(raw, revised = false) {
   const fine = isObject(raw) && Object.entries(raw).every(([id, f]) => ID.test(id) && isObject(f)
-    && Object.entries(f).every(([setup, v]) => SETUPS.test(setup) && typeof v === "boolean"));
+    && Object.entries(f).every(([setup, v]) => setupNames(revised).test(setup) && typeof v === "boolean"));
   return fine ? raw : null;
 }

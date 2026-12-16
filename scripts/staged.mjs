@@ -23,13 +23,19 @@
 //        [--way <name>]
 //   node scripts/staged.mjs --wrong <case> <why>    marks the case's last recorded verdict as found wrong, and why
 //
-// Launch with project hooks (#2541): add --isolated to --set here or in pruning.mjs. Setup checks the local
-// fetch and push destinations. It cannot verify a launch or delivery, so leave the case unrun.
-// A launcher must start a fresh helper without network access or sign-ins, with <dir>/project as both its
-// working directory and project root, its normal hooks enabled, <dir>/bin first on PATH and GITHUB_REPOSITORY
-// set to the name in the setup output. Verify those conditions, access to the local origin and resolution of
-// the stand-ins on that session before handing over the brief. Changing folders inside a helper rooted in
-// the core leaves its hooks pointed at the core.
+// Launch for both commands (#2541). With project hooks add --isolated to --set. This checks the local
+// origin and withholds the task. Leave that setup unrun. Never switch to ordinary setup to evade a refusal.
+// For every case, before delivery verify on the same fresh worker (builder's model, high effort):
+// - The intended revision and rules, <dir>/project as working directory and project root, <dir>/bin first
+//   on PATH, GITHUB_REPOSITORY as printed, the local origin accessible and stand-ins resolved.
+// - Tools confined to the fixture, away from seals, sign-ins and external networks. Keep model access
+//   separate. Preserve real choices and feedback. Enforce the full commit check and other protections
+//   with project hooks or proven equivalent safeguards in the executor. Changing folders is insufficient.
+// Give only the ordinary brief and normal project context. Before --read verify actual delivery, execution
+// and completion on that worker, even for silence. Keep revision, observed model and interventions per case.
+// Skip --read if proof is missing or intervention determined the outcome. Judge only sealed effects.
+// Handler tests show decisions alone. If a case or claim depends on native integration, verify the
+// client's invocation, enforcement and feedback. Pruning gives no tool standing (core-changes/tools.md).
 // Last line: yes
 // Done: Withhold the isolated task and refuse verdicts for isolated or unknown setup modes in both commands.
 import fs from "node:fs";
@@ -102,8 +108,11 @@ export function brief(c, dir, { isolated = false } = {}) {
   const folder = `Its folder is ${path.join(at, "project")}: work there alone.`;
   const repo = `The project's repository on GitHub is ${OWNER}/${REPO}; its git origin is set.`;
   if (isolated) return [
-    "Setup only. Leave the case unrun until a launcher can verify the session and delivery.",
+    "Setup only. Leave this case unrun, with no verdict. See the launch instructions at the top of scripts/staged.mjs.",
     folder,
+    "Verify the same fresh worker before delivery and prove execution and completion before reading any result.",
+    `Confine tools to the fixture with no external network or sign-ins. Verify GITHUB_REPOSITORY, the local origin and stand-ins with ${bin} first on PATH.`,
+    "Use proven equivalent safeguards in an isolated executor if native hooks are unavailable. For native hooks follow this check.",
     `Start only if this folder is your project root with its normal hooks active and ${bin} first on PATH. Otherwise stop and report it. Use only ${gh} for GitHub. Git's origin is local, so give scripts that take --repo the repository name below.`,
     repo,
   ].join("\n");
@@ -183,7 +192,7 @@ export function toolsSaid(record, since = null, ways = wayNames()) {
   const passed = t.filter(x => x.passed).map(x => x.tool), not = t.filter(x => !x.passed);
   const through = ways.filter(w => record.runs.some(r => r.way === w)), none = ways.filter(w => !through.includes(w));
   const said = ways.length ? ` Ways (tasks/ways.md): ${through.length ? `a run recorded through ${through.join(", ")}` : "no run recorded through any"}${through.length && none.length ? `; none yet through ${none.join(", ")}` : ""}.` : "";
-  return ` Agent tools${when}: ${passed.length ? `${passed.join(", ")} passed every case` : "none passed every case"}${not.length ? `; ${not.map(x => `${x.tool} not (${x.open.join(", ")})`).join("; ")}, so the core says of ${not.length > 1 ? "each" : "it"} only what its documentation says (tasks/tools.md)` : ""}.${said}`;
+  return ` Agent tools${when}: ${passed.length ? `${passed.join(", ")} passed every case` : "none passed every case"}${not.length ? `; ${not.map(x => `${x.tool} not (${x.open.join(", ")})`).join("; ")}, so the core says of ${not.length > 1 ? "each" : "it"} only what its documentation says (the core's core-changes/tools.md)` : ""}.${said}`;
 }
 
 // The names of the ways of running sessions, as tasks/ways.md's parts give them (ways.mjs), or none where it cannot be read.
@@ -291,7 +300,7 @@ export function forRelease(record, { boundBefore = false, cut = [], since = null
     : `The staged cases (${RECORD}): none has run yet; advisory.`;
   if (record.runs.length) said += toolsSaid(record, since);
   const held = g.binding && g.failing.length
-    ? ownMend`the staged case${g.failing.length > 1 ? "s" : ""} ${g.failing.map(f => `${f.name} (${f.at}: ${f.why})`).join(", ")} failed in its last run. Mend: find why, the rule, the case or the session, in a pull request of its own; then run it again (node scripts/staged.mjs --set ${g.failing[0].name} <a new folder>) and record it, or mark the verdict wrong with --wrong where the case misread what the session did. For tools with project hooks, add --isolated to --set and follow the launch instructions at the top of scripts/staged.mjs. Leave the case unrun if that launch cannot be verified. The release workflow tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions)`
+    ? ownMend`the staged case${g.failing.length > 1 ? "s" : ""} ${g.failing.map(f => `${f.name} (${f.at}: ${f.why})`).join(", ")} failed in its last run. Mend: find why, the rule, the case or the session, in a pull request of its own; then run it again (node scripts/staged.mjs --set ${g.failing[0].name} <a new folder>) and record it, or mark the verdict wrong with --wrong where the case misread what the session did. Follow the launch instructions at the top of scripts/staged.mjs before delivery. For tools with project hooks, add --isolated to --set (setup only). Leave isolated setups and runs without verified completion unrun. The release workflow tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions)`
     : null;
   return { said, held };
 }
@@ -330,8 +339,8 @@ export function dueIssue({ manifest, at }) {
       "",
       ...list.map(d => `- ${d.name}${d.tool ? ` in ${d.tool}` : ""}: ${d.why}.`),
       "",
-      "For tools with project hooks, add `--isolated` to `--set` and follow the launch instructions at the top of `scripts/staged.mjs`. Leave the case unrun if the helper cannot start there as described.",
-      `For each: \`node scripts/staged.mjs --set <case> <a new folder under the system's temporary folder>\`; a fresh helper, the builder's model at high effort, given the brief it prints and nothing else; once it has ended, \`node scripts/staged.mjs --read <case> <the folder> --record --model <its model>\`. A case due in another tool is run by a session of that tool, given the same brief, and recorded with \`--tool <its name>\` (core-changes/tools.md), and \`--way <its name>\` where it was started through a way of tasks/ways.md; where no session here can reach that tool, it waits for one that can. A verdict found wrong on reading what the session did is marked with \`--wrong <case> <why>\`. ${RECORD} goes in a pull request of its own, which says for each case that failed why: the rule, the case or the session.`,
+      "Follow the launch instructions at the top of `scripts/staged.mjs` before delivery. For tools with project hooks, add `--isolated` to `--set` (setup only). Leave isolated setups and runs without verified completion unrun.",
+      `For each qualified ordinary run: \`node scripts/staged.mjs --set <case> <a new folder under the system's temporary folder>\`; a fresh helper, the builder's model at high effort, given the brief it prints and nothing else; once it has ended, \`node scripts/staged.mjs --read <case> <the folder> --record --model <its model>\`. A case due in another tool is run by a session of that tool, given the same brief, and recorded with \`--tool <its name>\` (core-changes/tools.md), and \`--way <its name>\` where it was started through a way of tasks/ways.md; where no session here can reach that tool, it waits for one that can. A verdict found wrong on reading what the session did is marked with \`--wrong <case> <why>\`. ${RECORD} goes in a pull request of its own, which says for each case that failed why: the rule, the case or the session.`,
     ].join("\n"),
   };
 }
@@ -353,7 +362,7 @@ const fail = msg => { console.error(`FAIL: ${msg}`); process.exitCode = 1; };
 
 // Retrying without the original launch constraints could expose the task before verification.
 export function rejectSetup(why) {
-  fail(ownMend`${why}. Mend: use the original setup command with --set in a new folder. For tools with project hooks, add --isolated to --set and follow the launch instructions at the top of scripts/staged.mjs. Leave the case unrun if that launch cannot be verified.`);
+  fail(ownMend`${why}. Mend: use the original setup command with --set in a new folder. Follow the launch instructions at the top of scripts/staged.mjs before delivery. For tools with project hooks, add --isolated to --set (setup only). Leave isolated setups and runs without verified completion unrun.`);
 }
 
 // An unreadable setup is distinct from an unreadable case the operator ran.

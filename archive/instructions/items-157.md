@@ -52,7 +52,7 @@ The index, and how an item is written: `archive/instructions.md`.
      provider first. Behind: "Another provider builds first" in `modules/roles.md` (every task or part a brief can carry
      and a check or its review can judge, where the owner set it up for the project) and the end of "Work continuously,
      other providers first" in `modules/claude.md`.
-     Changed by: 163.
+     Changed by: 163, #2697.2.
 
 163. **12 November 2026** (the core, in the design chat). Raised, of "Another provider builds first" (item 162) and of
      the project of item 154. Decided: the rule holds only where Claude is the orchestrator and does not prohibit other
@@ -62,6 +62,7 @@ The index, and how an item is written: `archive/instructions.md`.
      line of it in `modules/orchestrating.md`; `setup/sync-notes.md`, what a sync asks of a project beyond the copy,
      which the sync script prints and an orchestrator gives a lane; and the audit's fixes of the same pull request.
      Changes: 162.
+     Changed by: #2697.2.
 
 164. **12 November 2026** (the core, in the design chat). Asked: what the day's audit left for the owner. Put to the
      owner: four wordings of the floor (the owner's word passed on word for word against nothing personal in any brief;

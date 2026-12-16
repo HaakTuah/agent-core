@@ -3,13 +3,15 @@
 // numbers, their form and what they say. A record of a day from ADOPTION_SINCE on holds them, so a trial cannot leave
 // the measure out; one written before then holds none and is read as it stands. Node's own modules and own-read.mjs
 // beside it.
+// Last line: yes
+// Done: refuse a missing or malformed adoption answer or one for another commit, and reject a trial record missing
+// required adoption evidence or holding it in an invalid form.
 import path from "node:path";
-import { ANSWER } from "./adoption.mjs";
+import { ANSWER, MEASURES, growthSaid, unmeasured } from "./adoption.mjs";
 import { ownText } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
 export const ADOPTION_SINCE = "2026-12-12";
-const GREW = ["the seconds", "the bytes"];
 const RUN = sha => `\`node scripts/adoption.mjs --at ${sha} > <a file outside every repository>\`, from a clone of the core`;
 
 // The arguments of release.mjs --trial after the commit, with `--adoption <file>` taken out: { rest, file }, or { why }
@@ -25,14 +27,17 @@ export function adoptionIn(args) {
   return { rest, file };
 }
 
+const measuresFormed = list => Array.isArray(list) && new Set(list).size === list.length && list.every(m => MEASURES.includes(m));
+const coverageFormed = a => a.uncompared === undefined || (measuresFormed(a.uncompared)
+  && a.uncompared.every(m => !a.grew.includes(m)) && unmeasured(a).every(m => a.uncompared.includes(m)));
 // Whether `a` holds the numbers in their form: the verdict (null where none was printed), the seconds, the bytes (null
-// where uncounted), and what it stood beside with what grew past it, both null where it stood beside nothing.
+// where uncounted), and what it stood beside with what grew past it. Legacy records omit comparison coverage.
 const numbersFormed = a => a !== null && typeof a === "object" && !Array.isArray(a)
   && (a.verdict === null || (typeof a.verdict === "string" && a.verdict.startsWith("attached: ")))
   && typeof a.seconds === "number" && Number.isFinite(a.seconds) && a.seconds >= 0
   && (a.bytes === null || (Number.isInteger(a.bytes) && a.bytes > 0))
-  && (a.beside === null ? a.grew === null
-    : typeof a.beside === "string" && a.beside !== "" && Array.isArray(a.grew) && new Set(a.grew).size === a.grew.length && a.grew.every(g => GREW.includes(g)));
+  && (a.beside === null ? a.grew === null && a.uncompared === undefined
+    : typeof a.beside === "string" && a.beside !== "" && measuresFormed(a.grew) && coverageFormed(a));
 
 // What adoption.mjs printed, `text`, read for the commit `sha`: its last line ANSWER's, as { adoption } (the record's
 // numbers), or { why } it is none.
@@ -42,7 +47,8 @@ export function adoptionAnswerOf(text, sha) {
   try { a = JSON.parse(line.slice(ANSWER.length)); } catch { /* (none, or not read) */ }
   if (!numbersFormed(a) || typeof a.commit !== "string") return { why: `holds no line \`${ANSWER}\` as adoption.mjs prints it` };
   if (a.commit !== sha) return { why: `measures ${a.commit.slice(0, 7)}, not the commit tried, ${sha.slice(0, 7)}` };
-  return { adoption: { verdict: a.verdict, seconds: a.seconds, bytes: a.bytes, beside: a.beside, grew: a.grew } };
+  const { verdict, seconds, bytes, beside, grew, uncompared } = a;
+  return { adoption: { verdict, seconds, bytes, beside, grew, ...(uncompared === undefined ? {} : { uncompared }) } };
 }
 
 // The record's numbers from the file given with --adoption: { adoption }, or { why } it is none, so no trial is recorded
@@ -61,6 +67,7 @@ export const adoptionFormed = r => (r.adoption === undefined ? String(r.day) < A
 export function adoptionSaid(r) {
   const a = r.adoption;
   if (a === undefined) return "";
-  const stood = a.beside === null ? "with no release before it to stand beside" : a.grew.length ? `beside ${a.beside}, ${a.grew.join(" and ")} grew, to be named to the owner with this release` : `beside ${a.beside}, neither grew`;
+  const growth = names => `${a.uncompared === undefined ? `growth was recorded in ${names}` : `${names} grew`}, to be named to the owner with this release`;
+  const stood = a.beside === null ? "with no release before it to stand beside" : `beside ${a.beside}, ${growthSaid(a, growth)}`;
   return `Taking the core at ${r.commit.slice(0, 7)}: ${a.verdict ?? "no verdict"} in ${a.seconds} s from an empty repository, a builder reading ${a.bytes ?? "an uncounted number of"} bytes at its start, ${stood}.`;
 }

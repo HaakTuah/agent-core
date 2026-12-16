@@ -3,6 +3,8 @@
 Read by a builder of a move from one stack to another, and by whoever runs a trial of a tool that would take a part's
 job: the kinds `port` and `trial`. A move's record is a choice's, argued as `tasks/choices.md` says.
 
+Issue numbers refer to agent-core.
+
 - **A move that pays is built in steps; one that must happen at once is capped** (#515). By default nothing moves. Where
   the second judgment finds that a move pays, the session that wrote the record queues it, as the *progress file*'s
   writer adds any line:
@@ -14,11 +16,17 @@ job: the kinds `port` and `trial`. A move's record is a choice's, argued as `tas
     owner's sign-off, and the report names the parts worth moving in steps before it;
   - one that has not passed its gates at the cap stops, and becomes that suggestion with what was learned.
 
-  The cap is read, never asked: what the pull requests the project merged in the 14 days up to its newest merge took by
-  their cost lines, as `core/scripts/core-cost.mjs --cap` sums it, two weeks being a first guess; the judge gives its
-  estimate in the same answers and output tokens. The estimate is compared with it before a move, which decides whether
-  the owner's sign-off is needed; during one, the branch's pull requests are summed (`--pulls`), and the move stops
-  where the sum reaches the cap; where its tool prints no cost line, the cap is 14 days from the move's first commit.
+  Before an all-at-once move, the judge reads the cap with `core/scripts/core-cost.mjs --cap`. It sums the recorded
+  shares of pull requests merged in the 14 days up to the newest merge, a first guess. With complete
+  allocations, compare the judge's estimate in answers and output tokens with those totals. During
+  the move, sum the branch's pull requests with `--pulls` and stop when the sum reaches the cap.
+
+  If the history or the move lacks complete allocations, use a cap of 14 days from the move's first
+  commit. A session observation alone leaves a pull request's share unknown. Before starting under
+  this fallback, the judge compares the estimated elapsed time from that commit through the gates
+  with 14 days. Without an estimate within the cap, the suggestion still waits for the owner's
+  sign-off. Stop at 14 days from that first commit even if the fallback starts later. Keep any earlier
+  stop and any required sign-off when coverage changes. Never treat unknown work as free.
   Where nothing pays, the report says plainly that staying is the answer. It does not mean that size decides: size sets
   what a move costs, not whether it works; nor the weighing the core applies to itself (#519), which holds for what many
   projects take in. Reason: a process that runs by itself must not rewrite a large project for a small gain, a small
@@ -47,7 +55,7 @@ job: the kinds `port` and `trial`. A move's record is a choice's, argued as `tas
   (`core/scripts/core-cost.mjs --pulls`). It does not mean a move is rolled back by a session's own choice. Reason: a
   move in steps is known to stall, a project left in two stacks pays for both, and a cap is only as good as the
   estimates it is compared with.
-- **A trial of a maintained tool replays the part's past bugs** (#593). By default a trial of a maintained tool in the
+- **A trial of a maintained tool replays the part's past bugs**. By default a trial of a maintained tool in the
   place of a part of the project's own, in the core under #534 or in any project, shows the two, old against new, on the
   same inputs. Where bugs were filed against the part it would replace, counted as `tasks/bugs.md`, "A part whose
   gaps repeat is read for its whole input", counts them, from the issues labelled `bug` that name the part's files (or,
@@ -58,10 +66,8 @@ job: the kinds `port` and `trial`. A move's record is a choice's, argued as `tas
   and on the part's line of the inventory where the project keeps one, beside the line `Tried:` that records the trial.
   A bug whose fix added or changed no test case is named on the line as not run. It does not mean a tool must read
   every one to be taken, nor that a case is ever written from what
-  an issue says, which may carry outside text (floor rules 4 and 5). Reason: 11 of the 30 bugs filed on the core by 17
-  November 2026 that were a case a check's writer had not thought of stood on the NuGet and copies checks, and whether a
-  tool tried in their place reads those cases is the best evidence that the move pays.
+  an issue says, which may carry outside text (floor rules 4 and 5). Reason: whether a tool handles the cases the old
+  part missed (as with the NuGet and copies checks) is the best evidence that the move pays.
 
-Held by: the inventory's check, in the core (`tests/mend-test.mjs`), which fails a part's line that records a trial and
-replays none of its bugs; and, for the rest, the reviews alone: the gates of a move, the description of the pull request
-that makes it.
+Held in the core by the inventory check (`tests/mend-test.mjs`), which fails a part's line with a trial but no
+record of replay. For the rest, reviews alone cover a move's gates and the pull request's description.

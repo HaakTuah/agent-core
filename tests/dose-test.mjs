@@ -40,7 +40,9 @@ ok(auditOf({ day: "2026-11-15", listed: 3, read: 9 }) !== null && auditOf({ day:
 ok(same(["function: src/a.js#f#2", "crossing: rules -> view: src/r/a.js -> src/v/b.js", "inside: (no system) -> rules: main.js -> src/r/x.js", "cycle: a.js -> b.js", "platform: src/x.js -> electron", "package: src/y.js -> @x/y", "clock: src/r/t.js: new Date()", "change: src/a.js: a change's heading", "screen: src/t.test.js -> playwright"].map(fileOf),
   ["src/a.js", "src/r/a.js", "main.js", "a.js", "src/x.js", "src/y.js", "src/r/t.js", "src/a.js", "src/t.test.js"]), "an entry's file is the function's own, or the importing one, or a comment's or a test's");
 const first = worstFirst(["function: a.js#f", "function: a.js#g", "function: b.js#f", "cycle: c.js -> a.js", "function: d.js#f"], new Map([["a.js", 1], ["b.js", 9], ["c.js", 0]]));
-ok(same(first.map(f => f.file), ["b.js", "a.js", "c.js", "d.js"]) && first[1].entries === 2 && first[0].changes === 9, "worst first is where change meets tangle: what is listed of a file, times how often it changed", JSON.stringify(first));
+ok(same(first.map(f => f.file), ["b.js", "a.js", "c.js", "d.js"]) && first[1].entries === 2 && first[0].changes === 9, "worst first breaks ties by file name", JSON.stringify(first));
+const weighted = worstFirst(["function: a.js#f", "function: z.js#f", "function: z.js#g", "function: z.js#h"], new Map([["a.js", 1]]));
+ok(same(weighted.map(f => f.file), ["z.js", "a.js"]), "three entries with zero changes outrank one entry with one change", JSON.stringify(weighted));
 
 // ---- whole runs, in a scratch repository ----
 const script = fileURLToPath(new URL("../scripts/dose.mjs", import.meta.url)), shape = fileURLToPath(new URL("../scripts/shape.mjs", import.meta.url));
@@ -56,15 +58,17 @@ git("init", "-q", "-b", "main");
 put("core-manifest.md", manifest);
 put("src/a.js", long("one", 70) + long("two", 80) + "export const fine = 1;\n");
 put("src/b.js", long("three", 90));
+put("spec/café-test.mjs", "new Date();\n");
+put("src/overlap-test.mjs", "new Date();\n");
 commit("a project");
 ok(reading(manifest, dir) === null && cleaningDue({ manifest, at: now, root: dir }).body === null && auditIsDue({ manifest, at: now, root: dir }).body === null && /No config of the shape check/.test(run(script).out),
   "a project with no config of the shape check has no dose: the look keeps no issue for it");
-put("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src"] }));
+put("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src"], tests: ["spec/*-test.mjs", "src/*-test.mjs"] }));
 run(shape, ["checks/shape.json", "--first"]);
 commit("the shape check");
 for (const n of [1, 2, 3]) { put("src/b.js", `${long("three", 90)}// touched ${n}\n`); commit(`change ${n} to b`); }
 let r = reading(manifest, dir);
-ok(r.state === "in debt" && r.listed === 3 && r.read === 3 && r.named === null, "its state is read from its baseline and its code", JSON.stringify({ state: r.state, listed: r.listed, read: r.read }));
+ok(r.state === "in debt" && r.listed === 5 && r.read === 3 && r.named === null, "its state is read from its baseline and its code", JSON.stringify({ state: r.state, listed: r.listed, read: r.read }));
 let cleaning = cleaningDue({ manifest, at: now, root: dir });
 ok(cleaning.title === TITLES.cleaning && /\*\*in debt\*\*/.test(cleaning.body) && /most of the work/.test(cleaning.body) && /0 of the 5 changes that reached this branch in the last 30 days lowered the baseline/.test(cleaning.body)
   && cleaning.body.indexOf("`src/b.js`: 1 listed, changed 4 times") > 0 && cleaning.body.indexOf("`src/b.js`: 1 listed") < cleaning.body.indexOf("`src/a.js`: 2 listed, changed 1 times") && /node core\/scripts\/shape\.mjs --write/.test(cleaning.body),
@@ -73,19 +77,32 @@ let audit = auditIsDue({ manifest, at: now, root: dir });
 ok(audit.title === TITLES.audit && audit.owner === false && /no audit yet/.test(audit.body) && /core\/tasks\/cleaning\.md/.test(audit.body) && /dose\.mjs --audited/.test(audit.body) && !/read-total/.test(audit.body), "and an audit is due, since none is recorded, its reader given the core's candidates of the total read only in the core's own repository", audit.body);
 r = run(script, ["--audited"]);
 const baseline = () => JSON.parse(fs.readFileSync(path.join(dir, "checks/shape-baseline.json"), "utf8"));
-ok(r.status === 0 && same(baseline().audited, { day: now.slice(0, 10), listed: 3, read: 3 }) && Object.keys(baseline().listed).length === 3 && run(shape).status === 0, "--audited records the day and the counts in the baseline, which the shape check still reads", r.out);
+ok(r.status === 0 && same(baseline().audited, { day: now.slice(0, 10), listed: 5, read: 3 }) && Object.keys(baseline().listed).length === 5 && run(shape).status === 0, "--audited records the day and the counts in the baseline, which the shape check still reads", r.out);
 ok(auditIsDue({ manifest, at: now, root: dir }).body === null, "after which no audit is due");
 commit("the audit recorded");
 ok(/0 of the 6 changes that reached this branch in the last 30 days lowered the baseline/.test(cleaningDue({ manifest, at: new Date().toISOString(), root: dir }).body), "a change that only records an audit lowered nothing, and is no part of the cleaning lane's share");
 const later = new Date(Date.parse(now) + (DAYS + 1) * 86400000).toISOString();
 audit = auditIsDue({ manifest, at: later, root: dir });
-ok(audit.owner === true && /For the owner to see/.test(audit.body) && /no smaller than at the last audit \(3 then\)/.test(audit.body) && /Nothing fails/.test(audit.body), "a month on, in debt and no smaller, the audit's task is the owner's to see, and says that nothing fails", audit.body);
+ok(audit.owner === true && /For the owner to see/.test(audit.body) && /no smaller than at the last audit \(5 then\)/.test(audit.body) && /Nothing fails/.test(audit.body), "a month on, in debt and no smaller, the audit's task is the owner's to see, and says that nothing fails", audit.body);
 put("src/b.js", "export const three = 3;\n");
 run(shape, ["--write"]);
 commit("b cleaned");
 cleaning = cleaningDue({ manifest, at: new Date().toISOString(), root: dir });
 ok(/1 of the 7 changes/.test(cleaning.body) && !/src\/b\.js/.test(cleaning.body), "a change that lowers the baseline counts to the cleaning lane's share", cleaning.body);
 ok(/a cleaning batch is done/.test(auditIsDue({ manifest, at: now, root: dir }).body), "and a batch done makes the next audit due");
+for (const n of [1, 2, 3]) { put("spec/café-test.mjs", `new Date();\n// touched ${n}\n`); commit(`change ${n} to the test`); }
+put("spec/helper.mjs", "export const helper = 1;\n");
+commit("a file outside the configured paths");
+cleaning = cleaningDue({ manifest, at: new Date().toISOString(), root: dir });
+const order = cleaning.body?.split("\n").filter(line => line.startsWith("- `"));
+ok(same(order, ["- `spec/café-test.mjs`: 1 listed, changed 4 times", "- `src/a.js`: 2 listed, changed 1 times", "- `src/overlap-test.mjs`: 1 listed, changed 1 times"])
+  && /newest 8 commits/.test(cleaning.body), "cleaning history preserves selected path names and counts each once per commit", cleaning.body);
+git("symbolic-ref", "HEAD", "refs/heads/unborn");
+try {
+  const unavailable = cleaningDue({ manifest, at: now, root: dir }), cli = run(script);
+  ok(unavailable.body === null && /could not read.*history/i.test(unavailable.unread) && cli.status === 1 && mended(cli.out),
+    "an unreadable cleaning history leaves the issue as it stands and the script gives the mend", cli.out);
+} finally { git("symbolic-ref", "HEAD", "refs/heads/main"); }
 // A shallow clone holds no history before its boundary: the cleaning task is left as it stands, unread, and the script fails, each with the mend (#1422).
 {
   const cut = shallowCopy(dir, "shallow", 1);

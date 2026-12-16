@@ -12,7 +12,7 @@
 // words/, at the root and in the core's copy), the licence audit's config, by the kit's file name (its "version" of a tool fetched by checksum is the pin a file writes), what the config's ":!" specs leave out, and the files its "tests" lists,
 // whose copies of the code are copies-tests.mjs's (#460, point 3); a value the config's "twice" names, with why both files
 // must hold it, is taken as said.
-// Nothing locks a project (AGENTS.md of the core): what stood is the baseline, listed and allowed only to shrink. The list
+// Nothing locks a project (core-changes/projects.md of the core): what stood is the baseline, listed and allowed only to shrink. The list
 // is the "values" of the check's baseline, each value by its key (keyOf: no pin stands whole there) to how many files of
 // the project's own hold it (outside the core's copy, and no file of the core's that carries its mark: core-owned.mjs);
 // copies.mjs's --first writes it and --write lowers it, each value two such files hold or more. Where it stands, a value

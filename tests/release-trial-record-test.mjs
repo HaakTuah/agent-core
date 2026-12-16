@@ -6,7 +6,7 @@
 //
 //   node tests/release-trial-record-test.mjs
 import { RUN_FROM } from "../scripts/check.mjs";
-import { BLIND, COUNTS, compared, trialAt, trialRecord } from "../scripts/release-trial.mjs";
+import { BLIND, COUNTS, compared, historicalTrialAt as trialAt, trialRecord } from "../scripts/release-trial.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();

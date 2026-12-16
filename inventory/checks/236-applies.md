@@ -7,7 +7,8 @@
   be split (#692, point 5; the record: `reports/2026-11-28-what-a-session-reads-that-is-not-its-repository.md`, its tags
   brought to 30 November 2026 in `reports/2026-11-30-when-each-line-applies.json`, to 5 December 2026 in
   `reports/2026-12-05-when-each-line-applies.json`, to 11 December 2026 in
-  `reports/2026-12-11-when-each-line-applies.json` and to 12 December 2026 in
+  `reports/2026-12-11-when-each-line-applies.json` (reproduce on #2621's head `72fce389`,
+  as the `read` revision `d602b356` predates the final `tasks/ways.md` key) and to 12 December 2026 in
   `reports/2026-12-12-when-each-line-applies-c06ca9bf.json` for
   `reports/2026-12-12-reading-after-the-splits.md`). `tests/start-measured-test.mjs`, by
   the same keys, fails a block of `floor/security.md` that no record of #692's point 6 measures

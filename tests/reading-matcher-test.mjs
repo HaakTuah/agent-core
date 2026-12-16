@@ -17,6 +17,13 @@ ok(matches("CLAUDE.md", "CLAUDE.md") && matches("CLAUDE.md", "tools/CLAUDE.md") 
 ok(["Cargo.lock", "svc/yarn.lock", "bun.lockb", "packages.lock.json", "app/package-lock.json", "pnpm-lock.yaml", "npm-shrinkwrap.json", "svc/go.sum", ".packages/requirements.txt", "requirements.txt", "pylock.toml", "svc/pylock.dev.toml", "gradle.lockfile", "app/settings-gradle.lockfile", "buildscript-gradle.lockfile", "Package.resolved", "App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"].every(f => KINDS_BY_PATH.some(r => r.kind === "update" && matches(r.path, f))) && ["clock.json", "block.js", "padlock.md", "go.sum.txt", "package.json", "requirements-dev.txt", "my-requirements.txt", "requirements.txt.bak", "docs/requirements.md", "pylock.md", "pylock.toml.bak", "mypylock.toml", "gradle.lockfile.bak", "my-gradle.lockfile.md", "gradle.properties", "gradlelockfile", "Package.swift", "Package.resolved.bak", "MyPackage.resolved"].every(f => !KINDS_BY_PATH.some(r => r.kind === "update" && matches(r.path, f))),
   "a lock file of any kind is an update, and a file whose name only ends like one is not");
 ok(matches(".github/dependabot.yml", ".github/dependabot.yml") && !matches(".github/dependabot.yml", "x/.github/dependabot.yml") && matches("src/**/*.css", "src/a/b/c.css") && matches("src/*.css", "src/a.css") && !matches("src/*.css", "src/a/b.css") && !matches("a.b", "aXb") && matches("./a/", "a/b"), "a path with a folder is from the root, * within a folder and ** across them, and a dot is a dot");
+// A task need not have the kind test up front (#2127).
+const testLib = { modules: { "tasks/tests.md": { kinds: ["test"], paths: [] } } };
+for (const file of ["tests/x-test.mjs", "test/case.py", "pkg/tests/a/x", "pkg/test/x", "x-test.js", "src/x.test.ts", "x_test.go", "x.spec.rb", ".\\test\\case.cs"]) {
+  ok(eq(calledByPaths(testLib, [file]), [{ file: "tasks/tests.md", why: `the path ${file}` }]), `with no suites named, ${file} calls the test module`);
+}
+ok(!calledByPaths(testLib, ["contest/a", "tests-old/b", "src/test.js", "x-tested.js", "x.tests.js", "lib/y.spec.ts/x", "x_test"]).length,
+  "a lookalike directory or file calls for no test module");
 // (the matcher walks the path, never backtracking: "**/" may match nothing, the parts that stand between stars are
 // literal, and a pattern of many stars side by side that matches nothing answers at once; #673)
 const slowAt = Date.now();

@@ -1,5 +1,5 @@
 // Tests the measure of when each line of what a session reads applies (scripts/applies.mjs; #692, point 1): a file's
-// blocks, their keys, the slots read from the README, what a block counts as for a repository, the sums, each kind's
+// blocks, their keys, the slots read from scripts/slots.json, what a block counts as for a repository, the sums, each kind's
 // and fact's lines outside a file of its own against the mark of #692's point 3, each file whose lines are for two
 // places, to be split (point 5), a builder's start in a project against the mark of point 4, the core's reading measured whole, a project's that leaves a module out, and its command line in this process, its failures
 // each with its mend. Run by the core's tests workflow (.github/workflows/tests.yml).
@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { blocks as blocksOf, caseLine, cases, line, main, measure, MODULE_MARK, placeOf, RENDER_MARK, renderLine, report, slots, splitLine, splits, TAG, verdict } from "../scripts/applies.mjs";
+import { blocks as blocksOf, caseLine, cases, line, main, measure, MODULE_MARK, placeOf, RENDER_MARK, renderLine, report, splitLine, splits, TAG, verdict } from "../scripts/applies.mjs";
 import { markdownReader } from "../scripts/markdown.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -31,8 +31,15 @@ ok(same(blocks(text).map(x => x.key), b.map(x => x.key)) && blocks("- a\n- a\n")
   "a block's key is the same on every run, a repeated block is numbered, and white space alone changes no key");
 
 // ---- the slots, and what a block counts as ----
-const readme = "# R\n\n## Slots\n\n| Slot | What | Mark |\n| --- | --- | --- |\n| *progress file* | the queue | x |\n| *code reviewers*, *security reviewer* | rows | y |\n\n## After\n| *not a slot* | z |\n";
-ok(same(slots(readme), ["progress file", "code reviewers", "security reviewer"]), "the slots are the italic names of the first cell of each row of the table under \"Slots\", and nothing after it");
+const sample = scratchDir("applies-slots-");
+for (const d of ["scripts", "floor"]) fs.mkdirSync(path.join(sample, d));
+fs.writeFileSync(path.join(sample, "scripts/slots.json"), JSON.stringify([{ names: ["code reviewers", "security reviewer"], mark: "choice", default: "none" }]));
+fs.writeFileSync(path.join(sample, "README.md"), "# An introduction without a slots table\n");
+fs.writeFileSync(path.join(sample, "floor/security.md"), "The *security reviewer* reads the change. ".repeat(3));
+fs.writeFileSync(path.join(sample, "floor/threat-model.md"), "");
+const measured = report({ root: sample, md, profile: ["core"], tags: { "floor/security.md": new Proxy({}, { get: () => "always" }) } });
+ok(measured.lines.some(l => l.startsWith("every file:") && l.includes("placeholder 0.1 KB")),
+  "the report counts a shared slot even where the README holds no table", measured.lines.join("\n"));
 ok(verdict("always", "the *progress file* holds order", ["core"], ["progress file"]) === "placeholder" && verdict("always", "the **progress file**", ["core"], ["progress file"]) === "applies",
   "a block that applies everywhere counts as read through a placeholder where it names a slot in italics");
 ok(verdict("kind:game", "the *progress file* holds order", ["project", "kind:game"], ["progress file"]) === "placeholder" && verdict("kind:game", "the *progress file*", ["project"], ["progress file"]) === "not about it" && verdict("always", "the *progress\n  file* holds order", ["core"], ["progress file"]) === "placeholder",

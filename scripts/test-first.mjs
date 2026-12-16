@@ -5,7 +5,7 @@
 // not counted), those node runs by itself as the base's package.json reads it (bug-fails-first.mjs's runnable) are run
 // in a working copy of the base (bug-fails-first.mjs's copyAt: a git worktree, the test files written in from HEAD, what
 // the project installed linked in), each a run of its own, `node <the file>` from the copy's root, at most LIMIT seconds
-// each and BUDGET in all, what a run left running stopped as it ends (mutate.mjs's run), with an environment in which
+// each and BUDGET in all, what a run left running stopped as it ends (mutation-run.mjs's run), with an environment in which
 // no variable holds a token, a secret or the printer's mark or names a file a step's commands write (bug-fails-first.mjs's
 // bare). That is no wall: the step holds no more power than the steps that run the tests themselves, and none that holds
 // more is put after it. Each file is said, and the whole counted on the job's summary:
@@ -13,7 +13,7 @@
 //   - passes on the base: it proves nothing of the change, said as a note with its mend;
 //   - cannot be imported on the base (a file or an export the change brings, or a package not installed yet, as node's
 //     error names it): said as such, and not counted against it;
-//   - stopped at its limit, past the budget, a link in the pull request, or of a kind node does not run by itself:
+//   - unable to start, stopped at its limit, past the budget, a link in the pull request, or of a kind node does not run by itself:
 //     named, and nothing told of it.
 // Where the copy holds nothing the project installed and a test could not import a package there, a note says so with
 // its mend where the project's root holds nothing installed either (no node_modules there, nor beside a package.json the
@@ -36,7 +36,7 @@ import os from "node:os";
 import path from "node:path";
 import { bare, copyAt, runnable } from "./bug-fails-first.mjs";
 import { asText } from "./guards.mjs";
-import { run, takeAway } from "./mutate.mjs";
+import { run, takeAway } from "./mutation-run.mjs";
 import { gitIn, plain, testFiles } from "./weakened.mjs";
 import { guard } from "./mend.mjs";
 import { own } from "./own-mend.mjs";
@@ -68,9 +68,10 @@ export function unimported(err, dir = "") {
 // Whether a run's errors say node could not find a package, a name that is no path (and so what the project installs).
 export const aPackage = err => /Cannot find (?:module|package) '(?![./\\]|[A-Za-z]:|file:)[^'\n]{1,300}'/u.test(String(err ?? ""));
 
-// What one run showed, as { kind, line }: `r` { file, result, took, err }, `at` the base's short commit, `dir` the copy.
+// What one run showed, as { kind, line }: `r` { file, result, took, err, launchError? }, `at` the base's short commit, `dir` the copy.
 export function shown(r, at, dir = "") {
   const f = plain(r.file);
+  if (r.launchError) return { kind: "stopped", line: `ok   ${f} could not start on the base ${at} (${plain(r.launchError)}), so whether it fails there is not told` };
   if (r.result === "timeout") return { kind: "stopped", line: `ok   ${f} was stopped on the base ${at} at its limit of ${Math.round(r.took)} s, so whether it fails there is not told` };
   if (r.result === "passed") return { kind: "passes", line: own`note ${f}, a test file this pull request adds or changes, passes on its base ${at}, so it proves nothing of the change (${RULE}). Mend: change it until it fails on the base and passes on the head (check the base out with the test file alone written in, and run it there), or, where it guards what already stood (a check of a rule that stands, a part that had no test), say so in the pull request's description` };
   const what = unimported(r.err, dir);
@@ -102,10 +103,10 @@ export async function firstRuns(root, base, { limit = LIMIT, budget = BUDGET, en
   const { run: wanted, left, why } = runnable(files, git("show", `${sha}:package.json`));
   const lines = left.map(f => `ok   not run on the base: ${plain(f)}${why ? `: ${why}` : ", which node does not run by itself"}`);
   if (!wanted.length) return lines;
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "test-first-")), links = [], kinds = { fails: 0, passes: 0, unimported: 0, stopped: 0 };
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "test-first-")), links = [], copies = [], kinds = { fails: 0, passes: 0, unimported: 0, stopped: 0 };
   let spent = 0, unrun = left.length, packages = 0;
   try {
-    const copy = copyAt(root, sha, wanted, scratch, links);
+    const copy = copyAt(root, sha, wanted, scratch, links, copies);
     if (!copy) return [...lines, `ok   a working copy of the base ${at} could not be made, so no test is run on it`];
     const skipped = new Map(copy.skipped);
     for (const file of wanted) {
@@ -118,7 +119,7 @@ export async function firstRuns(root, base, { limit = LIMIT, budget = BUDGET, en
       if (s.kind === "unimported" && aPackage(r.err)) packages++;
       lines.push(s.line);
     }
-  } finally { takeAway([path.join(scratch, "base")], scratch, links, root); }
+  } finally { takeAway(copies, scratch, links); }
   if (packages && !links.length) lines.push(unlinked(root, git, at, packages));
   lines.push(`The tests this pull request adds or changes, run on its base ${at}: ${kinds.fails} fail there, ${kinds.passes} pass there (proving nothing of the change), ${kinds.unimported} cannot be imported there, ${kinds.stopped + unrun} told nothing of.`);
   return lines;

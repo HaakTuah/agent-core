@@ -33,6 +33,16 @@ ok(fullLists("jobs:\n  suites:\n    x: 1\n") === null && fullLists(text.replace(
   "a workflow whose matrices cannot be read gives no lists, never a list that does not end the expression");
 
 // ---- what words pick ----
+// The two parts together ran past the Linux job's limit on the least Node (#2678). A start by hand takes
+// each alone on both Nodes, as on a push, with the pin's job alone on a pull request.
+const [pull, push] = all("suites");
+for (const [part, suite] of [["second", "suites-rest-two"], ["third", "suites-rest-two-three"]]) {
+  const picked = pick(lists, `linux ${part}`);
+  const carrying = rows => rows.filter(x => x.parts.split(" ").includes(part));
+  const both = [".node-version", ".node-least"].map(node => ({ node, suite, os: "ubuntu-latest", parts: part }));
+  ok(picked.upgrade?.length === 0 && same(picked.suites, both) && same(carrying(push), both) && same(carrying(pull), [both[0]]),
+    `Linux ${part} runs alone on each Node by hand and on a push, and on the pin alone on a pull request`, key(picked));
+}
 const L = {
   suites: [
     { node: ".node-version", os: "ubuntu-latest", parts: "kit core licences terms tools" }, { node: ".node-version", os: "ubuntu-latest", parts: "rest steps" },

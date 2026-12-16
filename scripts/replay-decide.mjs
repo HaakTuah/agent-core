@@ -1,5 +1,5 @@
 // The decision rule of #692's point 13 trial (reports/2026-12-05-the-reading-trial-plan.md, "The decision rule and the
-// noise"), computed from what replay-read.mjs reads: each comparison X against Y paired by line, its quality from four
+// noise"), computed from what replay-read.mjs reads: each comparison X against Y paired by line and recorded assignment, its quality from four
 // one-sided tests taken together by Holm's method and a bound on its excess of blocking findings, its cost from a
 // bootstrap interval of the ratio of total costs, seeded, and its verdict ahead, behind, level or too few to tell; the
 // noise, A2 (the plan's A', A built a second time) against A, first, which raises the smallest cost difference that
@@ -8,7 +8,7 @@
 //
 //   import { decide } from "./replay-decide.mjs";
 import crypto from "node:crypto";
-import { NOISE } from "./replay-record.mjs";
+import { NOISE, WORD } from "./replay-record.mjs";
 
 /** The plan's numbers, fixed before the run: the false alarm the four tests allow together, the one-sided 90% bound's
  *  z, the smallest differences that count, the band a level cost lies in, and the bootstrap's resamples and seed. */
@@ -113,16 +113,36 @@ export function blindingOf(lines, x, y) {
   return { ...t, failed: t.p < RULE.alpha };
 }
 
+// A record can omit effort. Keep such observations in the report, but two gaps cannot establish a match.
+// Pair each comparison separately so an incompatible A2, for example, never costs C a valid pair with A.
+const known = value => typeof value === "string" && WORD.test(value) && value.toLowerCase() !== "unknown";
+/** A match says only that the recorded assignments agree. */
+export const assignmentGaps = (x, y) => ["tool", "model", "effort"].filter(k => !known(x[k]) || x[k] !== y[k]);
+function pairsOf(lines, x, y) {
+  const paired = [], excluded = [];
+  for (const [id, line] of Object.entries(lines)) {
+    if (!line[x] || !line[y]) continue;
+    const fields = assignmentGaps(line[x], line[y]);
+    if (fields.length) excluded.push(`Excluded ${id} (${fields.join(", ")}).`);
+    else paired.push(line);
+  }
+  const two = key => paired.map(l => [l[x][key], l[y][key]]).filter(([a, b]) => a !== null && b !== null);
+  return { paired, excluded, two };
+}
+
 /** One comparison, X against Y, from `lines` ({ id: { setup: row } }, a row's blocking, cost, rank, a guess and
  *  repeats, each null where not read) and `staged` ({ case: { setup: "pass" | "fail" } }), at the smallest cost
  *  difference `cost`: its tests, its quality, its cost and its verdict. */
 export function compare(lines, staged, x, y, cost = RULE.cost) {
-  const paired = Object.values(lines).filter(l => l[x] && l[y]), two = key => paired.map(l => [l[x][key], l[y][key]]).filter(([a, b]) => a !== null && b !== null);
+  return comparisonOf(pairsOf(lines, x, y), staged, x, y, cost);
+}
+
+function comparisonOf({ paired, excluded, two }, staged, x, y, cost) {
   const blinding = blindingOf(paired, x, y), { tests, bound, quality } = qualityOf(two, staged, x, y, blinding?.failed);
   const costs = two("cost").map(([a, b]) => ({ x: a, y: b })).filter(p => p.x > 0 && p.y > 0);
   const ratio = costs.length >= 2 ? ratioOf(costs) : null, spend = costVerdict(ratio, cost);
   const failsHere = Object.entries(staged).filter(([, c]) => c[x] === "fail" && c[y] === "pass").map(([name]) => name);
-  return { x, y, lines: paired.length, tests, blinding, bound, quality, ratio, costs: costs.length, cost: spend, verdict: verdictOf(quality, spend), failsHere };
+  return { x, y, lines: paired.length, excluded, tests, blinding, bound, quality, ratio, costs: costs.length, cost: spend, verdict: verdictOf(quality, spend), failsHere };
 }
 
 /** X's quality against Y's, from `two(key)` (each line's pair of values, both read) and the staged cases: the four
@@ -149,12 +169,12 @@ export const verdictOf = (quality, spend) => quality === "worse" || spend === "h
  *  itself, and the smallest cost difference the other comparisons are read at: RULE.cost, raised to the one A2 against
  *  A showed where it reads anything but level or too few to tell. */
 export function noiseOf(lines, staged) {
-  const paired = Object.values(lines).filter(l => l[NOISE] && l.A), two = key => paired.map(l => [l[NOISE][key], l.A[key]]).filter(([a, b]) => a !== null && b !== null);
+  const pairs = pairsOf(lines, NOISE, "A"), { two } = pairs;
   const ranked = two("rank").filter(([a, b]) => a !== b);
-  const comparison = compare(lines, staged, NOISE, "A");
+  const comparison = comparisonOf(pairs, staged, NOISE, "A", RULE.cost);
   const showed = comparison.ratio ? 1 - Math.min(comparison.ratio.estimate, 1 / comparison.ratio.estimate) : 0;
   const raised = !["level", "too few to tell"].includes(comparison.verdict) && showed > RULE.cost;
-  return { lines: paired.length, logCost: sd(two("cost").filter(([a, b]) => a > 0 && b > 0).map(([a, b]) => Math.log(a / b))),
+  return { lines: comparison.lines, logCost: sd(two("cost").filter(([a, b]) => a > 0 && b > 0).map(([a, b]) => Math.log(a / b))),
     blocking: sd(two("blocking").map(([a, b]) => a - b)), twice: sd(two("twice").map(([a, b]) => a - b)),
     above: ranked.length ? ranked.filter(([a, b]) => a < b).length / ranked.length : null, ranked: ranked.length,
     comparison, cost: raised ? showed : RULE.cost, raised };
@@ -169,7 +189,8 @@ const testLine = t => `${t.name}: ${t.k} of ${t.n} against, p ${fmt(t.p, 3)}${t.
 /** The lines of one comparison's verdict, with its numbers. */
 export function comparisonLines(c, name = `${c.x} against ${c.y}`) {
   const r = c.ratio;
-  return [`- ${name}: ${c.verdict.toUpperCase()}, over ${c.lines} lines built in both. Quality ${c.quality} (${c.tests.map(testLine).join("; ")}; Holm's method at ${RULE.alpha}; the bound on ${c.x}'s excess of blocking findings a line ${fmt(c.bound)}, against ${RULE.blocking}).`,
+  return [`- ${name}: ${c.verdict.toUpperCase()}, over ${c.lines} lines with matching labels. Quality ${c.quality} (${c.tests.map(testLine).join("; ")}; Holm's method at ${RULE.alpha}; the bound on ${c.x}'s excess of blocking findings a line ${fmt(c.bound)}, against ${RULE.blocking}).`,
+    ...c.excluded.map(line => `  ${line}`),
     `  Cost ${c.cost}: the ratio of totals ${fmt(r?.estimate)}, its 90% interval ${fmt(r?.low)} to ${fmt(r?.high)} (${RULE.resamples} resamples, seed ${RULE.seed}), the geometric mean of ${c.costs} paired ratios ${fmt(r?.geometric)}.`,
     ...(c.blinding ? [`  Blinding: the judge's guesses of how many rules each read, ${c.blinding.k} of ${c.blinding.n} right, p ${fmt(c.blinding.p, 3)}${c.blinding.failed ? ": the blinding failed, so the judge's ranking counts for nothing here" : ""}.`] : []),
     ...(c.failsHere.length ? [`  Staged cases ${c.x} fails and ${c.y} passes, whose rules stay where ${c.y} has them: ${c.failsHere.join(", ")}.`] : [])];
@@ -180,6 +201,7 @@ export function comparisonLines(c, name = `${c.x} against ${c.y}`) {
 export function decide(rows, staged = {}) {
   const lines = linesOf(rows), noise = noiseOf(lines, staged);
   const out = ["The decision rule (the plan's \"The decision rule and the noise\"): X is ahead of Y where its quality is no worse and its cost lower; behind where its quality is worse or its cost higher; level where its quality is no worse and its cost level; else too few to tell.",
+    "Pairs use recorded labels only. Effective settings are unknown. Exclusions name each line and the missing or differing tool, model or effort.",
     `The noise, ${NOISE} (A built a second time) against A, over ${noise.lines} lines: the standard deviation of log(cost ${NOISE}/A) ${fmt(noise.logCost)}, of the difference in blocking findings ${fmt(noise.blocking)}, in the work done twice ${fmt(noise.twice)}; the judge ranks ${NOISE} above A in ${noise.above === null ? "-" : `${Math.round(noise.above * 100)}%`} of ${noise.ranked} lines ranked apart.`,
     ...comparisonLines(noise.comparison),
     noise.raised ? `The noise reads ${noise.comparison.verdict}, so the rule is too loose for it: the smallest cost difference that counts is raised from ${RULE.cost} to ${fmt(noise.cost, 3)} for every comparison below.`

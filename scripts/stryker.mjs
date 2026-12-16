@@ -1,16 +1,15 @@
 // Stryker run as a *mutation tool* (tasks/test-strength.md, "How strong the tests are"; #581): the core's own, as its
 // AGENTS.md names it, and one any project whose code is JavaScript or TypeScript, and whose tests are files run by
 // `node <file>`, or by its own vitest (`vitest run <file>`, with --runner vitest; #1274), may name too, with Stryker
-// installed where it says. Stryker puts faults into the lines named (more
-// kinds of fault than mutate.mjs, beside this file, puts in) and this script gives it what the core's measure needs:
+// installed where it says. Stryker puts faults into the lines named. This script supplies:
 // - the tests: Stryker's command runner runs, for each fault, this script again (with --tests), which runs the tests
-//   that name the fault's file (mutate.mjs's testsOf), one after the other until one fails, as mutate.mjs runs them:
+//   that name the fault's file one after the other until one fails (for --every see below):
 //   each is run once as it stands before a fault first reaches it (with no fault switched on), one that fails there
-//   or takes longer than LONGEST left out, and the run says so, and with a fault in it is held to mutate.mjs's limit,
+//   or takes longer than LONGEST left out, and the run says so, and with a fault in it is held to the time limit from limitOf,
 //   past which it is stopped and the fault counts as caught; Stryker's own first run, which only times the tests, runs
 //   none; a test node runs is given a preload (stryker-vm.mjs, beside this file) that hands the fault to the code it
 //   runs in a `vm` context, which holds no `process` to read it from (#1361, point 26);
-// - a working copy of the project's own (mutate.mjs's copyOf: a git worktree of HEAD with the files that differ from
+// - a working copy of the project's own (a git worktree of HEAD with the files that differ from
 //   it), in which Stryker changes the files in place, so the project's own files are never changed and its tests find
 //   git as they do in the project;
 // - the budget: past it Stryker is stopped, with every test it was running, and the faults it had not run stand in
@@ -23,27 +22,34 @@
 // Stryker itself is a tool that only runs, installed at one exact version from a lock file of the project's (the
 // core's: tests/mutation/), never with its install scripts (floor rules 7 and 15); --tool names that folder.
 //
-//   node core/scripts/stryker.mjs --tool <folder> [--runner vitest] --report <file> [--budget <seconds>] [<file>[:<first>-<last>],...]
+//   node core/scripts/stryker.mjs --tool <folder> [--runner vitest] --report <file> [--budget <seconds>] [--every] [<file>[:<first>-<last>],...]
 //       the faults on those lines, or with no file named every file of the config's "code" that is no test; the
 //       config is the one the shape check reads (shape.mjs, where()). A file of a language the core's list does not
 //       give Stryker (mutation-tools.json, beside this file) is left out, and the run says so, since a project in
 //       more than one is measured in its main language alone (#1247, point 5). A file Stryker never reads (in
 //       node_modules, say) is refused, with its mend, as are lines of a file one of whose lines ends by a lone CR,
 //       U+2028 or U+2029. The budget, where none is given, is MUTATE_BUDGET's, else none.
+//       For the audit's test record, --every runs all the tests that name or reach the file (including indirect
+//       imports), with node, and names every test that caught each fault once the run finishes.
 // Reads the project; writes the report, and its working copy, which it takes away. git, Node's own modules and
 // Stryker.
+// Last line: yes
+// Done: Keep unconfirmed catches out of both reports and the audit record. Never publish a partial list of catchers.
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { LONGEST, Refused, copyOf, fileWord, limitOf, partsOf, projectOf, refuse, run, stopAll, takeAway, testsOf, wantedOf } from "./mutate.mjs";
+import { LONGEST, copyOf, fileWord, limitOf, projectOf, run, stopAll, takeAway, testsAgainst } from "./mutation-run.mjs";
+import { recordScratch } from "./remove-worktree.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
+import { own } from "./own-mend.mjs";
 import { MIB, coreText, readOwn } from "./own-read.mjs";
+import { catchers, catchesAt, whole } from "./stryker-plugin.mjs";
 import { ACTIVE } from "./stryker-vm.mjs";
-import { linesOf, miscounted, told, untaken } from "./stryker-choice.mjs";
-import { CAUGHT, SURVIVED } from "./strength-report.mjs";
+import { linesOf, miscounted, partsOf, told, untaken } from "./stryker-choice.mjs";
+import { CAUGHT, Refused, SURVIVED, refuse } from "./strength-report.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -95,7 +101,7 @@ export function vitestAt(root) {
   } catch { return null; }
 }
 
-// One run of a test with `node`, its fault switched on or not: mutate.mjs's run, which stops past its time the test
+// One run of a test with `node`, its fault switched on or not: run stops a test past its time
 // and all it started, named in `groups` while it runs.
 async function once(test, seconds, env) {
   let at = null;
@@ -114,35 +120,53 @@ export function stopTests(dir) {
   }
 }
 
-// A test as it stands, run once for the whole run, the first fault that reaches it running it with no fault switched
-// on, and kept in the folder `asIs` for those after: { result, took }. Two faults that reach it at once may both run
-// it, each writing the same.
+// Each dispatcher is a separate process. Only the first to claim the test runs it as it stands. Its claim stays
+// in the scratch folder for the run. Others wait for the whole result, at most the test's limit and a second to
+// write it, in case the dispatcher itself stopped.
 export async function asItStands(test, asIs, run1 = once) {
   const at = path.join(asIs, `${Buffer.from(test).toString("hex")}.json`);
-  try { return JSON.parse(readOwn(at, { root: asIs })); } catch { /* (not yet run) */ }
+  const read = () => parseBounded(readOwn(at, { root: asIs }));
+  if (fs.existsSync(at)) return read();
+  try { fs.mkdirSync(`${at}.run`); } catch (e) {
+    if (e.code !== "EEXIST") throw e;
+    const until = Date.now() + (LONGEST + 1) * 1000;
+    while (!fs.existsSync(at) && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 50));
+    return read();
+  }
   const env = { ...process.env };
   delete env[ACTIVE];
-  const r = await run1(test, LONGEST, env), part = `${at}.${process.pid}`;
-  fs.writeFileSync(part, JSON.stringify(r));
-  fs.renameSync(part, at);
+  const r = await run1(test, LONGEST, env);
+  whole(at, r);
   return r;
 }
 
-// The tests of one fault run one after the other, each as it stands first, until one fails or runs past its limit:
-// the exit code Stryker's command runner reads, 1 where the fault was caught.
+// Record the first catch (all with --every) before returning 1. A launch failure returns 2 with its reason
+// and any catches already proved on this attempt. A retry starts without the previous attempt's evidence.
+// The reporter checks that record since Stryker itself treats both exits alike.
 export async function dispatch(map, active, run1 = once) {
   groups = map.groups ?? null;
   runner = map.runner ?? [];
+  const caught = [], at = catchesAt(map.plan, active);
+  if (active !== undefined && active !== "") fs.rmSync(at, { force: true });
   for (const test of testsFor(map, active)) {
     const was = await asItStands(test, map.asIs, run1);
-    if (was.result !== "passed") continue;
-    if ((await run1(test, limitOf(was.took), process.env)).result !== "passed") return 1;
+    const now = was.result === "passed" ? await run1(test, limitOf(was.took), process.env) : null;
+    const launchError = was.launchError || now?.launchError;
+    if (launchError) {
+      whole(at, { test, launchError, caught });
+      return 2;
+    }
+    if (!now || now.result === "passed") continue;
+    caught.push(test);
+    if (!map.every) break;
   }
-  return 0;
+  if (!caught.length) return 0;
+  whole(at, caught);
+  return 1;
 }
 
 // The tests left out, failing or past LONGEST as they stood, from the folder the faults kept them in.
-const leftOut = asIs => fs.readdirSync(asIs).filter(f => f.endsWith(".json")).map(f => [Buffer.from(f.slice(0, -5), "hex").toString(), parseBounded(readOwn(path.join(asIs, f), { root: asIs }))]).filter(([, r]) => r.result !== "passed").map(([t]) => t).sort();
+const leftOut = asIs => fs.readdirSync(asIs).filter(f => f.endsWith(".json")).map(f => [Buffer.from(f.slice(0, -5), "hex").toString(), parseBounded(readOwn(path.join(asIs, f), { root: asIs }))]).filter(([, r]) => !r.launchError && r.result !== "passed").map(([t]) => t).sort();
 
 // The run's options for Stryker: its command runner starting this script with --tests, in place in the working copy,
 // with the core's reporter and ignorer and nothing else; `mutate` the names as Stryker is told them (told).
@@ -183,42 +207,83 @@ export function counted(report) {
 // registry, as a job runs it before the strength check.
 export const installIn = folder => `npm ci --ignore-scripts --allow-git=none --allow-remote=none --allow-file=none --allow-directory=none --workspaces=false --prefix ${folder}`;
 
-// What the command line asks: { out, tool, bin, budget, vitest, named }, or a refusal.
+// What the command line asks: { out, tool, bin, budget, vitest, every, named }, or a refusal.
 function askedOf(argv) {
   const value = flag => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : null; };
   const out = value("--report"), tool = value("--tool"), budget = Number(value("--budget") ?? (process.env.MUTATE_BUDGET || Infinity));
-  if (!out || !tool || !(budget > 0)) refuse("Stryker's run was not told where Stryker is installed, where to write its report, or its budget in seconds", "run node scripts/stryker.mjs --tool <the folder Stryker is installed in> --report <file> [--budget <seconds>] [<file>[:<first>-<last>],...]");
-  const by = value("--runner");
+  if (!out || !tool || !(budget > 0)) refuse("Stryker's run was not told where Stryker is installed, where to write its report, or its budget in seconds", "run node scripts/stryker.mjs --tool <the folder Stryker is installed in> --report <file> [--budget <seconds>] [--every] [<file>[:<first>-<last>],...]");
+  const by = value("--runner"), every = argv.includes("--every");
+  if (every && by === "vitest") refuse("vitest reads a file as a filter, so --every cannot tell which file caught a fault", "omit --every for vitest, or use a runner that reports each test separately for the audit");
   if (by !== null && by !== "vitest") refuse(`Stryker's run was told to run its tests with ${by}`, "give --runner vitest, for tests vitest runs, or no --runner, for tests run by node <file>");
   const bin = path.resolve(tool, "node_modules", "@stryker-mutator", "core", "bin", "stryker.js");
   if (!fs.existsSync(bin)) refuse(`Stryker is not installed in ${tool}`, `install it there from its lock file, with no install scripts: ${installIn(tool)} (in the core: node scripts/install.mjs mutation)`);
   const flags = new Set(["--report", "--tool", "--budget", "--runner"]);
-  return { out: path.resolve(out), bin, budget, vitest: by === "vitest", named: argv.filter((a, i) => !flags.has(a) && !flags.has(argv[i - 1])) };
+  return { out: path.resolve(out), bin, budget, every, vitest: by === "vitest", named: argv.filter((a, i) => a !== "--every" && !flags.has(a) && !flags.has(argv[i - 1])) };
 }
 
 // The run's files in `scratch`: the tests of each file wanted, the folder the tests' runs as they stand are kept in,
 // the folder the tests running are named in, and Stryker's options. Gives the options' path and the first folder.
-function setUp(scratch, { wanted, parts, texts, testTexts, report, prefix }) {
+function setUp(scratch, { wanted, parts, project, every, report, prefix }) {
   const mapAt = path.join(scratch, "tests.json"), plan = path.join(scratch, "plan.json"), configAt = path.join(scratch, "stryker.json"), asIs = path.join(scratch, "as-is");
+  const { texts } = project, testsFor = testsAgainst(project, every);
   fs.mkdirSync(asIs);
   fs.mkdirSync(path.join(scratch, "groups"));
-  fs.writeFileSync(mapAt, JSON.stringify({ files: Object.fromEntries([...wanted.keys()].map(f => [f, testsOf(f, testTexts)])), plan, asIs, groups: path.join(scratch, "groups"), runner: prefix }));
+  fs.writeFileSync(mapAt, JSON.stringify({ files: Object.fromEntries(wanted.map(f => [f, testsFor(f)])), every, plan, asIs, groups: path.join(scratch, "groups"), runner: prefix }));
   // (each file's text as it stands, for the report: Stryker writes its own into the files in place)
   const sources = path.join(scratch, "sources.json"), lines = path.join(scratch, "lines.json"), took = path.join(scratch, "took");
-  fs.writeFileSync(sources, JSON.stringify(Object.fromEntries([...wanted.keys()].map(f => [f, texts[f]]))));
-  fs.writeFileSync(lines, JSON.stringify(linesOf(parts, [...wanted.keys()])));
-  fs.writeFileSync(configAt, JSON.stringify(optionsOf({ mutate: [...new Set([...wanted.keys()].map(told))], mapAt, scratch, report, plan, sources, lines, took })));
+  fs.writeFileSync(sources, JSON.stringify(Object.fromEntries(wanted.map(f => [f, texts[f]]))));
+  fs.writeFileSync(lines, JSON.stringify(linesOf(parts, wanted)));
+  fs.writeFileSync(configAt, JSON.stringify(optionsOf({ mutate: [...new Set(wanted.map(told))], mapAt, scratch, report, plan, sources, lines, took })));
   return { configAt, asIs, took, plan };
 }
 
 // The report of a run that measured nothing, in the open form strength.mjs reads.
 const EMPTY = `${JSON.stringify({ schemaVersion: "1", thresholds: { high: 80, low: 60 }, files: {} })}\n`;
+const rerun = every => `check the working folder and process limits for the dispatcher and its tests, then rerun${every ? " --every before using the test record" : " the mutation command"}`;
+
+// test-record.mjs treats even one named catch as a measurement of the whole suite. Publish the names together,
+// only on completion. Use short ids since the same test may catch thousands of faults.
+export function attributed(result, plan, c = counted(result), left = []) {
+  if (Object.keys(c).some(status => !["Killed", ...SURVIVED].includes(status))) return result;
+  const ids = new Map(), catches = new Map();
+  for (const file of Object.values(result.files)) for (const m of file.mutants) {
+    if (m.status !== "Killed") continue;
+    const { names, problem } = catchers(plan, m.id);
+    if (problem) refuse(problem, rerun(true));
+    catches.set(m, names.map(name => {
+      if (!ids.has(name)) ids.set(name, String(ids.size));
+      return ids.get(name);
+    }));
+  }
+  for (const [m, by] of catches) m.killedBy = by;
+  const tested = [...ids].map(([name, id]) => [name, { tests: [{ id, name }] }]);
+  return { ...result, testFiles: Object.fromEntries([...tested, ...left.map(name => [name, { tests: [] }])]) };
+}
+
+// Only the reporter's own dispatch problems survive in statusReason, including an incomplete --every list.
+export function checkDispatch(result, ended, every, warn = console.warn) {
+  for (const file of Object.values(result.files)) {
+    const problem = file.mutants.find(m => m.statusReason)?.statusReason;
+    if (!problem) continue;
+    if (ended) refuse(problem, rerun(every));
+    warn(own`warning: ${problem}. Mend: ${rerun(every)}`);
+    return;
+  }
+}
+
 // What the run says once it ends: the tests left out, and the counts, of every status the report holds, each as the
 // strength check counts it (strength-report.mjs): a fault Stryker passed over among those that survived.
-function said(report, { asIs, ended, files }) {
+function said(report, { asIs, ended, files, every, plan }) {
   if (!fs.existsSync(report)) fs.writeFileSync(report, EMPTY);
-  const c = counted(parseBounded(readOwn(report, { root: path.dirname(report), bound: 64 * MIB }))), all = Object.values(c).reduce((a, b) => a + b, 0), left = leftOut(asIs);
-  if (left.length) console.log(`left out, failing or past ${LONGEST} s as they stand: ${left.join(", ")}`);
+  const result = parseBounded(readOwn(report, { root: path.dirname(report), bound: 64 * MIB }));
+  const c = counted(result), all = Object.values(c).reduce((a, b) => a + b, 0), left = leftOut(asIs);
+  checkDispatch(result, ended, every);
+  if (every && ended) {
+    const final = attributed(result, plan, c, left);
+    if (final.testFiles) whole(report, final);
+    else console.log("no tests named for the record because a fault did not finish");
+  }
+  if (left.length) console.log(`left out, failing or past ${LONGEST} s as they stand: ${left.join(", ")}${process.env.CORE_OFFLINE ? " (the network is cut off here, so a test that reaches it may be among them)" : ""}`);
   if (!ended && !all) console.log("the budget ran out before Stryker had planned its faults: nothing was measured");
   const n = statuses => statuses.reduce((a, s) => a + (c[s] ?? 0), 0), others = Object.keys(c).filter(s => ![...CAUGHT, ...SURVIVED, "Pending"].includes(s));
   console.log(`stryker: ${all} faults in ${files} files: ${n(CAUGHT)} caught, ${n(SURVIVED)} survived${c.Ignored ? ` (${c.Ignored} passed over by Stryker, so run against no test)` : ""}, ${c.Pending ?? 0} not run${ended ? "" : " (the budget)"}${others.length ? `, ${n(others)} counted as neither (${others.join(", ")})` : ""}; the report is written`);
@@ -235,41 +300,56 @@ export function strykers(named, code, endings = ENDINGS) {
   return { named: parts.length && !mine.length ? null : mine, code: code.filter(ours), left };
 }
 
+// Select each source once even if several line ranges were requested.
+function wantedOf(parts, code) {
+  if (!parts) return code;
+  const wanted = [...new Set(parts.map(p => p.file))];
+  for (const file of wanted) {
+    if (!code.includes(file)) refuse(`${file} is no file of the code the shape check's config reads`, 'name a file of its "code" that is no test, with its lines as <file>:<first>-<last>');
+  }
+  return wanted;
+}
+
 // Refuses the run with what the choice gives ({ what, mend }), where it gives one.
 const unless = no => { if (no) refuse(no.what, no.mend); };
 
 async function main(argv) {
   const t = argv.indexOf("--tests");
   if (t >= 0) return dispatch(parseBounded(readOwn(argv[t + 1], { root: path.dirname(argv[t + 1]), bound: 64 * MIB })), process.env[ACTIVE]);
-  const { out, bin, budget, vitest, named: asked } = askedOf(argv), until = Date.now() + budget * 1000;
+  const { out, bin, budget, vitest, every, named: asked } = askedOf(argv), until = Date.now() + budget * 1000;
   const program = vitest ? vitestAt(".") : null;
   if (vitest && !program) refuse("the tests are to be run by vitest, and node_modules/vitest at the project's root names no program", "install the project's packages first (npm ci --ignore-scripts), as its job does before its tests, then run this again");
-  const project = projectOf(), { named, code, left } = strykers(asked, project.code), { texts, testTexts } = project;
+  const project = projectOf(), { named, code, left } = strykers(asked, project.code), { texts } = project;
   if (left.length) console.log(`left out, of languages the core's list does not give Stryker: ${left.join(", ")}`);
   if (named === null || !code.length) {
     fs.writeFileSync(out, EMPTY);
     console.log("stryker: no file of a language Stryker measures, so nothing was measured; the report is written");
     return 0;
   }
-  const wanted = wantedOf(named, code), parts = named.length ? partsOf(named) : null;
+  const parts = named.length ? partsOf(named) : null;
+  const wanted = wantedOf(parts, code);
   unless(miscounted(parts, texts));
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "stryker-")), copies = [];
-  const stop = () => { stopStryker(); stopTests(path.join(scratch, "groups")); stopAll(); takeAway(copies, scratch); process.exit(130); };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "stryker-")), copies = [], scratch = path.join(tmp, "run");
+  const made = new Map(), cleanup = () => takeAway(copies, tmp, undefined, { made });
+  const stop = () => { stopStryker(); stopTests(path.join(scratch, "groups")); stopAll(); cleanup(); process.exit(130); };
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stop);
+  let cleanupStatus;
   try {
-    copies.push(copyOf(path.join(scratch, "copy")));
-    const { configAt, asIs, took, plan } = setUp(scratch, { wanted, parts, texts, testTexts, report: out, prefix: program ? [program, "run"] : [] });
+    fs.mkdirSync(scratch);
+    recordScratch(made, scratch);
+    const dir = copyOf(path.join(tmp, "copy"), copies);
+    const { configAt, asIs, took, plan } = setUp(scratch, { wanted, parts, project, every, report: out, prefix: program ? [program, "run"] : [] });
     fs.rmSync(out, { force: true });
-    const ran = await stryker(bin, configAt, copies[0], (until - Date.now()) / 1000);
+    const ran = await stryker(bin, configAt, dir, (until - Date.now()) / 1000);
     stopTests(path.join(scratch, "groups"));
     if (ran.ended && ran.code !== 0) refuse(`Stryker ended with ${ran.code}: ${ran.out.trim().split("\n").slice(-12).join("\n")}`, "run the tests that name the files as they stand, and Stryker by hand with the options above, and mend what it says");
     // (asked once Stryker has planned its faults, ended or stopped: by then it has read every file it reads)
-    const missed = ran.ended || fs.existsSync(plan) ? untaken([...wanted.keys()], took) : null;
+    const missed = ran.ended || fs.existsSync(plan) ? untaken(wanted, took) : null;
     if (missed) fs.rmSync(out, { force: true });
     unless(missed);
-    said(out, { asIs, ended: ran.ended, files: wanted.size });
-  } finally { takeAway(copies, scratch); }
-  return 0;
+    said(out, { asIs, every, plan, ended: ran.ended, files: wanted.length });
+  } finally { cleanupStatus = cleanup(); }
+  return cleanupStatus;
 }
 
 if (started(import.meta.url)) {

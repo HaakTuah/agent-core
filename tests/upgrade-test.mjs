@@ -14,7 +14,7 @@
 // after it, the core's checks from plain git (scripts/check.mjs --own --own-repository, each project the owner's own)
 // run on a push to main and on a pull request of its own, its own workflows among them, one of which runs a check of
 // its copy with no install step (the case of
-// #1079), and no job that passed before fails after (release-trial.mjs, compared); in a new repository of each kind, as the
+// #1079), and no check regresses or disappears (release-trial.mjs, regressions); in a new repository of each kind, as the
 // kit at the commit under test writes it, every job passes (#1084), and each tool's skills stand in it (#1116). CodeQL is not run here, the
 // dependency review stands in by its lists over what a pull request brings into an npm lock file (#1310), and GitHub's API is a stand-in that gives the security-review check
 // one completed review; to the private project it answers as a private repository does, its own routes only as each job's
@@ -73,10 +73,12 @@ import { FOLDER, NOTICE, notesAt } from "../scripts/sync-notes.mjs";
 import { ASIDE } from "../scripts/sync-pins.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { licenceOk } from "../scripts/licences.mjs";
-import { compared } from "../scripts/release-trial.mjs";
+import { answerOf, growthSaid, said as measureSaid } from "../scripts/adoption.mjs";
+import { PARTS } from "../scripts/trial-fixtures.mjs";
+import { fixtureLosses, fixtureVerdicts } from "../scripts/release-trial.mjs";
 import { adoptionAnswerOf } from "../scripts/trial-adoption.mjs";
 import { evaluate, pathsLetThrough, runWorkflow } from "../scripts/workflow-run.mjs";
-import { eventFile } from "../scripts/check.mjs";
+import { eventFile, HOST_OWN } from "../scripts/check.mjs";
 import typesStep from "../scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs";
 import pythonStep, { PYTHON_STEP } from "../scripts/steps/833-the-project-s-own-python-has-its-types-checked.mjs";
 import { leftOut } from "../scripts/reading.mjs";
@@ -88,7 +90,6 @@ const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   $
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // The part asked for: all of it where none is named.
 const [flag = "--part", PART = "all", ...more] = process.argv.slice(2);
-const PARTS = ["older-npm", "older-dotnet", "older-pre", "newer-npm", "newer-dotnet"];
 if (flag !== "--part" || !["all", "older", "newer", ...PARTS].includes(PART) || more.length) {
   console.error(`FAIL: the upgrade test takes --part all, older, newer or one of ${PARTS.join(", ")}, and nothing else. Mend: run node tests/upgrade-test.mjs, or name one of those parts after --part`);
   process.exit(2);
@@ -228,10 +229,22 @@ console.log(`the releases started from: ${starts.map(t => `${t} (${git(theCore, 
 // to this core; its seconds to that verdict and the bytes a builder reads at its start are read beside the newest
 // release's, whose growth the script names and fails nothing on (that reading: tests/init-test.mjs).
 if (inPart("newer", KIND_JS)) {
+  const hasGrowthSummary = (out, adoption) => Array.isArray(adoption?.grew)
+    && out.split(/\r?\n/u).includes(growthSaid(adoption, names => `grew: ${names}, to be named to the owner with the release`));
+  const current = { sha: head, verdict: "attached: yes", seconds: 10, bytes: 39000 };
+  const previous = { ...current, sha: "1".repeat(40) };
+  const stopped = { ...previous, verdict: null, seconds: 0, wrong: "starter stopped" };
+  const name = starts.at(-1);
+  for (const before of [{ ...previous, bytes: null }, stopped, { ...stopped, bytes: null }]) {
+    const { adoption } = adoptionAnswerOf(answerOf(current, before, name), head);
+    const summary = measureSaid(current, before, name).lines.join("\n");
+    ok(hasGrowthSummary(summary, adoption) && !hasGrowthSummary("neither grew", adoption),
+      "the upgrade check accepts the summary when baseline evidence is missing", summary);
+  }
   const m = node(theCore, path.join(theCore, "scripts", "adoption.mjs"));
   const line = /^taking the core at ([0-9a-f]{7}): attached: yes in [\d.]+ s from an empty repository; a builder reads \d+ bytes at its start$/mu.exec(m.out);
-  ok(m.status === 0 && line?.[1] === head.slice(0, 7) && m.out.includes(`\nbeside ${starts.at(-1)} (`) && /^(neither grew|grew: .*)$/mu.test(m.out) && git(theCore, "worktree", "list").split("\n").length === 1, `taking the core at the commit under test ends with attached: yes, timed and its builder's start read beside ${starts.at(-1)}'s, the worktrees taken out again`, m.out);
   const { adoption } = adoptionAnswerOf(m.out, head);
+  ok(m.status === 0 && line?.[1] === head.slice(0, 7) && m.out.includes(`\nbeside ${name} (`) && hasGrowthSummary(m.out, adoption) && git(theCore, "worktree", "list").split("\n").length === 1, `taking the core at the commit under test ends with attached: yes, timed and its builder's start read beside ${name}'s, the worktrees taken out again`, m.out);
   ok(adoption?.verdict === "attached: yes" && adoption.beside === String(starts.at(-1)) && Array.isArray(adoption.grew), "its last line is what a release's trial records of it, read by the trial's own reader (#1113)", m.out);
   console.log(m.out.trim());
 }
@@ -383,14 +396,18 @@ function unlikeNew(p) {
 // The core's checks from plain git (scripts/check.mjs, at the commit under test) in the project, its own workflows too,
 // as GitHub would run them for a push to main or, with `baseSha`, a pull request: each job's verdict by its place, and
 // what it printed (#1084).
-function verdictsOf(p, baseSha = null) {
+function verdictsOf(p, baseSha = null, fresh = false) {
   const file = path.join(tmp, `${p.name}-verdicts-${++runs}.json`);
   // (from this clone, which holds the commit under test and its installed packages, as a pipeline runs it from a clone of
   // the core; the core's address leads to the scratch core)
   const r = spawnSync(process.execPath, [path.join(root, "scripts", "check.mjs"), "--own", "--own-repository", "--verdicts", file, ...(baseSha ? ["--base", baseSha] : [])],
     { cwd: p.dir, env: { ...base, ...sdkEnv, PERSONAL_TERMS: terms }, encoding: "utf8", maxBuffer: 1 << 28 });
-  let verdicts = {};
-  try { verdicts = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* (none written: the run stopped before its end) */ }
+  // Read the triggered jobs independently, including the older kit's. No PR description was supplied.
+  const expected = started(checks(p, baseSha ? "pull_request" : "push", git(p.dir, "rev-parse", "HEAD"), { baseSha, dry: true }))
+    .filter(job => !HOST_OWN[job.split("/")[0]] && !job.startsWith("pr-description.yml/"));
+  let text;
+  try { text = fs.readFileSync(file, "utf8"); } catch { /* Missing evidence fails below. */ }
+  const verdicts = fixtureVerdicts(text, r.status, expected, fresh);
   return { verdicts, out: `${r.stdout}${r.stderr}` };
 }
 const OWN_CHECKS = ["name: own-checks", "", "on:", "  pull_request:", "  push:", "    branches: [main]", "", "permissions:", "  contents: read", "", "jobs:", "  own:", "    runs-on: ubuntu-latest", "    timeout-minutes: 5", "    steps:",
@@ -733,12 +750,6 @@ function upgrade(p, from, ownChanges, expect) {
   const afterSync = trial ? { push: verdictsOf(p) } : null;
   if (trial) { own(main1, ownChanges[0][1]); afterSync.pr = verdictsOf(p, main1); }
   git(p.dir, "checkout", "-q", "main");
-  for (const [event, said] of trial ? [["push", "a push to main"], ["pr", `a pull request of its own that ${ownChanges[0][0]}`]] : []) {
-    const c = compared(baseline[event].verdicts, afterSync[event].verdicts);
-    ok(afterSync[event].verdicts["own-checks.yml/own"] === "passed" && Object.keys(afterSync[event].verdicts).some(j => j.startsWith("core.yml/")) && !c.failedAfter.length && !c.failedAfterAlone.length,
-      `${p.name}: on ${said}, check.mjs runs its own workflows with the core's, and no check that passed before the sync fails after it (${c.passedBoth.length} passed, ${c.failedBoth.length} failed both)`,
-      `${[...c.failedAfter, ...c.failedAfterAlone].join("\n")}\n${JSON.stringify(afterSync[event].verdicts)}\n${afterSync[event].out.slice(-2500)}`);
-  }
   // (the workflow taken out again on main, so the steps read below find the project as before: sync step 610 would ask it
   // for the install step, which the case of #1079 leaves out on purpose)
   git(p.dir, "rm", "-q", ".github/workflows/own-checks.yml");
@@ -747,8 +758,8 @@ function upgrade(p, from, ownChanges, expect) {
   if (trial && from.tag === starts.at(-1)) {
     // (and a new repository of its kind, as the kit at the commit under test writes it: every check passes)
     git(p.newDir, "commit", "-q", "-m", "the starter kit");
-    const fresh = verdictsOf({ name: `${p.name}-new`, dir: p.newDir });
-    ok(Object.keys(fresh.verdicts).length > 0 && !compared({}, fresh.verdicts).failedAfterAlone.length, `${p.name}: in a new repository of its kind, check.mjs runs every check, and each passes (${Object.keys(fresh.verdicts).length} jobs)`, `${JSON.stringify(fresh.verdicts)}\n${fresh.out.slice(-2500)}`);
+    const fresh = verdictsOf({ ...p, dir: p.newDir }, null, true);
+    ok(fresh.verdicts, `${p.name}: in a new repository of its kind, check.mjs runs every check and each passes`, fresh.out.slice(-2500));
   }
   if (process.platform !== "win32") { // (the run is GitHub's, on Linux; its script starts gh as a program, which a stand-in on Windows cannot be)
     const daily = checks(p, "schedule", main1);
@@ -757,13 +768,23 @@ function upgrade(p, from, ownChanges, expect) {
   }
 
   // its own pull requests after the sync: they pass, and start no job they did not start before it
+  let first;
   for (const [what, change] of ownChanges) {
     const results = checks(p, "pull_request", own(main1, change), { baseSha: main1 });
+    first ??= results;
     const before = was.find(([w]) => w === what)[1];
     ok(!failures(results), `${p.name}: a pull request of its own that ${what} passes every check after the sync`, failures(results));
     const more = started(results).filter(w => !before.includes(w));
     ok(!more.length, `${p.name}: and starts no job it did not start before the sync (${started(results).length} now, ${before.length} before)`, more.join("\n"));
     for (const [holds, said] of expect(results, what)) ok(holds, `${p.name}: on a pull request that ${what}, ${said}`);
+  }
+
+  if (trial) for (const [event, results] of [["push", onPush], ["pr", first]]) {
+    const before = baseline[event], after = afterSync[event];
+    const losses = fixtureLosses(before.verdicts, after.verdicts, step => from.tag === FIXED && ran(results, "core.yml", step));
+    ok(!losses.length,
+      `${p.name}: ${event} before and after the sync, check.mjs measures its own and core jobs without regression`,
+      `${losses.join("\n")}\nBefore: ${before.out.slice(-1400)}\nAfter: ${after.out.slice(-1400)}`);
   }
 
   // its hooks, as Claude Code runs them: from main's copy, through the commands of its settings

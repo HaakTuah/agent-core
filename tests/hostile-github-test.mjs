@@ -5,7 +5,7 @@
 // takes nothing of it as a pass or a value: core-moved.mjs (with a stand-in git and gh), releases.mjs and release.mjs
 // (in a scratch repository), wait.mjs, stalled.mjs, core-cost.mjs, clean-merges.mjs, look.mjs's checksOf and
 // tools-offer.mjs's openFrom (an issue's state), and owner-settings.mjs's statesOf, readHost and shown (a repository's
-// settings, its default branch's rules and its secrets' names), and merge-line.mjs's facts (a branch's rules and protection, an
+// settings, its default branch's rules and its secrets' names), the CI observations CLI's jobs export, and merge-line.mjs's facts (a branch's rules and protection, an
 // organisation's plan, the default branch's name, newest commit and runs) and its cancelling's reading of queued runs and pull requests.
 // workflow-run.mjs reads no answer of GitHub's (its contexts are the caller's). Test data is made up. Run by the core's
 // tests workflow (.github/workflows/tests.yml). Git and Node's own modules.
@@ -23,13 +23,14 @@ import { OWN, held } from "../scripts/release.mjs";
 import { read as runnersRead } from "../scripts/runners.mjs";
 import { line, measure, median, waited } from "../scripts/wait.mjs";
 import { openPulls, print, stalled } from "../scripts/stalled.mjs";
-import { priced, reading, readings, sessionOf } from "../scripts/core-cost.mjs";
+import { priced, reading, readings } from "../scripts/core-cost.mjs";
 import { isGits, proved } from "../scripts/clean-merges.mjs";
 import { checksOf } from "../scripts/look.mjs";
 import { writersOf } from "../scripts/review-writers.mjs";
 import { openFrom } from "../scripts/tools-offer.mjs";
 import { SETTINGS, checklist, readHost, shown, statesOf } from "../scripts/owner-settings.mjs";
 import { mended } from "../scripts/mend.mjs";
+import { STDIN } from "../scripts/own-read.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { cancel, facts, follows } from "../scripts/merge-line.mjs";
 import { visible } from "../scripts/guards.mjs";
@@ -45,6 +46,28 @@ const runs = list => ({ total_count: list.length, workflow_runs: list });
 const scratch = scratchDir("hostile-github-test-");
 const big = "x".repeat(4 << 20), UNREAD = "the list of the checks on it could not be read", NONE = "no check has passed on it yet", HEADS = "\trefs/heads/main\n";
 const script = name => fileURLToPath(new URL(name, new URL("../scripts/", import.meta.url)));
+
+// ---- the jobs export on standard input ----
+{
+  const file = path.join(scratch, "jobs.json");
+  fs.writeFileSync(file, "");
+  for (const kind of ["empty", "oversized"]) {
+    // Valid JSON one byte past the limit distinguishes the size guard from the parser.
+    if (kind === "oversized") {
+      fs.writeFileSync(file, Buffer.alloc(STDIN - 1, " "));
+      fs.appendFileSync(file, "[]");
+    }
+    const fd = fs.openSync(file, "r");
+    try {
+      const result = spawnSync(process.execPath, [script("ci-observations.mjs"), repo, "42"], {
+        encoding: "utf8", stdio: [fd, "pipe", "pipe"], timeout: 5000,
+      });
+      ok(!result.error && result.status === 1 && result.stdout === ""
+        && /^FAIL the jobs export could not be read\. Mend: [^\r\n]+$/u.test(result.stderr.trim()),
+      `the CI observations CLI refuses ${kind} input with its mend within five seconds`);
+    } finally { fs.closeSync(fd); }
+  }
+}
 
 // ---- too long ----
 {
@@ -62,7 +85,7 @@ const script = name => fileURLToPath(new URL(name, new URL("../scripts/", import
   ok(Date.now() - t0 < 5000 && found === "50001" && pass.length === 0 && cut.join() === "50001 runs stand on it and 50000 were read" && wait === 7200 && lanes.length === 25000 && lanes.every(l => l.own) && rows.length === 25000 && read === null,
     "fifty thousand issues, runs, checks, lanes and descriptions, and lines of megabytes, are read in seconds and rightly");
   let calls = 0;
-  const page = Array.from({ length: 100 }, (_, k) => ({ merged_at: at(k % 20), updated_at: at(20), head: { sha: A } }));
+  const page = Array.from({ length: 100 }, (_, k) => ({ number: k + 1, base: { ref: "main" }, merged_at: at(k % 20), updated_at: at(20), head: { sha: A } }));
   const t1 = Date.now(), m = measure({ repo, count: 30, gh: route => (calls++, route.includes("/pulls?") ? JSON.stringify(page) : JSON.stringify({ check_runs: [{ started_at: at(1), completed_at: at(2), conclusion: "success" }] })) });
   ok(Date.now() - t1 < 5000 && m.read === 30 && m.median === 3600 && calls <= 41, "a list of pull requests longer than asked: only the count asked is read, ten pages at most");
 }
@@ -89,8 +112,8 @@ ok(openIssue([issueLine(1, BOT, `${TITLE}<script>`), issueLine(2, `${BOT}<b>`, T
 ok(["release-1<script>", "<b>release-1</b>", "release-1\n", "release-١"].every(n => !RELEASE.test(n)), "a tag with markup, a line break or another script's digit is no release");
 ok(held(runs([run("<script>x</script>", "completed", "failure"), run("r", "completed", "failure", `${OWN}<b>`)])).join() === "<script>x</script>: failure,r: failure", "a run's name or path with markup holds the release, as text");
 ok(!/[\u0000-\u001f]/.test(print([{ number: 1, ref: "a\u001b[2Jb", title: "<script>\r\nx", at: at(0), waited: 9 }], 1, 3).split("\n")[1]), "a lane's branch and title are printed with no control character");
-ok(readings([[1, "a-stranger/a-project", "Session so far: 1 answers\nclaude.ai/code/session_a1"]], repo, 1).length === 0 && sessionOf("<!-- claude.ai/code/session_<script> -->") === "",
-  "a fork's description is not read; a session link with markup names none");
+ok(readings([[1, "a-stranger/a-project", "Session so far: 1 answers\nclaude.ai/code/session_a1"]], repo, 1).length === 0 && reading("<!-- claude.ai/code/session_<script> -->") === null,
+  "a fork's description is not read; a session link with markup supplies no reading");
 ok(checksOf([run("x", "completed", "failure")], { total_count: 1, state: "<script>" }) === "red", "a status with markup does not turn a failed run green");
 
 // ---- a file path ----
@@ -177,7 +200,7 @@ if (process.platform !== "win32") {
     fs.writeFileSync(path.join(dir, "issues"), issues);
     fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh\ncat "${path.join(dir, "main")}"\n`, { mode: 0o755 });
     // (the checks of main's commits, asked of the host, all passed: the newest whose did is what the project takes)
-    fs.writeFileSync(path.join(dir, "green"), JSON.stringify({ total_count: 1, workflow_runs: [{ name: "tests", path: ".github/workflows/tests.yml", status: "completed", conclusion: "success" }] }));
+    fs.writeFileSync(path.join(dir, "green"), JSON.stringify({ total_count: 1, workflow_runs: [{ name: "tests", path: ".github/workflows/tests.yml", event: "push", status: "completed", conclusion: "success" }] }));
     fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\nprintf 'gh %s\\n' "$*" >> "${log}"\ncase "$2" in *actions/runs*) cat "${path.join(dir, "green")}"; exit 0;; esac\n[ "$1" = api ] && cat "${path.join(dir, "issues")}"\nexit 0\n`, { mode: 0o755 });
     const r = spawnSync(process.execPath, [script("./core-moved.mjs")], { cwd: dir, encoding: "utf8", env: { PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: repo, TMPDIR: dir } });
     return { status: r.status, out: `${r.stdout}${r.stderr}`, calls: fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "" };
@@ -207,7 +230,7 @@ if (process.platform !== "win32") {
 // ---- nothing at all ----
 for (const v of [undefined, null, "", [], {}]) {
   const what = JSON.stringify(v) ?? "undefined";
-  ok(held(v).join() === UNREAD && !RELEASE.test(v) && reading(v) === null && sessionOf(v) === "" && proved(v, v, scratch, A).length === 0,
+  ok(held(v).join() === UNREAD && !RELEASE.test(v) && reading(v) === null && !priced(readings([[1, repo, v]], repo, 1)).size && proved(v, v, scratch, A).length === 0,
     `an answer of ${what} holds the release, and proves and reads nothing`);
 }
 ok(held(runs([])).join() === NONE && held(runs([run("release", "completed", "success", OWN)])).join() === NONE, "no run, or only the release's own: none passed");

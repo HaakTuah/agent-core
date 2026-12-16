@@ -11,7 +11,7 @@ import { tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const shown = fns => fns.map(f => `${f.name}:${f.line}:${f.lines}:${f.depth}:${f.branches}`);
+const shown = fns => fns?.map(f => `${f.name}:${f.line}:${f.lines}:${f.depth}:${f.branches}`) ?? "functions unavailable";
 
 // ---- Python ----
 const handler = `import os, a.b as c
@@ -90,8 +90,11 @@ ok(same(shown(readPython(pySized(pyUnder)).functions), [`f:${pyUnder + 1}:2:0:0`
   "Python: a file past the largest the grammar is given is lost unread, and one under it is read whole");
 // (and one within the largest size whose tree holds more nodes than the most a reader walks: #880)
 const pyNodes = n => `x = ${"a,".repeat(n)}\ndef f():\n    pass\n`;
-ok(pyNodes(MOST_NODES / 2 + 100).length <= LARGEST.python && readPython(pyNodes(MOST_NODES / 2 + 100)).functions === null && same(shown(readPython(pyNodes(MOST_NODES / 4)).functions), ["f:2:2:0:0"]),
-  "Python: a file within the largest size whose tree holds more nodes than the most a reader walks is lost unread, and one under it is read whole");
+const pyAbove = pyNodes(MOST_NODES / 2 + 100);
+const pyRejected = pyAbove.length <= LARGEST.python && readPython(pyAbove).functions === null;
+const pyBelow = pyRejected && shown(readPython(pyNodes(MOST_NODES / 4)).functions);
+ok(pyRejected && same(pyBelow, ["f:2:2:0:0"]),
+  "Python: a file within the largest size whose tree holds more nodes than the most a reader walks is lost unread, and one under it is read whole", pyRejected ? JSON.stringify(pyBelow) : "the larger tree did not meet the rejection check");
 const pyStarted = Date.now();
 const pyHostile = [`def f():\n    x = ${"([{".repeat(160000)}\n`, `def f():\n    ${"['".repeat(240000)}\n`].map(t => readPython(t).functions);
 ok(pyHostile.every(f => f === null) && Date.now() - pyStarted < 10000, `Python: brackets and strings that never close are lost within the grammar's budget (${Date.now() - pyStarted} ms)`);

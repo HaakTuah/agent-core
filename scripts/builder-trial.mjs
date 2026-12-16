@@ -5,16 +5,15 @@
 //             `bug`, else "tests" where more than half of the lines it changes lie under tests/; a line "Trial kind:
 //             bug fix", "tests" or "neither" in its description overrides what was read;
 //   model     is the one of Sonnet and Opus its description's first line names (a Sonnet builder's says so:
-//             tools/claude.md, "Who to call"), else the one of them its session-cost line names alone, of the pull
-//             request's own share where the line gives it (#1051), else of the session's; else not read;
+//             tools/claude.md, "Who to call"), else a single family on its validated PR share (#1051), else unknown;
 //   effort    is the one of "at medium" and "at high" its first line names, read with --effort alone (the second trial, Sonnet
 //             at medium against Sonnet at high, whose builders' first lines name it), since no record holds it.
 // The groups set against each other: Sonnet and Opus, or with --effort Sonnet at medium and Sonnet at high. For each
 // kind and group it prints the pull requests and the mean, per pull request, of the findings its reviews raised
 // (blocking and other, of review-record.mjs's five; a pull request with a review that ran and whose count was not read
 // is left out of it), the blocking ones among them, its rounds of review, the bugs tied to it that reached `main` all
-// the same, and what it cost (core-cost.mjs, priced: its own share where its line gives one, else what its session's
-// line rose by; answers, output and tokens carried in), each
+// the same, and what it cost (core-cost.mjs, priced: only historical PR shares estimate answers, output
+// and tokens carried in), each
 // over the pull requests it could be read for. Then, for each kind, on findings, rounds and bugs alone, whether the
 // first group comes out worse than the second: its mean above the other's by more than twice the standard error of
 // the difference. The bug fixes' verdicts decided the first trial, since tests were Sonnet's already; in the second,
@@ -24,7 +23,7 @@
 //   node core/scripts/builder-trial.mjs [--since YYYY-MM-DD] [--effort --since YYYY-MM-DD] [--owner login]
 //
 // #2463's arms, which read each pull request as these trials do: cheaper-trial.mjs, beside this file.
-import { DAY, grid, priced, readings } from "./core-cost.mjs";
+import { DAY, grid, priced, reading, readings } from "./core-cost.mjs";
 import { FIVE, bugs, findingsOf, gather, perPull, reviewEvents } from "./review-record.mjs";
 import { roundsOf } from "./review-rounds.mjs";
 import { started } from "./started.mjs";
@@ -42,9 +41,6 @@ const DECIDE = ["findings", "rounds", "bugs"]; // (#767, point 3; the cost is gi
 
 export const lines = body => String(body ?? "").replaceAll("\r", "").split("\n");
 
-// The one of `names` that `text` names, or null where it names none or more than one.
-export const oneOf = (text, names = BUILDERS) => { const said = names.filter(b => new RegExp(`\\b${b}\\b`, "iu").test(text)); return said.length === 1 ? said[0] : null; };
-
 // The blocking points of a pull request's reviews (review-record.mjs's perPull, its reviews each counted once: FIVE),
 // null where a review that ran was not read for them, since an unknown is never counted as none; all its findings,
 // blocking and other: review-record.mjs's findingsOf.
@@ -57,21 +53,17 @@ export const effortOf = body => { const said = [...(lines(body).find(l => l.trim
 // The group a pull request (with its model and effort) stands in, of GROUPS' `mode`, or null where it stands in none.
 export const groupOf = (p, mode) => mode === "effort" ? (p.model === "Sonnet" && p.effort ? `Sonnet at ${p.effort}` : null) : p.model;
 
-// What stands between the first "(" from `at` and the ")" after it, or null where none closes.
-const within = (s, at = 0) => { const i = s.indexOf("(", at), j = i < 0 ? -1 : s.indexOf(")", i); return j < 0 ? null : s.slice(i + 1, j); };
+// A session may span several builders. Only the validated share can supply a family.
+export const familiesOf = body => reading(body)?.own?.families ?? null;
 
-// The families a text's cost line names, of the pull request's own share where the line gives it, else of the session's:
-// "" where it names none, null where it has no line.
-export function familiesOf(body) {
-  const cost = lines(body).find(l => l.startsWith("Session so far: "));
-  const head = cost && /This pull request: [\d,]+ answers \(/u.exec(cost);
-  return cost ? (head ? within(cost, head.index + head[0].length - 1) : null) ?? within(cost) ?? "" : null;
-}
-
-// Who built a pull request, of `names`, from its description: the first line's builder, else the cost line's, else null.
 export function builderOf(body, names = BUILDERS) {
-  const families = familiesOf(body);
-  return oneOf(lines(body).find(l => l.trim()) ?? "", names) ?? (families === null ? null : oneOf(families, names));
+  const first = lines(body).find(l => l.trim())?.trim() ?? "";
+  if (!first.includes("Session so far:")) {
+    const declared = names.filter(b => new RegExp(`\\b${b}\\b`, "iu").test(first));
+    if (declared.length) return declared.length === 1 ? declared[0] : null;
+  }
+  const family = familiesOf(body);
+  return names.includes(family) ? family : null;
 }
 
 // The kind of a pull request's work, from its description, the issues labelled `bug` (a Set of their numbers) and the
@@ -119,13 +111,13 @@ export function print(repo, since, pulls, mode = "model") {
   // (the twenty the trial waits for: Sonnet's in the first, those of both efforts together in the second)
   const built = pulls.filter(p => mode === "effort" ? p.group !== null : p.group === first), unread = pulls.filter(p => p.group === null);
   const out = [`The ${mode === "effort" ? "second trial of #767, of effort alone" : "trial of #767"} in ${repo}, from ${since}: bug fixes and reworks of tests, by who built them. ${mode === "effort" ? `${first} and ${second.replace(/^Sonnet /u, "")}` : first} built ${built.length} of the ${WANTED} the trial waits for, ${built.filter(p => p.kind === "bug fix").length} of them bug fixes.`,
-    "Each a mean per pull request, over those it was read for (how many: in brackets).", ""];
+    "Means over PRs with evidence (sample size in brackets). Token and answer estimates use reported PR shares only.", ""];
   out.push(grid([["", "pull requests", ...MEASURES.map(([, name]) => name)],
     ...KINDS.flatMap(kind => [first, second].map(group => { const ps = of(kind, group);
       return [`${kind}, ${group}`, String(ps.length), ...MEASURES.map(([key]) => { const v = values(ps, key); return v.length ? `${fmt(mean(v))} (${v.length})` : "-"; })]; }))]));
   out.push("", `${first} against ${second}, kind by kind, on what decides the trial: a measure is worse where ${first}'s mean is above ${second}'s by more than twice the standard error of the difference.`);
   for (const kind of KINDS) out.push(`- ${kind}: ${DECIDE.map(key => `${MEASURES.find(([k]) => k === key)[1]} ${verdict(values(of(kind, first), key), values(of(kind, second), key))}`).join("; ")}`);
-  if (unread.length) out.push("", `In neither group (no first line naming ${mode === "effort" ? "Sonnet and one effort" : "Sonnet or Opus, nor a cost line naming one alone"}): ${unread.map(p => `#${p.number}`).join(", ")}`);
+  if (unread.length) out.push("", `In neither group (no first line naming ${mode === "effort" ? "Sonnet and one effort" : "Sonnet or Opus, nor a valid PR share naming one alone"}): ${unread.map(p => `#${p.number}`).join(", ")}`);
   return out.join("\n");
 }
 
@@ -160,7 +152,8 @@ function trialRow(m, mode, read) {
 export function readAll(since, by, fail) {
   const g = gather(since, by, fail);
   const rows = pages(`repos/${g.repo}/pulls?state=all&sort=created&direction=desc`, ".[] | [.number, (.head.repo.full_name // \"\"), (.body // \"\")] | @json");
-  return { ...g, bodies: new Map(rows.map(([number, , body]) => [number, body])), took: priced(readings(rows, g.repo, Math.min(...g.merged.map(m => m.number)))),
+  const bodies = new Map(), pulls = readings(rows, g.repo, Math.min(...g.merged.map(m => m.number)));
+  return { ...g, bodies, took: priced(pulls, undefined, bodies),
     bugSet: new Set(g.labelled.map(b => b.number)), tied: bugs(g.issues, g.issueComments, new Map(g.merged.map(m => [m.number, m])), g.owner).byPull };
 }
 

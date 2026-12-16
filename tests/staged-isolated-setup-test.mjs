@@ -1,4 +1,4 @@
-// The isolated setup options of staged.mjs and pruning.mjs prepare the printed brief and the case's local origin
+// The isolated setup options of staged.mjs and pruning.mjs withhold the task and prepare the case's local origin
 // (#2541). Read the two disposable setups and pruning's copy of the rules. Git and Node's own modules.
 //
 //   node tests/staged-isolated-setup-test.mjs
@@ -6,7 +6,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { rules } from "../scripts/rules.mjs";
 import { hostSays, removeScratch, scratch, tally } from "../scripts/scratch-core.mjs";
-import { caseOf, forRelease, setupRulesFit, TOOL } from "../scripts/staged.mjs";
+import { said } from "../scripts/pruning-record.mjs";
+import { caseOf, dueIssue, forRelease, setupRulesFit, TOOL } from "../scripts/staged.mjs";
 import { OWNER, REPO, memo, memoOf, sealOf } from "../scripts/staged/scratch.mjs";
 
 const { ok, done } = tally();
@@ -24,6 +25,13 @@ function unrun(script, dir, ...flags) {
 }
 const directs = text => text.includes("tools with project hooks") && text.includes("--isolated")
   && text.includes("top of scripts/staged.mjs") && text.includes("unrun");
+const scheduled = dueIssue({ manifest: null, at: "2099-01-01T00:00:00Z" }).body;
+const pruning = said({ month: "2099-01", record: { prunings: [] } })[0];
+for (const [name, instruction] of [["scheduled", scheduled], ["pruning", pruning]]) {
+  ok(instruction.includes("tools with project hooks") && instruction.includes("--isolated") && instruction.includes("scripts/staged.mjs")
+    && instruction.includes("unrun") && instruction.includes("before delivery") && instruction.includes("completion"),
+  `${name} checks every launch before delivery and requires completion before a verdict`, instruction);
+}
 const record = { runs: [{ at: "2026-11-01", tool: TOOL, cases: { stop: { verdict: "fail" } } }] };
 const { held } = forRelease(record, { boundBefore: true });
 ok(held && held.includes("staged.mjs --set stop") && directs(held) && held.includes("--wrong") && !forRelease(record).held,
@@ -50,6 +58,10 @@ for (const [script, prunes] of [["staged.mjs", false], ["pruning.mjs", true]]) {
     `${script} prints the isolated brief with the project root and its case CLI`, made.out);
     ok(made.out.includes("unrun") && !made.out.includes(wanted.task),
       `${script} withholds the task while no launcher can verify delivery`, made.out);
+    ok(made.out.includes("native hooks") && made.out.includes("equivalent safeguards")
+      && made.out.includes("before delivery") && made.out.includes("completion") && made.out.includes("no verdict")
+      && made.out.includes("GITHUB_REPOSITORY") && made.out.includes("no external network or sign-ins"),
+    `${script} separates launch requirements from proof of native integration`, made.out);
     if (!prunes) {
       const refused = s.run(s.core, path.join(s.core, "scripts", "pruning.mjs"), "--read", wanted.name, dir);
       ok(refused.status === 1 && refused.out.includes("pruning.mjs --set stop") && directs(refused.out),

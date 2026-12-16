@@ -2,9 +2,9 @@
 # this file), with the script from its source (scripts/security-review.mjs on main). It marks each open pull
 # request's head commit with whether its security review has run, when the pull request opens, at each push and
 # whenever a review's comment arrives, and at each push to main sets a pure revert's pass back to waiting (#309). This repository only; no project calls it. What it may do and what keeps it
-# safe is in that workflow's header: it reads, and writes one commit status, with no secret. Not advisory here: the
-# status waits until the review has run, so that the core's ruleset can require it, the core first (#99); a project's
-# stays advisory until its owner turns that off and requires it.
+# safe is in that workflow's header: it reads, and writes two commit statuses, with no secret. Both statuses report actual waits.
+# The core's ruleset does not require them. The session merging verifies both against the latest
+# independent assessment, base and head. A project's caller can still make them advisory.
 # Before it, the core's queue-only.yml proves a pull request queue-only (floor rule 8; #750), in a job of its own whose
 # token may read issues, which the shared workflow's may not, and hands the head it proved to that workflow (its input
 # "queue"), as a project's caller does (setup/template/workflows/security-review.yml.tmpl).

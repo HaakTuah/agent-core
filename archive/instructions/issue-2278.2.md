@@ -16,3 +16,4 @@ The index, and how an item is written: `archive/instructions.md`.
      `roles/adviser.md`, and the network's part, its default and its setting, of "A host the network refuses is read by
      the adviser" in `tasks/ways.md`, "Nothing stays unique to one account or session" in `roles/shared/inbox.md`, and
      the clause on another owner's project in "No one is asked before a read" in `roles/shared/how-to-work.md`.
+     Changed by: #2697.9.

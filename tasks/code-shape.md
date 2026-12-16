@@ -1,10 +1,12 @@
 # How code is put together
 
 Read when a system is designed, added or named, when code is ported or rewritten, and before a session writes more
-than about 50 lines for one job (#486): the kinds `system` and `port`. How what already stands is brought to it:
+than about 50 lines for one job: the kinds `system` and `port`. How what already stands is brought to it:
 `tasks/cleaning.md`. What the tests cost, their time marks among it: `tasks/tests.md`; how strong they are, and a test
 taken out: `tasks/test-strength.md`. A part whose gaps repeat, and one written anew where an authority says the whole
 set: `tasks/bugs.md`.
+
+Issue numbers refer to agent-core.
 
 A **system** is a part of the code that someone can describe in a sentence: what it offers the others. A project names
 its systems, and the marks below, in the config of its *shape check* (`core/scripts/shape.mjs`), which runs on every
@@ -17,7 +19,7 @@ one declared entrance.
   listed function may shrink and may not grow, and a listed import may go. The baseline shrinks freely
   (`--write`): a pull request that only improves on it passes, never one that makes anything worse, the check
   printing what the lowered baseline leaves out, which the next pull request that changes the baseline, or a
-  cleaning task, writes whole (#750, point 5), since improving pull requests that each rewrote the one baseline
+  cleaning task, writes whole, since improving pull requests that each rewrote the one baseline
   collided; the cost is that, until it is written, a later change could slip back to the old level unseen. An
   entry joins it in two cases only: the check reads more than it did (a system named, a mark lowered, the first
   baseline), where the base branch held the breach already; or there was no other way, where the baseline gives the
@@ -26,7 +28,7 @@ one declared entrance.
   debt, worked down by tasks (`tasks/cleaning.md`), and no project is asked to rewrite. Reason: the rules are there
   for a reason, and one earns from them only where they cannot slip. Held by the shape check, which reads the baseline
   against the pull request's base, and by the reviews for the reason given (`roles/shared/review-guidelines.md`).
-- **Only the owner turns the shape check off** (#1107). By default the shape check runs on every pull request, on the
+- **Only the owner turns the shape check off**. By default the shape check runs on every pull request, on the
   config the manifest's *shape check* row names, else the starter kit's. The one condition that changes it: that row
   says `none` with a reason, on the owner's word, and the pull request's base says so too; the check then passes,
   saying it is off and why, and no step asks for its config or baseline. The trigger is the owner's word that the
@@ -128,12 +130,12 @@ one declared entrance.
   November 2026 three codebases held 19, 54 and 79 functions with more than 30 branch points, the worst in the files
   changed most. Held by the shape check.
 - **No layer without a second use** (#310, point 4). By default code takes no interface, abstract base or layer of
-  indirection with a single implementation, save at a declared boundary: a system's entrance, or one that has a contract
-  (#310, point 2, above). Nothing changes it. The trigger is a second real use: its builder writes the interface then,
-  in that pull request. It does not mean refusing an interface a framework asks for, nor taking out one that stands
-  outside the cleaning lane. Reason: strict isolation has a known failure in interfaces nobody needs, each a file a
-  reader opens to find one implementation. Held by the reviews and the audit's thirteenth question
-  (`tasks/cleaning.md`).
+  indirection with a single implementation, save at a declared boundary: a system's entrance or a boundary with a
+  contract, such as one between repositories or processes (#310, point 2). Nothing changes it. The trigger is a second
+  real use: its builder writes the interface then, in that pull request. It does not mean refusing an interface a
+  framework asks for, nor taking out one that stands outside the cleaning lane. Reason: strict isolation has a known
+  failure in interfaces nobody needs, each a file a reader opens to find one implementation. Held by the reviews and
+  the audit's thirteenth question (`tasks/cleaning.md`).
 - **Calls go one way through a hierarchy, and a generic earns its place** (#310, point 6). By default shared behaviour
   starts as a plain function, or a part handed in; a class inherits only where the framework asks for it or the thing
   truly is a kind of the other, and the chain stays short. Inside a hierarchy the base runs the steps and calls the
@@ -153,27 +155,35 @@ one declared entrance.
   does not mean a rule on names' length or comments' number, nor a rewrite of code that stands outside the cleaning
   lane. Reason: each session meets the project as a newcomer does, and the owner must be able to audit the code and take
   it over. Held by the reviews and the audit's twelfth question (`tasks/cleaning.md`).
-- **A job a maintained package does is done by it** (#486). By default, in all code (the core's tooling, a project's and
-  its product's), a job that a maintained package does is done by that package and not by hand; first among such jobs is
-  one on a format or a language someone else defines and changes (YAML, a language's grammar, shell syntax, a lock file,
-  the host's workflow format, Markdown the project does not control), where a package follows the changes and code
-  written by hand must be kept in step for ever. Which kind of package comes first, floor rule 15 says ("A new one is
-  taken in an order"); what the platform brings comes first against code written by hand too, its test runner and its
-  reader of arguments among it, and a job it does is never written by hand for being small. A package that fails the
-  floor (rules 7, 10 and 15) is no package for this, nor is one nobody looks after: maintained means a release within
-  the last year and a repository that is not archived, a first guess; and few packages of its own count for it. The
-  trigger is a session about to write more than about 50 lines for one job: it first searches for a maintained package
-  that does the job, on the web and in the registry of the language at hand, and its pull request names what it looked
-  for on a line that opens `Looked for:`, as a choice's record does (`tasks/choices.md`). It writes the job by hand only
-  where one of four things holds, and its pull request says which in a line: the job is small and stable, about 50 lines
-  or fewer, a first guess; no package fits, the job being the project's own, as a reader of its own rules or settings
-  is; fitting a package takes more code than the job itself; or the package brings too much, many packages of its own or
-  far more than the job needs. It does not mean a product takes a package the floor would refuse, that code which stands
-  is rewritten for it, nor that a project may not decide otherwise for what it ships: one that counts "no dependencies"
-  among its features declares that among its manifest's "Differences". Reason: for a session code is cheap to write, so
-  it writes where a person would reach for a package, and the cost comes later, as upkeep and as bugs in readers written
-  by hand. No check holds it yet, since none can tell one job from another without guessing: the reviews read it
-  (`roles/shared/review-guidelines.md`), and `core/scripts/holders.mjs` lists it until something holds it.
+- **A job a maintained package does is done by it** (#486, #534). For new and existing work,
+  use suitable platform facilities first (including test runners and argument readers), even
+  for small jobs. Reuse helpers, standards and maintained tools or packages. Keep project policy
+  and minimal glue. For example, apply local licence rules after a maintained reader parses a lock file.
+  - Cover the core, projects and products, including tests, workflows, general processing
+    and repeated administration. Follow floor rules 7, 10 and 15, including dependency order.
+    Maintained means a release within the last year and an unarchived repository, a first guess.
+    Prefer fewer dependencies.
+  - Compare correctness, reliability, upkeep, upstream quality, footprint, licensing, supply chain,
+    speed, compatibility, portability, migration and future reading. Include likely reuse and imitation by
+    future agents in total cost. Make sound patterns easy to find and reuse in code, tests,
+    instructions, examples, configuration, workflows and structure. Challenge common mistakes.
+    Reconcile instructions and behaviour at source, prioritising widely copied faults.
+  - Before writing more than about 50 lines for one job, search the web and the language's registry
+    for a maintained package. Name what you sought on a PR line opening `Looked for:`
+    (`tasks/choices.md`). Write by hand only if cheaper overall. Show why on a PR line
+    naming one of four exceptions. Size alone never suffices.
+    - Small (about 50 lines or fewer, a first guess) and stable.
+    - No package fits the project's own job, such as reading its settings.
+    - Fitting a package takes more code than the job itself.
+    - The package brings many dependencies or far more than needed.
+  - In authorised work, reconcile assignments with decisions, inventories and shipped behaviour.
+    Compare replacements on equivalent inputs, consolidate equivalent solutions
+    and retire superseded work once proved. No new audit or blanket rewrite. Respect project choices
+    including manifest "Differences" such as a product shipping without dependencies. A project picks
+    its own tools. Nothing changes it.
+  Reason: even a tiny reader of someone else's evolving format or language (YAML, shell syntax,
+  a grammar, workflow files or Markdown) can demand years of upkeep. Held by reviews alone
+  (`roles/shared/review-guidelines.md`).
 - **A port or a rewrite states what it keeps.** By default a change that moves code proves behaviour unchanged. A port,
   or a part that is rewritten, states in its pull request what it keeps and what it is free to change. What it keeps
   is what the program owes: its rules, what it saves, what its users see. How the old code got there is not owed: the
@@ -193,7 +203,7 @@ one declared entrance.
   "One fact, one place" forbids a second copy of a fact, and code joined too early is harder to change than two plain
   pieces. Reason: exact copies were held, and copies that differ only in their names were up to 2.5% of a codebase
   that nothing saw. Held by the copies check's report.
-- **A comment says why the code is so, never what changed** (#458). By default a comment explains what a reader cannot
+- **A comment says why the code is so, never what changed**. By default a comment explains what a reader cannot
   see in the code: a reason, a limit, a pointer to where the reason is written; what changed, when and for which task is
   git's to hold, in the commit's message and the pull request's description. The trigger is a line of a comment that
   holds a mark of a change in the shape check's list (a change's heading such as "Changed:", what the code was, a

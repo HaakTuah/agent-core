@@ -9,7 +9,7 @@
 //   node tests/unread-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { compared, trialAt, trialRecord } from "../scripts/release-trial.mjs";
+import { compared, historicalTrialAt as trialAt, trialRecord } from "../scripts/release-trial.mjs";
 // (a sync's reading for the project tried, which every record holds, #1261)
 const SYNC = { pure: true, from: "release-1" }, OTHER = { none: "another-owner" };
 import { runWorkflow, withAbsolutePath } from "../scripts/workflow-run.mjs";
@@ -83,6 +83,66 @@ jobs:
   try { runWorkflow(text, opts); } catch (e) { strict = e.message; }
   ok(/does not know/u.test(strict ?? ""), "  without sayUnread, a form it cannot read still throws, so a test of the core's own workflows fails and teaches it", strict);
 
+  // #1282: an unread step cannot erase a failure in the same combination or lend a result to a job behind it.
+  const mixed = runWorkflow(`on: push
+jobs:
+  grid:
+    strategy: {matrix: {mode: [bad, good]}}
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "\${{ matrix.mode }}" = good
+      - if: always()
+        run: echo later
+        shell: pwsh
+  behind:
+    needs: grid
+    if: always()
+    steps: [{run: echo}]
+`, { ...opts, sayUnread: true });
+  ok(mixed[0].ran && !mixed[0].passed && mixed[0].unread?.includes("pwsh") && !mixed[1].ran && mixed[1].unread?.includes("pwsh")
+    && !mixed[2].ran && mixed[2].unread?.includes("needs grid"),
+    "the failed combination ran, the one with no failure remains unread alone, and their dependent is still unread", JSON.stringify(mixed));
+
+  const key = "checks.yml/job";
+  const checkPair = (then, now, count, mend, job = key) => {
+    const pair = [then ? { [key]: then } : {}, { [job]: now }];
+    const record = trialRecord(SHA("a"), "2026-11-24", [pair], [SYNC], [OTHER]);
+    const { held } = trialAt(record.commit, args => args[0] === "show" ? JSON.stringify(record) : "");
+    const jobs = Object.values(compared(...pair)).flat();
+    ok(record[count] === 1 && jobs.length === 1 && jobs[0] === job && (mend ? held?.includes(mend) : held === null),
+      `${then ?? "absent"} then ${now} at ${job} counts once as ${count} with its own release decision`, JSON.stringify({ record, held }));
+  };
+  const release = "find the release's fault", runner = "teach the core's workflow runner";
+  checkPair("passed", "failed-unread", "failedAfter", release);
+  checkPair(null, "failed-unread", "failedAfterAlone", release);
+  checkPair("failed", "failed-unread", "unreadAfter", runner);
+  checkPair("failed-unread", "failed", "unreadBefore", runner);
+  checkPair("failed-unread", "unread", "unreadAfter", runner);
+  checkPair("failed-unread", "failed-unread", "unreadBefore", runner);
+  checkPair("failed", "failed", "failedBoth", null);
+  checkPair(null, "invalid-call", "failedAfterAlone", release);
+  checkPair("failed", "invalid-call", "failedAfterAlone", release);
+  checkPair("invalid-call", "failed", "failedAfterAlone", release);
+  // Once the call is accepted, check.mjs gives the child's key in place of the caller's.
+  const child = `${key}/work`;
+  checkPair("invalid-call", "failed", "failedAfterAlone", release, child);
+  checkPair("invalid-call", "failed-unread", "failedAfterAlone", release, child);
+  checkPair("invalid-call", "passed", "ranAfterAlone", null, child);
+  checkPair("unread", "failed", "unreadBefore", runner, child);
+  checkPair("failed", "failed", "unreadBefore", runner, child);
+  const conflict = compared({ [key]: "invalid-call", [child]: "failed" }, { [child]: "failed" });
+  ok(conflict.unreadBefore.join() === child && !conflict.failedBoth.length,
+    "a rejected call alongside a failure under it gives no reliable baseline for that child", JSON.stringify(conflict));
+  checkPair("invalid-call", "invalid-call", "failedBoth", null);
+  checkPair("passed", "invalid-call", "failedAfter", release);
+  checkPair("unread", "invalid-call", "failedAfterAlone", release);
+  checkPair("unread", "failed-unread", "unreadBefore", runner);
+  checkPair("failed-unread", "passed", "fixedAfter", null);
+  const overlap = compared({ "a.yml/x": "invalid-call", "a.yml/x/y": "passed" }, { "a.yml/x": "invalid-call" });
+  const under = compared({ "a.yml/x": "failed-unread", "a.yml/x (one)": "failed" }, { "a.yml/x (one)": "failed" });
+  ok(overlap.failedAfterAlone.join() === "a.yml/x" && under.unreadBefore.join() === "a.yml/x (one)",
+    "a standing failure cannot hide the loss of a job under a call or a previously unread matrix", JSON.stringify({ overlap, under }));
+
   // (#1263, point 2, as #1257 sets it: a job that ran before and could not be read after holds the cut, never failed both;
   // one read in neither run is not measured, a class of its own that holds nothing)
   const c = compared({ "ci.yml": "failed", "own.yml/a": "passed", "own.yml/b": "unread", "own.yml/c": "unread", "own.yml/d": "unread", "gone.yml/x": "passed", "m.yml/grid": "unread", "m2.yml/grid": "passed" },
@@ -98,7 +158,7 @@ jobs:
   ok(record.unreadAfter === 1 && record.failedBoth === 0 && record.failedBeforeAlone === 0 && /1 check was not measured in the trial on a real project, 1 of them run before and not read after the update and 0 not read before it and failed after[\s\S]*Mend: teach the core's workflow runner/u.test(at.held ?? "") && /1 run before and not read after it and 0 not read before it and failed after \(not measured\)/u.test(at.said),
     "  and the record counts it, and release.mjs reads the class as holding the cut, saying its mend", `${at.said}\n${at.held}`);
   const before = trialAt(SHA("d"), args => (args[0] === "show" ? JSON.stringify({ ...record, unreadAfter: 0, unreadBefore: 2 }) : ""));
-  ok(/2 checks were not measured[\s\S]*0 of them run before and not read after the update and 2 not read before it and failed after[\s\S]*take the run before the update again with the release's check\.mjs/u.test(before.held ?? ""), "  one not read before and failed after holds it too, its mend the run before taken again by the release's check.mjs", before.held);
+  ok(/2 checks were not measured[\s\S]*0 of them run before and not read after the update and 2 not read before it and failed after[\s\S]*Mend: teach the core's workflow runner[\s\S]*record the fixture trial[\s\S]*--adoption <the measure>/u.test(before.held ?? "") && !/check\.mjs|--verdicts/u.test(before.held ?? ""), "  one not read before and failed after holds it too, its mend a readable baseline and a complete retry on the core's runners", before.held);
   const neither = trialRecord(SHA("d"), "2026-11-24", [[{ "ci.yml": "failed", "own.yml/d": "unread" }, { "ci.yml/lint": "passed", "ci.yml/gate": "unread", "own.yml/d": "unread" }]], [SYNC], [OTHER]);
   const neitherAt = trialAt(SHA("d"), args => (args[0] === "show" ? JSON.stringify(neither) : ""));
   ok(neither.unreadNeither === 2 && neither.unreadAfter === 0 && neither.failedBoth === 0 && neitherAt.held === null && /2 read in neither run \(not measured, holding nothing\)/u.test(neitherAt.said),
@@ -112,7 +172,7 @@ jobs:
     "a job stopped after that ran before, by its key or under its file, is stopped after; one that ran not before, stopped or unrun then too, or new, ran in neither run (#1257)", JSON.stringify(s));
   const stopped = trialRecord(SHA("e"), "2026-11-24", [[{ "a.yml/x": "passed", "a.yml/y": "passed", "b.yml/n": "unrun" }, { "a.yml/x": "failed", "a.yml/y": "stopped", "b.yml/n": "stopped" }]], [SYNC], [OTHER]);
   const held = trialAt(SHA("e"), args => (args[0] === "show" ? JSON.stringify({ ...stopped, failedAfter: 0 }) : ""));
-  ok(stopped.stoppedAfter === 1 && stopped.stoppedNeither === 1 && /1 check that ran before measured nothing after the update in the trial on a real project, 1 stopped behind a failure and 0 not run on the trial's machine[\s\S]*Mend: find from the trial's run after the update what stopped it, mend that[\s\S]*try the release/u.test(held.held ?? "") && /1 stopped after it that ran not before \(holding nothing\)/u.test(held.said),
+  ok(stopped.stoppedAfter === 1 && stopped.stoppedNeither === 1 && /1 check that ran before measured nothing after the update in the trial on a real project, 1 stopped behind a failure and 0 not run on the trial's machine[\s\S]*Mend: find from the trial's run after the update what stopped it, mend that[\s\S]*record the fixture trial/u.test(held.held ?? "") && /1 stopped after it that ran not before \(holding nothing\)/u.test(held.said),
     "  the record counts each, and release.mjs reads one that ran before and was stopped after as holding the cut, with its mend: the trial run again once what stopped it is mended", `${held.said}\n${held.held}`);
   const unrun = trialAt(SHA("e"), args => (args[0] === "show" ? JSON.stringify({ ...stopped, failedAfter: 0, stoppedAfter: 0, unrunAfterRan: 2 }) : ""));
   ok(/2 checks that ran before measured nothing after the update[\s\S]*0 stopped behind a failure and 2 not run on the trial's machine/u.test(unrun.held ?? ""), "  one that ran before and was not run after holds it too", unrun.held);

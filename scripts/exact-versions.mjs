@@ -137,7 +137,7 @@ export function check(lockfile, read) {
 // What the command prints and exits with, given the licence check's config as the project's root holds it, read from
 // `root`: { status, out, err } (the lines for stdout and stderr). Given `textAt`, which gives a file as the pull
 // request's base held it (or null), a problem the base held word for word stood before: reported on stdout, never failed
-// ("Nothing locks a project" in the core's AGENTS.md), as the licence check runs this beside itself (#1093, point 2).
+// (core-changes/projects.md of the core, "Nothing locks a project"), as the licence check runs this beside itself (#1093, point 2).
 // Given `noBase`, where the licence check found no base to read against, what stands cannot be told from what is new:
 // every problem is reported, never failed, and the lookup's own warning says why.
 export function report(configPath, root = ".", textAt = null, noBase = false) {

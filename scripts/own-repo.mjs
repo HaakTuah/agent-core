@@ -1,5 +1,12 @@
 // Whether a repository is an account's own all the way back, one reading for every script that asks which projects are
-// the owner's own (scripts/state-report.mjs, scripts/trial-draft.mjs). Node alone.
+// the owner's own (scripts/state-report.mjs). Node alone.
+// Last line: yes
+// Done: refuse an unknown archive state before the state report describes a project as read-only or active.
+
+export function archived(r) {
+  if (typeof r.archived !== "boolean") throw new Error("GitHub did not say whether the repository is archived");
+  return r.archived;
+}
 
 // Whether the repository GitHub answers for as `r` is `account`'s own all the way back: the account owns it, and it is
 // no fork, or a fork whose parent and source the account owns too: true or false. Where `r` gives a fork, or a

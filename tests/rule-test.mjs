@@ -13,7 +13,8 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { named } from "../scripts/holders.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { citation, context, coreSlots, filled, find, FIRED, fired, joined, manifestSlots, namesOf, ofCheck, pointed, run, slotDefaults, titlesOf, uncited, unheld, whole } from "../scripts/rule.mjs";
+import { citation, context, coreSlots, filled, find, FIRED, fired, joined, manifestSlots, namesOf, ofCheck, pointed, run, titlesOf, uncited, unheld, whole } from "../scripts/rule.mjs";
+import { slotDefinitions } from "../scripts/slots.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500)}`}`); } };
@@ -53,13 +54,36 @@ ok(unheld("- Held by nothing yet: a mark no check reads.") === "" && unheld("  1
 ok(unheld("It is held by the owner.") === "It is held by the owner.", "\"held by\" inside a sentence of the rule's own stays");
 
 // ---- the slots and the names ----
-const readme = "## Slots\n\n| Slot | What | Mark |\n| --- | --- | --- |\n| *progress file* | x | choice: left out, `docs/PROGRESS.md`, which the starter kit writes |\n| *dose* | y | read: the state (`scripts/dose.mjs`) |\n| *a*, *b* | z | cannot be read: why; left out, none |\n\n## Next\n";
-const defaults = slotDefaults(readme);
-ok(defaults.get("progress file") === "`docs/PROGRESS.md`, which the starter kit writes" && defaults.get("dose") === null && defaults.get("b") === "none",
-  "the README's defaults are read from each mark's \"left out, …\", and a slot a script reads has none");
+const defaults = slotDefinitions(root);
+ok(defaults.get("progress file").default === "`docs/PROGRESS.md`, which the starter kit writes" && defaults.get("dose").default === null &&
+  defaults.get("where rules are taught").default === defaults.get("computer players").default && defaults.get("test system").default.startsWith("or `any`, any:"),
+  "a choice, a reader, a shared default and a reader with a default each keep their own text");
 const manifest = "# Core manifest\n\nCore: x\n\n## Names\n- A task: an entry of the queue in `docs/Q.md`.\n- The main lane: that queue.\n\n## Slots\n| Slot | Here |\n| --- | --- |\n| *progress file* | `docs/Q.md` |\n";
 ok(manifestSlots(manifest).get("progress file") === "`docs/Q.md`" && namesOf(manifest).map(n => n.word).join() === "task,main lane",
   "a manifest's rows fill its slots, and its names give each word before its colon");
+const choice = "| *users get* | `releases` |", users = row => manifestSlots(manifest + row).get("users get");
+ok([1, 2, 3].every(n => users(" ".repeat(n) + choice) === "`releases`" && users(" ".repeat(n) + choice.slice(0, -1)) === "`releases`")
+  && users("    " + choice) === undefined, "a rule shows the indented slot up to the code boundary with or without its optional closing pipe");
+ok(!users(`~~~\n${choice}\n~~~`) && !users(`${choice}\n | *users get* | \`merges\` |`), "a rule shows neither a fenced example nor an ambiguous choice");
+const strictOrigins = new Map();
+const strictSlots = manifestSlots(manifest + " | *owner's account* | `other` |\n | *billed minutes* | `no` |", strictOrigins);
+ok(!strictSlots.has("owner's account") && !strictSlots.has("billed minutes")
+  && strictOrigins.get("owner's account") === null && strictOrigins.get("billed minutes") === null,
+  "a rule cannot suggest or credit an indented account or billing override");
+const ownerRow = "| *owner's account* | `other` |";
+const ownerExample = `## Slots\n| Slot | Here |\n| --- | --- |\n ${ownerRow}\n\n## Examples\n~~~\n${ownerRow}\n~~~\n`;
+const ownerOrigins = new Map();
+ok(!manifestSlots(ownerExample, ownerOrigins).has("owner's account") && ownerOrigins.get("owner's account") === null
+  && manifestSlots(manifest + ownerRow).get("owner's account") === "`other`",
+  "the source of an account must itself be a wholly visible column-one declaration");
+const realistic = "## Slots\nAn introduction to the choices.\n\nSlot | Here\n--- | ---\n *progress file* | `docs/Q.md`\n\n";
+const examples = "| Name | Example |\n| --- | --- |\n| *progress file* | `example.md` |\n| *report* | `elsewhere.md` |";
+const realisticOrigins = new Map();
+const realisticSlots = manifestSlots(realistic + examples, realisticOrigins);
+ok(realisticSlots.get("progress file") === "`docs/Q.md`" && realisticOrigins.get("progress file") === 6
+  && !realisticSlots.has("report"), "only the real Slots table supplies wording and source lines after introductory prose");
+ok(manifestSlots(" | *progress file* | `docs/Q.md`").get("progress file") === "`docs/Q.md`"
+  && !manifestSlots(examples).size, "standalone settings fill wording without accepting a standalone example table");
 const core = coreSlots("x\n\nThe slots here: the *progress file*: `QUEUE.md` (\"The queue\"; #1); the *tools* and the *pace*: the\ncore's defaults; the archive is `a.md`; *one at a time*: the lines.\n\nNext.");
 ok(core.get("progress file") === '`QUEUE.md` ("The queue"; #1)' && core.get("pace") === "the core's defaults" && core.get("one at a time") === "the lines" && core.size === 4,
   "the core's own slots are read from its AGENTS.md, a semicolon inside a bracket kept and a part with no slot left out");
@@ -126,14 +150,25 @@ ok(titlesOf(ctx.all, [fs.readFileSync(path.join(root, "roles/shared/inbox.md"), 
   const at = scratchDir("rule-hidden-"), put = (f, t) => { fs.mkdirSync(path.dirname(path.join(at, f)), { recursive: true }); fs.writeFileSync(path.join(at, f), t); };
   put("AGENTS.md", "@floor/security.md\n"); put("hidden/AGENTS.md", "The slots here: the *progress file*: `Q.md`.\n");
   put("tasks/x.md", "# X\n\nRead when needed.\n"); put("hidden/tasks/x.md", "**A hidden rule.** It names the *progress file* (#12).\n");
+  put("scripts/slots.json", JSON.stringify([
+    { names: ["progress file"], mark: "choice", default: "the queue" },
+    { names: ["report"], mark: "choice", default: "the pull request" }
+  ]));
+  put("README.md", "## Slots\n\n| *report* | where | choice: left out, the pull request |\n");
+  const before = context(at, at);
+  put("README.md", "# Getting started\n\n### Where reports go\n\nSee the reference.\n");
   const hid = context(at, at), r = find(hid.all, "tasks/x.md: A hidden rule");
+  ok(before.values.get("report") === "the pull request" && JSON.stringify([...hid.values]) === JSON.stringify([...before.values]),
+    "a README edit moving the slots table out of the introduction changes no default or override (#2700)");
   ok(!r.wrong && whole(r, hid) === "**A hidden rule.** It names the progress file (`Q.md`).", "a rule in the hidden place is found by its old key and given whole, its slots filled from AGENTS.md's hidden part", r.wrong ?? whole(r, hid));
 }
 
 // ---- run as a project's session runs it, from its root ----
 const dir = scratchDir("rule-");
 {
-  fs.writeFileSync(path.join(dir, "core-manifest.md"), `# Core manifest\n\nCore: ${CORE} at ${"a".repeat(40)}, copied whole under core/ (never edited here).\n\n## Names\n- A task: an entry of \`docs/Q.md\`.\n\n## Slots\n| Slot | Here |\n| --- | --- |\n| *progress file* | \`docs/Q.md\` |\n`);
+  const file = path.join(dir, "core-manifest.md");
+  const header = `# Core manifest\n\nCore: ${CORE} at ${"a".repeat(40)}, copied whole under core/ (never edited here).\n\n## Names\n- A task: an entry of \`docs/Q.md\`.\n\n## Slots\n| Slot | Here |\n| --- | --- |\n`;
+  fs.writeFileSync(file, `${header}| *progress file* | \`docs/Q.md\` |\n`);
   const one = run(["core/roles/shared/inbox.md: The progress file holds order only"], dir);
   ok(one.code === 0 && one.out.startsWith("**The progress file (`docs/Q.md`) holds order only**") && one.out.includes("In this project, a task: an entry of `docs/Q.md`."),
     "from a project's root, a rule asked by its path in the copy is given with the project's own slots and names", one.out);
@@ -144,6 +179,47 @@ const dir = scratchDir("rule-");
   const below = run(["core/roles/shared/inbox.md: The progress file holds order only"], path.join(dir, "docs"));
   ok(below.code === 1 && /Mend: run it from the project's root/u.test(below.out) && !below.out.includes(dir), "run from a folder that is neither a project's root nor the core's, it fails rather than fill the core's slots, naming no absolute path", below.out);
   ok(none.code === 1 && /^FAIL: .*Mend: /mu.test(none.out) && bare.code === 1 && /^FAIL: .*Mend: /mu.test(bare.out), "a rule it cannot find, or no rule asked, fails with its mend");
+  const ask = name => run(["--slot", name], dir);
+  const project = ask("progress file"), core = run(["--slot", "progress file"], root), read = ask("test runners");
+  ok(project.out.includes("core-manifest.md:") && project.out.includes("`docs/Q.md`") && project.out.includes("core/scripts/slots.json")
+    && core.out.includes("AGENTS.md") && core.out.includes("`QUEUE.md`"), "the slot names the local source and the definition it overrides");
+  ok(read.out.includes("scripts/runners.mjs") && read.out.includes("No live settings") && ask("unknown").code === 1, "a reader is a pointer only, an unknown name an error");
+  fs.appendFileSync(file, "| *report* | |\n");
+  ok(ask("report").code === 1, "an empty local row is distinct from no row");
+  fs.appendFileSync(file, "| *other builders' checks* | make test |\n");
+  const quick = ask("quick check");
+  ok(quick.code === 0 && quick.out.includes("make test") && quick.out.includes("core-manifest.md:"), "a default can name a local choice");
+  fs.appendFileSync(file, "| *other builders' checks* | npm test |\n");
+  const clash = ask("quick check");
+  ok(clash.code === 1 && clash.out.includes("Mend:") && !clash.out.includes("npm test"), "a disagreement has no silent winner");
+
+  const lookup = (...lines) => {
+    fs.writeFileSync(file, header + [...lines, ""].join("\n"));
+    return ask("progress file");
+  };
+  const glossary = lookup("| *progress file* | `docs/Q.md` |", "", "## Glossary", "| *progress file* | Here is an example. |");
+  ok(glossary.code === 0 && glossary.out.includes("core-manifest.md:11 — `docs/Q.md`"),
+    "a glossary row does not compete with the Slots declaration", glossary.out);
+  const hidden = lookup("<!--", "| *progress file* | `docs/Q.md` |", "-->", "", "## Examples", "| *progress file* | `docs/Q.md` |");
+  ok(hidden.code === 0 && hidden.out.includes("core-manifest.md:12 — `docs/Q.md`"),
+    "the lookup names the row the printer reads even inside a comment", hidden.out);
+  const inline = lookup("| *progress file* | `docs/Q.md` <!-- note --> |");
+  ok(inline.code === 0 && inline.out.includes("core-manifest.md:11 — `docs/Q.md` <!-- note -->"),
+    "an inline comment does not obscure the source of the wording the printer reads", inline.out);
+  const indented = lookup("   | *progress file* | `docs/Q.md`");
+  ok(indented.code === 0 && indented.out.includes("core-manifest.md:11 — `docs/Q.md`")
+    && context(dir).own.get("progress file") === "`docs/Q.md`", "an open-ended indented row fills the printer and supplies its line", indented.out);
+  const fenced = lookup("~~~", "| *progress file* | `example.md` |", "~~~", "    | *progress file* | `example.md` |", "\t| *progress file* | `example.md` |");
+  ok(fenced.code === 0 && fenced.out.includes("core/scripts/slots.json — `docs/PROGRESS.md`")
+    && !context(dir).own.has("progress file"), "fenced, four-space and tab examples supply neither wording nor a source", fenced.out);
+  const repeated = lookup("| *progress file* | `docs/Q.md` |", " | *progress file* | `docs/R.md` |");
+  ok(repeated.code === 1 && !context(dir).own.has("progress file"), "a repeated declaration supplies neither a winner nor a source", repeated.out);
+  const omitted = lookup();
+  ok(omitted.code === 0 && omitted.out.includes("core/scripts/slots.json — `docs/PROGRESS.md`"),
+    "an omitted slot uses the core's default", omitted.out);
+  const malformed = lookup("| *progress file* | `docs/Q.md` | extra |");
+  ok(malformed.code === 1 && malformed.out.includes("Mend:") && context(dir).own.get("progress file") === "`docs/Q.md`",
+    "an extra cell makes the source unclear while the printer still fills the same wording", malformed.out);
 }
 
 // ---- a check that fired (#692, point 12; tasks/tests.md, "A check that fires names its rule, and the session it stopped says whether it fired rightly") ----
@@ -162,6 +238,33 @@ const dir = scratchDir("rule-");
   ok(inProject.startsWith("The check core/scripts/size.mjs holds ") && inProject.includes("From `core/core-changes/") && fired("scripts/size.mjs", dir) === "",
     "in a project, a check of its copy gives its rules with the copy's paths, and a script of the project's own of the same name gives none", inProject.slice(0, 300));
   ok(fired("core/scripts/size.mjs", path.join(dir, "docs")) === "", "run from a folder that is neither a project's root nor the core's, it gives none rather than fill the core's slots");
+}
+
+// ---- automatic delivery uses the project's module selection (#2786) ----
+{
+  const project = scratchDir("rule-modules-");
+  const game = "A game's copy of a rule of its kind goes at the sync that brings it";
+  const manifest = path.join(project, "core-manifest.md"), copies = "core/scripts/copies.mjs";
+  const delivery = selection => {
+    fs.writeFileSync(manifest, `# Core manifest\n\nCore: ${CORE} at ${"a".repeat(40)}, copied whole under core/ (never edited here).\n${selection}\n`);
+    return fired(copies, project);
+  };
+  const ordinary = delivery("Floor: whole. Kinds: none.");
+  ok(!ordinary.includes(game) && ordinary.includes("**Near-copies are reported.") && ordinary.includes("**One fact, one place:")
+    && ordinary.includes(`What the session ${copies} stopped does`),
+    "a project without the game module gets the applicable copies rules and stopped-session guidance", ordinary.slice(0, 350));
+  const lookup = run(["--check", copies], project);
+  ok(lookup.code === 0 && lookup.out.includes(game) && run([`core/kinds/game/game-design.md: ${game}`], project).code === 0,
+    "a project without the game module can still explicitly look up its rule and the check's full list");
+  const takingGame = delivery("Floor: whole. Kinds: game.");
+  ok(takingGame.includes(game) && fired("scripts/copies.mjs", root).includes(game),
+    "a project taking the game module and the core itself still get the game rule for copies");
+  ok(!delivery("Modules: code-shape, game-design.\nNot taken: `game-design` (contradicted), `tests` (left out).").includes(`What the session ${copies} stopped does`),
+    "a legacy module list can leave out the stopped-session rule with its module");
+  ok(!delivery("Modules: code-shape.\nNot taken: `game-design` (left out).").includes(game),
+    "a legacy module list and exclusion omit the game rule from automatic delivery");
+  ok(delivery("Kinds: unknown.") === takingGame,
+    "an unreadable selection keeps the full delivery, as it excludes no module from reading");
 }
 
 console.log(`${count - failed} of ${count} passed`);

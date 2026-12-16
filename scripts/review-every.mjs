@@ -1,30 +1,54 @@
-// Every review of one kind a pull request asks, as the statuses count them (tasks/reviews.md, point 1, "One review
-// session a revision, Codex the second", and point 12, "Auto-merge goes on as a pull request is marked ready"; #2581):
-// Codex's, completed, and a posted one that stands for the head; or, where Codex's has not completed, two posted that
-// stand for it, one of them after the pull request was last marked ready, the fallback reviewer's in Codex's place
-// (#2497), and, while Codex's runs, both posted after it began, the one in its place once the wait for Codex's has
-// passed (tasks/reviews.md, points 2 and 3; the callers filter them so: review-codex.mjs's sinceBegun). The
-// security-review status counts security reviews so (review-two.mjs's floorTwo, which asks floor rule 3's two of a pull
-// request that changes what runs with power whatever its age, with no such wait), and the code-review status code
-// reviews (code-review-wait.mjs), each of a pull request opened on or after EVERY_SINCE that needs a review of the
-// kind, save Dependabot's own, whose one review floor rule 17 names. So the one status a ruleset requires holds every
-// review a builder would otherwise wait for before it turns auto-merge on, and, of one that changes nothing that runs
-// with power, auto-merge can go on at the ready mark (one that does can set the status itself). What it does not hold:
-// who posted each (one login may post both, #187), nor that Codex's completed review is of the head, since a later
-// commit is the posted one's to review (floor rule 8: nothing is reviewed twice). A part of both statuses that one who
-// changes the count reads alone (#931). It reads; it writes nothing. Node's own modules.
+// #2649. One policy for the two statuses. Their workflow runs the installed code in
+// a checkout of the default branch. No PR field, proposed file or review can set policy.
+import { readOwn } from "./own-read.mjs";
+import { assessmentRecord } from "./review-assessment.mjs";
+import { own } from "./own-mend.mjs";
+import { started } from "./started.mjs";
+export { reviewPlan } from "./review-assessment.mjs";
 
-// The day from which a pull request opened is asked the count: one opened before is not held (core-changes/projects.md,
-// "Nothing locks a project").
+// A single mode and no other fields, including duplicate keys.
+export function modeOf(text) {
+  if (typeof text !== "string" || Buffer.byteLength(text) > 1024) return null;
+  return /^\s*\{\s*"mode"\s*:\s*"(combined|paired)"\s*\}\s*$/u.exec(text)?.[1] ?? null;
+}
+
+// The earlier caller never supplied the checkout. Preserve its paired policy until
+// it is upgraded. A failed checkout read (empty string) is different from absence.
+export function policyOf(checkout = process.env.REVIEW_BASE) {
+  if (checkout === undefined) return "paired";
+  try {
+    const file = readOwn(".github/review-policy.json", { linked: false, bound: 1024 });
+    return modeOf(file);
+  } catch (e) { return e.code === "ENOENT" ? "combined" : null; }
+}
+
+// Old offline inputs also use the earlier rules. A broken policy holds, never
+// selecting an easier path. A different target branch keeps the prior rules.
+export function direct(pull, more) {
+  if (more.mode === "paired" || !Object.hasOwn(more, "checkout")) return false;
+  const base = pull?.base;
+  return !base?.ref || !base.repo?.default_branch || base.ref === base.repo.default_branch;
+}
+
+export function impactOf(pull, comments, files, checkout, more = {}) {
+  if (!direct(pull, more)) return undefined;
+  if (more.mode === null) return null;
+  return assessmentRecord(pull, comments, files, checkout, more);
+}
+
+export const incomplete = own`combined review incomplete. Mend: verify the current Code review and any required Focus in tasks/reviews.md`;
+
+// Earlier policy (#2581). The statuses filter for standing and for reviews posted
+// after a real start. One posted review must also follow readiness and the wait,
+// unless a hosted review completed. Floor rule 3 may require the pair separately.
 export const EVERY_SINCE = "2026-12-12T00:00:00Z";
 export const everyAsked = (pull, since = EVERY_SINCE) => String(pull?.created_at ?? "") >= since;
-
-// What is missing of the count, or null where it is kept: "posted" where no posted review stands for the head
-// (`standing`; any posted, where the caller reads no more), "second" where Codex's has not completed and fewer than two
-// are posted (`posted`, which the statuses give as those that stand), or none of them in Codex's place (`late`: after
-// the ready mark and, while Codex's runs, past its wait).
 export function missingOf({ codexDone, posted, late = posted, standing = posted }) {
   if (standing.length === 0) return "posted";
   if (codexDone) return null;
   return posted.length < 2 || late.length === 0 ? "second" : null;
 }
+
+// The workflow asks the installed module before fetching trees for power.mjs.
+// An older module prints nothing and the workflow keeps the proof.
+if (started(import.meta.url) && process.argv[2] === "--policy") console.log(policyOf() ?? "unknown");

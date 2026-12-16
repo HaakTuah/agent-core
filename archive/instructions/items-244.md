@@ -66,6 +66,7 @@ The index, and how an item is written: `archive/instructions.md`.
      owner state something about the set-up that another owner would never say. It stands behind the mark on each slot
      of the README's table, the owner's account read where a person's account holds the repository, and the tools a
      project's record shows read before the core's default.
+     Changed by: #2697.2.
 
 249. **15 November 2026**, #303. A rule joins the core only where an agent can carry it out and it makes the product
      better or sturdier, and only from a standing word; each names the number it should lower and the outcome it
@@ -119,6 +120,7 @@ The index, and how an item is written: `archive/instructions.md`.
      package, and the cost comes later as upkeep and as bugs in readers written by hand; point 6 gained its search on 17
      November. It stands behind "A job a maintained package does is done by it" in `tasks/code-shape.md` and its
      pointers in `roles/shared/how-to-work.md` and the review guidelines.
+     Changed by: #534.14.
 
 256. **17 November 2026**, #593, point 7. A trial of a maintained tool in the place of a part of the project's own runs
      the tool on the case of each bug filed against that part, taken from the test cases its merged fix added or

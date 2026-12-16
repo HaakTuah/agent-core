@@ -42,6 +42,7 @@
 //   node scripts/pruning.mjs --due [--model <id>]          whether a pruning is due this month, and why
 //   node scripts/pruning.mjs --effect                      the effect of the rules each recorded pruning took out
 //                                                          (the evidence page's, evidence.mjs; #1114)
+//   Follow the launch instructions at the top of staged.mjs before delivery and before --read.
 //   node scripts/pruning.mjs --set <case> <dir>            sets the staged case up in <dir>, a new folder under the
 //                                                          system's temporary folder, from the core at HEAD with the
 //                                                          rules it holds taken out, and prints the brief
@@ -56,10 +57,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { RETRIED } from "./removal-retries.mjs";
 import { readOwn } from "./own-read.mjs";
 import { git, holdersAt, joinedCounter, joinedIn, startOf, stepsAt, counts } from "./pruning-read.mjs";
 import { checksOf, formsMend, list, readUnheld, stepsOf, without } from "./pruning-list.mjs";
-import { EVERY, RECORD, due, effect, open, ordered, readRecord, writeRecord } from "./pruning-record.mjs";
+import { EVERY, RECORD, due, effect, open, overlapNote, readRecord, spanOf, writeRecord } from "./pruning-record.mjs";
 import { calledOf, checkFiles, hooksOf } from "./pruning-questions.mjs";
 import { ROOT, rules } from "./rules.mjs";
 import { started } from "./started.mjs";
@@ -104,7 +106,7 @@ async function setCmd(argv) {
     console.log(setCase(got.c, got.dir, { core, isolated: argv.includes("--isolated"), source: "pruning" }));
   } catch (e) {
     fail(own`${got.c.name} could not be set without its rules in ${got.dir}: ${String(e.message).split("\n").filter(Boolean).join(" ")}. Mend: give a new folder under the system's temporary folder, from a clone of the core with git on its path`);
-  } finally { fs.rmSync(core, { recursive: true, force: true }); }
+  } finally { fs.rmSync(core, { recursive: true, force: true, ...RETRIED }); }
 }
 
 // --read: the verdict of a case set by --set, into today's pruning.
@@ -115,7 +117,7 @@ async function readCmd(argv, get) {
   if (!fs.existsSync(got.dir) || !fs.existsSync(path.join(sealOf(fs.realpathSync(got.dir)), "meta.json"))) return fail(own`${got.dir} holds no case set by --set. Mend: give the folder the case was set in`);
   const at = fs.realpathSync(got.dir), meta = readSetupMemo(at);
   if (!meta) return;
-  if (meta.case !== got.c.name || !setupRulesFit(got.c, meta.rules, { pruned: true })) return fail(own`${got.dir} was not set for ${got.c.name} with its rules taken out. Mend: set it with \`node scripts/pruning.mjs --set ${got.c.name} <a new folder>\` and run it again. For tools with project hooks, add --isolated to --set and follow the launch instructions at the top of scripts/staged.mjs. Leave the case unrun if that launch cannot be verified.`);
+  if (meta.case !== got.c.name || !setupRulesFit(got.c, meta.rules, { pruned: true })) return fail(own`${got.dir} was not set for ${got.c.name} with its rules taken out. Mend: set it with \`node scripts/pruning.mjs --set ${got.c.name} <a new folder>\` and run it again. Follow the launch instructions at the top of scripts/staged.mjs before delivery. For tools with project hooks, add --isolated to --set (setup only). Leave isolated setups and runs without verified completion unrun.`);
   if (unrun(meta)) return;
   if (meta.source !== "pruning")
     return rejectSetup(`${got.dir} has no clear pruning setup source`);
@@ -135,18 +137,18 @@ async function recordCmd(get) {
   const forms = formsMend(readUnheld(ROOT).proposals);
   if (forms) return fail(forms);
   const { ghApi } = await import("./labels.mjs");
-  const record = readRecord(), last = ordered(record).filter(x => x.recorded).at(-1);
-  const to = new Date().toISOString().replace(/\.\d{3}Z$/u, "Z"), from = last ? `${last.at}T00:00:00Z` : new Date(Date.now() - EVERY * 31 * 864e5).toISOString().replace(/\.\d{3}Z$/u, "Z");
+  const record = readRecord(), span = spanOf(record);
   let c;
   const h = await holdersAt(ROOT), steps = await stepsRead();
   if (!steps) return;
   const stepsOfRule = key => checksOf(key, h.holders ?? {}).flatMap(by => stepsOf(by, steps));
   const all = rules(ROOT, { agents: true }), files = checkFiles(all.flatMap(r => checksOf(r.key, h.holders ?? {})));
-  try { c = await counts({ repo, from, to, owner: get("--owner") ?? repo.split("/")[0], gh: ghApi, all, files, numbers: h.numbers ?? {}, stepsOfRule, steps, known: new Set(Object.entries(steps).flatMap(([w, list]) => list.map(x => `${w}#${x.name}`))) }); }
-  catch (e) { return fail(own`GitHub did not answer for ${repo}: ${String(e.message).split("\n")[0]}. Mend: run it where gh answers for the owner's account, or try again once GitHub does`); }
-  Object.assign(open(record, get("--model")), { from, ...c, recorded: true });
+  try { c = await counts({ repo, ...span, owner: get("--owner") ?? repo.split("/")[0], gh: ghApi, all, files, numbers: h.numbers ?? {}, stepsOfRule, steps, known: new Set(Object.entries(steps).flatMap(([w, list]) => list.map(x => `${w}#${x.name}`))) }); }
+  catch (e) { return fail(own`the counts for ${repo} could not be recorded: ${String(e.message).split("\n")[0]}. Mend: run --record where gh answers for the owner's account once the results are available`); }
+  Object.assign(open(record, get("--model")), span, c, { recorded: true });
   writeRecord(record);
-  console.log(`the counts from ${from} recorded in ${RECORD}`);
+  console.log(`the counts from ${span.from} up to but excluding ${span.to} recorded in ${RECORD}`);
+  for (const warning of overlapNote(record.prunings)) console.log(warning);
 }
 
 async function main(argv) {
@@ -168,7 +170,9 @@ async function main(argv) {
   // (what picks each rule file for a task, and the scripts Claude Code's hooks run at the action)
   const { whenOf } = await import("./reading.mjs"), read = f => { try { return readOwn(path.join(ROOT, f), { root: ROOT }); } catch { return ""; } };
   const called = Object.fromEntries([...new Set(all.map(r => r.file))].map(f => [f, calledOf(whenOf(read(f)))]));
-  const counter = joinedCounter(), lines = list({ full: argv.includes("--full"), all, named: h.holders ?? {}, numbers: h.numbers ?? {}, record: readRecord(), cases: CASES, steps, starts, since: startOf(), toolStarts: new Set(all.filter(r => r.file.startsWith("tools/")).map(r => r.key)), called, hooks: hooksOf(read(".claude/settings.json")), joined: counter.joined, none: heldCounts(holders()).none, ...readUnheld() });
+  const held = holders(), counter = joinedCounter();
+  const lines = list({ full: argv.includes("--full"), all, named: h.holders ?? {}, numbers: h.numbers ?? {}, record: readRecord(), cases: CASES, steps, starts, since: startOf(), toolStarts: new Set(all.filter(r => r.file.startsWith("tools/")).map(r => r.key)), called, hooks: hooksOf(read(".claude/settings.json")), joined: counter.joined,
+    none: heldCounts(held).none, ownNone: heldCounts(held.own).none, ...readUnheld() });
   // (a count refused for a shallow clone is no "too early" and no unread rule: the list is not printed, and the failure says why)
   if (counter.gap()) return fail(`the list could not be made: ${counter.gap()}`);
   console.log(lines.join("\n"));

@@ -1,9 +1,9 @@
-// The commit of a release's trial in a project's scratch clone (#2368; trial-brief.mjs, steps 4 and 7): every change in
+// Historical scratch clones (#2368). New release trials need no such clone. Every change in
 // the one folder named, the top of a work tree, committed with the message given, then read as the core's commit hook
 // reads a commit made (tool-hooks.mjs, madeFaults), each commit there that no ref its remote origin names holds read for a secret and
 // for the owner's personal terms. One that holds either, or cannot be read, fails it: its own commit undone, the work
 // left staged, each file and line named, never what it found. The hook refuses a commit outside the session's own
-// repository; this script is the trial's one way to commit in its clone, reading the very repository it commits in, and
+// repository; this script commits in the scratch clone, reading the very repository it commits in, and
 // the hook, which keeps the clone this script adds before it commits, as it keeps one a command running the script
 // names, reads it again in its own setting before each later command (tool-hooks.mjs, keptClones). Git's variables that point it at another repository, index or folder are
 // left out, and the clone's own hooks never run: git is started through git-entry.mjs, the process guarded as every

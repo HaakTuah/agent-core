@@ -5,6 +5,8 @@
 // the same record, so the reader of the results holds a record's start to its setup whatever the copy's own refs say
 // (#2091, "A record's start is held to its setup and its copy"). Node's own modules, git, and replay-ops.mjs and
 // replay-record.mjs beside it.
+// Last line: yes
+// Done: refuse a setup list unless the record and every patch and operations file it names are blobs at one commit of main.
 //
 //   import { MAIN_REF, SETUPS_FILE, applySetup, listsOnMain, remadeStart, setupsOnMain } from "./replay-start.mjs";
 import fs from "node:fs";
@@ -15,6 +17,7 @@ import { leadsOut } from "./guards.mjs";
 import { own } from "./own-mend.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { applyOps, parseOps } from "./replay-ops.mjs";
+import { duplicateKeys } from "./json-keys.mjs";
 import { NOISE } from "./replay-record.mjs";
 import { MIB, ownText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -31,41 +34,92 @@ export const MAIN_REF = "refs/remotes/origin/main";
 /** The trial's record of its setups (step 9): its start, the readers' patch every setup takes, and each setup's list,
  *  patch, commit and tree, each file named beside it in its folder. */
 export const SETUPS_FILE = "reports/2026-12-05-the-reading-trial-setups/setups.json";
-const FOLDER = path.posix.dirname(SETUPS_FILE), FILE = /^[\w-]+(?:\.[\w-]+)+$/u, SHA = /^[0-9a-f]{40}$/u;
+const FILE = /^[\w-]+(?:\.[\w-]+)+$/u, SHA = /^[0-9a-f]{40}$/u;
 
-// (a file as MAIN_REF of the clone at `root` holds it, whole, replaced objects not followed, or null where none stands)
-const onMain = (root, f) => { try { return run(root, ["--no-replace-objects", "show", `${MAIN_REF}:${f}`]); } catch { return null; } };
+// A fetch can move MAIN_REF between the record and the files it names. Read blobs only, since git show would
+// also give the listing of a folder whose name fits FILE.
+const fileAt = (root, main, f) => { try { return run(root, ["--no-replace-objects", "cat-file", "blob", `${main}:${f}`]); } catch { return null; } };
+
+const mainOf = root => git(root, ["--no-replace-objects", "rev-parse", "--verify", `${MAIN_REF}^{commit}`]);
+const whole = sha => typeof sha === "string" && SHA.test(sha);
+
+function trialOnMain(root, file = SETUPS_FILE, pinned = null) {
+  try {
+    const main = pinned ?? mainOf(root);
+    const text = fileAt(root, main, file);
+    const record = text === null || (pinned && duplicateKeys(text).length) ? null : JSON.parse(text);
+    return record?.setups && typeof record.setups === "object" ? { main, record } : null;
+  } catch { return null; }
+}
 
 /** SETUPS_FILE as MAIN_REF of the clone at `root` holds it, read: an object with its `setups`, or null where none
  *  stands there or it does not read. Main, which only a reviewed pull request moves, is the one place it is read from:
  *  a setup's branch (`trial/692-A` to `-D`) has no ruleset, and a checkout's own file is any session's to write. */
 export function setupsOnMain(root) {
-  const text = onMain(root, SETUPS_FILE);
-  try {
-    const record = text === null ? null : JSON.parse(text);
-    return record?.setups && typeof record.setups === "object" ? record : null;
-  } catch { return null; }
+  return trialOnMain(root)?.record ?? null;
 }
 
 /** Each setup's list of changes as SETUPS_FILE on MAIN_REF of the clone at `root` records it, each file it names read
- *  there too: `{ start, lists }`, `lists` holding `{ readers, ops, patch, tree }` for A to D (each file's text, or null
- *  where the record names none) and for A2, the noise's build, A's. It throws, saying why, where the record, a file it
- *  names or a setup's tree does not read. */
+ *  at the same commit: `{ main, start, lists }`, `main` that commit, `lists` holding `{ readers, ops, patch, tree }`
+ *  for A to D (each file's text, or null where the record names none) and for A2, the noise's build, A's. It throws,
+ *  saying why, where the record, a file it names or a setup's tree does not read. */
 export function listsOnMain(root) {
-  const record = setupsOnMain(root);
-  if (!record || !SHA.test(record.start ?? "")) throw new Error(`main as this clone knows it holds no ${SETUPS_FILE} that reads`);
+  return listsAt(root, trialOnMain(root), SETUPS_FILE, ["A", "B", "C", "D"]);
+}
+
+function listsAt(root, trial, at, names) {
+  if (!trial || !whole(trial.record.start)) throw new Error(`main as this clone knows it holds no ${at} that reads`);
+  const { main, record } = trial;
   const file = name => {
-    const text = typeof name === "string" && FILE.test(name) ? onMain(root, `${FOLDER}/${name}`) : null;
-    if (text === null) throw new Error(`${SETUPS_FILE} on main names ${JSON.stringify(name)}, which is no file of its folder there`);
+    const text = typeof name === "string" && FILE.test(name) ? fileAt(root, main, `${path.posix.dirname(at)}/${name}`) : null;
+    if (text === null) throw new Error(`${at} on main names ${JSON.stringify(name)}, which is no file of its folder there`);
     return text;
   };
   const readers = record.patch === undefined ? null : file(record.patch), lists = {};
-  for (const setup of ["A", "B", "C", "D"]) {
+  for (const setup of names) {
     const s = record.setups[setup];
-    if (!SHA.test(s?.tree ?? "")) throw new Error(`${SETUPS_FILE} on main names no setup ${setup} with its tree`);
+    if (!whole(s?.tree)) throw new Error(`${at} on main names no setup ${setup} with its tree`);
     lists[setup] = { readers, ops: s.ops === undefined ? null : file(s.ops), patch: s.patch === undefined ? null : file(s.patch), tree: s.tree };
   }
-  return { start: record.start, lists: { ...lists, [NOISE]: lists.A } };
+  return { main, start: record.start, lists: { ...lists, [NOISE]: lists.A } };
+}
+
+/** The further trial's records, one per explicitly selected start, read from one snapshot.
+ *  Like the first trial each has start, optional shared patch and setups. A takes only the shared
+ *  patch. R names its operations and optionally its own patch. Both name a commit and tree. */
+export function wavesOnMain(root, starts) {
+  if (!starts.length || !starts.every(whole) || new Set(starts).size !== starts.length) throw new Error("give each wave's whole start once after --revised");
+  const main = mainOf(root);
+  const history = new Set(git(root, ["--no-replace-objects", "rev-list", "--first-parent", main]).split("\n"));
+  const waves = new Map();
+  for (const start of starts) {
+    if (!history.has(start)) throw new Error(`${start} is no start on main's first-parent line`);
+    const at = `reports/2026-12-10-the-further-reading-trial-setups/${start}/setups.json`;
+    const trial = trialOnMain(root, at, main);
+    const wave = listsAt(root, trial, at, ["A", "R"]);
+    const { setups } = trial.record;
+    if (wave.start !== start || Object.keys(setups).length !== 2 || wave.lists.A.ops !== null || wave.lists.A.patch !== null
+      || !wave.lists.R.ops || !parseOps(wave.lists.R.ops).ops.length || setups.R.tree === setups.A.tree) {
+      throw new Error(`${at} must name this start, A and a distinct R with its operations`);
+    }
+    for (const [setup, named] of Object.entries(setups)) {
+      checkWaveTree(root, start, wave.lists[setup], named, setup);
+    }
+    waves.set(start, { ...wave, at, setups });
+  }
+  return waves;
+}
+
+// The named commit must hold the exact tree made by the list, even when the replay uses another base.
+function checkWaveTree(root, start, list, { commit, tree }, setup) {
+  let held = null;
+  try {
+    if (whole(commit) && git(root, ["--no-replace-objects", "cat-file", "-t", commit]) === "commit") {
+      held = git(root, ["--no-replace-objects", "rev-parse", `${commit}^{tree}`]);
+    }
+  } catch { /* No such commit in this clone. */ }
+  if (held !== tree) throw new Error(`setup ${setup}'s commit is missing or does not hold its recorded tree`);
+  remadeStart(root, start, list, os.tmpdir(), tree);
 }
 
 // (a file of the copy as an operation reads it, through the one reader: its text, or null where nothing stands there;
@@ -116,13 +170,15 @@ export function applySetup(dest, { readers = null, ops = null, patch = null }) {
  *  own under `tmp`, outside every copy, from the objects of the core's clone `source` (borrowed through git's
  *  alternates, never written) and removed after: applySetup's commit, the same for the same list on the same base. It
  *  throws where the list does not apply, or `base` is no commit of `source`. */
-export function remadeStart(source, base, list, tmp = os.tmpdir()) {
+export function remadeStart(source, base, list, tmp = os.tmpdir(), expectedTree = null) {
   const dir = fs.mkdtempSync(path.join(tmp, "replay-start-"));
   try {
     git(dir, ["init", "--quiet"]);
     const objects = path.resolve(source, git(source, ["rev-parse", "--git-path", "objects"]));
     fs.writeFileSync(path.resolve(dir, git(dir, ["rev-parse", "--git-path", "objects/info/alternates"])), `${objects}\n`);
     git(dir, ["checkout", "--quiet", "-b", "start", base]);
-    return applySetup(dir, list);
+    const start = applySetup(dir, list);
+    if (expectedTree && git(dir, ["rev-parse", `${start}^{tree}`]) !== expectedTree) throw new Error("the setup list does not reproduce its recorded tree");
+    return start;
   } finally { fs.rmSync(dir, { recursive: true, force: true, ...RETRIED }); }
 }

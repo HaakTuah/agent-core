@@ -34,6 +34,19 @@ ok(["node $GITHUB_WORKSPACE/core/scripts/copies.mjs config/c.json", 'node "${{ g
   "node ${GITHUB_WORKSPACE}/core/scripts/copies.mjs ./config/c.json", "node --no-warnings core/scripts/copies.mjs --first config/c.json"]
   .every(run => copiesOf({ "a.yml": stepped(run, {}, { "runs-on": "ubuntu-latest" }) }) === "config/c.json"), "the checkout's root as a workflow names it and node's options read as the shell reads them");
 {
+  const withOptions = options => ({ "a.yml": stepped(`node --env-file-if-exists .env ${options} core/scripts/copies.mjs config/c.json`) });
+  ok(["--", "--disable-warning DEP0040", "--diagnostic-dir=tmp"].every(options => copiesOf(withOptions(options)) === "config/c.json"),
+    "#815: Node's env file and documented option values leave its entry script and config read");
+  ok(["--eval=0", "-p 0", "--run=mutation --", "--check", "--unknown-option", "--title $TITLE", "--disable-warning --"]
+    .every(options => notRead("copies", withOptions(options))),
+    "#815: a script mentioned in another Node mode or after unresolved options is left unread");
+  ok(["--trace-warnings", "--enable-source-maps", "--no-deprecation", "--max-old-space-size=4096", "-C prod", "-r ./preload.cjs",
+    "--conditions=prod", "--require=./preload.cjs"].every(options => copiesOf(withOptions(options)) === "config/c.json"),
+    "#815: documented Node options and long aliases preserve a direct workflow run");
+  ok(["-C=prod", "-r=./preload.cjs", "--max-old-space-size=bad", "--max-old-space-size 4096"].every(options => notRead("copies", withOptions(options))),
+    "#815: malformed Node options leave the workflow run unread");
+}
+{
   const rooted = (run, step = {}, job = {}, top = {}) => copiesOf({ "a.yml": stepped(`node core/scripts/copies.mjs ${run}/config/c.json`, step, job, top) });
   ok(rooted("%GITHUB_WORKSPACE%", { shell: "cmd" }) === "config/c.json" && rooted("$env:GITHUB_WORKSPACE", {}, { "runs-on": "windows-latest" }) === "config/c.json"
     && rooted("$GITHUB_WORKSPACE", {}, { "runs-on": ["self-hosted", "linux"], defaults: { run: { shell: "bash -e {0}" } } }) === "config/c.json"
@@ -99,6 +112,18 @@ ok(parts({ "c/l.json": "{ no json" }).licences === "c/l.json" && parts({ "c/l.js
   "a config there and no JSON leaves its audit unread, one not there the kit's, and an audit named from the root read as the licence check joins it");
 const sized = configs(inMemory({ "a.yml": coreCall("copies.yml", { config: "c/c.json", sizes: "c/sizes.json" }) }, {}, "| *size marks* | `checks/sizes.json` |\n"));
 ok(sized.sizes === "c/sizes.json" && configs(inMemory({}, {}, "| *size marks* | `m/s.json` |\n")).sizes === "m/s.json", "the size marks are those the copies call passes, else the slot's");
+const paths = indent => configs(inMemory({}, {}, `${indent}| *size marks* | \`m/s.json\` |\r\n${indent}| *copies check* | \`core/scripts/copies.mjs\` with \`m/c.json\` |\r\n`));
+ok(paths(" ").sizes === "m/s.json" && paths("   ").copies === "m/c.json" && paths("    ").sizes === "checks/sizes.json" && paths("\t").copies === "checks/copies.json",
+  "the two configs may be indented up to the code boundary");
+const openRows = configs(inMemory({}, {}, " | *size marks* | `m/s.json`\n   | *copies check* | `m/c.json`\n"));
+ok(openRows.sizes === "m/s.json" && openRows.copies === "m/c.json", "the configs still read without Markdown's optional closing pipe");
+const noted = configs(inMemory({}, {}, "## Slots\n| Slot | Here |\n| --- | --- |\n | *size marks* | `m/s.json` | <!-- size note | edited -->\n"
+  + "  | *copies check* | `core/scripts/copies.mjs` with `m/c.json` | <!-- copies note -->\n"));
+ok(noted.sizes === "m/s.json" && noted.copies === "m/c.json", "notes after complete config rows leave both custom paths in effect", noted);
+const assembled = configs(inMemory({}, {}, "| *size marks* | `m/<!-- join -->s.json` |\n| *copies check* | `m/<!-- join -->c.json` |\n"));
+ok(assembled.sizes === "checks/sizes.json" && assembled.copies === "checks/copies.json", "comments in config cells cannot assemble a custom path", assembled);
+ok(passing("echo none", " | *copies check* | `a.json` |\n| *copies check* | `b.json` |") === null,
+  "two different copies configs are unread, including when one is indented");
 const signed = configs(inMemory({ "s.yml": coreCall("signatures.yml", { directory: "${{ inputs.at }}" }) }));
 ok(signed.packages === null && signed.unread.some(u => u.startsWith("the signature check's folder not read")) && configs(inMemory({ "s.yml": coreCall("signatures.yml", {}) })).packages === ".",
   "the signature check's folder passed as an expression is not read; none passed is the root");
