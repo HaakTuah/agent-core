@@ -16,6 +16,8 @@ const expected = Object.entries(kit).flatMap(([event, groups]) => groups.flatMap
   }))));
 
 const id = value => typeof value === "string" && /^[a-zA-Z0-9_:-]{1,256}$/u.test(value);
+// Run IDs can contain paths. Treat them as opaque keys, never names to open or normalize.
+const runId = value => typeof value === "string" && value.length <= 256 && value.trim().length > 0;
 const empty = list => Array.isArray(list) && list.length === 0;
 const natural = n => Number.isSafeInteger(n) && n >= 0;
 const local = (hook, file) => hook?.source === "project" && hook.sourcePath === file && hook.handlerType === "command";
@@ -52,7 +54,7 @@ function inScope(params, threadId, turnId) {
 }
 
 function summary(run, file) {
-  return local(run, file) && id(run.id) && natural(run.startedAt) && run.executionMode === "sync"
+  return local(run, file) && runId(run.id) && natural(run.startedAt) && run.executionMode === "sync"
     && Array.isArray(run.entries) && run.entries.length <= 64
     && run.entries.every(e => ["warning", "stop", "feedback", "context", "error"].includes(e?.kind)
       && typeof e.text === "string");

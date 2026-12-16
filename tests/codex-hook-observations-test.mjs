@@ -99,3 +99,27 @@ for (const bad of [undefined, null, "none", {}, Array(1025).fill(c)]) {
   assert.ok(quick(() => read(bad).issues.length && !runs(read(bad)).length));
 }
 assert.ok(hookObservations(null).issues.length);
+
+// The Unix client puts path punctuation in its opaque run IDs. Include the thread-scoped start
+// carrying this turn's ID and both Stop runs, as in the disposable no-change probe.
+const observed = [start, shell, saved, stop].flatMap((hook, index) => {
+  const events = pair(hook, `hook-${index}:/fixture/.codex/hooks.json:${hook.displayOrder}`);
+  for (const event of events) event.params.turnId = turnId;
+  return events;
+});
+observed[1].params.run.entries = [{ kind: "context", text: "private" }];
+const unix = read(observed);
+assert.deepEqual(unix.issues, []);
+assert.deepEqual(unix.hooks.map(h => h.runs.length), [1, 0, 1, 1, 1]);
+assert.deepEqual(runs(unix).map(r => [r.turnBound, r.status, r.entries]),
+  [[true, "completed", ["context"]], ...Array(3).fill([true, "completed", []])]);
+assert.doesNotMatch(JSON.stringify(unix), /fixture|hooks\.json|private/u);
+const different = structuredClone(observed);
+different[1].params.run.id += ".";
+assert.equal(runs(read(different))[0].completion, null, "compare IDs literally without path normalization");
+for (const invalid of ["", "  ", 0, null, "x".repeat(257)]) {
+  const bad = read(pair(start, invalid));
+  assert.equal(bad.issues.length, 2);
+  assert.deepEqual(runs(bad), []);
+}
+assert.deepEqual(read(pair(shell, "x".repeat(256))).issues, []);
