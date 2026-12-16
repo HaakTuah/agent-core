@@ -55,6 +55,7 @@ import { closes, entryFaults, entryOf, isFeature, queueAt, readItem, shown, take
 import { KIND, MOST, NO_TEST, said } from "./pr-bugs.mjs";
 import { baseOf, configAt, gitIn, plain, testFiles } from "./weakened.mjs";
 import { testRunner } from "./mutation-tools.mjs";
+import { addWorktree } from "./remove-worktree.mjs";
 import { linkInstalled, run, takeAway } from "./mutate.mjs";
 import { withoutMark } from "./guards.mjs";
 import { coreHere } from "./pr-reads.mjs";
@@ -194,10 +195,10 @@ function linkOnTheWay(dir, file) {
 // A working copy of the base, at `scratch`/base: { dir, skipped }, the test files written in from HEAD where HEAD holds
 // a file, not a link, and no link stands on their way in the copy (`skipped` the rest, [file, why]), and each
 // node_modules installed beside a package.json the base tracks linked in. `links` gathers each link made, as it is made,
-// so that the caller takes them away even where this throws.
-export function copyAt(root, base, files, scratch, links) {
+// and `copies` the checkout, so that the caller takes them away even where copying throws.
+export function copyAt(root, base, files, scratch, links, copies) {
   const dir = path.join(scratch, "base"), git = gitIn(root), blob = blobIn(root), skipped = [];
-  if (git("worktree", "add", "--detach", "--quiet", dir, base) === null) return null;
+  try { addWorktree(copies, root, dir, base); } catch { return null; }
   for (const file of files) {
     if (/^120000 /u.test(git("ls-tree", "HEAD", "--", file) ?? "")) { skipped.push([file, "which is a link in the pull request, so no test of its own"]); continue; }
     const content = blob(file);
@@ -253,9 +254,9 @@ async function runAll(root) {
   for (const f of left) console.log(`ok   not run here: ${plain(f)}${why ? "" : ", which node does not run by itself"}`);
   if (!wanted.length) return console.log(`ok   no test file is run on its base: ${why ?? "none of them is one node runs by itself"}`);
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "bug-fails-first-"));
-  const links = [];
+  const links = [], copies = [];
   try {
-    const copy = copyAt(root, base, wanted, scratch, links);
+    const copy = copyAt(root, base, wanted, scratch, links, copies);
     if (!copy) { console.log(own`FAIL a working copy of the base ${base.slice(0, 12)} could not be made. Mend: fetch the base (a checkout of the pull request's merge with fetch-depth 2 holds it), then run this again`); return 1; }
     for (const [f, why] of copy.skipped) console.log(`ok   not run here: ${plain(f)}, ${why}`);
     const results = await runEach(copy, wanted);
@@ -264,7 +265,7 @@ async function runAll(root) {
     if (v.line) return console.log(`ok   ${v.line}`);
     console.log(`FAIL ${v.mend}`);
     return 1;
-  } finally { takeAway([path.join(scratch, "base")], scratch, links, root); }
+  } finally { takeAway(copies, scratch, links); }
 }
 
 // What the manifest at `at` (its `queue`, null where there is none) asks a run on the base of: { bugs, features },
