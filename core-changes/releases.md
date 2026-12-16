@@ -61,36 +61,37 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   runs, is the threat model's highest prize, and a tag by hand puts back a step #2355 took from the owner. Held, in
   part, by `tests/merge-line-test.mjs` and `tests/release-due-test.mjs`, for what the merge line says; that a held pull
   request waits, by nothing yet. **Each release is tried on a real project first** (#1084). By default, before its record
-  merges, the orchestrator has a builder at the strongest tier try the release on a copy of a project that takes the
-  core and whose owner allows it, the owner's own as `scripts/state-report.mjs --projects` finds them, read-only,
-  nothing written there: its checks run as on a pull request (`scripts/check.mjs --base <its main> --own --own-repository --verdicts <a
-  file outside every repository>`, the flag only for the owner's own projects, and only where the copy's `check.mjs` knows it) once before the update, as a baseline, and again after it, the sync between; where
-  the copy holds no `check.mjs`, or one without `--verdicts`, the baseline is taken with the release's, from a clone of
-  the core at the release's commit, run from the project's clone, the core's clone outside it, its verdicts still
-  outside every repository, and the record says which way each was taken (#1244); each passed both, failed both
-  (standing before), or passed before, or ran not before, and failed after (the release's, which stops the cut), or ran
-  before and could not be read after, or could not be read before and failed after (not measured, which stops it too;
-  #1257), or ran before and was stopped behind a failure or not run after (which stops it too, the trial run again once
-  what stopped it is mended), or ran or was read in neither run (which stops nothing); the sync is read pure or not
-  against the release's commit by floor rule 8's proof (`scripts/pure-sync.mjs --trial <the commit>`, a reading whose
+  merges, the orchestrator has a builder at the strongest tier take the counts from one complete run of the daily
+  try on the core's own runners at the commit under trial (#2023). No session runs a project's checks for a trial.
+  The builder finds the owner's active projects with `scripts/state-report.mjs --projects` and gives the run id to
+  `node scripts/release.mjs --trial`. It reads every runner's counts from that attempt. A missing runner, an
+  untried project, an unread result or a different commit calls for another run. A project of another owner stays
+  outside the daily try. If one was given, say in the record's pull request how many went unmeasured and why.
+  The runner takes the baseline with the project's copy of `check.mjs` where it writes verdicts, else the release's
+  from a clone of the core, counting which (#1244). It compares that with the run after the sync. A failure after
+  passing or not running before holds the cut. So does a check unread before and failed after, or one run before
+  and unread, stopped or not run after (#1257). A standing failure or one measured in neither run holds nothing.
+  The builder reads each sync against the release's commit by floor rule 8's proof
+  (`scripts/pure-sync.mjs --trial <the commit>`, a reading whose
   answer stops nothing and proves no merge, though a trial recorded without it for each project stops the cut; #1261);
-  it records the counts alone (`node scripts/release.mjs --trial`) in a pull request of its own. Another owner's project
-  has its own code run only where no sign-in or key of the owner's is held (floor rule 18). The one condition that
-  changes it: no such project allows a trial; the record says so, and so does the release. It does not mean that
+  the builder records the counts alone with the run id and attempt in a pull request of the core's. The one condition
+  that changes it is that no project allows a trial. The record says so, and so does the release. It does not mean that
   another owner's project is written to, that a project's private code leaves it, or that a project is named outside
   authorized private notes or briefs. At hand-off the builder follows "Recovering work" in `tasks/hosts.md` for the commit tried, keeping
   participation and pending fixes private. Another owner's project stays in the private brief alone.
   Its builder records the trial as passed only once each step the release's issue adds is done, so the record's review
-  holds them, the cut following its merge (#2355). Reason: #1079 passed every check
-  of the core and failed only on a real project, and the sync's proof was first met on one after the cut (#1261). Held
-  by `scripts/release.mjs` with `scripts/release-trial.mjs`, which say the trial has not run, and cut nothing, where its
+  holds them, the cut following its merge (#2355). Reason: #1079 failed only on a real project and two places running
+  the same checks drift apart. Held by `scripts/release.mjs` with `scripts/release-trial.mjs`, which say the trial has not run, and cut nothing, where its
   record does not stand for the commit, cut nothing where a check passed before, or ran not before, and failed after, or
   ran before and was not measured, stopped or not run after, or was not read before and failed after, and refuse the
-  record of none allowed where a project of the owner's takes the core, or a record without the sync's reading for each
-  project tried (with `scripts/trial-sync.mjs`); where another owner's code may run, by nothing yet.
+  record of none allowed where an active project of the owner's pins the core, or a record without the sync's reading for each
+  project tried (with `scripts/trial-sync.mjs`). `scripts/daily-try-file.mjs` refuses incomplete results and
+  `tests/trial-counts-test.mjs` checks that only one attempt at the commit tried supplies every count.
   **A release's trial opens its update as a draft in the owner's own projects** (#1334). By default the trial runs as
-  #1084 says: on a copy of each project that takes the core and allows it, read-only, its checks run before and after
-  the sync. Beside that run, in each project of the owner's own, owned by the *owner's account* and found as
+  above. A project is active here and in the daily try where it pins the core and GitHub reports it unarchived.
+  An archived project stays visible in the state report as read-only. Record only how many were archived and why
+  they had no try or draft in the trial's pull request. An unknown archive state stops the reading. Beside the daily
+  try, in each active project of the owner's own, owned by the *owner's account* and found as
   `scripts/state-report.mjs --projects` finds them, the builder of the trial also opens that project's real sync as a
   draft pull request in the project, pinned to the commit under trial. The host's own services that run only on a pull
   request then run on it, the dependency review among them. The builder reads their results with the trial's. A check
@@ -99,7 +100,8 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   it. Once the release is cut, the session that syncs that project moves the draft to the release's commit and takes it
   as the project's sync, proven pure by `scripts/pure-sync.mjs`, then marked ready and merged by hand as any sync is
   (floor rule 8). The one condition that changes it: a project the *owner's account* does not own, or one whose stop
-  switch stands. There the trial writes nothing, as now, and its record says why no draft was opened. The trigger is
+  switch stands. There the trial writes nothing and its record says why no draft was opened. An active project
+  behind its stop switch still counts in the read-only try and needs a stop-switch reading in place of its draft. The trigger is
   each release's trial. It does not mean that a project of another owner's is written to, a branch or a pull request
   included; that the draft merges, or is marked ready, before the cut; that the draft holds more than a pure sync, the
   steps' writes coming after its merge as at any sync; nor that the trial adds a job of the core's own in the project:
@@ -109,18 +111,18 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   project's `main`, names apart one that passed on `main` with no run at all on the draft, holding nothing (#1599), and gives no answer for a draft of a repository the core's owner does not own, behind a stop switch,
   no longer a draft or pinned elsewhere, and by `scripts/release.mjs` with `scripts/release-trial.mjs` and `scripts/trial-draft-record.mjs`, which cut
   nothing where a check failed on the draft that passed on `main` or ran on the draft alone, or where the record holds fewer
-  drafts than the owner's own projects found; that the draft merges no sooner, by the host, which merges no draft, and
+  draft or stop-switch readings than the owner's active projects found; that the draft merges no sooner, by the host, which merges no draft, and
   by `scripts/trial-draft.mjs`, which reads none no longer a draft; that it is marked ready no sooner, and that a project
   of another owner's is not written to, by nothing yet.
   **The trial's machine fetches what a project pins** (#1361, point 21). By default, before a release's trial first runs
-  a project's checks, its builder runs `scripts/toolchain.mjs` from the clone of the core under trial on the project's
-  clone, which fetches the .NET SDK the project's `global.json` pins exactly, the one pin it reads yet, to a folder
+  a project's checks, its runner calls `scripts/toolchain.mjs` on the project's clone. It fetches the .NET SDK
+  the project's `global.json` pins exactly, the one pin it reads yet, to a folder
   outside every repository, as `scripts/node.sh` fetches Node: only at a version and for a machine whose SHA-512 the
   script's own list holds, checked before anything of it runs. Beside it, where the machine's own npm is older, the
   same script gives the trial's runs the npm the release's own checks need, the one the Node of `.node-version` brings
   (#1598, point 2): it installs, with the machine's own npm, the npm named in the core's lock file for it
   (`tests/trial-npm/`), checked by that lock file's integrity and running no install script, to a folder outside every
-  repository. The builder sets, for both runs, what each line it prints says to export. The one condition that changes
+  repository. The runner sets the variables it returns for both runs. The one condition that changes
   it: the list holds no sum for the pin or the machine, the host does not give the file, what it gives differs from the
   list's sum or version or does not open, the folder would stand in the project, or the `global.json` is not read; or,
   for npm, its lock file is not read or names an npm out of form, the machine has no npm to install it with, the host
@@ -138,15 +140,16 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   the check ran before the sync and not after it, which held the cut for a reason of the machine's. Held by
   `tests/toolchain-test.mjs` (a pin with no sum, a sum that differs and a host that refuses each fetch nothing; a pin
   listed is fetched, checked by its sum, outside the project; npm installed from its lock file only where the
-  machine's is older, and each of its failures installing nothing) and `tests/trial-brief-test.mjs` (the brief's step
-  sets each line's export for both runs); that the builder runs it, by nothing yet.
+  machine's is older, and each of its failures installing nothing) and `tests/daily-try-test.mjs` (the runner gives
+  both runs what the toolchain sets).
   **A trial's brief is written by a tested script** (#1413, point 1). By default the orchestrator gives the builder of a
   release's trial the brief that `node scripts/trial-brief.mjs <the commit under trial>` prints, and adds to it nothing
   but the name of a project of another owner's, given in private by `--other`. The script finds the owner's own
   projects as `scripts/state-report.mjs --projects` finds them, and sets out each step these rules ask: the clone kept
-  read-only, its pushes blocked and the block checked by reading it, never by a push expected to fail; the toolchain;
-  the run before the sync and the run after it; the pure-sync reading; the drafts in the owner's own projects; and the
-  record. The conditions that change it: gh gives no answer for the owner's projects or for the core's runs on the commit, or
+  read-only, its pushes blocked and the block checked by reading it, never by a push expected to fail; the one daily try
+  at the commit under trial; the pure-sync reading; the drafts in the owner's own projects; and the
+  record. If only another owner's project is given, the builder reports the gap in private and the trial stays open.
+  The other conditions that change it: gh gives no answer for the owner's projects or for the core's runs on the commit, or
   the commit cannot carry the cut (#1673), its push's checks not passed or no run of the tests in full passed, or
   started by hand and still going, on it; then it prints no brief, its failure says the mend (a run of the tests started
   by hand on `main`'s newest commit, which the cut then waits on, or a trial on `main`'s newest commit) and the trial starts once it can. Each release's trial triggers it. It does not mean that
@@ -156,19 +159,24 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   `tests/trial-brief-test.mjs`, which reads the brief for each of those steps and each command as one its script takes;
   that the orchestrator gives it, by nothing yet.
 - **The owner's own projects try the core each day** (#1413, point 5). By default, once a day, the core's scheduled look
-  tries the core at `main`'s newest commit whose checks all passed on each project of the owner's own that takes it, as
+  tries the core at `main`'s newest commit whose checks all passed on each active project of the owner's own that pins it, as
   a release's trial does (#1084): each project alone in a scratch clone on a fresh runner of the core's own, read-only,
-  the project's checks run before the sync and after it, and a project is held where the trial's record would hold a cut
+  the project's checks run before the sync and after it. The runner uses the candidate's sync, commits the pure sync,
+  then restores and commits any writes the steps set aside before checking that commit. A failed restore stops the try.
+  A project is held where the trial's record would hold a cut
   (`scripts/daily-try.mjs`). Where one is held, the look files one bug here, from the counts alone, which waits for no
   line, and notes on it each newer commit held, until it closes. The one condition that changes it: the owner has given
   the core no read-only sign-in to the owner's private projects, the Actions secret `PROJECTS_READ`; then only the
   public ones are tried, and the look files the issue that asks for it, labelled `needs-owner`, closing it once given.
-  Its trigger is the look's run each day, never a merge. It does not mean that anything is written to a project, a draft
+  Its trigger is the look's run each day, never a merge. For a release's trial a builder may also start
+  `own-look.yml` on `main` with `trial_sha`, a full commit of `main` that passes the same checks (#2023). That runs
+  just the try at that commit, with no filing or fallback to a newer commit. It does not mean that anything is
+  written to a project, a draft
   included, which stays at a release's trial (#1334); that a project's own jobs run it or are billed for it; that a
   project of another owner is tried; that the bug, a log or anything public names a project, or holds more of it than
   counts and conclusions: a session where gh answers for the owner's account runs `node scripts/daily-try.mjs --local`,
-  which runs no project's code, to see which project each runner tried, and a session in that project its checks; nor
-  that a held try stops a merge or a release, which the trial still decides. Reason: release 6's faults were found at
+  which runs no project's code, to see which project each runner tried, and a session in that project may investigate a bug.
+  The daily filing itself holds no merge or release. The trial's record decides the cut. Reason: release 6's faults were found at
   its trial, round after round, long after the changes that brought them in. Held by `tests/daily-try-test.mjs` and
   `tests/daily-try-file-test.mjs` (the owner's projects found with and without the sign-in, names masked, each runner
   cloning its one project alone, the clone keeping no sign-in, each runner's counts read from its own log alone, the

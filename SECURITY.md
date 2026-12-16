@@ -346,7 +346,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - what the daily try of the core reads of the owner's own projects (`scripts/daily-try.mjs`): GitHub's list of the
      owner's repositories and their manifests, the verdicts the projects' checks write before and after the sync, and
      the counts line ending each runner's log; a repository is kept only where its owner's login is the owner's, a
-     manifest as text, the verdicts only through the trial's reader (`release-trial.mjs`), a runner's line only as whole
+     manifest as text, the verdicts checked by `daily-try.mjs` and compared by `release-trial.mjs`, a runner's line only as whole
      numbers, the commit and what its project came to, and only where it gives that runner's own number, `--local` too;
      the issue filed is built from those numbers alone and names no project; each project runs alone on a fresh runner,
      its code as a user outside sudo with no environment, key, token or runner's file; limits: 500 pages of 100
@@ -354,6 +354,14 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      written), 16 MB of a runner's log, 4 KB of its line and 10,000 of each count (past them, it said nothing), 256
      runners, 25 minutes a run of a project's checks or sync, 10 a clone, 120 a runner's job, 10 the list's and
      filing's; hostile tests: `tests/daily-try-test.mjs`, `tests/daily-try-file-test.mjs`.
+   - the daily try for a release (`own-look.yml`, `scripts/release-trial.mjs` and `scripts/daily-try-file.mjs`).
+     Its optional commit must be green on main, including Windows results from newer commits that tried it.
+     The run id selects one successful attempt on the core's main,
+     with one runner per project and the exact commit on every line. Only counts, run id and attempt travel on.
+     limits: 40 hexadecimal digits for the commit, 1 MiB of first-parent SHAs instead of the usual 30 commits,
+     30 s per commit and 5 minutes in all for eligibility, 16 decimal digits for a positive safe integer run id, 3 pages
+     of 100 jobs, the daily try's limits above for logs and counts; hostile tests: `tests/daily-try-test.mjs`,
+     `tests/main-checks-test.mjs`, `tests/trial-counts-test.mjs`.
    - a replay's folder, which the session that rebuilds a merged pull request or builds a queue line writes in, and the
      blind packets' folder,
      which the judge writes in (#1121): `replay.json`, the reviews in `reviews/`, each key in `blind-key/` and each

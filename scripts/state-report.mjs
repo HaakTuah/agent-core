@@ -14,6 +14,8 @@
 // counts* says `yes`, each with the counts from its own newest state report, the rules its roles cited among them; a project of another owner, and a private
 // one, is never named, nor is anything of its code or its discussions carried over (core archive 218). It reads only.
 // gh, git and Node's own modules.
+// Last line: yes
+// Done: keep confirmed archives visible and read-only, outside the active trial count, and refuse an unread status.
 //
 //   node scripts/state-report.mjs --projects                 in the core, where gh answers for the owner's account
 //   node scripts/state-report.mjs --projects --repo o/n ...  the same, of the repositories named alone (where gh may
@@ -37,7 +39,7 @@ import { ROOT, rules } from "./rules.mjs";
 import { started } from "./started.mjs";
 import { billedLine, line as waitLine, measure as measureWait, selfHosted } from "./wait.mjs";
 import { parseBounded } from "./guards.mjs";
-import { ownWhole } from "./own-repo.mjs";
+import { archived, ownWhole } from "./own-repo.mjs";
 import { readOwn } from "./own-read.mjs";
 import { unreadWhy } from "./mend.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -275,7 +277,7 @@ function ownedWhole(gh, account, r) {
   return own;
 }
 
-// The repositories to read, as { private, owner, own, shared } by full name: the ones named, or all the account
+// The repositories to read, as { private, owner, own, shared, archived } by full name: the ones named, or all the account
 // reaches; `own` where the account owns it all the way back (ownedWhole).
 function reached(gh, account, named) {
   const found = new Map();
@@ -283,9 +285,9 @@ function reached(gh, account, named) {
   // read-only too, as GitHub answers; else, a public one of another owner, only by its row)
   if (named.length) for (const name of named) {
     const r = parseBounded(gh(`repos/${name}`)), theirs = String(r.owner?.login).toLowerCase() !== account.toLowerCase();
-    found.set(r.full_name, { private: r.private, owner: r.owner?.login, own: ownedWhole(gh, account, r), shared: theirs && !r.private && !r.permissions?.push && !collaboratorOf(gh, account, r.full_name) });
+    found.set(r.full_name, { private: r.private, archived: r.archived, owner: r.owner?.login, own: ownedWhole(gh, account, r), shared: theirs && !r.private && !r.permissions?.push && !collaboratorOf(gh, account, r.full_name) });
   }
-  else for (const r of pagesOf("user/repos?affiliation=owner,collaborator", gh)) found.set(r.full_name, { private: r.private, owner: r.owner?.login, own: ownedWhole(gh, account, r), shared: false });
+  else for (const r of pagesOf("user/repos?affiliation=owner,collaborator", gh)) found.set(r.full_name, { private: r.private, archived: r.archived, owner: r.owner?.login, own: ownedWhole(gh, account, r), shared: false });
   return found;
 }
 
@@ -316,7 +318,8 @@ export function rowOf(gh, account, name, r) {
   if (!takesCore(gh, name, r)) return null;
   const own = r.own === true;
   const shown = shownAs(name, own, r.private);
-  return `- ${shown}: ${countsOf(gh, name, r, own)}.`;
+  const status = own && archived(r) ? "Archived (read-only): " : "";
+  return `- ${status}${shown}: ${countsOf(gh, name, r, own)}.`;
 }
 
 // Whether a repository found is a project of the core: not the core, its manifest pins a copy, and, where it was found
@@ -325,17 +328,21 @@ function takesCore(gh, name, r) {
   if (name.toLowerCase() === CORE.toLowerCase()) return false;
   let manifest;
   try { manifest = Buffer.from(parseBounded(gh(`repos/${name}/contents/core-manifest.md`)).content ?? "", "base64").toString("utf8"); } catch (e) { if (/\(HTTP 404\)\s*$/.test(String(e?.message).trim())) return false; throw e; }
-  return Boolean(pinOf(manifest)) && (!r.shared || SHARES.test(manifest));
+  return manifest.length <= (1 << 20) && Boolean(pinOf(manifest)) && (!r.shared || SHARES.test(manifest));
 }
 
-// The owner's own projects, by full name, as --projects finds them: of the repositories named, or else all the account
+// The owner's active projects, by full name, as --projects finds them: of the repositories named, or else all the account
 // reaches, those it owns all the way back (ownedWhole) whose manifest pins a copy of the core (scripts/trial-brief.mjs; #1413, point 1). A failure
-// of gh throws, never read as none.
-export function ownTakers(named = [], gh = ghApi) {
+// of gh throws, never read as none. The brief records the read-only projects separately.
+export function ownTakers(named = [], gh = ghApi, archives = []) {
   const account = gh("user", "--jq", ".login").trim();
   const found = reached(gh, account, named);
   if (!found.size) throw new Error("GitHub listed no repository");
-  return [...found].filter(([name, r]) => r.own && takesCore(gh, name, r)).map(([name]) => name);
+  const active = [];
+  for (const [name, r] of found) {
+    if (r.own && takesCore(gh, name, r)) (archived(r) ? archives : active).push(name);
+  }
+  return active;
 }
 
 // --projects: each project the account reaches, with its kind and the counts from its own newest state report.

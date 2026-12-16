@@ -208,6 +208,7 @@
     "tests/release-trial-test.mjs": "third",
     "tests/release-trial-record-test.mjs": "third",
     "tests/trial-brief-test.mjs": "third",
+    "tests/trial-counts-test.mjs": "third",
     "tests/release-due-test.mjs": "third",
     "tests/trial-test.mjs": "third",
     "tests/trial-draft-test.mjs": "third",

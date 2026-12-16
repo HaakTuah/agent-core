@@ -2,16 +2,20 @@
 // prints at the end of its log, how the filing job reads it back from each runner's own log alone and sums the runners'
 // counts, and what it files from them on GitHub: counts and conclusions alone, naming no project. gh and Node's own
 // modules.
+// Last line: yes
+// Done: refuse trial counts from the wrong workflow, attempt or commit and any incomplete set of runner results.
 import { spawnSync } from "node:child_process";
 import { CORE } from "./core-address.mjs";
 import { parseBounded } from "./guards.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { BOT, LABELS, OWNERS, text } from "./look-keep.mjs";
-import { COUNTS } from "./release-trial.mjs";
 import { guardProcess } from "./revision.mjs";
 import { own } from "./own-mend.mjs";
 guardProcess();
 
+// Each check's class and what holds a release (release-trial.mjs, compared and trialAt).
+export const COUNTS = ["passedBoth", "fixedAfter", "failedBoth", "failedAfter", "failedAfterAlone", "stoppedAfter", "stoppedNeither", "ranAfterAlone", "ranBeforeAlone", "failedBeforeAlone", "unrunAfter", "unrunAfterRan", "unreadAfter", "unreadBefore", "unreadNeither"];
+export const problems = r => ({ failed: r.failedAfter + r.failedAfterAlone, unread: r.unreadAfter + r.unreadBefore, lost: r.stoppedAfter + r.unrunAfterRan });
 export const OWNER = CORE.split("/")[0];
 export const SECRET = "PROJECTS_READ";
 export const TITLE = "The daily try held the core";
@@ -36,7 +40,7 @@ export const CAME = ["tried", "held", "atPin", "untried", "syncFailed", "afterUn
 // Why a project came to "untried" or "syncFailed", a word of this list the script sets from the step that stopped it,
 // never a line of the project's own output (the core is public: floor rules 4, 11 and 13); a runner's line holds one
 // only for those two, and where it came to another it holds none.
-export const WHY = ["notCloned", "noHostAnswer", "beforeUnread", "branchRefused", "syncRefused", "stageRefused", "commitRefused"];
+export const WHY = ["notCloned", "noHostAnswer", "beforeUnread", "branchRefused", "syncRefused", "stageRefused", "commitRefused", "writersRefused"];
 
 // Whether a runner's counts are in the form --run prints: its number within the `found` (at most LEGS_MAX), the
 // commit tried (`sha`, or any commit where none is given), what it came to, a reason only of WHY's words and only beside untried or syncFailed (none beside the rest), and the
@@ -79,14 +83,19 @@ export function gather(lines, { sha, day, signedIn, found, privates }) {
 // number and the text after the last LINE of its log, read through `gh` (jobLog), which the runner's own script prints
 // after the project's code has run; a log past LOG_MAX read as none. GitHub's refusal throws, so that a reading not taken
 // is never read as runners that said nothing.
-export function legLines(run, attempt, { gh = ghApi, repo = CORE } = {}) {
+export function legLines(run, attempt, { gh = ghApi, repo = CORE, expected = 0 } = {}) {
   const jobs = [];
+  let total;
   for (let page = 1; page <= 3; page++) {
-    const got = parseBounded(gh(`repos/${repo}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=100&page=${page}`))?.jobs;
+    const batch = parseBounded(gh(`repos/${repo}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=100&page=${page}`));
+    const got = batch?.jobs;
     if (!Array.isArray(got)) throw new Error("GitHub gave no list of the look's jobs");
+    if (page === 1) total = batch.total_count;
+    if (expected && (got.length > 100 || total !== batch.total_count)) return [];
     jobs.push(...got);
     if (got.length < 100) break;
   }
+  if (expected && (jobs.length !== total || !complete(jobs, run, attempt, expected))) return [];
   const lines = [];
   for (const j of jobs) {
     const m = /^try (\d+)$/u.exec(String(j?.name));
@@ -96,6 +105,49 @@ export function legLines(run, attempt, { gh = ghApi, repo = CORE } = {}) {
     if (at >= 0) lines.push({ leg: Number(m[1]), text: log.slice(at + LINE.length).split("\n")[0].trim() });
   }
   return lines;
+}
+
+// A daily filing tolerates missing runners. A trial needs the list and exactly one successful job per project
+// from a single attempt, each log read by job id. The attempt's endpoint supplies the attempt even on older jobs.
+const passed = item => item?.status === "completed" && item.conclusion === "success";
+function complete(jobs, run, attempt, expected) {
+  const names = new Set(["try-list", ...Array.from({ length: expected }, (_, i) => `try ${i + 1}`)]);
+  const seen = new Set();
+  for (const j of jobs) {
+    if (j?.name !== "try-list" && !/^try /u.test(j?.name)) continue;
+    if (!names.delete(j.name) || !passed(j) || j.run_id !== run || (j.run_attempt !== undefined && j.run_attempt !== attempt)
+      || !Number.isSafeInteger(j.id) || j.id <= 0 || seen.has(j.id)) return false;
+    seen.add(j.id);
+  }
+  return !names.size;
+}
+
+function attemptOf(source, run) {
+  const attempt = source?.run_attempt;
+  if (!passed(source) || source.id !== run || !Number.isSafeInteger(attempt) || attempt <= 0 || source.head_repository?.full_name !== CORE
+    || source.path !== ".github/workflows/own-look.yml" || source.head_branch !== "main" || !["schedule", "workflow_dispatch"].includes(source.event)) return null;
+  return attempt;
+}
+
+// Read what --run printed for every project, with no job names or unchecked output reaching the record. A run's
+// head is the main that started the look, not necessarily the commit it tried. Check the latter on every runner.
+export function trialCounts(sha, run, expected, gh = ghApi) {
+  if (!(expected > 0 && expected <= LEGS_MAX)) return null;
+  try {
+    const attempt = attemptOf(parseBounded(gh(`repos/${CORE}/actions/runs/${run}`)), run);
+    if (!attempt) return null;
+    const lines = legLines(run, attempt, { gh, expected });
+    if (lines.length !== expected) return null;
+    const counts = Object.fromEntries(COUNTS.map(k => [k, 0]));
+    let baselineFromClone = 0;
+    for (const { leg, text } of lines) {
+      const l = legOf(text, leg, expected, sha);
+      if (!l || ![0, 1].includes(l.baselineFromClone) || l.came !== (Object.values(problems(l)).some(Boolean) ? "held" : "tried")) return null;
+      baselineFromClone += l.baselineFromClone;
+      for (const k of COUNTS) counts[k] += l[k];
+    }
+    return { run, attempt, baselineFromClone, ...counts };
+  } catch { return null; } // No raw log or host error reaches the record or terminal.
 }
 
 // A job's log through `gh` (ghApi's form) (#1549). Every log holds the runner's colour codes, which a gh from 2.97.0 on
@@ -124,7 +176,7 @@ export const failing = t => t.held + t.syncFailed + t.afterUnread;
 export function bugText(t) {
   const how = [t.held && `${plural(t.held, "project")} whose checks the trial's reading holds (${t.failedAfter} passed before the sync and failed after, ${t.failedAfterAlone} failed after not run before, ${t.unreadAfter + t.unreadBefore} not measured, ${t.stoppedAfter + t.unrunAfterRan} measured nothing after)`,
     t.syncFailed && `${plural(t.syncFailed, "project")} whose sync to the commit failed`, t.afterUnread && `${plural(t.afterUnread, "project")} whose run after the sync wrote no verdicts`].filter(Boolean);
-  return own`The daily try of ${t.day} held the core at ${t.commit}, main's newest commit whose checks all passed: of ${plural(t.found, "project")} of the owner's own that take the core (${t.private} private), ${t.tried} tried, ${t.atPin} already at it and ${t.untried} not tried; ${how.join("; ")}.\n\nThe projects are not named here, since the core is public (floor rules 4 and 11), and each was tried on a runner known by its number. Mend: a session where gh answers for the owner's account runs \`node scripts/daily-try.mjs --local\` from a clone of the core, which names, there alone, the project each runner of the latest look tried and what it came to, and runs none of their code; a session started in that project then takes its checks before and after a sync to that commit, in a clone of its own, finds the core's fault, mends it in the core in a pull request of its own that says "Fixes" this issue, and carries nothing of a private project into it but counts and conclusions. A bug, it waits for no line (roles/shared/inbox.md, "Bugs don't wait").`;
+  return own`The daily try of ${t.day} held the core at ${t.commit}, main's newest commit whose checks all passed: of ${plural(t.found, "project")} of the owner's own that take the core (${t.private} private), ${t.tried} tried, ${t.atPin} already at it and ${t.untried} not tried; ${how.join("; ")}.\n\nThe projects are not named here, since the core is public (floor rules 4 and 11), and each was tried on a runner known by its number. Mend: a session where gh answers for the owner's account runs \`node scripts/daily-try.mjs --local\` from a clone of the core, which names, there alone, the project each runner of the latest look tried and what it came to, and runs none of their code; a session started in that project then investigates the core's fault, mends it in the core in a pull request of its own that says "Fixes" this issue, and carries nothing of a private project into it but counts and conclusions. A bug, it waits for no line (roles/shared/inbox.md, "Bugs don't wait").`;
 }
 // The sign-in's ask (#1459): plain that it matters only where a private project of the owner's takes the core, which the
 // try cannot see without it, and that the owner may close it otherwise, a closed one never filed again (file, below).
