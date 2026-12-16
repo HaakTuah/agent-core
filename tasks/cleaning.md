@@ -37,7 +37,7 @@ Issue numbers refer to agent-core.
   is mended by a test that catches it, and taken out by `core/scripts/strength.mjs --lower <its file>`. Its builder
   picks and shapes it so:
   - **worst first,** which means where change meets tangle: a hub or a long file that is changed often, as the look's
-    issue lists them (what the baseline lists of a file, times how often it changed);
+    issue lists them (listed entries times (changes + 1), counting history for the configured source and test paths);
   - **where the work is:** ahead of those, the files the next entries of the *progress file* will touch, so that each
     task pays back at once;
   - **safe first:** before a boundary moves, the project's tests must be able to prove that nothing changed; where
@@ -91,7 +91,7 @@ Issue numbers refer to agent-core.
     (floor rule 18), with `core/scripts/strength.mjs --whole`, which writes the tests' strength baseline in the same
     pull request, one that changes no code or test; the reader reads its number beside the last one's
     (`tasks/test-strength.md`, #253). That session runs `core/scripts/test-record.mjs` too, with a whole run's report
-    that names every test that caught a fault (`mutate.mjs --every`; Stryker run by `stryker.mjs` names none), and
+    that names every test that caught a fault (`mutate.mjs --every` or, for tests run by Node, `stryker.mjs --every`), and
     puts its table in the report; the reader decides on each test it proposes (`tasks/tests.md`).
 
   It does not mean that an audit made before these questions stood is made again: what it left unanswered is answered at the next. Nor does it mean that a dated record is brought up to date

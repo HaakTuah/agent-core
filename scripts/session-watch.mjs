@@ -79,12 +79,12 @@ export function sessionsIn(file) {
 
 // What each running session of `sessions` is past, at `now` (milliseconds) against `point`, the tokens the project sets
 // it to condense at (0 where it sets none: each session's hand-over mark): { named: [{ id, past: [...] }], unread: the
-// running sessions whose context, cost or time was not given }.
+// running sessions missing evidence needed to check at least one mark }.
 export function watch(sessions, { now, point = 0 }) {
   const named = [];
   let unread = 0;
   for (const s of sessions.filter(x => x.running)) {
-    if (s.used === null || s.cost === null || (s.blocked && s.at === null)) unread++;
+    if (s.repository === null || s.used === null || s.cost === null || (point && s.threshold === null) || (s.blocked && s.at === null)) unread++;
     const past = [s.repository === false ? "no repository attached" : "", abovePoint(s, point), contextPast(s, point), costPast(s), waitPast(s, now)].filter(Boolean);
     if (past.length) named.push({ id: s.id, past });
   }
@@ -108,8 +108,8 @@ function waitPast(s, now) {
 // The lines to print for watch()'s answer, out of `total` running sessions.
 export function lines({ named, unread }, total) {
   const out = named.map(s => `${s.id} (https://claude.ai/code/${s.id}): ${s.past.join("; ")}.`);
-  if (!named.length) out.push(`None of the ${total} running sessions given is past its marks.`);
-  if (unread) out.push(`${unread} running session${unread === 1 ? "" : "s"} given without ${unread === 1 ? "its" : "their"} context, cost or time, so not read against every mark.`);
+  if (!named.length) out.push(unread ? "No running session was found past any mark that could be checked." : `None of the ${total} running sessions given is past its marks.`);
+  if (unread) out.push(`Evidence was missing for one or more marks in ${unread} of ${total} running session${total === 1 ? "" : "s"}.`);
   return out;
 }
 

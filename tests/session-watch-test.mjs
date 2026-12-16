@@ -16,8 +16,10 @@ const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   $
 
 const NOW = Date.parse("2026-12-08T12:00:00Z"), POINT = 200_000;
 const ago = minutes => new Date(NOW - minutes * 60_000).toISOString();
+const sources = list => ({ session_context: { sources: list } });
 const record = (id, { status = "SESSION_STATUS_RUNNING", bucket = "SESSION_STATUS_BUCKET_WORKING", at = ago(1), used = 50_000, threshold = POINT, cost = 5, title = "a title the script never prints" } = {}) => ({
   id, title, session_status: status, status_bucket: bucket, updated_at: at,
+  ...sources([{ git_repository: { url: "https://github.com/example/project" } }]),
   external_metadata: { context_usage: { used_tokens: used, max_tokens: 270_000 }, autocompact_state: { threshold }, usage: { cost_usd: cost } },
 });
 const read = all => { const r = readSessions(JSON.stringify(all)); if (r.problem) throw new Error(r.problem); return r; };
@@ -45,18 +47,31 @@ const named = (all, options = {}) => watch(read(all), { now: NOW, point: POINT, 
   ok(all.named[0]?.past.length === 3, "a session past every mark names each", JSON.stringify(all));
   const mark = named([record("session_I9", { used: 140_000, threshold: 150_000 }), record("session_J0", { used: 130_000, threshold: 150_000 }),
     record("session_K1", { used: 200_001, threshold: null }), record("session_L2", { used: 200_000, threshold: null })], { point: 0 });
-  ok(mark.named.length === 2 && /past the core's hand-over mark of 130,000; it condenses at 150,000/.test(mark.named[0]?.past[0])
+  ok(mark.unread === 0 && mark.named.length === 2 && /past the core's hand-over mark of 130,000; it condenses at 150,000/.test(mark.named[0]?.past[0])
     && /past the core's hand-over mark of 200,000$/.test(mark.named[1]?.past[0]) && mark.named[1]?.id === "session_K1",
     "where the project sets no point, each session's hand-over mark is read from where its own tool condenses, as session-cost.mjs reads it, the core's mark where it gives none; one at its mark is not named", JSON.stringify(mark));
 }
 
-// A session with no repository attached is named; one whose sources were not given is not.
+// A session with no repository attached is named; one whose sources were not given counts as incomplete.
 {
-  const sources = list => ({ session_context: { sources: list } });
-  const w = named([{ ...record("session_R1"), ...sources([]) }, { ...record("session_R2"), ...sources([{ git_repository: { url: "https://github.com/example/project" } }]) },
-    { ...record("session_R3"), ...sources([{ other: 1 }, { git_repository: { url: "" } }, { git_repository: { url: ["x"] } }]) }, record("session_R4"), { ...record("session_R5"), session_context: { sources: "x" } }]);
-  ok(w.named.map(s => s.id).join() === "session_R1,session_R3" && w.named.every(s => s.past[0] === "no repository attached"),
-    "a session whose sources hold no repository is named, as no repository attached; one with a repository, or whose sources were not given, is not", JSON.stringify(w));
+  const w = named([{ ...record("session_R1"), ...sources([]) }, record("session_R2"),
+    { ...record("session_R3"), ...sources([{ other: 1 }, { git_repository: { url: "" } }, { git_repository: { url: ["x"] } }]) },
+    { ...record("session_R4"), ...sources(undefined) }, { ...record("session_R5"), ...sources("x") }]);
+  ok(w.unread === 2 && w.named.map(s => s.id).join() === "session_R1,session_R3" && w.named.every(s => s.past[0] === "no repository attached"),
+    "an empty or non-repository source list is known; omitted or malformed sources leave attachment unknown", JSON.stringify(w));
+}
+
+// When a project sets a point, its comparison needs the tool's threshold even if other marks can be checked.
+{
+  const missingThreshold = record("session_P1", { used: 100_000 });
+  delete missingThreshold.external_metadata.autocompact_state;
+  const missingBoth = { ...missingThreshold, id: "session_P2" };
+  delete missingBoth.session_context;
+  const alone = named([missingBoth]);
+  ok(alone.unread === 1 && alone.named.length === 0, "a record missing sources and threshold counts as incomplete once", JSON.stringify(alone));
+  ok(named([missingThreshold]).unread === 1, "a missing threshold alone leaves the comparison with the project's point unread");
+  const cost = named([{ ...missingBoth, external_metadata: { ...missingBoth.external_metadata, usage: { cost_usd: COST + 1 } } }]);
+  ok(cost.unread === 1 && cost.named[0]?.past[0] === "cost $41.00, past $40", "a known warning is reported even when other marks are unread", JSON.stringify(cost));
 }
 
 // Only running sessions, and those whose figures were not given.
@@ -65,8 +80,12 @@ const named = (all, options = {}) => watch(read(all), { now: NOW, point: POINT, 
   const w = named([record("session_J1", { ...big, status: "SESSION_STATUS_ARCHIVED" }), record("session_K2", { ...big, bucket: "SESSION_STATUS_BUCKET_COMPLETED" }),
     record("session_L3", { ...big, bucket: "failed" }), record("session_M4", { ...big, status: "SESSION_STATUS_IDLE", bucket: "SESSION_STATUS_BUCKET_REVIEW_READY" })]);
   ok(w.named.length === 1 && w.named[0].id === "session_M4", "a session archived, completed or failed is passed over; one idle and not done still runs", JSON.stringify(w));
-  const bare = named([{ id: "session_N5" }, { ccr: record("session_O6", { cost: 41 }) }, { id: "session_P7", status_bucket: "blocked", external_metadata: { context_usage: { used_tokens: 1 }, usage: { cost_usd: 1 } } }]);
-  ok(bare.unread === 2 && bare.named.length === 1 && bare.named[0].id === "session_O6", "a record under `ccr` is read; one without its context, cost or, blocked, its time counts as not read against every mark", JSON.stringify(bare));
+  const withoutTime = record("session_P7", { bucket: "blocked" });
+  delete withoutTime.updated_at;
+  const bare = named([{ id: "session_N5" }, { ccr: record("session_O6", { cost: 41 }) }, withoutTime]);
+  ok(bare.unread === 2 && bare.named.length === 1 && bare.named[0].id === "session_O6", "a record under `ccr` is read; a bare record and a blocked session missing only its timestamp count as unread", JSON.stringify(bare));
+  ok(named([{ ...withoutTime, status_bucket: "working" }]).unread === 0,
+    "a working session needs no timestamp to check its marks");
   const odd = named([record("session_Q8", { used: -1, cost: "41", at: "yesterday", bucket: "blocked" })]);
   ok(odd.named.length === 0 && odd.unread === 1, "figures in no form read (a negative count, a cost as text, a time that is none) are taken as not given", JSON.stringify(odd));
   const huge = named([record("session_Q9", { used: 2 ** 53 - 1, threshold: 2 ** 53 - 1, cost: 1e308 }), record("session_Q0", { used: 100_000_001, cost: 1_000_001 })]);
@@ -78,8 +97,12 @@ const named = (all, options = {}) => watch(read(all), { now: NOW, point: POINT, 
   const out = lines(named([record("session_R9", { cost: 52.1 }), record("session_S1")]), 2);
   ok(out.length === 1 && out[0] === "session_R9 (https://claude.ai/code/session_R9): cost $52.10, past $40." && !out.join("\n").includes("title"),
     "a session named is printed with its id and link and what it is past, and no title", out.join("\n"));
-  const none = lines(named([record("session_T2"), { id: "session_U3" }]), 2);
-  ok(none[0] === "None of the 2 running sessions given is past its marks." && /^1 running session given without its context/.test(none[1]), "where none is named it says so, and counts those not read", none.join("\n"));
+  const complete = lines(named([record("session_T2"), record("session_U3")]), 2);
+  ok(complete.join("\n") === "None of the 2 running sessions given is past its marks.", "complete records under every mark are reported as such", complete.join("\n"));
+  const partial = lines(named([record("session_T2"), { ...record("session_U3"), ...sources(undefined) }]), 2);
+  ok(partial[0] === "No running session was found past any mark that could be checked."
+    && partial[1] === "Evidence was missing for one or more marks in 1 of 2 running sessions."
+    && !partial.join("\n").includes("session_U3"), "partial results qualify the conclusion and disclose only an aggregate count", partial.join("\n"));
 }
 
 // Records in no form read are refused, saying the mend.

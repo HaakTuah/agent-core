@@ -11,3 +11,4 @@ The index, and how an item is written: `archive/instructions.md`.
      owner's to widen. The reason: at release 7's trial a .NET SDK band a project pinned was neither in the
      distribution's packages nor reachable, and the project's job failed after the sync for a reason not the release's.
      It stands behind "A release is cut on the owner's word" in `AGENTS.md`.
+     Changed by: #534.17.

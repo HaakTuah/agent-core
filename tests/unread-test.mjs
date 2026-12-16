@@ -9,7 +9,7 @@
 //   node tests/unread-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { compared, trialAt, trialRecord } from "../scripts/release-trial.mjs";
+import { compared, historicalTrialAt as trialAt, trialRecord } from "../scripts/release-trial.mjs";
 // (a sync's reading for the project tried, which every record holds, #1261)
 const SYNC = { pure: true, from: "release-1" }, OTHER = { none: "another-owner" };
 import { runWorkflow, withAbsolutePath } from "../scripts/workflow-run.mjs";
@@ -158,7 +158,7 @@ jobs:
   ok(record.unreadAfter === 1 && record.failedBoth === 0 && record.failedBeforeAlone === 0 && /1 check was not measured in the trial on a real project, 1 of them run before and not read after the update and 0 not read before it and failed after[\s\S]*Mend: teach the core's workflow runner/u.test(at.held ?? "") && /1 run before and not read after it and 0 not read before it and failed after \(not measured\)/u.test(at.said),
     "  and the record counts it, and release.mjs reads the class as holding the cut, saying its mend", `${at.said}\n${at.held}`);
   const before = trialAt(SHA("d"), args => (args[0] === "show" ? JSON.stringify({ ...record, unreadAfter: 0, unreadBefore: 2 }) : ""));
-  ok(/2 checks were not measured[\s\S]*0 of them run before and not read after the update and 2 not read before it and failed after[\s\S]*Where the baseline was unread, ensure the daily try can read it[\s\S]*daily try on the core's runners at that commit[\s\S]*--run <run id>/u.test(before.held ?? "") && !/check\.mjs|--verdicts/u.test(before.held ?? ""), "  one not read before and failed after holds it too, its mend a readable baseline and a complete retry on the core's runners", before.held);
+  ok(/2 checks were not measured[\s\S]*0 of them run before and not read after the update and 2 not read before it and failed after[\s\S]*Mend: teach the core's workflow runner[\s\S]*record the fixture trial[\s\S]*--adoption <the measure>/u.test(before.held ?? "") && !/check\.mjs|--verdicts/u.test(before.held ?? ""), "  one not read before and failed after holds it too, its mend a readable baseline and a complete retry on the core's runners", before.held);
   const neither = trialRecord(SHA("d"), "2026-11-24", [[{ "ci.yml": "failed", "own.yml/d": "unread" }, { "ci.yml/lint": "passed", "ci.yml/gate": "unread", "own.yml/d": "unread" }]], [SYNC], [OTHER]);
   const neitherAt = trialAt(SHA("d"), args => (args[0] === "show" ? JSON.stringify(neither) : ""));
   ok(neither.unreadNeither === 2 && neither.unreadAfter === 0 && neither.failedBoth === 0 && neitherAt.held === null && /2 read in neither run \(not measured, holding nothing\)/u.test(neitherAt.said),
@@ -172,7 +172,7 @@ jobs:
     "a job stopped after that ran before, by its key or under its file, is stopped after; one that ran not before, stopped or unrun then too, or new, ran in neither run (#1257)", JSON.stringify(s));
   const stopped = trialRecord(SHA("e"), "2026-11-24", [[{ "a.yml/x": "passed", "a.yml/y": "passed", "b.yml/n": "unrun" }, { "a.yml/x": "failed", "a.yml/y": "stopped", "b.yml/n": "stopped" }]], [SYNC], [OTHER]);
   const held = trialAt(SHA("e"), args => (args[0] === "show" ? JSON.stringify({ ...stopped, failedAfter: 0 }) : ""));
-  ok(stopped.stoppedAfter === 1 && stopped.stoppedNeither === 1 && /1 check that ran before measured nothing after the update in the trial on a real project, 1 stopped behind a failure and 0 not run on the trial's machine[\s\S]*Mend: find from the trial's run after the update what stopped it, mend that[\s\S]*try the release/u.test(held.held ?? "") && /1 stopped after it that ran not before \(holding nothing\)/u.test(held.said),
+  ok(stopped.stoppedAfter === 1 && stopped.stoppedNeither === 1 && /1 check that ran before measured nothing after the update in the trial on a real project, 1 stopped behind a failure and 0 not run on the trial's machine[\s\S]*Mend: find from the trial's run after the update what stopped it, mend that[\s\S]*record the fixture trial/u.test(held.held ?? "") && /1 stopped after it that ran not before \(holding nothing\)/u.test(held.said),
     "  the record counts each, and release.mjs reads one that ran before and was stopped after as holding the cut, with its mend: the trial run again once what stopped it is mended", `${held.said}\n${held.held}`);
   const unrun = trialAt(SHA("e"), args => (args[0] === "show" ? JSON.stringify({ ...stopped, failedAfter: 0, stoppedAfter: 0, unrunAfterRan: 2 }) : ""));
   ok(/2 checks that ran before measured nothing after the update[\s\S]*0 stopped behind a failure and 2 not run on the trial's machine/u.test(unrun.held ?? ""), "  one that ran before and was not run after holds it too", unrun.held);

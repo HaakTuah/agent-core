@@ -116,7 +116,7 @@ jobs:
             fi
           else
             at="$named"
-            [[ "$at" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the trial's record on main's newest commit (reports/release-trial.json) names no commit that was tried, or could not be read. Mend: try the release on a real project and record it with node scripts/release.mjs --trial, in a pull request of its own, as core-changes/releases.md says (\"Each release is tried on a real project first\"); its merge starts the release workflow again"; exit 1; }
+            [[ "$at" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the trial's record on main's newest commit (reports/release-trial.json) names no commit that was tried, or could not be read. Mend: try the release on core fixtures and record it with node scripts/release.mjs --trial, in a pull request of its own, as core-changes/releases.md says (\"Each release is tried on core fixtures first\"); its merge starts the release workflow again"; exit 1; }
             tested+=("$at")
           fi
           commits=""
@@ -187,7 +187,7 @@ jobs:
           node-version-file: .node-version # the one exact Node ("Node" in the core's tasks/updates.md)
       - name: The core's packages, installed from its lock file for the release (#654)
         run: node scripts/printer.mjs node scripts/install.mjs
-      - name: The release, cut on the commit its trial tried where the owner's stop switch does not stand, the upgrade test on Windows, every check on that commit and the newest of its hourly or hand-started runs of the tests have passed, none of them unfinished, and the trial on a real project stands for it with no check failed after the update
+      - name: The release, cut on the commit its trial tried where the owner's stop switch does not stand, the upgrade test on Windows, every check on that commit and the newest of its hourly or hand-started runs of the tests have passed, none of them unfinished, and the verified fixture attempt still stands for it
         env:
           GH_TOKEN: ${{ github.token }}
           AT: ${{ needs.main.outputs.at }}

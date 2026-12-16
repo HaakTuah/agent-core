@@ -44,6 +44,7 @@ import { CHECKS, HIDDEN, mendsFor, RIGHTS_UNREAD, status, withCode } from "./rev
 import { blocksWait, unreadFor } from "./review-marks.mjs";
 import { postedKind } from "./review-comments.mjs";
 import { PASSED } from "./pure-revert.mjs";
+import { reportRules } from "./guards.mjs";
 import { own } from "./own-mend.mjs";
 
 export const DEPENDABOT = "dependabot[bot]";
@@ -296,6 +297,7 @@ export const dependabots = (pull, all, sha, merges) => {
 if (guard(import.meta.url)) {
   const [pullFile, commentsFile, reviewCommentsFile, commitsFile, filesFile, mergesFile] = process.argv.slice(2);
   if (!pullFile || !commentsFile) {
+    reportRules([]);
     console.error("usage: node scripts/security-review.mjs <the pull request, as JSON> <its comments, as JSON> [<its review comments, as JSON> [<its commits, as JSON> [<its files, as JSON> [<the merges clean-merges.mjs proved, as JSON>]]]]");
     process.exit(2);
   }
@@ -305,7 +307,7 @@ if (guard(import.meta.url)) {
   const ANSWER = 256 * MIB;
   const read = (file) => {
     try { return JSON.parse(readOwn(file, { root: path.dirname(file), bound: ANSWER })); }
-    catch (e) { console.error(e.code === "ENOTOWN" ? own`FAIL: scripts/security-review.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again` : own`FAIL: scripts/security-review.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`); process.exit(1); }
+    catch (e) { reportRules([]); console.error(e.code === "ENOTOWN" ? own`FAIL: scripts/security-review.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again` : own`FAIL: scripts/security-review.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`); process.exit(1); }
   };
   // (PURE: the head's whole SHA, where pure-sync.mjs or pure-revert.mjs, run by the workflow from the default branch's
   // copy, proved it; REVERTED: the merge it undoes, by its whole SHA, where it was pure-revert.mjs, which the reason given

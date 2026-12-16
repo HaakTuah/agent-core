@@ -13,7 +13,7 @@
 //   import { inProject, leadsOut, logged } from "./guards.mjs";
 import fs from "node:fs";
 import path from "node:path";
-import { MARK, markOf, own, shownThrough } from "./own-mend.mjs";
+import { MARK, isFile, markOf, own, shownThrough } from "./own-mend.mjs";
 
 /** Whether `p`, a path a project's file names, stays inside the project: a non-empty string with no control character,
  *  not rooted (no leading "/" or "\", no drive), and no ".." part that leads above where it starts. "./x" and "a/../b"
@@ -118,6 +118,12 @@ export { MARK, markOf, withMark } from "./own-mend.mjs";
 export const withoutMark = (env = process.env) => { const { [MARK]: _mark, ...rest } = env; return rest; };
 /** The opener of one of the core's own workflow commands ("::warning::" and its like), behind this process's mark. */
 export const opener = kind => `${markOf()}::${kind}::`;
+
+/** Once per failed run, give the printer the check's own rule keys. An empty list means no rule fired.
+ *  Where any firing is unknown, leave the report out so the printer gives the check's full set. */
+export function reportRules(keys) {
+  if (markOf() && !isFile(2)) console.error(opener("rules") + JSON.stringify([...new Set(keys)]));
+}
 
 /** Text with the user and password of every address in it cut out, up to the last "@" before the address's path
  *  ("git+https://user:pass@host/x" as "git+https://host/x"), so a sign-in a project's file holds in an address is not

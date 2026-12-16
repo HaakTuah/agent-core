@@ -1,13 +1,13 @@
 // Exercise rule delivery from the core and the actual git archive a project receives (#2769).
 // Regenerate the delivery data with node tests/rule-export-test.mjs --write-references.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
 import { untar } from "../scripts/releases.mjs";
 import { context, joined, pointed, RULE_REFERENCES, unheld, whole } from "../scripts/rule.mjs";
 import { ownFile } from "../scripts/rules.mjs";
-import { root, scratch, tally } from "../scripts/scratch-core.mjs";
+import { ghStandIn, root, scratch, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
 const { all, titles } = context(root, root);
@@ -93,4 +93,28 @@ ok(host.status === 0 && host.out.includes("\n**Nothing locks a project") && !hos
   "an exported rule's citation by lead alone expands the same named protection", host.out);
 const direct = run(project, "core/scripts/rule.mjs", "Nothing locks a project");
 ok(direct.status === 1, "delivery data supplies named guidance without making the source rules project entry points", direct.out);
+// A project can ask for "What holds it" even though the rule for the number stays in the core.
+const hostData = ghStandIn(env, project, core);
+fs.writeFileSync(hostData.ghData, JSON.stringify({ "/commits": [{ sha: pin, commit: { committer: { date: "2026-11-01T00:00:00Z" } } }],
+  "/contents/": { content: Buffer.from("export const NUMBER_SINCE").toString("base64") } }));
+const missingNumber = headings => spawnSync(process.execPath,
+  ["core/scripts/printer.mjs", process.execPath, "core/scripts/pr-description.mjs", "+What holds it"], { cwd: project, encoding: "utf8",
+    env: { ...hostData.env, BASE_SHA: pin, GITHUB_REPOSITORY: "someone/project", GITHUB_ACTIONS: "false", PR_CREATED: "2026-12-15T00:00:00Z",
+      PR_BODY: `## What the owner can try\n${headings}## What holds it\nA rule` } });
+const number = missingNumber("## Readings taken\n"), both = missingNumber("");
+ok(number.status === 1 && number.stdout.includes("names no rule's number. Mend:") && !number.stderr,
+  "the exported check keeps the number's mend and gives no unrelated rule", number.stdout + number.stderr.slice(0, 300));
+ok(both.status === 1 && both.stdout.includes("names no rule's number. Mend:") && both.stdout.includes('has no heading "Readings taken". Mend:')
+  && both.stderr.match(/^From `/gmu)?.length === 1 && both.stderr.includes("Each PR has the headings")
+  && both.stderr.includes("What the session core/scripts/pr-description.mjs stopped does"),
+  "a missing heading alongside the number still gets its own rule and next step", both.stdout + both.stderr.slice(0, 300));
+
+fs.writeFileSync(path.join(project, "base.mjs"), "export const CAP = 1 * 1024;\n");
+fs.writeFileSync(path.join(project, "comments.json"), "[]");
+const printed = (...args) => run(project, "core/scripts/printer.mjs", process.execPath, ...args);
+const raise = printed("core/scripts/size.mjs", "--raise", "base.mjs", "comments.json");
+ok(raise.status === 1 && raise.out.includes("more than one step. Mend:") && !raise.out.includes("The check "),
+  "a failed cap raise keeps its mend without substituting other rules for the core-only size rule", raise.out);
+const usage = printed("core/scripts/security-review.mjs");
+ok(usage.status === 2 && /^usage: [^\n]*\n$/u.test(usage.out), "the exported review check keeps its usage alone", usage.out);
 done("exported rules");

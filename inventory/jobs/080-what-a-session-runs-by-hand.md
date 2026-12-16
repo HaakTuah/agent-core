@@ -4,9 +4,14 @@
   `scripts/outcomes-read.mjs`, `tests/outcomes-budget-test.mjs`, `scripts/stand-in-record.mjs`, `scripts/review-record.mjs`, `scripts/review-comments.mjs`, `scripts/review-lines.mjs`, `scripts/review-rounds.mjs`, `scripts/review-checks.mjs`,
   `scripts/gh-pages.mjs`, `tests/comment-pages-test.mjs`,
   `scripts/core-cost.mjs`, `scripts/builder-trial.mjs`, `scripts/cheaper-trial.mjs`, `scripts/replay.mjs`, `scripts/replay-record.mjs`, `scripts/replay-read.mjs`, `scripts/replay-attribution.mjs`, `scripts/replay-run.mjs`, `scripts/replay-ops.mjs`, `scripts/replay-start.mjs`, `scripts/replay-judge.mjs`, `scripts/replay-results.mjs`, `scripts/replay-decide.mjs`, `tests/replay-setups-test.mjs`, `tests/replay-results-test.mjs`, `tests/trial-setups-test.mjs`, `scripts/fixes.mjs`, `scripts/shallow.mjs`, `scripts/pull-number.mjs`, `scripts/scratch-shallow.mjs`, `scripts/test-record.mjs`,
+  `scripts/test-step.mjs`, `scripts/test-job-log.mjs`, `tests/test-job-log-test.mjs`, `scripts/job-log.mjs`,
   `scripts/tools-read.mjs`, `scripts/tool-bots.json`, `scripts/stage-order.mjs`, `scripts/merge-line.mjs`, `scripts/merge-line-measure.mjs`, `scripts/new-lane.mjs`, `scripts/reasons.mjs`, `scripts/busy-records.mjs`, `scripts/evidence.mjs`, `scripts/staged-rates.mjs`), a part the
   inventory did not list, found by the challenge: `scripts/session-cost.mjs` (the cost line a pull request ends with),
-  `scripts/labels.mjs` (the labels and openers, and beside them in the core `scripts/reasons-said.mjs`, #765), `scripts/state-report.mjs`, `scripts/pruning.mjs`, and the records
+  `scripts/labels.mjs` (the labels and openers, and beside them in the core `scripts/reasons-said.mjs`, #765), `scripts/state-report.mjs`, `scripts/pruning.mjs` and `scripts/test-record.mjs`.
+  At an audit the test record reads file results from the core runner's job logs via `gh`. It uses the existing
+  YAML package to read workflow steps and the tree-sitter Bash grammar to identify single-file commands (#1615).
+  **Keep** the checks on the runner's file pairs and totals. The host gives only the whole step's result.
+  A session also reads the other records
   (`scripts/stand-in-record.mjs`, `scripts/review-record.mjs`, `scripts/core-cost.mjs`, and `scripts/builder-trial.mjs`,
   #767's trial read from them, and `scripts/cheaper-trial.mjs`, #2463's arms; the replays of #692's point 13 trial, `scripts/replay.mjs` and its reader, #1121, and the operations that make its setups, `scripts/replay-ops.mjs` and `scripts/replay-start.mjs`, step 2 of its plan, and the reading of its results, `scripts/replay-judge.mjs`, `scripts/replay-results.mjs` and `scripts/replay-decide.mjs`, step 3; and `scripts/evidence.mjs`, which gathers what they print on the public page, #1114). *Runs:* any session. *Else:* for the cost line,
   **keep** the Claude tally. On synthetic records ccusage 20.1.3 (MIT, Linux x64, offline) matched

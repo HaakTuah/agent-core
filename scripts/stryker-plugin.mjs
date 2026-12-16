@@ -10,32 +10,52 @@
 // - The reporter writes the open mutation report (the mutation-testing-elements schema, which strength.mjs reads) as
 //   the run goes, so that a run stopped at its budget still leaves one. Once Stryker has planned its faults, each is
 //   written as not run ("Pending"), or as Stryker already judged it; each is then written again as it is tested; and
-//   once the run ends, the report is Stryker's own, of the faults kept. It also writes which file each fault is in, for
+//   once the run ends, the report is Stryker's own, of the faults kept. Both keep unsupported catches pending.
+//   It also writes which file each fault is in, for
 //   the tests each runs against (stryker.mjs, its dispatcher). What a test printed (Stryker's "statusReason") is left
 //   out, so the report stays small, and so are the tests that caught a fault ("killedBy"), which Stryker's command
-//   runner cannot name (it names its command "0").
+//   runner cannot name. For --every, stryker.mjs adds those from its dispatcher once the run finishes.
 // The paths come from the run's own options, under "coreRun": { report, plan, sources, lines, took }, `sources` a JSON
 // file of each file's text as it stood before Stryker wrote its own into it, in place, which its faults' places count
 // in.
-// Node's own modules, and guards.mjs, own-read.mjs and stryker-choice.mjs beside it.
+// Node's own modules and the core's.
+// Last line: yes
+// Done: Keep catches without dispatcher evidence out of the progress and final counts.
 import fs from "node:fs";
 import path from "node:path";
 import { parseBounded } from "./guards.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
+import { CAUGHT } from "./strength-report.mjs";
 import { chosen } from "./stryker-choice.mjs";
 
 // A place in a file as the report writes it: Stryker plans from 0, the report counts lines and columns from 1.
 const fromOne = p => ({ line: p.line + 1, column: p.column + 1 });
 // A file's name in the report: from the folder Stryker runs in, with / between its parts.
 export const named = (file, cwd = process.cwd()) => path.relative(cwd, file).split(path.sep).join("/");
-// A fault as the report holds it, with nothing a test printed and no test named.
-const kept = m => ({ id: String(m.id), mutatorName: m.mutatorName, replacement: m.replacement, location: m.location, status: m.status });
+// Neither a nonzero exit nor a command timeout proves a test caught the fault. A valid list proves a
+// catch even when a later launch error prevents attribution. The id is data from the runner, never a path.
+export const catchesAt = (plan, id) => `${plan}.${Buffer.from(String(id)).toString("hex")}`;
+export function catchers(plan, id) {
+  let record;
+  try { record = parseBounded(readOwn(catchesAt(plan, id), { root: path.dirname(plan), bound: 64 * MIB })); } catch { /* no complete result */ }
+  const list = record?.launchError ? record.caught : record;
+  const names = Array.isArray(list) && list.length && list.every(n => typeof n === "string" && n) ? list : null;
+  if (record?.launchError) return { names, problem: `node could not start ${record.test} (${record.launchError}) for fault ${id}` };
+  return names ? { names } : { problem: `no complete test list for fault ${id}` };
+}
 
 // The report's state as the run goes: `plan(mutantPlans)`, `tested(result)` and `ended(report)` each give the report
 // to write, and `plan` the file of each fault's id as well. `read` gives a file's text; `keep` says whether a fault of
 // a file, at a place, is one the run was told (all, where none is given).
 const ALL = /** @type {(file: string, at: object) => boolean} */ (() => true);
-export function progress({ cwd = process.cwd(), read = f => readOwn(f, { root: cwd }), keep = ALL } = {}) {
+export function progress({ cwd = process.cwd(), read = f => readOwn(f, { root: cwd }), keep = ALL, plan = null } = {}) {
+  // Keep only the adapter's own diagnostic, never command output or test ids.
+  const kept = m => {
+    const evidence = plan && CAUGHT.includes(m.status) ? catchers(plan, m.id) : null;
+    return { id: String(m.id), mutatorName: m.mutatorName, replacement: m.replacement, location: m.location,
+      status: evidence && !evidence.names ? "Pending" : m.status,
+      ...(evidence?.problem ? { statusReason: evidence.problem } : {}) };
+  };
   const files = {}, byId = new Map();
   const report = () => ({ schemaVersion: "1", thresholds: { high: 80, low: 60 }, files });
   return {
@@ -54,7 +74,10 @@ export function progress({ cwd = process.cwd(), read = f => readOwn(f, { root: c
     },
     tested(result) {
       const entry = byId.get(String(result.id));
-      if (entry) Object.assign(entry, kept(result));
+      if (entry) {
+        delete entry.statusReason;
+        Object.assign(entry, kept(result));
+      }
       return report();
     },
     ended(final) {
@@ -89,13 +112,14 @@ export function coreIgnorer(options) {
 }
 coreIgnorer.inject = ["options"];
 
+// (each file written whole beside its place and then moved there, so a run stopped mid-write leaves the last whole one)
+export const whole = (at, value) => { const part = `${at}.part`; fs.writeFileSync(part, `${JSON.stringify(value)}\n`); fs.renameSync(part, at); };
+
 // The reporter Stryker builds with its options.
 export function coreReporter(options) {
   const { report, plan, sources, pick } = runOf(options);
   const before = parseBounded(readOwn(sources, { root: path.dirname(sources), bound: 64 * MIB })); // (every file measured, whole)
-  // (each file written whole beside its place and then moved there, so a run stopped mid-write leaves the last whole one)
-  const whole = (at, value) => { const part = `${at}.part`; fs.writeFileSync(part, `${JSON.stringify(value)}\n`); fs.renameSync(part, at); };
-  const state = progress({ read: f => before[named(f)] ?? readOwn(f, { root: process.cwd() }), keep: pick.within }), write = r => whole(report, r);
+  const state = progress({ read: f => before[named(f)] ?? readOwn(f, { root: process.cwd() }), keep: pick.within, plan }), write = r => whole(report, r);
   return {
     onMutationTestingPlanReady({ mutantPlans }) { const p = state.plan(mutantPlans); whole(plan, p.of); write(p.report); },
     onMutantTested(result) { write(state.tested(result)); },

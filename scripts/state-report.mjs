@@ -8,14 +8,14 @@
 // read by review-record.mjs, the step that adds the merge line's measure (merge-line.mjs, beside this file; #702), beside it the wait from ready to merge (merge-wait.mjs, beside this file; #2217), which GitHub's job reads, and in the core the step that writes the evidence page again (evidence.mjs, beside this file; #1114). In a project it ends with its counts for the core,
 // counts and conclusions only: the commit its copy holds and how far behind the core's main that is, the steps of a
 // release not done, and of the pull requests merged the month before, how many were the core's upkeep (core-cost.mjs,
-// beside this file, sorts them). In the core it says that a session adds the projects' part, which --projects prints:
+// beside this file, sorts them). Use --projects only to report permitted, voluntarily shared existing counts:
 // the repositories the account gh answers for can reach that hold a manifest naming this core, as the owner's or a
 // collaborator's (an organisation's that is neither is not read), and any other whose manifest's row *shares its
 // counts* says `yes`, each with the counts from its own newest state report, the rules its roles cited among them; a project of another owner, and a private
 // one, is never named, nor is anything of its code or its discussions carried over (core archive 218). It reads only.
 // gh, git and Node's own modules.
 // Last line: yes
-// Done: keep confirmed archives visible and read-only, outside the active trial count, and refuse an unread status.
+// Done: keep confirmed archives visible and read-only, and refuse an unread status.
 //
 //   node scripts/state-report.mjs --projects                 in the core, where gh answers for the owner's account
 //   node scripts/state-report.mjs --projects --repo o/n ...  the same, of the repositories named alone (where gh may
@@ -191,7 +191,7 @@ export function body({ core, month, measures, shape: shaped = null, wait = null,
   if (core) lines.push("", `**Changes to the floor and the review guidelines merged in ${before(month)}, and whether each quoted the owner's yes**`,
     `- Not read by GitHub's job. The session that takes this report adds, as a note, what \`node scripts/meaning-kept.mjs --month ${before(month)}\` prints, so the owner can look them over (#886, point 2).`);
   if (core) lines.push("", "**The projects that take the core**",
-    "- Not read by GitHub's job, whose token reaches this repository alone. A session where gh answers for the owner's account runs `node scripts/state-report.mjs --projects` and adds what it prints here as a note; where its tool cannot reach a project, a session started in that project reads it and passes back counts and conclusions alone.",
+    "- Not read by GitHub's job, whose token reaches this repository alone. Use only permitted, voluntarily supplied existing counts and conclusions. Report gaps without asking a project to do work.",
     "", "**The security-review status against the host's record**",
     "- Not read by GitHub's job, whose token may not read the collaborators. A session where gh answers for the owner's account runs `node scripts/security-review-record.mjs`, commits what it records in a pull request of its own, and files each difference it prints as a bug (#626).",
     "", "**The evidence page**",
@@ -333,7 +333,7 @@ function addSharing(gh, found) {
 
 // A project's counts, as its row says them, from its newest state report.
 function countsOf(gh, name, r, own) {
-  let counts = "its counts could not be read here: a session started in it reads its newest state report and passes back the lines under its heading";
+  let counts = "its existing counts could not be read here";
   try {
     const report = reportOf(pagesOf(`repos/${name}/issues?state=all&labels=by%3Alook`, gh), r.owner);
     const read = report && countsFrom(report.body, own && !r.private, undefined, !r.private);
@@ -361,20 +361,6 @@ function takesCore(gh, name, r) {
   let manifest;
   try { manifest = Buffer.from(parseBounded(gh(`repos/${name}/contents/core-manifest.md`)).content ?? "", "base64").toString("utf8"); } catch (e) { if (/\(HTTP 404\)\s*$/.test(String(e?.message).trim())) return false; throw e; }
   return manifest.length <= (1 << 20) && Boolean(pinOf(manifest)) && (!r.shared || SHARES.test(manifest));
-}
-
-// The owner's active projects, by full name, as --projects finds them: of the repositories named, or else all the account
-// reaches, those it owns all the way back (ownedWhole) whose manifest pins a copy of the core (scripts/trial-brief.mjs; #1413, point 1). A failure
-// of gh throws, never read as none. The brief records the read-only projects separately.
-export function ownTakers(named = [], gh = ghApi, archives = []) {
-  const account = gh("user", "--jq", ".login").trim();
-  const found = reached(gh, account, named);
-  if (!found.size) throw new Error("GitHub listed no repository");
-  const active = [];
-  for (const [name, r] of found) {
-    if (r.own && takesCore(gh, name, r)) (archived(r) ? archives : active).push(name);
-  }
-  return active;
 }
 
 // --projects: each project the account reaches, with its kind and the counts from its own newest state report.
