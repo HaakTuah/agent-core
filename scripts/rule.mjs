@@ -10,12 +10,15 @@
 import path from "node:path";
 import { corePath, DEFAULT, manifestText, MANIFEST } from "./core-path.mjs";
 import { parseBounded, seen } from "./guards.mjs";
+import { declaredChoice } from "./manifest-reads.mjs";
+import { slotEntries } from "./manifest-rows.mjs";
+import { ownerOf } from "./releases.mjs";
 import { withHidden } from "./hidden.mjs";
 import { named } from "./holders.mjs";
 import { guard } from "./mend.mjs";
 import { readOwn } from "./own-read.mjs";
 import { explainSlot, slotDefinitions } from "./slots.mjs";
-import { ownFile, ROOT, rules } from "./rules.mjs";
+import { ownFile, ROOT, rules, takenRules } from "./rules.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
 // ---- the citations ----
@@ -97,24 +100,31 @@ export function unheld(line) {
 
 // ---- the slots and the names ----
 
+const READ_CHOICES = new Set(["billed minutes", "users get", "merge queue", "test platform", "test runners", "shares its counts"]);
+function acceptedSlot(manifest, name, value, { line, raw }) {
+  if (name !== "owner's account") return !READ_CHOICES.has(name) || Boolean(declaredChoice(manifest, name));
+  // The selected row itself must use the exact form core.yml reads.
+  const owner = line === raw ? ownerOf(raw) : null;
+  return owner !== null && owner === ownerOf(manifest) && value === `\`${owner}\``;
+}
+
 /** The slots a project's manifest fills, with the source line for each name or null for an unclear declaration. */
 export function manifestSlots(manifest, origins = new Map()) {
-  const text = String(manifest ?? ""), heading = /^## Slots\s*$/mu.exec(text);
   const out = new Map();
-  if (!heading) return out;
-  const start = heading.index + heading[0].length;
-  const firstLine = text.slice(0, start).split("\n").length;
-  const part = text.slice(start).split(/^## /mu)[0];
-  for (const [i, row] of part.split("\n").entries()) {
-    if (!/^ {0,3}\|/u.test(row)) continue;
-    const [, names, here = "", ...rest] = row.split("|");
-    const value = /^\|\s*\*/u.test(row) && rest.length ? here.trim() : "";
-    // A malformed or repeated declaration makes the origin unclear without changing what the printer fills.
-    const source = value && !seen(rest.join("|")).trim() ? firstLine + i : null;
-    for (const m of names.matchAll(/\*([^*]+)\*/gu)) {
+  for (const entry of slotEntries(manifest)) {
+    const { cells: [first, here, ...extra], number } = entry;
+    const value = first?.startsWith("*") ? here : undefined;
+    const clear = !extra.length || extra[0].startsWith("<!--") && !seen(extra.join("|")).trim();
+    for (const m of (first ?? "").matchAll(/\*([^*]+)\*/gu)) {
       const name = m[1].trim();
-      if (value) out.set(name, value);
-      origins.set(name, origins.has(name) ? null : source);
+      if (origins.has(name)) {
+        out.delete(name);
+        origins.set(name, null);
+      } else {
+        const fills = value && acceptedSlot(manifest, name, value, entry);
+        if (fills) out.set(name, value);
+        origins.set(name, fills && clear ? number : null);
+      }
     }
   }
   return out;
@@ -280,9 +290,9 @@ export function context(cwd = process.cwd(), root = ROOT) {
 export const FIRED = "tasks/tests.md: A check that fires names its rule, and the session it stopped says whether it fired rightly";
 
 /** What a check that failed gives after its failures (FIRED), as the printer writes it once the program it ran exits
- *  failed: each rule whose entry in scripts/holders/ names the script at `script` (a path from `cwd`, or a whole one) as
- *  its check, whole, under the file it stands in, then FIRED itself, whole, for what the session it stopped does, where
- *  the rules read hold it (a project may not take its module). ""
+ *  failed: each applicable rule whose entry in scripts/holders/ names `script` (a path from `cwd`, or a whole one) as
+ *  its check, whole, under the file it stands in, then FIRED itself, whole, where its module applies. In a project the
+ *  manifest's module selection determines which rules apply. ""
  *  where the script is none of the core's (in a project, one outside its copy, so that a project's own check is never
  *  given the core's rule of a script of the same name), where no entry names it, or where `cwd` holds no manifest and is
  *  not the core's own, since then the slots could not be filled. */
@@ -291,9 +301,10 @@ export function fired(script, cwd = process.cwd()) {
   const ctx = context(cwd);
   const rel = path.relative(cwd, path.resolve(cwd, String(script))).replace(/\\/gu, "/");
   if (ctx.copy && !rel.startsWith(ctx.copy)) return "";
-  const found = ofCheck(ctx.all, named(ROOT).named, ctx.copy ? rel.slice(ctx.copy.length) : rel);
+  const applicable = ctx.copy ? takenRules(ctx.all, ctx.manifest) : ctx.all;
+  const found = ofCheck(applicable, named(ROOT).named, ctx.copy ? rel.slice(ctx.copy.length) : rel);
   if (!found.length) return "";
-  const one = found.length === 1, ask = find(ctx.all, FIRED);
+  const one = found.length === 1, ask = find(applicable, FIRED);
   return [`The check ${rel} holds ${one ? "the rule" : `the ${found.length} rules`} below, given whole: judge each failure above against what ${one ? "it is" : "they are"} for.`,
     ...found.map(r => `\nFrom \`${ctx.copy}${r.file}\`:\n${whole(r, ctx)}`),
     ...(ask.wrong ? [] : [`\nWhat the session ${rel} stopped does, from \`${ctx.copy}${ask.file}\`:\n${whole(ask, ctx)}`])].join("\n");

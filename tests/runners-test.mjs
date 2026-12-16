@@ -130,6 +130,9 @@ try {
   const rows = "| *test runners* | `local` |\n| *billed minutes* | `no` |\n| *users get* | `releases` |\n";
   r = read({ repo: "o/n", dir: flows({ "ci.yml": ci }), manifest: rows, gh: host(true) });
   ok(r.where === "local" && !r.billed && /manifest's row \*test runners\* says \(read: hosted\)/.test(r.said[0]) && /manifest's row \*billed minutes\* says/.test(r.said[1]), "rows of the manifest override the readings, which are still printed", r.said.join(" | "));
+  const noted = "| *billed minutes* | `yes` | <!-- billing -->\n| *users get* | `releases` | <!-- schedule -->\n";
+  r = read({ repo: "o/n", dir: flows({ "ci.yml": ci }), manifest: noted, gh: host(false) });
+  ok(r.where === "hosted" && r.billed && r.cadence === "nightly", "notes after complete billing and release rows preserve the nightly runner advice", r.said.join(" | "));
   ok(runnersRow("| *test runners* | `the cloud` |") === undefined && runnersRow("| *test runners* | `self-hosted` |") === "self-hosted", "a row with no value the slot takes overrides nothing");
   const local = " | *test runners* | `local` |";
   r = read({ repo: "o/n", dir: flows({ "ci.yml": ci }), manifest: `## Slots\r\n| Slot | Here |\r\n| --- | --- |\r\n${local}\r\n`, gh: host(true) });

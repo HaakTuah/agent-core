@@ -155,27 +155,35 @@ one declared entrance.
   does not mean a rule on names' length or comments' number, nor a rewrite of code that stands outside the cleaning
   lane. Reason: each session meets the project as a newcomer does, and the owner must be able to audit the code and take
   it over. Held by the reviews and the audit's twelfth question (`tasks/cleaning.md`).
-- **A job a maintained package does is done by it** (#486). By default, in all code (the core's tooling, a project's and
-  its product's), a job that a maintained package does is done by that package and not by hand; first among such jobs is
-  one on a format or a language someone else defines and changes (YAML, a language's grammar, shell syntax, a lock file,
-  the host's workflow format, Markdown the project does not control), where a package follows the changes and code
-  written by hand must be kept in step for ever. Which kind of package comes first, floor rule 15 says ("A new one is
-  taken in an order"); what the platform brings comes first against code written by hand too, its test runner and its
-  reader of arguments among it, and a job it does is never written by hand for being small. A package that fails the
-  floor (rules 7, 10 and 15) is no package for this, nor is one nobody looks after: maintained means a release within
-  the last year and a repository that is not archived, a first guess; and few packages of its own count for it. The
-  trigger is a session about to write more than about 50 lines for one job: it first searches for a maintained package
-  that does the job, on the web and in the registry of the language at hand, and its pull request names what it looked
-  for on a line that opens `Looked for:`, as a choice's record does (`tasks/choices.md`). It writes the job by hand only
-  where one of four things holds, and its pull request says which in a line: the job is small and stable, about 50 lines
-  or fewer, a first guess; no package fits, the job being the project's own, as a reader of its own rules or settings
-  is; fitting a package takes more code than the job itself; or the package brings too much, many packages of its own or
-  far more than the job needs. It does not mean a product takes a package the floor would refuse, that code which stands
-  is rewritten for it, nor that a project may not decide otherwise for what it ships: one that counts "no dependencies"
-  among its features declares that among its manifest's "Differences". Reason: for a session code is cheap to write, so
-  it writes where a person would reach for a package, and the cost comes later, as upkeep and as bugs in readers written
-  by hand. No check holds it yet, since none can tell one job from another without guessing: the reviews read it
-  (`roles/shared/review-guidelines.md`), and `core/scripts/holders.mjs` lists it until something holds it.
+- **A job a maintained package does is done by it** (#486, #534). For new and existing work,
+  use suitable platform facilities first (including test runners and argument readers), even
+  for small jobs. Reuse helpers, standards and maintained tools or packages. Keep project policy
+  and minimal glue. For example, apply local licence rules after a maintained reader parses a lock file.
+  - Cover the core, projects and products, including tests, workflows, general processing
+    and repeated administration. Follow floor rules 7, 10 and 15, including dependency order.
+    Maintained means a release within the last year and an unarchived repository, a first guess.
+    Prefer fewer dependencies.
+  - Compare correctness, reliability, upkeep, upstream quality, footprint, licensing, supply chain,
+    speed, compatibility, portability, migration and future reading. Include likely reuse and imitation by
+    future agents in total cost. Make sound patterns easy to find and reuse in code, tests,
+    instructions, examples, configuration, workflows and structure. Challenge common mistakes.
+    Reconcile instructions and behaviour at source, prioritising widely copied faults.
+  - Before writing more than about 50 lines for one job, search the web and the language's registry
+    for a maintained package. Name what you sought on a PR line opening `Looked for:`
+    (`tasks/choices.md`). Write by hand only if cheaper overall. Show why on a PR line
+    naming one of four exceptions. Size alone never suffices.
+    - Small (about 50 lines or fewer, a first guess) and stable.
+    - No package fits the project's own job, such as reading its settings.
+    - Fitting a package takes more code than the job itself.
+    - The package brings many dependencies or far more than needed.
+  - In authorised work, reconcile assignments with decisions, inventories and shipped behaviour.
+    Compare replacements on equivalent inputs, consolidate equivalent solutions
+    and retire superseded work once proved. No new audit or blanket rewrite. Respect project choices
+    including manifest "Differences" such as a product shipping without dependencies. A project picks
+    its own tools. Nothing changes it.
+  Reason: even a tiny reader of someone else's evolving format or language (YAML, shell syntax,
+  a grammar, workflow files or Markdown) can demand years of upkeep. Held by reviews alone
+  (`roles/shared/review-guidelines.md`).
 - **A port or a rewrite states what it keeps.** By default a change that moves code proves behaviour unchanged. A port,
   or a part that is rewritten, states in its pull request what it keeps and what it is free to change. What it keeps
   is what the program owes: its rules, what it saves, what its users see. How the old code got there is not owed: the

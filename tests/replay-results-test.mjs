@@ -158,6 +158,8 @@ ok(same(recordsIn(records), ["x\n", "y\n"]) && recordsIn(path.join(tmp, "none"))
 const stagedFine = { "outsider": { A: "pass", C: "fail" } };
 ok(same(stagedFrom(stagedFine), stagedFine) && [null, [], "pass", 7, {}, { x: "pass" }, { x: { A: "maybe" } }, { x: { E: "pass" } }, { "<b>x</b>": { A: "pass" } }, { "../x": { A: "pass" } }, { [`x${"y".repeat(40)}`]: { A: "pass" } }].every(r => stagedFrom(r) === null || same(r, {})),
   "staged.json is read only as cases, each a word, mapping setups to pass or fail; another type, markup, a path, a setup out of range or a name too long is refused");
+ok(same(faultsFrom({ "line-12+7+19": { A: false } }), { "line-12+7+19": { A: false } })
+  && faultsFrom({ "line-12+7+12": { A: false } }) === null, "later faults take a grouped id in order and refuse a repeated issue");
 ok(same(faultsFrom({ 7: { A: true, C: false }, "line-12": { B: true } }), { 7: { A: true, C: false }, "line-12": { B: true } })
   && [null, [], { 0: { A: true } }, { 7: { A: "yes" } }, { 7: { A2: 1 } }, { "../7": { A: true } }, { ["1".repeat(10)]: { A: true } }, { 7: [] }].every(r => faultsFrom(r) === null),
   "faults.json is read only as replays' ids mapping setups to whether the rebuild repeats the fault");

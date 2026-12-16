@@ -76,6 +76,26 @@ when they cost the same in total. Reviews, checks and upgrades also take time, a
 the jobs. For a one-off script you intend to inspect yourself, a short instruction file can be enough.
 The core has more to offer where work repeatedly passes between sessions or projects.
 
+To compare CI time on a delivered pull request, export the GitHub Actions jobs for the runs you want
+to count. Include earlier runs for failed pushes and use `filter=all` for reruns.
+
+```bash
+(
+  set -o pipefail
+  gh api --paginate --slurp "repos/$repo/actions/runs/$run_id/jobs?filter=all&per_page=100" |
+    node core/scripts/ci-observations.mjs "$repo" "$pr"
+)
+```
+
+Set `repo` to `owner/name`, `run_id` to the workflow run ID and `pr` to the pull request number. In the
+core's own checkout, use `node scripts/ci-observations.mjs`. With older `gh`, omit `--slurp` and pipe
+the pages through `jq -s` with `pipefail` enabled. The script accepts pages combined from several
+selected runs. It reports summed job seconds, wall spans including idle gaps, and gaps in the
+evidence. The repository and pull request number label the caller's selection. `snapshotCoverage`
+checks the supplied export against its own job counts, attempt numbers and timestamps. Later attempts
+or other runs may be missing. The script reports each run's head SHA when the supplied valid hashes
+agree. PR coverage stays partial and billing is outside the measurement.
+
 ## Which tools work together
 
 The roles belong to the project. You can run them with one provider, using fresh sessions for independent
@@ -119,6 +139,7 @@ one small bug you can reproduce. Can a second session tell what remains to be do
 ## Reporting to the core
 
 For a bug, idea or question, follow the [reporting instructions](setup/reference-project.md#reporting-to-the-core).
+See how the [adviser](roles/adviser.md) reports findings from projects for the core to verify.
 Issues here are public. Keep secrets, project details and personal information out. For a weakness use
 the Security tab’s “Report a vulnerability” in this repository, never a public issue.
 
@@ -284,6 +305,10 @@ Floor: whole. Kinds: <screens, game, repositories, teams, naming only those that
 ## Differences
 <only where it differs from a module's rule ("How a project takes the core", point 7), one line each>
 ```
+
+Start the *owner's account* and *billed minutes* rows in column one. The core workflow
+checks the owner's row in the exact form the starter kit writes. The merge line and runner advice ignore an
+indented billing override so that indentation alone cannot make billed minutes appear free.
 
 For example, `Floor: whole. Kinds: screens, game.` takes the general modules, `screens.md` and the game's
 base and parts. `Floor: whole. Kinds: none.` takes the general modules alone, including `users-data.md` and the

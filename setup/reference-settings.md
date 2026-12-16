@@ -26,22 +26,31 @@ The [Claude Code plugin](../README.md#setting-up-the-owners-part) is optional.
 
 - Where the project chooses hosted Codex reviews, its GitHub app on the project's repository with
   the app's automatic code review off (core archive 18) and
-  its security review on, for team PRs (Dependabot's own need none: floor rule 8), on PR open, reporting Medium and
+  its security review on, for team PRs (review Dependabot updates under rule 17), on PR open, reporting Medium and
   above, reading the project's threat model and `SECURITY.md` with the floor (core archive 51).
 - This repository's `NOTICE`: the holder's name, where the owner wants one there in place of the account, typed in by
   the owner on github.com, in a pull request of its own; no session is told it (floor rule 11).
 - This repository's tags: a ruleset on `release-*` that blocks a tag's update and its deletion, so a release stays on
   the commit it was cut on (core archive 195).
-- This repository's own `main`: a ruleset as each project's has, deletions restricted, force pushes blocked, a pull
-  request required, and the checks `tests`, `size`, `own-description` and the Personal terms workflow's `check`
-  required, and branches not asked to be up to date, which floor rule 12 lets where users get a release, as the core's
-  do (#733, #738). See [Direct review here](../README.md#direct-review-here) for the review evidence this
-  repository verifies at merge.
+- This repository's own `main`: deletions restricted, force pushes blocked and a pull request required. The ruleset
+  requires six checks from GitHub Actions (`tests`, `size`, `own-description`, the Personal terms workflow's `check`,
+  `Analyze (actions)` and `Analyze (javascript-typescript)`). It requires CodeQL and code quality results, with
+  blocking thresholds of High or higher for CodeQL security alerts and Errors for other CodeQL alerts and code
+  quality findings. The core publishes releases, so
+  the ruleset allows a branch to merge without being up to date (floor rule 12, #733, #738). See
+  [Direct review here](../README.md#direct-review-here) for the review evidence this repository verifies at merge.
 - Each project's ruleset on its default branch: deletions restricted, force pushes blocked; a pull request required, no
   approvals (a team's project may ask some: `kinds/teams.md`); status checks required (the project's CI and `core / core`), branches up to date where every merge goes live (floor rule 12); where the repository has
   them, code scanning results required from CodeQL, blocking on security alerts High or higher and alerts Errors, code
   quality results required at Errors. A project may also choose automatic advisory reviews from
   Copilot (core archive 130).
+- To reuse a ruleset where GitHub offers rulesets, the owner can export JSON from a repository they manage and use
+  **Import a ruleset** under **Settings → Rules → Rulesets → New ruleset**. Before saving, review how the new
+  ruleset combines with the destination's existing rules. Check the target and branch or tag patterns, enforcement,
+  bypass actors, review and approval settings, required check names and sources, up-to-date policy, and available
+  scanning and quality rules against the destination's policy and workflows. Set up a ruleset directly in GitHub
+  where you have no suitable export. After saving, verify the effective rules in GitHub and run the owner checklist
+  again for its readback. [GitHub's ruleset instructions](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)
 - Each repository's Actions settings (Settings, Actions, General): "Require actions to be pinned to a full-length commit
   SHA", turned on once its own workflows, the core's it calls and the actions those use are pinned so, since from then
   on a run that uses an action at a tag fails. GitHub reads the workflow there as it runs it, which no check of ours can

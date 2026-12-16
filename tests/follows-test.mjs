@@ -47,6 +47,8 @@ ok(followsOf(`## Slots\n- Project settings.\n\n<!-- Note -->\n${tableAfterList.r
 const beforeDifferences = owner => `${manifest(owner).replace("| Slot | Here |", "## Slots\n| Slot | Here |")}
 ## Differences\n\n- "13 November 2026, a declared note": left undone here on purpose.\n`;
 const looseReleases = "| *follows* | `releases` |\n", looseMain = "| *follows* | `main` |\n";
+ok(followsOf(`${slots}${main.trimEnd()} <!-- channel still requires the exact row -->`) === null,
+  "a follows declaration still requires the exact row");
 ok(followsOf(`${beforeDifferences(OWNER)}${looseReleases}`) === null,
   "a legacy follows row appended to a Differences list refuses the channel instead of taking the owner's default");
 ok(followsOf(`${beforeDifferences("someone-else")}${looseMain}${looseReleases}`) === null,
@@ -62,6 +64,8 @@ ok(followsOf("| *owner's account* | someone |\n") === null, "no row and no owner
 // (#481: with no row at all, the repository's own account where the host says a person holds it; a row still decides)
 const PERSON = { login: "someone", type: "User" }, ORG = { login: "a-team", type: "Organization" }, BARE = "# Core manifest\n\n| Slot | Here |\n| --- | --- |\n";
 ok(ownerOf(BARE, PERSON) === "someone" && ownerOf(BARE, ORG) === null && ownerOf(BARE) === null, "with no row, the owner's account is read where a person's account holds the repository, and only there");
+const indented = `${BARE} | *owner's account* | \`other\` |\n`;
+ok(ownerOf(indented, PERSON) === PERSON.login && ownerOf(indented, ORG) === null, "as in core.yml, an indented row cannot name the owner");
 ok(ownerOf(manifest("other"), PERSON) === "other" && ownerOf("| *owner's account* | someone |\n", PERSON) === null && ownerOf(`${manifest("a")}| *owner's account* | \`b\` |\n`, PERSON) === null, "a row decides over what was read, and a row of another form, or two, give no answer and are never read past");
 ok(["| *Owner's Account* | `x` |", "| *owner’s account* | `x` |", "|**owner's account**| `x` |", "| *owners account* | x |", "| *owner's account* (a team's) | `x` |", "| the Owner's  Account | `x` |"].every(row => ownerOf(`${BARE}${row}\n`, PERSON) === null), "a row whose lead is cased or spelt otherwise is still a row: no answer, and the host's account is never read past it");
 ok(ownerOf(`${manifest("other")}| *Owner's account* | \`x\` |\n`, PERSON) === "other", "the one row of its form decides beside a row spelt otherwise, as before");

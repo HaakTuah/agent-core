@@ -28,9 +28,9 @@ older than release-1. If a library carries the copy, update it there (point 8).
 1. **An exact copy under `core/`** (or the folder the manifest's `Core:` line names, or carried by a library of the
    project's: point 8), pinned to one commit of this repository and never edited by hand: everything but
    `reports/`, the dated reports of this repository's own changes, `words/`, the record of the owner's word behind the
-   archive, `tests/`, the tests of the core's own scripts, and the core's own rules in `AGENTS.md`, `CLAUDE.md` and
-   `core-changes/`. Each stays here alone from the pin whose `.gitattributes` first leaves it out (core archive 165,
-   #252, #527, #2590, #692). The packages of other publishers its scripts run are never in the copy: its
+   archive, `tests/`, the core's tests, its own rules in `AGENTS.md`, `CLAUDE.md` and `core-changes/`, and its own
+   `.claude/skills/`. Each stays here alone from the pin whose `.gitattributes` first leaves it out (core archive 165,
+   #252, #527, #2590, #692, #2594). The packages of other publishers its scripts run are never in the copy: its
    `.packages/package-lock.json` names each, at one exact version, and `core/scripts/install.mjs` installs them from
    npm's registry into `core/.packages/node_modules/`, which the copy's `.gitignore` keeps out of git (a dot folder, so
    that no workspace pattern of the project's own package list takes the copy's package list in): the sync runs it after

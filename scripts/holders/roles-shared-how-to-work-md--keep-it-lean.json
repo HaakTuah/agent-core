@@ -1,4 +1,7 @@
 {
   "rule": "roles/shared/how-to-work.md: Keep it lean",
-  "behind": [24, 255]
+  "behind": [24, 255, "#534.14"],
+  "moment": "start",
+  "number": "findings; outcome: readable",
+  "noCheck": "No check can tell which examples agents will copy or what a replacement makes obsolete."
 }

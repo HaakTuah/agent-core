@@ -4,7 +4,7 @@
 // --line) the same, with no merge to set it against. Per replay it reads
 //   paths and lines  `git diff --numstat` of the merged change (base to merge, in the core's clone) and of the rebuild
 //                    (the copy's start, its setup's list committed on the base, to `replay/<pr>`, or a line's
-//                    `line/<issue>`, in its copy), OWN_FILES left out, so the setup's own change is never the
+//                    `line/<issues>`, in its copy), OWN_FILES left out, so the setup's own change is never the
 //                    rebuild's; the overlap is the paths both changed over those either changed;
 //   work done twice  the rebuild's commits after its start, as review-checks.mjs's checksOn reads the host's checks: its
 //                    the command --check gives, else the base's quick check, never one of the replay's own, run on
@@ -12,10 +12,10 @@
 //                    start, it fails), a head that failed and was then changed counted; none named, not read;
 //   reviews          of the rebuild, the files reviews/*.md in its folder, each in the posted form (review-lines.mjs),
 //                    the first round's, which the decision rule tests, and its fix round's in reviews/fix/, kept apart;
-//                    of the pull request merged, its comments on the host (gh), through review-comments.mjs's perPull,
+//                    of the pull request merged, its comments on the host (gh), through replay-attribution.mjs,
 //                    the owner's account the repository's; one not read is "not read", never none;
 //   blind verdicts   <folder>/blind/<id>/verdict.md's ranking and guesses (replay-judge.mjs), the letters read through
-//                    the key <folder>/blind-key/<id>.json, the id the pull request's number or "line-<issue>";
+//                    the key <folder>/blind-key/<id>.json, the id as replay-record.mjs's idOf gives it;
 //   its start        held to its setup: the start its setup's list of changes, as setups.json on the core's main
 //                    records it, makes again on its base outside every copy (replay-start.mjs), so no copy's own refs
 //                    decide what is diffed, checked or shown blind, its replace refs not honoured;
@@ -23,18 +23,22 @@
 //                    verdicts and the later faults beside them (replay-results.mjs).
 // It prints, for each group of setup, tool and model, then each tool and each model, the mean of each measure over the
 // replays it was read for, with their count, and the plan's decision rule (replay-decide.mjs): the noise, then each
-// comparison. It writes nothing but the blind packets (writeBlind). Git, gh (for the merged pull request's reviews
-// alone) and Node's own modules.
+// comparison. Before the decision it shows each build beside its recorded merge and the differences by tool and
+// model where the host confirms that merge. It writes nothing but the blind packets (writeBlind). Git, gh and Node.
+// Last line: yes
+// Done: exclude conflicting merges, unbuilt PRs and stale packets. Require a confirmed merge for host measures,
+// a complete history for work done twice and a replay for fault recurrence.
 //
 //   node scripts/replay.mjs --read <folder> [--check <command>] [--results <folder> --prices <family>:<in>,<written>,<read>,<out>[/...]] [--blind [--seed S]]
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { grid } from "./core-cost.mjs";
-import { blockingOf as pullBlocking } from "./builder-trial.mjs";
-import { FIVE, findingsOf } from "./review-record.mjs";
+import { timeOf } from "./moment.mjs";
+import { originalOf } from "./replay-attribution.mjs";
 import { checksOn } from "./review-checks.mjs";
-import { blockingOf, otherOf, perPull, postedKind, scoreOf } from "./review-comments.mjs";
+import { SHA } from "./review-stands.mjs";
+import { blockingOf, otherOf, postedKind, scoreOf } from "./review-comments.mjs";
 import { leadsOut, parseBounded } from "./guards.mjs";
 import { ID, branchOf, idOf, keyFrom, recordFrom } from "./replay-record.mjs";
 import { LETTERS, VERDICT_FORM, judgedOf, lettersFor } from "./replay-judge.mjs";
@@ -53,7 +57,8 @@ guardProcess();
 export const OWN_FILES = ["brief.md", "replay.json", "reviews"];
 const EXCLUDED = OWN_FILES.map(f => `:(exclude,top)${f}`);
 const MEASURES = [["overlap", "overlap"], ["added", "lines added"], ["removed", "lines removed"], ["twice", "work done twice"],
-  ["blocking", "blocking findings"], ["fixBlocking", "blocking findings, fix round"], ["other", "other findings"], ["score", "review score"], ["rank", "blind rank"], ["cost", "cost ($)"], ["read", "rules read (bytes)"]];
+  ["blocking", "blocking findings"], ["fixBlocking", "blocking findings, fix round"], ["other", "other findings"], ["score", "review score"],
+  ["fixOther", "other, fix round"], ["fixScore", "score, fix round"], ["rank", "blind rank"], ["cost", "cost ($)"], ["read", "rules read (bytes)"], ["repeats", "later fault repeated"]];
 
 /** The paths and lines a `git diff --numstat` gives: { paths, added, removed } (a binary file is a path with no lines). */
 export function numstatOf(text) {
@@ -68,8 +73,12 @@ export function numstatOf(text) {
 
 /** The paths both changed over those either changed, 0 to 1; null where neither changed any. */
 export function overlapOf(a, b) {
-  const one = new Set(a), two = new Set(b), union = new Set([...one, ...two]);
-  return union.size ? [...one].filter(p => two.has(p)).length / union.size : null;
+  return pathCounts(a, b).overlap;
+}
+function pathCounts(a, b) {
+  const one = new Set(a), two = new Set(b), shared = [...one].filter(p => two.has(p)).length;
+  const union = one.size + two.size - shared;
+  return { shared, onlyMerged: one.size - shared, onlyBuilt: two.size - shared, overlap: union ? shared / union : null };
 }
 
 // (the sum of the numbers, or null where there are none or one is not read)
@@ -86,16 +95,7 @@ export function reviewsOf(files) {
   return { read: posted.length, blocking: sumRead(posted.map(f => blockingOf(f.body))), other: sumRead(posted.map(f => otherOf(f.body))), score: mean(scores) };
 }
 
-/** What the merged pull request's reviews found on the host, from its issue comments and inline comments as GitHub's
- *  API gives them and the owner's account: { blocking, other, score }, each null where not read, and the counts null
- *  where no review of the five is found there, as reviewsOf reads none. */
-export function originalOf(issueComments, inline, owner) {
-  const reviews = perPull(issueComments, inline, owner), any = FIVE.some(key => reviews[key].got);
-  const blocking = any ? pullBlocking(reviews) : null, all = any ? findingsOf(reviews) : null;
-  const scores = issueComments.filter(c => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase() && POSTED.includes(postedKind(c.body)))
-    .map(c => scoreOf(c.body)).filter(s => s !== null);
-  return { blocking, other: blocking === null || all === null ? null : all - blocking, score: mean(scores) };
-}
+export { originalOf };
 
 /** Each row's place in the judge's ranking and the judge's guesses on it, from `blind`: { id: { key, rank, guesses } },
  *  the key mapping a letter to a setup or "merged" (replay-judge.mjs's judgedOf). */
@@ -115,26 +115,70 @@ export function mergedGuessed(blind) {
   return { named: named.length, right: named.filter(n => n.key[n.letters[0]] === "merged").length };
 }
 
-const fmt = n => n === null ? "-" : Number.isInteger(n) ? String(n) : n.toFixed(2);
+const fmt = n => !Number.isFinite(n) ? "-" : Number.isInteger(n) ? String(n) : n.toFixed(2);
 
 /** The table of `rows` grouped by `keyOf`: each group's rows and the mean of each measure over those it was read
  *  for, with how many (in brackets). */
-export function groupLines(rows, keyOf, title) {
-  const groups = new Map();
-  for (const r of rows) groups.set(keyOf(r), [...(groups.get(keyOf(r)) ?? []), r]);
-  const cell = (rs, key) => { const v = rs.map(r => r[key]).filter(x => x !== null && x !== undefined); return v.length ? `${fmt(mean(v))} (${v.length})` : "-"; };
-  return grid([[title, "rows", ...MEASURES.map(([, name]) => name)],
-    ...[...groups].sort(([a], [b]) => a.localeCompare(b)).map(([key, rs]) => [key, String(rs.length), ...MEASURES.map(([k]) => cell(rs, k))])]);
+export function groupLines(rows, keyOf, title, measures = MEASURES) {
+  const groups = Map.groupBy(rows, keyOf);
+  const cell = (rs, key) => { const v = rs.map(r => r[key]).filter(x => x !== null && x !== undefined).map(Number); return v.length ? `${fmt(mean(v))} (${v.length})` : "-"; };
+  return grid([[title, "rows", ...measures.map(([, name]) => name)],
+    ...[...groups].sort(([a], [b]) => a.localeCompare(b)).map(([key, rs]) => [key, String(rs.length), ...measures.map(([k]) => cell(rs, k))])]);
+}
+
+// An original has no recorded builder. Group differences by the rebuild's labels only. Each cell keeps its own
+// denominator: a missing check or review on either side says nothing about the difference on that measure.
+const BOTH = MEASURES.filter(([k]) => ["added", "removed", "twice", "blocking", "other", "score", "rank"].includes(k));
+function comparisons(rows) {
+  const originals = new Map(rows.filter(r => r.setup === "merged" && r.merged).map(r => [r.id, r]));
+  if (!originals.size) return [];
+  const table = [["PR", "setup", "tool/model", "paths", "added", "removed", "twice", "blocking", "other", "score", "rank", "fix", "repeat", "merge"]];
+  const differences = [];
+  for (const r of rows) {
+    const m = originals.get(r.id);
+    if (!m || r.setup === "merged" || r.merged !== m.merged) continue;
+    const pair = BOTH.map(([k]) => `${fmt(m[k])}/${fmt(r[k])}`);
+    table.push([`#${r.pr}`, r.setup, `${r.tool}/${r.model}`, [r.shared, r.onlyMerged, r.onlyBuilt].join("/"), ...pair,
+      [r.fixBlocking, r.fixOther, r.fixScore].map(fmt).join("/"), fmt(r.repeats === null ? null : Number(r.repeats)),
+      m.verified ? m.merged : `${m.merged} unverified`]);
+    if (m.verified) differences.push({ tool: r.tool, model: r.model, ...Object.fromEntries(BOTH.map(([k]) =>
+      [k, Number.isFinite(m[k]) && Number.isFinite(r[k]) ? r[k] - m[k] : null])) });
+  }
+  const lines = ["Original/rebuild by PR. Paths are shared/original only/rebuild only. Fix is blocking/other/score on the rebuild. Unverified means the host could not confirm the PR's merge.", grid(table), ""];
+  if (differences.length) lines.push("Rebuild minus original where the host confirms the merge. Each mean uses only values read on both sides.",
+    groupLines(differences, r => r.tool, "tool", BOTH), groupLines(differences, r => r.model, "model", BOTH), "");
+  return lines;
+}
+
+// Only aliases, comment IDs, commit names and counts leave the reader. The app gives aggregate evidence.
+function reviewLines(rows) {
+  const table = [["PR", "role", "reader", "comment", "state", "blocking", "other", "score", "head", "base"]];
+  for (const row of rows.filter(r => r.setup === "merged")) {
+    for (const r of [...(row.rounds ?? []), ...(row.hosted ?? [])]) {
+      table.push([`#${row.pr}`, r.role, r.reader ?? "-", fmt(r.id), r.state ?? "aggregate",
+        fmt(r.blocking), fmt(r.other), fmt(r.score), r.head ?? "-", r.base ?? "-"]);
+    }
+  }
+  return table.length === 1 ? [] : [
+    "Host reviews. Readers and bases are declarations. Each reader and role counts once per revision. Disputed counts stay unknown. Scores average the known readings. Partial hosted counts are lower bounds.",
+    grid(table), ""];
 }
 
 /** The printout, from the rows read (one a replay, and one a merged pull request, its setup "merged"), what was not,
  *  the staged cases' verdicts and how often the judge named the merged change (mergedGuessed). */
 export function print(rows, unread, staged = {}, guessed = { named: 0, right: 0 }) {
-  const replays = rows.filter(r => r.setup !== "merged"), lines = new Set(replays.filter(r => r.pr === null).map(r => r.id)).size;
-  const out = [`Replays read: ${replays.length}, of ${new Set(replays.filter(r => r.pr !== null).map(r => r.pr)).size} pull requests${lines ? ` and ${lines} queue lines` : ""}. Each a mean over those it was read for (how many: in brackets); a measure not read is "-", never zero.`,
+  const replays = rows.filter(r => r.setup !== "merged");
+  const lines = new Map(replays.filter(r => r.pr === null).map(r => [r.id, r.line]));
+  const followed = replays.filter(r => r.pr === null && typeof r.followUp === "boolean");
+  const out = [`Replays read: ${replays.length}, of ${new Set(replays.filter(r => r.pr !== null).map(r => r.pr)).size} pull requests${lines.size ? ` and ${lines.size} queue lines` : ""}. Each a mean over those it was read for (how many: in brackets); a measure not read is "-", never zero.`,
+    ...[...lines].filter(([, issues]) => Array.isArray(issues)).map(([id, issues]) => `${id}: #${issues.join(", #")}`),
     "Work done twice: the heads whose checks failed and were then changed (review-checks.mjs's count). The rows \"merged\" read the host's checks and reviews of the pull requests merged. Blind rank: the judge's place for it, 1 the best.", "",
+    "Tool and model are recorded labels only. Effective settings are unknown. Later fault repeated is 1 for yes and 0 for no.",
+    ...comparisons(rows), ...reviewLines(rows),
+    "All recorded rows, including local diffs with unverified merges. Overlap is shared paths divided by all paths in either change.",
     groupLines(rows, r => r.setup === "merged" ? "merged" : `${r.setup}, ${r.tool}, ${r.model}`, "setup, tool, model"), "",
     groupLines(replays, r => r.tool, "tool"), "", groupLines(replays, r => r.model, "model"), "",
+    ...(followed.length ? ["Queue follow-up (reported only)", ...followed.map(r => `${r.id} ${r.setup} ${r.tool}/${r.model}: ${r.followUp ? "yes" : "no"}`), ""] : []),
     `The judge named one letter the merged change in ${guessed.named} packets holding it, rightly in ${guessed.right}.`, "",
     ...decide(replays, staged)];
   if (unread.length) out.push("", `Not read: ${unread.join("; ")}`);
@@ -154,7 +198,7 @@ const tipOf = (dir, record) => { try { return git(dir, ["rev-parse", "--verify",
  *  or the base where the list changes nothing, so a session that forges its start, another setup's among them, and
  *  moves its copy's refs to match is still caught; and the start on the line of the build's branch, where one stands.
  *  The record is the building session's to write, and its start decides what is diffed, checked and shown blind. */
-export function faultOf(dir, record, source, startOf = startsFrom(source)) {
+export function faultOf(dir, record, source, startOf = startsFrom(source), tip = tipOf(dir, record)) {
   const said = (args, at = dir) => { try { return git(at, args).trim(); } catch { return null; } };
   if (record.merged && said(["rev-parse", "--verify", "--quiet", `${record.merged}^1`], source) !== record.base) return "its base is not the first parent of its merge in the core's clone";
   let made;
@@ -163,7 +207,12 @@ export function faultOf(dir, record, source, startOf = startsFrom(source)) {
   if (said(["rev-parse", "--verify", "--quiet", "refs/remotes/origin/main"]) !== record.start) return "its start is not the copy's origin/main, where the copy was made to start";
   if (record.start !== record.base && (said(["rev-list", "--parents", "-n", "1", record.start]) !== `${record.start} ${record.base}`
     || said(["log", "-1", "--format=%an", record.start]) !== "replay")) return "its start is not the copy's start made on its base";
-  const tip = tipOf(dir, record);
+  return branchFault(record, tip, said);
+}
+
+// Check the very tip whose diff the reader will use.
+function branchFault(record, tip, said) {
+  if (record.merged && (!tip || tip === record.start)) return "its replay branch has no build after its start";
   if (tip && said(["merge-base", "--is-ancestor", record.start, tip]) === null) return "its start is not on the line of its branch";
   // (where the branch's work holds a copy's start, by any parent, the record names it: never the base, which would show the setup's change)
   const starts = tip ? (said(["log", "--format=%H %an %P", `${record.base}..${tip}`]) ?? "").split("\n").filter(l => l.endsWith(` replay ${record.base}`)).map(l => l.split(" ")[0]) : [];
@@ -194,11 +243,11 @@ export function startsFrom(source, lists = null) {
 }
 
 // (the ids whose builds in `folder`, each in the folder named for it, stand on more than one base or were briefed with
-// more than one text: the same line is built from one start and one brief in every setup)
+// more than one text, or disagree on the merge even though its first parent is the same)
 const splitBases = replays => {
   const seen = new Map();
   for (const { record } of replays.filter(r => r.record && path.basename(r.dir) === `${r.record.setup}-${idOf(r.record)}`)) {
-    seen.set(idOf(record), [...(seen.get(idOf(record)) ?? []), `${record.base} ${record.brief}`]);
+    seen.set(idOf(record), [...(seen.get(idOf(record)) ?? []), `${record.base} ${record.brief} ${record.merged}`]);
   }
   return new Set([...seen].filter(([, b]) => new Set(b).size > 1).map(([id]) => id));
 };
@@ -217,15 +266,17 @@ const reviewFiles = (dir, round = "reviews") => { const at = path.join(dir, roun
  *  command)` runs its checks on one commit (replay-run.mjs's checkRun), the command `check`, else the base's quick
  *  check, never the record's. With `results` ({ folder, prices, faults }, kept outside the copies: replay-results.mjs),
  *  its cost, what it read and whether it repeats its merge's later fault. */
-export function readReplay(dir, record, source, runsOf = checkRun, check = null, results = null) {
-  const tip = tipOf(dir, record);
-  const merged = record.merged ? numstatOf(git(source, ["diff", "--numstat", "--no-renames", record.base, record.merged])) : null;
-  const rebuilt = tip ? numstatOf(git(dir, ["diff", "--numstat", "--no-renames", record.start, tip, "--", ".", ...EXCLUDED])) : null;
+export function readReplay(dir, record, source, runsOf = checkRun, check = null, results = null, { tip = tipOf(dir, record), original = null } = {}) {
+  const diff = ["-c", "core.quotePath=true", "diff", "--numstat", "--no-renames"];
+  const merged = original ?? (record.merged ? numstatOf(git(source, [...diff, record.base, record.merged])) : null);
+  const rebuilt = tip ? numstatOf(git(dir, [...diff, record.start, tip, "--", ".", ...EXCLUDED])) : null;
   const command = tip ? commandFor(source, record.base, check) : null;
   const checks = command ? checksOn(commitsOf(dir, record.start, tip), sha => runsOf(dir, sha, command)) : null;
+  const fix = reviewsOf(reviewFiles(dir, path.join("reviews", "fix")));
   return { id: idOf(record), pr: record.pr, line: record.line, setup: record.setup, tool: record.tool, model: record.model, effort: record.effort ?? null,
-    overlap: rebuilt && merged ? overlapOf(merged.paths, rebuilt.paths) : null, added: rebuilt?.added ?? null, removed: rebuilt?.removed ?? null,
-    twice: checks?.failed ?? null, mergedLines: merged, ...reviewsOf(reviewFiles(dir)), fixBlocking: reviewsOf(reviewFiles(dir, path.join("reviews", "fix"))).blocking,
+    base: record.base, merged: record.merged, start: record.start, tip, paths: rebuilt?.paths ?? null,
+    ...(rebuilt && merged ? pathCounts(merged.paths, rebuilt.paths) : { overlap: null }), added: rebuilt?.added ?? null, removed: rebuilt?.removed ?? null,
+    twice: checks?.failed ?? null, mergedLines: merged, ...reviewsOf(reviewFiles(dir)), fixBlocking: fix.blocking, fixOther: fix.other, fixScore: fix.score,
     ...measuredIn(dir, record, results) };
 }
 
@@ -234,8 +285,11 @@ export function readReplay(dir, record, source, runsOf = checkRun, check = null,
 // own files decide nothing of it)
 function measuredIn(dir, record, results) {
   const records = results ? recordsIn(path.join(results.folder, `${record.setup}-${idOf(record)}`)) : null;
-  const repeats = results?.faults?.[idOf(record)]?.[record.setup];
-  return { cost: records ? costOf(records, results.prices) : null, read: records ? readOf(dir, record.start, records) : null, repeats: typeof repeats === "boolean" ? repeats : null };
+  const fault = results?.faults?.[idOf(record)]?.[record.setup];
+  const observed = typeof fault === "boolean" ? fault : null;
+  // Measure 5: only one queue build merges. Report its follow-up apart from recurrence on historical replays.
+  return { cost: records ? costOf(records, results.prices) : null, read: records ? readOf(dir, record.start, records) : null,
+    repeats: record.pr === null ? null : observed, followUp: record.pr === null ? observed : null };
 }
 const readOf = (dir, start, records) => {
   const sizes = new Map(git(dir, ["ls-tree", "-r", "-l", "-z", "--full-tree", start]).split("\0").filter(Boolean)
@@ -263,46 +317,139 @@ export function blindIn(folder) {
     const id = f.slice(0, -5), said = path.join(folder, "blind", id, "verdict.md");
     if (!fs.existsSync(said)) continue;
     try {
-      const key = keyFrom(parseBounded(readOwn(path.join(keys, f), { root: folder })));
+      const key = keyFrom(parseBounded(readOwn(path.join(keys, f), { root: folder })), id);
       if (key) out[id] = { key, ...judgedOf(readOwn(said, { root: folder }), Object.keys(key)) };
     } catch { /* (a key that does not read: no verdict) */ }
   }
   return out;
 }
 
-/** The merged pull request's own row: its lines, and its reviews and checks on the host where `host` reads them
- *  ({ comments(pr), inline(pr), commits(pr), runsOf(sha), owner }, each throwing or null where it cannot). */
-export function mergedRow(pr, lines, host) {
-  let reviews = { blocking: null, other: null, score: null }, twice = null;
-  if (host) {
-    try { reviews = originalOf(host.comments(pr), host.inline(pr), host.owner); } catch { /* (not read) */ }
-    try { twice = checksOn(host.commits(pr), host.runsOf)?.failed ?? null; } catch { /* (not read) */ }
+// Generate exactly the same diff when checking a verdict as when writing the judge's packet.
+const packetDiff = (dir, start, tip, paths = []) => git(dir, ["diff", "--no-color", "--no-renames", start, tip, ...paths]);
+const buildDiff = (dir, start, tip) => packetDiff(dir, start, tip, ["--", ".", ...EXCLUDED]);
+
+// A verdict can outlive its builds even with the same labels. No rank or guess stands where any letter's
+// saved diff is missing or no longer matches the change being measured.
+function matchesDiff(folder, source, row, letter) {
+  if (row.setup !== "merged" && !row.tip) return false;
+  try {
+    const saved = readOwn(path.join(folder, "blind", row.id, `${letter}.diff`), { root: folder, bytes: true, linked: false });
+    const diff = row.setup === "merged" ? packetDiff(source, row.base, row.merged)
+      : buildDiff(path.join(folder, `${row.setup}-${row.id}`), row.start, row.tip);
+    return Buffer.from(diff).equals(saved);
+  } catch { return false; }
+}
+
+function matchingPackets(rows, folder, source) {
+  const packets = blindIn(folder);
+  const matched = {};
+  for (const [id, builds] of Map.groupBy(rows, row => row.id)) {
+    const packet = packets[id];
+    if (!packet) continue;
+    const bySetup = new Map(builds.map(r => [r.setup, r]));
+    const letters = Object.entries(packet.key);
+    if (letters.length === builds.length && letters.every(([letter, setup]) => bySetup.has(setup)
+      && matchesDiff(folder, source, bySetup.get(setup), letter))) matched[id] = packet;
   }
-  return { id: String(pr), pr, line: null, setup: "merged", tool: "-", model: "-", overlap: null, added: lines.added, removed: lines.removed, twice, ...reviews };
+  return matched;
+}
+
+// The record is writable by the build. The first parent alone cannot establish which PR was merged. A contrary
+// answer excludes the PR. Without an answer only the local diff is available, clearly marked unverified.
+function confirmedPull(host, { pr, merged }, pulls) {
+  if (!pr || !host) return null;
+  if (!pulls.has(pr)) {
+    try { pulls.set(pr, host.pull(pr)); } catch { pulls.set(pr, null); }
+  }
+  const pull = pulls.get(pr);
+  if (!pull) return null;
+  if (pull.number !== pr || pull.merge_commit_sha !== merged || pull.merged_at === null) throw new Error("the host does not match its pull number and merge");
+  return timeOf(pull.merged_at) === null ? null : pull;
+}
+
+const wholeSha = sha => typeof sha === "string" && SHA.test(sha);
+const linkedCommit = c => wholeSha(c?.sha) && Array.isArray(c.parents) && c.parents.length > 0
+  && c.parents.every(p => wholeSha(p?.sha)) && new Set(c.parents.map(p => p.sha)).size === c.parents.length;
+
+// checksOn can fall back to list order for ambiguous histories. Prove the unique tip first. Walk back from it
+// only after every child of a commit has been seen. A cycle leaves commits behind. Parents outside the PR
+// (for instance, an update from main) need no check.
+function oneHead(commits, head) {
+  const children = new Map(commits.map(c => [c.sha, 0]));
+  if (children.size !== commits.length) return false;
+  for (const c of commits) for (const { sha } of c.parents) {
+    if (children.has(sha)) children.set(sha, children.get(sha) + 1);
+  }
+  const pending = commits.filter(c => children.get(c.sha) === 0);
+  if (pending.length !== 1 || pending[0].sha !== head) return false;
+  const bySha = new Map(commits.map(c => [c.sha, c]));
+  for (const c of pending) for (const { sha } of c.parents) {
+    if (!children.has(sha)) continue;
+    children.set(sha, children.get(sha) - 1);
+    if (!children.get(sha)) pending.push(bySha.get(sha));
+  }
+  return pending.length === commits.length;
+}
+
+// GitHub can truncate a PR's list of commits. A partial list cannot tell how many heads failed before the tip.
+function hostFailures(host, pull, commits) {
+  if (!wholeSha(pull.head?.sha) || !Number.isSafeInteger(pull.commits) || pull.commits < 1) return null;
+  if (!Array.isArray(commits) || commits.length !== pull.commits || !commits.every(linkedCommit) || !oneHead(commits, pull.head.sha)) return null;
+  return checksOn(commits, host.runsOf)?.failed ?? null;
+}
+
+// A PR commit the host lists by name is evidence even if the list is too short to count rework.
+// A combined reading names a default-branch checkout, possibly earlier than the merge's first parent.
+function reviewContext(source, merged, pull, commits) {
+  const heads = new Set([pull.head?.sha, ...commits.map(c => c?.sha)].filter(wholeSha));
+  let history;
+  const onMain = base => {
+    if (!source) return false;
+    try {
+      history ??= new Set(git(source, ["--no-lazy-fetch", "rev-list", "--first-parent", `${merged}^1`]).split("\n"));
+      return history.has(base);
+    } catch { return false; }
+  };
+  return { merged_at: pull.merged_at, heads, onMain };
+}
+
+/** The original row for a recorded merge, with host measures only for a confirmed pull (confirmedPull).
+ *  Keep the exact merge and paths alongside the counts so the pairs survive outside the printed tables. */
+export function mergedRow(pr, lines, host, pull, merged, source) {
+  let reviews = { blocking: null, other: null, score: null }, twice = null;
+  if (pull) {
+    const read = what => { try { return what(pr); } catch { return null; } };
+    const commits = read(host.commits);
+    try { twice = hostFailures(host, pull, commits); } catch { /* (not read) */ }
+    const context = reviewContext(source, merged, pull, Array.isArray(commits) ? commits : []);
+    reviews = originalOf(read(host.comments), read(host.inline), host.owner, context);
+  }
+  return { id: String(pr), pr, line: null, setup: "merged", tool: "-", model: "-", merged, verified: Boolean(pull), overlap: null, ...lines, twice, ...reviews };
 }
 
 /** Every replay and queue line's build in `folder` read, the merged changes in `source`, with a row for each pull
  *  request merged: { rows, unread, guessed }. `trial` gives what the reading takes from outside the copies: `results`
  *  (readReplay), and `lists` in place of the setups' lists on main (startsFrom). */
 export function readFolder(folder, source, host, runsOf = checkRun, check = null, { lists = null, results = null } = {}) {
-  const rows = [], unread = [], mergedOf = new Map(), startOf = startsFrom(source, lists);
+  const rows = [], unread = [], mergedOf = new Map(), pulls = new Map(), startOf = startsFrom(source, lists);
   // (each printed through reading.mjs's shown, since a folder's name and an error that holds it are the rebuilding
   // session's to choose, and a control character would reach the reader's terminal)
   const replays = replaysIn(folder), split = splitBases(replays);
   for (const { dir, name, record } of replays) {
     if (!record) { unread.push(shown(`${name} (its replay.json does not read)`)); continue; }
     if (name !== `${record.setup}-${idOf(record)}`) { unread.push(shown(`${name} (its replay.json names another setup, pull request or line than its folder)`)); continue; }
-    if (split.has(idOf(record))) { unread.push(shown(`${name} (the builds of ${idOf(record)} stand on more than one base or were briefed with more than one text)`)); continue; }
+    if (split.has(idOf(record))) { unread.push(shown(`${name} (the builds of ${idOf(record)} stand on more than one base or were briefed with more than one text or name different merges)`)); continue; }
     try {
-      const fault = faultOf(dir, record, source, startOf);
+      const tip = tipOf(dir, record), fault = faultOf(dir, record, source, startOf, tip);
       if (fault) throw new Error(fault);
-      const { mergedLines, ...row } = readReplay(dir, record, source, runsOf, check, results);
+      const pull = confirmedPull(host, record, pulls);
+      const { mergedLines, ...row } = readReplay(dir, record, source, runsOf, check, results, { tip, original: mergedOf.get(record.pr)?.lines });
       rows.push(row);
-      if (mergedLines && !mergedOf.has(record.pr)) mergedOf.set(record.pr, mergedLines);
+      if (mergedLines) mergedOf.set(record.pr, { lines: { ...mergedLines, base: record.base }, pull, merged: record.merged });
     } catch (e) { unread.push(shown(`${name} (${String(e.message).split("\n")[0]})`)); }
   }
-  for (const [pr, lines] of mergedOf) rows.push(mergedRow(pr, lines, host));
-  const blind = blindIn(folder);
+  for (const [pr, { lines, pull, merged }] of mergedOf) rows.push(mergedRow(pr, lines, host, pull, merged, source));
+  const blind = matchingPackets(rows, folder, source);
   return { rows: withBlind(rows, blind), unread, guessed: mergedGuessed(blind) };
 }
 
@@ -323,8 +470,8 @@ export function writeBlind(folder, seed, source, lists = null) {
   const written = [];
   for (const [id, builds] of byId) {
     const { record } = builds[0];
-    const diffs = record.merged ? { merged: git(source, ["diff", "--no-color", "--no-renames", record.base, record.merged]) } : {};
-    for (const r of builds) { const tip = tipOf(r.dir, r.record); diffs[r.record.setup] = tip ? git(r.dir, ["diff", "--no-color", "--no-renames", r.record.start, tip, "--", ".", ...EXCLUDED]) : ""; }
+    const diffs = record.merged ? { merged: packetDiff(source, record.base, record.merged) } : {};
+    for (const r of builds) { const tip = tipOf(r.dir, r.record); diffs[r.record.setup] = tip ? buildDiff(r.dir, r.record.start, tip) : ""; }
     const key = lettersFor(seed, id, Object.keys(diffs)), at = inside(folder, path.join(folder, "blind", id));
     fs.rmSync(at, { recursive: true, force: true });
     fs.mkdirSync(inside(folder, at), { recursive: true });
@@ -339,8 +486,12 @@ export function writeBlind(folder, seed, source, lists = null) {
 /** The reader of the host for mergedRow, from `pages` (stand-in-record.mjs) and review-checks.mjs's runsReader. */
 export const hostReader = (repo, pages, runsOf) => ({
   owner: repo.split("/")[0],
-  comments: pr => pages(`repos/${repo}/issues/${pr}/comments?`, ".[] | {at: .created_at, user: {login: .user.login, type: .user.type}, body} | @json"),
-  inline: pr => pages(`repos/${repo}/pulls/${pr}/comments?`, ".[] | {in_reply_to_id, at: .created_at, commit_id, original_commit_id, user: {login: .user.login, type: .user.type}, body} | @json"),
+  pull: pr => {
+    const rows = pages(`repos/${repo}/pulls/${pr}?`, "{number, merged_at, merge_commit_sha, commits, head: {sha: .head.sha}} | @json");
+    return rows.length === 1 ? rows[0] : null;
+  },
+  comments: pr => pages(`repos/${repo}/issues/${pr}/comments?`, ".[] | {id, created_at, updated_at, author_association, user: {login: .user.login, type: .user.type}, body} | @json"),
+  inline: pr => pages(`repos/${repo}/pulls/${pr}/comments?`, ".[] | {id, in_reply_to_id, original_commit_id, created_at, updated_at, user: {login: .user.login, type: .user.type}, body} | @json"),
   commits: pr => pages(`repos/${repo}/pulls/${pr}/commits?`, ".[] | {sha, parents: [.parents[] | {sha}]} | @json"),
   runsOf,
 });

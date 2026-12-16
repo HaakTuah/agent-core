@@ -75,7 +75,8 @@ export const holdersAt = async root => (await import("./holders.mjs")).named(roo
 
 // Each rule's findings from `from` on: `findings`, a Map ruleOf-key -> the merged pull requests whose reviews name it on
 // a line "Rule:" (review-record.mjs); `inline`, the inline comments read for it; and `merged`, those pull requests.
-export async function findingsOf({ repo, from, to, owner, gh }) {
+// Offer owner posts to the check counter before filtering for merges. No second pass over the host.
+export async function findingsOf({ repo, from, to, owner, gh, directReview }) {
   const { pagesOf } = await import("./labels.mjs"), { mergedIn } = await import("./cited.mjs"), { codexFind, rulesNamed } = await import("./review-record.mjs");
   // A finding belongs to the merge, but its review can predate the span. Inline check costs
   // still need the whole span, including comments on unmerged PRs. GitHub's since is exclusive.
@@ -92,7 +93,9 @@ export async function findingsOf({ repo, from, to, owner, gh }) {
   const userOf = c => ({ login: c.user?.login, type: c.user?.type });
   const issueComments = pagesOf(route("issues/comments"), gh, c => {
     const issue = numberOf(c?.issue_url);
-    if (!pulls.has(issue) || !(codexFind(c) || String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase())) return null;
+    const ours = typeof c?.user?.login === "string" && c.user.login.toLowerCase() === owner.toLowerCase();
+    if (ours && owner) directReview?.(issue, c);
+    if (!pulls.has(issue) || !(codexFind(c) || ours)) return null;
     return { issue, user: userOf(c), body: c.body, in_reply_to_id: c.in_reply_to_id };
   });
   // A weak check can be named even on a pull request that did not merge in this span (check-cost.mjs).
@@ -146,7 +149,7 @@ async function outcomesOf({ repo, from, to, owner, gh }) {
   const { read } = await import("./outcomes-read.mjs"), w = { from: Date.parse(from), to: Date.parse(to) };
   const data = read(repo, w.from, w.to, owner, gh, { calls: Infinity, ms: Infinity });
   const corrections = Object.fromEntries(KINDS.map(k => [k, data.corrections.filter(c => c.kind === k && Date.parse(c.at) >= w.from && Date.parse(c.at) < w.to).length]));
-  return { direct: Object.fromEntries(DIRECT.map(m => [m.key, m.of(data, w).n])), corrections };
+  return { heads: data.heads, direct: Object.fromEntries(DIRECT.map(m => [m.key, m.of(data, w).n])), corrections };
 }
 
 // Every page of a list GitHub gives under `key` (an object's list, as the Actions routes give them), through `gh`.
@@ -256,13 +259,15 @@ async function citedOf({ repo, from, to, gh, all }) {
 // corrections, fired, fireRevisions, unreadFires, cited, checks, merged, picked, bugs, rounds, prevented }, the last five questionsOf's, `bugs` by
 // each path of `files`; `checks` each check's cost (check-cost.mjs's costs, from the workflows' `steps`), each rule's number as `numbers` (an entry's) names it: its findings, its check's
 // fires (of the steps `stepsOfRule(key)` gives), or the corrections of a kind; the failed steps only of `known`.
-export async function counts({ repo, from, to, owner, gh, all, numbers, stepsOfRule, known, steps = {}, files = [] }) {
+export async function counts({ repo, from, to, owner, gh, all, numbers, stepsOfRule, known, steps = {}, files = [], root = ROOT }) {
   const span = { repo, from, to, owner, gh }, { ruleOf } = await import("./review-record.mjs"), cost = await import("./check-cost.mjs"), { pagesOf } = await import("./labels.mjs");
   const { fired, ran, fireRevisions, unreadFires } = runsRead({ ...span, known, steps });
-  const { findings, inline, merged } = await findingsOf(span), { direct, corrections } = await outcomesOf(span);
+  const { checkFindings } = await import("./check-findings.mjs"), { direct, corrections, heads } = await outcomesOf(span);
+  const posted = checkFindings({ ...span, heads, steps, root });
+  const { findings, inline, merged } = await findingsOf({ ...span, directReview: posted.read });
   const cited = await citedOf({ ...span, all });
   const bugs = pagesOf(`repos/${repo}/issues?labels=bug&state=all&since=${sinceIncluding(Date.parse(from))}`, gh);
-  const checks = cost.costs({ fired, ran, wrongly: cost.wronglyOf(bugs, { ...span, known, steps }), weak: cost.weakOf(inline, { from, to, steps, known }) });
+  const checks = cost.costs({ fired, ran, wrongly: cost.wronglyOf(bugs, { ...span, known, steps }), weak: cost.weakOf(inline, { from, to, steps, known, posted: posted.locations }) });
   const of = {
     findings: key => findings.get(ruleOf(key)) ?? 0,
     "check fires": key => {
@@ -275,5 +280,5 @@ export async function counts({ repo, from, to, owner, gh, all, numbers, stepsOfR
     const what = NUMBER.exec(n)[1];
     return [key, of[what] ? of[what](key) : corrections?.[what.slice("correction: ".length)] ?? null];
   }));
-  return { numbers: nums, direct, corrections, fired, fireRevisions, unreadFires, cited, checks, ...await questionsOf({ ...span, all, files, merged, bugs, findings }) };
+  return { numbers: nums, direct, corrections, fired, fireRevisions, unreadFires, cited, checks, unreadWeak: [...posted.unread], ...await questionsOf({ ...span, all, files, merged, bugs, findings }) };
 }

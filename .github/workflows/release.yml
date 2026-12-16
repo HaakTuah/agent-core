@@ -96,7 +96,11 @@ jobs:
                 if [ -z "$newest" ]; then
                   held=true
                 elif status=$(gh api "repos/$GITHUB_REPOSITORY/compare/release-$newest...$named" --jq .status); then
-                  if [[ "$status" =~ ^(ahead|diverged)$ ]]; then held=true; fi
+                  case "$status" in
+                    ahead|diverged) held=true ;;
+                    identical|behind) ;;
+                    *) echo "::warning::the comparison of the newest release with the commit the trial's record names returned an unknown status: no cut is tried again today" ;;
+                  esac
                 else
                   echo "::warning::the comparison of release-$newest with the commit the trial's record names could not be read: no cut is tried again today"
                 fi
@@ -149,7 +153,7 @@ jobs:
           ref: ${{ matrix.commit }} # the commit the release would stand on or main's newest, a full SHA the first job checked
           persist-credentials: false # the test reads only
           fetch-depth: 0 # every release tag and the commits behind them: the test syncs from the last two releases
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version # the one exact Node, as the cut's
       - name: The core's packages, installed from their lock files before the upgrade test on Windows, the parser's among them (#654, #719)
@@ -178,7 +182,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false # the cut below takes its token from GH_TOKEN, nothing from the checkout
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version # the one exact Node ("Node" in the core's tasks/updates.md)
       - name: The core's packages, installed from its lock file for the release (#654)

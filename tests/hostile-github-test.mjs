@@ -5,7 +5,7 @@
 // takes nothing of it as a pass or a value: core-moved.mjs (with a stand-in git and gh), releases.mjs and release.mjs
 // (in a scratch repository), wait.mjs, stalled.mjs, core-cost.mjs, clean-merges.mjs, look.mjs's checksOf and
 // tools-offer.mjs's openFrom (an issue's state), and owner-settings.mjs's statesOf, readHost and shown (a repository's
-// settings, its default branch's rules and its secrets' names), and merge-line.mjs's facts (a branch's rules and protection, an
+// settings, its default branch's rules and its secrets' names), the CI observations CLI's jobs export, and merge-line.mjs's facts (a branch's rules and protection, an
 // organisation's plan, the default branch's name, newest commit and runs) and its cancelling's reading of queued runs and pull requests.
 // workflow-run.mjs reads no answer of GitHub's (its contexts are the caller's). Test data is made up. Run by the core's
 // tests workflow (.github/workflows/tests.yml). Git and Node's own modules.
@@ -30,6 +30,7 @@ import { writersOf } from "../scripts/review-writers.mjs";
 import { openFrom } from "../scripts/tools-offer.mjs";
 import { SETTINGS, checklist, readHost, shown, statesOf } from "../scripts/owner-settings.mjs";
 import { mended } from "../scripts/mend.mjs";
+import { STDIN } from "../scripts/own-read.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { cancel, facts, follows } from "../scripts/merge-line.mjs";
 import { visible } from "../scripts/guards.mjs";
@@ -45,6 +46,28 @@ const runs = list => ({ total_count: list.length, workflow_runs: list });
 const scratch = scratchDir("hostile-github-test-");
 const big = "x".repeat(4 << 20), UNREAD = "the list of the checks on it could not be read", NONE = "no check has passed on it yet", HEADS = "\trefs/heads/main\n";
 const script = name => fileURLToPath(new URL(name, new URL("../scripts/", import.meta.url)));
+
+// ---- the jobs export on standard input ----
+{
+  const file = path.join(scratch, "jobs.json");
+  fs.writeFileSync(file, "");
+  for (const kind of ["empty", "oversized"]) {
+    // Valid JSON one byte past the limit distinguishes the size guard from the parser.
+    if (kind === "oversized") {
+      fs.writeFileSync(file, Buffer.alloc(STDIN - 1, " "));
+      fs.appendFileSync(file, "[]");
+    }
+    const fd = fs.openSync(file, "r");
+    try {
+      const result = spawnSync(process.execPath, [script("ci-observations.mjs"), repo, "42"], {
+        encoding: "utf8", stdio: [fd, "pipe", "pipe"], timeout: 5000,
+      });
+      ok(!result.error && result.status === 1 && result.stdout === ""
+        && /^FAIL the jobs export could not be read\. Mend: [^\r\n]+$/u.test(result.stderr.trim()),
+      `the CI observations CLI refuses ${kind} input with its mend within five seconds`);
+    } finally { fs.closeSync(fd); }
+  }
+}
 
 // ---- too long ----
 {

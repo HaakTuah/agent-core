@@ -127,6 +127,24 @@ function withoutCdata(text) {
 }
 const attrs = tag => Object.fromEntries([...tag.matchAll(/([\w:-]+)="([^"]*)"/gu)].map(m => [m[1], m[2]]));
 
+// Search past each tag once. After a missing closing tag only self-closing cases can still count (#2434).
+function* junitCases(text) {
+  const open = /<testcase\b/gu, closing = "</testcase>";
+  let close = 0;
+  while (open.test(text)) {
+    const from = open.lastIndex, end = text.indexOf(">", from);
+    if (end < 0) return;
+    open.lastIndex = end + 1;
+    if (text[end - 1] === "/") yield [text.slice(from, end - 1), ""];
+    else if (close >= 0) {
+      close = text.indexOf(closing, end + 1);
+      if (close < 0) continue;
+      yield [text.slice(from, end), text.slice(end + 1, close)];
+      open.lastIndex = close + closing.length;
+    }
+  }
+}
+
 // The runs of each test file from JUnit reports ({ name: text }, each one run, in the order given): one observation for
 // each file of tests in each report, its cases' seconds summed and counted passed, failed (a failure or an error) and
 // not run (<skipped>); failed where one of them failed or erred, passed null where none of them ran.
@@ -134,10 +152,10 @@ export function fromJunit(reports) {
   const out = [];
   for (const [name, text] of Object.entries(reports)) {
     const files = new Map();
-    for (const m of text.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/gu)) {
-      const a = attrs(m[1]), file = a.file || a.classname || "(unnamed)", f = files.get(file) ?? { seconds: 0, cases: { passed: 0, failed: 0, notRun: 0 } };
+    for (const [tag, body] of junitCases(text)) {
+      const a = attrs(tag), file = a.file || a.classname || "(unnamed)", f = files.get(file) ?? { seconds: 0, cases: { passed: 0, failed: 0, notRun: 0 } };
       f.seconds += Number(a.time) || 0;
-      const status = statusOf(m[3]);
+      const status = statusOf(body);
       f.cases[/<(failure|error)\b/u.test(status) ? "failed" : /<skipped\b/u.test(status) ? "notRun" : "passed"]++;
       files.set(file, f);
     }

@@ -17,7 +17,7 @@ For the part each check plays, see [what each check leaves out](../README.md#wha
 - **The copies and licence checks:** `copies.mjs` and `licences.mjs` as its copies and licence checks with configs
   of its own (the *copies check*; the licence check's with its audit of what no lockfile holds, which
   `licence-scan.mjs` holds whole, every action, fetched package, asset and copied-in code it uses, and each entry
-  that ships with its notice, and each model's weights it ships or fetches with its version, publisher and digest
+  that ships with its notice, and the audit entry for each model's weights it ships or fetches
   (`licence-models.mjs`: floor rules 7 and 10); beside it `exact-versions.mjs`, which reads the same config's lockfiles and fails a
   dependency that is not, letter for letter, the one version its lockfile installs: floor rule 7; `lookup.mjs`,
   which asks npm's registry of each package new to the lockfiles (and PyPI of each new to a requirements file the
@@ -93,8 +93,9 @@ For the part each check plays, see [what each check leaves out](../README.md#wha
   line there "Number:" in its form, or, where it adds a line under the manifest's "Differences", the line "Reasons
   read:", or whose description names a "core archive N" the copy's archive does not hold or leaves a placeholder in (`TBD`,
   `TODO`, `XXX`, `FIXME`, "to be added"; `pr-head.mjs`, #1136); the lines only of a pull request opened since the
-  project's copy held them. A line passes where it begins in its form, whatever follows: it fails what is missing,
-  never phrasing (#750). In the core's own repository, for pull requests opened since the base gained
+  project's copy held them. The original cost line is recognised by its opening (#750).
+  A launcher snapshot must match the printed line in full and stand alone.
+  In the core's own repository, for pull requests opened since the base gained
   `pr-figures.mjs` (#1968), it also compares exact byte counts with the pull request's head. A sentence can open
   with a file's path in backticks and "is N bytes" (the regular file as git stores it) or "under the split mark
   (N bytes of M)", "the reviewer's start is N bytes of M" (any role, cap optional), or "the size marks leave a
@@ -106,6 +107,30 @@ For the part each check plays, see [what each check leaves out](../README.md#wha
   nothing where it cannot. It keeps a tally of its own beside that record (ids, counts, the models' families and
   which pull request's branch took each answer), so the line does not drop where the record loses answers; run on
   no pull request's branch, the line says it gives the session's whole.
+- **Session usage from a launcher.** Where the Claude tally is unavailable, a launcher can pipe one
+  JSON object to `node core/scripts/session-cost.mjs --usage`. Give it `{ source, expectedId, snapshot }`
+  with the intended session or thread UUID from the assignment, independently of the report. Keep
+  that input private. The command uses no credentials, installs nothing and makes no calls.
+  - `codex-thread` takes Codex App Server v2 `thread/tokenUsage/updated` params. It uses the cumulative
+    `tokenUsage.total` alone. For `codex-account` use `snapshot: { threadUsage }` from the
+    `account/usage/read` result. Its thread groups are estimates. Omit account summaries and amounts.
+  - `ccusage-codex` and `ccusage-claude` take an existing selected session report (ccusage 20.1.3,
+    `--id`, `--json --offline --no-cost`). Omit Claude's `entries` to save space. A report based on
+    retained records can shrink. Its duplicate policy differs from the tally. Each Codex model
+    must have `isFallback: false`. The selected reports can use zero for missing cache counts,
+    and Codex can do the same for input, output and reasoning. Those zeros stay unknown. An
+    uncertain cache count also leaves Claude's computed input and total unknown. Positive counts
+    describe the retained report only. Codex's reported input already includes its cache counts.
+  - Use the newest single snapshot available for that session. Replace its previous line. Never
+    add sources, helpers already included or successive snapshots. Input includes cache reads and
+    writes. Output includes reasoning. Missing counts are unknown. Allowance, API estimates, bills,
+    elapsed time and CI are separate. Missing, mismatched or invalid evidence or input over 1 MiB
+    prints nothing. The usual missing-line mark still works.
+  - The local `observation` function in `usage.mjs` also returns group model and effort where reported.
+    Keep requested settings separate. The public line gives only the source and counts. Associate it
+    with the role, assignment, issue and outcome through the existing work record, including failed
+    attempts and corrections. `core-cost.mjs --cost` counts PRs with a reading but no allocation as
+    “scoped only”. A session total supplies neither an answer count nor the PR's own share.
 - **The outcomes:** `outcomes.mjs` and `outcomes-read.mjs`, which the monthly state report leads with: the five
   outcomes the owner named, each by its direct measure or said to have none yet, then what the work cost, read
   through gh from the pull requests, issues and the label `correction` (`roles/shared/inbox.md`, "A correction is

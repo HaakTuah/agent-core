@@ -160,7 +160,8 @@ function trialRow(m, mode, read) {
 export function readAll(since, by, fail) {
   const g = gather(since, by, fail);
   const rows = pages(`repos/${g.repo}/pulls?state=all&sort=created&direction=desc`, ".[] | [.number, (.head.repo.full_name // \"\"), (.body // \"\")] | @json");
-  return { ...g, bodies: new Map(rows.map(([number, , body]) => [number, body])), took: priced(readings(rows, g.repo, Math.min(...g.merged.map(m => m.number)))),
+  const bodies = new Map(), pulls = readings(rows, g.repo, Math.min(...g.merged.map(m => m.number)));
+  return { ...g, bodies, took: priced(pulls, undefined, bodies),
     bugSet: new Set(g.labelled.map(b => b.number)), tied: bugs(g.issues, g.issueComments, new Map(g.merged.map(m => [m.number, m])), g.owner).byPull };
 }
 
