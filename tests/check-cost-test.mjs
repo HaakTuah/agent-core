@@ -100,6 +100,8 @@ for (const [why, text] of [
   ["unchanged path", locate(`In \`${other}\` line 1`)], ["unavailable head", body.replace(head, "a".repeat(40))],
   ["quoted", body.replace("1. **", "> 1. **")], ["hidden", body.replace("1. **", "<!-- 1. **").replace("Job:", "-->\nJob:")],
   ["disjoint workflow lines", locate(`In \`${W}\` lines 6 and 11`)], ["backwards", locate(`In \`${file}\` lines 2–1`)],
+  ["disjoint list", locate(`In \`${W}\` lines 6, and 11`)], ["second line", locate(`In \`${W}\` lines 6, line 11`)],
+  ["continued range", locate(`In \`${W}:6-8\`, also 11–14`)], ["wrapped list", locate(`In \`${W}\` line 6, and\n11`)],
   ["two locations", locate(`In \`${file}\` line 2 and \`${W}\` line 11`)], ["out of range", locate(`In \`${file}\` line 0`)],
   ["too long", locate("In \`" + "a".repeat(301) + "\` line 1")], ["path outside", locate("In \`../x\` line 1")],
   ["job missing", body.replace("Job:", "Test:")], ["conflicting counts", body.replace("Other findings: 0.", "No findings.")],
@@ -114,6 +116,9 @@ ok(two.checks[A]?.weak === 1 && two.checks[B]?.weak === 1 && !two.unreadWeak.len
   "two declared findings with separate locations count independently, including a nonblocking one");
 ok(costLines([anchored]).some(l => l.includes("unassigned")) && costLines([anchored, two]).some(l => l.includes("unassigned"))
   && !costLines([anchored, two, two]).some(l => l.includes("unassigned")), "the list discloses gaps for the same two spans it weighs");
+const cited = await measure([note(1, locate(`In \`${W}\` lines 6–8`).replace("Job: unforeseen", "Rule: floor/security.md: 8. Reviews\nJob: next check, as on #12"))]);
+ok(cited.checks[A]?.weak === 1 && !cited.unreadWeak.length, "a rule number or job reference adds no workflow location");
+ok(costLines([cited, two]).some(l => l.includes("same PR can count once in each span")), "the two-span sum can include PR 1 twice");
 fs.writeFileSync(path.join(src, W), "# moved\n" + flow);
 const moved = await measure([note(1, twoFindings)]);
 ok(moved.checks[A]?.weak === 1 && !moved.checks[B] && same(moved.unreadWeak, [1]),

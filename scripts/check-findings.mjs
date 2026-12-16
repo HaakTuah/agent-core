@@ -5,7 +5,7 @@ import { aCommit, seen } from "./guards.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { timeOf } from "./moment.mjs";
 import { combinedDeclaration, originalReview } from "./review-assessment.mjs";
-import { blockingOf, jobsIn, otherOf, postedKind, stanceOf } from "./review-comments.mjs";
+import { blockingOf, jobsIn, otherOf, postedKind, rulesIn, stanceOf } from "./review-comments.mjs";
 import { attributionAlone } from "./stand-in-record.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
@@ -35,8 +35,13 @@ function changed({ head, base }, tip, root, steps) {
 const LABEL = /^\d{1,3}\. (?:Blocking|Other|Non-blocking)(?: \(P[0-3]\))?\. (?:In )?/u;
 const LOCATION = /^`([\w./-]{1,300})(?::([1-9]\d{0,8})(?:[-–]([1-9]\d{0,8}))?`|` lines? ([1-9]\d{0,8})(?:[-–]([1-9]\d{0,8}))?)/u;
 
+// A further number can identify a different step, even after punctuation or a line wrap.
+// Keep numerical prose uncertain. A separate Rule or Job line identifies the finding.
+const singleRange = tail => /^[,.:] /u.test(tail) && !tail.split("\n").some((line, i) =>
+  /\p{N}/u.test(line) && (i === 0 || !(rulesIn(line).length || jobsIn(line).length)));
+
 function location(point, paths, steps) {
-  const opening = point.split("\n", 1)[0].replaceAll("**", ""), label = LABEL.exec(opening);
+  const opening = point.replaceAll("**", ""), label = LABEL.exec(opening);
   if (!label || point.split("`").length !== 3) return null;
   const rest = opening.slice(label[0].length), m = LOCATION.exec(rest);
   if (!m || !paths?.has(m[1])) return null;
@@ -44,8 +49,7 @@ function location(point, paths, steps) {
   const a = Number(start ?? line), b = Number(end ?? last ?? a);
   if (a > b || !/^[ ,.:]/u.test(rest.slice(span.length))) return null;
   if (!Object.hasOwn(steps, path)) return path;
-  // A further range could touch another step. Accept only a single location followed by prose.
-  if (!/^[,.:] [A-Za-z]/u.test(rest.slice(span.length))) return null;
+  if (!singleRange(rest.slice(span.length))) return null;
   const list = steps[path], held = list.filter(s => s.lines && s.lines[0] <= a && b <= s.lines[1]);
   return held.length === 1 && list.filter(s => s.name === held[0].name).length === 1 ? `${path}#${held[0].name}` : null;
 }

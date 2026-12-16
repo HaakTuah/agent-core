@@ -139,8 +139,8 @@ export function costLines(p) {
   const gaps = p.slice(-2).some(row => row.unreadWeak?.length);
   const sum = k => all.reduce((n, c) => n + c[k], 0);
   return [
-    `- Checks counted: ${all.length} steps, fired ${sum("fired")} times, wrongly ${sum("wrongly")}, over ${sum("rounds")} rounds; security finds on ${sum("weak")} (\`scripts/check-cost.mjs\`).`,
-    ...(gaps ? ["- Direct findings remain unassigned. Weak counts are lower bounds. See unreadWeak in the last two records for the affected pull requests."] : []),
+    `- Checks counted: ${all.length} steps, fired ${sum("fired")} times, wrongly ${sum("wrongly")}, over ${sum("rounds")} rounds; security finds on ${sum("weak")} check and PR pairs (\`scripts/check-cost.mjs\`). Each two-span total adds the per-span PR counts. The same PR can count once in each span.`,
+    ...(gaps ? ["- Direct findings remain unassigned. Weak counts are lower bounds within each span. See unreadWeak in the last two records for the affected pull requests."] : []),
     ...(listed.length ? listed : ["- No check listed by the recorded counts."]),
   ];
 }
