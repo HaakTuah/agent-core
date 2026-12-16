@@ -2,13 +2,13 @@
 // Both Windows tests require their exit codes and full tallies. Timing is judged before rounding.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { gitSync } from "../scripts/git-entry.mjs";
 import { CORE_ROOT, MIB } from "../scripts/own-read.mjs";
 import { deferred, failed, inside, outside, runQualification } from "../scripts/qualify-local.mjs";
 import { RETRIED } from "../scripts/removal-retries.mjs";
 import { guardProcess } from "../scripts/revision.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
 import { started } from "../scripts/started.mjs";
 guardProcess();
 
@@ -138,7 +138,7 @@ export function windowsEvidence(kind, result) {
 // including after SIGKILL. A job close requests termination but does not prove it finished.
 const uncertain = () => ({ ...failed("Job exit or cleanup unconfirmed. Check the ql- folder only after all fixture work has stopped."), cleanup: "unconfirmed" });
 export function windowsFixture(kind, launch = spawnSync) {
-  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "ql-"));
+  const cwd = scratchDir("ql-", { cleanup: "supervisor" });
   const env = { ...tools, PATHEXT: ".COM;.EXE;.BAT;.CMD", HOME: cwd, TEMP: cwd, TMP: cwd, TMPDIR: cwd, USERPROFILE: cwd, APPDATA: cwd, LOCALAPPDATA: cwd,
     POWERSHELL_TELEMETRY_OPTOUT: "1", POWERSHELL_UPDATECHECK: "Off", npm_config_offline: "true",
     QL_NODE: process.execPath, QL_TEST: path.join(CORE_ROOT, files[kind]), QL_INTEROP: interop };
@@ -170,7 +170,7 @@ function windows(kind, options, kit) {
 }
 
 export const core = {
-  files: ["tests/qualify-local-fixture.mjs", files.commands, files.timing],
+  files: ["tests/qualify-local-fixture.mjs", "scripts/scratch-core.mjs", files.commands, files.timing],
   revision,
   windows(options, kit) {
     const commands = windows("commands", options, kit);

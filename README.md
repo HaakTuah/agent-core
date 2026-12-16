@@ -381,14 +381,15 @@ the shipped kit, independently of any personal settings.
   tenths after the original test judges its strict 12-second limit. Link checks remain on Unix.
 
 Keep the printed JSON if needed. It identifies the installation, runtime and package,
-with checkout HEAD or copy pin when available. The core digest includes its entry and
-both Windows tests. A project digest covers the shipped checks alone. Use a clean
+with checkout HEAD or copy pin when available. The core digest includes its entry, scratch
+helper and both Windows tests. A project digest covers the shipped checks alone. Use a clean
 checkout because HEAD omits local edits. Results marked `not-applicable` are outside
 this platform or copy and count for nothing. Exit 2 means partial or deferred. Read each result for missing capabilities. Exit 1 means failure.
 Check the named test, tools and temporary space. Exit 0 covers only the listed local checks.
-Normal cleanup waits for the Windows job's descendants. If cleanup is unconfirmed,
-further Windows checks stop. After that or an interruption, check the system temporary
-folder for this run's `ql-` directory. Remove it only after all fixture work has stopped.
+The Windows supervisor cleans up only its own folder after the job drains. If cleanup is unconfirmed,
+further Windows checks stop. Later tests leave the folder alone. After that or an interruption,
+check the system temporary folder for this run's `ql-` directory. Remove it only after
+all fixture work has stopped.
 No result qualifies in-session behaviour or a staged case. These optional observations
 leave all release checks and unrelated work unchanged.
 

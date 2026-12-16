@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { RETRIED } from "../scripts/removal-retries.mjs";
 import path from "node:path";
-import { tally } from "../scripts/scratch-core.mjs";
+import { OWNER, root, scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { entryProblem, localReport } from "../scripts/qualify-local.mjs";
 import { core, windowsEvidence, windowsFixture } from "./qualify-local-fixture.mjs";
 
@@ -63,7 +63,7 @@ const portable = await run({ core: null });
 const checkout = await run({ platform: "darwin" });
 ok(portable.installation === "project" && checkout.installation === "core" && !launched
   && [portable, checkout].every(r => /^[a-f0-9]{64}$/u.test(r.packageSha256))
-  && portable.packageSha256 !== checkout.packageSha256, "project and core identify the different files each runs");
+  && core.files.includes("scripts/scratch-core.mjs") && portable.packageSha256 !== checkout.packageSha256, "project and core identify the different files each runs");
 const absent = await run({ platform: "linux" });
 ok(absent.status === "partial" && absent.discovery.status === "deferred", "missing Linux capabilities stay visible");
 const missingGit = await run({ available: () => false });
@@ -104,6 +104,35 @@ ok(completedFailure.commands.status === "failed" && completedFailure.timing.stat
   "a complete LF receipt permits cleanup and later work, without turning a failed test into a pass");
 const unsupported = await run({ launch: () => ({ status: 125, stdout: "job unavailable\r\n" }) });
 ok(unsupported.commands.status === "deferred" && unsupported.timing.status === "deferred", "no unguarded fallback on systems refusing jobs");
+
+// Only the fixture runs in the middle child. An ordinary test before it leaves a marked folder.
+// Neither exiting that child nor sweeping from a fresh process may clean up an unconfirmed job.
+{
+  const temp = scratchDir("ql-sweep-test-");
+  function child(source, runner = "self-hosted") {
+    const env = { TEMP: temp, TMP: temp, TMPDIR: temp, SystemRoot: process.env.SystemRoot,
+      RUNNER_ENVIRONMENT: runner, NODE_V8_COVERAGE: undefined };
+    const result = spawnSync(process.execPath, ["--input-type=module", "-e", source], {
+      cwd: root, env, encoding: "utf8", timeout: 15000,
+    });
+    return result.status === 0 && !result.error ? result.stdout.trim() : "";
+  }
+  const ordinary = 'import { scratchDir } from "./scripts/scratch-core.mjs"; console.log(scratchDir("ordinary-"));';
+  const stale = child(ordinary, "github-hosted");
+  const pending = child(`
+    import { windowsFixture } from "./tests/qualify-local-fixture.mjs";
+    const job = windowsFixture("commands", (_, args, { cwd }) => {
+      console.log(cwd);
+      return { status: 1, stdout: "" };
+    });
+    if (job.cleanup !== "unconfirmed") process.exitCode = 1;
+  `);
+  ok(stale && pending && fs.existsSync(stale) && fs.existsSync(pending) && !fs.existsSync(path.join(pending, OWNER)),
+    "qualification neither sweeps a pre-existing folder nor reaps an unconfirmed job at process exit");
+  const ended = child(ordinary);
+  ok(ended && !fs.existsSync(ended) && !fs.existsSync(stale) && fs.existsSync(pending),
+    "the next test cleans its own and abandoned test folders but leaves the job alone");
+}
 
 // Windows CI exercises the real supervisor with a parent that exits before its detached child.
 // No other platform can test this Windows API.
