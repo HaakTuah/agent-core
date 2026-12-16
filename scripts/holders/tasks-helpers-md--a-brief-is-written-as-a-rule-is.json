@@ -1,8 +1,9 @@
 {
   "rule": "tasks/helpers.md: A brief is written as a rule is",
-  "holder": "check: scripts/general.mjs, in part",
+  "holder": ["check: scripts/general.mjs, in part", "check: tests/reading-project-test.mjs, in part"],
   "behind": [
     229,
-    "#2242"
+    "#2242",
+    "#2697.5"
   ]
 }
