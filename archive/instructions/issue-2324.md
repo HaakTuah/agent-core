@@ -12,3 +12,4 @@ The index, and how an item is written: `archive/instructions.md`.
      again, $0.05 to $0.14 at 120 to 190 thousand tokens; the audit put the day's cost at $10 to $20, with low
      confidence. It stands behind "A builder reports its merge when it happens" in `roles/builder.md`.
      Changes: #1181.
+     Changed by: #2697.2, #2458.1.

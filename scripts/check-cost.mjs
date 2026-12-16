@@ -10,6 +10,7 @@
 // reviews found weak on HARDENED pull requests or more over its last two prunings, to be weighed against a maintained
 // tool or the host's own feature that does its work. It removes nothing: it is weighed with its rule's three questions (pruning-questions.mjs; #2407). Node's own modules.
 import { codexFind } from "./review-comments.mjs";
+import { currentFiles, currentStep } from "./pruning-questions.mjs";
 
 export const HARDENED = 2;
 const FIRED_WRONGLY = /^Fired wrongly: (.*)$/gmu; // trimmed after, so no two repeats meet
@@ -20,12 +21,13 @@ export const wronglyIn = body => [...new Set([...String(body ?? "").matchAll(FIR
 // The bugs that say a check fired wrongly, from `issues` (GitHub's, labelled `bug`): those the owner's account filed
 // from `from` to `to`, counted by step: { step: count }, only the steps of `known` (the core's own), so that no name a
 // bug's text gives reaches the record.
-export function wronglyOf(issues, { from, to, owner, known }) {
+export function wronglyOf(issues, { from, to, owner, known, steps }) {
   const out = {}, a = Date.parse(from), b = Date.parse(to), own = String(owner ?? "").toLowerCase();
   for (const i of issues) {
     const at = Date.parse(i.created_at);
     if (i.pull_request || i.state_reason === "not_planned" || !own || String(i.user?.login ?? "").toLowerCase() !== own || !(at >= a && at < b)) continue;
-    for (const step of wronglyIn(i.body).filter(x => known.has(x))) out[step] = (out[step] ?? 0) + 1;
+    const named = new Set(wronglyIn(i.body).map(x => currentStep(steps, x)?.key));
+    for (const step of named) if (known.has(step)) out[step] = (out[step] ?? 0) + 1;
   }
   return out;
 }
@@ -35,7 +37,9 @@ export function wronglyOf(issues, { from, to, owner, known }) {
 // Not its workflow, whose finds would spread to every step it holds (weakOf reads a find there by the step's lines);
 // a step that names no script (`npm test`) has none.
 export function filesOf(step, steps) {
-  const [w, name] = [step.slice(0, step.indexOf("#")), step.slice(step.indexOf("#") + 1)];
+  const files = currentFiles(step, steps);
+  if (files.length !== 1) return [];
+  const [w] = files, name = step.slice(w.length + 1);
   const run = String((steps[w] ?? []).find(x => x.name === name)?.run ?? "").replace(/\$(?:\w+|\{\{[^{}$]*\}\}|\{[^{}$\s]*\})\//gu, "");
   return [...new Set((run.match(/(?<![\w./-])(?:\.\/)?[\w.-]+(?:\/[\w.-]+)*\.(?:mjs|cjs|js|ts|py|sh|ps1|rb)\b/gu) ?? []).map(f => f.replace(/^\.\//u, "")))];
 }
@@ -77,6 +81,13 @@ export function stepLines(text, steps) {
   });
 }
 
+// A comment on the workflow identifies the step covering the line. Other paths identify a script directly.
+function findingKey(c, steps) {
+  const line = Number(c.line ?? c.original_line);
+  const held = (steps[c.path] ?? []).find(x => x.lines && line >= x.lines[0] && line <= x.lines[1]);
+  return held ? `${c.path}#${held.name}` : c.path;
+}
+
 // The pull requests on which a security find of Codex's stands on a file each known step runs, or on its workflow
 // within the lines the step spans (`lines`, stepLines', by the workflow at the pruning, where a find's line is by its own
 // head, so the two can drift), from `inline` (the pull requests' inline comments, as GitHub
@@ -86,13 +97,13 @@ export function weakOf(inline, { from, to, steps, known }) {
   for (const c of inline) {
     const at = Date.parse(c.created_at), pr = /\/(\d+)$/u.exec(String(c.pull_request_url ?? ""))?.[1];
     if (!pr || !(at >= a && at < b) || codexFind(c)?.review !== "security") continue;
-    const line = Number(c.line ?? c.original_line), held = (steps[c.path] ?? []).find(x => x.lines && line >= x.lines[0] && line <= x.lines[1]);
-    const key = held ? `${c.path}#${held.name}` : c.path;
+    const key = findingKey(c, steps);
     if (!on.has(key)) on.set(key, new Set());
     on.get(key).add(pr);
   }
   const out = {};
   for (const step of known) {
+    if (currentFiles(step, steps).length > 1) continue;
     const prs = new Set([step, ...filesOf(step, steps)].flatMap(f => [...(on.get(f) ?? [])]));
     if (prs.size) out[step] = prs.size;
   }

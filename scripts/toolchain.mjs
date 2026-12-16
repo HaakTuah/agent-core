@@ -29,6 +29,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RETRIED } from "./removal-retries.mjs";
 import { liesOutside, parseBounded } from "./guards.mjs";
 import { NPM_KEYLESS, before, npmIgnores } from "./npm-reads.mjs";
 import { MIB, inputText, ownText, readOwn } from "./own-read.mjs";
@@ -141,10 +142,10 @@ function install(entry, root, env) {
     if (untar.error || untar.status !== 0) return `its archive could not be opened: ${why(untar, "tar")}). ${NOT_RUN}`;
     const said = run(path.join(out, "dotnet"), ["--version"], env).stdout?.trim();
     if (said !== entry.version) return `its dotnet gave ${JSON.stringify(said ?? "nothing")} as its version). ${NOT_RUN}`;
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, ...RETRIED });
     fs.renameSync(out, root);
     return "";
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true, ...RETRIED }); }
 }
 
 // Fetch what the project pins; the lines to print. `env` is the environment curl, tar and dotnet are found by (PATH),
@@ -255,10 +256,10 @@ function installNpm(npm, root, folder, own, env) {
     }
     const said = npmSays(made, npm, env);
     if (said !== npm.version) return `the programs it links gave ${JSON.stringify(said || "nothing")} as its version, or not each the same). ${NPM_NOT}`;
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, ...RETRIED });
     fs.renameSync(made, root);
     return "";
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true, ...RETRIED }); }
 }
 
 // The npm the trial's runs are given, where the machine's own is older than the lock's: the lines to print, the last

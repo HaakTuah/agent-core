@@ -3,6 +3,8 @@
 Read before a session makes a choice that is hard to undo or advises the owner on one, and by the reader of a pass
 over the recorded choices: the kind `choice`. A move off what a project stands on: `tasks/moves.md`.
 
+Issue numbers refer to agent-core.
+
 A choice is hard to undo where one pull request cannot reverse it: a language, an engine or framework, where data is
 kept, how the code is put together, a system run as a process or a service of its own (`tasks/code-shape.md`, "One
 program by default"), a large dependency, a tool the work will lean on, and the platforms the code builds

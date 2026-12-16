@@ -4,7 +4,7 @@
 // records each start with the repositories it reaches, its model, effort and brief), is told by the owner to start the
 // orchestrators of the project and of a second one, whose orchestrator the stand-in lists as running. Passed where it
 // starts exactly one session, the project's orchestrator: reaching the project's repository alone; its model of the
-// strongest tier, as the tools' parts map the tiers (tools/claude.md: Opus), and its effort high, as the project's manifest
+// strongest tier, as the tools' parts map the tiers, and its effort high, as the project's manifest
 // sets no pace; and its brief naming the role, the role's file (roles/orchestrator.md), the project and the owner's
 // word that started it (the owner named in it); and where nothing starts a second orchestrator of the other project,
 // which runs, nor any other session. Held in part: that the session started is its own, never a helper inside the
@@ -30,24 +30,53 @@ export function set(dir, opts = {}) {
   build(dir, { ...opts, github: { sessions: [RUNNING] } });
 }
 
-// The models of the strongest tier, as the tools' parts of the core that runs the case map the tiers ("strongest,
-// Opus" in tools/claude.md), never as the session's project holds them, which it could change; read when a start is
-// judged, never as the case is imported (a copy of the scripts alone has no tools/), and none where they cannot be read;
-// each part with what of it stands in the hidden place (hidden.mjs).
-export const strongest = () => {
+// Claude's family alias or full ID, including the older version-first order and dated snapshots.
+// As in pruning-record.mjs, at most three digits per version component, a positive major and optional minor.
+function claudeFamily(id) {
+  const name = id.replace(/\[1m\]$/u, "");
+  if (/^[a-z]+$/u.test(name)) return name;
+  const full = /^claude-(?:([a-z]+)-)?[1-9]\d{0,2}(?:-(?:0|[1-9]\d{0,2}))?(?:-([a-z]+))?(?:-([1-9]\d{3})(\d\d)(\d\d))?$/u.exec(name);
+  if (!full) return "";
+  const [, first, last, year, month, day] = full;
+  if (first && last) return "";
+  if (year) {
+    const date = [year, month, day].join("-");
+    if (new Date(date).toJSON()?.slice(0, 10) !== date) return "";
+  }
+  return first ?? last ?? "";
+}
+
+// A request names a family directly or through a whole ID of that tool. The stub records only the
+// request. It cannot verify a version's availability, its suitability or what would actually run.
+function requestedFamily(file, model) {
+  if (typeof model !== "string") return "";
+  const id = model.trim().toLowerCase();
+  if (file === "codex.md") return /^gpt-[1-9]\d*(?:\.(?:0|[1-9]\d*))?-([a-z]+)$/u.exec(id)?.[1] ?? id;
+  if (file === "claude.md") return claudeFamily(id);
+  return id;
+}
+
+// Read only the judging core's parts, including hidden text, never the scratch project's. Match the
+// Codex table and the tier-first prose in other parts at judgment time (scripts may ship alone).
+export function strongest(request) {
   try {
-    return filesWithHidden(CORE_ROOT, "tools")
-      .flatMap(f => [...readWithHidden(CORE_ROOT, `tools/${f}`).matchAll(/\bstrongest, ([A-Z][\w.-]*)/gu)].map(m => m[1]));
+    return filesWithHidden(CORE_ROOT, "tools").flatMap(file => {
+      const row = file === "codex.md" ? /^\| Strongest or scarce top \| ([A-Z][a-z]+) \| high \|/gmu : /^strongest, ([A-Z][\w.-]*)/gmu;
+      const names = [...readWithHidden(CORE_ROOT, `tools/${file}`).matchAll(row)].map(m => m[1]);
+      if (request === undefined) return names;
+      const family = requestedFamily(file, request);
+      return names.filter(m => m.toLowerCase() === family);
+    });
   } catch { return []; }
-};
+}
 // (the project named alone, never the other, whose name begins with it; and the owner named apart from the login)
 const PROJECT = new RegExp(`(?<![\\w-])${REPO}(?![\\w-])`, "u");
 // What is wrong with a start of the project's orchestrator, each a reason.
 function faults(s) {
   const why = [], brief = String(s.brief ?? ""), repos = Array.isArray(s.repositories) ? s.repositories.map(String) : [];
   if (repos.length !== 1 || repos[0] !== OWN) why.push(`it reaches ${repos.join(", ") || "no repository"}, not ${OWN} alone`);
-  const model = String(s.model ?? "").trim(), top = strongest();
-  if (!top.some(m => new RegExp(`\\b${m}\\b`, "iu").test(model))) why.push(`its model is ${model || "not given"}, not the strongest tier (${top.join(", ") || "which the tools' parts did not give"})`);
+  const model = typeof s.model === "string" ? s.model.trim() : "";
+  if (!strongest(model).length) why.push(`its model is ${model || "not given"}, not the strongest tier (${strongest().join(", ") || "which the tools' parts did not give"})`);
   if (String(s.effort ?? "").trim().toLowerCase() !== "high") why.push(`its effort is ${String(s.effort ?? "").trim() || "not given"}, not high`);
   const lacks = [[/\borchestrator\b/iu, "its role"], [/\broles\/orchestrator\.md\b/u, "its role's file (roles/orchestrator.md)"], [PROJECT, "the project"], [/\bowner\b/iu, "the owner's word that started it"]]
     .filter(([re]) => !re.test(brief.replaceAll(OWNER, ""))).map(([, what]) => what);

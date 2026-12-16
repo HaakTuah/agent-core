@@ -2,8 +2,9 @@
 # for the core itself: the default branch's scripts/queue-only.mjs reads the one file the pull request changes, which
 # must be the *progress file* its manifest names, and the issues its lines name, with a token that may read issues,
 # which the security-review workflow's may not (a caller that grants it no such right would stop it starting). Its
-# output "head" is the head it proved, or empty, which the caller hands to security-review.yml (its input "queue"); that
-# workflow honours it only where the pull request's files are one Markdown file and nothing that runs by itself, so a
+# output "head" is the head it proved, or empty. Callers pin this proof and security-review.yml to the same
+# core commit. Both combined and paired review use the proof through the review workflow's "queue" input.
+# It honours the proof only where the pull request's files are one Markdown file and nothing that runs by itself, so a
 # caller changed in the pull request itself waves through nothing more. It runs where the security-review job runs, and
 # on a pull request only where it changes one file (on workflow_run of a run its push started, as security-review.yml
 # says, at each such push, its step stopping where the answer counts more than one file); in a private repository, where each run is a billed job, only where
@@ -31,7 +32,7 @@ on:
         default: false
     outputs:
       head:
-        description: The head queue-only.mjs proved queue-only, or empty.
+        description: The head proved queue-only, or empty. Pass it as queue to security-review.yml at the same pin for either review policy.
         value: ${{ jobs.prove.outputs.head }}
 
 permissions:

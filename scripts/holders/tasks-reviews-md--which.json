@@ -1,7 +1,5 @@
 {
   "rule": "tasks/reviews.md: Which",
-  "holder": [
-    "check: scripts/security-review.mjs, in part",
-    "check: GitHub's ruleset on the default branch, in part"
-  ]
+  "holder": ["check: scripts/security-review.mjs, in part", "check: GitHub's ruleset on the default branch, in part", "check: scripts/review-assessment.mjs, in part"],
+  "behind": ["#2649"]
 }

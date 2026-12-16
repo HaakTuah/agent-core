@@ -189,7 +189,8 @@ ok(atCopy("refs/remotes/origin/main:vendor/core/a core/b", "vendor/core/") === "
   ok(takes(own) && !takes(project), "  and takes a source folder there as the core's own, where a project may name none in its copy");
   const tools = async dir => (await fetchAll({ ships: [], nuget: {} }, dir, tracked(dir), path.join(tmp, "itself-fetched"))).reports.join("\n").includes("lib/.config/dotnet-tools.json");
   ok(await tools(own) && !(await tools(project)), "  and its fetch reads a tools manifest there, leaving a project's copy aside");
-  const config = dir => spawnSync(process.execPath, [path.join(root, "scripts/select.mjs")], { cwd: dir, encoding: "utf8", env: { ...process.env, SELECT_BASE: "" } }).stdout;
+  // These fixtures have no commit. Read the config as a local invocation, even in a pull request's job.
+  const config = dir => spawnSync(process.execPath, [path.join(root, "scripts/select.mjs")], { cwd: dir, encoding: "utf8", env: { ...process.env, GITHUB_EVENT_NAME: "", SELECT_BASE: "" } }).stdout;
   ok(/\.github\/shape\.json/u.test(config(own)) && !/checks\/other/u.test(config(own)) && /checks\/other\.json/u.test(config(project)),
     "the suites' selection reads the core's own config from AGENTS.md, whatever manifest stands at its root, and a project's from its manifest", config(own) + config(project));
   // (a change under the folder the manifest names: in a project a change to its copy, in the core's own repository no copy's)

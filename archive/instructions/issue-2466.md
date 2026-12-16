@@ -13,3 +13,4 @@ The index, and how an item is written: `archive/instructions.md`.
        orchestrator ran so many sessions when the work only joins a line to merge, and asked it to start no more than
        is best for time, cost and quality together. It stands behind "A new lane only where it merges sooner" in
        `roles/orchestrator.md` and "One review session a revision, Codex the second" in `tasks/reviews.md`.
+       Changed by: #2697.3.
