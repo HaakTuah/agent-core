@@ -20,6 +20,8 @@ const input = { all: [...rules, tool, floor, quiet, loud, agents, still, young, 
   joined: r => r === young ? 3 : r === unknown ? null : 40 };
 const note = list(input), text = note.join("\n"), full = list({ ...input, full: true }).join("\n");
 for (const report of [text, full]) assert.match(report, /2026-11-01 has no exact end.*overlap.*twice/u);
+const explained = list({ ...input, noChecks: { [floor.key]: "only a session sees the breach" } });
+assert.match(explained.join("\n"), /1\. Floor .*goes.*noCheck.*rare and severe harm/u);
 const cutoff = "2026-11-03T10:00:00Z", later = "2026-11-03T12:00:00Z";
 const exact = { ...p.at(-1), to: cutoff }, next = { at: "2026-11-03" };
 const record = { prunings: [exact, next] };

@@ -5,7 +5,7 @@ import { UNHELD, ordered, overlapNote } from "./pruning-record.mjs";
 import { changes, reaches, costs, step, costSaid, costOrder, checkFiles, ever } from "./pruning-questions.mjs";
 import { byReason, decisions, note, proposal } from "./pruning-note.mjs";
 import { ROOT } from "./rules.mjs";
-import { entryFile, readEntries } from "./holder-form.mjs";
+import { entryFile, readEntries, reason } from "./holder-form.mjs";
 import { costLines } from "./check-cost.mjs";
 import { own } from "./own-mend.mjs";
 
@@ -77,25 +77,30 @@ const flat = v => String(v ?? "").replace(/\s+/gu, " ").trim();
 // none exists. A proposal of a check, which holds the rule as worded, and one that it describes, which binds no one,
 // need neither, a check's form printed where one is given, as a rewording a check would hold.
 const FORM = `a form of the rule a check could hold (\`form\`), or why none exists (\`noForm\`)`;
-function form(x, brief = false) {
-  if (flat(x.form)) return brief ? ", form" : ` A form a check could hold: ${flat(x.form)}.`;
-  if (["check", "describes"].includes(x.mark)) return "";
-  if (flat(x.noForm)) return brief ? ", noForm" : ` No form a check could hold: ${flat(x.noForm)}.`;
+function form(x, noCheck, brief = false) {
+  if (flat(x?.form)) return brief ? ", form" : ` A form a check could hold: ${flat(x.form)}.`;
+  if (["check", "describes"].includes(x?.mark)) return "";
+  const explicit = flat(x?.noForm);
+  if (explicit || reason(noCheck)) {
+    if (brief) return explicit ? ", noForm" : ", noCheck";
+    return `${x ? "" : "."} No form a check could hold: ${explicit || flat(noCheck)}.`;
+  }
+  if (!x) return brief ? "" : `, and ${FORM}.`;
   return brief ? ", missing form" : ` No form proposed yet: the session that takes the pruning gives ${FORM}.`;
 }
 
 // What keeps --record from ending a pruning (#896, part 2): each proposal of `proposals` (readUnheld's) for a case, a
 // move or a removal with neither a "form" nor a "noForm", by its rule; the line of what is wrong with its mend, or null
-// where every such proposal carries one.
-export function formsMend(proposals) {
-  const lacking = Object.entries(proposals ?? {}).filter(([, x]) => ["case", "move", "goes"].includes(x?.mark) && !flat(x.form) && !flat(x.noForm)).map(([key]) => key);
-  return lacking.length ? own`the pruning cannot end while ${lacking.length} proposal${lacking.length === 1 ? "" : "s"} for a case, a move or a removal give${lacking.length === 1 ? "s" : ""} neither form nor why none exists: ${lacking.map(k => `${UNHELD}/${entryFile(k)} (${flat(k)})`).join("; ")}. Mend: in each file, add "form", a slightly different form of the rule whose breach a check reads without guessing, or "noForm", why none exists (tasks/rules.md, "A rule is written in the form a check can hold"), and run --record again` : null;
+// where each carries one or its rule gives the reason in "noCheck".
+export function formsMend(proposals, noChecks = {}) {
+  const lacking = Object.entries(proposals ?? {}).filter(([key, x]) => ["case", "move", "goes"].includes(x?.mark) && !flat(x.form) && !flat(x.noForm) && !reason(noChecks[key])).map(([key]) => key);
+  return lacking.length ? own`the pruning cannot end while ${lacking.length} proposal${lacking.length === 1 ? "" : "s"} for a case, a move or a removal give${lacking.length === 1 ? "s" : ""} neither form nor why none exists: ${lacking.map(k => `${UNHELD}/${entryFile(k)} (${flat(k)})`).join("; ")}. Mend: in each file, add "form", a slightly different form of the rule whose breach a check reads without guessing, or "noForm", why none exists (or use "noCheck" in the rule's entry as that reason, tasks/rules.md, "A rule is written in the form a check can hold"), and run --record again` : null;
 }
 
 // The list's leading lines: each floor or module rule of `all` whose key `none` (holders.mjs) names, those `starts`
 // or `toolStarts` names first, each with its proposal. Proposals outside `none` and `ownNone` (the core's own rules
 // with no holder) are stale: their rule has gained a holder or no longer stands.
-export function unheldLines({ all, none = [], ownNone = [], starts, toolStarts = new Set(), proposals = {}, numbers = {}, wrong = null }, refs) {
+export function unheldLines({ all, none = [], ownNone = [], noChecks = {}, starts, toolStarts = new Set(), proposals = {}, numbers = {}, wrong = null }, refs) {
   const first = r => starts.has(r.key) || toolStarts.has(r.key);
   const unheld = new Set(none), ownUnheld = new Set(ownNone);
   const keys = all.filter(r => unheld.has(r.key)), rest = Object.keys(proposals).filter(k => !unheld.has(k) && !ownUnheld.has(k));
@@ -104,11 +109,12 @@ export function unheldLines({ all, none = [], ownNone = [], starts, toolStarts =
   const say = r => {
     const x = MARKS.includes(proposals[r.key]?.mark) ? proposals[r.key] : null;
     const harm = rare(r, numbers[r.key]), at = starts.has(r.key) ? "role" : toolStarts.has(r.key) ? "tool" : "need";
-    if (refs) return proposal(refs, r.key, at, x, flat(x?.by), harm, x ? form(x, true) : "");
+    const why = noChecks[r.key];
+    if (refs) return proposal(refs, r.key, at, x, flat(x?.by), harm, form(x, why, true));
     const where = { need: "read on need", role: "read at a role's start", tool: "read at its tool's start" }[at];
-    if (!x) return `- ${r.key}: no holder, ${where}. No proposal yet: the session that takes the pruning gives it one in \`${UNHELD}/\`, ${harm ? "a check or staged case that could hold it, since it guards against rare and severe harm" : "a check or staged case that could hold it, a move to a module read on need, or that it goes"}, and ${FORM}.`;
+    if (!x) return `- ${r.key}: no holder, ${where}. No proposal yet: the session that takes the pruning gives it one in \`${UNHELD}/\`, ${harm ? "a check or staged case that could hold it, since it guards against rare and severe harm" : "a check or staged case that could hold it, a move to a module read on need, or that it goes"}${form(x, why)}`;
     const warn = !["check", "case"].includes(x.mark) && harm ? " It guards against rare and severe harm, so it is proposed a holder, a check or a staged case, and nothing else." : "";
-    return `- ${r.key}: no holder, ${where}. Its proposal: ${x.mark}${x.by ? ` (${flat(x.by)})` : x.mark === "check" || x.mark === "case" ? ", no issue filed yet: the session files one where its upkeep pays, which joins the queue as any check for a rule that stands does" : ""}, ${flat(x.why) || "with no reason given"}.${form(x)}${warn}`;
+    return `- ${r.key}: no holder, ${where}. Its proposal: ${x.mark}${x.by ? ` (${flat(x.by)})` : x.mark === "check" || x.mark === "case" ? ", no issue filed yet: the session files one where its upkeep pays, which joins the queue as any check for a rule that stands does" : ""}, ${flat(x.why) || "with no reason given"}.${form(x, why)}${warn}`;
   };
   return [
     `- No holder: ${keys.length} rule${keys.length === 1 ? "" : "s"} (\`scripts/holders.mjs\`), worst first, each with its proposal (\`${UNHELD}/\`). Each check is filed as an issue, which joins the queue without a further word; a move or a removal follows the three questions below, a few at a time.`,

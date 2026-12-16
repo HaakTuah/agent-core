@@ -8,7 +8,7 @@
 // whether a check named holds the rule as worded, stay with the design check: this reads only that one is named. Run
 // by holders.mjs, beside this file, with --base.
 import { reportRules } from "./guards.mjs";
-import { checkHeld, entryFile, FILE } from "./holder-form.mjs";
+import { checkHeld, entryFile, FILE, reason } from "./holder-form.mjs";
 import { readUnheld } from "./pruning-list.mjs";
 import { UNHELD } from "./pruning-record.mjs";
 import { changedRules, rules, rulesAt } from "./rules.mjs";
@@ -16,8 +16,6 @@ import { own as ownMend } from "./own-mend.mjs";
 
 const ISSUE = /^#[1-9]\d*$/u;
 const NAMES_HOLDER = "core-changes/holders.md: A rule added or changed names what holds it";
-// (a reason: a string of two words of letters at least, so that a mark alone gives none)
-const reason = v => typeof v === "string" && (v.match(/\p{L}{2,}/gu) ?? []).length >= 2;
 
 // Of `head` against `base` (rules as rules.mjs gives them), the keys of the rules added or changed that name none of
 // the three: `heldBy(key)` ([{ kind, by, part }]), `proposals` (readUnheld's, by the rule) and `noChecks` (holders()'s,

@@ -115,6 +115,19 @@ ok(list({ all: [bare], named, numbers, record: rec(), cases, steps, starts: new 
 // ---- --record refuses to end a pruning while a case, a move or a removal has neither form nor why (#896, part 2) ----
 const bareForms = { "tasks/a.md: One": { mark: "case", why: "w" }, "tasks/a.md: Two": { mark: "move", why: "w", form: "  " }, "tasks/a.md: Three": { mark: "goes", why: "w", noForm: "" },
   "tasks/a.md: Four": { mark: "check", why: "w" }, "tasks/a.md: Five": { mark: "describes", why: "w" } };
+const noChecks = { [bare.key]: "only the session\n- sees this", [floorNone.key]: "outside the repository" };
+const missing = { [bare.key]: { mark: "case", by: "#8", why: "observe the work" } };
+const withReason = proposals => list({ all: [bare, floorNone], none: [bare.key, floorNone.key], starts: new Set(), record: rec(), proposals, noChecks });
+const fallback = withReason(missing);
+ok(fallback[1].includes("case (#8), observe the work. No form a check could hold: only the session - sees this") &&
+  fallback[2].includes("No proposal yet") && fallback[2].includes("outside the repository") && !fallback[2].includes("or why none exists"),
+  "a noCheck supplies the missing noForm on one line, never the proposal itself", fallback.join("\n"));
+ok(withReason(proposals)[1].endsWith("No form a check could hold: its breach is in what a session says.") &&
+  withReason({ [bare.key]: { mark: "move", form: "a proposed change" } })[1].endsWith("A form a check could hold: a proposed change."),
+  "an explicit proposal's form or noForm stays ahead of the holder reason");
+ok(["case", "move", "goes"].every(mark => !formsMend({ [bare.key]: { mark } }, noChecks)) &&
+  [null, 2, " ", "word", "?!"].every(value => formsMend(missing, { [bare.key]: value })) && formsMend(missing, { [early.key]: noChecks[bare.key] }),
+  "only that rule's reason of at least two words satisfies the recording gate");
 const formsSaid = formsMend(bareForms);
 ok(/^the pruning cannot end while 3 proposals for a case, a move or a removal give neither form nor why none exists: reports\/unheld\/tasks-a-md--one\.json \(tasks\/a\.md: One\); reports\/unheld\/tasks-a-md--two\.json \(tasks\/a\.md: Two\); reports\/unheld\/tasks-a-md--three\.json \(tasks\/a\.md: Three\)\. Mend: in each file, add "form", .* or "noForm", why none exists .*, and run --record again$/u.test(formsSaid ?? ""),
   "a case, a move and a removal with neither form nor noForm (or only blanks) keep the pruning open, each named by its file with the mend; a check and a description are asked neither", String(formsSaid));

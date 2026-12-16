@@ -1,7 +1,7 @@
 // The reason a pull request gives for a rule only a reading holds (#896, part 1; tasks/rules.md, "A rule is written
 // in the form a check can hold"; #887): in the core's own repository, each rule of the floor, the modules, its AGENTS.md
 // or core-changes/ that the pull request adds or whose own text it changes, and that no check or staged case holds at
-// its head (scripts/holders/, as holders.mjs reads them), is named on a line "Reading only: <its lead>: <why>" under
+// its head (scripts/holders/, as holders.mjs reads them), gives "noCheck" there or a line "Reading only: <its lead>: <why>" under
 // "What holds it", as pr-number.mjs reads "Number:" there. Whether the reason is true, and whether a checkable form
 // exists, stays with the design check: this reads only that the reason is given. pr-description.mjs, beside this file,
 // says what the check asks as a whole, runs this one and exports what it holds. Here too the line "Reads from:" of a check
@@ -13,7 +13,7 @@
 // Done: catch an omitted page update or explanation. Only the reviewer can judge the wording.
 import { MANIFEST, OWN } from "./core-path.mjs";
 import { holders } from "./holders.mjs";
-import { CHECKS, checkHeld } from "./holder-form.mjs";
+import { CHECKS, checkHeld, reason } from "./holder-form.mjs";
 import { coreAtBase } from "./owner-yes.mjs";
 import { HOLDS, entriesChanged, entriesMend, partOf } from "./pr-number.mjs";
 import { FLOOR, regular, textOf } from "./reading.mjs";
@@ -43,9 +43,9 @@ export const READING = "Reading only:";
 
 // Of `head` (rules as rules.mjs gives them), those a change adds or whose own text it changes against `base`
 // (rules.mjs's changedRules), and of them, those a reading alone holds: `heldBy(key)` ([{ kind, by, part }]) names no
-// check or staged case (holder-form.mjs's checkHeld, where #1708's point 3 says which checks count).
-export function readingOnly({ head, base, heldBy }) {
-  return changedRules(head, base).filter(r => !checkHeld(heldBy(r.key) ?? [])).map(({ key, lead }) => ({ key, lead }));
+// check or staged case (#1708), and its entry has yet to give the reason.
+export function readingOnly({ head, base, heldBy, noChecks = {} }) {
+  return changedRules(head, base).filter(r => !checkHeld(heldBy(r.key) ?? []) && !reason(noChecks[r.key])).map(({ key, lead }) => ({ key, lead }));
 }
 
 // The same, from the checkout at `root`: the merge commit against its first parent, the base; null where the base
@@ -54,7 +54,7 @@ export function readingOnlyAt(root, git) {
   let base;
   try { base = rulesAt(root, "HEAD^1", { agents: true, ...(git ? { git } : {}) }); } catch { return null; }
   const h = holders(root), heldBy = key => h.by.get(key) ?? h.own.by.get(key);
-  return readingOnly({ head: rules(root, { agents: true }), base, heldBy });
+  return readingOnly({ head: rules(root, { agents: true }), base, heldBy, noChecks: h.noChecks });
 }
 
 // (text compared as words: case, marks of code, bold and quotes, and spaces left out)
@@ -66,10 +66,10 @@ const words = s => String(s).toLowerCase().replace(/[`*"“”«»„'‘’]/gu
 export function formMend(body, asked) {
   if (!asked.length) return null;
   const part = partOf(body), lines = (part ?? []).map(l => /(?:^|[\s*-])Reading only:\**(?!\*)\s*(?!\s)([^]*)$/u.exec(l)?.[1]).filter(x => x !== undefined).map(words);
-  const given = r => { const lead = `${words(r.lead)}:`; return lines.some(l => l.startsWith(lead) && (l.slice(lead.length).match(/\p{L}{2,}/gu) ?? []).length >= 2); };
+  const given = r => { const lead = `${words(r.lead)}:`; return lines.some(l => l.startsWith(lead) && reason(l.slice(lead.length))); };
   const lacking = asked.filter(r => !given(r));
   if (!lacking.length) return null;
-  return ownMend`${lacking.length} rule${lacking.length === 1 ? "" : "s"} this pull request adds or changes ${lacking.length === 1 ? "is" : "are"} held by a reading alone, with no line "${READING}" under "${HOLDS}" that opens with ${lacking.length === 1 ? "its" : "each one's"} lead and a colon, then why: ${lacking.map(r => `"${r.key}"`).join("; ")}. Mend: write each in a form whose breach a check reads without guessing and name that check in its entry of scripts/holders/ (by the path of a script, test, workflow or setup file, or by a setting holder-form.mjs's SETTINGS lists); or, where that form would change what the rule asks or protects a great deal, or none exists, add${part === null ? ` the heading "## ${HOLDS}" and,` : ""} under "${HOLDS}", a line "${READING} <the rule's lead>: <why>" for each (tasks/rules.md, "A rule is written in the form a check can hold")`;
+  return ownMend`${lacking.length} rule${lacking.length === 1 ? "" : "s"} this pull request adds or changes ${lacking.length === 1 ? "is" : "are"} held by a reading alone, with no line "${READING}" under "${HOLDS}" that opens with ${lacking.length === 1 ? "its" : "each one's"} lead and a colon, then why: ${lacking.map(r => `"${r.key}"`).join("; ")}. Mend: write each in a form whose breach a check reads without guessing and name that check in its entry of scripts/holders/ (by the path of a script, test, workflow or setup file, or by a setting holder-form.mjs's SETTINGS lists); or, where that form would change what the rule asks or protects a great deal, or none exists, give the reason as "noCheck" in its entry or add${part === null ? ` the heading "## ${HOLDS}" and,` : ""} under "${HOLDS}", a line "${READING} <the rule's lead>: <why>" for each (tasks/rules.md, "A rule is written in the form a check can hold")`;
 }
 
 export const READS_FROM = "Reads from:";
@@ -136,7 +136,7 @@ export function ownLines(dir, body, asked, git) {
     asked.entries && { what: `the lines "Number:" under "${HOLDS}"`, reader: () => entriesChanged(dir), mendOf: e => entriesMend(body, e.changed, e.standing, e.odd),
       passed: e => `the lines "Number:" under "${HOLDS}" are in step with the ${plural(e.changed.length, "entry", "entries")} whose number this pull request adds or changes`, unread: `the lines "Number:" are not held to the entries here` },
     asked.form && { what: `the line "${READING}"`, reader: () => readingOnlyAt(dir), mendOf: rs => formMend(body, rs),
-      passed: rs => `each of the ${plural(rs.length, "rule", "rules")} this pull request adds or changes that a reading alone holds has its line "${READING}"`, unread: `the line "${READING}" is not asked here` },
+      passed: rs => `each of the ${plural(rs.length, "rule", "rules")} this pull request adds or changes requiring a separate reason has its line "${READING}"`, unread: `the line "${READING}" is not asked here` },
     asked.readsFrom && { what: `the line "${READS_FROM}"`, reader: () => checksChanged(dir, ...via), mendOf: cs => readsFromMend(body, cs),
       passed: cs => (cs.length ? `the line "${READS_FROM}" stands in its form where "${HOLDS}" names any of the ${plural(cs.length, "file", "files")} of the core's checks this pull request adds or changes, and is asked nowhere else` : `the line "${READS_FROM}" is not asked: this pull request adds or changes no file of the core's checks`), unread: `the line "${READS_FROM}" is not asked here` },
   ].filter(Boolean).map(l => ownLine(dir, via, l));

@@ -65,6 +65,15 @@ fs.writeFileSync(path.join(dir, "reports", "unheld", entryFile(k("A new rule")))
 ok(at().length === 0 && holders(dir, []).wrong.length === 0, "and each passes once its entry gives why no check can read it or names a check, or its proposal names the issue filed", [...at(), ...holders(dir, []).wrong].join("\n"));
 const bad = unnamedAt(dir, "no-such-commit", holders(dir, []));
 ok(bad.length === 1 && /^the base "no-such-commit" is no commit the checkout holds/u.test(bad[0]) && mended(`FAIL ${bad[0]}`), "a base the checkout does not hold fails, saying its mend", bad.join("\n"));
+// A proposed case is not a holder. A registered one, or a recognised check, conflicts even in part.
+const why = "a session alone sees it", second = k("2. The next one"), item = k("Its own item");
+entry(item, { holder: "check: scripts/a-check.mjs, in part", noCheck: why });
+const conflicts = holders(dir, [{ name: "sample", holds: [second], inPart: [second] }]).wrong;
+ok(conflicts.length === 2 && [item, second].every(key => conflicts.some(w => w.includes(entryFile(key)) && w.includes("noCheck") && mended(`FAIL ${w}`))),
+  "a check and a staged case each fail beside noCheck with the file and mend", conflicts.join("\n"));
+entry(item, { holder: "audit", noCheck: why });
+entry(second, { holder: "describes", noCheck: why });
+ok(!holders(dir, []).wrong.length, "neither an audit nor a description is a check or staged case");
 entry(k("Gone"), { noCheck: "its breach lies in what a session thinks" });
 entry(k("Numbered"), { noCheck: 3 });
 const wrong = holders(dir, []).wrong;

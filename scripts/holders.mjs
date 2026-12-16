@@ -157,7 +157,7 @@ function sharedFiles(all) {
 
 // Each rule of the floor and the modules with its holders ([{ kind, by, part }]), and what is wrong with the entries,
 // each a line with its mend; `own`, the core's own rules, those of its AGENTS.md and of HERE (#1202), the same way
-// ({ rules, by }), counted apart (#925); `noChecks`, each rule's "noCheck".
+// ({ rules, by }), counted apart (#925); `named`, `numbers`, `noChecks` as named() gives them.
 export function holders(root = ROOT, cases = CASES) {
   const every = rules(root, { agents: true }), all = every.filter(r => !ownFile(r.file)), mine = every.filter(r => ownFile(r.file));
   const read = named(root), wrong = read.wrong ? [read.wrong] : [...read.faults];
@@ -172,7 +172,7 @@ export function holders(root = ROOT, cases = CASES) {
   for (const c of cases) for (const key of c.holds) mapOf(key)?.push({ kind: "case", by: c.name, part: c.inPart.includes(key) });
   wrong.push(...sharedFiles(every));
   if (!read.wrong) wrong.push(...behindWrong(root, read.behind), ...numbersWrong(root, read.numbers), ...stillNumbers(read.numbers, mapOf), ...momentsWrong(root, read.moments, mapOf), ...noCheckWrong(read.noChecks, mapOf));
-  return { rules: all, by, wrong, own: { rules: mine, by: ownBy }, noChecks: read.noChecks };
+  return { rules: all, by, wrong, own: { rules: mine, by: ownBy }, named: read.named, numbers: read.numbers, noChecks: read.noChecks };
 }
 
 // The lines the state report carries.
