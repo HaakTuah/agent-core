@@ -77,7 +77,9 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   it records the counts alone (`node scripts/release.mjs --trial`) in a pull request of its own. Another owner's project
   has its own code run only where no sign-in or key of the owner's is held (floor rule 18). The one condition that
   changes it: no such project allows a trial; the record says so, and so does the release. It does not mean that
-  another owner's project is written to, that a project's private code leaves it, or that a project is named anywhere.
+  another owner's project is written to, that a project's private code leaves it, or that a project is named outside
+  authorized private notes or briefs. At hand-off the builder follows "Recovering work" in `tasks/hosts.md` for the commit tried, keeping
+  participation and pending fixes private. Another owner's project stays in the private brief alone.
   Its builder records the trial as passed only once each step the release's issue adds is done, so the record's review
   holds them, the cut following its merge (#2355). Reason: #1079 passed every check
   of the core and failed only on a real project, and the sync's proof was first met on one after the cut (#1261). Held

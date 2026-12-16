@@ -139,23 +139,30 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   (`scripts/pruning.mjs --set`, then `--read`), records the counts (`--record`) and adds as a note the list `node
   scripts/pruning.mjs` prints, the record in a pull request of its own. The list answers three questions of each rule of
   the floor, the modules, `AGENTS.md` and `core-changes/`, each from a record, never a guess: does it change what
-  happens (its staged case fails without it, its check fired on a pull request in any span counted since the core's
+  happens (its staged case fails without it, a step for its check failed on a pull request in any counted span since the core's
   start, or an issue marked `correction` names it on a line `Rule:` as one that would have prevented it, a record that
   can say yes but never alone a no); does it reach the session when its case comes up (read at a
   start, picked for the task by `scripts/reading.mjs`, said by a hook at the action, or by a check's failure that names
   the mend), a rule that reaches no one at its moment changing nothing; and what it costs where it lives (the bytes read
   at a role's start, those read on need times how often its file was picked, its check's run time, the bugs filed
-  against its check, script or test since the last pruning, and the review rounds its findings caused). A rule that
-  changes what happens and reaches the session stays, however rarely it fires; one that does but costs much where it
-  lives is made cheaper, moved from a start to a file read on need or its text made a check or a hook that says the
-  mend, and one read on need whose check costs is listed with its numbers, its check weighed as "The checks are watched
-  for what they cost" says; and one that changes nothing goes in two steps: read at a start, it first moves to a file read on need; read on
-  need, it goes where nothing changed after its move, kept in the archive with its reason and its last numbers, free
-  to return. A rule fewer than twenty merged pull requests have come under since it joined is "too early" and not
-  judged, nor is one whose record cannot answer the first question, one held by no check or staged case among them;
-  one that guards against rare and severe harm, the
-  floor's and any whose number says so, is judged by its staged case alone. Ahead of all these, the list leads with the
-  rules `scripts/holders.mjs` counts as having no holder, worst first, a rule read at a role's or a tool's start before
+  against its check, script or test since the last pruning, and the review rounds its findings caused).
+  A rule that changes what happens and reaches the session stays however rarely it fires. Make a costly one cheaper
+  by moving it from a start to reading on need or making its text a check or hook that says the mend. List a rule
+  read on need whose check costs with its numbers and weigh the check as "The checks are watched for what they cost" says.
+  A rule that changes nothing goes in two steps. From a start it moves to reading on need. From there it goes only
+  where nothing changed after its move, archived with reason and last numbers, free to return. Leave a rule unjudged
+  below twenty merged pull requests since it joined ("too early") or if its record cannot answer the first question,
+  as with a rule held by no check or staged case and named by no correction.
+  Judge guards against rare and severe harm (the floor and rules whose number says so) by staged case alone.
+  Within those limits, weigh keeping, changing and removing a rule or check on the same evidence in the note.
+  Separate intervention from the intended benefit. Use available staged outcomes with and without the rule
+  and correction reports. Weigh exposure, severity, reversibility and deterrence against false stops,
+  interrupted work, upkeep, runtime and migration.
+  Say what remains unknown. Prefer the least intrusive reliable means. Prevent irreversible harm before acting,
+  use deterministic checks, tests and review for correctness, verify resulting state for procedures and advise on
+  efficiency unless a block proves necessary and proportionate. Keep safeguards until replacements prove equivalent
+  and pass review and approval.
+  The list leads with rules `scripts/holders.mjs` counts as having no holder, worst first, a role's or tool's start before
   one read on need, each with its proposal in `reports/unheld/`, a file for each rule (#545): a check or staged case
   that could hold it, filed as a task; a move to a module read on need; that it goes; or, where it binds no one, that
   it describes. The session gives one to each that has none, a check only where it never guesses and its upkeep pays, a
@@ -169,14 +176,11 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   text made a check or a hook) waits for the owner's yes, proposed in that pull request's description, as floor rule 3 asks it (`floor/topics/protected-files.md`). The one condition that changes it: a rule
   the owner questions comes back at once, by a revert or its return from the archive, and its issue is marked
   `correction` (`roles/shared/inbox.md`). It does not mean that a session removes or moves a rule by taste, only where
-  the records answer the three questions, that a listed rule goes, or that a new rule waits for its check. Reason: the
-  core tested that a rule holds and never whether it is still needed, a count that did not move flagged a rare but
-  valuable guard while where a rule lives went unweighed, and the list waited on the owner unanswered; on 17 November
-  2026, 189 of its 310 rules were held by being read alone, and in the seven days to 9 December 2026, 801 of its 1,263
-  file changes were scripts, tests and workflows. Held by `scripts/pruning.mjs`, which makes the list, its tests
-  reading that the rules with no holder lead it and that each rule's answers and step follow from the record
-  (`tests/pruning-questions-test.mjs`), and by the state report, which says when a pruning is due; that the owner gets
-  the list and a questioned rule comes back, by nothing yet.
+  the records answer the three questions, that a listed rule goes, or that a new rule waits for its check. Reason:
+  counts alone missed costs and put rare guards at risk, and the list waited on the owner unanswered. Held by
+  the state report for when due and `scripts/pruning.mjs` for the list (unheld rules first, answers, sources and
+  steps from the record, tested in part by `tests/pruning-questions-test.mjs`). Nothing yet checks the weighing,
+  delivery to the owner or restoration.
 - **The archive keeps the reasoning; the owner's words stay here** (#252). By default each item of the core's archive
   stands in the core's own words (`archive/instructions/`: its date and source, what was asked, what was decided and
   what it stands behind), and that is what a project's copy carries and "core archive N" leads to; the record of the

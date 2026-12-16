@@ -187,7 +187,13 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      `queue-only.mjs` 16 MB of an issue's answer and 3 pages of its notes, 12 issues, the pull request's answer, the
      first page of its files and the comparison that gives them read whole, at GitHub's own size (its count of one
      file read first), 1 MB of the progress file, 240 characters of a line it adds, 90 s and a job of 3 minutes;
-     hostile tests: `tests/hostile-github-test.mjs`, for the look's read of the repository `tests/look-order-test.mjs`, for lane starts `tests/new-lane-test.mjs`, for the wait from ready to merge `tests/merge-wait-test.mjs`, for the busy records `tests/busy-records-test.mjs`, and for the last `tests/queue-only-test.mjs`.
+     for the optional stalled inventory, 50 pages of 100 open pull requests, 64 MiB of projected JSON and 30 s per page,
+     and 200 levels of JSON nesting. It reads positive safe pull request numbers, a head repository name, head and base
+     branch names of up to 255 UTF-8 bytes, a 40-digit head SHA, a draft boolean, label names of 1 to 50 characters,
+     and descriptions of up to 256 KiB. The description supplies a hash, hand-off presence, at most 3 issue references
+     and up to 200 UTF-16 units of declared wait text. Unavailable fields stay unknown and a multi-page read flags
+     possible omissions. This mode reads the base branch name. It makes no per-pull-request reads.
+     hostile tests: `tests/hostile-github-test.mjs`, for the inventory `tests/stalled-input-test.mjs` and `tests/stalled-test.mjs`, for the look's read of the repository `tests/look-order-test.mjs`, for lane starts `tests/new-lane-test.mjs`, for the wait from ready to merge `tests/merge-wait-test.mjs`, for the busy records `tests/busy-records-test.mjs`, and for the last `tests/queue-only-test.mjs`.
    - the repository's open pull requests, each one's number, its head's commit and its head's and base's repositories,
      a fork's among them: read by the check that a head comes from a branch of the repository itself
      (`scripts/own-head.mjs`, for `scripts/pure-sync.mjs`, `scripts/pure-revert.mjs` and `scripts/attached.mjs`), which compares the repositories
@@ -244,6 +250,15 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      are said unread and each finding is only noted; the base is written from git's own blobs, no link out of the project
      followed, no path out of its folder written and no attribute applied, and lychee is given only Markdown files whose names hold no control character; hostile tests:
      `tests/links-test.mjs`.
+   - workflow history for the pruning (`scripts/pruning-history.mjs`). Only the first-parent log supplies YAML blob
+     IDs. For a pull request a local batch checks that the head and base commits hold the same regular workflow
+     blob, with lazy fetch disabled. It takes full 40- or 64-digit hexadecimal commit IDs from a single matching
+     pull request and a matching local workflow path without line breaks. A saved revision is never passed to Git.
+     limits: 4 history queries and 1 run batch per span, 10 seconds each, 1 MiB of log and 4,096 changes, 1 MiB
+     per blob, 64 MiB per history batch and 64 MiB of text counting repeated blobs, 256 K characters and 5,000
+     steps per workflow version. The run batch has at most 4,096 distinct commit and path pairs and 1 MiB each
+     of input and output. Where history cannot identify a failed step, the affected rule needs other evidence or
+     stays unjudged. hostile tests: `tests/pruning-read-test.mjs`, `tests/pruning-history-test.mjs`.
    - a project's build, package and workflow files: read by the licence, exact-versions, NuGet, workflow and agent-tools
      checks and the reader of where the tests run (`scripts/licences.mjs`, `scripts/exact-versions.mjs`,
      `scripts/nuget.mjs`, `scripts/workflows.mjs`, `scripts/agent-tools.mjs`, `scripts/runners.mjs`), the reader of a
@@ -418,7 +433,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - what an agent tool hands the core's hooks before an edit, before a shell command, before a message to another session, before a check-in is set and at a stop, which the tool
      writes from the agent's call and so holds what outsiders' text led it to, and what a commit may add: read by
      `scripts/tool-hooks.mjs` (#1115, #1861, #2323, #2324), run from `main`'s copy alone, so past the shared reader below, as the
-     merge-report hook is; only the paths an edit names (a field, or the files a patch names), the shell command, the
+     merge-report hook is; only the paths an edit names (a field, or the files a patch names), whether a Claude Code
+     Edit or Write to `settings.json` or `settings.local.json` supplies the `autoMode` key in its new text, the shell command, the
      session's id (else the record's path), the folder and whether a stop follows one are taken from the input, and of a message only the call's name and its text's size in bytes, the text counted, never kept or quoted, and an input it cannot read let through; of a call that sets a check-in
      only its id, name, recurrence and moment (minutes, a time or a cron expression), and of the session's record, the
      transcript at the path that input gives, with tool results and so outsiders' text in it, only the first message's

@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/test-writing.md: A new test says what it guards",
+  "mark": "case",
+  "why": "a staged case could give a builder a known fault and read whether the new test's opening line identifies that fault and the setup uses only what it needs",
+  "noForm": "a test can name the fault plainly without a path or issue number, and an unrelated reference can pass a format check. In #1118, point 2, the owner rejected #1745's fixed reference and kept the rule unchanged"
+}

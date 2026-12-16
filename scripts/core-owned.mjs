@@ -31,8 +31,8 @@ const endsMarked = text => /(?:^|\n)<!-- The core's file: [^\n]*-->$/u.test(lf(t
 // line ends alone never count, as git makes them one: safe while every whole file is YAML, JSON or Markdown
 export const lf = t => t.replace(/\r\n/gu, "\n");
 // (a file as the comparison reads it: its line ends made one, the core's mark taken out and every pin made one, since
-// the sync and Dependabot move pins)
-const plainOf = t => lf(t).replace(/^# The core's file:[^\n]*\n/u, "").replace(/@[0-9a-f]{40}(\s*#\s*v?[\w.-]+)?/gu, "@<pin>");
+// the sync and Dependabot move pins. Only a note on the same line belongs to the pin.)
+const plainOf = t => lf(t).replace(/^# The core's file:[^\n]*\n/u, "").replace(/@[0-9a-f]{40}([ \t]*#[ \t]*v?[\w.-]+)?/gu, "@<pin>");
 export const blockOf = t => { const b = lf(t).indexOf(BEGIN), e = lf(t).indexOf(END); return b < 0 || e < b ? null : lf(t).slice(b, e + END.length); };
 const imports = l => /^@\S+$/u.test(l);
 // The core's part of a rule file's text as fresh.mjs compares it: between its marks, or, before there were marks, its
