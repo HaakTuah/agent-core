@@ -56,6 +56,7 @@ export const bytesOf = text => {
 export function measure(sha, tmp) {
   const tree = path.join(tmp, `core-${sha.slice(0, 12)}`), project = path.join(tmp, `project-${sha.slice(0, 12)}`);
   const copies = [];
+  let result, problem;
   addWorktree(copies, ROOT, tree, sha, plainEnv());
   try {
     fs.mkdirSync(project);
@@ -70,11 +71,14 @@ export function measure(sha, tmp) {
     const seconds = Math.round((Date.now() - start) / 100) / 10;
     const bytes = bytesOf(node([path.join(tree, "scripts", "size.mjs")], tree, 120).stdout);
     const wrong = kit.status !== 0 ? `its starter kit stopped: ${String(kit.error ?? kit.stderr ?? "").trim().split("\n").at(-1)}` : null;
-    return { sha, seconds, verdict, bytes, wrong };
+    result = { sha, seconds, verdict, bytes, wrong };
   } finally {
-    const problem = removeWorktree(copies[0]);
-    if (problem) throw new Error(problem);
+    problem = removeWorktree(copies[0]);
+    // If measurement threw, report the retained checkout without replacing the original exception.
+    if (problem && !result) console.error(`FAIL: ${problem}`);
   }
+  if (problem) throw new Error(problem);
+  return result;
 }
 
 // Which of the two numbers grew past `before`'s, or null where there is none to stand beside.

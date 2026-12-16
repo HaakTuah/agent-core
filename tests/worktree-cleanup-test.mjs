@@ -3,6 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { mock } from "node:test";
+import { pathToFileURL } from "node:url";
+import { loadedBy, root as core } from "../scripts/scratch-core.mjs";
 import { ok, done, tmp, env, git, write, repo, description, run, trees } from "../scripts/before-ready-scratch.mjs";
 import { copyAt } from "../scripts/bug-fails-first.mjs";
 import { copyOf, takeAway as removeCopies } from "../scripts/mutate.mjs";
@@ -192,5 +194,33 @@ swapped("replay-swap", () => {
   try { status = takeAway([], path.join(tmp, "scratch"), []); } catch (e) { status = e; }
   finally { errors.mock.restore(); fault.mock.restore(); }
   ok(status === 1 && errors.mock.calls.length === 1, "a scratch removal failure gives a status and preserves earlier exceptions");
+}
+// A refused removal must fail a completed measurement without replacing a setup exception.
+{
+  const source = repo("kit");
+  for (const file of [...loadedBy("adoption.mjs"), "labels.json"]) write(source, `scripts/${file}`, fs.readFileSync(path.join(core, "scripts", file)));
+  write(source, "scripts/init.mjs", 'console.log("attached: yes");');
+  write(source, "scripts/size.mjs", "");
+  git(source, "add", "scripts");
+  git(source, "commit", "-qm", "fake kit");
+  const { measure } = await import(pathToFileURL(path.join(source, "scripts/adoption.mjs")).href);
+  const sha = git(source, "rev-parse", "HEAD").trim();
+  ok(measure(sha, tmp).verdict === "attached: yes" && trees(source) === 1, "a completed measurement returns its verdict after removing its worktree");
+  for (const fail of [true, false]) {
+    const at = fs.mkdtempSync(path.join(tmp, "measure-")), tree = path.join(at, `core-${sha.slice(0, 12)}`);
+    const failure = new Error("project setup failed"), mkdir = fs.mkdirSync;
+    const setup = mock.method(fs, "mkdirSync", dir => {
+      git(source, "worktree", "lock", tree);
+      if (fail) throw failure;
+      return mkdir(dir);
+    });
+    const errors = mock.method(console, "error", () => {});
+    let caught;
+    try { measure(sha, at); } catch (e) { caught = e; }
+    finally { errors.mock.restore(); setup.mock.restore(); }
+    const message = fail ? errors.mock.calls[0]?.arguments[0] : caught?.message;
+    ok((!fail || caught === failure) && message?.includes(tree) && message.includes("Mend:") && fs.existsSync(path.join(tree, ".git")),
+      fail ? "setup still throws its own error and reports the retained worktree" : "a refused removal fails a completed measurement");
+  }
 }
 done("temporary worktree cleanup");
