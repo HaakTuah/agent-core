@@ -67,6 +67,18 @@ for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
     ["Objective", "inputs", "irregularities", "limits", "output", "completion criteria", "checks"].every(field => brief.includes(field)),
     `${prefix || "core itself"}: the full brief applies even when an adviser assigns work to an orchestrator`);
   const handoff = brief.split("\n\n").find(p => p.includes("give usable paths or text")) ?? "";
+  const principle = "Principles over rules";
+  ok(readers.every(role => reading(available, { role }).start.includes(shared)) &&
+    text.split(`**${principle}:`)[1]?.split("\n- **")[0].includes("Goodhart's law") &&
+    handoff.includes(`"${principle}"`),
+    `${prefix || "core itself"}: the guard against optimising a proxy reaches reviewers, builders and onward briefs`);
+  for (const [kind, file, guard] of [["test", "tasks/test-writing.md", "runner variation"],
+    ["speed", "tasks/keeps-working.md", "costs shifted"]]) {
+    ok(["builder", "reviewer"].every(role =>
+      reading(available, { role, kinds: [kind] }).task.some(t => t.file === file)) &&
+      fs.readFileSync(path.join(dir, prefix, file), "utf8").includes(guard),
+      `${prefix || "core itself"}: ${kind} work and review reach the rule on ${guard}`);
+  }
   ok(handoff.includes('"The work never waits"') && text.includes("**The work never waits"),
     `${prefix || "core itself"}: even a delegate without startup readings gets the limits of authority`);
   ok(handoff.includes(`\`${shared}\``) &&

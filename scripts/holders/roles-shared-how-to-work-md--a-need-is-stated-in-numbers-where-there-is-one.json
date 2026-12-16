@@ -1,0 +1,6 @@
+{
+  "rule": "roles/shared/how-to-work.md: A need is stated in numbers where there is one",
+  "behind": [222, "#318"],
+  "moment": "start",
+  "noCheck": "A task's text cannot tell a script which limits users feel or which figures are invented."
+}

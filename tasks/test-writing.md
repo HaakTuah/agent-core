@@ -31,13 +31,17 @@ Cited issues are in agent-core.
   "grown". It does not mean that such tests go, since they guard what only a running program shows, nor that what a
   test's helpers reach is counted. Reason: in one project's suite (#426), the few tests that started another process,
   or reached a real clock, took most of its time. Held by the shape check.
-- **A test asserts no time measured on a real clock.** By default a test that needs time has it handed in, as the
-  rules of a program do (`tasks/code-shape.md`), and asserts on that. The one exception is a measure of speed, which
-  keeps room above its floor so that a slow machine fails nothing (#318). The trigger is a test that reads the time,
-  sleeps or waits on a timer and then asserts a duration: its builder hands the time in instead. It does not mean a
-  test never waits for a program it starts. Reason: in one project's suite (#426), the one failure at random in many
-  thousands of runs came from a test that asserted a duration on a real clock. Held by the record's list of tests that
-  failed for no reason, at the audit.
+- **A test asserts no time measured on a real clock.** To assert a duration after a clock read,
+  sleep or timed wait, the test writer supplies the time (`tasks/code-shape.md`). A test may wait
+  for a program it starts. Keep resource limits, including timeouts against hangs.
+  The sole exception is a speed measure (#318). For synthetic stress too, guard the actual
+  regression at proportionate cost. Prefer a stable count where it catches the loss. Gate on
+  elapsed time only for a user need, with repeated comparable runs showing the limit allows
+  for runner variation and still catches a material slowdown. Else keep reliable regression
+  checks in the suite and measure any needed timings separately on a steady runner. When
+  replacing a noisy threshold, show the replacement catches the regression. Never hide a failure
+  or bypass a gate (`tasks/tests.md`). Reason: a real clock caused a random failure in thousands of runs (#426).
+  The audit tracks unexplained failures.
 - **A test that did not run is counted as not run** (#457, point 3). By default a test that cannot find what it needs
   (a tool, a package, a host, a platform, or the history of the clone it runs in) fails, or says so in a line of its own that opens `not run:` with its reason;
   it never passes. Nothing changes it. A suite's result gives three numbers, passed, failed and not run: the record

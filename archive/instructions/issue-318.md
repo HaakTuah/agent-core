@@ -9,3 +9,4 @@ The index, and how an item is written: `archive/instructions.md`.
      made where no budget is at risk. The reason: the core gave speed numbers for a web screen alone, so slowness could
      arrive a little with each change, noticed only by the owner at play, and a change made "for speed" could merge
      having made nothing faster. It stands behind the speed rules of `tasks/keeps-working.md`.
+     Changed by: #2697.12.
