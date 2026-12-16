@@ -184,7 +184,6 @@ const LEFT = [
   { file: "scripts/power.mjs", pattern: "/\\/\\*[\\s\\S]*?\\*\\/|\\/\\/[^\\n]*|\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*'|`(?:[^`\\\\$]|\\\\.|\\$(?!\\{))*`/gu", why: "outside input: Script source from a pull request's changed files; mended under #2100" },
   { file: "scripts/power.mjs", pattern: "/`([^`]*)`|\"((?:[^\"\\\\\\n]|\\\\.)*)\"|'((?:[^'\\\\\\n]|\\\\.)*)'/gu", why: "outside input: Script source from a pull request's changed files; mended under #2100" },
   { file: "scripts/rule.mjs", pattern: "/\\s+$/u", why: "own bounded text: One joined rule line from the core's own rule files; bounded by that rule's paragraph" },
-  { file: "scripts/rule.mjs", pattern: "/`([\\w.-]+(?:\\/[\\w.-]+)*\\.md)`(?:'s)?,? (?:\"([^\"]+)\"|“([^”]+)”)|\\bfloor rule (\\d+)\\b/gu", why: "own bounded text: Text of one rule of the core's own rule files, joined; bounded by that rule" },
   { file: "scripts/test-record.mjs", pattern: "/([\\w:-]+)=\"([^\"]*)\"/gu", why: "outside input: JUnit testcase tag attributes from CI reports; mended under #2100" },
   { file: "scripts/test-record.mjs", pattern: "/<testcase\\b([^>]*?)(\\/>|>([\\s\\S]*?)<\\/testcase>)/gu", why: "outside input: whole JUnit report text from CI runs; mended under #2100" },
   { file: "scripts/test-record.mjs", pattern: "/(#\\d+\\b|[\\w./-]+\\.md\\b)/u", why: "outside input: first line of a project's test file; core is copied into other projects; mended under #2100" },
