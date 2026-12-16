@@ -177,9 +177,7 @@ export function joined(text) {
   return out.map((l, i) => (i ? l.slice(Math.min(indent, /^\s*/u.exec(l)[0].length)) : l.trim().replace(/^[-*]\s+/u, "")));
 }
 
-const RULE_FILE = "`([\\w.-]+(?:/[\\w.-]+)*\\.md)`";
-const RULE_TITLE = `(?:${QUOTE.source})`;
-const POINTER = new RegExp(`${RULE_FILE}(?:'s)?,? ${RULE_TITLE}|${RULE_TITLE}(?:, | in )(?:the core's )?${RULE_FILE}|\\bfloor rule (\\d+)\\b`, "gu");
+const POINTER = /`([\w.-]+(?:\/[\w.-]+)*\.md)`(?:'s)?,? (?:"([^"]+)"|“([^“”]+)”)|(?:"([^"]+)"|“([^“”]+)”)(?:, | in )(?:the core's )?`([\w.-]+(?:\/[\w.-]+)*\.md)`|\bfloor rule (\d+)\b/gu;
 /** The rules among `all` that the text `text` of the rule `rule` names, in its running text or in a citation, in their
  *  order, each once and never the rule itself: by a file's path and a quoted lead, by a quoted lead of its own file or
  *  one rule alone has, or a rule of the floor by its number ("floor rule 8"; in the floor's own file, "rule 8"). A
