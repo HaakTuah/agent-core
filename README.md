@@ -26,13 +26,13 @@ as not read, and each "no" is a correction, built as any is.
 
 A person who owns a project that takes the core reads `setup/owner-guide.md` first: one plain page on what it does for
 the project, the yeses it asks, the stop switch, what it costs and the settings that are theirs.
+[What the floor protects](floor/owner-guide.md) explains each protection and your part in it.
 
 ## Two layers
 
 - **The floor** (`floor/`): what keeps the owner from harm and loss, taken whole by every project. If a project dropped
-  a rule, could the owner be harmed or something be lost for good? Then it is floor. Its three files:
-  `security.md`, whose opening says what it and the folder `topics/` hold and when each is read, and `threat-model.md`, the
-  shared threat model.
+  a rule, could the owner be harmed or something be lost for good? Then it is floor. The rules are in `security.md` and
+  `topics/`. The opening of `security.md` says when to read each. The shared threat model is in `threat-model.md`.
 - **The modules** (`roles/shared/`, `tasks/`, `tools/`, `kinds/`): everything else the projects share, one file per thing a reader
   looks up, in a folder whose name says who reads it or when, each saying in its opening line when it is read, in words
   a script matches: a kind of task, a path, a tool. `roles/shared/` holds what more than one role reads at its start
