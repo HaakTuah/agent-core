@@ -81,6 +81,16 @@ ok(failedRead.status === 1 && !failedRead.writes.length && mended(failedRead.out
 const kept = confirmed("--check", "| #1 first half | builder | |\n- #2\n", missing);
 ok(kept.status === 1 && /first half/u.test(kept.out) && /note .*#2/u.test(kept.out),
   "--check reports a confirmed line that only a hand can remove alongside an unread issue", kept.out);
+const keptMend = /Mend: take the line out of QUEUE\.md by hand/u;
+ok(keptMend.test(kept.out) && !kept.out.includes("--clear"),
+  "a stale row's mend offers only manual removal after a failed confirmation", kept.out);
+const keptOver = confirmed("--check", past + "| #100 first half | builder | |\n", n => n === 100);
+ok(keptOver.status === 1 && keptOver.asked.join() === numbers.join() && /first half/u.test(keptOver.out) &&
+  /note .*100.*unread.*#459/u.test(keptOver.out) && keptMend.test(keptOver.out) && !keptOver.out.includes("--clear"),
+  "a stale row confirmed from the cache offers only manual removal after reaching the limit", keptOver.out);
+const keptComplete = confirmed("--check", "| #1 first half | builder | |\n", () => true);
+ok(keptComplete.status === 1 && keptMend.test(keptComplete.out) && /or name its issues as .* and run node scripts\/queue\.mjs --clear/u.test(keptComplete.out),
+  "a stale row's mend still offers renaming and --clear after a complete check", keptComplete.out);
 const failures = confirmed("--check", past, () => { throw new Error("no answer"); });
 ok(failures.status === 0 && failures.asked.length === 100 && /unread/u.test(failures.out),
   "failed reads count towards the limit");

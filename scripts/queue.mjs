@@ -19,7 +19,10 @@
 //                                         the file
 //   node core/scripts/queue.mjs --check   on a pull request that changes the file: fails where a line of a closed issue
 //                                         stands, or in the core a row out of its form (queue-form.mjs), saying the mend;
-//                                         where GitHub cannot be read, it says so (#459); own-description.yml runs it
+//                                         reports unread issues and fails nothing for them (#459); own-description.yml runs it
+// Last line: yes.
+// Done: stop both commands at the individual issue read limit, and stop --clear from writing after a failed or
+// over-limit confirmation.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -247,9 +250,13 @@ function checking(FILE, got, at) {
     const { gone, stale, limited, failed, attempts } = confirmed(got.all, at, "--check");
     if (failed.length) out.push(`note the following issues could not be read: ${failed.join(", ")}${failed.length === attempts ? ", so no line of a closed issue was looked for" : ""}. These issues fail nothing (#459)`);
     if (limited) out.push(`note the limit of ${CONFIRMATIONS} individual issue reads was reached. Further issues are unread and fail nothing (#459)`);
-    const remove = limited || failed.length ? "take the listed closed lines out by hand" : clear;
+    const incomplete = limited || failed.length > 0;
+    const remove = incomplete ? "take the listed closed lines out by hand" : clear;
     if (gone.length) out.push(own`FAIL: ${FILE} holds the line of ${gone.length === 1 ? "an issue" : "issues"} closed: ${namesOf(gone)}, and this pull request changes the queue. Mend: ${remove} and commit ${FILE}`);
-    if (stale.length) out.push(own`FAIL: ${FILE} holds a line whose issues read have all closed, though the reader cannot read them whole: ${stale.map(l => l.text.trim()).join("; ")}. Mend: take the line out of ${FILE} by hand, or name its issues as "#n", "#a to #b" or "#n, points ..." and ${clear}`);
+    if (stale.length) {
+      const rename = incomplete ? "" : `, or name its issues as "#n", "#a to #b" or "#n, points ..." and ${clear}`;
+      out.push(own`FAIL: ${FILE} holds a line whose issues read have all closed, though the reader cannot read them whole: ${stale.map(l => l.text.trim()).join("; ")}. Mend: take the line out of ${FILE} by hand${rename}`);
+    }
     if (!out.length) out.push(`ok   ${FILE} holds no line of a closed issue`);
   }
   return { status: out.some(l => l.startsWith("FAIL")) ? 1 : 0, out: out.join("\n") };
