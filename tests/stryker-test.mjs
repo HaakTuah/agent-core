@@ -128,6 +128,30 @@ try {
     ok(starts === (before ? 0 : 1) && refusal.includes(test) && mended(refusal) && soleCatches(raw) === null,
       `a test that could not start ${before ? "as it stands" : "with a fault"} prevents attribution for the whole run`, refusal);
   }
+  // The command runner calls any nonzero exit Killed, even if the dispatcher itself stopped (#2799).
+  const ordinary = coreReporter({ coreRun }), killedIds = ["14", "15", "16", "17", "18"];
+  ordinary.onMutationTestingPlanReady({ mutantPlans: killedIds.map(id => plan(id, 0)) });
+  const outcomes = () => JSON.parse(fs.readFileSync(coreRun.report, "utf8")).files[named(file)].mutants;
+  const tests = test => ({ plan: coreRun.plan, asIs: map.asIs, files: { [named(file)]: [test] } });
+  for (const id of ["14", "15"]) {
+    const test = `ordinary-${id}.mjs`, before = id === "14";
+    fs.writeFileSync(path.join(scratch, test), "");
+    const status = await dispatch(tests(test), id, (t, seconds, env) =>
+      runTest(t, ("__STRYKER_ACTIVE_MUTANT__" in env) === before ? scratch : path.join(scratch, "absent"), seconds, env));
+    ok(status === 2, `the ordinary dispatcher distinguishes a missing ${before ? "baseline" : "mutated"} launch from a catch`, status);
+  }
+  for (const [id, result] of [["16", "failed"], ["17", "timeout"]]) {
+    const status = await dispatch(tests("test/b-test.mjs"), id, () => ({ result }));
+    ok(status === 1, `a launched test that ended ${result} still caught the fault`);
+  }
+  const reported = outcomes().map(m => ({ ...m, status: "Killed" }));
+  for (const m of reported) ordinary.onMutantTested(m);
+  const confirmed = () => same(outcomes().map(m => m.status), ["Pending", "Pending", "Killed", "Killed", "Pending"])
+    && outcomes().slice(0, 2).every(m => m.statusReason?.includes(`ordinary-${m.id}.mjs`) && m.statusReason.includes("ENOENT"))
+    && outcomes()[4].statusReason?.includes("no complete test list");
+  ok(confirmed(), "a budget stop keeps only confirmed catches, leaving launch errors and an absent dispatcher pending", JSON.stringify(outcomes()));
+  ordinary.onMutationTestReportReady({ files: { [named(file)]: { source: "x === 1;", mutants: reported } } });
+  ok(confirmed(), "the final report cannot restore unsupported catches", JSON.stringify(outcomes()));
   for (const first of ["passed", "failed"]) {
     const test = `${first}.mjs`, concurrent = { ...every, files: { "src/a.mjs": [test] } };
     fs.writeFileSync(map.plan, JSON.stringify({ ...planned(), 12: "src/a.mjs", 13: "src/a.mjs" }));

@@ -44,7 +44,7 @@ import { recordScratch } from "./remove-worktree.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { MIB, coreText, readOwn } from "./own-read.mjs";
-import { whole } from "./stryker-plugin.mjs";
+import { catchers, catchesAt, whole } from "./stryker-plugin.mjs";
 import { ACTIVE } from "./stryker-vm.mjs";
 import { linesOf, miscounted, told, untaken } from "./stryker-choice.mjs";
 import { CAUGHT, SURVIVED } from "./strength-report.mjs";
@@ -138,12 +138,8 @@ export async function asItStands(test, asIs, run1 = once) {
   return r;
 }
 
-// The command runner sees one exit code. Keep the actual failures beside the plan, one file per fault, only
-// after the last test, or the reason a test could not start. The id is data from the runner, never a path.
-const catchesAt = (plan, id) => `${plan}.${Buffer.from(id).toString("hex")}`;
-
-// The tests of one fault run one after the other, each as it stands first, all with --every or until one fails:
-// the exit code Stryker's command runner reads, 1 where the fault was caught.
+// Record the first catch (all with --every) before returning 1. A launch failure returns 2 with its reason.
+// The reporter checks that record since Stryker itself treats both exits alike.
 export async function dispatch(map, active, run1 = once) {
   groups = map.groups ?? null;
   runner = map.runner ?? [];
@@ -152,13 +148,13 @@ export async function dispatch(map, active, run1 = once) {
     const was = await asItStands(test, map.asIs, run1);
     const now = was.result === "passed" ? await run1(test, limitOf(was.took), process.env) : null;
     const launchError = was.launchError || now?.launchError;
-    if (map.every && launchError) {
+    if (launchError) {
       whole(catchesAt(map.plan, active), { test, launchError });
-      return 1;
+      return 2;
     }
     if (!now || now.result === "passed") continue;
-    if (!map.every) return 1;
     caught.push(test);
+    if (!map.every) break;
   }
   if (!caught.length) return 0;
   whole(catchesAt(map.plan, active), caught);
@@ -166,7 +162,7 @@ export async function dispatch(map, active, run1 = once) {
 }
 
 // The tests left out, failing or past LONGEST as they stood, from the folder the faults kept them in.
-const leftOut = asIs => fs.readdirSync(asIs).filter(f => f.endsWith(".json")).map(f => [Buffer.from(f.slice(0, -5), "hex").toString(), parseBounded(readOwn(path.join(asIs, f), { root: asIs }))]).filter(([, r]) => r.result !== "passed").map(([t]) => t).sort();
+const leftOut = asIs => fs.readdirSync(asIs).filter(f => f.endsWith(".json")).map(f => [Buffer.from(f.slice(0, -5), "hex").toString(), parseBounded(readOwn(path.join(asIs, f), { root: asIs }))]).filter(([, r]) => !r.launchError && r.result !== "passed").map(([t]) => t).sort();
 
 // The run's options for Stryker: its command runner starting this script with --tests, in place in the working copy,
 // with the core's reporter and ignorer and nothing else; `mutate` the names as Stryker is told them (told).
@@ -239,6 +235,8 @@ function setUp(scratch, { wanted, parts, project, every, report, prefix }) {
 
 // The report of a run that measured nothing, in the open form strength.mjs reads.
 const EMPTY = `${JSON.stringify({ schemaVersion: "1", thresholds: { high: 80, low: 60 }, files: {} })}\n`;
+const rerun = every => `check the working folder and process limits for the dispatcher and its tests, then rerun${every ? " --every before using the test record" : " the mutation command"}`;
+
 // test-record.mjs treats even one named catch as a measurement of the whole suite. Publish the names together,
 // only on completion. Use short ids since the same test may catch thousands of faults.
 export function attributed(result, plan, c = counted(result), left = []) {
@@ -246,12 +244,8 @@ export function attributed(result, plan, c = counted(result), left = []) {
   const ids = new Map(), catches = new Map();
   for (const file of Object.values(result.files)) for (const m of file.mutants) {
     if (m.status !== "Killed") continue;
-    let names;
-    try { names = parseBounded(readOwn(catchesAt(plan, m.id), { root: path.dirname(plan), bound: 64 * MIB })); } catch { /* refused below */ }
-    if (names?.launchError)
-      refuse(`node could not start ${names.test} (${names.launchError}) for fault ${m.id}`, "check the working folder and process limits, then rerun --every before using the test record");
-    if (!Array.isArray(names) || !names.length || !names.every(n => typeof n === "string" && n))
-      refuse(`no complete test list for fault ${m.id}`, "check that the dispatcher finished and rerun --every before using the test record");
+    const { names, problem } = catchers(plan, m.id);
+    if (problem) refuse(problem, rerun(true));
     catches.set(m, names.map(name => {
       if (!ids.has(name)) ids.set(name, String(ids.size));
       return ids.get(name);
@@ -268,6 +262,14 @@ function said(report, { asIs, ended, files, every, plan }) {
   if (!fs.existsSync(report)) fs.writeFileSync(report, EMPTY);
   const result = parseBounded(readOwn(report, { root: path.dirname(report), bound: 64 * MIB }));
   const c = counted(result), all = Object.values(c).reduce((a, b) => a + b, 0), left = leftOut(asIs);
+  // A budget stop still leaves useful progress. A completed run must account for every reported catch.
+  for (const file of Object.values(result.files)) {
+    const problem = file.mutants.find(m => m.status === "Pending" && m.statusReason)?.statusReason;
+    if (!problem) continue;
+    if (ended) refuse(problem, rerun(every));
+    console.warn(`warning: ${problem}. Mend: ${rerun(every)}`);
+    break;
+  }
   if (every && ended) {
     const final = attributed(result, plan, c, left);
     if (final.testFiles) whole(report, final);
