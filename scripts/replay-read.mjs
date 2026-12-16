@@ -28,7 +28,8 @@
 // groups where the host confirms that merge. It writes nothing but the blind packets (writeBlind). Git, gh and Node.
 // Last line: yes
 // Done: exclude conflicting merges, unbuilt PRs and stale packets. Require a confirmed merge for host measures,
-// a complete history for work done twice and a replay for fault recurrence.
+// a complete history for work done twice and a replay for fault recurrence. For revised blind packets require
+// matching known assignments including repeats, and never overwrite prior packets, keys or verdicts.
 //
 //   node scripts/replay.mjs --read <folder> [--check <command>] [--results <folder> --prices <family>:<in>,<written>,<read>,<out>[/...]] [--blind [--seed S]]
 import crypto from "node:crypto";
