@@ -240,6 +240,35 @@ console.log(String(process.env.CORE_PRINTER_MARK === undefined) + " " + seen.joi
   ok(wrapped.status !== 0 && !wrapped.stderr.includes("The check ")
     && await ruleOf(process.execPath, ["scripts/shape.mjs", "a.json", "--suite", "b", "--", process.execPath, "scripts/size.mjs"], root) === await ruleOf(process.execPath, ["scripts/size.mjs"], root),
     "a command a wrapper runs after \"--\" is read in the wrapper's place: a test gives none, a check of the core's its own rules", wrapped.stderr.slice(-400));
+  const suite = ["scripts/shape.mjs", ".github/shape.json", "--suite"];
+  const launch = [...suite, "suites", "--", ...raise];
+  for (const [args, revision, why] of [
+    [suite, "", 'suite "" no time mark'],
+    [[launch[0], "no-such-shape-config-review.json", ...launch.slice(2)], "", "there is no config"],
+    [launch, "nonexistent-shape-base", "is not a commit here"],
+    [[...suite, "no-such-suite", "--since", "1"], "", "no time mark"],
+    [[...suite, "suites", "--", "no-such-command-here", "scripts/size.mjs"], "", "could not be started"],
+  ]) {
+    const stopped = printed([process.execPath, ...args], { cwd: root, env: { ...process.env, SHAPE_BASE: revision } });
+    ok(stopped.status === 1 && stopped.stderr.includes(why) && stopped.stderr.includes("Mend:") && !stopped.stderr.includes("The check "),
+      `a suite that never started gives only its own mend (${why})`, stopped.stderr.slice(0, 500));
+  }
+  const started = printed([process.execPath, ...launch], { cwd: root, env: { ...process.env, SHAPE_BASE: "" } });
+  ok(started.status === 1 && started.stderr.includes("The check scripts/size.mjs holds ") && !started.stderr.includes("The check scripts/shape.mjs"),
+    "a suite that did start keeps its own rule delivery", started.stderr.slice(0, 500));
+  const shape = await ruleOf(process.execPath, suite, root);
+  const malformed = printed([process.execPath, launch[0], "AGENTS.md", ...launch.slice(2)], { cwd: root, env: { ...process.env, SHAPE_BASE: "" } });
+  ok(malformed.status === 1 && malformed.stderr.includes("could not be read as JSON") && malformed.stderr.includes("Mend:")
+    && shape && malformed.stderr.includes(shape) && !malformed.stderr.includes("The check scripts/size.mjs"),
+    "a malformed config keeps the full shape rules without attributing failure to a command that never started", malformed.stderr.slice(0, 500));
+  const inner = printed([process.execPath, ...suite, "suites", "--", process.execPath, launch[0], "AGENTS.md", ...launch.slice(2)], { cwd: root, env: { ...process.env, SHAPE_BASE: "" } });
+  ok(inner.status === 1 && inner.stderr.includes(shape) && !inner.stderr.includes("The check scripts/size.mjs"),
+    "a suite failure proves only the first command ran, never a nested wrapper's child", inner.stderr.slice(0, 500));
+  const tail = printed([process.execPath, ...suite, "suites", "--", process.execPath, "-e", "process.stderr.write('unfinished');process.exitCode=2"], { cwd: root, env: { ...process.env, SHAPE_BASE: "" } });
+  ok(tail.status === 2 && tail.stderr === "unfinished", "the wrapper preserves the suite's unterminated last line", tail.stderr);
+  for (const invalid of [null, "bad", '["unknown"]']) {
+    ok(shape && await ruleOf(process.execPath, launch, root, invalid) === shape, "a conflicting or malformed wrapper report keeps the full wrapper rules");
+  }
   const own = await ruleOf(process.execPath, ["scripts/size.mjs", "--base", "b", "--", "a.md"], root);
   for (const key of ["tasks/reviews.md: Each PR has the headings", "unknown"]) {
     ok(own !== "" && own === await ruleOf(process.execPath, ["scripts/size.mjs"], root, JSON.stringify([key])),

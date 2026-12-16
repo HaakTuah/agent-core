@@ -87,7 +87,10 @@ function unfollowedNote({ config, at, self, base, unfollowed }) {
 export function byKind(news, found, current, config, also = "") {
   const kinds = new Map();
   for (const id of news) append(kinds, found.entries.get(id).kind, id);
-  return [...kinds].map(([kind, ids]) => { const [what, mend] = SAID[kind](ids.length, config); return [ownMend`FAIL: ${what}. Mend: ${mend}${also}`, ...some(ids, current)]; });
+  return [...kinds].map(([kind, ids]) => {
+    const [what, mend] = SAID[kind](ids.length, config);
+    return Object.assign([ownMend`FAIL: ${what}. Mend: ${mend}${also}`, ...some(ids, current)], { kind });
+  });
 }
 
 // The marks the config raises or drops against the base's: each by the id its reason stands under in "grown".

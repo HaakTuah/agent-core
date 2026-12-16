@@ -80,7 +80,7 @@
 // core by its size workflow. Reads only, but for the baseline it writes when told; git and Node's own modules.
 import { isObject, KIT, parseConfig, refuse, Refused, TEMPLATE, unchecked } from "./shape-config.mjs";
 import { spawnSync } from "node:child_process";
-import { logged, loggedAlone, opener, withoutMark } from "./guards.mjs";
+import { logged, loggedAlone, opener, reportRules, withoutMark } from "./guards.mjs";
 import fs from "node:fs";
 import { BOUND, git, noteScan, notLinked, offBy, rowNames, standing, standingAt, tolerant, where } from "./shape-files.mjs";
 import path from "node:path";
@@ -96,7 +96,7 @@ import { READERS, unreachedReaders } from "./shape-readers.mjs";
 import { installStep, notInstalled } from "./packages.mjs";
 import { fileURLToPath } from "node:url";
 import { guard, saysMend } from "./mend.mjs";
-import { own as ownMend, ownParts } from "./own-mend.mjs";
+import { isFile, markOf, own as ownMend, ownParts } from "./own-mend.mjs";
 guardProcess();
 // (the manifest as the project's rules: none in the core's own repository, whatever manifest stands at its root, which reads AGENTS.md; #1842)
 const rulesManifest = () => coreItself() ? null : manifestText("core-manifest.md");
@@ -108,24 +108,34 @@ export { verdict } from "./shape-verdict.mjs";
 
 // ---- the commands ----
 
+// A bad invocation leaves no shape finding to judge.
+function notRun(what, mend) {
+  reportRules([]);
+  refuse(what, mend);
+}
+
 // A suite measured against its time mark: the command after --, run and timed, or the time since a start the workflow
 // took.
 function timed(name, rest, usage) {
   if (rest[0] === "--since" && /^\d+$/u.test(rest[1] ?? "") && rest.length === 2) return { took: Date.now() / 1000 - Number(rest[1]), status: 0 };
-  if (rest[0] !== "--" || rest.length < 2) refuse("--suite takes a name, then -- and the suite's command, or --since and the second its run started at", usage);
+  if (rest[0] !== "--" || rest.length < 2) notRun("--suite takes a name, then -- and the suite's command, or --since and the second its run started at", usage);
   const start = process.hrtime.bigint();
   // (a project's suite, code the core did not write, so it is given no mark: own-mend.mjs)
   const r = spawnSync(rest[1], rest.slice(2), { env: withoutMark(), stdio: "inherit" });
-  if (r.error) refuse(`the suite ${name} could not be started (${rest[1]})`, "name a command that runs here, with no shell, after the --");
+  if (r.error) notRun(`the suite ${name} could not be started (${rest[1]})`, "name a command that runs here, with no shell, after the --");
   return { took: Number(process.hrtime.bigint() - start) / 1e9, status: r.status ?? 1 };
 }
 
 function suite(config, at, self, [name, ...rest]) {
   const mark = config.suites[name ?? ""];
-  if (mark === undefined) refuse(`${at} gives the suite ${JSON.stringify(name ?? "")} no time mark`, `name it under "suites" in ${at} with its mark in seconds, set with room above what it takes today so that a slow runner fails nothing`);
+  if (mark === undefined) notRun(`${at} gives the suite ${JSON.stringify(name ?? "")} no time mark`, `name it under "suites" in ${at} with its mark in seconds, set with room above what it takes today so that a slow runner fails nothing`);
   const limit = isObject(mark) ? mark[process.platform] : mark;
   const { took, status } = timed(name, rest, `run node ${self} ${at} --suite ${name} -- <command>`);
-  if (status !== 0) return status; // (the suite's own failure, which says its own mend)
+  if (status !== 0) {
+    // Only a command that actually ran may receive the failure. It never has the printer's mark.
+    if (markOf() && !isFile(2)) console.error(opener("suite-failed"));
+    return status;
+  }
   // (a time mark measures and never fails, tasks/tests.md; #733, point 5: past it, a warning, which the run shows)
   if (limit !== undefined && took > limit) {
     console.log(ownMend`${opener("warning")}the suite ${name} took ${Math.round(took)} s, past its mark of ${limit}, which fails nothing. Mend: add it to the open task on the tests' time, or file one where none is open: make it faster (set up only what each test needs, run only what the change can reach), or split it so that each part runs alone under a mark of its own; only where it cannot be, raise its mark in ${at} with the reason under "grown" in ${config.baseline} and in the pull request`);
@@ -170,8 +180,8 @@ function write(config, at, self, numbers, base, found, named) {
 function baseOf() {
   const name = process.env.SHAPE_BASE || "";
   if (!name) return null;
-  if (!REVISION.test(name)) refuse(`SHAPE_BASE (${JSON.stringify(name).slice(0, 80)}) is no plain name of a commit or branch`, "set it to the pull request's base, such as origin/main");
-  try { git(["rev-parse", "--verify", "--quiet", `${name}^{commit}`]); } catch { refuse(`${name} is not a commit here`, `fetch it (git fetch origin ${name.replace(/^origin\//u, "")}), or set SHAPE_BASE to the pull request's base`); }
+  if (!REVISION.test(name)) notRun(`SHAPE_BASE (${JSON.stringify(name).slice(0, 80)}) is no plain name of a commit or branch`, "set it to the pull request's base, such as origin/main");
+  try { git(["rev-parse", "--verify", "--quiet", `${name}^{commit}`]); } catch { notRun(`${name} is not a commit here`, `fetch it (git fetch origin ${name.replace(/^origin\//u, "")}), or set SHAPE_BASE to the pull request's base`); }
   return { name, show: file => tolerant(() => git(["show", `${name}:${file}`])) };
 }
 
@@ -180,7 +190,7 @@ function baseOf() {
 function configAt(named, self, base) {
   const at = named ?? where(rulesManifest() ?? andHidden(".", "AGENTS.md", manifestText("AGENTS.md"), manifestText));
   if (fs.existsSync(notLinked(at))) return aFile(at);
-  if (named) refuse(`there is no config at ${at}`, `write it as the starter kit does (core/setup/template/shape.json.tmpl), then node ${self} ${at} --first`);
+  if (named) notRun(`there is no config at ${at}`, `write it as the starter kit does (core/setup/template/shape.json.tmpl), then node ${self} ${at} --first`);
   const was = base ? baseFiles(base, named) : null; // (where the base's own manifest places it, if this one moved it)
   const held = base?.show(at) != null ? at : was?.config != null ? was.at : null;
   if (held !== null) refuse(`${at} is gone, and ${base.name} holds it${held === at ? "" : ` at ${held}, where its manifest names it`}: no pull request takes the shape check's config out`, `take the config back as ${base.name} holds it (git checkout ${base.name} -- ${held}), and the manifest's *shape check* row with it where this pull request changed it`);
@@ -192,6 +202,26 @@ const aFile = at => {
   return at;
 };
 
+// Keep the full set if even one failure has no precise rule, including a baseline refusal
+// alongside new breaches. Only the survey's kinds select rules, never the displayed text.
+function failures(groups) {
+  const boundary = "tasks/code-shape.md: Between systems, absolute for new code";
+  const reach = "tasks/test-writing.md: A test reaches a real clock or another process only where it guards it";
+  const rules = {
+    function: "tasks/code-shape.md: A function is held to three marks",
+    change: "tasks/code-shape.md: A comment says why the code is so, never what changed",
+    crossing: boundary, inside: boundary, cycle: boundary, package: boundary, clock: boundary,
+    platform: "tasks/code-shape.md: Portable by default",
+    screen: "tasks/test-writing.md: A test opens a screen only where the screen is what it guards",
+    timed: reach, process: reach,
+    "not run": "tasks/test-writing.md: A test that did not run is counted as not run",
+  };
+  for (const line of groups.flat()) console.error(logged(line));
+  const keys = groups.map(group => rules[group.kind]);
+  if (keys.every(Boolean)) reportRules(keys);
+  return 1;
+}
+
 // A project that has not written its config yet: held to the starter kit's own, with the pull request's base as its
 // baseline, so that from the sync that brings the check nothing gets worse and nothing that stood before fails.
 function unwritten(self, base) {
@@ -202,8 +232,7 @@ function unwritten(self, base) {
   const current = new Map([...found.entries].map(([id, e]) => [id, e.n]));
   const news = unclaimed(current, readAt({ standing: () => standingAt(base.name, config) }, config).stood(), config.marks);
   const fail = byKind(news, found, current, config, `; a file of tests is not held to the marks once the project's own config names it under "tests"`);
-  for (const line of fail.flat()) console.error(logged(line));
-  if (fail.length) return 1;
+  if (fail.length) return failures(fail);
   console.log(`ok   nothing new in how the code is put together against ${base.name}, by the starter kit's config: ${yet}`);
   return 0;
 }
@@ -232,8 +261,7 @@ function check(config, at, self, found, base, named) {
   const { what: why, mend } = ownParts(notInstalled("web-tree-sitter"));
   if (skipped.length) console.log(ownMend`${opener("warning")}The shape check did not read ${skipped.map(r => `${READERS[r]} (the reader ${r})`).join(", ")}: ${why}, so what it would find there on the parser is reported, never failed${v.kept ? `, and the ${plural(v.kept, "entry", "entries")} its baseline lists there (functions, files the grammar cannot read, and all of a file of C# or Python) ${v.kept === 1 ? "is" : "are"} kept as listed, never failed as gone` : ""}; what it reads without the parser is held as ever. Mend: ${mend}`);
   if (!base) console.log("note no base to compare with (set SHAPE_BASE to the branch the work started from), so the baseline was not checked for what joined it, and what the config newly reads is not told from what is new");
-  for (const line of v.fail.flat()) console.error(logged(line));
-  if (v.fail.length) return 1;
+  if (v.fail.length) return failures(v.fail);
   console.log(`ok   nothing new in how the code is put together: ${plural(found.read.functions, "function")} and ${plural(found.read.imports, "import")} read, ${plural(v.listed, "old breach", "old breaches")} listed in ${config.baseline}, to be cleaned`);
   return 0;
 }
@@ -291,13 +319,13 @@ function main(argv) {
   unchecked();
   if (rest[0] === "--suite") return suite(config, at, self, rest.slice(1));
   const command = { "--first": first, "--write": write }[rest[0] ?? ""];
-  if (rest.length > 1 || (rest.length && !command)) refuse(`the check does not know ${rest.join(" ")}`, `run node ${self} [<config>] [--first | --write], or --suite <name> with -- <command> or --since <seconds>`);
+  if (rest.length > 1 || (rest.length && !command)) notRun(`the check does not know ${rest.join(" ")}`, `run node ${self} [<config>] [--first | --write], or --suite <name> with -- <command> or --since <seconds>`);
   const now = standing(config), found = survey(now.texts, config, now.tests);
   // (a baseline is written only where every reader of a file the project holds could run: one that has no file to read
   // is no reason to refuse, so a project with no file a reader on the parser reads writes its own with the parser's
   // packages not installed)
   const skipped = unreachedReaders().filter(r => [...found.readers.values()].includes(r));
-  if (command && skipped.length) refuse(`the core's packages are not installed, so ${skipped.map(r => READERS[r]).join(", ")} cannot be read and a baseline written now would leave out what stands there`, `run ${installStep("all")} until it installs them, then run this again`);
+  if (command && skipped.length) notRun(`the core's packages are not installed, so ${skipped.map(r => READERS[r]).join(", ")} cannot be read and a baseline written now would leave out what stands there`, `run ${installStep("all")} until it installs them, then run this again`);
   if (!command) return check(config, at, self, found, base, named);
   if (command === write && !fs.existsSync(config.baseline)) refuse(`there is no baseline at ${config.baseline}`, `write the project's first with node ${self} ${at} --first, and commit it`);
   return command(config, at, self, new Map([...found.entries].map(([id, e]) => [id, numbersOf(e.n)])), base, found, named);
