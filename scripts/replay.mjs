@@ -40,7 +40,7 @@
 //             before the clone is made and in it (namedSetup, madeStaged), never a commit taken for being a
 //             setup branch's tip or on its line;
 //   --read    replay-read.mjs, beside this file: what each rebuild changed against what was merged, the work it did
-//             twice, its reviews and the blind verdicts, by setup, tool and model, and the plan's decision rule
+//             twice, its reviews and the blind verdicts, by setup, tool, model and effort, and the plan's decision rule
 //             (replay-decide.mjs); each start held to the one its setup's list of changes, as setups.json on main
 //             records it, makes again outside every copy; with --results, a folder
 //             outside it too, each build's cost at --prices and what it read, the staged cases' verdicts and the later
