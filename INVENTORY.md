@@ -151,8 +151,8 @@ Each now stands on its part's line above and in the order below:
    set-up, as its own program" widens it): **try** a registry's own lock file first, for each tool a registry carries
    (#654), and aqua or mise only for what no registry carries, mise through only its backends that check a download
    against its digest (aqua, github and http), never asdf's or vfox's (floor rule 15).
-6. The owner's steps on the host's account: **try** the rulesets of `README.md` kept as the host's own JSON, applied
-   with one command, a new line.
+6. The owner's steps on the host's account: the trial compared the host's own ruleset JSON with project variants.
+   See the [inventory result](inventory/hooks/070-the-steps-an-owner-takes-once-on-the-hos.md).
 7. What a session runs by hand: **try** ccusage under the cost line (`scripts/session-cost.mjs`), a new line.
 
 ## What the verdicts ask, in #534's order
