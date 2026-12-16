@@ -296,11 +296,13 @@ function failedRules(applicable, ctx, check, report) {
   try { keys = parseBounded(report); } catch { return fallback(); }
   if (!Array.isArray(keys)) return fallback();
   // Some entries name the part directly. The core's own workflow holds its extra headings and numbers.
-  const parts = [check, "scripts/pr-line.mjs", "scripts/pr-head.mjs", "scripts/pr-obvious.mjs"];
-  if (!ctx.copy) parts.push(".github/workflows/own-description.yml");
-  const held = new Set(parts.flatMap(part => ofCheck(ctx.all, holders, part)).map(r => r.key));
+  const parts = [check, "scripts/pr-line.mjs", "scripts/pr-head.mjs", "scripts/pr-obvious.mjs", ".github/workflows/own-description.yml"];
+  // The archive omits the core's own rule files but keeps their holder entries. A project can ask
+  // for "What holds it" and fail the number check without taking the core's own rule for it.
+  const registry = ctx.copy ? Object.keys(holders).map(key => ({ key })) : ctx.all;
+  const held = new Set(parts.flatMap(part => ofCheck(registry, holders, part)).map(r => r.key));
   if (!keys.every(key => held.has(key))) return fallback();
-  return applicable.filter(r => keys.includes(r.key));
+  return applicable.filter(r => (!ctx.copy || !ownFile(r.file)) && keys.includes(r.key));
 }
 
 /** The rule that says what a session a check stopped does (tasks/tests.md; #692, point 12), as scripts/holders/ names it. */
