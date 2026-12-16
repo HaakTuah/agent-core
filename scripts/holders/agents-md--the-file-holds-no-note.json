@@ -1,7 +1,4 @@
 {
   "rule": "AGENTS.md: The file holds no note",
-  "holder": [
-    "check: scripts/queue.mjs, in part",
-    "check: scripts/pr-description.mjs, in part"
-  ]
+  "holder": "check: scripts/queue.mjs, in part"
 }
