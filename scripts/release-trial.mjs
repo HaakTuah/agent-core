@@ -1,6 +1,9 @@
 // The trial of a release on a real project before it is cut (#1084; core-changes/releases.md, "A release is cut on the owner's word"):
 // a run of check.mjs --verdicts before an update set beside one after it, the record of the trial, which holds counts
 // alone, and what that record says of the release release.mjs would cut. Git and Node's own modules only.
+// Last line: yes. release.mjs relies on this trial decision without comparing the runs again.
+// Done: stop a cut if the record does not stand for the commit, a check fails without a known prior failure,
+// a check that ran becomes unread, stopped or unrun, or the required draft checks do not clear the trial.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -45,40 +48,63 @@ export function compared(before, after) {
   const later = jobsOf(after);
   const stopped = later.filter(([, v]) => v === "stopped").map(([job]) => job), unreadNow = later.filter(([, v]) => v === "unread").map(([job]) => job);
   const lost = job => [...stopped, ...unreadNow].some(s => within(job, s) || within(s, job));
-  const { wholes, unreadThen } = unreadBefore(before, after);
+  const prior = earlier(before, after);
+  const { was, ranThen } = prior;
   const out = Object.fromEntries(COUNTS.map(k => [k, []]));
-  const was = Object.fromEntries(Object.entries(ranIn(before)).filter(([job]) => !wholes.includes(job)));
-  for (const job of stopped) out[ranThen(before, wholes, job) ? "stoppedAfter" : "stoppedNeither"].push(job);
-  for (const job of unreadNow) out[ranThen(before, wholes, job) ? "unreadAfter" : "unreadNeither"].push(job);
+  for (const job of stopped) out[ranThen(job) ? "stoppedAfter" : "stoppedNeither"].push(job);
+  for (const job of unreadNow) out[ranThen(job) ? "unreadAfter" : "unreadNeither"].push(job);
   for (const [job] of later.filter(([, v]) => v === "unrun")) out[was[job] ? "unrunAfterRan" : "unrunAfter"].push(job);
   for (const [job, v] of Object.entries(was)) if (!Object.hasOwn(after ?? {}, job) && !lost(job)) out[v === "passed" ? "ranBeforeAlone" : "failedBeforeAlone"].push(job);
-  for (const [job, v] of Object.entries(ranIn(after))) out[v === "failed" && unreadThen(job) ? "unreadBefore" : ranClass(v, was[job])].push(job);
+  for (const [job, v] of Object.entries(ranIn(after))) out[ranClass(job, v, prior)].push(job);
   return out;
 }
 
 // A run's jobs, [place, verdict] each, the key that says where check.mjs ran from left out; those that ran, by place.
 const jobsOf = run => Object.entries(run ?? {}).filter(([job]) => job !== RUN_FROM);
-const ranIn = run => Object.fromEntries(jobsOf(run).filter(([, v]) => v === "passed" || v === "failed"));
-// Whether a job ran before, by its key or a place that holds it or that it holds; a job or a call failed before is read
-// as run, since its key cannot say which it was, and a whole file failed before, among `wholes`, as not.
-const ranThen = (before, wholes, job) => Object.keys(ranIn(before)).some(k => (k.includes("/") || !wholes.includes(k)) && (k === job || within(job, k) || within(k, job)));
+const MEASURED = ["passed", "failed", "invalid-call", "failed-unread"];
+const ranIn = run => Object.fromEntries(jobsOf(run).filter(([, v]) => MEASURED.includes(v)));
 // Whether a job's place lies under another's: a job of its file or call, or, with `matrix`, a combination of its matrix.
 const within = (job, place, matrix = true) => job.startsWith(`${place}/`) || (matrix && job.startsWith(`${place} (`));
+
+// A failed job or call counts as run even where the keys changed. Only a whole file failed before does not.
+function earlier(before, after) {
+  const { wholes, unreadThen } = unreadBefore(before, after);
+  const ran = ranIn(before);
+  const was = Object.fromEntries(Object.entries(ran).filter(([job]) => !wholes.includes(job)));
+  const others = Object.keys(ran).filter(k => k.includes("/") || !wholes.includes(k));
+  const otherRan = job => others.some(k => within(job, k) || within(k, job));
+  return { was, unreadThen, otherRan, ranThen: job => Object.hasOwn(was, job) || otherRan(job) };
+}
 
 // The places before that measured nothing of the jobs the run after gives under them (`wholes`): unread, or failed whole,
 // as an older check.mjs wrote a file it could not read; and whether a job was not read before (`unreadThen`), by its own
 // key or under such a place.
 function unreadBefore(before, after) {
   const now = jobsOf(after).map(([job]) => job);
-  const whole = jobsOf(before).filter(([job, v]) => (v === "unread" || v === "failed") && !Object.hasOwn(after ?? {}, job) && now.some(a => within(a, job, v === "unread")));
-  return { wholes: whole.map(([job]) => job), unreadThen: job => before?.[job] === "unread" || whole.some(([place, v]) => within(job, place, v === "unread")) };
+  const whole = jobsOf(before).filter(([job, v]) => (v === "unread" || v === "failed" || v === "invalid-call" || v === "failed-unread")
+    && !Object.hasOwn(after ?? {}, job) && now.some(a => within(a, job, v !== "failed")));
+  // Count a rejected call with its children. We know they did not run unless the baseline contradicts itself
+  // by also giving the child a verdict.
+  const unreadThen = job => before?.[job] === "unread" || whole.some(([place, v]) =>
+    within(job, place, v !== "failed") && (v !== "invalid-call" || Object.hasOwn(before, job)));
+  return { wholes: whole.map(([job]) => job), unreadThen };
 }
 
-// The class of a job that ran after, by its verdict then and the one it had before, where it ran before.
-const ranClass = (now, then) => {
-  const by = now === "passed" ? { passed: "passedBoth", failed: "fixedAfter" } : { passed: "failedAfter", failed: "failedBoth" };
-  return by[then] ?? (now === "passed" ? "ranAfterAlone" : "failedAfterAlone");
-};
+// One count per job (#1282). A rejected call and a failed job can share a key without being the same check.
+// A new step failure is the release's. Where the failure stood before, an unread part must still hold the cut.
+function ranClass(job, now, { was, unreadThen, otherRan }) {
+  const then = was[job];
+  if (now === "passed") return then === "passed" ? "passedBoth" : then ? "fixedAfter" : "ranAfterAlone";
+  if (now === "invalid-call") {
+    // A standing invalid call cannot excuse losing another job that ran at the same place.
+    if (then === "invalid-call" && !otherRan(job)) return "failedBoth";
+    return then === "passed" ? "failedAfter" : "failedAfterAlone";
+  }
+  if (unreadThen(job) || then === "failed-unread") return "unreadBefore";
+  if (then === "passed") return "failedAfter";
+  if (then === "failed") return now === "failed-unread" ? "unreadAfter" : "failedBoth";
+  return "failedAfterAlone";
+}
 
 // The record of a trial at `sha` on the day `day`: each project's runs, [before, after], counted, and how many baselines
 // the release's check.mjs took from a clone of the core, where the copy's could not (#1244); no pair where no project
@@ -180,7 +206,7 @@ const noneRefused = own => (own === null ? ownMend`which of the owner's projects
 function pairsOf(files) {
   const pairs = [];
   for (let i = 0; i < files.length; i += 2) {
-    const verdict = ([job, x]) => (job === RUN_FROM ? typeof x === "string" : ["passed", "failed", "stopped", "unrun", "unread"].includes(x));
+    const verdict = ([job, x]) => (job === RUN_FROM ? typeof x === "string" : MEASURED.includes(x) || ["stopped", "unrun", "unread"].includes(x));
     // (a file given from outside every repository, read in its own folder, at most the 16 MB of verdicts the daily try writes)
     const read = f => { try { const v = JSON.parse(ownText(f, { root: path.dirname(f), bound: 16 * MIB })); return v && typeof v === "object" && !Array.isArray(v) && Object.entries(v).every(verdict) ? v : null; } catch { return null; } };
     const pair = [read(files[i]), read(files[i + 1])];
