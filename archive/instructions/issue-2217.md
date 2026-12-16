@@ -14,3 +14,4 @@ The index, and how an item is written: `archive/instructions.md`.
      against the core's 1.3, read on 7 December 2026) with nothing saying so; and at a given pace of merging the wait
      grows with the work in flight (Little's law). It stands behind "Ready work has a time mark" in `tasks/tests.md`
      and its clause in "A new lane only where it merges sooner" in `roles/orchestrator.md`.
+     Changed by: #2343.

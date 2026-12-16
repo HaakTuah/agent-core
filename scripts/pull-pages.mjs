@@ -1,10 +1,11 @@
 // Shared reads for the merge measures and the scheduled review count. An unread page or branch cannot prove
 // that there were no matching pull requests. Callers keep their own page limits and stopping conditions.
-import { parseBounded } from "./guards.mjs";
+import { aBranch, parseBounded } from "./guards.mjs";
+import { timeOf } from "./moment.mjs";
 
 export function defaultBranch(repo, gh) {
   const branch = parseBounded(gh(`repos/${repo}`) || "null")?.default_branch;
-  if (typeof branch !== "string" || !branch.trim()) throw new Error("GitHub named no default branch");
+  if (!aBranch(branch)) throw new Error("GitHub named no valid default branch");
   return branch;
 }
 
@@ -15,8 +16,17 @@ export function listPage(route, gh, field = null) {
   return rows;
 }
 
-export const closedPage = (repo, page, gh) =>
-  listPage(`repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`, gh);
+export function closedPage(repo, page, gh) {
+  const rows = listPage(`repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`, gh);
+  for (const p of rows) {
+    if (p?.merged_at === null) continue;
+    if (timeOf(p?.merged_at) === null) throw new Error("GitHub gave a closed pull request with no valid merge status");
+    if (!Number.isSafeInteger(p.number) || p.number <= 0 || !aBranch(p.base?.ref)) {
+      throw new Error("GitHub gave a merged pull request with no valid number or base branch");
+    }
+  }
+  return rows;
+}
 
 // A coordinator's proposed delivery plan, never proof of incorporation. Match local PRs against the
 // open inventory, including both heads. An interrupted or contradictory plan gives no partial credit.

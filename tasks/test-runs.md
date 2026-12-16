@@ -123,17 +123,20 @@ Issue numbers refer to agent-core.
   merged past before it passes. Reason: once a pull request is ready, its checks set its pace, and in the core one
   push waited about 11 minutes, mostly on one platform's suites. Held by the shape check, which fails a mark raised
   with no reason, and by the scheduled look, whose state report gives the median.
-- **Ready work has a time mark**. By default the median hours from a pull request's last marking ready (its
-  opening, where it was never a draft) to its merge, over the last 30 merged into the default branch, stay under the
-  mark the config gives under "merge-wait", 8 where it gives none, which rises only with a reason, as "wait" does.
-  Nothing changes it. The trigger is the scheduled look, in every project that runs it: while the median stands past the mark it keeps
-  the issue "Ready pull requests wait past the mark" open, and closes it once the median is back under. The issue
-  splits each slow pull request's hours, from its timeline, into the waits for its reviews, its rounds of fixes, its
-  turn in the line, its checks and the owner (`needs-owner`), gives the sums and names the slowest
-  (`core/scripts/merge-wait.mjs`); the session that takes it decides only the fix and files it as the task (core #692,
-  point 8), and while it stands the orchestrator starts no new lane (`roles/orchestrator.md`, "A new lane only where
-  it merges sooner"), as its first line says. The monthly state report gives the measure beside the merge line's. It
-  does not mean that a pull request fails or merges past a gate for its time, that a review or a check is cut to meet
-  the mark, that a bug's fix waits, nor that a builder holds back its own fixes. Reason: a long wait from ready to
-  merge can go unseen even where a single push or turn in the line is quick. Held, in part, by the scheduled look
-  and by the shape check, as "wait" is; that the orchestrator starts no lane while the issue stands, by nothing yet.
+- **Ready work has a time mark**. By default the scheduled look takes the last 30 pull requests merged into the
+  default branch. From each wait between the last marking ready (opening if never a draft) and merge it subtracts
+  the time labeled `needs-owner`, counting each moment once. The one condition that changes it: where the timeline
+  is incomplete, the look keeps that pull request's elapsed wait and says so. The look rounds the median of those
+  waits to a tenth of an hour before comparing it with the config's "merge-wait" mark, 8 hours where it gives none,
+  raised only with a reason as "wait" is.
+  While the median exceeds the mark the look keeps "Ready pull requests wait past the mark" open. It closes the
+  issue at or below the mark. The issue splits the full elapsed wait of each pull request over the mark
+  (reviews, rounds of fixes, turn in the line, checks and the owner), gives the sums and names the slowest
+  (`core/scripts/merge-wait.mjs`). The session that takes it decides only the fix and files it as the task (core #692,
+  point 8). While it stands the orchestrator applies the lane hold and its exception for urgent defects
+  (`roles/orchestrator.md`, "A new lane only where it merges sooner"), as its first line says. The monthly state
+  report gives both medians and the elapsed 90th percentile beside the merge line's measure. It does not mean a
+  pull request fails or merges past a gate for its time, a review or check is cut or a builder holds back fixes.
+  Reason: a quick push or turn can hide a long wait, and waiting for the owner alone must never hold other work
+  (floor rule 14). Held in part by
+  the scheduled look and the shape check, as "wait" is. Nothing yet checks that the orchestrator follows the hold.
