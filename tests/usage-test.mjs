@@ -6,7 +6,8 @@ import { costMend, NO_COST } from "../scripts/pr-cost.mjs";
 import { priced, print, reading, readings, summed, sumOf, table } from "../scripts/core-cost.mjs";
 import { builderOf, familiesOf } from "../scripts/builder-trial.mjs";
 import { dollarsOf } from "../scripts/cheaper-trial.mjs";
-import { gather } from "../scripts/outcomes-read.mjs";
+import { HEADING, MEASURES, outcomesFrom } from "../scripts/outcomes.mjs";
+import { gather, report as monthly } from "../scripts/outcomes-read.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 
@@ -172,4 +173,32 @@ for (const pages of [[same, changed], [changed, same], [same, same]]) {
   else ok(!counted.has(3) && !took.size && !body && builderOf(body) === null && cost === null,
     "a family conflict suppresses coverage, comparison price, attribution and the next delta in either order");
 }
+const mending = MEASURES.find(m => m.key === "mending");
+const merged = (body, number = 23) => ({ number, body, merged_at: "2026-10-12T00:00:00Z", head: { repo: { full_name: repo } } });
+const fixes = merged("Fixes #7\n" + own), otherWork = merged(own);
+const gathered = pulls => gather({ repo, owner: "owner", pulls, issues: [{ number: 7, labels: ["bug"] }] });
+const mendingOf = pulls => mending.of(gathered(pulls), { from: 0, to: Infinity }).text;
+ok([[fixes, otherWork], [otherWork, fixes]].every(pulls => {
+  const { merged } = gathered(pulls);
+  return merged.length === 1 && merged[0].mends === null && merged[0].took === null;
+}) && gathered([fixes, fixes]).merged[0].took?.answers === 1,
+"one disputed merge has no allocation or classification, while a replay keeps its charge");
+ok([[fixes, otherWork], [otherWork, fixes], [fixes, otherWork, fixes]].every(pulls => mendingOf(pulls) === "none read, of 1") &&
+  mendingOf([fixes, fixes]) === "1 (± 2) of 1, 100%" && mendingOf([otherWork, otherWork]) === "0 (± 0) of 1, 0%",
+"repeated pages cannot decide a disputed bug closure by arrival order, while agreeing copies count once");
+const mixedRate = mendingOf([fixes, otherWork, merged("Fixes #7", 24)]);
+ok(mixedRate === "1 (± 2) of 1, 100% (1 not read)" &&
+  outcomesFrom(`**${HEADING} in 2026-10**\n  - ${mending.label}: ${mixedRate}.`)?.includes(mixedRate),
+"a disputed closure stays outside the rate and its missing count survives the project report");
+const dated = { ...fixes, created_at: "2026-10-05T00:00:00Z" };
+for (const [key, field] of [["merged_at", "when"], ["created_at", "created"]]) {
+  const different = { ...dated, [key]: "2026-10-08T00:00:00Z" };
+  ok([[dated, different], [different, dated, different]].every(pulls => {
+    const d = gathered(pulls);
+    return !d.sample.length && d.merged.length === 1 && d.merged[0][field] === null;
+  }), "contradictory " + key + " stays unknown across reordering and replay");
+}
+const gh = route => JSON.stringify(route.includes("/pulls?") ? [dated, { ...dated, merged_at: "2026-11-03T00:00:00Z" }] : []);
+ok(monthly({ repo, month: "2026-10", manifest: "", gh }).some(l => l.includes("1 merged task") && l.includes("conflicting dates")),
+"a merge with no reliable reporting month is disclosed in the report");
 done("usage snapshots");
