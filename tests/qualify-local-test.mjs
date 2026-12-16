@@ -18,22 +18,34 @@ const windows = { platform: "win32", core: { ...core, revision: () => null }, av
 const time = "20,000 Markdown files below agents (18407 ms, 20000 headings read, 20000 in Git, 40 calls, 25 worker requests)";
 const timing = { status: 0, stdout: "note the cases with links are run on Linux and macOS alone\n" + "ok   fixture\n".repeat(6) + "ok   " + time + "\nok   7 assertions on large agent tool projects\n", stderr: "" };
 const shells = { status: 0, stdout: "ok   fixture\n".repeat(7) + ["cmd", "PowerShell", "pwsh"].map(shell => ("ok   " + shell + ": fixture\n").repeat(28)).join("") + "ok   91 assertions on the Codex hooks' Windows commands\n", stderr: "" };
+const oldTime = "20,000 Markdown files below agents are read in seconds (11.7 s)";
 const result = windowsEvidence("timing", timing);
 ok(result.status === "passed" && result.seconds === 18.407 && result.calls === 40 && result.requests === 25, "complete batched work on a slow runner retains milliseconds and counts");
 ok(windowsEvidence("commands", shells).status === "passed", "all three Windows shells and a complete test passed");
+for (const end of ["\n", "\r\n"]) {
+  const check = stdout => windowsEvidence("timing", { ...timing, stdout: stdout.replaceAll("\n", end) });
+  ok(check(timing.stdout).status === "passed", "LF and CRLF both carry the complete result");
+  for (const extra of [oldTime, time.slice(0, -1), time.replace("20000 headings", "19999 headings")])
+    ok(check(timing.stdout.replace("fixture", extra)).status === "failed", "a second stress row cannot replace another assertion");
+}
+for (const separator of ["\r", "\u2028", "\u2029"]) {
+  const stdout = timing.stdout.replace(time, time + separator + "ok   " + time.replace("20000 headings", "19999 headings"));
+  ok(windowsEvidence("timing", { ...timing, stdout }).status === "failed", "an embedded line break cannot hide a conflicting count");
+}
 for (const stdout of ["", null, 0, [], "<p>", secret, "a".repeat(1048577), timing.stdout.replace("18407", "60000"),
   timing.stdout.replace("25 worker requests", "160 worker requests"),
   timing.stdout.replace("18407", "0"), timing.stdout.replace("18407", "1.5"), timing.stdout.replace("18407", "999999"),
   timing.stdout.replace("20000 headings", "19999 headings"), timing.stdout.replace("20000 in Git", "19999 in Git"),
   timing.stdout.replace("40 calls", "0 calls"), timing.stdout.replace("25 worker requests", "0 worker requests"),
   timing.stdout.replace("40 calls", "20000 calls"), timing.stdout.replace("25 worker requests", "20000 worker requests"),
-  timing.stdout.replace(", 25 worker requests", ""), timing.stdout.replace(time, "20,000 Markdown files below agents are read in seconds (11.7 s)"),
+  timing.stdout.replace(", 25 worker requests", ""), timing.stdout.replace(time, oldTime),
   timing.stdout.replace("ok   fixture", "ok   " + time), timing.stdout.replace("ok   fixture", "FAIL partial"),
   timing.stdout.replace("ok   fixture\n", ""), timing.stdout + "FAIL incomplete\n", "ok   " + time, shells.stdout]) {
   const got = windowsEvidence("timing", { ...timing, stdout });
   ok(got.status === "failed" && !JSON.stringify(got).includes(secret), "absent, wrong, overlong or incomplete evidence cannot qualify");
 }
 for (const change of [{ status: 1 }, { signal: "SIGKILL" }, { error: Error(secret) }, { stdout: shells.stdout.replace("pwsh", secret) },
+  { stdout: shells.stdout.replace("fixture", "fixture\rFAIL partial") },
   { stdout: shells.stdout.replace("91 assertions", "1 assertions") }, { stdout: shells.stdout + "ok   incomplete\n" }])
   ok(windowsEvidence("commands", { ...shells, ...change }).status === "failed", "error, timeout or missing shell cannot qualify");
 const edge = windowsEvidence("timing", { ...timing, stdout: timing.stdout.replace("18407", "59999") });

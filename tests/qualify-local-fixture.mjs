@@ -106,15 +106,15 @@ function revision() {
   } catch { return null; }
 }
 
-const timingLine = /^(ok {3}|FAIL )20,000 Markdown files below agents \((\d{1,6}) ms, (\d{1,6}) headings read, (\d{1,6}) in Git, (\d{1,6}) calls, (\d{1,6}) worker requests\)$/mu;
+const timingLine = /^(ok {3}|FAIL )20,000 Markdown files below agents \((\d{1,6}) ms, (\d{1,6}) headings read, (\d{1,6}) in Git, (\d{1,6}) calls, (\d{1,6}) worker requests\)$/u;
 
 // scratch-core's tally prints each assertion and a final count. The optional title isn't evidence.
-function complete(kind, stdout) {
-  const lines = stdout.trimEnd().split(/\r?\n/u);
+const rows = text => text.replace(/\r?\n$/u, "").split(/\r?\n/u);
+function complete(kind, lines) {
   if (kind === "timing" && lines[0] === "note the cases with links are run on Linux and macOS alone") lines.shift();
   const summary = lines.pop();
   if (!summary?.startsWith("ok   " + lines.length + " assertions on ") || !lines.every(line => line.startsWith("ok   "))) return false;
-  if (kind === "timing") return summary === "ok   7 assertions on large agent tool projects" && lines.length === 7 && lines.filter(line => timingLine.test(line)).length === 1;
+  if (kind === "timing") return summary === "ok   7 assertions on large agent tool projects" && lines.length === 7;
   // Seven declaration checks and 28 per shell (including the planted executables).
   return lines.length === 91 && ["cmd", "PowerShell", "pwsh"].every(shell =>
     lines.filter(line => line.startsWith("ok   " + shell + ": ")).length === 28);
@@ -124,10 +124,15 @@ export function windowsEvidence(kind, result) {
   const { status, error, signal, stdout, stderr } = result;
   const problem = failed("Check the named core test and local tools. No complete passing result.");
   if (error || signal || [stdout, stderr].some(s => typeof s !== "string" || Buffer.byteLength(s) > MIB)) return problem;
-  const passed = status === 0 && !stderr && complete(kind, stdout);
+  // Use the same LF or CRLF boundaries for the tally and the measurement. A lone CR
+  // or Unicode line break must never hide another row inside an assertion.
+  const out = rows(stdout), all = out.concat(rows(stderr));
+  if (all.some(line => /[\r\u2028\u2029]/u.test(line))) return problem;
+  const passed = status === 0 && !stderr && complete(kind, out);
   if (kind === "commands")
     return passed ? { status: "passed", detail: "Kit commands in cmd, Windows PowerShell and PowerShell 7 only." } : problem;
-  const measured = timingLine.exec(stdout + "\n" + stderr);
+  const stress = all.filter(line => line.includes("20,000"));
+  const measured = stress.length === 1 && timingLine.exec(stress[0]);
   if (!measured) return problem;
   const [ms, headings, blobs, calls, requests] = measured.slice(2).map(Number);
   const evidence = { seconds: ms / 1000, headings, blobs, calls, requests };
