@@ -369,7 +369,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      field read has its shape (`scripts/replay-record.mjs`: a number or a queue line's list of distinct issue numbers,
      whole commit names, a setup's name, A to D or A2, words; a key's letters U to Z mapped once each to the
      accepted setups and, for a pull request alone, the merged change, with no other label) and a record's setup and id
-     are its folder's name, a replay's base its merge's first parent in the core's clone, its start the base for setups A
+     are its folder's name, a replay's base its merge's first parent in the core's clone, the same merge in every
+     setup and a commit after its start on the replay branch. For host measures the reader requires GitHub to give
+     the pull number, a valid merge time and the exact merge. A contrary answer excludes that replay. With no answer the local diff stays
+     unverified and supplies no host measures or paired means. A short or repeated commit list supplies no rework
+     count. The tool and model are the recorded labels alone. Each build's start is the base for setups A
      and A2 and for any other the one its setup's list makes on that base, made again outside every copy from the core's
      clone (`scripts/replay-start.mjs`), so no copy's own refs, which its session can move, decide it, its replace refs
      never honoured (they would swap the start's tree), and the copy's origin/main, on its branch's line and the one that branch holds; a setup whose list is not given or does not apply
@@ -397,7 +401,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      of the folder's starts for it, npm given empty global and user settings, and only where their folder leads
      nowhere out, holds no install, shrinkwrap or `etc/`, and
      its .npmrc, package list and lock file pass what `scripts/install.mjs` holds the core's own to, else the replay
-     not read; the blind packets are written through no link out of the folder; limits: 24 issues a queue line, 9 digits
+     not read; the blind packets are written through no link out of the folder; limits: 1 merge lookup per pull request,
+     256 MiB of a host answer, 40 hexadecimal digits for a commit, 24 issues a queue line, 9 digits
      each, 1 MB of a file and of a list, 64 records a build and 64 MiB each (past them, its cost and reading not read),
      imports 5 deep from the entry file, prices of six digits, 30 minutes a run of the checks
      and 10 an install of its packages (past them, the check failed, or the replay not read); the environment's trim

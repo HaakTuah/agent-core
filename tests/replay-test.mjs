@@ -327,23 +327,96 @@ fs.symlinkSync(path.join(elsewhere, "key"), path.join(folder, "blind-key"), "dir
 const throughKey = thrownBy(() => writeBlind(folder, "seed", source));
 ok(throughBlind && throughKey && fs.existsSync(path.join(elsewhere, "7", "keep.txt")) && fs.readFileSync(path.join(elsewhere, "key", "7.json"), "utf8") === "kept\n",
   "a blind folder or key folder that is a link out of the replay folder is refused, nothing removed or written through it", String(throughBlind ?? throughKey));
+fs.unlinkSync(path.join(folder, "blind-key"));
 
 // --- the merged pull request's reviews and checks, through a stand-in host ---
 const note = (login, body) => ({ at: "2026-01-03T00:00:00Z", user: { login, type: "User" }, body });
+const original = { number: 7, merged_at: "2026-01-04T00:00:00Z", merge_commit_sha: merged, commits: 2 };
+const first = "1".repeat(40), last = "2".repeat(40);
 const answers = {
+  "repos/owner/core/pulls/7?": [original],
   "repos/owner/core/issues/7/comments?": [note("owner", "Code review: abc1234\nStance: regular.\n\nBlocking findings: 2.\nOther findings: 1.\nScore: 7 of 10.\n"),
     note("someone", "Code review: abc1234\n\nBlocking findings: 9.\nOther findings: 9.\nScore: 1 of 10.\n")],
   "repos/owner/core/pulls/7/comments?": [],
-  "repos/owner/core/pulls/7/commits?": [{ sha: "c1", parents: [{ sha: "c0" }] }, { sha: "c2", parents: [{ sha: "c1" }] }],
+  "repos/owner/core/pulls/7/commits?": [{ sha: first, parents: [{ sha: base }] }, { sha: last, parents: [{ sha: first }] }],
 };
 const pagesOf = p => { if (!(p in answers)) throw new Error(`no answer for ${p}`); return answers[p]; };
-const host = hostReader("owner/core", pagesOf, sha => [{ conclusion: sha === "c1" ? "failure" : "success" }]);
+const host = hostReader("owner/core", pagesOf, sha => [{ conclusion: sha === first ? "failure" : "success" }]);
 const mergedOn = h => readFolder(folder, source, h, () => [{ conclusion: "success" }]).rows.find(r => r.setup === "merged");
 const hosted = mergedOn(host);
 ok(hosted.blocking === 2 && hosted.other === 1 && hosted.score === 7 && hosted.twice === 1,
   "the merged pull request's row reads its reviews on the host, the owner's account's alone, and the work its checks found twice", JSON.stringify(hosted));
 const silent = mergedOn({ ...host, comments: () => { throw new Error("no answer"); } });
 ok(silent.blocking === null && silent.other === null && silent.score === null && silent.twice === 1, "a host that does not answer on the reviews leaves them not read, never none", JSON.stringify(silent));
+const incomplete = mergedOn({ ...host, commits: () => [{ sha: first, parents: [{ sha: base }] }] });
+const duplicate = mergedOn({ ...host, commits: () => Array(2).fill({ sha: first, parents: [{ sha: base }] }) });
+ok(incomplete.twice === null && incomplete.blocking === 2 && duplicate.twice === null,
+  "a truncated list of commits or a repeat in place of a commit cannot give zero work done twice");
+const unverified = mergedOn({ ...host, pull: () => { throw new Error("offline"); } });
+ok(unverified?.verified === false && unverified.blocking === null && unverified.twice === null && unverified.added === 3
+  && print(read.rows, []).includes("unverified") && !print(read.rows, []).includes("Rebuild minus original"),
+  "without a merge from the host the local diff remains available, marked unverified, with no host measures or paired means");
+const wrong = [{ number: 8 }, { merge_commit_sha: base }, { merged_at: null }, { number: "7" }, { number: 1e9 },
+  { merge_commit_sha: merged + "1" }, { merge_commit_sha: "../other" }, { merge_commit_sha: "<b>" }].map(change =>
+  readFolder(folder, source, { ...host, pull: () => ({ ...original, ...change }) }, () => []));
+ok(wrong.every(r => !r.rows.length && r.unread.some(u => u.startsWith("A-7") && u.includes("merge"))),
+  "a contrary pull number, merge or unmerged pull gives no row to the results or decision");
+
+// Two PRs, two tools, two models. PR 8 has checks but no reviews. A second build of 7 shares its host reading.
+write(source, "z.txt", "one\ntwo\nthree\nfour\nfive\n");
+const nextMerge = commit(source, "the next merged change (#8)");
+const addCopy = (pr, setup, at, sha, tool, model) => {
+  const dir = path.join(folder, `${setup}-${pr}`);
+  cloneReplay(source, dir, { branch: `replay/${pr}`, base: at });
+  write(dir, "replay.json", JSON.stringify(recordOf({ pr, setup, base: at, merged: sha, tool, model })));
+  return dir;
+};
+const another = addCopy(7, "B", base, merged, "codex", "gpt");
+const second = addCopy(8, "A", merged, nextMerge, "codex", "opus");
+git(second, "update-ref", "-d", "refs/heads/replay/8");
+const missing = readFolder(folder, source, host, () => []);
+ok(missing.rows.every(r => r.pr !== 8 && r.setup !== "B") && ["A-8", "B-7"].every(id => missing.unread.some(u => u.startsWith(id))),
+  "a missing branch and one still at its start are not builds, even with a record");
+write(another, "b.txt", "new\n");
+commit(another, "another build of 7");
+git(second, "update-ref", "refs/heads/replay/8", merged);
+write(second, "z.txt", "one\ntwo\n");
+const tip = commit(second, "build of 8");
+Object.assign(answers, {
+  "repos/owner/core/pulls/8?": [{ ...original, number: 8, merge_commit_sha: nextMerge, commits: 1 }],
+  "repos/owner/core/issues/8/comments?": [], "repos/owner/core/pulls/8/comments?": [],
+  "repos/owner/core/pulls/8/commits?": [{ sha: last, parents: [{ sha: merged }] }],
+});
+const calls = [], counted = hostReader("owner/core", route => { calls.push(route); return pagesOf(route); }, host.runsOf);
+const paired = readFolder(folder, source, counted, () => [{ conclusion: "success" }], null,
+  { results: { folder: tmp, faults: { 7: { A: true, B: false } } } });
+const of = (pr, setup) => paired.rows.find(r => r.pr === pr && r.setup === setup);
+ok(calls.length === 8 && new Set(calls).size === 8 && of(8, "A")?.tip === tip && of(8, "A").merged === nextMerge
+  && of(8, "merged")?.verified && of(8, "merged").added === 5 && of(8, "merged").blocking === null
+  && same(of(7, "A").paths, ["a.txt", "c.txt", "ok"]) && same(of(7, "merged").paths, ["a.txt", "b.txt"])
+  && of(7, "A").fixOther === 0 && of(7, "A").fixScore === 8 && of(7, "B").merged === merged,
+  "each build retains its paths, both rounds and the exact merge, with one reading of each original", JSON.stringify(calls));
+const report = print(paired.rows, paired.unread);
+ok(report.includes("recorded labels") && report.includes("later fault repeated") && report.includes("Rebuild minus original")
+  && /#7\s+A\s+claude\/opus\s+1\/1\/2\s+3\/3\s+1\/1\s+1\/0\s+2\/1\s+1\/2\s+7\/6\s+-\/-\s+2\/0\/8/u.test(report)
+  && /#8\s+A\s+codex\/opus\s+1\/0\/0\s+5\/2\s+0\/0\s+0\/0\s+-\/-/u.test(report)
+  && /\ncodex\s+2\s+-2\.50 \(2\)\s+-0\.50 \(2\)\s+-0\.50 \(2\)\s+-/u.test(report)
+  && /\nopus\s+2\s+-1\.50 \(2\)\s+0 \(2\)\s+-0\.50 \(2\)\s+-1 \(1\)/u.test(report)
+  && /\ncodex\s+2\s+.*0 \(1\)\n/u.test(report) && /\nopus\s+2\s+.*1 \(1\)\n/u.test(report),
+  "the report pairs paths, lines, work done twice and reviews by PR, gives differences over both readings only and keeps false apart from a missing later fault", report);
+const log = [];
+console.log = s => log.push(String(s));
+try { readMode(folder, { blind: false, source, host, check: "node -e 0" }, m => { throw new Error(m); }); } finally { console.log = logWas; }
+ok(log.length === 1 && log[0].includes(nextMerge) && log[0].includes(merged) && !log[0].includes("z.txt")
+  && log[0].includes("Rebuild minus original") && log[0].includes("The decision rule"),
+  "the reader prints the two comparisons and the separate pooled decision without dumping file names");
+git(source, "checkout", "-q", "--detach", base);
+write(source, "other.txt", "another merge on the same base\n");
+const sibling = commit(source, "different merge");
+write(another, "replay.json", JSON.stringify(recordOf({ ...recorded, setup: "B", merged: sibling })));
+const split = readFolder(folder, source, null, () => []);
+ok(split.unread.filter(u => u.includes("-7 (")).length === 2 && split.rows.every(r => r.pr === 8) && same(writeBlind(folder, "seed", source), ["8"]),
+  "two different merges with the same first parent for one PR leave no comparison or blind packet for it");
 
 // --- the grouping and the pairs ---
 const rows = [
