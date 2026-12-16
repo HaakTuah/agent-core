@@ -75,6 +75,16 @@ const junit = fromJunit({
 });
 ok(same(junit.map(r => [r.test, r.seconds, r.passed, r.key]), [["test/c-test.mjs", 2, true, "1.xml"], ["test/d-test.mjs", 2, false, "1.xml"], ["test/d-test.mjs", 3, false, "2.xml"], ["test/e-test.mjs", 0, null, "3.xml"]]), "a JUnit report is a run: each file's cases summed, failed where one fails or errs, and none passed where none ran", JSON.stringify(junit));
 ok(same(junit.map(r => r.cases), [{ passed: 2, failed: 0, notRun: 1 }, { passed: 0, failed: 1, notRun: 0 }, { passed: 0, failed: 1, notRun: 0 }, { passed: 0, failed: 0, notRun: 1 }]), "a case a JUnit report marks <skipped> is counted as not run, never as passed (#457, point 3)", JSON.stringify(junit));
+const example = fromJunit({ example: "<testsuite><testcase file='tests/a.mjs' time='2'><!-- <failure/> --></testcase></testsuite>" });
+ok(same(example.map(r => [r.test, r.seconds, r.cases]), [["tests/a.mjs", 2, { passed: 1, failed: 0, notRun: 0 }]]),
+  "a single-quoted JUnit case passes in two seconds despite a failure in a comment (#2789)", JSON.stringify(example));
+const hostile = fromJunit({ empty: "", wrong: ["<testcase/>"], path: `<!DOCTYPE testsuite [<!ENTITY x SYSTEM "file:///missing">]><testsuite><testcase file="&x;"/></testsuite>`,
+  bad: `<testcase time="-1"/><testcase time="1e999"/><testcase time="text"/>` });
+ok(hostile.length === 1 && hostile[0].key === "bad" && hostile[0].seconds === 0, "no report from a non-string, an empty file or entity declarations, no invalid seconds", JSON.stringify(hostile));
+const nested = fromJunit({ mixed: `<testsuite><system-out><testcase file="printed"/></system-out><testcase file="real">
+  <properties><failure/></properties><system-err><testcase file="printed"/></system-err><skipped/>
+</testcase></testsuite>` });
+ok(same(nested.map(r => [r.test, r.passed]), [["real", null]]), "only actual cases and their own outcomes count", JSON.stringify(nested));
 const beganCases = Date.now(), unclosedCases = fromJunit({
   "8.xml": `<testcase file="x"><failure/></testcase>${"<testcase>".repeat(40000)}<testcase file="x" time="2"/>`,
 });
@@ -108,6 +118,9 @@ const unweighed = record({ tests: new Set(["test/x-test.mjs"]), runs: [], alone:
 const proved = record({ tests: new Set(["test/x-test.mjs"]), runs: [], alone: new Map(), named: new Set(), proof: new Set(["test/x-test.mjs"]), screens: new Set() });
 ok(/^not weighed/.test(unweighed[0].verdict) && /^kept: the project's proof/.test(proved[0].verdict), "where no fault was counted no test is proposed, and the project's proof is kept", JSON.stringify([unweighed, proved]));
 const said = table(rows).join("\n");
+const labels = fromJunit({ xml: '<testcase classname="one&#124;two&#96;&#10;three"/>' });
+const shown = table(record({ tests: [], runs: labels, alone: new Map(), named: tests, proof: tests, screens: tests }));
+ok(shown[2].startsWith("| `one\\|two\\u0060\\nthree` | 1 | 1 | 0 |") && shown.at(-1).endsWith("`one|two\\u0060\\nthree`."), "XML labels stay in one cell and one code span in the summary", shown.join("\n"));
 ok(said.includes("| `test/b-test.mjs` |") && /Failed for no reason, each to be mended or removed, never retried in silence: `test\/b-test\.mjs` \(1\)/.test(said) && /Proposed for removal or merging.*`test\/b-test\.mjs`/.test(said) && /1 open a screen, 3 s of it/.test(said)
   && /1 reach a real clock, 4 s of it \(\d+%\); 2 start another process, 7 s of it \(\d+%\)/.test(said) && row("test/a-test.mjs").clock && row("test/d-test.mjs").process && !row("test/d-test.mjs").clock,
   "the table names each test, what fails for no reason, what is proposed, and the share of the time the tests that open a screen, reach a real clock or start another process take (#457)", said);
@@ -138,6 +151,11 @@ ok(r.status === 0 && /\| `test\/a-test\.mjs` \| 2 \| 1 \| 1 \| 0 \| 2 \| 1 \(2\.
   && /their cases 3 passed, 1 failed, 1 not run\./.test(r.out)
   && /1 reach a real clock, 2 s of it \(20%\); 1 start another process, 2 s of it \(20%\)/.test(r.out) && /\| `test\/b-test\.mjs` \| 0 .*kept: it guards a stated rule/.test(r.out),
   "a whole run reads the reports, the faults and the tests that open a screen, reach a real clock or start another process, and prints the table", r.out);
+put("large/run.xml", '<testcase file="too-long"/>');
+fs.truncateSync(path.join(dir, "large/run.xml"), 64 * (1 << 20) + 1);
+r = run(["checks/shape.json", "--junit", "large"]);
+ok(r.status === 1 && !r.out.includes("too-long") && mended(r.out, { from: projectOf() }) && !r.out.includes("    at "),
+  "a JUnit report over 64 MiB is refused unread with a mend", r.out);
 for (const [args, what] of [[["checks/shape.json", "--junit", "nowhere"], "a folder of reports that is not there"], [["checks/shape.json", "--mutation", "reports/1.xml"], "a mutation report that is no JSON"],
   [["checks/shape.json", "--repo", "o/n"], "a repository with no workflow named"], [["checks/none.json"], "no config"], [["checks/shape.json", "--every"], "a word it does not know"],
   [[awayAt], "a config outside the project"], [["checks/broken.json"], "a config that is no JSON"]]) {

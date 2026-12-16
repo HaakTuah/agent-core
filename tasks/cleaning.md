@@ -37,7 +37,7 @@ Issue numbers refer to agent-core.
   is mended by a test that catches it, and taken out by `core/scripts/strength.mjs --lower <its file>`. Its builder
   picks and shapes it so:
   - **worst first,** which means where change meets tangle: a hub or a long file that is changed often, as the look's
-    issue lists them (what the baseline lists of a file, times how often it changed);
+    issue lists them (listed entries times (changes + 1), counting history for the configured source and test paths);
   - **where the work is:** ahead of those, the files the next entries of the *progress file* will touch, so that each
     task pays back at once;
   - **safe first:** before a boundary moves, the project's tests must be able to prove that nothing changed; where

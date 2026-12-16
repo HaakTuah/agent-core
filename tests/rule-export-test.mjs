@@ -108,4 +108,13 @@ ok(both.status === 1 && both.stdout.includes("names no rule's number. Mend:") &&
   && both.stderr.match(/^From `/gmu)?.length === 1 && both.stderr.includes("Each PR has the headings")
   && both.stderr.includes("What the session core/scripts/pr-description.mjs stopped does"),
   "a missing heading alongside the number still gets its own rule and next step", both.stdout + both.stderr.slice(0, 300));
+
+fs.writeFileSync(path.join(project, "base.mjs"), "export const CAP = 1 * 1024;\n");
+fs.writeFileSync(path.join(project, "comments.json"), "[]");
+const printed = (...args) => run(project, "core/scripts/printer.mjs", process.execPath, ...args);
+const raise = printed("core/scripts/size.mjs", "--raise", "base.mjs", "comments.json");
+ok(raise.status === 1 && raise.out.includes("more than one step. Mend:") && !raise.out.includes("The check "),
+  "a failed cap raise keeps its mend without substituting other rules for the core-only size rule", raise.out);
+const usage = printed("core/scripts/security-review.mjs");
+ok(usage.status === 2 && /^usage: [^\n]*\n$/u.test(usage.out), "the exported review check keeps its usage alone", usage.out);
 done("exported rules");

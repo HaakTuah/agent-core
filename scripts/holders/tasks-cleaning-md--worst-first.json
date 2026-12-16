@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/cleaning.md: worst first",
+  "holder": "check: tests/dose-test.mjs, in part",
+  "number": "correction: looks wrong; outcome: readable"
+}

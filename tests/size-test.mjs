@@ -120,6 +120,11 @@ try {
 ok(run("--raise", same, none).status === 0 && run("--raise", same, none).out.includes("no role's cap is raised") && run("--raise", old, none).status === 0, "against a base with the same caps, or the one cap of before at the builder's, it passes with no comment");
 ok(run("--raise", lower, none).status === 1 && run("--raise", lower, none).out.includes("Leanness check:") && mended(run("--raise", lower, none).out) && run("--raise", lower, one).status === 0 && run("--raise", lower, one).out.includes("holds a leanness check's answer"), "against a base with a lower cap for a role it fails without the answer, saying the mend, and passes with it", run("--raise", lower, none).out);
 for (const r of [run("--raise"), run("--raise", same, put("bad.json", "{"))]) ok(r.status === 1 && mended(r.out), "without its files it fails, saying the mend", r.out);
+const both = put("both.mjs", caps({ ...kb, builder: kb.builder - 1 }) + `export const AGENTS = { file: "AGENTS.md", mark: ${AGENTS.mark / 1024 - 1} * 1024 };\n`);
+const live = run("--raise", both, one), given = run("--raise", both, one, none, same);
+ok(live.status === 0 && live.out.includes("the cap of builder, AGENTS.md rises one step")
+  && given.status === 0 && given.out.includes("the cap of AGENTS.md, builder rises one step"),
+  "a successful raise keeps the running or given head's cap order", live.out + given.out);
 const over = put("over.mjs", caps({ ...kb, builder: kb.builder - 2 }));
 ok(run("--raise", over, one).status === 1 && /more than one step\. Mend: set it to /.test(run("--raise", over, one).out) && mended(run("--raise", over, one).out), "a raise of more than one step fails, saying the cap to set", run("--raise", over, one).out);
 // (a copy of the core whose script's real caps are not the ones its readable block says, run as itself; and one a

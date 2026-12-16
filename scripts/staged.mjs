@@ -161,7 +161,7 @@ export function toolsSaid(record, since = null, ways = wayNames()) {
   const passed = t.filter(x => x.passed).map(x => x.tool), not = t.filter(x => !x.passed);
   const through = ways.filter(w => record.runs.some(r => r.way === w)), none = ways.filter(w => !through.includes(w));
   const said = ways.length ? ` Ways (tasks/ways.md): ${through.length ? `a run recorded through ${through.join(", ")}` : "no run recorded through any"}${through.length && none.length ? `; none yet through ${none.join(", ")}` : ""}.` : "";
-  return ` Agent tools${when}: ${passed.length ? `${passed.join(", ")} passed every case` : "none passed every case"}${not.length ? `; ${not.map(x => `${x.tool} not (${x.open.join(", ")})`).join("; ")}, so the core says of ${not.length > 1 ? "each" : "it"} only what its documentation says (tasks/tools.md)` : ""}.${said}`;
+  return ` Agent tools${when}: ${passed.length ? `${passed.join(", ")} passed every case` : "none passed every case"}${not.length ? `; ${not.map(x => `${x.tool} not (${x.open.join(", ")})`).join("; ")}, so the core says of ${not.length > 1 ? "each" : "it"} only what its documentation says (the core's core-changes/tools.md)` : ""}.${said}`;
 }
 
 // The names of the ways of running sessions, as tasks/ways.md's parts give them (ways.mjs), or none where it cannot be read.
