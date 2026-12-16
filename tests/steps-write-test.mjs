@@ -29,6 +29,7 @@ const crlf = text => text.replace(/\r?\n/gu, "\r\n"), raw = f => fs.readFileSync
 const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
 // (the one step the case asks for: steps-kit.mjs, `only`)
 const missed = lead => notDone(dir, only(lead));
+const check = () => spawnSync(process.execPath, ["core/scripts/reading-size.mjs", "checks/sizes.json"], { cwd: dir, encoding: "utf8", env: { ...process.env, SIZES_BASE: "" } });
 const dirty = () => git("status", "--porcelain", "--untracked-files=all").trim();
 commit("the starter kit");
 const kit = git("rev-parse", "HEAD").trim(), rules = ruleTexts(dir);
@@ -53,26 +54,71 @@ ok(WHOLE.every(l => STEPS.find(s => s.lead === l).write && STAGES[l]), "each ste
 // the threshold for a note. Its own mark, above "each", must come down with it too.
 {
   const f = "core-manifest.md", file = "checks/sizes.json", total = WHOLE[0], kinds = lead("11 December 2026, the kinds of a project");
+  const bytes = name => Buffer.byteLength(read(name));
+  const count = (marks, core) => Object.keys(marks.read).filter(name => name.startsWith("core/") === core).reduce((n, name) => n + bytes(name), 0);
+  const expectedTotal = marks => sizes(Object.fromEntries(Object.keys(marks.read).map(name => [name, bytes(name)]))).total;
   for (const extra of [0, 1]) {
     const marks = JSON.parse(read(file));
     STAGES[kinds].stage(dir);
     put(f, crlf(read(f) + "\n" + "x".repeat(marks.each) + "\n"));
-    const bytes = name => Buffer.byteLength(read(name));
-    const count = core => Object.keys(marks.read).filter(name => name.startsWith("core/") === core).reduce((n, name) => n + bytes(name), 0);
     marks.read[f] = bytes(f);
-    marks.total = count(false) + Math.floor((extra + 0.5) * count(true));
+    marks.total = count(marks, false) + Math.floor((extra + 0.5) * count(marks, true));
     put(file, JSON.stringify(marks, null, 2) + "\n");
     commit("the old manifest at its size mark");
     const before = missed(total).length;
     r = write();
     const after = JSON.parse(read(file)), left = missed(total);
-    const expected = sizes(Object.fromEntries(Object.keys(marks.read).map(name => [name, bytes(name)])));
+    const expected = expectedTotal(marks);
     const wrote = r.stdout.split("\n").filter(line => line.startsWith("- "));
-    ok(before === extra && r.status === 0 && !missed(kinds).length && !left.length && after.total === expected.total &&
+    ok(before === extra && r.status === 0 && !missed(kinds).length && !left.length && after.total === expected &&
       wrote.some(line => line.startsWith(`- ${total}: wrote `)) && r.stdout.indexOf(total) < r.stdout.indexOf(kinds) &&
       after.read[f] === bytes(f) && after.read[f] < marks.read[f],
     `the manifest shrinks with the kinds write: both size marks fit after one pass, the total initially ${extra ? "due" : "done"}`,
-    () => `manifest mark ${after.read[f]}, size ${bytes(f)}, total ${after.total}, expected ${expected.total}\n${r.stdout}${r.stderr}\n${report(left)}`);
+    () => `manifest mark ${after.read[f]}, size ${bytes(f)}, total ${after.total}, expected ${expected}\n${r.stdout}${r.stderr}\n${report(left)}`);
+    back();
+  }
+
+  // Step 824 increases the core's count. The original total must still come down even though the
+  // restored read list alone would leave it below the threshold.
+  {
+    const start = lead("24 November 2026, the size marks read what");
+    STAGES[start].stage(dir);
+    const marks = JSON.parse(read(file));
+    put("AGENTS.md", read("AGENTS.md") + "x".repeat(8000 - count(marks, false)));
+    put(file, JSON.stringify({ ...marks, total: 20000 }, null, 2) + "\n");
+    commit("two imports absent from the read list");
+    const before = missed(total).length;
+    r = write();
+    const after = JSON.parse(read(file)), fit = check();
+    put("AGENTS.md", read("AGENTS.md") + "x".repeat(2000));
+    const grew = check();
+    ok(before === 1 && r.status === 0 && !missed(start).length && after.total === 9216 && fit.status === 0 &&
+      grew.status === 1 && grew.stderr.includes("total 10000 bytes, past their mark of 9216"),
+    "restoring the imports keeps the original reduction and the check rejects later growth",
+    () => `total ${after.total}\n${r.stdout}${r.stderr}${fit.stderr}${grew.stderr}`);
+    back();
+  }
+
+  // A config read at startup can shrink when the kit adds its missing keys and rewrites its spacing.
+  // Place the total just at the threshold after the kinds write, before that final merge.
+  {
+    const config = "checks/copies.json", copies = JSON.parse(read(config)), marks = JSON.parse(read(file));
+    delete copies.code;
+    put(config, JSON.stringify(copies, null, 2).replaceAll('": ', '"                    : ') + "\n");
+    const old = bytes(config);
+    marks.read[config] = marks.each;
+    marks.total = count(marks, false) + Math.floor(1.5 * count(marks, true));
+    put(file, JSON.stringify(marks, null, 2) + "\n");
+    STAGES[kinds].stage(dir);
+    commit("a config counted in the total before the key merge");
+    r = write();
+    const after = JSON.parse(read(file)), left = missed(total);
+    const lines = r.stdout.split("\n").filter(line => line.startsWith("- "));
+    ok(r.status === 0 && bytes(config) < old && Array.isArray(JSON.parse(read(config)).code) && !missed(kinds).length &&
+      !left.length && after.total === expectedTotal(marks) && lines.filter(line => line.startsWith(`- ${total}:`)).length === 1 &&
+      lines.at(-1)?.startsWith(`- ${MERGED}: wrote `),
+    "the total reflects the merged config, reported once with the merge last",
+    () => `total ${after.total}, expected ${expectedTotal(marks)}\n${r.stdout}${r.stderr}\n${report(left)}`);
     back();
   }
 }
@@ -148,7 +194,6 @@ for (const missing of ["core/kinds/*.md", "core/kinds/game/*.md"]) {
   const marks = JSON.parse(read("checks/sizes.json")), [f] = Object.keys(marks.read), was = marks.read[f];
   put("checks/sizes.json", `${JSON.stringify({ ...marks, read: { ...marks.read, [f]: Math.max(was, marks.each) + 4096 } }, null, 2)}\n`);
   commit("a mark past its file");
-  const check = () => spawnSync(process.execPath, ["core/scripts/reading-size.mjs", "checks/sizes.json"], { cwd: dir, encoding: "utf8", env: { ...process.env, SIZES_BASE: "" } });
   const failed = check().status;
   r = write();
   ok(failed === 1 && check().status === 0 && JSON.parse(read("checks/sizes.json")).read[f] === Math.max(fs.statSync(path.join(dir, f)).size, marks.each) && r.stdout.includes("wrote `checks/sizes.json`"),
