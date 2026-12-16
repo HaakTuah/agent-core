@@ -9,9 +9,13 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { kits } from "../scripts/converge.mjs";
+import { CORE } from "../scripts/core-address.mjs";
+import { kind } from "../scripts/fresh.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { parserLeftOut } from "../scripts/packages.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
+import { project } from "../scripts/steps.mjs";
 
 let failed = 0;
 const ok = (cond, what, detail = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) { failed++; if (detail) console.log(`     ${detail.replaceAll("\n", "\n     ")}`); } };
@@ -23,9 +27,9 @@ try {
   const put = (f, body) => { fs.mkdirSync(path.join(dir, path.dirname(f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), body); };
   const g = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   const commit = what => { g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", what); return g("rev-parse", "HEAD").trim(); };
-  fs.mkdirSync(path.join(dir, "core/scripts"), { recursive: true });
-  for (const f of ["copies.mjs", "removal-retries.mjs", "copies-tests.mjs", "whole-output.mjs", "blobs.mjs", "guards.mjs", "own-mend.mjs", "rule-files.mjs", "runs-by-itself.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "schemas.mjs", "core-owned.mjs", "copies-values.mjs", "code-shape-lexer.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
-  fs.cpSync(path.join(here, "schemas"), path.join(dir, "core/scripts/schemas"), { recursive: true });
+  // (the kit and its readers at this pin, with no installer for the missing-packages case below)
+  for (const part of ["scripts", "setup", "floor", "roles", "tasks", "tools", "kinds"])
+    fs.cpSync(path.join(here, "..", part), path.join(dir, "core", part), { recursive: true, filter: f => path.basename(f) !== "install.mjs" });
   fs.cpSync(path.join(here, "..", ".packages"), path.join(dir, "core/.packages"), { recursive: true, filter: parserLeftOut });
   fs.copyFileSync(path.join(here, "..", ".gitignore"), path.join(dir, "core/.gitignore")); // (the copy's own: the installed packages, each install's, are no file of the project's)
   put("AGENTS.md", `# A project\n\n${SAID}.\n`);
@@ -41,8 +45,8 @@ try {
   spawnSync(process.execPath, ["core/scripts/copies.mjs", "checks/copies.json", "--first"], { cwd: dir });
   put(".kiro/steering/own.md", `# Steering\n\n${SAID}.\n`);
   const base = commit("base");
-  const check = (env = {}, ...flags) => {
-    const r = spawnSync(process.execPath, ["core/scripts/copies.mjs", "checks/copies.json", ...flags], { cwd: dir, encoding: "utf8", env: { ...process.env, COPIES_BASE: "", ...env } });
+  const check = ({ copy = "core/", ...env } = {}, ...flags) => {
+    const r = spawnSync(process.execPath, [`${copy}scripts/copies.mjs`, "checks/copies.json", ...flags], { cwd: dir, encoding: "utf8", env: { ...process.env, COPIES_BASE: "", ...env } });
     return { status: r.status, out: `${r.stdout}${r.stderr}` };
   };
   const OLD = /^note an old copy in an agent tool's file, not yet in the baseline: (AGENTS\.md:3-3 and \.kiro\/steering\/own\.md:3-3|\.kiro\/steering\/own\.md:3-3 and AGENTS\.md:3-3) /m;
@@ -60,13 +64,26 @@ try {
   g("rm", "-q", "-f", ".agents/rules/new.md");
   // (a copy whose every place is an entry file the core writes whole, as the starter kit writes them, is the kit's own
   // text: noted, failing nothing, though the base did not hold it; #1083)
-  const KIT = "a file added to those lines is added here in the same pull request as the core asks";
-  put(".kiro/steering/core.md", `# The core, for Kiro\n\n${KIT}.\n`);
-  put(".agents/rules/core.md", `# The core, for Antigravity\n\n${KIT}.\n`);
+  const kiro = ".kiro/steering/core.md", other = ".agents/rules/core.md";
+  put("core-manifest.md", `Core: ${CORE} at ${"a".repeat(40)}, copied whole under core/ (never edited here).\n`);
+  put(".agents/rules/own.md", "# Antigravity\n");
+  const p = project(dir), kit = new Map(kits(p, null, kind(p, {})).kit);
+  put(kiro, kit.get(kiro));
+  put(other, kit.get(other));
   g("add", "-A");
   r = check({ COPIES_BASE: base });
   ok(r.status === 0 && /^note a copy in the core's own files, as the starter kit writes them: [^\n]*\.kiro\/steering\/core\.md[^\n]*the core's text, failing nothing$/m.test(r.out), "a copy between two entry files the core writes whole, which the base did not hold, is noted as the kit's text and fails nothing", r.out);
-  g("rm", "-q", "-f", ".kiro/steering/core.md", ".agents/rules/core.md");
+  // (#1103: the shared words still match after a one-byte edit outside them, but the file is now the project's)
+  const fails = why => {
+    const result = check({ COPIES_BASE: base });
+    ok(result.status === 1 && mended(result.out) && /^FAIL: a new copy: .*\.kiro\/steering\/core\.md.*Mend: keep it in the one place/m.test(result.out) && !/the core's text, failing nothing/u.test(result.out), why, result.out);
+  };
+  put(kiro, kit.get(kiro) + " ");
+  fails("one changed entry file beside an exact one fails with the copy's mend");
+  put(kiro, kit.get(kiro));
+  g("rm", "-q", "-f", ".agents/rules/own.md");
+  fails("even the template's words are the project's where the kit writes no part for that tool");
+  g("rm", "-q", "-f", kiro, other, "core-manifest.md");
   put("GEMINI.md", `# Gemini\n\n${SAID}.\n`);
   g("add", "-A");
   r = check({ COPIES_BASE: base });
@@ -214,5 +231,59 @@ try {
       ok(!/TypeError|at file:/.test(odd.out) && /::warning::The config's shape was not checked/.test(odd.out) && !/AGENTS\.md/.test(odd.out), "and lists of the wrong shape are read as no paths, and a proseFromSecurity that is not true reads no rule file, never crashing", odd.out);
     } finally { fs.renameSync(aside, packages); }
   }
+
+  // (a carried kit names the same copy in both manifests, and the library pins it)
+  const copy = "lib/core/", manifest = "core-manifest.md", libraryManifest = `lib/${manifest}`;
+  fs.mkdirSync(path.join(dir, "lib"));
+  fs.renameSync(path.join(dir, "core"), path.join(dir, copy));
+  removeScratch(path.join(dir, copy, ".packages/node_modules"));
+  const pin = "a".repeat(40), carried = `Core: ${CORE}, carried by lib/ under ${copy} (never edited here).\n`;
+  const pinned = (at, sha = pin) => `Core: ${CORE} at ${sha}, copied whole under ${at} (never edited here).\n`;
+  const copiesOf = prose => put("checks/copies.json", JSON.stringify({ baseline: "checks/copies-baseline.json", code: [], prose, proseFromSecurity: false }));
+  put(manifest, pinned(copy));
+  put(".agents/rules/own.md", "# Antigravity\n");
+  copiesOf([kiro, other]);
+  put("checks/copies-baseline.json", JSON.stringify({ windows: {} }));
+  const nested = project(dir), nestedKit = new Map(kits(nested, null, kind(nested, {})).kit);
+  put(kiro, nestedKit.get(kiro));
+  put(other, nestedKit.get(other));
+  g("add", "--", manifest, kiro, other);
+  const credit = /the core's text, failing nothing/u, unchecked = /::warning::The config's shape was not checked/u;
+  const refused = result => result.status === 1 && /^FAIL: a new copy: .*Mend: keep it in the one place/m.test(result.out) && !credit.test(result.out);
+  r = check({ copy });
+  ok(r.status === 0 && credit.test(r.out) && unchecked.test(r.out), "a directly pinned copy at a nested path gets the kit note even without installed packages", r.out);
+  put(manifest, carried);
+  put(libraryManifest, pinned("core/"));
+  r = check({ copy });
+  ok(r.status === 0 && credit.test(r.out) && unchecked.test(r.out), "a consistently pinned carried copy gets the kit note even without installed packages", r.out);
+  for (const [line, why] of [["", "the library names no pin"], [pinned("other/"), "the manifests name different paths"]]) {
+    put(libraryManifest, line);
+    r = check({ copy });
+    ok(refused(r) && unchecked.test(r.out), `a carried copy fails with the copy's mend when ${why}`, r.out);
+  }
+
+  // (both manifests can name the same pin, so pin-bearing outputs from the kit get the same decision)
+  const look = ".github/workflows/look.yml", deleteMerged = ".github/workflows/delete-merged-branches.yml";
+  const publicOnly = ".github/workflows/codeql.yml", otherPin = "b".repeat(40);
+  for (const file of [look, deleteMerged, publicOnly]) put(file, nestedKit.get(file));
+  g("add", "--", look, deleteMerged, publicOnly);
+  copiesOf([look, deleteMerged]);
+  put(manifest, pinned(copy));
+  r = check({ copy });
+  ok(r.status === 0 && credit.test(r.out), "exact workflows with a direct pin get the kit note", r.out);
+  put(manifest, pinned(copy, otherPin));
+  r = check({ copy });
+  ok(refused(r), "workflows written at a different direct pin fail with the copy's mend", r.out);
+  put(manifest, carried);
+  put(libraryManifest, pinned("core/"));
+  r = check({ copy });
+  ok(r.status === 0 && credit.test(r.out), "exact workflows with a carried pin get the kit note", r.out);
+  put(libraryManifest, pinned("core/", otherPin));
+  r = check({ copy });
+  ok(refused(r), "workflows written at a different carried pin fail with the copy's mend", r.out);
+  put(libraryManifest, pinned("core/"));
+  copiesOf([look, publicOnly]);
+  r = check({ copy });
+  ok(refused(r), "an exact public-only workflow fails with the copy's mend when repository privacy is unknown", r.out);
 } finally { removeScratch(dir); }
 process.exit(failed ? 1 : 0);
