@@ -120,6 +120,7 @@ The index, and how an item is written: `archive/instructions.md`.
      package, and the cost comes later as upkeep and as bugs in readers written by hand; point 6 gained its search on 17
      November. It stands behind "A job a maintained package does is done by it" in `tasks/code-shape.md` and its
      pointers in `roles/shared/how-to-work.md` and the review guidelines.
+     Changed by: #534.14.
 
 256. **17 November 2026**, #593, point 7. A trial of a maintained tool in the place of a part of the project's own runs
      the tool on the case of each bug filed against that part, taken from the test cases its merged fix added or
