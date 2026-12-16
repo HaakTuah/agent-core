@@ -291,12 +291,14 @@ export function context(cwd = process.cwd(), root = ROOT) {
 function failedRules(applicable, ctx, check, report) {
   const holders = named(ROOT).named;
   const fallback = () => ofCheck(applicable, holders, check);
-  if (check !== "scripts/pr-description.mjs" || !report) return fallback();
+  if (!report || !["scripts/pr-description.mjs", "scripts/size.mjs", "scripts/security-review.mjs"].includes(check)) return fallback();
   let keys;
   try { keys = parseBounded(report); } catch { return fallback(); }
   if (!Array.isArray(keys)) return fallback();
+  if (!keys.length) return [];
   // Some entries name the part directly. The core's own workflow holds its extra headings and numbers.
-  const parts = [check, "scripts/pr-line.mjs", "scripts/pr-head.mjs", "scripts/pr-obvious.mjs", ".github/workflows/own-description.yml"];
+  const parts = [check];
+  if (check === "scripts/pr-description.mjs") parts.push("scripts/pr-line.mjs", "scripts/pr-head.mjs", "scripts/pr-obvious.mjs", ".github/workflows/own-description.yml");
   // The archive omits the core's own rule files but keeps their holder entries. A project can ask
   // for "What holds it" and fail the number check without taking the core's own rule for it.
   const registry = ctx.copy ? Object.keys(holders).map(key => ({ key })) : ctx.all;

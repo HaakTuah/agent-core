@@ -172,7 +172,7 @@ function main(argv) {
  *  workflow's own step that runs no script, and a project's own check, give none. Where the script is the one wrapper,
  *  shape.mjs with --suite, the program after its "--" is read in its place: a test or a project's command it runs
  *  gives none, and the wrapper's own failure gives none either, since the status does not say which failed. A check
- *  that takes "--" of its own keeps its rules. A marked list from the description check selects the rules for its failed parts.
+ *  that takes "--" of its own keeps its rules. A check can send a marked list of the rules its failed parts hold.
  *  The printer ends it with failedAbove. */
 export async function ruleOf(cmd, args, cwd = process.cwd(), rules) {
   const all = [cmd, ...args].map(String), script = all.find(a => /\.(?:mjs|cjs|js|sh)$/u.test(a));
