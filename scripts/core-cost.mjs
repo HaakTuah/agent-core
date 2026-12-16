@@ -10,7 +10,8 @@
 // and prints, week by week, how many of each merged, the share that was the core's upkeep (sync and upkeep together)
 // and the lines of its own work that changed. With --split it prints the same for all before a day and all from it
 // on, as for the day the project took the core. Weeks and days are UTC's. With --cost it also reads each pull request's description (gh, page by
-// page) for the line session-cost.mjs prints, and says what a pull request took: the answers and output tokens of its
+// page) for the line session-cost.mjs prints. A snapshot alone adds coverage, never an allocation.
+// What a pull request took: the answers and output tokens of its
 // own share, where the line gives one (#1051), else what its session's line rose by since that session's pull request
 // before it. That line was no steady count before
 // session-cost.mjs kept a tally of its own (a session's record can lose answers, and the line then dropped), and
@@ -23,6 +24,7 @@
 //
 //   node core/scripts/core-cost.mjs [--since YYYY-MM-DD] [--split YYYY-MM-DD] [--cost] [--cap] [--pulls <n,n,...>]
 import { execFileSync } from "node:child_process";
+import { scoped } from "./pr-cost.mjs";
 import { CORE } from "./core-address.mjs";
 import { ruleFiles } from "./rule-files.mjs";
 import { started } from "./started.mjs";
@@ -71,6 +73,10 @@ const LINE = new RegExp(String.raw`^Session so far: ${COUNTS}(?: This pull reque
 const countsOf = found => { const [answers, input, written, read, out] = found.map(n => Number(n.replace(/,/g, "")));
   return [answers, input, written, read, out].every(Number.isSafeInteger) ? { answers, input, written, read, out } : null; };
 export function reading(body) {
+  return scoped(body) === null ? allocation(body) : null;
+}
+
+function allocation(body) {
   const m = LINE.exec(String(body ?? ""));
   const whole = m && countsOf(m.slice(1, 6));
   return whole && { ...whole, own: m[6] === undefined ? null : countsOf(m.slice(6, 11)) };
@@ -87,7 +93,10 @@ export const sessionOf = body => [...String(body ?? "").matchAll(/claude\.ai\/co
 export function readings(rows, repo, oldest) {
   // (a number that is no whole number GitHub could give, text "12" or one past the safe integer, is read as none)
   return rows.filter(([number, from]) => Number.isSafeInteger(number) && number > 0 && number >= oldest && String(from ?? "").toLowerCase() === repo.toLowerCase())
-    .map(([number, , body]) => ({ number, session: sessionOf(body), reading: reading(body) }));
+    .map(([number, , body]) => {
+      const snapshot = scoped(body);
+      return { number, session: sessionOf(body), reading: snapshot === null ? allocation(body) : null, observed: snapshot === true };
+    });
 }
 
 // What each pull request took: `pulls` are { number, session, reading } in any order. A line that gives the pull
@@ -136,7 +145,7 @@ export function cap(merged, took) {
 }
 
 // A sum as one line: what it is, then the answers, output tokens and tokens carried in, and how many were priced.
-export const summed = (what, s) => `${what}: ${s.answers.toLocaleString("en-US")} answers, ${s.out.toLocaleString("en-US")} output tokens, ${s.into.toLocaleString("en-US")} tokens carried in, from ${s.priced} of ${s.of} pull requests priced (a floor: one not priced adds nothing).`;
+export const summed = (what, s) => !s.priced ? `${what}: unknown, 0 of ${s.of} pull requests priced.` : `${what}: ${s.answers.toLocaleString("en-US")} answers, ${s.out.toLocaleString("en-US")} output tokens, ${s.into.toLocaleString("en-US")} tokens carried in, from ${s.priced} of ${s.of} pull requests priced (a floor: one not priced adds nothing).`;
 
 // The pull requests --pulls names, as numbers, or null where it is not given; `fail` where it names none.
 export function pullsOf(argv, fail) {
@@ -160,10 +169,12 @@ export function table(merged, groupOf) {
   const rows = new Map();
   for (const m of merged) {
     const key = groupOf(m);
-    const row = rows.get(key) ?? { key, all: 0, own: 0, sync: 0, upkeep: 0, update: 0, lines: 0, took: { own: [], core: [] }, unpriced: 0 };
+    const row = rows.get(key) ?? { key, all: 0, own: 0, sync: 0, upkeep: 0, update: 0, lines: 0, took: { own: [], core: [] }, unpriced: 0, observed: 0 };
     row.all++; row[m.kind]++; row.lines += m.lines;
-    if (!m.took) row.unpriced++;
-    else if (m.kind !== "update") row.took[m.kind === "own" ? "own" : "core"].push(m.took);
+    if (!m.took) {
+      row.unpriced++;
+      if (m.observed) row.observed++;
+    } else if (m.kind !== "update") row.took[m.kind === "own" ? "own" : "core"].push(m.took);
     rows.set(key, row);
   }
   return [...rows.values()].sort((a, b) => a.key < b.key ? -1 : 1);
@@ -178,13 +189,13 @@ export function grid(lines) {
 export function print(rows, cost) {
   const pct = (a, b) => b ? `${Math.round(100 * a / b)}%` : "-";
   const head = ["", "merged", "own", "sync", "upkeep", "update", "the core's share", "own lines"];
-  if (cost) head.push("own PR: answers", "out tokens", "core PR: answers", "priced");
+  if (cost) head.push("own PR: answers", "out tokens", "core PR: answers", "priced", "scoped only", "unknown");
   const lines = [head, ...rows.map(r => {
     const row = [r.key, r.all, r.own, r.sync, r.upkeep, r.update, pct(r.sync + r.upkeep, r.all), r.lines];
     if (cost) {
       const med = (list, k) => { const v = median(list.map(t => t[k])); return v === null ? "-" : Math.round(v).toLocaleString("en-US"); };
       const of = (list, k) => list.length ? `${med(list, k)} (of ${list.length})` : "-";
-      row.push(of(r.took.own, "answers"), med(r.took.own, "out"), of(r.took.core, "answers"), `${r.all - r.unpriced} of ${r.all}`);
+      row.push(of(r.took.own, "answers"), med(r.took.own, "out"), of(r.took.core, "answers"), `${r.all - r.unpriced} of ${r.all}`, r.observed, r.unpriced - r.observed);
     }
     return row.map(String);
   })];
@@ -266,7 +277,7 @@ function tookFrom(repo, merged) {
     pulls.push(...readings(rows, repo, oldest));
     if (rows.length < 100 || rows.some(([number]) => number < oldest)) break;
   }
-  return priced(pulls);
+  return { took: priced(pulls), seen: new Set(pulls.filter(p => p.observed || p.reading).map(p => p.number)) };
 }
 
 const fail = msg => { console.error(`FAIL: ${msg}`); process.exit(1); };
@@ -275,8 +286,11 @@ const fail = msg => { console.error(`FAIL: ${msg}`); process.exit(1); };
 // either is given (sums()).
 function addCosts(merged, repo, capped, named) {
   if (!repo) fail("--cost: the repository is not known (GITHUB_REPOSITORY, or origin's address)");
-  const took = tookFrom(repo, merged);
-  for (const m of merged) m.took = took.get(m.number) ?? null;
+  const { took, seen } = tookFrom(repo, merged);
+  for (const m of merged) {
+    m.took = took.get(m.number) ?? null;
+    m.observed = seen.has(m.number);
+  }
   return sums(merged, took, capped, named);
 }
 
@@ -300,7 +314,7 @@ function main(argv) {
   const rows = table(merged, groupOf);
   if (split) rows.sort((a, b) => a.key.startsWith("before") ? -1 : 1);
   console.log(print(rows, cost));
-  if (cost) console.log("\nAnswers and output tokens are the median of the pull requests that could be priced (of how many: in brackets), and a floor: a session's line can lose answers. A core PR is a sync or other upkeep.");
+  if (cost) console.log("\nAnswers and output tokens are the median of the pull requests that could be priced (of how many: in brackets), and a floor: a session's line can lose answers. Scoped only means a session or thread reading with no allocation. Unknown means no usable reading. A core PR is a sync or other upkeep.");
 }
 
 if (started(import.meta.url)) main(process.argv.slice(2));

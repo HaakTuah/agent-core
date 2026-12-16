@@ -1,0 +1,80 @@
+// The launcher and PR readers on invented App Server v2 and ccusage 20.1.3 reports.
+// The CLI and its isolation from the Claude tally are in session-cost-test.mjs.
+import { observation, observedLine, usageLine } from "../scripts/usage.mjs";
+import { costMend, NO_COST } from "../scripts/pr-cost.mjs";
+import { priced, print, reading, readings, summed, sumOf, table } from "../scripts/core-cost.mjs";
+import { tally } from "../scripts/scratch-core.mjs";
+
+const { ok, done } = tally();
+const expectedId = "33333333-3333-4333-8333-333333333333";
+const wrap = (source, snapshot) => ({ source, snapshot, expectedId });
+const line = envelope => usageLine(JSON.stringify(envelope));
+const total = { inputTokens: 4100, cachedInputTokens: 1100, outputTokens: 300, totalTokens: 4400, reasoningOutputTokens: 75 };
+const thread = (counts = total) => wrap("codex-thread", { threadId: expectedId, turnId: "private",
+  tokenUsage: { total: counts, last: { ...total, outputTokens: 250, totalTokens: 4350 }, modelContextWindow: 12000 } });
+const whole = line(thread());
+ok(whole === "Observed tokens (Codex thread): input 4100, read 1100, written unknown, output 300, reasoning 75, total 4400." &&
+  observedLine(whole), "the cumulative thread snapshot alone, including reasoning once, with no inferred cache write count");
+ok(line(thread({ ...total, cacheWriteInputTokens: 44 })) === whole.replace("written unknown", "written 44"),
+  "a cache write is a breakdown of input, never added again");
+const account = (...groups) => wrap("codex-account", { summary: { lifetimeTokens: 125000 },
+  threadUsage: { threadId: expectedId, estimatedUsageCreditsMicros: 7000, nativeUsageUsdMicros: 40, groups } });
+const group = { model: "model-one", reasoningEffort: "high", speed: "normal", inputTokens: 10, cachedInputTokens: 6,
+  netNewInputTokens: 4, outputTokens: 2, totalTokens: 12, estimatedUsageCreditsMicros: 5000 };
+const other = { ...group, reasoningEffort: "low", outputTokens: 3, totalTokens: 13, cachedInputTokens: null };
+const mixed = account(group, other), details = observation(mixed);
+ok(line(mixed) === "Observed tokens (Codex thread estimate): input 20, read unknown, written unknown, output 5, reasoning unknown, total 25." &&
+  details?.groups[0].model === group.model && details.groups[1].effort === "low" && !JSON.stringify(details).includes(expectedId),
+"distinct account groups, partial cache unknown, no credits, account totals or private identifiers, local observed settings");
+ok(line(account({ totalTokens: 0 })).includes("output unknown, reasoning unknown, total 0.") &&
+  line(account({ inputTokens: 1 })).endsWith("total unknown."), "measured zero and missing counts stay distinct");
+ok(!line(account(group, group)) && !line(account(group, { ...group, totalTokens: 50 })) &&
+  !line(account({ ...group, netNewInputTokens: 0 })) && !line(account({ ...group, model: "../../private" })),
+"conflicting totals, duplicate groups, inconsistent net input or unsafe metadata cannot supply evidence");
+
+const claudeModel = { modelName: "claude-sonnet-4", cacheCreationTokens: 950, cacheReadTokens: 1800, inputTokens: 6000, outputTokens: 600 };
+const claude = wrap("ccusage-claude", { sessionId: expectedId, totalTokens: 9350, modelBreakdowns: [claudeModel],
+  entries: [{ ...claudeModel, model: "private" }] });
+const sessionFile = "rollout-2026-10-01T12-00-00-" + expectedId, directory = "2026/10/01";
+const row = { inputTokens: 3000, cacheReadTokens: 1100, cacheCreationTokens: 0, outputTokens: 300, reasoningOutputTokens: 75, totalTokens: 4400 };
+const codex = wrap("ccusage-codex", { sessionId: directory + "/" + sessionFile, directory, sessionFile, ...row, models: { "gpt-5.2": row } });
+ok(line(claude) === "Observed tokens (ccusage Claude session): input 8750, read 1800, written 950, output 600, reasoning unknown, total 9350." &&
+  line(codex) === whole.replace("Codex thread", "ccusage Codex session").replace("written unknown", "written 0"),
+"the selected ccusage models counted once, never their overlapping entries or totals");
+ok(!line(wrap(codex.source, { ...codex.snapshot, sessionId: expectedId })) &&
+  !line(wrap(codex.source, { ...codex.snapshot, reasoningOutputTokens: 0 })) &&
+  !line(wrap(claude.source, { ...claude.snapshot, totalTokens: 0 })), "a session file, a session id and counts must agree");
+for (const e of [thread(), mixed, claude, codex]) {
+  const one = line(e);
+  ok(one && costMend("text\r\n" + one) === null && !reading(one) && !line({ ...e, expectedId: expectedId.replace("3", "4") }) &&
+    !line({ ...e, requested: "high" }) && !line({ ...e, snapshot: { ...e.snapshot, ...account(group).snapshot, ...thread().snapshot } }),
+  e.source + " binds to one expected session, gives no answers or allocation and rejects mixed sources");
+}
+ok([null, [], true, {}, thread({}), account(), account(null), account({ totalTokens: null }), wrap("codex-account", { summary: {} }),
+  wrap("codex-thread", { rateLimits: {} }), wrap("other", thread().snapshot)].every(v => !line(v)),
+"missing evidence, non-objects, limits, summaries and unfamiliar sources are unknown");
+ok(["", "{", JSON.stringify(thread()) + "\n" + JSON.stringify(thread()), JSON.stringify(thread()).replace('"total":', '"total":null,"total":')]
+  .every(text => usageLine(text) === ""), "empty, broken, concatenated or duplicate-key JSON gives no line");
+ok(["<script>", "../../etc", -1, 1.5, Number.MAX_SAFE_INTEGER + 1, "1", {}, null, 301].every(reasoningOutputTokens =>
+  !line(thread({ ...total, reasoningOutputTokens }))) && !line(thread({ ...total, cachedInputTokens: 4101 })),
+"markup, paths, non-counts, unsafe numbers and impossible subtotals are refused");
+ok(!line(account({ model: "a", totalTokens: Number.MAX_SAFE_INTEGER }, { model: "b", totalTokens: 1 })) &&
+  !line(account({ model: "a", inputTokens: 1 }, { model: "b", outputTokens: 1 })) &&
+  !line(wrap(codex.source, { ...codex.snapshot, reasoningOutputTokens: null, models: { x: { ...row, reasoningOutputTokens: null } } })),
+"overflow, disjoint partial evidence and a missing required count never turn into measured totals");
+const legacy = "Session so far: 3 answers; tokens in 10, cache written 1, cache read 1, out 5.";
+ok([whole.slice(0, -1), whole.replace("4400", "zero"), whole.replace("300", "75"), whole.replace("75", "unknown"),
+  whole + "\n" + legacy, whole + "\n" + whole, whole + "\n" + NO_COST].every(body => costMend(body) && !reading(body)),
+"neither a cut or impossible line nor overlapping evidence passes as a report");
+const repo = "owner/project";
+const pulls = readings([[1, repo, legacy], [2, repo, whole], [3, repo, NO_COST], [4, "fork/project", whole]], repo, 1);
+const allocations = priced(pulls);
+const rows = table(pulls.map(p => ({ kind: "own", lines: 1, observed: p.observed || p.reading, took: allocations.get(p.number) })), () => "all");
+ok(!allocations.size && pulls.length === 3 && pulls[1].observed && rows[0].observed === 2 &&
+  /0 of 3 +2 +1$/u.test(print(rows, true)) && summed("cost", sumOf(allocations, [2])).includes("unknown"),
+"coverage distinguishes two scoped readings from missing evidence without pricing any or taking a fork's report");
+const history = readings([legacy, whole, legacy.replace("3 answers", "6 answers"), legacy.replace("3 answers", "9 answers")]
+  .map((body, i) => [i + 1, repo, body + "\nclaude.ai/code/session_private"]), repo, 1);
+const later = priced(history);
+ok(later.size === 1 && later.get(4)?.answers === 3, "a snapshot interrupts legacy deltas and later known allocations still work");
+done("usage snapshots");
