@@ -73,6 +73,7 @@ import { FOLDER, NOTICE, notesAt } from "../scripts/sync-notes.mjs";
 import { ASIDE } from "../scripts/sync-pins.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { licenceOk } from "../scripts/licences.mjs";
+import { answerOf, growthSaid, said as measureSaid } from "../scripts/adoption.mjs";
 import { compared } from "../scripts/release-trial.mjs";
 import { adoptionAnswerOf } from "../scripts/trial-adoption.mjs";
 import { evaluate, pathsLetThrough, runWorkflow } from "../scripts/workflow-run.mjs";
@@ -228,10 +229,22 @@ console.log(`the releases started from: ${starts.map(t => `${t} (${git(theCore, 
 // to this core; its seconds to that verdict and the bytes a builder reads at its start are read beside the newest
 // release's, whose growth the script names and fails nothing on (that reading: tests/init-test.mjs).
 if (inPart("newer", KIND_JS)) {
+  const hasGrowthSummary = (out, adoption) => Array.isArray(adoption?.grew)
+    && out.split(/\r?\n/u).includes(growthSaid(adoption, names => `grew: ${names}, to be named to the owner with the release`));
+  const current = { sha: head, verdict: "attached: yes", seconds: 10, bytes: 39000 };
+  const previous = { ...current, sha: "1".repeat(40) };
+  const stopped = { ...previous, verdict: null, seconds: 0, wrong: "starter stopped" };
+  const name = starts.at(-1);
+  for (const before of [{ ...previous, bytes: null }, stopped, { ...stopped, bytes: null }]) {
+    const { adoption } = adoptionAnswerOf(answerOf(current, before, name), head);
+    const summary = measureSaid(current, before, name).lines.join("\n");
+    ok(hasGrowthSummary(summary, adoption) && !hasGrowthSummary("neither grew", adoption),
+      "the upgrade check accepts the summary when baseline evidence is missing", summary);
+  }
   const m = node(theCore, path.join(theCore, "scripts", "adoption.mjs"));
   const line = /^taking the core at ([0-9a-f]{7}): attached: yes in [\d.]+ s from an empty repository; a builder reads \d+ bytes at its start$/mu.exec(m.out);
-  ok(m.status === 0 && line?.[1] === head.slice(0, 7) && m.out.includes(`\nbeside ${starts.at(-1)} (`) && /^(neither grew|grew: .*)$/mu.test(m.out) && git(theCore, "worktree", "list").split("\n").length === 1, `taking the core at the commit under test ends with attached: yes, timed and its builder's start read beside ${starts.at(-1)}'s, the worktrees taken out again`, m.out);
   const { adoption } = adoptionAnswerOf(m.out, head);
+  ok(m.status === 0 && line?.[1] === head.slice(0, 7) && m.out.includes(`\nbeside ${name} (`) && hasGrowthSummary(m.out, adoption) && git(theCore, "worktree", "list").split("\n").length === 1, `taking the core at the commit under test ends with attached: yes, timed and its builder's start read beside ${name}'s, the worktrees taken out again`, m.out);
   ok(adoption?.verdict === "attached: yes" && adoption.beside === String(starts.at(-1)) && Array.isArray(adoption.grew), "its last line is what a release's trial records of it, read by the trial's own reader (#1113)", m.out);
   console.log(m.out.trim());
 }
