@@ -2,11 +2,11 @@
 // (#696): a path of thousands of folders, thousands of links below agents, tens of thousands of Markdown files below
 // agents. Each case a made-up project in a temporary git repository, never a real one, built in one `git fast-import`,
 // and run as the command runs it. The path's is held by memory (the run's heap is bounded, so the cost of its depth
-// shows as a crash and not as a number of seconds); the others by time, in bounds a run on a slow machine keeps well
-// within and the reading before #696's fix (a round trip to git for each file) passed twice over. The listing's folders are
-// held against their definition on a small tree.
+// shows as a crash), the files by observed reads and Git round trips, the Unix links by time (#2450, 16.4 s
+// before the fix and 1.4 s after). The listing's folders are held against their definition on a small tree.
 //
 //   node tests/agent-tools-large-test.mjs
+import { batched, FILES, MINUTE } from "./agent-tools-work.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -69,9 +69,19 @@ for (const [n, what] of [[300, "a path 300 folders deep, a file on each"], [1500
 // ---- thousands of Markdown files below agents ----
 {
   const files = {};
-  for (let i = 0; i < 20000; i++) files[`.claude/agents/g${i % 50}/a${i}.md`] = `# a${i}\n`;
-  const r = ran(big(files));
-  ok(clean(r) && r.seconds < 12, `20,000 Markdown files below agents are read in seconds (${r.seconds.toFixed(1)} s)`, `status ${r.status}: ${r.out.slice(0, 300)}`);
+  for (let i = 0; i < FILES; i++) files[`.claude/agents/g${i % 50}/a${i}.md`] = `# a${i}\n`;
+  const cwd = big(files), probe = new URL("./agent-tools-work.mjs?observe", import.meta.url);
+  const start = Date.now();
+  const r = spawnSync(process.execPath, ["--import", probe.href, SCRIPT, "checks/licences.json"],
+    { cwd, encoding: "utf8", env, timeout: MINUTE, killSignal: "SIGKILL" });
+  const ms = Date.now() - start;
+  const counts = /^(\d+) (\d+) (\d+) (\d+)\n$/u.exec(r.stderr);
+  const [headings, blobs, calls, requests] = counts?.slice(1).map(Number) ?? [];
+  const work = counts ? `${headings} headings read, ${blobs} in Git, ${calls} calls, ${requests} worker requests` : "missing work counts";
+  ok(!r.error && r.status === 0 && r.stdout === "ok   every tool the project configures for its agents is listed\n"
+    && batched(ms, headings, blobs, calls, requests),
+    `20,000 Markdown files below agents (${ms} ms, ${work})`,
+    `Need all headings, batched Git and completion under a minute. Status ${r.status} ${r.error?.code ?? ""}: ${r.stdout?.slice(0, 300)} ${r.stderr?.slice(0, 300)}`);
 }
 // (what git ignores of them is still left unread where it is asked together with the rest, and a file the project tracks
 // is read, whatever a .gitignore names)
@@ -102,4 +112,4 @@ if (LINKS) {
   const r = ran(big(files));
   ok(r.status === 0 && /^ok /mu.test(r.out) && r.seconds < 8, `9,000 links below agents, to a folder of 9,000 files, are read in seconds (${r.seconds.toFixed(1)} s), each noted as the base held it`, `status ${r.status}: ${r.out.slice(-300)}`);
 }
-done();
+done("large agent tool projects");
