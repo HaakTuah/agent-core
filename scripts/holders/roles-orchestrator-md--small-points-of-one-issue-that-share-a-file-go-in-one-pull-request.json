@@ -1,7 +1,7 @@
 {
   "rule": "roles/orchestrator.md: Small points of one issue that share a file go in one pull request",
-  "behind": ["#1504"],
+  "behind": ["#1504", "#2697.5"],
   "moment": "start",
   "number": "findings; outcome: fast",
-  "noCheck": "Overlapping PRs can share only an incidental file. Neither their diffs nor their chosen builders show the scope, readiness and requirements of each point at assignment."
+  "noCheck": "Overlapping PRs can share only an incidental file. Neither their diffs nor their chosen builders show the scope, readiness and requirements of each point at assignment or the expected cost and time of parallel work."
 }
