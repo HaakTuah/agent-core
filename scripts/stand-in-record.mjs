@@ -14,7 +14,7 @@
 //   node core/scripts/stand-in-record.mjs [--open] [--repo owner/name] [--owner login]
 import { execFileSync } from "node:child_process";
 import { readPages } from "./gh-pages.mjs";
-import { timeOf } from "./moment.mjs";
+import { sinceIncluding, timeOf } from "./moment.mjs";
 import { REPO } from "./core-cost.mjs";
 import { parseBounded, seen } from "./guards.mjs";
 import { started } from "./started.mjs";
@@ -145,7 +145,7 @@ function main(args) {
 // (last update), so include the filing second. Where a filing is unknown, read from the start.
 export function sinceFiling(ideas) {
   const earliest = ideas.reduce((first, i) => Math.min(first, timeOf(i.at) ?? 0), Infinity);
-  return earliest > 0 && Number.isFinite(earliest) ? `&since=${new Date(earliest - 1000).toISOString().slice(0, 19)}Z` : "";
+  return earliest > 0 && Number.isFinite(earliest) ? `&since=${sinceIncluding(earliest)}` : "";
 }
 
 export function recordOf(repo, account, open, read = pages) {
