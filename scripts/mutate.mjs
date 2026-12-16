@@ -145,11 +145,15 @@ function reachersOf(texts, tests, config) {
   return out;
 }
 
-// Each fault on the lines wanted, with the tests it runs against: those that name its file, and with --every those
-// that reach it too.
-function jobsOf({ wanted, texts, tests, testTexts, config, every }) {
+// For either mutation tool, the tests of a file: those that name it, and with --every those that reach it too.
+// Build the reach map only once for the run.
+export function testsAgainst({ texts, tests, testTexts, config }, every) {
   const reaching = every ? reachersOf(texts, tests, config) : null;
-  const testsFor = file => (reaching ? [...new Set([...testsOf(file, testTexts), ...(reaching.get(file) ?? [])])] : testsOf(file, testTexts));
+  return file => (reaching ? [...new Set([...testsOf(file, testTexts), ...(reaching.get(file) ?? [])])] : testsOf(file, testTexts));
+}
+
+function jobsOf(project) {
+  const { wanted, texts, every } = project, testsFor = testsAgainst(project, every);
   return [...wanted].flatMap(([file, lines]) => faults(texts[file], lines).map(f => ({ ...f, file, text: texts[file], tests: testsFor(file) })));
 }
 

@@ -91,7 +91,7 @@ Issue numbers refer to agent-core.
     (floor rule 18), with `core/scripts/strength.mjs --whole`, which writes the tests' strength baseline in the same
     pull request, one that changes no code or test; the reader reads its number beside the last one's
     (`tasks/test-strength.md`, #253). That session runs `core/scripts/test-record.mjs` too, with a whole run's report
-    that names every test that caught a fault (`mutate.mjs --every`; Stryker run by `stryker.mjs` names none), and
+    that names every test that caught a fault (`mutate.mjs --every` or, for tests run by Node, `stryker.mjs --every`), and
     puts its table in the report; the reader decides on each test it proposes (`tasks/tests.md`).
 
   It does not mean that an audit made before these questions stood is made again: what it left unanswered is answered at the next. Nor does it mean that a dated record is brought up to date
