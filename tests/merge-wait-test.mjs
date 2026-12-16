@@ -147,7 +147,7 @@ const none = () => [];
 const under = dueIssue({ repo: "o/n", manifest }, () => m, project(), none, none);
 ok(under.title === TITLE && under.body === null && !under.unread, "under the mark (a median of 6 of 8 hours) the look closes its issue", JSON.stringify(under));
 const past = dueIssue({ repo: "o/n", manifest }, () => m, project(4), none, none);
-ok(past.title === TITLE && past.owner === false && /^While this issue stands open, the orchestrator starts no new lane/.test(past.body), "past the mark (6 of 4 hours) it opens one, queued, whose first line says the orchestrator starts no new lane", JSON.stringify(past));
+ok(past.title === TITLE && past.owner === false && /^While this issue stands open, the orchestrator starts no new lane except for urgent defects under the lane rules/.test(past.body), "past the mark (6 of 4 hours) it opens one, queued, whose first line states the lane hold and its urgent defect exception", JSON.stringify(past));
 ok(/the rest: 16 h/.test(past.body) && /The slowest:\n- #3: 10 h \(the rest 10 h\)\n- #2: 6 h/.test(past.body), "it gives where the hours of those past the mark went, and names the slowest first", past.body);
 const unread = dueIssue({ repo: "o/n", manifest }, () => { throw new Error("HTTP 403"); }, project(), none, none);
 ok(unread.title === TITLE && unread.body === null && /could not be read: HTTP 403/.test(unread.unread), "where GitHub did not answer, it leaves the issue as it stands", JSON.stringify(unread));

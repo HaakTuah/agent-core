@@ -25,17 +25,17 @@ ok(show([...hooksOf(settings)].sort()) === show(["scripts/tool-hooks.mjs", "scri
 // ---- does it change what happens ----
 const now = { at: "2026-11-01", from: "2026-09-01T00:00:00Z", whole: true, fired: { "w#A": 2 }, prevented: { k: 1 }, without: { a: { verdict: "fail" }, b: { verdict: "pass" } } };
 const base = { key: "x", checks: [], runs: [], cases: [], harm: false, now };
-ok(changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]] }).answer === "yes" && changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]] }).why[0] === "its check fired 2 times on pull requests (w#A)",
-  "a check that fired on a pull request changes what happens");
+ok(changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]] }).answer === "yes" && changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]] }).why[0] === "2 recorded step failures on pull requests (w#A)",
+  "a failed step counts toward change without attributing it to a particular check");
 ok(changes({ ...base, key: "k" }).why[0] === "1 correction names it as one that would have prevented it" && changes({ ...base, cases: [{ name: "a" }] }).why[0] === "its staged case a failed without it",
   "so does a rule a correction names, and one whose staged case failed without it");
 const no = changes({ ...base, checks: ["scripts/b.mjs"], runs: [["w#B"]], cases: [{ name: "b" }] });
-ok(no.answer === "no" && show(no.why) === show(["its staged case b passed without it", "its check never fired from 2026-09-01T00:00:00Z to 2026-11-01 (w#B)", "no correction names it"]),
-  "one whose check never fired, whose case passed without it and that no correction names changes nothing", show(no));
+ok(no.answer === "no" && show(no.why) === show(["its staged case b passed without it", "no recorded step failure from 2026-09-01T00:00:00Z to 2026-11-01 (w#B)", "no correction names it"]),
+  "a quiet step, a pass without the rule and no correction show no recorded change", show(no));
 ok(changes(base).answer === "unread" && changes(base).why[0].startsWith("no check or staged case holds it, and a correction, its one record left, says only yes") && changes({ ...base, key: "k" }).answer === "yes",
   "a rule nothing holds is not judged, since a correction, its one record left, can say yes but never alone a no");
 const late = changes({ ...base, checks: ["scripts/b.mjs"], runs: [["w#B"]], now: { ...now, whole: false } });
-ok(late.answer === "unread" && late.why[0] === "its check's fires before 2026-09-01T00:00:00Z were not counted, or the core's start could not be read from git"
+ok(late.answer === "unread" && late.why[0] === "step failures before 2026-09-01T00:00:00Z were not counted, or the core's start could not be read from git"
   && changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]], now: { ...now, whole: false } }).answer === "yes",
   "a check that never fired in spans that do not reach back to the core's start is not judged; one that fired in them is", show(late));
 const p = [{ at: "2026-07-01" }, { at: "2026-09-01", from: "2026-07-01T00:00:00Z", recorded: true, fired: { "w#A": 1 }, prevented: { k: 1 } },

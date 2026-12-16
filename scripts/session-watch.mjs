@@ -1,9 +1,9 @@
 // The sessions past their marks (tasks/ways.md, "A session the core starts runs under the project's settings"; #2322):
 // run by the orchestrator and the adviser at each wake, in a project's clone, on the records the session tool gives of
 // the running sessions the core started that they can read, it names each that has no repository attached, condenses
-// above the point the project sets, is past that point, past $40, or waiting on a person (blocked: a permission prompt
-// or a question) for over 30 minutes, with its link, so whoever runs it acts on it: the adviser brings one waiting to
-// the owner. The records are a JSON array in a file, each a session as the cloud's tool gives it (`get_session`), bare
+// above the point the project sets, is past that point, past $40, or blocked for over 30 minutes. Check each reported
+// wait under "Owner decisions" in tasks/tools.md before escalating. The records are a JSON array in a file,
+// each a session as the cloud's tool gives it (`get_session`), bare
 // or under `ccr`, or only the fields read, at the same paths: `id`, `session_status`, `status_bucket`, `updated_at`,
 // `session_context.sources`, `external_metadata.context_usage.used_tokens`, `external_metadata.autocompact_state.threshold`
 // and `external_metadata.usage.cost_usd`. It reads no title and no message and prints only ids, links, sizes, costs and
@@ -102,7 +102,7 @@ function contextPast(s, point) {
 const costPast = s => (s.cost !== null && s.cost > COST ? `cost $${s.cost.toFixed(2)}, past $${COST}` : "");
 function waitPast(s, now) {
   const waited = s.blocked && s.at !== null ? Math.floor((now - s.at) / 60_000) : 0;
-  return waited > WAITED ? `waiting on a person for ${waited} minutes, past ${WAITED}` : "";
+  return waited > WAITED ? `possibly waiting on a person for ${waited} minutes, past ${WAITED}, verify the prompt before escalation` : "";
 }
 
 // The lines to print for watch()'s answer, out of `total` running sessions.

@@ -1,0 +1,7 @@
+{
+  "rule": "tasks/tools.md: Owner decisions",
+  "holder": "check: tests/reading-project-test.mjs, in part",
+  "behind": ["#2697.9"],
+  "moment": "task",
+  "number": "correction: misread; outcome: asked"
+}

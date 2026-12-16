@@ -1,5 +1,6 @@
 {
   "rule": "roles/adviser.md: Its hand-off stays current",
-  "behind": ["#492"],
-  "number": "correction: misread; outcome: asked"
+  "behind": ["#492", "#2697.9"],
+  "number": "correction: misread; outcome: asked",
+  "noCheck": "A public hand-off cannot show what an adviser must carry privately."
 }

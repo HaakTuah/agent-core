@@ -20,7 +20,8 @@
 // each job, each step the host alone runs, and each failing step with what it printed; it exits 1 where one failed or could not run here.
 // With --own it runs the project's own jobs too (#1084), each job of its own workflows that calls no workflow and names
 // no environment, as the change itself holds them, given no secret, after the core's and only where the copy is the core; with
-// --verdicts it writes each job's verdict, "passed", "failed", "unrun", "stopped" behind a failure, or "unread" where this cannot read it (#1263; the jobs it can read run
+// --verdicts it writes each job's verdict, "passed", "failed", "invalid-call" for inputs the called workflow rejects,
+// "failed-unread" for a failure before a form this cannot read, "unrun", "stopped" behind a failure, or "unread" where this cannot read it (#1263; the jobs it can read run
 // on, each with its own; a whole file "unread" only where none could run), by its place (a stopped one by the key it runs under), to a file, and
 // RUN_FROM where this script lies outside the project, so that a run before an update and one after can be set side by side (release-trial.mjs, compared).
 // Git, bash and Node's own modules, the core's packages (packages.mjs), and gh where the manifest has no owner's row and no workflow's event says whose
@@ -49,7 +50,7 @@ import { liesOutside } from "./guards.mjs";
 import { installed, notInstalled } from "./packages.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { asLog } from "./printer.mjs";
-import { evaluate, lookOnlyOnPath, runWorkflow, withAbsolutePath } from "./workflow-run.mjs";
+import { CallInputError, evaluate, lookOnlyOnPath, runWorkflow, withAbsolutePath } from "./workflow-run.mjs";
 import { SAFE, guardProcess, guardedEnv } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own as ownMend, ownParts } from "./own-mend.mjs";
@@ -335,9 +336,7 @@ function runner(p, tmp) {
     try {
       return report(`${file}/${id}`, runWorkflow(called, { inputs, secrets, github: { ...github, workflow_ref: `${github.repository}/.github/workflows/${file}@${github.ref}` }, base: coreEnv(), workspace, uses, temp: tmp, machine: process.platform, sayUnread: true, stop: name === "core.yml" ? ownSteps(called) : null }), p.event);
     } catch (e) {
-      verdicts[`${file}/${id}`] = "unread";
-      warn(ownMend`FAIL ${file}/${id}: ${name} cannot be run from plain git here (${e.message}). Mend: run that check on the host meanwhile, and report it to the core (core/README.md, "Reporting to the core").`);
-      return { failed: 1, ran: 0 };
+      return failedCall(`${file}/${id}`, name, e);
     }
   };
   // (a workflow of the project's own, its jobs that call no workflow alone, run as the calls' jobs are, its steps the
@@ -357,6 +356,18 @@ function runner(p, tmp) {
     }
   };
   return byCall;
+}
+
+// Only an input the called workflow rejects proves a bad call. A reader error proves nothing about the call.
+function failedCall(at, name, error) {
+  if (error instanceof CallInputError) {
+    verdicts[at] = "invalid-call";
+    warn(ownMend`FAIL ${at}: ${name} rejects the call (${error.message}). Mend: match the call's inputs and secret names to workflow_call at its pin. If the update broke the call, mend it in the core and try the update again.`);
+  } else {
+    verdicts[at] = "unread";
+    warn(ownMend`FAIL ${at}: ${name} cannot be run from plain git here (${error.message}). Mend: run that check on the host meanwhile, and report it to the core (core/README.md, "Reporting to the core").`);
+  }
+  return { failed: 1, ran: 0 };
 }
 
 // The project's own workflows this pull request or push starts, as the change itself holds them (GitHub reads a
@@ -429,26 +440,32 @@ function report(where, results, event) {
   let failed = 0, ran = 0, copy = false, unrun = 0, held = true;
   for (const r of results) {
     const at = `${where}/${r.job}`;
-    if (r.unread) {
-      verdicts[at] = "unread"; failed++; copy = true;
-      warn(ownMend`FAIL ${at}: this runner cannot read it (${r.unread}), so it measured nothing; the jobs it can read ran. Mend: run it on the host meanwhile, and report the form to the core (core/README.md, "Reporting to the core").`);
-      continue;
-    }
     const why = unrunWhy(r);
+    if (r.unread) {
+      copy = true;
+      warn(ownMend`FAIL ${at}: this runner cannot read it (${r.unread}). Mend: run it on the host meanwhile, and report the form to the core (core/README.md, "Reporting to the core").`);
+      if (!r.ran || why) { verdicts[at] = "unread"; failed++; continue; }
+    }
     const own = ownFailed(r);
     if (why) { verdicts[at] = "unrun"; unrun++; held &&= own.held; }
     if (r.stopped) { verdicts[at] = "stopped"; say(`stop ${at}: not run, behind the failure of a job it needs`); continue; }
     if (!r.ran || why) { say(`skip ${at}: ${why ?? `its condition does not hold for this ${event === "push" ? "push" : "pull request"}`}`); continue; }
     ran++;
-    verdicts[at] = r.passed ? "passed" : "failed";
-    for (const s of r.steps.filter(s => s.ran === false && s.out)) say(`host ${at}: "${s.name}" is the host's own, not run here`);
-    if (r.passed) { say(`ok   ${at}`); continue; }
+    reportSteps(at, r);
+    if (r.passed) continue;
     failed++;
     if (own.failed) copy = true;
-    for (const s of r.steps.filter(s => !s.passed)) {
-      warn(ownMend`FAIL ${at}: its step "${s.name}" failed, as it printed below. Mend: do what its own failure below says, commit, and run this check again.`);
-      warn(s.out.trim().split("\n").map(l => `  ${l}`).join("\n"));
-    }
   }
   return { failed, ran, copy, unrun, held };
+}
+
+// A later unreadable step leaves the output of each earlier failure visible.
+function reportSteps(at, r) {
+  verdicts[at] = r.passed ? "passed" : r.unread ? "failed-unread" : "failed";
+  for (const s of r.steps.filter(s => s.ran === false && s.out)) say(`host ${at}: "${s.name}" is the host's own, not run here`);
+  if (r.passed) { say(`ok   ${at}`); return; }
+  for (const s of r.steps.filter(s => !s.passed)) {
+    warn(ownMend`FAIL ${at}: its step "${s.name}" failed, as it printed below. Mend: do what its own failure below says, commit, and run this check again.`);
+    warn(s.out.trim().split("\n").map(l => `  ${l}`).join("\n"));
+  }
 }

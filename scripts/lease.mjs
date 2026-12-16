@@ -143,7 +143,7 @@ export function said(h) {
   if (h.handedTo) out.push(`Handed over to ${h.handedTo === "any" ? "the next that wakes" : h.handedTo}: ${h.handedTo === "any" ? "a new orchestrator may be started" : "only that session takes it"}.`);
   else if (!h.fresh) out.push(`The lease is stale (over ${TERM_HOURS} hours): a new orchestrator may be started.`);
   else if (h.cold && h.builders === 0) out.push(`Its last wake is over an hour old and it had no builder running, so its cache has lapsed: whoever resumes the work writes \`--hand-over any\` (or the fresh session's name, where known), which stops the old one, and starts a fresh orchestrator from the hand-off, never waking the old one.`);
-  else if (h.cold) out.push(`Its last wake is over an hour old, but it had builders running, which report to it: do not replace it; wake it.`);
+  else if (h.cold) out.push(`Its last wake is over an hour old, but it had builders running, which report to it: do not replace it. Wake only for an expected change or necessary productive work.`);
   else out.push("Its last wake is within the hour: do not start another.");
   return out;
 }
@@ -284,7 +284,7 @@ export function dueIssue({ repo, owner, at }, host = () => hostOf(repo)) {
         "",
         ...found.map(f => `- ${f}`),
         "",
-        "A task the orchestrator takes: find why from its wakes and the sessions running (two orchestrators on one queue: the one that does not hold the lease deletes its wakes and stops; a late wake: its wake comes within the cache's hour while a builder runs), and close this issue once it is mended.",
+        "Check the running sessions. On a shared queue the session without the lease deletes its wakes and stops. Check gaps between wakes for missed work. Cache age alone calls for no wake. Close once resolved.",
       ].join("\n"),
     };
   } catch (e) { return { title: TITLE, body: null, unread: `the orchestrator's lease could not be read: ${oneLine(String(e.message)).slice(0, 200)}` }; }
@@ -391,7 +391,7 @@ function wake(h, issue, entries, o, now, print) {
   const d = decide(entries, o.session, now);
   if (d.act === "stop") { print(`Stop: ${d.why} (#${issue.number}). Delete every wake of your own and stop; keep no wake.`); return 2; }
   h.comment(issue.number, leaseText(o));
-  print(`${d.act === "renew" ? "Renewed" : "Claimed"} the lease (#${issue.number}): ${d.why}. Set your next wake within the cache's hour (55 minutes) while a builder runs or a review or check is due; with nothing in flight keep none, its hand-off ready.`);
+  print(`${d.act === "renew" ? "Renewed" : "Claimed"} the lease (#${issue.number}): ${d.why}. Schedule a wake only for a concrete expected change or necessary productive work in flight (core/tasks/tools.md).`);
   return 0;
 }
 
@@ -404,7 +404,7 @@ export function main(argv, { host = hostOf, now = Date.now(), print = console.lo
   try { return run(host(where), o, now, print); }
   catch (e) {
     if (e.refused && o.handOver === null) { print(noLease(e.refused)); return 0; }
-    console.error(own`FAIL: ${oneLine(String(e.message)).slice(0, 300)}. Mend: this wake works no lane; it keeps its next only while a builder runs or a review or check is due, which runs it again, else none, its hand-off ready; where gh still gives no answer, say so in the report`);
+    console.error(own`FAIL: ${oneLine(String(e.message)).slice(0, 300)}. Mend: this wake works no lane and keeps its next only while work is in flight, for a concrete expected change or necessary productive continuation. Report continued failure`);
     return 1;
   }
 }

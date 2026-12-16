@@ -51,6 +51,9 @@ try {
   write(p.dir, "CLAUDE.md", `${read(p.dir, "CLAUDE.md")}\nA line of the project's own.\n`);
   write(p.dir, "AGENTS.md", read(p.dir, "AGENTS.md").replace("## Commands", "## Commands, as the project words them"));
   write(p.dir, ".github/workflows/look.yml", `${read(p.dir, ".github/workflows/look.yml")}# a line of the project's own\n`);
+  const licences = ".github/workflows/licences.yml", kitLicences = read(p.dir, licences);
+  const commented = kitLicences.replace(/@[0-9a-f]{40}\n/u, "$&    # own\n");
+  write(p.dir, licences, commented);
   commit(p.dir, "as a kit from before the marks wrote it, and the project's own words");
   const old = { claude: read(p.dir, "CLAUDE.md"), agents: read(p.dir, "AGENTS.md"), look: read(p.dir, ".github/workflows/look.yml") };
   const taken = converge(p.dir, "--write");
@@ -60,6 +63,8 @@ try {
   ok(agents.replace(`${BEGIN}\n`, "").replace(`${END}\n`, "") === old.agents && claude.replace(`${BEGIN}\n`, "").replace(`${END}\n`, "") === old.claude && claude.includes(`${END}\n\nA line of the project's own.`),
     "  every byte outside the core's part stays as it stood");
   ok(read(p.dir, ".github/workflows/look.yml") === old.look && /Left as the project's[\s\S]*look\.yml is not the core's/.test(taken.out), "  a workflow the project changed is not the core's: left as it stands and named as a difference", taken.out);
+  ok(commented !== kitLicences && read(p.dir, licences) === commented && taken.out.includes(licences + " is not the core's"),
+    "  a one-word comment on the line after a pin keeps the workflow as the project's and names it (#1104)", taken.out);
   commit(p.dir, "the process");
   const again = converge(p.dir, "--write");
   ok(again.out.includes("nothing to write") && git(p.dir, "status", "--porcelain") === "", "  run again, it changes nothing", again.out);
@@ -70,15 +75,23 @@ try {
   {
     const wf = f => `.github/workflows/${f}.yml`, earlier = `name: x\njobs:\n  x:\n    uses: the-core/.github/workflows/x.yml@${"a".repeat(40)}\n`;
     const folds = `${read(p.dir, wf("core"))}    with:\n      copies: checks/copies.json\n      description: true\n      signatures: "."\n`;
+    const version = earlier.trimEnd() + " \t# \tv1.2.3\n";
+    ok(converged(wf("copies"), version, earlier).text === earlier, "  a version note on the pin's own line still belongs to the pin");
+    const split = converged(wf("copies"), version.replace("\tv1", "\r\n    v1"), earlier);
+    ok(split.left && split.text === undefined, "  a note cannot reach past a line end after the # either");
     write(p.dir, wf("copies"), earlier.replace("a".repeat(40), "b".repeat(40)));
     write(p.dir, wf("pr-description"), `${read(p.dir, wf("core")).split("\n")[0]}\nname: y\n`);
-    write(p.dir, wf("signatures"), `${earlier}# a line of the project's own\n`);
+    write(p.dir, wf("signatures"), `${earlier}# own\n`);
     write(p.dir, wf("nuget"), earlier);
-    const q = held(p.dir), { kit } = kits(q, null), one = kit.map(([to, t]) => [to, to === wf("core") ? folds : t]).filter(([to]) => !["copies", "pr-description", "signatures", "nuget"].map(wf).includes(to));
-    const older = [[wf("copies"), wf("pr-description"), wf("signatures"), wf("nuget"), wf("licences")].map(f => [f, earlier])];
+    const folded = ["copies", "pr-description", "signatures", "nuget"].map(wf);
+    const q = held(p.dir), { kit } = kits(q, null), one = kit.map(([to, t]) => [to, to === wf("core") ? folds : t]).filter(([to]) => !folded.includes(to));
+    const older = [[...folded, wf("licences")].map(f => [f, earlier])];
     const r = plan(q, one, older);
     ok(r.remove.map(x => x.to).sort().join() === [wf("copies"), wf("pr-description")].sort().join() && r.write.some(w => w.to === wf("core")),
       "a workflow of the core's whose check the one job of the core.yml written runs is taken out, where it carries the core's mark or is an earlier kit's text, its pins aside; one the project changed, and one the one job does not run, stay", JSON.stringify(r.remove));
+    const named = result => result.left.filter(l => folded.includes(l.to)).map(l => l.to).join();
+    ok(!r.write.some(w => w.to === wf("signatures")) && named(r) === wf("signatures"),
+      "  the folded workflow with only a one-word comment after the pin stays and is named as the project's (#1104)", JSON.stringify(r));
     const untouched = plan(q, kit, older);
     ok(!untouched.remove.length, "  where the core.yml the process ends with folds none, nothing is taken out, though an earlier kit wrote the file", JSON.stringify(untouched.remove));
     write(p.dir, wf("core"), folds.replace(/\n/g, "\r\n"));

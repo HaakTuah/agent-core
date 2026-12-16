@@ -214,7 +214,7 @@ export function body(m, mark, splits) {
   const slowest = [...splits].sort((a, b) => b.p.hours - a.p.hours).slice(0, SLOWEST);
   const parts = s => Object.entries(s).filter(([, h]) => h > 0).map(([k, h]) => `${k === "rest" ? "the rest" : HELD[k]} ${h} h`).join(", ");
   return [
-    "While this issue stands open, the orchestrator starts no new lane: it keeps its builders on the work in flight, reviews answered, fixes made and the line kept, until the lane median is within the mark (`roles/orchestrator.md`, \"A new lane only where it merges sooner\"; `tasks/test-runs.md`, \"Ready work has a time mark\"). A bug's fix does not wait.",
+    "While this issue stands open, the orchestrator starts no new lane except for urgent defects under the lane rules (`roles/orchestrator.md`, \"A new lane only where it merges sooner\"). It keeps work already in flight moving (`tasks/test-runs.md`, \"Ready work has a time mark\").",
     "",
     line(m, mark),
     "",
