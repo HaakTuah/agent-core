@@ -6,7 +6,7 @@ const SLOTS = /^ {0,3}##[ \t]+Slots(?:[ \t]+#+)?[ \t]*$/u;
 const ALIGN = /^:?-+:?$/u;
 const BLOCK = /^(?: {4}| {0,3}\t| {0,3}(?:#{1,6}(?:[ \t]|$)|[<>]|`{3,}|~{3,}|(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)|(?:[-*_][ \t]*){3,}$))/u;
 const PREAMBLE = /^(?:# Core manifest$|Core: |Paths: |Floor: )/u;
-const LIST = /^ {0,3}(?:[-+*]|\d{1,9}[.)])([ \t]+)/u;
+const LIST = /^ {0,3}(?:[-+*]|\d{1,9}[.)])([ \t]+|$)/u;
 
 function htmlEnd(line) {
   const block = /^ {0,3}<(pre|script|style|textarea)(?=[ \t/>]|$)/iu.exec(line);
@@ -18,22 +18,36 @@ function htmlEnd(line) {
   return null;
 }
 
-function listIndent(line) {
-  const marker = LIST.exec(line);
-  if (!marker) return 0;
+function listIndent(marker) {
   const gap = marker[1].length;
-  return marker[0].length - gap + (gap > 4 ? 1 : gap);
+  return marker[0].length - gap + (gap > 4 || !gap ? 1 : gap);
 }
 
-function topLevel(lines) {
+function topLevel(lines, visible) {
   let end = null;
   let indent = 0;
-  return lines.map(line => {
+  let separated = false;
+  let emptyItem = false;
+  return visible.map((line, i) => {
     if (!end) {
       const content = line.search(/[^ \t]/u);
-      if (content < 0 || (indent && content >= indent)) return "";
-      indent = listIndent(line);
-      if (indent) return "";
+      if (content < 0) {
+        separated = !lines[i].trim();
+        if (separated && emptyItem) indent = 0;
+        return "";
+      }
+      // A paragraph in a list can continue at a lower indentation without a blank line or a new block.
+      const continuesItem = indent && (content >= indent || (!separated && !BLOCK.test(line)));
+      separated = false;
+      emptyItem = false;
+      if (continuesItem) return "";
+      const marker = LIST.exec(line);
+      indent = marker ? listIndent(marker) : 0;
+      if (marker) {
+        emptyItem = marker[0].length === line.length;
+        separated = emptyItem;
+        return "";
+      }
       end = htmlEnd(line);
     }
     if (!end) return line;
@@ -98,7 +112,7 @@ function cellOf(rest, closingPipe) {
 }
 
 export function slotRows(manifest, name, { closingPipe = true, rejectLoose = false } = {}) {
-  const text = String(manifest ?? "").replaceAll(/\r\n?/gu, "\n"), lines = text.split("\n"), visible = topLevel(seen(text).split("\n"));
+  const text = String(manifest ?? "").replaceAll(/\r\n?/gu, "\n"), lines = text.split("\n"), visible = topLevel(lines, seen(text).split("\n"));
   const rows = tableRows(lines, visible).flatMap(({ line, raw }) => {
     const row = ROW.exec(line) ?? ROW.exec(raw);
     if (row?.[1] !== name) return [];
