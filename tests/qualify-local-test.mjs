@@ -76,7 +76,11 @@ for (const tool of ["cmd.exe", "pwsh.exe", "where.exe", "Git Bash"]) {
   ok(r.commands.status === "deferred" && r.commands.detail.includes(tool) && r.timing.status === "passed", "the exact unavailable shell prerequisite is named");
 }
 const receipt = { ...shells, stdout: shells.stdout + "job drained\r\n" };
-for (const result of [shells, { ...receipt, signal: "SIGKILL" }, { ...receipt, error: Error(secret) }, { ...receipt, status: null }]) {
+const malformed = ["job drain", "job drained", "job drained\r", "no job drained\r\n", " job drained\n",
+  "job drained \r\n", "job drained\nmore\n", "job drained\r\n\n"].map(suffix => ({ ...shells, status: 1, stdout: shells.stdout + suffix }));
+const joined = { ...shells, stdout: shells.stdout.trimEnd() + "job drained\r\n" };
+for (const result of [shells, joined, ...malformed, { ...receipt, stdout: [receipt.stdout] }, { ...receipt, signal: "SIGKILL" },
+  { ...receipt, error: Error(secret) }, { ...receipt, status: null }]) {
   const dirs = [];
   const r = await run({ launch: (_, args, { cwd }) => { dirs.push(cwd); return result; } });
   try {
@@ -84,6 +88,12 @@ for (const result of [shells, { ...receipt, signal: "SIGKILL" }, { ...receipt, e
       && r.timing.status === "deferred" && !JSON.stringify(r).includes(secret), "no cleanup or later launch without confirmed tree exit");
   } finally { for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true, ...RETRIED }); }
 }
+const completedFailure = await run({ launch: (...args) => {
+  const result = launch(...args);
+  return args[2].env.QL_TEST.endsWith("codex-windows-test.mjs") ? { ...result, status: 1, stdout: "job drained\n" } : result;
+} });
+ok(completedFailure.commands.status === "failed" && completedFailure.timing.status === "passed" && temp.every(dir => !fs.existsSync(dir)),
+  "a complete LF receipt permits cleanup and later work, without turning a failed test into a pass");
 const unsupported = await run({ launch: () => ({ status: 125, stdout: "job unavailable\r\n" }) });
 ok(unsupported.commands.status === "deferred" && unsupported.timing.status === "deferred", "no unguarded fallback on systems refusing jobs");
 

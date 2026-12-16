@@ -98,12 +98,13 @@ export function windowsFixture(kind, launch = spawnSync) {
     const result = launch(powershell, ["-NoProfile", "-NonInteractive", "-Command", supervise], {
       env, cwd, encoding: "utf8", timeout: 300000, killSignal: "SIGKILL", maxBuffer: MIB, windowsHide: true,
     });
-    if (result.error || result.signal || result.status === null) return uncertain();
+    if (result.error || result.signal || result.status === null || typeof result.stdout !== "string") return uncertain();
     const refused = result.status === 125 && /^job unavailable\r?\n$/u.test(result.stdout);
-    if (!refused && !/job drained\r?\n$/u.test(result.stdout)) return uncertain();
+    const drained = /(?:^|\r?\n)job drained\r?\n$/u;
+    if (!refused && !drained.test(result.stdout)) return uncertain();
     fs.rmSync(cwd, { recursive: true, force: true, ...RETRIED });
     if (refused) return deferred("Windows PowerShell could not create a private Job Object. No fixture started.");
-    return windowsEvidence(kind, { ...result, stdout: result.stdout.replace(/job drained\r?\n$/u, "") });
+    return windowsEvidence(kind, { ...result, stdout: result.stdout.replace(drained, "") });
   } catch { return uncertain(); }
 }
 
