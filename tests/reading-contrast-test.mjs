@@ -1,6 +1,7 @@
 // #692. A rule can leave required reading without leaving the lookup or failure message.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { gitExec } from "../scripts/git-entry.mjs";
 import { projectIn } from "../scripts/holders-scratch.mjs";
 import { contrast } from "../scripts/reading-contrast.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -51,6 +52,35 @@ test("task selection matters, unrelated file size alone shows no withheld rule",
   const result = contrast(a, extra, task);
   assert.ok(result.planned.delta.task > 0);
   assert.equal(result.contrast, "unchanged");
+});
+
+test("explicit path spellings select the same configured test and expose the hidden rule", () => {
+  const read = opening.replace("`sample`", "`test`"), config = { "checks/shape.json": '{"tests":["tests/*-test.mjs"]}' };
+  const A = setup({ ...config, [module]: read + note });
+  const R = setup({ ...config, [module]: read, ["hidden/" + module]: note });
+  for (const cwd of [A, R]) gitExec(["init", "-q", "-b", "main"], { cwd });
+  const result = file => contrast(A, R, { ...task, kinds: [], paths: [file] });
+  const wanted = result("tests/new-test.mjs");
+  assert.equal(wanted.contrast, "changed");
+  assert.equal(wanted.planned.delta.task, -Buffer.byteLength(note));
+  for (const path of ["./tests/new-test.mjs", "tests\\new-test.mjs", "old/../tests//new-test.mjs"])
+    assert.deepEqual(result(path), wanted);
+  assert.equal(result("tests/fixture.mjs").contrast, "unchanged");
+  assert.equal(contrast(A, R, { ...task, kinds: [], paths: null }).contrast, "unknown");
+  for (const path of ["../tests/new-test.mjs", "/tests/new-test.mjs", ".git/index", ""])
+    assert.equal(result(path).contrast, "unknown");
+});
+
+test("only an absent holder field on a valid entry means no check, and check order has no effect", () => {
+  const empty = setup({ behind: { [key]: [1] } }, {});
+  assert.deepEqual(contrast(a, empty, task).planned.R.rules[0].checks, []);
+  const invalid = contrast(a, setup({}, { [key]: null }), task);
+  assert.equal(invalid.contrast, "unknown");
+  assert.equal(invalid.rows[0].advanceDelta, null);
+  assert.equal(invalid.rows[0].onDemandDelta, null);
+  const first = [holder + ", in part", "check: scripts/a-check.mjs, in part"];
+  const ordered = values => setup({}, { [key]: values });
+  assert.equal(contrast(ordered(first), ordered(first.toReversed()), task).contrast, "unchanged");
 });
 
 test("format, wording, check coverage and delivery moment are distinct", () => {

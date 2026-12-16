@@ -7,22 +7,24 @@
 // Predeclare applicable rule keys (or unique leads for moves) independently of what
 // either builder would be told. Compare only these rules. Totals count each required
 // file once in UTF-8 with LF. Rule sizes can overlap (nested items, references), so never
-// sum them to estimate volume. "start" and "task" follow reading.mjs. "onDemand"
-// is the whole rule available by lookup, also the rule body if printed on failure.
+// sum them to estimate volume. "start" and "task" are reading.mjs categories.
+// AGENTS.md requires the tool part at startup even if the reader calls it "task".
+// "onDemand" is the whole rule by lookup, also the rule body if printed on failure.
 // No measure here establishes observation or materiality. Deltas are R minus A.
+import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { MANIFEST } from "./core-path.mjs";
 import { counted } from "./file-size.mjs";
 import { entryFile, FILE, holderOf, hook, PATHS } from "./holder-form.mjs";
 import { named } from "./holders.mjs";
 import { budget, FLOOR_WHEN, importedBy, kindsOf, library, outSet, reading, real, regular, taken, testsByPath, testSpecs } from "./reading.mjs";
-import { matchTestPaths } from "./reading-pathspec.mjs";
+import { matchTestPaths, validName } from "./reading-pathspec.mjs";
 import { sha256 } from "./replay-record.mjs";
 import { context, find, ofCheck, whole } from "./rule.mjs";
 import { ENTRY_FILES } from "./rule-files.mjs";
 import { fingerprint, rulesOf } from "./rules.mjs";
 
-function planned(root, { tool, kinds = [], paths = [], named = [] }) {
+function planned(root, { tool, kinds = [], paths, named = [] }) {
   const source = library(root, ""), lib = taken(source, outSet());
   if (source.links.length || real(root, MANIFEST)) return { missing: "plain core files" };
   if (!Object.values(lib.modules).some(m => m?.tools.includes(tool))) return { missing: "tool" };
@@ -58,7 +60,8 @@ function onFailure(holder, rule, registry) {
 function checksOf(root, rule, registry) {
   if (registry.wrong || registry.faults.length || real(root, `${FILE}/${entryFile(rule.key)}`) !== "file") return null;
   const checks = [];
-  for (const value of [registry.named[rule.key] ?? []].flat()) {
+  const { [rule.key]: holders = [] } = registry.named;
+  for (const value of [holders].flat().sort()) {
     const holder = holderOf(rule.key, value, root);
     if (!holder || typeof holder === "string") return null;
     if (holder.kind !== "check") continue;
@@ -86,7 +89,12 @@ function exposure(root, ctx, registry, visible, ask) {
 
 function side(root, task) {
   try {
-    const plan = planned(root, task);
+    // As for --path in reading.mjs, normalize before both selectors. The pathspec
+    // matcher silently drops invalid names, which would make missing evidence look empty.
+    const { paths: given = [] } = task;
+    const paths = given.map(file => path.posix.normalize(file.replaceAll("\\", "/")));
+    if (!paths.every(validName)) return { missing: "repository path" };
+    const plan = planned(root, { ...task, paths: [...new Set(paths)] });
     if (plan.missing) return plan;
     const ctx = context(root, root), registry = named(root);
     const rules = task.applicable.map(ask => exposure(root, ctx, registry, plan.visible, ask));
