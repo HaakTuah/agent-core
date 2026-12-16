@@ -11,8 +11,8 @@ import path from "node:path";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { RULE, compare, costVerdict, decide, holm, linesOf, noiseOf, qualityOf, ratioOf, signP, streamOf, wilcoxonP } from "../scripts/replay-decide.mjs";
-import { LIMITS, costOf, faultsFrom, openedIn, pricesFrom, readBytes, recordsIn, stagedFrom, startReading } from "../scripts/replay-results.mjs";
-import { readFolder, readMode } from "../scripts/replay-read.mjs";
+import { LIMITS, costOf, faultsFrom, measurements, openedIn, pricesFrom, readBytes, recordsIn, stagedFrom, startReading } from "../scripts/replay-results.mjs";
+import { print, readFolder, readMode } from "../scripts/replay-read.mjs";
 import { cloneReplay } from "../scripts/replay.mjs";
 import { recordOf } from "../scripts/replay-record.mjs";
 import { MAIN_REF, SETUPS_FILE } from "../scripts/replay-start.mjs";
@@ -107,14 +107,33 @@ const tmp = scratchDir("replay-results-");
 const write = (dir, file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
 const usage = (id, n, model = "claude-opus-x") => JSON.stringify({ type: "assistant", message: { id, model, usage: { input_tokens: n, cache_creation_input_tokens: n, cache_read_input_tokens: n, output_tokens: n } } });
 const prices = pricesFrom("opus:4,5,0.2,20/sonnet:2.4,3,0.12,12");
-ok(near(costOf([`${usage("m1", 1e6)}\n${usage("m1", 1e6)}`, usage("m2", 0, "<synthetic>")], prices), 29.2) && costOf([], prices) === 0
+ok(near(costOf([`${usage("m1", 1e6)}\n${usage("m1", 1e6)}`, usage("m2", 0, "<synthetic>")], prices), 29.2) && costOf([], prices) === null
   && near(costOf([usage("m1", 1e6), usage("h1", 1e6, "claude-sonnet-x")], prices), 29.2 + 17.52) && costOf([usage("h1", 1e6, "claude-haiku-x")], prices) === null
   && costOf([usage("u1", 1, "another")], prices) === null,
   "a build's cost prices each answer once at its model family's prices, a helper's on another model at its own, and is not read where a family that used tokens has none");
+const paid = usage("m1", 1e6), zero = usage("z", 0);
+const invalid = ["", "  ", "{}", "null", "{", '{"type":"response_item"}', '{"type":"assistant","message":{}}',
+  paid.replace('"input_tokens":1000000,', ""), paid.replace("1000000", "-1"), paid.replace("1000000", '"1"'),
+  paid.replace("1000000", "1.5"), paid.replace("1000000", "9007199254740992"), paid.replace("1000000", '0,"input_tokens":1'),
+  paid.replace('"m1"', '""'), paid.replace("claude-opus-x", "other-opus-x"), usage("z", 0, "foreign")];
+ok(invalid.every(text => costOf([text], prices) === null && costOf([paid, text], prices) === null
+  && (!text.trim() || costOf([paid + "\n" + text], prices) === null)),
+  "no empty, foreign, malformed or incomplete session can price a build, alone, as a helper or among valid answers");
+ok(costOf([paid, usage("m1", 1, "claude-sonnet-x")], prices) === null &&
+  costOf([usage("s", 0, "<synthetic>")], prices) === null && costOf([zero], new Map()) === null,
+  "conflicting model identities, synthetic messages alone and missing prices provide no cost evidence");
+ok(costOf([zero], prices) === 0 && near(costOf([paid, usage("m1", 2e6)], prices), 58.4)
+  && near(costOf(['{"type":"user","message":{"content":"a prompt"}}\n' + paid + "\n"], prices), 29.2),
+  "measured zero stands, a resumed answer counts at its last usage, and ordinary non-answer events do not obscure a measured answer");
 ok(["", "4,5,0.2,20", "opus:4,5,0.2", "opus:4,5,0.2,20/opus:4,5,0.2,20", "gpt:1,1,1,1", "opus:4,5,0.2,20/", "opus:1234567,1,1,1", "Opus:4,5,0.2,20"].every(t => pricesFrom(t) === null)
   && pricesFrom("haiku:1,1.25,0.1,5")?.get("haiku")?.join() === "1,1.25,0.1,5",
   "the prices are refused where a part has another shape, a family is not session-cost.mjs's, or one is given twice");
 const use = (cwd, name, input) => JSON.stringify({ type: "assistant", cwd, message: { id: "m", content: [{ type: "tool_use", name, input }] } });
+const incomplete = [use("/w", "Read", {}), use("relative", "Read", { file_path: "x" }), use("/w", "Bash", { command: 0 })];
+ok(incomplete.every(event => {
+  const m = measurements([paid + "\n" + event], prices);
+  return near(m.cost, 29.2) && !m.readable;
+}), "unusable tool events invalidate reading estimates independently of measured usage");
 const opened = openedIn([[use("/w", "Read", { file_path: "/w/floor/a.md" }), use("/w", "Read", { file_path: "/elsewhere/x.md" }), use("/w", "Bash", { command: "cat 'AGENTS.md' | head; sed -n 1p ../out/tasks/x.md" }),
   use("/w", "Edit", { file_path: "/w/./tasks/b.md" }), "{ not json", JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Read", input: { file_path: "/w/roles/c.md" } }] } }),
   use("w", "Read", { file_path: "roles/d.md" })].join("\n")], ["/w"]);
@@ -197,6 +216,44 @@ const built = read.rows.find(r => r.setup === "A");
 ok(built && near(built.cost, 29.2) && built.read === "@AGENTS.md\n".length + 100 + 50 && built.repeats === true && !read.unread.length,
   "a build's cost, the rule files it read sized at its start (not as it left them), and whether it repeats the later fault are read from the results outside the copy", JSON.stringify(read));
 ok(readFolder(folder, source, null, () => [{ conclusion: "success" }], "node -e 0").rows.find(r => r.setup === "A").cost === null, "with no results, its cost and reading are not read, never none");
+
+const measure = () => readFolder(folder, source, null, () => [], null,
+  { results: { folder: results, prices } }).rows.find(r => r.setup === "A");
+write(results, "A-7/helpers/b.jsonl", "{}");
+const partial = measure();
+ok(partial?.cost === null && partial.read === null,
+  "a foreign helper leaves both build measures unknown, including any assumed startup imports");
+const verdict = compare(linesOf(build(2, (id, i) => [row(id, "A"), row(id, "C", { cost: i ? partial?.cost : 4 })])), {}, "C", "A");
+ok(verdict.costs === 1 && verdict.verdict === "too few to tell", "a partial build cannot supply the second cost pair");
+write(results, "A-7/helpers/b.jsonl", usage("h1", 1e6, "claude-haiku-x") + "\n" + use(dir, "Read", { file_path: "AGENTS.md" }));
+const unpriced = measure();
+ok(unpriced?.cost === null && unpriced.read === built.read, "a missing price alone does not erase a transcript's reads");
+fs.rmSync(path.join(results, "A-7/helpers/b.jsonl"));
+write(results, "A-7/builder.jsonl", zero);
+const tokensOnly = measure();
+ok(tokensOnly?.cost === 0 && tokensOnly.read === null, "token counts alone cannot establish read coverage");
+write(dir, "replay.json", JSON.stringify(recordOf({ pr: 7, issue: 3, base, merged, setup: "A", tool: "codex", model: "gpt", made: "x" })));
+const mismatched = measure();
+ok(mismatched?.cost === null && mismatched.read === null, "a different launcher cannot inherit a Claude price or entry file");
+const expectedId = "33333333-3333-4333-8333-333333333333";
+const envelope = JSON.stringify({ source: "codex-account", expectedId,
+  snapshot: { threadUsage: { threadId: expectedId, groups: [{ totalTokens: 0 }] } } });
+write(results, "A-7/builder.jsonl", envelope);
+const launcher = measure(), report = print([built, launcher], []);
+ok(launcher?.cost === null && launcher.read === null && report.includes("Codex thread estimate") &&
+  report.includes("total 0.") && report.includes("estimated") && !report.includes(expectedId),
+  "launcher coverage stays separate from estimated cost and reading, preserves native zero and keeps identifiers private");
+
+const snapshots = new Map();
+const observe = text => measurements([text], prices, "codex", snapshots).snapshot;
+const first = observe(envelope);
+ok(first?.line && observe(envelope.replace('Tokens":0', 'Tokens":1'))?.line === null && first.line === null,
+  "even a refreshed snapshot of the same session cannot be attributed to two builds");
+ok(!measurements([envelope], prices).snapshot && !observe(envelope.padEnd(1024 * 1024 + 1))
+  && !observe(envelope.replace(expectedId, "../private")) && !observe(envelope.replace(expectedId, "<markup>"))
+  && !observe(envelope.replace(expectedId, "44444444-4444-4444-8444-444444444444"))
+  && !measurements([envelope, paid], prices, "codex").snapshot && costOf([paid, envelope], prices) === null,
+  "wrong launcher, oversized, hostile, mismatched or mixed session observations provide no build totals");
 
 // --- what the reading refuses ---
 const refusal = options => { try { readMode(folder, { blind: false, source, host: null, check: "node -e 0", ...options }, m => { throw new Error(m); }); return null; } catch (e) { return e.message; } };

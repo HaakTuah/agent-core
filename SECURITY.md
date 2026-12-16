@@ -413,8 +413,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      its key once and its lines "Guess" each in its shape (`scripts/replay-judge.mjs`). A verdict counts only where
      every letter's saved diff matches the diff made again for that letter. The folder `--results` gives,
      which the trial's runner fills and no build writes in, refused where it lies inside the replays' folder or holds
-     it: each build's session records,
-     only their answers' counts and the files their tools name inside the session's folder read, sized at the copy's
+     it: each build's session records require Claude answers with all four counts in every transcript
+     for cost estimates and content for reading estimates. A launcher report alone (below) gives only
+     its session's token counts. Files named by the tools inside the session's folder are sized at the copy's
      start, never as the build left them (the records are its sessions' own, which they could change: what they say is
      data, read for the trial's measures alone); `staged.json` and `faults.json` only where each field has its shape
      (`scripts/replay-results.mjs`), else the reading refused; no command of the folder's is run: the check command is the one
@@ -448,10 +449,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      its answer gives none, so the cap is passed by one request's at most; hostile tests:
      `tests/model-check-test.mjs`.
    - one observed usage report supplied by a launcher to `scripts/session-cost.mjs --usage`
+     or as the only replay session record for a build (no allocation across builds)
      (`scripts/usage.mjs`). It matches the intended UUID and emits only a fixed source and token
-     counts. It calls no account and retains no report. Limits: 1 MiB on stdin, 200 levels of JSON,
+     counts. It calls no account and retains no report. Limits: 1 MiB, 200 levels of JSON,
      80 characters per label and safe nonnegative integers. Hostile tests: `tests/usage-test.mjs`,
-     `tests/session-cost-test.mjs`.
+     `tests/session-cost-test.mjs`, `tests/replay-results-test.mjs`.
    - a Claude Code session's own record, the transcript whose path the hook's input gives, with tool results and so
      outsiders' text in it, and that input, which Claude Code writes: read by the merge-report hook
      (`scripts/merge-report.mjs`; #1181, #2073), run from `main`'s copy as text, so past the shared reader below, which

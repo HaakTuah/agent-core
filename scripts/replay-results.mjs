@@ -4,16 +4,21 @@
 // its helpers' and its fix round's, *.jsonl, in it or one folder below), from which its cost (measure 7, its answers
 // each priced at its model family's prices the reading is given, a million tokens each: in, cache written, cache read,
 // out) and what it read (measure 9: the bytes, at the copy's start, of the rule files its session opened) are read;
+// or a single launcher snapshot (session-cost.mjs --usage envelope, up to 1 MiB, one .jsonl file), reported
+// separately in tokens only. A snapshot is never added to other sessions or a dollar estimate.
 // staged.json, each staged case's counted verdict in each setup (measure 6); and faults.json, for each replay whose
 // merged change brought a later fault, whether each setup's rebuild repeats it (measure 5). Each is read only where it
 // has its shape and lies within LIMITS, else it is not read, never taken as none. Node's own modules, and
-// session-cost.mjs's reader of a session's record.
+// the same counter order and price families as session-cost.mjs.
 //
 //   import { costOf, faultsFrom, openedIn, pricesFrom, readBytes, recordsIn, stagedFrom } from "./replay-results.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { MIB, ownText } from "./own-read.mjs";
-import { FAMILIES, answersIn } from "./session-cost.mjs";
+import { FAMILIES, FIELDS } from "./session-cost.mjs";
+import { parseBounded } from "./guards.mjs";
+import { duplicateKeys } from "./json-keys.mjs";
+import { usageLine } from "./usage.mjs";
 import { ID, SETUPS, WORD } from "./replay-record.mjs";
 
 /** The rule files measure 9 counts, as the plan's setups name them at *S*: the files of floor/, roles/, tasks/, tools/, kinds/
@@ -60,15 +65,76 @@ export function pricesFrom(text) {
   return prices;
 }
 
-/** The dollars the answers in `records` cost, each counted once (session-cost.mjs's answersIn), each at the prices
- *  of its model's family in `prices` (pricesFrom), as a build's helpers may run on another model than its builder;
- *  null where an answer that used tokens has a family with no price given, or none, never priced at another's. */
-export function costOf(records, prices) {
+// Session tallies deliberately skip damaged rows and zero-fill missing counters. A comparison needs
+// all four counters in each supplied file. As in answersIn, retain the last count by answer id.
+const metadata = new Set(["user", "system", "progress", "summary", "file-history-snapshot", "queue-operation",
+  "attachment", "permission-mode", "last-prompt", "custom-title", "agent-name", "ai-title", "pr-link"]);
+const modelOf = new RegExp(`^claude-(?:[0-9]+-)*(${FAMILIES.join("|")})(?:-[a-z0-9.]+)*$`, "iu");
+
+function validUse({ name, input }, cwd) {
+  if (typeof cwd !== "string" || !path.isAbsolute(cwd) || !isObject(input) || typeof name !== "string") return false;
+  if (name === "Bash") return typeof input.command === "string";
+  if (OPENS.has(name) || name === "Grep") return namedBy({ name, input }).length === 1;
+  return true;
+}
+
+function transcript(text, answers) {
+  let counted = false, content = false, readable = true;
+  for (const row of text.split("\n")) {
+    if (!row.trim()) continue;
+    let entry;
+    try { entry = parseBounded(row); } catch { return null; }
+    if (!isObject(entry) || duplicateKeys(row).length || "usage" in entry) return null;
+    const m = entry.message;
+    if (metadata.has(entry.type) && m?.usage === undefined) continue;
+    if (entry.type !== "assistant" || typeof m?.id !== "string" || !m.id || m.id.startsWith("#")) return null;
+    if (Array.isArray(m.content)) {
+      content ||= m.content.length > 0;
+      readable &&= m.content.every(c => typeof c?.type === "string" && (c.type !== "tool_use" || validUse(c, entry.cwd)));
+      // Older transcripts can carry the tool invocation separately from the answer's counts.
+      if (!("usage" in m) && !("model" in m) && m.content.length && m.content.every(c => c?.type === "tool_use")) continue;
+    } else if ("content" in m) readable = false;
+    if (!isObject(m.usage) || typeof m.model !== "string") return null;
+    const tokens = FIELDS.map(f => m.usage[f]);
+    if (!tokens.every(n => Number.isSafeInteger(n) && n >= 0)) return null;
+    counted = true;
+    if (m.model === "<synthetic>" && tokens.every(n => n === 0)) continue;
+    const family = modelOf.exec(m.model)?.[1].toLowerCase();
+    if (!family || answers.has(m.id) && answers.get(m.id).model !== m.model) return null;
+    answers.set(m.id, { model: m.model, family, tokens });
+  }
+  return counted ? { readable: content && readable } : null;
+}
+
+/** Estimated dollars for the supplied complete Claude records, or null. Reading needs tool content
+ *  as well, but does not need prices. A launcher snapshot can give only a session observation. */
+export function measurements(records, prices, tool = "claude", snapshots = new Map()) {
+  const unknown = { cost: null, readable: false };
+  if (!records?.length || records.some(text => typeof text !== "string")) return unknown;
+  if (records.length === 1 && Buffer.byteLength(records[0]) <= MIB) {
+    const line = usageLine(records[0]);
+    if (line) {
+      const { expectedId: id, source } = JSON.parse(records[0]);
+      if (tool.toLowerCase() !== (source === "ccusage-claude" ? "claude" : "codex")) return unknown;
+      const prior = snapshots.get(id), snapshot = { line: prior ? null : line };
+      if (prior) prior.line = null;
+      snapshots.set(id, snapshot);
+      return { ...unknown, snapshot };
+    }
+  }
+  if (tool.toLowerCase() !== "claude") return unknown;
+  const answers = new Map();
+  const sessions = records.map(text => transcript(text, answers));
+  if (!answers.size || sessions.some(s => !s)) return unknown;
+  return { cost: estimate(answers, prices), readable: sessions.every(s => s.readable) };
+}
+
+export const costOf = (records, prices) => measurements(records, prices).cost;
+
+function estimate(answers, prices) {
   let dollars = 0;
-  for (const [...counts] of answersIn(records).values()) {
-    const family = counts.pop().toLowerCase(), tokens = counts;
-    if (tokens.every(n => n === 0)) continue;
-    if (!prices.has(family)) return null;
+  for (const { family, tokens } of answers.values()) {
+    if (!prices?.has(family)) return null;
     dollars += tokens.reduce((s, n, i) => s + n * prices.get(family)[i], 0) / 1e6;
   }
   return dollars;
@@ -101,11 +167,10 @@ export function openedIn(records, roots) {
 // (a record's line as the session's folder and the tools it used there; none where the line does not read or names
 // no whole folder)
 function usesIn(row) {
-  if (!row.includes('"tool_use"')) return { cwd: null, uses: [] };
   let entry;
   try { entry = JSON.parse(row); } catch { return { cwd: null, uses: [] }; }
   const cwd = typeof entry?.cwd === "string" && path.isAbsolute(entry.cwd) ? entry.cwd : null, content = entry?.message?.content;
-  return cwd && Array.isArray(content) ? { cwd, uses: content.filter(c => c?.type === "tool_use" && c.input && typeof c.input === "object") } : { cwd: null, uses: [] };
+  return entry?.type === "assistant" && cwd && Array.isArray(content) ? { cwd, uses: content.filter(c => c?.type === "tool_use" && c.input && typeof c.input === "object") } : { cwd: null, uses: [] };
 }
 
 // (a shell command as its parts, each the words of one command: a part ends at `;`, `&`, `|` or a line break, a word at

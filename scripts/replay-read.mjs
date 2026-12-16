@@ -44,7 +44,7 @@ import { ID, branchOf, idOf, keyFrom, recordFrom } from "./replay-record.mjs";
 import { LETTERS, VERDICT_FORM, judgedOf, lettersFor } from "./replay-judge.mjs";
 import { decide } from "./replay-decide.mjs";
 import { listsOnMain, remadeStart } from "./replay-start.mjs";
-import { costOf, faultsFrom, openedIn, pricesFrom, readBytes, recordsIn, stagedFrom, startReading } from "./replay-results.mjs";
+import { faultsFrom, measurements, openedIn, pricesFrom, readBytes, recordsIn, stagedFrom, startReading } from "./replay-results.mjs";
 import { checkRun, commandFor } from "./replay-run.mjs";
 import { readOwn } from "./own-read.mjs";
 import { shown } from "./reading.mjs";
@@ -174,6 +174,8 @@ export function print(rows, unread, staged = {}, guessed = { named: 0, right: 0 
     ...[...lines].filter(([, issues]) => Array.isArray(issues)).map(([id, issues]) => `${id}: #${issues.join(", #")}`),
     "Work done twice: the heads whose checks failed and were then changed (review-checks.mjs's count). The rows \"merged\" read the host's checks and reviews of the pull requests merged. Blind rank: the judge's place for it, 1 the best.", "",
     "Tool and model are recorded labels only. Effective settings are unknown. Later fault repeated is 1 for yes and 0 for no.",
+    "Costs are estimated at the supplied run-day prices. Rule bytes estimate Claude imports and paths named by tools. Only priced pairs with positive estimates enter cost comparisons. Coverage depends on the supplied records.",
+    ...replays.filter(r => r.snapshot).map(r => `${r.setup}-${r.id} session only: ${r.snapshot.line ?? "snapshot shared across builds, usage unknown"}`),
     ...comparisons(rows), ...reviewLines(rows),
     "All recorded rows, including local diffs with unverified merges. Overlap is shared paths divided by all paths in either change.",
     groupLines(rows, r => r.setup === "merged" ? "merged" : `${r.setup}, ${r.tool}, ${r.model}`, "setup, tool, model"), "",
@@ -288,7 +290,8 @@ function measuredIn(dir, record, results) {
   const fault = results?.faults?.[idOf(record)]?.[record.setup];
   const observed = typeof fault === "boolean" ? fault : null;
   // Measure 5: only one queue build merges. Report its follow-up apart from recurrence on historical replays.
-  return { cost: records ? costOf(records, results.prices) : null, read: records ? readOf(dir, record.start, records) : null,
+  const { readable, ...usage } = measurements(records, results?.prices, record.tool, results?.snapshots);
+  return { ...usage, read: readable ? readOf(dir, record.start, records) : null,
     repeats: record.pr === null ? null : observed, followUp: record.pr === null ? observed : null };
 }
 const readOf = (dir, start, records) => {
@@ -435,6 +438,7 @@ export function readFolder(folder, source, host, runsOf = checkRun, check = null
   // (each printed through reading.mjs's shown, since a folder's name and an error that holds it are the rebuilding
   // session's to choose, and a control character would reach the reader's terminal)
   const replays = replaysIn(folder), split = splitBases(replays);
+  if (results) results = { ...results, snapshots: new Map() };
   for (const { dir, name, record } of replays) {
     if (!record) { unread.push(shown(`${name} (its replay.json does not read)`)); continue; }
     if (name !== `${record.setup}-${idOf(record)}`) { unread.push(shown(`${name} (its replay.json names another setup, pull request or line than its folder)`)); continue; }
