@@ -96,7 +96,7 @@ import { READERS, unreachedReaders } from "./shape-readers.mjs";
 import { installStep, notInstalled } from "./packages.mjs";
 import { fileURLToPath } from "node:url";
 import { guard, saysMend } from "./mend.mjs";
-import { own as ownMend, ownParts } from "./own-mend.mjs";
+import { isFile, markOf, own as ownMend, ownParts } from "./own-mend.mjs";
 guardProcess();
 // (the manifest as the project's rules: none in the core's own repository, whatever manifest stands at its root, which reads AGENTS.md; #1842)
 const rulesManifest = () => coreItself() ? null : manifestText("core-manifest.md");
@@ -131,7 +131,11 @@ function suite(config, at, self, [name, ...rest]) {
   if (mark === undefined) notRun(`${at} gives the suite ${JSON.stringify(name ?? "")} no time mark`, `name it under "suites" in ${at} with its mark in seconds, set with room above what it takes today so that a slow runner fails nothing`);
   const limit = isObject(mark) ? mark[process.platform] : mark;
   const { took, status } = timed(name, rest, `run node ${self} ${at} --suite ${name} -- <command>`);
-  if (status !== 0) return status; // (the suite's own failure, which says its own mend)
+  if (status !== 0) {
+    // Only a command that actually ran may receive the failure. It never has the printer's mark.
+    if (markOf() && !isFile(2)) console.error(opener("suite-failed"));
+    return status;
+  }
   // (a time mark measures and never fails, tasks/tests.md; #733, point 5: past it, a warning, which the run shows)
   if (limit !== undefined && took > limit) {
     console.log(ownMend`${opener("warning")}the suite ${name} took ${Math.round(took)} s, past its mark of ${limit}, which fails nothing. Mend: add it to the open task on the tests' time, or file one where none is open: make it faster (set up only what each test needs, run only what the change can reach), or split it so that each part runs alone under a mark of its own; only where it cannot be, raise its mark in ${at} with the reason under "grown" in ${config.baseline} and in the pull request`);
@@ -186,7 +190,7 @@ function baseOf() {
 function configAt(named, self, base) {
   const at = named ?? where(rulesManifest() ?? andHidden(".", "AGENTS.md", manifestText("AGENTS.md"), manifestText));
   if (fs.existsSync(notLinked(at))) return aFile(at);
-  if (named) refuse(`there is no config at ${at}`, `write it as the starter kit does (core/setup/template/shape.json.tmpl), then node ${self} ${at} --first`);
+  if (named) notRun(`there is no config at ${at}`, `write it as the starter kit does (core/setup/template/shape.json.tmpl), then node ${self} ${at} --first`);
   const was = base ? baseFiles(base, named) : null; // (where the base's own manifest places it, if this one moved it)
   const held = base?.show(at) != null ? at : was?.config != null ? was.at : null;
   if (held !== null) refuse(`${at} is gone, and ${base.name} holds it${held === at ? "" : ` at ${held}, where its manifest names it`}: no pull request takes the shape check's config out`, `take the config back as ${base.name} holds it (git checkout ${base.name} -- ${held}), and the manifest's *shape check* row with it where this pull request changed it`);

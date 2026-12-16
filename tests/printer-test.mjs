@@ -244,6 +244,7 @@ console.log(String(process.env.CORE_PRINTER_MARK === undefined) + " " + seen.joi
   const launch = [...suite, "suites", "--", ...raise];
   for (const [args, revision, why] of [
     [suite, "", 'suite "" no time mark'],
+    [[launch[0], "no-such-shape-config-review.json", ...launch.slice(2)], "", "there is no config"],
     [launch, "nonexistent-shape-base", "is not a commit here"],
     [[...suite, "no-such-suite", "--since", "1"], "", "no time mark"],
     [[...suite, "suites", "--", "no-such-command-here", "scripts/size.mjs"], "", "could not be started"],
@@ -256,6 +257,15 @@ console.log(String(process.env.CORE_PRINTER_MARK === undefined) + " " + seen.joi
   ok(started.status === 1 && started.stderr.includes("The check scripts/size.mjs holds ") && !started.stderr.includes("The check scripts/shape.mjs"),
     "a suite that did start keeps its own rule delivery", started.stderr.slice(0, 500));
   const shape = await ruleOf(process.execPath, suite, root);
+  const malformed = printed([process.execPath, launch[0], "AGENTS.md", ...launch.slice(2)], { cwd: root, env: { ...process.env, SHAPE_BASE: "" } });
+  ok(malformed.status === 1 && malformed.stderr.includes("could not be read as JSON") && malformed.stderr.includes("Mend:")
+    && shape && malformed.stderr.includes(shape) && !malformed.stderr.includes("The check scripts/size.mjs"),
+    "a malformed config keeps the full shape rules without attributing failure to a command that never started", malformed.stderr.slice(0, 500));
+  const inner = printed([process.execPath, ...suite, "suites", "--", process.execPath, launch[0], "AGENTS.md", ...launch.slice(2)], { cwd: root, env: { ...process.env, SHAPE_BASE: "" } });
+  ok(inner.status === 1 && inner.stderr.includes(shape) && !inner.stderr.includes("The check scripts/size.mjs"),
+    "a suite failure proves only the first command ran, never a nested wrapper's child", inner.stderr.slice(0, 500));
+  const tail = printed([process.execPath, ...suite, "suites", "--", process.execPath, "-e", "process.stderr.write('unfinished');process.exitCode=2"], { cwd: root, env: { ...process.env, SHAPE_BASE: "" } });
+  ok(tail.status === 2 && tail.stderr === "unfinished", "the wrapper preserves the suite's unterminated last line", tail.stderr);
   for (const invalid of [null, "bad", '["unknown"]']) {
     ok(shape && await ruleOf(process.execPath, launch, root, invalid) === shape, "a conflicting or malformed wrapper report keeps the full wrapper rules");
   }
