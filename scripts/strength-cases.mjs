@@ -1,14 +1,14 @@
 // Extra trials in the core's strength check (#1968), reported apart from the project's mutation tool and its
 // baseline. The inputs are the added lines of git's diff in the core's workflows and the shape config's JavaScript
 // code and tests. Remove a workflow line only for the tests below that read workflows as data.
-// strength-branches.mjs finds the other faults on the parser. mutate.mjs runs them all like its own, against the
-// tests as they stand first, in one temporary worktree. The trials share 15 seconds, leaving Stryker its own budget.
+// strength-branches.mjs finds the other faults on the parser. Run the tests as they stand first, in one
+// temporary worktree. The trials share 15 seconds, leaving Stryker its own budget.
 // Node's own modules, the core's scripts and the parser they install.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { logged, withoutMark } from "./guards.mjs";
-import { copyOf, judge, run, stopAll, takeAway, testsOf } from "./mutate.mjs";
+import { LONGEST, copyOf, limitOf, run, stopAll, takeAway, testsOf } from "./mutation-run.mjs";
 import { MIB, ownText } from "./own-read.mjs";
 import { WORKFLOW } from "./power.mjs";
 import { notLinked, testsListed } from "./shape-files.mjs";
@@ -82,15 +82,50 @@ function plan(config, code, changed, unchanged, until) {
 }
 
 // A test gets at most a fifth of the extra budget. Running out of either that share or the remaining time
-// is not evidence of a test catching a fault.
+// is not evidence of a test catching a fault. Neither is failure to start the test.
 const BUDGET = 15_000;
 export function bounded(until, start = run, now = Date.now) {
   return async (test, dir, limit) => {
     const left = Math.min(BUDGET / 5, until - now()) / 1000;
     if (left <= 0) return { result: "pending" };
     const answer = await start(test, dir, Math.min(left, limit), withoutMark());
-    return left < limit && answer.result === "timeout" ? { result: "pending" } : answer;
+    return answer.launchError || (left < limit && answer.result === "timeout") ? { result: "pending" } : answer;
   };
+}
+
+// Each unchanged test runs at most once. A test left pending does not stop another from catching the fault.
+export async function judge(jobs, dir, until, start = run, now = Date.now) {
+  const trial = bounded(until, start, now), asIs = new Map(), left = [];
+  const checked = async test => {
+    if (!asIs.has(test)) {
+      const { result, took } = await trial(test, dir, LONGEST);
+      if (result === "failed" || result === "timeout") left.push(test);
+      asIs.set(test, result === "pending" ? null : result === "passed" ? limitOf(took) : 0);
+    }
+    return asIs.get(test);
+  };
+  const one = async job => {
+    const target = path.join(dir, job.file);
+    const mutated = job.text.slice(0, job.at) + job.replacement + job.text.slice(job.at + job.length);
+    let status = "NoCoverage";
+    for (const test of job.tests) {
+      const limit = await checked(test);
+      if (limit === null) { status = "Pending"; continue; }
+      if (!limit) continue;
+      fs.writeFileSync(target, mutated);
+      let answer;
+      try { answer = await trial(test, dir, limit); }
+      finally { fs.writeFileSync(target, job.text); }
+      if (answer.result === "pending") status = "Pending";
+      else if (answer.result === "failed" || answer.result === "timeout") {
+        job.killedBy = [test];
+        return answer.result === "failed" ? "Killed" : "Timeout";
+      } else if (status !== "Pending") status = "Survived";
+    }
+    return status;
+  };
+  for (const job of jobs) job.status = now() >= until ? "Pending" : await one(job);
+  return left;
 }
 
 async function tryInCopy(jobs, until) {
@@ -100,7 +135,7 @@ async function tryInCopy(jobs, until) {
   let result, cleanupStatus;
   try {
     const dir = copyOf(path.join(scratch, "copy"), copies);
-    result = await judge(jobs, [dir], (until - Date.now()) / 1000, false, bounded(until));
+    result = await judge(jobs, dir, until);
   } finally {
     for (const signal of ["SIGINT", "SIGTERM"]) process.off(signal, stop);
     cleanupStatus = takeAway(copies, scratch);

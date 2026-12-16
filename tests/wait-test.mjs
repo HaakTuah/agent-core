@@ -26,15 +26,13 @@ ok(waited([check(0, 2), check(1, 11), check(3, 5)]) === 660, "a push waits from 
 ok(waited([check(0, 2), check(0, 30, "skipped"), check(1, null)]) === 120 && waited([]) === null, "a check skipped or not ended counts nothing, and none that ran is no time");
 ok(median([5, 1, 3]) === 3 && median([4, 1, 3, 2]) === 3 && median([]) === null, "the median of an odd and an even count, and of none");
 
-const pulls = [
-  { merged_at: at(50), head: { sha: sha("c") } }, { merged_at: null, head: { sha: sha("e") } },
-  { merged_at: at(40), head: { sha: sha("b") } }, { merged_at: at(30), head: { sha: sha("a") } },
-];
+const pull = (number, merged_at, head, updated_at = merged_at) => ({ number, base: { ref: "main" }, merged_at, updated_at, head: { sha: head } });
+const pulls = [pull(3, at(50), sha("c")), pull(4, null, sha("e")), pull(2, at(40), sha("b")), pull(1, at(30), sha("a"))];
 const checks = { a: [check(0, 10)], b: [check(0, 4)], c: [check(0, 6)] };
 const gh = route => (route.includes("/pulls?") ? JSON.stringify(pulls) : JSON.stringify({ check_runs: checks[/commits\/(\w+)\//.exec(route)[1][0]] }));
 // (100 pull requests a page, the newest merges on the second: an old one updated lately fills the first)
-const page1 = [...Array.from({ length: 99 }, (_, k) => ({ merged_at: at(k % 10), updated_at: at(58), head: { sha: sha("a") } })), { merged_at: null, updated_at: at(57), head: { sha: sha("e") } }];
-const page2 = [{ merged_at: at(56), updated_at: at(56), head: { sha: sha("c") } }, { merged_at: at(55), updated_at: at(55), head: { sha: sha("b") } }];
+const page1 = [...Array.from({ length: 99 }, (_, k) => pull(k + 10, at(k % 10), sha("a"), at(58))), pull(5, null, sha("e"), at(57))];
+const page2 = [pull(3, at(56), sha("c")), pull(2, at(55), sha("b"))];
 const paged = route => (route.includes("/pulls?") ? JSON.stringify([page1, page2][Number(/&page=(\d+)/.exec(route)[1]) - 1] ?? []) : JSON.stringify({ check_runs: checks[/commits\/(\w+)\//.exec(route)[1][0]] }));
 const deep = measure({ repo: "o/n", count: 2, gh: paged });
 ok(deep.median === 300 && deep.read === 2, "the newest merges are found past a page of older ones updated lately", JSON.stringify(deep));
@@ -59,7 +57,7 @@ ok(/past its mark of 4\.0 min: a task brings it down/.test(line({ ...m, mark: 24
 ok(/gives no mark under "wait"/.test(line({ ...m, mark: undefined })) && /not read/.test(line({ median: null, read: 0 })), "with no mark, it says so; with nothing read, it says that");
 
 // (a head that is no commit's whole name is not read, and no route is built from it)
-const routes = [], odd = [...pulls, { merged_at: at(59), head: { sha: "../../x" } }, { merged_at: at(58), head: { sha: "A".repeat(40) } }];
+const routes = [], odd = [...pulls, pull(5, at(59), "../../x"), pull(6, at(58), "A".repeat(40))];
 const named = measure({ repo: "o/n", count: 5, gh: route => { routes.push(route); return route.includes("/pulls?") ? JSON.stringify(odd) : gh(route); } });
 ok(named.read === 3 && routes.every(r => r.includes("/pulls?") || /\/commits\/[0-9a-f]{40}\/check-runs\?/u.test(r)), "a head that is no commit's whole name is left out, and a route is built only from forty hexadecimal digits", JSON.stringify(routes));
 let thrown = "";

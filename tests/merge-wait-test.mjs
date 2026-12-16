@@ -115,7 +115,10 @@ ok(checksSpans("o/n", sha("e"), () => JSON.stringify({ check_runs: "none" })).le
 const pages = [];
 const inl = inlineOf("o/n", 7, route => { pages.push(route); return JSON.stringify(route.endsWith("page=1") ? [...Array(99).fill(null), { in_reply_to_id: "x", created_at: 5, user: { login: [] }, body: null }, find("P1", 1)].slice(0, 100) : [{ ...find("P1", 2), created_at: at(2), in_reply_to_id: 4 }]); });
 ok(pages.length === 2 && pages[0] === "repos/o/n/pulls/7/comments?per_page=100&page=1" && inl.length === 2 && JSON.stringify(inl[0]) === JSON.stringify({ in_reply_to_id: null, at: "", user: { login: "", type: "" }, body: "" }) && inl[1].in_reply_to_id === 4 && inl[1].at === at(2), "the inline comments are read page by page, fields in no form made empty", JSON.stringify(inl));
-ok(inlineOf("o/n", 7, () => "{}").length === 0, "an answer in no form gives no inline comment");
+ok(inlineOf("o/n", 7, () => "[]").length === 0, "an empty page gives no inline comment");
+let badPage;
+try { inlineOf("o/n", 7, () => "{}"); } catch (e) { badPage = e.message; }
+ok(/no list/.test(badPage), "an answer in no form cannot prove there were no inline comments");
 let asks = 0;
 const full = inlineOf("o/n", 7, () => { asks++; return JSON.stringify(Array(100).fill(find("P2", 1))); });
 ok(asks === 10 && full.length === 1000, "the inline comments are read to 10 pages and no further, every page full", String(asks));
@@ -144,7 +147,7 @@ const none = () => [];
 const under = dueIssue({ repo: "o/n", manifest }, () => m, project(), none, none);
 ok(under.title === TITLE && under.body === null && !under.unread, "under the mark (a median of 6 of 8 hours) the look closes its issue", JSON.stringify(under));
 const past = dueIssue({ repo: "o/n", manifest }, () => m, project(4), none, none);
-ok(past.title === TITLE && past.owner === false && /^While this issue stands open, the orchestrator starts no new lane/.test(past.body), "past the mark (6 of 4 hours) it opens one, queued, whose first line says the orchestrator starts no new lane", JSON.stringify(past));
+ok(past.title === TITLE && past.owner === false && /^While this issue stands open, the orchestrator starts no new lane except for urgent defects under the lane rules/.test(past.body), "past the mark (6 of 4 hours) it opens one, queued, whose first line states the lane hold and its urgent defect exception", JSON.stringify(past));
 ok(/the rest: 16 h/.test(past.body) && /The slowest:\n- #3: 10 h \(the rest 10 h\)\n- #2: 6 h/.test(past.body), "it gives where the hours of those past the mark went, and names the slowest first", past.body);
 const unread = dueIssue({ repo: "o/n", manifest }, () => { throw new Error("HTTP 403"); }, project(), none, none);
 ok(unread.title === TITLE && unread.body === null && /could not be read: HTTP 403/.test(unread.unread), "where GitHub did not answer, it leaves the issue as it stands", JSON.stringify(unread));
@@ -156,6 +159,104 @@ ok(/could not be read: HTTP 504/.test(noInline.unread ?? ""), "and where its inl
 const owned = (o, ctx) => dueIssue({ repo: "o/n", manifest, ...ctx }, () => ({ ...m, read: 1, median: 10, pulls: [{ ...one, rows: [{ event: "commented", user: { login: o, type: "User" }, body: review(1), created_at: at(3) }], hours: 10 }] }), project(4), none, none).body;
 ok(/rounds of fixes: 7 h/.test(owned("o", {})) && /rounds of fixes: 7 h/.test(owned("x", { owner: "x" })) && /rounds of fixes: 0 h/.test(owned("x", {})), "a posted review counts from the look's owner, else the repository's", owned("x", {}));
 ok(dueIssue({ manifest }, () => m) === null && dueIssue({ repo: "o/.." }, () => m) === null, "no repository named in its form, no issue");
+
+// The lane median (#2343) uses each PR's own label intervals, including below the mark. The display stays elapsed.
+const label = (h, event = "labeled") => ({ event, label: { name: "needs-owner" }, created_at: at(h) });
+const off = h => label(h, "unlabeled");
+const root = project();
+const issue = (sample, inline = none) => dueIssue({ repo: "o/n", manifest }, () => sample, root, none, inline);
+const calls = [];
+const sample = (hours, rows) => measure({ repo: "o/n", gh: route => {
+  if (route.includes("state=closed")) return JSON.stringify(hours.map((h, i) => ({ ...pulls[0], number: i + 1, created_at: at(0), merged_at: at(h) })));
+  const n = /issues\/(\d+)\/timeline/.exec(route)?.[1];
+  if (!n) return gh(route);
+  calls.push(n);
+  return JSON.stringify(rows[n] ?? []);
+} });
+const adjusted = sample([7, 9, 11], { 2: [label(1), off(3)] });
+ok(adjusted.median === 9 && adjusted.p90 === 11 && adjusted.laneMedian === 7 && calls.join() === "1,2,3" && !issue(adjusted).body && !issue(adjusted).unread,
+  "7, 9, 11 h with 2 h labeled on the middle PR closes at 7 h with one timeline apiece", line(adjusted, 8));
+const clipped = sample([12], { 1: [label(2), label(3), ...timelines[2], off(7), label(9), off(14), label(20)] });
+ok(clipped.median === 6 && clipped.laneMedian === 2, "only the union after the last ready and before merge counts");
+const held = sample([7, 9, 11, 15], { 1: [label(2)], 4: [label(11.5), label(12)] });
+const detail = issue(held).body;
+ok(held.laneMedian === 10 && /lane median of 10.0 h/.test(detail) && /#4: 15 h \(waiting on the owner .* 3.5 h/.test(detail), "an ongoing label counts once to merge and remains in the elapsed breakdown", detail);
+const many = sample(Array(30).fill(9), Object.fromEntries(Array.from({ length: 15 }, (_, i) => [i + 1, [off(4), label(1), label(3), label(5), off(6)]])));
+ok(many.read === 30 && many.laneMedian === 7 && many.median === 9, "sort label events, union repeated adds and count two intervals on each of half of 30 PRs");
+const near = sample([9], { 1: [label(0), off(0.99)] });
+const justOver = sample([9], { 1: [label(0), off(0.949)] });
+ok(near.laneMedian === 8 && !issue(near).body && justOver.laneMedian === 8.1 && /lane median of 8.1 h/.test(issue(justOver).body),
+  "deduct precise intervals, then round the median to tenths before comparing it to the mark");
+const unlabeledNear = sample([8.01], {});
+ok(unlabeledNear.laneMedian === unlabeledNear.median && !issue(unlabeledNear).body && !issue(sample([9], { 1: [label(0), off(1)] })).body,
+  "a wait that rounds to the mark closes the issue with and without owner time");
+const reranked = sample([7, 9, 11, 13], { 1: [label(2)], 3: [label(4)] });
+ok(reranked.laneMedian === 6.5, "subtract on every observation before ranking, including waits below the mark");
+const afterMerge = sample([10], { 1: [label(1), off(3), { event: "unlabeled", label: { name: 42 }, created_at: at(12) }] });
+ok(afterMerge.laneMedian === 8 && afterMerge.pulls[0].ownerSpans?.length === 1 && !issue(afterMerge).body,
+  "a malformed label after merge does not spoil the valid owner interval during the wait");
+const ready = { event: "ready_for_review", created_at: at(2) };
+const beforeOpen = sample([11], { 1: [label(-1), ready] });
+ok(beforeOpen.laneMedian === 9 && /incomplete.*#1/i.test(issue(beforeOpen).body),
+  "an impossible label transition before opening leaves owner time unknown and keeps elapsed time");
+const duringDraft = sample([11], { 1: [label(1), ready] });
+ok(duringDraft.laneMedian === 0 && !issue(duringDraft).body,
+  "a label applied during the draft counts from ready through merge");
+
+for (const rows of [[label(1), { ...off(2), created_at: "soon" }], [label(1), null], [label(1), { event: "unlabeled" }],
+  [label(1), { event: "ready_for_review" }], [off(1), label(3)], Array(100).fill(label(1))]) {
+  const uncertain = sample([9], { 1: rows });
+  ok(uncertain.laneMedian === 9 && /incomplete.*#1/i.test(issue(uncertain).body), "an incomplete timeline keeps elapsed time and names the PR");
+}
+const oversized = [...Array(98).fill({ event: "commented", created_at: at(22) }), label(21), off(25), { event: "ready_for_review", created_at: at(25) }];
+const timelineReads = [];
+const overfull = measure({ repo: "o/n", count: 1, gh: route => {
+  if (!route.includes("issues/3/timeline")) return gh(route);
+  timelineReads.push(route);
+  return JSON.stringify(route.endsWith("page=1") ? oversized : []);
+} });
+ok(timelineReads.length === 1 && overfull.median === 10 && overfull.laneMedian === 10 && /incomplete.*#3/i.test(issue(overfull).body),
+  "an overfull timeline page contributes no ready mark or label events and keeps the elapsed wait");
+for (const route of ["o/n", "state=open", "timeline"]) {
+  const read = repo => measure({ repo, gh: r => (route === "o/n" ? r === "repos/o/n" : r.includes(route)) ? "{}" : gh(r) });
+  ok(dueIssue({ repo: "o/n", manifest }, read, root, none, none).unread, `no list or branch at ${route} leaves the issue alone`);
+}
+const withClosed = (rows, read = gh) => measure({ repo: "o/n", gh: route => route.includes("state=closed") ? JSON.stringify(rows) : read(route) });
+for (const rows of [[{}], [pulls[0], { merged_at: "soon" }]]) {
+  const unreadClosed = dueIssue({ repo: "o/n", manifest }, () => withClosed(rows), root, none, none);
+  ok(unreadClosed.body === null && unreadClosed.unread, "a malformed closed pull request row leaves the issue alone");
+}
+ok(withClosed([]).read === 0 && !issue(withClosed([])).body && !issue(withClosed([])).unread,
+  "a genuinely empty closed pull request list allows the issue to close");
+const firstSlow = { ...pulls[0], number: 1, created_at: at(0), merged_at: at(11) };
+const secondSlow = { ...firstSlow, number: 2, merged_at: at(12) };
+const waitHistory = route => route.includes("timeline") ? JSON.stringify(route.includes("issues/1/") ? [label(1), off(4)] : []) : gh(route);
+const bothSlow = withClosed([firstSlow, secondSlow], waitHistory);
+ok(bothSlow.laneMedian === 10 && issue(bothSlow).body, "both default-branch waits are required to establish the ten-hour hold");
+for (const bad of [{ number: undefined }, { number: 0 }, { number: -1 }, { number: 1.5 }, { base: undefined }, { base: { ref: " " } },
+  { base: { ref: 42 } }, { base: { ref: "feature..broken" } }]) {
+  const indeterminate = dueIssue({ repo: "o/n", manifest }, () => withClosed([firstSlow, { ...secondSlow, ...bad }], waitHistory), root, none, none);
+  ok(indeterminate.body === null && indeterminate.unread, "an unknown pull request identity or target leaves the hold alone", JSON.stringify(bad));
+}
+const firstOnly = withClosed([firstSlow, { ...secondSlow, base: { ref: "feature/next" } }, { merged_at: null }], waitHistory);
+ok(firstOnly.laneMedian === 8 && firstOnly.read === 1 && !issue(firstOnly).body && !issue(firstOnly).unread,
+  "a valid other branch and an explicitly unmerged pull request leave the sample");
+const missingOpening = labels => withClosed([{ ...firstSlow, created_at: "soon" }],
+  route => route.includes("timeline") ? JSON.stringify([ready, ...labels]) : gh(route));
+const unknownDraft = missingOpening([label(1)]);
+ok(unknownDraft.laneMedian === 9 && /incomplete.*#1/i.test(issue(unknownDraft).body),
+  "an unreadable opening prevents deduction for a pre-ready label");
+const knownReadySpan = missingOpening([label(3), off(5)]);
+ok(knownReadySpan.laneMedian === 7 && !issue(knownReadySpan).body,
+  "a sound interval with both events after the known ready time can still count");
+const redrafted = withClosed([{ ...firstSlow, created_at: "soon", merged_at: at(14) }], route => route.includes("timeline")
+  ? JSON.stringify([{ event: "ready_for_review", created_at: at(1) }, { event: "convert_to_draft", created_at: at(2) },
+    label(3), { event: "ready_for_review", created_at: at(5) }, off(7)])
+  : gh(route));
+ok(redrafted.median === 9 && redrafted.laneMedian === 7 && !issue(redrafted).body && !issue(redrafted).unread,
+  "with opening unreadable, the first ready mark validates a label during a later draft and the last starts the wait");
+const broken = issue(held, n => inlineOf("o/n", n, r => r.endsWith("page=1") ? JSON.stringify(Array(100).fill({})) : "{}"));
+ok(/checks or comments/.test(broken.unread), "an unread second inline page leaves the issue alone");
 
 console.log(`\n${count - failed} of ${count} passed`);
 process.exitCode = failed ? 1 : 0;

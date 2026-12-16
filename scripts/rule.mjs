@@ -1,26 +1,24 @@
-// One rule, whole, for the session that needs it (core-changes/holders.md, "A rule is given whole, never the check";
-// #692, point 9): the rule's text as rules.mjs beside this file reads it (one a trial's setup hid, hidden.mjs, under its
-// old key), its own items with it, each line joined as one;
-// its citations taken out (a bracket that holds only pointers: an issue, a point, a rule's number, a file's path, a
-// quoted title of a rule or heading of the core), so no pointer is left to follow; its "Held by" sentence left out, so
-// the session is given the rule and never how a check finds a breach or where it stops; in a project, each path of the
-// core's own named as its copy holds it; each slot filled, from the manifest's row (in the core, from its AGENTS.md's
-// "The slots here:"), else from the default scripts/slots.json gives, and each word the manifest's "Names" gives beside
-// it. A check that fires gives it with what in the change breaks the rule and the mend: the printer gives, after a
-// failed check's output, what fired() here gives (#692, point 12), and the rule on what the session does then. Reads only. Node's own modules and the scripts beside it.
+// Give a rule whole (#692, point 9; core-changes/holders.md), including its items and the rules it names one level deep.
+// Omit pure citations and holder sentences. Expand names from files absent in an export using generated rule text.
+// Use the copy's paths and the project's manifest slots and names, or the core's AGENTS.md and scripts/slots.json.
+// The printer appends fired() after the failed check's breach and mend, with the rule for what the session does then.
 //
 //   node scripts/rule.mjs "<file>: <lead>"   the rule scripts/holders/ names so (a lead alone, where one rule has it)
 //   node scripts/rule.mjs --check <path>     each rule whose entry in scripts/holders/ names that check
 //   node scripts/rule.mjs --slot <name>      where the printer gets the wording of one slot
 //   (in a project: node core/scripts/rule.mjs ..., from its root)
 import path from "node:path";
-import { corePath, manifestText, MANIFEST } from "./core-path.mjs";
-import { seen } from "./guards.mjs";
+import { corePath, DEFAULT, manifestText, MANIFEST } from "./core-path.mjs";
+import { parseBounded, seen } from "./guards.mjs";
+import { declaredChoice } from "./manifest-reads.mjs";
+import { slotEntries } from "./manifest-rows.mjs";
+import { ownerOf } from "./releases.mjs";
 import { withHidden } from "./hidden.mjs";
 import { named } from "./holders.mjs";
 import { guard } from "./mend.mjs";
+import { readOwn } from "./own-read.mjs";
 import { explainSlot, slotDefinitions } from "./slots.mjs";
-import { ROOT, rules } from "./rules.mjs";
+import { ownFile, ROOT, rules, takenRules } from "./rules.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
 // ---- the citations ----
@@ -52,7 +50,9 @@ export function citation(inner, titles) {
 }
 
 /** A line with each bracket that holds only citations taken out, nested brackets read from the inside out, and the
- *  spaces and stops around what was taken mended. A bracket in a code span is left as it stands. */
+ *  spaces and stops around what was taken mended. A bracket in a code span is left as it stands.
+ *  @param {string} line
+ *  @param {Set<string>} titles */
 export function uncited(line, titles) {
   const spans = [];
   let text = String(line).replace(/`[^`]*`/gu, s => { spans.push(s); return `\u0000${spans.length - 1}\u0000`; });
@@ -100,24 +100,31 @@ export function unheld(line) {
 
 // ---- the slots and the names ----
 
+const READ_CHOICES = new Set(["billed minutes", "users get", "merge queue", "test platform", "test runners", "shares its counts"]);
+function acceptedSlot(manifest, name, value, { line, raw }) {
+  if (name !== "owner's account") return !READ_CHOICES.has(name) || Boolean(declaredChoice(manifest, name));
+  // The selected row itself must use the exact form core.yml reads.
+  const owner = line === raw ? ownerOf(raw) : null;
+  return owner !== null && owner === ownerOf(manifest) && value === `\`${owner}\``;
+}
+
 /** The slots a project's manifest fills, with the source line for each name or null for an unclear declaration. */
 export function manifestSlots(manifest, origins = new Map()) {
-  const text = String(manifest ?? ""), heading = /^## Slots\s*$/mu.exec(text);
   const out = new Map();
-  if (!heading) return out;
-  const start = heading.index + heading[0].length;
-  const firstLine = text.slice(0, start).split("\n").length;
-  const part = text.slice(start).split(/^## /mu)[0];
-  for (const [i, row] of part.split("\n").entries()) {
-    if (!/^ {0,3}\|/u.test(row)) continue;
-    const [, names, here = "", ...rest] = row.split("|");
-    const value = /^\|\s*\*/u.test(row) && rest.length ? here.trim() : "";
-    // A malformed or repeated declaration makes the origin unclear without changing what the printer fills.
-    const source = value && !seen(rest.join("|")).trim() ? firstLine + i : null;
-    for (const m of names.matchAll(/\*([^*]+)\*/gu)) {
+  for (const entry of slotEntries(manifest)) {
+    const { cells: [first, here, ...extra], number } = entry;
+    const value = first?.startsWith("*") ? here : undefined;
+    const clear = !extra.length || extra[0].startsWith("<!--") && !seen(extra.join("|")).trim();
+    for (const m of (first ?? "").matchAll(/\*([^*]+)\*/gu)) {
       const name = m[1].trim();
-      if (value) out.set(name, value);
-      origins.set(name, origins.has(name) ? null : source);
+      if (origins.has(name)) {
+        out.delete(name);
+        origins.set(name, null);
+      } else {
+        const fills = value && acceptedSlot(manifest, name, value, entry);
+        if (fills) out.set(name, value);
+        origins.set(name, fills && clear ? number : null);
+      }
     }
   }
   return out;
@@ -180,37 +187,50 @@ export function joined(text) {
   return out.map((l, i) => (i ? l.slice(Math.min(indent, /^\s*/u.exec(l)[0].length)) : l.trim().replace(/^[-*]\s+/u, "")));
 }
 
-// (a rule its text names by a file of the core's and a quoted lead, or a rule of the floor by its number)
-const POINTER = /`([\w.-]+(?:\/[\w.-]+)*\.md)`(?:'s)?,? (?:"([^"]+)"|“([^”]+)”)|\bfloor rule (\d+)\b/gu;
+const POINTER = /`([\w.-]+(?:\/[\w.-]+)*\.md)`(?:'s)?,? (?:"([^"]+)"|“([^“”]+)”)|(?:"([^"]+)"|“([^“”]+)”)(?:, | in )(?:the core's )?`([\w.-]+(?:\/[\w.-]+)*\.md)`|\bfloor rule (\d+)\b/gu;
 /** The rules among `all` that the text `text` of the rule `rule` names, in its running text or in a citation, in their
  *  order, each once and never the rule itself: by a file's path and a quoted lead, by a quoted lead of its own file or
  *  one rule alone has, or a rule of the floor by its number ("floor rule 8"; in the floor's own file, "rule 8"). A
- *  pointer to a file or a heading alone names none. */
-export function pointed(rule, text, all) {
+ *  pointer to a file or a heading alone names none. Omitted rules can supply a match from `references` if no bundled
+ *  rule has that name. */
+export function pointed(rule, text, all, references = []) {
   const out = [];
   const add = r => { if (r && r.key !== rule.key && !out.includes(r)) out.push(r); };
   const byNumber = n => all.find(r => r.file === "floor/security.md" && r.lead.startsWith(`${n}. `));
-  const rest = String(text).replace(POINTER, (_, file, a, b, n) => {
-    if (n) add(byNumber(n));
-    else add(all.find(r => r.file === file && key(r.lead) === key(a ?? b)));
+  const rest = String(text).replace(POINTER, (_, fileBefore, a, b, c, d, fileAfter, number) => {
+    if (number) add(byNumber(number));
+    else {
+      const file = fileBefore ?? fileAfter, title = key(a ?? b ?? c ?? d);
+      const matches = at => r => r.file === at && key(r.lead) === title;
+      const exact = all.find(matches(file)) ?? references.find(matches(file));
+      if (exact) add(exact);
+      else if (file.startsWith(DEFAULT)) {
+        const bundled = matches(file.slice(DEFAULT.length));
+        add(all.find(r => bundled(r) && !ownFile(r.file)));
+      }
+    }
     return " ";
   });
   for (const m of rest.matchAll(QUOTE)) {
     const asked = key(m[1] ?? m[2]), mine = all.find(r => r.file === rule.file && key(r.lead) === asked);
-    const anywhere = all.filter(r => key(r.lead) === asked);
+    const bundled = all.filter(r => key(r.lead) === asked);
+    const anywhere = bundled.length ? bundled : references.filter(r => key(r.lead) === asked);
     add(mine ?? (anywhere.length === 1 ? anywhere[0] : null));
   }
   if (rule.file === "floor/security.md") for (const m of rest.matchAll(/\brules? (\d+)\b/gu)) add(byNumber(m[1]));
   return out;
 }
 
-const OWN_PATH = /`((?:floor|roles|tasks|tools|kinds|scripts|setup|archive|core-changes)\/[^`]*)`/gu;
+const OWN_PATH = /`((?:floor|roles|tasks|tools|kinds|scripts|setup|archive)\/[^`]*)`/gu;
+// Generated by tests/rule-export-test.mjs --write-references from rules directly named by exported rules.
+export const RULE_REFERENCES = "scripts/rule-references.json";
 /** The rule whole: `rule` of rules.mjs, given `titles` (titlesOf), the slots' `values` (a Map, name to what fills it,
  *  or null), the manifest's `names` (namesOf), in a project the `copy` its manifest names (else ""), and, where `all`
  *  (the rules of rules.mjs) is given, each rule its text names, in its running text or a citation, given whole after
- *  it, one level deep. */
-export function whole(rule, { titles, values = new Map(), names = [], copy = "", all = null }) {
-  const raw = joined(rule.text).map(unheld).filter(l => l.trim()), bare = raw.map(l => uncited(l, titles));
+ *  it, one level deep. `references` supplies bodies from omitted files for this expansion alone. */
+export function whole(rule, { titles, values = new Map(), names = [], copy = "", all = null, references = [] }) {
+  const raw = joined(rule.text).map(unheld).filter(l => l.trim());
+  const bare = raw.map(l => uncited(l, titles));
   const give = l => {
     let t = copy ? l.replace(OWN_PATH, (_, p) => `\`${copy}${p}\``) : l;
     // (a slot's value may name another slot, as the quick check's default does: filled again, three times at most, so
@@ -219,8 +239,9 @@ export function whole(rule, { titles, values = new Map(), names = [], copy = "",
     return t;
   };
   const parts = [bare.map(give).join("\n")];
-  for (const r of all ? pointed(rule, raw.join("\n"), all) : []) {
-    parts.push(`It names ${give(`\`${r.file}\``)}, "${r.lead}":\n${whole(r, { titles, values, copy })}`);
+  for (const r of all ? pointed(rule, raw.join("\n"), all, references) : []) {
+    const scope = references.includes(r) ? "\nIts core-repository duties apply in the core's own repository.\n" : "\n";
+    parts.push(`It names ${give(`\`${r.file}\``)}, "${r.lead}":${scope}${whole(r, { titles, values, copy })}`);
   }
   const text = parts.join("\n\n");
   const said = names.filter(n => new RegExp(`\\b${words(n.word)}s?\\b`, "iu").test(text)).map(n => `In this project, ${n.line.replace(/^./u, c => c.toLowerCase())}`);
@@ -250,37 +271,61 @@ export function context(cwd = process.cwd(), root = ROOT) {
   // (each a file of the core's own, read so that a link out of it is not followed; a rule file with its hidden part,
   // hidden.mjs, so that a rule or the slots a trial's setup moved there are read under their old file)
   const all = rules(root, { agents: true });
-  const titles = titlesOf(all, [...new Set(all.map(r => r.file))].map(f => withHidden(root, f)));
   const defaults = slotDefinitions(root);
   const manifest = manifestText(path.join(cwd, MANIFEST));
+  const copy = manifest === null ? "" : corePath(cwd);
+  const references = copy ? parseBounded(readOwn(path.join(root, RULE_REFERENCES), { root, linked: false }))
+    .filter(r => !all.some(own => own.key === r.key)) : [];
+  const titles = titlesOf([...all, ...references], [...new Set(all.map(r => r.file))].map(f => withHidden(root, f)));
   const origins = new Map();
   const own = manifest === null ? coreSlots(withHidden(root, "AGENTS.md")) : manifestSlots(manifest, origins);
   // (a value is given as a rule is, its citations taken out)
   const values = new Map([...defaults].map(([n, v]) => [n, own.get(n) ?? v.default]));
   for (const [n, v] of own) if (!values.has(n)) values.set(n, v);
   for (const [n, v] of values) if (v) values.set(n, uncited(v, titles));
-  const copy = manifest === null ? "" : corePath(cwd);
-  return { all, titles, values, names: namesOf(manifest), copy, defaults, own, manifest, origins };
+  return { all, titles, values, names: namesOf(manifest), copy, references, defaults, own, manifest, origins };
+}
+
+// Only a complete report narrows delivery. Validate against the full registry first so a
+// rule left out by a project can be omitted without bringing in unrelated rules.
+function failedRules(applicable, ctx, check, report) {
+  const holders = named(ROOT).named;
+  const fallback = () => ofCheck(applicable, holders, check);
+  if (!report || !["scripts/pr-description.mjs", "scripts/size.mjs", "scripts/security-review.mjs"].includes(check)) return fallback();
+  let keys;
+  try { keys = parseBounded(report); } catch { return fallback(); }
+  if (!Array.isArray(keys)) return fallback();
+  if (!keys.length) return [];
+  // Some entries name the part directly. The core's own workflow holds its extra headings and numbers.
+  const parts = [check];
+  if (check === "scripts/pr-description.mjs") parts.push("scripts/pr-line.mjs", "scripts/pr-head.mjs", "scripts/pr-obvious.mjs", ".github/workflows/own-description.yml");
+  // The archive omits the core's own rule files but keeps their holder entries. A project can ask
+  // for "What holds it" and fail the number check without taking the core's own rule for it.
+  const registry = ctx.copy ? Object.keys(holders).map(key => ({ key })) : ctx.all;
+  const held = new Set(parts.flatMap(part => ofCheck(registry, holders, part)).map(r => r.key));
+  if (!keys.every(key => held.has(key))) return fallback();
+  return applicable.filter(r => (!ctx.copy || !ownFile(r.file)) && keys.includes(r.key));
 }
 
 /** The rule that says what a session a check stopped does (tasks/tests.md; #692, point 12), as scripts/holders/ names it. */
 export const FIRED = "tasks/tests.md: A check that fires names its rule, and the session it stopped says whether it fired rightly";
 
 /** What a check that failed gives after its failures (FIRED), as the printer writes it once the program it ran exits
- *  failed: each rule whose entry in scripts/holders/ names the script at `script` (a path from `cwd`, or a whole one) as
- *  its check, whole, under the file it stands in, then FIRED itself, whole, for what the session it stopped does, where
- *  the rules read hold it (a project may not take its module). ""
+ *  failed: each applicable rule whose entry in scripts/holders/ names `script` (a path from `cwd`, or a whole one) as
+ *  its check, whole, under the file it stands in, then FIRED itself, whole, where its module applies. In a project the
+ *  manifest's module selection determines which rules apply. ""
  *  where the script is none of the core's (in a project, one outside its copy, so that a project's own check is never
  *  given the core's rule of a script of the same name), where no entry names it, or where `cwd` holds no manifest and is
  *  not the core's own, since then the slots could not be filled. */
-export function fired(script, cwd = process.cwd()) {
+export function fired(script, cwd = process.cwd(), report) {
   if (manifestText(path.join(cwd, MANIFEST)) === null && path.resolve(cwd) !== ROOT) return "";
   const ctx = context(cwd);
   const rel = path.relative(cwd, path.resolve(cwd, String(script))).replace(/\\/gu, "/");
   if (ctx.copy && !rel.startsWith(ctx.copy)) return "";
-  const found = ofCheck(ctx.all, named(ROOT).named, ctx.copy ? rel.slice(ctx.copy.length) : rel);
+  const applicable = ctx.copy ? takenRules(ctx.all, ctx.manifest) : ctx.all;
+  const found = failedRules(applicable, ctx, rel.slice(ctx.copy.length), report);
   if (!found.length) return "";
-  const one = found.length === 1, ask = find(ctx.all, FIRED);
+  const one = found.length === 1, ask = find(applicable, FIRED);
   return [`The check ${rel} holds ${one ? "the rule" : `the ${found.length} rules`} below, given whole: judge each failure above against what ${one ? "it is" : "they are"} for.`,
     ...found.map(r => `\nFrom \`${ctx.copy}${r.file}\`:\n${whole(r, ctx)}`),
     ...(ask.wrong ? [] : [`\nWhat the session ${rel} stopped does, from \`${ctx.copy}${ask.file}\`:\n${whole(ask, ctx)}`])].join("\n");

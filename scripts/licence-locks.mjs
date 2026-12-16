@@ -5,7 +5,7 @@
 // cannot tell what ships and lets those names through unread. Each tracked package-lock.json and npm-shrinkwrap.json,
 // its name in any case, is named in "lockfiles", or is said here: one the pull request adds, or whose name the base's
 // config held, fails, as does a project whose files cannot be listed on a pull request; one that stood unnamed at its
-// base, or with no base to read it against, is reported and passes ("Nothing locks a project" in the core's AGENTS.md).
+// base, or with no base to read it against, is reported and passes (core-changes/projects.md of the core, "Nothing locks a project").
 // Left to others: those the config's scan reads (licence-scan.mjs, which fails every one it reads), a shrinkwrap file
 // beside a named lock file or the other way round (the check's own failure), and, in a project, its copy of the core,
 // whose lock files the core holds under its own config, the copy held to the pin byte for byte (core.yml).

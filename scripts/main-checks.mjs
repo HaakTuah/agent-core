@@ -1,5 +1,5 @@
 // Checks beyond the push for a project following main (#2613). The two workflows that test Windows are
-// tests.yml and release.yml (tasks/hosts.md, #2600). The scheduled look itself calls greenMain for its daily try.
+// tests.yml and release.yml (tasks/hosts.md, #2600).
 // Last line: yes
 // Done: stop a project following main from taking a commit without a passing push or with a scheduled or Windows check still held on it.
 import { execFileSync } from "node:child_process";
@@ -100,12 +100,9 @@ function platformChecks(list) {
 }
 
 // Each other schedule on this commit, including versions and the daily look, must finish and its newest
-// run pass. Only the daily try can name its own running look. An older completed failure still counts.
-function schedulesPass(runs, dailyRun) {
-  const mine = runs.filter(r => Number.isSafeInteger(r.id) && r.id > 0 && String(r.id) === dailyRun);
-  const current = mine.length === 1 ? mine[0] : null;
-  const self = current?.path === LOOK && current.status === "in_progress" && current.conclusion === null ? current : null;
-  const scheduled = runs.filter(r => r.event === "schedule" && r.path !== TESTS && r.path !== OWN && r !== self);
+// run pass.
+function schedulesPass(runs) {
+  const scheduled = runs.filter(r => r.event === "schedule" && r.path !== TESTS && r.path !== OWN);
   if (scheduled.some(r => r.status !== "completed")) return false;
   for (const group of Map.groupBy(scheduled, r => r.path).values()) {
     if (!canOrder(group) || lastOf(group).conclusion !== "success") return false;
@@ -125,8 +122,8 @@ const askHost = (route, timeout) => execFileSync("gh", ["api", route, "--jq", RU
   { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout, killSignal: "SIGKILL" });
 
 // One 30 s allowance per commit (SECURITY.md), across all pages, jobs and the local trial record.
-export function checksAt(sha, { ask = askHost, now, readGit, held, blocked, dailyRun }) {
-  const end = now() + 30000;
+export function checksAt(sha, { ask = askHost, now, readGit, held, blocked, until = Infinity }) {
+  const end = Math.min(until, now() + 30000);
   const left = () => {
     const ms = Math.floor(end - now());
     if (ms < 1) throw new Error("the time for this commit's checks ran out");
@@ -136,7 +133,7 @@ export function checksAt(sha, { ask = askHost, now, readGit, held, blocked, dail
   const git = args => readGit(args, left());
   const all = runsAt(`?head_sha=${sha}&branch=main`, read);
   const clear = releasesAt(all, read, sha, git, blocked) && !blocked.has(sha) && pushesPass(all.workflow_runs, held)
-    && platformChecks(all) && schedulesPass(all.workflow_runs, dailyRun);
+    && platformChecks(all) && schedulesPass(all.workflow_runs);
   left();
   return clear;
 }

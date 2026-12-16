@@ -23,7 +23,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { counted } from "./file-size.mjs";
-import { FLOOR, FLOOR_WHEN, HERE, MODULES, STEPS, budget, gather, kindsOf, reading, shown, taken, textOf } from "./reading.mjs";
+import { FLOOR, FLOOR_WHEN, HERE, MODULES, STEPS, attributeArgs, attributeSourceAvailable, budget, gather, kindsOf, reading, shown, taken, testSpecs, testsByPath, textOf } from "./reading.mjs";
+import { matchTestPaths } from "./reading-pathspec.mjs";
 import { movedMap } from "./moved.mjs";
 import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
@@ -92,13 +93,17 @@ export function tree(rev = null, root = ROOT) {
     load = f => { const st = own(f, "isFile"); if (!st) return null; if (st.size > LIMITS.bytes) return { size: st.size }; const buffer = ownText(path.join(root, f), { root, bytes: true, bound: LIMITS.bytes }); return buffer && { buffer }; };
     list = folder => { if (!inside(folder) || !own(folder, "isDirectory")) return []; try { return fs.readdirSync(path.join(root, folder)).filter(f => f.endsWith(".md")).sort().map(f => `${folder}/${f}`).filter(f => own(f, "isFile")); } catch { return []; } };
   } else {
-    load = f => { let b; try { b = git(["show", `${rev}:${f}`], "buffer"); } catch { return null; } return b.length > LIMITS.bytes ? { size: b.length } : { buffer: b }; };
-    list = folder => { if (!inside(folder)) return []; try { return git(["ls-tree", "-z", "--name-only", `${rev}:${folder}`]).split("\0").filter(f => f.endsWith(".md")).sort().map(f => `${folder}/${f}`); } catch { return []; } };
+    load = f => { let b; try { b = git(["show", `${rev}:${f}`], "buffer", root); } catch { return null; } return b.length > LIMITS.bytes ? { size: b.length } : { buffer: b }; };
+    list = folder => { if (!inside(folder)) return []; try { return git(["ls-tree", "-z", "--name-only", `${rev}:${folder}`], "utf8", root).split("\0").filter(f => f.endsWith(".md")).sort().map(f => `${folder}/${f}`); } catch { return []; } };
   }
   const read = f => once(f, load)?.buffer?.toString("utf8") ?? null;
   const sizes = new Map();
   const size = f => { if (!sizes.has(f)) { const b = once(f, load); sizes.set(f, b ? (b.buffer ? counted(b.buffer) : b.size) : null); } return sizes.get(f); };
-  return { read, list, size };
+  const matchTests = (paths, specs) => {
+    const attrs = attributeArgs(specs, rev);
+    return attributeSourceAvailable(root, attrs) ? matchTestPaths(root, paths, specs, attrs) : null;
+  };
+  return { read, list, size, matchTests };
 }
 
 // The last `n` pull requests merged into `rev`'s history, each as the commit that merged it (a merge commit or a squash
@@ -169,7 +174,9 @@ export function total(t, given, like = null, steps = LIMITS.steps) {
   const roles = [...new Set([...Object.values(lib.roles).map(r => r.name), ...(like?.roles ?? [])])].sort();
   const kinds = [...new Set([...kindsOf(lib).keys(), ...(like?.kinds ?? [])])].sort();
   const readers = starts(t, lib, roles, kinds), within = budget(steps);
-  for (const task of given) for (const role of READERS.filter(r => roles.includes(r))) readers.set(`the ${role} of ${task.id}`, cost(t, filesOf(lib, reading(lib, { role, paths: task.paths, within }))));
+  const paths = given.flatMap(task => task.paths);
+  const isTest = testsByPath(paths, paths.length ? testSpecs(null, t.read, t.size) : null, specs => t.matchTests?.(paths, specs));
+  for (const task of given) for (const role of READERS.filter(r => roles.includes(r))) readers.set(`the ${role} of ${task.id}`, cost(t, filesOf(lib, reading(lib, { role, paths: task.paths, within, isTest }))));
   if (within.over) throw new Error(ownMend`the rule files' path patterns, tried on the paths of the ${given.length} merged pull requests read, take more than the ${steps} steps the total read gives one tree. Mend: keep each module's opening to the few path patterns that call it; where the merged pull requests' own paths take the base past them too, raise LIMITS.steps in scripts/read-total.mjs in this pull request`);
   // (a project's half: the same roles, and the kinds its modules name, with the other side's)
   const sent = sentBy(t, new Set(Object.keys(all.modules)));

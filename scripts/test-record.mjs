@@ -1,28 +1,26 @@
-// What each test is worth (tasks/test-runs.md, "Each test is measured", and tasks/tests.md, "A test keeps its place by
-// one of three"; #275), for every project that takes the core, read at its audit (tasks/cleaning.md), whose report shows the table
-// this prints. For each test file: how long it takes (the median of its runs), how often it failed for a real reason
-// and when last, how often it failed for no reason (it failed, and passed, on the same commit in the same job), what it
-// alone catches of the faults put in on purpose (a mutation report whose faults name every test that caught them:
-// mutate.mjs --every, beside this file, or Stryker's with its bail turned off), whether it guards a rule the project
-// states (a rule file names its path, or its opening line names a rule file or an issue), whether it is the project's proof (the shape check's config, "select.proof") and whether it opens a screen, reaches a real clock or starts
-// another process (the shape check's entries of the readers "screens", "clocks" and "processes"), with the share of the
-// tests' time each of those three takes (#457), and the cases it passed, failed and did not run, summed over the runs
-// read, a case a JUnit report marks <skipped> counted as not run, never as passed, and a run of which no case ran
-// counted in no time nor failure (tasks/test-writing.md, "A test that did not run is counted as not run"; #457, point 3).
-// A test that none of the three keeps (it alone catches a fault, it
-// guards a stated rule, it failed for a real reason) is proposed for removal or for merging with its neighbour; the reader of the
-// audit decides, never by coverage alone, and one whose faults are not counted yet is never proposed. A test that
-// failed for no reason is named, to be mended or removed. It reports and fails nothing.
+// What each test is worth at an audit (tasks/test-runs.md, "Each test is measured", #275).
+// Each file gets its median time, case totals and failures. A failure alongside a pass on the
+// same commit in the same job is named separately. Non-runs add neither time nor failures
+// (tasks/test-writing.md, #457). The shape readers supply screens, clocks and processes for
+// their shares of the total time. For faults caught by one file alone use a report
+// naming every test that caught each fault (for tests run by Node, add --every to stryker.mjs).
+// Under tasks/tests.md, "A test keeps its place by one of three", propose removal or merging
+// only where those faults were counted. Keep the project's proof. The reader decides.
+// This report gates nothing.
 //
-// The runs are read from the workflow's own jobs through gh (each step that starts a test file the config names, one
-// a step and one case, a step skipped one not run; the core's tests workflow runs most of its tests in one step, scripts/tests-run.mjs), or from JUnit reports a project's runner writes (each file one run;
-// each <testcase> counted under its "file", else its "classname").
+// Read single-file steps from the workflow's jobs and the core's tests-run results from
+// their logs (one download per completed runner step). Each JUnit report gives one run
+// per file, counting each <testcase> under its "file", else its "classname".
 //
 //   node core/scripts/test-record.mjs [<config>] [--repo <owner>/<name> --workflow <file> [--count <n>]]
 //                                     [--junit <folder>] [--mutation <report>]
-//       Reads only; gh, git and Node's own modules.
+//       Reads only; gh, git, Node and the core's installed packages.
 import fs from "node:fs";
 import path from "node:path";
+import { timeOf } from "./moment.mjs";
+import { singleTest } from "./test-step.mjs";
+import { parseYaml } from "./parse-yaml.mjs";
+import { RUNNER, runnerResults } from "./test-job-log.mjs";
 import { ghApi } from "./labels.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { coreItself, rulesFile } from "./core-path.mjs";
@@ -43,102 +41,126 @@ export const COUNT = 30;
 
 // ---- the runs ----
 
-// Each step of a workflow that starts a test file, by its name: the step's name to the test. Read line by line (a
-// step's "- name:" and the "run:" under it, on its line or, after | or >, on the lines indented under it), so a
-// workflow's every form of YAML is read alike. A name that two steps give to different tests (in two jobs) is left
-// out, since a job's runs cannot be told apart by it: no run is put on the wrong test.
+// Only a step naming exactly one test gives that file its time. The core's runner has its own
+// results instead. GitHub gives a step's name, so leave out a name that could mean another step.
 export function stepsOf(workflowText, tests) {
-  const out = new Map(), aTest = run => [...tests].find(t => new RegExp(`(^|[\\s/])${t.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?=\\s|$)`, "um").test(run));
-  const lines = String(workflowText).split(/\r?\n/u), indent = l => /^\s*/u.exec(l)[0].length;
-  let name = null;
-  const twice = new Set();
-  for (let i = 0; i < lines.length; i++) {
-    // (a step's name and its command, the blanks around each left out, each blank read once; a name of blanks alone is
-    // its last blank, as a lazy read of it gave)
-    const step = /^\s*- name:\s*(\S(?:[^\S\n\r\u2028\u2029]*\S)*|[^\S\n\r\u2028\u2029](?=[\n\r\u2028\u2029]*$))\s*$/u.exec(lines[i]), run = /^\s*(?:- )?run:\s*(?!\s)((?:\S(?:[^\S\n\r\u2028\u2029]*\S)*)?)\s*$/u.exec(lines[i]);
-    if (step) name = step[1].replace(/^(["'])(.*)\1$/u, "$2");
-    else if (/^\s*- /u.test(lines[i])) name = null;
-    if (!run || name === null) continue;
-    let text = run[1];
-    if (/^[|>][-+0-9]*$/u.test(text)) { // (a block: the lines indented under it, to the first that is not)
-      const under = [];
-      for (let j = i + 1; j < lines.length && (!lines[j].trim() || indent(lines[j]) > indent(lines[i])); j++) under.push(lines[j]);
-      text = under.join("\n");
+  const named = new Map();
+  const wf = parseYaml(workflowText);
+  for (const job of Object.values(wf.jobs ?? {})) {
+    if (!Array.isArray(job?.steps)) continue;
+    for (const step of job.steps) {
+      if (typeof step?.name !== "string") continue;
+      const dir = step["working-directory"] ?? job.defaults?.run?.["working-directory"] ?? wf.defaults?.run?.["working-directory"] ?? ".";
+      const run = typeof step.run === "string" && !step.uses && [".", "./"].includes(dir) ? step.run.trim() : "";
+      const test = run === RUNNER ? RUNNER : singleTest(run, tests);
+      const name = step.name;
+      named.set(name, named.has(name) && named.get(name) !== test ? null : test);
     }
-    const test = aTest(text);
-    if (test) { if (out.has(name) && out.get(name) !== test) twice.add(name); out.set(name, test); }
   }
-  for (const name of twice) out.delete(name);
-  return out;
+  return new Map([...named].filter(([, test]) => test));
 }
 
-// The runs of a test, from the jobs GitHub gives (each { name, run_attempt, head_sha, created_at, steps }): one
-// observation for each step that ran a test, { test, key, at, seconds, passed, cases }, key the commit and the job,
-// cases the step as one case passed, failed or not run; a step skipped is one not run, passed null, save one that follows
-// a failed step of its job, which that failure skipped.
+// A skipped step counts as one non-run, except after a failure stopped the job. A skipped
+// runner has no file list. Its completed runs supply their own seconds and conclusions.
 const CASES = { success: { passed: 1, failed: 0, notRun: 0 }, failure: { passed: 0, failed: 1, notRun: 0 }, skipped: { passed: 0, failed: 0, notRun: 1 } };
-export function fromJobs(jobs, steps) {
+function stepRuns(test, job, step, stopped, read) {
+  const { conclusion, started_at, completed_at } = step;
+  if (!test) return [];
+  if (conclusion === "skipped" && !stopped && test !== RUNNER) return [{ test, conclusion, seconds: 0 }];
+  if (!["success", "failure"].includes(conclusion)) return [];
+  if (test === RUNNER) return read(job, step);
+  const start = timeOf(started_at), end = timeOf(completed_at);
+  if (start === null || end === null) return [];
+  const seconds = (end - start) / 1000;
+  return seconds >= 0 ? [{ test, conclusion, seconds }] : [];
+}
+
+export function fromJobs(jobs, steps, read = () => []) {
   const out = [];
   for (const job of jobs) {
-    // (a step after a failed one is skipped by that failure, not by its own condition: no case that did not run)
-    const failedAt = (job.steps ?? []).findIndex(s => s.conclusion === "failure");
-    for (const [i, s] of (job.steps ?? []).entries()) {
-      const test = steps.get(s.name), key = `${job.head_sha} ${job.name}`;
-      if (test && s.conclusion === "skipped" && (failedAt < 0 || i < failedAt)) out.push({ test, key, at: job.created_at ?? s.started_at, seconds: 0, passed: null, cases: CASES.skipped });
-      if (!test || !["success", "failure"].includes(s.conclusion) || !s.started_at || !s.completed_at) continue;
-      out.push({ test, key, at: job.created_at ?? s.started_at, seconds: (Date.parse(s.completed_at) - Date.parse(s.started_at)) / 1000, passed: s.conclusion === "success", cases: CASES[s.conclusion] });
+    const key = `${job.head_sha} ${job.name}`;
+    let stopped = false;
+    for (const step of job.steps ?? []) {
+      const at = [step.started_at, job.started_at].find(t => timeOf(t) !== null) ?? null;
+      for (const { test, seconds, conclusion } of stepRuns(steps.get(step.name), job, step, stopped, read)) {
+        out.push({ test, key, at, seconds, passed: conclusion === "skipped" ? null : conclusion === "success", cases: CASES[conclusion] });
+      }
+      if (step.conclusion === "failure") stopped = true;
     }
   }
   return out;
 }
 
-// A case's body with what it printed taken out (its <system-out> and <system-err>, and any CDATA), so that a case
-// whose output holds "<skipped/>" or "<failure>" is read by its own elements alone.
-const statusOf = body => withoutOutput(withoutCdata(String(body ?? "")));
-// (each <system-out> or <system-err> taken out to its closing tag or its "/>", whichever comes first, in one pass: a
-// ending is looked for again only once an opening lies past where it was last found, or never where it is nowhere
-// after one, so neither unclosed openings nor far-off endings hold it up; #2019, point 7's sibling)
-function withoutOutput(text) {
-  let out = "", at = 0;
-  const found = {};
-  for (const m of text.matchAll(/<(system-out|system-err)\b/gu)) {
-    if (m.index < at) continue;
-    const from = m.index + m[0].length;
-    const ends = [`</${m[1]}>`, "/>"].map(end => {
-      if (found[end] === undefined || (found[end] >= 0 && found[end] < from)) found[end] = text.indexOf(end, from);
-      return found[end] < 0 ? -1 : found[end] + end.length;
-    }).filter(i => i >= 0);
-    if (!ends.length) continue;
-    out += text.slice(at, m.index);
-    at = Math.min(...ends);
-  }
-  return out + text.slice(at);
-}
-// (a text with each CDATA section taken out in one pass, each opening looked past to the next "]]>" once, so that none
-// unclosed holds it up; one never closed stays as it stands; #2019, point 7)
-function withoutCdata(text) {
-  let out = "", at = 0;
-  for (;;) {
-    const open = text.indexOf("<![CDATA[", at), close = open < 0 ? -1 : text.indexOf("]]>", open + 9);
-    if (close < 0) return out + text.slice(at);
-    out += text.slice(at, open);
-    at = close + 3;
+// Scan each quoted tag and text section once. Stop at declarations or unfinished text.
+// #2019 also accepts broken CDATA in output up to the end of that output.
+function* junitTags(text, stack) {
+  const tags = /<(!--|!\[CDATA\[|\?|!ENTITY)|<(\/?)([^\s<>"'\/!?]+)(?=[\s/>])(?:[^<>"']|"[^"<]*"|'[^'<]*')*>/gu;
+  const ends = new Map([["!--", "-->"], ["![CDATA[", "]]>"], ["?", "?>"]]);
+  let match, broken = false;
+  while ((match = tags.exec(text))) {
+    const [tag, special, closing, name] = match;
+    if (!special) { yield { name, tag, closing, empty: tag.endsWith("/>") }; continue; }
+    const end = ends.get(special);
+    if (!end) return;
+    const at = broken && end === "]]>" ? -1 : text.indexOf(end, tags.lastIndex);
+    if (at >= 0) { tags.lastIndex = at + end.length; continue; }
+    const parent = stack.at(-1)?.name;
+    if (end !== "]]>" || !["system-out", "system-err"].includes(parent)) return;
+    broken = true;
+    tags.lastIndex = text.indexOf(`</${parent}>`, tags.lastIndex);
+    if (tags.lastIndex < 0) return;
   }
 }
-const attrs = tag => Object.fromEntries([...tag.matchAll(/([\w:-]+)="([^"]*)"/gu)].map(m => [m[1], m[2]]));
 
-// The runs of each test file from JUnit reports ({ name: text }, each one run, in the order given): one observation for
-// each file of tests in each report, its cases' seconds summed and counted passed, failed (a failure or an error) and
-// not run (<skipped>); failed where one of them failed or erred, passed null where none of them ran.
+function outcome(name, status) {
+  if (name === "failure" || name === "error") return "failed";
+  return name === "skipped" && status === "passed" ? "notRun" : status;
+}
+
+// Keep a nested case provisionally. A closed diagnostic or case owns its contents,
+// but an unfinished one must not swallow later complete fragments (#2434).
+function* junitCases(text) {
+  const stack = [], pending = [];
+  for (const { name, tag, closing, empty } of junitTags(text, stack)) {
+    const suite = name === "testsuite" || name === "testsuites";
+    if (suite && !stack.length) continue;
+    const parent = stack.at(-1);
+    if (closing && parent?.name !== name) { stack.length = 0; continue; }
+    if (!closing && parent?.name === "testcase") parent.status = outcome(name, parent.status);
+    const entry = closing ? stack.pop() : { name, tag, status: "passed", start: pending.length };
+    if (!closing && !empty) { stack.push(entry); continue; }
+    if (!suite) pending.length = entry.start;
+    if (name === "testcase") pending.push(entry);
+    if (!stack.length) { yield* pending; pending.length = 0; }
+  }
+  yield* pending;
+}
+
+// XML attribute whitespace and character references, decoded once after taking each quoted value whole.
+function attrs(tag) {
+  const values = Object.create(null);
+  for (const [, name, double, single] of tag.matchAll(/\s([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gu)) {
+    if (name !== "file" && name !== "classname" && name !== "time") continue;
+    values[name] = (double ?? single).replace(/\r\n?|[\t\n]/gu, " ").replace(/&(amp|lt|gt|apos|quot|#\d+|#x[\da-fA-F]+);/gu, (ref, key) => {
+      if (!key.startsWith("#")) return { amp: "&", lt: "<", gt: ">", apos: "'", quot: '"' }[key];
+      const code = Number(key.slice(1).replace(/^x/u, "0x"));
+      return [9, 10, 13].includes(code) || code >= 32 && code <= 0x10ffff ? String.fromCodePoint(code) : ref;
+    });
+  }
+  return values;
+}
+
+// One run per file per report. Failures outrank skips, a run entirely skipped has no result.
 export function fromJunit(reports) {
   const out = [];
   for (const [name, text] of Object.entries(reports)) {
     const files = new Map();
-    for (const m of text.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/gu)) {
-      const a = attrs(m[1]), file = a.file || a.classname || "(unnamed)", f = files.get(file) ?? { seconds: 0, cases: { passed: 0, failed: 0, notRun: 0 } };
-      f.seconds += Number(a.time) || 0;
-      const status = statusOf(m[3]);
-      f.cases[/<(failure|error)\b/u.test(status) ? "failed" : /<skipped\b/u.test(status) ? "notRun" : "passed"]++;
+    if (typeof text !== "string") continue;
+    for (const { tag, status } of junitCases(text)) {
+      const a = attrs(tag), file = a.file || a.classname || "(unnamed)", f = files.get(file) ?? { seconds: 0, cases: { passed: 0, failed: 0, notRun: 0 } };
+      const seconds = Number(a.time);
+      if (Number.isFinite(seconds) && seconds > 0) f.seconds += seconds;
+      f.cases[status]++;
       files.set(file, f);
     }
     for (const [test, f] of files) out.push({ test, key: name, at: name, ...f, passed: f.cases.failed ? false : f.cases.passed ? true : null });
@@ -147,7 +169,8 @@ export function fromJunit(reports) {
 }
 
 // What each test alone catches, from a mutation report whose faults name the tests that caught them ("killedBy", by
-// the ids "testFiles" gives a name): the test's name to the count; null where no fault names its tests.
+// the ids "testFiles" gives a name): the test's name to the count; null where no fault names its tests. A named
+// file with no tests ran against no fault (stryker.mjs leaves it out), so its count too is unknown.
 export function alone(report) {
   const names = new Map(Object.entries(report?.testFiles ?? {}).flatMap(([file, f]) => (f.tests ?? []).map(t => [t.id, file])));
   const counts = new Map();
@@ -158,6 +181,7 @@ export function alone(report) {
     const files = new Set(m.killedBy.map(id => names.get(id) ?? id)); // (two cases of one file are that file alone)
     if (files.size === 1) { const [t] = files; counts.set(t, (counts.get(t) ?? 0) + 1); }
   }
+  for (const [file, f] of Object.entries(report?.testFiles ?? {})) if (f.tests?.length === 0) counts.set(file, null);
   return named ? counts : null;
 }
 
@@ -167,12 +191,12 @@ export function alone(report) {
 // each alone catches (null where not counted), `named` the tests a rule names, `proof`, `screens`, `clocks` and
 // `processes` sets of tests (the last two: those that reach a real clock and that start another process; #457).
 export function record({ tests, runs, alone: caught, named, proof, screens, clocks = new Set(), processes = new Set() }) {
-  const passedOn = new Set(runs.filter(r => r.passed).map(r => `${r.test}\n${r.key}`));
   return [...new Set([...tests, ...runs.map(r => r.test)])].sort().map(test => {
     const all = runs.filter(r => r.test === test), mine = all.filter(r => r.passed !== null), fails = mine.filter(r => !r.passed);
+    const passedOn = new Set(mine.filter(r => r.passed).map(r => `${r.test}\n${r.key}`));
     const cases = Object.fromEntries(["passed", "failed", "notRun"].map(k => [k, all.reduce((n, r) => n + r.cases[k], 0)]));
     const flaky = fails.filter(r => passedOn.has(`${r.test}\n${r.key}`)), real = fails.filter(r => !passedOn.has(`${r.test}\n${r.key}`));
-    const only = caught === null ? null : caught.get(test) ?? 0;
+    const only = caught === null ? null : caught.has(test) ? caught.get(test) : 0;
     const keeps = [only ? `alone catches ${only}` : "", named.has(test) ? "it guards a stated rule" : "", real.length ? "failed for a real reason" : "", proof.has(test) ? "the project's proof" : ""].filter(Boolean);
     const verdict = keeps.length ? `kept: ${keeps.join(", ")}` : only === null ? "not weighed: no run counted what it alone catches" : "proposed: for removal, or for merging with its neighbour";
     return { test, runs: mine.length, seconds: median(mine.map(r => r.seconds)), real: real.length, last: real.map(r => r.at).sort().at(-1) ?? null, flaky: flaky.length, cases, alone: only, screen: screens.has(test), clock: clocks.has(test), process: processes.has(test), verdict };
@@ -181,9 +205,10 @@ export function record({ tests, runs, alone: caught, named, proof, screens, cloc
 
 // The table the audit's report shows, and what it asks.
 export function table(rows) {
+  const label = r => "`" + JSON.stringify(r.test).slice(1, -1).replaceAll("`", "\\u0060") + "`";
   const cell = v => (v === null ? "-" : String(v));
   const lines = ["| Test | Runs | Passed | Failed | Not run | Seconds (median) | Real failures (last) | For no reason | Alone catches | Screen | Clock | Process | Verdict |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
-    ...rows.map(r => `| \`${r.test}\` | ${r.runs} | ${r.cases.passed} | ${r.cases.failed} | ${r.cases.notRun} | ${cell(r.seconds === null ? null : Math.round(r.seconds * 10) / 10)} | ${r.real}${r.last ? ` (${String(r.last).slice(0, 10)})` : ""} | ${r.flaky} | ${cell(r.alone)} | ${r.screen ? "yes" : ""} | ${r.clock ? "yes" : ""} | ${r.process ? "yes" : ""} | ${r.verdict} |`)];
+    ...rows.map(r => `| ${label(r).replaceAll("|", "\\|")} | ${r.runs} | ${r.cases.passed} | ${r.cases.failed} | ${r.cases.notRun} | ${cell(r.seconds === null ? null : Math.round(r.seconds * 10) / 10)} | ${r.real}${r.last ? ` (${String(r.last).slice(0, 10)})` : ""} | ${r.flaky} | ${cell(r.alone)} | ${r.screen ? "yes" : ""} | ${r.clock ? "yes" : ""} | ${r.process ? "yes" : ""} | ${r.verdict} |`)];
   const flaky = rows.filter(r => r.flaky), proposed = rows.filter(r => r.verdict.startsWith("proposed")), screened = rows.filter(r => r.screen);
   const time = rs => Math.round(rs.reduce((s, r) => s + (r.seconds ?? 0), 0));
   // (each share from the summed medians as they stand, rounded only as it is shown)
@@ -192,8 +217,8 @@ export function table(rows) {
   const clocked = rows.filter(r => r.clock), spawning = rows.filter(r => r.process);
   const cases = k => rows.reduce((n, r) => n + r.cases[k], 0);
   lines.push("", `${rows.length} tests, ${time(rows)} s in all by their medians; their cases ${cases("passed")} passed, ${cases("failed")} failed, ${cases("notRun")} not run. ${screened.length} open a screen, ${time(screened)} s of it. ${clocked.length} reach a real clock, ${time(clocked)} s of it${share(clocked)}; ${spawning.length} start another process, ${time(spawning)} s of it${share(spawning)}.`);
-  if (flaky.length) lines.push(`Failed for no reason, each to be mended or removed, never retried in silence: ${flaky.map(r => `\`${r.test}\` (${r.flaky})`).join(", ")}.`);
-  if (proposed.length) lines.push(`Proposed for removal or merging, for the reader to decide, each in a small pull request that leaves the tests' strength no worse: ${proposed.map(r => `\`${r.test}\``).join(", ")}.`);
+  if (flaky.length) lines.push(`Failed for no reason, each to be mended or removed, never retried in silence: ${flaky.map(r => `${label(r)} (${r.flaky})`).join(", ")}.`);
+  if (proposed.length) lines.push(`Proposed for removal or merging, for the reader to decide, each in a small pull request that leaves the tests' strength no worse: ${proposed.map(label).join(", ")}.`);
   return lines;
 }
 
@@ -214,20 +239,44 @@ function guarding(tests, texts) {
   return new Set([...tests].filter(t => rules.includes(t) || saysWhatItGuards(texts[t] ?? "")));
 }
 
+// The audit reads each job once, including separate attempts of the same job on one commit.
+export function workflowRuns(repo, wf, count, steps, tests, gh = ghApi, warn = console.error) {
+  const base = `repos/${repo}/actions`, seen = new Set(), runs = [];
+  let missing = 0;
+  const read = (job, step) => {
+    const results = runnerResults(job, step, steps, tests, gh, repo);
+    if (!results) missing++;
+    return results ?? [];
+  };
+  const ids = parseBounded(gh(`${base}/workflows/${wf}/runs?status=completed&per_page=${Math.min(100, count)}`)).workflow_runs.slice(0, Math.min(100, count));
+  for (const run of ids) {
+    if (!Number.isSafeInteger(run.id) || run.id <= 0) continue;
+    const jobs = parseBounded(gh(`${base}/runs/${run.id}/jobs?filter=all&per_page=100`)).jobs;
+    for (const job of jobs.slice(0, 100)) {
+      if (seen.has(job.id)) continue;
+      if (job.id !== undefined) seen.add(job.id);
+      for (const result of fromJobs([job], steps, read)) runs.push(result);
+    }
+  }
+  if (missing) warn(`Incomplete test record: ${missing} runner step(s) had no readable, consistent job log. Check Actions log access and retention.`);
+  return runs;
+}
+
 function runsOf(opts, tests) {
   const runs = [];
   if (opts["--repo"]) {
     const wf = opts["--workflow"];
     if (!/^[\w.-]+\/[\w.-]+$/u.test(opts["--repo"]) || !/^[\w.-]+\.ya?ml$/u.test(wf ?? "")) refuse("--repo needs <owner>/<name> and --workflow the file of the workflow that runs the tests", "run it with --repo <owner>/<name> --workflow <file>.yml");
-    const at = `.github/workflows/${wf}`, steps = stepsOf(fs.existsSync(at) ? readOwn(at) : refuse(`there is no workflow at ${at}`, "name the workflow that runs the tests, as it stands under .github/workflows/"), tests);
-    const count = Number(opts["--count"] ?? COUNT);
-    const ids = parseBounded(ghApi(`repos/${opts["--repo"]}/actions/workflows/${wf}/runs?status=completed&per_page=${Math.min(100, count)}`)).workflow_runs.slice(0, count);
-    for (const run of ids) runs.push(...fromJobs(parseBounded(ghApi(`repos/${opts["--repo"]}/actions/runs/${run.id}/jobs?filter=all&per_page=100`)).jobs.map(j => ({ ...j, created_at: run.created_at })), steps));
+    const at = `.github/workflows/${wf}`, workflow = fs.existsSync(at) ? readOwn(at) : refuse(`there is no workflow at ${at}`, "name the workflow that runs the tests, as it stands under .github/workflows/");
+    let steps;
+    try { steps = stepsOf(workflow, tests); }
+    catch { console.error("Incomplete test record: cannot read the workflow. Check its YAML and the core's parser and packages."); }
+    if (steps) for (const r of workflowRuns(opts["--repo"], wf, Number(opts["--count"] ?? COUNT), steps, tests)) runs.push(r);
   }
   if (opts["--junit"]) {
     const dir = opts["--junit"], files = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith(".xml")).sort() : refuse(`there is no folder at ${dir}`, "name the folder that holds the JUnit reports, one a run");
     // (a run's report can pass a mebibyte where it holds many tests)
-    runs.push(...fromJunit(Object.fromEntries(files.map(f => [f, readOwn(path.join(dir, f), { root: dir, bound: 64 * MIB })]))));
+    runs.push(...fromJunit(Object.fromEntries(files.map(f => [f, asOwn(() => readOwn(path.join(dir, f), { root: dir, bound: 64 * MIB }))]))));
   }
   return runs;
 }

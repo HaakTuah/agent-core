@@ -10,7 +10,10 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { CLOSES, DAYS, LINES, TITLE, closedSince, closesRead, closesSince, dueIssue, dueness, faultOf, ghApi, headed, loginsMasked, readGit, routeSaid, trialRuns, withFault } from "../scripts/release-due.mjs";
+import { CORE, CORE_ID } from "../scripts/core-address.mjs";
+import { PARTS, STEP, verifyFixtures } from "../scripts/trial-fixtures.mjs";
 import { DUE } from "../scripts/look.mjs";
+import { RUN_FIELDS } from "../scripts/main-checks.mjs";
 import { trialRecord } from "../scripts/release-trial.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -36,9 +39,37 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   ok(read.trialed === null, "with no trial's record, no trial has run");
 
   const tried = commit("scripts/x.mjs", "\n", "2026-11-13T10:00:00Z");
-  commit("reports/release-trial.json", JSON.stringify(trialRecord(tried, "2026-11-13", [])), "2026-11-13T11:00:00Z");
+  commit("reports/release-trial.json", JSON.stringify({ commit: tried, day: "2026-12-16", run: 11, attempt: 1, fixtures: 5, adoption: { verdict: "attached: yes", seconds: 1, bytes: 15, beside: null, grew: null } }), "2026-11-13T11:00:00Z");
   const ran = readGit(git);
   ok(ran.trialed === tried && ran.tip === git(["rev-parse", "HEAD"]) && Date.parse(ran.since) === Date.parse("2026-11-13T11:00:00Z"), "a trial's record past the release that holds no cut is read as a trial that has run, with main's newest commit and the time the record changed, which faultOf reads", JSON.stringify(ran));
+  // The same successful push can be rerun after its record merged. Only a fresh reading can qualify it.
+  const repo = { id: CORE_ID, full_name: CORE }, passed = { status: "completed", conclusion: "success" };
+  const push = { ...passed, repository: repo, head_repository: repo, head_branch: "main", head_sha: tried,
+    event: "push", path: ".github/workflows/tests.yml", id: 11, run_attempt: 2 };
+  const route = `repos/${CORE}/actions/workflows/tests.yml/runs?head_sha=${tried}&branch=main&event=push&per_page=100`;
+  const host = (changes = {}, parts = PARTS) => query => {
+    if (query === route) return JSON.stringify({ total_count: 1, workflow_runs: [{ ...push, ...changes }] });
+    if (query.endsWith("/runs/11/attempts/2/jobs?per_page=100")) return JSON.stringify({
+      total_count: parts.length, jobs: parts.map((part, i) => ({ ...passed, id: i + 1, run_id: 11, run_attempt: 2, head_sha: tried,
+        name: `upgrade (ubuntu-latest, ${part})`, steps: [{ ...passed, name: STEP }] })) });
+    throw new Error("unread");
+  };
+  const look = ask => dueIssue({ manifest: null, at: ran.since, repo: CORE }, () => ran,
+    () => ({ counted: new Set(), unread: [], other: [] }), ask);
+  const current = { ...ran.record, attempt: 2 }, next = look(host());
+  ok(verifyFixtures(tried, ran.record, host()) && !verifyFixtures(tried, current, host())
+    && next.body?.includes("attempt 2") && next.body.includes("fresh reading and record")
+    && trialRuns({}, () => ran).runs, "a successful rerun holds the old cut, requires a new record and keeps the workflow hold", JSON.stringify(next));
+  const partial = host({}, PARTS.slice(1));
+  ok(verifyFixtures(tried, current, partial) && look(partial).body?.includes("all five"),
+    "even a partial successful rerun supersedes the old attempt but cannot qualify");
+  const unchanged = look(host({ run_attempt: 1 }));
+  ok(!unchanged.body && !unchanged.unread && !dueness(withFault({ ...ran, record: current }, CORE, host()), new Set(), ran.since).due,
+    "no repeat for an unchanged attempt or once the replacement record stands");
+  ok([host({ run_attempt: "2" }), host({ id: 22 }), host({ status: "in_progress" }), () => "{"].every(ask => look(ask).unread),
+    "unconfirmed supersession leaves the scheduled issue alone");
+  ok(ghApi(route, false, (_, args) => ({ status: 0, stdout: args.join() })) === `api,${route}`,
+    "the fixture push retains its repository and attempt fields");
   // (#2413: the commit tried holding workflows main's newest has not, GitHub lets the cut tag none on it)
   commit(".github/workflows/tests.yml", "on: push\n", "2026-11-13T11:10:00Z");
   const onHead = readGit(git);
@@ -84,12 +115,16 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
 {
   const R = "example-owner/example-core", T = "b".repeat(40), H = "c".repeat(40), since = "2026-11-13T11:00:00Z";
   const runs = conclusion => ({ total_count: 1, workflow_runs: [{ name: "tests", path: ".github/workflows/tests.yml", status: conclusion ? "completed" : "in_progress", conclusion }] });
-  const leg = (conclusion, of = "the release") => ({ name: `upgrade (windows-latest, older-pre, ${of})`, status: conclusion ? "completed" : "in_progress", conclusion });
+  const leg = (conclusion, of = "the release", part = "older-pre") => ({ name: `upgrade (windows-latest, ${part}, ${of})`, status: conclusion ? "completed" : "in_progress", conclusion });
   const asked = [];
   const askOf = ({ tried = runs("success"), tip = runs("success"), release = [], jobs = {}, full = {} } = {}) => route => {
     asked.push(route);
-    const inFull = /^repos\/[^/]+\/[^/]+\/actions\/workflows\/tests\.yml\/runs\?head_sha=([0-9a-f]{40})&branch=main&per_page=100$/.exec(route);
-    if (inFull) return JSON.stringify({ workflow_runs: full[inFull[1]] ?? [] });
+    const inFull = /^repos\/example-owner\/example-core\/actions\/workflows\/tests\.yml\/runs\?head_sha=([0-9a-f]{40})&branch=main&per_page=100(?:&page=(\d+))?$/.exec(route);
+    if (inFull) {
+      const rows = full[inFull[1]] ?? [], page = Number(inFull[2] ?? 1);
+      if (typeof rows === "function") return JSON.stringify(rows(page));
+      return JSON.stringify({ total_count: rows.length, workflow_runs: rows.slice(100 * (page - 1), 100 * page) });
+    }
     if (route.includes(`head_sha=${T}`)) return JSON.stringify(tried);
     if (route.includes(`head_sha=${H}`)) return JSON.stringify(tip);
     if (route.startsWith(`repos/${R}/actions/workflows/release.yml/runs?`)) return JSON.stringify({ workflow_runs: release });
@@ -112,7 +147,45 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
     "the newest run with both legs decides, and one still going makes none");
   ok(fault({ tried: runs("failure"), release: [run(3, "2026-11-15T04:41:00Z"), run(2, "2026-11-14T04:41:00Z")], jobs: { 2: [leg("failure"), leg("success", "main")], 3: [leg(null)] } })?.join()
     === "tests: failure,upgrade (windows-latest, older-pre, the release): failure",
-    "a run that tested the commit tried alone, as the one the record's merge starts, is passed over, the push's fault kept and an older run with both legs read");
+    "an unfinished run on the commit tried alone leaves the push's fault and the older run with both legs standing");
+  const paired = [leg("failure"), leg("success", "main")];
+  const twoRuns = [run(2, "2026-11-14T04:41:00Z"), run(3, "2026-11-15T04:41:00Z")];
+  const again = [leg("success")];
+  ok(fault({ release: twoRuns, jobs: { 2: paired, 3: again } }) === null,
+    "a newer pass on the commit tried alone clears that Windows failure even where the cut still waits");
+  const other = [leg("failure", "the release", "newer-npm"), leg("success", "main", "newer-npm")];
+  ok(fault({ release: twoRuns, jobs: { 2: [...paired, ...other], 3: again }, tried: runs("failure") })?.join()
+    === "tests: failure,upgrade (windows-latest, newer-npm, the release): failure",
+    "the pass clears only its own part, keeping a different Windows failure and the push's fault");
+  const oldFault = "upgrade (windows-latest, older-pre, the release): failure";
+  ok([[], [leg("skipped")], [leg("neutral")], [leg("failure")], [{ ...leg("success"), status: "in_progress" }]]
+    .every(jobs => fault({ release: twoRuns, jobs: { 2: paired, 3: jobs } })?.join() === oldFault)
+    && fault({ release: twoRuns, jobs: { 2: again, 3: paired } })?.join() === oldFault,
+    "an absent, skipped, neutral, failed or unfinished part and a pass before the failure clear nothing");
+  const three = [...twoRuns, run(4, "2026-11-16T04:41:00Z")];
+  ok(fault({ release: three, jobs: { 2: paired, 3: [leg("failure")], 4: again } }) === null
+    && fault({ release: three, jobs: { 2: paired, 3: again, 4: [leg("failure")] } })?.join() === oldFault,
+    "the newest finished result of that part on the commit tried alone decides whether it has passed since");
+  ok(fault({ release: [run(3, twoRuns[0].created_at), twoRuns[0]], jobs: { 2: paired, 3: again } })?.join() === oldFault,
+    "a run started at the same time proves no later pass");
+  for (const created of [2027, [twoRuns[1].created_at], "2026-11-15", "2026-11-31T00:00:00Z"]) {
+    asked.length = 0;
+    ok(fault({ release: [twoRuns[0], run(3, created)], jobs: { 2: paired, 3: again } })?.join() === oldFault
+      && !asked.some(route => route.includes("/runs/3/jobs")),
+      `a malformed creation time (${JSON.stringify(created)}) proves no later Windows pass and selects no jobs`);
+  }
+  const tied = [...twoRuns, run(4, "2026-11-15T05:41:00+01:00")];
+  const conflict = { 2: paired, 3: again, 4: [leg("failure")] };
+  ok([tied, tied.toReversed()].every(release => fault({ release, jobs: conflict })?.join() === oldFault),
+    "conflicting retries at the same instant cannot clear a Windows failure in either response order");
+  ok(fault({ release: tied, jobs: { ...conflict, 4: again } }) === null
+    && fault({ release: [...tied, run(5, "2026-11-15T04:41:01Z")], jobs: { ...conflict, 5: again } }) === null,
+    "two agreeing passes or a strictly newer pass after a tie still clear that part");
+  asked.length = 0;
+  ok(faultOf(R, T, H, [since], askOf({ tried: runs("failure") })) === null && !asked.length,
+    "the record change must also have a readable time before asking about any run");
+  ok(fault({ release: twoRuns, jobs: { 2: [leg("failure"), leg(null, "main")], 3: again }, tried: runs("failure") }) === null,
+    "a later pass does not override the wait for a finished comparison on main");
   const fullOf = (event, conclusion, status = "completed") => ({ path: ".github/workflows/tests.yml", event, status, conclusion, id: 5, display_title: "tests", run_started_at: "2026-11-14T00:00:00Z" });
   ok(fault({ full: { [T]: [fullOf("workflow_dispatch", "failure")], [H]: [fullOf("schedule", "success")] } })?.join() === "the tests in full (their hand-started run): failure",
     "so are its tests in full failed where main's newest passed them: a trial may start while they still run");
@@ -120,6 +193,60 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
     && fault({ full: { [T]: [fullOf("workflow_dispatch", "failure")] } }) === null
     && fault({ full: { [T]: [fullOf("workflow_dispatch", null, "in_progress")], [H]: [fullOf("schedule", "success")] } }) === null,
     "but not where main's newest failed them too or has not run them in full yet, nor while they still run on the commit tried");
+  const pass = fullOf("schedule", "success"), fail = fullOf("schedule", "failure");
+  const fullFault = (tried, tip = [pass]) => fault({ full: { [T]: tried, [H]: tip } });
+  ok(fullFault([]) === null, "where main's newest passed the tests in full, no such run on the commit tried is no failure");
+  ok(fullFault([fullOf("schedule", null)]) === null && fullFault([{ ...fail, status: null }]) === null,
+    "an unreadable conclusion or status on the commit tried proves no failure even where main's newest passed");
+  const pushes = Array.from({ length: 100 }, (_, i) => ({ ...fullOf("push", "success"), id: i + 10 }));
+  const reason = "the tests in full (their hourly run): failure";
+  ok(fullFault([...pushes, fullOf("schedule", null, 300)]) === null,
+    "a numeric status on page two is no finished failure");
+  ok(fullFault([...pushes, fullOf("schedule", {})]) === null,
+    "an object for a completed run's conclusion on page two is no failure");
+  ok(["", "unknown", "../failure", "<b>", ["failure"], "x".repeat(2000)].every(c => fullFault([fullOf("schedule", c)]) === null)
+    && fullFault([{ ...fail, status: "unknown" }]) === null,
+    "an unknown status or conclusion never becomes the reason for a renewed trial");
+  ok(fullFault([fullOf("schedule", "timed_out")])?.join() === "the tests in full (their hourly run): timed_out",
+    "a completed timeout still counts");
+  ok(fullFault([...pushes, fail])?.join() === reason && fullFault([fail], [...pushes, pass])?.join() === reason,
+    "the full run can be on the second page of either commit's tests");
+  const rerun = { ...pass, id: 4, run_started_at: "2026-11-15T00:00:00Z" };
+  const first = [fail, ...pushes.slice(1)];
+  ok(fullFault([...first, first.at(-1)]) === null,
+    "a repeated run between pages can hide a later pass on the commit tried even with the same total");
+  ok(fullFault([fail], [pass, ...pushes.slice(1), pushes.at(-1)]) === null,
+    "a repeated run between pages can hide a later failure on main too");
+  ok(fullFault([fail, fail]) === null && [0, "5", null, 2 ** 53].every(id => fullFault([{ ...fail, id }]) === null),
+    "a single page needs distinct positive run numbers too");
+  ok([{ event: null }, { path: null }, { event: "workflow_dispatch", display_title: {} }, { run_started_at: "never" }]
+    .every(fields => fullFault([fail, { ...rerun, ...fields }]) === null && fullFault([fail], [pass, { ...rerun, ...fields }]) === null),
+    "an unreadable run could change which full run started last on either commit");
+  ok(fullFault(first)?.join() === reason && fullFault([...first, rerun]) === null,
+    "a pass on a later page that started more recently clears a failure on the first page");
+  ok(fullFault(page => page === 1 ? { total_count: 101, workflow_runs: first } : null) === null
+    && fullFault([fail], page => page === 1 ? { total_count: 101, workflow_runs: [pass, ...pushes.slice(1)] } : null) === null,
+    "an unreadable later page on either commit leaves the comparison unproven");
+  ok([undefined, -1, 2, "1", "<b>", "../"].every(total_count => fullFault(() => ({ total_count, workflow_runs: [fail] })) === null)
+    && fullFault(page => page === 1 ? { total_count: 101, workflow_runs: first } : { total_count: 100, workflow_runs: [fail] }) === null,
+    "a missing, malformed or changing count or a short list proves no failure");
+  const endingInFailure = n => [...Array.from({ length: n - 1 }, (_, i) => ({ ...pushes[0], id: n - i })), { ...fail, id: 1 }];
+  asked.length = 0;
+  ok(fullFault(endingInFailure(1000))?.join() === reason
+    && asked.filter(r => r.includes(`/workflows/tests.yml/runs?head_sha=${T}`)).at(-1).endsWith("&page=10"),
+    "at the ten-page limit a failure on the last page still counts");
+  for (const total_count of [101, 1001]) {
+    ok(fullFault(() => ({ total_count, workflow_runs: endingInFailure(total_count) })) === null,
+      `a single page with ${total_count} distinct runs proves no failure even with a matching count`);
+  }
+  asked.length = 0;
+  ok(fullFault(() => ({ total_count: 1001, workflow_runs: first })) === null
+    && asked.filter(r => r.includes("/workflows/tests.yml/")).length === 1 && asked.at(-1).includes(`head_sha=${T}`),
+    "a count past the ten-page limit stops the reading at once, before asking about main's full runs");
+  const argsOf = route => ghApi(route, false, (_, args) => ({ status: 0, stdout: args.join() }));
+  ok(argsOf(asked.at(-1)) === `api,${asked.at(-1)},--jq,${RUN_FIELDS}`
+    && asked.slice(0, -1).every(route => argsOf(route) === `api,${route}`),
+    "gh keeps just the fields of the tests workflow's runs and leaves push names and Windows run times intact");
   ok(fault({ tried: runs("failure"), tip: runs("failure") }) === null, "where main's newest has a failed check too, its fix has not merged: no renewed trial yet");
   ok(fault({ tried: runs(null) }) === null && fault({ tried: "not json" }) === null && fault({ release: [run(2, "2026-11-14T04:41:00Z")] }) === null && fault({ release: "none" }) === null,
     "a check still going, or a list or a run's jobs not read, makes no trial due: a reading never guesses one");

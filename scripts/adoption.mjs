@@ -18,7 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { plainEnv, releasesIn } from "./releases.mjs";
-import { addWorktree, recordScratch, removeWorktree, scratchProblem } from "./remove-worktree.mjs";
+import { addWorktree, recordScratch, removeOwnedScratch, removeWorktree } from "./remove-worktree.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { started } from "./started.mjs";
@@ -82,14 +82,49 @@ export function measure(sha, tmp, made = new Map()) {
   return result;
 }
 
-// Which of the two numbers grew past `before`'s, or null where there is none to stand beside.
-// (the seconds of one run move with the machine by more than a tenth: a fifth past the release's is named as grown)
-const grewOf = (now, before) => (before ? [now.seconds > before.seconds * 1.2 && "the seconds", now.bytes && before.bytes && now.bytes > before.bytes && "the bytes"].filter(Boolean) : null);
+// Timing ends at a verdict, including a negative one. Elapsed time from a stopped kit or a missing verdict is not
+// a time to verdict. The bytes are counted independently.
+const measures = [
+  {
+    name: "the seconds",
+    available: m => !m.wrong && /^attached: (?:yes$|no(?:,|$))/u.test(m.verdict) && Number.isFinite(m.seconds) && m.seconds >= 0,
+    // Compare recorded tenths as integers so rounding cannot report growth at exactly one fifth above the previous time.
+    increased: (now, before) => 5 * Math.round(now.seconds * 10) > 6 * Math.round(before.seconds * 10),
+  },
+  { name: "the bytes", available: m => Number.isInteger(m.bytes) && m.bytes > 0, increased: (now, before) => now.bytes > before.bytes },
+];
+export const MEASURES = measures.map(m => m.name);
+export const unmeasured = reading => measures.filter(m => !m.available(reading)).map(m => m.name);
+
+function growthOf(now, before) {
+  if (!before) return { grew: null };
+  const grew = [], uncompared = [];
+  for (const { name, available, increased } of measures) {
+    if (!available(now) || !available(before)) uncompared.push(name);
+    else if (increased(now, before)) grew.push(name);
+  }
+  return { grew, uncompared };
+}
+
+/**
+ * @param {{ grew: string[], uncompared?: string[] }} comparison Legacy records can omit comparison coverage.
+ * @param {(names: string) => string} sayGrew
+ */
+export function growthSaid({ grew, uncompared }, sayGrew) {
+  const growth = grew.length ? sayGrew(grew.join(" and ")) : "";
+  if (uncompared === undefined) return growth || "no growth was recorded";
+  if (!uncompared.length) return growth || "neither grew";
+  const steady = MEASURES.find(m => !uncompared.includes(m));
+  const available = growth || (steady ? `${steady} did not grow` : "");
+  const missing = `${uncompared.join(" and ")} could not be compared`;
+  return [available, missing].filter(Boolean).join(", and ");
+}
 
 // The line a trial's record reads (release-trial.mjs, --adoption; #1113): ANSWER and the measured commit's numbers as
-// JSON, `beside` naming what it stood beside and `grew` what grew past it, each null where it stood beside nothing.
+// JSON, `beside` naming what it stood beside, `grew` what grew past it and `uncompared` what could not be compared.
+// With no baseline, `beside` and `grew` are null and `uncompared` is omitted.
 export const ANSWER = "adoption answer: ";
-export const answerOf = (now, before, name) => `${ANSWER}${JSON.stringify({ commit: now.sha, verdict: now.verdict ?? null, seconds: now.seconds, bytes: now.bytes ?? null, beside: before ? String(name) : null, grew: grewOf(now, before) })}`;
+export const answerOf = (now, before, name) => `${ANSWER}${JSON.stringify({ commit: now.sha, verdict: now.verdict ?? null, seconds: now.seconds, bytes: now.bytes ?? null, beside: before ? String(name) : null, ...growthOf(now, before) })}`;
 
 // The lines it prints, and whether the measured commit passes: `now` and `before` (null where there is none) as
 // measure() gives them, `name` naming the second.
@@ -97,8 +132,7 @@ export function said(now, before, name) {
   const of = m => `${m.verdict ?? "no verdict"} in ${m.seconds} s from an empty repository; a builder reads ${m.bytes ?? "an uncounted number of"} bytes at its start`;
   const lines = [`taking the core at ${now.sha.slice(0, 7)}: ${of(now)}${now.wrong ? `; ${now.wrong}` : ""}`];
   if (before) lines.push(`beside ${name} (${before.sha.slice(0, 7)}): ${of(before)}${before.wrong ? `; ${before.wrong}` : ""}`);
-  const grew = grewOf(now, before) ?? [];
-  if (before) lines.push(grew.length ? `grew: ${grew.join(" and ")}, to be named to the owner with the release` : "neither grew");
+  if (before) lines.push(growthSaid(growthOf(now, before), names => `grew: ${names}, to be named to the owner with the release`));
   const passes = !now.wrong && now.verdict === "attached: yes" && now.seconds <= LIMIT;
   if (!passes) lines.push(own`FAIL: taking the core at ${now.sha.slice(0, 7)} does not end with attached: yes within ${LIMIT / 60} minutes. Mend: run the starter kit in an empty repository (node <a clone of the core>/scripts/init.mjs --owner <login>) and mend what its verdict names`);
   return { lines, passes };
@@ -119,15 +153,19 @@ function run(argv) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "adoption-"));
   const made = new Map();
   const now = measure(at, tmp, made), before = against && against !== at ? measure(against, tmp, made) : null;
-  const problem = scratchProblem(tmp, { root: ROOT, env: plainEnv() }, { made });
-  if (problem) throw new Error(problem);
+  const source = { root: ROOT, env: plainEnv() };
+  let problem;
   try {
-    const { lines, passes } = said(now, before, newest?.name ?? o.against);
-    console.log([...lines, answerOf(now, before, newest?.name ?? o.against)].join("\n"));
-    if (!passes) process.exitCode = 1;
+    problem = removeOwnedScratch(tmp, source, { made });
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    // A returned ownership refusal withholds the record. A thrown removal error still leaves the measure available.
+    if (!problem) {
+      const { lines, passes } = said(now, before, newest?.name ?? o.against);
+      console.log([...lines, answerOf(now, before, newest?.name ?? o.against)].join("\n"));
+      if (!passes) process.exitCode = 1;
+    }
   }
+  if (problem) throw new Error(problem);
 }
 
 if (started(import.meta.url)) {

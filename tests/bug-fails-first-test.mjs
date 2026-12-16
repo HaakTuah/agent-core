@@ -21,7 +21,7 @@ import { MOST } from "../scripts/pr-bugs.mjs";
 import { bugsOf, copyAt, readsNone, runnable, skipsAlone, testFirst, verdict } from "../scripts/bug-fails-first.mjs";
 import { NOT_RUN } from "../scripts/not-run.mjs";
 import { entryOf } from "../scripts/done-when.mjs";
-import { takeAway } from "../scripts/mutate.mjs";
+import { takeAway } from "../scripts/mutation-run.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;

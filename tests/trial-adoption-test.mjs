@@ -7,8 +7,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ANSWER, answerOf } from "../scripts/adoption.mjs";
-import { RECORD, RECORD_ALONE, trial, trialAt, trialOptions, trialRecord } from "../scripts/release-trial.mjs";
+import { ANSWER, answerOf, said as measureSaid } from "../scripts/adoption.mjs";
+import { RECORD, trial, trialAt as current, historicalTrialAt as trialAt, trialOptions, trialRecord } from "../scripts/release-trial.mjs";
 import { ADOPTION_SINCE, adoptionAnswerOf, adoptionFormed, adoptionIn, adoptionOf, adoptionSaid } from "../scripts/trial-adoption.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
@@ -21,15 +21,19 @@ const numbers = line => JSON.parse(line.slice(ANSWER.length));
 
 // (the line adoption.mjs prints last, as a trial's record reads it)
 const grown = numbers(answerOf(now, before, "release-9")), alone = numbers(answerOf({ ...now, verdict: null, bytes: null }, null, undefined));
-ok(JSON.stringify(grown) === JSON.stringify({ commit: TRIED, verdict: "attached: yes", seconds: 9, bytes: 40000, beside: "release-9", grew: ["the seconds", "the bytes"] })
+ok(JSON.stringify(grown) === JSON.stringify({ commit: TRIED, verdict: "attached: yes", seconds: 9, bytes: 40000, beside: "release-9", grew: ["the seconds", "the bytes"], uncompared: [] })
   && JSON.stringify(alone) === JSON.stringify({ commit: TRIED, verdict: null, seconds: 9, bytes: null, beside: null, grew: null })
   && JSON.stringify(numbers(answerOf({ ...now, seconds: 8.4, bytes: 39000 }, before, "release-9")).grew) === "[]",
   "adoption.mjs's last line gives the commit measured, its verdict, seconds and bytes, and what it stood beside with what grew past it, null where it stood beside nothing",
   JSON.stringify([grown, alone]));
 
+const threshold = [3.5, 3.6, 3.7].map(seconds => numbers(answerOf({ ...now, seconds, bytes: before.bytes }, { ...before, seconds: 3 }, "release-9")).grew);
+ok(JSON.stringify(threshold) === JSON.stringify([[], [], ["the seconds"]]),
+  "timing growth starts one recorded tenth past the 20% threshold", JSON.stringify(threshold));
+
 const printed = `taking the core at ${TRIED.slice(0, 7)}: attached: yes in 9 s\nneither grew\n${answerOf(now, before, "release-9")}\n`;
 const read = adoptionAnswerOf(printed, TRIED);
-ok(JSON.stringify(read) === JSON.stringify({ adoption: { verdict: "attached: yes", seconds: 9, bytes: 40000, beside: "release-9", grew: ["the seconds", "the bytes"] } })
+ok(JSON.stringify(read) === JSON.stringify({ adoption: { verdict: "attached: yes", seconds: 9, bytes: 40000, beside: "release-9", grew: ["the seconds", "the bytes"], uncompared: [] } })
   && JSON.stringify(adoptionAnswerOf(answerOf({ ...now, verdict: null, bytes: null }, null), TRIED).adoption) === JSON.stringify({ verdict: null, seconds: 9, bytes: null, beside: null, grew: null })
   // (a verdict other than attached: yes fails the script but is recorded all the same: a release waits on no number)
   && adoptionAnswerOf(answerOf({ ...now, verdict: "attached: no, the copy's checks fail" }, before, "release-9"), TRIED).adoption?.verdict === "attached: no, the copy's checks fail",
@@ -41,6 +45,8 @@ const refused = [
   line({ commit: undefined }), line({ commit: 7 }), line({ verdict: "yes" }), line({ verdict: 1 }), line({ seconds: -1 }), line({ seconds: "9" }),
   line({ bytes: 0 }), line({ bytes: 1.5 }), line({ beside: null }), line({ beside: "" }), line({ grew: null }), line({ grew: ["the time"] }),
   line({ grew: ["the bytes", "the bytes"] }), line({ beside: null, grew: [] }), `${line({})}\n${line({ grew: ["the time"] })}`,
+  line({ uncompared: ["the bytes"] }), line({ uncompared: "the time" }), line({ grew: [], uncompared: ["the bytes", "the bytes"] }),
+  line({ grew: [], bytes: null }), line({ grew: [], verdict: null }), line({ grew: [], verdict: "attached: not read, no answer" }),
 ];
 ok(refused.every(t => /holds no line `adoption answer: `/.test(adoptionAnswerOf(t, TRIED).why ?? "")) && /measures bbbbbbb, not the commit tried, aaaaaaa/.test(adoptionAnswerOf(line({ commit: SHA("b") }), TRIED).why ?? ""),
   "an answer of no form, none at all, a last one of no form after one in form, and one for another commit are refused", refused.filter(t => !adoptionAnswerOf(t, TRIED).why).join("\n"));
@@ -63,15 +69,12 @@ ok(/takes one `--adoption/.test(refusal([TRIED, "--adoption", "f", "--adoption",
 // (each command the mend of a cut held for its trial prints, its commit and files filled in, is taken by the options
 // --trial reads, the measure among them)
 let made = 0;
-const printedMend = String(trialAt(TRIED, () => "").held ?? "");
+const printedMend = String(current(TRIED, () => "").held ?? "");
 const commands = [...printedMend.matchAll(/`(node scripts\/release\.mjs --trial [^`]+)`/g)].map(m => m[1]);
-const options = c => trialOptions(TRIED, c.replace("<the commit tried>", TRIED).replace(/<[^>]+>/g, () => file(`given-${++made}.txt`, "")).split(" ").slice(4));
-const [withProjects, noProject] = commands.map(options);
-ok(JSON.stringify(commands) === JSON.stringify([RECORD, RECORD_ALONE])
-  && [withProjects, noProject].every(o => o.refused === null && typeof o.measured === "string")
-  && withProjects.files.length === 2 && withProjects.syncs.length === 1 && withProjects.drafts.length === 1 && noProject.files.length === 0,
-  "the mend of a cut held for its trial prints the commands that record one, with the projects tried and with none, and --trial takes each with its --adoption",
-  printedMend);
+const options = c => trialOptions(TRIED, c.replace("<the commit tried>", TRIED).replace("<run id>", "23").replace(/<[^>]+>/g, () => file(`given-${++made}.txt`, "")).split(" ").slice(4));
+const [only] = commands.map(options);
+ok(JSON.stringify(commands) === JSON.stringify([RECORD]) && only.refused === null && typeof only.measured === "string",
+  "the only mend records fixture results with the required adoption measure", printedMend);
 
 // (the record: its numbers, their form from ADOPTION_SINCE on, and what it says)
 const day = ADOPTION_SINCE, earlier = "2026-12-11";
@@ -88,5 +91,31 @@ ok(said.held === null && said.said.endsWith(`Taking the core at ${TRIED.slice(0,
 ok(adoptionSaid({ commit: TRIED, adoption: { verdict: null, seconds: 1, bytes: null, beside: null, grew: null } }) === `Taking the core at ${TRIED.slice(0, 7)}: no verdict in 1 s from an empty repository, a builder reading an uncounted number of bytes at its start, with no release before it to stand beside.`
   && adoptionSaid({ commit: TRIED, adoption: { ...read.adoption, grew: [] } }).endsWith("beside release-9, neither grew.") && adoptionSaid(old) === "",
   "what it says where nothing was printed, nothing stood beside it, or nothing grew");
+
+// #2775: a missing number neither grew nor stayed steady. The other number can still be compared.
+const growthCases = [
+  [now, { ...before, verdict: "attached: no, 1 thing in the way" }, ["the seconds", "the bytes"], /the seconds and the bytes grew|grew: the seconds and the bytes/],
+  [now, { ...before, seconds: 8, bytes: null }, [], /the seconds did not grow.*the bytes could not be compared/],
+  [now, { ...before, bytes: null }, ["the seconds"], /the seconds.*the bytes could not be compared/],
+  [{ ...now, bytes: null }, before, ["the seconds"], /the seconds.*the bytes could not be compared/],
+  [now, { ...before, wrong: "failed", seconds: 0, verdict: null }, ["the bytes"], /the bytes.*the seconds could not be compared/],
+  [now, { ...before, wrong: "failed", seconds: 0, verdict: "attached: no" }, ["the bytes"], /the bytes.*the seconds could not be compared/],
+  [now, { ...before, verdict: "attached: not read, no answer", seconds: 0 }, ["the bytes"], /the bytes.*the seconds could not be compared/],
+  [{ ...now, verdict: null }, { ...before, bytes: now.bytes }, [], /the bytes did not grow.*the seconds could not be compared/],
+  [now, { ...before, wrong: "failed", seconds: 0, verdict: null, bytes: null }, [], /the seconds and the bytes could not be compared/],
+];
+for (const [current, prior, grew, expected] of growthCases) {
+  const summary = measureSaid(current, prior, "release-9").lines[2];
+  const { adoption } = adoptionAnswerOf(answerOf(current, prior, "release-9"), TRIED);
+  const release = at(trialRecord(TRIED, day, [], [], [], 0, adoption));
+  ok(JSON.stringify(adoption?.grew) === JSON.stringify(grew) && expected.test(summary)
+    && expected.test(release.said.split("beside release-9,").at(-1)) && release.held === null,
+    `both summaries report supported growth and any missing comparisons (${expected.source})`, `${summary}\n${release.said}`);
+}
+const legacy = adoptionAnswerOf(line({ grew: [], bytes: null, uncompared: undefined }), TRIED).adoption;
+const legacyGrowth = adoptionAnswerOf(line({ uncompared: undefined }), TRIED).adoption;
+ok(adoptionFormed({ day, adoption: legacy }) && adoptionSaid({ commit: TRIED, adoption: legacy }).includes("no growth was recorded")
+  && adoptionSaid({ commit: TRIED, adoption: legacyGrowth }).includes("growth was recorded in the seconds and the bytes"),
+  "old records with an empty growth list remain readable without asserting that both numbers were compared");
 
 done("the record of taking the core in a release's trial");

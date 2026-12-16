@@ -1,5 +1,7 @@
 {
   "rule": "tasks/code-shape.md: A job a maintained package does is done by it",
-  "behind": [255],
-  "number": "findings; outcome: robust"
+  "behind": [255, "#534.14"],
+  "moment": "task",
+  "number": "findings; outcome: robust",
+  "noCheck": "A diff cannot identify one job, a package's fit or the cost of maintaining each alternative."
 }

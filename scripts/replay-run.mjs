@@ -13,13 +13,12 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { RETRIED } from "./removal-retries.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { leadsOut, parseBounded } from "./guards.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
 import { lockFaults, npmrcOthers } from "./packages.mjs";
-import { addWorktree, recordScratch, removeWorktree, scratchProblem } from "./remove-worktree.mjs";
+import { addWorktree, recordScratch, removeOwnedScratch, removeWorktree } from "./remove-worktree.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -129,8 +128,7 @@ export function checkRun(dir, sha, command) {
     if (!r.error && r.status === 0) conclusion = "success";
   } catch (e) { if (e instanceof Unprepared) unprepared = e; } finally {
     if (copies.length) problem = removeWorktree(copies[0]);
-    problem ??= scratchProblem(scratch, copies[0], { made });
-    if (!problem) fs.rmSync(scratch, { recursive: true, force: true, ...RETRIED });
+    problem ??= removeOwnedScratch(scratch, copies[0], { made });
   }
   if (unprepared) {
     if (problem) console.error(`FAIL ${problem}`);

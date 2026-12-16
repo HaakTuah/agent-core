@@ -18,15 +18,16 @@ import { onPath } from "../scripts/workflow-run.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { npmWithCache, root, scratch, scratchEnv, tally } from "../scripts/scratch-core.mjs";
+import { RETRIED } from "../scripts/removal-retries.mjs";
 import { npmOnce } from "../scripts/npm-once.mjs";
-import { trial, trialRecord } from "../scripts/release-trial.mjs";
+import { trialRecord } from "../scripts/release-trial.mjs";
 
 const { ok, done } = tally();
 const win = process.platform === "win32";
 const { tmp, git, core, project, fresh } = scratch("check-test-");
 // (the core's packages installed by the real npm once, and linked into each job's clone after: npm-once.mjs; the real
 // npm reading a copy of the machine's cache first, so no job reaches the registry: scratch-core.mjs, npmWithCache, #772)
-const env = npmOnce(scratchEnv(core, tmp), tmp, { real: npmWithCache(tmp) });
+const env = npmOnce(scratchEnv(core, tmp), tmp, { real: npmWithCache(tmp), retries: RETRIED });
 // (a stand-in for curl that fails at once, as where the network is cut off, on every system: no check run here waits on
 // a fetch's tries again, the personal-terms check's of Betterleaks among them, which try again on any failure, #1881)
 const stubs = path.join(tmp, "stubs"), pathKey = Object.keys(env).find(k => k.toUpperCase() === "PATH") ?? "PATH";
@@ -415,11 +416,5 @@ ok(r.status === 1 && r.out.includes("core-manifest.md is not in the commit") && 
       && rest.every(id => stopped.v[`calls.yml/${id}`] === "stopped") && stopped.out.includes("so no other check runs"),
       `core.yml stops all other calls and own jobs (${mode})`, JSON.stringify(stopped.v));
   }
-  // No sync reading, so the parser stops before any host call or write.
-  const invalid = path.join(tmp, "unknown-verdict.json");
-  fs.writeFileSync(invalid, JSON.stringify({ "calls.yml/job": "unknown" }));
-  const refusal = after => trial([pin, file, after], why => why);
-  ok(refusal(file).includes("with no --sync") && refusal(invalid).includes("is no run's verdicts"),
-    "the trial accepts the checker's verdict file and still refuses unknown verdicts");
 }
 done("the core's checks from plain git");

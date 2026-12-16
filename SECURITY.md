@@ -11,7 +11,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    shape and refuse where it fails, as floor topic 5 asks, its hostile tests trying each case. Each answers in 5 s at
    most, as its hostile tests time it (`scripts/hostile.mjs`), and each JSON it parses is nested 200 deep at most
    (`scripts/guards.mjs`); its limits name what it reads beyond that.
-   - a pull request's description: read by the description checks (`scripts/pr-description.mjs`, and the lines it asks in `pr-waits.mjs`, `pr-cost.mjs`, `pr-number.mjs`, `pr-reasons.mjs`, `pr-head.mjs`, `pr-form.mjs`, which reads the lines "Reading only:" and "Reads from:", and `pr-obvious.mjs`, which reads the line "Taken as obvious:", beside it, and the line
+   - a pull request's description: read by the description checks (`scripts/pr-description.mjs`, and the lines it asks in `pr-waits.mjs`, `pr-cost.mjs`, `pr-number.mjs`, `pr-reasons.mjs`, `pr-head.mjs`, `pr-form.mjs`, which reads the lines "Reading only:", "Reads from:" and "Floor guide unchanged:", and `pr-obvious.mjs`, which reads the line "Taken as obvious:", beside it, and the line
      "Read for it:" by `scripts/reading.mjs`, and the line "Never needed:" by `scripts/read-total.mjs`, line by line);
      limits: none of its own on the text, which GitHub holds to 65,536 characters; 100 commits, one page; 8 s for the
      reading list's calls; hostile tests: `tests/hostile-pr-text-test.mjs`.
@@ -27,7 +27,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      Limits: the review comment limits below. Each session alias has up to 40 characters.
      The installed review policy, read by `scripts/review-every.mjs` and `scripts/meaning-kept.mjs`,
      accepts only a single mode (combined or paired), at most 1,024 bytes.
-     Hostile tests: `tests/review-assessment-test.mjs`.
+     The pruning reads direct protection findings (`scripts/check-findings.mjs`) from the same
+     comments. It takes paths of up to 300 characters, one positive line or range up to nine
+     digits, and local Git answers up to 1 MiB and 5 s each. Uncertain findings stay unassigned.
+     Hostile tests: `tests/review-assessment-test.mjs`, `tests/check-cost-test.mjs`.
    - the comments and reviews on a pull request, their bodies and authors: read by the security-review check and the
      code-review wait (`scripts/security-review.mjs`, with the reading of effects and evidence in `scripts/review-assessment.mjs`, its counts in `scripts/review-every.mjs`, `scripts/review-codex.mjs`, `scripts/review-writers.mjs`, `scripts/review-stands.mjs`, `scripts/review-two.mjs` and `scripts/review-status.mjs`, and `scripts/code-review-wait.mjs`, with its reader of Codex's mentions, `scripts/codex-asks.mjs`) and the size check's reader of a
      "Leanness check:" answer (`scripts/size.mjs`), with the descriptions of merged pull requests by the tools reader
@@ -112,7 +115,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      commit that closed it, by the reader of
      whether a release's trial is due (`scripts/release-due.mjs`, which the look runs); limits: 1 MB of the file, past
      which it is refused unread; 64 MB of an answer (256 MB to the look) and 100 pages of 100 for the open issues (30
-     for the closed), past which it stops; 10 pages of an issue's events back from the newest and 100 closes a
+     for the closed), past which it stops; 100 individual issue reads per queue command, past which `--check`
+     notes what it left unread and `--clear` writes nothing; 10 pages of an issue's events back from the newest and 100 closes a
      reading, past which a close is unread; for the look, the search's first page and five authors' rights; hostile
      tests: `tests/queue-test.mjs`, `tests/queue-form-test.mjs`, `tests/look-test.mjs`, `tests/look-order-test.mjs`, `tests/release-due-test.mjs`.
    - issues, their comments and labels: read by the labels check (`scripts/labels.mjs`), the stand-in's and the reviews'
@@ -267,6 +271,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      steps per workflow version. The run batch has at most 4,096 distinct commit and path pairs and 1 MiB each
      of input and output. Where history cannot identify a failed step, the affected rule needs other evidence or
      stays unjudged. hostile tests: `tests/pruning-read-test.mjs`, `tests/pruning-history-test.mjs`.
+   - a GitHub Actions jobs export supplied on standard input (`scripts/ci-observations.mjs`). Numeric job, run and
+     attempt IDs, commit hashes, final conclusions and timestamps supply observations. Job names, commands, paths and
+     runner details are ignored. limits: 64 MiB across all the pages, 200 JSON nesting levels, no network requests. hostile tests:
+     `tests/ci-observations-test.mjs`, `tests/hostile-github-test.mjs` (command line), and `tests/own-read-test.mjs`
+     (shared input bound).
    - a project's build, package and workflow files: read by the licence, exact-versions, NuGet, workflow and agent-tools
      checks and the reader of where the tests run (`scripts/licences.mjs`, `scripts/exact-versions.mjs`,
      `scripts/nuget.mjs`, `scripts/workflows.mjs`, `scripts/agent-tools.mjs`, `scripts/runners.mjs`), the reader of a
@@ -326,52 +335,49 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      256 MB of git's diff of a file, 1 GB of the engine's answer, and the description whole as
      the host gives it, at most 65,536 characters; hostile tests: of the code `tests/code-scan-test.mjs`, of the
      description `tests/code-scan-logic-test.mjs`.
-   - the `global.json` of a project a release's trial runs on, and the .NET SDK it pins: read by `scripts/toolchain.mjs`,
-     which reads only the file at the project's root, a plain file not reached through a link out of the project,
-     fetches only a build its own list holds the SHA-512 of, checked before the archive is opened, and runs every
-     `dotnet` from the file system's root, so no `global.json` of the project's or of the folder it was started in
-     chooses what runs, and names an `sdk.version` out of form by its JSON type alone, nothing of it printed; a folder
-     it fetched before is trusted as the machine's own SDK is, and run only for a build and machine its list holds; the
-     file carries no version number of its own form, the SDK it names being a build the machine holds already, or one
-     the list holds or refuses; limits: 64 KB of the file, nested no deeper than JSON's bounded reader allows (200), 80
-     characters of the SDK it names, 900 s for the download and for each run, 256 MB of a run's output; and, beside it,
-     the npm the trial's runs are given where the machine's own is older (#1598, point 2): the machine's npm read only
-     as an exact version, and the core's own lock file for npm (`tests/trial-npm/`) read bounded, its package list
-     naming one package, at the version its lock entry holds, at or above the least npm that checks a keyless
-     provenance, from the registry's own address, with a SHA-512 integrity, linking programs of plain names; installed
-     by the machine's npm with `npm ci` from that lock file alone, run from the file system's root, no install script
-     run, and no git, web, file or folder address taken: npm's settings refuse them where the machine's npm reads
-     them, and under an older one, which ignores them, the check of the one entry the root reaches holds it, npm taking
-     the rest from that archive; so npm checks the archive by the lock's integrity; each program
-     it links run to give its version before the folder takes its place; a folder it installed before is trusted as the
-     machine's own npm is, on each of its programs giving the lock's version, with no integrity checked again, and is
-     put first on the PATH for both runs: a project's check run as the same user could rewrite it between the runs,
-     which reaches nothing the threat model protects beyond what the SDK's folder reaches, since a trial's machine runs
-     only the owner's own projects; limits: 256 KB of each of its files, the same nesting, the same 900 s and 256 MB;
-     hostile tests: `tests/toolchain-test.mjs`.
-   - what the daily try of the core reads of the owner's own projects (`scripts/daily-try.mjs`): GitHub's list of the
-     owner's repositories and their manifests, the verdicts the projects' checks write before and after the sync, and
-     the counts line ending each runner's log; a repository is kept only where its owner's login is the owner's, a
-     manifest as text, the verdicts only through the trial's reader (`release-trial.mjs`), a runner's line only as whole
-     numbers, the commit and what its project came to, and only where it gives that runner's own number, `--local` too;
-     the issue filed is built from those numbers alone and names no project; each project runs alone on a fresh runner,
-     its code as a user outside sudo with no environment, key, token or runner's file; limits: 500 pages of 100
-     repositories, 256 MB of an answer, 1 MB of a manifest (past it, no project), 16 MB of verdicts (past it, none
-     written), 16 MB of a runner's log, 4 KB of its line and 10,000 of each count (past them, it said nothing), 256
-     runners, 25 minutes a run of a project's checks or sync, 10 a clone, 120 a runner's job, 10 the list's and
-     filing's; hostile tests: `tests/daily-try-test.mjs`, `tests/daily-try-file-test.mjs`.
+   - JUnit reports for the test record (`scripts/test-record.mjs`). Only complete cases count,
+     including in partial reports. File and class names are labels. No declared entities are resolved.
+     Limits: 64 MiB per regular file within the report folder. Hostile tests: `tests/test-record-test.mjs`.
+   - the core test runner's job logs (`scripts/test-job-log.mjs`, #1615). Only paired results in the runner's command
+     group that agree with its totals and step conclusion count, for known files alone. No log text is printed.
+     limits: one page each of 100 runs and 100 jobs per run, 256 MiB per gh answer, 16 MiB per log parsed,
+     4,096 characters per summary, 10,000 files per group and 99,999.9 seconds per file. The audit runs on
+     demand with no deadline on the host. hostile tests:
+     `tests/test-job-log-test.mjs`.
+   - the core's fixture run and job metadata from GitHub and the trial record
+     (`scripts/trial-fixtures.mjs`, `scripts/release-trial.mjs`). Match the candidate to one
+     successful `tests.yml` push to the core's `main`. Require all five distinct Linux upgrade
+     jobs and their steps in one current attempt. Verify the attempt again after reading jobs
+     and when cutting the release. A project record qualifies no commit.
+     Limits: a 40-digit hexadecimal commit, positive safe integer run and attempt, a single
+     page of at most 100 runs or jobs per response, 256 MiB per gh answer, 200 nesting levels.
+     No separate deadline on gh. The adoption result is read from a file of at most 1 MiB
+     and must report attachment within 600 seconds.
+     Hostile tests: `tests/trial-counts-test.mjs`, `tests/trial-adoption-test.mjs`,
+     `tests/release-trial-test.mjs`, `tests/release-trial-record-test.mjs`.
    - a replay's folder, which the session that rebuilds a merged pull request or builds a queue line writes in, and the
      blind packets' folder,
      which the judge writes in (#1121): `replay.json`, the reviews in `reviews/`, each key in `blind-key/` and each
      `verdict.md`, read by the reader of the replays (`scripts/replay-read.mjs`); a record and a key only where each
-     field read has its shape (`scripts/replay-record.mjs`: a number, whole commit names, a setup's name, A to D or A2,
-     words; a key's letters U to Z, each mapped to the merged change or a setup, none twice) and a record's setup and number
-     are its folder's name, a replay's base its merge's first parent in the core's clone, its start the base for setups A
+     field read has its shape (`scripts/replay-record.mjs`: a number or a queue line's list of distinct issue numbers,
+     whole commit names, a setup's name, A to D or A2, words; a key's letters U to Z mapped once each to the
+     accepted setups and, for a pull request alone, the merged change, with no other label) and a record's setup and id
+     are its folder's name, a replay's base its merge's first parent in the core's clone, the same merge in every
+     setup and a commit after its start on the replay branch. For host measures the reader requires GitHub to give
+     the pull number, a valid merge time and the exact merge. A contrary answer excludes that replay. With no answer the local diff stays
+     unverified and supplies no host measures or paired means. For owner readings before merge, the original comment
+     ID, times, account and association must stand. The full head must be listed on the PR. A combined reading's
+     base must be in the merge parent's first-parent history. A hosted summary and badges must agree for the
+     same duty and original PR revision. Incomplete evidence leaves observed counts as lower bounds and the
+     total unknown. The report prints declared aliases, revisions and
+     counts without comment text (`scripts/replay-attribution.mjs`). The rework count requires a complete list of distinct
+     commits with valid parents, no cycle and just one tip matching the pull request's head. The tool and model are the
+     recorded labels alone. Each build's start is the base for setups A
      and A2 and for any other the one its setup's list makes on that base, made again outside every copy from the core's
      clone (`scripts/replay-start.mjs`), so no copy's own refs, which its session can move, decide it, its replace refs
      never honoured (they would swap the start's tree), and the copy's origin/main, on its branch's line and the one that branch holds; a setup whose list is not given or does not apply
      is not read; and every build of one pull request or queue line on one base and
-     briefed with one text (its SHA-256), else named not read and left out of the blind packets, a folder's name printed
+     briefed with one text (its SHA-256, required for a group, optional for legacy numeric records), else named not read and left out of the blind packets, a folder's name printed
      with its control characters written out; the brief that `--brief` gives `--setup` or `--line`, which
      `--write-brief` makes once for every setup: a file of at most 1 MiB with no second name, outside every git
      repository as git itself tells, so never a copy's own, read through the one reader and taken only where its first
@@ -382,10 +388,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      again apply (the readers' patch, its operations, its own patch), read only from that same file on main and the
      files it names in its folder there, never one given beside it, and a queue line's copy, made at the start it names
      alone, held to the tree it names, else removed; a review as text, only its count lines taken; a verdict as text, only its line "Rank:" where it names each letter of
-     its key once and its lines "Guess" each in its shape (`scripts/replay-judge.mjs`); the folder `--results` gives,
+     its key once and its lines "Guess" each in its shape (`scripts/replay-judge.mjs`). A verdict counts only where
+     every letter's saved diff matches the diff made again for that letter. The folder `--results` gives,
      which the trial's runner fills and no build writes in, refused where it lies inside the replays' folder or holds
-     it: each build's session records,
-     only their answers' counts and the files their tools name inside the session's folder read, sized at the copy's
+     it: each build's session records require Claude answers with all four counts in every transcript
+     for cost estimates and content for reading estimates. A launcher report alone (below) gives only
+     its session's token counts. Files named by the tools inside the session's folder are sized at the copy's
      start, never as the build left them (the records are its sessions' own, which they could change: what they say is
      data, read for the trial's measures alone); `staged.json` and `faults.json` only where each field has its shape
      (`scripts/replay-results.mjs`), else the reading refused; no command of the folder's is run: the check command is the one
@@ -394,13 +402,15 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      of the folder's starts for it, npm given empty global and user settings, and only where their folder leads
      nowhere out, holds no install, shrinkwrap or `etc/`, and
      its .npmrc, package list and lock file pass what `scripts/install.mjs` holds the core's own to, else the replay
-     not read; the blind packets are written through no link out of the folder; limits: 1 MB of a file and of a list, 64 records a build and 64 MiB each (past them, its cost and reading not read),
+     not read; the blind packets are written through no link out of the folder; limits: 1 merge lookup per pull request,
+     256 MiB of a host answer, 40 hexadecimal digits for a commit, 24 issues a queue line, 9 digits
+     each, 1 MiB of a file (including each saved diff) and of a list, 64 records a build and 64 MiB each (past them, its cost and reading not read),
      imports 5 deep from the entry file, prices of six digits, 30 minutes a run of the checks
      and 10 an install of its packages (past them, the check failed, or the replay not read); the environment's trim
      keeps the reader's sign-ins out by accident alone and is no isolation: the checks run as the reader's own account,
      so they can read what it can, reach the network and leave a process running past their limit, and `--read` runs
      only where the rebuild's code may run with whatever that account holds (floor rule 18); hostile tests:
-     `tests/replay-test.mjs`, `tests/replay-setups-test.mjs`, `tests/replay-results-test.mjs`.
+     `tests/replay-test.mjs`, `tests/replay-attribution-test.mjs`, `tests/replay-setups-test.mjs`, `tests/replay-results-test.mjs`.
    - a model's answer to a check that asks it of the lines a pull request adds (`scripts/model-check.mjs`; #1119): only
      a JSON object whose one field `answer` is `yes` or `no`, in the one text block of a finished answer, is read, and
      anything else, a refusal, a cut answer or a count of tokens out of range among them, is said as unread and fails
@@ -416,6 +426,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      three times at most) and once sent counted by the API's own count, or by its bytes and its output's limit where
      its answer gives none, so the cap is passed by one request's at most; hostile tests:
      `tests/model-check-test.mjs`.
+   - one observed usage report supplied by a launcher to `scripts/session-cost.mjs --usage`
+     or as the only replay session record for a build (no allocation across builds)
+     (`scripts/usage.mjs`). It matches the intended UUID and emits only a fixed source and token
+     counts. It calls no account and retains no report. Limits: 1 MiB, 200 levels of JSON,
+     80 characters per label and safe nonnegative integers. Hostile tests: `tests/usage-test.mjs`,
+     `tests/session-cost-test.mjs`, `tests/replay-results-test.mjs`.
    - a Claude Code session's own record, the transcript whose path the hook's input gives, with tool results and so
      outsiders' text in it, and that input, which Claude Code writes: read by the merge-report hook
      (`scripts/merge-report.mjs`; #1181, #2073), run from `main`'s copy as text, so past the shared reader below, which
@@ -531,17 +547,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    and checks against its SHA-256 before it runs; and Semgrep's engine (`semgrep-core` from the `semgrep` wheel on PyPI
    at the version and hashes in `.packages/requirements.txt`), which `scripts/install.mjs pypi` installs with pip in the code
    scan's own step for a project the host's CodeQL does not scan, the wheel checked by its SHA-256, no dependency
-   taken and none of its code run, and which the scan runs with no Python; and, for a release's trial alone, the .NET
-   SDK a project's `global.json` pins, which `scripts/toolchain.mjs` fetches by curl from the publisher's own host over
-   HTTPS where its own list holds the SHA-512 of that build for that machine, checked before the archive
-   is opened, to a folder outside every repository (#1361, point 21), and beside it, where the machine's own npm is
-   older, npm at the version the Node of `.node-version` brings, named in a lock file of its own in npm's form
-   (`tests/trial-npm/package-lock.json`, which the licence check reads and Dependabot's alerts watch) and installed
-   from it by the machine's npm with `npm ci`, checked by the lock's integrity, running no install script, to a folder
-   outside every repository (#1598, point 2).
+   taken and none of its code run, and which the scan runs with no Python.
 17. **Dependabot** updates the workflows' GitHub actions and the packages of the core's lock files, `package-lock.json`
-    and `.packages/requirements.txt` (`.github/dependabot.yml`), each a week after its release; the trial's npm, in
-    `tests/trial-npm/`, it proposes for a security advisory alone, since that moves with `.node-version` (#1598).
+    and `.packages/requirements.txt` (`.github/dependabot.yml`), each a week after its release.
 
 The threat model's part: the core has no users of its own; what an attacker would want of it is a rule loosened here
 that every project then takes, so a change reaches a project only through a sync PR there: a pure sync gets no review

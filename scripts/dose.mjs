@@ -5,7 +5,7 @@
 // line of the manifest (its *dose* row: `in debt`, `paying down` or `in standard`, in backticks). Two things follow
 // it, each an issue the scheduled look keeps (look.mjs, DUE) and a task an agent takes alone:
 //   - cleaning, while the state is not in standard: the files to clean worst first, which is where change meets
-//     tangle (what the baseline lists of a file, times how often the history changed it), with the share of the work
+//     tangle (listed entries times (changes + 1)), with the share of the work
 //     the state gives the cleaning lane and the share it got: of the changes that reached the branch in the last DAYS
 //     days, those that changed the baseline, which only shrinks;
 //   - an audit by a reader: in debt after each cleaning batch (the baseline BATCH smaller than at the last audit),
@@ -79,8 +79,7 @@ export function auditDue({ state, audited, listed, read, at }) {
 // The file an entry of the baseline lies in, as the shape check reads it, which knows every kind of its entries.
 export { fileOf };
 
-// What to clean first: the files the baseline lists entries of, the one where change meets tangle first: its entries
-// times how often the history changed it (once more, so that a file never changed still has its place after those).
+// What to clean first: rank files by entries times (changes + 1), so entries count even with zero changes.
 export function worstFirst(ids, changes) {
   const entries = new Map();
   for (const id of ids) { const file = fileOf(id); entries.set(file, (entries.get(file) ?? 0) + 1); }
@@ -91,16 +90,22 @@ export function worstFirst(ids, changes) {
 const git = (args, root) => gitExec([...SAFE, ...args], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
 const tolerant = (read, otherwise) => { try { return read(); } catch { return otherwise; } };
 
-// How often each file changed in the newest commits git holds here (a merge is none), and how many it read.
+// How often each file changed in the newest non-merge commits matching the configured source and test paths.
 function changesOf(config, root) {
-  const log = tolerant(() => git(["log", "--no-merges", "-n", String(HISTORY), "--format=%x00%cI", "--name-only", "--", ...config.code], root), null);
-  if (log === null) return { changes: new Map(), commits: 0, gap: null };
-  const commits = log.split("\0").slice(1), changes = new Map();
-  for (const c of commits) for (const f of new Set(c.split("\n").slice(1).map(s => s.trim()).filter(Boolean))) changes.set(f, (changes.get(f) ?? 0) + 1);
+  const unread = own`could not read the history for the cleaning order. Mend: check that git can read this branch's history with the shape check's code and tests pathspecs, then run again`;
+  const log = tolerant(() => git(["log", "--no-merges", "-n", String(HISTORY), "--format=%x00%cI", "--name-only", "-z", "--", ...config.code, ...config.tests], root), null);
+  if (log === null) return { changes: new Map(), commits: 0, gap: unread };
+  // Git ends each field with NUL and our format adds a NUL before each date. Git adds one newline before the first path.
+  const commits = log ? log.slice(1, -1).split("\0\0") : [], changes = new Map();
+  for (const commit of commits) {
+    const [, ...files] = commit.split("\0");
+    if (files.length) files[0] = files[0].slice(1);
+    for (const file of new Set(files)) changes.set(file, (changes.get(file) ?? 0) + 1);
+  }
   // (a shallow clone's oldest commit lists every file it holds as changed, and a count from it would pass a part for the
   // whole: the span read is the newest HISTORY commits, so the clone must hold them, or all the history where fewer came)
-  const oldest = commits.length >= HISTORY ? dayOf(commits.at(-1).split("\n")[0]) : null;
-  return { changes, commits: commits.length, gap: tolerant(() => shallowGap(oldest, root, `the oldest of the ${HISTORY} commits read (${oldest})`), null) };
+  const oldest = commits.length >= HISTORY ? dayOf(commits.at(-1).split("\0", 1)[0]) : null;
+  return { changes, commits: commits.length, gap: tolerant(() => shallowGap(oldest, root, `the oldest of the ${HISTORY} commits read (${oldest})`), unread) };
 }
 
 // The debt a baseline's text lists: how many entries, and the sum of their numbers; null where it cannot be read.
@@ -140,15 +145,22 @@ export function configOf(rules, root = ".") {
   return { at, config: parseConfig(readOwn(path.join(root, at), { root }), at) };
 }
 
-// The project at `root` as the dose reads it: null where it has no config of the shape check yet; else its config,
-// what the baseline lists, what the check reads (`found`, the survey's own: its counts and what stands today), the state
-// and the last audit. It throws where the config or the baseline cannot be read, with the mend the shape check gives.
-// The measures a choice's sign may name are read from it (choices-records.mjs, MEASURES).
-export function reading(rules, root = ".") {
+// The report can count both baselines without surveying the code (#2030).
+export function baselineReading(rules, root = ".") {
   const got = configOf(rules, root);
   if (!got) return null;
   const { at, config } = got;
   const baseline = parseBaseline(readOwn(notLinked(config.baseline, root), { root, bound: BASELINE_MAX }), config.baseline, "run the shape check, which says how");
+  return { at, config, baseline };
+}
+
+// The project at `root` as the dose reads it: null where it has no config of the shape check yet; else its config,
+// what the baseline lists, what the check reads (`found`, the survey's own: its counts and what stands today), the state
+// and the last audit. It throws where the config or the baseline cannot be read, with the mend the shape check gives.
+// The measures a choice's sign may name are read from it (choices-records.mjs, MEASURES).
+export function reading(rules, root = ".", source = baselineReading(rules, root)) {
+  if (!source) return null;
+  const { at, config, baseline } = source;
   const now = standing(config, root), found = survey(now.texts, config, now.tests);
   const counts = { listed: baseline.listed.size, read: found.read.functions + found.read.imports };
   return { at, config, baseline, found, ...counts, state: stateOf(counts, named(rules)), named: named(rules) };
@@ -167,7 +179,7 @@ export function cleaningBody(r, { changes, commits }, got, home) {
   const share = got.all === null ? "could not be read from git here" : `${got.cleaning} of the ${got.all} changes that reached this branch in the last ${DAYS} days lowered the baseline`;
   return [stateLine(r), "",
     `**The cleaning lane's share while it is so:** ${SHARE[r.state]}. What it got: ${share}. No check holds the share: it is shown, and the orchestrator hands out lanes by it.`, "",
-    `**Clean first** (where change meets tangle: what the baseline lists of a file, times its changes in the newest ${commits} commits git holds here), after the files the queue's next entries will touch:`,
+    `**Clean first** (listed entries times (changes + 1), counting changes in the newest ${commits} commits matching the configured source and test paths), after the files the queue's next entries will touch:`,
     ...first.map(f => `- \`${f.file.replace(/`/gu, "'")}\`: ${f.entries} listed, changed ${f.changes} times`), "",
     `**How** (\`${home}tasks/cleaning.md\`): each a small pull request of its own that proves behaviour unchanged by the tests, takes its entries out of the baseline (\`node ${home}scripts/shape.mjs --write\`) and changes nothing a user sees; where the tests cannot prove it, they come first. A fault the tests' strength baseline lists is cleaning too: a test that catches it, and the entry taken out with \`node ${home}scripts/strength.mjs --lower <its file>\`. \`node ${home}scripts/dose.mjs\` gives this list as it stands.`].join("\n");
 }

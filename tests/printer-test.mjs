@@ -187,26 +187,53 @@ console.log(String(process.env.CORE_PRINTER_MARK === undefined) + " " + seen.joi
 // a check of the core's that fails is followed by the rules it holds and what the session it stopped does; nothing else
 // is (#692, point 12; tasks/tests.md, "A check that fires names its rule, and the session it stopped says whether it fired rightly")
 {
-  const r = printed([process.execPath, "scripts/size.mjs", "--no-such-option"], { cwd: root });
+  const base = path.join(tmp, "base.mjs"), head = path.join(tmp, "head.mjs"), comments = path.join(tmp, "comments.json");
+  fs.writeFileSync(base, "export const CAP = 1 * 1024;\n");
+  fs.writeFileSync(head, "export const CAP = 3 * 1024;\n");
+  fs.writeFileSync(comments, "[]");
+  const raise = [process.execPath, "scripts/size.mjs", "--raise", base, comments, comments, head];
+  const r = printed(raise, { cwd: root });
   const fail = r.stderr.indexOf("FAIL"), rule = r.stderr.indexOf("The check scripts/size.mjs holds "), ask = r.stderr.indexOf("What the session scripts/size.mjs stopped does");
   const last = r.stderr.trimEnd().split("\n").at(-1), first = r.stderr.slice(fail).split("\n")[0];
   ok(r.status === 1 && fail >= 0 && rule > fail && ask > rule,
     "a check of the core's that fails gives, after its failure, the rules it holds and what the session it stopped does, its status kept", r.stderr.slice(0, 600));
+  ok(r.stderr.match(/^From `/gmu)?.length === 1 && r.stderr.includes("The size caps keep the rules lean and decide nothing else"),
+    "a raise above one step gives just the size cap rule", r.stderr.slice(0, 600));
+  // Both workflow calls must distinguish a head they cannot read from a cap they can compare.
+  const copy = path.join(tmp, "caps"), script = path.join(copy, "scripts/size.mjs");
+  fs.mkdirSync(path.dirname(script), { recursive: true });
+  for (const f of loadedBy("size.mjs")) fs.copyFileSync(path.join(root, "scripts", f), path.join(copy, "scripts", f));
+  fs.writeFileSync(script, fs.readFileSync(script, "utf8").replace(/(  builder: \d+) \* 1024,/u, "$1*1024,"));
+  for (const extra of [[], [comments, script]]) {
+    const unreadable = spawnSync(process.execPath, [script, "--raise", base, comments, ...extra],
+      { cwd: copy, env: { ...process.env, CORE_PRINTER_MARK: M }, encoding: "utf8" });
+    ok(unreadable.status === 1 && unreadable.stderr.includes("its block that sets CAPS") && unreadable.stderr.includes("Mend:")
+      && unreadable.stderr.split("\n").includes(`${M}::rules::[]`),
+      `an unreadable ${extra.length ? "given" : "running"} head fails without a cap rule`, unreadable.stderr.slice(0, 600));
+  }
+  for (const [status, ...args] of [[1, "scripts/size.mjs", "--no-such-option"], [1, "scripts/size.mjs", "--raise", base], [1, "scripts/size.mjs", "--base"],
+    [2, "scripts/security-review.mjs"], [1, "scripts/security-review.mjs", base, comments]]) {
+    const unused = printed([process.execPath, ...args], { cwd: root });
+    // The runner gets the structured mend too. Its argument quoting can differ from the display line.
+    const mend = process.env.GITHUB_ACTIONS === "true" ? /^FAIL: .*Mend: .+\n::notice title=Mend::.+\n$/u : /^FAIL: .*Mend: .+\n$/u;
+    ok(unused.status === status && (status === 2 ? /^usage: .+\n$/u : mend).test(unused.stderr),
+      `a check that cannot run gives only its usage or mend and keeps its status (${args.join(" ")})`, unused.stderr.slice(0, 600));
+  }
   ok(last === failedAbove({ count: 1, first }) && failedAbove({ count: 0, first: "" }) === "The check's failures stand above.",
     "the rules end with a line that repeats the failure, so a log read by its last lines still shows it", last);
   const file = path.join(tmp, "errors.txt"), fd = fs.openSync(file, "w");
-  const toFile = spawnSync(process.execPath, [PRINTER, process.execPath, "scripts/size.mjs", "--no-such-option"], { cwd: root, stdio: ["ignore", "ignore", fd] });
+  const toFile = spawnSync(process.execPath, [PRINTER, ...raise], { cwd: root, stdio: ["ignore", "ignore", fd] });
   fs.closeSync(fd);
   ok(toFile.status === 1 && /FAIL/u.test(fs.readFileSync(file, "utf8")) && !fs.readFileSync(file, "utf8").includes("The check "), "errors a file holds get no rule: the file is the program's own");
-  const other = printed([process.execPath, HOSTILE, "3"], { cwd: root }), outside = printed(["--outside", process.execPath, "scripts/size.mjs", "--no-such-option"], { cwd: root });
+  const other = printed([process.execPath, HOSTILE, "3"], { cwd: root }), outside = printed(["--outside", ...raise], { cwd: root });
   ok(other.status === 3 && !other.stderr.includes("The check ") && outside.status === 1 && !outside.stderr.includes("The check "),
     "a program that is no check of the core's, and one run as code the core did not write, give no rule");
   ok(await ruleOf("git", ["status"], root) === "" && (await ruleOf(process.execPath, ["scripts/size.mjs"], root)).split("\n").every(l => l === asLogLine(l, "")),
     "a step that runs no script gives none, and each line given reads as text alone");
-  const passed = printed([process.execPath, "scripts/size.mjs"], { cwd: root }), read = printed(["--read-status", process.execPath, "scripts/size.mjs", "--no-such-option"], { cwd: root });
+  const passed = printed([process.execPath, "scripts/size.mjs"], { cwd: root }), read = printed(["--read-status", ...raise], { cwd: root });
   ok(passed.status === 0 && !passed.stderr.includes("The check ") && read.status === 1 && /FAIL/u.test(read.stderr) && !read.stderr.includes("The check "),
     "a check that passes gives no rule, nor one whose status the step reads itself (--read-status)", `${passed.stderr.slice(0, 300)}\n${read.stderr.slice(-300)}`);
-  const nested = printed([process.execPath, PRINTER, process.execPath, "scripts/size.mjs", "--no-such-option"], { cwd: root }), end = nested.stderr.trimEnd().split("\n").at(-1);
+  const nested = printed([process.execPath, PRINTER, ...raise], { cwd: root }), end = nested.stderr.trimEnd().split("\n").at(-1);
   ok(nested.status === 1 && nested.stderr.includes("The check scripts/size.mjs holds ") && /^The check's failures stand above: 1 line said a mend, the first: FAIL\b/u.test(end),
     "a printer below another counts its check's mends too, so its last line still repeats the failure", end);
   const wrapped = printed([process.execPath, "scripts/shape.mjs", ".github/shape.json", "--suite", "staged", "--", process.execPath, HOSTILE, "3"], { cwd: root });
@@ -214,6 +241,10 @@ console.log(String(process.env.CORE_PRINTER_MARK === undefined) + " " + seen.joi
     && await ruleOf(process.execPath, ["scripts/shape.mjs", "a.json", "--suite", "b", "--", process.execPath, "scripts/size.mjs"], root) === await ruleOf(process.execPath, ["scripts/size.mjs"], root),
     "a command a wrapper runs after \"--\" is read in the wrapper's place: a test gives none, a check of the core's its own rules", wrapped.stderr.slice(-400));
   const own = await ruleOf(process.execPath, ["scripts/size.mjs", "--base", "b", "--", "a.md"], root);
+  for (const key of ["tasks/reviews.md: Each PR has the headings", "unknown"]) {
+    ok(own !== "" && own === await ruleOf(process.execPath, ["scripts/size.mjs"], root, JSON.stringify([key])),
+      `a foreign or unknown rule cannot narrow the size check's report (${key})`);
+  }
   ok(own !== "" && own === await ruleOf(process.execPath, ["scripts/size.mjs"], root) && await ruleOf(process.execPath, ["scripts/shape.mjs", "a.json", "--", process.execPath, "scripts/size.mjs"], root) === await ruleOf(process.execPath, ["scripts/shape.mjs"], root),
     "a check that takes \"--\" of its own keeps its rules, and only shape.mjs with --suite is read past its \"--\"");
   // (a reader of the errors that has gone before the rule is given: the program's status stands, not the broken pipe's)

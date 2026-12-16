@@ -12,8 +12,8 @@
 // posted reviews. A replacement follows the latest ready mark and a running
 // review's wait. A posted resolution of a hosted finding must follow both
 // the finding and the last summary edit. Carry over updates and light commits
-// needs the workflow's own proofs (review-stands.mjs). Queue-only, pure sync,
-// pure revert and Dependabot's own use the existing floor exceptions.
+// needs the workflow's own proofs (review-stands.mjs). Queue-only, pure sync
+// and pure revert use floor rule 8. Rule 17 never replaces a combined review.
 //
 // Last line: yes where required. Projects may run it as advice. The core checks
 // both statuses by procedure. Advisory reports the same wait with a green state.
@@ -41,9 +41,10 @@ import { SHA, forTheHead, named, since, standsFrom } from "./review-stands.mjs";
 import { floorTwo, lightOf, powerFilesOf, queueOnly } from "./review-two.mjs";
 import { direct, everyAsked, impactOf, incomplete, policyOf } from "./review-every.mjs";
 import { CHECKS, HIDDEN, mendsFor, RIGHTS_UNREAD, status, withCode } from "./review-status.mjs";
-import { blocksWait } from "./review-marks.mjs";
+import { blocksWait, unreadFor } from "./review-marks.mjs";
 import { postedKind } from "./review-comments.mjs";
 import { PASSED } from "./pure-revert.mjs";
+import { reportRules } from "./guards.mjs";
 import { own } from "./own-mend.mjs";
 
 export const DEPENDABOT = "dependabot[bot]";
@@ -76,24 +77,25 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   // (a posted review stands in for Codex's only where it came after the pull request was last marked ready: #2497)
   const late = afterReady(more.ready);
   const lost = lostReview(pull, list, more, sha, late);
+  const unread = () => unreadFor(pull, list, POSTED, more, stand);
+  const extra = () => sinceBegun(unread(), review, read.began, WAIT.security, Date.parse(pull.created_at));
   // (a pull request proved queue-only by its caller, #750, counts as one only where its files show the one Markdown file)
   const queue = more.queue === true && queueOnly(pull, files, more.copy), pure = more.pure === true || queue;
-  let verdict = judgeWith({ sha, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost });
+  const integrated = !pure && direct(pull, more);
+  let verdict = judgeWith({ sha, integrated, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost, unread, late });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
-  if (asksCombined(pull, more, pure, commits)) {
+  if (integrated) {
     verdict = combined(verdict, { pull, list, files, more, read, reviewComments, lost, running, forHead, inPlace });
   } else {
-    verdict = floorTwo(verdict, { sha, pull, files, posted, late: posted.filter(late), waited: inPlace.filter(late), standing: forHead, review, running, bound, pure, copy: more.copy, power: more.power, every: everyOf(pull, commits, files, sha, more.merges) });
+    verdict = floorTwo(verdict, { extra, afterReady: late, sha, pull, files, posted, late: posted.filter(late), waited: inPlace.filter(late), standing: forHead, review, running, bound, pure, copy: more.copy, power: more.power, every: pairedCount(pull, commits, files, sha, more.merges) });
   }
   if (edited && !verdict.done && editedForHead(all, theirs, chain)) verdict = { ...verdict, why: EDITED };
-  verdict = declaredClear(verdict, { sha, theirs, bound, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
+  verdict = declaredClear(verdict, { sha, list, theirs, bound, unread, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
   return warning ? { ...verdict, warning } : verdict;
 }
 // All open PRs under the active policy use the checks on the default branch.
 const binding = (pull, more, bound) => direct(pull, more)
   ? { more: { ...more, merges: more.merges ?? [], light: more.power instanceof Set ? more.light : undefined }, bound: true } : { more, bound };
-const asksCombined = (pull, more, pure, commits) => !pure && direct(pull, more)
-  && !dependabots(pull, flat(commits), pull.head.sha, more.merges);
 
 // A current combined primary can replace a timed-out supplement after its wait.
 // It cannot settle a security finding in lieu of the answer to that finding.
@@ -125,9 +127,9 @@ function combined(verdict, given) {
   return { sha, done: true, impact: duties.impact, why: "combined review covers protections on this revision" };
 }
 
-// whether floorTwo asks review-every.mjs's count of a pull request: opened from its day, its commits and files given (a
+// Both statuses keep the older count in paired mode only: opened from its day, its commits and files given (a
 // caller older than the count gives neither, and is held as before), and not Dependabot's own (#2581)
-const everyOf = (pull, commits, files, sha, merges) => everyAsked(pull) && commits !== undefined && files !== undefined && !dependabots(pull, flat(commits), sha, merges);
+export const pairedCount = (pull, commits, files, sha, merges) => everyAsked(pull) && commits !== undefined && files !== undefined && !dependabots(pull, flat(commits), sha, merges);
 // whether a waiting status names an edited review (#2291): where none counts, or where one edited names a commit that
 // stands for the head (`chain`, or any where it is not known) and none that counts does, so that a second round's edited
 // review is not given the head's mend
@@ -139,8 +141,8 @@ function editedForHead(all, theirs, chain) {
 // no one count, or was edited since it was posted, and no later one of the commit it names or a later one declares none
 // (blocksWait, review-marks.mjs: `stands`, the head and the commits only updates from main follow; `commits`, the pull
 // request's), whatever else passed
-function declaredClear(verdict, { sha, theirs, bound, stands, commits }) {
-  const why = verdict.done ? blocksWait(theirs, () => true, { kinds: ["security"], bound, stands, commits }) : null;
+function declaredClear(verdict, { sha, list, theirs, bound, unread, stands, commits }) {
+  const why = verdict.done ? blocksWait(theirs, () => true, { kinds: ["security"], bound, stands, commits, unread, order: list }) : null;
   if (why === null) return verdict;
   // (one whose head does not hold this check as the default branch does stood before it came: reported)
   return bound ? { sha, done: false, why } : { sha, done: true, why: `before this check came, so not waited for: ${why}` };
@@ -207,7 +209,10 @@ function codexRan(given) {
   const { sha, short, bind, stand, chain, review } = given;
   const at = typeof review.commit_sha === "string" && SHA.test(review.commit_sha) ? review.commit_sha : undefined;
   const on = at === undefined ? "" : at === sha ? ` (on ${short})` : ` (on ${at.slice(0, 7)}, earlier than the head ${short}${bind && stand(at) ? `, only ${since(chain, at)} since` : ""})`;
-  if (noneOpen(review)) return codexClear(given, at, on);
+  if (noneOpen(review)) {
+    const verdict = codexClear(given, at, on);
+    return !verdict.done && given.unread().some(given.late) ? { ...verdict, why: RIGHTS_UNREAD } : verdict;
+  }
   return codexFound(given, on);
 }
 // Codex's review completed with no finding open, on the commit it names (at)
@@ -225,42 +230,46 @@ const latestFinding = (list, reviewComments) => newest([...list, ...flat(reviewC
 // a finding of it is marked open: only a review posted after its newest finding, and its summary's last change,
 // settles it, and one that names the head (or a commit only updates from main follow); a check of the fix, which
 // stands in for no review of Codex's, counts posted on the draft too (`settles`, `ever`: every one, #2497)
-function codexFound({ sha, short, list, reviewComments, settles, ever: posted, changed, bound, hold }, on) {
+function codexFound({ sha, integrated, short, list, reviewComments, settles, ever: posted, changed, bound, hold, unread }, on) {
   const found = latestFinding(list, reviewComments);
   const last = newest(settles.map((comment) => Date.parse(comment.created_at) || -Infinity));
   const ever = newest(posted.map((comment) => Date.parse(comment.created_at) || -Infinity));
+  // Keep the finding visible. An answer on the draft can settle it too, but only after both times.
+  // Like covered(), a combined resolution must name this exact head.
+  const answer = why => unread().some(c => (!integrated || named(c.body).includes(sha)) && Date.parse(c.created_at) > Math.max(changed, found))
+    ? `${found === -Infinity ? "Codex finding hidden" : "Codex finding open"}. ${RIGHTS_UNREAD}` : why;
   if (found !== -Infinity) {
     if (last <= found) {
       // (one whose review followed the finding but names no commit the head stands on, from before the check: told)
       if (!bound && ever > found) return hold("", `a review follows Codex's newest security finding, but names not the head ${short}`);
-      return { sha, done: false, why: own`Codex finding open. Mend: answer; ${CHECKS}` };
+      return { sha, done: false, why: answer(own`Codex finding open. Mend: answer; ${CHECKS}`) };
     }
     // after the newest found, but a newer one may be given in a review's own body alone, which is not fetched: the
     // review settles the mark only if posted after Codex's summary last changed too, the latest that one can have
     // come (#293)
     if (last > changed) return { sha, done: true, why: `Codex's security review has run${on}, and a review is posted after its newest finding` };
-    return hold(own`Codex summary changed since. Mend: ${CHECKS}`, "Codex's summary changed after the review that followed its newest finding");
+    return hold(answer(own`Codex summary changed since. Mend: ${CHECKS}`), "Codex's summary changed after the review that followed its newest finding");
   }
   // none is to be found among the comments (one in a review's own body, say): only a review posted after Codex's
   // summary last changed settles it, the latest the finding can have come (#251)
   if (last > changed) return { sha, done: true, why: `Codex's security review has run${on}; its open finding is not among the comments, and a review is posted after it` };
   // (one whose head does not hold this check as the default branch does stood before it came: reported, where a
   // review is posted, which settled it before; with none posted it waited before, and waits still)
-  if (ever === -Infinity) return { sha, done: false, why: HIDDEN };
-  return hold(HIDDEN, "Codex's open security finding is not among the comments, nor a review after it");
+  if (ever === -Infinity) return { sha, done: false, why: answer(HIDDEN) };
+  return hold(answer(HIDDEN), "Codex's open security finding is not among the comments, nor a review after it");
 }
 // where Codex's security review has not completed: a pure sync, a review posted, Dependabot's own, or none
 // why a head proved queue-only, a pure revert (naming the merge it undoes, where given) or a pure sync needs no review
 const pureWhy = (queue, reverted) => queue ? "queue-only, as queue-only.mjs proves: no review needed, none begun by itself yet (floor rule 8)" : reverted ? `${PASSED}${typeof reverted === "string" ? `, ${reverted.slice(0, 7)}` : ""}, as pure-revert.mjs proves: no review needed, none begun by itself yet (floor rule 8)` : "a pure sync, as pure-sync.mjs proves: no review needed, none begun by itself yet (floor rule 8)";
 
-function codexNotRun({ sha, short, review, pure, queue, reverted, forHead, postedWhy, pull, commits, posted, drafted, cut, merges, hold, notGits, mends, lost }) {
+function codexNotRun({ sha, integrated, short, review, pure, queue, reverted, forHead, postedWhy, pull, commits, posted, drafted, cut, merges, hold, notGits, mends, lost }) {
   // a pure sync, as pure-sync.mjs proved it, needs no review where none has begun by itself (floor rule 8): one that
   // has, Codex's running, is waited for as above
   if (pure && !(review !== null && typeof review === "object" && RUNNING.includes(review.status))) return { sha, done: true, why: pureWhy(queue, reverted) };
   if (forHead.length > 0) return { sha, done: true, why: postedWhy };
-  // Dependabot's own, with no review of Codex's begun on it: the floor holds it another way (rule 17)
+  // Only the earlier paired check credits bot provenance here (rule 17).
   const all = flat(commits);
-  if (dependabots(pull, all, sha, merges) && !(review !== null && typeof review === "object" && typeof review.status === "string")) return { sha, done: true, why: "Dependabot's own, which floor rule 17 holds" };
+  if (!integrated && dependabots(pull, all, sha, merges) && typeof review?.status !== "string") return { sha, done: true, why: "Dependabot's own, which floor rule 17 holds" };
   // (a review of the head whose poster's rights went unread says so, with the mend that clears it: #792)
   // (it waits whatever `bound` says, as the line below does: a review not counted must not pass an older pull request)
   if (lost) return { sha, done: false, why: RIGHTS_UNREAD };
@@ -276,7 +285,7 @@ function codexNotRun({ sha, short, review, pure, queue, reverted, forHead, poste
 // it and signed by GitHub, or the host's update of the branch (#1858, point 1): a merge GitHub made and signed that
 // clean-merges.mjs proved the merge git makes of its parents, the second the default branch's (as it proves every
 // merge, #1858, point 2), so that nothing but the default branch enters it; at least one commit
-// Dependabot's, the head among them; code-review-wait.mjs reads it too, for the count review-every.mjs keeps (#2581)
+// Dependabot's, the head among them; both statuses use this proof for pairedCount (#2581)
 const its = (commit) => commit.author?.login === DEPENDABOT && commit.author.type === "Bot" && commit.committer?.login === "web-flow" && commit.commit?.verification?.verified === true;
 const hosts = (commit, proved) => proved.has(commit.sha) && Array.isArray(commit.parents) && commit.parents.length === 2 && commit.committer?.login === "web-flow" && commit.commit?.verification?.verified === true;
 export const dependabots = (pull, all, sha, merges) => {
@@ -288,6 +297,7 @@ export const dependabots = (pull, all, sha, merges) => {
 if (guard(import.meta.url)) {
   const [pullFile, commentsFile, reviewCommentsFile, commitsFile, filesFile, mergesFile] = process.argv.slice(2);
   if (!pullFile || !commentsFile) {
+    reportRules([]);
     console.error("usage: node scripts/security-review.mjs <the pull request, as JSON> <its comments, as JSON> [<its review comments, as JSON> [<its commits, as JSON> [<its files, as JSON> [<the merges clean-merges.mjs proved, as JSON>]]]]");
     process.exit(2);
   }
@@ -297,7 +307,7 @@ if (guard(import.meta.url)) {
   const ANSWER = 256 * MIB;
   const read = (file) => {
     try { return JSON.parse(readOwn(file, { root: path.dirname(file), bound: ANSWER })); }
-    catch (e) { console.error(e.code === "ENOTOWN" ? own`FAIL: scripts/security-review.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again` : own`FAIL: scripts/security-review.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`); process.exit(1); }
+    catch (e) { reportRules([]); console.error(e.code === "ENOTOWN" ? own`FAIL: scripts/security-review.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again` : own`FAIL: scripts/security-review.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`); process.exit(1); }
   };
   // (PURE: the head's whole SHA, where pure-sync.mjs or pure-revert.mjs, run by the workflow from the default branch's
   // copy, proved it; REVERTED: the merge it undoes, by its whole SHA, where it was pure-revert.mjs, which the reason given

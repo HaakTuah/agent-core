@@ -20,7 +20,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { logged, unrooted } from "./guards.mjs";
+import { logged, seen, unrooted } from "./guards.mjs";
+import { manifestTableRows, slotChoice } from "./manifest-rows.mjs";
 import { MODULES, PROJECT_KINDS, listOf, moduleOf, modulesOf, namesAt, namesIn, real, realFiles, regular } from "./reading.mjs";
 import { FILES as KIT_FILES } from "./kit-files.mjs";
 import { SKILLS } from "./core-owned.mjs";
@@ -39,18 +40,32 @@ const plain = s => s.toLowerCase().replace(/[‘’]/gu, "'").replace(/\s+/gu, "
 // wrapped part starts at its first character that is no blank, so a long blank line is read once, not tried each way)
 const italics = (text, normalize = plain) => [...String(text).matchAll(/(?<![*\w])\*([^*\n]+?(?:\n[ \t]*[^*\s][^*\n]*?)?)\*(?![*\w])/gu)].map(m => normalize(m[1]));
 const section = (lines, title) => {
-  const at = lines.findIndex(l => l === title);
+  const visible = seen(lines.join("\n")).split("\n");
+  const at = lines.findIndex((l, i) => l.trimEnd() === title && l === visible[i]);
   if (at < 0) return [];
-  const end = lines.findIndex((l, i) => i > at && /^#{1,2} /u.test(l));
-  return lines.slice(at + 1, end < 0 ? lines.length : end);
+  const end = visible.findIndex((l, i) => i > at && /^#{1,2} /u.test(l));
+  // Keep whole visible rows so stripping a comment cannot create a value.
+  return lines.filter((line, i) => i > at && (end < 0 || i < end) && line === visible[i]);
 };
-const rows = lines => lines.filter(l => l.startsWith("|")).map(l => l.split("|").slice(1, -1).map(c => c.trim()))
+// The README's reference table. Four spaces or a tab start code.
+const tableRows = (text, title) => section(String(text ?? "").split(/\r?\n/u), title)
+  .filter(line => /^ {0,3}\|/u.test(line))
+  .map(line => line.replace(/\|[ \t]*$/u, "").split("|").slice(1).map(cell => cell.trim()))
   .filter(r => r.length >= 2 && !/^[-: ]+$/u.test(r[0]) && !/^slot$/iu.test(r[0]));
+
+// Unlike ordinary choices, a declaration about spending must still start in column one. A second row,
+// even one indented as a table row, cannot let a project treat billed minutes as free.
+const NOTED_CHOICES = new Set(["billed minutes", "merge queue", "test platform", "users get"]);
+export function declaredChoice(manifest, slot) {
+  return slotChoice(manifest, slot, {
+    closingPipe: slot === "shares its counts", columnOne: slot === "billed minutes", trailingNote: NOTED_CHOICES.has(slot),
+  });
+}
 
 // The README's "Slots" table: each slot's name, what a project fills in, and its mark, as the third column gives it.
 export function slotTable(readme) {
   const out = new Map();
-  for (const [first, what, mark = ""] of rows(section(String(readme).split(/\r?\n/u), "## Slots"))) {
+  for (const [first, what, mark = ""] of tableRows(readme, "## Slots")) {
     for (const name of italics(first, s => s.trim())) {
       if (out.has(name)) throw new Error(`repeated slot *${name}* in the README`);
       out.set(name, { what, mark });
@@ -125,11 +140,11 @@ const kitWrites = f => kitFiles.has(f) || SKILLS.test(f);
 // rule-files.mjs (FOLDERS, TOOL_FILES) and agent-tools-entries.mjs (SKILL_FOLDERS).
 const ANYWHERE = new Set(["antigravity.md"]);
 const holds = (n, f) => TOOL_FOLDERS[n].some(t => {
-  const at = ANYWHERE.has(n) ? ["", ...f.split("/").slice(0, -1).map((_, i, a) => `${a.slice(0, i + 1).join("/")}/`)] : [""];
-  return at.some(dir => t.endsWith("/") ? f.startsWith(dir + t) : f === dir + t);
+  if (t.endsWith("/")) return f.startsWith(t) || (ANYWHERE.has(n) && f.includes(`/${t}`));
+  return f === t || (ANYWHERE.has(n) && f.endsWith(`/${t}`));
 });
 export function factsOf({ manifest, files = [], gameSlots = [], writers = null }) {
-  const slots = new Set(rows(section(String(manifest ?? "").split(/\r?\n/u), "## Slots")).flatMap(([first]) => italics(first)));
+  const slots = new Set(manifestTableRows(manifest, "Slots").flatMap(([first]) => italics(first)));
   const core = readCore(manifest), ofOwn = ownFiles(manifest, files);
   return { game: gameSlots.some(s => slots.has(plain(s))), oneRepository: core.wrong ? null : core.form === "copied" && core.path === "core/", screen: files.some(f => SCREEN_FILE.test(f)),
     tools: new Set(Object.keys(TOOL_FOLDERS).filter(n => ofOwn[n])), writers };
@@ -159,7 +174,7 @@ function ownFiles(manifest, files) {
 // file does yet; each undefined where none does. Neither "Kinds:" nor the old "Modules:" says a tool is used.
 // converge.mjs prints what it found where it takes a tool's parts out or leaves them.
 export function toolSigns({ manifest = "", files = [] }) {
-  const said = rows(section(String(manifest ?? "").split(/\r?\n/u), "## Tools")).map(r => r.join(" | ")), ofOwn = ownFiles(manifest, files);
+  const said = manifestTableRows(manifest, "Tools").map(r => r.join(" | ")), ofOwn = ownFiles(manifest, files);
   return Object.fromEntries(Object.keys(TOOL_FOLDERS).map(n => [n, { file: ofOwn[n], row: said.find(r => new RegExp(`(?<![\\w-])${n.replace(/\.md$/u, "")}(?!\\w)`, "iu").test(r)) }]));
 }
 // The tools a project uses, of those TOOL_FOLDERS names: each `toolSigns` gives a sign of. The kit writes a tool's own

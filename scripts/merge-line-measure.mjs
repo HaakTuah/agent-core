@@ -16,15 +16,20 @@ export class Refused extends Error {}
 export const refuse = (what, mend) => { throw new Refused(own`${what}. Mend: ${mend}`); };
 export const json = text => parseBounded(text || "null");
 
-// A pull request's timeline, its first 10 pages of 100 events, each an object (merge-wait.mjs reads it too).
+// An invalid page, a full tenth page or a missing row can hide the removal of a label.
 export function timeline(repo, n, gh) {
-  const all = [];
+  const all = [], perPage = 100;
+  let complete = true;
   for (let page = 1; page <= 10; page++) {
-    const rows = listPage(`repos/${repo}/issues/${n}/timeline?per_page=100&page=${page}`, gh);
-    all.push(...rows.filter(e => e && typeof e === "object"));
-    if (rows.length < 100) break;
+    const rows = listPage(`repos/${repo}/issues/${n}/timeline?per_page=${perPage}&page=${page}`, gh);
+    if (rows.length > perPage) return { rows: all, complete: false };
+    for (const e of rows) {
+      if (e && typeof e === "object") all.push(e);
+      else complete = false;
+    }
+    if (rows.length < perPage) return { rows: all, complete };
   }
-  return all;
+  return { rows: all, complete: false };
 }
 
 // The time of a pull request's last marking ready, from its timeline, or null where it was never a draft.
@@ -56,7 +61,7 @@ export function measure({ repo, count = COUNT, gh = ghApi, timingOnly = false })
   const pushes = timingOnly ? null : [], minutes = [], built = [];
   merged.forEach((p, i) => {
     if (i === 0 && merged.length > count) return;
-    const rows = timeline(repo, p.number, gh), ready = readyIn(rows) ?? timeOf(p.created_at), first = firstReadyIn(rows);
+    const { rows } = timeline(repo, p.number, gh), ready = readyIn(rows) ?? timeOf(p.created_at), first = firstReadyIn(rows);
     if (first !== null && timeOf(p.created_at) !== null) built.push(Math.max(0, (first - timeOf(p.created_at)) / 60000));
     const turn = Math.max(ready ?? 0, i > 0 ? timeOf(merged[i - 1].merged_at) : 0);
     minutes.push(Math.max(0, (timeOf(p.merged_at) - turn) / 60000));

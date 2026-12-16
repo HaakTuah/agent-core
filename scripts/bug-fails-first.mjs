@@ -14,7 +14,7 @@
 //
 // Last line: yes. This is the final automated check for the required test failure on the base.
 // Done: When proof is required and eligible tests can run here, fail the check unless one fails on the base within
-// LIMIT (300 seconds per file) and BUDGET (1,200 seconds total). Passes, timeouts and files left unrun when the
+// LIMIT (300 seconds per file) and BUDGET (1,200 seconds total). Passes, launch errors, timeouts and files left unrun when the
 // budget runs out supply no proof.
 //
 // It runs in two steps, so that the step that runs the pull request's tests holds no token:
@@ -26,7 +26,7 @@
 //            feature. With --output <file>, it adds the line bugs=<the bugs and such features it closes> to it, as
 //            GitHub reads a step's outputs (the name a project's own workflow already reads).
 //   --run    runs the test files in a working copy of the base (a git worktree, the files written in from HEAD, and
-//            what the project installed beside each package.json linked in by mutate.mjs's linkInstalled, so that a
+//            what the project installed beside each package.json linked in by mutation-run.mjs's linkInstalled, so that a
 //            link to a workspace's own package leads to the base's copy of it, never HEAD's), each file a run of its
 //            own with `node <the file's path in the copy>` from the copy's root, at most LIMIT seconds each and BUDGET
 //            in all, until one fails. A test stopped at its limit or left past the budget counts as no failure and
@@ -56,7 +56,7 @@ import { KIND, MOST, NO_TEST, said } from "./pr-bugs.mjs";
 import { baseOf, configAt, gitIn, plain, testFiles } from "./weakened.mjs";
 import { testRunner } from "./mutation-tools.mjs";
 import { addWorktree } from "./remove-worktree.mjs";
-import { linkInstalled, run, takeAway } from "./mutate.mjs";
+import { linkInstalled, run, takeAway } from "./mutation-run.mjs";
 import { withoutMark } from "./guards.mjs";
 import { coreHere } from "./pr-reads.mjs";
 import { guard } from "./mend.mjs";
@@ -119,11 +119,16 @@ export function readsNone(packageJson, tests) {
   return runs.length ? null : `the shape check's config names under "tests" no file node runs by itself (${NODE_RUNS.join(", ")}), and this check runs only those`;
 }
 
-// The verdict on the runs `results` ([{ file, result, took }]): { failed, line, mend }. `bugs` names the issues closed,
+// A process that did not start also returns "failed". Only a test that ran can decide the check.
+const failedOnBase = r => r.result === "failed" && !r.launchError;
+
+// The verdict on the runs `results` ([{ file, result, took, launchError? }]): { failed, line, mend }. `bugs` names the issues closed,
 // bugs and features whose proof is a test written first alike.
 export function verdict(results, { base, bugs = "the bug it closes" }) {
-  const failed = results.filter(r => r.result === "failed"), at = String(base).slice(0, 12);
+  const failed = results.filter(failedOnBase), at = String(base).slice(0, 12);
   if (failed.length) return { failed, line: `${plain(failed[0].file)}, a test file it adds or changes, fails on its base ${at}, so a test is seen to fail where ${bugs} is not yet mended or built` };
+  const missing = results.find(r => r.launchError);
+  if (missing) return { failed, mend: own`proof for ${bugs} is incomplete: no test was seen to fail on the base ${at} and ${plain(missing.file)} could not start (${plain(missing.launchError)}). Mend: check the working directory and process limits, then rerun the check on the base (tasks/bugs.md, tasks/done-when.md)` };
   if (results.some(r => r.result === "timeout" || r.result === "unrun")) {
     return { failed, mend: own`proof for ${bugs} is incomplete: no test was seen to fail on the base ${at} and some runs timed out or could not start within the ${BUDGET} s budget (tasks/bugs.md, tasks/done-when.md). Mend: shorten the slow tests or move unrelated changes to a separate pull request so the test that fails on the base and passes with the change runs within the budget. Where a bug cannot be made to happen, the pull request closes nothing and says so` };
   }
@@ -224,7 +229,7 @@ export const bare = env => Object.fromEntries(Object.entries(withoutMark(env)).f
 // Stop at the first failure. Once the runs spend their budget, name each remaining file without starting it.
 async function runEach(copy, wanted) {
   const results = [], skipped = new Set(copy.skipped.map(([f]) => f));
-  let remaining = BUDGET * 1000; // whole milliseconds, as mutate.mjs measures them
+  let remaining = BUDGET * 1000; // whole milliseconds, as run measures them
   for (const file of wanted.filter(f => !skipped.has(f))) {
     const limit = Math.min(LIMIT, remaining / 1000);
     if (limit <= 0) {
@@ -234,9 +239,10 @@ async function runEach(copy, wanted) {
     }
     const r = await run(path.join(copy.dir, file), copy.dir, limit, bare(process.env));
     remaining -= Math.round(r.took * 1000);
-    console.log(`ok   ${plain(file)} on the base: ${r.result === "timeout" ? `stopped at its limit of ${limit} s, which counts as no failure` : `${r.result} (${r.took.toFixed(1)} s)`}`);
+    if (r.launchError) console.log(`ok   ${plain(file)} on the base: could not start (${plain(r.launchError)}), which counts as no failure`);
+    else console.log(`ok   ${plain(file)} on the base: ${r.result === "timeout" ? `stopped at its limit of ${limit} s, which counts as no failure` : `${r.result} (${r.took.toFixed(1)} s)`}`);
     results.push({ file, ...r });
-    if (r.result === "failed") break;
+    if (failedOnBase(r)) break;
   }
   return results;
 }
