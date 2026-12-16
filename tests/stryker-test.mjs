@@ -90,6 +90,10 @@ try {
     "a test that imports the file without its ending, or by its JavaScript ending, names it; one that names a longer file, or holds the word alone, does not (#1274)");
 
   // ---- each fault's tests, and their limits ----
+  let invalid;
+  try { await runTest("test.mjs", 123, 1); } catch (e) { invalid = e; }
+  ok(invalid?.code === "ERR_INVALID_ARG_TYPE", "an invalid runner argument still rejects instead of becoming test evidence");
+
   const map = { files: { "src/a.mjs": ["test/a-test.mjs", "test/b-test.mjs"] }, plan: path.join(scratch, "plan.json"), asIs: path.join(scratch, "as-is") };
   fs.mkdirSync(map.asIs);
   const planned = () => ({ 7: "src/a.mjs", 8: "src/other.mjs" });
