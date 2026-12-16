@@ -149,6 +149,10 @@ try {
   ok(read({ repo: "o/n", dir: flows({ "ci.yml": ci }), manifest: `${list}${settings}`, gh: host(true) }).where === "hosted"
     && read({ repo: "o/n", dir: flows({ "ci.yml": ci }), manifest: `${list}\n${settings}`, gh: host(true) }).where === "local",
     "only the table separated from a numbered item overrides the workflow runner");
+  const settingsAfterList = starter.replace("| --- | --- |\n", `| --- | --- |\n${local}\n`);
+  const runnerWithComment = settingsAfterList.replace("## Slots\n", "## Slots\n- Project settings.\n\n<!-- Note -->\n");
+  ok(read({ repo: "o/n", dir: flows({ "ci.yml": ci }), manifest: runnerWithComment, gh: host(true) }).where === "local",
+    "a comment after a separating blank leaves the starter manifest's runner override in effect");
   ok(["", " ", "  ", "   "].every(spaces => runnersRow(`${spaces}| *test runners* | \`local\``) === "local"),
     "the runner row still reads without Markdown's optional closing pipe");
   ok([`${local}\n| *test runners* | \`hosted\` |`, " | *test runners* | `local` or `hosted` |", " | *test runners* | `hosted` | extra |", " | *test runners* | hosted |"]

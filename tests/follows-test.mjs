@@ -42,6 +42,8 @@ ok(followsOf(`## Slots\n- Example:\n${tableAfterList}${main}`) === "releases"
   "a table continued inside an item leaves the default in place, while a separate table can set the channel");
 ok(followsOf(`1. Example:\n${main}`, { login: "someone-else", type: "User" }) === "releases",
   "a bare row continued inside a numbered item leaves the default in place");
+ok(followsOf(`## Slots\n- Project settings.\n\n<!-- Note -->\n${tableAfterList.replace("someone-else", OWNER)}${releases}`) === "releases",
+  "a comment after a separating blank leaves the explicit release choice in place");
 ok([" | *follows* | `releases` | example", " | *follows* | `releases`", " | *follows* | `releases` | <!-- example -->"]
   .every(row => followsOf(`${slots}${main}${row}`) === null), "a second follows row refuses even if its cell has trailing text or a missing pipe");
 ok(followsOf(manifest(OWNER, "| *follows* | releases |\n")) === null && followsOf(manifest(OWNER, "| *follows* | `main` or `releases` |\n")) === null && followsOf(manifest(OWNER, "| *follows* | `tags` |\n")) === null, "a row that says anything else, or says it without backticks, gives no answer");

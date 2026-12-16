@@ -7,6 +7,8 @@ const ALIGN = /^:?-+:?$/u;
 const BLOCK = /^(?: {4}| {0,3}\t| {0,3}(?:#{1,6}(?:[ \t]|$)|[<>]|`{3,}|~{3,}|(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)|(?:[-*_][ \t]*){3,}$))/u;
 const PREAMBLE = /^(?:# Core manifest$|Core: |Paths: |Floor: )/u;
 const LIST = /^ {0,3}(?:[-+*]|\d{1,9}[.)])([ \t]+|$)/u;
+const BLANK = /^[ \t]*$/u;
+const BLANK_MARK = "\0";
 
 function htmlEnd(line) {
   const block = /^ {0,3}<(pre|script|style|textarea)(?=[ \t/>]|$)/iu.exec(line);
@@ -28,12 +30,16 @@ function topLevel(lines, visible) {
   let indent = 0;
   let separated = false;
   let emptyItem = false;
-  return visible.map((line, i) => {
+  return visible.map((shown, i) => {
+    const blank = shown === BLANK_MARK && BLANK.test(lines[i]);
+    const line = blank ? "" : shown;
     if (!end) {
       const content = line.search(/[^ \t]/u);
       if (content < 0) {
-        separated = !lines[i].trim();
-        if (separated && emptyItem) indent = 0;
+        if (blank) {
+          separated = true;
+          if (emptyItem) indent = 0;
+        }
         return "";
       }
       // A paragraph in a list can continue at a lower indentation without a blank line or a new block.
@@ -112,7 +118,10 @@ function cellOf(rest, closingPipe) {
 }
 
 export function slotRows(manifest, name, { closingPipe = true, rejectLoose = false } = {}) {
-  const text = String(manifest ?? "").replaceAll(/\r\n?/gu, "\n"), lines = text.split("\n"), visible = topLevel(lines, seen(text).split("\n"));
+  const lines = String(manifest ?? "").replaceAll(/\r\n?/gu, "\n").split("\n");
+  // Mark source blank lines so seen() can remove those inside hidden blocks along with their contents.
+  const marked = lines.map(line => BLANK.test(line) ? BLANK_MARK : line).join("\n");
+  const visible = topLevel(lines, seen(marked).split("\n"));
   const rows = tableRows(lines, visible).flatMap(({ line, raw }) => {
     const row = ROW.exec(line) ?? ROW.exec(raw);
     if (row?.[1] !== name) return [];
