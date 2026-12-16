@@ -208,6 +208,7 @@ if (guard(import.meta.url)) {
   // (each line asked only of a pull request opened since the copy on its base gained it)
   const created = String(process.env.PR_CREATED ?? ""), base = String(process.env.BASE_SHA ?? ""), repo = String(process.env.GITHUB_REPOSITORY ?? "");
   const { mends, keys, fail } = descriptionFailures(), holds = "core-changes/holders.md: Every rule says what holds it";
+  const description = "roles/shared/how-to-work.md: No description left untrue";
   const append = group => { mends.push(...group.mends); keys.push(...group.keys); };
   if (HOST_TIME.test(created) && created >= WAITS_SINCE && BASE_FORM.test(base) && repoInForm(repo)) {
     const file = copyAtBase(".");
@@ -223,7 +224,7 @@ if (guard(import.meta.url)) {
     // (where the core lies at the head, read once; where it cannot be read there, a failure, so that no line below that
     // reads it passes as not asked: pr-reads.mjs)
     const here = coreHere(process.cwd());
-    if (here.mend) mends.push(here.mend);
+    if (here.mend) mends.push(here.mend); // The failed location read can affect several rules.
     if (then?.includes("export const WAITS_SINCE")) { const mend = waitsMend(process.env.PR_BODY); if (mend) fail("roles/shared/work-flow.md: Nothing waits silently", mend); }
     else console.log(`ok   the line "${WAITS}" is not asked here: ${why}`);
     if (created >= READS_SINCE && then?.includes("export const READS_SINCE")) {
@@ -260,7 +261,7 @@ if (guard(import.meta.url)) {
     if (outline.line) console.log(`ok   ${outline.line}`);
     else {
       for (const note of outline.notes) console.log(`ok   ${note}`);
-      if (outline.mends.length) mends.push(...outline.mends);
+      if (outline.mends.length) append(outline);
       else console.log("ok   the queue planned from an outline: the purpose page, the first milestone and its tasks are in their form");
     }
     const bug = bugCheck({ asked: bugs, why, queue, at, body: process.env.PR_BODY, read, dir: process.cwd() });
@@ -303,13 +304,13 @@ if (guard(import.meta.url)) {
     if (!own.form) console.log(`ok   the line "Reading only:" is not asked here: ${why}`);
     if (!own.readsFrom) console.log(`ok   the line "Reads from:" is not asked here: ${why}`);
     if (!own.figures) console.log(`ok   the byte counts are not asked here: ${why}`);
-    if (own.entries || own.form || own.readsFrom || own.figures) { const { ownLines } = await import("./pr-form.mjs"), r = ownLines(process.cwd(), process.env.PR_BODY, own); mends.push(...r.mends); for (const l of r.said) console.log(l); }
+    if (own.entries || own.form || own.readsFrom || own.figures) { const { ownLines } = await import("./pr-form.mjs"), r = ownLines(process.cwd(), process.env.PR_BODY, own); append(r); for (const l of r.said) console.log(l); }
     if (created >= REASONS_SINCE && then?.includes("export const REASONS_SINCE")) {
       const added = differencesAdded(process.cwd()), mend = added === null ? null : reasonsMend(process.env.PR_BODY, added, here.at ?? "core/");
       if (mend) fail("setup/rules/updates.md: A question or difference about a rule of the core starts from its reasons", mend);
       else console.log(added === null ? `ok   the line "${REASONS}" is not asked here: the change could not be read against its base` : added.length ? `ok   the description says the reasons read for the difference it adds` : `ok   the line "${REASONS}" is not asked here: no line is added under the manifest's "Differences"`);
     } else console.log(`ok   the line "${REASONS}" is not asked here: ${why}`);
-    if (headAsked(created, then)) { const head = headOf(process.env.PR_BODY, here.at); for (const line of head.oks) console.log(`ok   ${line}`); fail("roles/shared/how-to-work.md: No description left untrue", ...head.mends); }
+    if (headAsked(created, then)) { const head = headOf(process.env.PR_BODY, here.at); for (const line of head.oks) console.log(`ok   ${line}`); fail(description, ...head.mends); }
     else console.log(`ok   the archive keys and placeholders of the description are not asked here: ${why}`);
     let paths = null;
     const askYes = created >= YES_SINCE && then?.includes("export const YES_SINCE");
@@ -320,7 +321,7 @@ if (guard(import.meta.url)) {
       paths = diff !== null && at !== null ? asking(diff.split("\0").filter(Boolean), at) : null;
       if (paths?.length) {
         const { guideMend } = await import("./pr-form.mjs"), mend = guideMend(process.env.PR_BODY, paths);
-        if (mend) mends.push(mend);
+        if (mend) fail(description, mend);
       }
     }
     if (askYes) {
@@ -336,7 +337,9 @@ if (guard(import.meta.url)) {
         const issues = issuesOf(process.env.PR_BODY), got = rest.length && issues.length ? textsOf(repo, issues) : { texts: [], read: true, refused: [] };
         // (what the host did not answer, of either read, fails where no quote is found: a read less than whole shows)
         const yes = yesOf({ paths: rest, body: process.env.PR_BODY, ...got, refused: [...design.refused, ...got.refused] });
-        if (yes.mend) mends.push(yes.mend); else console.log(`ok   ${yes.note}`);
+        if (!yes.mend) console.log(`ok   ${yes.note}`);
+        else if (yes.unverified) mends.push(yes.mend);
+        else fail("floor/topics/protected-files.md: The owner's yes in the PR", yes.mend);
       }
     } else console.log(`ok   the owner's yes is not asked here: ${why}`);
     const obvious = obviousMend(process.env.PR_BODY, askYes ? paths : null);
