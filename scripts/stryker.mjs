@@ -256,8 +256,9 @@ async function main(argv) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "stryker-")), copies = [];
   const stop = () => { stopStryker(); stopTests(path.join(scratch, "groups")); stopAll(); takeAway(copies, scratch); process.exit(130); };
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stop);
+  let cleanupStatus;
   try {
-    copies.push(copyOf(path.join(scratch, "copy")));
+    copyOf(path.join(scratch, "copy"), copies);
     const { configAt, asIs, took, plan } = setUp(scratch, { wanted, parts, texts, testTexts, report: out, prefix: program ? [program, "run"] : [] });
     fs.rmSync(out, { force: true });
     const ran = await stryker(bin, configAt, copies[0], (until - Date.now()) / 1000);
@@ -268,8 +269,8 @@ async function main(argv) {
     if (missed) fs.rmSync(out, { force: true });
     unless(missed);
     said(out, { asIs, ended: ran.ended, files: wanted.size });
-  } finally { takeAway(copies, scratch); }
-  return 0;
+  } finally { cleanupStatus = takeAway(copies, scratch); }
+  return cleanupStatus;
 }
 
 if (started(import.meta.url)) {

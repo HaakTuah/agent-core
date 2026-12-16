@@ -202,6 +202,7 @@ ok(spawnSync(process.execPath, [script, "--bugs", "--output", "--run"], { cwd: t
 {
   const scratch = path.join(tmp, "taken"), outside = path.join(tmp, "kept");
   fs.mkdirSync(path.join(scratch, "base"), { recursive: true }); fs.mkdirSync(outside, { recursive: true }); fs.writeFileSync(path.join(outside, "f"), "x");
+  git("worktree", "add", "--no-checkout", "--detach", path.join(scratch, "base"));
   const link = path.join(scratch, "base", "node_modules");
   fs.symlinkSync(outside, link, "junction");
   takeAway([path.join(scratch, "base")], scratch, [link], tmp);

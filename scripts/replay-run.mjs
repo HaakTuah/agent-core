@@ -19,6 +19,7 @@ import { leadsOut, parseBounded } from "./guards.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
 import { lockFaults, npmrcOthers } from "./packages.mjs";
+import { removeWorktree } from "./remove-worktree.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -114,14 +115,23 @@ export function installIn(at, home, from = process.env) {
  *  0, else "failure", as checksOn reads a commit's check runs. */
 export function checkRun(dir, sha, command) {
   const at = fs.mkdtempSync(path.join(os.tmpdir(), "replay-run-")), home = fs.mkdtempSync(path.join(os.tmpdir(), "replay-home-"));
+  let added = false, problem, unprepared;
+  let conclusion = "failure";
   try {
     git(dir, ["worktree", "add", "--detach", "--quiet", at, sha]);
+    added = true;
     installIn(at, home);
     const r = spawnSync(command, { cwd: at, shell: true, stdio: "ignore", timeout: RUN_LIMIT, env: runEnv(home) });
-    return [{ conclusion: !r.error && r.status === 0 ? "success" : "failure" }];
-  } catch (e) { if (e instanceof Unprepared) throw e; return [{ conclusion: "failure" }]; } finally {
-    try { git(dir, ["worktree", "remove", "--force", at]); } catch { /* (removed below, and pruned) */ }
-    for (const made of [at, home]) fs.rmSync(made, { recursive: true, force: true, ...RETRIED });
-    try { git(dir, ["worktree", "prune"]); } catch { /* (nothing to prune) */ }
+    if (!r.error && r.status === 0) conclusion = "success";
+  } catch (e) { if (e instanceof Unprepared) unprepared = e; } finally {
+    if (added) problem = removeWorktree(dir, at);
+    else fs.rmSync(at, { recursive: true, force: true, ...RETRIED });
+    fs.rmSync(home, { recursive: true, force: true, ...RETRIED });
   }
+  if (unprepared) {
+    if (problem) console.error(`FAIL ${problem}`);
+    throw unprepared;
+  }
+  if (problem) throw new Unprepared(problem);
+  return [{ conclusion }];
 }
