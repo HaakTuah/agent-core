@@ -84,7 +84,7 @@ function earlier(before, after) {
 // key or under such a place.
 function unreadBefore(before, after) {
   const now = jobsOf(after).map(([job]) => job);
-  const whole = jobsOf(before).filter(([job, v]) => (v === "unread" || v === "failed" || v === "invalid-call" || v === "failed-unread")
+  const whole = jobsOf(before).filter(([job, v]) => (v === "unread" || (v === "failed" && !job.includes("/")) || v === "invalid-call" || v === "failed-unread")
     && !Object.hasOwn(after ?? {}, job) && now.some(a => within(a, job, v !== "failed")));
   // Count a rejected call with its children. We know they did not run unless the baseline contradicts itself
   // by also giving the child a verdict.

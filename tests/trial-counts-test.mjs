@@ -106,6 +106,10 @@ ok(["unknown", "unread", "stopped", "unrun", "failed-unread", "invalid-call", nu
   .every(v => !evidence({ ...checks, "a.yml/test": v })) && !evidence({ ...core, "a.yml/test": "failed" }, 1, [], true),
   "a fixture measures all local jobs and a fresh install needs actual passes");
 const dropped = { ...checks, "copies.yml/copies/copies": "passed", "nuget.yml/nuget/nuget": "failed" };
+const former = evidence({ ...checks, "a.yml/test": "failed" }, 1, ["a.yml/test"]);
+const nested = evidence({ ...checks, "a.yml/test/renamed": "passed" }, 0, ["a.yml/test/renamed"]);
+ok(former && nested && fixtureLosses(former, nested).join() === "a.yml/test",
+  "a passing call under the old job name cannot erase the loss of a failing local job");
 ok(fixtureLosses(evidence({}), evidence(checks)).length && fixtureLosses(checks, evidence(null)).length
   && fixtureLosses(checks, { ...checks, "own-checks.yml/own": "failed" }).length
   && !fixtureLosses(evidence(checks), evidence(checks)).length,
