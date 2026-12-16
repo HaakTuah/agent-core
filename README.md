@@ -79,16 +79,21 @@ The core has more to offer where work repeatedly passes between sessions or proj
 To compare CI time on a delivered pull request, export the GitHub Actions jobs for the runs you want
 to count. Include earlier runs for failed pushes and use `filter=all` for reruns.
 
-```sh
-gh api --paginate --slurp "repos/$repo/actions/runs/$run_id/jobs?filter=all&per_page=100" > jobs.json &&
-  node core/scripts/ci-observations.mjs "$repo" "$pr" < jobs.json
+```bash
+(
+  set -o pipefail
+  gh api --paginate --slurp "repos/$repo/actions/runs/$run_id/jobs?filter=all&per_page=100" |
+    node core/scripts/ci-observations.mjs "$repo" "$pr"
+)
 ```
 
 Set `repo` to `owner/name`, `run_id` to the workflow run ID and `pr` to the pull request number. In the
 core's own checkout, use `node scripts/ci-observations.mjs`. With older `gh`, omit `--slurp` and pipe
 the pages through `jq -s` with `pipefail` enabled. The script accepts pages combined from several
 selected runs. It reports summed job seconds, wall spans including idle gaps, and gaps in the
-evidence. PR coverage stays partial and billing is outside the measurement.
+evidence. `snapshotCoverage` checks the supplied export against its own job counts, attempt numbers
+and timestamps. Later attempts or other runs may be missing. The script reports each run's head SHA
+when the supplied valid hashes agree. PR coverage stays partial and billing is outside the measurement.
 
 ## Which tools work together
 

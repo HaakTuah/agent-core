@@ -6,7 +6,7 @@
 // including intervals that overlap. Neither describes billable time, queue time, or workflow start and finish.
 //
 //   node scripts/ci-observations.mjs <owner/repo> <pr> < jobs.json
-import { parseBounded } from "./guards.mjs";
+import { aCommit, aRepository, parseBounded } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
 import { inputText } from "./own-read.mjs";
 import { started } from "./started.mjs";
@@ -34,7 +34,7 @@ function readPages(pages) {
       continue;
     }
     const [id] = runIds;
-    if (!runs.has(id)) runs.set(id, { attempts: new Map(), totals: new Set(), jobs: new Map(), malformedRows: 0 });
+    if (!runs.has(id)) runs.set(id, { attempts: new Map(), totals: new Set(), heads: new Set(), jobs: new Map(), malformedRows: 0 });
     const run = runs.get(id);
     run.totals.add(positive(page.total_count) ? page.total_count : null);
     for (const job of rows) {
@@ -42,6 +42,7 @@ function readPages(pages) {
         run.malformedRows++;
         continue;
       }
+      if (aCommit(job.head_sha)) run.heads.add(job.head_sha);
       const facts = factsOf(job);
       if (!jobs.has(job.id)) jobs.set(job.id, { facts, conflicting: false });
       const record = jobs.get(job.id);
@@ -75,11 +76,11 @@ function summary(jobs, pagesComplete) {
   }
   const complete = pagesComplete && untimedJobs === 0 && conflictingJobs === 0;
   return {
-    coverage: complete ? "complete" : "partial",
+    snapshotCoverage: complete ? "complete" : "partial",
     observedJobSeconds: timedJobs || (complete && skippedJobs) ? Number(duration) / 1000 : null,
     observedWallSpanSeconds: timedJobs ? (last - first) / 1000 : null,
     timedJobs, skippedJobs, untimedJobs, conflictingJobs,
-    conclusions: Object.fromEntries([...conclusions].sort(([a], [b]) => a < b ? -1 : 1)),
+    conclusions: Object.fromEntries([...conclusions.keys()].sort().map(key => [key, conclusions.get(key)])),
   };
 }
 
@@ -87,14 +88,17 @@ export function observations(repo, pullRequest, pages) {
   const { runs, jobs, unreadablePages } = readPages(pages);
   const rows = ordered(runs).map(([runId, run]) => {
     const expectedJobs = run.totals.size === 1 ? [...run.totals][0] : null;
+    const headSha = run.heads.size === 1 ? [...run.heads][0] : null;
+    const conflictingHeads = run.heads.size > 1;
     const attempts = ordered(run.attempts);
-    const complete = expectedJobs === run.jobs.size && run.malformedRows === 0 && attempts.length === attempts.at(-1)?.[0];
+    const complete = expectedJobs === run.jobs.size && run.malformedRows === 0 && !conflictingHeads
+      && attempts.length === attempts.at(-1)?.[0];
     return {
-      runId, expectedJobs, malformedRows: run.malformedRows, ...summary(run.jobs, complete),
+      runId, headSha, conflictingHeads, expectedJobs, malformedRows: run.malformedRows, ...summary(run.jobs, complete),
       attempts: attempts.map(([attempt, records]) => ({ attempt, ...summary(records, complete) })),
     };
   });
-  const known = rows.length > 0 && unreadablePages === 0 && rows.every(run => run.coverage === "complete");
+  const known = rows.length > 0 && unreadablePages === 0 && rows.every(run => run.snapshotCoverage === "complete");
   return {
     source: "github-actions-rest-jobs", repo, pullRequest, unreadablePages,
     ...summary(jobs, known), coverage: "partial", runs: rows,
@@ -104,16 +108,15 @@ export function observations(repo, pullRequest, pages) {
 if (started(import.meta.url)) {
   const [repo, pr, ...rest] = process.argv.slice(2);
   if (repo === "--help" && pr === undefined) console.log(USAGE);
-  else if (rest.length || !/^[\w.-]+\/[\w.-]+$/u.test(repo ?? "") || repo.split("/").some(p => /^\.+$/u.test(p))
-    || !/^\d+$/u.test(pr ?? "") || !positive(Number(pr))) {
-    console.error(`Give a repository and pull request number. Run ${USAGE}`);
+  else if (rest.length || !aRepository(repo) || !/^\d+$/u.test(pr ?? "") || !positive(Number(pr))) {
+    console.error(`FAIL the repository or pull request number is invalid. Mend: give both when you run ${USAGE}`);
     process.exitCode = 1;
   } else {
     try {
       const report = observations(repo, Number(pr), parseBounded(inputText()));
       console.log(JSON.stringify(report, null, 2));
     } catch {
-      console.error(`Could not read the jobs export. Supply a GitHub jobs response or an array of job pages as JSON. Run ${USAGE}`);
+      console.error(`FAIL the jobs export could not be read. Mend: supply a GitHub jobs response or an array of job pages as JSON (up to 64 MiB) when you run ${USAGE}`);
       process.exitCode = 1;
     }
   }
