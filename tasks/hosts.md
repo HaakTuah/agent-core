@@ -30,13 +30,16 @@ host no one had tried. Held by nothing yet: a host's part out of reach leaves no
 
 **Recovering work.** By default a session handing over or resuming work checks the issue's current text, the
 PR and pushed branch, the lease for the queue and the release record where each applies. Only the normal lease
-procedure in `tasks/tools.md` settles who runs the queue. Check actual waits and running work before restarting.
+procedure in `tasks/tools.md` settles who runs the queue. Extra machines or sessions add capacity under the
+existing assignments and authority. Check actual waits and running work before restarting.
 
 - At each hand-off, point to the evidence. Keep only what it leaves out, including holds, failed attempts and
   the next safe step. Unpublished work stays at risk until read back from an authorized checkpoint.
-- Read individual results behind a summary. Count only what they prove for the current base, head, inputs and
-  scope. After any change keep earlier findings and list the checks or reviews still due. Separate failures,
-  omissions and unfinished runs from verified passes.
+- Read individual results behind a summary and keep their attribution. Count only what they prove for the
+  current base, head, inputs and scope. Reuse them across sessions or machines where the environment meets the
+  check or review's requirements. Keep conflicting results with their sources and leave disputed coverage
+  unresolved until verified. After any change keep earlier findings and list the checks or reviews still due.
+  Separate failures, omissions and unfinished runs from verified passes.
 - For confidential details, an authorized session uses the manifest's *private records* under floor rule 9's
   access limits. Verify with the host that the repository is private and belongs to the *owner's account* before
   reading and just before each write. Find that account's issues for this project alone, including closed ones.
