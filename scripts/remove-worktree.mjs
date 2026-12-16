@@ -1,5 +1,7 @@
 // A path can change hands while a check runs (#2760). Only remove a checkout whose directory and Git
 // registration are still the ones we created. Never prune: other worktrees may be temporarily offline.
+// Last line: yes.
+// Done: stop temporary checkout or scratch removal when its ownership cannot be confirmed before the attempt.
 import fs from "node:fs";
 import path from "node:path";
 import { gitExec, gitSync } from "./git-entry.mjs";

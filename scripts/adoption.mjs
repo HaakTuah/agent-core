@@ -119,11 +119,19 @@ function run(argv) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "adoption-"));
   const made = new Map();
   const now = measure(at, tmp, made), before = against && against !== at ? measure(against, tmp, made) : null;
-  const problem = removeOwnedScratch(tmp, { root: ROOT, env: plainEnv() }, { made });
+  const source = { root: ROOT, env: plainEnv() };
+  let problem;
+  try {
+    problem = removeOwnedScratch(tmp, source, { made });
+  } finally {
+    // A returned ownership refusal withholds the record. A thrown removal error still leaves the measure available.
+    if (!problem) {
+      const { lines, passes } = said(now, before, newest?.name ?? o.against);
+      console.log([...lines, answerOf(now, before, newest?.name ?? o.against)].join("\n"));
+      if (!passes) process.exitCode = 1;
+    }
+  }
   if (problem) throw new Error(problem);
-  const { lines, passes } = said(now, before, newest?.name ?? o.against);
-  console.log([...lines, answerOf(now, before, newest?.name ?? o.against)].join("\n"));
-  if (!passes) process.exitCode = 1;
 }
 
 if (started(import.meta.url)) {

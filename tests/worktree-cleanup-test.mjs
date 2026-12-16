@@ -4,12 +4,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { mock } from "node:test";
 import { pathToFileURL } from "node:url";
-import { loadedBy, root as core } from "../scripts/scratch-core.mjs";
+import { inTime, loadedBy, root as core } from "../scripts/scratch-core.mjs";
 import { ok, done, tmp, env, git, write, repo, description, run, trees } from "../scripts/before-ready-scratch.mjs";
 import { copyAt } from "../scripts/bug-fails-first.mjs";
 import { copyOf, takeAway as removeCopies } from "../scripts/mutate.mjs";
 import { checkRun, Unprepared } from "../scripts/replay-run.mjs";
 import { RETRIED } from "../scripts/removal-retries.mjs";
+import { adoptionAnswerOf } from "../scripts/trial-adoption.mjs";
 
 // Keep a worktree left for recovery inside this test's own temporary folder.
 for (const name of ["TMPDIR", "TEMP", "TMP"]) env[name] = process.env[name] = tmp;
@@ -335,6 +336,49 @@ for (const change of ["new work", "replacement", "none", "held"]) {
   const { measure } = await import(pathToFileURL(path.join(source, "scripts/adoption.mjs")).href);
   const sha = git(source, "rev-parse", "HEAD").trim();
   ok(measure(sha, tmp).verdict === "attached: yes" && trees(source) === 1, "a completed measurement returns its verdict after removing its worktree");
+  const cli = path.join(source, "scripts/adoption.mjs");
+  for (const mode of ["clean", "held", "unread", "changed"]) {
+    // Enter the CLI branch in an isolated process. Inject only faults of the final scratch removal.
+    const result = inTime(`import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+const mode = ${JSON.stringify(mode)}, cli = ${JSON.stringify(cli)}, rev = ${JSON.stringify(sha)};
+const { mkdtempSync, readdirSync, rmSync } = fs, out = [], err = [];
+let scratch, attempts = 0;
+fs.mkdtempSync = (...args) => scratch = mkdtempSync(...args);
+fs.readdirSync = (dir, ...args) => {
+  if (dir === scratch && mode === "unread") throw new Error("unreadable fixture");
+  return readdirSync(dir, ...args);
+};
+fs.rmSync = (dir, ...args) => {
+  if (dir !== scratch) return rmSync(dir, ...args);
+  attempts++;
+  if (mode === "held" || mode === "changed") throw Object.assign(new Error("held by fixture"), { code: "EPERM" });
+  return rmSync(dir, ...args);
+};
+Atomics.wait = () => {
+  if (mode === "changed") fs.writeFileSync(path.join(scratch, "work"), "keep");
+};
+console.log = line => out.push(line);
+console.error = line => err.push(line);
+process.argv = [process.execPath, cli, "--at", rev, "--against", rev];
+await import(pathToFileURL(cli).href);
+process.stdout.write(JSON.stringify({ scratch, attempts, status: process.exitCode ?? 0, out: out.join("\\n"), err: err.join("\\n") }));
+process.exitCode = 0;`, { cwd: source });
+    const { scratch, attempts, status, out, err } = JSON.parse(result ?? "{}");
+    const record = adoptionAnswerOf(out, sha).adoption;
+    if (mode === "clean") {
+      ok(status === 0 && attempts === 1 && record?.verdict === "attached: yes" && !fs.existsSync(scratch),
+        "adoption prints a readable record after successful cleanup", result);
+    } else if (mode === "held") {
+      ok(status === 1 && attempts === RETRIED.maxRetries + 1 && record?.verdict === "attached: yes" && /held by fixture/u.test(err) && fs.existsSync(scratch),
+        "adoption preserves its readable record and fails if verified scratch stays held", result);
+    } else {
+      const kept = scratch && fs.existsSync(scratch) && (mode !== "changed" || fs.readFileSync(path.join(scratch, "work"), "utf8") === "keep");
+      ok(status === 1 && out === "" && attempts === Number(mode === "changed") && /Mend:/u.test(err) && kept,
+        `adoption retains ${mode} scratch and emits no record when ownership cannot be confirmed`, result);
+    }
+  }
   {
     const at = fs.mkdtempSync(path.join(tmp, "registration-")), tree = path.join(at, `core-${sha.slice(0, 12)}`);
     const open = fs.openSync;
