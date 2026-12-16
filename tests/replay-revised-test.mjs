@@ -83,6 +83,11 @@ ok(refused(absent) && absent.out.includes("R-line-12"), "a missing revised queue
 ok(refused(noPacket) && !fs.existsSync(path.join(folder, "blind")), "a missing revised queue branch prevents writing any packet", noPacket.out);
 git(queue, "branch", "-m", "line/12");
 const packets = path.join(folder, "blind"), keys = path.join(folder, "blind-key");
+// A starts at the same base in either wave. Change just its wave before there is any packet.
+const currentFile = copyFile("A-13"), current = read(currentFile);
+json(currentFile, { ...current, wave: start });
+ok(refused(report(...both, "--blind")), "a split wave on the same base cannot yield a packet");
+json(currentFile, current);
 const issuePackets = () => report(...both, "--blind", "--seed", "two");
 for (const [names, change, field] of [
   [["R-13"], { effort: "low" }, "effort"],
@@ -162,8 +167,6 @@ const serialized = JSON.stringify(replay);
 if (!serialized.startsWith("{") || replay.setup !== "R") throw new Error("expected a replay object for setup R");
 write(replayFile, `{"setup":"A",${serialized.slice(1)}`);
 ok(replaysIn(folder, true).some(r => r.name === "R-13" && !r.record), "a second setup field cannot override the first");
-json(replayFile, { ...replay, wave: start });
-ok(refused(report(...both, "--blind")), "a split wave on the same base cannot yield a packet");
 json(replayFile, { ...replay, setup: undefined });
 ok(refused(report(...both)), "a filename cannot make a record without a setup count");
 json(replayFile, replay);

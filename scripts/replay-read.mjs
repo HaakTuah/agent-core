@@ -557,21 +557,26 @@ export function writeBlind(folder, seed, source, lists = null, waves = null) {
     byId.set(idOf(record), [...(byId.get(idOf(record)) ?? []), { record, dir, tip }]);
   }
   if (waves) reserveRevised(folder, byId, replays.length);
-  const options = waves ? { flag: "wx" } : undefined;
   const written = [];
   for (const [id, builds] of byId) {
     const { record } = builds[0];
     const diffs = record.merged && !waves ? { merged: packetDiff(source, record.base, record.merged) } : {};
     for (const { dir, record: build, tip } of builds) diffs[build.setup] = tip ? buildDiff(dir, build.start, tip) : "";
-    const key = lettersFor(seed, id, Object.keys(diffs)), at = inside(folder, path.join(folder, "blind", id));
-    if (!waves) fs.rmSync(at, { recursive: true, force: true });
-    fs.mkdirSync(inside(folder, at), { recursive: !waves });
-    for (const [letter, label] of Object.entries(key)) fs.writeFileSync(inside(folder, path.join(at, `${letter}.diff`)), diffs[label], options);
-    if (!waves) fs.mkdirSync(inside(folder, path.join(folder, "blind-key")), { recursive: true });
-    fs.writeFileSync(inside(folder, path.join(folder, "blind-key", `${id}.json`)), `${JSON.stringify(key, null, 2)}\n`, options);
+    writePacket(folder, id, lettersFor(seed, id, Object.keys(diffs)), diffs, Boolean(waves));
     written.push(id);
   }
   return written;
+}
+
+// Only the first trial replaces an old packet. Revised output directories are already reserved.
+function writePacket(folder, id, key, diffs, revised) {
+  const at = inside(folder, path.join(folder, "blind", id));
+  const options = revised ? { flag: "wx" } : undefined;
+  if (!revised) fs.rmSync(at, { recursive: true, force: true });
+  fs.mkdirSync(inside(folder, at), { recursive: !revised });
+  for (const [letter, label] of Object.entries(key)) fs.writeFileSync(inside(folder, path.join(at, `${letter}.diff`)), diffs[label], options);
+  if (!revised) fs.mkdirSync(inside(folder, path.join(folder, "blind-key")), { recursive: true });
+  fs.writeFileSync(inside(folder, path.join(folder, "blind-key", `${id}.json`)), `${JSON.stringify(key, null, 2)}\n`, options);
 }
 
 /** The reader of the host for mergedRow, from `pages` (stand-in-record.mjs) and review-checks.mjs's runsReader. */
