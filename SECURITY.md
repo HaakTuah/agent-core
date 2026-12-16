@@ -347,6 +347,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      which reaches nothing the threat model protects beyond what the SDK's folder reaches, since a trial's machine runs
      only the owner's own projects; limits: 256 KB of each of its files, the same nesting, the same 900 s and 256 MB;
      hostile tests: `tests/toolchain-test.mjs`.
+   - the core test runner's job logs (`scripts/test-job-log.mjs`, #1615). Only paired results in the runner's command
+     group that agree with its totals and step conclusion count, for known files alone. No log text is printed.
+     limits: one page each of 100 runs and 100 jobs per run, 256 MiB per gh answer, 16 MiB per log parsed,
+     4,096 characters per summary, 10,000 files per group and 99,999.9 seconds per file. The audit runs on
+     demand with no deadline on the host. hostile tests:
+     `tests/test-job-log-test.mjs`, `tests/daily-try-file-test.mjs` (shared log reader).
    - what the daily try of the core reads of the owner's own projects (`scripts/daily-try.mjs`): GitHub's list of the
      owner's repositories and their manifests, the verdicts the projects' checks write before and after the sync, and
      the counts line ending each runner's log; a repository is kept only where its owner's login is the owner's, a
