@@ -1,14 +1,15 @@
 // Tests of the rules' pruning (pruning.mjs; core-changes/holders.md, "Rules are pruned by their numbers"; #303): when one is due, the
 // rules taken out of a case's core, and the list: each rule's three questions (#2407), the step, "too early", the floor
 // and "in use"; the rules
-// with no holder are tested in tests/pruning-unheld-test.mjs (#895). Also runs the pruning and fixes commands against
-// one local shallow clone to check their exit status and mend (#1433).
+// with no holder are tested in tests/pruning-unheld-test.mjs (#895). Also runs both commands against a local shallow
+// clone to check their exit status and mend (#1433), and fixes against the whole history to check the first day (#2772).
 //
 //   node tests/pruning-test.mjs
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { NO_DAY } from "../scripts/fixes.mjs";
 import { entryFile } from "../scripts/holder-form.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { checksOf, list, rare, stepsOf, without } from "../scripts/pruning-list.mjs";
@@ -167,7 +168,11 @@ ok(open(r, null, "2026-11-02").at === "2026-11-02" && r.prunings.length === 3, "
 // ---- a shallow clone is no whole history (#1422): the count of merges since a rule joined is refused, with its mend ----
 {
   const days = ["2026-11-01", "2026-11-04", "2026-11-08", "2026-11-12", "2026-11-16", "2026-11-20"];
-  const steps = days.map((day, i) => ({ day, subject: `A change (#${i + 1})`, files: { "AGENTS.md": `**Early rule** holds, ${i}.\n${i >= 4 ? "**Fresh rule** holds.\n" : ""}` } }));
+  const firstDay = days.at(-1);
+  const steps = days.map((day, i) => ({
+    day, subject: `${day === firstDay ? "Fixes #1, fixes #2, fixes #3" : "A change"} (#${i + 1})`,
+    files: { "AGENTS.md": `**Early rule** holds, ${i}.\n${i >= 4 ? "**Fresh rule** holds.\n" : ""}`, "scripts/a.mjs": `export const n = ${i};\n` },
+  }));
   const h = scratchHistory("pruning-shallow-", steps), early = { lead: "Early rule" }, fresh = { lead: "Fresh rule" };
   const whole = h.clone("whole"), cut = h.clone("cut", 3);
   ok(joinedIn(early, whole) === 6 && joinedIn(fresh, whole) === 2, "in a whole clone each rule counts the merged pull requests since it joined", `${joinedIn(early, whole)} / ${joinedIn(fresh, whole)}`);
@@ -181,20 +186,54 @@ ok(open(r, null, "2026-11-02").at === "2026-11-02" && r.prunings.length === 3, "
   ok(startOf(whole) === "2026-11-01" && startOf(cut) === null, "the core's start is its first commit's day in a whole clone, and unknown in a shallow one, whose first commit is its boundary's", `${startOf(whole)} / ${startOf(cut)}`);
 
   // Reuse the YAML test's scripts and packages. A recorded correction makes the list ask when the early rule joined.
-  for (const dir of ["scripts", ".packages"]) fs.renameSync(path.join(yamlFixture, dir), path.join(cut, dir));
+  fs.cpSync(path.join(yamlFixture, "scripts"), path.join(cut, "scripts"), { recursive: true });
+  fs.renameSync(path.join(yamlFixture, ".packages"), path.join(cut, ".packages"));
   fs.mkdirSync(path.join(cut, ".github/workflows"), { recursive: true });
   fs.mkdirSync(path.join(cut, path.dirname(RECORD)), { recursive: true });
   fs.writeFileSync(path.join(cut, RECORD), JSON.stringify({ prunings: [{ at: days.at(-1), recorded: true, prevented: { "AGENTS.md: Early rule": 1 } }] }));
   // The stand-in has no answers. Asking it would make the command fail before it could give the shallow history mend.
   const { env, ghData } = ghStandIn(scratchEnv(h.src, h.dir), h.dir, h.src);
   fs.writeFileSync(ghData, "{}");
-  const cli = (script, ...args) => spawnSync(process.execPath, [script, ...args],
-    { cwd: cut, encoding: "utf8", env: { ...env, GITHUB_REPOSITORY: "someone/project", CORE_PACKAGES_UNREACHED: "1" } });
-  const prune = cli("scripts/pruning.mjs"), fixes = cli("scripts/fixes.mjs", "--since", days[0]);
+  const cli = (cwd, ...args) => spawnSync(process.execPath, args,
+    { cwd, encoding: "utf8", env: { ...env, GITHUB_REPOSITORY: "someone/project", CORE_PACKAGES_UNREACHED: "1" } });
+  const prune = cli(cut, "scripts/pruning.mjs"), fixes = cli(cut, "scripts/fixes.mjs", "--since", days[0]);
   ok(prune.status === 1 && prune.stdout === "" && /^FAIL: the list could not be made: the clone is shallow.*the day the rule joined.*Mend: run git fetch --unshallow.*\r?\n$/u.test(prune.stderr) && mended(prune.stderr),
     "the pruning command refuses a partial rule list and gives the mend on stderr", `${prune.status} ${prune.stdout}${prune.stderr}`);
   ok(fixes.status === 1 && fixes.stdout === "" && /^FAIL: the clone is shallow.*--since 2026-11-01 reaches before it.*Mend: run git fetch --unshallow.*\r?\n$/u.test(fixes.stderr) && mended(fixes.stderr),
     "the fixes command gives the shallow history mend before asking for closed bugs or printing a partial count", `${fixes.status} ${fixes.stdout}${fixes.stderr}`);
+
+  // A synthetic host selects updates strictly after since. Use jq for the command's own closure filter.
+  const stub = path.join(h.dir, "issues.mjs");
+  fs.writeFileSync(stub, `
+    import child from "node:child_process";
+    import { syncBuiltinESMExports } from "node:module";
+    const issues = [
+      { number: 1, closed_at: "${firstDay}T00:00:00Z", updated_at: "${firstDay}T00:00:00Z" },
+      { number: 2, closed_at: "${firstDay}T00:00:01Z", updated_at: "${firstDay}T00:00:01Z" },
+      { number: 3, closed_at: "2026-11-19T23:59:59Z", updated_at: "${firstDay}T00:00:02Z" },
+    ];
+    const run = child.execFileSync;
+    child.execFileSync = (command, args, options) => {
+      if (command !== "gh") return run(command, args, options);
+      const [api, paginate, route, jq, filter] = args;
+      const url = new URL(route, "https://api.example.invalid/");
+      const since = url.searchParams.get("since");
+      if (api !== "api" || paginate !== "--paginate" || jq !== "--jq" || url.pathname !== "/repos/someone/project/issues"
+        || url.searchParams.get("state") !== "closed" || url.searchParams.get("labels") !== "bug" || !since)
+        throw new Error("unexpected closed bugs query");
+      const rows = issues.filter(issue => issue.updated_at > since);
+      return run("jq", ["-r", filter], { input: JSON.stringify(rows), encoding: "utf8" });
+    };
+    syncBuiltinESMExports();
+  `);
+  const fromDay = day => cli(whole, "--import", pathToFileURL(stub).href, path.join(cut, "scripts/fixes.mjs"), "--since", day);
+  const counted = fromDay(firstDay);
+  const fixed = [...counted.stdout.matchAll(/^#(\d+) fixed in /gmu)].map(match => match[1]);
+  ok(counted.status === 0 && fixed.join() === "1,2" && counted.stdout.endsWith(`2 fixes of 2 bugs closed since ${firstDay} changed a script that is no test.\n`),
+    "the fixes command counts closures at midnight and one second later, and excludes a prior closure updated later", counted.stdout + counted.stderr);
+  const invalid = fromDay("2026-02-30");
+  ok(invalid.status === 1 && invalid.stdout === "" && invalid.stderr.trim() === `FAIL: ${NO_DAY}`,
+    "the fixes command refuses a date that has no UTC midnight", `${invalid.status} ${invalid.stdout}${invalid.stderr}`);
 }
 
 // ---- run, a failure says its mend ----

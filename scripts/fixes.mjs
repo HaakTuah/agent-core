@@ -14,6 +14,7 @@ import { isShallow, shallowGap } from "./shallow.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { sinceIncluding, timeOf } from "./moment.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
@@ -77,7 +78,9 @@ export const NO_DAY = "--since takes a day, YYYY-MM-DD: the day on the line \"Re
 function main(argv) {
   const fail = msg => { console.error(`FAIL: ${msg}`); process.exit(1); };
   const since = sinceOf(argv);
-  if (!since) fail(NO_DAY);
+  const midnight = since && `${since}T00:00:00Z`;
+  const start = timeOf(midnight);
+  if (start === null) fail(NO_DAY);
   const git = args => gitExec(args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
   const repo = repoOf();
   if (!repo) fail("the repository is not known (GITHUB_REPOSITORY, or origin's address)");
@@ -89,11 +92,11 @@ function main(argv) {
   // commit's id alone, so nothing a message holds reaches a git command as an argument)
   const commits = range => parentsOf(git(["log", "--format=%H %P", ...range]))
     .map(c => ({ ...c, message: git(["log", "-1", "--format=%B", c.sha]) }));
-  const log = commits(["--first-parent", `--since=${since}T00:00:00Z`, ref]);
+  const log = commits(["--first-parent", `--since=${midnight}`, ref]);
   for (const c of log) if (c.second && c.parent) try { c.brought = commits([`${c.parent}..${c.second}`]); } catch { c.brought = []; }
   const cut = cutShort(since, log);
   if (cut) fail(cut);
-  const bugs = execFileSync("gh", ["api", "--paginate", `repos/${repo}/issues?state=closed&labels=bug&since=${since}T00:00:00Z&per_page=100`,
+  const bugs = execFileSync("gh", ["api", "--paginate", `repos/${repo}/issues?state=closed&labels=bug&since=${sinceIncluding(start)}&per_page=100`,
     "--jq", `.[] | select(.pull_request == null and .closed_at >= "${since}") | .number`], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] })
     .split("\n").filter(Boolean).map(Number);
   const fixes = fixesOf(bugs, log);

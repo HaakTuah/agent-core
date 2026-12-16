@@ -59,7 +59,7 @@ const made = new Set();
 /** The scratch folders in the temporary folder whose process is gone (a test the mutation tool or a time-out stopped
  *  with SIGKILL, which no handler sees) taken away; one whose process still runs, or that another machine's process
  *  made (a temporary folder shared across containers), is left, and so is anything that is no real folder of this
- *  user's with a plain owner file of this user's. Done once for a process, as its first scratch folder is made. */
+ *  user's with a plain owner file of this user's. Done once for a process, as its first ordinary test folder is made. */
 function sweep() {
   if (swept) return;
   swept = true;
@@ -83,10 +83,14 @@ function sweep() {
 
 /** A temporary folder named from `prefix`, removed when the test ends, save on a runner GitHub hosts, which is thrown
  *  away at its job's end (removing a staged cases' test's took over two minutes of a Windows job: #2392); one a stopped
- *  test left, or one left there (its process gone), is removed as the next test makes its own. */
-export function scratchDir(prefix) {
-  sweep();
+ *  test left, or one left there (its process gone), is removed as the next test makes its own.
+ *  For a supervised job, only its supervisor can confirm that all descendants have exited. It owns removal
+ *  and must neither sweep the user's temporary folder nor leave an owner mark for a later sweep. */
+export function scratchDir(prefix, { cleanup = "test" } = {}) {
+  const supervised = cleanup === "supervisor";
+  if (!supervised) sweep();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  if (supervised) return tmp;
   fs.writeFileSync(path.join(tmp, OWNER), owner());
   made.add(tmp);
   // (one listener for all of a process's folders: a test that makes one for each of its cases would pass Node's limit of ten)

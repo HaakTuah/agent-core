@@ -12,15 +12,16 @@ Each issue in a row gets its own PR.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #1968 | rule builder; the rules that go or move first | |
 | #692, points 2 to 5 | rule builder; rebuilt on `main` from the reading branch | |
-| #1968's checks | rule builder | #1968 |
+| #1968 | rule builder, #2642 | |
+| #1968 | rule builder, #2643 | #2642 |
 | #1528 | strongest builder | rows above |
 
 ### Release 11's chain: #2537
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
+| #1968 | rule builder | worker proof |
 | #1113, #1116, #1119, #1121, #2256's 7, #2458's 1 | rule builder | |
 | #692, points 8 to 12 | rule builder; a PR a point, in order; point 8's moves past 8 December's wait for 13's trial | |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #2537's 1, built |
