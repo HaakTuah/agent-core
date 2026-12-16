@@ -248,7 +248,7 @@ function raise(baseFile, commentsFile, rightsFile, headFile) {
   const running = headFile === undefined ? { ...CAPS, [AGENTS.file]: AGENTS.mark } : undefined;
   const { wrong, from, to } = comparison(base, head, comments, running, whoseOf(process.env.OWNER, rights));
   if (wrong) { reportRules(from ? [SIZE] : []); console.error(asText(`FAIL: ${wrong}`)); return 1; }
-  const up = Object.keys(to).filter(r => from[r] !== undefined && from[r] < to[r]);
+  const up = Object.keys(running ?? to).filter(r => from[r] !== undefined && from[r] < to[r]);
   console.log(up.length ? `ok   the cap of ${up.join(", ")} rises one step, and the pull request holds a leanness check's answer` : "ok   no role's cap is raised");
   return 0;
 }
