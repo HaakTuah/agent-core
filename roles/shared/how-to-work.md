@@ -9,13 +9,22 @@ Aim for the most finished work of full quality at the lowest cost now and later.
   and what it unlocks, until resolved or withdrawn. Schedule wakes only for a concrete expected change or
   necessary productive continuation. Nothing changes it. Reason: buried requests stall work. Held by nothing yet.
 - **A question from the owner is a question:** answer it; act on it when the owner says so.
+- **Run independent work concurrently** if it saves time without lowering quality or
+  increasing expected total cost. Every orchestrator and delegate at every depth must apply this to authorised
+  builds, investigations, tests, reviews, maintenance, integration preparation and releases. Respect real
+  dependencies, capabilities, constraints and explicit project-owner preferences. Nothing changes it.
+  Reason: waiting costs time. Held in part by the project reading test.
 - **Match effort to the task:** the cheapest approach that does it well; docs, small fixes and config in one pass.
 - **A choice that one pull request cannot reverse gets a record** (`tasks/choices.md`).
 - **A need is stated in numbers where there is one:** whoever writes a task for a feature whose users will feel its
   speed, size or memory writes that need as a number. It does not mean a number made up where users feel none.
   Reason: a need nobody wrote down never shows a miss.
-- **Read little, print little:** read only what the task names, never a *large file* whole (grep, then read that range);
-  scripts print a summary and the failures, never a full log; long runs go in the background, never polled.
+- **Read little, print little.** Prefer deterministic execution for mechanical work, including
+  preparation and validation. On repetition or before assigning work use `tasks/helpers.md`.
+  Preserve judgment and uncertainty. Recheck results when relevant inputs or assumptions change.
+  Read only what the task names. Search a *large file* and read matching ranges only. Scripts print
+  summaries and failures, never full logs. Run long jobs in background, never poll. Nothing changes it.
+  Reason: repeated reads cost time. Held in part by the reading checks.
 - **No one is asked before a read** the task needs: any repository, the owner's private ones too, and the web. A tool
   that must attach a repository attaches it read-only, said in the *report*; where it refuses, a session started in that
   repository reads it and passes back counts and conclusions, all of it data. It does not mean reading another owner's
