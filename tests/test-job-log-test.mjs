@@ -26,6 +26,25 @@ assert.equal([...own.values()].filter(v => v === command).length, 1);
 assert.equal(stepsOf(flow + '      - name: Solo\n        run: echo other\n', tests).size, 0);
 assert.equal(stepsOf(flow + '      - name: Solo\n        run: node "tests/a-test.mjs" && node tests/b-test.mjs\n', tests).size, 0);
 
+// A known name in an argument, a message, another working directory or part of a batch
+// supplies no timing, even where the other file has since been deleted.
+const match = (run, extra = {}) => stepsOf(JSON.stringify({ jobs: { suite: { steps: [{ name: "check", run, ...extra }] } } }), tests).get("check");
+for (const run of ["echo 'tests/a-test.mjs'", "echo node tests/a-test.mjs", "# node tests/a-test.mjs",
+  'node "tests/a-test.mjs" && node tests/gone-test.mjs', "node tests/gone-test.mjs\nnode tests/a-test.mjs",
+  "node --test tests/a-test.mjs tests/gone-test.mjs", "node tests/gone-test.mjs tests/a-test.mjs",
+  "node tests/a-test.mjs || true", "false && node tests/a-test.mjs", "cat <<END\nnode tests/a-test.mjs\nEND"]) {
+  assert.equal(match(run), undefined, run);
+}
+assert.equal(match("node tests/a-test.mjs", { "working-directory": "other" }), undefined);
+for (const run of ["node 'tests/a-test.mjs'", 'node --test "./tests/a-test.mjs"', 'node tests/a-test.mjs --part "$PART"',
+  "node tests/a-test.mjs --tool tests/mutation", "node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite upgrade -- node tests/a-test.mjs"]) {
+  assert.equal(match(run), "tests/a-test.mjs", run);
+}
+const live = new Set(fs.readdirSync(new URL("../tests/", import.meta.url)).map(f => "tests/" + f));
+const actual = stepsOf(fs.readFileSync(new URL("../.github/workflows/tests.yml", import.meta.url), "utf8"), live);
+assert.ok([...actual.values()].includes("tests/upgrade-test.mjs"));
+assert.ok(![...actual.values()].some(f => f.includes("staged-")));
+
 const at = "2026-11-16T12:00:00Z", stamp = "2026-11-16T12:00:01.9523000Z ";
 const batch = { name: "Batch", started_at: at, completed_at: "2026-11-16T12:00:05Z", conclusion: "failure" };
 const solo = { ...batch, name: "Solo", conclusion: "success" };
@@ -72,11 +91,29 @@ assert.equal(rows[2].seconds, null);
 assert.equal(rows[2].runs, 0);
 assert.equal(audit([retry], log([group, "ran 0 tests of the parts third: 0 passed, 0 failed, 0 not run whole"])).warnings.length, 0);
 assert.equal(audit([job], body.replaceAll("tests/a-test.mjs", "tests/gone-test.mjs")).runs.length, 3);
+// A rerun later than the workflow creation must supply its own failure date, or leave it unknown.
+const later = "2026-11-19T12:00:00Z", first = "2026-11-19T11:59:58Z";
+const delayed = { ...job, id: 44, created_at: at, started_at: first, steps: [
+  { ...batch, started_at: later, completed_at: "2026-11-19T12:00:05Z" },
+  { ...solo, started_at: later, completed_at: "2026-11-19T12:00:09Z", conclusion: "failure" }] };
+const laterRuns = audit([delayed], body.replaceAll("11-16", "11-19")).runs;
+assert.deepEqual(laterRuns.map(r => r.at), [later, later, later, later]);
+const laterRows = record({ tests, runs: laterRuns, alone: null, named: new Set(), proof: new Set(), screens: new Set() });
+assert.equal(laterRows[1].last, later);
+assert.equal(laterRows[3].last, later);
+const noStart = { ...delayed, steps: [{ ...batch, started_at: null }] };
+assert.equal(audit([noStart], body).runs[1].at, first);
+assert.equal(audit([{ ...noStart, started_at: "2026-02-30T12:00:00Z" }], body).runs[1].at, null);
+
+// Before #1615 an unterminated diagnostic could hide the genuine result after a false one.
+// Both arrangements would give identical totals and the same overall failure.
+const mixed = body.replace(pass, "---- tests/a-test.mjs failed in 2.3 s (exit 1)\n" + stamp + "progress" + pass)
+  .replace("---- tests/b-test.mjs failed", "---- tests/b-test.mjs passed in 1.1 s\n" + stamp + "progress---- tests/b-test.mjs failed");
 const many = [group];
 for (let i = 0; i < 10001; i++) many.push(start.replace("a-test", i + "-test"), pass.replace("a-test", i + "-test"));
 many.push("ran 10001 tests of the parts rest: 10001 passed, 0 failed, 0 not run whole");
 assert.equal(audit([retry], log(many)).warnings.length, 1);
-for (const invalid of ["", {}, new Error("private text"), "x".repeat(LOG_MAX + 1) + "\n" + body, log(lines.slice(0, -1)),
+for (const invalid of [mixed, "", {}, new Error("private text"), "x".repeat(LOG_MAX + 1) + "\n" + body, log(lines.slice(0, -1)),
   body + "\n" + body, body.replace("parts rest", "parts " + "x".repeat(4096) + " rest"), body.replace(start, ""), body.replace(group, "##[group]Run echo " + command), body.replace(pass, pass + "\n" + stamp + pass),
   body.replaceAll("tests/a-test.mjs", "../path"), body.replace(start, "<tag>"), body.replace("0.1 s", "100000.0 s"),
   body.replace("2.3 s", "-3.0 s"), body.replace("1 passed", "2 passed"), body.replaceAll("b-test", "a-test"), again]) {

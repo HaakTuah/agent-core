@@ -26,6 +26,9 @@ function report(log) {
   const lines = [];
   for (const line of log.matchAll(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z (.*)$/gmu)) {
     const text = line[1];
+    // Older runners could append the true outcome to unfinished child output. Never take
+    // a diagnostic in its place, even where the totals happen to agree.
+    if (active && text.indexOf("---- tests/", 1) >= 0 && /---- tests\/[\w.-]+-test\.mjs (?:passed|failed|ran) in /u.test(text)) return null;
     if (text.startsWith(GROUP)) {
       active = text === GROUP + RUNNER;
       if (active && found) return null;
