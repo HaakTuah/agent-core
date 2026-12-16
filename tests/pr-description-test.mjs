@@ -58,7 +58,7 @@ ok(["An-Owner/the-core#1872", "a-b/c.d#3, then the owner's word"].every(w => wai
   "an item of another repository, <owner>/<repo>#<n>, is an item; one with no owner, a nought, a name led by a dot, a space or a deeper path is in none");
 ok(costMend("x\nSession so far: 1,204 answers (opus); tokens in 3, cache written 4, cache read 5, out 6.\n") === null && costMend(`x\r\n  ${NO_COST}\r\n`) === null,
   "the cost line, or the mark that the script printed none, on a line of its own, is enough");
-ok([costMend("x"), costMend(`see ${NO_COST}`), costMend("No cost line."), costMend(null)].every(m => /Mend: run `node scripts\/session-cost\.mjs`/.test(m ?? "") && m.includes(NO_COST)),
+ok([costMend("x"), costMend(`see ${NO_COST}`), costMend("No cost line."), costMend(null)].every(m => /Mend: run `node scripts\/session-cost\.mjs --usage`/.test(m ?? "") && m.includes(NO_COST)),
   "a description with neither, or the mark inside a line, is to mend, the mend naming the script (from the core's own folder) and the mark");
 ok(numberMend("## What holds it\n\nNone\n") === null && numberMend("x") === null
   && numberMend("## What holds it\n- \"A rule\": held by its check.\n  Number: correction: misread; outcome: asked.\n## Readings taken\nNumber: x") === null,
