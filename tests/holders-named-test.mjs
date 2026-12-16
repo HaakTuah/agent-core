@@ -12,10 +12,11 @@ import { unnamed, unnamedAt } from "../scripts/holders-named.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { baseOf } from "../scripts/holder-form.mjs";
 import { mended } from "../scripts/mend.mjs";
+import { ruleOf } from "../scripts/printer.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
 import { installed } from "../scripts/packages.mjs";
 import { projectIn, text } from "../scripts/holders-scratch.mjs";
-import { scratchDir, withoutGitVars } from "../scripts/scratch-core.mjs";
+import { scratch, scratchDir, withoutGitVars } from "../scripts/scratch-core.mjs";
 
 if (!installed("ajv")) { console.error("FAIL: the core's packages are not installed, so the form of scripts/holders/ cannot be read (ajv). Mend: run `node scripts/install.mjs` first, then run this again"); process.exit(1); }
 
@@ -80,6 +81,27 @@ ok(none.length === 1 && /^the base "" is no commit/u.test(none[0]) && mended(`FA
 const forms = [[["node", "h", "--base", "X"], "X"], [["node", "h", "--base=X"], "X"], [["node", "h", "--list", "--base=X", "--own"], "X"], [["node", "h", "--base"], ""], [["node", "h", "--base="], ""], [["node", "h"], null], [["node", "h", "--basex"], null]];
 const misread = forms.filter(([argv, want]) => baseOf(argv) !== want);
 ok(misread.length === 0, "--base <commit> and --base=<commit> give the commit, either form with none gives \"\" (which then fails), and no --base gives none", JSON.stringify(misread));
+
+// ---- what the printer gives for each kind of failed run ----
+const fixture = scratch("holders-rule-test-");
+const printed = base => fixture.run(fixture.core, "scripts/printer.mjs", process.execPath, "scripts/holders.mjs", "--base", base);
+const invalid = printed("no-such-commit");
+ok(invalid.status === 1 && /the base "no-such-commit" is no commit/u.test(invalid.out) && mended(invalid.out) && !invalid.out.includes("The check scripts/holders.mjs"),
+  "an unreadable base on its own gives its mend without rule text", invalid.out);
+fs.writeFileSync(path.join(fixture.core, "tasks/fixture.md"), "# Fixture\n\n- **A rule without a holder.** Its text.\n");
+fixture.git(fixture.core, "add", "tasks/fixture.md");
+fixture.git(fixture.core, "commit", "-qm", "add a rule");
+const added = printed(fixture.pin);
+ok(added.status === 1 && added.out.includes("is added or changed here and names nothing that holds it") && mended(added.out)
+  && added.out.match(/^From `/gmu)?.length === 1 && added.out.includes("**A rule added or changed names what holds it**."),
+  "the rule for naming a holder is given whole when only that part of the check fails", added.out);
+const gone = "tasks/fixture.md: Gone";
+fs.writeFileSync(path.join(fixture.core, "scripts", "holders", entryFile(gone)), JSON.stringify({ rule: gone, holder: "audit" }));
+const mixed = printed("no-such-commit");
+const fallback = await ruleOf(process.execPath, ["scripts/holders.mjs"], root);
+ok(mixed.status === 1 && /the base "no-such-commit" is no commit/u.test(mixed.out) && mixed.out.includes(`names "${gone}", which is no rule`)
+  && mended(mixed.out) && fallback && mixed.out.includes(fallback),
+  "an unreadable base beside a broken entry keeps both mends and the full set of rules", mixed.out);
 
 console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
 process.exit(failed ? 1 : 0);

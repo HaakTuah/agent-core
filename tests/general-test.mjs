@@ -10,8 +10,9 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { MARK } from "../scripts/guards.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { root, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 600).replace(/\n/g, "\n     ")}`}`); } };
@@ -84,6 +85,12 @@ ok(Boolean(family) && r.status === 0, "a family's name alone, a word in another 
 const bad = spawnSync(process.execPath, [script, "general.json", "--base", "--ext-diff"], { cwd: path.join(tmp, "repo-1"), env, encoding: "utf8" });
 const none = spawnSync(process.execPath, [script, "general.json", "--base", "no-such-commit"], { cwd: path.join(tmp, "repo-1"), env, encoding: "utf8" });
 ok(bad.status === 1 && none.status === 1 && /--base needs a commit/.test(bad.stdout + none.stdout) && mended(bad.stdout) && mended(none.stdout), "a --base that is an option, or no commit, is refused", `${bad.stdout}${bad.stderr}${none.stdout}`);
+const printer = path.join(root, "scripts/printer.mjs");
+for (const [args, mend] of [[["scripts/general.json", "--base", "no-such-commit"], /fetch the base/u], [["missing-general.json"], /name the config's own file/u]]) {
+  const printed = spawnSync(process.execPath, [printer, process.execPath, script, ...args], { cwd: root, env, encoding: "utf8" });
+  ok(printed.status === 1 && mended(printed.stdout) && mend.test(printed.stdout) && !printed.stderr.includes("The check scripts/general.mjs"),
+    `the printer gives the mend for ${args.join(" ")} without rule text`, `${printed.stdout}${printed.stderr}`);
+}
 r = words({}, { "tasks/b.md": "# A module\n\nAsked, he said yes.\n" });
 ok(r.status === 1, "in the floor and the modules the pronoun fails wherever it stands, as before", r.out);
 
@@ -105,6 +112,14 @@ r = words({}, { "floor/a.md": "# The floor\n\nNothing here.\n" }, true, { ...con
 ok(r.status === 1 && r.out.includes("list of phrases a rule may not use is empty") && mended(r.out), "an empty list of phrases fails: it would pass anything", r.out);
 r = words({}, { "floor/a.md": "# The floor\n\nNothing here.\n" }, true, { ...config, phrases: { paths: ["rules"], list: config.phrases.list } });
 ok(r.status === 1 && r.out.includes("not there: rules") && mended(r.out), "a file or folder of the list that is not there fails", r.out);
+const missingPhrases = path.join(tmp, `repo-${n}`), mark = "ab".repeat(16);
+for (const violation of [false, true]) {
+  if (violation) fs.writeFileSync(path.join(missingPhrases, "tasks/b.md"), "For every game.\n");
+  const shown = spawnSync(process.execPath, [script, "general.json"], { cwd: missingPhrases, env: { ...env, [MARK]: mark }, encoding: "utf8" });
+  ok(shown.status === 1 && shown.stdout.includes("not there: rules") && shown.stdout.includes("fits only some projects") === violation
+    && shown.stderr.includes(`${mark}::rules::[]`) === !violation,
+    `missing phrase inputs leave ${violation ? "the word violation's rules available" : "no rule firing"}`, `${shown.stdout}${shown.stderr}`);
+}
 
 // a brief is written as a rule is (tasks/helpers.md; #282): the list reads the starter kit's templates too, and holds
 // a title and a stake that are not real
