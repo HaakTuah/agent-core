@@ -98,7 +98,6 @@ owner's to accept: floor rule 18):
   own folder instead, Windows not under `C:\Windows`) it lets the call through, and the start says so once, with its
   mend, save the last. On the core's #2277 the owner tests whether Codex runs them on Windows;
   the core's `tests/codex-windows-test.mjs` runs just the commands in all three shells.
-- *Starts a session:* not yet documented here (core #907).
 - *Reads a page for another session:* not yet: the adviser's read of its page on subagents, on 10 December 2026,
   found no built-in helper that holds no tool but a read of the web and no field that lists a helper's tools; until the open
   point on the core's #679 is read, a Codex adviser sends such reads to the owner

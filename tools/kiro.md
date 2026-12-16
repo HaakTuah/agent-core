@@ -2,7 +2,7 @@
 
 Read by a session of the tool `kiro`, and by whoever hands Kiro a task or a review. From Kiro's documentation alone
 (kiro.dev, its pages on steering, hooks and the command line, read on 15 November 2026, and on skills, read on 30
-November 2026), as "Each tool's part" in `tasks/tools.md` asks.
+November 2026).
 
 How a review is asked of Kiro by each way:
 - *Side by side:* from its command line, as below, in a fresh session that takes the review's brief, given as
@@ -32,7 +32,6 @@ With none of these, a new chat in its editor is handed the brief.
   (its pages on hooks, kiro.dev, read on 30 November 2026: before a tool, an exit other than 0 blocks it, its stderr
   sent to the agent); what Kiro does with a stop
   hook's exit and words, its documentation does not say, so core #400's run shows it.
-- *Starts a session:* not yet documented here (core #907).
 - *Reads a page for another session:* not yet: the reference of its custom agents, as the adviser read it on 10
   December 2026, gives a definition a `tools` list, and names neither the tool that reads a page nor a built-in helper
   holding it alone (the rest: core #680); until the core has read those, its adviser passes every such read to the owner

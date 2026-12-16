@@ -17,7 +17,7 @@ Its reviews, way by way, in the order a session asks (`tasks/reviews.md`, point 
 
 As a builder (from its documentation, docs.github.com, its pages "Adding repository custom instructions", "About
 GitHub Copilot cloud agent", "Using Copilot in the cloud on GitHub", "Hooks for GitHub Copilot" and "GitHub Copilot
-hooks reference", read on 18 November 2026, as "Each tool's part" in `tasks/tools.md` asks):
+hooks reference", read on 18 November 2026):
 - **What it reads:** the nearest `AGENTS.md` in the folders it works in, so it needs no entry file; its documentation
   names no way to pull a file in, so it opens each file that names itself (`tools/other-builders.md`).
 - **Skills:** .github/skills, .claude/skills and .agents/skills (its page "About agent skills", read on 30 November
@@ -30,7 +30,6 @@ hooks reference", read on 18 November 2026, as "Each tool's part" in `tasks/tool
   `copilot-swe-agent`), by which `scripts/tools-read.mjs` counts it as built by Copilot (`scripts/tool-bots.json`).
 - **Hooks:** repository hooks in `.github/hooks/*.json`, at a session's start and end among others; the starter kit
   writes none yet (#682).
-- *Starts a session:* not yet documented here (core #907).
 - *Reads a page for another session:* not yet: its reference of custom agents' configuration (the adviser's read, 10
   December 2026) lists a definition's `tools` and one alias, `web`, for a fetch and a search both, which its cloud
   agent does not take; what stays open is on #682, and an adviser of its sends such a read to the owner

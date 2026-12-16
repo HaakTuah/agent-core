@@ -2,7 +2,7 @@
 
 Read by a session of the tool `antigravity`, and by whoever hands it a task or a review. Taken from its
 documentation's pages on rules (antigravity.google, read on 15 November 2026), skills (read on 30 November 2026), and
-hooks and condensing (read on 5 December 2026), and nothing else (`tasks/tools.md`, "Each tool's part").
+hooks and condensing (read on 5 December 2026).
 
 Its reviews by each way:
 - *Side by side:* none, with no command line of its known.
@@ -26,7 +26,6 @@ With none of these, a project asks in its editor, a new conversation given the r
   its.
 - **Hooks:** in .agents/hooks.json, at a conversation's start, before and after a tool and a model call, and at a
   stop (its page "Hooks", read on 5 December 2026); the starter kit writes none yet (core #681).
-- *Starts a session:* not yet documented here (core #907).
 - *Reads a page for another session:* not yet, its documentation on helpers unread: a read its adviser is asked for
   goes to the owner, as `tasks/ways.md` says where a part names no helper.
 - *Condenses at:* not stated: it condenses older turns into a checkpoint as a conversation nears the model's context
