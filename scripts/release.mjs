@@ -28,19 +28,12 @@
 //                                     workflows are not those of main's newest commit, --head, on that commit where
 //                                     nothing that ships changed since and the checks in --head-runs, the same answer
 //                                     for it, have passed (tagged); without the five it cuts nothing
-//   node scripts/release.mjs --trial <sha> --adoption <measure> [--repo <owner>/<name>]... [<before> <after> --sync <reading> --draft <reading>]...
-//                                     writes the trial's record for the commit <sha>, with what adoption.mjs --at <sha>
-//                                     printed, outside every repository (#1113): for each project tried, the file
-//                                     check.mjs --verdicts wrote before the update and the one after, each outside
-//                                     every repository, counted, and after them, with --sync, which each pair needs, the file with what
-//                                     pure-sync.mjs --trial <sha> printed of its sync, read as a reading that holds no
-//                                     cut, with the copy its runs before started from (#1261); none where no project that takes the core allowed a
-//                                     trial, which it refuses where scripts/state-report.mjs --projects (given each --repo, for where gh lists none) finds one of
-//                                     the owner's own; where the trial holds the cut, it says how the runs are taken,
-//                                     the baseline from a clone of the core where the copy cannot (#1244); and after
-//                                     each pair, with --draft, the file with what trial-draft.mjs printed of the draft
-//                                     of its sync, or of why none was opened (its `none` form), the
-//                                     owner's own projects each given one (#1334)
+//   node scripts/release.mjs --trial <sha> --adoption <measure> [--repo <owner>/<name>]... [--run <run id> (--sync <reading> --draft <reading>)...]
+//                                     the daily try's counts at <sha> from one run of own-look.yml on main (#2023),
+//                                     with each project's pure-sync.mjs --trial reading and trial-draft.mjs reading,
+//                                     and what adoption.mjs --at <sha> printed, outside every repository. Only where
+//                                     state-report.mjs --projects finds no active project of the owner's own, omit --run
+//                                     and the readings. Where gh lists none, --repo names each repository to read.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";

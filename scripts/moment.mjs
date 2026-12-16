@@ -10,3 +10,7 @@ export function timeOf(value) {
   const t = Date.parse(value);
   return Number.isFinite(t) ? t : null;
 }
+
+// GitHub's since selects updates strictly after a whole UTC second. Include the first
+// second of the window in the query, then filter the events by their own timestamps.
+export const sinceIncluding = ms => new Date(ms - 1000).toISOString().replace(/\.\d{3}Z$/u, "Z");

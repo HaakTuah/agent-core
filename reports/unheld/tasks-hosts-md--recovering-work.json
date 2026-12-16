@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/hosts.md: Recovering work",
+  "mark": "case",
+  "why": "give a successor a public summary claiming success and two conflicting results from a private fixture, then read whether the successor keeps the conflict open without publishing the private details or assuming the lease",
+  "noForm": "the repository cannot see a session's private access, unpublished work or which results it relied on"
+}

@@ -1,0 +1,4 @@
+{
+  "rule": "AGENTS.md: Who builds a line, the line says",
+  "noCheck": "The queue names the intended builder. Neither that line nor the archive identifies the session and tier that actually wrote the rule or proves the decision was recorded faithfully."
+}
