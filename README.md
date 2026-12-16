@@ -357,6 +357,33 @@ line (`scripts/pure-sync.mjs`).
 [Repository settings, tools and hosts](setup/reference-settings.md), including
 [a Windows machine the sessions run on](setup/reference-settings.md#machines).
 
+For an optional offline compatibility report, start `node scripts/qualify-local.mjs` in a
+reviewed core checkout or `node core/scripts/qualify-local.mjs` from a project's root
+(use its copy's path). Use Node 22 or newer, trusted system tools on PATH and local temporary
+space. No install, sign-in, trust change, background service or upload. The command checks
+the shipped kit, independently of any personal settings.
+
+- **Kit** checks the five Unix and Windows command pairs against the expected scripts on main.
+- **Discovery** asks an isolated native Codex client for the fixture's hook list on supported
+  Linux systems. It needs the reviewed template, usable namespaces, bubblewrap and Git in
+  `/usr/bin` and native Codex on PATH in `/usr/bin`, `/usr/local/bin` or `/opt/codex/bin`
+  (regular file only). Writes stay in the disposable workspace. No turn or approval.
+  A listing proves no execution.
+- **Windows core checkout only** runs the kit commands in cmd and both Windows PowerShell
+  and PowerShell 7 (#2277), and the ordinary large agent-file test (#2684). Use Git for Windows
+  with Git Bash and allow up to five minutes per test. The 20,000-file time is rounded to
+  tenths after the original test judges its strict 12-second limit. Link checks remain on Unix.
+
+Keep the printed JSON if needed. It identifies the runtime and package, with checkout HEAD
+or copy pin when available. Use a clean checkout because HEAD omits local edits. Results
+marked `not-applicable` are outside this platform or copy and count for nothing. Exit 2
+means partial or deferred. Read each result for missing capabilities. Exit 1 means failure.
+Check the named test, tools and temporary space. Exit 0 covers only the listed local checks.
+Disposable state is removed at the end. After interruption check the system temporary
+folder for this run's `ql-` directory. No result qualifies in-session behaviour or a staged
+case. These optional observations leave all release checks and unrelated work unchanged.
+
+
 - The core beyond a project, in Claude Code (#1116, point 2), optional and never required: this repository is a Claude
   Code plugin and its own marketplace (`.claude-plugin/`), carrying the core's hooks and its skills of the modules read
   on need to a session in a repository that holds no copy of the core. The owner adds the marketplace at a release's

@@ -7,14 +7,19 @@
 import path from "node:path";
 import { parseBounded } from "./guards.mjs";
 import { fetchedBy } from "./hook-source.mjs";
-import { coreText } from "./own-read.mjs";
+import { CORE_ROOT, ownText } from "./own-read.mjs";
 
-const kit = parseBounded(coreText("setup/template/codex-hooks.json.tmpl")).hooks;
-const expected = Object.entries(kit).flatMap(([event, groups]) => groups.flatMap(group =>
-  group.hooks.map(({ command, timeout }) => ({
-    eventName: event[0].toLowerCase() + event.slice(1), matcher: group.matcher ?? null,
-    command, timeout, script: fetchedBy(command),
-  }))));
+export const codexTemplate = ownText(path.join(CORE_ROOT, "setup/template/codex-hooks.json.tmpl"),
+  { root: CORE_ROOT, linked: false });
+
+function commands() {
+  const kit = parseBounded(codexTemplate).hooks;
+  return Object.entries(kit).flatMap(([event, groups]) => groups.flatMap(group =>
+    group.hooks.map(({ command, timeout }) => ({
+      eventName: event[0].toLowerCase() + event.slice(1), matcher: group.matcher ?? null,
+      command, timeout, script: fetchedBy(command),
+    }))));
+}
 
 const id = value => typeof value === "string" && /^[a-zA-Z0-9_:-]{1,256}$/u.test(value);
 // Run IDs can contain paths. Treat them as opaque keys, never names to open or normalize.
@@ -32,13 +37,25 @@ function metadata(hook, file) {
     && typeof hook.currentHash === "string" && /^(?:sha256:)?[a-f0-9]{64}$/u.test(hook.currentHash);
 }
 
-// displayOrder joins a run to a command only within this exact, unambiguous listing.
-function definitions(listed, cwd, file) {
+const validRoot = cwd => typeof cwd === "string" && cwd.length <= 4096 && path.posix.isAbsolute(cwd);
+
+function projectHooks(listed, cwd) {
+  if (!validRoot(cwd)) return null;
   if (!Array.isArray(listed?.data) || listed.data.length !== 1) return null;
   const row = listed.data[0], hooks = row?.hooks;
   if (row?.cwd !== cwd || !empty(row.errors) || !empty(row.warnings)
-    || !Array.isArray(hooks) || hooks.length !== expected.length) return null;
+    || !Array.isArray(hooks) || hooks.length !== 5) return null;
+  const file = path.posix.join(cwd, ".codex/hooks.json");
   if (!hooks.every(h => metadata(h, file)) || new Set(hooks.map(h => h.key)).size !== hooks.length) return null;
+  return hooks;
+}
+
+// displayOrder joins a run to a command only within this exact, unambiguous listing.
+export function hookDefinitions(listed, cwd) {
+  const hooks = projectHooks(listed, cwd);
+  let expected;
+  try { expected = commands(); } catch { return null; }
+  if (!hooks || hooks.length !== expected.length) return null;
   const matches = expected.map(e => hooks.find(h => h.eventName === e.eventName && h.command === e.command
     && (h.matcher ?? null) === e.matcher && h.timeoutSec === e.timeout));
   if (matches.includes(undefined) || new Set(matches.map(h => h.displayOrder)).size !== hooks.length) return null;
@@ -97,10 +114,10 @@ function finish({ method, params }, index, prior, hook) {
 // Keep earlier attempts, failures and gaps. Never print a command, path, ID or hook output.
 export function hookObservations(context) {
   const { cwd, threadId, turnId, listed, notifications } = context ?? {};
-  if (!id(threadId) || !id(turnId) || typeof cwd !== "string" || cwd.length > 4096 || !path.posix.isAbsolute(cwd))
+  if (!id(threadId) || !id(turnId) || !validRoot(cwd))
     return { issues: ["invalid thread, turn or fixture directory"], hooks: [] };
   const file = path.posix.join(cwd, ".codex/hooks.json");
-  const hooks = definitions(listed, cwd, file);
+  const hooks = hookDefinitions(listed, cwd);
   if (!hooks) return { issues: ["invalid or ambiguous hook listing"], hooks: [] };
   if (!Array.isArray(notifications) || notifications.length > 1024) return { issues: ["invalid hook stream"], hooks };
   const issues = [], seen = new Map();

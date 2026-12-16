@@ -269,6 +269,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      Only the Unix kit commands match. Output omits commands, paths, IDs and entry text. limits: one directory,
      five definitions, 1,024 notifications, 64 entry kinds per notification, 256 characters per ID and 4,096 per
      directory or hook key. No network requests. hostile tests: `tests/codex-hook-observations-test.mjs`.
+   - local fixture results (`scripts/qualify-local.mjs`, `scripts/qualify-local-codex.mjs`).
+     Only fixed checks, local revision and measurements. No child log or ID is printed.
+     limits: 256 bytes of Git HEAD in 5 s, 1 MiB per stream and 300 s per Windows test,
+     1 MiB of app-server v2 output, 128 messages, 200 JSON levels and 256 characters
+     per thread ID in 15 s. No network. hostile tests: `tests/qualify-local-test.mjs`,
+     `tests/qualify-local-codex-test.mjs`.
    - a GitHub Actions jobs export supplied on standard input (`scripts/ci-observations.mjs`). Numeric job, run and
      attempt IDs, commit hashes, final conclusions and timestamps supply observations. Job names, commands, paths and
      runner details are ignored. limits: 64 MiB across all the pages, 200 JSON nesting levels, no network requests. hostile tests:
