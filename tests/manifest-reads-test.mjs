@@ -117,6 +117,8 @@ ok(m.taken.has("a.md") && m.taken.has("b.md") && m.notTaken.get("g.md") === "no 
   const own = facts(kit("`a.md`"), [".kiro/specs/a.md", ".github/copilot-instructions.md", "GEMINI.md"]);
   ok(placeOf("kiro.md", own).take && placeOf("copilot.md", own).take && placeOf("antigravity.md", own).take && !placeOf("kiro.md", own).choice && [...facts(kit("`a.md`"), [".agents/skills/mine/SKILL.md"]).tools].join() === "antigravity.md", "a file of a tool's own folder takes its module, never asked");
   const toolsOf = files => [...facts(kit("`a.md`"), files).tools].join();
+  ok(toolsOf(["pkg/.agent", "x.agents/a", "pkg/.agents-old/a", "app/GEMINI.md/a", "app/xGEMINI.md", "app/.github/hooks/h.json"]) === "",
+    "a tool folder must be a whole folder, GEMINI.md a whole filename and Copilot's hooks at the root");
   ok(toolsOf(["app/GEMINI.md"]) === "antigravity.md" && toolsOf(["pkg/.agents/rules/a.md"]) === "antigravity.md" && toolsOf(["a/b/.agent/x.md"]) === "antigravity.md" && toolsOf([".kiro-x/a"]) === "" && toolsOf(["gemini.md"]) === "" && toolsOf(["src/.kiro/a.md"]) === "" && toolsOf([".kiro/skills/core-Foo/SKILL.md"]) === "kiro.md", "Antigravity's files count at any depth, as path parts; Kiro's and Copilot's at the root; a skill the kit does not write counts as the project's own");
   ok(toolsOf(["core/.agents/skills/core-tasks-reviews/SKILL.md", "core/GEMINI.md", "core/.kiro/x.md"]) === "" && toolsOf(["core/.agents/a.md", "app/GEMINI.md"]) === "antigravity.md" && toolsOf([".github/hooks/h.json"]) === "copilot.md", "the core's own copy holds no project's tool file; Copilot's hooks folder counts");
   // (the tools a project uses, by which the kit writes a tool's own parts: a file of its own, as above, or a row of the
@@ -205,9 +207,22 @@ ok(m.taken.has("a.md") && m.taken.has("b.md") && m.notTaken.get("g.md") === "no 
   ok(core.includes("game-design.md") && core.includes("claude.md") && core.includes("work-flow.md") && !core.some(n => !n.endsWith(".md")), "the core's modules are read from its folders", core.join());
 }
 
+const core = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// The kit sees index paths too deep to check out. Holding every prefix of this one takes over 130 MiB (#2443).
+const deep = spawnSync(process.execPath, ["--max-old-space-size=64", "--input-type=module", "-e", `
+  import assert from "node:assert/strict";
+  import { toolsUsed } from "./scripts/manifest-reads.mjs";
+  const dir = "d/".repeat(12000);
+  const used = name => [...toolsUsed({ files: [dir + name] })];
+  assert.deepEqual(used(".agents/rules/a.md"), ["antigravity.md"]);
+  assert.deepEqual(used("GEMINI.md"), ["antigravity.md"]);
+  assert.deepEqual(used("other.md"), []);
+`], { cwd: core, encoding: "utf8" });
+ok(deep.status === 0,
+  "the kit recognises tool files on deep index paths within a 64 MiB heap", deep.stdout + deep.stderr);
+
 // a project staged with the core's own files as its copy
 const root = scratchDir("manifest-reads-");
-const core = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 try {
   fs.mkdirSync(path.join(root, "core"));
   for (const d of ["scripts", ".packages", "roles", "tasks", "tools", "kinds", "floor"]) fs.cpSync(path.join(core, d), path.join(root, "core", d), { recursive: true });

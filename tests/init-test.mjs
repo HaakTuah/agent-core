@@ -551,6 +551,20 @@ ok(q.status === 0 && fs.readFileSync(path.join(q.dir, ".github/workflows/preview
   "a game served by the host's pages gets its preview.yml, and a project with versions Dependabot cannot see its versions.yml and the config it names, with no entry yet (#1095, point 6)", q.out.slice(0, 400));
 ok(q.status === 0 && !fs.existsSync(path.join(q.dir, PAGE)), "a project not started from an outline gets no purpose page (#1867, point 2)");
 ok(q.status === 0 && !fs.existsSync(path.join(q.dir, ".github/workflows/codeql.yml")) && !fs.existsSync(path.join(q.dir, ".github/workflows/licences.yml")) && !fs.existsSync(path.join(q.dir, ".github/workflows/signatures.yml")) && fs.existsSync(path.join(q.dir, "checks/licences.json")), "a private project without npm gets no call to CodeQL, the licence workflow or the signature check, and still its licence config", q.out.slice(0, 400));
+ok(q.status === 0 && q.out.includes("core/setup/reference-reviews.md#private-repositories"),
+  "the private setup points to the reference guide in the installed copy", q.out);
+{
+  // Keep the current installer in the working tree while --at chooses a pin without the split guides or checklist.
+  git(core, "rm", "-q", "setup/reference-reviews.md", "setup/reference-settings.md", "scripts/owner-settings.mjs");
+  git(core, "commit", "-q", "-m", "a pin without the split setup guides or checklist");
+  const earlier = git(core, "rev-parse", "HEAD");
+  git(core, "reset", "-q", "--hard", pin);
+  const old = project("private-earlier-pin", "--owner", "x", "--private", "--at", earlier);
+  ok(old.status === 0 && !old.out.includes("core/setup/reference-reviews.md") && !old.out.includes("core/setup/reference-settings.md")
+    && old.out.includes('core/README.md#how-a-project-takes-the-core, under "A private repository"')
+    && old.out.includes("Left for the owner: see core/README.md#setting-up-the-owners-part"),
+    "an older private pin gets the installed README references even when the current installer has the split guides", old.out);
+}
 if (q.status === 0) {
   const qManifest = fs.readFileSync(path.join(q.dir, "core-manifest.md"), "utf8"), left = q.out.split("\n");
   ok(GAME_ROWS.every(([slot, what]) => qManifest.includes(`\n| *${slot}* | FILL IN: ${what} |\n`) && left.some(l => /^  core-manifest\.md:[0-9]+: /.test(l) && l.endsWith(`: ${what}`))),

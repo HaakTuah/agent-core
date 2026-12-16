@@ -4,11 +4,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { mock } from "node:test";
 import { pathToFileURL } from "node:url";
-import { loadedBy, root as core } from "../scripts/scratch-core.mjs";
+import { inTime, loadedBy, root as core } from "../scripts/scratch-core.mjs";
 import { ok, done, tmp, env, git, write, repo, description, run, trees } from "../scripts/before-ready-scratch.mjs";
 import { copyAt } from "../scripts/bug-fails-first.mjs";
 import { copyOf, takeAway as removeCopies } from "../scripts/mutate.mjs";
 import { checkRun, Unprepared } from "../scripts/replay-run.mjs";
+import { RETRIED } from "../scripts/removal-retries.mjs";
+import { adoptionAnswerOf } from "../scripts/trial-adoption.mjs";
 
 // Keep a worktree left for recovery inside this test's own temporary folder.
 for (const name of ["TMPDIR", "TEMP", "TMP"]) env[name] = process.env[name] = tmp;
@@ -264,12 +266,64 @@ fs.writeFileSync(other + "-path", home);
   } finally { errors.mock.restore(); }
 }
 {
+  const scratch = fs.mkdtempSync(path.join(tmp, "refused-"));
   const fault = mock.method(fs, "rmSync", () => { throw new Error("refused"); });
   const errors = mock.method(console, "error", () => {});
   let status;
-  try { status = takeAway([], path.join(tmp, "scratch"), []); } catch (e) { status = e; }
+  try { status = takeAway([], scratch, []); } catch (e) { status = e; }
   finally { errors.mock.restore(); fault.mock.restore(); }
-  ok(status === 1 && errors.mock.calls.length === 1, "a scratch removal failure gives a status and preserves earlier exceptions");
+  ok(status === 1 && errors.mock.calls.length === 1 && fault.mock.calls.length === 1,
+    "a non-retryable scratch removal failure gives a status without retrying");
+}
+// Simulate a transient refusal and change the filesystem while the caller is waiting. The stub models
+// an internal retry too, so a native rmSync retry would delete the changed directory or its new contents.
+const retrySource = repo("retry-source");
+git(retrySource, "commit", "-qm", "retry fixture", "--allow-empty");
+for (const change of ["new work", "replacement", "none", "held"]) {
+  const scratch = fs.mkdtempSync(path.join(tmp, "retry-")), copies = [];
+  const copyDir = path.join(scratch, "copy"), original = scratch + "-original", work = path.join(scratch, "work");
+  const made = copyAt(retrySource, "HEAD", [], copyDir, [], copies);
+  const tree = path.join(copyDir, "base");
+  const between = () => {
+    if (change === "replacement") {
+      fs.renameSync(scratch, original);
+      fs.mkdirSync(scratch);
+    }
+    if (change === "new work") fs.writeFileSync(work, "keep");
+  };
+  const fault = Object.assign(new Error("held"), { code: "EPERM" }), rm = fs.rmSync;
+  let attempts = 0, status;
+  const waits = mock.method(Atomics, "wait", between);
+  const removal = mock.method(fs, "rmSync", (at, options) => {
+    if (at !== scratch) return rm(at, options);
+    attempts++;
+    if (change === "held") throw fault;
+    if (attempts === 1) {
+      if (!options.maxRetries) throw fault;
+      between();
+    }
+    return rm(at, options);
+  });
+  const errors = mock.method(console, "error", () => {});
+  try { status = takeAway(copies, scratch, []); }
+  finally { errors.mock.restore(); removal.mock.restore(); waits.mock.restore(); }
+  const delay = waits.mock.calls.map(call => call.arguments[3]);
+  const removedCopy = made?.dir === tree && copies.length === 0 && !fs.existsSync(tree) && trees(retrySource) === 1;
+  const detail = JSON.stringify({ status, attempts, delay, removedCopy, scratchExists: fs.existsSync(scratch),
+    messages: errors.mock.calls.map(call => call.arguments[0]) });
+  if (change === "none") {
+    ok(status === 0 && attempts === 2 && delay.join() === String(RETRIED.retryDelay) && removedCopy && !fs.existsSync(scratch),
+      "a transient scratch refusal retries once after checkout removal, without removing the checkout again", detail);
+  } else if (change === "held") {
+    ok(status === 1 && attempts === RETRIED.maxRetries + 1 && delay.length === RETRIED.maxRetries &&
+      delay.every((ms, i) => ms === RETRIED.retryDelay * (i + 1)) && removedCopy && fs.existsSync(scratch),
+      "a persistent hold exhausts the shared retry budget and keeps the scratch directory", detail);
+  } else {
+    const kept = change === "new work" ? fs.existsSync(work) && fs.readFileSync(work, "utf8") === "keep" :
+      fs.existsSync(original) && fs.existsSync(scratch);
+    ok(status === 1 && attempts === 1 && delay.length === 1 && removedCopy && kept && errors.mock.calls.length === 1,
+      `${change} during the retry wait stops cleanup and keeps the directory for recovery`, detail);
+  }
 }
 // A refused removal must fail a completed measurement without replacing a setup exception.
 {
@@ -282,6 +336,49 @@ fs.writeFileSync(other + "-path", home);
   const { measure } = await import(pathToFileURL(path.join(source, "scripts/adoption.mjs")).href);
   const sha = git(source, "rev-parse", "HEAD").trim();
   ok(measure(sha, tmp).verdict === "attached: yes" && trees(source) === 1, "a completed measurement returns its verdict after removing its worktree");
+  const cli = path.join(source, "scripts/adoption.mjs");
+  for (const mode of ["clean", "held", "unread", "changed"]) {
+    // Enter the CLI branch in an isolated process. Inject only faults of the final scratch removal.
+    const result = inTime(`import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+const mode = ${JSON.stringify(mode)}, cli = ${JSON.stringify(cli)}, rev = ${JSON.stringify(sha)};
+const { mkdtempSync, readdirSync, rmSync } = fs, out = [], err = [];
+let scratch, attempts = 0;
+fs.mkdtempSync = (...args) => scratch = mkdtempSync(...args);
+fs.readdirSync = (dir, ...args) => {
+  if (dir === scratch && mode === "unread") throw new Error("unreadable fixture");
+  return readdirSync(dir, ...args);
+};
+fs.rmSync = (dir, ...args) => {
+  if (dir !== scratch) return rmSync(dir, ...args);
+  attempts++;
+  if (mode === "held" || mode === "changed") throw Object.assign(new Error("held by fixture"), { code: "EPERM" });
+  return rmSync(dir, ...args);
+};
+Atomics.wait = () => {
+  if (mode === "changed") fs.writeFileSync(path.join(scratch, "work"), "keep");
+};
+console.log = line => out.push(line);
+console.error = line => err.push(line);
+process.argv = [process.execPath, cli, "--at", rev, "--against", rev];
+await import(pathToFileURL(cli).href);
+process.stdout.write(JSON.stringify({ scratch, attempts, status: process.exitCode ?? 0, out: out.join("\\n"), err: err.join("\\n") }));
+process.exitCode = 0;`, { cwd: source });
+    const { scratch, attempts, status, out, err } = JSON.parse(result ?? "{}");
+    const record = adoptionAnswerOf(out, sha).adoption;
+    if (mode === "clean") {
+      ok(status === 0 && attempts === 1 && record?.verdict === "attached: yes" && !fs.existsSync(scratch),
+        "adoption prints a readable record after successful cleanup", result);
+    } else if (mode === "held") {
+      ok(status === 1 && attempts === RETRIED.maxRetries + 1 && record?.verdict === "attached: yes" && /held by fixture/u.test(err) && fs.existsSync(scratch),
+        "adoption preserves its readable record and fails if verified scratch stays held", result);
+    } else {
+      const kept = scratch && fs.existsSync(scratch) && (mode !== "changed" || fs.readFileSync(path.join(scratch, "work"), "utf8") === "keep");
+      ok(status === 1 && out === "" && attempts === Number(mode === "changed") && /Mend:/u.test(err) && kept,
+        `adoption retains ${mode} scratch and emits no record when ownership cannot be confirmed`, result);
+    }
+  }
   {
     const at = fs.mkdtempSync(path.join(tmp, "registration-")), tree = path.join(at, `core-${sha.slice(0, 12)}`);
     const open = fs.openSync;

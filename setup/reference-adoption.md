@@ -1,0 +1,161 @@
+# Taking the core into a project
+
+## Starting or migrating
+
+Read the [owner’s guide](owner-guide.md) for the decisions and the [starter kit](starter-kit.md)
+for commands and options. The same kit works in an empty repository and alongside existing code.
+For another owner's project, start at the newest release, including the script you run. Keep the
+clone separate from your project. Check the Git minimum in the kit and the Node minimum in
+[.node-least](../.node-least). The scripts also use npm and tar.
+
+Inspect the staged diff. The kit names the files it left alone and the lines you need to fill in.
+Read the settings [only the owner gives](reference-settings.md). A verdict of `attached: yes`
+means the copy passed the attachment checks. For an existing project, the first task is still
+[reading the project against the core](../tasks/core-reading.md). The kit records that reading
+itself where there is nothing to read. The release trial measures time to attachment in an empty
+repository and the bytes a builder reads at startup (`scripts/adoption.mjs`).
+
+## Updating a copy
+
+In a project already on the core, check for changes with `node core/scripts/core-moved.mjs --dry`.
+For a routine update, run `node core/scripts/sync.mjs` from the project root on a branch of its own.
+Read the [sync notes](sync-notes.md) the script names, inspect what changed and follow its instructions
+for the separate steps. See [the release policy](#what-a-project-follows) before updating a copy
+older than release-1. If a library carries the copy, update it there (point 8).
+
+## How a project takes the core
+
+1. **An exact copy under `core/`** (or the folder the manifest's `Core:` line names, or carried by a library of the
+   project's: point 8), pinned to one commit of this repository and never edited by hand: everything but
+   `reports/`, the dated reports of this repository's own changes, `words/`, the record of the owner's word behind the
+   archive, `tests/`, the tests of the core's own scripts, and the core's own rules in `AGENTS.md`, `CLAUDE.md` and
+   `core-changes/`. Each stays here alone from the pin whose `.gitattributes` first leaves it out (core archive 165,
+   #252, #527, #2590, #692). The packages of other publishers its scripts run are never in the copy: its
+   `.packages/package-lock.json` names each, at one exact version, and `core/scripts/install.mjs` installs them from
+   npm's registry into `core/.packages/node_modules/`, which the copy's `.gitignore` keeps out of git (a dot folder, so
+   that no workspace pattern of the project's own package list takes the copy's package list in): the sync runs it after
+   it writes the copy, a session's start runs npm's own install where what is installed is not what the lock file names
+   and the copy's npm files are `main`'s own (the work-saved hook), and each of the core's workflows a project calls
+   runs it before its checks; run from the copy in a project's own job, a check installs what it needs itself first,
+   and where that cannot be made says, as a warning, that it did not run and why, failing nothing (#654, #1093). The
+   parser's packages, whose grammars carry far more than a reader runs, have a lock file of their own in
+   `.packages/parser/`, installed only where a job names it (`install.mjs parser`, or `all`, as the sync runs it and
+   the copies check's job, which runs the shape check; #719): a session's start installs the first alone, and a check
+   that needs the parser installs it itself in a copy, as above; in the core it says so, with its mend. The type
+   check's compiler with Node's types, and Pyright, have one of their own too, in `.packages/types/`, installed only
+   where a job names it (`install.mjs types`, never by `all`: the core's own job, and the copies check's job in a
+   project that holds a config of the type check, `.github/types.json` or Python's `.github/types-python.json`, which
+   a sync's steps write; `scripts/types.mjs`, #1110). The first's
+   devDependencies, which only the core's own tests run, a copy never installs. A change reaches a project only through a sync PR there, made by `core/scripts/sync.mjs`, which, once the copy
+   is written, writes what the core owns by the one process a new project's starter kit uses too (`scripts/converge.mjs`;
+   `core-changes/projects.md`, "One process takes the core in"). A pure sync (only the copy, its pins and what that process writes or takes out, its head on a branch of the
+   project's own repository, as `scripts/pure-sync.mjs` proves, run from a checkout of this repository's `main` and never from
+   the PR's own copy) gets no review of its own, since the core's PR reviewed what it carries (floor rule 8), and is
+   merged by hand at the head that script names, never by auto-merge; one that also fixes the project's pointers into
+   core files the sync moved or removed is reviewed like any PR. Where a change to the core asks something of the
+   project itself (a row of its manifest, a line of a rule file, a workflow), an entry of the sync notes says so
+   (`setup/sync-notes.md`, each entry a file of `setup/sync-notes/`, read whole by `scripts/sync-notes.mjs`), and its
+   step of the same name in `scripts/steps/` tells it done or not (`scripts/steps.mjs`); the sync script prints the entries a sync brings, then every
+   step not done, what the steps' writers wrote where a script does a step exactly, set aside in a git stash to commit
+   in a PR of its own once the sync is merged (`scripts/steps.mjs --write --aside`; #1091), or, where a file a writer
+   writes holds what the sync changed, put back with the command to run once it merges (#1259), every difference from what
+   the starter kit writes today, save the words of the project's own that the one process keeps (`scripts/fresh.mjs`), where the owner's
+   inbox is (`scripts/inbox.mjs`), what its labels and openers lack (`scripts/labels.mjs`), the settings only the owner
+   gives where the sync brings one the old copy's list did not hold (`scripts/owner-settings.mjs`; "Setting up (the
+   owner's part)"), what the project holds twice or against the core (`scripts/twice.mjs`), once, where the check of a commit's address is new to the project, how many commits its main already holds under another address (`scripts/history-addresses.mjs`; a number alone), the line `Read for it:`
+   (`scripts/reading.mjs`) and, last, one line that says whether the project then holds the core whole and wired,
+   `attached: yes` or `attached: no` with how many things stand in the way (`scripts/attached.mjs`, which lists each with
+   its mend when a session runs it), for the sync PR's description, and each is done in a PR of its own once the sync is merged, nothing waiting on it (`core-changes/projects.md`'s "A
+   release says what it asks, step by step"). The core's
+   `core.yml`, which the project calls on every PR as a required check, fails one whose `core/` differs from the core at
+   its pin, entry by entry by git's object ids and types, as `pure-sync.mjs` compares too: a file's content, a link or a
+   submodule, but not the executable bit, which a copy made on Windows by an older sync records for no file; from #1093
+   the sync records the bits the core marks, and `pure-sync.mjs` refuses one the core does not mark. The
+   first copy is the sync script's too, run from a clone of this repository once the manifest is written (the script's
+   header says how); the copy's own `.gitattributes` keeps every line ending as it is.
+
+   ### What a project follows
+
+   A project follows the core's `main`, or its releases (core archive 195). A release is a tag `release-N` on
+   a commit of `main`, cut by this repository's `release` workflow by itself as its trial's record merges, or in its
+   daily run where one was held, on the criteria the owner set, only where that commit's checks have passed and its
+   trial on a real project, with the draft of its sync in each of the owner's own projects, found no check it broke
+   (`core-changes/releases.md`'s "A release is cut on the owner's word"; `scripts/release.mjs`). A project whose *owner's
+   account* is not the account the core is under follows the releases, unless its manifest's *follows* row says `main`;
+   the projects of the core's own owner follow `main`, unless theirs says `releases` (`scripts/releases.mjs`). Following
+   `main`, the sync script and the core-moved check take its newest commit whose checks all passed, never one ahead of
+   them, since a pull request merges here without being brought up to date (floor rule 12; `greenMain` in
+   `scripts/releases.mjs`; #733). Following the releases, the sync script takes the newest release past the project's pin and nothing in between, and wherever
+   the core documentation or a script says the core has moved, it has moved only when such a release is cut and asks a sync of the
+   project (below); a full SHA still takes any commit of `main`, but such a sync is no pure sync there: it is reviewed
+   like any PR (core archive 201). Why: a pure sync brings scripts, hooks and workflows that no review in the project
+   reads (floor rule 8), so what another owner's project runs was reviewed in the core alone, and its owner takes only
+   what the core's owner chose to hand on. So that nothing of the core's newer than a release runs in such a project's
+   sessions either, its merger runs `scripts/pure-sync.mjs` from a checkout of the release the sync moves to, itself a
+   commit of `main` (floor rule 8; a sync to a commit that is no release is no pure sync, and any check of it is run
+   from the core's `main`), and its first copy is made from a clone at a release.
+   A copy older than release-1 holds a sync script that knows no release and, run with no SHA, takes the core's
+   newest `main`: such a project syncs once with the release's full SHA (`node core/scripts/sync.mjs <its SHA>`), which
+   the core's owner names when handing the release on and `scripts/release.mjs` prints with each release, and from then
+   on its new script takes the releases by itself (#365).
+
+   **A release that brings nothing a project takes asks no sync of it** (#242 and #342; core archive 224 and 245). By
+   default every release past a project's pin is synced. Where the pin is the release just before the newest and nothing
+   the project takes changed between the two, the project stays at its pin: `scripts/sync.mjs` says so and changes
+   nothing, and `scripts/core-moved.mjs` opens no issue (`staysAt` in `scripts/releases.mjs`). What it takes is every
+   file of the core but what never matters to it, a list exact and short: a module its manifest leaves out
+   ("The manifest's format"), the tests of the core's own scripts (`tests/`, which the copy leaves out,
+   and `scripts/*-test.mjs`, where releases before #527 held them), the core's own issue forms (`.github/ISSUE_TEMPLATE/`), and the core's own files that no project
+   reads, each named (#342): its queue, `QUEUE.md`, and the workflows no project can call, `own-description.yml`,
+   `own-look.yml`, `own-model-checks.yml`, `own-security-review.yml`, `own-security-review-start.yml`, `release.yml`, `size.yml` and `tests.yml` under `.github/workflows/`
+   (`OWN_FILES` in `scripts/releases.mjs`). In doubt it syncs: a change that cannot be read is a change, and a module is
+   taken where the list forgot it or the line says "all" or cannot be read. One release at most is passed over, since
+   the upgrade test proves a sync from each of the last two (`tests/upgrade-test.mjs`): at the next release the
+   project syncs, whatever that one changes. It does not mean the copy is ever partial (it stays whole and exact at its
+   pin, which `core.yml` checks as before), nor that a project following `main` waits, nor that a full SHA is refused.
+   Reason: every release moved every pin, and a sync pull request's checks are paid minutes in a private repository, for
+   a release that may bring it nothing. Held by `tests/releases-test.mjs`, `tests/core-moved-test.mjs` and
+   `tests/upgrade-test.mjs`.
+2. **A manifest,** `core-manifest.md` at its root ([format](../README.md#the-manifests-format)): the pin, the project's kinds, its names for
+   the core's words, and a row for each slot it fills otherwise than the core reads it or leaves it ([slots](../README.md#slots)). Every
+   session reads it at the start. The copies workflow runs `scripts/manifest-reads.mjs` on every pull request.
+   It reports an unreadable line or a module an old list neither takes nor leaves out with a reason. Nothing fails.
+3. **Pointer lines:** its `AGENTS.md` names the manifest and every file a builder reads at the start of every task, each
+   on a line of its own, and the reading script for any other role and for the modules a task calls for
+   (`core/scripts/reading.mjs`; Claude Code imports the lines through `CLAUDE.md`, Kiro and Antigravity through the entry files the starter
+   kit writes where the project uses them (#2370), each held to that list by `core/scripts/entry-files.mjs`; any other tool reads them because `AGENTS.md`
+   says to: `core/tasks/tools.md`),
+   and keeps a "Review guidelines" section pointing to `core/roles/shared/review-guidelines.md` and its own.
+4. **Its own security files:** its `SECURITY.md` says the floor holds whole and adds, under the same numbers, what only
+   it has, listing under rule 3 after `**the rule files:**` its rule files besides `AGENTS.md`, `CLAUDE.md`,
+   `SECURITY.md` and `core-manifest.md` (its threat model among them), each path in backticks, the list ended by `;` (a
+   file a tool takes its instructions from, such as an `AGENTS.md` in a subfolder, is a rule file without being listed,
+   and a project keeps none it does not mean to have: floor rule 3), as `core/scripts/rule-files.mjs` reads them, and
+   among the checks on the work the configs of its copies, shape, licence and reading-size checks. Its threat model
+   adds to the floor's.
+5. **The shared scripts and workflows** run from the copy. See the [reference](../README.md#how-a-project-takes-the-core)
+   for the checks, workflow calls, review statuses and private repositories.
+6. **What only it has** stays in its own rule files: what it is, its commands, its queue, its own rules, with pointers
+   into `core/`.
+7. **Where a module's rule does not fit it,** its manifest lists the difference under "Differences" (core archive 161):
+   a pointer to the rule as the pointer check reads one (`core/roles/orchestrator.md`, "The builders"), what holds here in
+   its place, and why. Only what is listed there stands in place of the core's words. Every other rule of the project's
+   own adds to the core: one that asks for more than a module does (a stricter check, a further review, its safety
+   rules) is no difference and needs no line (`roles/shared/how-to-work.md`, "A project's own rules add to the core's"). A
+   difference is the project's owner's to give, the owner's word quoted in the PR that lists it; until it is given the
+   module's rule holds, and the work goes on by it (or, where its letter would defeat its purpose, by "Principles over
+   rules"). None is against the floor, against what a floor rule rests on (who reviews a change and who may merge it, in
+   `tasks/reviews.md`, `tasks/roles.md` and `roles/shared/work-flow.md`: no session reviews its own work), or against the
+   review guidelines. `core.yml` fails a manifest whose differences name the floor or the review guidelines: a tripwire
+   for the plain case, while what holds the rule is the reviews every change to the manifest gets, as a protected file.
+   The pointer check fails a difference whose rule the core has since renamed or removed, so it is read again at that
+   sync. And each is filed with the core as an idea ([Reporting to the core](../README.md#reporting-to-the-core)): a rule a project had to differ from may
+   not be general enough. Before it proposes one, a session reads the reasons behind the rule, which
+   `core/scripts/reasons.mjs` prints in one step, and says which of them does not hold for the project, the pull request
+   on its line "Reasons read:" (`setup/rules/updates.md`, its rule on a question or difference; #756).
+8. **A project in several repositories** takes the core once (`kinds/repositories.md`): a repository's manifest names
+   where its copy stands (`core/` as a rule, and so a project in one repository changes in nothing), and a repository
+   that depends on a library of the project's that holds a copy takes the core with it, at the path the library brings
+   it to, pinning no copy of its own; one sync, in the library. `scripts/core-path.mjs` reads the line, and prints, with
+   `--hooks`, the commands of Claude Code's hooks for a path other than `core/`. Each repository keeps its own queue,
+   issues, audits and state report.

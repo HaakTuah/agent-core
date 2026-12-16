@@ -38,6 +38,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RETRIED } from "./removal-retries.mjs";
 import { atCommit } from "./choices-check.mjs";
 import { inProject, leadsOut, logged, parseBounded } from "./guards.mjs";
 import { above, baselineAt, baselineOf, counted, directives, Failed, fail, isCoreAt, paid, writeInside } from "./lint.mjs";
@@ -174,7 +175,7 @@ function pyright(root, c, walked, install, limit) {
     const result = [0, 1].includes(r.status) ? pyrightFound(String(r.stdout), root, files) : null;
     if (!result) return { none: `Pyright gave no report (${r.error?.message || String(r.stderr).trim().split("\n")[0] || `status ${r.status}`})` };
     return { result }; // (a file given and not analysed fails as unread: unhidden)
-  } finally { fs.rmSync(own, { recursive: true, force: true }); }
+  } finally { fs.rmSync(own, { recursive: true, force: true, ...RETRIED }); }
 }
 
 function compiler(root, c, walked, install, limit) {

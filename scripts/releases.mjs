@@ -14,6 +14,7 @@ import path from "node:path";
 import { CORE, OWNER } from "./core-address.mjs";
 import { readCore } from "./core-path.mjs";
 import { aCommit, aRepository, logged } from "./guards.mjs";
+import { slotRows } from "./manifest-rows.mjs";
 import { repoOf } from "./inbox.mjs";
 import { MIB, ownText } from "./own-read.mjs";
 import { MODULES, THERE, leftOut } from "./reading.mjs";
@@ -106,9 +107,9 @@ export function hostSaid(say = console.log, read = hostAccount) {
 // is there twice or says anything else, or where there is no row and no one owner's account to go by: a script that
 // gets null stops, and never guesses.
 export function followsOf(manifest, host = null) {
-  const rows = [...manifest.matchAll(/^\|[ \t]*\*follows\*[ \t]*\|(.*)\|[ \t]*$/gm)];
+  const rows = slotRows(manifest, "follows", { rejectLoose: true });
   if (rows.length > 1) return null;
-  if (rows.length === 1) return /^`(main|releases)`$/.exec(rows[0][1].trim())?.[1] ?? null;
+  if (rows.length === 1) return /^`(main|releases)`$/.exec(rows[0].trim())?.[1] ?? null;
   const owner = ownerOf(manifest, host);
   if (owner === null) return null;
   return owner.toLowerCase() === OWNER.toLowerCase() ? "main" : "releases";
