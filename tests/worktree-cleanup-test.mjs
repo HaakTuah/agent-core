@@ -145,14 +145,16 @@ function swapped(name, check) {
   write(sibling, "work", "staged");
   git(sibling, "add", "work");
   write(sibling, "work", "unfinished");
-  const move = `const fs = require("node:fs"), git = (...args) => require("node:child_process").execFileSync("git", ["-C", ${JSON.stringify(root)}, ...args]);
-const tree = __dirname;
-process.chdir(${JSON.stringify(root)});
-git("worktree", "move", tree, ${JSON.stringify(moved)});
-git("worktree", "move", ${JSON.stringify(sibling)}, tree);
-fs.writeFileSync(${JSON.stringify(recorded)}, tree);
-`;
-  write(root, "move.cjs", move);
+  // The fixture is fixed. Give it paths as data, including when the scratch folder contains spaces.
+  write(root, "move.json", JSON.stringify({ root, sibling, moved, recorded }));
+  write(root, "move.cjs", `const fs = require("node:fs"), path = require("node:path");
+const { root, sibling, moved, recorded } = JSON.parse(fs.readFileSync(path.join(__dirname, "move.json"), "utf8"));
+const move = (from, to) => require("node:child_process").execFileSync("git", ["worktree", "move", from, to]);
+process.chdir(root);
+move(__dirname, moved);
+move(sibling, __dirname);
+fs.writeFileSync(recorded, __dirname);
+`);
   // Start outside the tree so even the waiting shell releases its directory on Windows.
   step("cd .. && node merge/move.cjs");
   commit(name);
