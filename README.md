@@ -357,6 +357,42 @@ line (`scripts/pure-sync.mjs`).
 [Repository settings, tools and hosts](setup/reference-settings.md), including
 [a Windows machine the sessions run on](setup/reference-settings.md#machines).
 
+For an optional offline compatibility report, use one command for your installation.
+
+- From a reviewed core checkout run `node tests/qualify-local-fixture.mjs`.
+- From a project root run `node core/scripts/qualify-local.mjs` (use its copy's path).
+  Running the project command in the core checkout stops before any check.
+
+Use Node 22 or newer, trusted system tools on PATH and local temporary
+space. No install, sign-in, trust change, background service or upload. The command checks
+the shipped kit, independently of any personal settings.
+
+- **Kit** checks the five Unix and Windows command pairs against the expected scripts on main.
+- **Discovery** asks an isolated native Codex client for the fixture's hook list on supported
+  Linux systems. It needs the reviewed template, usable namespaces, bubblewrap and Git in
+  `/usr/bin` and native Codex on PATH in `/usr/bin`, `/usr/local/bin` or `/opt/codex/bin`
+  (regular file only). Writes stay in the disposable workspace. No turn or approval.
+  A listing proves no execution.
+- **Windows core checkout only** runs the kit commands in cmd and both Windows PowerShell
+  and PowerShell 7 (#2277), and the ordinary large agent-file test (#2684). Use Git for Windows
+  with Git Bash and allow up to five minutes per test. Both tests require Windows PowerShell
+  to create a private Windows Job Object using `Add-Type`. If local policy prevents that, the
+  command defers them without changing policy. The 20,000-file time is rounded to
+  tenths after the original test judges its strict 12-second limit. Link checks remain on Unix.
+
+Keep the printed JSON if needed. It identifies the installation, runtime and package,
+with checkout HEAD or copy pin when available. The core digest includes its entry, scratch
+helper and both Windows tests. A project digest covers the shipped checks alone. Use a clean
+checkout because HEAD omits local edits. Results marked `not-applicable` are outside
+this platform or copy and count for nothing. Exit 2 means partial or deferred. Read each result for missing capabilities. Exit 1 means failure.
+Check the named test, tools and temporary space. Exit 0 covers only the listed local checks.
+The Windows supervisor cleans up only its own folder after the job drains. If cleanup is unconfirmed,
+further Windows checks stop. Later tests leave the folder alone. After that or an interruption,
+check the system temporary folder for this run's `ql-` directory. Remove it only after
+all fixture work has stopped.
+No result qualifies in-session behaviour or a staged case. These optional observations
+leave all release checks and unrelated work unchanged.
+
 - The core beyond a project, in Claude Code (#1116, point 2), optional and never required: this repository is a Claude
   Code plugin and its own marketplace (`.claude-plugin/`), carrying the core's hooks and its skills of the modules read
   on need to a session in a repository that holds no copy of the core. The owner adds the marketplace at a release's
