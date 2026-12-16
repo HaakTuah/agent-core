@@ -97,21 +97,29 @@ function startsAt(t, files) {
   return { starts, project: missing ? null : project };
 }
 
-// One listing regardless of the number of names. No request for a role, no reading of the rule files. A test uses
-// HEAD in a checkout without a merge. A missing checkout or an incomplete answer gives no evidence.
-export function counts(starts, rev = "HEAD^2", git = gitSync, snapshot = tree) {
-  if (!REVISION.test(rev)) return null;
+// A single recursive listing supplies sizes and directory membership. A regular blob without a size
+// (for instance, Git reports BAD for a missing object) invalidates the listing.
+function listedFiles(rev, git) {
   const r = git(["ls-tree", "-rlz", rev], { encoding: "utf8", maxBuffer: 1 << 22 });
   if (r.status !== 0 || r.error || !r.stdout?.endsWith("\0")) return null;
-  const same = !starts || sameMeasure(rev, git);
-  if (same === null) return null;
-  const files = new Map(), roles = new Map(), t = snapshot(rev);
+  const files = new Map();
   for (const entry of r.stdout.split("\0")) {
     const m = /^100(?:644|755) blob [a-f0-9]+ +(\d+)\t([^]+)$/u.exec(entry);
     if (m) files.set(m[2], Number(m[1]));
     else if (entry.startsWith("100")) return null;
   }
-  if (!files.size) return null;
+  return files.size ? files : null;
+}
+
+// One listing regardless of the number of names. No request for a role, no reading of the rule files. A test uses
+// HEAD in a checkout without a merge. A missing checkout or an incomplete answer gives no evidence.
+export function counts(starts, rev = "HEAD^2", git = gitSync, snapshot = tree) {
+  if (!REVISION.test(rev)) return null;
+  const files = listedFiles(rev, git);
+  if (!files) return null;
+  const same = !starts || sameMeasure(rev, git);
+  if (same === null) return null;
+  const roles = new Map(), t = snapshot(rev);
   if (starts && same) {
     const measured = startsAt(t, files);
     if (!measured) return null;
