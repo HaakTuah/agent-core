@@ -38,7 +38,10 @@ export function copyTree(pin, gitDir) {
   if (!ignored.length) return git(["rev-parse", `${pin}^{tree}`], gitDir).trim();
   // Let git remove exact paths at any depth, including a parent left empty, in a private index even in a bare clone.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "copy-tree-"));
-  const env = { ...plainEnv(), GIT_INDEX_FILE: path.join(dir, "index") };
+  const env = {
+    ...plainEnv(), GIT_INDEX_FILE: path.join(dir, "index"),
+    GIT_LITERAL_PATHSPECS: "1", GIT_GLOB_PATHSPECS: "0", GIT_NOGLOB_PATHSPECS: "0", GIT_ICASE_PATHSPECS: "0",
+  };
   const index = args => inBare(gitDir, ["-c", "core.splitIndex=false", ...args], { env });
   try {
     index(["read-tree", pin]);

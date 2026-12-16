@@ -109,6 +109,27 @@ ok(git(core, "write-tree") === whole(skills), "computing the copy leaves the rea
 ok(paths(ruleTree).includes(skill) && !paths(withoutSkills).includes(skill) && withoutSkills === archived(skills),
   "the core's Claude skills leave the copy only at pins with their line (#2594)");
 
+const caseSkill = ".claude/SKILLS/fixture";
+if (!fs.existsSync(path.dirname(path.join(core, caseSkill)))) {
+  write(caseSkill, "kept\n");
+  const old = commit("* -text\n/reports export-ignore\n");
+  const newer = commit("* -text\n/reports export-ignore\n/.claude/skills export-ignore\n");
+  const oldArchive = archived(old), newArchive = archived(newer), newTree = copyTree(newer, repo);
+  ok(paths(old).includes(skill) && newTree === newArchive && paths(newTree).includes(caseSkill) && !paths(newTree).includes(skill),
+    "the archive keeps the upper-case sibling and excludes the exact skills path at the new pin");
+  for (const mode of ["GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"]) {
+    const prior = process.env[mode];
+    process.env[mode] = "1";
+    try {
+      ok(copyTree(old, repo) === oldArchive, `the older pin still matches its archive under ${mode}`);
+      ok(copyTree(newer, repo) === newArchive, `the new pin still matches its archive under ${mode}`);
+    } finally {
+      if (prior === undefined) delete process.env[mode];
+      else process.env[mode] = prior;
+    }
+  }
+} else console.log("note the filesystem cannot distinguish the case of skills/ and SKILLS/");
+
 // any other spelling of the line: the whole tree, so only a copy that still holds the folder can equal it
 for (const [what, attributes] of [
   ["two spaces", "/reports  export-ignore\n"],

@@ -234,6 +234,11 @@ jobs:
           LIBRARY: ${{ steps.pin.outputs.library }}
           SRC: ${{ steps.pin.outputs.src }}
           COPY: ${{ steps.pin.outputs.copy }}
+          # Compare paths literally and with case, as the archive and copy-tree.mjs read them.
+          GIT_LITERAL_PATHSPECS: "1"
+          GIT_GLOB_PATHSPECS: "0"
+          GIT_NOGLOB_PATHSPECS: "0"
+          GIT_ICASE_PATHSPECS: "0"
         run: |
           set -euo pipefail
           bad=0 core=${CORE//./\\.} # (in a pattern, a dot of the address is a dot)
