@@ -201,4 +201,29 @@ for (const [key, field] of [["merged_at", "when"], ["created_at", "created"]]) {
 const gh = route => JSON.stringify(route.includes("/pulls?") ? [dated, { ...dated, merged_at: "2026-11-03T00:00:00Z" }] : []);
 ok(monthly({ repo, month: "2026-10", manifest: "", gh }).some(l => l.includes("1 merged task") && l.includes("conflicting dates")),
 "a merge with no reliable reporting month is disclosed in the report");
+const failure = MEASURES.find(m => m.key === "failed");
+const failureOf = (pages, corrections = []) => failure.of({ ...gathered([dated, ...pages]), corrections },
+  { from: Date.parse(dated.merged_at), to: Date.parse("2026-10-13T00:00:00Z") }).text;
+const early = { ...merged("Reverts owner/project#23", 24), merged_at: "2026-10-13T00:00:00Z", title: 'Revert "x"' };
+const late = { ...early, merged_at: "2026-11-20T00:00:00Z" };
+const failedOnce = "1 (± 2) of 1, 100%";
+ok([[early, late], [late, early], [early, late, early], [early, { ...early, title: "Other" }],
+  [early, { ...early, body: "Reverts owner/project#22" }]].every(pages => failureOf(pages) === "none read, of 1"),
+"disputed revert timing, title or target cannot prove or disprove failure in either page order");
+ok(failureOf([early, early]) === failedOnce && failureOf([early, { ...early, merged_at: "2026-10-26T00:00:00Z" }]) === failedOnce &&
+  failureOf([late, { ...late, merged_at: "2026-10-26T00:00:01Z" }]) === "0 (± 0) of 1, 0%",
+"an identical replay and dates agreeing on the inclusive two-week decision keep a known result");
+ok(failureOf([early, late], [{ pull: dated.number, at: early.merged_at }]) === failedOnce &&
+  failureOf([early, late, { ...early, number: 25 }]) === failedOnce &&
+  failureOf([early, late, { ...early, number: 25, user: { login: "dependabot[bot]" } }]) === failedOnce &&
+  failureOf([early, late, { ...early, number: 25, head: { repo: { full_name: "fork/project" } } }]) === failedOnce,
+"an independent correction or confirmed revert still proves failure, including bot or fork reverts");
+const partiallyKnown = failureOf([early, late, { ...dated, number: 26 }]);
+ok(partiallyKnown === "0 (± 0) of 1, 0% (1 not read)" &&
+  outcomesFrom(`**${HEADING} in 2026-10**\n  - ${failure.label}: ${partiallyKnown}.`)?.includes(partiallyKnown),
+"the failure percentage excludes disputed evidence and the count of missing outcomes reaches the summary");
+ok([[early, late], [late, early]].every(pages => monthly({ repo, month: "2026-10", manifest: "",
+  gh: route => JSON.stringify(route.includes("/pulls?") ? [dated, ...pages] : []) })
+  .some(l => l.includes(failure.label + ": none read, of 1"))),
+"October reports the affected failure as unknown when only one of two revert dates falls within two weeks");
 done("usage snapshots");

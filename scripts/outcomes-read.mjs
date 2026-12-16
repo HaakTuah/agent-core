@@ -157,9 +157,21 @@ function merges(repo, pulls, labelled) {
       if (prior.created !== p.created_at) prior.created = null;
     }
   }
-  const merged = [...tasks.values()];
-  const reverts = pulls.filter(p => p.merged_at && /^Revert "/u.test(p.title ?? "")).map(p => ({ when: p.merged_at, of: Number(/\bReverts [\w.-]+\/[\w.-]+#(\d{1,9})\b/u.exec(p.body ?? "")?.[1] ?? NaN) }));
-  return { merged, reverts };
+  return { merged: [...tasks.values()], reverts: revertsOf(pulls) };
+}
+
+// A revert, even by a bot or from a fork, is evidence about a different merge. Keep competing
+// versions together until the two-week test can tell whether the disagreement matters.
+function revertsOf(pulls) {
+  const out = [], revert = p => /^Revert "/u.test(p.title ?? "");
+  for (const rows of Map.groupBy(pulls.filter(p => p.merged_at), p => p.number).values()) {
+    if (!rows.some(revert)) continue;
+    const versions = rows.map(p => ({ when: p.merged_at, of: revert(p)
+      ? Number(/\bReverts [\w.-]+\/[\w.-]+#(\d{1,9})\b/u.exec(p.body ?? "")?.[1] ?? NaN) : null }));
+    const first = versions[0];
+    out.push(versions.every(v => v.of === first.of && v.when === first.when) ? first : { versions });
+  }
+  return out;
 }
 
 // One pull request of the sample: its events (its comments, those on its lines, GitHub's events and its commits), and
