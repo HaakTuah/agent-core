@@ -1,13 +1,13 @@
 # Choices and what they cost
 
-Read the first rule for every implementation and dependency, the rest for hard-to-undo
-choices, advice on them and record reviews: the kind `choice`. A move off what a project
-stands on: `tasks/moves.md`.
+Read before a session makes a choice that is hard to undo or advises the owner on one, and by the reader of a pass
+over the recorded choices: the kind `choice`. For other choices apply the first rule alone.
+A move off what a project stands on: `tasks/moves.md`.
 
 Issue numbers refer to agent-core.
 
-- **Weigh upkeep and access.** When choosing what to build, keep or replace, the session
-  compares the work and access needed to develop, validate, maintain, troubleshoot and
+- **Weigh upkeep and access.** Before adopting, keeping or replacing any implementation
+  or dependency, the session compares the work and access needed to develop, validate, maintain, troubleshoot and
   eventually replace each option. Include accounts, eligibility, subscriptions, hardware,
   skills, changes to external formats and what needs live verification. Judge the effect
   of losing access or a feature by user needs and commitments. Parity alone settles nothing.
