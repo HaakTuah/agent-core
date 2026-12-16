@@ -28,13 +28,31 @@ ok(["DIRECT", "EARLY", "EVERY", "MARKS", "RECORD", "UNHELD", "checksOf", "counts
 
 // ---- when a pruning is due ----
 const rec = (...ps) => ({ prunings: ps });
-ok(generation("claude-opus-5-5") === 5 && generation("Opus 4.8") === 4 && generation("not said") === null, "a model's generation is the first whole number of its id or name");
+ok(generation("claude-opus-5-5") === 5 && generation("Opus 4.8") === 4 && generation("not said") === null
+  && generation("nova-2026") === null && generation("nova-2026-12-01") === null, "a model's generation is its family's major version, unknown for a date or a year");
 ok(due({ month: "2026-11", record: rec() }).due && due({ month: "2027-01", record: rec({ at: "2026-11-20", recorded: true }) }).due && due({ month: "2026-01", record: rec({ at: "2025-12-31", recorded: true }) }).due === false,
   "due where none is recorded, and with every second report, across a year too");
 const notDue = due({ month: "2026-12", record: rec({ at: "2026-11-20", model: "claude-opus-5-5", recorded: true }) });
 ok(!notDue.due && notDue.why.includes("the next is due in 2027-01") && due({ month: "2026-12", record: rec({ at: "2026-11-20", model: "claude-opus-5-5", recorded: true }), model: "claude-opus-6-0" }).due
   && !due({ month: "2026-12", record: rec({ at: "2026-11-20", model: "not said", recorded: true }), model: "claude-opus-6-0" }).due && !due({ month: "2026-12", record: rec({ at: "2026-11-20", model: "claude-opus-5-5", recorded: true }), model: "claude-opus-5-6" }).due,
   "in the month between, due only where the session's model is of a newer generation than the last pruning's, which must be known");
+const early = (previous, model) => due({ month: "2027-01", record: rec({ at: "2026-12-10", model: previous, recorded: true }), model });
+const incomparable = d => !d.due && d.why.includes("the next is due in 2027-02") && d.why.includes("incomparable");
+ok(incomparable(early("claude-opus-5-5", "gpt-6.3-astra")) && incomparable(early("gpt-6.3-astra", "claude-opus-5-5"))
+  && incomparable(early("claude-opus-5-5", "claude-sonnet-6-0")), "provider and family switches keep the calendar date and report incomparability (#1968)");
+const same = early("claude-opus-5-5", "claude-opus-5-6");
+ok(!same.due && same.why.includes("the next is due in 2027-02") && same.why.includes("same generation"), "a comparable minor update keeps the calendar date and says the generation stayed the same");
+ok(incomparable(early("claude-opus-5-5", "claude-opus-99-made-up")) && generation("claude-opus-99-made-up") === null
+  && incomparable(early("nova-5.0-first", "nova-6.0-second")) && incomparable(early("nova-5.0", "nova-6-0")),
+  "an unsupported suffix, changed variant or changed version notation supplies no comparable generation");
+ok(incomparable(early("nova-5", "nova-2026")) && incomparable(early("nova-20261101", "nova-20261201"))
+  && incomparable(early("nova-5-1", "nova-26-12-01")), "a year or a date is no generation");
+ok(incomparable(early("5", "6")) && incomparable(early("nova-5", "nova")) && incomparable(early(["nova-5"], "nova-6")), "both models must name a lineage and a generation");
+ok(early("nova-6", "nova-7").due && early("Nova 9.5", "nova-10.0").due && !early("Nova 10.0", "Nova 9.5").due,
+  "a higher major number in the same lineage and version notation brings a pruning forward, including a two-digit generation");
+ok(due({ month: "2027-02", record: rec({ at: "2026-12-10", model: "claude-opus-5-5", recorded: true }), model: "claude-opus-99-made-up" }).why.includes("due with every second report")
+  && due({ month: "2027-01", record: rec({ at: "2026-12-10", recorded: true }, { at: "2027-01-01" }), model: "claude-opus-99-made-up" }).why.includes("has no counts recorded yet"),
+  "the calendar and an unfinished pruning take precedence over incomparability");
 ok(due({ month: "2026-11", record: rec({ at: "2026-09-01", recorded: true }, { at: "2026-11-01" }) }).why === "the pruning begun on 2026-11-01 has no counts recorded yet"
   && due({ month: "2026-12", record: rec({ at: "2026-09-01", recorded: true }, { at: "2026-11-01", recorded: true }) }).due === false,
   "a pruning begun stays due until its counts are recorded, and the next is counted from the last recorded");
@@ -85,15 +103,15 @@ const called = { "tasks/a.md": "the kinds bug", "tasks/b.md": "the kinds cleanin
 const out = list({ all: [still, moved, quiet, loud, floor, passed, stand, young, unknown, own, marked, agents, unreached], named, numbers, record: rec(...p), cases, steps, starts: new Set([still.key, agents.key]),
   since: "2026-09-01", called, joined: r => (r === young ? 3 : r === unknown ? null : 40) });
 const line = r => out.find(l => l.startsWith(`- ${r.key}:`)) ?? "";
-ok(out[0] === "- Read: the pruning of 2026-11-01, against 2026-09-01; 3 staged cases run with their rules taken out; counts from 2026-09-01T00:00:00Z, over 40 merged pull requests; checks' fires from 2026-09-01T00:00:00Z, the core's start (`scripts/pruning.mjs`).", "the list opens with what it read", out[0]);
-ok(/^- tasks\/b\.md: Quiet: it changes nothing: step 2, read on need, it goes to the archive with its reason and its last numbers, free to return; one moved there goes only where nothing changed after its move\. Decided by: does it change what happens\. Changes what happens: no, its check never fired from 2026-09-01T00:00:00Z to 2026-11-01 \(\.github\/workflows\/own\.yml#C\); no correction names it\. Reaches the session: yes, picked for the task by scripts\/reading\.mjs, for the kinds cleaning, 5 times in the span; said by its check's failure, which names the mend \(scripts\/c\.mjs\)\. Costs where it lives: 21 bytes, read on need, its file picked 5 times: 105 bytes read in the span; its checks' run, 4 s; bugs against its check, script or test, 1; review rounds its findings caused, 0\. Its number: none named; cited 0 times\.$/u.test(line(quiet)),
-  "a check that never fired in the span, read on need, goes, with the question that decided it and every number", line(quiet));
+ok(out[0] === "- Read: the pruning of 2026-11-01, against 2026-09-01; 3 staged cases run with their rules taken out; counts from 2026-09-01T00:00:00Z, over 40 merged pull requests; step failures counted from 2026-09-01T00:00:00Z, the core's start (`scripts/pruning.mjs`).", "the list opens with what it read", out[0]);
+ok(/^- tasks\/b\.md: Quiet: step 2, read on need, it goes to the archive with its reason and its last numbers, free to return; one moved there goes only where nothing changed after its move\. Decided by: does it change what happens\. Changes what happens: no, no recorded step failure from 2026-09-01T00:00:00Z to 2026-11-01 \(\.github\/workflows\/own\.yml#C\); no correction names it\. Reaches the session: yes, picked for the task by scripts\/reading\.mjs, for the kinds cleaning, 5 times in the span; said by its check's failure, which names the mend \(scripts\/c\.mjs\)\. Costs where it lives: 21 bytes, read on need, its file picked 5 times: 105 bytes read in the span; its checks' run, 4 s; bugs against its check, script or test, 1; review rounds its findings caused, 0\. Its number: none named; cited 0 times\.$/u.test(line(quiet)),
+  "a rule read on need with no recorded step failure goes, with the question that decided it and every number", line(quiet));
 const unjudged = out.find(l => l.startsWith("- Not judged, its record cannot answer")) ?? "";
 ok(line(passed).includes("step 2, read on need, it goes") && line(passed).includes("no, its staged case c-case passed without it") && !line(moved) && !line(stand)
   && unjudged.includes(`${moved.key} (no check or staged case holds it, and a correction, its one record left, says only yes: it is judged once a check or staged case holds it)`) && unjudged.includes(`${stand.key} (no check or staged case holds it`),
   "a rule whose staged case passed without it goes; one no check or staged case holds is not judged", `${line(passed)}\n${unjudged}`);
-ok(/^- AGENTS\.md: A process rule: it changes nothing: step 1, read at a start, it moves to a file read on need\. Decided by: does it change what happens\./u.test(line(agents)) && line(agents).includes("read at a role's start by each of 40 merged pull requests: 1200 bytes read in the span"),
-  "one read at a start that changes nothing moves first, its cost the bytes every merged pull request read", line(agents));
+ok(/^- AGENTS\.md: A process rule: step 1, read at a start, it moves to a file read on need\. Decided by: does it change what happens\./u.test(line(agents)) && line(agents).includes("read at a role's start by each of 40 merged pull requests: 1200 bytes read in the span"),
+  "one read at a start with no recorded change moves first, its cost the bytes every merged pull request read", line(agents));
 ok(line(unreached).includes("Decided by: does it reach the session when its case comes up.") && line(unreached).includes("Changes what happens: yes, its staged case e-case failed without it. Reaches the session: no,"),
   "one that would change what happens but reaches no session goes too, decided by the second question", line(unreached));
 ok(line(loud).startsWith("- tasks/b.md: Loud: it stays, read on need, and its check may be made cheaper") && line(loud).includes("its checks' run, 9 s; bugs against its check, script or test, 2; review rounds its findings caused, at least 3")
@@ -116,7 +134,7 @@ ok(unread.some(l => l.startsWith("- Not judged, its record cannot answer") && l.
   "a pruning whose counts were not read judges no rule by them", unread.join("\n"));
 const floorStood = R("floor/security.md", "2. Stood"), rec2 = rec({ at: "2026-11-01", fired: {}, prevented: {}, without: { "f-case": { verdict: "pass" } } });
 const guarded = list({ all: [floorStood, marked], named, numbers: { [floorStood.key]: "check fires; outcome: robust", [marked.key]: "check fires; outcome: robust; rare harm" }, record: rec2, cases: [{ name: "f-case", holds: [floorStood.key] }], steps, starts: new Set(), joined: () => 40 });
-ok(guarded.some(l => l.startsWith(`- ${floorStood.key}: it changes nothing`) && l.includes("its staged case f-case passed without it") && l.includes("A rule of the floor: any change the pruning makes to it (a move, a removal, its text made a check or a hook) waits for the owner's yes, proposed in the pull request's description (floor rule 3; floor/topics/protected-files.md).")) && !guarded.some(l => l.startsWith(`- ${marked.key}:`)),
+ok(guarded.some(l => l.startsWith(`- ${floorStood.key}: step 2`) && l.includes("its staged case f-case passed without it") && l.includes("A rule of the floor: any change the pruning makes to it (a move, a removal, its text made a check or a hook) waits for the owner's yes, proposed in the pull request's description (floor rule 3; floor/topics/protected-files.md).")) && !guarded.some(l => l.startsWith(`- ${marked.key}:`)),
   "a rule that guards against rare harm is judged by its staged case alone, and one of the floor waits for the owner's yes", guarded.join("\n"));
 
 // ---- the failed steps, read from GitHub's runs and jobs (a mocked gh) ----

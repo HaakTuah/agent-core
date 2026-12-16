@@ -2,25 +2,70 @@
 
 Read by a session of the tool `codex`, and by whoever hands Codex a task or a review.
 
-Asked for a review, by the first way there is (`tasks/reviews.md`, point 1):
+For direct sessions follow the project's model preferences. By default map the tier and effort in
+`tasks/roles.md` to the model below. Where the project's Pace adopts the provisional work preferences,
+start with the row for the work listed in place of the role default. Keep all required qualifications,
+tiers, efforts and review duties. Use a fresh, qualified session for each independent reading,
+even with one provider.
+
+| Tier | Model | Effort | Work preference |
+| --- | --- | --- | --- |
+| Strongest or scarce top | `gpt-6.3-astra` | high | Orchestration, consequential architecture, complex implementation, difficult debugging and consequential independent review |
+| Middle | `gpt-6.2-sol` | high | Routine implementation and ordinary substantive review |
+| Middle | `gpt-6.2-sol` | medium | Straightforward implementation, documentation, test maintenance and ordinary support |
+| Light | `gpt-6-luna` | low or medium | Narrow searches, extraction, classification and simple repetitive tasks where results show it suffices |
+
+Check the actual launcher's choices and permissions for delegation and each override. Codex Cloud
+(`list_agent_models` and `spawn_agent`, read on 15 December 2026) listed these choices and allowed
+`model` and `reasoning_effort` separately or together. Set `model` only on the user's explicit
+request for a different model. Permission to delegate alone leaves that field unset. Either
+override requires `fork_turns: "none"`. Give a fresh session a concise, self-contained brief with
+the task, required repository instructions and evidence.
+
+Apply `tasks/planning.md` to the actual launcher. Where supported, `agents.max_concurrent_threads_per_session`
+in config.toml caps open spawned threads per session, excluding the primary. It takes a positive integer
+and defaults to the backend's choice. `max_threads` is its legacy alias. Nesting depth is separate
+(Codex subagents and configuration schema, developers.openai.com, read 15 December 2026).
+The managed Cloud launcher observed that day counted the parent in its shared limit and reused
+capacity after completion. Its `spawn_agent` exposed no limit setting. Never assume it honours local
+configuration or frees a waiting worker's slot. Use `followup_task` for related work where supported.
+Start independent Cloud jobs only with supported access and coordination under one orchestrator.
+
+Request each permitted setting explicitly. For an unavailable or rejected override record the
+exact restriction and continue with the best permitted, qualified alternative, including inheritance
+or automatic selection where suitable. Escalate on complexity, uncertainty or poor results before
+retries cost more than starting stronger.
+
+Use the existing task or review record for each assignment. Distinguish requested and inherited
+settings from the effective model and effort, each unknown unless independently observed. A listing
+shows availability alone. Compare quality, rework, defects, completion time and measured usage on
+comparable ordinary work as it finishes. Leave missing usage unknown and keep delivery moving.
+
+Asked for a review, by the first available way suited to the assignment (`tasks/reviews.md`, point 1):
+- A direct session can take the combined reading or, in a separate fresh session, the focused judgment.
+  Use the actual launcher where it can start an independent session with the brief and access to the diff.
 - *Side by side:* `codex exec "$(cat <the brief's file>)"` starts a fresh session, which takes the review's brief, read
   from a file so that no outsider's text in it is run by the shell; whoever briefed it posts what it answers.
 - *Through a plug-in:* in Claude Code, a brief to the subagent `codex:codex-rescue`, below, that says to change nothing
   and to review the branch against the default branch, showing what it read and given from a plain clone, as
   `tasks/reviews.md`, "A review that read nothing is not one that found nothing", asks (the fault it guards against
-  seen on Windows, on its command line 0.167.0). Its answer, posted on the PR, is its code review of Claude's work, or,
-  focused as `tasks/reviews.md`, point 3, says, its security review.
-- *On the host:* its app on GitHub, below, whose code review is asked by a comment and takes no brief, and whose
-  security review runs by itself.
+  seen on Windows, on its command line 0.167.0). Post only what the session read and judged.
+- *On the host:* only for hosted delivery. Never ask for or expect a disabled review. The core sends no brief
+  to the app. It cannot take a direct assignment. Verify actual starts and wait for and read them
+  (`tasks/reviews.md`, points 2 and 3).
 
-**On GitHub,** its login `chatgpt-codex-connector[bot]`:
-- Its code review is asked by a comment `@codex review` alone: it answers every mention of itself, even in backticks, so
-  other text says "the Codex mention".
-- Its security review runs by itself (`tasks/reviews.md`, point 3). Where its app starts it so, it is never asked
-  for one by a comment, which it answers with a code review: a later commit's security check is the revision's
-  reviewer's (point 3). Through its plug-in, below, it is asked again for one where a later commit touches a way in
-  (point 3).
-- It cannot push there, so it builds nothing.
+**On GitHub,** its review app signs as `chatgpt-codex-connector[bot]`.
+- Where a hosted code review needs asking, the builder posts only `@codex review`. Never ask for a security
+  review by comment. Nothing changes it. Even a mention in backticks can call the app, so other text says
+  "the Codex mention".
+- The product supports focused code requests, manual Security Review and automatic triggers (OpenAI's GitHub
+  integration and Security Review settings, learn.chatgpt.com, read on 13 December 2026). This does not mean
+  the core uses those manual options or that a missing comment proves no finding.
+- Where enabled, the app can start a security review itself. The revision's reviewer checks a later commit,
+  with a focused second judgment where due. Reuse work that still stands under the project's policy
+  (`tasks/reviews.md`, point 3). The core assigns the app no builds or pushes.
+- Reason: an earlier security request by comment drew a code review. Held in part by `scripts/code-review-wait.mjs`,
+  which checks what the session asked.
 
 **Through its plug-in in Claude Code** (`/codex:setup` says if it is ready; an offer of its to install Codex is the
 owner's to accept: floor rule 18):

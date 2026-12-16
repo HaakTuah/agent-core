@@ -32,15 +32,15 @@ With none of these, a new chat in its editor is handed the brief.
   its tools that write a file (`fs_write`, `fs_append`, `str_replace`, `delete_file`) and its shell, and when it stops
   (its pages on hooks, kiro.dev, read on 30 November 2026: before a tool, an exit other than 0 blocks it, its stderr
   sent to the agent); what Kiro does with a stop
-  hook's exit and words, its documentation does not say, so #400's run shows it.
+  hook's exit and words, its documentation does not say, so core #400's run shows it.
 - *Reads a page for another session:* not yet: the reference of its custom agents, as the adviser read it on 10
   December 2026, gives a definition a `tools` list, and names neither the tool that reads a page nor a built-in helper
-  holding it alone (the rest: #680); until the core has read those, its adviser passes every such read to the owner
+  holding it alone (the rest: core #680); until the core has read those, its adviser passes every such read to the owner
   (`tasks/ways.md`).
 - *Condenses at:* from its command line's 3.3.0, `compaction.autoCompactionThreshold`, the percentage of the context
   window at which a session condenses (80 unset), which a workspace's .kiro/settings/cli.json sets for it; its editor
   condenses as a conversation nears the model's limit, by no setting stated. A Post Compaction hook (its editor from
   1.4.121, its command line from 3.1.0) runs once the summary has replaced the older history, its output added to the
   conversation, where a hook may restate the hand-off. Neither that point nor such a hook is in the starter kit yet
-  (#2172). Its pages "Compaction", "Hook types" and "Settings" (kiro.dev), read on 5 December 2026.
+  (core #2172). Its pages "Compaction", "Hook types" and "Settings" (kiro.dev), read on 5 December 2026.
 - **Its folder:** .kiro (steering, hooks, its agents), which floor rule 3 protects.

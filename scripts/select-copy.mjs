@@ -3,13 +3,11 @@
 // file of it the tests that can run the copy (copyChange), and a workflow in which only the pins of calls to the core's
 // workflows moved, nothing (pinMovesOnly).
 import { CORE } from "./core-address.mjs";
-import { copyHeld } from "./core-path.mjs";
-import { git } from "./select-passed.mjs";
 
 // A file of the project's copy of the core (#1093, point 2): its .node-version, the Node the suites run on, reaches
 // every test; any other, the copy's scripts first, the tests that can run the copy (copyReaching). Names more, never less.
 export function copyChange(f, { add, wholes, copy, copyTests }) {
-  if (f === `${copy}.node-version`) return `${f}, the Node the suites run on, changed`;
+  if (f === `${copy}.node-version`) return { why: `${f}, the Node the suites run on, changed` };
   for (const t of copyTests()) add(t, `can run the copy of the core (${f})`);
   for (const t of wholes()) add(t, `reaches every file (${f})`);
   return null;
@@ -30,14 +28,9 @@ export function copyReaching(texts, reaches, copy) {
 // them: a workflow is no code, and its pins no test reads (#1093, point 2). `core.yml` checks those pins.
 const PIN = new RegExp(`(${CORE.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&")}/\\.github/workflows/[\\w.-]+\\.ya?ml)@[^\\s'"#]+`, "giu");
 const unpinned = text => text.replace(PIN, "$1@");
-export function pinMovesOnly(base, changed) {
-  const at = (rev, f) => { try { return git(["show", `${rev}:${f}`]); } catch { return null; } };
-  return new Set(changed.filter(f => /^\.github\/workflows\/[^/]+\.ya?ml$/u.test(f)).filter(f => {
+export function pinMovesOnly(base, modified, at) {
+  return new Set(modified.filter(f => /^\.github\/workflows\/[^/]+\.ya?ml$/u.test(f)).filter(f => {
     const was = at(base, f), now = at("HEAD", f);
-    return was !== null && now !== null && was !== now && unpinned(was) === unpinned(now);
+    return was !== now && unpinned(was) === unpinned(now);
   }));
 }
-
-// The path of the project's copy of the core, or null in the core's own repository, where its files are the code,
-// whatever manifest stands at its root (core-path.mjs's copyHeld).
-export const copyFolder = () => { try { return copyHeld("."); } catch { return null; } };
