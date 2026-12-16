@@ -12,8 +12,8 @@
 // posted reviews. A replacement follows the latest ready mark and a running
 // review's wait. A posted resolution of a hosted finding must follow both
 // the finding and the last summary edit. Carry over updates and light commits
-// needs the workflow's own proofs (review-stands.mjs). Queue-only, pure sync,
-// pure revert and Dependabot's own use the existing floor exceptions.
+// needs the workflow's own proofs (review-stands.mjs). Queue-only, pure sync
+// and pure revert use floor rule 8. Rule 17 never replaces a combined review.
 //
 // Last line: yes where required. Projects may run it as advice. The core checks
 // both statuses by procedure. Advisory reports the same wait with a green state.
@@ -80,13 +80,13 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   const extra = () => sinceBegun(unread(), review, read.began, WAIT.security, Date.parse(pull.created_at));
   // (a pull request proved queue-only by its caller, #750, counts as one only where its files show the one Markdown file)
   const queue = more.queue === true && queueOnly(pull, files, more.copy), pure = more.pure === true || queue;
-  const integrated = asksCombined(pull, more, pure, commits);
+  const integrated = !pure && direct(pull, more);
   let verdict = judgeWith({ sha, integrated, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost, unread, late });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
   if (integrated) {
     verdict = combined(verdict, { pull, list, files, more, read, reviewComments, lost, running, forHead, inPlace });
   } else {
-    verdict = floorTwo(verdict, { extra, afterReady: late, sha, pull, files, posted, late: posted.filter(late), waited: inPlace.filter(late), standing: forHead, review, running, bound, pure, copy: more.copy, power: more.power, every: everyOf(pull, commits, files, sha, more.merges) });
+    verdict = floorTwo(verdict, { extra, afterReady: late, sha, pull, files, posted, late: posted.filter(late), waited: inPlace.filter(late), standing: forHead, review, running, bound, pure, copy: more.copy, power: more.power, every: pairedCount(pull, commits, files, sha, more.merges) });
   }
   if (edited && !verdict.done && editedForHead(all, theirs, chain)) verdict = { ...verdict, why: EDITED };
   verdict = declaredClear(verdict, { sha, list, theirs, bound, unread, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
@@ -95,8 +95,6 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
 // All open PRs under the active policy use the checks on the default branch.
 const binding = (pull, more, bound) => direct(pull, more)
   ? { more: { ...more, merges: more.merges ?? [], light: more.power instanceof Set ? more.light : undefined }, bound: true } : { more, bound };
-const asksCombined = (pull, more, pure, commits) => !pure && direct(pull, more)
-  && !dependabots(pull, flat(commits), pull.head.sha, more.merges);
 
 // A current combined primary can replace a timed-out supplement after its wait.
 // It cannot settle a security finding in lieu of the answer to that finding.
@@ -128,9 +126,9 @@ function combined(verdict, given) {
   return { sha, done: true, impact: duties.impact, why: "combined review covers protections on this revision" };
 }
 
-// whether floorTwo asks review-every.mjs's count of a pull request: opened from its day, its commits and files given (a
+// Both statuses keep the older count in paired mode only: opened from its day, its commits and files given (a
 // caller older than the count gives neither, and is held as before), and not Dependabot's own (#2581)
-const everyOf = (pull, commits, files, sha, merges) => everyAsked(pull) && commits !== undefined && files !== undefined && !dependabots(pull, flat(commits), sha, merges);
+export const pairedCount = (pull, commits, files, sha, merges) => everyAsked(pull) && commits !== undefined && files !== undefined && !dependabots(pull, flat(commits), sha, merges);
 // whether a waiting status names an edited review (#2291): where none counts, or where one edited names a commit that
 // stands for the head (`chain`, or any where it is not known) and none that counts does, so that a second round's edited
 // review is not given the head's mend
@@ -263,14 +261,14 @@ function codexFound({ sha, integrated, short, list, reviewComments, settles, eve
 // why a head proved queue-only, a pure revert (naming the merge it undoes, where given) or a pure sync needs no review
 const pureWhy = (queue, reverted) => queue ? "queue-only, as queue-only.mjs proves: no review needed, none begun by itself yet (floor rule 8)" : reverted ? `${PASSED}${typeof reverted === "string" ? `, ${reverted.slice(0, 7)}` : ""}, as pure-revert.mjs proves: no review needed, none begun by itself yet (floor rule 8)` : "a pure sync, as pure-sync.mjs proves: no review needed, none begun by itself yet (floor rule 8)";
 
-function codexNotRun({ sha, short, review, pure, queue, reverted, forHead, postedWhy, pull, commits, posted, drafted, cut, merges, hold, notGits, mends, lost }) {
+function codexNotRun({ sha, integrated, short, review, pure, queue, reverted, forHead, postedWhy, pull, commits, posted, drafted, cut, merges, hold, notGits, mends, lost }) {
   // a pure sync, as pure-sync.mjs proved it, needs no review where none has begun by itself (floor rule 8): one that
   // has, Codex's running, is waited for as above
   if (pure && !(review !== null && typeof review === "object" && RUNNING.includes(review.status))) return { sha, done: true, why: pureWhy(queue, reverted) };
   if (forHead.length > 0) return { sha, done: true, why: postedWhy };
-  // Dependabot's own, with no review of Codex's begun on it: the floor holds it another way (rule 17)
+  // Only the earlier paired check credits bot provenance here (rule 17).
   const all = flat(commits);
-  if (dependabots(pull, all, sha, merges) && !(review !== null && typeof review === "object" && typeof review.status === "string")) return { sha, done: true, why: "Dependabot's own, which floor rule 17 holds" };
+  if (!integrated && dependabots(pull, all, sha, merges) && typeof review?.status !== "string") return { sha, done: true, why: "Dependabot's own, which floor rule 17 holds" };
   // (a review of the head whose poster's rights went unread says so, with the mend that clears it: #792)
   // (it waits whatever `bound` says, as the line below does: a review not counted must not pass an older pull request)
   if (lost) return { sha, done: false, why: RIGHTS_UNREAD };
@@ -286,7 +284,7 @@ function codexNotRun({ sha, short, review, pure, queue, reverted, forHead, poste
 // it and signed by GitHub, or the host's update of the branch (#1858, point 1): a merge GitHub made and signed that
 // clean-merges.mjs proved the merge git makes of its parents, the second the default branch's (as it proves every
 // merge, #1858, point 2), so that nothing but the default branch enters it; at least one commit
-// Dependabot's, the head among them; code-review-wait.mjs reads it too, for the count review-every.mjs keeps (#2581)
+// Dependabot's, the head among them; both statuses use this proof for pairedCount (#2581)
 const its = (commit) => commit.author?.login === DEPENDABOT && commit.author.type === "Bot" && commit.committer?.login === "web-flow" && commit.commit?.verification?.verified === true;
 const hosts = (commit, proved) => proved.has(commit.sha) && Array.isArray(commit.parents) && commit.parents.length === 2 && commit.committer?.login === "web-flow" && commit.commit?.verification?.verified === true;
 export const dependabots = (pull, all, sha, merges) => {

@@ -23,9 +23,9 @@
 # (scripts/security-review.mjs, whose header says what it does not hold); so does a pure revert of the newest merge, which
 # the default branch's scripts/pure-revert.mjs proves on the head of one commit on its base (#309, point 1). So does one the caller proved queue-only (the
 # input "queue": the head a job of the caller's proved with the default branch's scripts/queue-only.mjs, whose token may
-# read issues, which this job's may not; #750), where its files are one Markdown file and nothing that runs by itself. Where the pull request's files show a change
-# to what runs by itself beyond its pins, it asks floor rule 3's two security reviews (the same script says
-# which count, and when one is enough); of a pull request that leaves the check's scripts alone, whose head does
+# read issues, which this job's may not; #750), where its files are one Markdown file and nothing that runs by itself.
+# In paired mode changes to what runs with power beyond its pins can require two security reviews
+# (review-two.mjs). In that mode, of a pull request that leaves the check's scripts alone, whose head does
 # not hold them as the default branch does and that the host says was opened before the script first came to the default branch,
 # which stood before the check came, what the check reads more is said, never waited for. A project
 # calls it (workflow_call) from
@@ -39,12 +39,10 @@
 # until the review has run, and a ruleset can require it: the core's own waits, required once its ruleset names it
 # (#320), a project's only where its owner makes it so. Where every review is a posted comment (none starts by itself,
 # as through a plug-in), the repository's owner's counts with nothing to set, and the status proves that a review was
-# posted for the head, not who made it: builder and reviewer may post under one login (#187). Dependabot's own pull
-# request, every commit of it Dependabot's and signed by GitHub or the host's update of the branch from the default
-# branch alone (#1858, point 1), passes it where no review of Codex's has begun on it
-# (floor rule 17) and the code-review status waits on nothing (#1339), and one that needs no security review and gets
-# none by itself (floor rule 8: it touches no way in) says so in a comment that opens "Security review:", naming the
-# head.
+# posted for the head, not who made it: builder and reviewer may post under one login (#187).
+# Dependabot's own updates also need the combined reading under the default policy. Only the
+# earlier paired counts make allowances for verified bot commits and proved host updates (#1858).
+# Check rule 17 separately, including the scope of the change, release notes and rule 7.
 #
 # In a private repository each run is a job its owner pays for, a dozen or so a pull request, for a status that only
 # advises: there the job is skipped, which GitHub does not bill (core archive 201), unless the caller turns it on with
@@ -60,8 +58,8 @@
 # #1858, point 2; floor rule 2's check of the run's head repository), it runs only for a branch of the repository
 # itself, never a draft (on workflow_run, for the first pull request the run names into the default branch, left once
 # the host's answer shows a draft, which the event does not name), and not for Dependabot,
-# whose token could not write the status (theirs is written when the first comment that counts arrives: on Dependabot's own, Codex's
-# summary, once the code review that floor rule 17 asks for is asked); and the token can read, and write a commit
+# whose token could not write the status. A qualifying combined Code review comment triggers
+# this job only when the caller turns advisory off. The token can read and write a commit
 # status, nothing more. The proofs of a pure sync and of the merges from main fetch the head's commits into a clone of
 # their own and check out nothing, as power.mjs's reading of the light commits does, so no file of the pull request's
 # is written to disk or run (git's merge of two
