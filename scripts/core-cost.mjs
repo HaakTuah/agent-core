@@ -23,6 +23,7 @@
 // --pulls, and Node's own modules.
 //
 //   node core/scripts/core-cost.mjs [--since YYYY-MM-DD] [--split YYYY-MM-DD] [--cost] [--cap] [--pulls <n,n,...>]
+import { isDeepStrictEqual } from "node:util";
 import { execFileSync } from "node:child_process";
 import { scoped } from "./pr-cost.mjs";
 import { CORE } from "./core-address.mjs";
@@ -95,7 +96,7 @@ export function readings(rows, repo, oldest) {
   return rows.filter(([number, from]) => Number.isSafeInteger(number) && number > 0 && number >= oldest && String(from ?? "").toLowerCase() === repo.toLowerCase())
     .map(([number, , body]) => {
       const snapshot = scoped(body);
-      return { number, session: sessionOf(body), reading: snapshot === null ? allocation(body) : null, observed: snapshot === true };
+      return { number, session: sessionOf(body), reading: snapshot === null ? allocation(body) : null, observed: snapshot || false };
     });
 }
 
@@ -109,9 +110,29 @@ export function readings(rows, repo, oldest) {
 export const PARTS = ["answers", "input", "written", "read", "out"];
 /** @typedef {{ answers: number, input: number, written: number, read: number, out: number, into: number }} Took */
 export const less = (r, b) => { const d = Object.fromEntries(PARTS.map(k => [k, r[k] - (b?.[k] ?? 0)])); return /** @type {Took} */ ({ ...d, into: d.input + d.written + d.read }); };
-export function priced(pulls) {
+// A shifting page boundary can repeat a PR. Equal readings agree, but there is no reliable
+// ordering for conflicting ones. Break every affected session's history at that PR.
+function reconciled(pulls) {
+  const byNumber = new Map();
+  for (const p of pulls) {
+    const prev = byNumber.get(p.number);
+    if (!prev) byNumber.set(p.number, p);
+    else if (prev.gaps) prev.gaps.add(p.session);
+    else if (!isDeepStrictEqual(prev, p)) {
+      byNumber.set(p.number, { number: p.number, gaps: new Set([prev.session, p.session]) });
+    }
+  }
+  return [...byNumber.values()].sort((a, b) => a.number - b.number);
+}
+
+export function priced(pulls, seen = new Set()) {
   const last = new Map(), took = new Map();
-  for (const p of [...pulls].sort((a, b) => a.number - b.number)) {
+  for (const p of reconciled(pulls)) {
+    if (p.gaps) {
+      for (const session of p.gaps) last.delete(session);
+      continue;
+    }
+    if (p.observed || p.reading) seen.add(p.number);
     const own = p.reading?.own;
     if (own?.answers) took.set(p.number, less(own));
     if (!p.session) continue;
@@ -127,8 +148,9 @@ export function priced(pulls) {
 // What the pull requests numbered `numbers` took, of those `took` (priced()) prices: { answers, out, into, priced, of },
 // a floor, since one not priced adds nothing.
 export function sumOf(took, numbers) {
-  const sum = { answers: 0, out: 0, into: 0, priced: 0, of: numbers.length };
-  for (const n of numbers) { const t = took.get(n); if (t) { sum.answers += t.answers; sum.out += t.out; sum.into += t.into; sum.priced++; } }
+  const unique = new Set(numbers);
+  const sum = { answers: 0, out: 0, into: 0, priced: 0, of: unique.size };
+  for (const n of unique) { const t = took.get(n); if (t) { sum.answers += t.answers; sum.out += t.out; sum.into += t.into; sum.priced++; } }
   return sum;
 }
 
@@ -277,7 +299,8 @@ function tookFrom(repo, merged) {
     pulls.push(...readings(rows, repo, oldest));
     if (rows.length < 100 || rows.some(([number]) => number < oldest)) break;
   }
-  return { took: priced(pulls), seen: new Set(pulls.filter(p => p.observed || p.reading).map(p => p.number)) };
+  const seen = new Set();
+  return { took: priced(pulls, seen), seen };
 }
 
 const fail = msg => { console.error(`FAIL: ${msg}`); process.exit(1); };

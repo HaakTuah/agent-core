@@ -28,8 +28,9 @@ function valid(counts) {
   const parts = [read, written, fresh].filter(known).reduce((sum, n) => sum + n, 0);
   if (known(input) && parts > input || known(output) && known(reasoning) && reasoning > output) return false;
   if (!known(total)) return true;
-  if (known(input) && known(output)) return input + output === total;
-  return (input ?? parts) + (output ?? reasoning ?? 0) <= total;
+  const minimum = (input ?? parts) + (output ?? reasoning ?? 0);
+  if (known(output) && (known(input) || [read, fresh].every(known))) return minimum === total;
+  return minimum <= total;
 }
 
 // App Server v2 ThreadTokenUsageUpdatedNotification.tokenUsage.total and
@@ -123,7 +124,12 @@ export function observation(envelope) {
 }
 
 export const PREFIX = "Observed tokens (";
-const render = (source, counts) => PREFIX + sources.get(source) + "): " +
+const heading = source => PREFIX + sources.get(source) + "):";
+// The prefix alone also opens ordinary prose. Reserve a known heading or the report's field list.
+const headings = [...sources.keys()].map(heading);
+export const snapshotLine = line => line.startsWith(PREFIX) &&
+  (headings.some(title => line.startsWith(title)) || line.includes("): input "));
+const render = (source, counts) => heading(source) + " " +
   fields.map(k => k + " " + (counts[k] ?? "unknown")).join(", ") + ".";
 
 export function usageLine(text) {

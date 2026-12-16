@@ -1,8 +1,10 @@
-// The launcher and PR readers on invented App Server v2 and ccusage 20.1.3 reports.
+// #534: only consistent observations of the intended session count, once and without a PR allocation.
+// Invented App Server v2 and ccusage 20.1.3 reports.
 // The CLI and its isolation from the Claude tally are in session-cost-test.mjs.
 import { observation, observedLine, usageLine } from "../scripts/usage.mjs";
 import { costMend, NO_COST } from "../scripts/pr-cost.mjs";
 import { priced, print, reading, readings, summed, sumOf, table } from "../scripts/core-cost.mjs";
+import { mended } from "../scripts/mend.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -42,6 +44,10 @@ ok(line(account(incomplete)).includes("input unknown") && !line(account({ ...inc
   !line(account({ ...incomplete, outputTokens: 1 })) && !line(account({ netNewInputTokens: 101, totalTokens: 0 })),
 "net new and cached input are disjoint lower bounds when the input measurement is absent");
 
+ok(!line(account({ ...incomplete, outputTokens: 5, totalTokens: 116 })) &&
+  line(account({ ...incomplete, outputTokens: 5, totalTokens: 115 })).includes("input unknown"),
+"known net new, cached and output counts must account for the full total without inventing missing input");
+
 const claudeModel = { modelName: "claude-sonnet-4", cacheCreationTokens: 950, cacheReadTokens: 1800, inputTokens: 6000, outputTokens: 600 };
 const claude = wrap("ccusage-claude", { sessionId: expectedId, totalTokens: 9350, modelBreakdowns: [claudeModel],
   entries: [{ ...claudeModel, model: "private" }] });
@@ -76,6 +82,13 @@ const legacy = "Session so far: 3 answers; tokens in 10, cache written 1, cache 
 ok([whole.slice(0, -1), whole.replace("4400", "zero"), whole.replace("300", "75"), whole.replace("75", "unknown"),
   whole + "\n" + legacy, whole + "\n" + whole, whole + "\n" + NO_COST].every(body => costMend(body) && !reading(body)),
 "neither a cut or impossible line nor overlapping evidence passes as a report");
+const remedy = costMend(whole + "\n" + NO_COST);
+ok(remedy && remedy.includes("paste one line") && remedy.includes("--usage") && remedy.includes(NO_COST) && mended("FAIL " + remedy),
+"the conflict mend names the command and the mark for missing evidence");
+const own = legacy + " This pull request: 1 answers; tokens in 3, cache written 1, cache read 0, out 1.";
+const prose = "Observed tokens (estimated) in local fixtures.\n";
+ok(costMend(prose + NO_COST) === null && costMend(prose + whole) === null && reading(prose + own)?.own?.answers === 1,
+"ordinary prose about tokens leaves the actual record intact");
 const repo = "owner/project";
 const pulls = readings([[1, repo, legacy], [2, repo, whole], [3, repo, NO_COST], [4, "fork/project", whole]], repo, 1);
 const allocations = priced(pulls);
@@ -87,4 +100,23 @@ const history = readings([legacy, whole, legacy.replace("3 answers", "6 answers"
   .map((body, i) => [i + 1, repo, body + "\nclaude.ai/code/session_private"]), repo, 1);
 const later = priced(history);
 ok(later.size === 1 && later.get(4)?.answers === 3, "a snapshot interrupts legacy deltas and later known allocations still work");
+ok(costMend("Observed tokens (Codex thread): cut\n" + NO_COST) && !reading("Observed tokens (Codex thread): cut\n" + own),
+"a malformed reserved line cannot sit beside the mark or an older charge");
+const page = (n, body, session = "a") => readings([[n, repo, body + "\nclaude.ai/code/session_" + session]], repo, 1)[0];
+const raised = legacy.replace("3 answers", "6 answers");
+const prior = [page(1, legacy), page(2, legacy, "b")];
+const conflict = [page(3, own), page(3, whole, "b")];
+const next = [page(4, raised), page(5, raised, "b")];
+const seen = new Set();
+ok(!priced([...prior, ...conflict, ...next], seen).size && !priced([...prior, ...conflict.reverse(), ...next]).size &&
+  !seen.has(3) && seen.size === 4 && priced([page(3, own), page(3, own)]).get(3)?.answers === 1,
+"pages that disagree about one PR leave a gap for both sessions, in either order, while an identical replay counts once");
+const coverage = new Set();
+priced([page(1, whole), page(1, whole.replace("75", "74")), page(2, whole), page(2, whole)], coverage);
+ok(!coverage.has(1) && coverage.has(2), "conflicting snapshots lose coverage, while agreeing pages keep it");
+const badSource = whole.replace("Codex thread", "unknown");
+ok(costMend(badSource + "\n" + whole) && !reading(badSource + "\n" + own),
+"a report with an unfamiliar source cannot accompany a valid reading");
+const named = sumOf(priced([page(3, own)]), [3, 3]);
+ok(named.priced === 1 && named.of === 1 && named.answers === 1, "a PR named twice in one sum also counts once");
 done("usage snapshots");
