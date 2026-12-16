@@ -249,7 +249,7 @@ export function hostOf(repo, read = ghRead, write = ghWrite) {
 export const frame = () => [
   "This is the issue's current text.",
   "",
-  "The orchestrator's lease and hand-off (core/tasks/tools.md, \"One orchestrator works a queue\"): its newest lease comment names the session that holds the queue; this text is the hand-off, kept current at each change, from which a new orchestrator takes up alone.",
+  "The newest lease comment names the queue holder (core/tasks/tools.md, \"One orchestrator works a queue\"). Update this hand-off at each change so a fresh orchestrator can resume from it. Link accessible decisions and give any missing context safe to share.",
   "",
   "**Lanes and their pull requests, and what each waits on:** none yet.",
   "**Orders for now in force:** none.",

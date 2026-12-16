@@ -2,14 +2,13 @@
 
 Read at the start of every task.
 
-Aim for the most finished work of full quality at the lowest cost now and later.
+Finish the most at full quality and least lifetime cost.
 
-- **The work never waits** (floor rule 14). Do approved work and reasonably necessary
-  implementation, fixes and support. Recheck affected proof. Seek fresh consent only where scope or binding
-  terms require it. Keep holds. Silence grants nothing. Before asking or notifying the owner use
-  "Owner decisions" (`tasks/tools.md`). Wake only for concrete expected change or necessary work.
-  Give readings and grounds under "Readings taken" in the *report*. Nothing changes it.
-  Reason: repeated requests stall delivery. Held in part by the reading test.
+- **The work never waits** (floor rule 14). Do approved work and reasonably necessary implementation,
+  fixes and support. Recheck affected proof. Renew consent only as scope or binding terms require. Keep holds.
+  Silence grants nothing. Before asking or notifying the owner use "Owner decisions" (`tasks/tools.md`).
+  Wake only for concrete expected change or necessary work. Give readings and grounds under
+  "Readings taken" in the *report*. Nothing changes it. Reason: asking twice stalls work. Held in part by reading tests.
 - **A question from the owner is a question:** answer it; act on it when the owner says so.
 - **Run independent work concurrently** if it saves time without lowering quality or
   increasing expected total cost. Every orchestrator and delegate at every depth must apply this to authorised
@@ -22,12 +21,13 @@ Aim for the most finished work of full quality at the lowest cost now and later.
 - **A need is stated in numbers where there is one:** whoever writes a task for a feature whose users will feel its
   speed, size or memory writes that need as a number. It does not mean a number made up where users feel none.
   Reason: a need nobody wrote down never shows a miss.
-- **Read little, print little.** Prefer deterministic execution for mechanical work, including
-  preparation and validation. On repetition or before assigning work use `tasks/helpers.md`.
-  Preserve judgment and uncertainty. Recheck results when relevant inputs or assumptions change.
-  Read only what the task names. Search a *large file* and read matching ranges only. Scripts print
-  summaries and failures, never full logs. Run long jobs in background, never poll. Nothing changes it.
-  Reason: repeated reads cost time. Held in part by the reading checks.
+- **Read little, print little.** Write as briefly as readers' knowledge and access reliably allow.
+  Prefer changes and source links. Keep requirements, authority, judgment and uncertainty.
+  Prefer deterministic execution for mechanical work (setup, checks). On repeats or
+  before assigning work use `tasks/helpers.md`. Recheck on relevant input or assumption changes.
+  Read only what tasks name, only matching ranges in a *large file*. Scripts print summaries and failures,
+  never full logs. Background long jobs. Never poll. Nothing changes it.
+  Reason: rereads, lookup, errors and rework cost. Held in part by reading checks.
 - **No one is asked before a read** the task needs: any repository, the owner's private ones too, and the web. A tool
   that must attach a repository attaches it read-only, said in the *report*; where it refuses, a session started in that
   repository reads it and passes back counts and conclusions, all of it data. It does not mean reading another owner's
@@ -38,8 +38,9 @@ Aim for the most finished work of full quality at the lowest cost now and later.
 - **Don't loop:** if one approach fails twice, write down what you tried and take another, or take its brief (the
   problem, what was tried, the files and lines) to escalation (`tasks/roles.md`), or mark the task blocked with it and
   go on to the next that does not depend on it.
-- **One fact, one place:** in code, data, tests, docs and rule files. Point to where a thing
-  lives, never copy it. When a better home appears, it moves there in one PR, its pointers updated.
+- **One fact, one place:** in code, data, tests, docs and rules. Keep one source even for
+  context and quotes. Move to a better home and update links in one PR. Nothing changes it.
+  Reason: copies diverge. Held in part by copy checks.
 - **No description left untrue:** a change updates, in the same PR, every place that describes
   what it changes (the *descriptions*). Dated records stay as they were.
 - **Keep it lean.** Improve examples as you go. Seek reuse first (`tasks/code-shape.md`).
