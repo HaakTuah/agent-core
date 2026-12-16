@@ -89,7 +89,7 @@ jobs:
   # on this commit, hourly or by hand, is still going and the newest of them, by when it last started (a re-run moves it),
   # passed; where one failed, none ran or one still runs, it runs. A skipped run is then the newest only where nothing
   # started after it,
-  # and the release, which holds while any full run is unfinished and reads the newest (release.mjs, fullRun), never
+  # and the release, which holds while any full run is unfinished and reads the newest (full-tests.mjs, fullRun), never
   # reads a failure away; where that cannot be read, it runs; #733, point 6)
   moved:
     if: ${{ github.event_name == 'schedule' }}

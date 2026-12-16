@@ -77,8 +77,8 @@ Issue numbers refer to agent-core.
   "No test run on a draft" (`scripts/step-checks-batch.mjs`), which reports each job on a pull request that runs such
   a suite where users get a release, the rest left to the session that syncs; in the core by `tests/runners-test.mjs`
   for what is read, `tests/steps-batch-test.mjs` for the step and by its workflow's schedule and matrix, which the
-  workflows test reads, and by `scripts/release.mjs` (`fullRun`), which reads no narrowed run as full; the parts a
-  builder names, by none: read from the tests a change reaches, most changes would reach every part.
+  workflows test reads, and by `scripts/release.mjs` using `fullRun` in `scripts/full-tests.mjs`, which reads
+  no narrowed run as full; the parts a builder names, by none: read from the tests a change reaches, most changes would reach every part.
 - **A check that fails on the default branch has an owner, and is run again once** (#542). By default a check that fails
   on a pull request is its builder's. The one condition that changes it: where a check run on the default branch's
   newest commit ends in failure, it is owned by the session whose merge it followed, while that session still runs;

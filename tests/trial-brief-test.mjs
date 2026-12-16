@@ -44,6 +44,9 @@ ok(/Nothing is written to the project's repository but the draft step 6 opens/.t
 ok(/Never clone, run, send to a runner or write to it/.test(text) && !text.includes("someone-else--their-app") && text.split(OTHER).length === 2, "another owner's project appears only in private, with neither a clone nor a run");
 ok(/outside every repository/.test(step(0)) && new RegExp(`checkout --detach ${SHA}`).test(step(0)), "the scratch folder lies outside every repository, and the core is cloned at the commit tried");
 ok(new RegExp(`push origin ${SHA}:refs/heads/release-trial\``).test(step(0)) && /never force it/.test(step(0)) && !/--force[^-]/.test(step(0)), "the trial marks the commit it tries with the branch the merge line reads, before any project, never forcing it (#2445)", step(0));
+const mark = "refs/heads/release-trial";
+ok(step(0).includes(`origin\` reads and writes only \`${CORE}\``) && step(0).includes(`git ls-remote origin ${mark}\` shows \`${SHA}\``) && /If either fails, stop before step 1 and tell the orchestrator/.test(step(0))
+  && !/go on/.test(step(0)), "a refused push or an unconfirmed mark stops the trial before the first project (#2522)", step(0));
 ok(step(0).includes(`node <scratch>/core/scripts/adoption.mjs --at ${SHA} > <scratch>/adoption.txt`) && text.indexOf("adoption.mjs --at") < text.indexOf("--adoption <scratch>/adoption.txt"), "the trial measures taking the core at the commit tried, into the file the record is given (#1113)", step(0));
 
 // The single run replaces both local checks, keeping the sync and draft.
@@ -71,6 +74,10 @@ ok(brief(SHA, []).includes("Skip them where none was found"), "no try or sync is
 
 // the record
 const nine = step(9);
+ok(nine.includes("Keep the mark until the cut") && nine.includes("drops the trial before its record merges") && nine.includes("no open record")
+  && nine.includes("no other trial runs or starts during cleanup") && nine.includes("Recheck the core's stop switch and origin")
+  && nine.includes(`git push --force-with-lease=${mark}:${SHA} origin :${mark}\``) && nine.includes("On refusal, stop"),
+  "only a dropped trial with no successor clears its own mark, conditional on the exact commit tried (#2522)", nine);
 ok(/^9\. \*\*The clean-up\.\*\* Once the record's pull request merges/.test(nine) && nine.includes("`rm -rf <scratch>`") && /each machine that held one/.test(nine) && six.includes("fresh scratch folder, the old one removed at once (`rm -rf <scratch>`, as step 9 does)") && text.indexOf("9. **The clean-up") > text.indexOf("8. **The record"), "the brief ends by removing the scratch folder, so the hook stops reading its clones, and a trial moved forward removes the old one", nine);
 const eight = step(8);
 ok(/changes `reports\/release-trial\.json` alone/.test(eight) && /--run <run id> --sync <scratch>\/<name>-sync\.txt --draft <scratch>\/<name>-draft\.txt/.test(eight) && /naming no project/.test(eight) && new RegExp(`release\\.mjs --trial ${SHA} --adoption <scratch>/adoption\\.txt\` alone`).test(eight) && (eight.match(/--adoption <scratch>\/adoption\.txt/g) ?? []).length === 2,"the record is written by release.mjs --trial with one run id and each project's two readings, in a pull request of its own that names no project");
@@ -101,6 +108,8 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   const session = path.join(tmp, "session"), scratch = path.join(tmp, "scratch"), remote = path.join(tmp, "remote.git");
   fs.mkdirSync(scratch);
   git(tmp, "init", "-q", session);
+  // The hook checks the core session's origin. Nothing fetches from or pushes to it.
+  git(session, "remote", "add", "origin", "https://example.invalid/example-owner/core");
   git(session, "commit", "-q", "--allow-empty", "-m", "start");
   git(tmp, "init", "-q", "--bare", remote);
   const n = path.join(scratch, "example-owner--game-one");
@@ -124,6 +133,11 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   // Windows's do, so there it refuses a run of trial-commit.mjs, as it does any form it cannot read: it fails closed;
   // #2394, the form's widening #2399)
   const drive = /^[A-Za-z]:\//.test(shell(n));
+  // Check the mark as command text only. The scratch clone is outside the session and is not a kept trial clone.
+  const commands = [...spans(0), ...spans(9)];
+  const checked = commands.map(c => hook(filled(c), session));
+  ok(commands.length === 2 && commands[0] === `git push origin ${SHA}:${mark}` && checked.every(r => r.status === 0),
+    "both mark commands run from the core session, where the commit hook allows them (#2522)", checked.map(r => r.stderr).join(" "));
   if (drive) console.log("not run: steps 4, 6 and 7, the plain form and a clone through a link, let through by the commit hook: it keeps a trial's clone named by a whole path from / alone, and a clone's path here starts at a drive, so each is asserted refused instead (#2399), step 6's push as one from a folder the hook does not keep");
   for (const [s, commands] of writes) for (const c of commands) {
     const command = filled(c), as = hook(command, session), from = hook(`cd ${n} && ${command}`, session);
