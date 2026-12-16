@@ -36,6 +36,16 @@ ok(pointed(citing, '"Nothing locks a project"', [local], references)[0] === loca
   pointed(citing, '"Nothing locks a project", the core\'s `core-changes/projects.md`', [local], references)[0] === protection,
   "a bundled lead keeps its meaning and an explicit source path in either order identifies the upstream rule");
 
+const ownRules = all.find(r => r.key === "roles/shared/how-to-work.md: A project's own rules add to the core's");
+const qualified = `core/${ownRules.file}`, reverse = `"${ownRules.lead}", \`${qualified}\``;
+const forward = `\`${qualified}\`, "${ownRules.lead}"`;
+const exact = { ...ownRules, file: qualified }, unrelated = { ...ownRules, file: "tasks/unrelated.md" };
+ok([reverse, forward].every(cite => pointed(citing, cite, [unrelated, ownRules], references)[0] === ownRules) &&
+  pointed(citing, reverse, [exact, ownRules], references)[0] === exact &&
+  pointed(citing, reverse.replace("core/roles/", "other/roles/"), [unrelated, ownRules], references).length === 0 &&
+  pointed(citing, '`core/core-changes/projects.md`, "Nothing locks a project"', [protection], references).length === 0,
+  "the copy prefix identifies only bundled rules and preserves explicit path priority");
+
 const { core, env, fresh, pin, run } = scratch("rule-export-");
 const project = fresh("project"), copy = path.join(project, "core");
 fs.mkdirSync(copy);
@@ -67,6 +77,11 @@ ok(queue.status === 0 && queue.out.startsWith("**The progress file (`docs/Q.md`)
   queue.out.includes('It names `core/roles/shared/inbox.md`, "Bugs don\'t wait":\n**Bugs don\'t wait**') &&
   queue.out.includes("In this project, a task: an entry of `docs/Q.md`."),
   "an exported named rule still expands with the project's slots and names", queue.out);
+
+const reading = lookup("tasks/core-reading.md: The reading asks what a project holds twice");
+ok(reading.status === 0 && reading.out.includes(`It names \`${qualified}\`, "${ownRules.lead}":`) &&
+  reading.out.includes("never against who reviews or merges, or the review guidelines"),
+  "the exported project reading rule gives the whole named protection for project rules and reviews", reading.out);
 
 const checked = run(project, "core/scripts/rule.mjs", "--check", "core/scripts/types.mjs");
 ok(checked.status === 0 && checked.out.includes(types.out.trim()), "check lookup supplies the same project-facing rule", checked.out);

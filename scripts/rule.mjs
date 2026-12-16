@@ -8,14 +8,14 @@
 //   node scripts/rule.mjs --slot <name>      where the printer gets the wording of one slot
 //   (in a project: node core/scripts/rule.mjs ..., from its root)
 import path from "node:path";
-import { corePath, manifestText, MANIFEST } from "./core-path.mjs";
+import { corePath, DEFAULT, manifestText, MANIFEST } from "./core-path.mjs";
 import { parseBounded, seen } from "./guards.mjs";
 import { withHidden } from "./hidden.mjs";
 import { named } from "./holders.mjs";
 import { guard } from "./mend.mjs";
 import { readOwn } from "./own-read.mjs";
 import { explainSlot, slotDefinitions } from "./slots.mjs";
-import { ROOT, rules } from "./rules.mjs";
+import { ownFile, ROOT, rules } from "./rules.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
 // ---- the citations ----
@@ -193,8 +193,13 @@ export function pointed(rule, text, all, references = []) {
     if (number) add(byNumber(number));
     else {
       const file = fileBefore ?? fileAfter, title = key(a ?? b ?? c ?? d);
-      const matches = r => r.file === file && key(r.lead) === title;
-      add(all.find(matches) ?? references.find(matches));
+      const matches = at => r => r.file === at && key(r.lead) === title;
+      const exact = all.find(matches(file)) ?? references.find(matches(file));
+      if (exact) add(exact);
+      else if (file.startsWith(DEFAULT)) {
+        const bundled = matches(file.slice(DEFAULT.length));
+        add(all.find(r => bundled(r) && !ownFile(r.file)));
+      }
     }
     return " ";
   });
