@@ -25,6 +25,8 @@
 // replays it was read for, with their count, and the plan's decision rule (replay-decide.mjs): the noise, then each
 // comparison. It writes nothing but the blind packets (writeBlind). Git, gh (for the merged pull request's reviews
 // alone) and Node's own modules.
+// Last line: yes
+// Done: exclude verdicts and merged guesses whose packet does not match the accepted builds and their merged change, if any.
 //
 //   node scripts/replay.mjs --read <folder> [--check <command>] [--results <folder> --prices <family>:<in>,<written>,<read>,<out>[/...]] [--blind [--seed S]]
 import crypto from "node:crypto";
@@ -265,11 +267,24 @@ export function blindIn(folder) {
     const id = f.slice(0, -5), said = path.join(folder, "blind", id, "verdict.md");
     if (!fs.existsSync(said)) continue;
     try {
-      const key = keyFrom(parseBounded(readOwn(path.join(keys, f), { root: folder })));
+      const key = keyFrom(parseBounded(readOwn(path.join(keys, f), { root: folder })), id);
       if (key) out[id] = { key, ...judgedOf(readOwn(said, { root: folder }), Object.keys(key)) };
     } catch { /* (a key that does not read: no verdict) */ }
   }
   return out;
+}
+
+// A verdict can outlive its builds. Only accepted pull requests have a merged row, and every setup in
+// the packet must still be present for its ranking and guesses to describe these builds.
+function matchingPackets(rows, packets) {
+  const matched = {};
+  for (const [id, builds] of Map.groupBy(rows, row => row.id)) {
+    const packet = packets[id];
+    if (!packet) continue;
+    const labels = Object.values(packet.key);
+    if (labels.length === builds.length && builds.every(row => labels.includes(row.setup))) matched[id] = packet;
+  }
+  return matched;
 }
 
 /** The merged pull request's own row: its lines, and its reviews and checks on the host where `host` reads them
@@ -304,7 +319,7 @@ export function readFolder(folder, source, host, runsOf = checkRun, check = null
     } catch (e) { unread.push(shown(`${name} (${String(e.message).split("\n")[0]})`)); }
   }
   for (const [pr, lines] of mergedOf) rows.push(mergedRow(pr, lines, host));
-  const blind = blindIn(folder);
+  const blind = matchingPackets(rows, blindIn(folder));
   return { rows: withBlind(rows, blind), unread, guessed: mergedGuessed(blind) };
 }
 

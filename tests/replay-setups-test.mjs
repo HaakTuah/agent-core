@@ -20,7 +20,7 @@ import { rulesOf, rulesWithHidden } from "../scripts/rules.mjs";
 import { applyOps, parseOps, pathFit } from "../scripts/replay-ops.mjs";
 import { MAIN_REF, SETUPS_FILE, applySetup, listsOnMain } from "../scripts/replay-start.mjs";
 import { briefOf, briefText, cloneReplay, firstParents, freshPlace, heldBy, lineBrief, madeStaged, namedSetup, stagedClone } from "../scripts/replay.mjs";
-import { faultOf, print, readFolder, startsFrom, writeBlind } from "../scripts/replay-read.mjs";
+import { blindIn, faultOf, print, readFolder, startsFrom, writeBlind } from "../scripts/replay-read.mjs";
 import { ID, branchOf, idOf, partFit, recordFrom, recordOf, sha256 } from "../scripts/replay-record.mjs";
 
 const { ok, done } = tally();
@@ -260,15 +260,18 @@ ok(same(recordFrom(lineRecord), { pr: null, line: 12, part: null, brief: null, b
   "a line's record reads with no pull request and no merge; one with either, or a number of another shape, does not");
 
 const most = Array.from({ length: 24 }, (_, i) => 999999999 - i);
-const together = recordFrom(recordOf({ ...lineRecord, issue: most[0], line: most }));
+const groupedRecord = { ...lineRecord, line: [12, 3], brief: sha256(both) };
+const together = recordFrom(recordOf({ ...groupedRecord, issue: most[0], line: most }));
 ok(together && same(together.line, most) && idOf(together) === `line-${most.join("+")}` && ID.test(idOf(together))
   && branchOf(together) === `line/${most.join("+")}` && `${idOf(together)}.json`.length <= 255,
   "the largest line fits even with a blind key's suffix, in the given order");
 ok([[], [12], [12, 12], [12, 0], [12, 1000000000], [12, null], [12, "2"], [12, "<b>"], [12, "../3"], [12, [1]], [12, ...most]]
-  .every(line => recordFrom({ ...lineRecord, line }) === null)
-  && !recordFrom({ ...lineRecord, line: [12, 3], part: "step 1" }) && !recordFrom({ ...lineRecord, line: [12, 3], issue: 3 })
-  && ["12+", "12+03", "12+3-step-1", "12+3/4", "12+0", "12+" + most.join("+")].every(id => !ID.test(`line-${id}`)),
+  .every(line => recordFrom({ ...groupedRecord, line }) === null)
+  && !recordFrom({ ...groupedRecord, part: "step 1" }) && !recordFrom({ ...groupedRecord, issue: 3 })
+  && ["12+", "12+03", "12+3-step-1", "12+3/4", "12+0", "12+3+12", "12+" + most.join("+")].every(id => !ID.test(`line-${id}`)),
   "a list must name distinct issue numbers, first issue first, with no part or path, within the line's limit");
+ok(recordFrom(groupedRecord)?.brief === sha256(both) && [undefined, null, "abc", 12, "z".repeat(64)].every(value => !recordFrom({ ...groupedRecord, brief: value })),
+  "only legacy numeric lines can omit the brief digest, a group requires its SHA-256");
 
 // --- the same brief in every setup: the first copy's, given to the others byte for byte ---
 const edited = lineBrief({ ...issue, body: "Do the thing, edited since." }, [], 0);
@@ -622,6 +625,34 @@ ok(cli("--line", "12", "--at", "main", "--notes-before", "2026-12-05T00:00:00Z",
     ok(!read.unread.length && read.rows.length === 2 && read.rows.every(r => same(r.line, nums) && r.id === "line-12+7+19")
       && print(read.rows, []).split("line-12+7+19: #12, #7, #19").length === 2 && same(writeBlind(grouped, "seed", source), ["line-12+7+19"]),
       "the reading names the issues once for both builds and the blind packet carries the whole id", JSON.stringify(read));
+    const id = "line-12+7+19", verdict = "Rank: U, V\nGuess U: merged yes; rules many; confidence 9 of 10.\n";
+    const judge = (name, key) => {
+      write(grouped, `blind-key/${name}.json`, JSON.stringify(key));
+      write(grouped, `blind/${name}/verdict.md`, verdict);
+    };
+    judge(id, { U: "A", V: "D" });
+    judge("line-12+7+12", { U: "A", V: "D" });
+    const ranked = readFolder(grouped, source, null, () => [], "node -e 0");
+    ok(same(Object.keys(blindIn(grouped)), [id]) && ranked.rows.find(r => r.setup === "D")?.rank === 2,
+      "a group can be ranked, but an id repeating any issue admits no verdict");
+    judge(id, { U: "merged", V: "D" });
+    judge("13", { U: "merged", V: "A" });
+    const unjudged = readFolder(grouped, source, null, () => [], "node -e 0");
+    ok(!blindIn(grouped)[id] && unjudged.rows.length === 2 && unjudged.rows.every(r => r.rank === null && r.guess === null)
+      && same(unjudged.guessed, { named: 0, right: 0 }),
+      "with no pull requests, neither a merged label on a queue line nor a stray packet counts", JSON.stringify(unjudged));
+    const copies = [dir, path.join(grouped, "D-" + id)];
+    const records = copies.map(copy => JSON.parse(fs.readFileSync(path.join(copy, "replay.json"), "utf8")));
+    for (const digest of [undefined, null]) {
+      for (const [i, copy] of copies.entries()) {
+        write(copy, "brief.md", `${expected}different text ${i}\n`);
+        write(copy, "replay.json", JSON.stringify({ ...records[i], brief: digest }));
+      }
+      const invalid = readFolder(grouped, source, null, () => [], "node -e 0");
+      const packets = writeBlind(grouped, "seed", source);
+      ok(!invalid.rows.length && invalid.unread.length === 2 && !packets.length,
+        `a group with ${digest === null ? "null" : "missing"} digests supplies no rows or packets`, JSON.stringify(invalid));
+    }
   }
   const wrong = groupAt("A", "--line", "12,19,7", "--brief", saved);
   ok(wrong.status === 1 && wrong.stderr.includes("another build") && !fs.existsSync(path.join(grouped, "A-line-12+19+7")),

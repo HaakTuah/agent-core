@@ -3,7 +3,7 @@
 // rebuilding session's or the judge's to write in, so the reader takes either only where each field it reads has its
 // shape, and treats any other as not read: the shape is checked here, once, where it enters. Node's own modules alone.
 // Last line: yes
-// Done: reject invalid issue lists, grouped records with a part or the wrong first issue, and blind key names outside the id syntax.
+// Done: reject invalid issue lists and ids, grouped records with a part, wrong first issue or no SHA-256, and merged labels on queue lines.
 import crypto from "node:crypto";
 
 /** A setup's name: its letter, A to D, or A2, the noise's build, A built a second time by fresh sessions (the plan's
@@ -46,15 +46,16 @@ export const idOf = r => r.pr !== null ? String(r.pr) : `line-${lineOf(r)}`;
 /** The branch a build is made on in its copy. */
 export const branchOf = r => r.pr !== null ? `replay/${r.pr}` : `line/${lineOf(r)}`;
 const lineOf = r => Array.isArray(r.line) ? r.line.join("+") : `${r.line}${r.part ? `-${slug(r.part)}` : ""}`;
-/** An id as idOf gives it. */
-export const ID = new RegExp(String.raw`^(?:${DIGITS}|line-${DIGITS}(?:(?:-[a-z0-9]{1,40}){0,41}|(?:\+${DIGITS}){1,${MAX_ISSUES - 1}}))$`, "u");
+const ID_FORM = new RegExp(String.raw`^(?:${DIGITS}|line-${DIGITS}(?:(?:-[a-z0-9]{1,40}){0,41}|(?:\+${DIGITS}){1,${MAX_ISSUES - 1}}))$`, "u");
+/** Keys and later faults use the same distinct issue numbers as the record. */
+export const ID = { test: id => typeof id === "string" && ID_FORM.test(id) && (!id.includes("+") || distinct(id.slice("line-".length).split("+"))) };
 
 const is = (shape, v) => typeof v === "string" && shape.test(v);
 
 /** The fields of a parsed replay.json the reader reads, or null where one has another shape: a replay's `pr` a pull
  *  request's number and `merged` a whole commit name, its `line` and `part` none; a queue line's `line` an issue's
  *  number and optional `part`, or a list of whole issues with `issue` the first, its `pr` and `merged` none;
- *  `brief` the SHA-256 of its brief or none; `base` a whole commit name (so git can never read one as an option), and `start` one or
+ *  `brief` the SHA-256 of its brief (optional only for older numeric forms); `base` a whole commit name (so git can never read one as an option), and `start` one or
  *  none (then the base), `setup` a setup's name (A to D, or A2), `tool` and `model` words, `effort` a word or none. No command is read
  *  from it: replay-run.mjs. */
 export function recordFrom(raw) {
@@ -65,8 +66,8 @@ export function recordFrom(raw) {
   return { pr: replay ? r.pr : null, line: replay ? null : r.line, part: replay ? null : r.part ?? null, brief: r.brief ?? null, base: r.base, start: r.start ?? r.base,
     merged: replay ? r.merged : null, setup: r.setup, tool: r.tool, model: r.model, effort: r.effort ?? null };
 }
-// (its start a whole commit name or none, and its brief a SHA-256 or none)
-const marked = r => (none(r.start) || is(SHA, r.start)) && (none(r.brief) || is(SHA256, r.brief));
+// (groups never predate brief digests, so two missing values cannot establish the same text)
+const marked = r => (none(r.start) || is(SHA, r.start)) && (none(r.brief) ? !Array.isArray(r.line) : is(SHA256, r.brief));
 const number = n => Number.isSafeInteger(n) && NUMBER.test(String(n));
 const none = v => v === null || v === undefined;
 const queueLine = r => Array.isArray(r.line)
@@ -80,12 +81,12 @@ const builtBy = r => is(SHA, r.base) && is(SETUPS, r.setup) && is(WORD, r.tool) 
 
 const LETTER = /^[U-Z]$/u;
 
-/** A blind key, blind-key/<id>.json, as writeBlind writes it: each letter U to Z mapped to "merged" or a setup, no
+/** A blind key, blind-key/<id>.json, as writeBlind writes it: each letter U to Z mapped to "merged" (a replay only) or a setup, no
  *  label twice; null where it has another shape, so its verdict is not read. */
-export function keyFrom(raw) {
+export function keyFrom(raw, id = "") {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
   const entries = Object.entries(raw);
-  const fine = entries.length > 0 && entries.every(([l, label]) => LETTER.test(l) && (label === "merged" || is(SETUPS, label)))
+  const fine = entries.length > 0 && entries.every(([l, label]) => LETTER.test(l) && (label === "merged" ? !id.startsWith("line-") : is(SETUPS, label)))
     && new Set(entries.map(([, label]) => label)).size === entries.length;
   return fine ? Object.fromEntries(entries) : null;
 }
