@@ -54,7 +54,7 @@ const FILES = [
   "scripts/pure-sync.mjs", "scripts/sync.mjs", "scripts/attached.mjs", "scripts/mutate.mjs", "scripts/code-scan.mjs", "scripts/core-moved.mjs",
   "scripts/replay.mjs", "scripts/agent-tools-scratch.mjs", "scripts/staged/scratch-reader.mjs", "scripts/staged/scratch-setup.mjs",
   // #2623 includes child processes using files in a folder (Git indexes, tool output and configuration).
-  "scripts/checks.mjs", "scripts/toolchain.mjs", "scripts/workflows.mjs", "scripts/pruning.mjs", "scripts/release.mjs",
+  "scripts/checks.mjs", "scripts/workflows.mjs", "scripts/pruning.mjs", "scripts/release.mjs",
   "scripts/shape-files.mjs", "scripts/twice.mjs", "scripts/before-ready.mjs", "scripts/strength.mjs", "scripts/copies.mjs",
   "scripts/adoption.mjs", "scripts/types.mjs",
   "tests/codex-windows-test.mjs", "tests/work-saved-test.mjs", "tests/upgrade-test.mjs", "tests/tool-hooks-test.mjs", "tests/steps-write-tools-test.mjs",

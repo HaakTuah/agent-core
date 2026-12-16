@@ -4,7 +4,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
 import { greenMain, OWN } from "../scripts/releases.mjs";
-import { green } from "../scripts/daily-try.mjs";
 import { TRIAL } from "../scripts/release-trial.mjs";
 import { TESTS } from "../scripts/full-tests.mjs";
 import { scratchCore } from "../scripts/releases-scratch.mjs";
@@ -35,18 +34,6 @@ function answers(runs, jobs, more = 0, later = data => data) {
   };
 }
 const selected = (...args) => greenMain(dir, answers(...args), 2).sha;
-
-// Only the daily try runs inside the look itself. Read the commit its --green step prints.
-function daily(runs, id, repo = CORE, event = "schedule") {
-  const log = console.log;
-  const out = [];
-  try {
-    console.log = sha => out.push(sha);
-    assert.equal(green(dir, answers(runs), { GITHUB_REPOSITORY: repo, GITHUB_EVENT_NAME: event, GITHUB_RUN_ID: id }), 0);
-  } finally { console.log = log; }
-  assert.equal(out.length, 1);
-  return out[0];
-}
 
 try {
   // A rerun can start between a push-only read and the all-event list. Keep the replies independent.
@@ -98,17 +85,6 @@ try {
   }
   assert.equal(selected([push, versions, { ...look, conclusion: "success" }]), c3, "a different schedule cannot clear a failure");
   assert.equal(selected([push, active]), c3, "a project taking main cannot ignore an active look");
-  assert.equal(daily([push, active], "7"), c4, "the daily try does not wait on itself");
-  assert.equal(daily([push, look, active], "7"), c3, "the current look cannot hide a previous failed look");
-  assert.equal(daily([push, versions, active], "7"), c3, "the current look cannot hide another failed schedule");
-  assert.equal(daily([push, active, active], "7"), c3, "an ambiguous run cannot be set aside");
-  assert.equal(daily([push, active], "7", "other/repo"), c3, "the run must belong to the core");
-  assert.equal(daily([push, active], "7", CORE, "workflow_dispatch"), c3, "a manual caller cannot stand in for a scheduled look");
-  assert.equal(daily([push, look], "6"), c3, "a completed failure is never the active caller");
-  assert.equal(daily([push, { ...active, id: 0 }], "0"), c3, "the run needs a positive ID");
-  assert.equal(daily([push, { ...active, path: versions.path }], "7"), c3, "the matching run must be the look");
-  assert.equal(daily([push, { ...active, status: "queued" }], "7"), c3, "only an in-progress run can be the caller");
-  for (const id of [undefined, "", "07", "6", "7x"]) assert.equal(daily([push, active], id), c3, "the daily try needs its own run ID");
   assert.equal(selected([push, hourly], null, 1), c3, "a partial list cannot clear the tip");
   // A stationary main gains an hourly run even when that run skips its suites. The original push can be pages back.
   const busy = n => [...Array.from({ length: n - 1 }, (_, i) => ({ ...hourly, id: 10 + i })), { ...push, id: 1 }];
@@ -173,7 +149,7 @@ try {
       const params = new URLSearchParams(route.split("?")[1]), event = params.get("event");
       const all = params.get("head_sha") === last ? runs : [push, hourly];
       return JSON.stringify(list(all.filter(r => !event || r.event === event)));
-    }, 3, undefined, "", trial).sha;
+    }, 3, undefined, trial).sha;
   }
   const atTip = [push, release], mixed = jobs({ ...windows, conclusion: "success" }, tried);
   const pinned = (runs, first) => following(runs, first, null, withTrial, tip, c4);
@@ -182,9 +158,9 @@ try {
   assert.equal(pinned(atTip, jobs(windows)), c4, "a newer failure on main alone leaves a trial of A clear");
   assert.equal(pinned(atTip, { jobs: [windows], total_count: 2 }), null, "a missing job may have tested the trial's commit");
   assert.equal(pinned([push, { ...release, status: "queued", conclusion: null }]), null, "a pending upgrade might test the trial's commit");
-  assert.equal(greenMain(dir, answers([push, versions]), 2, undefined, "", c4).sha, null, "a failed schedule holds a pinned commit");
-  assert.equal(greenMain(dir, answers([push, failed]), 2, undefined, "", c4).sha, null, "a failed full run holds a pinned commit");
-  assert.equal(greenMain(dir, answers([push]), 1, undefined, "", c3).sha, c3, "a pinned trial can reach behind the usual search depth");
+  assert.equal(greenMain(dir, answers([push, versions]), 2, undefined, c4).sha, null, "a failed schedule holds a pinned commit");
+  assert.equal(greenMain(dir, answers([push, failed]), 2, undefined, c4).sha, null, "a failed full run holds a pinned commit");
+  assert.equal(greenMain(dir, answers([push]), 1, undefined, c3).sha, c3, "a pinned trial can reach behind the usual search depth");
   elapsed = 0;
   const trialLimits = [];
   const end = greenMain(dir, (route, timeout) => {
@@ -194,7 +170,7 @@ try {
   }, 2, () => {
     if (elapsed === 0) { elapsed = 299500; return 0; }
     return elapsed;
-  }, "", c3);
+  }, c3);
   assert.equal(end.sha, null, "a trial cannot take a late answer");
   assert.deepEqual(trialLimits, [500], "the remaining time for all commits limits the next read");
   assert.equal(following(atTip, mixed), c3, "B's failed upgrade of A holds A too, leaving C");

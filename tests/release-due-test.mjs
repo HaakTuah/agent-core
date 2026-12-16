@@ -37,7 +37,7 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   ok(read.trialed === null, "with no trial's record, no trial has run");
 
   const tried = commit("scripts/x.mjs", "\n", "2026-11-13T10:00:00Z");
-  commit("reports/release-trial.json", JSON.stringify(trialRecord(tried, "2026-11-13", [])), "2026-11-13T11:00:00Z");
+  commit("reports/release-trial.json", JSON.stringify({ commit: tried, day: "2026-12-16", run: 11, attempt: 1, fixtures: 5, adoption: { verdict: "attached: yes", seconds: 1, bytes: 15, beside: null, grew: null } }), "2026-11-13T11:00:00Z");
   const ran = readGit(git);
   ok(ran.trialed === tried && ran.tip === git(["rev-parse", "HEAD"]) && Date.parse(ran.since) === Date.parse("2026-11-13T11:00:00Z"), "a trial's record past the release that holds no cut is read as a trial that has run, with main's newest commit and the time the record changed, which faultOf reads", JSON.stringify(ran));
   // (#2413: the commit tried holding workflows main's newest has not, GitHub lets the cut tag none on it)

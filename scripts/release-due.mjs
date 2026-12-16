@@ -28,7 +28,7 @@ import { LARGEST, linesOf } from "./queue.mjs";
 import { TRIAL, TRIAL_BRANCH, trialAt } from "./release-trial.mjs";
 import { TESTS, fullRun, inFull } from "./full-tests.mjs";
 import { MAIN_LEG, RUN_FIELDS, TRIED_LEG, runsAt } from "./main-checks.mjs";
-import { knownConclusion } from "./trial-draft-checks.mjs";
+
 import { timeOf } from "./moment.mjs";
 import { OWN, RELEASE, going, held } from "./releases.mjs";
 import { cutWay } from "./release-way.mjs";
@@ -144,7 +144,7 @@ function readableTests(list) {
   }
   if (runs.some(r => r.path !== TESTS || !["push", "pull_request", "workflow_dispatch", "schedule"].includes(r.event)
       || (r.event === "workflow_dispatch" && typeof r.display_title !== "string"))) return false;
-  return inFull(list).every(r => r.status === "completed" && knownConclusion(r.conclusion) && timeOf(r.run_started_at) !== null);
+  return inFull(list).every(r => r.status === "completed" && ["skipped", "success", "neutral", "failure", "timed_out", "cancelled", "action_required", "startup_failure", "stale"].includes(r.conclusion) && timeOf(r.run_started_at) !== null);
 }
 
 // The tests in full of the commit tried, as fullRun reads them, where their newest run finished other than passed and
@@ -376,7 +376,7 @@ export function dueIssue({ manifest, at, repo }, read = () => readGit(gitIn(ROOT
     body: [
       `A release's trial is due (\`node scripts/release-due.mjs\`; AGENTS.md, "One batch, then one release"). ${d.said}`,
       "",
-      "A task the orchestrator gives a lane: a builder at the strongest tier tries the release on main's newest commit whose checks all passed, from the brief `node scripts/trial-brief.mjs <that commit>` prints, and records it with `node scripts/release.mjs --trial` in a pull request of its own (core-changes/releases.md, \"Each release is tried on a real project first\"); once that record merges holding no cut, this issue closes and the release workflow cuts the release by itself (#2355). The lines that merge after the commit tried go to the next batch.",
+      "A task the orchestrator gives a lane: a builder at the strongest tier tries the release on main's newest commit whose checks all passed, from the brief `node scripts/trial-brief.mjs <that commit>` prints, and records it with `node scripts/release.mjs --trial` in a pull request of its own (core-changes/releases.md, \"Each release is tried on core fixtures first\"); once that record merges holding no cut, this issue closes and the release workflow cuts the release by itself (#2355). The lines that merge after the commit tried go to the next batch.",
     ].join("\n"),
   };
 }

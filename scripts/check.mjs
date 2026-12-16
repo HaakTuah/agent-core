@@ -30,8 +30,7 @@
 //   node core/scripts/check.mjs [--base <commit>] [--title <the pull request's title>] [--description <a file>]
 //                               [--branch <the branch's name, where none is checked out>] [--own] [--verdicts <a file>]
 //                               [--own-repository]
-// --own-repository says the clone is of a branch of the owner's own project, as the daily try and a release's trial
-// give it, never of another repository's change: the
+// --own-repository says the clone is of a branch of the owner's own project, never of another repository's change. The
 // steps of the core's workflows then read an event file that names the pull request's head repository as this one, so
 // the NuGet check may run a restore (checks.mjs, ownCode); without it they read none, and no restore runs.
 import fs from "node:fs";

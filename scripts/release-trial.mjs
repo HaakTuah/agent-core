@@ -1,25 +1,26 @@
-// The trial of a release on a real project before it is cut (#1084; core-changes/releases.md, "A release is cut on the owner's word"):
-// a run of check.mjs --verdicts before an update set beside one after it, the record of the trial, which holds counts
-// alone, and what that record says of the release release.mjs would cut. Git and Node's own modules only.
-// Last line: yes. release.mjs relies on this trial decision without comparing the runs again.
-// Done: stop a cut if the record does not stand for the commit, a check fails without a known prior failure,
-// a check that ran becomes unread, stopped or unrun, or the required draft checks do not clear the trial.
-import { spawnSync } from "node:child_process";
+// Qualification from the core's own disposable fixtures (#534, #1528).
+// Last line: yes
+// Done: only a complete fixture record for the exact candidate can stand. Historical results never qualify.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { aRepository, liesOutside } from "./guards.mjs";
+import { aCommit, liesOutside, parseBounded } from "./guards.mjs";
 import { TRIAL } from "./trial-path.mjs";
-import { COUNTS, LEGS_MAX, CHECKS_MAX, problems, trialCounts } from "./daily-try-file.mjs";
-import { answersOf, syncCounts, syncFormed, syncSaid } from "./trial-sync.mjs";
-import { draftFormed, draftHeld, draftRecord, draftSaid, draftReadingsOf, draftsIn, draftsShort } from "./trial-draft-record.mjs";
+import { AGAIN, PARTS, fixtures } from "./trial-fixtures.mjs";
+import { LIMIT } from "./adoption.mjs";
+import { timeOf } from "./moment.mjs";
+import { greenMain } from "./releases.mjs";
+import { syncCounts, syncFormed, syncSaid } from "./trial-sync.mjs";
+import { draftFormed, draftHeld, draftRecord, draftSaid } from "./trial-draft-record.mjs";
 import { adoptionFormed, adoptionIn, adoptionOf, adoptionSaid } from "./trial-adoption.mjs";
 import { ghApi } from "./labels.mjs";
 import { guardProcess } from "./revision.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
-export { COUNTS };
+export const COUNTS = ["passedBoth", "fixedAfter", "failedBoth", "failedAfter", "failedAfterAlone", "stoppedAfter", "stoppedNeither", "ranAfterAlone", "ranBeforeAlone", "failedBeforeAlone", "unrunAfter", "unrunAfterRan", "unreadAfter", "unreadBefore", "unreadNeither"];
+export const problems = r => ({ failed: r.failedAfter + r.failedAfterAlone, unread: r.unreadAfter + r.unreadBefore, lost: r.stoppedAfter + r.unrunAfterRan });
+const CHECKS_MAX = 10000, LEGS_MAX = 256;
 
 // The key check.mjs --verdicts adds where it was run from outside the project, a clone of the core (check.mjs's RUN_FROM,
 // which the test holds to this one; #1244): no job's place.
@@ -108,11 +109,10 @@ function ranClass(job, now, { was, unreadThen, otherRan }) {
   return "failedAfterAlone";
 }
 
-// The record of a trial at `sha` on the day `day`: each project's runs, [before, after], counted, and how many baselines
-// the release's check.mjs took from a clone of the core, where the copy's could not (#1244); no pair where no project
-// that takes the core allowed one; the syncs' readings, `answers`, one for each pair (trial-sync.mjs; #1261); and the
-// drafts' readings, `drafts`, one for each pair, with the count of the owner's own projects found, `own` (trial-draft.mjs;
-// #1334).
+// The same losses that held a project trial must fail the before/after checks on synthetic projects.
+export const regressions = c => [...c.failedAfter, ...c.failedAfterAlone, ...c.unreadAfter, ...c.unreadBefore, ...c.stoppedAfter, ...c.unrunAfterRan];
+
+// Historical project records (#1084). Keep the original counts and verdicts distinct from the fixture matrix.
 export function trialRecord(sha, day, pairs, answers = [], drafts = [], own = 0, adoption = undefined) {
   const counts = Object.fromEntries(COUNTS.map(k => [k, 0]));
   for (const [before, after] of pairs) for (const [k, jobs] of Object.entries(compared(before, after))) counts[k] += jobs.length;
@@ -141,14 +141,8 @@ function formed(r) {
     && (r.projects > 0 || counts.every(n => n === 0)) && r.baselineFromClone <= r.projects && sourceFormed(r) && syncFormed(r) && draftFormed(r) && adoptionFormed(r);
 }
 
-// How the runs are taken, for a mend that asks a trial: as the trial's brief sets them out step by step (trial-brief.mjs,
-// beside this file; #1413, point 1), never written out again here.
-export const RUNS = "as the trial's brief, which `node scripts/trial-brief.mjs <the commit tried>` prints, sets them out step by step: take the before and after counts only from the daily try on the core's runners at that commit. No session runs a project's checks. Keep the sync and draft readings from pure-sync.mjs --trial and trial-draft.mjs and the measure from adoption.mjs --at <the commit tried> in files outside every repository";
-
-// The commands that record a trial, as a mend prints them: with the projects tried, and with none (#1113). The
-// placeholders stand for the commit and the files; trial-adoption-test.mjs reads each through the options --trial takes.
-export const RECORD = "node scripts/release.mjs --trial <the commit tried> --adoption <the measure> --run <run id> --sync <the reading> --draft <the draft's reading>";
-export const RECORD_ALONE = "node scripts/release.mjs --trial <the commit tried> --adoption <the measure>";
+export const RECORD = "node scripts/release.mjs --trial <the commit tried> --adoption <the measure>";
+const again = "follow `node scripts/trial-brief.mjs <the commit tried>` and record the fixture trial with `" + RECORD + "` in its own pull request";
 
 // What the trial's record says of the release at `sha`, read through `git` (its arguments give its output) as the
 // commit `from` holds it (`sha` itself, or main's newest, where the record merged after the commit it names: #1413,
@@ -158,10 +152,9 @@ export const RECORD_ALONE = "node scripts/release.mjs --trial <the commit tried>
 // failed after (#1263, point 2; #1257), and where one that ran before measured nothing after, stopped behind a failure
 // or not run on the trial's machine (#1257); one stopped, unrun or unread after that ran not before is counted and
 // holds nothing (#1257).
-export function trialAt(sha, git, from = sha) {
+export function historicalTrialAt(sha, git, from = sha) {
   let r = null;
   try { r = JSON.parse(git(["show", `${from}:${TRIAL}`])); } catch { /* (not there, or not read) */ }
-  const again = `try the release on a copy of a project that takes the core and whose owner allows it, before its record merges, as core-changes/releases.md says ("A release is cut on the owner's word"): ${RUNS}; record it with \`${RECORD}\` (\`${RECORD_ALONE}\` where no project allows one), in a pull request of its own, whose merge starts the release again`;
   if (!formed(r)) return { said: `The trial on a real project has not run for ${sha.slice(0, 7)}: ${TRIAL} ${r === null ? "is not there or cannot be read" : "is in no form this script writes"}.`, held: ownMend`the trial on a real project has not run for ${sha.slice(0, 7)}. Mend: ${again}` };
   let more;
   try { git(["merge-base", "--is-ancestor", r.commit, sha]); more = git(["diff", "--no-renames", "--name-only", r.commit, sha]).split("\n").map(f => f.trim()).filter(f => f && f !== TRIAL); } catch { more = null; }
@@ -169,9 +162,9 @@ export function trialAt(sha, git, from = sha) {
   const { failed, unread, lost } = problems(r);
   const why = [
     failed && ownMend`${plural(failed, "check")} failed after the release in the trial on a real project, ${r.failedAfter} of them passing before it and ${r.failedAfterAlone} not run before. Mend: find the release's fault from the trial's run after the update, mend it in the core in a pull request of its own, and ${again}`,
-    unread && ownMend`${plural(unread, "check")} ${unread === 1 ? "was" : "were"} not measured in the trial on a real project, ${r.unreadAfter} of them run before and not read after the update and ${r.unreadBefore} not read before it and failed after. Mend: teach the core's workflow runner to read the missing form in a pull request of its own. Where the baseline was unread, ensure the daily try can read it before repeating the comparison. Then ${again}`,
+    unread && ownMend`${plural(unread, "check")} ${unread === 1 ? "was" : "were"} not measured in the trial on a real project, ${r.unreadAfter} of them run before and not read after the update and ${r.unreadBefore} not read before it and failed after. Mend: teach the core's workflow runner to read the missing form in a pull request of its own. Then ${again}`,
     lost && ownMend`${plural(lost, "check")} that ran before measured nothing after the update in the trial on a real project, ${r.stoppedAfter} stopped behind a failure and ${r.unrunAfterRan} not run on the trial's machine. Mend: find from the trial's run after the update what stopped it, mend that (in the core, in a pull request of its own, where the release brought it), and ${again}`,
-    draftHeld(r, again),
+    draftHeld(r),
   ].filter(Boolean);
   return { said: trialSaid(r), held: r.projects === 0 || !why.length ? null : why.join("; and ") };
 }
@@ -188,77 +181,51 @@ const checksSaid = r => (r.projects === 0
   : `The trial on a real project ran on ${r.commit.slice(0, 7)} on ${r.day}, in ${plural(r.projects, "project")}: ${plural(r.passedBoth, "check")} passed before and after the update, ${r.fixedAfter} failed before and passed after, ${r.failedBoth} failed before and after (standing before the release), ${r.failedAfter} passed before and failed after (the release's), ${r.failedAfterAlone} ran after alone and failed (the release's too), ${r.stoppedAfter} ran before and stopped after it behind a failure, ${r.stoppedNeither} stopped after it that ran not before (holding nothing), ${r.unreadAfter} run before and not read after it and ${r.unreadBefore} not read before it and failed after (not measured), ${r.unreadNeither} read in neither run (not measured, holding nothing), ${r.ranAfterAlone} ran after alone and passed, ${r.ranBeforeAlone} ran before alone and passed, ${r.failedBeforeAlone} ran before alone and failed, ${r.unrunAfter} not run after on this machine, and ${r.unrunAfterRan} not run after it there though they ran before; ${r.baselineFromClone} of the baselines taken by the release's check.mjs from a clone of the core, the copy's holding none that writes verdicts. ${syncSaid(r)} ${draftSaid(r)} ${BLIND}`);
 
 
-// How many of the owner's active projects pin the core, as scripts/state-report.mjs --projects lists them (a line each,
-// another owner's named as such), or null where it could not read them.
-export const stateReportArgs = (named = []) => ["--projects", ...named.flatMap(n => ["--repo", n])];
-function ownProjects(named = []) {
-  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts", "state-report.mjs"), ...stateReportArgs(named)], { encoding: "utf8" });
-  if (r.status !== 0) return null;
-  return ownCount(r.stdout);
+const fixtureSaid = r => `Core fixture trial for ${r.commit} on ${r.day}. The record names ${r.fixtures} Linux upgrade jobs in tests.yml push run ${r.run}, attempt ${r.attempt}. Downstream projects and their hosted checks were not measured. ${adoptionSaid(r)}`;
+
+function fixtureRecord(r, sha) {
+  return aCommit(sha) && r?.commit === sha && r.fixtures === PARTS.length && Object.keys(r).length === 6
+    && typeof r.day === "string" && timeOf(`${r.day}T00:00:00Z`) !== null
+    && [r.run, r.attempt].every(n => Number.isSafeInteger(n) && n > 0)
+    && r.adoption?.verdict === "attached: yes" && r.adoption.seconds <= LIMIT && adoptionFormed(r);
 }
 
-// Of what state-report.mjs --projects prints, how many lines name an active project of the owner's: each project is a line
-// "- <how shownAs names it>: <its counts>.", another owner's named "a project of another owner"; its other lines (a
-// heading, "None found.", a note in brackets, "Archived (read-only): ...") name no active one. release-trial-test.mjs holds it to shownAs's words.
-export const ownCount = printed => printed.split("\n").filter(l => /^- (`[^`]+`|a private project of the owner's): /.test(l)).length;
-
-
-// Every file is a reading or the adoption measure, outside the core.
-function argsRefused(sha, run, syncs, drafts, measured) {
-  if (!/^[0-9a-f]{40}$/.test(sha ?? "")) return "--trial needs the full SHA of the commit tried";
-  if (run !== undefined && (!Number.isSafeInteger(run) || run <= 0 || !syncs.length || syncs.length > LEGS_MAX)) return "give --run the daily try's run id and one --sync and --draft for each project";
-  const inside = [...syncs, ...drafts.map(d => d.file), ...(measured === undefined ? [] : [measured])].find(f => !liesOutside(ROOT, f));
-  return inside ? `${inside} lies in the core's own repository, where a project's job names could be committed, or where a link on its way leads cannot be told: give the readings from a scratch folder outside every repository` : null;
+// The record lives on main after the commit it names. A project record, even one that passed
+// according to the old criteria, cannot qualify a candidate. The cut rechecks the host attempt too.
+export function trialAt(sha, git, from = sha) {
+  let record;
+  try { record = parseBounded(git(["show", `${from}:${TRIAL}`])); } catch { /* No usable evidence. */ }
+  if (fixtureRecord(record, sha)) return { said: fixtureSaid(record), held: null, record };
+  const said = formed(record) ? `Historical project trial. ${trialSaid(record)}` : `No complete fixture record for ${sha.slice(0, 7)}.`;
+  return { said, held: ownMend`no fixture trial stands for this exact commit. Mend: ${again}` };
 }
 
-// Why the owner's own projects, as state-report.mjs --projects found them (`own`, null where it could not), refuse a
-// trial with no pair, or null where none takes the core.
-const noneRefused = own => (own === null ? ownMend`which of the owner's projects take the core could not be read (scripts/state-report.mjs --projects), and nothing read is not none found. Mend: run it where gh answers for the owner's account, then --trial again`
-  : own > 0 ? ownMend`${plural(own, "project")} of the owner's take the core, as scripts/state-report.mjs --projects finds them. Mend: give the daily try's run id with --run and the sync and draft readings for each` : null);
-
-// The --repo <owner>/<name> of the command line, as trial-brief.mjs and state-report.mjs take it (the repositories to read
-// the owner's projects from where gh lists none; #1598), and the rest, or { why } one names no repository.
-function reposIn(all) {
-  const named = all.filter((a, i) => all[i - 1] === "--repo"), given = all.filter((a, i) => a !== "--repo" && all[i - 1] !== "--repo");
-  const bad = all.at(-1) === "--repo" || !named.every(aRepository);
-  return { named, given, why: bad ? ownMend`--repo takes an <owner>/<name> of a repository, each. Mend: give each repository as its owner and name, joined by a slash` : undefined };
-}
-
-// --trial takes one run id for all projects (#2023), then a sync and draft reading each. No run for none.
 export function trialOptions(sha, all) {
-  const { rest: unmeasured, file: measured, why: measureWhy } = adoptionIn(all);
-  const { named, given, why: repoWhy } = reposIn(unmeasured ?? []);
-  const run = given.length ? (given[0] === "--run" && /^[1-9]\d{0,15}$/.test(given[1]) ? Number(given[1]) : NaN) : undefined;
-  const { syncs, drafts, why } = draftsIn(given.slice(2));
-  const refused = measureWhy ?? repoWhy ?? why ?? argsRefused(sha, run, syncs, drafts, measured);
-  return { named, run, syncs, drafts, measured, refused };
+  const { rest, file: measured, why } = adoptionIn(all);
+  if (!aCommit(sha)) return { refused: "--trial needs the full SHA of the commit tried" };
+  if (why || rest.length) return { refused: why ?? `use only ${RECORD}` };
+  if (measured !== undefined && !liesOutside(ROOT, measured)) return { refused: "the measure lies in the core's own repository or its path cannot be verified. Give a scratch file outside every repository" };
+  return { measured, refused: null };
 }
 
-// Build the whole record before the one write. A failed read never counts as no project or no failures.
-export function trialResult([sha, ...all], { gh = ghApi, projects = ownProjects } = {}) {
-  const { named, run, syncs, drafts, measured, refused } = trialOptions(sha, all);
+// Use the same exact-commit check as before, from a fresh core clone containing main's first-parent history.
+export function trialResult([sha, ...all], { gh = ghApi, green = greenMain } = {}) {
+  const { measured, refused } = trialOptions(sha, all);
   if (refused) return { why: refused };
-  const { answers, unproved, why } = answersOf(syncs, sha, syncs.length);
+  const { adoption, why } = adoptionOf(measured, sha);
   if (why) return { why };
-  const { readings, why: notRead } = draftReadingsOf(drafts, sha, syncs.length);
-  if (notRead) return { why: notRead };
-  const own = projects(named);
-  const short = run === undefined ? noneRefused(own) : draftsShort(own, readings);
-  if (short) return { why: short };
-  const { adoption, why: notMeasured } = adoptionOf(measured, sha);
-  if (notMeasured) return { why: notMeasured };
-  const day = new Date().toISOString().slice(0, 10);
-  if (run === undefined) return { record: trialRecord(sha, day, [], [], [], 0, adoption), unproved };
-  if (own !== readings.length) return { why: "give one --sync and --draft for each project of the owner's own" };
-  const counts = trialCounts(sha, run, own, gh);
-  if (!counts) return { why: ownMend`the daily try gave no complete counts for this commit and all ${own} projects. Mend: run own-look.yml on main with trial_sha=${sha}, wait for all runners to finish, then give its run id with --run` };
-  return { record: withReadings({ commit: sha, day, projects: own, ...counts }, answers, readings, own, adoption), unproved };
+  if (adoption.verdict !== "attached: yes" || adoption.seconds > LIMIT) return { why: ownMend`the synthetic install did not pass. Mend: fix the install and rerun adoption.mjs on the candidate` };
+  try {
+    if (green(ROOT, undefined, undefined, undefined, sha).sha !== sha) return { why: AGAIN };
+  } catch { return { why: AGAIN }; }
+  const source = fixtures(sha, gh);
+  if (!source) return { why: AGAIN };
+  return { record: { commit: sha, day: new Date().toISOString().slice(0, 10), fixtures: PARTS.length, ...source, adoption } };
 }
 
 export function trial(args, fail) {
-  const { record, unproved, why } = trialResult(args);
+  const { record, why } = trialResult(args);
   if (why) return fail(why);
-  for (const line of unproved) console.log(line);
   fs.writeFileSync(path.join(ROOT, TRIAL), `${JSON.stringify(record, null, 2)}\n`);
-  console.log(`${TRIAL} written. ${trialSaid(record)}`);
+  console.log(`${TRIAL} written. ${fixtureSaid(record)}`);
 }

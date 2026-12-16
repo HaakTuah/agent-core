@@ -12,10 +12,8 @@
 // the upgrade test on Windows have passed on that commit (#715), and hands it that commit and GitHub's list of the
 // checks that ran there; the cut is refused where that commit is no commit of main's or does not follow the newest
 // release, where a check on it has not passed; and, once the staged cases hold a release (staged.mjs, beside this
-// file), where one failed in its last run as main's newest record holds it; and where the trial on a real
-// project (release-trial.mjs, beside this file; #1084) has no record on main's newest commit that stands for it, or one where a check passed before the
-// update and failed after it, or one was not measured, a job check.mjs could not read (#1263), or one failed on the draft of
-// the sync in the owner's own projects that passed on main or ran on the draft alone (trial-draft.mjs; #1334). Git and Node's own modules only.
+// file), where one failed in its last run as main's newest record holds it. It also requires the recorded fixture attempt
+// to stand for this commit and still pass every part.
 //
 //   node scripts/release.mjs          what the next release would be, and what it carries
 //   node scripts/release.mjs --cut --at <sha> --runs <file> --full <file> --head <sha> --head-runs <file>
@@ -28,12 +26,8 @@
 //                                     workflows are not those of main's newest commit, --head, on that commit where
 //                                     nothing that ships changed since and the checks in --head-runs, the same answer
 //                                     for it, have passed (tagged); without the five it cuts nothing
-//   node scripts/release.mjs --trial <sha> --adoption <measure> [--repo <owner>/<name>]... [--run <run id> (--sync <reading> --draft <reading>)...]
-//                                     the daily try's counts at <sha> from one run of own-look.yml on main (#2023),
-//                                     with each project's pure-sync.mjs --trial reading and trial-draft.mjs reading,
-//                                     and what adoption.mjs --at <sha> printed, outside every repository. Only where
-//                                     state-report.mjs --projects finds no active project of the owner's own, omit --run
-//                                     and the readings. Where gh lists none, --repo names each repository to read.
+//   node scripts/release.mjs --trial <sha> --adoption <measure>
+//                                     record the core fixture results from tests.yml and the measure for this SHA.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -48,6 +42,7 @@ import { atRelease } from "./staged.mjs";
 import { cutWay, shipped } from "./release-way.mjs";
 import { own } from "./own-mend.mjs";
 import { TRIAL, trial, trialAt } from "./release-trial.mjs";
+import { verifyFixtures } from "./trial-fixtures.mjs";
 import { fullRun } from "./full-tests.mjs";
 import { started } from "./started.mjs";
 import { STEPS } from "./steps.mjs";
@@ -136,13 +131,13 @@ function after(flag, argv) {
 // (the workflow's own answers from GitHub, each in a file of its temporary folder, at most the 64 MB of an answer)
 const readList = f => { try { return JSON.parse(ownText(f, { root: path.dirname(f), bound: 64 * MIB })); } catch { return null; } };
 
-export function whyNot(name, sha, tip, staged, trialed, runs, fullFile) {
+export function whyNot(name, sha, tip, staged, trialed, runs, fullFile, gh = undefined) {
   if (staged.held) return `${name} is not cut: ${staged.held}.`;
   if (trialed.held) return `${name} is not cut: ${trialed.held}.`;
   const list = readList(runs), full = readList(fullFile);
   const notFull = Array.isArray(full?.workflow_runs) ? fullRun(full, sha !== tip) : "the tests' runs on it could not be read";
   const reasons = [...held(list), ...notFull ? [notFull] : []];
-  return reasons.length ? checksHold(`${name} is not cut: the checks on ${sha.slice(0, 7)} have not all passed.`, reasons) : null;
+  return reasons.length ? checksHold(`${name} is not cut: the checks on ${sha.slice(0, 7)} have not all passed.`, reasons) : verifyFixtures(sha, trialed.record, gh);
 }
 
 // A failure where checks hold the cut: `text`, then the checks' `reasons` on a line of their own, then a mend that is
@@ -185,7 +180,7 @@ export function decide(name, hold, stop) {
   return stop ? { cut: false, failed: stop } : { cut: true };
 }
 
-// Prints what the release is, what it asks of a project, and what the staged cases and the trial on a real project say
+// Prints what the release is, what it asks of a project, and what the staged cases and the fixture trial say
 // of it; gives those two.
 export function told({ name, sha, tip, before, asks }, dir) {
   console.log(`${name} at ${sha}${sha === tip ? "" : `, the commit its trial tried, main standing at ${tip.slice(0, 7)}`}${before ? `, after ${before.name} at ${before.sha.slice(0, 7)}: https://github.com/${CORE}/compare/${before.name}...${sha}` : ", the first release"}`);

@@ -38,7 +38,7 @@ import { guardProcess } from "./revision.mjs";
 guardProcess();
 
 // (the openers the core's scripts write on purpose, each with no parameters: size.mjs, install.mjs and others
-// "::warning::" and "::error::", daily-try.mjs "::add-mask::", which only hides a value)
+// "::warning::" and "::error::")
 const OWN = /^::(?:error|warning|notice|add-mask)::/u;
 
 /** One line as a step's log is to read it: text alone, but one of the core's own openers (OWN) at its start behind

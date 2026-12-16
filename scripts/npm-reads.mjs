@@ -14,8 +14,7 @@ guardProcess();
 // --allow-remote=none it refuses the registry's own packages too, so an install from a lock file fails there (#1262).
 export const NPM_READS = { "allow-git": "11.9.0", "allow-remote": "11.15.0", "allow-file": "11.14.0", "allow-directory": "11.14.0", "min-release-age": "11.10.0" };
 // The least npm whose `npm audit signatures` checks a package whose provenance is keyless, as `@babel/helpers`'s is: an
-// older one fails it with EMISSINGSIGNATUREKEY (.github/versions.json, the mutation tool's update). The npm a release's
-// trial is given (toolchain.mjs) is held to it.
+// older one fails it with EMISSINGSIGNATUREKEY (.github/versions.json, the mutation tool's update).
 export const NPM_KEYLESS = "11.20.0";
 // Whether npm's version `a` ("10.9.9") comes before `b`: by its three numbers, then a pre-release ("11.14.0-pre.0")
 // before its release, as npm orders them; one that names no version comes before every other.

@@ -241,7 +241,7 @@ ok(lines.includes("/.claude/skills export-ignore") && kept(skill) && !stays(skil
 const loaded = tracked.filter((file) => /(?:^|\/)(?:CLAUDE|CLAUDE\.local|AGENTS)\.md$|(?:^|\/)\.claude\/rules\//.test(file) && !kept(file));
 ok(lines.includes("/AGENTS.md export-ignore") && lines.includes("/CLAUDE.md export-ignore") && loaded.length === 0, "no rule file Claude Code loads by itself stands in the copy (#2590)", loaded.join(" "));
 // The exceptions pin test tools and map the suites. Projects run none of them (#614).
-const tool = (file) => /^tests\/(?:mutation|lint|unused|trial-npm)\/(?:package\.json|package-lock\.json|\.npmrc)$/.test(file) || file === "tests/parts.json" || file === "tests/pure-sync-fixture.mjs";
+const tool = (file) => /^tests\/(?:mutation|lint|unused)\/(?:package\.json|package-lock\.json|\.npmrc)$/.test(file) || file === "tests/parts.json" || file === "tests/pure-sync-fixture.mjs";
 const strays = tracked.filter((file) => file.startsWith("tests/") && !/^tests\/[^/]+-test\.mjs$/.test(file) && !tool(file));
 ok(strays.length === 0, "tests/ holds the core's tests alone, the package files of the core's own mutation tool and of the trial's npm, and the map of the tests' parts, so nothing a project runs can lean on a file the copy leaves out (#614)", strays.join(" "));
 

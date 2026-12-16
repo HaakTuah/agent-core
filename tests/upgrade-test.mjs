@@ -74,7 +74,8 @@ import { ASIDE } from "../scripts/sync-pins.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { licenceOk } from "../scripts/licences.mjs";
 import { answerOf, growthSaid, said as measureSaid } from "../scripts/adoption.mjs";
-import { compared } from "../scripts/release-trial.mjs";
+import { PARTS } from "../scripts/trial-fixtures.mjs";
+import { compared, regressions } from "../scripts/release-trial.mjs";
 import { adoptionAnswerOf } from "../scripts/trial-adoption.mjs";
 import { evaluate, pathsLetThrough, runWorkflow } from "../scripts/workflow-run.mjs";
 import { eventFile } from "../scripts/check.mjs";
@@ -89,7 +90,6 @@ const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   $
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // The part asked for: all of it where none is named.
 const [flag = "--part", PART = "all", ...more] = process.argv.slice(2);
-const PARTS = ["older-npm", "older-dotnet", "older-pre", "newer-npm", "newer-dotnet"];
 if (flag !== "--part" || !["all", "older", "newer", ...PARTS].includes(PART) || more.length) {
   console.error(`FAIL: the upgrade test takes --part all, older, newer or one of ${PARTS.join(", ")}, and nothing else. Mend: run node tests/upgrade-test.mjs, or name one of those parts after --part`);
   process.exit(2);
@@ -748,9 +748,10 @@ function upgrade(p, from, ownChanges, expect) {
   git(p.dir, "checkout", "-q", "main");
   for (const [event, said] of trial ? [["push", "a push to main"], ["pr", `a pull request of its own that ${ownChanges[0][0]}`]] : []) {
     const c = compared(baseline[event].verdicts, afterSync[event].verdicts);
-    ok(afterSync[event].verdicts["own-checks.yml/own"] === "passed" && Object.keys(afterSync[event].verdicts).some(j => j.startsWith("core.yml/")) && !c.failedAfter.length && !c.failedAfterAlone.length,
-      `${p.name}: on ${said}, check.mjs runs its own workflows with the core's, and no check that passed before the sync fails after it (${c.passedBoth.length} passed, ${c.failedBoth.length} failed both)`,
-      `${[...c.failedAfter, ...c.failedAfterAlone].join("\n")}\n${JSON.stringify(afterSync[event].verdicts)}\n${afterSync[event].out.slice(-2500)}`);
+    const failuresHere = regressions(c);
+    ok(afterSync[event].verdicts["own-checks.yml/own"] === "passed" && Object.keys(afterSync[event].verdicts).some(j => j.startsWith("core.yml/")) && !failuresHere.length,
+      `${p.name}: on ${said}, check.mjs runs its own workflows with the core's, and no new failure or loss of measurement after the sync (${c.passedBoth.length} passed, ${c.failedBoth.length} failed both)`,
+      `${failuresHere.join("\n")}\n${JSON.stringify(afterSync[event].verdicts)}\n${afterSync[event].out.slice(-2500)}`);
   }
   // (the workflow taken out again on main, so the steps read below find the project as before: sync step 610 would ask it
   // for the install step, which the case of #1079 leaves out on purpose)

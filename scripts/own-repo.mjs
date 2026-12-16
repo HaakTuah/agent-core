@@ -1,5 +1,5 @@
 // Whether a repository is an account's own all the way back, one reading for every script that asks which projects are
-// the owner's own (scripts/state-report.mjs, scripts/daily-try.mjs, scripts/trial-draft.mjs). Node alone.
+// the owner's own (scripts/state-report.mjs). Node alone.
 // Last line: yes
 // Done: refuse an unknown archive state before a trial counts a project as active or excludes it as read-only.
 
