@@ -17,3 +17,4 @@ The index, and how an item is written: `archive/instructions.md`.
      pattern" in `AGENTS.md`, its point under "A rule file changed" in `roles/shared/review-guidelines.md`, and the
      forms of the pruning's list in `scripts/pruning.mjs` and `reports/unheld.json`.
      Changes: 214, 254.
+     Changed by: #1118.2.

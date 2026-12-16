@@ -17,7 +17,7 @@ import { gitExec } from "../scripts/git-entry.mjs";
 import { briefText, chosen, cloneReplay, insideRepository, issueOf, kindOfPull, leftOut, pickLines, pointOf } from "../scripts/replay.mjs";
 import { checkRun, quickCheckOf, runEnv, Unprepared } from "../scripts/replay-run.mjs";
 import { quick } from "../scripts/hostile.mjs";
-import { blindIn, groupLines, hostReader, numstatOf, originalOf, overlapOf, print, readFolder, readMode, replaysIn, reviewsOf, writeBlind } from "../scripts/replay-read.mjs";
+import { blindIn, groupLines, hostReader, mergedRow as originalRow, numstatOf, originalOf, overlapOf, print, readFolder, readMode, replaysIn, reviewsOf, writeBlind } from "../scripts/replay-read.mjs";
 import { LETTERS, judgedOf, lettersFor } from "../scripts/replay-judge.mjs";
 import { keyFrom, recordFrom, recordOf } from "../scripts/replay-record.mjs";
 import { MAIN_REF, SETUPS_FILE } from "../scripts/replay-start.mjs";
@@ -295,6 +295,17 @@ const judged = readFolder(folder, source, null, () => [{ conclusion: "success" }
 const scored = judged.rows;
 ok(scored.find(r => r.setup === "A").rank === 2 && scored.find(r => r.setup === "merged").rank === 1 && scored.find(r => r.setup === "A").guess?.rules === "many" && same(judged.guessed, { named: 1, right: 1 }),
   "the judge's ranking and guesses are read through the key, and how often it named the merged change", JSON.stringify(judged.rows));
+write(folder, "A-6/replay.json", JSON.stringify(recordOf({ ...recorded, pr: 6, base: merged })));
+write(folder, "blind-key/6.json", JSON.stringify(key));
+write(folder, "blind/6/verdict.md", fs.readFileSync(path.join(packet, "verdict.md"), "utf8"));
+const accepted = readFolder(folder, source, null, () => []);
+ok(accepted.unread.some(s => s.includes("A-6")) && same(accepted.guessed, { named: 1, right: 1 }),
+  "only the accepted pull request counts in the merged guesses, even with a verdict for a rejected record", JSON.stringify(accepted.guessed));
+write(folder, "blind-key/7.json", JSON.stringify({ ...key, [letterOf("A")]: "B" }));
+const stale = readFolder(folder, source, null, () => []);
+ok(same(stale.guessed, { named: 0, right: 0 }) && stale.rows.every(r => r.rank === null && r.guess === null),
+  "a packet with another setup's label cannot rank or count against this replay", JSON.stringify(stale.guessed));
+for (const made of ["A-6", "blind-key/6.json", "blind/6"]) fs.rmSync(path.join(folder, made), { recursive: true });
 const UV = ["U", "V", "W"];
 ok(same(judgedOf("Rank: V, U = W\n**Rank:** U, V, W", UV).rank, { V: 1, U: 2, W: 2 }) && [ "Rank: U, V", "Rank: U, V, W, W", "Rank: U, V, X", "Rank: U V W", "Rank:"].every(t => judgedOf(t, UV).rank === null)
   && same(judgedOf("Guess U: merged yes; rules few; confidence 10 of 10.\nGuess U: merged no; rules many; confidence 1 of 10.\nGuess X: merged no; rules few; confidence 2 of 10.\nGuess V: merged maybe; rules few; confidence 2 of 10.\nGuess W: merged no; rules few; confidence 11 of 10.", UV).guesses, { U: { merged: true, rules: "few", confidence: 10 } }),
@@ -316,23 +327,160 @@ fs.symlinkSync(path.join(elsewhere, "key"), path.join(folder, "blind-key"), "dir
 const throughKey = thrownBy(() => writeBlind(folder, "seed", source));
 ok(throughBlind && throughKey && fs.existsSync(path.join(elsewhere, "7", "keep.txt")) && fs.readFileSync(path.join(elsewhere, "key", "7.json"), "utf8") === "kept\n",
   "a blind folder or key folder that is a link out of the replay folder is refused, nothing removed or written through it", String(throughBlind ?? throughKey));
+fs.unlinkSync(path.join(folder, "blind-key"));
 
 // --- the merged pull request's reviews and checks, through a stand-in host ---
 const note = (login, body) => ({ at: "2026-01-03T00:00:00Z", user: { login, type: "User" }, body });
+const first = "1".repeat(40), last = "2".repeat(40);
+const original = { number: 7, merged_at: "2026-01-04T00:00:00Z", merge_commit_sha: merged, commits: 2, head: { sha: last } };
 const answers = {
+  "repos/owner/core/pulls/7?": [original],
   "repos/owner/core/issues/7/comments?": [note("owner", "Code review: abc1234\nStance: regular.\n\nBlocking findings: 2.\nOther findings: 1.\nScore: 7 of 10.\n"),
     note("someone", "Code review: abc1234\n\nBlocking findings: 9.\nOther findings: 9.\nScore: 1 of 10.\n")],
   "repos/owner/core/pulls/7/comments?": [],
-  "repos/owner/core/pulls/7/commits?": [{ sha: "c1", parents: [{ sha: "c0" }] }, { sha: "c2", parents: [{ sha: "c1" }] }],
+  "repos/owner/core/pulls/7/commits?": [{ sha: first, parents: [{ sha: base }] }, { sha: last, parents: [{ sha: first }] }],
 };
 const pagesOf = p => { if (!(p in answers)) throw new Error(`no answer for ${p}`); return answers[p]; };
-const host = hostReader("owner/core", pagesOf, sha => [{ conclusion: sha === "c1" ? "failure" : "success" }]);
+const host = hostReader("owner/core", pagesOf, sha => [{ conclusion: sha === first ? "failure" : "success" }]);
 const mergedOn = h => readFolder(folder, source, h, () => [{ conclusion: "success" }]).rows.find(r => r.setup === "merged");
 const hosted = mergedOn(host);
 ok(hosted.blocking === 2 && hosted.other === 1 && hosted.score === 7 && hosted.twice === 1,
   "the merged pull request's row reads its reviews on the host, the owner's account's alone, and the work its checks found twice", JSON.stringify(hosted));
 const silent = mergedOn({ ...host, comments: () => { throw new Error("no answer"); } });
 ok(silent.blocking === null && silent.other === null && silent.score === null && silent.twice === 1, "a host that does not answer on the reviews leaves them not read, never none", JSON.stringify(silent));
+const incomplete = mergedOn({ ...host, commits: () => [{ sha: first, parents: [{ sha: base }] }] });
+const duplicate = mergedOn({ ...host, commits: () => Array(2).fill({ sha: first, parents: [{ sha: base }] }) });
+ok(incomplete.twice === null && incomplete.blocking === 2 && duplicate.twice === null,
+  "a truncated list of commits or a repeat in place of a commit cannot give zero work done twice");
+const step = (sha, ...parents) => ({ sha, parents: parents.map(p => ({ sha: p })) });
+const early = step(first, base), end = step(last, first), middle = "3".repeat(40);
+const history = (commits, head = last) => {
+  const checked = [];
+  const h = { ...host, commits: () => commits, runsOf: sha => { checked.push(sha); return host.runsOf(sha); } };
+  const result = originalRow(7, { added: 3, removed: 1 }, h, { ...original, commits: commits.length, head: { sha: head } }, merged);
+  return { result, checked };
+};
+const backwards = history([end, early]), alongside = history([step(last, first, middle), early, step(middle, base)]);
+ok(backwards.result.twice === 1 && same(backwards.checked, [first]) && alongside.result.twice === 1 && same(alongside.checked, [first, middle]),
+  "a valid head listed first, even one merging two branches, leaves the earlier failing check visible");
+const unreadHistory = [
+  ...[null, undefined, 1, [first], first.slice(1), first + "0", "x".repeat(40)].map(p => history([step(last, p), early])),
+  history([step(last, first, null), early]), history([step(last, first, first), early]), history([step(last), early]),
+  history([step(last, base), early]), history([end, early], first), history([end, early], null),
+  history([end, step(first, last)]), history([end, step(first, middle), step(middle, first)]),
+];
+ok(unreadHistory.every(({ result, checked }) => !checked.length && result.twice === null && result.blocking === 2 && result.added === 3),
+  "malformed parents, duplicate edges, ambiguous or inconsistent heads and cycles withhold only the work done twice, before reading check runs");
+const unverified = mergedOn({ ...host, pull: () => { throw new Error("offline"); } });
+ok(unverified?.verified === false && unverified.blocking === null && unverified.twice === null && unverified.added === 3
+  && print(read.rows, []).includes("unverified") && !print(read.rows, []).includes("Rebuild minus original"),
+  "without a merge from the host the local diff remains available, marked unverified, with no host measures or paired means");
+const wrong = [{ number: 8 }, { merge_commit_sha: base }, { merged_at: null }, { number: "7" }, { number: 1e9 },
+  { merge_commit_sha: merged + "1" }, { merge_commit_sha: "../other" }, { merge_commit_sha: "<b>" }].map(change =>
+  readFolder(folder, source, { ...host, pull: () => ({ ...original, ...change }) }, () => []));
+ok(wrong.every(r => !r.rows.length && r.unread.some(u => u.startsWith("A-7") && u.includes("merge"))),
+  "a contrary pull number, merge or unmerged pull gives no row to the results or decision");
+
+// Same labels, same verified merge, different evidence.
+writeBlind(folder, "seed", source);
+write(packet, "verdict.md", `Rank: ${letterOf("merged")}, ${letterOf("A")}\nGuess ${letterOf("merged")}: merged yes; rules few; confidence 4 of 10.\n`);
+const judgeAgain = () => readFolder(folder, source, host, () => []);
+const before = judgeAgain();
+write(dest, "c.txt", "x\ny\nz\n");
+commit(dest, "a change after the judgment");
+const after = judgeAgain();
+const noVerdict = result => same(result.guessed, { named: 0, right: 0 }) && result.rows.every(r => r.rank === null && r.guess === null);
+ok(before.rows.find(r => r.setup === "A").rank === 2 && same(before.guessed, { named: 1, right: 1 }) && noVerdict(after)
+  && after.rows.find(r => r.setup === "A").added === 4 && after.rows.find(r => r.setup === "merged").blocking === 2
+  && /#7\s+A\s+claude\/opus.*7\/6\s+-\/-/u.test(print(after.rows, after.unread)),
+  "a later build with the same labels loses the previous ranks and guesses in both the pairs and the tally without losing its measures");
+write(dest, "c.txt", "x\ny\n");
+commit(dest, "return to the judged diff");
+const saved = path.join(packet, `${letterOf("merged")}.diff`), content = fs.readFileSync(saved);
+const restored = judgeAgain();
+fs.unlinkSync(saved);
+const absent = judgeAgain();
+fs.writeFileSync(saved, Buffer.concat([content, Buffer.from("another line\n")]));
+const altered = judgeAgain();
+fs.writeFileSync(saved, Buffer.alloc((1 << 20) + 1));
+const oversized = judgeAgain();
+fs.unlinkSync(saved);
+fs.mkdirSync(saved);
+const directory = judgeAgain();
+fs.rmdirSync(saved);
+fs.writeFileSync(saved, content);
+ok(same(restored.guessed, { named: 1, right: 1 }) && [absent, altered, oversized, directory].every(noVerdict),
+  "the same judged diffs count again but a missing, changed or oversized original diff or a folder there withholds the whole packet");
+
+// Two PRs, two tools, two models. PR 8 has checks but no reviews. A second build of 7 shares its host reading.
+write(source, "z.txt", "one\ntwo\nthree\nfour\nfive\n");
+const nextMerge = commit(source, "the next merged change (#8)");
+const addCopy = (pr, setup, at, sha, tool, model) => {
+  const dir = path.join(folder, `${setup}-${pr}`);
+  cloneReplay(source, dir, { branch: `replay/${pr}`, base: at });
+  write(dir, "replay.json", JSON.stringify(recordOf({ pr, setup, base: at, merged: sha, tool, model })));
+  return dir;
+};
+const another = addCopy(7, "B", base, merged, "codex", "gpt");
+const second = addCopy(8, "A", merged, nextMerge, "codex", "opus");
+git(second, "update-ref", "-d", "refs/heads/replay/8");
+const missing = readFolder(folder, source, host, () => []);
+ok(missing.rows.every(r => r.pr !== 8 && r.setup !== "B") && ["A-8", "B-7"].every(id => missing.unread.some(u => u.startsWith(id))),
+  "a missing branch and one still at its start are not builds, even with a record");
+write(another, "b.txt", "new\n");
+commit(another, "another build of 7");
+git(second, "update-ref", "refs/heads/replay/8", merged);
+write(second, "z.txt", "one\ntwo\n");
+const tip = commit(second, "build of 8");
+Object.assign(answers, {
+  "repos/owner/core/pulls/8?": [{ ...original, number: 8, merge_commit_sha: nextMerge, commits: 1 }],
+  "repos/owner/core/issues/8/comments?": [], "repos/owner/core/pulls/8/comments?": [],
+  "repos/owner/core/pulls/8/commits?": [{ sha: last, parents: [{ sha: merged }] }],
+});
+const calls = [], counted = hostReader("owner/core", route => { calls.push(route); return pagesOf(route); }, host.runsOf);
+const paired = readFolder(folder, source, counted, () => [{ conclusion: "success" }], null,
+  { results: { folder: tmp, faults: { 7: { A: true, B: false } } } });
+const of = (pr, setup) => paired.rows.find(r => r.pr === pr && r.setup === setup);
+ok(calls.length === 8 && new Set(calls).size === 8 && of(8, "A")?.tip === tip && of(8, "A").merged === nextMerge
+  && of(8, "merged")?.verified && of(8, "merged").added === 5 && of(8, "merged").blocking === null
+  && same(of(7, "A").paths, ["a.txt", "c.txt", "ok"]) && same(of(7, "merged").paths, ["a.txt", "b.txt"])
+  && of(7, "A").fixOther === 0 && of(7, "A").fixScore === 8 && of(7, "B").merged === merged,
+  "each build retains its paths, both rounds and the exact merge, with one reading of each original", JSON.stringify(calls));
+const report = print(paired.rows, paired.unread);
+ok(report.includes("recorded labels") && report.includes("later fault repeated") && report.includes("Rebuild minus original")
+  && /#7\s+A\s+claude\/opus\s+1\/1\/2\s+3\/3\s+1\/1\s+1\/0\s+2\/1\s+1\/2\s+7\/6\s+-\/-\s+2\/0\/8/u.test(report)
+  && /#8\s+A\s+codex\/opus\s+1\/0\/0\s+5\/2\s+0\/0\s+0\/0\s+-\/-/u.test(report)
+  && /\ncodex\s+2\s+-2\.50 \(2\)\s+-0\.50 \(2\)\s+-0\.50 \(2\)\s+-/u.test(report)
+  && /\nopus\s+2\s+-1\.50 \(2\)\s+0 \(2\)\s+-0\.50 \(2\)\s+-1 \(1\)/u.test(report)
+  && /\ncodex\s+2\s+.*0 \(1\)\n/u.test(report) && /\nopus\s+2\s+.*1 \(1\)\n/u.test(report),
+  "the report pairs paths, lines, work done twice and reviews by PR, gives differences over both readings only and keeps false apart from a missing later fault", report);
+const log = [];
+console.log = s => log.push(String(s));
+try { readMode(folder, { blind: false, source, host, check: "node -e 0" }, m => { throw new Error(m); }); } finally { console.log = logWas; }
+ok(log.length === 1 && log[0].includes(nextMerge) && log[0].includes(merged) && !log[0].includes("z.txt")
+  && log[0].includes("Rebuild minus original") && log[0].includes("The decision rule"),
+  "the reader prints the two comparisons and the separate pooled decision without dumping file names");
+git(source, "checkout", "-q", "--detach", base);
+write(source, "other.txt", "another merge on the same base\n");
+const sibling = commit(source, "different merge");
+write(another, "replay.json", JSON.stringify(recordOf({ ...recorded, setup: "B", merged: sibling })));
+const split = readFolder(folder, source, null, () => []);
+ok(split.unread.filter(u => u.includes("-7 (")).length === 2 && split.rows.every(r => r.pr === 8) && same(writeBlind(folder, "seed", source), ["8"]),
+  "two different merges with the same first parent for one PR leave no comparison or blind packet for it");
+
+const queue = path.join(folder, "A-line-12"), results = path.join(tmp, "follow-up");
+cloneReplay(source, queue, { branch: "line/12", base });
+write(queue, "replay.json", JSON.stringify(recordOf({ line: 12, base, setup: "A", tool: "codex", model: "opus" })));
+write(queue, "q.txt", "built\n");
+commit(queue, "queue build");
+write(results, "faults.json", JSON.stringify({ 8: { A: false }, "line-12": { A: true } }));
+const follow = [];
+console.log = s => follow.push(String(s));
+try { readMode(folder, { blind: false, source, host, results, prices: "opus:4,5,0.2,20", check: "node -e 0" }, m => { throw new Error(m); }); } finally { console.log = logWas; }
+ok(follow[0].includes("Queue follow-up (reported only)") && follow[0].includes("line-12 A codex/opus: yes")
+  && ["A, codex, opus", "codex", "opus"].every(label => follow[0].split("\n").some(l => l.startsWith(label) && l.endsWith("0 (1)")))
+  && !follow[0].includes("0.50 (2)"),
+  "one queue follow-up is reported apart from a replay with the same labels in the setup, tool and model recurrence rates", follow[0]);
 
 // --- the grouping and the pairs ---
 const rows = [

@@ -1,0 +1,7 @@
+{
+  "rule": "tasks/hosts.md: Recovering work",
+  "behind": ["#2682"],
+  "number": "findings; outcome: robust; rare harm",
+  "moment": "task",
+  "noCheck": "the repository cannot see a session's private access, unpublished work or which results it relied on"
+}

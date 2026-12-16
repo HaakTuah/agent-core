@@ -9,6 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { strongest } from "../scripts/staged/adviser-starts.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { readWithHidden } from "../scripts/hidden.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -54,6 +55,31 @@ const kit = check(cell("The entry file", "Kiro", "carried: it reads `AGENTS.md` 
 ok(kit.wrong.length === 2 && kit.wrong[0].startsWith("setup/template/kiro-steering.md.tmpl is a file of a tool's own") && kit.wrong[1].startsWith(".kiro/steering/core.md is a file") && kit.wrong.every(w => mended(`FAIL ${w}`)),
   "a template of the starter kit for a tool that no cell names fails, and so does the core's own file it writes, which counts as named where its template is", kit.wrong.join("\n"));
 ok(says(check(cell("The map of the tiers to its models", "Codex", "carried: `tools/other-builders.md`")), "says no day its documentation was read"), "a map whose part says no day its documentation was read fails");
+// The provisional map itself (#2649). Exact requests and evidence can still name versions.
+const mapping = readWithHidden(root, "tools/codex.md").split(/\r?\n/u)
+  .filter(line => line.startsWith("| ")).slice(2).map(line => line.split("|").slice(1, 5).map(c => c.trim()));
+const preferences = [
+  ["Strongest or scarce top", "Astra", "high", "Orchestration"],
+  ["Middle", "Sol", "high", "Routine implementation"],
+  ["Middle", "Sol", "medium", "Straightforward implementation"],
+  ["Light", "Luna", "low or medium", "Narrow searches"],
+];
+ok(mapping.length === preferences.length && mapping.every(([tier, family, effort, work], index) => {
+  const [role, model, level, job] = preferences[index];
+  return tier === role && family === model && effort === level && work?.includes(job);
+}), "the Codex work preferences pair jobs with tiers, families and efforts independently of generation", mapping.join());
+// Use the staged reader too: reversing "strongest, Opus" once promoted Sonnet.
+ok(strongest().join() === "Opus,Astra", "the adviser reads both strongest families from the shipped maps");
+for (const request of ["opus", "opus[1m]", "claude-opus-5-5", "claude-opus-6-0[1m]", "claude-opus-4-20250514",
+  "claude-opus-4-5-20251101", "claude-3-opus-20240229", "claude-3-5-opus", "Astra", "gpt-6-astra", "gpt-6.3-astra"]) {
+  ok(strongest(request).length === 1, `the adviser recognises ${request} as a strongest family request`);
+}
+for (const request of ["sonnet", "Sol", "gpt-6.2-sol", "gpt-6-luna", "gpt-6-astra-sol", "gpt-6-sol-astra",
+  "0-opus", "opus.1 2 3", "claude-5-5-opus-5-5", "9.8-opus-7-6-5-4-3-2", "claude-opus-0", "claude-05-opus",
+  "claude-opus-5-05", "claude-opus-5-5-5", "claude-opus-5-5-20250230", "claude-opus-5-opus", "Opus 4.8",
+  "gpt-6-opus", "claude-astra-5", "astra-next", "gpt-6.3-astra2", "new-astra", "auto", "", ["astra"]]) {
+  ok(strongest(request).length === 0, `the adviser rejects ${JSON.stringify(request)} as a strongest family request`);
+}
 // (the row of a session of its own, its file read through `read` with its line written anew: #492)
 const startsRow = "Starts a session of its own, for the adviser (`roles/adviser.md`)";
 const sessions = readWithHidden(root, "tools/claude-sessions.md");

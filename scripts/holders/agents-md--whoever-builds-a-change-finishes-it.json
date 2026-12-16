@@ -1,0 +1,4 @@
+{
+  "rule": "AGENTS.md: Whoever builds a change finishes it",
+  "holder": "check: .github/workflows/own-description.yml, in part"
+}

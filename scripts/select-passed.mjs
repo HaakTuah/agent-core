@@ -21,6 +21,7 @@ export async function passedWhole({ check, selects, asked = askHost }) {
   const at = tree("HEAD");
   if (!at || at !== tree(head)) return { all: true, why: `the merged head ${head.slice(0, 12)} held another tree: it was not up to date with the branch it merged into` };
   const s = selects();
+  if (s.incomplete) return { all: true, why: s.why };
   if (!s.all) return { all: true, why: `the pull request's run selected ${s.tests.length} tests, not the whole suite` };
   const passed = await asked(head, check);
   if (passed !== true) return { all: true, why: `the check ${check} did not pass on the merged head ${head.slice(0, 12)}${typeof passed === "string" ? ` (${passed})` : ""}` };

@@ -10,6 +10,9 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { CHARACTERS } from "../scripts/hurry.mjs";
+import { CORE } from "../scripts/core-address.mjs";
+import { mended } from "../scripts/mend.mjs";
 import { passedWhole } from "../scripts/select-passed.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -32,9 +35,9 @@ let r;
 // ---- a tree that passed is not run again (#457): a push that merges a pull request's head ----
 // (a branch off main that changes a file no reader reads, so its run selected the whole suite, merged with a merge
 // commit; `merged` makes it, `moved` moves main first, so the head is not up to date)
-const merged = ({ moved = false, file = "README.md" } = {}) => {
+const merged = ({ moved = false, file = "README.md", text = null } = {}) => {
   git("checkout", "-q", "-b", `pr${++n}`, "main");
-  put(file, `# changed ${n}\n`); git("add", "-A"); git("commit", "-q", "-m", `change ${n}`);
+  put(file, text ?? `# changed ${n}\n`); git("add", "-A"); git("commit", "-q", "-m", `change ${n}`);
   git("checkout", "-q", "main");
   if (moved) { put(`docs/other${n}.md`, "moved\n"); git("add", "-A"); git("commit", "-q", "-m", `main moved ${n}`); }
   git("merge", "-q", "--no-ff", "-m", `merge ${n}`, `pr${n}`);
@@ -70,8 +73,8 @@ const server = http.createServer((req, res) => {
 let state = "success", app = "github-actions", before = [];
 await new Promise(done => server.listen(0, "127.0.0.1", done));
 const host = { GITHUB_API_URL: `http://127.0.0.1:${server.address().port}`, GITHUB_REPOSITORY: "moss/bark", GH_TOKEN: "pretend" };
-const runLive = (args, env) => new Promise(done => {
-  const c = spawn(process.execPath, [script, ...args], { cwd: dir, env: { ...process.env, SELECT_BASE: "", GITHUB_ENV: "", GITHUB_STEP_SUMMARY: "", ...env } });
+const runLive = (args, env, preload = []) => new Promise(done => {
+  const c = spawn(process.execPath, [...preload, script, ...args], { cwd: dir, env: { ...process.env, GITHUB_EVENT_NAME: "push", SELECT_BASE: "", GITHUB_ENV: "", GITHUB_STEP_SUMMARY: "", ...env } });
   let out = ""; c.stdout.on("data", d => { out += d; }); c.stderr.on("data", d => { out += d; }); c.on("close", status => done({ status, out }));
 });
 fs.writeFileSync(envFile, "");
@@ -94,6 +97,177 @@ before = []; state = "success";
 fs.writeFileSync(envFile, "");
 r = await runLive(["--env", "RUN", "--passed", "tests"], { ...host, GH_TOKEN: "", GITHUB_ENV: envFile });
 ok(r.status === 0 && fs.readFileSync(envFile, "utf8") === "RUN=all\n" && /no repository or token/.test(r.out), "with no token, the host is not asked and the whole suite runs", r.out);
+
+// An incomplete read on replay is not evidence that the pull request selected the whole suite.
+fs.unlinkSync(envFile);
+const cs = "src/Rules.cs", workflow = ".github/workflows/core.yml";
+const pin = ref => `uses: ${CORE}/.github/workflows/core.yml@${ref}\n`;
+put(workflow, pin("first"));
+put("src/App.csproj", "<Project />\n");
+put(cs, "namespace App; ref class Rules { }\n"); // the grammar cannot read this declaration
+git("add", "-A"); git("commit", "-q", "-m", "base for replay");
+const replay = async (file, text, prepare = () => {}) => {
+  head = merged({ file, text });
+  prepare();
+  const calls = asks.length;
+  const result = await runLive(["--env", "RUN", "--passed", "tests"], { ...host, GITHUB_ENV: envFile });
+  const run = fs.readFileSync(envFile, "utf8");
+  fs.unlinkSync(envFile);
+  return { ...result, run, calls: asks.length - calls };
+};
+r = await replay(cs, "namespace App; class Rules { }\n");
+ok(r.status === 0 && r.run === "RUN=all\n" && !r.calls && /declared at the base cannot be read/.test(r.out),
+  "an unread C# declaration at the base runs all tests without asking the host", r.out);
+r = await replay(cs, "namespace App; class Other { }\n");
+ok(r.status === 0 && r.run === "RUN=none\n" && r.calls === 1,
+  "a confirmed loss of a C# declaration still permits a successful whole run to stand", r.out);
+r = await replay("src/tool.js", "export const tool = 3;\n", () => {
+  git("update-index", "--skip-worktree", "src/tool.js");
+  fs.unlinkSync(path.join(dir, "src/tool.js"));
+});
+ok(r.status === 0 && r.run === "RUN=all\n" && !r.calls, "a changed source missing only from the checkout cannot prove a whole run", r.out);
+git("update-index", "--no-skip-worktree", "src/tool.js");
+git("checkout", "--", "src/tool.js");
+let blob;
+r = await replay(workflow, pin("second"), () => {
+  const id = git("rev-parse", `HEAD^1:${workflow}`).trim();
+  blob = path.join(dir, ".git/objects", id.slice(0, 2), id.slice(2));
+  fs.renameSync(blob, blob + ".held");
+});
+fs.renameSync(blob + ".held", blob);
+ok(r.status === 0 && r.run === "RUN=all\n" && !r.calls, "an unread base workflow may have changed pins only", r.out);
+
+// A limit stops the selection. On a push that says nothing about what the pull request ran.
+head = merged({ file: "src/large.js", text: " ".repeat(CHARACTERS + 1) });
+const asked = asks.length;
+for (const push of [false, true]) {
+  fs.writeFileSync(envFile, "");
+  r = await runLive(["--env", "RUN", ...push ? ["--passed", "tests"] : ["--first", "off"]],
+    { ...host, SELECT_BASE: push ? "" : "HEAD^1", GITHUB_ENV: envFile });
+  ok(r.status === 0 && fs.readFileSync(envFile, "utf8") === "RUN=all\n" && /the whole suite, 1 tests: the changed files hold/.test(r.out) && asks.length === asked,
+    push ? "an unfinished replay runs the whole suite without asking whether the check passed" : "past the size limit a pull request runs the whole suite and says why", r.out);
+}
+// A sparse replay can change the copy path even with an explicit config, or choose a different config.
+fs.unlinkSync(envFile);
+fs.unlinkSync(path.join(dir, "src/large.js"));
+// A temporary error on the first lookup must survive a later successful read of the same path.
+const failOnce = file => ["--import", "data:text/javascript," + encodeURIComponent(`
+  import fs from "node:fs";
+  import path from "node:path";
+  const file = path.resolve(${JSON.stringify(file)});
+  const method = ${JSON.stringify(file === "AGENTS.md" ? "lstatSync" : "openSync")};
+  const original = fs[method];
+  fs[method] = (name, ...rest) => {
+    if (typeof name === "string" && path.resolve(name) === file) {
+      fs[method] = original;
+      console.error("injected EIO");
+      throw Object.assign(new Error("read failed"), { code: "EIO" });
+    }
+    return original(name, ...rest);
+  };
+`)];
+const selected = async (config, push, preload = [], event = {}) => {
+  const calls = asks.length;
+  fs.writeFileSync(envFile, "");
+  const result = await runLive([...config, "--env", "RUN", ...push ? ["--passed", "tests"] : ["--first", "off"]],
+    { ...host, SELECT_BASE: push ? "" : "HEAD^1", GITHUB_ENV: envFile, ...event }, preload);
+  const run = fs.readFileSync(envFile, "utf8");
+  fs.unlinkSync(envFile);
+  return { ...result, run, calls: asks.length - calls };
+};
+const omit = file => {
+  git("update-index", "--skip-worktree", file);
+  fs.unlinkSync(path.join(dir, file));
+  return () => {
+    git("update-index", "--no-skip-worktree", file);
+    git("checkout", "--", file);
+  };
+};
+const sparse = async (rules, file, config = []) => {
+  git("add", "-A"); git("commit", "-q", "-m", "selection settings");
+  head = merged({ file, text: `export const value = ${n};\n` });
+  const pr = await selected(config, false), full = await selected(config, true);
+  ok(pr.status === 0 && /1 of 2 tests/.test(pr.out) && full.status === 0 && /selected 1 tests/.test(full.out) && !pr.calls && !full.calls,
+    `with ${rules} the PR selects one test and a complete push runs both`, pr.out + full.out);
+  for (const pushing of [true, false]) {
+    const error = await selected(config, pushing, failOnce(rules));
+    ok(error.status === 0 && error.run === "RUN=all\n" && !error.calls && /injected EIO/.test(error.out) && error.out.includes(rules),
+      `a transient failure reading ${rules} runs all without a lookup on a ${pushing ? "push" : "PR"}`, error.out);
+  }
+  const restore = omit(rules);
+  const missing = await selected(config, true);
+  ok(missing.status === 0 && /the whole suite, 2 tests/.test(missing.out) && missing.out.includes(rules) && !missing.calls && missing.run === "RUN=all\n",
+    `without tracked ${rules} a replay cannot use an earlier pass`, missing.out);
+  restore();
+};
+const shape = code => JSON.stringify({ baseline: "b.json", code: [code, "test"], tests: ["test/"] });
+const row = "| *shape check* | `checks/custom.json` |\n";
+put("test/run.test.js", "import '../app/value.mjs'; 'vendor/core/scripts/tool.mjs';\n");
+put("test/quiet.test.js", "export {};\n");
+put("checks/shape.json", shape("lib"));
+put("checks/custom.json", shape("app"));
+put("AGENTS.md", row);
+await sparse("AGENTS.md", "app/value.mjs");
+// A runner that discovers tests on disk can pass with one missing, even given RUN=all.
+const incomplete = async file => {
+  const restore = omit(file);
+  const pr = await selected([], false), push = await selected([], true);
+  restore();
+  ok(pr.status === 1 && !pr.run && !pr.calls && pr.out.includes(file) && mended(pr.out),
+    `a PR missing ${file} fails before it can claim a pass and says the mend`, pr.out);
+  ok(push.status === 0 && push.run === "RUN=all\n" && !push.calls && push.out.includes(file),
+    `a push missing ${file} requests all tests without asking about a pass`, push.out);
+};
+await incomplete("test/quiet.test.js");
+// The data change needs a whole run. A complete replay would trust a green check on this tree.
+const named = ["checks/data.json"];
+put(named[0], JSON.stringify({ baseline: "b.json", code: ["app"], tests: ["test/", "checks/*.test.js"] }));
+put("checks/data.test.js", "import assert from 'node:assert/strict'; import fs from 'node:fs'; assert.ok(!fs.existsSync('value.txt'));\n");
+git("add", "checks"); git("commit", "-q", "-m", "one test beside the config");
+head = merged({ file: "value.txt", text: "new\n" });
+await incomplete("test/quiet.test.js");
+await incomplete("app/value.mjs");
+const rerun = { GITHUB_EVENT_NAME: "pull_request", GITHUB_RUN_ATTEMPT: "2", SELECT_BASE: "" };
+const refused = res => res.status === 1 && !res.run && !res.calls && mended(res.out);
+// Omit just checks/ on the PR, then just test/ on a rerun with no base.
+for (const keepConfig of [false, true]) {
+  git("sparse-checkout", "set", "--cone", "src", "app", ".github", keepConfig ? "checks" : "test");
+  const pr = await selected(named, false, [], keepConfig ? rerun : { GITHUB_EVENT_NAME: "pull_request" });
+  const omitted = keepConfig ? "test/quiet.test.js" : "checks/data.test.js";
+  ok(!fs.existsSync(path.join(dir, omitted)) && fs.existsSync(path.join(dir, named[0])) === keepConfig &&
+    refused(pr), keepConfig ? "a sparse PR rerun fails even without a base" : "a sparse PR fails even without the config that lists its tests", pr.out);
+}
+git("sparse-checkout", "disable");
+r = await selected(named, false, [], rerun);
+ok(r.status === 0 && r.run === "RUN=all\n" && !r.calls, "a complete PR rerun still requests all tests", r.out);
+r = await selected(named, true, [], rerun);
+ok(refused(r) && r.out.includes("--passed"), "a PR rerun cannot use --passed even with no base", r.out);
+git("rm", "-q", "test/quiet.test.js");
+r = await selected([], false, failOnce("AGENTS.md"));
+git("restore", "--source=HEAD", "--staged", "--worktree", "test/quiet.test.js");
+ok(refused(r) && r.out.includes("injected EIO") && r.out.includes("test/quiet.test.js"), "an unread setting cannot hide a tracked test missing even from the index", r.out);
+r = await selected(named, true);
+ok(r.status === 0 && r.run === "RUN=none\n" && r.calls === 1, "a complete push still reuses a passing whole run for the data change", r.out);
+// The other direction: with the rules missing only on the PR, the default config would select one
+// for this change, and the complete replay would mistake its success for a pass of both.
+put("test/run.test.js", "import '../lib/value.mjs'; 'vendor/core/scripts/tool.mjs';\n");
+git("add", "-A"); git("commit", "-q", "-m", "a test of lib");
+head = merged({ file: "lib/value.mjs", text: "export const value = 1;\n" });
+const restore = omit("AGENTS.md");
+r = await selected([], false);
+restore();
+ok(refused(r) && r.out.includes("AGENTS.md"), "a PR missing the tracked settings cannot earn a pass", r.out);
+r = await selected([], true);
+ok(r.status === 0 && r.run === "RUN=none\n" && r.calls === 1, "the complete push can reuse a successful whole run", r.out);
+put("test/run.test.js", "import '../app/value.mjs'; 'vendor/core/scripts/tool.mjs';\n");
+put("core-manifest.md", `Core: ${CORE} at ${"a".repeat(40)}, copied whole under vendor/core/ (never edited here).\n`);
+await sparse("core-manifest.md", "vendor/core/scripts/tool.mjs", ["checks/shape.json"]);
+put("scripts/core-path.mjs", "export {};\n");
+put("AGENTS.md", "# Core\n");
+put("hidden/AGENTS.md", row);
+await sparse("hidden/AGENTS.md", "app/value.mjs");
+head = merged({ file: "test/run.sh", text: "exit 0\n" });
+await incomplete("test/run.sh");
 server.close();
 
 console.log(`${count - failed} of ${count} passed`);

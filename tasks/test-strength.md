@@ -30,7 +30,7 @@ How code is put together, its baseline among it: `tasks/code-shape.md`.
 - **A test taken out or weakened is said.** By default a pull request keeps its tests and what they assert. The
   trigger is a pull request that leaves a test file with fewer lines that assert, deletes it, or skips a case in it:
   its builder names that file on the description's line `Tests changed:`, with why, and the reviewer rules on it,
-  checking that the reason holds (#307). It does not mean that a test which proves nothing must stay, nor that an
+  checking that the reason holds. It does not mean that a test which proves nothing must stay, nor that an
   assertion only changed is named: it may be made stricter, and the check lists it for the reviewer, who rules on it.
   Reason: a measure on changed lines cannot see a test weakened elsewhere, and a test made to pass is the cheapest way
   to green. Held, in part, by the description check (`core/scripts/weakened.mjs` lists the lines, in the test files the

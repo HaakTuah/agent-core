@@ -21,7 +21,7 @@ Read before a task adds or updates a dependency or a tool of an agent's own, and
   - It does not mean a person approves each package, a list of approved ones, or that what a project held before is
     asked again. Reason: a model sometimes names a package that does not exist, the same names recur, and someone
     registers them; such a name is new and has no history.
-- **Code of another publisher is named in a lock file** (#654). By default what a project ships or runs of another
+- **Code of another publisher is named in a lock file**. By default what a project ships or runs of another
   publisher's code stands in a lock file in its registry's own form, at its exact version. Where the project loads
   such code another way (a script from a content network pinned by its hash, a file copied into the repository), the
   session that adds it, or finds it, names it in such a lock file too, so the host's alerts, the audit and the update

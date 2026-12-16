@@ -13,7 +13,7 @@
 // refuses, running none of the file's jobs (#393), whatever line break or spelling hides it, and an expression that
 // names what does not exist, and runs ShellCheck over each step's script, its errors only (#590); each with the core's policy as its config, fetched at set-up and never in a session
 // (workflow-tools.sh), and where one was not fetched the check says it did not run and decides nothing by it. Nothing
-// locks a project (AGENTS.md of the core): with WORKFLOWS_BASE set to the pull request's base (as the copies workflow
+// locks a project (core-changes/projects.md of the core): with WORKFLOWS_BASE set to the pull request's base (as the copies workflow
 // sets it), the tools run on the base's files too, and of each kind of finding in a file as many as the base held are
 // noted and fail nothing; with no base, as on a push to main, each is noted. In the core's own repository (`--core`)
 // each fails.
@@ -53,6 +53,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RETRIED } from "./removal-retries.mjs";
 import { logged, opener } from "./guards.mjs";
 import { DEEPEST, LONGEST, pruned, twice } from "./yaml-keys.mjs";
 import { didNotRun, installed, loadSync, unreached } from "./packages.mjs";
@@ -427,7 +428,7 @@ if (guard(import.meta.url)) {
     try {
       for (const file of toRead) { const was = show(file); if (was !== null) { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), was); there.push(file); } }
       held = run(dir, there, tools).found;
-    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    } finally { fs.rmSync(dir, { recursive: true, force: true, ...RETRIED }); }
   }
   const found = compared(head.found, held), twice = core && !skipped && head.unrun.includes("actionlint") ? twiceUnfetched(texts) : { fails: [] };
   if (head.bare) console.log(own`${opener("warning")}The workflow check did not run ShellCheck over the steps' scripts: it was not fetched here, which only the job's set-up step does (core/scripts/workflow-tools.sh), so the scripts' errors decide nothing in this run. Mend: none in a session; the pull request's checks run it on a runner whose system has a ShellCheck pin in scripts/workflow-tools.sh`);

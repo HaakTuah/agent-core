@@ -39,14 +39,14 @@
 //     (release-due.mjs; #1413, point 4); and of the
 //     choices that are hard to undo (choices.mjs), the pass over them twice a year, and a sign written in a measure the
 //     shape check keeps, while it holds.
-//   - Ready pull requests that wait past the mark (merge-wait.mjs; #2217): while the median hours from the last merged
-//     pull requests' marking ready to their merge stand past the shape check's mark "merge-wait", in the core and in
-//     every project, with where the hours of those past it went; the orchestrator starts no new lane while it stands.
+//   - Ready pull requests that wait past the mark (merge-wait.mjs; #2217, #2343): while the median adjusted for owner
+//     time exceeds "merge-wait", with the elapsed breakdown described in tasks/test-runs.md ("Ready work has a time mark").
+//     The lane hold and its urgent defect exception are in roles/orchestrator.md ("A new lane only where it merges sooner").
 //   - Bugs left open past the mark (bug-age.mjs; #2222): while an open bug stands past the shape check's mark "bug-age"
 //     in days with no fix in flight, as the open pull requests listed above show, and a state that does not say it
 //     waits, in the core and in every project, oldest first, those that wait apart.
 //   - Reviews past one session a revision (review-sessions.mjs; #2466): of the pull requests merged over the last day, a
-//     revision with more code or security verdicts than tasks/reviews.md, point 1, gives, and a design check repeated.
+//     repeated combined or focused reading or excess paired verdicts (tasks/reviews.md, point 1).
 //   - Ideas a call of the stand-in's missed (stand-in-missed.mjs; #2544): an open idea that still lacks a verdict and
 //     had stood a day on the stand-in's list when a verdict of its was posted on another.
 //   - The orchestrator's lease (lease.mjs; #1106), where one stands: renewed by two sessions, or its holder's wakes more
