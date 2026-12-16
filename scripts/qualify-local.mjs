@@ -49,25 +49,30 @@ function digest() {
 }
 
 const timingLine = /^(ok {3}|FAIL )20,000 Markdown files below agents are read in seconds \((\d{1,3}\.\d) s\)$/mu;
+
+// scratch-core's tally prints each assertion and a final count. The optional title isn't evidence.
+function complete(kind, stdout) {
+  const lines = stdout.trimEnd().split(/\r?\n/u);
+  if (kind === "timing" && lines[0] === "note the cases with links are run on Linux and macOS alone") lines.shift();
+  const summary = lines.pop();
+  if (!summary?.startsWith("ok   " + lines.length + " assertions on ") || !lines.every(line => line.startsWith("ok   "))) return false;
+  if (kind === "timing") return lines.length === 7 && lines.filter(line => timingLine.test(line)).length === 1;
+  // Seven declaration checks and 28 per shell (including the planted executables).
+  return lines.length === 91 && ["cmd", "PowerShell", "pwsh"].every(shell =>
+    lines.filter(line => line.startsWith("ok   " + shell + ": ")).length === 28);
+}
+
 export function windowsEvidence(kind, result) {
   const { status, error, signal, stdout, stderr } = result;
   const problem = failed("Check the named core test and local tools. No complete passing result.");
   if (error || signal || [stdout, stderr].some(s => typeof s !== "string" || Buffer.byteLength(s) > MIB)) return problem;
-  const passed = status === 0 && !stderr && !/^FAIL |^not run:/imu.test(stdout);
-  if (kind === "commands") {
-    const shells = ["cmd", "PowerShell", "pwsh"].every(shell => stdout.includes("ok   " + shell + ": "));
-    return passed && shells && /^ok   [1-9]\d* assertions on the Codex hooks' Windows commands$/mu.test(stdout)
-      ? { status: "passed", detail: "Kit commands in cmd, Windows PowerShell and PowerShell 7 only." } : problem;
-  }
-  return timingEvidence(passed, problem, stdout, stderr);
-}
-
-function timingEvidence(passed, problem, stdout, stderr) {
+  const passed = status === 0 && !stderr && complete(kind, stdout);
+  if (kind === "commands")
+    return passed ? { status: "passed", detail: "Kit commands in cmd, Windows PowerShell and PowerShell 7 only." } : problem;
   const measured = timingLine.exec(stdout + "\n" + stderr);
   if (!measured) return problem;
   const seconds = Number(measured[2]);
-  // The test calls tally.done() without a label. Refuse a changed or missing tally.
-  return passed && measured[1] === "ok   " && seconds <= 12 && /^ok   7 assertions on undefined$/mu.test(stdout)
+  return passed && measured[1] === "ok   " && seconds <= 12
     ? { status: "passed", seconds, detail: "20,000 files under 12 s. Windows skips link cases." }
     : { ...problem, seconds };
 }

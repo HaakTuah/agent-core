@@ -11,17 +11,22 @@ const missing = () => ({ status: "unavailable", detail: "missing" });
 const failed = () => { throw new Error(secret); };
 const windows = { platform: "win32", checkout: true, available: () => true };
 const time = "20,000 Markdown files below agents are read in seconds (11.7 s)";
-const timing = { status: 0, stdout: "ok   " + time + "\nok   7 assertions on undefined\n", stderr: "" };
-const shells = { status: 0, stdout: ["cmd", "PowerShell", "pwsh"].map(shell => "ok   " + shell + ": fixture\n").join("") + "ok   88 assertions on the Codex hooks' Windows commands\n", stderr: "" };
+const timing = { status: 0, stdout: "note the cases with links are run on Linux and macOS alone\n" + "ok   fixture\n".repeat(6) + "ok   " + time + "\nok   7 assertions on the fixture\n", stderr: "" };
+const shells = { status: 0, stdout: "ok   fixture\n".repeat(7) + ["cmd", "PowerShell", "pwsh"].map(shell => ("ok   " + shell + ": fixture\n").repeat(28)).join("") + "ok   91 assertions on the Codex hooks' Windows commands\n", stderr: "" };
 const result = windowsEvidence("timing", timing);
 ok(result.status === "passed" && result.seconds === 11.7, "the original timing assertion and complete Windows test both passed");
 ok(windowsEvidence("commands", shells).status === "passed", "all three Windows shells and a complete test passed");
-for (const stdout of ["", null, 0, [], "<p>", secret, "a".repeat(1048577), timing.stdout.replace("11.7", "999999"), timing.stdout.replace("11.7", "12.1"), "ok   " + time, shells.stdout]) {
+for (const stdout of ["", null, 0, [], "<p>", secret, "a".repeat(1048577), timing.stdout.replace("11.7", "999999"), timing.stdout.replace("11.7", "12.1"),
+  timing.stdout.replace("ok   fixture", "ok   " + time), timing.stdout.replace("ok   fixture", "FAIL partial"),
+  timing.stdout.replace("ok   fixture\n", ""), timing.stdout + "FAIL incomplete\n", "ok   " + time, shells.stdout]) {
   const got = windowsEvidence("timing", { ...timing, stdout });
   ok(got.status === "failed" && !JSON.stringify(got).includes(secret), "absent, wrong, overlong or incomplete evidence cannot qualify");
 }
-for (const change of [{ status: 1 }, { signal: "SIGKILL" }, { error: Error(secret) }, { stdout: shells.stdout.replace("pwsh", secret) }])
+for (const change of [{ status: 1 }, { signal: "SIGKILL" }, { error: Error(secret) }, { stdout: shells.stdout.replace("pwsh", secret) },
+  { stdout: shells.stdout.replace("91 assertions", "1 assertions") }, { stdout: shells.stdout + "ok   incomplete\n" }])
   ok(windowsEvidence("commands", { ...shells, ...change }).status === "failed", "error, timeout or missing shell cannot qualify");
+const rounded = windowsEvidence("timing", { ...timing, stdout: timing.stdout.replace("11.7", "12.0") });
+ok(rounded.status === "passed" && rounded.seconds === 12, "a time rounded up still preserves the original strict assertion");
 const slow = windowsEvidence("timing", { status: 1, stdout: "", stderr: "FAIL " + time.replace("11.7", "13.0") + "\n" + secret });
 ok(slow.status === "failed" && slow.seconds === 13 && !JSON.stringify(slow).includes(secret), "a time failure keeps the measurement alone");
 
