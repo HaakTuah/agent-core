@@ -29,8 +29,8 @@ Read before starting helpers, writing a brief or repeating mechanical work: the 
 - Reason. No title ("an expert"), invented stakes or state report targets (`tasks/cleaning.md`).
 
 Where startup omits them, give usable paths or text for "The work never waits",
-"Run independent work concurrently" and "Read little, print little" in `roles/shared/how-to-work.md`
-and this rule in `tasks/helpers.md` for onward assignments.
+"Run independent work concurrently", "Read little, print little" and "Principles over rules"
+in `roles/shared/how-to-work.md` and this rule in `tasks/helpers.md` for onward assignments.
 Give changes and precise references. Supply missing context safe to share where access fails
 or lookup costs more. Preserve the owner's requirements, authority and open questions. Quote
 exactly where wording or proof requires it. Pass on any adviser's host-stamped session id from your

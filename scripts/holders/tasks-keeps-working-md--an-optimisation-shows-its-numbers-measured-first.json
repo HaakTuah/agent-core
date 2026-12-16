@@ -1,5 +1,7 @@
 {
   "rule": "tasks/keeps-working.md: An optimisation shows its numbers, measured first",
-  "behind": ["#318"],
+  "holder": "check: tests/reading-project-test.mjs, in part",
+  "moment": "task",
+  "behind": ["#318", "#2697.12"],
   "number": "findings; outcome: fast"
 }
