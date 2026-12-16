@@ -1,5 +1,5 @@
 {
-  // knip's config for the core's check of code nothing uses across files (scripts/unused.mjs, with tests/unused/unused.json;
+  // knip's config for the core's check of code nothing uses across files (scripts/unused.mjs, with tests/unused-config/unused.json;
   // #591), read by kind in its trial (inventory/lacks/030-…): what it reads, the kinds it reports, and what it is told
   // to leave, each with its reason written beside it.
   //

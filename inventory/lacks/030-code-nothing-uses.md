@@ -2,8 +2,8 @@
   runners. *Else:* knip (ISC, 18 packages, beside the 44 its two parsers bring for each system, of which a machine
   installs its own), kept, tried; the linter, whose unused names cover one file at a time. *Bugs:* 0 (the core had
   no such check). *Replayed:* none (no bug to replay). **Taken: knip, for exports alone** (#591, tried 30 November
-  2026). Run `node scripts/install.mjs unused` and `node scripts/unused.mjs tests/unused/unused.json` in the
-  core. The Knip config and baseline are beside its lock file, under the existing archive exclusion for `tests/`
+  2026). Run `node scripts/install.mjs unused` and `node scripts/unused.mjs tests/unused-config/unused.json` in the
+  core. The Knip config and baseline live in `tests/unused-config/`. The archive excludes them with the rest of `tests/`
   (#555). *Tried:*
   knip 6.48.0 on the 480 files of `scripts/` with the 263 of `tests/` beside them as what imports them, in 1.6 s; it
   reads a project from its `package.json`, which the core has none of, so the check copies the folders it reads into a
@@ -14,9 +14,9 @@
     `DOMAINS` (`scripts/shape-config.mjs`) and `SCRIPTS` (`scripts/stage-helpers.mjs`), values nothing reads; 28 names
     re-exported from a script nothing imports them through, left as a script was split ("exported from here as
     before"); and 4, the export `read` of each reader the parser's thread calls by its name, which knip cannot follow,
-    told so in `tests/unused/knip.jsonc` with its reason. The 32 left are the baseline, worked down as any is
+    told so in `tests/unused-config/knip.jsonc` with its reason. The 32 left are the baseline, worked down as any is
     (`tasks/cleaning.md`).
-  - **Off, each with its reason in `tests/unused/knip.jsonc`:** 256 exports their own file uses (code in use, the word
+  - **Off, each with its reason in `tests/unused-config/knip.jsonc`:** 256 exports their own file uses (code in use, the word
     `export` only widening who may import it); 134 default exports of the steps and stages, which their scripts load
     by listing the folder; and the 11 duplicates, each a staged case's `holds` given again as `inPart`, two names its
     reader asks for.

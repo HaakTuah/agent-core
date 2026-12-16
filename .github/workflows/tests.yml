@@ -442,7 +442,7 @@ jobs:
         if: ${{ !cancelled() && steps.unused.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
         env:
           UNUSED_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
-        run: node scripts/printer.mjs node scripts/unused.mjs tests/unused/unused.json
+        run: node scripts/printer.mjs node scripts/unused.mjs tests/unused-config/unused.json
       - name: Each choice record the change adds is argued in full, one that stood before listed (once, on Linux)
         if: ${{ !cancelled() && runner.os == 'Linux' && contains(matrix.parts, 'rest') }}
         env:

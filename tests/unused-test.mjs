@@ -125,9 +125,10 @@ if (process.platform !== "win32") {
 
 {
   const dir = project(), config = JSON.parse(fs.readFileSync(path.join(dir, ".github/unused.json"), "utf8"));
-  const current = "tests/unused/unused-baseline.json", previous = config.baseline;
+  const current = "tests/unused-config/unused-baseline.json", previous = config.baseline;
   config.baseline = current;
   const file = path.join(dir, current);
+  fs.mkdirSync(path.dirname(file));
   give(dir, two);
   fs.writeFileSync(file, JSON.stringify({ "scripts/a.mjs": { exports: 3 } }));
   const original = { "scripts/a.mjs": { exports: 2 } };

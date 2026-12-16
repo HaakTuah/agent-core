@@ -241,7 +241,7 @@ ok(lines.includes("/.claude/skills export-ignore") && kept(skill) && !stays(skil
 const loaded = tracked.filter((file) => /(?:^|\/)(?:CLAUDE|CLAUDE\.local|AGENTS)\.md$|(?:^|\/)\.claude\/rules\//.test(file) && !kept(file));
 ok(lines.includes("/AGENTS.md export-ignore") && lines.includes("/CLAUDE.md export-ignore") && loaded.length === 0, "no rule file Claude Code loads by itself stands in the copy (#2590)", loaded.join(" "));
 // The exceptions pin and configure test tools and map the suites. Projects run none of them (#614, #555).
-const knipConfig = ["knip.jsonc", "unused.json", "unused-baseline.json"].map(file => `tests/unused/${file}`);
+const knipConfig = ["knip.jsonc", "unused.json", "unused-baseline.json"].map(file => `tests/unused-config/${file}`);
 const tool = (file) => /^tests\/(?:mutation|lint|unused)\/(?:package\.json|package-lock\.json|\.npmrc)$/.test(file)
   || knipConfig.includes(file) || file === "tests/parts.json" || file === "tests/pure-sync-fixture.mjs";
 const strays = tracked.filter((file) => file.startsWith("tests/") && !/^tests\/[^/]+-test\.mjs$/.test(file) && !tool(file));

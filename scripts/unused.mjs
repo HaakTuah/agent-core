@@ -1,6 +1,6 @@
 // The check of code nothing uses across files in the core's own scripts (#591; inventory/lacks/030-…): knip, a tool
 // that only runs, from its own lock file in tests/unused/ (installed by `install.mjs unused`, never with an install
-// script; floor rules 7 and 15), with its config's kinds and reasons (tests/unused/knip.jsonc). knip reads a project from
+// script; floor rules 7 and 15), with its config's kinds and reasons (tests/unused-config/knip.jsonc). knip reads a project from
 // the folder that holds its package.json, which the core has none of, so the folders the config reads are copied into a
 // temporary folder of their own, with a package.json that names nothing and a file that exports a name nothing imports,
 // which knip must report: where it does not, it read nothing. What it finds in the folders the config counts is counted
@@ -15,7 +15,7 @@
 // Done: reject an invalid config or baseline, findings above the baseline, a baseline above the target branch's
 // even when the target uses the former path, and a core run that read nothing.
 //
-//   node scripts/unused.mjs tests/unused/unused.json [--write]
+//   node scripts/unused.mjs tests/unused-config/unused.json [--write]
 //
 // The config: { "tool": the folder of the install, "knip": knip's own config, "baseline": the baseline's path, "reads":
 // the folders knip reads, "paths": those of them whose findings count }, each a path inside the project. Reads the
@@ -40,7 +40,7 @@ guard(import.meta.url); // (an error it does not catch fails with its mend: mend
 
 const isCore = isCoreAt(import.meta.url);
 const NAMES = ["tool", "knip", "baseline"], LISTS = ["reads", "paths"];
-const CORE_BASELINE = "tests/unused/unused-baseline.json";
+const CORE_BASELINE = "tests/unused-config/unused-baseline.json";
 const PREVIOUS_BASELINE = ".github/unused-baseline.json";
 // (the kinds of knip's report that name exports, each finding { name, line })
 const KINDS = ["exports", "nsExports"];
@@ -60,12 +60,12 @@ export function found(report, paths, skip = "") {
 
 function configOf(root, file) {
   let c;
-  try { c = parseBounded(readOwn(path.resolve(root, file), { root })); } catch (e) { if (e.code === "ENOTOWN") fail(e.message); fail(ownMend`${file} is no JSON config of the check. Mend: write it as tests/unused/unused.json stands, with ${[...NAMES, ...LISTS].map(f => `"${f}"`).join(", ")}`); }
+  try { c = parseBounded(readOwn(path.resolve(root, file), { root })); } catch (e) { if (e.code === "ENOTOWN") fail(e.message); fail(ownMend`${file} is no JSON config of the check. Mend: write it as tests/unused-config/unused.json stands, with ${[...NAMES, ...LISTS].map(f => `"${f}"`).join(", ")}`); }
   // (a folder read is one below the project's root, never the root itself nor git's own, where knip would run git)
   const folder = r => inProject(r) && ![".", ".git"].includes(path.posix.normalize(r.replace(/\\/gu, "/")).split("/")[0]);
   const list = l => Array.isArray(l) && l.length > 0 && l.every(folder);
   const ok = c && NAMES.every(f => typeof c[f] === "string" && inProject(c[f])) && LISTS.every(f => list(c[f])) && c.paths.every(p => c.reads.includes(p));
-  if (!ok) fail(ownMend`${file} does not name ${NAMES.join(", ")} each as a path inside the project, and ${LISTS.join(" and ")} as lists of folders below its root (not ".", not .git), each of paths among reads. Mend: write it as tests/unused/unused.json stands`);
+  if (!ok) fail(ownMend`${file} does not name ${NAMES.join(", ")} each as a path inside the project, and ${LISTS.join(" and ")} as lists of folders below its root (not ".", not .git), each of paths among reads. Mend: write it as tests/unused-config/unused.json stands`);
   return c;
 }
 
@@ -145,7 +145,7 @@ export function check(root, c, { write = false, from = "", at = baselineAt, conf
 export function unused(argv, { root = process.cwd(), env = process.env, own = isCore } = {}) {
   const write = argv.includes("--write"), file = argv.find(a => !a.startsWith("--"));
   try {
-    if (!file || !inProject(file)) fail(ownMend`no config named. Mend: run node scripts/unused.mjs tests/unused/unused.json`);
+    if (!file || !inProject(file)) fail(ownMend`no config named. Mend: run node scripts/unused.mjs tests/unused-config/unused.json`);
     return { code: 0, out: check(root, configOf(root, file), { write, from: env.UNUSED_BASE ?? "", config: file, own }), err: [] };
   } catch (e) {
     if (!(e instanceof Failed)) throw e;
