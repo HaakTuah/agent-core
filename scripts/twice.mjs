@@ -28,6 +28,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { RETRIED } from "./removal-retries.mjs";
 import { CORE } from "./core-address.mjs";
 import { whole } from "./core-owned.mjs";
 import { MANIFEST, readCore } from "./core-path.mjs";
@@ -205,5 +206,5 @@ if (started(import.meta.url)) {
       const found = findings(p);
       console.log(report(found, p.copy, process.argv.includes("--fix") ? fix(p, found) : null, process.argv.includes("--all"), p.earlier.length ? since : null));
     }
-  } finally { if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally { if (tmp) fs.rmSync(tmp, { recursive: true, force: true, ...RETRIED }); }
 }

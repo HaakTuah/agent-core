@@ -1,6 +1,6 @@
 ---
 name: core-tasks-helpers
-description: "Read by a builder before it starts helpers, however started, and by any session before it writes a brief."
+description: "Read before starting helpers, writing a brief or repeating mechanical work."
 ---
 # The core's `tasks/helpers.md`
 

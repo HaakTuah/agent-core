@@ -142,6 +142,8 @@ const reviewCheck = from => {
 };
 const proved = reviewCheck(), forked = reviewCheck({ full_name: "stranger/project", id: REPO_ID + 1 });
 ok(proved.passed && proved.out.includes("A pure sync, as pure-sync.mjs proves") && /"state": *"success"/.test(proved.posted) && proved.posted.includes("a pure sync, as pure-sync.mjs proves"), "the security-review check runs the proof itself: the sync passes with no review and no note", proved.out + proved.posted);
+ok((proved.posted.match(/"state": *"success"/gu) ?? []).length === 2 && proved.posted.includes("code-review"),
+  "the exact sync proof also reaches code-review, so both statuses pass", proved.posted);
 ok(forked.passed && forked.out.includes("Not proved a pure sync") && /"state": *"pending"/.test(forked.posted), "  though not where the pull request's head comes from another repository (own-head.mjs)", `${forked.passed}\n${forked.posted}\n${forked.out}`);
 write(p, "core/README.md", `${read(p, "core/README.md")}more\n`);
 git(p, "commit", "-q", "-am", "core/ edited");

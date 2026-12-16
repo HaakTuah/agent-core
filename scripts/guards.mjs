@@ -489,6 +489,13 @@ export const aLogin = login => typeof login === "string" && /^[A-Za-z0-9](?:[A-Z
 /** Whether `sha` is a commit's whole name as GitHub gives it: forty hexadecimal digits, in lower case. */
 export const aCommit = sha => typeof sha === "string" && /^[0-9a-f]{40}$/u.test(sha);
 
+/** Whether `ref` is a Git branch name, checked without a subprocess. */
+export function aBranch(ref) {
+  if (typeof ref !== "string" || ref === "@" || ref.startsWith("-")) return false;
+  if (/[\u0000-\u0020\u007f~^:?*\[\\]|\.\.|@\{|\.$/u.test(ref)) return false;
+  return ref.split("/").every(part => part && !part.startsWith(".") && !part.endsWith(".lock"));
+}
+
 /** The text of a comment or description in Markdown as a reader of it on GitHub sees it: what an HTML comment holds,
  *  and every block of code fenced by ``` or ~~~, left out (each to the end, where it is never closed), and the lines
  *  kept where they stood, so a line hidden from the reader is never read as one said. With `code`, the lines within a

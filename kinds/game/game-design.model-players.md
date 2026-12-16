@@ -3,6 +3,8 @@
 Read when a task touches the rules or play of a game whose players or characters are language models: the kind
 `game-rule`. The base it is read with, for every game, is `kinds/game/game-design.md`.
 
+Issue numbers refer to agent-core.
+
 - **Code decides facts; models phrase them,** in a game with language-model players or characters.
   - The game's code decides what is true and what each seat learns; a model adds only voice, personality and judgement
     within its own seat.

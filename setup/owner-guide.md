@@ -15,8 +15,11 @@ request or a log holds a secret or anything personal about you (floor rules 1 an
 
 ## What it will ask of you
 
-A few yeses, and nothing else; everything else your agents decide on the best reading and say in the pull request, where
-you can correct it (floor rule 14, `roles/shared/inbox.md`). A yes is asked for:
+Approval covers the objective and the work reasonably needed to deliver it. Agents decide ordinary
+details and explain their choices in the pull request. You can set narrower limits, require approval
+of specific revisions and choose when to hear from agents, subject to the floor. See "Owner decisions"
+in `tasks/tools.md`. By default agents group related questions and ask once. They still verify changed
+work and honour holds. Your approval may be needed for
 
 - a step that cannot be undone, or that spends money beyond what you set aside;
 - a package you want that is under a licence off the allowed list, or one whose licence only a person can read

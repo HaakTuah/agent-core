@@ -9,7 +9,7 @@ export const TESTS = ".github/workflows/tests.yml";
 // The newest of runs, by when each last started (a re-run moves it), the higher id of two that started together, as
 // tests.yml's hourly run reads them.
 const startOf = r => (typeof r?.run_started_at === "string" ? Date.parse(r.run_started_at) || 0 : 0);
-const lastOf = runs => runs.reduce((a, b) => (startOf(b) > startOf(a) || (startOf(b) === startOf(a) && Number(b?.id ?? 0) > Number(a?.id ?? 0)) ? b : a));
+export const lastOf = runs => runs.reduce((a, b) => (startOf(b) > startOf(a) || (startOf(b) === startOf(a) && Number(b?.id ?? 0) > Number(a?.id ?? 0)) ? b : a));
 // The tests' runs in full on a commit: those once an hour, and those started by hand that bear the workflow's own name,
 // never one that named the parts it ran; one by hand whose name is neither counts only where it did not pass, so a name
 // GitHub gives otherwise can hold a release and never let one stand (tests-parts.mjs, FULL; #954).

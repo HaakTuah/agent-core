@@ -46,6 +46,33 @@ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); i
     ?? (args.includes("ls-tree") ? "" : null)), plain = () => ({ self: false });
   const asked1 = ["floor/security.md"], read1 = opts => statedOf({ cwd: ".", repo: "o/r", number: "5", asked: asked1, gh: host(one), run, change: plain, ...opts });
   ok(read1({}).join() === "floor/security.md", "the design check's statement on the head is read through the host and git");
+  // One independent reading supplies the design evidence on a draft. Its ready status is checked separately.
+  const now = "0".repeat(40), combined = [`Code review: ${one}`, `Base: ${now}`, "Reader: read", "Writers: wrote", "Effects: none",
+    "Reason: spelling in `floor/security.md`", "Checks: proof unchanged", "Design: spelling only", "Stance: regular.",
+    "No blocking finding.", "No other finding.", say].join("\n");
+  const integrated = (bodies, policy = "", edited = false) => read1({
+    change: () => ({ self: false, changed: [{ path: "floor/security.md" }] }),
+    run: args => args.includes("HEAD^2") && args.includes("rev-parse") ? one
+      : args.includes(".github/review-policy.json") ? policy ? "100644 blob " + at + "\t.github/review-policy.json\0" : ""
+        : args.includes("HEAD^1:.github/review-policy.json") ? policy : run(args),
+    gh: (route, query) => {
+      if (route.endsWith("/comments?per_page=100&page=1")) return bodies.map((body, i) => ({ user: { login: "boss" }, body, node_id: `C_${i}` }));
+      if (route !== "graphql") return host(one)(route, query);
+      const edit = { lastEditedAt: "later", userContentEdits: { totalCount: 1, nodes: [{ editor: { login: "boss" } }] } };
+      return { data: { nodes: [{ id: "I_5", lastEditedAt: null }, ...bodies.map((_, i) => ({ id: `C_${i}`, ...edited ? edit : { lastEditedAt: null } }))] } };
+    },
+  });
+  ok(integrated([design(one, say).body, combined.replace(say, "")], '{"mode":"paired"}').join() === asked1[0],
+    "a paired design statement remains separate even where a later code reading would count in combined mode");
+  const focus = combined.replace("Effects: none", "Focus: protection").replace("regular", "adversarial").replace("Reader: read", "Reader: second");
+  ok(integrated([combined]).join() === asked1[0] && integrated([combined, focus], '{"mode":"combined"}').join() === asked1[0],
+    "the primary design judgment on this base and head states a path once, even beside a focused reading");
+  ok([focus, combined.replace("Design:", "Other:"), combined.replace("Reader: read", "Reader: wrote"), combined.replace(now, M),
+    combined.replace(one, B), combined.replace("No blocking finding.", "Blocking findings: 1."), combined.replace(say, `<!--\n${say}\n-->`)]
+    .every(body => !integrated([body]).length), "a focused, incomplete, conflicting or stale reading or hidden statement cannot supply the design check");
+  ok(!integrated([combined], '{"mode":"paired"}').length && !integrated([combined], "bad policy").length && !integrated([combined], "", true).length
+    && !integrated([combined, combined.replace(say, "")]).length && !integrated([combined, design(one).body]).length,
+    "paired and unreadable policy, an edit or a later withdrawal preclude using the combined statement");
   ok(read1({ number: null }).length === 0 && read1({ gh: () => null }).length === 0 && read1({ run: () => null }).length === 0 && read1({ repo: "o r" }).length === 0,
     "no pull request's number, a host that answers nothing, a head git cannot give, or a repository out of its form, states nothing");
   ok(read1({ change: () => ({ self: "scripts/pr-description.mjs" }) }).length === 0 && read1({ change: () => null }).length === 0,

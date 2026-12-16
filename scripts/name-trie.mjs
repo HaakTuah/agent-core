@@ -32,6 +32,7 @@ export const WORDS = {
  *  names (it throws where it must stop). */
 export function mentioned(trie, text, words, pace = () => {}) {
   const found = new Set();
+  if (!trie.next.size) return found;
   for (let at = 0; at < text.length; at++) {
     if ((at & 4095) === 0) pace();
     if (at > 0 && words.before(text[at - 1])) continue;

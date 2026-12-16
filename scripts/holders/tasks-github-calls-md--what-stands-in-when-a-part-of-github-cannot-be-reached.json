@@ -1,4 +1,5 @@
 {
   "rule": "tasks/github-calls.md: What stands in when a part of GitHub cannot be reached",
-  "behind": [232]
+  "behind": [232, "#2649"],
+  "noCheck": "A host cannot tell which actions were refused to the session or what it did outside the host to obtain the same proof."
 }

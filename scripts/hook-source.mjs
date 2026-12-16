@@ -11,7 +11,8 @@
 //                         there, or null
 //   fetchesMain(command) -> whether, in any form, it has git show a file of the remote's main (#1273, point 2)
 
-// The starter kit's two forms of a hook's command in bash, as setup/'s templates write them: its script fetched from main into
+// The starter kit's two forms of a hook's command in bash, as setup/'s templates write them for every hook but the edit
+// and commit hooks, and an older kit's wrote those too (the node forms below): its script fetched from main into
 // "$f" and run by bash or by node (RUN), perhaps with plain words after it, and nothing else, the second after one or more tests that a file is
 // there or is not; only the paths and those words change.
 const KIT_PATH = "[\\w.-]+(?:/[\\w.-]+)*", KIT_ARGS = "((?: [\\w.-]+)*)";
@@ -50,20 +51,40 @@ const RUN = env => `(?:${env}(?:bash -c "\\$f"|node --input-type=module -e "\\$f
 // -Command would otherwise give as 1 (cmd hands those words to node, which reads none of them). Only the path fetched,
 // the file's name, the words after it and that line change. (Three of its "(" are written \x28, so that no check
 // reading the code's text takes these words for a script that starts a program or writes a file.)
+// The kit's edit and commit hooks elsewhere (#2616) run the same program as `node -e "…"`, which holds no $, `, \ or !
+// for a shell to read within its double quotes: Codex's and Kiro's as above, each with its tests that a file is there or
+// is not; Claude Code's from the folder it names, with the library's pin where one carries the core (NODE_PIN); and
+// each git bounded by the hook's budget, as the Windows form's edit and commit hooks are too.
 const esc = text => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 const SAID = "(?:\\{console\\.log\\('[\\w.,:;/()-]*'\\.split\\('_'\\)\\.join\\(String\\.fromCharCode\\(32\\)\\)\\);process\\.exit\\(0\\)\\}|process\\.exit\\(0\\);)";
 const REFUSED = "\\{console\\.error\\('[\\w.,:;/()-]*'\\.split\\('_'\\)\\.join\\(String\\.fromCharCode\\(32\\)\\)\\);process\\.exit\\(2\\)\\}";
 // (outside a repository it ends, the start saying so in a line where it runs in Windows' own folder, or refuses)
 const HERE = `(?:${esc("process.exit(0);")}|${REFUSED}|${esc("{if(process.cwd().toLowerCase()===String(process.env.SystemRoot).toLowerCase())console.log('")}[\\w.,:;/()-]*${esc("'.split('_').join(String.fromCharCode(32)));process.exit(0)}")})`;
-const NODE_HEAD = esc("C:\\Windows\\System32\\cmd.exe /d /s /c \"set NoDefaultCurrentDirectoryInExePath=1&&node -e c=require\x28'child_process');f=require('fs');p=require('path');o=require('os');g=function(a){return(c.spawnSync\x28'git',a,{maxBuffer:1e8,cwd:p.dirname(process.execPath)}))};n=function(q){if(q.error)return(1);return(q.status)};t=g(['-C',process.cwd(),'rev-parse','--show-toplevel']);if(n(t))") + HERE + esc("r=String(t.stdout).trim();if(f.existsSync(p.join(r,'.codex','hooks.json'))===false)process.exit(0);s=g(['-C',r,'--no-replace-objects','show','refs/remotes/origin/main:")
-  + `(?<fetched>${FETCHED})` + esc("']);if(n(s))");
+// (each git it starts ended where it runs past the time the hook's own budget leaves, counted from node's start: the
+// edit and commit hooks' forms (#2616), an older kit's and the other hooks' with no bound)
+const BOUND = `(?:${esc(",timeout:Math.max(1,")}(?<bound>\\d{1,6})${esc("-Math.floor(process.uptime()*1e3)),killSignal:'SIGKILL'")})`;
+const GIT_OF = bound => esc("c=require\x28'child_process');f=require('fs');p=require('path');o=require('os');g=function(a){return(c.spawnSync\x28'git',a,{maxBuffer:1e8,cwd:p.dirname(process.execPath)") + bound + esc("}))};n=function(q){if(q.error)return(1);return(q.status===null?1:q.status)};");
+// (the project's root: git's, holding the tool's own file named, else nothing run; or, in Claude Code's, the folder it
+// names)
+const FILE_TEST = not => esc("if(f.existsSync(p.join(r") + "(?:,'\\.?[\\w-][\\w.-]*')+" + esc("))") + not + esc(")process.exit(0);");
+const FOUND_ROOT = tests => esc("t=g(['-C',process.cwd(),'rev-parse','--show-toplevel']);if(n(t))") + HERE + esc("r=String(t.stdout).trim();") + tests;
+const NAMED_ROOT = esc("r=p.resolve(process.env.CLAUDE_PROJECT_DIR||'.');");
+const FETCH = esc("s=g(['-C',r,'--no-replace-objects','show','refs/remotes/origin/main:") + `(?<fetched>${FETCHED})` + esc("']);");
+// (where a library carries the core: as PIN_FALLBACK, each step only where the one before it gave its answer)
+const NODE_PIN = esc("if(n(s)){u=g(['-C',r,'--no-replace-objects','rev-parse','refs/remotes/origin/main:") + `(?<library>${FETCHED})` + esc("']);if(n(u)===0){m=g(['-C',r,'rev-parse','--git-path','modules/") + "\\k<library>"
+  + esc("']);if(n(m)===0)s=g(['-C',r,'--git-dir='+String(m.stdout).trim(),'--no-replace-objects','show',String(u.stdout).trim()+':") + `(?<rest>${FETCHED})` + esc("'])}}");
+const WINDOWS = [esc("C:\\Windows\\System32\\cmd.exe /d /s /c \"set NoDefaultCurrentDirectoryInExePath=1&&node -e "), esc("\" ; exit $LASTEXITCODE")];
+const UNIX = [esc('node -e "'), esc('"')];
+const NODE_HEAD = WINDOWS[0] + GIT_OF(`${BOUND}?`) + FOUND_ROOT(FILE_TEST(esc("===false"))) + FETCH + esc("if(n(s))");
 const GIT_BASH = esc("e=g(['--exec-path']);w=String(e.stdout).trim();b=p.join(w,'..','..','..','bin','bash');h=[b+'.exe',b].filter(function(q){return(f.existsSync(q))})[0];k=n(e);if(p.isAbsolute(w)===false)k=1;if(h===undefined)k=1;if(k)");
 const ON_PATH = esc("e=g(['--exec-path']);w=String(e.stdout).trim();b=p.join(w,'..','..','..','bin','bash');h=[b+'.exe',b].filter(function(q){return(f.existsSync(q))})[0];k=n(e);if(p.isAbsolute(w)===false)k=1;if(h===undefined)k=1;v=Object.assign({},process.env,{CLAUDE_PROJECT_DIR:r});if(k===0){Object.keys(v).filter(function(y){return(y.toUpperCase()==='PATH')}).forEach(function(y){delete(v[y])});v.PATH=[p.dirname(h),process.env.PATH].filter(Boolean).join(p.delimiter)}");
 // (the script's environment: the project's folder, and perhaps, as RUN's, the whole seconds node has run before it)
 const PROJECT_ENV = esc("Object.assign({},process.env,{CLAUDE_PROJECT_DIR:r") + `(?:${esc(",HOOK_SECONDS:String(Math.floor(process.uptime()))")})?` + esc("})");
+// (in Claude Code's, which names the project's folder itself, the seconds alone)
+const CLAUDE_ENV = esc("Object.assign({},process.env,{HOOK_SECONDS:String(Math.floor(process.uptime()))})");
 const nodeRun = (program, env = PROJECT_ENV) => esc("d=f.mkdtempSync(p.join(o.tmpdir(),'tmp.'));try{f.writeFileSync\x28p.join(d,'") + "(?<run>[\\w-][\\w.-]*)"
   + esc(`'),s.stdout);x=c.spawnSync(${program},[p.join(d,'`) + "\\k<run>'\\)((?:,'[\\w.-]+')*)"
-  + esc("],{stdio:'inherit',env:") + env + esc(`})}finally{f.rmSync(d,{recursive:true,force:true})}process.exit(x.status===null?1:x.status)\" ; exit $LASTEXITCODE`);
+  + esc("],{stdio:'inherit',env:") + env + esc("})}finally{f.rmSync(d,{recursive:true,force:true})}process.exit(x.status===null?1:x.status)");
 // Where main's copy, or in Codex's and Kiro's form the repository, cannot be read: the hook ends, letting its call
 // through, perhaps after a line it prints, or refuses the call, saying why on its error stream (#2475); in bash, and in
 // the Windows form, its words as SAID's are.
@@ -73,9 +94,11 @@ const UNREAD = `(?:exit 0|\\{ echo ${LINE}; exit 0; \\}|${REFUSES})`;
 const KIT_FORMS = [
   new RegExp(`^bash -c '(?:${FLOOR_TEST})?${kitFetch("\\$\\{CLAUDE_PROJECT_DIR:-\\.\\}", `(?:${PIN_FALLBACK})?`)} \\|\\| ${UNREAD}; ${RUN("")}'$`, "u"),
   new RegExp(`^bash -c 'r=\\$\\(git rev-parse --show-toplevel 2>/dev/null\\) \\|\\| (?:exit 0|${REFUSES}); (?:\\[ (?:! )?-f "\\$r/${KIT_PATH}" \\] \\|\\| exit 0; )+${kitFetch("\\$r")} \\|\\| ${UNREAD}; ${RUN('CLAUDE_PROJECT_DIR="\\$r" ')}'$`, "u"),
-  new RegExp(`^${NODE_HEAD}(?:${esc("process.exit(0);")}|${REFUSED})${nodeRun("process.execPath")}$`, "u"),
-  new RegExp(`^${NODE_HEAD}${esc("process.exit(0);")}${ON_PATH}${nodeRun("process.execPath", "v")}$`, "u"),
-  new RegExp(`^${NODE_HEAD}${SAID}${GIT_BASH}${SAID}${nodeRun("h")}$`, "u"),
+  new RegExp(`^${NODE_HEAD}(?:${esc("process.exit(0);")}|${REFUSED})${nodeRun("process.execPath")}${WINDOWS[1]}$`, "u"),
+  new RegExp(`^${NODE_HEAD}${esc("process.exit(0);")}${ON_PATH}${nodeRun("process.execPath", "v")}${WINDOWS[1]}$`, "u"),
+  new RegExp(`^${NODE_HEAD}${SAID}${GIT_BASH}${SAID}${nodeRun("h")}${WINDOWS[1]}$`, "u"),
+  new RegExp(`^${UNIX[0]}${GIT_OF(BOUND)}${NAMED_ROOT}${FETCH}(?:${NODE_PIN})?${esc("if(n(s))")}${REFUSED}${nodeRun("process.execPath", CLAUDE_ENV)}${UNIX[1]}$`, "u"),
+  new RegExp(`^${UNIX[0]}${GIT_OF(BOUND)}${FOUND_ROOT(`(?:${FILE_TEST(`(?:${esc("===false")})?`)})+`)}${FETCH}${esc("if(n(s))")}${REFUSED}${nodeRun("process.execPath")}${UNIX[1]}$`, "u"),
 ];
 
 // What a command in one of the kit's forms matched, its named groups, or null where it is in neither, or reads, where the

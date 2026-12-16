@@ -68,10 +68,21 @@ const counts = (c, whose) => typeof whose === "function" && whose(c?.user) === t
 // A review posted on or after `routine` is asked no score where the pull request is routine: it has such a posted code
 // review, and each says "Stance: regular." (one adversarial, or one whose stance cannot be read, makes it none).
 export function undeclared(comments, whose, since = MARKS_SINCE, scored = SCORE_SINCE, routine = ROUTINE_SINCE) {
-  const newest = newestOf(comments, whose, since), codes = postedOf(comments, whose, since).filter(c => postedKind(c.body) === "code");
+  return missingLines([...newestOf(comments, whose, since)], comments, whose, since, scored, routine);
+}
+
+// A selected earlier verdict must meet the same declaration rules as the newest.
+// Determine the routine exception once against the whole PR, including earlier stances.
+export function declaredSelection(selected, comments, whose) {
+  const entries = selected.map(c => [postedKind(c.body), c]);
+  return !missingLines(entries, comments, whose, MARKS_SINCE, SCORE_SINCE, ROUTINE_SINCE).length
+    && selected.every(c => !unjobbed([c], whose));
+}
+function missingLines(entries, comments, whose, since, scored, routine) {
+  const codes = postedOf(comments, whose, since).filter(c => postedKind(c.body) === "code");
   const regular = codes.length > 0 && codes.every(c => stanceOf(c.body) === "regular");
   const scoreAsked = c => String(c.created_at) >= scored && !(regular && String(c.created_at) >= routine);
-  return [...newest].filter(([, c]) => blockingOf(c.body) === null || otherOf(c.body) === null || (scoreAsked(c) && scoreOf(c.body) === null)).map(([kind]) => KINDS[kind]);
+  return entries.filter(([, c]) => blockingOf(c.body) === null || otherOf(c.body) === null || (scoreAsked(c) && scoreOf(c.body) === null)).map(([kind]) => KINDS[kind]);
 }
 
 // Whether the newest posted code review among `comments` by an account whose review counts (`whose`), posted on or
@@ -175,12 +186,13 @@ export const designed = (comments, whose, chain, carried = chain) => comments.so
 
 // What the marks make a pull request wait on, a line with its mend, or null where they are kept.
 // (the first kind missing is named, so that its form fits; once it is posted again, the next is named)
-export function marksWait({ pull, comments, files, chain, carried, whose, core, bound = true, commits }) {
+export function marksWait({ integrated = false, pull, comments, files, chain, carried, whose, core, bound = true, commits }) {
   const missing = undeclared(comments, whose);
   if (missing.length) return own`${missing[0]} lacks lines. Mend: repost: ${formOf(missing[0])}`;
   if (unstanced(comments, whose)) return UNSTANCED;
   if (unjobbed(comments, whose)) return UNJOBBED;
-  if (files !== undefined && chain !== undefined && designAsked(pull, files, core) && !designed(comments, whose, chain, carried ?? chain)) return own`no design check. Mend: new comment opens:${formOf(KINDS.design)}`;
+  // The combined record requires its own Design line. A separate duty still holds on dissent.
+  if (!integrated && files !== undefined && chain !== undefined && designAsked(pull, files, core) && !designed(comments, whose, chain, carried ?? chain)) return own`no design check. Mend: new comment opens:${formOf(KINDS.design)}`;
   return blocksWait(comments, whose, { bound, stands: chain, commits: chain === undefined ? undefined : commits });
 }
 
@@ -204,9 +216,9 @@ export function lateOf(inline, merged, since = "", writers = new Set()) {
 
 // The logins whose rights lateOf needs: of `inline`, the people (accounts of type User, with a login in GitHub's own
 // form, so that it can stand in a request's route) whose association GitHub gives as one that may write (WRITERS) and
-// who replied to a finding of Codex's, in lower case.
-export function repliersOf(inline) {
-  const finds = new Set(inline.filter(c => codexFind(c)).map(c => c.id));
+// who replied to one of the selected findings of Codex's, in lower case.
+export function repliersOf(inline, findings = inline.filter(c => codexFind(c))) {
+  const finds = new Set(findings.map(c => c.id));
   return [...new Set(inline.filter(c => finds.has(c?.in_reply_to_id) && c?.user?.type === "User" && typeof c.user.login === "string" && /^[a-z\d](?:[a-z\d-]{0,38})$/iu.test(c.user.login) && WRITERS.includes(c.author_association)).map(c => c.user.login.toLowerCase()))];
 }
 

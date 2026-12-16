@@ -30,8 +30,11 @@ try {
 // (helper-call.mjs, merge-report.mjs and reading.mjs each ask in a line of their own: a hook runs each as text, which imports nothing
 // beside it; reading-hook-test.mjs and reading-role-test.mjs hold reading.mjs's line. tool-hooks.mjs, which a hook runs
 // alone from a folder of its own, asks by its file's name, so its hooks run wherever it is started; tool-hooks-test.mjs
-// holds that a script importing it starts none)
+// holds that a script importing it starts none. core-path.mjs's pluginForm writes, as text, a program node -e runs, whose
+// first argument is the plugin's folder and no path it was started by: that one read, which it must hold, is let be)
+const given = "r=String(process.argv[1])", text = f => fs.readFileSync(path.join(here, f), "utf8");
+ok(text("core-path.mjs").includes(given), "core-path.mjs holds the plugin's program's read of its argument, the one read let be below");
 const own = fs.readdirSync(here).filter(f => f.endsWith(".mjs") && !f.endsWith("-test.mjs") && !["started.mjs", "helper-call.mjs", "merge-report.mjs", "reading.mjs", "tool-hooks.mjs"].includes(f))
-  .filter(f => /process\s*\.\s*argv\s*(\[\s*1\s*\]|\.\s*at\s*\(\s*1\s*\))|\bargv\s*\[\s*1\s*\]/.test(fs.readFileSync(path.join(here, f), "utf8")));
+  .filter(f => /process\s*\.\s*argv\s*(\[\s*1\s*\]|\.\s*at\s*\(\s*1\s*\))|\bargv\s*\[\s*1\s*\]/.test(f === "core-path.mjs" ? text(f).replace(given, "") : text(f)));
 ok(own.length === 0, `no script beside it reads the path it was started by: ${own.join(", ") || "none"}`);
 process.exit(failed ? 1 : 0);
