@@ -38,6 +38,11 @@ ok(run(many.split("\n").slice(-MOST).join("\n")).mends.length === 3, `${MOST} cl
 ok(bugMends({ body: "Fixes #3", read, tested: [], at: "core/" }).mends[0].includes("(core/tasks/bugs.md)"), "a mend points to the module where the copy holds it");
 
 
+const mixed = run("Fixes #3, fixes #1", []);
+ok(mixed.keys?.length === 5 && mixed.keys[0] === null && mixed.keys.slice(1).join() === ["A bug is mended at its cause", "A bug's siblings are looked for",
+  "A bug is made to happen before it is mended", "What let a bug through is named"].map(lead => `tasks/bugs.md: ${lead}`).join(),
+  "a refused read names no rule and each missing part of the bug report names its own");
+
 // ---- what the description check does of a bug's lines (bugCheck); the test files it reads, in tests/weakened-test.mjs ----
 const tmp = scratchDir("pr-bugs-test-");
 const takes = { manifest: "Floor: whole. Modules: all.\n" }, leaves = { manifest: "Floor: whole. Modules: `a.md`.\nNot taken: `bugs.md` (no bugs filed here).\n" };
