@@ -12,3 +12,4 @@ The index, and how an item is written: `archive/instructions.md`.
      wants none; what is covered is done and reported. It stands behind "One yes covers a whole job" in
      `roles/orchestrator.md`, which takes in the rule "It asks the owner nothing" that stood there, and behind "It asks;
      it does not assume" in `roles/adviser.md`.
+     Changed by: #2697.2.

@@ -1,5 +1,6 @@
 {
   "rule": "floor/topics/weaknesses.md: A weakness is never held: the orchestrator has it fixed at once",
   "behind": ["#1858.2", "#2356"],
-  "number": "findings; outcome: robust; rare harm"
+  "number": "findings; outcome: robust; rare harm",
+  "noCheck": "the repository need not record which details reached the orchestrator, the builder and the reviewers by private message"
 }

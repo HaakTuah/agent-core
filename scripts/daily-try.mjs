@@ -10,6 +10,8 @@
 // project's runner is known by a number, the output of the project's own checks stays in files on that runner, and the
 // bug it files names no project; a session where gh answers for the owner's account runs --local to see which project
 // each number was, which runs no project's code. Git, gh and Node's own modules.
+// Last line: yes
+// Done: only the core's scheduled daily try may ask greenMain to disregard its own active look.
 //
 //   node scripts/daily-try.mjs --green                  the commit to try: main's newest whose checks all passed
 //   node scripts/daily-try.mjs --list                   the owner's own projects counted (GH_TOKEN: the owner's
@@ -228,9 +230,10 @@ const whole = v => (/^\d+$/u.test(String(v)) ? Number(v) : NaN);
 // --green: the commit to try, main's newest whose checks all passed, read from the core's checkout at `root` (a work
 // tree or a bare repository) and printed alone; the exit code. No commit to try is no failure: it prints nothing, and
 // the try's steps after it do not run. Main's history unread is one, saying the mend (#1544).
-export function green(root, ask) {
+export function green(root, ask, env = process.env) {
+  const dailyRun = env.GITHUB_REPOSITORY === CORE && env.GITHUB_EVENT_NAME === "schedule" ? env.GITHUB_RUN_ID : "";
   let g;
-  try { g = ask ? greenMain(root, ask) : greenMain(root); }
+  try { g = greenMain(root, ask, undefined, undefined, dailyRun); }
   catch { return fail(ownMend`main's history could not be read from the core's checkout, so no commit to try was found (not none green). Mend: check out the core with its branch main and its history (actions/checkout with fetch-depth: 0, as own-look.yml's try-list does), then start the look again.`); }
   if (g.sha) console.log(g.sha); else console.error(`${g.said}: nothing to try today; the next day's run tries again.`);
   return 0;

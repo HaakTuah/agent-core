@@ -3,6 +3,8 @@
 Read by whoever writes or changes a rule: the kind `rule` and the paths `AGENTS.md`, `floor/`, `roles/`, `tasks/`,
 `tools/` and `core-changes/`.
 
+Issue numbers refer to agent-core.
+
 - **A rule is for what an agent can do** (#303). By default a rule moves here, into the floor or a module, only where
   it holds in every project, an agent can carry it out, and it makes the product better or sturdier, as the licence
   check does: an agent keeps the project within it, and the project is safer for it. It comes from a standing word of
@@ -22,28 +24,28 @@ Read by whoever writes or changes a rule: the kind `rule` and the paths `AGENTS.
   keeping the thing does. Nothing changes it. It does not mean a rule names no number: its line costs a line and is asked all
   the same ("Every rule says what holds it"); what is sized is the work of proving. Reason: proof that costs more than
   what it guards against is the overhead it was meant to cut. Held by the review guidelines ("A rule file changed").
-- **A rule is written in the form a check can hold** (#887). By default a rule of the floor, the modules, `AGENTS.md` or
+- **A rule is written in the form a check can hold**. By default a rule of the floor, the modules, `AGENTS.md` or
   `core-changes/` takes a form whose breach a check reads without guessing: whoever writes or changes one looks first
   for such a form, the rule as asked or one slightly different, writes it, and names the check under "What holds it".
   The one condition that changes it: the checkable form would change what the rule asks or protects in a way that
   matters a great deal; then the form only a reading holds is kept, and the pull request says why. The trigger is a rule
   written or changed: the design check reads each for it, and blocks one held by reading alone where a checkable form
   exists and the pull request gives no such reason (`roles/shared/review-guidelines.md`, "A rule file changed"); and at
-  each pruning ("Rules are pruned by their numbers") the session that takes it proposes, for each rule with no holder,
-  beside its other proposal, a slightly different form a check could hold, or why none exists (`form` or `noForm` in
+  each pruning in the core ("Rules are pruned by their numbers") the session that takes it proposes, for each rule
+  with no holder, beside its other proposal, a slightly different form a check could hold, or why none exists (`form` or `noForm` in
   the rule's proposal, which `scripts/pruning-list.mjs` reads; a proposal of a check, which holds the rule as worded, or that the rule describes needs
   neither). A project's design checks read its own rules the same way, from the release that brings it. It does not mean
   that a rule's purpose is bent to fit a check, that a rule is turned into a line a pull request declares where what it
   asks is what the work does, that a check that guesses is written, nor that a rule that stands and no change touches is
-  rewritten for it outside a pruning's proposal. Reason: a rule a check holds need not be given to a session ahead of
-  its work once release 7 (#692) begins, and is kept whether or not it is read, while one held by reading costs every
-  session that reads it. Held, for the pruning, by `scripts/pruning.mjs`, whose test reads that the list gives each rule
+  rewritten for it outside a pruning's proposal. Reason: under the core's release 7 plan, a rule a check holds
+  needs no advance reading and is kept even unread, while one held by reading costs every session that reads it.
+  Held, for the pruning, by `scripts/pruning.mjs`, whose test reads that the list gives each rule
   with no holder its checkable form or the reason it has none, or says it has neither yet, and whose `--record` refuses
   to end a pruning while a case, a move or a removal has neither; for the reason, in the core's own repository, by the
   description check (`scripts/pr-form.mjs`), which fails a pull request that adds or changes a rule no check (named by the
   path of a script, test, workflow or setup file, or by a setting `scripts/holder-form.mjs` lists: #1708) or staged case holds without a line `Reading only: <its lead>: <why>` under "What holds it"; whether a form exists, by no check,
   since none can tell without guessing.
-- **What can be read is never asked or declared** (#481). By default a fact about a project's set-up
+- **What can be read is never asked or declared**. By default a fact about a project's set-up
   that can be read exactly, from its repository, its host, the tools at hand or the record of its past work, is read by
   a script, and a row of its manifest, or the owner's word, only overrides what was read; what the owner wants (a pace,
   a taste, what a product ships for, which kinds of choice the owner keeps) is no fact, is never guessed, and has a

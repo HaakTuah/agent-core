@@ -1,5 +1,5 @@
 {
   "rule": "tasks/reviews.md: A review already running is waited for",
-  "holder": "check: scripts/code-review-wait.mjs, in part",
-  "behind": [206]
+  "holder": ["check: scripts/code-review-wait.mjs, in part", "check: scripts/security-review.mjs, in part"],
+  "behind": [206, "#2649"]
 }

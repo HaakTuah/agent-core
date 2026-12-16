@@ -23,8 +23,13 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      line, and 12 issues a run with those the check's other lines read (`MOST`), each one issue call and up to 3 pages
      of its notes, the rest named and asked nothing; in time, the job's 5 minutes, a 1 MB page read within 5 s; hostile tests:
      `tests/pr-outline-test.mjs`.
+   - combined readings on a pull request, checked by `scripts/review-assessment.mjs`.
+     Limits: the review comment limits below. Each session alias has up to 40 characters.
+     The installed review policy, read by `scripts/review-every.mjs` and `scripts/meaning-kept.mjs`,
+     accepts only a single mode (combined or paired), at most 1,024 bytes.
+     Hostile tests: `tests/review-assessment-test.mjs`.
    - the comments and reviews on a pull request, their bodies and authors: read by the security-review check and the
-     code-review wait (`scripts/security-review.mjs`, with the five parts beside it that one who changes one reads alone, `scripts/review-codex.mjs`, `scripts/review-writers.mjs`, `scripts/review-stands.mjs`, `scripts/review-two.mjs` and `scripts/review-status.mjs`, and `scripts/code-review-wait.mjs`, with its reader of Codex's mentions, `scripts/codex-asks.mjs`) and the size check's reader of a
+     code-review wait (`scripts/security-review.mjs`, with the reading of effects and evidence in `scripts/review-assessment.mjs`, its counts in `scripts/review-every.mjs`, `scripts/review-codex.mjs`, `scripts/review-writers.mjs`, `scripts/review-stands.mjs`, `scripts/review-two.mjs` and `scripts/review-status.mjs`, and `scripts/code-review-wait.mjs`, with its reader of Codex's mentions, `scripts/codex-asks.mjs`) and the size check's reader of a
      "Leanness check:" answer (`scripts/size.mjs`), with the descriptions of merged pull requests by the tools reader
      (`scripts/tools-read.mjs`) and the order of checks and reviews through it (`scripts/stage-order.mjs`), and, of any
      pull request's, by the scheduled look's reader of late review findings (`scripts/look.mjs`, its reader
@@ -37,7 +42,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      for the look's, the count's and for the security-review check's and the code-review wait's), 20 pages of 100 for the tools reader and 50 for the look's, every page for the review checks,
      whose jobs stop at 6 and 5 minutes, and for the count 500 pages of 100 of the comments, 50 of the merged pull
      requests and a line read as a heading only within 300 characters; hostile tests: `tests/hostile-pr-comments-test.mjs`; for the closing attribution
-     line, `tests/tools-read-test.mjs`; for the order's own reading of names and asks, `tests/stage-order-test.mjs`; and
+     line, `tests/tools-read-test.mjs`; for the order's own reading of names, `tests/stage-order-test.mjs`; and
      for the count, `tests/cited-test.mjs`.
    - what a pull request changes, its files' paths and content and its commits, a fork's among them: read by the
      proofs of a pure sync, of a pure revert and of a change of comments alone (`scripts/pure-sync.mjs`,
@@ -165,7 +170,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - what GitHub's API answers, releases and tags, runs and checks, pull requests, whose account holds a repository (the
      workflow's event too) and an account's rights to it: read by `scripts/core-moved.mjs`, `scripts/releases.mjs`,
      `scripts/wait.mjs`, `scripts/stalled.mjs`, `scripts/core-cost.mjs`, `scripts/clean-merges.mjs`,
-     `scripts/security-review.mjs` with the five parts beside it (the entry on comments and reviews above), `scripts/merge-line.mjs` with `scripts/merge-line-measure.mjs`, the wait from ready to merge (`scripts/merge-wait.mjs`, the pull requests' timelines, inline comments and their commits' checks, from the scheduled look), `scripts/runners.mjs`, `scripts/stage-order.mjs`,
+     `scripts/security-review.mjs` with its readers (the entry on comments and reviews above), `scripts/merge-line.mjs` with `scripts/merge-line-measure.mjs`, the wait from ready to merge (`scripts/merge-wait.mjs`, the pull requests' timelines, inline comments and their commits' checks, from the scheduled look), `scripts/runners.mjs`, `scripts/stage-order.mjs`,
      `scripts/tools-offer.mjs`, the owner's settings (`scripts/owner-settings.mjs`: a repository's settings, its default
      branch's rules and its secrets' names, never a value) and the scheduled look's reader of the default branch's newest commit, read as a time
      alone (`scripts/look.mjs`, in `scripts/look-pulls.mjs`), the scheduled look's reader of the core's own repository for its secret scanning and its push protection (`scripts/look-host.mjs`'s `scanningOf`, one read of the repository's answer through `ghAsk`, of which it takes the booleans `private` and `permissions.admin` and each scanning state, and nothing else), and
@@ -241,6 +246,15 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      are said unread and each finding is only noted; the base is written from git's own blobs, no link out of the project
      followed, no path out of its folder written and no attribute applied, and lychee is given only Markdown files whose names hold no control character; hostile tests:
      `tests/links-test.mjs`.
+   - workflow history for the pruning (`scripts/pruning-history.mjs`). Only the first-parent log supplies YAML blob
+     IDs. For a pull request a local batch checks that the head and base commits hold the same regular workflow
+     blob, with lazy fetch disabled. It takes full 40- or 64-digit hexadecimal commit IDs from a single matching
+     pull request and a matching local workflow path without line breaks. A saved revision is never passed to Git.
+     limits: 4 history queries and 1 run batch per span, 10 seconds each, 1 MiB of log and 4,096 changes, 1 MiB
+     per blob, 64 MiB per history batch and 64 MiB of text counting repeated blobs, 256 K characters and 5,000
+     steps per workflow version. The run batch has at most 4,096 distinct commit and path pairs and 1 MiB each
+     of input and output. Where history cannot identify a failed step, the affected rule needs other evidence or
+     stays unjudged. hostile tests: `tests/pruning-read-test.mjs`, `tests/pruning-history-test.mjs`.
    - a project's build, package and workflow files: read by the licence, exact-versions, NuGet, workflow and agent-tools
      checks and the reader of where the tests run (`scripts/licences.mjs`, `scripts/exact-versions.mjs`,
      `scripts/nuget.mjs`, `scripts/workflows.mjs`, `scripts/agent-tools.mjs`, `scripts/runners.mjs`), the reader of a
@@ -417,12 +431,13 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      `scripts/tool-hooks.mjs` (#1115, #1861, #2323, #2324), run from `main`'s copy alone, so past the shared reader below, as the
      merge-report hook is; only the paths an edit names (a field, or the files a patch names), the shell command, the
      session's id (else the record's path), the folder and whether a stop follows one are taken from the input, and of a message only the call's name and its text's size in bytes, the text counted, never kept or quoted, and an input it cannot read let through; of a call that sets a check-in
-     only its name and the moment it names (minutes, a time or a cron expression), and of the session's record, the
+     only its id, name, recurrence and moment (minutes, a time or a cron expression), and of the session's record, the
      transcript at the path that input gives, with tool results and so outsiders' text in it, only the first message's
      words, read for the role they give the session and an orchestrator's name alone, and, of the session's own
-     entries, each call that subscribes to a pull request's activity or ends that, with its pull request's number, and
-     of an answer's whether it failed, a line's JSON read no deeper than a message's blocks, a field of them of another
-     type than its own read as nothing, nothing in them run, followed, kept or quoted, and a record it cannot read let
+     entries, each call that subscribes to a pull request's activity or ends that, with its pull request's number,
+     the same fields of each check-in with its entry's time, and of an answer its call id, whether it failed
+     and, for a check-in, the result entry's time to bound when scheduling took place, a line's
+     JSON read no deeper than a message's blocks, a field of them of another type than its own read as nothing, nothing in them run, followed, kept or quoted, and a record it cannot read let
      through; the
      whole of an edit's input, and of any input a safety hook cannot read, kept only hashed, to name a mark, and the
      lines a commit may add (git's diff of what is staged and not staged, and of each commit made that `main` lacks,
@@ -430,8 +445,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      owner's terms file are read for a secret or a personal term alone, nothing in them run or followed, and so is what a
      step an entry under `permissions.allow` of the project's `.claude/settings.json` matches sends: its fields, its
      input and a file it names in the project, none the project's git ignores, or the temporary folder, and the owner's
-     account in the entries of `main`'s copy of that file (#2259), those entries again, with whether the tool's variable
-     `CLAUDECODE` is `1`, to answer `allow` for such a step alone in its plain form (#2379); where a command pushes,
+     account in the entries of `main`'s copy of that file (#2259); where a command pushes,
      git's configuration (the hooks folder, the settings that run a program at a commit or beside it, and where the
      files it includes lie) and the hooks folder's entries, their modes and where each link on their way leads are read
      to tell what may run, as names and places alone, nothing in them run or opened, and the files a command writes are
