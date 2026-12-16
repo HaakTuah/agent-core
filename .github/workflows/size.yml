@@ -48,7 +48,7 @@ jobs:
         with:
           persist-credentials: false # gh below takes its token from GH_TOKEN, nothing from the checkout
           fetch-depth: 0 # the base, for a raise of a cap, and its history
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version # the one exact Node ("Node" in the core's tasks/updates.md)
       # (the token's step comes before every step that runs code of the pull request's, so that none of it runs while
