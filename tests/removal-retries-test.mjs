@@ -1,8 +1,8 @@
 // Holds #2608 and #2623: a folder a program a script or a test started worked in is removed with a retry (`...RETRIED`, from
 // `scripts/removal-retries.mjs`, where the wait is written once), never by a plain recursive `fs.rmSync`, which throws
-// EPERM on Windows a moment after the program ends (#2584, #2586, #2601). In each listed file, each recursive
-// removal there spreads it and the file imports it; a removal of one file, which holds no folder, is left alone. It
-// reads the text of the files and checks the options removeScratch passes to Node, since the fault shows on Windows alone.
+// EPERM on Windows a moment after the program ends (#2584, #2586, #2601). Direct recursive removals spread it.
+// Ownership-checked removals use removeOwnedScratch, exercised in worktree-cleanup-test.mjs. This file reads the
+// callers and checks the options ordinary removeScratch passes to Node.
 //
 //   node tests/removal-retries-test.mjs
 import fs from "node:fs";
@@ -61,13 +61,17 @@ const FILES = [
   "tests/agent-tools-test.mjs", "tests/hostile-pr-changes-manifest-differences-test.mjs", "tests/replay-setups-test.mjs", "tests/staged-third-test.mjs",
   "tests/pure-sync-test.mjs", "tests/steps-own-configs-test.mjs",
 ];
+const GUARDED = new Set(["scripts/before-ready.mjs", "scripts/adoption.mjs", "scripts/mutate.mjs", "scripts/replay-run.mjs"]);
 for (const file of FILES) {
   const text = coreText(file, { bound: 4 * 1024 * 1024 });
   if (file.endsWith("/scratch-reader.mjs")) {
     ok(text.split(/^import /mu, 1)[0].includes("removal-retries.mjs"), "the sealed reader names the retry module in its header (#2632)");
   }
   const plain = plainRemovals(text);
-  ok(plain.length === 0 && /import \{ RETRIED \} from "[^"]*removal-retries\.mjs"/u.test(text) && !/\bmaxRetries\b/u.test(text), `${file}: each removal of a folder spreads the one retry`, () => `plain: ${plain.map(c => c.slice(0, 120)).join(" / ")}`);
+  const direct = /import \{ RETRIED \} from "[^"]*removal-retries\.mjs"/u.test(text);
+  const guarded = GUARDED.has(file) && /\bremoveOwnedScratch\(/u.test(text);
+  ok(plain.length === 0 && (direct || guarded) && !/\bmaxRetries\b/u.test(text), `${file}: folder removal uses the shared retry settings`, () => `plain: ${plain.map(c => c.slice(0, 120)).join(" / ")}`);
+  if (GUARDED.has(file)) ok(guarded, `${file}: checks ownership on each scratch removal attempt`);
 }
 
 done("the removals of folders a started program worked in");

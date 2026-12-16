@@ -23,14 +23,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { RETRIED } from "./removal-retries.mjs";
 import { bothSignals } from "./core-both.mjs";
 import { MANIFEST, coreItself, corePath } from "./core-path.mjs";
 import { readOwn } from "./own-read.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { hostTime } from "./pr-waits.mjs";
 import { started } from "./started.mjs";
-import { addWorktree, recordScratch, removeWorktree, scratchProblem } from "./remove-worktree.mjs";
+import { addWorktree, recordScratch, removeOwnedScratch, removeWorktree } from "./remove-worktree.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec, gitSync } from "./git-entry.mjs";
 import { own, ownParts } from "./own-mend.mjs";
@@ -173,11 +172,11 @@ export function main(args) {
     failed.push(...checks({ tree, scratch, made, project: fs.existsSync(path.join(top, MANIFEST)) && !coreItself(top), body, env }));
   } finally {
     const problem = (copies.length ? removeWorktree(copies[0]) : null) ??
-      scratchProblem(scratch, copies[0], { made });
+      removeOwnedScratch(scratch, copies[0], { made });
     if (problem) {
       console.error(`FAIL ${problem}`);
       failed.push("worktree cleanup");
-    } else fs.rmSync(scratch, { recursive: true, force: true, ...RETRIED });
+    }
   }
   return failed;
 }

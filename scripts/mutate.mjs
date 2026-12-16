@@ -35,7 +35,7 @@ import { andHidden } from "./hidden.mjs";
 import { links, reached } from "./select-reach.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { started } from "./started.mjs";
-import { addWorktree, removeWorktree, scratchProblem } from "./remove-worktree.mjs";
+import { addWorktree, removeOwnedScratch, removeWorktree } from "./remove-worktree.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -352,9 +352,10 @@ export function takeAway(copies, scratch, links = linked, contents = undefined) 
   }
   if (copies.length) return 1;
   links.length = 0;
-  const problem = scratchProblem(scratch, source, contents);
-  if (problem) { console.error(`FAIL ${problem}`); return 1; }
-  try { fs.rmSync(scratch, { recursive: true, force: true, ...RETRIED }); } catch {
+  try {
+    const problem = removeOwnedScratch(scratch, source, contents);
+    if (problem) { console.error(`FAIL ${problem}`); return 1; }
+  } catch {
     console.error(ownMend`FAIL could not remove the temporary folder ${scratch}. Mend: check which files are still open and remove only this run's temporary files`);
     return 1;
   }

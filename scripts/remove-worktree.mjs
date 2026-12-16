@@ -5,14 +5,15 @@ import path from "node:path";
 import { gitExec, gitSync } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
 import { readOwn } from "./own-read.mjs";
+import { RETRIED } from "./removal-retries.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
-function key(file) {
-  const stat = fs.lstatSync(file, { bigint: true });
+function keyOf(stat) {
   if (stat.isSymbolicLink() || !stat.ino) return null;
   return `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`;
 }
+const key = file => keyOf(fs.lstatSync(file, { bigint: true }));
 
 const worktreesAt = options => path.join(gitExec(["rev-parse", "--path-format=absolute", "--git-common-dir"], options).replace(/\r?\n$/u, ""), "worktrees");
 const pointsTo = admin => path.resolve(admin, readOwn(path.join(admin, "gitdir"), { root: admin, linked: false }).replace(/\r?\n$/u, ""));
@@ -109,23 +110,43 @@ export function recordScratch(made, at, marker = "") {
 
 /** After checkout removal only the caller's own files, output folders and newly initialized projects
  *  may remain. Empty parent folders left by Git are harmless. Leave anything unexpected for recovery. */
-export function scratchProblem(dir, source, { made = new Map() } = {}) {
-  try {
-    const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
-    if (!stat) return null;
-    if (!stat.isDirectory()) return retained(dir);
-    const other = source && registeredBelow(dir, source);
-    if (other) return other;
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const at = path.join(dir, entry.name);
-      const expected = made.get(at);
-      if (!expected && entry.isDirectory() && !fs.readdirSync(at).length) continue;
-      if (!expected || key(at) !== expected.original) return retained(at);
-      const problem = entry.isDirectory() && nested(at, expected.marker);
+function scratchProblem(dir, source, made) {
+  const other = source && registeredBelow(dir, source);
+  if (other) return other;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const at = path.join(dir, entry.name);
+    const expected = made.get(at);
+    if (!expected && entry.isDirectory() && !fs.readdirSync(at).length) continue;
+    if (!expected || key(at) !== expected.original) return retained(at);
+    const problem = entry.isDirectory() && nested(at, expected.marker);
+    if (problem) return problem;
+  }
+  return null;
+}
+
+// Match Node's retryable filesystem errors and linear delay, but check ownership again before each removal.
+const RETRYABLE = new Set(["EBUSY", "EMFILE", "ENFILE", "ENOTEMPTY", "EPERM"]);
+export function removeOwnedScratch(dir, source, { made = new Map() } = {}) {
+  let original;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const stat = fs.lstatSync(dir, { bigint: true, throwIfNoEntry: false });
+      if (!stat) return original ? retained(dir) : null;
+      const current = stat.isDirectory() && keyOf(stat);
+      if (!current || (original && current !== original)) return retained(dir);
+      original = current;
+      const problem = scratchProblem(dir, source, made);
       if (problem) return problem;
+      if (key(dir) !== original) return retained(dir);
+    } catch { return retained(dir); }
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 0 });
+      return null;
+    } catch (e) {
+      if (attempt >= RETRIED.maxRetries || !RETRYABLE.has(e?.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RETRIED.retryDelay * (attempt + 1));
     }
-    return null;
-  } catch { return retained(dir); }
+  }
 }
 
 /** The cleanup problem, or null. Only unlink dependencies after verifying the checkout they belong to. */

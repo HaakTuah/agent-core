@@ -17,9 +17,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { RETRIED } from "./removal-retries.mjs";
 import { plainEnv, releasesIn } from "./releases.mjs";
-import { addWorktree, recordScratch, removeWorktree, scratchProblem } from "./remove-worktree.mjs";
+import { addWorktree, recordScratch, removeOwnedScratch, removeWorktree } from "./remove-worktree.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { started } from "./started.mjs";
@@ -120,15 +119,11 @@ function run(argv) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "adoption-"));
   const made = new Map();
   const now = measure(at, tmp, made), before = against && against !== at ? measure(against, tmp, made) : null;
-  const problem = scratchProblem(tmp, { root: ROOT, env: plainEnv() }, { made });
+  const problem = removeOwnedScratch(tmp, { root: ROOT, env: plainEnv() }, { made });
   if (problem) throw new Error(problem);
-  try {
-    const { lines, passes } = said(now, before, newest?.name ?? o.against);
-    console.log([...lines, answerOf(now, before, newest?.name ?? o.against)].join("\n"));
-    if (!passes) process.exitCode = 1;
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true, ...RETRIED });
-  }
+  const { lines, passes } = said(now, before, newest?.name ?? o.against);
+  console.log([...lines, answerOf(now, before, newest?.name ?? o.against)].join("\n"));
+  if (!passes) process.exitCode = 1;
 }
 
 if (started(import.meta.url)) {
