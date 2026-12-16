@@ -43,7 +43,7 @@ assert.deepEqual(report.hooks.map(h => [h.displayOrder, h.runs.map(r => r.status
 assert.equal(report.hooks[0].runs[0].turnBound, false);
 assert.equal(report.hooks[0].runs[0].scope, "thread");
 assert.deepEqual(report.hooks[2].runs[0], { start: 2, completion: 3, scope: "turn", turnBound: true,
-  status: "blocked", entries: ["feedback"] });
+  status: "blocked", startEntries: [], entries: ["feedback"] });
 assert.equal(report.hooks[3].runs[0].completion, 11);
 assert.equal(report.hooks[4].runs[0].completion, 10);
 assert.equal(report.hooks[3].script, "core/scripts/work-saved.sh");
@@ -53,8 +53,17 @@ assert.deepEqual(read(stream), report);
 
 const runs = result => result.hooks.flatMap(h => h.runs);
 assert.deepEqual(runs(read([])), []);
+const [warning, finished] = pair(shell, "diagnostics", "blocked");
+warning.params.run.entries = [{ kind: "warning", text: "private start" }];
+finished.params.run.entries = [{ kind: "feedback", text: "private end" }];
+for (const messages of [[warning], [warning, finished]]) {
+  const result = read(messages);
+  assert.deepEqual(runs(result)[0].startEntries, ["warning"]);
+  assert.deepEqual(runs(result)[0].entries, messages.length === 1 ? [] : ["feedback"]);
+  assert.doesNotMatch(JSON.stringify(result), /private/u);
+}
 assert.deepEqual(runs(read([c])), [{ start: 0, completion: null, scope: "turn", turnBound: true,
-  status: "unfinished", entries: [] }]);
+  status: "unfinished", startEntries: [], entries: [] }]);
 for (const broken of [[d], [d, c], [c, c, d], [c, d, d], [c, d, c, d], [c, f], [null], [123], [c, { ...d, id: 1 }]]) {
   assert.ok(read(broken).issues.length);
 }
@@ -81,6 +90,12 @@ assert.deepEqual(runs(read([c, d], { turnId: undefined })), []);
 const row = listed.data[0];
 const using = changes => read(stream, { listed: { data: [{ ...row, ...changes }] } });
 const replace = fields => using({ hooks: [{ ...stop, ...fields }, ...row.hooks.slice(1)] });
+assert.deepEqual(replace({ environmentId: null, pluginId: null }), report);
+for (const owner of ["other", "", false, 0, {}]) {
+  for (const patch of [{ environmentId: owner }, { pluginId: owner }]) {
+    assert.deepEqual(replace(patch), { issues: ["invalid or ambiguous hook listing"], hooks: [] });
+  }
+}
 for (const patch of [{ command: "other" }, { matcher: "Bash" }, { sourcePath: "../file" }, { source: "user" },
   { displayOrder: saved.displayOrder }, { displayOrder: -1 }, { key: saved.key }, { key: "a".repeat(4097) },
   { currentHash: "" }, { isManaged: true }, { async: true }, { enabled: 1 }, { timeoutSec: 1 }]) {

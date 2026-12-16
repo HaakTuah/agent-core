@@ -24,6 +24,7 @@ const local = (hook, file) => hook?.source === "project" && hook.sourcePath === 
 
 function metadata(hook, file) {
   return local(hook, file) && natural(hook.displayOrder) && hook.isManaged === false
+    && hook.environmentId == null && hook.pluginId == null
     && (hook.async === undefined || hook.async === false) && typeof hook.enabled === "boolean"
     && ["trusted", "untrusted", "modified"].includes(hook.trustStatus)
     && typeof hook.key === "string" && hook.key.length > 0 && hook.key.length <= 4096
@@ -70,7 +71,7 @@ function observe(message, index, context, hooks, seen, file) {
   if (message.method === "hook/started") {
     if (prior || run.status !== "running" || run.completedAt != null) return "invalid or repeated start";
     const record = { start: index, completion: null, scope: run.scope, turnBound: params.turnId != null,
-      status: "unfinished", entries: [] };
+      status: "unfinished", startEntries: run.entries.map(e => e.kind), entries: [] };
     hook.runs.push(record);
     seen.set(run.id, { hook, params, record });
     return null;
@@ -91,6 +92,7 @@ function finish({ method, params }, index, prior, hook) {
 }
 
 // Positions are zero-based in the hook stream. An empty runs list gives no execution evidence.
+// startEntries and entries retain the kinds at start and completion respectively.
 // Keep earlier attempts, failures and gaps. Never print a command, path, ID or hook output.
 export function hookObservations(context) {
   const { cwd, threadId, turnId, listed, notifications } = context ?? {};
