@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
-import { READ_LINE, coreAt, library, lineMend, listed, reading } from "../scripts/reading.mjs";
+import { READ_LINE, coreAt, knownOf, leftOut, library, lineMend, listed, reading, taken } from "../scripts/reading.mjs";
 import { eq, file, run, scratchProject } from "../scripts/reading-scratch.mjs";
 import { root, tally } from "../scripts/scratch-core.mjs";
 
@@ -30,6 +30,15 @@ for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
   const text = fs.readFileSync(path.join(dir, prefix, shared), "utf8");
   ok(readers.every(role => reading(lib, { role }).start.includes(shared)) && text.includes("**Run independent work concurrently**"),
     `${prefix || "core itself"}: coordinators and delegates read the parallel execution rule at startup`);
+  const choices = "tasks/choices.md", parts = "core-changes/parts.md";
+  const manifest = prefix ? fs.readFileSync(path.join(dir, "core-manifest.md"), "utf8") : null;
+  const available = taken(lib, leftOut(manifest, knownOf(lib)), prefix);
+  const decision = reading(available, { role: "builder", tools: ["codex"], kinds: ["choice"] });
+  ok(decision.start.includes(shared) && text.includes(`Weigh upkeep and access (\`${choices}\`)`) &&
+    decision.task.some(t => t.file === choices) &&
+    fs.readFileSync(path.join(dir, prefix, choices), "utf8").includes("**Weigh upkeep and access") &&
+    decision.task.some(t => t.file === parts) === (dir === root),
+    `${prefix || "core itself"}: even a small change points to continuing costs, with core development duties only here (#534)`);
   const tools = "tasks/tools.md", decisions = "Owner decisions";
   const guidance = fs.readFileSync(path.join(dir, prefix, tools), "utf8");
   ok(readers.every(role => reading(lib, { role, kinds: ["hand-off"] }).task.some(t => t.file === tools)) &&

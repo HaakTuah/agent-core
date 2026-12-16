@@ -1,9 +1,25 @@
-# Choices that are hard to undo
+# Choices and what they cost
 
-Read before a session makes a choice that is hard to undo or advises the owner on one, and by the reader of a pass
-over the recorded choices: the kind `choice`. A move off what a project stands on: `tasks/moves.md`.
+Read the first rule for every implementation and dependency, the rest for hard-to-undo
+choices, advice on them and record reviews: the kind `choice`. A move off what a project
+stands on: `tasks/moves.md`.
 
 Issue numbers refer to agent-core.
+
+- **Weigh upkeep and access.** When choosing what to build, keep or replace, the session
+  compares the work and access needed to develop, validate, maintain, troubleshoot and
+  eventually replace each option. Include accounts, eligibility, subscriptions, hardware,
+  skills, changes to external formats and what needs live verification. Judge the effect
+  of losing access or a feature by user needs and commitments. Parity alone settles nothing.
+  - Prefer maintained upstream solutions, documented interfaces and independently reproducible
+    checks with representative synthetic fixtures that run offline. Where live compatibility
+    is uncertain, distinguish what passed from assumptions. Claim only what was verified,
+    state limits, keep unaffected functions usable and preserve safeguards.
+  - Respect project choices and manifest differences. No new record or audit follows.
+    Nothing changes it. Reason: even free tools can require continuing access to maintain.
+    Held in part by the project reading test. Reviews judge the trade-offs.
+
+## Choices that are hard to undo
 
 A choice is hard to undo where one pull request cannot reverse it: a language, an engine or framework, where data is
 kept, how the code is put together, a system run as a process or a service of its own (`tasks/code-shape.md`, "One
@@ -19,7 +35,7 @@ written in a measure, and checks the records a pull request adds ("Held by", bel
   that makes it, or that advises the owner on it, alike. It holds, in this order:
   - **criteria first:** before any option is named, what the project needs of the choice, drawn from its aims, with a
     number wherever one can be had: its *speed budget*, how long its tests may take, what tools can check in it
-    (types, boundaries, lints), what it costs to leave, its licence and upkeep, and how well agents work in it;
+    (types, boundaries, lints), its licence, upkeep, access and exit costs above, and how well agents work in it;
   - **a long list before the options** (#515): once the criteria stand, its writer searches, on the web too, and lists
     every candidate it finds, each kept or dropped in one line against a criterion it names; the options are those
     kept, three at the least, one of them the plain or the less common one, each with what would make it the wrong
