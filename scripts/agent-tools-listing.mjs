@@ -101,7 +101,8 @@ export function prefetch(root, rev, paths) {
   for (let from = 0; from < want.length; from += BATCH) {
     const chunk = want.slice(from, from + BATCH);
     let out;
-    try { out = gitExec(["--no-replace-objects", "cat-file", "--batch"], { cwd: root, input: `${chunk.map(at => l.ids.get(at)).join("\n")}\n`, maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "ignore"] }); } catch { continue; }
+    // This call sends the whole batch and waits for EOF, so Git need not flush after every object.
+    try { out = gitExec(["--no-replace-objects", "cat-file", "--batch", "--buffer"], { cwd: root, input: `${chunk.map(at => l.ids.get(at)).join("\n")}\n`, maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "ignore"] }); } catch { continue; }
     const got = [];
     let at = 0;
     for (const name of chunk) {

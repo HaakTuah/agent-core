@@ -58,5 +58,6 @@ export const skillKey = (folder, name) => `skill ${folder === ".claude/skills" ?
 export const describe = key => { const at = key.indexOf(" "); return `${KINDS[key.slice(0, at)]} ${show(key.slice(at + 1))}`; };
 // A name as a file system that folds case compares it: wholly, so a letter whose upper case is another's ("\u017f" and
 // "s") is the same, which lower case alone does not make it; and in one of Unicode's normal forms, NFC, as macOS's
-// compares a letter written whole and one written with a joining mark.
-export const fold = name => name.normalize("NFC").toUpperCase().toLowerCase().normalize("NFC");
+// compares a letter written whole and one written with a joining mark. An all-ASCII path is already NFC and its
+// upper-to-lower round trip gives the same result as lower case alone.
+export const fold = name => /\P{ASCII}/u.test(name) ? name.normalize("NFC").toUpperCase().toLowerCase().normalize("NFC") : name.toLowerCase();

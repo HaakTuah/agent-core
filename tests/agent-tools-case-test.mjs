@@ -10,6 +10,7 @@ import path from "node:path";
 import { STEPS, notDone } from "../scripts/steps.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { kitHooks } from "../scripts/agent-tools.mjs";
+import { fold } from "../scripts/agent-tools-entries.mjs";
 import { kitForm } from "../scripts/hook-source.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { run, pr, project, listing, codexHook, write, cli, LINKS, withHook, KIT_HOOK, entry, git, script, TREE_HOOK, NOT_KIT, fromWorkingTree, kitCommand, asserting } from "../scripts/agent-tools-scratch.mjs";
@@ -17,6 +18,11 @@ import { tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
 const { passes, fails } = asserting(ok);
+
+// Case folding agrees on ASCII paths and their Unicode equivalents, including an expanding letter (#2684).
+for (const name of [".CLAUDE/Agents/Strasse.MD", ".claude/agents/Straße.md", ".claude/agents/ſtrasse.md"])
+  ok(fold(name) === ".claude/agents/strasse.md", `case folding reads ${name} as the same path`);
+ok(fold("Cafe\u0301/INDEX") === "café/index", "a combining mark in a mixed name still gives one NFC form");
 
 {
 // (a tool's file in another case is what a file system that ignores case gives the tool)
