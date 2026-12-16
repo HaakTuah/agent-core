@@ -41,7 +41,7 @@ import { started } from "./started.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { copyAt } from "./workflow-calls.mjs";
 import { HERE, mendAt, plain, shown } from "./step-checks.mjs";
-import { Busy, held } from "./step-writers.mjs";
+import { Busy, held, writeShrunk, writeTotal } from "./step-writers.mjs";
 import { ASIDE, asideName, pinsBack, pinsOf, stashed } from "./sync-pins.mjs";
 import { installed, listed, notInstalled } from "./packages.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -142,28 +142,45 @@ function steps(missed) {
     ...missed.map(m => `- ${m.lead}${m.owner ? " (the owner's)" : ""}: ${m.mend}`)].join("\n") + unread;
 }
 
-// Each writer of a step not done in the project at `root` run, in the steps' order, and the step read again after it:
+// Run one writer, keeping the original set of files with uncommitted changes throughout the run.
+function writeStep(root, copy, busy, step) {
+  const p = project(root), { lead } = step;
+  if (declared(p, step)) return null;
+  try { if (step.check && !step.check(p)) return null; } catch (e) { return { lead, why: `its check could not read the project (${plain(e.message, root)})` }; }
+  let wrote;
+  try { wrote = step.write(p, busy); } catch (e) { return { lead, why: lower(plain(e.message, root)), ...(e instanceof Busy ? { busy: e.file } : {}) }; }
+  if (!wrote.length) return null;
+  let mend;
+  try { mend = step.check ? step.check(project(root)) : null; } catch (e) { mend = `its check could not read the project after it (${plain(e.message, root)})`; }
+  const mine = p.files.filter(f => !f.startsWith(copy)), own = at => mine.some(f => f === at || f.startsWith(`${at}/`));
+  return { lead, wrote, mend: mend && mendAt(mend, copy, own), left: step.left?.(project(root)) };
+}
+
+// Each size writer gets one report in its original place. Keep every file for --aside, even if the
+// final reading fails, and say what is still due from that reading alone.
+function measuredAgain(first, last) {
+  if (!first?.wrote) return last;
+  const wrote = [...new Set([...first.wrote, ...(last?.wrote ?? [])])];
+  return { ...first, wrote, mend: last?.why ?? last?.mend ?? null, busy: last?.busy };
+}
+
+// Each writer of a step not done in the project at `root` run in step order, the step read again after each write:
 // each { lead, wrote (the files it wrote), mend (what is left of the step, null where it is done now), left (its step's
 // `left`, which no check reads and never throws; #1289) } or { lead, why } where it wrote nothing (it could not run, or its
-// check could not read the project). A step the manifest declares undone on purpose, or done already, is left; a file
-// with changes not yet committed when the run began is never written. `merge`, last, the one process's key-merge mode
-// (converge.mjs, `merged`; #1095, point 5), given so, since that script reads the project with this one.
+// check could not read the project). `merge` is the one process's key merge (converge.mjs, `merged`; #1095, point 5).
 export function written(root, steps = STEPS, merge = null) {
-  const busy = held(root), copy = copyAt(project(root)), out = [];
+  const busy = held(root), copy = copyAt(project(root));
   // (a writer runs the copy's own scripts and reads what the copy holds: this script must be the copy's)
   if (path.resolve(root, copy) !== HERE) throw new Error(`the writers run only as the copy's own script, from the project's root: node ${copy}scripts/steps.mjs --write`);
-  for (const step of steps.filter(s => s.write)) {
-    const p = project(root), mine = p.files.filter(f => !f.startsWith(copy)), own = at => mine.some(f => f === at || f.startsWith(`${at}/`));
-    if (declared(p, step)) continue;
-    try { if (step.check && !step.check(p)) continue; } catch (e) { out.push({ lead: step.lead, why: `its check could not read the project (${plain(e.message, root)})` }); continue; }
-    let wrote;
-    try { wrote = step.write(p, busy); } catch (e) { out.push({ lead: step.lead, why: lower(plain(e.message, root)), ...(e instanceof Busy ? { busy: e.file } : {}) }); continue; }
-    if (!wrote.length) continue;
-    let mend;
-    try { mend = step.check ? step.check(project(root)) : null; } catch (e) { mend = `its check could not read the project after it (${plain(e.message, root)})`; }
-    out.push({ lead: step.lead, wrote, mend: mend && mendAt(mend, copy, own), left: step.left?.(project(root)) });
+  const writers = steps.filter(s => s.write), run = step => writeStep(root, copy, busy, step);
+  const out = writers.map(run), keys = merge ? merge(root, busy) : [];
+  // Keep reductions due before step 824 adds imports. Other writers and even the key merge can shrink
+  // a counted file, so measure the resulting tree once more, starting from the lowered marks (#2757).
+  const measures = s => s.write === writeShrunk || s.write === writeTotal;
+  if (keys.some(k => k.wrote) || writers.some((s, i) => !measures(s) && out[i]?.wrote)) {
+    for (const [i, step] of writers.entries()) if (measures(step)) out[i] = measuredAgain(out[i], run(step));
   }
-  return merge ? [...out, ...merge(root, busy)] : out;
+  return [...out.filter(Boolean), ...keys];
 }
 
 // What --write prints: each step written, with its files and what is left of it, and each it could not write, with why;
