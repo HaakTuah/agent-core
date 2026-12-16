@@ -124,6 +124,12 @@ const early = "2026-12-12T01:05:00Z", late = "2026-12-12T01:30:00Z";
 const pairAfter = (kind, at) => [active, post(kind, early, head, "owner"), post(kind, at)];
 const waiting = at => runSecurity(pairAfter("Security review", at), {}, [], undefined, recent);
 const coding = at => runCode(pairAfter("Code review", at), {}, undefined, recent);
+const carriedPair = (sha, more) => runCode([active, post("Code review", early, sha, "owner"), post("Code review", late)],
+  more, undefined, recent);
+explains(carriedPair(middle), "counting the late review checks the fix and carries the parent's review");
+ok(carriedPair(middle, allowed).done, "naming the poster completes the pair across the checked fix");
+keeps(carriedPair(old), "still running", "an intervening unchecked commit prevents carry");
+keeps(carriedPair(old, allowed), "runs", "naming the poster cannot check the intervening commit");
 for (const at of [since, early, late]) {
   const lone = more => runCode([active, post("Code review", at)], more, undefined, recent);
   keeps(lone({}), "still running", "a lone post cannot supply the pair");

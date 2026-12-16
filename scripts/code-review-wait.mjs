@@ -74,10 +74,16 @@ export function judge(pull, comments, commits, files, rules = [], bound = true, 
   const open = new Set([...blocked].filter(([at, when]) => !chain.has(at) || !settled(flat(comments), pull, bound, more, chain, when)).map(([at]) => at));
   const held = [...chain].find((at) => open.has(at));
   // Preserve the paired policy's checked fixes. Combined readings name the head.
-  const fixes = direct(pull, more) ? [] : checkedOf(flat(comments), read.state, pull, bound, more);
-  const checked = new Set([...fixes, ...nitFixes(flat(comments), commits, pull, bound, more, clearOf(flat(comments), read.state?.code_review, pull, bound, more, barred), barred)]);
-  for (const at of barred) if (at !== sha) checked.delete(at);
-  const given = { pull, list: flat(comments), review: read.state?.code_review, began: beganOf(read, CODE_SINCE), commits, files, rules, bound, merges, copy, more, checked };
+  const list = flat(comments), review = read.state?.code_review;
+  const checkedBy = options => {
+    const fixes = direct(pull, options) ? [] : checkedOf(list, read.state, pull, bound, options);
+    const clear = clearOf(list, review, pull, bound, options, barred);
+    const checked = new Set([...fixes, ...nitFixes(list, commits, pull, bound, options, clear, barred)]);
+    for (const at of barred) if (at !== sha) checked.delete(at);
+    return checked;
+  };
+  const checked = checkedBy(more);
+  const given = { pull, list, review, began: beganOf(read, CODE_SINCE), commits, files, rules, bound, merges, copy, more, checked, checkedBy };
   const initial = judgeWith(sha, given, barred, open, held);
   const marked = withMarks(initial, pull, given.list, commits, files, bound, merges, more, checked);
   const verdict = withEvery(marked, given);
@@ -351,7 +357,9 @@ function missedReplacement(given) {
     const reviewers = Array.isArray(more.reviewers) ? more.reviewers : [];
     const trial = { ...more, reviewers: [...reviewers, login] };
     const duties = impactOf(pull, list, flat(files), more.checkout, trial);
-    return withEvery({ sha, done: true }, { ...given, more: { ...trial, duties } }).done;
+    // A paired replacement may itself check the fix that carries the first review.
+    const checked = duties === undefined ? given.checkedBy(trial) : given.checked;
+    return withEvery({ sha, done: true }, { ...given, checked, more: { ...trial, duties } }).done;
   });
 }
 // while Codex's code review runs on the head: a code review of the head posted ends the wait, save where a finding of
