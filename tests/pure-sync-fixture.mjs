@@ -100,7 +100,7 @@ ok(entries(git(p, "rev-parse", "HEAD:core"), path.join(p, ".git")) === entries(c
 // core-moved-test.mjs's)
 const greenBin = path.join(tmp, "green-bin");
 fs.mkdirSync(greenBin);
-fs.writeFileSync(path.join(greenBin, "gh"), `#!/usr/bin/env node\nconst route = process.argv.slice(2).find(x => x.includes("actions/runs")) ?? "";\nif (!route) { console.error("gh: Not Found (HTTP 404)"); process.exit(1); }\nconsole.log(JSON.stringify({ total_count: 1, workflow_runs: [{ name: "tests", path: ".github/workflows/tests.yml", status: "completed", conclusion: "success" }] }));\n`, { mode: 0o755 });
+fs.writeFileSync(path.join(greenBin, "gh"), `#!/usr/bin/env node\nconst route = process.argv.slice(2).find(x => x.includes("actions/runs")) ?? "";\nif (!route) { console.error("gh: Not Found (HTTP 404)"); process.exit(1); }\nconsole.log(JSON.stringify({ total_count: 1, workflow_runs: [{ name: "tests", path: ".github/workflows/tests.yml", event: "push", status: "completed", conclusion: "success" }] }));\n`, { mode: 0o755 });
 const PATHKEY = Object.keys(env).find(k => k.toUpperCase() === "PATH") ?? "PATH";
 const greenEnv = { ...env, [PATHKEY]: `${greenBin}${path.delimiter}${env[PATHKEY]}` };
 git(p, "checkout", "-q", "-b", "sync");

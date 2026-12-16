@@ -65,6 +65,28 @@ const manifest = "| *merge queue* | `on` |\n| *billed minutes* | `yes` |\n";
 f = facts({ repo: "o/n", manifest, gh: host({ rules: strict }) });
 ok(f.queue === "on" && f.billed === true && /manifest's row \*merge queue\* says \(read: none\)/.test(f.said[1]) && /\*billed minutes\* says \(read: no,/.test(f.said[2]), "a row of the manifest overrides a reading, and what was read is still printed", f.said.join(" | "));
 ok(override("| *merge queue* | `maybe` |", "merge queue", ["on", "offered", "none"]) === undefined, "a row with no value the slot takes overrides nothing");
+const slots = rows => `## Slots\r\n| Slot | Here |\r\n| --- | --- |\r\n${rows}\r\n`;
+const users = rows => override(slots(rows), "users get", ["merges", "releases"]);
+const releaseRow = "| *users get* | `releases` |";
+ok([1, 2, 3].every(n => users(" ".repeat(n) + releaseRow) === "releases" && users(" ".repeat(n) + releaseRow.slice(0, -1)) === "releases"),
+  "one to three spaces keep the users' choice in the table with or without its optional closing pipe");
+ok([`    ${releaseRow}`, `\t${releaseRow}`, `~~~\n${releaseRow}\n~~~`, `<!--\n${releaseRow}\n-->`, `## Examples\n ${releaseRow}`].every(row => !users(row)),
+  "code, comments and examples leave the default in place");
+ok([`${releaseRow}\n ${releaseRow}`, `${releaseRow}\n | *users get* | \`merges\` |`, `${releaseRow} unexpected |`].every(row => !users(row)),
+  "a repeated or ambiguous choice cannot change what users get");
+const billed = rows => facts({ repo: "o/n", manifest: slots(rows), gh: host({ priv: true }) }).billed;
+const free = "| *billed minutes* | `no` |";
+const note = " <!-- plan | an editorial note -->";
+const annotated = facts({ repo: "o/n", manifest: slots(`${free.replace("`no`", "`yes`")}${note}\n${releaseRow}${note}`), gh: host({}) });
+ok(annotated.billed && annotated.users === "releases" && !billed(free + note),
+  "a note after the closing pipe leaves complete billing and release choices in effect");
+ok(billed(` ${free}${note}`) && billed(`${free.slice(0, -1)}${note}`) && billed(free.replace("`no`", "`n<!-- plan -->o`"))
+  && billed(`<!--\n${free}\n-->`), "notes do not make indented, open-ended, hidden or comment-assembled billing choices valid");
+ok(!billed(free) && !billed(free.slice(0, -1)) && billed(` ${free}`) && billed(` ${free.slice(0, -1)}`)
+  && billed(free.slice(2)) && billed(` ${free.slice(2)}`)
+  && billed(`${free}\n | *billed minutes* | \`yes\` |`) && billed(`~~~\n${free}\n~~~`)
+  && !billed(`${free}\n\n## Examples\n| Name | Example |\n| --- | --- |\n ${free}`),
+  "only one explicit billing override at column one can say a private project's minutes are free");
 
 // Where users get a release (floor rule 12; #733): no row says each merge; a row *users get* says a release, and the
 // advice to switch the up-to-date setting off is given only where the host asks it.
@@ -186,9 +208,25 @@ for (const [what, rules, why, manifest = null] of [["no up-to-date branch is ask
   try { cancel({ repo: "o/n", keep: [1], manifest, gh: queue({ rules }) }); } catch (e) { said = e.message; }
   ok(cancelled.length === 0 && mended(`FAIL: ${said}`) && /not kept by hand/.test(said) && why.test(said), `where ${what}, nothing is cancelled and it says why`, said);
 }
+const differences = `${slots("")}\n## Differences\n\n- A declared difference.\n`;
+for (const [what, rows] of [["an indented queue", "   | *merge queue* | `on` |\n"],
+  ["a queue row without its optional closing pipe", slots(" | *merge queue* | `on`")],
+  ["an invalid queue choice without a closing pipe", slots(" | *merge queue* | unknown")],
+  ["a loose queue declaration without a Slots table", "## Slots\nIntroductory prose.\n\n | *merge queue* | unknown"],
+  ["a legacy queue row continued in Differences", differences + "| *merge queue* | `on` |\n"],
+  ["conflicting queue choices", "| *merge queue* | `none` |\n | *merge queue* | `on` |\n"]]) {
+  cancelled.length = 0;
+  let said = "";
+  try { cancel({ repo: "o/n", keep: [1], manifest: rows, gh: queue({}) }); } catch (e) { said = e.message; }
+  ok(cancelled.length === 0 && mended(`FAIL: ${said}`) && /merge queue/.test(said), `nothing cancelled with ${what}`, said);
+}
 cancelled.length = 0;
 cancel({ repo: "o/n", keep: [1], gh: queue({}) });
 ok(cancelled.join() === "repos/o/n/actions/runs/12/cancel,repos/o/n/actions/runs/13/cancel,repos/o/n/actions/runs/20/cancel,repos/o/n/actions/runs/22/cancel,repos/o/n/actions/runs/16/cancel", "with the front alone named, the front's run is spared and the rest cancelled", cancelled.join());
+const cancelledNormally = cancelled.join();
+cancelled.length = 0;
+cancel({ repo: "o/n", keep: [1], gh: queue({}), manifest: differences + "| Name | Example |\n| --- | --- |\n| *merge queue* | `on` |\n" });
+ok(cancelled.join() === cancelledNormally, "a complete example table continued in Differences does not affect cancellation", cancelled.join());
 out = cancel({ repo: "o/n", keep: [1], gh: queue({ refuse: true }) });
 ok(mended(out.join("\n")), "a cancel the sign-in is refused fails with its mend", out.join(" | "));
 let thrown = "";

@@ -489,12 +489,25 @@ export const aLogin = login => typeof login === "string" && /^[A-Za-z0-9](?:[A-Z
 /** Whether `sha` is a commit's whole name as GitHub gives it: forty hexadecimal digits, in lower case. */
 export const aCommit = sha => typeof sha === "string" && /^[0-9a-f]{40}$/u.test(sha);
 
+/** Whether `ref` is a Git branch name, checked without a subprocess. */
+export function aBranch(ref) {
+  if (typeof ref !== "string" || ref === "@" || ref.startsWith("-")) return false;
+  if (/[\u0000-\u0020\u007f~^:?*\[\\]|\.\.|@\{|\.$/u.test(ref)) return false;
+  return ref.split("/").every(part => part && !part.startsWith(".") && !part.endsWith(".lock"));
+}
+
+function openingFence(line) {
+  const open = /^ {0,3}(`{3,}|~{3,})/u.exec(line);
+  if (open?.[1][0] === "`" && line.slice(open[0].length).includes("`")) return null;
+  return open?.[1] ?? null;
+}
+
 /** The text of a comment or description in Markdown as a reader of it on GitHub sees it: what an HTML comment holds,
  *  and every block of code fenced by ``` or ~~~, left out (each to the end, where it is never closed), and the lines
  *  kept where they stood, so a line hidden from the reader is never read as one said. With `code`, the lines within a
  *  fenced block are kept as they stand, since the reader sees them as code, its fences still left out, so an empty block
- *  keeps nothing; only what an HTML comment holds is left out. */
-export function seen(markdown, { code = false } = {}) {
+ *  keeps nothing. With `comments`, the original comment text is kept on its source lines. */
+export function seen(markdown, { code = false, comments = false } = {}) {
   const out = [];
   let fence = null, hidden = false;
   for (const line of String(markdown ?? "").replaceAll("\r\n", "\n").split("\n")) {
@@ -504,14 +517,14 @@ export function seen(markdown, { code = false } = {}) {
       out.push(code && !closes ? line : "");
       continue;
     }
-    const opens = hidden ? null : /^ {0,3}(`{3,}|~{3,})/u.exec(line);
-    if (opens && !(opens[1][0] === "`" && line.slice(opens[0].length).includes("`"))) { fence = opens[1]; out.push(""); continue; }
+    const opens = hidden ? null : openingFence(line);
+    if (opens) { fence = opens; out.push(""); continue; }
     let rest = line, kept = "";
     while (rest) {
       if (hidden) { const end = rest.indexOf("-->"); if (end < 0) break; rest = rest.slice(end + 3); hidden = false; }
       else { const start = rest.indexOf("<!--"); if (start < 0) { kept += rest; break; } kept += rest.slice(0, start); rest = rest.slice(start + 4); hidden = true; }
     }
-    out.push(kept);
+    out.push(comments ? line : kept);
   }
   return out.join("\n");
 }

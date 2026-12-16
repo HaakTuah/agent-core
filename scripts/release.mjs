@@ -28,23 +28,17 @@
 //                                     workflows are not those of main's newest commit, --head, on that commit where
 //                                     nothing that ships changed since and the checks in --head-runs, the same answer
 //                                     for it, have passed (tagged); without the five it cuts nothing
-//   node scripts/release.mjs --trial <sha> --adoption <measure> [--repo <owner>/<name>]... [<before> <after> --sync <reading> --draft <reading>]...
-//                                     writes the trial's record for the commit <sha>, with what adoption.mjs --at <sha>
-//                                     printed, outside every repository (#1113): for each project tried, the file
-//                                     check.mjs --verdicts wrote before the update and the one after, each outside
-//                                     every repository, counted, and after them, with --sync, which each pair needs, the file with what
-//                                     pure-sync.mjs --trial <sha> printed of its sync, read as a reading that holds no
-//                                     cut, with the copy its runs before started from (#1261); none where no project that takes the core allowed a
-//                                     trial, which it refuses where scripts/state-report.mjs --projects (given each --repo, for where gh lists none) finds one of
-//                                     the owner's own; where the trial holds the cut, it says how the runs are taken,
-//                                     the baseline from a clone of the core where the copy cannot (#1244); and after
-//                                     each pair, with --draft, the file with what trial-draft.mjs printed of the draft
-//                                     of its sync, or of why none was opened (its `none` form), the
-//                                     owner's own projects each given one (#1334)
+//   node scripts/release.mjs --trial <sha> --adoption <measure> [--repo <owner>/<name>]... [--run <run id> (--sync <reading> --draft <reading>)...]
+//                                     the daily try's counts at <sha> from one run of own-look.yml on main (#2023),
+//                                     with each project's pure-sync.mjs --trial reading and trial-draft.mjs reading,
+//                                     and what adoption.mjs --at <sha> printed, outside every repository. Only where
+//                                     state-report.mjs --projects finds no active project of the owner's own, omit --run
+//                                     and the readings. Where gh lists none, --repo names each repository to read.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RETRIED } from "./removal-retries.mjs";
 import { CORE } from "./core-address.mjs";
 import { FOLDER, NOTICE } from "./sync-notes.mjs";
 import { aCommit } from "./guards.mjs";
@@ -152,10 +146,9 @@ export function whyNot(name, sha, tip, staged, trialed, runs, fullFile) {
 }
 
 // A failure where checks hold the cut: `text`, then the checks' `reasons` on a line of their own, then a mend that is
-// the check's own (own-mend.mjs) and true of each reason held and fullRun give (#2416, point 5): a check still going or
-// none passed yet is waited for, one that failed or was cancelled is run again, the tests not run in full have their
-// way in their own reason, and a list not read whole is read again by the next run.
-const checksHold = (text, reasons) => own`${text}\n  ${reasons.join("; ")}\nMend: where a check is still going, or none has passed yet, wait for it; run again one that failed or was cancelled (its page under Actions); where the tests have not run in full, do what that reason says; the release workflow then tries the cut again, and reads again a list it could not read whole, by itself in its daily run, or at once where it is started again on main (its page under Actions)`;
+// the check's own (own-mend.mjs) and true of each reason held and fullRun give (#2416, point 5). "No check has passed"
+// covers both an empty list and checks that all finished skipped or neutral. Only the former can change by waiting.
+const checksHold = (text, reasons) => own`${text}\n  ${reasons.join("; ")}\nMend: If checks have yet to start or finish, wait. If all checks finished skipped or neutral, run them again or try the release on a newer commit of main. Run failed or cancelled checks again under Actions. If the tests have not run in full, follow the guidance above. The daily release workflow reads any incomplete lists again and retries the cut. For an immediate retry, the owner can start the release workflow again on main under Actions.`;
 
 // The owner's stop switch on the core's repository (#2355, point 2; roles/shared/work-flow.md): why the cut is held while
 // the branch stands, or null where it does not. Read with git at `url`, the core's own; a read that fails throws, so
@@ -244,7 +237,7 @@ function main(argv) {
   } catch (e) {
     fail(e.stderr?.toString().trim() || e.message);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, ...RETRIED });
   }
 }
 

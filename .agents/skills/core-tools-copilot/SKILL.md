@@ -1,6 +1,6 @@
 ---
 name: core-tools-copilot
-description: "Read by a session of the tool `copilot`, and by whoever hands Copilot a task or asks its code review."
+description: "Read by a session of the tool `copilot`, and by whoever hands Copilot a task or asks it for a review."
 ---
 # The core's `tools/copilot.md`
 

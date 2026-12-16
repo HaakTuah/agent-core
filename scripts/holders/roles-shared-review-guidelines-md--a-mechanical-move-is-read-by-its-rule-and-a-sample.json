@@ -1,5 +1,6 @@
 {
   "rule": "roles/shared/review-guidelines.md: A mechanical move is read by its rule and a sample",
-  "behind": [251],
-  "number": "findings; outcome: robust"
+  "behind": [251, "#2649"],
+  "number": "findings; outcome: robust",
+  "noCheck": "No host record can show which changes followed one rule and which needed judgment or what sample the reviewer read."
 }

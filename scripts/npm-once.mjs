@@ -13,8 +13,9 @@ import path from "node:path";
  *  its node_modules/; a failure is the real npm's, and every other command is the real npm's own. The scripts' install
  *  (install.mjs) runs in full, its refusals before npm too; only the same packages are not written out again, which on
  *  Windows cost seconds a job. It gives the environment with the stand-in first on its PATH. `real` names the npm it
- *  runs, for npm-once-test.mjs's probe of it; by default the first on the PATH. */
-export function npmOnce(env, tmp, { real: given } = {}) {
+ *  runs, for npm-once-test.mjs's probe of it; by default the first on the PATH. The caller passes the shared
+ *  retry settings to keep the stand-in dependent on Node alone. */
+export function npmOnce(env, tmp, { real: given, retries }) {
   const windows = process.platform === "win32", name = windows ? "npm.cmd" : "npm";
   const PATHKEY = Object.keys(env).find(k => k.toUpperCase() === "PATH") ?? "PATH";
   const real = given ?? env[PATHKEY].split(path.delimiter).filter(d => path.isAbsolute(d)).map(d => path.join(d, name)).find(f => fs.existsSync(f));
@@ -30,7 +31,7 @@ if (!fs.existsSync(path.join(once, "node_modules"))) {
   fs.mkdirSync(once, { recursive: true });
   for (const f of files) fs.copyFileSync(f, path.join(once, f));
   const r = real(once);
-  if (r.status !== 0) { fs.rmSync(once, { recursive: true, force: true }); process.exit(r.status ?? 1); }
+  if (r.status !== 0) { fs.rmSync(once, ${JSON.stringify({ recursive: true, force: true, ...retries })}); process.exit(r.status ?? 1); }
 }
 fs.rmSync("node_modules", { recursive: true, force: true });
 fs.symlinkSync(path.join(once, "node_modules"), "node_modules", "junction");

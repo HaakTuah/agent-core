@@ -4,6 +4,8 @@ Read when the jobs that run the tests or a pull request's checks change, and by 
 kinds `workflow` and `audit`. Which tests a pull request runs, and what the tests cost: `tasks/tests.md`. The checks
 of these rules read the *shape check*'s config.
 
+Issue numbers refer to agent-core.
+
 - **Each test is measured.** By default every test file of a project has its numbers: how long it takes, when it last
   failed for a real reason, how often it failed for no reason (it failed, and passed, on the same commit in the same
   job), and what it alone catches of the faults put in on purpose (#253). `core/scripts/test-record.mjs` reads them,
@@ -22,15 +24,15 @@ of these rules read the *shape check*'s config.
   shrink, written at the project's sync, so a project with no types yet starts from where it stands: a count above it, a
   baseline raised over its base's, or a comment that turns the checker off fails, saying its mend. The one condition
   that changes it: where the checker is not installed or reads nothing, it says the check did not run and passes
-  ("Nothing locks a project", `core-changes/projects.md`); in the core, it fails. It does not mean a new job, nor that a
-  project's code is rewritten to add types. Reason: a checker finds type errors without judgement. Held by the type check,
+  ("Nothing locks a project", the core's `core-changes/projects.md`); in the core, it fails. It does not mean a new job, nor
+  that a project's code is rewritten to add types. Reason: a checker finds type errors without judgement. Held by the type check,
   tested in the core by `tests/types-test.mjs` and the upgrade test on a project of each kind.
 - **No test run on a draft**. By default the job that runs a project's tests on its host starts on a pull request
   once it is marked ready, and again on each push after, and runs nothing on a draft. Nothing changes it. The trigger is
   a workflow that runs tests on a pull request: whoever writes or changes it gives its trigger the types opened,
   synchronize, reopened and ready_for_review and skips each of its jobs on a draft; and a builder runs in its own
-  working copy the suites its change reaches when `tasks/reviews.md`, point 10, says ("The session's own run comes
-  first"). It does not mean a builder pushes less: it pushes after every commit
+  working copy the checks `tasks/reviews.md`, point 10, asks for ("The session's own run comes first").
+  It does not mean a builder pushes less: it pushes after every commit
   (`roles/shared/work-flow.md`). Reason: a newer push can waste a draft's whole run. Held in a project by the sync's
   step "the project's tests at the pace of a release" (`scripts/step-checks-ready.mjs`) for each job that starts a
   suite through the shape check, as every suite is started; in the core by `tests/steps-test.mjs` for the step and
@@ -109,9 +111,8 @@ of these rules read the *shape check*'s config.
   to date where users get a release. A test that reads what no tree holds
   (a release's tag, the day) stays out of the skip. The trigger is a push that merges a pull request with a merge commit. It does not
   mean a run is skipped where the pull request ran a selection only, where it was merged by a squash or a rebase, on a
-  re-run, on a schedule or before a release, nor that a job a pull request does not run is skipped. Reason: in one
-  project (#426) every push to the default branch ran the whole suite again after its pull request had run it on the
-  same tree.
+  re-run, on a schedule or before a release, nor that a job a pull request does not run is skipped. Reason: running the
+  whole suite again on the same tree repeats the pull request's work.
   Held by the selection's own test, and by `core/scripts/steps.mjs`, which reports a job that selects on a push without
   it.
 - **What a push waits on has a time mark.** By default the checks of one push, from the first job's start to the
@@ -122,17 +123,20 @@ of these rules read the *shape check*'s config.
   merged past before it passes. Reason: once a pull request is ready, its checks set its pace, and in the core one
   push waited about 11 minutes, mostly on one platform's suites. Held by the shape check, which fails a mark raised
   with no reason, and by the scheduled look, whose state report gives the median.
-- **Ready work has a time mark**. By default the median hours from a pull request's last marking ready (its
-  opening, where it was never a draft) to its merge, over the last 30 merged into the default branch, stay under the
-  mark the config gives under "merge-wait", 8 where it gives none, which rises only with a reason, as "wait" does.
-  Nothing changes it. The trigger is the scheduled look, in every project that runs it: while the median stands past the mark it keeps
-  the issue "Ready pull requests wait past the mark" open, and closes it once the median is back under. The issue
-  splits each slow pull request's hours, from its timeline, into the waits for its reviews, its rounds of fixes, its
-  turn in the line, its checks and the owner (`needs-owner`), gives the sums and names the slowest
-  (`core/scripts/merge-wait.mjs`); the session that takes it decides only the fix and files it as the task (core #692,
-  point 8), and while it stands the orchestrator starts no new lane (`roles/orchestrator.md`, "A new lane only where
-  it merges sooner"), as its first line says. The monthly state report gives the measure beside the merge line's. It
-  does not mean that a pull request fails or merges past a gate for its time, that a review or a check is cut to meet
-  the mark, that a bug's fix waits, nor that a builder holds back its own fixes. Reason: a long wait from ready to
-  merge can go unseen even where a single push or turn in the line is quick. Held, in part, by the scheduled look
-  and by the shape check, as "wait" is; that the orchestrator starts no lane while the issue stands, by nothing yet.
+- **Ready work has a time mark**. By default the scheduled look takes the last 30 pull requests merged into the
+  default branch. From each wait between the last marking ready (opening if never a draft) and merge it subtracts
+  the time labeled `needs-owner`, counting each moment once. The one condition that changes it: where the timeline
+  is incomplete, the look keeps that pull request's elapsed wait and says so. The look rounds the median of those
+  waits to a tenth of an hour before comparing it with the config's "merge-wait" mark, 8 hours where it gives none,
+  raised only with a reason as "wait" is.
+  While the median exceeds the mark the look keeps "Ready pull requests wait past the mark" open. It closes the
+  issue at or below the mark. The issue splits the full elapsed wait of each pull request over the mark
+  (reviews, rounds of fixes, turn in the line, checks and the owner), gives the sums and names the slowest
+  (`core/scripts/merge-wait.mjs`). The session that takes it decides only the fix and files it as the task (core #692,
+  point 8). While it stands the orchestrator applies the lane hold and its exception for urgent defects
+  (`roles/orchestrator.md`, "A new lane only where it merges sooner"), as its first line says. The monthly state
+  report gives both medians and the elapsed 90th percentile beside the merge line's measure. It does not mean a
+  pull request fails or merges past a gate for its time, a review or check is cut or a builder holds back fixes.
+  Reason: a quick push or turn can hide a long wait, and waiting for the owner alone must never hold other work
+  (floor rule 14). Held in part by
+  the scheduled look and the shape check, as "wait" is. Nothing yet checks that the orchestrator follows the hold.

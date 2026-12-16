@@ -1,6 +1,6 @@
 // Where a release's tag can stand (core-changes/releases.md, "A release is cut from the commit its trial tried"; #2413):
 // the release workflow's token, a GitHub App's, may create no ref on a commit whose workflows differ from main's, by
-// git's push or by GitHub's API alike (the probe of #2413), so where the commit its trial tried has other workflows
+// git's push or by GitHub's refs API alike (the probe of #2413), so where the commit its trial tried has other workflows
 // than main's newest, the tag stands on main's newest instead where nothing that ships to a project changed between
 // the two, and a renewed trial on main's newest is due where something did. Read by the cut (release.mjs, beside this
 // file) and by the count of a trial due (release-due.mjs). Git and Node's own modules only.

@@ -1,6 +1,6 @@
 {
   "rule": "tasks/tools.md: Each pushed commit names its next step",
   "holder": "check: scripts/stalled.mjs, in part",
-  "behind": ["#1505"],
+  "behind": ["#1505", "#2675"],
   "number": "correction: does not work; outcome: fast"
 }

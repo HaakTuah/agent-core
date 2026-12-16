@@ -3,10 +3,12 @@
 Read at its start by every reviewer (`roles/reviewer.md`): what it judges a change by, read whole with its brief, the
 project's own guidelines, its `SECURITY.md` and the floor.
 
+Cited issues are in agent-core. The sample PR is the project's.
+
 ## How a review passes
 
-- **Every reviewer** lists everything that keeps the work from 10, each point concrete (a file and line, or a design
-  section) and marked **blocking** or not, and scores the work from 1 to 10, save on a routine pull request while
+- **Every reviewer** lists everything within the assigned scope that keeps the work from 10, each point
+  concrete (a file and line or a design section) and marked **blocking** or not, and scores the work from 1 to 10, save on a routine pull request while
   the trial of `tasks/reviews.md`, point 3, "A routine pull request's reviews leave the score out", runs. A 10 is a
   list with nothing blocking open: the work does all of the task's text, keeps every standing rule, leaves nothing
   behind, its tests prove it, and a demanding expert would hand it over as it stands. Where a reviewer's tool gives
@@ -16,24 +18,23 @@ project's own guidelines, its `SECURITY.md` and the floor.
   the repository`); a plain bug's has none. It does not mean one without it blocks less. Reason: what reviews find
   twice is counted only so (`tasks/reviews.md`, point 8). Held by no check.
 - **A reviewer does four jobs** (#1120). By default every reviewer looks for: that the change does what its issue's
-  current text sets out and no more (`asked`); what no rule foresaw, a new kind of fault, a way in, a design that will
-  cost later (`unforeseen`); a broken written rule no check holds, of those the task touches alone (`unchecked rule`);
+  current text sets out and no more (`asked`); what no rule foresaw, a new kind of fault, a changed data
+  boundary or a design that will cost later (`unforeseen`); a broken written rule no check holds, of those the task touches alone (`unchecked rule`);
   where the next check goes, a finding it knows a review made before, named a missing check (`next check`;
   `tasks/reviews.md`, point 8). Each finding ends with a line `Job:`, after any line `Rule:`, naming the first of
   these it fits, `next check` before all (`Job: next check, as on #12`, naming the earlier pull request where it knows
   it). Nothing changes it. It does not mean a reviewer stands in for a check, nor that a check removes the need for
   review. Reason: as rules move into checks, a reviewer's work is what checks cannot do. Held, in part, by
   `core/scripts/review-marks.mjs`, of a posted code review; `core/scripts/review-record.mjs` counts findings by that line.
-- **Its stance is its brief's** (#397). By default a reviewer reviews against these guidelines. Where its brief says
-  adversarial, it also looks for an input or a sequence that breaks the change, and argues that the approach is wrong,
-  each a finding. Either way a posted code review says "Stance: adversarial." or "Stance:
-  regular." on a line of its own. It does not mean a review whose brief names no stance is adversarial. Reason: a
-  review that tries to break a change finds most in the *hard work*. Held, in part, by
-  `core/scripts/code-review-wait.mjs`, which waits while the newest posted code review declares no stance;
-  `core/scripts/review-record.mjs` counts reviews by stance.
-- **A mechanical move is read by its rule and a sample** (#515). By default a reviewer reads every file changed.
+- **Its stance is its brief's** (#397). By default review against these guidelines. The one condition
+  that changes it is an adversarial brief. Then challenge the named assumption with a contrary
+  example or independent reasoning. Check whether the evidence still supports the decision.
+  Give actual findings. A posted code review says "Stance: adversarial." or "Stance: regular."
+  on its own line. Reason: a mistaken assumption may also shape the tests. Held in part by
+  `core/scripts/code-review-wait.mjs` for the stance. `core/scripts/review-record.mjs` counts by stance.
+- **A mechanical move is read by its rule and a sample** (#515). By default a reviewer reads every changed file in scope.
   Where a move between stacks changes many files alike (`tasks/moves.md`), its reviewer reads the rule applied, a
-  sample, and each file the comparison of old against new flags. It does not mean a security review is skipped (floor
+  sample, and each file the comparison of old against new flags. It does not mean a protection goes unchecked (floor
   rule 8), nor a move with judgement in each file. Reason: reading hundreds of like changes one by one finds no more,
   and takes rounds. Held by no check.
 - **A change that keeps the meaning is stated so** (#886). By default a change to the floor or these guidelines asks

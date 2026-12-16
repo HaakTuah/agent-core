@@ -53,6 +53,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RETRIED } from "./removal-retries.mjs";
 import { logged, opener } from "./guards.mjs";
 import { DEEPEST, LONGEST, pruned, twice } from "./yaml-keys.mjs";
 import { didNotRun, installed, loadSync, unreached } from "./packages.mjs";
@@ -427,7 +428,7 @@ if (guard(import.meta.url)) {
     try {
       for (const file of toRead) { const was = show(file); if (was !== null) { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), was); there.push(file); } }
       held = run(dir, there, tools).found;
-    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    } finally { fs.rmSync(dir, { recursive: true, force: true, ...RETRIED }); }
   }
   const found = compared(head.found, held), twice = core && !skipped && head.unrun.includes("actionlint") ? twiceUnfetched(texts) : { fails: [] };
   if (head.bare) console.log(own`${opener("warning")}The workflow check did not run ShellCheck over the steps' scripts: it was not fetched here, which only the job's set-up step does (core/scripts/workflow-tools.sh), so the scripts' errors decide nothing in this run. Mend: none in a session; the pull request's checks run it on a runner whose system has a ShellCheck pin in scripts/workflow-tools.sh`);

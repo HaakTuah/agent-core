@@ -2,6 +2,8 @@
 // the copy's folder (a queue line's, from its issues and a commit, has no pull request and no merge), the key by replay-read.mjs beside the blind packets, both read by replay-read.mjs. Those folders are the
 // rebuilding session's or the judge's to write in, so the reader takes either only where each field it reads has its
 // shape, and treats any other as not read: the shape is checked here, once, where it enters. Node's own modules alone.
+// Last line: yes
+// Done: reject invalid issue lists, grouped records with a part or the wrong first issue, and blind key names outside the id syntax.
 import crypto from "node:crypto";
 
 /** A setup's name: its letter, A to D, or A2, the noise's build, A built a second time by fresh sessions (the plan's

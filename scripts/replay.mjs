@@ -50,6 +50,8 @@
 // and --staged each make a new folder under the system's temporary folder, outside every git repository, and write in
 // it alone; a folder that stands already is refused. A rebuild is never merged or pushed anywhere but its scratch copy.
 // Git, gh and Node's own modules.
+// Last line: yes
+// Done: refuse invalid queue lines, missing or mismatched issues, issues filed by other accounts and saved briefs with a different heading.
 //
 //   node scripts/replay.mjs --pick [--count N] [--since YYYY-MM-DD] [--before <commit>] [--seed S]
 //   node scripts/replay.mjs --setup <pr> --name <A to D, or A2> --tool <tool> --model <model family> [--effort <e>] --dir <folder> [--brief <file>]
