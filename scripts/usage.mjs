@@ -21,13 +21,15 @@ const only = (v, names) => object(v) && Object.keys(v).every(k => names.includes
 
 // Input includes cache, output includes reasoning. Missing counts stay null across every sum.
 function valid(counts) {
-  const { input, read, written, output, reasoning, total } = counts;
+  const { input, read, written, output, reasoning, total, fresh = null } = counts;
   const values = [input, read, written, output, reasoning, total];
-  return values.some(known) && values.every(n => !known(n) || count(n)) &&
-    (!known(input) || (read ?? 0) + (written ?? 0) <= input) &&
-    (!known(output) || !known(reasoning) || reasoning <= output) &&
-    (!known(total) || values.every(n => !known(n) || n <= total) &&
-      (!known(input) || !known(output) || input + output === total));
+  if (!values.some(known) || !values.every(n => !known(n) || count(n))) return false;
+  // Lower bounds are only a consistency check. They never fill in a missing measurement.
+  const parts = [read, written, fresh].filter(known).reduce((sum, n) => sum + n, 0);
+  if (known(input) && parts > input || known(output) && known(reasoning) && reasoning > output) return false;
+  if (!known(total)) return true;
+  if (known(input) && known(output)) return input + output === total;
+  return (input ?? parts) + (output ?? reasoning ?? 0) <= total;
 }
 
 // App Server v2 ThreadTokenUsageUpdatedNotification.tokenUsage.total and
@@ -45,9 +47,9 @@ function codex(group, account) {
   const reasoning = account ? null : group.reasoningOutputTokens;
   if (account) {
     if (![model, effort, speed].every(s => s === null || label(s)) ||
-        known(fresh) && (!count(fresh) || known(input) && (known(read) ? input !== fresh + read : fresh > input))) return null;
+        known(fresh) && (!count(fresh) || known(input) && known(read) && input !== fresh + read)) return null;
   } else if (![input, read, output, reasoning, total].every(count)) return null;
-  return { input, read, written, output, reasoning, total, model, effort, speed };
+  return { input, read, written, fresh, output, reasoning, total, model, effort, speed };
 }
 
 // ccusage 20.1.3, one selected session (--id --json --offline --no-cost). Both providers give
@@ -58,7 +60,7 @@ function ccusage(model, row, claude) {
   if (![fresh, written, read, output].every(count) ||
       !claude && ![row.totalTokens, row.reasoningOutputTokens].every(count)) return null;
   const input = fresh + written + read;
-  return { input, read, written, output, total: claude ? input + output : row.totalTokens,
+  return { input, read, written, fresh, output, total: claude ? input + output : row.totalTokens,
     reasoning: claude ? null : row.reasoningOutputTokens, model, effort: null, speed: null };
 }
 

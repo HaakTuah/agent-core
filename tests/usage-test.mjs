@@ -32,6 +32,16 @@ ok(!line(account(group, group)) && !line(account(group, { ...group, totalTokens:
   !line(account({ ...group, netNewInputTokens: 0 })) && !line(account({ ...group, model: "../../private" })),
 "conflicting totals, duplicate groups, inconsistent net input or unsafe metadata cannot supply evidence");
 
+const partial = { cachedInputTokens: 9, outputTokens: 4, totalTokens: 13 };
+const fits = line(account(partial));
+ok(fits.includes("input unknown, read 9") && observedLine(fits) &&
+  !line(account({ ...partial, totalTokens: 10 })) && !observedLine(fits.replace("total 13", "total 10")),
+"known cache and output must together fit the total even with unknown input, on receipt and in a description");
+const incomplete = { cachedInputTokens: 50, netNewInputTokens: 60, totalTokens: 110 };
+ok(line(account(incomplete)).includes("input unknown") && !line(account({ ...incomplete, totalTokens: 80 })) &&
+  !line(account({ ...incomplete, outputTokens: 1 })) && !line(account({ netNewInputTokens: 101, totalTokens: 0 })),
+"net new and cached input are disjoint lower bounds when the input measurement is absent");
+
 const claudeModel = { modelName: "claude-sonnet-4", cacheCreationTokens: 950, cacheReadTokens: 1800, inputTokens: 6000, outputTokens: 600 };
 const claude = wrap("ccusage-claude", { sessionId: expectedId, totalTokens: 9350, modelBreakdowns: [claudeModel],
   entries: [{ ...claudeModel, model: "private" }] });
