@@ -10,6 +10,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { tokens } from "../scripts/code-shape-lexer.mjs";
+import { imports } from "../scripts/code-shape-readers.mjs";
 import { CORE, CORE_SOURCE } from "../scripts/core-address.mjs";
 import { COMMAND } from "../scripts/helper-call.mjs";
 import { linked, named, options } from "../scripts/init.mjs";
@@ -315,7 +317,10 @@ if (p.status === 0) {
   for (let f; (f = queue.pop()) !== undefined;) {
     if (imported.has(f)) continue;
     imported.add(f);
-    for (const [, rel] of fs.readFileSync(path.join(core, f), "utf8").matchAll(/["'](\.{1,2}\/[^"'\n]+\.m?js)["']/g)) queue.push(path.posix.join(path.posix.dirname(f), rel));
+    const text = fs.readFileSync(path.join(core, f), "utf8");
+    for (const { spec } of imports(tokens(text))) {
+      if (/^\.{1,2}\/.+\.m?js$/u.test(spec)) queue.push(path.posix.join(path.posix.dirname(f), spec));
+    }
   }
   git(core, "rm", "-rq", "tests");
   const unread = git(core, "ls-files", "scripts/*.mjs", "scripts/*.sh").split("\n").filter(f => f && !imported.has(f));
