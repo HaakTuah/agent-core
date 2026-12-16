@@ -40,6 +40,9 @@ const theCore = path.join(tmp, "the-core");
 const env = scratchEnv(theCore, tmp);
 const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }).trim();
 const write = (dir, f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
+// Make the same archive as the sync's bare repository, even when the fixture checkout folds case.
+const archive = (pin, ...paths) => execFileSync("git", ["-c", "core.ignorecase=false", "archive", pin, ...paths],
+  { cwd: theCore, env, maxBuffer: 1 << 28 });
 
 // the core: A, then B (the core as it stands, its personal-terms workflow changed since A), and a commit off main
 // (without the folders of scripts and records that no case here reads, which are most of the files each project's copy
@@ -51,12 +54,17 @@ fs.cpSync(root, theCore, { recursive: true, filter: src => {
   return !(slash(src).endsWith("/.git") || slash(src).endsWith("/node_modules")) && (!unread.includes(rel.split("/")[0]) || read.some(f => f === rel || f.startsWith(`${rel}/`)));
 } });
 git(theCore, "init", "-q", "-b", "main");
+// A predates the exclusion of the core's Claude skills. B carries the actual attributes.
+const attrs = fs.readFileSync(path.join(theCore, ".gitattributes"), "utf8");
+const withoutSkillLine = attrs.replace("/.claude/skills export-ignore", "");
+write(theCore, ".gitattributes", withoutSkillLine);
 const terms = fs.readFileSync(path.join(theCore, ".github/workflows/personal-terms.yml"), "utf8");
 write(theCore, ".github/workflows/personal-terms.yml", `${terms}# A\n`);
 git(theCore, "add", "-A");
 git(theCore, "commit", "-q", "-m", "A");
 const A = git(theCore, "rev-parse", "HEAD");
 write(theCore, ".github/workflows/personal-terms.yml", terms);
+write(theCore, ".gitattributes", attrs);
 git(theCore, "commit", "-q", "-am", "B");
 const B = git(theCore, "rev-parse", "HEAD");
 const SIDE = git(theCore, "commit-tree", `${B}^{tree}`, "-p", B, "-m", "off main");
@@ -79,7 +87,7 @@ git(theCore, "commit", "-q", "-m", "E");
 const E = git(theCore, "rev-parse", "HEAD");
 // F: top-level files whose names are near the core's own rule files' (#2611), so each guard of the loop in core.yml that
 // keeps them apart is held: the dot read as a dot (AGENTS_md, AGENTSxmd) and the line matched whole (AGENTS.mdx)
-const near = ["AGENTS_md", "AGENTSxmd", "AGENTS.mdx"];
+const near = ["AGENTS_md", "AGENTSxmd", "AGENTS.mdx", ".claude/skills-old/x", "x/.claude/skills/x"];
 for (const name of near) write(theCore, name, "a file of the core's, kept in the copy\n");
 git(theCore, "add", "-A");
 git(theCore, "commit", "-q", "-m", "F");
@@ -93,6 +101,18 @@ git(theCore, "rm", "-q", "--", ...near);
 git(theCore, "add", "-A");
 git(theCore, "commit", "-q", "-m", "G");
 const G = git(theCore, "rev-parse", "HEAD");
+// Separate pins for the upper-case path keep the case checks runnable on any filesystem.
+git(theCore, "rm", "-qr", "--", ".claude/skills");
+const caseSkill = ".claude/SKILLS/fixture";
+write(theCore, caseSkill, "an upper-case path, kept in the copy\n");
+write(theCore, ".gitattributes", withoutSkillLine);
+git(theCore, "add", "-A");
+git(theCore, "commit", "-q", "-m", "upper-case skills before the exclusion");
+const caseBefore = git(theCore, "rev-parse", "HEAD");
+write(theCore, ".gitattributes", attrs);
+git(theCore, "commit", "-q", "-am", "upper-case skills at a pin with the exclusion");
+const caseAfter = git(theCore, "rev-parse", "HEAD");
+git(theCore, "config", "core.ignorecase", "true");
 const workflow = git(theCore, "show", `${B}:.github/workflows/core.yml`);
 
 const MANIFEST = (pin = B, more = "") => `# Core manifest\n\nCore: ${CORE} at ${pin}, copied whole under core/ (never edited here).\nFloor: whole. Modules: all.\n\n## Slots\n| Slot | Here |\n| --- | --- |\n| *owner's account* | \`${OWNER}\` |\n${more}`;
@@ -106,9 +126,8 @@ function check(files = {}, { branch = "main", at = B, without = null, under = "c
   const dir = path.join(tmp, `project-${++n}`);
   fs.mkdirSync(path.join(dir, under), { recursive: true });
   git(dir, "init", "-q", "-b", "main");
-  const archive = (...paths) => execFileSync("git", ["archive", at, ...paths], { cwd: theCore, env, maxBuffer: 1 << 28 });
-  execFileSync("tar", ["-x", "-f", "-", "-C", under], { cwd: dir, input: archive() });
-  if (floor) { fs.mkdirSync(path.join(dir, floor), { recursive: true }); execFileSync("tar", ["-x", "-f", "-", "-C", floor, "--strip-components=1"], { cwd: dir, input: archive("floor") }); }
+  execFileSync("tar", ["-x", "-f", "-", "-C", under], { cwd: dir, input: archive(at) });
+  if (floor) { fs.mkdirSync(path.join(dir, floor), { recursive: true }); execFileSync("tar", ["-x", "-f", "-", "-C", floor, "--strip-components=1"], { cwd: dir, input: archive(at, "floor") }); }
   for (const [f, text] of Object.entries({ "core-manifest.md": MANIFEST(), ".github/workflows/core.yml": CALLS(), ...files })) write(dir, f, text);
   if (without) fs.rmSync(path.join(dir, under, without));
   if (then) then(dir);
@@ -159,7 +178,10 @@ fails("a call pinned off the core's main", "is not a commit of the core's main",
 fails("a call written in another form", "a call to the core not written", { ".github/workflows/core.yml": CALLS().replace(`core.yml@${A}`, "core.yml@main") });
 fails("a call written in other letters, and in another form", "a call to the core not written", { ".github/workflows/core.yml": CALLS().replace(`${CORE}/.github/workflows/core.yml@${A}`, `${CORE.toLowerCase()}/.github/workflows/core.yml@main`) });
 fails("a call in a workflow ending .yaml, quoted", `personal-terms.yml: ${SIDE} is not a commit of the core's main`, { ".github/workflows/other.yaml": `on: push\njobs:\n  terms:\n    uses: "${CORE}/.github/workflows/personal-terms.yml@${SIDE}"\n` });
-passes("a copy of an older commit of the core's main, each call at it", { "core-manifest.md": MANIFEST(A), ".github/workflows/core.yml": CALLS(A, A) }, { at: A });
+const skill = ".claude/skills/core-tasks-reviews/SKILL.md";
+const inheritedCase = { ...env, GIT_ICASE_PATHSPECS: "1", GIT_CONFIG_PARAMETERS: "'core.ignorecase=true'" };
+passes("a copy of an older commit of the core's main, each call at it", { "core-manifest.md": MANIFEST(A), ".github/workflows/core.yml": CALLS(A, A) },
+  { at: A, base: inheritedCase, then: dir => ok(fs.existsSync(path.join(dir, "core", skill)), "  (the older copy still has its skills)") });
 fails("a call pinned past the manifest's pin, where its workflow differs from the one at the pin", `personal-terms.yml at ${B} differs`, { "core-manifest.md": MANIFEST(A), ".github/workflows/core.yml": CALLS(B, A) }, { at: A });
 passes("a copy of a commit whose report git quotes the name of, the reports left out as the copy leaves them", { "core-manifest.md": MANIFEST(C) }, { at: C });
 fails("at that commit, a copy that differs outside the reports", "core/ differs from the core at its pin", { "core-manifest.md": MANIFEST(C), "core/README.md": "edited\n" }, { at: C });
@@ -171,6 +193,15 @@ if (D) {
 } else if (inPart("faults")) console.log("note a name holding a tab cannot be made here (Windows), so that case is not tried");
 passes("a copy of a commit whose .gitattributes keeps the core's tests to it, without them (#527)", { "core-manifest.md": MANIFEST(E) }, { at: E, then: dir => ok(!fs.existsSync(path.join(dir, "core", "tests")), "  (the copy holds no tests/)") });
 fails("at that commit, a copy that holds the core's tests all the same", "core/ differs from the core at its pin", { "core-manifest.md": MANIFEST(E), "core/tests/one-test.mjs": "a test of the core's\n" }, { at: E });
+passes("a project's skill beside a copy without the core's (#2594)", { [skill]: "project skill\n" },
+  { base: inheritedCase, then: dir => ok(!fs.existsSync(path.join(dir, "core/.claude/skills")), "  (no nested Claude skills)") });
+fails("a copy with the core's skill restored", "core/ differs from the core at its pin", { [`core/${skill}`]: git(theCore, "show", `${B}:${skill}`) });
+passes("a copy retaining the upper-case path at the older pin under case-insensitive pathspecs",
+  { "core-manifest.md": MANIFEST(caseBefore) }, { at: caseBefore, base: inheritedCase });
+passes("a copy retaining the upper-case path at the new pin under case-insensitive pathspecs",
+  { "core-manifest.md": MANIFEST(caseAfter) }, { at: caseAfter, base: inheritedCase });
+fails("a copy missing the upper-case path under case-insensitive pathspecs", `\t${caseSkill}\n`,
+  { "core-manifest.md": MANIFEST(caseAfter) }, { at: caseAfter, base: inheritedCase, without: caseSkill });
 fails("at a pin whose .gitattributes holds the lines, a copy that holds the core's CLAUDE.md all the same", "core/ differs from the core at its pin", { "core/CLAUDE.md": "the core's own rule file\n" });
 fails("and one that holds its AGENTS.md", "core/ differs from the core at its pin", { "core/AGENTS.md": "the core's own rule file\n" });
 passes("a copy of a commit with top-level files named near the core's rule files (AGENTS_md, AGENTSxmd, AGENTS.mdx), which the copy keeps (#2611)", { "core-manifest.md": MANIFEST(F) }, { at: F });
@@ -204,7 +235,7 @@ if (inPart("places")) {
   const libRepo = path.join(tmp, "the-library"), address = "https://example.invalid/the-library";
   fs.mkdirSync(path.join(libRepo, "core"), { recursive: true });
   git(libRepo, "init", "-q", "-b", "main");
-  execFileSync("tar", ["-x", "-f", "-", "-C", "core"], { cwd: libRepo, input: execFileSync("git", ["archive", B], { cwd: theCore, env, maxBuffer: 1 << 28 }) });
+  execFileSync("tar", ["-x", "-f", "-", "-C", "core"], { cwd: libRepo, input: archive(B) });
   write(libRepo, "core-manifest.md", MANIFEST());
   git(libRepo, "add", "-A"); git(libRepo, "commit", "-q", "-m", "the library");
   git(libRepo, "config", "uploadpack.allowAnySHA1InWant", "true");

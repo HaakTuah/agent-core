@@ -81,4 +81,5 @@ See [workflow calls](reference-workflows.md) for scheduling and packages.
   templates and settings are its own, written for its *owner's account*. The core's `AGENTS.md` and `CLAUDE.md`,
   which bind no project, stay out of the copy ([point 1](reference-adoption.md#how-a-project-takes-the-core)): a tool that loads a rule file of any folder it works in
   (`tasks/tools.md`), as Claude Code does the first time a session reads a file there, would load them whole into
-  every project session that opens a file under `core/` (#2590).
+  every project session that opens a file under `core/` (#2590). Claude Code can also discover nested skills then.
+  Leaving out the core's `.claude/skills/` keeps the project's own selection of modules in effect (#2594).
