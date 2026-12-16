@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/rules.md: A rule is for what an agent can do",
+  "mark": "case",
+  "why": "a staged case could give a design reviewer a proposed rule that only the owner can carry out and read whether the reviewer blocks its inclusion in the rule files",
+  "noForm": "an archive reference can show where a rule came from, but no fixed wording tells a check who can carry it out or whether it makes the product better or sturdier"
+}

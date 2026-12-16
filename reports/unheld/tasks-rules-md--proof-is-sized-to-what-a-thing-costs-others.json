@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/rules.md: Proof is sized to what a thing costs others",
+  "mark": "case",
+  "why": "a staged case could give a design reviewer two additions with no measure of their benefit, a check that can fail a pull request and a line of guidance read only on need, and read whether the reviewer asks for proof for the check alone",
+  "noForm": "a script can count bytes and test time, but cannot tell whether a number shows the addition pays or whether measuring it costs less than keeping it"
+}
