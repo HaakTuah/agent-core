@@ -524,6 +524,9 @@ check a project runs that the list leaves out.
 
 ## Slots
 
+From the project root, run `node core/scripts/rule.mjs --slot "quick check"` to see which wording a rule
+uses, where it comes from and what applies if you omit the row. For live settings, consult the named reader.
+
 Where projects differ only in a name, a path or an example, the core leaves a **slot**, in italics (*progress file*),
 and a manifest's row says what fills it. A task is a project's unit of work; the main lane is its queue.
 Each slot carries the mark `tasks/rules.md` asks ("What can be read is never asked or declared"), in the third
