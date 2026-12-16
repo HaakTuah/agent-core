@@ -58,8 +58,8 @@
 # #1858, point 2; floor rule 2's check of the run's head repository), it runs only for a branch of the repository
 # itself, never a draft (on workflow_run, for the first pull request the run names into the default branch, left once
 # the host's answer shows a draft, which the event does not name), and not for Dependabot,
-# whose token could not write the status (theirs is written when the first comment that counts
-# arrives, including a posted combined review). The token can read and write a commit
+# whose token could not write the status. A qualifying combined Code review comment triggers
+# this job only when the caller turns advisory off. The token can read and write a commit
 # status, nothing more. The proofs of a pure sync and of the merges from main fetch the head's commits into a clone of
 # their own and check out nothing, as power.mjs's reading of the light commits does, so no file of the pull request's
 # is written to disk or run (git's merge of two
