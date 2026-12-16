@@ -9,6 +9,7 @@ import { calledFor, coreHere } from "../scripts/pr-reads.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { lineMend } from "../scripts/reading.mjs";
+import { gitSupportsAttrs, run } from "../scripts/reading-scratch.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
@@ -32,6 +33,48 @@ const ok = (cond, what, got = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${
   ok(JSON.stringify(called.map(c => c.file)) === JSON.stringify(["core/tasks/updates.md", "core/kinds/screens.md", "core/floor/topics/workflows.md"]) && /of the kind polish/.test(called[1].why) && /core-manifest\.md/.test(called[0].why),
     "a pull request's changed paths call for their files by the reading config and the manifest its base holds, not those it carries (a changed manifest calling for tasks/updates.md, #756): a module the base's manifest leaves out is not asked, one the change itself leaves out still is; a path of the copy calls for nothing, and one outside ASCII is read as spelled", JSON.stringify(called));
   ok(/does not list `core\/tasks\/updates\.md`.*`core\/kinds\/screens\.md`/.test(lineMend("Read for it: `core/floor/topics/workflows.md`", called, "cmd")) && lineMend("Read for it: `core/floor/topics/workflows.md`, `core/kinds/screens.md`, `core/tasks/updates.md`", called, "cmd") === null, "and the line is held to them");
+  put("core-manifest.md", "Modules: `tests.md`.\n");
+  put("checks/shape.json", JSON.stringify({ baseline: "checks/base.json", code: ["src"], tests: ["qa"] }));
+  git("add", "-A"); git("commit", "-q", "-m", "a suite");
+  put("checks/shape.json", "{}"); put("qa/example.js", "x");
+  git("add", "-A"); git("commit", "-q", "-m", "change the suite and its config");
+  ok(calledFor(project).some(c => c.file === "core/tasks/tests.md" && c.why.includes("qa/example.js")), "the reading required for a changed test follows the suites on the base (#2127)");
+  put("checks/shape.json", JSON.stringify({ tests: ["qa"] }));
+  git("add", "-A"); git("commit", "-q", "-m", "set the old suite");
+  put("checks/shape.json", JSON.stringify({ tests: ["elsewhere"] }));
+  fs.rmSync(path.join(project, "qa/example.js"));
+  put("elsewhere/new.js", "x");
+  git("add", "-A"); git("commit", "-q", "-m", "retire the old suite and start another");
+  const reading = path.join(root, "scripts/reading.mjs");
+  const report = (...args) => execFileSync(process.execPath, [reading, "builder", "--changed", "HEAD^", ...args], { cwd: project, env, encoding: "utf8" });
+  const needed = calledFor(project);
+  ok(needed.some(c => c.file === "core/tasks/tests.md" && c.why.includes("qa/example.js")) && lineMend(report("--line"), needed, "cmd") === null,
+    "the generated description line satisfies the base's test obligation when a suite is retired and its last test deleted (#2127)");
+  fs.rmSync(path.join(project, "elsewhere/new.js"));
+  ok(report().includes("qa/example.js") && lineMend(report("--line"), needed, "cmd") === null,
+    "the builder and its description keep the retired test's reading even when no new test remains");
+  put("qa/example.js", "x"); put("elsewhere/new.js", "x");
+  ok(report().includes("elsewhere/new.js"), "the builder still sees guidance for a test in the new suite");
+  put("qa/example.js", "x"); git("add", "-A"); git("commit", "-q", "-m", "restore the fixture");
+  put("checks/shape.json", JSON.stringify({ tests: [":(unknown)tests"] }));
+  git("add", "-A"); git("commit", "-q", "-m", "an unread suite on the base");
+  put("tests/fixture.js", "x"); git("add", "-A"); git("commit", "-q", "-m", "add a fixture");
+  let unreadSuite = "";
+  try { calledFor(project); } catch (error) { unreadSuite = error.message; }
+  ok(/configured test suite/.test(unreadSuite) && mended(unreadSuite), "a Git matching failure leaves the base suite unread rather than checking by fallback forms", unreadSuite);
+  put("checks/shape.json", JSON.stringify({ tests: [":(attr:unit)qa"] }));
+  put(".gitattributes", "qa/* unit\n");
+  git("add", "-A"); git("commit", "-q", "-m", "the base's attribute suite");
+  put(".gitattributes", ""); put("qa/example.js", "new contents");
+  git("add", "-A"); git("commit", "-q", "-m", "drop the attributes and change a test");
+  let attrRequired = [], unreadAttrs = "";
+  try { attrRequired = calledFor(project); } catch (error) { unreadAttrs = error.message; }
+  const attrLine = run(project, "builder", "--changed", "HEAD^", "--line");
+  const handLine = run(project, "builder", "--path", "qa/example.js", "--line");
+  const baseAttrs = gitSupportsAttrs() ? attrLine.status === 0 && attrRequired.some(c => c.file === "core/tasks/tests.md") && lineMend(attrLine.out, attrRequired, "cmd") === null
+    : attrLine.status === 1 && /--attr-source/.test(unreadAttrs) && mended(unreadAttrs);
+  ok(baseAttrs && handLine.status === 0 && !handLine.out.includes("core/tasks/tests.md"),
+    "the base check and generated line match base attributes and explicit paths use the checkout's attributes", `${attrLine.out} / ${JSON.stringify(attrRequired)} / ${unreadAttrs}`);
   // (where the core lies at the head: read, or a failure with its mend, never a pass)
   ok(JSON.stringify(coreHere(project)) === JSON.stringify({ at: "core/", mend: null }), "where the core lies at the head is read from its manifest, with nothing to mend");
   if (process.platform !== "win32") {

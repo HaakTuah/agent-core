@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
 import { READ_LINE, coreAt, library, lineMend, listed, reading } from "../scripts/reading.mjs";
-import { eq, file, scratchProject } from "../scripts/reading-scratch.mjs";
+import { eq, file, run, scratchProject } from "../scripts/reading-scratch.mjs";
 import { root, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -99,4 +99,56 @@ ok(at("builder", "--changed").status === 0 && /note the changed paths could not 
 const nowhere = spawnSync(process.execPath, [file, "builder"], { cwd: tmp, encoding: "utf8" });
 ok(nowhere.status === 1 && mended(nowhere.stdout + nowhere.stderr), "where no core stands it fails saying the mend", nowhere.stderr);
 
+// #2127: read the tests module by the changed path, even without an issue or an explicit kind.
+const here = run(root, "builder", "--path", "tests/x-test.mjs");
+ok(here.status === 0 && /tasks\/tests\.md +the path tests\/x-test\.mjs/.test(here.out) && !run(root, "builder", "--kind", "bug", "--path", "tests/fixture.mjs").out.includes("tasks/tests.md"),
+  "a test in the core's suite calls for tests.md, a bug changing only a fixture outside that suite does not", here.out);
+
+// This project takes two test modules and keeps its suites outside tests/.
+fs.writeFileSync(path.join(project, "core-manifest.md"), "Modules: `tests.md`, `test-writing.md`.\nNot taken: `test-strength.md` (no mutation tool).\n| *shape check* | `core/scripts/shape.mjs` with `checks/custom.json` |\n");
+const shape = path.join(project, "checks", "custom.json");
+const config = tests => fs.writeFileSync(shape, JSON.stringify({ baseline: "checks/base.json", code: ["src"], tests }));
+config([":(glob)qa/**/run*.js", "cases", ":!qa/skip"]);
+r = at("builder", "--path", "qa/skip/run.js", "--path", "qa/a/run4.js");
+ok(r.status === 0 && /core\/tasks\/tests.md +the path qa\/a\/run4.js/.test(r.out) && /core\/tasks\/test-writing.md/.test(r.out) && !/test-strength.md/.test(r.out),
+  "the manifest's config gives a path the kind test and calls only the modules taken", r.out);
+const testLine = (...paths) => listed(at("builder", "--line", ...paths.flatMap(p => ["--path", p])).out);
+ok(testLine("cases/sub/new.py").includes("core/tasks/tests.md") && !testLine("tests/x-test.mjs", "x.spec.ts", "qa/skip/run.js", "core/cases/f").includes("core/tasks/tests.md"),
+  "the project's test paths replace the defaults, with exclusions and the copy left out");
+fs.mkdirSync(path.join(project, "qa"));
+fs.writeFileSync(path.join(project, "qa", "run.js"), "x");
+ok(listed(at("builder", "--changed", "HEAD", "--line").out).includes("core/tasks/tests.md"), "an untracked test calls for its module on the description line");
+fs.writeFileSync(path.join(project, "qa", "run1.js"), "x");
+for (const spec of ["./qa", ":(glob)qa/run?.js", ":(glob)qa/run[0-9].js", ":(glob,icase)QA/RUN?.JS"]) {
+  config([spec]);
+  const changedLine = (...args) => listed(at("builder", "--changed", "HEAD", ...args, "--line").out);
+  ok(testLine("qa/run2.js").includes("core/tasks/tests.md") && changedLine().includes("core/tasks/tests.md") &&
+    changedLine("--path", "outside.js").includes("core/tasks/tests.md"), `untracked and explicit tests use the same pathspec ${spec}, even when the explicit path does not exist`);
+}
+config(["core/tests"]);
+const copyPaths = ["core/tests/ex.mjs", "./core/tests/ex.mjs", ".\\core\\tests\\ex.mjs"];
+ok(copyPaths.every(file => !testLine(file).includes("core/tasks/tests.md")), "explicit spellings of paths in the copy are excluded even when the suite matches them");
+fs.rmSync(shape);
+ok(copyPaths.every(file => !testLine(file).includes("core/tasks/tests.md")), "explicit paths in the copy are excluded with the fallback forms too");
+for (const [name, text] of Object.entries({ empty: '{"tests":[]}', malformed: "{", mixed: '{"tests":["other",1]}', string: '{"tests":"other"}' })) {
+  fs.writeFileSync(shape, text);
+  r = at("builder", "--path", "other/a", "--path", "tests/x-test.mjs");
+  ok(r.status === 0 && /core\/tasks\/tests\.md +the path tests\/x-test\.mjs/.test(r.out), `the usual forms apply without a usable test list (${name})`, r.out);
+}
+fs.writeFileSync(shape, '{"tests":["other"]}'.padEnd((1 << 20) + 1));
+r = at("builder", "--path", "tests/x-test.mjs", "--line");
+ok(r.status === 1 && /configured test suite/.test(r.out) && /within 1 MiB/.test(r.out) && mended(r.out), "an oversized shape configuration is unread and does not use fallback names", r.out);
+const manySpecs = [...Array.from({ length: (1 << 14) + 1 }, (_, i) => `src/${i}`), "qa"];
+config(manySpecs);
+const gitMatch = spawnSync("git", ["ls-files", "--others", "--exclude-standard", "--", ...manySpecs], { cwd: project, encoding: "utf8" });
+r = at("builder", "--changed", "HEAD", "--line");
+ok(gitMatch.status === 0 ? r.status === 0 && listed(r.out)?.includes("core/tasks/tests.md")
+  : r.status === 1 && /configured test suite/.test(r.out) && mended(r.out),
+  "a large configured suite matches when Git can read it and reports unread at an argument limit", r.out);
+config([":(unknown)qa"]);
+for (const args of [["--path", "tests/x-test.mjs"], ["--changed", "HEAD"]]) {
+  r = at("builder", ...args, "--line");
+  ok(r.status === 1 && /configured test suite/.test(r.out) && mended(r.out) && listed(r.out) === null,
+    `${args[0]} reports a configured suite Git cannot match without printing a partial description line`, r.out);
+}
 done("the reading script run in a project");

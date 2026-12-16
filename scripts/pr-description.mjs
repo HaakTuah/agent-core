@@ -8,6 +8,8 @@
 // the project's report is a file of its own, with where that file is, so the check never guesses whether something
 // was. It holds that the parts are there, not that they are true or whole: that stays with the reviews. Dependabot's
 // own PRs are not asked (the workflow leaves them out by their author).
+// Last line: yes
+// Done: Refuse a description missing an applicable heading or line, including the required modules on "Read for it:".
 // It asks too the line that says what it waits on ("Nothing waits silently" in roles/shared/work-flow.md; core archive 218), in one
 // of the forms waitsOn reads, as the scheduled look reads it (look.mjs, beside this file), of a pull request opened
 // (PR_CREATED) on or after WAITS_SINCE where the copy on its base (BASE_SHA) already held it then: the newest commit
