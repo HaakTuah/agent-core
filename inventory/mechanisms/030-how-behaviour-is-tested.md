@@ -1,6 +1,9 @@
-- **How behaviour is tested:** the core's tests, the upgrade test, and the staged cases (`scripts/staged.mjs` and
-  `scripts/staged/`, run by `tests/staged-first-test.mjs`, `tests/staged-second-test.mjs`, `tests/staged-third-test.mjs` and `tests/staged-steps-test.mjs`, with `tests/staged-details-test.mjs` on the set-up they share and `tests/staged-isolated-setup-test.mjs` on isolated set-up, and `scripts/staged-tools.json`, the tools they are run under), which give a fresh
-  session a task and read what it did. *Runs:* any session; the staged cases in a session, each a helper started by its
+- **How behaviour is tested:** the core's tests, the upgrade test, the isolated setup checks
+  (`tests/staged-isolated-setup-test.mjs`) and the staged cases (`scripts/staged.mjs` and
+  `scripts/staged/`, run by `tests/staged-first-test.mjs`, `tests/staged-second-test.mjs`, `tests/staged-third-test.mjs` and `tests/staged-steps-test.mjs`, with `tests/staged-details-test.mjs` on the set-up they share, and `scripts/staged-tools.json`, the tools they are run under), which give a fresh
+  session a task and read what it did. For disposable fixtures, `scripts/codex-hook-observations.mjs`
+  pairs Codex hook notifications (`tests/codex-hook-observations-test.mjs`). It gives no case verdict.
+  *Runs:* any session; the staged cases in a session, each a helper started by its
   own tool. *Else:* for the staged cases, Inspect AI (MIT, with agents for Claude Code and Codex) and Harbor
   (Terminal-Bench's harness), kept; promptfoo, dropped on an assumption that the challenge measured wrong, and so agreed
   for the trial: since its maker's sale on 9 March 2026 it has published 28 releases (66 in the seven months before),
