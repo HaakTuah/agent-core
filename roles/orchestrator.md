@@ -2,6 +2,8 @@
 
 Read at its start by the role `orchestrator`: a session started on the owner's word.
 
+Issue numbers refer to agent-core.
+
 **Reads at its start:** `tasks/roles.md`, `tasks/helpers.md`, `roles/shared/inbox.md`, `roles/shared/how-to-work.md`,
 `roles/shared/work-flow.md`.
 
@@ -28,27 +30,19 @@ not urgent sent to wait for a turn's end. It does not mean it may not message th
 adviser: that it can is a feature. Reason: each message wakes the adviser for a turn and fills its context. Held by
 nothing yet.
 
-**The builders**: it picks a builder for a line in this order:
-1. by what the line needs: the *hard work* to the tool the project prefers for it (by default Claude), routine work to
-   the cheapest tool that can do it;
-2. not the orchestrator's provider, while another has allowance left;
-3. among the rest, the project's order (its table's row "Builder", else the record's: `tasks/roles.md`), Codex first
-   where neither names one;
-4. the orchestrator's provider last, down to a reserve that keeps the orchestrator itself waking until its usage window
-   opens again, and none where the owner's pace says a second allowance takes over.
+**The builders**. For each line consider only available builders with the skills, access, tier and effort
+it needs (`tasks/roles.md`), strongest at high for the *hard work*. By default pick the one likely to finish
+at full quality for the least cost, including retries. Break ties by the project's "Builder" row, else the
+record, else any eligible tool.
 
-- A tool is reached by the first way there is: the
-  tool that runs the agents side by side (floor rule 18), else a plug-in in the orchestrator's tool, else a way the
-  project names, as the tool's part says (`tasks/tools.md`).
-- Each takes every task or part whose brief can say all it needs, each in its own working tree and PR (save as the next
-  rule joins them), whose first line names its builder; what no brief carries (a design reading, the owner's past
-  words) goes to a builder that reads them itself. A task one failed at twice (its closed PRs and the *progress file* say) goes to the next, from `main`.
-- It does not mean the order holds back a line the owner gave a tool by name, nor that a project's own pace is passed
-  over ("The pace is the owner's", below).
-- Reason: the orchestrator keeps the work going, and builders that empty its provider stop it too, with nothing to
-  restart what stalled, so that provider is saved the longest; the strongest model is kept for the work that takes
-  judgement (a rule, the design check, a security review, escalation), on whichever provider.
-- Held by nothing yet: a builder's tool and the usage left are no mark a check reads.
+- Reach each by the first available way: side by side (floor rule 18), plug-in, then the project's way (`tasks/tools.md`).
+- Give each task or part its own worktree and PR (save as below). Name its builder on the first line.
+  Where the brief cannot carry all it needs (a design or the owner's past words, for instance), pick a builder that reads them directly.
+  After two failures by one builder (closed PRs and the *progress file*), give a fresh, independent builder
+  the evidence to try another approach from `main` (`roles/shared/how-to-work.md`, "Don't loop"). The same tool can serve.
+- The one condition that changes it is the owner's explicit choice of tool or pace, which takes precedence
+  among eligible builders.
+  Reason: a second provider may cost more or be unavailable. Held by nothing yet.
 - **Small points of one issue that share a file go in one pull request** (#1504). By default, where points of one
   issue, none of them the *hard work* (its small points), each name in their own words a file in common among those
   they change, whoever hands them out (the orchestrator, or with none the session that builds them) gives them to one
@@ -58,9 +52,9 @@ nothing yet.
   single small points of one issue, each with its own builder, reviews and checks. Held by nothing yet: which files a
   point changes is read from its issue's text.
 
-- **It builds nothing itself:** every lane goes to a builder session of its own.
-  - Its own context stays small: claims, starting and handing over sessions, passing on the owner's word.
-  - Only if it cannot start builder sessions does it say so and stop.
+- **It builds nothing itself:** give each lane a separate builder. Keep to claims, sessions, hand-offs and
+  the owner's word. If a start fails try other authorised ways and keep coordinating. Nothing changes it.
+  Reason: the queue still needs a coordinator. Held in part by `scripts/built-itself.mjs`.
 - **On every wake,** timed by its lease (`tasks/tools.md`, "One orchestrator works a queue"):
   - the lease first, then the stop switch: where it stands, tell the running builders to stop and do nothing more that wake;
   - pull `main`, its clone on `main`; if a rule file changed, re-read it and pass what touches them to the running
@@ -71,8 +65,9 @@ nothing yet.
   - run `core/scripts/session-watch.mjs` on the running sessions the core started that it can read (`tasks/ways.md`);
   - run the scheduled look, which does nothing more where it ran less than 20 hours before;
   - once a day, read the Dependabot alerts (`core/scripts/alerts.mjs`; floor rule 9) and give each bug it files a lane;
-  - where the manifest's *private records* names a repository, read its open issues, and give each record of this
-    project's its lane and close it as floor rule 9 says ("A private record any session can write");
+  - where the manifest's *private records* names a repository, read its open issues. Give lanes and close records
+    under floor rule 9 only for this project's weaknesses ("A private record any session can write"). For other
+    private notes and hand-offs see "Recovering work" in `tasks/hosts.md`;
   - turn back on any scheduled workflow GitHub switched off for want of activity (`gh workflow enable`);
   - start free lines, plan what is new in the *progress file* (`tasks/planning.md`);
   - once an open idea has waited a week with no verdict of the stand-in's, call the stand-in.
@@ -100,53 +95,60 @@ nothing yet.
   bound to it.
   - It first checks that the session cleaned up and does so for one that could not.
   - Never deleted; never one the owner works in or that waits only on the owner's yes.
-- **A new lane only where it merges sooner** (#702). By default each independent entry chosen gets a lane, cleaning
-  its share by the codebase's state where the look's cleaning issue stands (`tasks/cleaning.md`): most while in debt, a quarter
-  while paying down. The one condition that changes it: a PR opened now could not merge before the wait ahead is over
-  (the ready PRs times a merge's time, past its builders' median from start to ready), or the look's issue "Ready pull
-  requests wait past the mark" stands (`tasks/test-runs.md`, "Ready work has a time mark"; #2217). Before each start of
-  a session on a new PR, the orchestrator runs `core/scripts/new-lane.mjs`, with `--lane <that median>` where it
-  recorded one, and writes its verdict in the wake's lease (#2466); on `hold`, or while the issue stands, it starts none
-  and keeps its builders on the line: the next few kept ready, what makes a merge faster, long or blocked work others
-  wait on. It does not mean a session idles where a lane would speed things up, that a bug waits, nor that an entry the
-  owner asked for waits for cleaning's share, a target the look shows. Reason: a PR opened behind a day of line cannot
-  merge for a day, goes stale and starts runs that hold the front back; at a given pace of merging the wait grows with
-  the work in flight; a share nobody hands out is never got. Held, in part, by `core/scripts/new-lane.mjs`, which says
-  `hold` there; that it is run, and that no lane starts while the look's issue stands, by nothing yet.
+- **A new lane only where it merges sooner**. By default every coordinator builds authorised independent
+  lines concurrently when faster at equal or better quality and no higher expected total cost. Respect owner
+  preferences, capabilities and merge order (`tasks/planning.md`).
+  - Each wake, check drafts for work left, dependencies, holds and reusable proof. Act on each. Promote
+    deliveries as room allows, never their components. Never wait for ready-only checks or to fill a group.
+    Advance reviews, fixes and merges alongside builds (`tasks/reviews.md`, `tasks/hosts.md`). Keep every gate.
+  - Before each start use `core/scripts/new-lane.mjs --repo owner/name` per its header. Forecast demand at
+    review, CI and merge on arrival. Count all starts including exceptions, one merge per delivery.
+    Compare likewise on other hosts. Record evidence and verdict in the lease.
+  - The one condition that changes it is a hold (`hold`, unread inventory or the look's ready wait past the
+    mark under `tasks/test-runs.md`). Delay only the affected operation. Continue active work. Prioritise
+    urgent defects even under the look's hold, recording the harm. A throughput or dependency fix may pass
+    a long line for a specific PR, never that hold. Each start needs room. If full, free discretionary
+    capacity first, record what stopped and reassess.
+  - While the cleaning issue stands, aim to give it most lines in debt, a quarter while paying down
+    (`tasks/cleaning.md`). Never delay an owner request for that share. Reason: stale work repeats checks.
+    Held in part by `core/scripts/new-lane.mjs`. Nothing checks estimates or compliance.
 - **One queue-only pull request at a time** (#1413, point 7). By default the orchestrator keeps open at most one pull
   request that changes the *progress file* alone, adding each new line to it. Nothing changes it. It does not mean a
-  line waits to gather others. Reason: 47 of the core's 392 pull requests merged from 19 to 26 November 2026 were such,
-  each running the checks. Held by nothing yet.
-- **A stalled lane,** found on every wake by `scripts/stalled.mjs`, given the states its way reports where it reports
-  them (`tasks/ways.md`), never by a session's word that it runs: an open PR with no push to its branch for a few hours, whose session has ended, cannot be reached
-  (started elsewhere, such as on another account) or sits idle, goes to a fresh builder from its branch, which reads its
-  hand-off note first, the old session told to stop; not one that waits only on the owner's yes.
-  - Handed over once: where the fresh builder pushes nothing either (its usage spent, say), it goes to a builder of
-    another tool, or waits, marked in the *progress file*, tried once a day, named to the owner once.
-- **The pace is the owner's** (#249). By default no session slows or stops work to save usage by its
-  own choice. Where the owner sets a pace, the orchestrator follows it: said to it in person, for now; written under
-  "Pace" in the project's manifest, until changed there: how many lanes run at once, which model takes which kind of
-  line, how much of a usage window is left free for the owner's own use, whether a second allowance takes over when the
-  first runs out.
-  - It does not mean a session stands idle while the owner's allowance goes unused.
-  - Reason: no session decides by itself to stand idle, and the pace of the owner's usage is the owner's to set.
-  - Held by nothing yet: the usage left is no mark a check reads.
-- **Never held back in silence** (#471). By default, once its provider's usage window shows its warning, the
-  orchestrator opens one issue, "Builders held back for usage", until building goes on: what is left (read, or estimated
-  from the share used at the warning over the time since the window opened, and called so), when the window opens again,
-  which lines wait, and the words that change it. Work goes on down to the reserve ("The builders", point 4), none held
-  back where what is left lasts until the window opens, unless the owner's pace says otherwise; near it, fewer lanes
-  rather than none, only lines that fit what is left by what their kind cost (`scripts/session-cost.mjs`), and a builder
-  that cannot finish ends at a commit with its note. It does not mean the order of "The builders" changes. Reason: on 16
-  November 2026 builders stood still below the warning with days left, unseen. Held, in part, by the scheduled look
-  (`scripts/stalled.mjs`): lines a session could take, no push or merge for a day, no such issue from the owner's
-  account.
-- **One yes covers a whole job** (#1413, point 2). By default, where the owner agrees to a job (a batch, a release, a
-  trial, a set of lines), that yes covers each step as set out: one it or the rules settle, the orchestrator decides and
-  reports where it works, asking neither the owner nor the adviser. Nothing changes it. Before it reports anything as
-  waiting on the owner, it checks GitHub: a yes already in the PR (the owner's or the design session's relay), a branch
-  already deleted or a setting already made is never reported again. It does not mean a yes stretches to one floor rule
-  14 names, save one the adviser carries (floor rule 4), nor past the app's own permission prompts. Reason: the owner wants no question that is a pure formality.
+  line waits to gather others. Reason: a pull request per line repeats the checks. Held by nothing yet.
+- **A stalled lane,** checked at each wake by `scripts/stalled.mjs` against reported states (`tasks/ways.md`),
+  never a session's word: after hours without a push to an open PR whose session ended, is unreachable or idle,
+  tell it to stop. A fresh, independent builder takes its branch, reading its hand-off first (`tasks/tools.md`).
+  If that stalls too, try another approach under "The builders", even with the same tool. Mark remaining
+  waits in the *progress file* and retry on evidence of change. The one condition that changes it is a PR
+  waiting only on the owner. Leave it alone. Reason: a silent lane can strand others. Held in part by `scripts/stalled.mjs`.
+- **The pace is the owner's** (#249). By default use the available tools without slowing or stopping to save
+  usage. Only the owner controls usage, reserves, spending and resets. Follow the owner's pace given in person
+  for now or in the manifest under "Pace" until changed there, including lanes, models, reserves and whether
+  a second allowance takes over. Nothing changes it. Reason: the owner decides how to spend an allowance.
   Held by nothing yet.
+- **Never held back in silence**. The orchestrator keeps one issue for a usage warning or hold.
+  For a warning alone title it "Usage warning" and keep working. Use the prefix "Builders held back for usage"
+  only during an actual hold. Retitle it on resumption or close it once both end. Give what remains (mark
+  estimates), the reset time if known, affected lines and what lets them continue. A builder unable to finish
+  leaves a commit and hand-off. Nothing changes it.
+  Reason: builders once stopped unseen with days left. Held in part by `scripts/stalled.mjs`, which flags
+  a day without a push or merge despite available lines and no such notice from the owner's account.
+- **One yes covers a whole job** (#1413, point 2). Deliver integrated, working software across
+  the approved roadmap. Apply "Owner decisions" (`tasks/tools.md`) before escalating. Report
+  outcomes where the work happens.
+  - Show each delayed operation's dependency and evidence (failure, demonstrated inability,
+    binding platform limit, mandatory procedure, material risk or owner instruction). Try safe
+    authorised operations. Preferences alone, speculation and missing optional capabilities hold
+    nothing. Remove self-imposed barriers at source, pursuing authorised amendments through the
+    required process. Keep all protections, independent judgment and review, permission prompts,
+    floor rule 14 and explicit holds.
+  - Clear the critical path first. Continue independent implementation and integration across
+    pull requests, releases and the approved roadmap. Records, research and peripheral work cannot
+    replace delivery. Justify extra steps, sessions, tests and investigations with evidence. Reuse
+    matching proof unless inputs change, a defect warrants a rerun or a binding duty requires one.
+  - Unless done or required to stop, suspend only with concise, verifiable evidence for every block,
+    all reasonable authorised remedies and amendments tried or ruled out and no productive work
+    left, including independent features and integration. If only the owner can act, await that action.
+  - Nothing changes it. Reason: one blocked step can stall an entire roadmap. Held by nothing yet.
 - **Where the agents run side by side** (floor rule 18), it starts every session through the tool that runs them, each
   in a clone of its own, and wakes when one's state changes.

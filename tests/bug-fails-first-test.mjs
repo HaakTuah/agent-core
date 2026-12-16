@@ -7,17 +7,18 @@
 // never finished; and its --bugs step through a stand-in gh, writing the bugs to its output, and with them a feature's
 // issue whose "Done when" names a test written first as its proof (tasks/done-when.md; #1109), and a bug left unasked
 // where the change is of test files alone, with at most the baseline entries their `not run:` lines need (#2403), and its
-// description holds the line "No test:" (#2205). Node's own modules and
-// git.
+// description holds the line "No test:" (#2205). The runs together leave time for setup (#2221).
+// Node's own modules, the YAML package and git.
 //
 //   node tests/bug-fails-first-test.mjs
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { MOST } from "../scripts/pr-bugs.mjs";
-import { bugsOf, readsNone, runnable, skipsAlone, testFirst, verdict } from "../scripts/bug-fails-first.mjs";
+import { bugsOf, copyAt, readsNone, runnable, skipsAlone, testFirst, verdict } from "../scripts/bug-fails-first.mjs";
 import { NOT_RUN } from "../scripts/not-run.mjs";
 import { entryOf } from "../scripts/done-when.mjs";
 import { takeAway } from "../scripts/mutate.mjs";
@@ -81,7 +82,7 @@ const tmp = scratchDir("bug-fails-first-test-");
 const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
 const git = (...a) => execFileSync("git", a, { cwd: tmp, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 const put = (f, t) => { fs.mkdirSync(path.dirname(path.join(tmp, f)), { recursive: true }); fs.writeFileSync(path.join(tmp, f), t); };
-const runIt = (extra = {}) => { const r = spawnSync(process.execPath, [script, "--run"], { cwd: tmp, env: { ...env, ...extra }, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
+const runIt = (extra = {}, args = []) => { const r = spawnSync(process.execPath, [...args, script, "--run"], { cwd: tmp, env: { ...env, ...extra }, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
 // (a pull request's branch merged into the base, as GitHub checks one out: HEAD^1 the base, HEAD^2 its head)
 const merged = (branch, change) => {
   git("checkout", "-q", "main"); git("checkout", "-q", "-b", branch); change(); git("add", "-A"); git("commit", "-q", "-m", branch);
@@ -103,6 +104,38 @@ ok(git("worktree", "list", "--porcelain").split("\n").filter(l => l.startsWith("
 merged("passes-first", () => { put("src/sum.mjs", "export const sum = xs => xs.reduce((a, b) => a + b, 0);\n"); put("test/old.test.mjs", test("sum([]) !== 0 || sum([5]) === 6")); });
 r = runIt();
 ok(r.status === 1 && /test\/old\.test\.mjs on the base: passed/u.test(r.out) && mended(r.out, { from: projectOf() }), "a changed test that passes on the base fails the check, saying its mend", r.out);
+
+// #2221: hand the check a clock that expires each test immediately unless its turn is given a duration.
+// The actual child decides the result of a run that fits. Only the check loads the clock.
+merged("six-slow", () => {
+  for (let i = 1; i <= 6; i++) put(`test/slow${i}.mjs`, test(i === 5 ? "sum([1]) !== 1" : "false"));
+  put("clock.mjs", `
+    let now = 0;
+    Date.now = () => now;
+    const times = JSON.parse(process.env.TIMES);
+    globalThis.setTimeout = (expire, limit) => {
+      console.log("allow", limit);
+      const took = times.shift() ?? limit;
+      now += Math.min(took, limit);
+      if (took >= limit) queueMicrotask(expire);
+    };
+  `);
+});
+const slow = (...times) => runIt({ TIMES: JSON.stringify(times) }, ["--import", "./clock.mjs"]);
+const allowed = out => [...out.matchAll(/^allow (\d+)$/gmu)].map(m => Number(m[1]) / 1000).join();
+r = slow();
+const cap = parseYaml(fs.readFileSync(new URL("../.github/workflows/own-description.yml", import.meta.url), "utf8")).jobs.bugs["timeout-minutes"];
+const total = allowed(r.out).split(",").reduce((sum, seconds) => sum + Number(seconds), 0);
+ok(total > 0 && total <= (cap - 10) * 60, "the runs leave ten minutes of the bugs job for setup and cleanup", total);
+ok(r.status === 1 && allowed(r.out) === "300,300,300,300" && [5, 6].every(i => r.out.includes(`not run on the base: test/slow${i}.mjs`))
+  && /FAIL .*incomplete.*Mend: .*budget/u.test(r.out) && mended(r.out, { from: projectOf() }),
+  "six timeouts would take the whole job: four use the budget, both remaining files are named and proof fails with its mend", r.out);
+r = slow(299000);
+ok(r.status === 1 && allowed(r.out) === "300,300,300,300,1" && /slow5.mjs on the base: stopped at its limit of 1 s/u.test(r.out)
+  && r.out.includes("not run on the base: test/slow6.mjs"), "a pass spends time too, the last run gets just the second left and its timeout proves nothing", r.out);
+r = slow(299000, null, null, null, 999);
+ok(r.status === 0 && allowed(r.out) === "300,300,300,300,1" && /slow5.mjs, .*fails on its base/u.test(r.out) && !r.out.includes("slow6"),
+  "a failure just inside the budget decides despite the earlier timeouts", r.out);
 
 merged("two-fail-first", () => { put("src/sum.mjs", "export const sum = xs => xs.reduce((a, b) => a + b, 0);\n"); put("test/t1.test.mjs", test("sum([1]) !== 1")); put("test/t2.test.mjs", test("sum([2]) !== 2")); });
 r = runIt();
@@ -169,9 +202,11 @@ ok(spawnSync(process.execPath, [script, "--bugs", "--output", "--run"], { cwd: t
 {
   const scratch = path.join(tmp, "taken"), outside = path.join(tmp, "kept");
   fs.mkdirSync(path.join(scratch, "base"), { recursive: true }); fs.mkdirSync(outside, { recursive: true }); fs.writeFileSync(path.join(outside, "f"), "x");
+  const copies = [];
+  copyAt(tmp, "HEAD", [], scratch, [], copies);
   const link = path.join(scratch, "base", "node_modules");
   fs.symlinkSync(outside, link, "junction");
-  takeAway([path.join(scratch, "base")], scratch, [link], tmp);
+  takeAway(copies, scratch, [link], tmp); // the base reads the root from the fourth argument
   ok(!fs.existsSync(scratch) && fs.existsSync(path.join(outside, "f")), "the links a copy made are taken away before it, though the copy was never finished, and what they lead to is left");
 }
 

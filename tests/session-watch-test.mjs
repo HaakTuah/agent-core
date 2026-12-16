@@ -39,6 +39,8 @@ const named = (all, options = {}) => watch(read(all), { now: NOW, point: POINT, 
     record("session_G7", { bucket: "SESSION_STATUS_BUCKET_WORKING", at: ago(300) })]);
   ok(b.named.length === 1 && b.named[0].id === "session_F6" && /waiting on a person for 31 minutes/.test(b.named[0].past[0]),
     "a session blocked over 30 minutes is named, in either form of the state; one blocked 30 minutes, or working however long since its last event, is not", JSON.stringify(b));
+  ok(lines(b, 3)[0]?.includes("verify the prompt before escalation"),
+    "a blocked state prompts investigation, never an automatic request to the owner");
   const all = named([record("session_H8", { used: 600_000, cost: 136.58, bucket: "blocked", at: ago(45) })]);
   ok(all.named[0]?.past.length === 3, "a session past every mark names each", JSON.stringify(all));
   const mark = named([record("session_I9", { used: 140_000, threshold: 150_000 }), record("session_J0", { used: 130_000, threshold: 150_000 }),

@@ -82,11 +82,13 @@ The index, and how an item is written: `archive/instructions.md`.
 60. **3 November 2026** (Amarna Letters, item 214; for both games). Asked: what expert best practices on this kind of
     agent flow recommend, whether any diverge from how it is done here, and what they say about a cap on subagents.
     Decided: everything divergent from expert best practices is implemented, thoroughly and perfectly.
+    Changed by: #2697.5.
 
 61. **3 November 2026** (Amarna Letters, item 215; for both games). Asked: whether these findings were accounted for,
     and whether the setup is optimal now. Decided: agreed to all. The owner added a question: if Anthropic regularly
     runs up to 5 on the main lane, and Codex caps at 6, whether one of those should also be allowed, with clearer
     thresholds defined instead, as the best practices show.
+    Changed by: #2697.5.
 
 62. **3 November 2026** (Amarna Letters, item 216; for both games). Asked: how the owner's repositories schedule weekly
     and monthly checks. Decided: they start from the first milestone of each week, by the calibration log; approved.
@@ -205,3 +207,4 @@ The index, and how an item is written: `archive/instructions.md`.
     version, so that an old version is never got by accident. The owner asked who does round 3, since neither the snakes
     nor the Amarna orchestrator can work in the agent-rules repository, and yet the owner is told not to start any new
     Claude Code session for it.
+    Changed by: #2649.3.

@@ -1,5 +1,6 @@
 {
   "rule": "floor/topics/what-ships.md: A package found bad goes at once",
   "behind": [252],
-  "number": "correction: rule missing; outcome: robust; rare harm"
+  "number": "correction: rule missing; outcome: robust; rare harm",
+  "noCheck": "the project need not record when a session learned the package was malicious or what its private message to the owner covered"
 }

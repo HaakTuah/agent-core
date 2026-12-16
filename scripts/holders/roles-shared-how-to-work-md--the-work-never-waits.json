@@ -1,4 +1,6 @@
 {
   "rule": "roles/shared/how-to-work.md: The work never waits",
-  "behind": [134, 144]
+  "behind": [134, 144, "#2697.2", "#2697.9"],
+  "number": "correction: does not work; outcome: fast",
+  "holder": "check: tests/reading-project-test.mjs, in part"
 }

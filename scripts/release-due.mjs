@@ -27,6 +27,7 @@ import { aCommit, aLogin, aRepository, oneLine, parseBounded } from "./guards.mj
 import { LARGEST, linesOf } from "./queue.mjs";
 import { TRIAL, TRIAL_BRANCH, trialAt } from "./release-trial.mjs";
 import { TESTS, fullRun } from "./full-tests.mjs";
+import { MAIN_LEG, TRIED_LEG } from "./main-checks.mjs";
 import { OWN, RELEASE, going, held } from "./releases.mjs";
 import { cutWay } from "./release-way.mjs";
 import { writersOf } from "./review-writers.mjs";
@@ -103,10 +104,6 @@ const waiting = r => going(r) || r === "no check has passed on it yet";
 // One that says the list was not read whole.
 const unreadList = r => /could not be read|were read$/u.test(r);
 
-// The jobs of the release workflow that run the upgrade test on Windows: on the commit its trial tried, where that is
-// not main's newest, and on main's newest (.github/workflows/release.yml, the job upgrade's name).
-const TRIED_LEG = /^upgrade \(windows-latest, [\w-]{1,40}, the release\)$/u;
-const MAIN_LEG = /^upgrade \(windows-latest, [\w-]{1,40}, main\)$/u;
 const DONE = ["success", "skipped", "neutral"];
 
 // #2376, point 2: why the commit tried, `tried`, has a fault of its own that main's newest commit, `tip`, is clear of, so

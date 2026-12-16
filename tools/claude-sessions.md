@@ -2,7 +2,7 @@
 
 Read by whoever starts a session of its own in Claude Code, or asks whether one goes on once the one that started
 it is archived: the kind `way`
-(the rule this line answers: the core's `core-changes/tools.md`, #492).
+(the rule in the core's `core-changes/tools.md`, core #492).
 
 - *Starts a session:* yes. A project's conversation starts each of its threads as a session of its own, with its own
   context, usually in the cloud, which reports back to it when it finishes; and `claude --cloud "<the brief>"`, from a
@@ -12,26 +12,26 @@ it is archived: the kind `way`
   starts one stands on its line *Task:* (`tasks/ways.md`). Its documentation (code.claude.com, the pages "Claude Code on
   the web" and "Projects"), read on 20 November 2026.
 - *At the first level* (`tasks/ways.md`, "An orchestrator's successor is started at the first level"): none, since
-  none yet starts one that can work the queue (#1873), so the orchestrator starts its successor with `create_session`,
+  none yet starts one that can work the queue (core #1873), so the orchestrator starts its successor with `create_session`,
   one level below itself. `get_session`'s `lineage` gives a session's depth against a limit
   of 8, one started with `create_session` standing one below its starter. A one-shot scheduled task that starts a new
   session when it fires (`create_trigger`, with `run_once_at` and `create_new_session_on_fire`), which disabled itself
   once fired, started one with no parent, its origin the scheduled task, but with no repository and without the tools
-  that start, read or message sessions, its own message to another session refused: read on 30 November 2026 (#1858).
+  that start, read or message sessions, its own message to another session refused: read on 30 November 2026 (core #1858).
 - *Condenses at:* the point the project sets through `autoCompactWindow` in `.claude/settings.json`, which is the
   context window, not the point: Claude Code condenses at the window less its 20,000 reserve, times the percentage in
   `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, which Claude's cloud sets to 80 in its sessions (no variable of the owner's sets
   it), so the kit's 270,000 condenses there at 200,000 (three sessions' records on 5 December 2026,
   `autocompact_state.threshold`, all from that one environment: a window of 200,000 gave 144,000, 270,000 gave
-  200,000, the model's own 1,000,000 gave 784,000; at least 100,000; #2159). Where the variable is unset it condenses
+  200,000, the model's own 1,000,000 gave 784,000; at least 100,000; core #2159). Where the variable is unset it condenses
   at the window less 33,000, as its documentation gives it (400,000 at about 367,000; not measured here), so 270,000
   makes about 237,000, which `session-cost.mjs` names as the point; a window of 233,000 would make 200,000 there and
   170,400 in the cloud, so the kit keeps 270,000 and a project outside the cloud reads its own point from a
   session's record. One earlier reading is of another kind: a window of 100,000 condensed with about 79,000 in
-  context (#2154: the context at the condense, counted from the cost lines, not a threshold), not reconciled here. A `SessionStart` hook with the matcher `compact`, which fires after an
-  automatic condense (checked on Claude Code 2.1.337, three in a row: #2154), puts its hand-off back in its context
-  (`roles/shared/work-flow.md`, "A
-  session condenses and goes on"). A session no repository's settings reach, as one with several repositories (the
+  context (core #2154: the context at the condense, counted from the cost lines, not a threshold), not reconciled here.
+  A `SessionStart` hook with the matcher `compact`, which fires after an automatic condense (checked on Claude Code
+  2.1.337, three in a row: core #2154), puts its hand-off back in its context (`roles/shared/work-flow.md`,
+  "A session condenses and goes on"). A session no repository's settings reach, as one with several repositories (the
   adviser, a release's trial), takes it from the cloud environment's variable `CLAUDE_CODE_AUTO_COMPACT_WINDOW`,
   which Claude Code reads before the setting: set once per account, it holds no secret. Its point is not the
   setting's (280000 made 257,600, which is no part of the reading above), so the value that lands at about 200,000 is
@@ -43,7 +43,7 @@ it is archived: the kind `way`
   5 December 2026.
 - *Reads a page for another session:* by the helper of the type `web-fetch`, built into Claude Code, which the adviser
   starts with the Agent tool, its prompt the address, the questions and the rule's limits alone (`tasks/ways.md`, "A
-  host the network refuses is read by the adviser"; #2306). It calls WebFetch and sends back its answer; the list of
+  host the network refuses is read by the adviser"; core #2306). It calls WebFetch and sends back its answer; the list of
   helper types a session is given names it with WebFetch as its one tool. A type defined under that name (a
   project's, the account's, a plug-in's or the start's own) is not the one meant, and the list does not tell the two
   apart: before its first such read the adviser looks for a definition of that name where its session can read

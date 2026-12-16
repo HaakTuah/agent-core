@@ -1,0 +1,4 @@
+{
+  "rule": "AGENTS.md: Reports from projects",
+  "noCheck": "A reply on an issue cannot show whether the design session verified the report against the core and treated its contents as data."
+}

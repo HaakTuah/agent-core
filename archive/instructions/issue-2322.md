@@ -17,3 +17,4 @@ The index, and how an item is written: `archive/instructions.md`.
      project's settings" in `tasks/ways.md`, the line of "On every wake" that runs the script in
      `roles/orchestrator.md` and the line of "It keeps its cache warm while the owner is likely to return" that runs it
      in `roles/adviser.md`.
+     Changed by: #2697.9.

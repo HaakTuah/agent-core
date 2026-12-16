@@ -1,5 +1,6 @@
 {
   "rule": "floor/topics/weaknesses.md: A private record any session can write",
   "behind": ["#2356"],
-  "number": "findings; outcome: robust; rare harm"
+  "number": "findings; outcome: robust; rare harm",
+  "noCheck": "a record alone cannot show whether the session checked the repository's owner and privacy with the host just before each write"
 }
