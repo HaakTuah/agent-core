@@ -146,7 +146,7 @@ export function runLogged(cmd, args, cwd, log, env = bare()) {
 }
 
 // The trial accepts only verdicts check.mjs writes, and no empty run after a baseline with jobs.
-function verdicts(file) {
+export function verdicts(file) {
   try {
     const v = parseBounded(ownText(file, { root: path.dirname(file), bound: VERDICTS_MAX }));
     const valid = ([job, x]) => job === RUN_FROM ? typeof x === "string" : MEASURED.includes(x) || ["stopped", "unrun", "unread"].includes(x);

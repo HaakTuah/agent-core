@@ -19,7 +19,8 @@ import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { npmWithCache, root, scratch, scratchEnv, tally } from "../scripts/scratch-core.mjs";
 import { npmOnce } from "../scripts/npm-once.mjs";
-import { trial, trialRecord } from "../scripts/release-trial.mjs";
+import { trialRecord } from "../scripts/release-trial.mjs";
+import { verdicts as dailyVerdicts } from "../scripts/daily-try.mjs";
 
 const { ok, done } = tally();
 const win = process.platform === "win32";
@@ -415,11 +416,10 @@ ok(r.status === 1 && r.out.includes("core-manifest.md is not in the commit") && 
       && rest.every(id => stopped.v[`calls.yml/${id}`] === "stopped") && stopped.out.includes("so no other check runs"),
       `core.yml stops all other calls and own jobs (${mode})`, JSON.stringify(stopped.v));
   }
-  // No sync reading, so the parser stops before any host call or write.
+  // The daily runner reads the checker's files before sending only the counts to the trial.
   const invalid = path.join(tmp, "unknown-verdict.json");
   fs.writeFileSync(invalid, JSON.stringify({ "calls.yml/job": "unknown" }));
-  const refusal = after => trial([pin, file, after], why => why);
-  ok(refusal(file).includes("with no --sync") && refusal(invalid).includes("is no run's verdicts"),
-    "the trial accepts the checker's verdict file and still refuses unknown verdicts");
+  ok(JSON.stringify(dailyVerdicts(file)) === JSON.stringify(v) && dailyVerdicts(invalid) === null,
+    "the daily try accepts the checker's verdict file and still refuses unknown verdicts");
 }
 done("the core's checks from plain git");
