@@ -5,6 +5,8 @@
 // (.github/workflows/tests.yml).
 //
 //   node tests/shape-runs-test.mjs
+import { MARK } from "../scripts/guards.mjs";
+import { ruleOf } from "../scripts/printer.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -13,7 +15,7 @@ import { BOUND, standing } from "../scripts/shape-files.mjs";
 import { fileURLToPath } from "node:url";
 import { mended as mendedFrom } from "../scripts/mend.mjs";
 import { checkout, copied, OWN_SCRIPT } from "../scripts/core-path-scratch.mjs";
-import { projectOf, removeScratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
+import { projectOf, removeScratch, root, scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { config, csLong, long, same, two, fn, nested, loose, listed, stale, dn, paired, pairs } from "../scripts/shape-scratch.mjs";
 
 const { ok, done } = tally();
@@ -26,6 +28,15 @@ const git = (...args) => execFileSync("git", ["-c", "user.name=test", "-c", "use
 const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
 const run = (args, env = {}) => { const r = spawnSync(process.execPath, [script, ...args], { cwd: dir, encoding: "utf8", env: { ...process.env, SHAPE_BASE: "", ...env } }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
 const commit = what => { git("add", "-A"); git("commit", "-q", "-m", what); };
+// Read the same marked report as the printer, rendering it against the core's own registry (#1912).
+async function delivered(args, base = "") {
+  const mark = "ab".repeat(16);
+  const { status, out } = run(args, { SHAPE_BASE: base, [MARK]: mark });
+  const reports = out.split("\n").filter(l => l.startsWith(mark + "::rules::"));
+  const report = reports.length === 1 ? reports[0].slice(mark.length + "::rules::".length) : undefined;
+  const text = await ruleOf(process.execPath, [script], root, report);
+  return { out, text, failed: status === 1 && out.includes("Mend: ") };
+}
 git("init", "-q", "-b", "main");
 put("src/rules/index.js", `${long("tall", 100)}export const one = 1;\n`);
 put("src/view/index.js", "import { one } from '../rules/index.js';\nexport const two = one + 1;\n");
@@ -54,6 +65,9 @@ put("core/scripts/copied.js", long("theCores", 200));
 r = run([], { SHAPE_BASE: "before" });
 ok(r.status === 1 && mended(r.out) && /1 function passes a mark/.test(r.out) && /more\.js#another/.test(r.out) && !/inATest|theCores/.test(r.out) && /once the project's own config names it under "tests"/.test(r.out),
   "and a pull request that adds a function past a mark fails, with its mend; a test's and the core's copy are not read", r.out);
+const firstFailure = await delivered([], "before");
+ok(firstFailure.failed && firstFailure.text.includes("holds the rule below") && firstFailure.text.includes("A function is held to three marks")
+  && firstFailure.text.includes("What the session scripts/shape.mjs stopped does"), "the starter kit gives the function rule alone, then the session's rule", firstFailure.text);
 for (const f of ["src/rules/more.js", "src/rules/more.test.js", "core"]) fs.rmSync(path.join(dir, f), { recursive: true });
 r = run(["checks/shape.json"]);
 ok(r.status === 1 && mended(r.out), "a config named and not there fails, with its mend", r.out);
@@ -72,6 +86,23 @@ put("src/rules/clock.js", "import { two } from '../view/index.js';\nexport const
 put("src/rules/index.js", `import './clock.js';\n${long("tall", 100)}export const one = 1;\n`);
 r = run([], { SHAPE_BASE: "base" });
 ok(r.status === 1 && mended(r.out) && /crosses from one system/.test(r.out) && /lies? on a cycle/.test(r.out) && /reads the clock/.test(r.out), "a pull request that adds an import across a boundary, a cycle and the rules' own clock fails, each with its mend", r.out);
+put("src/rules/extra.js", "// Changed: sample\nexport const one = 1;\n");
+const many = await delivered([], "base");
+ok(many.failed && many.text.includes("holds the 2 rules") && many.text.includes("Between systems, absolute for new code")
+  && many.text.includes("A comment says why the code is so"), "a comment and three boundary failures give both rules, each once", many.text);
+put("src/loose.js", "export const x = 1;\n");
+const mixed = await delivered([], "base");
+ok(mixed.failed && mixed.out.includes("in no system") && mixed.text && mixed.text === await ruleOf(process.execPath, [script], root),
+  "an additional failure outside the grouped breaches keeps the full set", mixed.out);
+for (const f of ["src/rules/extra.js", "src/loose.js"]) fs.rmSync(path.join(dir, f));
+put("tests/probe.js", "export const now = Date.now();\n");
+put("checks/reach.json", config({ code: ["tests"], tests: ["tests"] }));
+const clock = await delivered(["checks/reach.json"]);
+ok(clock.failed && clock.text.includes("holds the rule below") && clock.text.includes("A test reaches a real clock"),
+  "a test's clock gives the test rule alone", clock.out);
+for (const f of ["tests/probe.js", "checks/reach.json"]) fs.rmSync(path.join(dir, f));
+const badOption = await delivered(["--sideways"]);
+ok(badOption.failed && badOption.text === "", "an unknown option gives the mend without rules", badOption.out);
 fs.rmSync(path.join(dir, "src/rules/clock.js"));
 put("src/rules/index.js", `${long("tall", 80)}export const one = 1;\n`);
 r = run([], { SHAPE_BASE: "base" });

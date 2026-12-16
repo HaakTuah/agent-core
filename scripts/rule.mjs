@@ -291,7 +291,7 @@ export function context(cwd = process.cwd(), root = ROOT) {
 function failedRules(applicable, ctx, check, report) {
   const holders = named(ROOT).named;
   const fallback = () => ofCheck(applicable, holders, check);
-  if (!report || !["scripts/pr-description.mjs", "scripts/size.mjs", "scripts/security-review.mjs", "scripts/general.mjs", "scripts/holders.mjs"].includes(check)) return fallback();
+  if (!report || !["scripts/pr-description.mjs", "scripts/size.mjs", "scripts/security-review.mjs", "scripts/general.mjs", "scripts/holders.mjs", "scripts/shape.mjs"].includes(check)) return fallback();
   let keys;
   try { keys = parseBounded(report); } catch { return fallback(); }
   if (!Array.isArray(keys)) return fallback();
