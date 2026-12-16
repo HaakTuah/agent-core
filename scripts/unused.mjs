@@ -11,6 +11,9 @@
 //   a pull request merges into (UNUSED_BASE), a baseline that holds more than that branch's does fail;
 // - a run that read nothing says so and why, and fails in the core; in a copy, which holds no tests/ and no knip, it
 //   says it did not run and passes, since "nothing locks a project" (core-changes/projects.md).
+// Last line: yes.
+// Done: reject an invalid config or baseline, findings above the baseline, a baseline above the target branch's
+// even when the target uses the former path, and a core run that read nothing.
 //
 //   node scripts/unused.mjs tests/unused/unused.json [--write]
 //
