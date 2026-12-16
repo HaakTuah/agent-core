@@ -167,7 +167,7 @@ The owner agreed to all twelve on 17 November 2026, and to the challenge's seven
    with actionlint, and knip after the linter. The challenge's seven widen these: TruffleHog beside gitleaks, ghalint
    and poutine beside zizmor and actionlint, promptfoo in the harness's trial; and they add, ahead of the first such
    tool, the **try** of its fetcher, a registry's own lock file first (#654), and the **try**s of the rulesets as the
-   host's JSON and of ccusage under the cost line.
+   host's JSON and of ccusage under the cost line. For the latter see the [comparison and decision](inventory/jobs/080-what-a-session-runs-by-hand.md).
 2. The reading under the package checks: **replace** with `npm sbom`; **try** nuget-license and the SDK's own list.
 3. The packages, installed from the core's lock file (#654): as #486's inventory and #519's path have them.
 4. The form the rules are delivered in: **try** the skill format (#534, point 8), weighing each tool's own rule files

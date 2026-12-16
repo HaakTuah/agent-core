@@ -17,6 +17,8 @@
 // branches' names; a tally no run has touched for 90 days is removed. Node's own modules and git.
 //
 //   node core/scripts/session-cost.mjs
+//   node core/scripts/session-cost.mjs --usage
+//        one launcher snapshot on stdin instead of any local record or branch (usage.mjs, #534)
 //   node core/scripts/session-cost.mjs --helper <mark>
 //        a helper's own line, of the one helper record that holds the mark its brief gave it (a reviewer's: #2463), no
 //        tally kept; nothing where no record or more than one holds it
@@ -30,7 +32,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { MIB, ownText } from "./own-read.mjs";
+import { MIB, inputText, ownText } from "./own-read.mjs";
+import { usageLine } from "./usage.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -311,7 +314,10 @@ if (started(import.meta.url)) {
     const home = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude");
     const file = tallyOf(home, process.env.CLAUDE_CODE_SESSION_ID);
     const at = process.argv.indexOf("--condenses"), given = process.argv[at + 1] ?? "", helper = process.argv.indexOf("--helper");
-    if (helper >= 0) {
+    if (process.argv.includes("--usage")) {
+      const out = process.argv.length === 3 && usageLine(inputText({ bound: MIB }));
+      if (out) console.log(out);
+    } else if (helper >= 0) {
       const mark = process.argv[helper + 1] ?? "";
       if (!MARK_SHAPE.test(mark)) {
         console.error(ownMend`FAIL: --helper needs the mark its brief gave it after it, 6 to 80 letters, digits, dots, dashes or underscores. Mend: give that mark, as review-2481-c4ddc68`);

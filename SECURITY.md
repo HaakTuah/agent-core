@@ -436,6 +436,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      three times at most) and once sent counted by the API's own count, or by its bytes and its output's limit where
      its answer gives none, so the cap is passed by one request's at most; hostile tests:
      `tests/model-check-test.mjs`.
+   - one observed usage report supplied by a launcher to `scripts/session-cost.mjs --usage`
+     (`scripts/usage.mjs`). It matches the intended UUID and emits only a fixed source and token
+     counts. It calls no account and retains no report. Limits: 1 MiB on stdin, 200 levels of JSON,
+     80 characters per label and safe nonnegative integers. Hostile tests: `tests/usage-test.mjs`,
+     `tests/session-cost-test.mjs`.
    - a Claude Code session's own record, the transcript whose path the hook's input gives, with tool results and so
      outsiders' text in it, and that input, which Claude Code writes: read by the merge-report hook
      (`scripts/merge-report.mjs`; #1181, #2073), run from `main`'s copy as text, so past the shared reader below, which

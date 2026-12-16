@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { BEGUN, branches, context, contextLine, cost, keep, keptIn, line, MARGIN, MARK, markOf, MIN_MARK, NO_BRANCH, ownRecord, pointOf, pullBranch, records, setPoint, split, splitIn, tallyOf, variablePoint } from "../scripts/session-cost.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { loadedBy, root, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -50,6 +50,25 @@ r = run({ CLAUDE_CONFIG_DIR: tmp });
 ok(r.status === 0 && r.stdout === "" && r.stderr === "", "with no session id it prints nothing and exits 0");
 r = run({ CLAUDE_CONFIG_DIR: path.join(tmp, "nowhere"), CLAUDE_CODE_SESSION_ID: session });
 ok(r.status === 0 && r.stdout === "" && r.stderr === "", "with no record it prints nothing and exits 0");
+
+// A synced copy with its scripts alone. A launcher snapshot cannot borrow or update the Claude tally.
+{
+  const dir = path.join(nowhere, "core", "scripts");
+  fs.mkdirSync(dir, { recursive: true });
+  for (const name of loadedBy("session-cost.mjs")) fs.copyFileSync(path.join(root, "scripts", name), path.join(dir, name));
+  const raw = JSON.stringify({ expectedId: session, source: "codex-account", snapshot: {
+    threadUsage: { threadId: session, groups: [{ totalTokens: 600 }] } } });
+  const before = fs.readFileSync(tallyOf(tmp, session), "utf8");
+  const read = (input, ...extra) => spawnSync(process.execPath, ["core/scripts/session-cost.mjs", "--usage", ...extra],
+    { encoding: "utf8", input, cwd: nowhere, env: { CLAUDE_CONFIG_DIR: tmp, CLAUDE_CODE_SESSION_ID: session } });
+  const bound = 1 << 20;
+  const enough = read(raw.padEnd(bound));
+  ok(enough.status === 0 && !enough.stderr && enough.stdout.trim() === "Observed tokens (Codex thread estimate): input unknown, read unknown, written unknown, output unknown, reasoning unknown, total 600." &&
+    read(raw).stdout === enough.stdout, "a copied CLI reads a snapshot at the bound without any package, replaying it changes no amount");
+  ok([read(raw.padEnd(bound + 1)), read(raw, "--context"), read(""), read("private")].every(result =>
+    result.status === 0 && !result.stdout && !result.stderr) && fs.readFileSync(tallyOf(tmp, session), "utf8") === before,
+  "oversize, mixed modes, missing input or malformed JSON give no line and never fall back to or update Claude");
+}
 
 // A helper's own line (#2463): the one helper whose brief holds the mark, never the session's own record, nor a helper
 // that met the mark only later in its work.
