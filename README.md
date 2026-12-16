@@ -91,9 +91,10 @@ Set `repo` to `owner/name`, `run_id` to the workflow run ID and `pr` to the pull
 core's own checkout, use `node scripts/ci-observations.mjs`. With older `gh`, omit `--slurp` and pipe
 the pages through `jq -s` with `pipefail` enabled. The script accepts pages combined from several
 selected runs. It reports summed job seconds, wall spans including idle gaps, and gaps in the
-evidence. `snapshotCoverage` checks the supplied export against its own job counts, attempt numbers
-and timestamps. Later attempts or other runs may be missing. The script reports each run's head SHA
-when the supplied valid hashes agree. PR coverage stays partial and billing is outside the measurement.
+evidence. The repository and pull request number label the caller's selection. `snapshotCoverage`
+checks the supplied export against its own job counts, attempt numbers and timestamps. Later attempts
+or other runs may be missing. The script reports each run's head SHA when the supplied valid hashes
+agree. PR coverage stays partial and billing is outside the measurement.
 
 ## Which tools work together
 

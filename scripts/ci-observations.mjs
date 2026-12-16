@@ -8,6 +8,7 @@
 //   node scripts/ci-observations.mjs <owner/repo> <pr> < jobs.json
 import { aCommit, aRepository, parseBounded } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
+import { own } from "./own-mend.mjs";
 import { inputText } from "./own-read.mjs";
 import { started } from "./started.mjs";
 
@@ -109,14 +110,14 @@ if (started(import.meta.url)) {
   const [repo, pr, ...rest] = process.argv.slice(2);
   if (repo === "--help" && pr === undefined) console.log(USAGE);
   else if (rest.length || !aRepository(repo) || !/^\d+$/u.test(pr ?? "") || !positive(Number(pr))) {
-    console.error(`FAIL the repository or pull request number is invalid. Mend: give both when you run ${USAGE}`);
+    console.error(own`FAIL the repository or pull request number is invalid. Mend: give owner/name and a positive PR number to node core/scripts/ci-observations.mjs`);
     process.exitCode = 1;
   } else {
     try {
       const report = observations(repo, Number(pr), parseBounded(inputText()));
       console.log(JSON.stringify(report, null, 2));
     } catch {
-      console.error(`FAIL the jobs export could not be read. Mend: supply a GitHub jobs response or an array of job pages as JSON (up to 64 MiB) when you run ${USAGE}`);
+      console.error(own`FAIL the jobs export could not be read. Mend: pipe a GitHub jobs response or an array of job pages as JSON (up to 64 MiB) to node core/scripts/ci-observations.mjs`);
       process.exitCode = 1;
     }
   }
