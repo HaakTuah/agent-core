@@ -78,21 +78,31 @@ for (const name of fs.readdirSync(folder)) {
 const blind = report(...both, "--blind", "--seed", "one");
 ok(blind.status === 0, "blind packets for two waves", blind.out);
 if (blind.status !== 0) process.exit(1);
-for (const [id, labels] of [["13", "A R merged"], ["line-12", "A A2 R"]]) {
+for (const [id, labels] of [["13", "A R"], ["line-12", "A A2 R"]]) {
   const keyFile = copyFile("blind-key", `${id}.json`), key = read(keyFile), letters = Object.keys(key);
   const dir = copyFile("blind", id);
   ok(!keyFrom(key, id) && keyFrom(key, id, true) && Object.values(key).sort().join(" ") === labels
-    && fs.readdirSync(dir).length === 3 && letters.every(l => /^[U-Z]$/u.test(l) && !fs.readFileSync(path.join(dir, `${l}.diff`), "utf8").includes("hidden/")),
-  "only letters in each packet, the key apart, no setup change");
+    && !keyFrom({ ...key, X: "merged" }, id, true) && fs.readdirSync(dir).length === labels.split(" ").length
+    && letters.every(l => /^[U-Z]$/u.test(l) && !/hidden|tasks/u.test(fs.readFileSync(path.join(dir, `${l}.diff`), "utf8"))),
+  "only letters in each packet, the key apart, no setup or merged change");
   write(path.join(dir, "verdict.md"), `Rank: ${letters.join(", ")}\n`);
 }
-const counted = report(...both);
-ok(counted.status === 0 && counted.out.includes("Replays read: 5") && /- R against A: .*over 2 lines/u.test(counted.out)
-  && /- A2 against A: .*over 1 lines/u.test(counted.out) && !/- [BCD] against/u.test(counted.out),
-"one comparison over both waves and the noise over one pair", counted.out.slice(-1200));
+const verdicts = { test: { A: "pass", R: "fail" } }, faults = { 13: { A: true, R: false } };
+const results = path.join(tmp, "results");
+json(path.join(results, "staged.json"), verdicts);
+json(path.join(results, "faults.json"), faults);
+const noise = copyFile("A2-line-12"), different = copyFile("R-13");
+json(noise, { ...read(noise), model: "other", effort: undefined });
+json(different, { ...read(different), effort: "low" });
+const counted = report(...both, "--results", results);
+ok(counted.status === 0 && counted.out.includes("line-12 R against A: recorded labels match")
+  && counted.out.includes("13 R against A: unmatched (effort)") && counted.out.includes("line-12 A2 against A: unmatched (model, effort)")
+  && counted.out.includes("unverified") && counted.out.includes("Staged test:") && counted.out.includes("false"),
+"report each pair's labels separately and retain observations on unmatched assignments", counted.out.slice(-1200));
+ok(!/decision rule|ratio of totals|ahead|behind|dollars|Original\/rebuild/iu.test(counted.out)
+  && refused(report(...both, "--results", results, "--prices", "opus:4,5,0.2,20")), "no first-trial verdict or pricing for revised pairs");
 ok(decide([]).filter(l => /^- /u.test(l)).map(l => l.slice(2, l.indexOf(":"))).join() === "A2 against A,C against A,C against B,B against C,D against C",
   "the first trial still gets all four comparisons after noise");
-const verdicts = { test: { A: "pass", R: "fail" } }, faults = { 13: { A: true, R: false } };
 ok(stagedFrom(verdicts, true) && faultsFrom(faults, true) && !stagedFrom(verdicts) && !faultsFrom(faults)
   && !stagedFrom({ test: { ...verdicts.test, B: "pass" } }, true) && !faultsFrom({ 13: { ...faults[13], C: true } }, true)
   && !keyFrom({ U: "A", V: "R", W: "B" }, "13", true), "verdicts, faults and keys cannot mix trials");

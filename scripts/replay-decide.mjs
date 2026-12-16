@@ -116,11 +116,13 @@ export function blindingOf(lines, x, y) {
 // A record can omit effort. Keep such observations in the report, but two gaps cannot establish a match.
 // Pair each comparison separately so an incompatible A2, for example, never costs C a valid pair with A.
 const known = value => typeof value === "string" && WORD.test(value) && value.toLowerCase() !== "unknown";
+/** A match says only that the recorded assignments agree. */
+export const assignmentGaps = (x, y) => ["tool", "model", "effort"].filter(k => !known(x[k]) || x[k] !== y[k]);
 function pairsOf(lines, x, y) {
   const paired = [], excluded = [];
   for (const [id, line] of Object.entries(lines)) {
     if (!line[x] || !line[y]) continue;
-    const fields = ["tool", "model", "effort"].filter(k => !known(line[x][k]) || line[x][k] !== line[y][k]);
+    const fields = assignmentGaps(line[x], line[y]);
     if (fields.length) excluded.push(`Excluded ${id} (${fields.join(", ")}).`);
     else paired.push(line);
   }
@@ -196,7 +198,7 @@ export function comparisonLines(c, name = `${c.x} against ${c.y}`) {
 
 /** The decision's printout from the rows read and the staged cases' verdicts: the noise first, then each comparison at
  *  the smallest cost difference the noise leaves. */
-export function decide(rows, staged = {}, revised = false) {
+export function decide(rows, staged = {}) {
   const lines = linesOf(rows), noise = noiseOf(lines, staged);
   const out = ["The decision rule (the plan's \"The decision rule and the noise\"): X is ahead of Y where its quality is no worse and its cost lower; behind where its quality is worse or its cost higher; level where its quality is no worse and its cost level; else too few to tell.",
     "Pairs use recorded labels only. Effective settings are unknown. Exclusions name each line and the missing or differing tool, model or effort.",
@@ -204,6 +206,6 @@ export function decide(rows, staged = {}, revised = false) {
     ...comparisonLines(noise.comparison),
     noise.raised ? `The noise reads ${noise.comparison.verdict}, so the rule is too loose for it: the smallest cost difference that counts is raised from ${RULE.cost} to ${fmt(noise.cost, 3)} for every comparison below.`
       : `The smallest cost difference that counts stays ${RULE.cost}.`];
-  for (const [x, y] of revised ? [["R", "A"]] : COMPARISONS) out.push(...comparisonLines(compare(lines, staged, x, y, noise.cost)));
+  for (const [x, y] of COMPARISONS) out.push(...comparisonLines(compare(lines, staged, x, y, noise.cost)));
   return out;
 }

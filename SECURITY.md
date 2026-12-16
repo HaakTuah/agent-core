@@ -355,7 +355,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      `verdict.md`, read by the reader of the replays (`scripts/replay-read.mjs`); a record and a key only where each
      field read has its shape (`scripts/replay-record.mjs`: a number or a queue line's list of distinct issue numbers,
      whole commit names, words, A to D for the first trial or A and R for the further trial, A2 in either; a key's letters U to Z mapped once each to the
-     accepted setups and, for a pull request alone, the merged change, with no other label) and a record's setup and id
+     accepted setups and, for a first-trial pull request alone, the merged change, with no other label) and a record's setup and id
      are its folder's name, a replay's base its merge's first parent in the core's clone, the same merge in every
      setup and a commit after its start on the replay branch. For host measures the reader requires GitHub to give
      the pull number, a valid merge time and the exact merge. A contrary answer excludes that replay. With no answer the local diff stays
@@ -384,7 +384,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      alone, held to the tree it names, else removed. For the further trial each `--revised` names a start on main's
      first-parent line. One snapshot of main supplies the records under those starts, both commits' trees checked
      against the lists. Each revised copy names its wave and start. Only whole A and R pairs within a wave may be
-     counted or sent for blind judging. A review as text, only its count lines taken; a verdict as text, only its line "Rank:" where it names each letter of
+     reported or sent for blind judging. Revised packets and observations omit the merged answer. The report
+     distinguishes matched assignment labels from mismatches, without a decision or prices. A review as text, only its count lines taken; a verdict as text, only its line "Rank:" where it names each letter of
      its key once and its lines "Guess" each in its shape (`scripts/replay-judge.mjs`). A verdict counts only where
      every letter's saved diff matches the diff made again for that letter. The folder `--results` gives,
      which the trial's runner fills and no build writes in, refused where it lies inside the replays' folder or holds

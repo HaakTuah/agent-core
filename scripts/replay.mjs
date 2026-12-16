@@ -56,6 +56,8 @@
 //   --revised <start> selects the further trial on --setup, --line, --staged or --read. Use a full main SHA.
 //   Fetch both recorded setup commits first. Give --name A, R or A2. Repeat --revised only on --read,
 //   once for each wave in the folder. Omit it for the first trial. Record format in replay-start.mjs.
+//   Revised --read accepts --results without --prices. It gives descriptive observations only. Its blind packets
+//   exclude the merged answer. These tools alone do not freeze or redact issue text or verify trial isolation.
 //
 //   node scripts/replay.mjs --pick [--count N] [--since YYYY-MM-DD] [--before <commit>] [--seed S]
 //   node scripts/replay.mjs --setup <pr> --name <A to D, or A2> --tool <tool> --model <model family> [--effort <e>] --dir <folder> [--brief <file>]
@@ -463,7 +465,8 @@ function makeCopy(root, dest, o, { branch, base, brief, record, what }) {
   fs.writeFileSync(path.join(dest, "brief.md"), brief);
   fs.writeFileSync(path.join(dest, "replay.json"), `${JSON.stringify(recordOf({ ...o, ...record, base, start, brief: sha256(brief), made: new Date().toISOString() }), null, 2)}\n`);
   console.log([`Made ${dest}: a copy with no remote, on ${branch} at ${what}${start === base ? "" : `, the setup's list committed on it as ${start}`}; origin/main at ${start}, so its hooks print the setup's reading; brief.md and replay.json in it.`,
-    `Start the builder of setup ${o.setup} (${o.tool}, ${o.model}${o.effort ? ` at ${o.effort}` : ""}) in it, briefed with brief.md alone; its reviews go in reviews/ there, a file each in the posted form, its fix round's in reviews/fix/.`,
+    o.wave ? "Before any builder starts, verify material contrast, the frozen brief, isolation and independent observation."
+      : `Start the builder of setup ${o.setup} (${o.tool}, ${o.model}${o.effort ? ` at ${o.effort}` : ""}) in it, briefed with brief.md alone; its reviews go in reviews/ there, a file each in the posted form, its fix round's in reviews/fix/.`,
     ...(o.brief === null ? ["Its brief was made from the host's text now: the trial makes each build's brief once with --write-brief and every setup's copy with --brief, so each is briefed with the same text."] : [])].join("\n"));
 }
 

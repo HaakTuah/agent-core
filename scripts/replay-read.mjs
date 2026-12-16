@@ -1,7 +1,8 @@
 // The reading of replays (#1121; replay.mjs, beside this file, picks and sets them up): for each replay folder in the
 // folder given that holds a replay.json, what was merged set against the rebuild, the work it did twice, its reviews
 // and the blind verdicts on it, and, with --blind, the packets a blind judge reads; a queue line's build (replay.mjs's
-// --line) the same, with no merge to set it against. Per replay it reads
+// --line) the same, with no merge to set it against. The revised mode omits the merged change, host measures,
+// prices and first-trial decision. It reports individual observations and assignment gaps only. Per replay it reads
 //   paths and lines  `git diff --numstat` of the merged change (base to merge, in the core's clone) and of the rebuild
 //                    (the copy's start, its setup's list committed on the base, to `replay/<pr>`, or a line's
 //                    `line/<issues>`, in its copy), OWN_FILES left out, so the setup's own change is never the
@@ -43,7 +44,7 @@ import { leadsOut, parseBounded } from "./guards.mjs";
 import { duplicateKeys } from "./json-keys.mjs";
 import { ID, branchOf, idOf, keyFrom, recordFrom } from "./replay-record.mjs";
 import { LETTERS, VERDICT_FORM, judgedOf, lettersFor } from "./replay-judge.mjs";
-import { decide } from "./replay-decide.mjs";
+import { assignmentGaps, decide, linesOf } from "./replay-decide.mjs";
 import { listsOnMain, remadeStart } from "./replay-start.mjs";
 import { faultsFrom, measurements, openedIn, pricesFrom, readBytes, recordsIn, stagedFrom, startReading } from "./replay-results.mjs";
 import { checkRun, commandFor } from "./replay-run.mjs";
@@ -173,7 +174,7 @@ function reviewLines(rows) {
 
 /** The printout, from the rows read (one a replay, and one a merged pull request, its setup "merged"), what was not,
  *  the staged cases' verdicts and how often the judge named the merged change (mergedGuessed). */
-export function print(rows, unread, staged = {}, guessed = { named: 0, right: 0 }, revised = false) {
+export function print(rows, unread, staged = {}, guessed = { named: 0, right: 0 }) {
   const replays = rows.filter(r => r.setup !== "merged");
   const lines = new Map(replays.filter(r => r.pr === null).map(r => [r.id, r.line]));
   const followed = replays.filter(r => r.pr === null && typeof r.followUp === "boolean");
@@ -189,9 +190,32 @@ export function print(rows, unread, staged = {}, guessed = { named: 0, right: 0 
     groupLines(replays, r => r.tool, "tool"), "", groupLines(replays, r => r.model, "model"), "",
     ...(followed.length ? ["Queue follow-up (reported only)", ...followed.map(r => `${r.id} ${r.setup} ${r.tool}/${r.model}: ${r.followUp ? "yes" : "no"}, effort ${effortOf(r)}`), ""] : []),
     `The judge named one letter the merged change in ${guessed.named} packets holding it, rightly in ${guessed.right}.`, "",
-    ...decide(replays, staged, revised)];
+    ...decide(replays, staged)];
   if (unread.length) out.push("", `Not read: ${unread.join("; ")}`);
   return out.join("\n");
+}
+
+// The further trial asks about the procedure. Keep each observation, including unmatched assignments,
+// apart from the historical report, its prices, its comparisons with merged answers and its decision rule.
+function revisedReport(rows, staged) {
+  const out = ["Revised setups. Descriptive observations only. No decision on feasibility or adoption.",
+    "Tool, model and effort are recorded assignments. Effective settings, PR attribution and other controls are unverified.",
+    "A dash means unknown. Snapshot counts cover one session only. Rule bytes estimate reading. Neither demonstrates subscription savings."];
+  const table = [["line", "setup", "assigned tool/model", "effort", "added", "removed", "twice", "blocking", "fix blocking", "blind rank", "rule bytes", "later fault"]];
+  for (const [id, line] of Object.entries(linesOf(rows))) {
+    out.push(`${id} wave ${line.A.wave}, base ${line.A.base}`);
+    for (const setup of ["R", "A2"].filter(s => line[s])) {
+      const gaps = assignmentGaps(line[setup], line.A);
+      out.push(`${id} ${setup} against A: ${gaps.length ? `unmatched (${gaps.join(", ")})` : "recorded labels match"}`);
+    }
+    for (const r of Object.values(line)) {
+      table.push([id, r.setup, `${r.tool}/${r.model}`, effortOf(r), ...[r.added, r.removed, r.twice, r.blocking, r.fixBlocking, r.rank, r.read].map(fmt),
+        String(r.repeats ?? r.followUp ?? "-")]);
+      if (r.snapshot) out.push(`${id} ${r.setup} session only: ${r.snapshot.line ?? "shared snapshot, usage unknown"}`);
+    }
+  }
+  for (const [name, verdicts] of Object.entries(staged)) out.push(`Staged ${name}: ${JSON.stringify(verdicts)}`);
+  return [...out, grid(table)].join("\n");
 }
 
 // --- what reads git, gh and the files ---
@@ -281,7 +305,7 @@ const reviewFiles = (dir, round = "reviews") => { const at = path.join(dir, roun
  *  its cost, what it read and whether it repeats its merge's later fault. */
 export function readReplay(dir, record, source, runsOf = checkRun, check = null, results = null, { tip = tipOf(dir, record), original = null } = {}) {
   const diff = ["-c", "core.quotePath=true", "diff", "--numstat", "--no-renames"];
-  const merged = original ?? (record.merged ? numstatOf(git(source, [...diff, record.base, record.merged])) : null);
+  const merged = original ?? (record.merged && !record.wave ? numstatOf(git(source, [...diff, record.base, record.merged])) : null);
   const rebuilt = tip ? numstatOf(git(dir, [...diff, record.start, tip, "--", ".", ...EXCLUDED])) : null;
   const command = tip ? commandFor(source, record.base, check) : null;
   const checks = command ? checksOn(commitsOf(dir, record.start, tip), sha => runsOf(dir, sha, command)) : null;
@@ -481,9 +505,10 @@ export function readFolder(folder, source, host, runsOf = checkRun, check = null
     try {
       const tip = tipOf(dir, record), fault = faultOf(dir, record, source, startOf, tip);
       if (fault) throw new Error(fault);
-      const pull = confirmedPull(host, record, pulls);
+      const pull = waves ? null : confirmedPull(host, record, pulls);
       const answers = new Map(), trial = results && { ...results, snapshots, answers };
       const { mergedLines, ...row } = readReplay(dir, record, source, runsOf, check, trial, { tip, original: mergedOf.get(record.pr)?.lines });
+      if (waves) Object.assign(row, { wave: record.wave });
       checkReuse(row, answers, owners);
       rows.push(row);
       if (mergedLines) mergedOf.set(record.pr, { lines: { ...mergedLines, base: record.base }, pull, merged: record.merged });
@@ -499,7 +524,7 @@ export function readFolder(folder, source, host, runsOf = checkRun, check = null
 const inside = (folder, at) => { if (leadsOut(folder, at)) throw new Error(`${path.relative(folder, at)} leads out of the replay folder, through a link`); return at; };
 
 /** The blind packets: for each pull request replayed or queue line built in `folder`, <folder>/blind/<id>/<letter>.diff
- *  for the merged change, a replay's alone (read in `source`, the core's clone, from its base), and each setup's build,
+ *  for the merged change, a first-trial replay's alone (read in `source`, the core's clone, from its base), and each setup's build,
  *  `git diff` alone from the copy's start, and the key in <folder>/blind-key/<id>.json, the letters shuffled from `seed`.
  *  `lists` as readFolder's. The ids written. */
 export function writeBlind(folder, seed, source, lists = null, waves = null) {
@@ -520,7 +545,7 @@ export function writeBlind(folder, seed, source, lists = null, waves = null) {
   const written = [];
   for (const [id, builds] of byId) {
     const { record } = builds[0];
-    const diffs = record.merged ? { merged: packetDiff(source, record.base, record.merged) } : {};
+    const diffs = record.merged && !waves ? { merged: packetDiff(source, record.base, record.merged) } : {};
     for (const { dir, record: build, tip } of builds) diffs[build.setup] = tip ? buildDiff(dir, build.start, tip) : "";
     const key = lettersFor(seed, id, Object.keys(diffs)), at = inside(folder, path.join(folder, "blind", id));
     fs.rmSync(at, { recursive: true, force: true });
@@ -556,14 +581,17 @@ const resultFile = (at, name, shape) => {
 };
 
 // (what the reading takes from outside the replays' folder, refused where it lies inside that folder, which the
-// building sessions write in: the results with their prices)
+// building sessions write in)
+function checkResults(folder, results, fail) {
+  if (!results || !fs.existsSync(results) || !fs.statSync(results).isDirectory()) fail(own`--results takes a folder. Mend: give the folder after --results`);
+  if (!leadsOut(folder, results) || !leadsOut(results, folder)) fail(own`--results lies inside the replays' folder, or holds it, where the building sessions write. Mend: keep it outside the folder given after --read`);
+}
+
 function trialFrom(folder, { results, prices, waves }, fail) {
-  if (results !== undefined && results !== null) {
-    if (!results || !fs.existsSync(results) || !fs.statSync(results).isDirectory()) fail(own`--results takes a folder. Mend: give the folder after --results`);
-    if (!leadsOut(folder, results) || !leadsOut(results, folder)) fail(own`--results lies inside the replays' folder, or holds it, where the building sessions write. Mend: keep it outside the folder given after --read`);
-  }
-  const priced = results ? pricesFrom(prices) : null;
-  if (results && !priced) fail(own`--results needs --prices, for each model family the builds ran on, the dollars a million tokens in, written to the cache, read from it and out on the day of the run. Mend: give them after --prices, as opus:4,5,0.2,20/sonnet:2.4,3,0.12,12`);
+  if (results !== undefined && results !== null) checkResults(folder, results, fail);
+  if (waves && prices !== null) return fail(own`the revised report does not price observations. Mend: omit --prices`);
+  const priced = results && !waves ? pricesFrom(prices) : null;
+  if (!waves && results && !priced) fail(own`--results needs --prices, for each model family the builds ran on, the dollars a million tokens in, written to the cache, read from it and out on the day of the run. Mend: give them after --prices, as opus:4,5,0.2,20/sonnet:2.4,3,0.12,12`);
   try {
     return { waves, staged: results ? resultFile(results, "staged.json", raw => stagedFrom(raw, Boolean(waves))) : {},
       results: results ? { folder: results, prices: priced, faults: resultFile(results, "faults.json", raw => faultsFrom(raw, Boolean(waves))) } : null };
@@ -588,10 +616,10 @@ export function readMode(folder, { blind, seed, source, host, check, results = n
     try { ids = writeBlind(folder, seed ?? crypto.randomBytes(16).toString("hex"), source, null, waves); } catch (e) { return fail(own`a blind packet could not be written (${shown(String(e.message).split("\n")[0])}). Mend: run it in the core's clone that holds the merges replayed, \`git fetch --unshallow\` if it is shallow`); }
     console.log([`Blind packets written, one a pull request or queue line, each diff under a letter (${LETTERS.join(", ")}), the key apart.`,
       ...ids.map(id => `Copy to a folder of its own, outside this one, and hand the judge that copy: ${path.join(folder, "blind", id)}`),
-      `Keep from the judge: ${path.join(folder, "blind-key")}, and this folder with it, since the key stands beside the packets. The judge writes its verdict in verdict.md in its copy, these lines: ${VERDICT_FORM.join("; ")}; put that verdict.md back in the packet's folder here, where the reading takes it.`].join("\n"));
+      `Keep from the judge: ${path.join(folder, "blind-key")}, and this folder with it, since the key stands beside the packets. The judge writes its verdict in verdict.md in its copy, these lines: ${waves ? VERDICT_FORM[0] : VERDICT_FORM.join("; ")}; put that verdict.md back in the packet's folder here, where the reading takes it.`].join("\n"));
     return;
   }
   const { rows, unread, guessed } = readFolder(folder, source, host, checkRun, check, trial);
   if (waves && (unread.length || !paired(rows))) return fail(own`incomplete or invalid revised pairs (${unread.join("; ")}). Mend: keep whole A and R pairs from the selected waves together and correct any named records`);
-  console.log(print(rows, unread, trial.staged, guessed, Boolean(waves)));
+  console.log(waves ? revisedReport(rows, trial.staged) : print(rows, unread, trial.staged, guessed));
 }

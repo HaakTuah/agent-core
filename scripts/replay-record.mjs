@@ -90,12 +90,12 @@ const waveFits = (r, revised) => revised
 
 const LETTER = /^[U-Z]$/u;
 
-/** A blind key, blind-key/<id>.json, as writeBlind writes it: each letter U to Z mapped to "merged" (a replay only) or a setup, no
+/** A blind key, blind-key/<id>.json, as writeBlind writes it: each letter U to Z mapped to "merged" (a first-trial replay only) or a setup, no
  *  label twice; null where it has another shape, so its verdict is not read. */
 export function keyFrom(raw, id = "", revised = false) {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
   const entries = Object.entries(raw);
-  const fine = entries.length > 0 && entries.every(([l, label]) => LETTER.test(l) && (label === "merged" ? !id.startsWith("line-") : is(setupNames(revised), label)))
+  const fine = entries.length > 0 && entries.every(([l, label]) => LETTER.test(l) && (label === "merged" ? !revised && !id.startsWith("line-") : is(setupNames(revised), label)))
     && new Set(entries.map(([, label]) => label)).size === entries.length;
   return fine ? Object.fromEntries(entries) : null;
 }
