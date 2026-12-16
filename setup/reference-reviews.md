@@ -65,7 +65,8 @@ See [workflow calls](reference-workflows.md) for scheduling and packages.
 ## Branches, tools and the copy’s own files
 
 - **The default branch is `main`,** which the hooks read their scripts from (`core.yml` fails another name).
-  A safety hook refuses the call if it cannot read its script ([hook failures](../tasks/tools.md)).
+  When invoked, a safety hook wrapper refuses the call if Git cannot supply its script
+  ([hook failures](../tasks/tools.md)).
 - **On Windows** Claude Code runs its hooks in Git Bash, and those of Node scripts need Node on the path (how a
   machine is set up for them: [Windows](reference-settings.md#machines)). Where Node is missing, those hooks
   stop nothing, and the work-saved hook says so in a line at the start, with its mend; where Git Bash is missing,

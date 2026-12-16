@@ -116,9 +116,10 @@ The [Claude Code plugin](../README.md#setting-up-the-owners-part) is optional.
   the major version the core's `.node-least` names (`core/.node-least` in a project), on the Windows path, which Git
   Bash takes: the long-term line from Node's own installer for Windows (nodejs.org), or `winget install
   OpenJS.NodeJS.LTS`, each of which puts `node` and `npm` on that path. Then the tool is started again, so that it
-  reads the new path, and `node -v` in Git Bash shows the version; the work-saved hook says at each start where Node
-  is not there. `scripts/node.sh` fetches Linux's Node alone and is not for such a machine. For Codex the kit supplies
-  `commandWindows` entries using `cmd.exe` and Node. For hook execution see [Codex's part](../tools/codex.md).
+  reads the new path, and `node -v` in Git Bash shows the version. The kit's `scripts/node.sh` fetches Linux's Node
+  only. When Claude Code starts `work-saved.sh` in Git Bash, the script can report missing Node. For Codex
+  the kit's `commandWindows` starts `node -e` through `cmd.exe`, so without Node it cannot reach that warning.
+  For hook execution see [Codex's part](../tools/codex.md).
 - Any other machine the sessions run on is the owner's to set up (floor rule 18), who chooses knowing what a setup like
   `setup/server.md`'s buys: an account of the agents' own and a throwaway box for the project's code mean that
   an agent fooled by planted text (in a dependency, a web page, an issue) reaches only what that account holds and runs
