@@ -7,7 +7,10 @@
 //   node tests/cheaper-trial-test.mjs
 import { setOf } from "../scripts/power.mjs";
 import { ARMS, EARLY, KEPT, REVIEWER_ARM, armGroupOf, armsPrint, boundOf, cheaperKind, dollarsOf, lowerOf, missedOf, plain, powerOf, reviewerOf, reviewsOf } from "../scripts/cheaper-trial.mjs";
-import { WANTED } from "../scripts/builder-trial.mjs";
+import { NO_COST } from "../scripts/pr-cost.mjs";
+import { reading } from "../scripts/core-cost.mjs";
+import { WANTED, builderOf, familiesOf } from "../scripts/builder-trial.mjs";
+import { combinedPost } from "../scripts/review-assessment.mjs";
 import { pricesFrom } from "../scripts/replay-results.mjs";
 
 let failed = 0, count = 0;
@@ -25,7 +28,12 @@ ok(dollarsOf(took, "Opus, Sonnet", prices) === null && dollarsOf(took, "", price
 const atOpus = dollarsOf(took, "Opus", prices), atSonnet = dollarsOf(took, "Sonnet", prices);
 ok(dollarsOf(took, "Opus, Sonnet", prices, "high") === Math.max(atOpus, atSonnet)
   && dollarsOf(took, "Opus, Sonnet", prices, "low") === Math.min(atOpus, atSonnet) && atOpus !== atSonnet,
-  "a line of two families is priced at the dearer for the cheaper group and the cheaper for the dearer, so lower is never a guess");
+  "when rates agree on which family is dearer, the bounds agree with pricing all tokens at either family's rates");
+const crossing = pricesFrom("sonnet:2,1,1,2/opus:1,1,1,4");
+const mixed = { ...took, written: 0, read: 0 };
+const mixedPrice = side => dollarsOf(mixed, "Opus, Sonnet", crossing, side);
+ok(mixedPrice("high") === 6 && mixedPrice("low") === 3,
+  "when rates cross, the bounds allow input and output tokens to come from different families");
 
 // what runs with power, as the arms read it
 const tree = files => ({ paths: Object.keys(files), read: name => files[name] ?? null });
@@ -66,14 +74,53 @@ ok(reviewerOf("Code review: x\n\nReviewer: Sonnet at high.\nNo blocking finding.
 const two = [by(OWNER, `Code review: of ${A}.\nReviewer: Sonnet at high.\nNo blocking finding.`), by(OWNER, `Security review: of ${A}.\nReviewer: Sonnet at high.\n\n${line(10)}`),
   by(OWNER, `Code review: of ${B}, for what it changes since ${A}.\nReviewer: Sonnet at high.\n${line(4)}`), by(OWNER, `Security review: of ${B}.\nReviewer: Sonnet at high.\n${line(6)}`),
   by(OWNER, "Design check: Reviewer: Opus at high."), by("someone", `Code review: of ${A}.\nReviewer: Opus at high.`)];
+const isolated = reviewsOf([two[0], two[1], ...two.slice(4)], OWNER);
+ok(isolated.group === "Sonnet at high" && same(isolated.cost, { answers: 10, input: 1, written: 2, read: 3, out: 4, into: 6, families: "Sonnet" }),
+  "one review session on one head gives an estimate, excluding design checks and other accounts");
 const both = reviewsOf(two, OWNER);
-ok(both.group === "Sonnet at high" && same(both.cost, { answers: 16, input: 2, written: 4, read: 6, out: 8, into: 12, families: "Sonnet" }),
-  "the reviews' cost is, per head reviewed, the cost line with the most answers, summed; a design check and another account's review are not read");
+ok(both.group === "Sonnet at high" && both.cost === null && reviewsOf(two.slice(2, 4), OWNER).cost === null,
+  "neither a new head nor multiple readings on a single head establish disjoint costs");
+const continued = by(OWNER, two[2].body.replace(line(4), line(16)));
+ok(reviewsOf([two[1], continued], OWNER).cost === null,
+  "10 then 16 may be cumulative across revisions and cannot establish a 26-answer cost");
+ok(reviewsOf([two[1], by(OWNER, two[0].body + "\n" + NO_COST)], OWNER).cost === null &&
+  reviewsOf([by(OWNER, two[1].body.replace(A, "unknown"))], OWNER).cost === null, "conflicting or unscoped review costs stay unknown");
 ok(reviewsOf([two[0], two[1], by(OWNER, `Code review: of ${B}.\nReviewer: Opus at high.`)], OWNER).group === null
   && reviewsOf([two[0], by(OWNER, `Security review: of ${A}.\nNo blocking finding.`)], OWNER).group === null && reviewsOf([], OWNER).group === null,
   "the reviewer is read only where every posted review names the same one");
 ok(reviewsOf([two[0], two[2]], OWNER).cost === null && reviewsOf([], OWNER).cost === null,
   "a head whose reviews hold no cost line leaves the pull request's cost unread, never counted as none");
+
+const direct = (reader, kind, usage = "") => by(OWNER, `Code review: ${A}\nBase: ${B}\nReader: ${reader}\nWriters: builder\n${kind}: verification\nStance: adversarial.\nReviewer: Sonnet at high.\nReason: Verify the estimate.\nChecks: Read \`scripts/example.mjs\`.\nBlocking findings: 0.\nNo other finding.\n${usage}`);
+const primary = direct("primary-reader", "Effects"), focused = direct("focused-reader", "Focus", line(5));
+const pricedPrimary = direct("primary-reader", "Effects", line(5));
+ok([primary, focused, pricedPrimary].every(c => combinedPost(c.body, ["scripts/example.mjs"]))
+  && reviewsOf([pricedPrimary], OWNER).cost?.answers === 5, "a direct primary reviewer can report one attributable session");
+const different = reviewsOf([primary, focused], OWNER);
+ok(different.group === "Sonnet at high" && different.cost === null && reviewsOf([focused], OWNER).cost === null,
+  "a focused reviewer's session cannot price a same-head primary review at the same model and effort");
+ok(reviewsOf([pricedPrimary, direct("other-reader", "Effects")], OWNER).cost === null
+  && reviewsOf([pricedPrimary, two[0]], OWNER).cost === null
+  && reviewsOf([by(OWNER, pricedPrimary.body.replace("Reader: primary-reader", "Reader: primary-reader\nReader: other-reader"))], OWNER).cost === null,
+  "distinct, missing or conflicting direct reader identities cannot establish one reviewer session");
+
+ok(dollarsOf(took, "Mythos, Sonnet", prices, "high") === null, "an unpriced family cannot disappear from a mixed share");
+const stated = line(10) + line(3).replace("Session so far:", " This pull request:");
+ok(builderOf("> " + stated) === null && builderOf("Opus or Sonnet\n" + stated) === null, "quoted costs and conflicting builder declarations give no attribution");
+const unnamed = stated.replace("3 answers (Sonnet)", "3 answers");
+ok(reading(unnamed)?.own?.answers === 3 && builderOf(unnamed) === null &&
+  dollarsOf(reading(unnamed)?.own, familiesOf(unnamed), prices) === null, "the session family cannot price or identify an unnamed share");
+const possible = line(3).replace("(Sonnet)", "(Opus, Sonnet)") + line(2).replace("Session so far:", " This pull request:");
+const impossible = possible.replace("(Opus, Sonnet)", "(Haiku, Opus, Sonnet)");
+ok(builderOf(possible) === "Sonnet" && builderOf(impossible) === null && !familiesOf(impossible)
+  && builderOf("Opus builder at high.\n" + impossible) === "Opus",
+  "an impossible split cannot identify a builder, and an independent declaration still can");
+for (const invalid of [stated + "\n" + NO_COST, stated.replace("3 answers", "11 answers"), stated.replace("out 4.", "out unknown.")]) {
+  ok(builderOf(invalid) === null && !familiesOf(invalid) && builderOf("Opus builder at high.\n" + invalid) === "Opus",
+    "a rejected line cannot supply a family or override an independent builder declaration");
+}
+ok(dollarsOf({ ...took, read: null }, "Sonnet", prices) === null && dollarsOf({ ...took, out: undefined }, "Sonnet", prices) === null,
+  "missing counts cannot be priced as zero");
 
 // the blockers missed
 const r = (got, blocked, points) => ({ got, blocked, points });
@@ -102,6 +149,13 @@ const bounded = rows => dear(rows).map(p => ({ ...p, bound: p.number === 3 }));
 ok(run(bounded([...many(WANTED, "Sonnet at high", i => i % 2), ...many(WANTED, "Opus at high", i => i % 2)])).includes("Undecided: its cost not lower on the bounds of lines naming two families")
   && boundOf("Opus, Sonnet") && !boundOf("Sonnet") && !boundOf(""),
   "an arm whose cost reads not lower where a line of two families was priced at a bound is undecided, never said to stay");
+const crossed = (cheap, dearer) => run([
+  ...many(WANTED, "Sonnet at high", () => 0).map(p => ({ ...p, dollars: cheap, bound: cheap === mixedPrice("high") })),
+  ...many(WANTED, "Opus at high", () => 0).map(p => ({ ...p, dollars: dearer, bound: dearer === mixedPrice("low") })),
+]);
+ok(crossed(mixedPrice("high"), 5.5).includes("Undecided: its cost not lower")
+  && crossed(3.5, mixedPrice("low")).includes("Undecided: its cost not lower"),
+  "crossing rates cannot decide a switch where the cheaper group's upper or dearer group's lower bound overlaps the other price");
 ok(run([...many(WANTED, "Sonnet at high", () => null), ...many(WANTED, "Opus at high", () => null)]).includes("Undecided: blocking findings missed too few to tell"),
   "an arm with a measure too few to tell never moves, whatever its cost");
 const unpriced = rows => rows.map(p => ({ ...p, dollars: null }));

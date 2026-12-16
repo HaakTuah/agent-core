@@ -3,12 +3,12 @@
 // what builder-trial.mjs, beside this file, reads of each.
 //   The builders' arms (points 1 and 10), ARMS: a pull request's kind is "bug fix" or "tests" as builder-trial.mjs reads
 //   it, else "scripts" where every path it changes stands outside KEPT and outside automated workflows and settings
-//   (powerOf), at the merge and at its parent; its model is the one of MODELS its first line names, else its cost line's alone; and
+//   (powerOf), at the merge and at its parent; its model is the one of MODELS its first line names, else its PR share's alone; and
 //   a first line that names another effort than its arm's puts it in neither group, so no pull request stands in two.
 //   With --reviewers, the reviewers' arm (point 11), REVIEWER_ARM: every pull request whose paths all stand outside
 //   KEPT and what runs with power (power.mjs's whole set), whoever built it; its group is the one model and effort every code and security
-//   review the owner's account posted on it names on a line "Reviewer: <model> at <effort>.", and its cost what their
-//   cost lines give (reviewsOf); what decides it is the blocking points Codex found, which the reviewer missed
+//   review the owner's account posted on it names on a line "Reviewer: <model> at <effort>.", and its cost estimated from
+//   one isolated session on one head (reviewsOf); what decides it is the blocking points Codex found, which the reviewer missed
 //   (missedOf), the rounds and the bugs.
 // Given --prices (as replay.mjs takes them, dollars a million tokens), the cost is priced at its one family's prices.
 // Then, kind by kind, the verdicts, whether the cost is lower, and where the arm stands (armsPrint): it waits for WANTED
@@ -17,8 +17,12 @@
 // It reads; it writes nothing. Git, gh and Node's own modules.
 //
 //   node core/scripts/cheaper-trial.mjs [--reviewers] [--since YYYY-MM-DD] [--prices <family>:<in>,<written>,<read>,<out>[/...]] [--owner login]
-import { DAY, PARTS, grid, less, reading } from "./core-cost.mjs";
-import { WANTED, builderOf, changedAt, effortOf, familiesOf, kindOf, lines, mean, measuresOf, readAll, verdict } from "./builder-trial.mjs";
+import { DAY, grid, reading, withInputTotal } from "./core-cost.mjs";
+import { WANTED, builderOf, changedAt, effortOf, kindOf, lines, mean, measuresOf, readAll, verdict } from "./builder-trial.mjs";
+import { NO_COST } from "./pr-cost.mjs";
+import { snapshotLine } from "./usage.mjs";
+import { seen } from "./guards.mjs";
+import { combinedDeclaration } from "./review-assessment.mjs";
 import { firstLine, postedKind } from "./review-record.mjs";
 import { WORKFLOW, gitTree, setOf } from "./power.mjs";
 import { pricesFrom } from "./replay-results.mjs";
@@ -36,17 +40,22 @@ export const REVIEWER_ARM = { reviews: ["Sonnet at high", "Opus at high"] };
 export const KEPT = /^(?:\.github|\.claude|setup|floor|roles|tasks|core-changes|tools|kinds)\/|(?:^|\/)(?:AGENTS|CLAUDE|GEMINI|REVIEW)\.md$|(?:^|\/)\.agents?\/|^(?:README|SECURITY|QUEUE)\.md$/u;
 
 // What `took` (core-cost.mjs's priced, or reviewsOf's cost) cost in dollars at `prices` (pricesFrom) of the families of
-// MODELS `families` names: of one, at its prices; of more, where `side` is given, at the dearest of them for "high" and
-// the cheapest for "low", which no line splits by family; else, or where one has no price or none is named, null.
+// MODELS `families` names: of one, at its prices; of more, bound each token category at its highest or lowest
+// family rate for the given `side`. Without a side for a mixed share, named families, or their rates, return null.
 // The cheaper group is priced high and the dearer low, so a cost reads lower only where it is so however it splits;
 // one that reads not lower on such a bound decides nothing (boundOf).
-const namedIn = families => MODELS.filter(m => new RegExp(`\\b${m}\\b`, "iu").test(families ?? ""));
+function namedIn(families) {
+  const names = (families ?? "").split(", ").map(f => f.replace(/ at (?:low|medium|high|xhigh|max)$/u, ""));
+  return names.every(name => MODELS.includes(name)) ? names : [];
+}
 export const boundOf = families => namedIn(families).length > 1;
 export function dollarsOf(took, families, prices, side) {
   const named = namedIn(families), each = named.map(m => prices?.get(m.toLowerCase()));
   if (!took || !named.length || each.some(p => !p) || named.length > 1 && !side) return null;
-  const at = each.map(p => (took.input * p[0] + took.written * p[1] + took.read * p[2] + took.out * p[3]) / 1e6);
-  return side === "low" ? Math.min(...at) : Math.max(...at);
+  const counts = [took.input, took.written, took.read, took.out];
+  if (!counts.every(n => Number.isSafeInteger(n) && n >= 0)) return null;
+  const bound = side === "low" ? Math.min : Math.max;
+  return counts.reduce((sum, count, i) => sum + count * bound(...each.map(rates => rates[i])), 0) / 1e6;
 }
 
 // The side a group's mixed lines are priced at: "high" for its arm's cheaper group, "low" for the dearer.
@@ -84,21 +93,37 @@ export function reviewerOf(body) {
   return said.size === 1 ? [...said][0] : null;
 }
 
-// What the revision's reviewers did on a pull request, from its issue comments and `owner` (gather's): `group`, the
-// one reviewer every code and security review the owner's account posted names, else null; `cost`, the cost lines'
-// counts, per head a review's first line names the line with the most answers, summed over the heads, with the tokens
-// carried in and the families the lines name, or null where a head's reviews hold none.
+// Historical code and security comments omit a reader alias. A direct
+// declaration must identify its primary reader before its cost can count.
+function costReader(body) {
+  if (!/^(?:Reader|Focus|Effects):/mu.test(seen(body))) return undefined;
+  const declaration = combinedDeclaration(body);
+  return declaration && !declaration.focus ? declaration.reader : null;
+}
+
+// The last review may report its helper session for the whole revision (#2463). Two
+// observations can overlap, and a change of head says nothing about a change of session.
+function reviewCost(mine) {
+  const heads = new Set(mine.map(c => /\b[0-9a-f]{40}\b/u.exec(firstLine(c.body))?.[0]));
+  const readers = new Set(mine.map(c => costReader(c.body)));
+  if (heads.size !== 1 || heads.has(undefined) || readers.size !== 1 || readers.has(null)) return null;
+  let cost = null;
+  for (const { body } of mine) {
+    if (!lines(body).some(l => l.trimStart().startsWith("Session so far:") || l.trim() === NO_COST || snapshotLine(l.trim()))) continue;
+    if (cost || body.includes(" This pull request:")) return null;
+    const r = reading(body);
+    if (!r?.answers) return null;
+    const { own: _own, families, ...counts } = r;
+    cost = { ...withInputTotal(counts), families };
+  }
+  return cost;
+}
+
 export function reviewsOf(comments, owner) {
   const mine = comments.filter(c => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase() && ["code", "security"].includes(postedKind(c.body)));
-  const named = new Set(mine.map(c => reviewerOf(c.body))), heads = new Map();
-  for (const c of mine) {
-    const head = /\b[0-9a-f]{40}\b/u.exec(firstLine(c.body))?.[0] ?? "", r = reading(c.body), was = heads.get(head);
-    if (!was || r && r.answers > was.answers) heads.set(head, r && { ...r, families: familiesOf(c.body) ?? "" });
-  }
-  const all = [...heads.values()];
-  return { group: named.size === 1 && !named.has(null) ? [...named][0] : null,
-    cost: all.length && all.every(Boolean) ? { ...less(Object.fromEntries(PARTS.map(k => [k, all.reduce((s, r) => s + r[k], 0)]))),
-      families: [...new Set(all.flatMap(r => r.families.split(", ")).filter(Boolean))].join(", ") } : null };
+  const named = new Set(mine.map(c => reviewerOf(c.body)));
+  const group = named.size === 1 ? [...named][0] : null;
+  return { group, cost: group ? reviewCost(mine) : null };
 }
 
 // The blocking points Codex's reviews found, which the revision's reviewer missed, from perPull's answer: null where
@@ -176,7 +201,7 @@ function builderRow(m, read, prices) {
   if (!kind) return null;
   const { reviews: _reviews, cost, ...measures } = measuresOf(m, read);
   const group = armGroupOf(builderOf(body, MODELS), effortOf(body), ARMS[kind]);
-  const families = familiesOf(body);
+  const families = cost?.families;
   return { number: m.number, kind, group, ...measures, dollars: dollarsOf(cost, families, prices, sideOf(group, ARMS[kind])), bound: boundOf(families) };
 }
 function reviewerRow(m, read, prices) {
@@ -184,7 +209,7 @@ function reviewerRow(m, read, prices) {
   const [comments, , owner] = read.of(m), { reviews, rounds, bugs } = measuresOf(m, read), { group: named, cost } = reviewsOf(comments, owner);
   const group = named && REVIEWER_ARM.reviews.includes(named) ? named : null;
   return { number: m.number, kind: "reviews", group, missed: missedOf(reviews), rounds, bugs,
-    dollars: dollarsOf(cost, cost?.families ?? group, prices, sideOf(group, REVIEWER_ARM.reviews)), bound: boundOf(cost?.families ?? group), answers: cost?.answers ?? null, out: cost?.out ?? null, into: cost?.into ?? null };
+    dollars: dollarsOf(cost, cost?.families, prices, sideOf(group, REVIEWER_ARM.reviews)), bound: boundOf(cost?.families), answers: cost?.answers ?? null, out: cost?.out ?? null, into: cost?.into ?? null };
 }
 
 const COST = [["dollars", "dollars"], ["answers", "answers"], ["out", "output tokens"], ["into", "tokens carried in"]];
@@ -194,9 +219,9 @@ function main(args) {
   const { reviewers, since, by, prices } = options(args, fail), read = readAll(since, by, fail);
   const rows = read.merged.map(m => (reviewers ? reviewerRow : builderRow)(m, read, prices)).filter(Boolean);
   console.log(reviewers
-    ? armsPrint(`The reviewers' arm of #2463 in ${read.repo}, from ${since}: the revision's reviewer on pull requests that change no rule text and nothing that runs with power, Sonnet against Opus.`,
+    ? armsPrint(`The reviewers' arm of #2463 in ${read.repo}, from ${since}: Sonnet against Opus on PRs changing no rule text or code with power. Only one review session on one head supplies a cost estimate.`,
       rows, REVIEWER_ARM, [["missed", "blocking findings missed"], ["rounds", "rounds"], ["bugs", "bugs that reached main"], ...COST], ["missed", "rounds", "bugs"], "missed")
-    : armsPrint(`The builders' arms of #2463 in ${read.repo}, from ${since}: bug fixes and reworks of tests, Haiku against Sonnet; scripts, checks and records, Sonnet against Opus.`,
+    : armsPrint(`The builders' arms of #2463 in ${read.repo}, from ${since}: bug fixes and reworks of tests, Haiku against Sonnet; scripts, checks and records, Sonnet against Opus. Costs are estimates from reported PR shares.`,
       rows, ARMS, [["findings", "findings"], ["blocking", "blocking findings"], ["rounds", "rounds"], ["bugs", "bugs that reached main"], ...COST], ["findings", "blocking", "rounds", "bugs"], "blocking"));
 }
 

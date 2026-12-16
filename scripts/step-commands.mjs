@@ -3,6 +3,7 @@
 // the step not read. Node's own modules, and the parser the core installs.
 import path from "node:path";
 import { bashCommands } from "./bash-commands.mjs";
+import { evaluates } from "./check-runs-read.mjs";
 import { Unread } from "./workflow-calls.mjs";
 import { rootOf, plainPath, unplaced } from "./step-paths.mjs";
 
@@ -50,7 +51,7 @@ function located(word, dir, shell) {
   const at = path.posix.normalize(rooted ? rest : path.posix.join(dir, rest));
   return { at: at === ".." || at.startsWith("../") ? null : at.replace(/^\.\//u, "") };
 }
-const NODE = /(?:^|\/)node(?:\.exe)?$/iu;
+export const NODE = /(?:^|\/)node(?:\.exe)?$/iu;
 const WRAPPERS = new Set(["env", "exec", "time", "command", "nohup", "sudo"]);
 // The shell's words that start a command's place without being one (if …; then node …), passed over as wrappers are.
 // ("!" is none of them: it turns the status of the command after it over, so a check run under it cannot fail, and
@@ -58,8 +59,41 @@ const WRAPPERS = new Set(["env", "exec", "time", "command", "nohup", "sudo"]);
 const KEYWORDS = new Set(["if", "then", "else", "elif", "do", "while", "until", "{"]);
 // A shell given its commands as one word (`bash -c "…"`), whose commands are read as the step's own.
 const SHELL = /^(?:.*\/)?(?:(?:ba|z|da)?sh|pwsh|powershell)(?:\.exe)?$/iu;
-// Node's options that take the next word as their value, so that it is no script.
-const VALUED = new Set(["-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--env-file", "--title", "--input-type"]);
+// The Node CLI forms this reader follows (`node --help`). Long value options also accept `=`.
+const NODE_VALUES = new Set(["-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions",
+  "--env-file", "--env-file-if-exists", "--title", "--disable-warning", "--diagnostic-dir"]);
+const NODE_SWITCHES = new Set(["--no-warnings", "--trace-warnings", "--enable-source-maps", "--no-deprecation"]);
+const NODE_NO_ENTRY = new Set(["--run", "--input-type", "-c", "--check",
+  "-h", "--help", "-v", "--version", "--v8-options"]);
+// The next index after an entry-preserving option and its value, or undefined where the option is unresolved.
+function pastNodeOption(args, i, flag) {
+  const arg = args[i];
+  if (NODE_SWITCHES.has(arg)) return i + 1;
+  // Node forwards this V8 option in its joined form (`node --v8-options` gives its unsigned integer type).
+  const heapSize = /^--max-old-space-size=(\d+)$/u.exec(arg)?.[1];
+  if (heapSize && Number.isSafeInteger(Number(heapSize))) return i + 1;
+  const joined = arg !== flag;
+  if (!NODE_VALUES.has(flag) || (joined && !flag.startsWith("--"))) return undefined;
+  const value = joined ? arg.slice(flag.length + 1) : args[i + 1];
+  if (!value || (!joined && value.startsWith("-"))) return undefined;
+  return joined ? i + 1 : i + 2;
+}
+// The entry script's index in an argument list, null where there is none and undefined where an option is unresolved.
+/** @param {string[]} args */
+export function nodeEntry(args, start = 0) {
+  for (let i = start; i < args.length;) {
+    const arg = args[i];
+    if (arg === "--") return i + 1 < args.length && args[i + 1] !== "-" ? i + 1 : null;
+    if (arg === "-") return null;
+    if (!arg.startsWith("-")) return i;
+    const flag = arg.split("=", 1)[0];
+    if (NODE_NO_ENTRY.has(flag) || evaluates(flag)) return null;
+    const next = pastNodeOption(args, i, flag);
+    if (next === undefined) return undefined;
+    i = next;
+  }
+  return null;
+}
 const CHDIR = /^(?:cd|pushd|popd|chdir|set-location|sl|push-location|pop-location)$/iu;
 // The word a command runs with node, by its index ({ at }), past what goes before node (a variable set, env, exec)
 // and node's own options; { moves } where the command changes the folder; { inner }, the commands a shell is given as
@@ -72,9 +106,10 @@ function nodeRuns(words) {
   if (negated) return {};
   if (i < words.length && SHELL.test(words[i].text)) return inline(words, i);
   if (i >= words.length || !NODE.test(words[i].text)) return {};
+  const at = nodeEntry(words.map(w => w.text), i + 1);
+  if (typeof at !== "number" || words.slice(i + 1, at).some(w => w.dynamic)) return {};
   const shifted = words.slice(0, i).some(w => CHDIR_OPTION.test(w.text)); // (env --chdir=app node …: another folder)
-  for (i++; i < words.length && words[i].text.startsWith("-"); i++) if (VALUED.has(words[i].text)) i++;
-  return { at: i, shifted };
+  return { at, shifted };
 }
 // Where a command's own word starts: past the variables it sets and its wrappers, with their options (sudo -E -H, env
 // -i); an option's value (sudo -u bot) it cannot tell from the command, and runsIn says so.
