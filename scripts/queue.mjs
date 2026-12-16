@@ -21,8 +21,8 @@
 //                                         stands, or in the core a row out of its form (queue-form.mjs), saying the mend;
 //                                         reports unread issues and fails nothing for them (#459); own-description.yml runs it
 // Last line: yes.
-// Done: stop both commands at the individual issue read limit, and stop --clear from writing after a failed or
-// over-limit confirmation.
+// Done: stop both commands from exceeding the individual issue read limit, and stop --clear from writing after
+// a failed or over-limit confirmation.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
