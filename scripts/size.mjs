@@ -206,11 +206,20 @@ export const whoseOf = (owner, rights) => countedBy({ base: { repo: { owner: { l
 // no role but the builder; against a base with a cap a role, no raise up to the smallest cap that base holds, and above
 // it a raise that needs its answer, so that a role's file given another name takes no room its old name had not.
 // AGENTS.md's share is held so too, its first mark against the smallest role's cap (#1202).
-export function raised(base, head, comments, running = capsOf(head), whose = () => false) {
+export function raised(base, head, comments, running, whose = () => false) {
+  return comparison(base, head, comments, running, whose).wrong;
+}
+
+// Only comparable caps can fire the size rule. An unreadable or untrusted block still stops the check.
+function comparison(base, head, comments, running, whose) {
   const from = capsOf(base), to = capsOf(head);
-  const same = (a, b) => a !== null && b !== null && JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
-  if (!same(to, running)) return own`scripts/size.mjs: its block that sets CAPS is not the one block the check reads, or does not set the caps the script runs with. Mend: write it as export const CAPS = {, then a line a role as   <role>: <KB> * 1024, and }; with nothing else that sets CAPS or CAP`;
-  if (from === null) return own`the base's scripts/size.mjs has no block that sets CAPS, nor the one line that set CAP, as the check reads them, so whether this pull request raises a cap cannot be told. Mend: bring the branch up to date with main, whose scripts/size.mjs sets them so, and run the check again`;
+  const sorted = caps => JSON.stringify(Object.entries(caps).sort());
+  if (to === null || running === null || (running !== undefined && sorted(to) !== sorted(running))) return { wrong: own`scripts/size.mjs: its block that sets CAPS is not the one block the check reads, or does not set the caps the script runs with. Mend: write it as export const CAPS = {, then a line a role as   <role>: <KB> * 1024, and }; with nothing else that sets CAPS or CAP` };
+  if (from === null) return { wrong: own`the base's scripts/size.mjs has no block that sets CAPS, nor the one line that set CAP, as the check reads them, so whether this pull request raises a cap cannot be told. Mend: bring the branch up to date with main, whose scripts/size.mjs sets them so, and run the check again` };
+  return { from, to, wrong: capProblem(base, from, to, comments, whose) };
+}
+
+function capProblem(base, from, to, comments, whose) {
   for (const [role, cap] of Object.entries(to)) {
     const was = from[role], least = Math.min(...Object.entries(from).filter(([r]) => r !== AGENTS.file).map(([, c]) => c));
     if (was === undefined) {
@@ -236,11 +245,10 @@ function raise(baseFile, commentsFile, rightsFile, headFile) {
   try { if (rightsFile) rights = JSON.parse(given(rightsFile, 64 * MIB)); } catch { rights = []; }
   try { head = headFile === undefined ? coreText("scripts/size.mjs") : given(headFile); } catch { /* (said below) */ }
   if (comments === null || head === null) { reportRules([]); console.error(own`FAIL: the base's size.mjs, the pull request's comments or the head's size.mjs could not be read. Mend: name them, readable: node ${named(import.meta.url)} --raise <base> <comments, as JSON> [<rights> [<head>]]`); return 1; }
-  const running = headFile === undefined ? { ...CAPS, [AGENTS.file]: AGENTS.mark } : capsOf(head);
-  const wrong = raised(base, head, comments, running, whoseOf(process.env.OWNER, rights));
-  const from = capsOf(base);
-  if (wrong) { reportRules(from && running ? [SIZE] : []); console.error(asText(`FAIL: ${wrong}`)); return 1; }
-  const up = Object.keys(running).filter(r => from[r] !== undefined && from[r] < running[r]);
+  const running = headFile === undefined ? { ...CAPS, [AGENTS.file]: AGENTS.mark } : undefined;
+  const { wrong, from, to } = comparison(base, head, comments, running, whoseOf(process.env.OWNER, rights));
+  if (wrong) { reportRules(from ? [SIZE] : []); console.error(asText(`FAIL: ${wrong}`)); return 1; }
+  const up = Object.keys(to).filter(r => from[r] !== undefined && from[r] < to[r]);
   console.log(up.length ? `ok   the cap of ${up.join(", ")} rises one step, and the pull request holds a leanness check's answer` : "ok   no role's cap is raised");
   return 0;
 }

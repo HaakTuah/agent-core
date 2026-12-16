@@ -199,6 +199,18 @@ console.log(String(process.env.CORE_PRINTER_MARK === undefined) + " " + seen.joi
     "a check of the core's that fails gives, after its failure, the rules it holds and what the session it stopped does, its status kept", r.stderr.slice(0, 600));
   ok(r.stderr.match(/^From `/gmu)?.length === 1 && r.stderr.includes("The size caps keep the rules lean and decide nothing else"),
     "a raise above one step gives just the size cap rule", r.stderr.slice(0, 600));
+  // Both workflow calls must distinguish a head they cannot read from a cap they can compare.
+  const copy = path.join(tmp, "caps"), script = path.join(copy, "scripts/size.mjs");
+  fs.mkdirSync(path.dirname(script), { recursive: true });
+  for (const f of loadedBy("size.mjs")) fs.copyFileSync(path.join(root, "scripts", f), path.join(copy, "scripts", f));
+  fs.writeFileSync(script, fs.readFileSync(script, "utf8").replace(/(  builder: \d+) \* 1024,/u, "$1*1024,"));
+  for (const extra of [[], [comments, script]]) {
+    const unreadable = spawnSync(process.execPath, [script, "--raise", base, comments, ...extra],
+      { cwd: copy, env: { ...process.env, CORE_PRINTER_MARK: M }, encoding: "utf8" });
+    ok(unreadable.status === 1 && unreadable.stderr.includes("its block that sets CAPS") && unreadable.stderr.includes("Mend:")
+      && unreadable.stderr.split("\n").includes(`${M}::rules::[]`),
+      `an unreadable ${extra.length ? "given" : "running"} head fails without a cap rule`, unreadable.stderr.slice(0, 600));
+  }
   for (const [status, ...args] of [[1, "scripts/size.mjs", "--no-such-option"], [1, "scripts/size.mjs", "--raise", base], [1, "scripts/size.mjs", "--base"],
     [2, "scripts/security-review.mjs"], [1, "scripts/security-review.mjs", base, comments]]) {
     const unused = printed([process.execPath, ...args], { cwd: root });
