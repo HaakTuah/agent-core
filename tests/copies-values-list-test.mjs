@@ -96,9 +96,12 @@ try {
   const lowered = commit("the list lowered");
   put("src/again.mjs", `const ref = "${OTHER}";\n`); put("src/more.mjs", `const ref = "${OTHER}";\n`);
   fs.writeFileSync(path.join(dir, BASELINE), `${JSON.stringify({ ...baselineNow(), values: { ...list, [keyOf(OTHER)]: 2, [keyOf(DIGEST)]: 3 } })}\n`);
-  r = run("", { COPIES_BASE: "HEAD" });
-  ok(r.status === 1 && mended(r.out, { from: dir }) && r.out.includes(`FAIL: ${BASELINE}'s "values" adds or raises 2 values against HEAD, and the list only shrinks. Mend: take it back as HEAD holds it (git checkout HEAD -- ${BASELINE})`),
-    "an entry the change adds to the list, or raises, against the base's list fails, with its mend", r.out);
+  for (const [base, description] of [[lowered, "the exact base commit"], ["HEAD", "the supplied name of the base"]]) {
+    r = run("", { COPIES_BASE: base });
+    const failure = `FAIL: ${BASELINE}'s "values" adds or raises 2 values against ${base}, and the list only shrinks. Mend: take it back as ${base} holds it (git checkout ${base} -- ${BASELINE})`;
+    ok(r.status === 1 && mended(r.out, { from: dir }) && r.out.split(/\r?\n/u).some(line => line.startsWith(failure)),
+      `an entry the change adds or raises fails, with ${description} in the diagnostic and its mend`, r.out);
+  }
   drop("src/again.mjs"); drop("src/more.mjs");
   fs.writeFileSync(path.join(dir, BASELINE), `${JSON.stringify({ ...baselineNow(), values: list })}\n`);
   // (a value read from one file now: the list fails until --write lowers it, and --write never adds one)
