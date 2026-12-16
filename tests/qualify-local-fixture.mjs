@@ -1,5 +1,6 @@
 // Owner-started qualification in a reviewed core checkout (#2541). Projects omit this file.
-// Both Windows tests require their exit codes and full tallies. Timing is judged before rounding.
+// Both Windows tests require their exit codes and full tallies.
+import { batched } from "./agent-tools-work.mjs";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -105,7 +106,7 @@ function revision() {
   } catch { return null; }
 }
 
-const timingLine = /^(ok {3}|FAIL )20,000 Markdown files below agents are read in seconds \((\d{1,3}\.\d) s\)$/mu;
+const timingLine = /^(ok {3}|FAIL )20,000 Markdown files below agents \((\d{1,6}) ms, (\d{1,6}) headings read, (\d{1,6}) in Git, (\d{1,6}) calls, (\d{1,6}) worker requests\)$/mu;
 
 // scratch-core's tally prints each assertion and a final count. The optional title isn't evidence.
 function complete(kind, stdout) {
@@ -113,7 +114,7 @@ function complete(kind, stdout) {
   if (kind === "timing" && lines[0] === "note the cases with links are run on Linux and macOS alone") lines.shift();
   const summary = lines.pop();
   if (!summary?.startsWith("ok   " + lines.length + " assertions on ") || !lines.every(line => line.startsWith("ok   "))) return false;
-  if (kind === "timing") return lines.length === 7 && lines.filter(line => timingLine.test(line)).length === 1;
+  if (kind === "timing") return summary === "ok   7 assertions on large agent tool projects" && lines.length === 7 && lines.filter(line => timingLine.test(line)).length === 1;
   // Seven declaration checks and 28 per shell (including the planted executables).
   return lines.length === 91 && ["cmd", "PowerShell", "pwsh"].every(shell =>
     lines.filter(line => line.startsWith("ok   " + shell + ": ")).length === 28);
@@ -128,10 +129,11 @@ export function windowsEvidence(kind, result) {
     return passed ? { status: "passed", detail: "Kit commands in cmd, Windows PowerShell and PowerShell 7 only." } : problem;
   const measured = timingLine.exec(stdout + "\n" + stderr);
   if (!measured) return problem;
-  const seconds = Number(measured[2]);
-  return passed && measured[1] === "ok   " && seconds <= 12
-    ? { status: "passed", seconds, detail: "20,000 files under 12 s. Windows skips link cases." }
-    : { ...problem, seconds };
+  const [ms, headings, blobs, calls, requests] = measured.slice(2).map(Number);
+  const evidence = { seconds: ms / 1000, headings, blobs, calls, requests };
+  return passed && measured[1] === "ok   " && batched(ms, headings, blobs, calls, requests)
+    ? { status: "passed", ...evidence, detail: "20,000 files read with batched Git under a minute. Windows skips link cases." }
+    : { ...problem, ...evidence };
 }
 
 // Constrain scratch-core's sweep to a new directory. No positive drain receipt means no removal,
@@ -170,7 +172,7 @@ function windows(kind, options, kit) {
 }
 
 export const core = {
-  files: ["tests/qualify-local-fixture.mjs", "scripts/scratch-core.mjs", files.commands, files.timing],
+  files: ["tests/qualify-local-fixture.mjs", "scripts/scratch-core.mjs", "tests/agent-tools-work.mjs", files.commands, files.timing],
   revision,
   windows(options, kit) {
     const commands = windows("commands", options, kit);

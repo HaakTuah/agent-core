@@ -15,13 +15,19 @@ const pass = () => ({ status: "passed", detail: "available" });
 const missing = () => ({ status: "unavailable", detail: "missing" });
 const failed = () => { throw new Error(secret); };
 const windows = { platform: "win32", core: { ...core, revision: () => null }, available: () => true };
-const time = "20,000 Markdown files below agents are read in seconds (11.7 s)";
-const timing = { status: 0, stdout: "note the cases with links are run on Linux and macOS alone\n" + "ok   fixture\n".repeat(6) + "ok   " + time + "\nok   7 assertions on the fixture\n", stderr: "" };
+const time = "20,000 Markdown files below agents (18407 ms, 20000 headings read, 20000 in Git, 40 calls, 25 worker requests)";
+const timing = { status: 0, stdout: "note the cases with links are run on Linux and macOS alone\n" + "ok   fixture\n".repeat(6) + "ok   " + time + "\nok   7 assertions on large agent tool projects\n", stderr: "" };
 const shells = { status: 0, stdout: "ok   fixture\n".repeat(7) + ["cmd", "PowerShell", "pwsh"].map(shell => ("ok   " + shell + ": fixture\n").repeat(28)).join("") + "ok   91 assertions on the Codex hooks' Windows commands\n", stderr: "" };
 const result = windowsEvidence("timing", timing);
-ok(result.status === "passed" && result.seconds === 11.7, "the original timing assertion and complete Windows test both passed");
+ok(result.status === "passed" && result.seconds === 18.407 && result.calls === 40 && result.requests === 25, "complete batched work on a slow runner retains milliseconds and counts");
 ok(windowsEvidence("commands", shells).status === "passed", "all three Windows shells and a complete test passed");
-for (const stdout of ["", null, 0, [], "<p>", secret, "a".repeat(1048577), timing.stdout.replace("11.7", "999999"), timing.stdout.replace("11.7", "12.1"),
+for (const stdout of ["", null, 0, [], "<p>", secret, "a".repeat(1048577), timing.stdout.replace("18407", "60000"),
+  timing.stdout.replace("25 worker requests", "160 worker requests"),
+  timing.stdout.replace("18407", "0"), timing.stdout.replace("18407", "1.5"), timing.stdout.replace("18407", "999999"),
+  timing.stdout.replace("20000 headings", "19999 headings"), timing.stdout.replace("20000 in Git", "19999 in Git"),
+  timing.stdout.replace("40 calls", "0 calls"), timing.stdout.replace("25 worker requests", "0 worker requests"),
+  timing.stdout.replace("40 calls", "20000 calls"), timing.stdout.replace("25 worker requests", "20000 worker requests"),
+  timing.stdout.replace(", 25 worker requests", ""), timing.stdout.replace(time, "20,000 Markdown files below agents are read in seconds (11.7 s)"),
   timing.stdout.replace("ok   fixture", "ok   " + time), timing.stdout.replace("ok   fixture", "FAIL partial"),
   timing.stdout.replace("ok   fixture\n", ""), timing.stdout + "FAIL incomplete\n", "ok   " + time, shells.stdout]) {
   const got = windowsEvidence("timing", { ...timing, stdout });
@@ -30,10 +36,12 @@ for (const stdout of ["", null, 0, [], "<p>", secret, "a".repeat(1048577), timin
 for (const change of [{ status: 1 }, { signal: "SIGKILL" }, { error: Error(secret) }, { stdout: shells.stdout.replace("pwsh", secret) },
   { stdout: shells.stdout.replace("91 assertions", "1 assertions") }, { stdout: shells.stdout + "ok   incomplete\n" }])
   ok(windowsEvidence("commands", { ...shells, ...change }).status === "failed", "error, timeout or missing shell cannot qualify");
-const rounded = windowsEvidence("timing", { ...timing, stdout: timing.stdout.replace("11.7", "12.0") });
-ok(rounded.status === "passed" && rounded.seconds === 12, "a time rounded up still preserves the original strict assertion");
-const slow = windowsEvidence("timing", { status: 1, stdout: "", stderr: "FAIL " + time.replace("11.7", "13.0") + "\n" + secret });
-ok(slow.status === "failed" && slow.seconds === 13 && !JSON.stringify(slow).includes(secret), "a time failure keeps the measurement alone");
+const edge = windowsEvidence("timing", { ...timing, stdout: timing.stdout.replace("18407", "59999") });
+ok(edge.status === "passed" && edge.seconds === 59.999, "the last millisecond before a minute is still in seconds");
+const within = windowsEvidence("timing", { ...timing, stdout: timing.stdout.replace("25 worker requests", "159 worker requests") });
+ok(within.status === "passed" && within.calls + within.requests === 199, "the last trip below one per hundred files still passes");
+const slow = windowsEvidence("timing", { status: 1, stdout: "", stderr: "FAIL " + time.replace("18407", "60001") + "\n" + secret });
+ok(slow.status === "failed" && slow.seconds === 60.001 && !JSON.stringify(slow).includes(secret), "a slow failure keeps the measurement without subprocess output");
 
 let launched = 0;
 const temp = [];
@@ -63,7 +71,7 @@ const portable = await run({ core: null });
 const checkout = await run({ platform: "darwin" });
 ok(portable.installation === "project" && checkout.installation === "core" && !launched
   && [portable, checkout].every(r => /^[a-f0-9]{64}$/u.test(r.packageSha256))
-  && core.files.includes("scripts/scratch-core.mjs") && portable.packageSha256 !== checkout.packageSha256, "project and core identify the different files each runs");
+  && core.files.includes("scripts/scratch-core.mjs") && core.files.includes("tests/agent-tools-work.mjs") && portable.packageSha256 !== checkout.packageSha256, "project and core identify the different files each runs");
 const absent = await run({ platform: "linux" });
 ok(absent.status === "partial" && absent.discovery.status === "deferred", "missing Linux capabilities stay visible");
 const missingGit = await run({ available: () => false });
