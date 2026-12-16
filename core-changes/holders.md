@@ -128,7 +128,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   or the session was wrong. The cases advise until three months in a row have run every one with no verdict found
   wrong; from then `scripts/release.mjs` cuts no release while a case's last verdict fails. They are run under each
   agent tool the core is used with, again at each release, and a tool works with the core once it passes them
-  (`tasks/tools.md`; #249). It does not mean that a
+  (`core-changes/tools.md`; #249). It does not mean that a
   case runs on a pull request or in a project, nor that one stands where a check could read the breach. Reason: no
   check sees how a session behaves, and the core's two staged runs, each of which changed it, were never run again
   when the rules or the models changed. Held by `tests/staged-first-test.mjs`, `tests/staged-second-test.mjs`, `tests/staged-third-test.mjs` and `tests/staged-steps-test.mjs`, with `scripts/staged/test-setup.mjs` (each case read as set, kept and broken;
