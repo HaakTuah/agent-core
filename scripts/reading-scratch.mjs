@@ -10,6 +10,7 @@ import { root, scratchDir, withoutGitVars } from "./scratch-core.mjs";
 
 export const file = path.join(root, "scripts", "reading.mjs");
 export const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+export const gitSupportsAttrs = () => spawnSync("git", ["--attr-source=HEAD", "--version"], { stdio: "ignore" }).status === 0;
 
 // a small core
 export const texts = {

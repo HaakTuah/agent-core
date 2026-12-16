@@ -22,11 +22,11 @@ function batchesOf(names) {
   return batches;
 }
 
-export function matchTestPaths(root, names, specs) {
+export function matchTestPaths(root, names, specs, attrs = []) {
   const batches = batchesOf(names);
   if (!batches.length) return [];
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "reading-pathspec-"));
-  const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !elsewhere.test(name)));
+  const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !elsewhere.test(name) && name.toUpperCase() !== "GIT_ATTR_SOURCE"));
   const until = Date.now() + 2000;
   const run = (env, input, ...args) => gitSync(["--no-optional-locks", ...SAFE, "-c", "core.splitIndex=false", ...args], {
     cwd: root, env, input, encoding: "utf8", stdio: ["pipe", "pipe", "ignore"],
@@ -40,7 +40,7 @@ export function matchTestPaths(root, names, specs) {
       const env = { ...inherited, GIT_INDEX_FILE: path.join(scratch, String(index)) };
       const input = batch.map(file => `100644 ${blob}\t${file}\0`).join("");
       if (run(env, input, "update-index", "--info-only", "-z", "--index-info").status !== 0) return null;
-      const matched = run(env, "", "ls-files", "--cached", "-z", "--", ...specs);
+      const matched = run(env, "", ...attrs, "ls-files", "--cached", "-z", "--", ...specs);
       if (matched.status !== 0) return null;
       files.push(...matched.stdout.split("\0").filter(Boolean));
     }

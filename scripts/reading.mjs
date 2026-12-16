@@ -428,15 +428,20 @@ export const rowNames = manifest => {
 export const SHAPE_KIT = "checks/shape.json";
 export const where = manifest => rowNames(manifest) ?? SHAPE_KIT;
 
-// Just the "tests" pathspecs of the shape check, within its config's mebibyte and the reading's pattern count.
-export function testSpecs(manifest, read) {
+const UNREAD_SUITE = Symbol("test suite exceeds the reading limit");
+const TEST_CONFIG_BYTES = 1 << 20;
+// Just the shape check's "tests" pathspecs. An oversized config was unread, rather than missing or malformed.
+export function testSpecs(manifest, read, size = null) {
   const at = where(manifest ?? read("AGENTS.md"));
   if (at.startsWith("/") || at.split("/").includes("..")) return null;
-  const text = read(path.posix.normalize(at));
-  if (!text || Buffer.byteLength(text) > 1 << 20) return null;
+  const file = path.posix.normalize(at);
+  if ((size?.(file) ?? 0) > TEST_CONFIG_BYTES) return UNREAD_SUITE;
+  const text = read(file);
+  if (!text) return null;
+  if (Buffer.byteLength(text) > TEST_CONFIG_BYTES) return UNREAD_SUITE;
   try {
     const { tests } = JSON.parse(text);
-    return Array.isArray(tests) && tests.length && tests.length <= STEPS / MAKE && tests.every(s => typeof s === "string" && s && !s.includes("\0")) ? tests : null;
+    return Array.isArray(tests) && tests.length && tests.every(s => typeof s === "string" && s && !s.includes("\0")) ? tests : null;
   } catch { return null; }
 }
 
@@ -445,10 +450,29 @@ const usualTest = file => {
   return /(?:^|\/)tests?\//u.test(whole) || /(?:[-._]test|\.spec)\./u.test(name);
 };
 
-// Let git itself match a change, including a deletion. On stdin the start hook has no other file beside it.
+const usesAttributes = specs => Array.isArray(specs) && specs.some(spec => spec.startsWith(":(") && spec.slice(2, spec.indexOf(")")).split(",").some(magic => magic.startsWith("attr:")));
+// A configured attribute pathspec reads from the same tree as the configuration, where that tree is committed.
+export const attributeArgs = (specs, revision) => revision && usesAttributes(specs) ? ["--no-replace-objects", `--attr-source=${revision}`] : [];
+// A guarded Git call checks settings before the requested command. Detect an unsupported option before that check.
+export const attributeSourceAvailable = (dir, attrs) => !attrs.length || git(dir, ...attrs, "--version") !== null;
+
+/** @returns {never} */
+function unreadSuite(specs) {
+  const what = "the configured test suite could not be matched, so its reading is unknown";
+  if (specs === UNREAD_SUITE) throw new Error(ownMend`FAIL: ${what}. Mend: keep the shape configuration within ${TEST_CONFIG_BYTES / (1 << 20)} MiB and run again`);
+  if (usesAttributes(specs)) throw new Error(ownMend`FAIL: ${what}. Mend: check the shape configuration's tests pathspecs, use Git with --attr-source support for committed attributes, and run again`);
+  throw new Error(ownMend`FAIL: ${what}. Mend: check the shape configuration's tests pathspecs and that Git can finish matching them within its time and argument limits, then run again`);
+}
+
+// An available suite that matches nothing is an empty list. Only an unavailable suite uses the usual test names.
+function testCases(paths, specs, list) {
+  if (!paths.length) return new Set();
+  const matched = specs === UNREAD_SUITE ? null : specs ? list(specs) : paths.filter(usualTest);
+  return matched ? new Set(matched) : null;
+}
 export function testsByPath(paths, specs, list) {
-  const matched = specs && paths.length ? list(specs) : null;
-  const tests = new Set(matched ?? paths.filter(usualTest));
+  const tests = testCases(paths, specs, list);
+  if (!tests) unreadSuite(specs);
   return file => tests.has(file);
 }
 
@@ -627,7 +651,7 @@ export function lineMend(body, called, command) {
 // the hook's line eight for all of them, so that a session's start is held no longer than that.
 const QUIET = { GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1", GCM_INTERACTIVE: "never" };
 const ELSEWHERE = /^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE)$/i;
-const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !ELSEWHERE.test(name)));
+const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !ELSEWHERE.test(name) && name.toUpperCase() !== "GIT_ATTR_SOURCE"));
 let until = Infinity; // (the hook's line has eight seconds for all its calls together: past them each call fails at once)
 const git = (dir, ...args) => {
   const left = until - Date.now();
@@ -643,10 +667,10 @@ const startOf = dir => git(dir, "merge-base", MAIN, "HEAD")?.trim();
 export const ownOf = (paths, prefix) => (prefix ? paths.filter(p => !p.startsWith(prefix)) : paths);
 // The paths changed since `base` (a commit; left out, where the branch left the remote's main): committed or not, new
 // files too, a renamed file by both its names, each as it is spelled (-z: git quotes none of them).
-export function changed(dir, base, specs = []) {
+export function changed(dir, base, specs = [], attrs = []) {
   const from = base || startOf(dir);
   if (!from) return null;
-  const diff = git(dir, "diff", "--name-only", "--no-renames", "-z", "--end-of-options", from, "--", ...specs), fresh = git(dir, "ls-files", "--others", "--exclude-standard", "-z", "--", ...specs);
+  const diff = git(dir, ...attrs, "diff", "--name-only", "--no-renames", "-z", "--end-of-options", from, "--", ...specs), fresh = git(dir, ...attrs, "ls-files", "--others", "--exclude-standard", "-z", "--", ...specs);
   if (fresh === null || diff === null) return null;
   return [...new Set(`${diff}\0${fresh}`.split("\0").filter(Boolean))];
 }
@@ -698,7 +722,7 @@ async function taskPaths(argv, dir, prefix, manifest, all) {
   const diff = base ? changed(dir, base) : null, paths = ownOf(diff ?? [], prefix);
   const specs = explicit.length || paths.length ? testSpecs(manifest, f => regular(dir, f)) : null;
   const nowTest = testsByPath(paths, specs, wanted => changed(dir, base, wanted));
-  const virtual = explicit.length && specs ? (await import("./reading-pathspec.mjs")).matchTestPaths : null;
+  const virtual = explicit.length && Array.isArray(specs) ? (await import("./reading-pathspec.mjs")).matchTestPaths : null;
   const handTest = testsByPath(explicit, specs, wanted => virtual?.(dir, explicit, wanted) ?? null);
   const required = paths.length ? baseRequired(dir, { base, paths, prefix, all, specs, nowTest }) : [];
   return { paths: [...new Set([...explicit, ...paths])], isTest: file => handTest(file) || nowTest(file), required, diff };
@@ -708,7 +732,8 @@ function baseRequired(dir, { base, paths, prefix, all, specs, nowTest }) {
   const from = f => git(dir, "--no-replace-objects", "show", "--end-of-options", `${base}:${f}`);
   const manifest = prefix ? from("core-manifest.md") : null;
   const baseSpecs = testSpecs(manifest, from);
-  const isTest = JSON.stringify(baseSpecs) === JSON.stringify(specs) ? nowTest : testsByPath(paths, baseSpecs, wanted => changed(dir, base, wanted));
+  const attrs = attributeArgs(baseSpecs, base);
+  const isTest = !attrs.length && JSON.stringify(baseSpecs) === JSON.stringify(specs) ? nowTest : testsByPath(paths, baseSpecs, wanted => changed(dir, base, wanted, attrs));
   const lib = taken(all, leftOut(manifest, knownOf(all)), prefix);
   const own = prefix ? ownPaths(OWN.map(from).find(text => text !== null)) : [];
   return calledByPaths(lib, paths, own, budget(), isTest);
@@ -743,12 +768,12 @@ export function hookLine(dir, ms = 8000) {
   const list = folder => (inCore("ls-tree", "--name-only", folder) ?? "").split("\n").filter(f => /^[a-z0-9-]+\.md$/u.test(f)).map(f => `${folder}/${f}`);
   const core = gather(f => inCore("show", null, f), list);
   const lib = taken(core, leftOut(manifest ?? "", knownOf(core)), prefix), paths = ownOf(changed(dir) ?? [], prefix);
-  const isTest = testsByPath(paths, paths.length ? testSpecs(manifest, read) : null, specs => changed(dir, undefined, specs));
-  const called = calledByPaths(lib, paths, prefix ? ownPaths(OWN.map(read).find(text => text !== null)) : [], budget(), isTest);
+  const tests = testCases(paths, paths.length ? testSpecs(manifest, read) : null, specs => changed(dir, undefined, specs, attributeArgs(specs, MAIN)));
+  const called = tests && calledByPaths(lib, paths, prefix ? ownPaths(OWN.map(read).find(text => text !== null)) : [], budget(), file => tests.has(file));
   const late = Date.now() >= until;
   until = Infinity;
-  // (out of time, nothing is said: a list read in part would name too little)
-  const said = called.length && !late ? `What this branch has changed calls for ${called.map(c => `\`${prefix}${c.file}\``).join(", ")}: read each whole before going on (\`node ${prefix}scripts/reading.mjs <your role> --changed\` says why).` : null;
+  // A partial list would name too little when the suite is unread or the budget ran out.
+  const said = called?.length && !late ? `What this branch has changed calls for ${called.map(c => `\`${prefix}${c.file}\``).join(", ")}: read each whole before going on (\`node ${prefix}scripts/reading.mjs <your role> --changed\` says why).` : null;
   return [both, said].filter(Boolean).join("\n") || null;
 }
 // The modes that print of the core alone: the check, the kinds. Null where the arguments ask neither.

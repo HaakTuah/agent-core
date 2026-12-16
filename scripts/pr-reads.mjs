@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { DEFAULT, MANIFEST, OWN as CORE_OWN, readCore } from "./core-path.mjs";
 import { coreAtBase } from "./owner-yes.mjs";
-import { OWN, calledByPaths, coreAt, knownOf, leftOut, library, ownOf, ownPaths, pathIn, regular, shown, taken, testSpecs, testsByPath, whole } from "./reading.mjs";
+import { OWN, attributeArgs, attributeSourceAvailable, calledByPaths, coreAt, knownOf, leftOut, library, ownOf, ownPaths, pathIn, regular, shown, taken, testSpecs, testsByPath, whole } from "./reading.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -20,7 +20,10 @@ guardProcess();
 // read that did not finish throws, with its mend (whole(), reading.mjs).
 export function calledFor(dir) {
   const git = (...args) => whole(gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26 }));
-  const changed = (...specs) => git("diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD", "--", ...specs);
+  const changed = (...specs) => {
+    const attrs = attributeArgs(specs, "HEAD^1");
+    return attributeSourceAvailable(dir, attrs) ? git(...attrs, "diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD", "--", ...specs) : null;
+  };
   const prefix = coreAt(dir), diff = prefix === null ? null : changed();
   if (diff === null) return null;
   const read = f => git("show", `HEAD^1:${f}`);

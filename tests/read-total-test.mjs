@@ -13,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { mended } from "../scripts/mend.mjs";
+import { gitSupportsAttrs, scratchProject } from "../scripts/reading-scratch.mjs";
 import { inTime, linkedAway, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { FLOOR, MAKE, START } from "../scripts/reading.mjs";
 import { OPEN, candidates, conditions, cuts, placeOf, tasks, total, tree, unmapped } from "../scripts/read-total.mjs";
@@ -267,6 +268,23 @@ const testCosts = total(tree(), [{ id: "test", paths: ["tests/x-test.mjs"] }, { 
 ok(testCosts.readers.get("the builder of test").files.includes("tasks/tests.md") &&
   !testCosts.readers.get("the builder of fixture").files.includes("tasks/tests.md"),
   "the measured tree's own suite charges a matching test and leaves out a fixture in the same folder (#2127)");
+const fixtureTask = [{ id: "fixture", paths: ["tests/fixture.mjs"] }];
+const emptyMatch = total({ ...tree(), matchTests: () => [] }, fixtureTask);
+let unreadMatch = "";
+try { total({ ...tree(), matchTests: () => null }, fixtureTask); } catch (error) { unreadMatch = error.message; }
+ok(!emptyMatch.readers.get("the builder of fixture").files.includes("tasks/tests.md") && /configured test suite/.test(unreadMatch) && mended(unreadMatch),
+  "an empty Git match measures the fixture without test readings and a failed match leaves the measurement unread", unreadMatch);
+const { project: attrsProject, git: attrsGit } = scratchProject("read-total-attrs-", { copy: ["floor"], files: {
+  ...core, "tasks/tests.md": "# Tests\n\nRead when a test changes: the kind `test`.\n",
+  "checks/shape.json": JSON.stringify({ tests: [":(attr:unit)qa"] }), ".gitattributes": "qa/* unit\n",
+} });
+const attrsBase = attrsGit("rev-parse", "HEAD").trim(), attrsTask = [{ id: "attr", paths: ["qa/example.js"] }];
+fs.writeFileSync(path.join(attrsProject, ".gitattributes"), "");
+const usesTestRules = costs => costs.readers.get("the builder of attr").files.includes("tasks/tests.md");
+let measuredAttrs = false, attrMend = "";
+try { measuredAttrs = usesTestRules(total(tree(attrsBase, attrsProject), attrsTask)); } catch (error) { attrMend = error.message; }
+ok((gitSupportsAttrs() ? measuredAttrs : /--attr-source/.test(attrMend) && mended(attrMend)) && !usesTestRules(total(tree(null, attrsProject), attrsTask)),
+  "historical costs use the measured commit's attributes independently of the checkout's attributes", attrMend);
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the total read`);
 process.exit(failed ? 1 : 0);

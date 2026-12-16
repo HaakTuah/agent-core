@@ -10,7 +10,7 @@ import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
 import { copied } from "../scripts/core-path-scratch.mjs";
 import { hookLine, whole } from "../scripts/reading.mjs";
-import { file, scratchProject } from "../scripts/reading-scratch.mjs";
+import { file, gitSupportsAttrs, scratchProject } from "../scripts/reading-scratch.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -52,6 +52,21 @@ fs.writeFileSync(shape, JSON.stringify({ tests: ["src"] }));
 fs.mkdirSync(path.join(project, "qa"));
 fs.writeFileSync(path.join(project, "qa", "case.js"), "x");
 ok(hook().stdout.includes("core/tasks/tests.md"), "a new file in a suite named only on main calls for test reading in the start hook");
+fs.writeFileSync(shape, JSON.stringify({ tests: [":(unknown)tests"] }));
+git("add", "checks/shape.json"); git("commit", "-q", "-m", "a configured suite Git cannot match"); git("update-ref", "refs/remotes/origin/main", "HEAD");
+fs.mkdirSync(path.join(project, "tests"));
+fs.writeFileSync(path.join(project, "tests", "fixture.js"), "x");
+const unreadSuite = hook();
+ok(unreadSuite.status === 0 && unreadSuite.stdout === "" && unreadSuite.stderr === "", "the standalone hook skips an unread suite without advertising fallback readings or stopping the session", unreadSuite.stdout + unreadSuite.stderr);
+const attrs = path.join(project, ".gitattributes");
+fs.writeFileSync(shape, JSON.stringify({ tests: [":(attr:unit)qa"] }));
+fs.writeFileSync(attrs, "qa/* unit\n");
+git("add", "-A"); git("commit", "-q", "-m", "main's attributes"); git("update-ref", "refs/remotes/origin/main", "HEAD");
+fs.writeFileSync(attrs, "");
+fs.writeFileSync(path.join(project, "qa", "case.js"), "changed");
+const attrHook = hook();
+ok(attrHook.status === 0 && (gitSupportsAttrs() ? attrHook.stdout.includes("core/tasks/tests.md") : attrHook.stdout === ""),
+  "the stdin hook matches attribute suites against main's attributes when supported, or stays quiet when unread", attrHook.stdout + attrHook.stderr);
 // (a main that tracks the core's own script is the core's own repository, whatever manifest stands at its root, #1842:
 // it holds no copy, so the manifest's path is not read and no line of a copy's files is said)
 fs.mkdirSync(path.join(project, "scripts"), { recursive: true });
