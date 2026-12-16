@@ -197,6 +197,9 @@ export function print(rows, unread, staged = {}, guessed = { named: 0, right: 0 
 
 // The further trial asks about the procedure. Keep each observation, including unmatched assignments,
 // apart from the historical report, its prices, its comparisons with merged answers and its decision rule.
+const assignments = line => ["R", "A2"].filter(setup => line[setup])
+  .map(setup => ({ setup, gaps: assignmentGaps(line[setup], line.A) }));
+
 function revisedReport(rows, staged) {
   const out = ["Revised setups. Descriptive observations only. No decision on feasibility or adoption.",
     "Tool, model and effort are recorded assignments. Effective settings, PR attribution and other controls are unverified.",
@@ -204,8 +207,7 @@ function revisedReport(rows, staged) {
   const table = [["line", "setup", "assigned tool/model", "effort", "added", "removed", "twice", "blocking", "fix blocking", "blind rank", "rule bytes", "later fault"]];
   for (const [id, line] of Object.entries(linesOf(rows))) {
     out.push(`${id} wave ${line.A.wave}, base ${line.A.base}`);
-    for (const setup of ["R", "A2"].filter(s => line[s])) {
-      const gaps = assignmentGaps(line[setup], line.A);
+    for (const { setup, gaps } of assignments(line)) {
       out.push(`${id} ${setup} against A: ${gaps.length ? `unmatched (${gaps.join(", ")})` : "recorded labels match"}`);
     }
     for (const r of Object.values(line)) {
@@ -525,6 +527,21 @@ export function readFolder(folder, source, host, runsOf = checkRun, check = null
 // written through, each checked again as it is made)
 const inside = (folder, at) => { if (leadsOut(folder, at)) throw new Error(`${path.relative(folder, at)} leads out of the replay folder, through a link`); return at; };
 
+// Validate every task before issuing any letters. Either output folder can survive an interruption.
+// Claim both exclusively so concurrent or repeated revised runs cannot replace even partial evidence.
+function reserveRevised(folder, byId, count) {
+  const rows = [...byId.values()].flat().map(({ record }) => ({ ...record, id: idOf(record) }));
+  if (rows.length !== count || !paired(rows)) throw new Error("the folder must hold whole A and R pairs from the selected waves");
+  for (const [id, line] of Object.entries(linesOf(rows))) {
+    for (const { setup, gaps } of assignments(line)) {
+      if (gaps.length) throw new Error(`${id} ${setup} against A: unmatched (${gaps.join(", ")})`);
+    }
+  }
+  const roots = ["blind", "blind-key"].map(name => inside(folder, path.join(folder, name)));
+  if (roots.some(root => fs.lstatSync(root, { throwIfNoEntry: false }))) throw new Error("blind or blind-key already exists");
+  for (const root of roots) fs.mkdirSync(root);
+}
+
 /** The blind packets: for each pull request replayed or queue line built in `folder`, <folder>/blind/<id>/<letter>.diff
  *  for the merged change, a first-trial replay's alone (read in `source`, the core's clone, from its base), and each setup's build,
  *  `git diff` alone from the copy's start, and the key in <folder>/blind-key/<id>.json, the letters shuffled from `seed`.
@@ -538,23 +555,19 @@ export function writeBlind(folder, seed, source, lists = null, waves = null) {
     if (faultOf(dir, record, source, startOf, tip)) continue;
     byId.set(idOf(record), [...(byId.get(idOf(record)) ?? []), { record, dir, tip }]);
   }
-  if (waves) {
-    const valid = [...byId.values()].flat().map(b => b.record);
-    if (valid.length !== replays.length || !paired(valid.map(r => ({ id: idOf(r), setup: r.setup })))) {
-      throw new Error("the folder must hold whole A and R pairs from the selected waves");
-    }
-  }
+  if (waves) reserveRevised(folder, byId, replays.length);
+  const options = waves ? { flag: "wx" } : undefined;
   const written = [];
   for (const [id, builds] of byId) {
     const { record } = builds[0];
     const diffs = record.merged && !waves ? { merged: packetDiff(source, record.base, record.merged) } : {};
     for (const { dir, record: build, tip } of builds) diffs[build.setup] = tip ? buildDiff(dir, build.start, tip) : "";
     const key = lettersFor(seed, id, Object.keys(diffs)), at = inside(folder, path.join(folder, "blind", id));
-    fs.rmSync(at, { recursive: true, force: true });
-    fs.mkdirSync(inside(folder, at), { recursive: true });
-    for (const [letter, label] of Object.entries(key)) fs.writeFileSync(inside(folder, path.join(at, `${letter}.diff`)), diffs[label]);
-    fs.mkdirSync(inside(folder, path.join(folder, "blind-key")), { recursive: true });
-    fs.writeFileSync(inside(folder, path.join(folder, "blind-key", `${id}.json`)), `${JSON.stringify(key, null, 2)}\n`);
+    if (!waves) fs.rmSync(at, { recursive: true, force: true });
+    fs.mkdirSync(inside(folder, at), { recursive: !waves });
+    for (const [letter, label] of Object.entries(key)) fs.writeFileSync(inside(folder, path.join(at, `${letter}.diff`)), diffs[label], options);
+    if (!waves) fs.mkdirSync(inside(folder, path.join(folder, "blind-key")), { recursive: true });
+    fs.writeFileSync(inside(folder, path.join(folder, "blind-key", `${id}.json`)), `${JSON.stringify(key, null, 2)}\n`, options);
     written.push(id);
   }
   return written;
@@ -615,7 +628,13 @@ export function readMode(folder, { blind, seed, source, host, check, results = n
   const trial = trialFrom(folder, { results, prices, waves }, fail);
   if (blind) {
     let ids;
-    try { ids = writeBlind(folder, seed ?? crypto.randomBytes(16).toString("hex"), source, null, waves); } catch (e) { return fail(own`a blind packet could not be written (${shown(String(e.message).split("\n")[0])}). Mend: run it in the core's clone that holds the merges replayed, \`git fetch --unshallow\` if it is shallow`); }
+    try {
+      ids = writeBlind(folder, seed ?? crypto.randomBytes(16).toString("hex"), source, null, waves);
+    } catch (e) {
+      const reason = shown(String(e.message).split("\n")[0]);
+      if (waves) return fail(own`revised blind packets refused (${reason}). Mend: preserve all evidence and withhold the packets. Check assignments and checkpoints with the receiver. Use --read without --blind for observations.`);
+      return fail(own`a blind packet could not be written (${reason}). Mend: run it in the core's clone that holds the merges replayed, \`git fetch --unshallow\` if it is shallow`);
+    }
     console.log([`Blind packets written, one a pull request or queue line, each diff under a letter (${LETTERS.join(", ")}), the key apart.`,
       ...ids.map(id => `Copy to a folder of its own, outside this one, and hand the judge that copy: ${path.join(folder, "blind", id)}`),
       `Keep from the judge: ${path.join(folder, "blind-key")}, and this folder with it, since the key stands beside the packets. The judge writes its verdict in verdict.md in its copy, these lines: ${waves ? VERDICT_FORM[0] : VERDICT_FORM.join("; ")}; put that verdict.md back in the packet's folder here, where the reading takes it.`].join("\n"));

@@ -82,6 +82,30 @@ const absent = report(...both), noPacket = report(...both, "--blind");
 ok(refused(absent) && absent.out.includes("R-line-12"), "a missing revised queue branch prevents reporting the pair", absent.out);
 ok(refused(noPacket) && !fs.existsSync(path.join(folder, "blind")), "a missing revised queue branch prevents writing any packet", noPacket.out);
 git(queue, "branch", "-m", "line/12");
+const packets = path.join(folder, "blind"), keys = path.join(folder, "blind-key");
+const issuePackets = () => report(...both, "--blind", "--seed", "two");
+for (const [names, change, field] of [
+  [["R-13"], { effort: "low" }, "effort"],
+  [["A2-line-12"], { model: "other" }, "model"],
+  [["A-13", "R-13"], { tool: "UNKNOWN" }, "tool"],
+  [["A-13", "R-13"], { effort: undefined }, "effort"],
+]) {
+  const saved = names.map(name => copyFile(name)).map(file => [file, read(file)]);
+  for (const [file, record] of saved) json(file, { ...record, ...change });
+  const mismatch = issuePackets();
+  ok(refused(mismatch) && mismatch.out.includes(field) && !fs.existsSync(packets) && !fs.existsSync(keys),
+    `unmatched ${field} on ${names} prevents every packet and key`, mismatch.out);
+  for (const [file, record] of saved) json(file, record);
+}
+// An interrupted run may have left only one side, even for the last task.
+for (const [left, absent, file] of [[keys, packets, "line-12.json"], [packets, keys, "line-12/U.diff"]]) {
+  const partial = path.join(left, file);
+  write(partial, "partial");
+  const retry = issuePackets();
+  ok(refused(retry) && fs.readFileSync(partial, "utf8") === "partial" && !fs.existsSync(absent),
+    `keep partial ${file} and withhold every packet on recovery`, retry.out);
+  fs.renameSync(left, path.join(tmp, path.basename(left)));
+}
 const ranks = new Map();
 const blind = report(...both, "--blind", "--seed", "one");
 ok(blind.status === 0, "blind packets for two waves", blind.out);
@@ -102,6 +126,11 @@ for (const [id, labels] of [["13", "A R"], ["line-12", "A A2 R"]]) {
   }
   write(path.join(dir, "verdict.md"), `Rank: ${letters.join(", ")}\n`);
 }
+const evidence = () => [keys, packets].flatMap(dir => fs.readdirSync(dir, { recursive: true }).sort()
+  .map(file => path.join(dir, file)).filter(file => fs.statSync(file).isFile()).map(file => [file, fs.readFileSync(file, "utf8")]));
+const before = JSON.stringify(evidence()), repeated = issuePackets();
+ok(refused(repeated) && repeated.out.includes("--read") && JSON.stringify(evidence()) === before,
+  "a second seed cannot replace the keys, packets or returned verdicts", repeated.out);
 const verdicts = { test: { A: "pass", R: "fail" } }, faults = { 13: { A: true, R: false } };
 const results = path.join(tmp, "results");
 json(path.join(results, "staged.json"), verdicts);
