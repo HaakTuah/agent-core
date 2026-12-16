@@ -86,10 +86,10 @@ owner's to accept: floor rule 18):
   loads what a task needs").
 - The starter kit's `.codex/hooks.json` configures `work-saved.sh` at SessionStart and Stop and
   `tool-hooks.mjs` at PreToolUse (edits and `Bash`) and Stop, from `main`. Exit 2 with a reason on stderr
-  refuses a tool call or keeps the session going at Stop. `apply_patch` supplies `tool_input.command`
+  refuses a tool call or requests continuation at Stop. `apply_patch` supplies `tool_input.command`
   (Codex Hooks, read on 15 and 30 November 2026, learn.chatgpt.com).
-  Installation, folder trust and discovery cannot tell you whether a hook ran. Codex skips untrusted
-  non-managed hooks even when listed as enabled (developers.openai.com/codex/hooks/, as read
+  Installation, folder trust and discovery cannot tell you whether a hook ran. By default, Codex skips
+  untrusted non-managed hooks even when listed as enabled (developers.openai.com/codex/hooks/, as read
   on 16 December 2026 for core #2541). A hook eligible to run in that client may never match an event.
   Execution stays unknown without evidence for that hook and event in that session.
   Ordinary work continues under existing safeguards and holds (`tasks/tools.md`).
