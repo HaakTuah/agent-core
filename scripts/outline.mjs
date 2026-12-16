@@ -13,7 +13,7 @@
 //   node core/scripts/outline.mjs     from a project's root (in the core: node scripts/outline.mjs): each failure
 //                                     with its mend, exit 1 where one stands
 //   --page <path>                     the page of a feature planned from an outline, beside the project's own page
-import { entryFaults, entryOf, headingOf, ITEM, ownerAt, progressOf, readItem, section } from "./done-when.mjs";
+import { descriptionFailures, entryFaults, entryOf, headingOf, ITEM, ownerAt, progressOf, readItem, section } from "./done-when.mjs";
 import { formFaults, milestonesOf, under } from "./milestones.mjs";
 import { coreItself, corePath, manifestRead } from "./core-path.mjs";
 import { repoOf } from "./core-cost.mjs";
@@ -24,6 +24,7 @@ import { own } from "./own-mend.mjs";
 import { guard } from "./mend.mjs";
 
 export const PAGE = "docs/purpose.md";
+const OUTLINE_RULE = "tasks/planning.md: From an outline to a queue, one procedure";
 export const PARTS = ["Who uses it", "What it does", "What it is not", "What is not known", "Milestones"];
 // The most tasks of the first milestone one run reads, each with a call or a few.
 export const READ = 50;
@@ -106,29 +107,34 @@ export function pageHeads(page, queue) {
 // Every failure for a queue planned from an outline: `page` the purpose page's text (null where it is not there),
 // `file` its path, `queue` the progress file's text, `read(item)` an item as done-when.mjs's readItem gives it ({ body }
 // its current text, { limited: true } where the rate limit refused it, or null where it cannot be read). Returns
-// { mends, notes }, each failure a line with its mend. `most` the items one run reads, `already` those it read before,
+// { mends, keys, notes }, each failure a line with its mend and its rule key (null where a read was refused).
+// `most` the items one run reads, `already` those it read before,
 // which `read` gives again at no cost: the description check's MOST and its items (pr-outline.mjs), the hand run's READ.
 export function outlineMends({ page, file = PAGE, queue, read, at = "", most = READ, already = new Set() }) {
   const where = `(${at}tasks/planning.md, "From an outline to a queue, one procedure")`;
-  const mends = pageFaults(page, file, at), notes = [];
-  if (page === null || tooBig(page)) return { mends, notes };
+  const { mends, keys, fail } = descriptionFailures(), notes = [], result = { mends, keys, notes }, oversized = tooBig(page);
+  fail(oversized ? null : OUTLINE_RULE, ...pageFaults(page, file, at));
+  if (page === null || oversized) return result;
   const heads = pageHeads(page, queue);
-  mends.push(...formFaults(queue, where).filter(f => heads.some(h => f.key === `empty ${h.item}`)).map(f => f.what));
-  if (!heads.length) return { mends: [...mends, own`the progress file holds no heading of a milestone the purpose page ${file} lists. Mend: cut the first milestone the page lists into tasks, each an issue with its "Done when" lines, under a heading "Milestone #<its issue>: <what the owner can use and try there>", whatever unit the *milestone* slot names ${where}`], notes };
-  if (heads.length > 1) mends.push(own`the progress file holds the headings of ${heads.length} milestones the purpose page ${file} lists (${heads.map(h => h.item).join(", ")}), where only the first is cut into tasks. Mend: take out the later headings and their lines; each joins once the milestone before it is reached, cut from the outline as it then stands ${where}`);
+  fail(OUTLINE_RULE, ...formFaults(queue, where).filter(f => heads.some(h => f.key === `empty ${h.item}`)).map(f => f.what));
+  if (!heads.length) {
+    fail(OUTLINE_RULE, own`the progress file holds no heading of a milestone the purpose page ${file} lists. Mend: cut the first milestone the page lists into tasks, each an issue with its "Done when" lines, under a heading "Milestone #<its issue>: <what the owner can use and try there>", whatever unit the *milestone* slot names ${where}`);
+    return result;
+  }
+  if (heads.length > 1) fail(OUTLINE_RULE, own`the progress file holds the headings of ${heads.length} milestones the purpose page ${file} lists (${heads.map(h => h.item).join(", ")}), where only the first is cut into tasks. Mend: take out the later headings and their lines; each joins once the milestone before it is reached, cut from the outline as it then stands ${where}`);
   const tasks = [...new Set(heads[0].lines)];
   let left = most - already.size;
   const reads = tasks.filter(i => already.has(i) || left-- > 0);
   if (reads.length < tasks.length) notes.push(`the first milestone has ${tasks.length} tasks; ${reads.length} were read${already.size ? `, with the ${already.size} items this run read before, ${most} at most` : ""}, and ${named(tasks.filter(i => !reads.includes(i)))} asked nothing`);
   for (const item of reads) {
     const got = read(item);
-    if (got?.limited) { mends.push(own`${item} could not be read: GitHub's rate limit was reached. Mend: run this again once the hour turns ${where}`); continue; }
+    if (got?.limited) { fail(null, own`${item} could not be read: GitHub's rate limit was reached. Mend: run this again once the hour turns ${where}`); continue; }
     if (!got) { notes.push(`${item} could not be read, so nothing is asked of it`); continue; }
     const e = entryOf(got.body);
-    if (!e) mends.push(own`${item}, a task of the first milestone, has no "Done when" in its current text. Mend: add the heading "Done when" with its lines, as ${at}tasks/done-when.md asks ${where}`);
-    else mends.push(...entryFaults(e, item, at));
+    if (!e) fail(OUTLINE_RULE, own`${item}, a task of the first milestone, has no "Done when" in its current text. Mend: add the heading "Done when" with its lines, as ${at}tasks/done-when.md asks ${where}`);
+    else fail(OUTLINE_RULE, ...entryFaults(e, item, at));
   }
-  return { mends, notes };
+  return result;
 }
 
 // The page a run reads: `page` where given (--page), else the one the manifest names; { fail } where it is no plain

@@ -128,29 +128,30 @@ export function fromBase(dir, reader, what, git = args => gitSync(args, { cwd: d
   return { read: null, mend: own ? ownMend`${what} cannot be read in the core's own repository: the merge commit's first parent, its base, is not in the checkout. Mend: check out the merge commit with its base (fetch-depth: 2, as own-description.yml does), and run the check again` : null };
 }
 
-// One line of ownLines, through fromBase: { mend } where `what` is read and `mendOf` its answer fails, or cannot be read
+// One line of ownLines, through fromBase: { mend, key } where `what` is read and `mendOf` its answer fails, or cannot be read
 // in the core's own repository; else { said }, `passed` of the answer, or `unread` and why where nothing was read.
-function ownLine(dir, via, { what, reader, mendOf, passed, unread }) {
+function ownLine(dir, via, { key, what, reader, mendOf, passed, unread }) {
   const at = fromBase(dir, reader, what, ...via), read = at.read, mend = at.mend ?? (read && mendOf(read));
-  return mend ? { mend } : { said: `ok   ${read ? passed(read) : `${unread}: this is no core's own repository, or the change could not be read against its base`}` };
+  return mend ? { mend, key: at.mend || read?.unread ? null : key } : { said: `ok   ${read ? passed(read) : `${unread}: this is no core's own repository, or the change could not be read against its base`}` };
 }
 
 // The four checks of the core's own repository, for the description `body` in the checkout at `dir`, each where `asked`
 // says (entries: the lines "Number:" in step with the entries of scripts/holders/; form: READING; readsFrom:
-// READS_FROM; figures: exact byte counts), read through fromBase: { mends, said }, the failures and the lines that say a line passed or why it is
+// READS_FROM; figures: exact byte counts), read through fromBase: { mends, keys, said }, the failures and the lines that say a line passed or why it is
 // not read. `git`: as fromBase takes it, which a test hands in. (In a project the copy's entries and the core's rules
 // move only at a sync, the core's pull request having held them.)
 export function ownLines(dir, body, asked, git) {
   const via = git ? [git] : [], plural = (n, one, more) => `${n} ${n === 1 ? one : more}`;
   const lines = [
-    asked.figures && { what: "the description's byte counts", reader: () => figures(body), mendOf: r => r.mend,
+    asked.figures && { key: "roles/shared/how-to-work.md: No description left untrue", what: "the description's byte counts", reader: () => figures(body), mendOf: r => r.mend,
       passed: r => `the description's byte counts (${r.count} checked)${r.note ? ". " + r.note : ""}`, unread: "the description's byte counts are not checked here" },
-    asked.entries && { what: `the lines "Number:" under "${HOLDS}"`, reader: () => entriesChanged(dir), mendOf: e => entriesMend(body, e.changed, e.standing, e.odd),
+    asked.entries && { key: "core-changes/holders.md: Every rule says what holds it", what: `the lines "Number:" under "${HOLDS}"`, reader: () => entriesChanged(dir), mendOf: e => entriesMend(body, e.changed, e.standing, e.odd),
       passed: e => `the lines "Number:" under "${HOLDS}" are in step with the ${plural(e.changed.length, "entry", "entries")} whose number this pull request adds or changes`, unread: `the lines "Number:" are not held to the entries here` },
-    asked.form && { what: `the line "${READING}"`, reader: () => readingOnlyAt(dir), mendOf: rs => formMend(body, rs),
+    asked.form && { key: "tasks/rules.md: A rule is written in the form a check can hold", what: `the line "${READING}"`, reader: () => readingOnlyAt(dir), mendOf: rs => formMend(body, rs),
       passed: rs => `each of the ${plural(rs.length, "rule", "rules")} this pull request adds or changes requiring a separate reason has its line "${READING}"`, unread: `the line "${READING}" is not asked here` },
-    asked.readsFrom && { what: `the line "${READS_FROM}"`, reader: () => checksChanged(dir, ...via), mendOf: cs => readsFromMend(body, cs),
+    asked.readsFrom && { key: "core-changes/holders.md: A new check says where its full set comes from", what: `the line "${READS_FROM}"`, reader: () => checksChanged(dir, ...via), mendOf: cs => readsFromMend(body, cs),
       passed: cs => (cs.length ? `the line "${READS_FROM}" stands in its form where "${HOLDS}" names any of the ${plural(cs.length, "file", "files")} of the core's checks this pull request adds or changes, and is asked nowhere else` : `the line "${READS_FROM}" is not asked: this pull request adds or changes no file of the core's checks`), unread: `the line "${READS_FROM}" is not asked here` },
   ].filter(Boolean).map(l => ownLine(dir, via, l));
-  return { mends: lines.filter(l => l.mend).map(l => l.mend), said: lines.filter(l => l.said).map(l => l.said) };
+  const faults = lines.filter(l => l.mend);
+  return { mends: faults.map(l => l.mend), keys: faults.map(l => l.key), said: lines.filter(l => l.said).map(l => l.said) };
 }
