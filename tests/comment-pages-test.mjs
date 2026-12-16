@@ -74,12 +74,12 @@ assert.match(record(true), /no verdict of the stand-in's: 1\n  #1 Missing[\s\S]*
 const bot = { login: CODEX, type: "Bot" };
 const find = { user: bot, body: "<!-- codex-security-review-finding:v1 -->\n![P1 Badge]\nRule: core/tasks/x.md: One" };
 const review = { user: { login: "O" }, body: "Code review: read\nRule: tasks/x.md: Two" };
-const pull = { number: 7, merged_at: at };
+const pull = { number: 7, created_at: filed, merged_at: at };
 const span = { owner, repo, from: filed, to: "2026-10-12T00:00:00Z" };
 const inline = { ...find, pull_request_url: "pulls/8", created_at: at, path: "x.yml", original_line: 8 };
 const pruning = await prune.findingsOf({ ...span, gh: route => {
   if (route.includes("/pulls?")) return JSON.stringify([pull]);
-  assert.ok(route.includes("?since=" + filed + "&sort=created&direction=asc&per_page=100&page=1"));
+  assert.ok(route.includes("?since=2026-10-09T23:59:59Z&sort=created&direction=asc&per_page=100&page=1"));
   if (route.includes("/issues/comments")) return JSON.stringify([null, { ...review, issue_url: "issues/7" }]);
   return JSON.stringify([{ ...inline, diff_hunk: "discard", user: { ...bot, id: 1 } }, { ...inline, pull_request_url: "pulls/7" }, { ...inline, in_reply_to_id: 4 }]);
 } });

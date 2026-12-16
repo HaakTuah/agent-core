@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/helpers.md: Competing approaches",
+  "behind": ["#2697.5"],
+  "number": "findings; outcome: fast",
+  "noCheck": "A repository cannot see which approaches competed, their measurements or which result was best."
+}
