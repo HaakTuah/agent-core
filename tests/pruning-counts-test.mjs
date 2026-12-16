@@ -1,5 +1,6 @@
 // #2677: a pruning counts each failed step once per rule, even when both its workflow and its script hold the rule.
 import { checksOf, stepsOf } from "../scripts/pruning-list.mjs";
+import { changes, ever } from "../scripts/pruning-questions.mjs";
 import { counts } from "../scripts/pruning-read.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 
@@ -73,4 +74,34 @@ merge.created_at = "unknown";
 let error;
 try { await reviews("10:00", "11:00"); } catch (e) { error = e; }
 ok(error?.message.includes("created_at"), "an unreadable opening cannot silently drop earlier findings");
+
+// GitHub lists only issues updated strictly after "since". Locally a filing at the start counts.
+const file = "scripts/size.mjs", cap = `${size}#Cap`;
+const issues = ["08:59:59", "09:59:59", "10:00:00", "10:00:01", "11:00:00"].map((stamp, i) => {
+  const created_at = `2026-11-01T${stamp}Z`;
+  return { number: i + 1, user: { login: "o" }, labels: ["correction", "bug"], comments: 0,
+    created_at, updated_at: i ? created_at : time("10:30"),
+    body: `Fired wrongly: ${cap}\n${file}\n${i === 2 ? `Correction: misread\nRule: ${key}` : "Correction: does not work"}` };
+});
+const filings = async (from, to) => {
+  const query = route => {
+    if (route.includes("/actions/runs?")) return JSON.stringify({ workflow_runs: [] });
+    if (!route.includes("/issues?")) return "[]";
+    const since = new URLSearchParams(route.split("?")[1]).get("since");
+    return JSON.stringify(issues.filter(i => i.updated_at > since));
+  };
+  const data = await counts({ repo: "o/r", owner: "o", from, to, gh: query, steps, known, files: [file],
+    all: [{ key, file: "tasks/x.md", lead: "A rule", text: "" }], numbers: { [key]: "correction: misread; outcome: asked" } });
+  return { ...data, from, to, at: "2026-11-01", recorded: true };
+};
+const start = time("09:00"), cut = time("10:00"), end = time("11:00");
+const before = await filings(start, cut), after = await filings(cut, end), together = await filings(start, end);
+for (const [span, expected, bugs] of [[before, 0, "2"], [after, 1, "3,4"], [together, 1, "2,3,4"]]) {
+  ok(span.direct.misread === expected && span.corrections.misread === expected && span.numbers[key] === expected
+    && (span.prevented[key] ?? 0) === expected, `a correction at the cutoff counts by filing time in ${span.from} to ${span.to}`);
+  ok(span.bugs[file].join() === bugs && span.checks[cap]?.wrongly === span.bugs[file].length,
+    `only bugs ${bugs} count against the check even when an earlier issue was edited`);
+}
+const answer = records => changes({ key, cases: [], checks: [file], runs: [[cap]], now: ever(records, "2026-11-01") }).answer;
+ok(answer([before, after]) === "yes" && answer([together]) === "yes", "the correction prevents a false negative in both readings");
 done("check failures and findings recorded for a rule");

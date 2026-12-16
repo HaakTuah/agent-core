@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { KINDS, NUMBER } from "./outcomes.mjs";
-import { timeOf } from "./moment.mjs";
+import { sinceIncluding, timeOf } from "./moment.mjs";
 import { DIRECT } from "./pruning-record.mjs";
 import { ROOT } from "./rules.mjs";
 import { parseBounded } from "./guards.mjs";
@@ -86,7 +86,7 @@ async function findingsOf({ repo, from, to, owner, gh }) {
     if (opened === null) throw new Error(`pull request ${m.number} has no readable created_at`);
     earliest = Math.min(earliest, opened);
   }
-  const since = new Date(earliest - 1000).toISOString().replace(/\.\d{3}Z$/u, "Z");
+  const since = sinceIncluding(earliest);
   const numberOf = url => Number(/\/(\d+)$/u.exec(String(url ?? ""))?.[1]), route = r => `repos/${repo}/${r}?since=${since}&sort=created&direction=asc`;
   const issueComments = pagesOf(route("issues/comments"), gh), inline = pagesOf(route("pulls/comments"), gh), out = new Map();
   for (const m of merged) {
@@ -111,7 +111,7 @@ export async function questionsOf({ repo, from, to, owner, gh, all, files, merge
   const ours = ownIn({ from, to, owner });
   const keyOf = new Map(all.map(r => [ruleOf(r.key), r.key])), byKey = m => Object.fromEntries([...m].map(([k, n]) => [keyOf.get(k), n]).filter(([k]) => k));
   const named = new Map();
-  for (const c of pagesOf(`repos/${repo}/issues?labels=correction&state=all&since=${from}`, gh).filter(ours)) {
+  for (const c of pagesOf(`repos/${repo}/issues?labels=correction&state=all&since=${sinceIncluding(Date.parse(from))}`, gh).filter(ours)) {
     for (const k of new Set(rulesIn(c.body ?? ""))) named.set(k, (named.get(k) ?? 0) + 1);
   }
   return { merged: merged.length, picked, bugs: bugsNaming(bugs.filter(ours), files), rounds: byKey(findings), prevented: byKey(named) };
@@ -248,7 +248,7 @@ export async function counts({ repo, from, to, owner, gh, all, numbers, stepsOfR
   const { fired, ran, fireRevisions, unreadFires } = runsRead({ ...span, known, steps });
   const { findings, inline, merged } = await findingsOf(span), { direct, corrections } = await outcomesOf(span);
   const cited = await citedOf({ ...span, all });
-  const bugs = pagesOf(`repos/${repo}/issues?labels=bug&state=all&since=${from}`, gh);
+  const bugs = pagesOf(`repos/${repo}/issues?labels=bug&state=all&since=${sinceIncluding(Date.parse(from))}`, gh);
   const checks = cost.costs({ fired, ran, wrongly: cost.wronglyOf(bugs, { ...span, known, steps }), weak: cost.weakOf(inline, { from, to, steps, known }) });
   const of = {
     findings: key => findings.get(ruleOf(key)) ?? 0,
