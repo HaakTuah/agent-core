@@ -1,7 +1,8 @@
 - **How behaviour is tested:** the core's tests, the upgrade test, and the staged cases (`scripts/staged.mjs` and
   `scripts/staged/`, run by `tests/staged-first-test.mjs`, `tests/staged-second-test.mjs`, `tests/staged-third-test.mjs` and `tests/staged-steps-test.mjs`, with `tests/staged-details-test.mjs` on the set-up they share, and `scripts/staged-tools.json`, the tools they are run under), which give a fresh
-  session a task and read what it did. *Runs:* any session, each staged case in a fresh helper qualified
-  under `core-changes/tools.md`. *Else:* for the staged cases, Inspect AI (MIT, with agents for Claude Code and Codex) and Harbor
+  session a task and read what it did. *Runs:* any session; the staged cases in a session, each a helper started by its
+  own tool or another supported launcher. Qualify each helper under `core-changes/tools.md`.
+  *Else:* for the staged cases, Inspect AI (MIT, with agents for Claude Code and Codex) and Harbor
   (Terminal-Bench's harness), kept; promptfoo, dropped on an assumption that the challenge measured wrong, and so agreed
   for the trial: since its maker's sale on 9 March 2026 it has published 28 releases (66 in the seven months before),
   and its newest, 0.125.1 of 25 October 2026, still names Claude's agent SDK and Codex's among its packages; its upkeep

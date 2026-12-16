@@ -127,8 +127,11 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   Before briefing, qualify it under "Proven by the staged cases, tool by tool" (`core-changes/tools.md`).
   Without proof of execution and completion, skip the read and record no verdict.
   Put ordinary verdicts in `reports/staged-cases.json` in a separate PR, attributing each failure
-  to rule, case or session. Cases advise until three consecutive months run every case with no
-  verdict found wrong. Then `scripts/release.mjs` blocks release while any latest verdict fails.
+  to rule, case or session. Only runs attributed to the builder's tool (`TOOL` in `scripts/staged.mjs`)
+  count for the verdict gate. They advise until three consecutive months each cover every case
+  then in use with no verdict marked wrong. Thereafter `scripts/release.mjs` blocks release for
+  any current case whose latest verdict attributed to `TOOL` fails. A pass marked wrong counts as a failure.
+  A failure marked wrong does not block.
   Run under each tool in use, again at each release (#249), never on a PR or in a project.
   Reason: both early runs changed the core but neither was repeated when rules or models changed.
   Held in part by `tests/staged-first-test.mjs`, `tests/staged-second-test.mjs`,
