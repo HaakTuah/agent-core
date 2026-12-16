@@ -212,7 +212,7 @@ function once(files, placeOf) {
   const by = new Map();
   for (const f of files) { const at = placeOf(f); if (at !== null && (!by.has(at) || f === at)) by.set(at, f); }
   const kept = new Set(by.values());
-  return files.filter(f => kept.has(f));
+  return files.filter(f => kept.delete(f));
 }
 // Where a file of the work tree leads, as once() reads it: a regular file of the project's own of at most `bound` bytes
 // (CODE of code, PROSE of prose, the bound SECURITY.md gives an agent tool's files), and at most TOTAL bytes of them in
