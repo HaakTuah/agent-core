@@ -24,6 +24,12 @@ Give `--game` for a game. Pass `--writers <n>` where the host gives the session 
 as for the sync. The kit reads a screen's files itself and prints the `Kinds:` line it writes in
 [the manifest](../README.md#the-manifests-format). The other options are in the script's header.
 
+For a private repository without GitHub's paid code security, pass `--private` if the kit cannot read
+the repository's visibility. The private setup groups checks that need no secret in one job and omits
+calls to CodeQL and the core's licence workflow. See
+[private repositories](reference-reviews.md#private-repositories) for the licence workflow your
+project supplies and the checks the kit writes.
+
 It never overwrites: of a file it writes that the project already has, it takes the core's part alone, as every sync
 does (`scripts/converge.mjs`), and names each it leaves as the project's; a project that already holds the core is
 taken by the sync, run from the same clone (the core's `core-changes/projects.md`, "One process takes the core in"). What it wrote

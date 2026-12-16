@@ -24,13 +24,13 @@
 //   --nuget    its packages come from NuGet (.NET): the NuGet check and Dependabot's NuGet updates, for the folder
 //              that holds its solution or project files (. for the root)
 //   --private  (read from the host where it answers; the flag overrides) a private repository without GitHub's paid code security: no call to the core's CodeQL and licence
-//              workflows, which need it (README.md, point 5, "A private repository"), its checks without a secret as
+//              workflows, which need it (setup/reference-reviews.md, "Private repositories"), its checks without a secret as
 //              steps of core.yml's one job, and each pull-request check started only once a pull request is
 //              no draft (kit-files.mjs, oneJob and READY_ONLY)
 //   --game     a game: the module game-design.md with the others
 //   --writers  how many people the host lets write, as for sync.mjs
 //   --pages    (with --game) a game served by GitHub Pages: its preview.yml, which calls the core's once the build of
-//              that name has run on a pull request (README.md, point 5, "A game served by GitHub Pages")
+//              that name has run on a pull request (setup/reference-workflows.md, "GitHub Pages")
 //   --versions it has versions Dependabot cannot see: its versions.yml, monthly, with the config checks/versions.json
 //   --outline  it starts from an outline: its *purpose page*, docs/purpose.md, laid out empty under the headings
 //              outline.mjs reads, for the session that plans its queue to write (tasks/planning.md, "From an outline
@@ -249,15 +249,15 @@ function sayLeft(o, pin, out, { written, left, made, tool }) {
   for (const l of tool) console.log(`  the mutation tool the manifest names: ${l}`);
   console.log(`  checks/shape.json: "systems", each system the project has, by its name, with its paths, what it uses and its entrance, once it has any; "tests", its test files (core/tasks/code-shape.md)`);
   console.log("  checks/licences.json: \"ships\" and \"scan\", once something reaches its users; \"lockfiles\" and \"ignoreScriptsIn\", each npm lock file and .npmrc that did not stand yet");
-  console.log("  where it has versions Dependabot cannot see, its versions check: the core's README, point 5");
+  console.log("  where it has versions Dependabot cannot see, its versions check: core/README.md#how-a-project-takes-the-core");
   console.log("  its labels, once its repository is on GitHub: node core/scripts/labels.mjs --make, which makes those of core/scripts/labels.json (core/roles/shared/inbox.md)");
   if (o.nuget !== undefined) console.log("  its NuGet packages: lock files turned on (RestorePackagesWithLockFile in its project files or Directory.Build.props) and committed, and each packages.lock.json named in checks/licences.json under \"nuget\", as one whose packages ship or one of tools that only run");
-  if (o.private) console.log("  no call to the core's CodeQL and licence workflows was written (--private): a workflow of the project's own runs the licence check, as the core's README, point 5, \"A private repository\", says");
+  if (o.private) console.log("  no call to the core's CodeQL and licence workflows was written (--private): a workflow of the project's own runs the licence check. See core/setup/reference-reviews.md#private-repositories");
   // (the settings only the owner gives, in one checklist the owner takes in one sitting: the copy's owner-settings.mjs,
   // run here, where the copy holds it; #1085)
   const settings = path.join("core", "scripts", "owner-settings.mjs");
   const r = fs.existsSync(settings) ? spawnSync(process.execPath, [settings], { env: guarded(), encoding: "utf8", timeout: 600000 }) : null;
-  console.log(r?.status === 0 && r.stdout.trim() ? `\nLeft for the owner:\n${r.stdout.trim()}` : `\nLeft for the owner: the settings in the core's README, "Setting up (the owner's part)".`);
+  console.log(r?.status === 0 && r.stdout.trim() ? `\nLeft for the owner:\n${r.stdout.trim()}` : "\nLeft for the owner: see core/setup/reference-settings.md#owner-checklist");
   console.log("\nWhat owning this project asks of the owner, in one plain page: core/setup/owner-guide.md");
 }
 

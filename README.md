@@ -87,11 +87,9 @@ See [roles and tool choices](tasks/roles.md) for how assignments are made and re
 The kit supplies files for Claude Code and Codex, and shared skills for tools including Copilot.
 It adds Kiro and Antigravity files where it detects their use. Coverage varies by tool. GitHub is the
 host used here. Other hosts can run checks from plain Git but need their own protections and integration.
-The [evidence](EVIDENCE.md) includes successes and failures on trial tasks in throwaway projects.
-The December 2026 report covers only Claude Code on those tasks. Other tools have instructions here,
-but we have less evidence of how they perform.
-Passing those exercises doesn't show that every tool will finish your project safely, or that you'll
-approve the work.
+The [staged results by tool](EVIDENCE.md#the-staged-cases-by-agent-tool) show which tools ran, when
+they ran and how they did on trial tasks in throwaway projects. Those results apply to the tasks
+that were tried.
 
 ## Try it in a project
 
