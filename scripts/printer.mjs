@@ -109,7 +109,7 @@ function lines(from, to, mark, out, mended) {
     // The command may have left stderr without a final newline. Keep its last line as it stood.
     if (mark && to === process.stderr && text.endsWith(suite)) {
       mended.rules = mended.rules === undefined ? SUITE_FAILED : null;
-      text = text.slice(0, -suite.length);
+      text = text.slice(0, -suite.length).replace(/\r$/u, "");
       if (!text) return "";
       end = "";
     }
