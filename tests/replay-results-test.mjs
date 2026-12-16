@@ -40,7 +40,7 @@ ok(costVerdict({ estimate: 0.8, low: 0.7, high: 0.9 }) === "lower" && costVerdic
   "the cost reads lower or higher only past the smallest difference with its interval wholly on one side of 1, level only inside the band");
 
 // --- the comparisons ---
-const row = (id, setup, o = {}) => ({ id, setup, blocking: 0, cost: 10, rank: null, guess: null, repeats: null, twice: 0, ...o });
+const row = (id, setup, o = {}) => ({ id, setup, tool: "claude", model: "opus", effort: "high", blocking: 0, cost: 10, rank: null, guess: null, repeats: null, twice: 0, ...o });
 const build = (n, make) => Array.from({ length: n }, (_, i) => make(String(i + 1), i)).flat();
 const verdictOf = (rows, staged = {}, x = "C", y = "A") => compare(linesOf(rows), staged, x, y);
 const ahead = verdictOf(build(10, (id, i) => [row(id, "A", { cost: 10 + i % 3 }), row(id, "C", { cost: 7 + i % 3 })]));
@@ -63,6 +63,31 @@ ok(same(failing.failsHere, ["a-case"]) && failing.tests.at(-1).k === 1 && failin
   "a staged case one setup fails and the other passes is named with the comparison, and counted in its sign test");
 const repeats = verdictOf(build(10, id => [row(id, "A", { repeats: false }), row(id, "C", { repeats: true })]));
 ok(repeats.quality === "worse" && repeats.tests.find(t => t.name.startsWith("later faults")).k === 10, "later faults one setup repeats and the other does not make it worse");
+
+// --- only like assignments pair (#692, "Model, effort and sessions") ---
+const mismatchedPairs = build(8, id => [row(id, "A", { model: "y" }), row(id, "C", { model: "x", effort: "low", cost: 5 })]);
+const excluded = decide(mismatchedPairs).join("\n");
+ok(excluded.includes("- C against A: TOO FEW TO TELL, over 0 lines") && excluded.includes("Excluded 8 (model, effort)")
+  && excluded.includes("Effective settings are unknown"),
+  "eight cheaper builds with different assignments cannot put C ahead, and the decision names omitted pairs and limits", excluded);
+const sparse = build(2, id => [row(id, "C", { effort: null }), row(id, "A", { effort: null })]);
+const differences = [{ tool: "codex" }, { model: "fable" }, { effort: "low" }, { effort: null }];
+const mixed = differences.flatMap((o, i) => [row(`line-${i + 1}`, "A", { rank: 2, repeats: true, guess: { rules: "many" } }),
+  row(`line-${i + 1}`, "C", { ...o, cost: 50, rank: 1, blocking: 5, repeats: false, guess: { rules: "few" } })]);
+const matched = ["opus", "fable"].flatMap((model, i) => [row(String(i + 3), "C", { cost: 5, model }), row(String(i + 3), "A", { model })]);
+const filtered = verdictOf([...mixed, ...sparse, ...matched], { held: { A: "pass", C: "fail" } });
+ok(filtered.lines === 2 && filtered.costs === 2 && filtered.ratio?.estimate === 0.5 && filtered.verdict === "ahead"
+  && filtered.excluded.includes("Excluded 1 (effort).") && filtered.excluded.includes("Excluded line-1 (tool).")
+  && filtered.blinding?.n === 0 && same(filtered.tests.map(t => t.n), [0, 0, 0, 1]) && same(filtered.failsHere, ["held"]),
+  "tool, model or effort differences and missing historical efforts stay out of all paired measures, matched models pool and staged cases stand");
+const unknownLabels = [{ tool: undefined, model: undefined, effort: undefined }, { effort: "UNKNOWN" }, { tool: null }, { model: "" }, { effort: " " }, { tool: ["claude"] }];
+ok(unknownLabels.every(o => verdictOf(["A", "C"].map(setup => row("1", setup, o))).lines === 0),
+  "two absent assignments cannot prove a match");
+const otherNoise = build(8, id => [row(id, "A", { rank: 2 }), row(id, "A2", { cost: 20, rank: 1, effort: "low" }), row(id, "C", { cost: 6 })]);
+const omitted = noiseOf(linesOf(otherNoise), {});
+ok(omitted.lines === 0 && !omitted.raised && omitted.logCost === null && omitted.twice === null && omitted.blocking === null
+  && omitted.ranked === 0 && decide(otherNoise).join("\n").includes("- C against A: AHEAD"),
+  "an incompatible A2 contributes no noise and cannot raise the threshold for a valid C against A");
 
 // --- the noise ---
 const noisy = build(8, id => [row(id, "A"), row(id, "A2", { cost: 20 })]);
