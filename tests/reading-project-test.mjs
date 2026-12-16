@@ -30,6 +30,12 @@ for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
   const text = fs.readFileSync(path.join(dir, prefix, shared), "utf8");
   ok(readers.every(role => reading(lib, { role }).start.includes(shared)) && text.includes("**Run independent work concurrently**"),
     `${prefix || "core itself"}: coordinators and delegates read the parallel execution rule at startup`);
+  const tools = "tasks/tools.md", decisions = "Owner decisions";
+  const guidance = fs.readFileSync(path.join(dir, prefix, tools), "utf8");
+  ok(readers.every(role => reading(lib, { role, kinds: ["hand-off"] }).task.some(t => t.file === tools)) &&
+    text.includes(`"${decisions}" (\`${tools}\`)`) && guidance.includes(`**${decisions}`) &&
+    !text.includes("Start every status report"),
+    `${prefix || "core itself"}: the shared rule points to the same decision procedure available at hand-off`);
   const helpers = "tasks/helpers.md", procedure = fs.readFileSync(path.join(dir, prefix, helpers), "utf8");
   ok(reading(lib, { role: "orchestrator", kinds: ["planning"] }).task.some(t => t.file === "tasks/planning.md") &&
     procedure.includes("worker capacity (`tasks/planning.md`)"),
@@ -48,6 +54,8 @@ for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
     ["Objective", "inputs", "irregularities", "limits", "output", "completion criteria", "checks"].every(field => brief.includes(field)),
     `${prefix || "core itself"}: the full brief applies even when an adviser assigns work to an orchestrator`);
   const handoff = brief.split("\n\n").find(p => p.includes("give usable paths or text")) ?? "";
+  ok(handoff.includes('"The work never waits"') && text.includes("**The work never waits"),
+    `${prefix || "core itself"}: even a delegate without startup readings gets the limits of authority`);
   ok(handoff.includes(`\`${shared}\``) &&
     ["Run independent work concurrently", "Read little, print little"].every(title =>
       handoff.includes(`"${title}"`) && text.includes(`**${title}`)) &&

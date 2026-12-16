@@ -13,3 +13,4 @@ The index, and how an item is written: `archive/instructions.md`.
      reporting belong to the core's own `AGENTS.md`. Preserve the holds on releases 10 and 11
      and #692's further trial.
      Changes: 60, 61, #1180, #2043.1.
+     Changed by: #2697.9.
