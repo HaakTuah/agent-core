@@ -12,12 +12,13 @@
 //       Reads only; gh and Node's own modules.
 import fs from "node:fs";
 import path from "node:path";
-import { aCommit, aRepository, parseBounded } from "./guards.mjs";
+import { aCommit, aRepository } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
 import { readOwn } from "./own-read.mjs";
 import { rulesFile } from "./core-path.mjs";
 import { andHidden } from "./hidden.mjs";
 import { ghApi } from "./labels.mjs";
+import { closedPage, listPage } from "./pull-pages.mjs";
 import { notLinked, parseConfig, where } from "./shape.mjs";
 import { started } from "./started.mjs";
 import { named as asNamed, unreadWhy } from "./mend.mjs";
@@ -66,7 +67,7 @@ export function lastMerged(repo, count, gh = ghApi, kept = () => true) {
   // count-th newest merge read, no later page holds a newer one)
   const merged = [], kth = () => merged.map(p => p.merged_at).sort().reverse()[count - 1];
   for (let page = 1; page <= 10; page++) {
-    const rows = parseBounded(gh(`repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`) || "[]");
+    const rows = closedPage(repo, page, gh);
     merged.push(...rows.filter(p => p.merged_at && kept(p)));
     if (rows.length < 100 || (merged.length >= count && String(rows.at(-1).updated_at) < kth())) break;
   }
@@ -75,18 +76,25 @@ export function lastMerged(repo, count, gh = ghApi, kept = () => true) {
 
 // The median wait of the last `count` merged pull requests of `repo`, read through `gh`, and their median billed
 // minutes: { median, read, mark, billed, billedRead }, mark the config's, undefined where it gives none, or null where it could not be read.
+// Only the advisory report turns an unread page into a reason and null counts. Empty lists give zero counts.
 export function measure({ repo, count = COUNT, mark, why = undefined, gh = ghApi }) {
   if (!aRepository(repo)) throw new Refused(own`${JSON.stringify(String(repo)).slice(0, 80)} names no repository. Mend: name it as <owner>/<name>`);
   // (a head that is no commit's whole name, as GitHub gives one, is not read: it would name another route than the commit's)
-  const runs = lastMerged(repo, count, gh).filter(p => aCommit(p.head?.sha))
-    .map(p => parseBounded(gh(`repos/${repo}/commits/${p.head.sha}/check-runs?filter=all&per_page=100`) || "{}").check_runs ?? []);
+  let runs;
+  try {
+    runs = lastMerged(repo, count, gh).filter(p => aCommit(p.head?.sha))
+      .map(p => listPage(`repos/${repo}/commits/${p.head.sha}/check-runs?filter=all&per_page=100`, gh, "check_runs"));
+  } catch {
+    const unread = "GitHub did not answer with a list of pull requests or checks: verify `pull-requests: read` and `checks: read` and try again";
+    return { median: null, read: null, mark, why, billed: null, billedRead: null, unread };
+  }
   const times = runs.map(r => waited(latest(r))).filter(t => t !== null), bills = runs.map(billed).filter(b => b !== null);
   return { median: median(times), read: times.length, mark, why, billed: median(bills), billedRead: bills.length };
 }
 
 // The line the state report gives: the median against its mark.
 export function line(m) {
-  if (m.median === null) return `- what a push waits on: not read (no merged pull request's checks could be read).`;
+  if (m.median === null) return `- what a push waits on: not read (${m.unread ?? "no merged pull request's checks could be read"}).`;
   const minutes = s => `${(s / 60).toFixed(1)} min`;
   const against = m.mark === null ? `; the shape check's config could not be read${m.why ? ` (${m.why})` : ""}, so no mark is held to` : m.mark === undefined ? "; the shape check's config gives no mark under \"wait\"" : m.median > m.mark ? `, past its mark of ${minutes(m.mark)}: a task brings it down (tasks/tests.md)` : `, within its mark of ${minutes(m.mark)}`;
   return `- what a push waits on: ${minutes(m.median)}, the median of the last ${m.read} merged pull requests' checks${against}.`;
@@ -94,7 +102,7 @@ export function line(m) {
 
 // The line the state report gives beside it: the median billed minutes.
 export function billedLine(m, hosted = false) {
-  if (m.billed === null || m.billed === undefined) return "- billed minutes a pull request: not read (no merged pull request's checks ran on GitHub's runners).";
+  if (m.billed === null || m.billed === undefined) return `- billed minutes a pull request: not read (${m.unread ?? "no merged pull request's checks ran on GitHub's runners"}).`;
   return `- billed minutes a pull request: ${m.billed}, the median of the last ${m.billedRead} merged pull requests' last push, each job and each attempt rounded up to a whole minute as GitHub bills it, not weighted by the runner's system${hosted ? "; a workflow here names a self-hosted runner, whose jobs GitHub does not bill, so it is a ceiling" : ""}.`;
 }
 

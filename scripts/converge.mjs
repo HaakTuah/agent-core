@@ -110,6 +110,13 @@ export function plan(p, kit, older = [], { first = false, exists = f => fs.exist
   return { write, remove: [...dropping(p, kit, older, write, left), ...gone(p, kit, older, linked), ...unused(p, kit, older, left)], left };
 }
 
+// The text of an existing plain file considered for removal, or null where it is missing or unreadable.
+function regularText(p, to) {
+  let file = false;
+  try { file = fs.lstatSync(path.join(p.root, to)).isFile(); } catch { /* (not there) */ }
+  return file ? p.read(to, true) : null;
+}
+
 // A tool's own parts in a project that uses no such tool (#2370), [{ to }]: each file the kit writes only where the
 // project uses its tool (kit-tool-parts.mjs, TOOL_PARTS) that this kit does not write here and that stands as a kit wrote
 // it, mark and pins aside (`older`: the earlier kits', and this one's, each rendered for a project that uses every
@@ -119,9 +126,7 @@ function unused(p, kit, older, left) {
   const kept = new Set(kit.map(([to]) => to)), remove = [];
   for (const { to, tool } of TOOL_PARTS.filter(part => !kept.has(part.to))) {
     if (p.differences.some(l => l.includes(`"${to}"`)) || linked(p.root, to)) continue;
-    let file = false;
-    try { file = fs.lstatSync(path.join(p.root, to)).isFile(); } catch { /* (not there) */ }
-    const now = file ? p.read(to, true) : null;
+    const now = regularText(p, to);
     if (now === null) continue;
     if (dropped(to, now, older.map(k => k.find(([f]) => f === to)?.[1]).filter(t => t !== undefined))) remove.push({ to });
     else left.push({ to, why: `is a part of the tool \`tools/${tool}\` is for, which the kit writes only where the project uses that tool (a file of its own in the tool's folder, or the tool named in a row of the manifest's "Tools" table), and stands otherwise than a kit wrote it: left as it is` });
@@ -129,10 +134,10 @@ function unused(p, kit, older, left) {
   return remove;
 }
 
-// The workflows of the core's that the one job of core.yml now runs and the project holds as the core's, [{ to }]:
+// The core's workflows to take out now that the one job of core.yml runs their checks, [{ to }]:
 // only where the process ends with the kit's core.yml (written now, or standing as the kit writes it), each check its
-// one job folds by a key of its `with:`, and never one this kit writes, nor one named in "Differences". Any other file a
-// later kit no longer writes stays, and fresh.mjs names it.
+// one job folds by a key of its `with:`, and never one this kit writes, nor one named in "Differences". A workflow of
+// the project's at a path an earlier kit wrote is named in `left`.
 function dropping(p, kit, older, write, left) {
   const want = kit.find(([to]) => to === CORE_YML)?.[1];
   const ends = want !== undefined && !left.some(l => l.to === CORE_YML) && !p.differences.some(l => l.includes(`"${CORE_YML}"`))
@@ -141,10 +146,11 @@ function dropping(p, kit, older, write, left) {
   const kept = new Set(kit.map(([to]) => to)), remove = [];
   for (const to of Object.keys(FOLDED).filter(f => !kept.has(f) && new RegExp(`^ {6}${FOLDED[f]}: `, "mu").test(want))) {
     if (p.differences.some(l => l.includes(`"${to}"`)) || outside(to) || linked(p.root, to)) continue;
-    let file = false;
-    try { file = fs.lstatSync(path.join(p.root, to)).isFile(); } catch { /* (not there) */ }
-    const now = file ? p.read(to, true) : null;
-    if (now !== null && dropped(to, now, older.map(k => k.find(([f]) => f === to)?.[1]).filter(t => t !== undefined))) remove.push({ to });
+    const now = regularText(p, to);
+    if (now === null) continue;
+    const before = older.map(k => k.find(([f]) => f === to)?.[1]).filter(t => t !== undefined);
+    if (dropped(to, now, before)) remove.push({ to });
+    else if (before.length) left.push({ to, why: "is the project's own workflow at a path an earlier starter kit wrote: left as it is" });
   }
   return remove;
 }

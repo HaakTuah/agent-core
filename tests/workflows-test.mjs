@@ -614,6 +614,35 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     && runsFirst.every(m => cap(m, "pull_request") >= cap(m, "push") + firsts[0]["timeout-minutes"]),
     "the job that runs the base's step on a pull request has that step's limit added to the limit it has on a push, so the step never takes the suites' time (#2219)",
     JSON.stringify(runsFirst.map(m => ({ ...m, pr: cap(m, "pull_request"), push: cap(m, "push"), step: firsts[0]["timeout-minutes"] }))));
+  // (#1296: onPullRequest in strength.mjs can run the tool on changed lines, watched lines and pending lines.
+  // Read the actual jobs and conditions, including the self-test's selection and the signature check's prerequisite.)
+  const suiteSteps = tests.jobs.suites.steps;
+  const mutation = suiteSteps.filter(s => /git fetch |install\.mjs mutation$|^npm audit signatures --prefix=\.$|stryker-test\.mjs|scripts\/strength\.mjs/u.test(s.run));
+  const [base, install, signatures, self, strength] = mutation;
+  ok(mutation.length === 5 && base.env?.BASE === "${{ github.base_ref }}" && install.id === "mutation"
+    && signatures["working-directory"] === "tests/mutation" && self.run === "node tests/stryker-test.mjs --tool tests/mutation"
+    && strength.env?.STRENGTH_BASE === "origin/${{ github.base_ref }}" && strength.env.MUTATE_BUDGET === "240"
+    && mutation.every(s => !s["continue-on-error"]) && passedStep.run.includes("select.mjs .github/shape.json --env RUN")
+    && suiteSteps.indexOf(passedStep) < suiteSteps.indexOf(base),
+    "the suites select tests and fetch the base before installing Stryker, checking its signatures, testing it and measuring strength against that base", JSON.stringify(mutation));
+  const mismatches = [], limits = [];
+  for (const event of ["pull_request", "push", "schedule", "workflow_dispatch"]) for (const matrix of jobs(event)) {
+    const windows = matrix.os === "windows-latest", pull = event === "pull_request" && !windows && matrix.node === ".node-version";
+    const measures = pull && matrix.parts === "writes", fetches = measures || (pull && matrix.parts === "rest");
+    const runs = (step, { RUN = "all", outcome = "success", cancelled = false, failed = false } = {}) => holds(step.if, {
+      matrix, github: { event_name: event }, runner: { os: windows ? "Windows" : "Linux" }, env: { RUN }, steps: { mutation: { outcome } },
+    }, { failed, cancelled });
+    const eligible = s => s === base ? fetches : measures;
+    if ((measures && !runs(passedStep)) || mutation.some(s => runs(s) !== eligible(s) || runs(s, { failed: true }) !== eligible(s) || runs(s, { cancelled: true }))
+      || runs(signatures, { outcome: "failure", failed: true }) || runs(self, { RUN: " tests/stryker-test.mjs " }) !== measures
+      || runs(self, { RUN: " tests/strength-test.mjs " }) || [install, signatures, strength].some(s => runs(s, { RUN: "none" }) !== measures))
+      mismatches.push({ event, matrix });
+    const minutes = cap(matrix, event);
+    const expected = windows ? 30 : runs(strength) ? 15 + 3 * Number(strength.env.MUTATE_BUDGET) / 60 + 3 : pull && matrix.parts === "third" ? 22 : 15;
+    if (minutes !== expected) limits.push({ event, matrix, minutes, expected });
+  }
+  ok(!mismatches.length, "only writes on the Linux pull request pin runs all four strength steps, with the base also fetched for rest (#1296)", JSON.stringify(mismatches));
+  ok(!limits.length, "only the strength job adds three tool budgets and three minutes of setup to its suites' time, keeping the Windows and base-test limits (#1296)", JSON.stringify(limits));
   // (the archive the tests' set-up fetches for the personal-terms check's tests is the one that check pins: its version and
   // the SHA-256 of its Linux x64 archive, written in both, so a new pin there fails here until the script follows)
   const pinned = fs.readFileSync(path.join(wfDir, "personal-terms.yml"), "utf8").match(/version=(\S+) exe=[\s\S]*?Linux\/x86_64\) file=linux_x64\.tar\.gz archive=([0-9a-f]{64}) /u);
@@ -652,12 +681,16 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   ok(declared && parts.join() === JSON.parse(declared[1]).join() && parts.length === 5 && /--suite "upgrade-\$PART" -- node tests\/upgrade-test\.mjs --part "\$PART"$/.test(upgradeStep?.run ?? "")
     && parts.every(x => shape.suites[`upgrade-${x}`]?.win32 > 0 && shape.suites[`upgrade-${x}`].win32 + 5 * 60 <= release.jobs.upgrade["timeout-minutes"] * 60) && release.jobs.upgrade["timeout-minutes"] <= 60,
     "the upgrade test's Windows job in the release workflow is five parts, a release's project kind each and the copy older than the first, each its own suite with a mark in .github/shape.json, five minutes or more inside its job's time, which is an hour at most (#1718)", JSON.stringify({ parts, limit: release.jobs.upgrade["timeout-minutes"] }));
-  // (#2367: on Linux the part older, whole, ran to its job's limit of 30 minutes, its three projects some 7, 8 and 10
-  // minutes each, so a pull request's run, a push's and a start by hand's take it as its three kinds, a job each)
-  const linux = l => (l ?? []).filter(x => x.os === "ubuntu-latest" && x.part !== "staged").map(x => x.part).join();
-  const kinds = JSON.parse(declared?.[1] ?? "[]").filter(x => x.startsWith("older-"));
-  ok(upgrades && kinds.length === 3 && [upgrades[0], upgrades[2]].every(l => linux(l) === [...kinds, "newer"].join()),
-    "on Linux the upgrade test's part older runs as its three kinds, a job each, beside the part newer, since whole it ran to its job's limit (#2367)", JSON.stringify(upgrades?.map(linux)));
+  // (on Linux the three older projects together ran to the job's limit (#2367). The two newer ones together
+  // set the length of a pull request's run (#812). Each runs in its own job alongside the staged cases.)
+  const linux = l => l.filter(x => x.os === "ubuntu-latest").map(x => x.part);
+  const kinds = JSON.parse(declared?.[1] ?? "[]");
+  const expected = JSON.stringify([...kinds, "staged"]);
+  ok(upgrades && new Set(kinds).size === 5 && kinds.filter(x => x.startsWith("older-")).length === 3
+    && kinds.includes("newer-npm") && kinds.includes("newer-dotnet")
+    && [upgrades.pull, upgrades[0], upgrades[2]].every(l => JSON.stringify(linux(l)) === expected)
+    && testsUpgrade?.env?.PART === "${{ matrix.part }}" && /--suite upgrade -- node tests\/upgrade-test\.mjs --part "\$PART"$/.test(testsUpgrade.run),
+    "on Linux a pull request, a push and a full run by hand each run the five upgrade parts once, one job each, and the staged cases together (#2367, #812)", JSON.stringify(upgrades?.map(linux)));
   // (#2392: on Windows the steps case took 17 of the 24 minutes of the part that ran it with the first third, so it is a
   // file of its own; each file the staged step runs is one Windows part's alone, and the Linux part staged runs them all)
   const stagedStep = tests.jobs.upgrade.steps.find(s => /tests\/staged-/.test(s.run ?? ""));

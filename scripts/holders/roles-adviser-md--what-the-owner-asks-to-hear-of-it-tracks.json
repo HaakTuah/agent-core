@@ -2,7 +2,11 @@
   "rule": "roles/adviser.md: What the owner asks to hear of, it tracks",
   "behind": [
     "#492",
-    "#1106"
+    "#1106",
+    "#2322",
+    "#2697.2",
+    "#2697.9"
   ],
-  "number": "correction: does not work; outcome: robust"
+  "number": "correction: does not work; outcome: robust",
+  "noCheck": "The owner’s requests and scheduled reminders may be private to the session."
 }

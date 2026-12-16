@@ -2,14 +2,17 @@
 // `scripts/removal-retries.mjs`, where the wait is written once), never by a plain recursive `fs.rmSync`, which throws
 // EPERM on Windows a moment after the program ends (#2584, #2586, #2601). Of the files #2608 named, each recursive
 // removal there spreads it and the file imports it; a removal of one file, which holds no folder, is left alone. It
-// reads the text of the files, since the fault shows on Windows alone. Node's own modules only.
+// reads the text of the files and checks the options removeScratch passes to Node, since the fault shows on Windows alone.
 //
 //   node tests/removal-retries-test.mjs
+import fs from "node:fs";
+import { mock } from "node:test";
 import { coreText } from "../scripts/own-read.mjs";
 import { RETRIED } from "../scripts/removal-retries.mjs";
-import { tally } from "../scripts/scratch-core.mjs";
+import { removeScratch, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
+const { maxRetries, retryDelay } = RETRIED;
 
 /** The calls of `rmSync(...)` in `text` that remove a folder (their arguments say `recursive`) and spread no `RETRIED`,
  *  each as its text. A string or a template in the arguments is skipped over, so a parenthesis in it ends nothing. */
@@ -31,12 +34,18 @@ function plainRemovals(text) {
 ok(plainRemovals("fs.rmSync(dir, { recursive: true, force: true });").length === 1, "a plain recursive removal is found");
 ok(plainRemovals("fs.rmSync(path.join(a, `x(${b})`), { recursive: true });").length === 1, "one whose arguments hold calls, and a parenthesis in a template, is found whole");
 ok(plainRemovals("fs.rmSync(dir, { recursive: true, force: true, ...RETRIED });").length === 0, "one that spreads the retry is not");
-ok(plainRemovals("fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });").length === 1, "one that writes the wait out again is found: it is written once");
+ok(plainRemovals(`fs.rmSync(dir, { recursive: true, force: true, maxRetries: ${maxRetries}, retryDelay: ${retryDelay} });`).length === 1,
+  "one that writes the wait out again is found: it is written once");
 ok(plainRemovals("fs.rmSync(file, { force: true }); fs.rmSync(other);").length === 0, "a removal of a file, with no `recursive`, is not");
 ok(plainRemovals("fs.rmSync(a, { recursive: true, ...RETRIED }); fs.rmSync(b, { recursive: true });").length === 1, "of two on a line, only the one that does not retry");
 
-// The wait, written once, and what it holds.
-ok(RETRIED.maxRetries === 5 && RETRIED.retryDelay === 200, "the wait is five tries 200 ms apart, as `removeScratch` has it");
+// Check the actual options without removing a folder or waiting for a Windows file lock.
+ok([maxRetries, retryDelay].every(n => Number.isSafeInteger(n) && n > 0), "the retry count and delay are positive integers");
+const removal = mock.method(fs, "rmSync", () => {});
+try { removeScratch(""); } finally { removal.mock.restore(); }
+const options = removal.mock.calls[0]?.arguments[1];
+ok(options?.recursive === true && options.force === true && options.maxRetries === maxRetries && options.retryDelay === retryDelay,
+  "removeScratch passes the shared retry count and delay to a recursive, forced removal");
 
 // The files #2608 named, where a started program worked in the folder, and the three that already retried.
 const FILES = [
@@ -50,6 +59,9 @@ const FILES = [
 ];
 for (const file of FILES) {
   const text = coreText(file, { bound: 4 * 1024 * 1024 });
+  if (file.endsWith("/scratch-reader.mjs")) {
+    ok(text.split(/^import /mu, 1)[0].includes("removal-retries.mjs"), "the sealed reader names the retry module in its header (#2632)");
+  }
   const plain = plainRemovals(text);
   ok(plain.length === 0 && /import \{ RETRIED \} from "[^"]*removal-retries\.mjs"/u.test(text) && !/\bmaxRetries\b/u.test(text), `${file}: each removal of a folder spreads the one retry`, () => `plain: ${plain.map(c => c.slice(0, 120)).join(" / ")}`);
 }

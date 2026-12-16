@@ -37,7 +37,7 @@
   },
   {
     "id": "reviewer-app",
-    "setting": "The security reviewer's app installed on the repository, its own automatic code review off and its security review on (Settings, GitHub Apps)",
+    "setting": "Only for hosted reviews, the security reviewer's app installed on the repository, its own automatic code review off and its security review on (Settings, GitHub Apps)",
     "page": "settings/installations",
     "protects": "every pull request gets its security review from a session that did not write it (floor rule 8; tasks/reviews.md)"
   }

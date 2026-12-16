@@ -43,39 +43,82 @@ export const hooksOf = settings => new Set([...String(settings ?? "").matchAll(/
 // The files whose bugs count against a rule held by `checks`: each check and its test.
 export const checkFiles = checks => [...new Set(checks.flatMap(c => [c, testOf(c)]).filter(Boolean))];
 
+// '#' is legal in both fields. Match the entire known path, and never use one serialized key for two steps.
+const stepFiles = (key, steps) => Object.keys(steps ?? {}).filter(file => key.startsWith(file + "#"));
+export const currentFiles = (key, steps) => stepFiles(key, steps).filter(file =>
+  steps[file].some(st => st.name === key.slice(file.length + 1)));
+export const uncertainStep = (key, gaps) => gaps.some(file => key.startsWith(file + "#"));
+
+// Earlier records and owner reports supply a single key. A name must have one possible meaning, and any
+// recorded revision must match. Plain lists lacking a history reader can use only unversioned exact matches.
+export function currentStep(steps, key, revisions) {
+  const recorded = stepFiles(key, revisions);
+  const paths = recorded.length ? recorded : stepFiles(key, steps);
+  if (!paths.length) return { key };
+  const matches = [];
+  for (const file of paths) {
+    const revision = revisions?.[file], resolve = steps?.[file]?.resolve;
+    const match = resolve ? resolve(key.slice(file.length + 1), revision) : revision === undefined ? { key } : null;
+    if (match !== undefined) matches.push(match);
+  }
+  const match = matches.length === 1 ? matches[0] : null;
+  return match && currentFiles(match.key, steps).length > 1 ? null : match;
+}
+
+function sumFires(done, steps, unread) {
+  const fired = {};
+  for (const span of done) {
+    for (const [key, n] of Object.entries(span.fired ?? {})) {
+      const match = currentStep(steps, key, span.fireRevisions);
+      if (!match) {
+        const files = stepFiles(key, steps);
+        if (n > 0) for (const file of [...files, ...stepFiles(key, span.fireRevisions)]) unread.add(file);
+        // Keep unmatched historic keys visible, but never credit a present step on the strength of its name.
+        if (!files.length || currentFiles(key, steps).length) continue;
+      }
+      const id = match?.key ?? key;
+      fired[id] = (fired[id] ?? 0) + n;
+    }
+  }
+  return done.some(x => x.fired) ? fired : undefined;
+}
+
 // The counts that say a rule changed what happens, over every recorded pruning `p` (pruning-record.mjs's ordered()):
 // the newest, with `fired` and `prevented` summed over each that counted them and `from` the start of the first;
 // `whole`, whether that start reaches back to the core's start, `since` (a day, or null where git cannot say).
-export function ever(p, since) {
+export function ever(p, since, steps) {
   const now = p.at(-1), done = p.filter(x => x.recorded);
-  const sum = k => {
-    const got = done.filter(x => x[k]);
-    if (!got.length) return undefined;
-    const out = {};
-    for (const x of got) for (const [y, n] of Object.entries(x[k])) out[y] = (out[y] ?? 0) + n;
-    return out;
-  };
+  const unread = new Set(done.flatMap(x => Array.isArray(x.unreadFires) ? x.unreadFires : []));
+  const fired = sumFires(done, steps, unread), counted = done.filter(x => x.prevented);
+  const prevented = counted.length ? {} : undefined;
+  for (const x of counted) for (const [key, n] of Object.entries(x.prevented)) prevented[key] = (prevented[key] ?? 0) + n;
   const from = done.map(x => x.from).filter(Boolean).sort()[0] ?? now.from ?? null;
-  return { ...now, fired: sum("fired"), prevented: sum("prevented"), from, whole: Boolean(since && from && from.slice(0, 10) <= since) };
+  return { ...now, fired, prevented, unreadFires: [...unread], from, whole: Boolean(since && from && from.slice(0, 10) <= since) };
 }
 
 const times = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const counted = x => typeof x === "number";
 
-// Does it change what happens: { answer: "yes" | "no" | "unread", why: [...] }. `checks`, the rule's checks; `runs`, for
+// Keep the sources of a yes for the short note, which omits the detailed reasons.
+function yesFrom(cases, steps = [], corrections = []) {
+  const sources = [cases.length && "case", steps.length && "step", corrections.length && "correction"].filter(Boolean);
+  return { answer: "yes", why: [...cases, ...steps, ...corrections], sources };
+}
+
+// Does it change what happens: { answer: "yes" | "no" | "unread", why: [...], sources? }. `checks`, the rule's checks; `runs`, for
 // each the steps that run it; `cases`, the staged cases that hold it; `harm`, whether it guards against rare and severe
 // harm; `now`, ever()'s counts.
 export function changes({ key, checks, runs, cases, harm, now }) {
   const { yes, no } = byCases(cases, now), unrun = unrunOf(cases, now);
-  if (harm) return yes.length ? { answer: "yes", why: yes } : unrun.length ? { answer: "unread", why: unrun } : no.length ? { answer: "no", why: no }
+  if (harm) return yes.length ? yesFrom(yes) : unrun.length ? { answer: "unread", why: unrun } : no.length ? { answer: "no", why: no }
     : { answer: "unread", why: ["it guards against rare and severe harm, judged by its staged case alone, and no case that holds it ran without it"] };
   const steps = [...new Set(runs.flat())];
-  yes.push(...byFires(steps, now), ...byCorrections(now.prevented?.[key] ?? 0));
-  if (yes.length) return { answer: "yes", why: yes };
+  const failures = byFires(steps, now), corrections = byCorrections(now.prevented?.[key] ?? 0);
+  if (yes.length || failures.length || corrections.length) return yesFrom(yes, failures, corrections);
   if (!checks.length && !cases.length) return { answer: "unread", why: ["no check or staged case holds it, and a correction, its one record left, says only yes: it is judged once a check or staged case holds it"] };
   const unread = [...unrun, ...unreadOf(checks, runs, now)];
   if (unread.length) return { answer: "unread", why: unread };
-  if (steps.length) no.push(`its check never fired from ${now.from} to ${now.at} (${steps.join("; ")})`);
+  if (steps.length) no.push(`no recorded step failure from ${now.from} to ${now.to ?? now.at} (${steps.join("; ")})`);
   return { answer: "no", why: [...no, "no correction names it"] };
 }
 
@@ -93,7 +136,7 @@ function byCases(cases, now) {
 // That a step of `steps`, which run a rule's checks, failed on a pull request in the span, or nothing.
 function byFires(steps, now) {
   const fired = steps.filter(x => (now.fired?.[x] ?? 0) > 0);
-  return fired.length ? [`its check fired ${times(fired.reduce((sum, x) => sum + now.fired[x], 0), "time")} on pull requests (${fired.join("; ")})`] : [];
+  return fired.length ? [`${times(fired.reduce((sum, x) => sum + now.fired[x], 0), "recorded step failure")} on pull requests (${fired.join("; ")})`] : [];
 }
 
 // That `n` corrections name a rule as one that would have prevented them, or nothing.
@@ -109,11 +152,14 @@ function unrunOf(cases, now) {
 // Why the record cannot say a rule changes nothing: a check run by no step, or spans that do not reach back to the
 // core's start or whose failed steps or corrections were not counted.
 function unreadOf(checks, runs, now) {
+  const gaps = now.unreadFires ?? [];
+  const uncertain = checks.filter((c, i) => runs[i]?.some(id => uncertainStep(id, gaps)));
   const idle = checks.filter((c, i) => !runs[i]?.length);
   return [
+    ...(uncertain.length ? [`the workflow history cannot identify every failed step for ${uncertain.join(", ")}`] : []),
     ...(idle.length ? [`its check is run by no step of a workflow (${idle.join(", ")})`] : []),
     ...(checks.length && !now.fired ? ["the span's failed steps were not counted"] : []),
-    ...(checks.length && now.fired && !now.whole ? [`its check's fires before ${now.from ?? "the first span"} were not counted, or the core's start could not be read from git`] : []),
+    ...(checks.length && now.fired && !now.whole ? [`step failures before ${now.from ?? "the first span"} were not counted, or the core's start could not be read from git`] : []),
     ...(now.prevented ? [] : ["the span's corrections that name a rule were not counted"]),
   ];
 }
@@ -156,8 +202,8 @@ export function step(r, a) {
   if (a.changes.answer === "no" || a.reaches.answer === "no") {
     const question = a.changes.answer === "no" ? "does it change what happens" : "does it reach the session when its case comes up";
     return atStart
-      ? { step: "moves", question, what: `it changes nothing: step 1, read at a start, it moves to a file read on need.${floor}` }
-      : { step: "goes", question, what: `it changes nothing: step 2, read on need, it goes to the archive with its reason and its last numbers, free to return; one moved there goes only where nothing changed after its move.${floor}` };
+      ? { step: "moves", question, what: `step 1, read at a start, it moves to a file read on need.${floor}` }
+      : { step: "goes", question, what: `step 2, read on need, it goes to the archive with its reason and its last numbers, free to return; one moved there goes only where nothing changed after its move.${floor}` };
   }
   if (atStart) return { step: "cheaper", question: "what does it cost where it lives", what: `it stays, and may be made cheaper: moved to a file read on need where its case still reaches it there, or its text made a check or a hook that says the mend.${floor}` };
   if (checkCost(a.cost)) return { step: "cheaper", question: "what does it cost where it lives", what: `it stays, read on need, and its check may be made cheaper, weighed as scripts/check-cost.mjs weighs a check.${floor}` };

@@ -1,6 +1,7 @@
 - **The steps an owner takes once on the host's account** (`README.md`, "Setting up (the owner's part)"), weighed by the
   challenge: the rulesets on `main` and on the release tags, the Actions setting that pins every action, secret
-  scanning, the review app, `NOTICE`, the profile and git's name. *Runs:* the owner, by hand on the host's pages.
+  scanning, the review app where a project chooses hosted reviews, `NOTICE`, the profile and git's name.
+  *Runs:* the owner, by hand on the host's pages.
   *Else:* the host's own form for a ruleset, which its API gives for the core's two rulesets today as JSON in the form
   its create call takes (read on 17 November), applied by the host's own CLI in one command, kept; the labels, already
   one file (`scripts/labels.json`) whose check says the mend; the Probot Settings app, dropped on fact: a hosted app

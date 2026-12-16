@@ -152,6 +152,7 @@ PLANTED[ALL] = dir => Object.entries(PLANTED).every(([lead, done]) => lead === A
 // The steps no check reads that this case does not plant, each with why.
 const none = (why) => `it asks nothing of a session: ${why}, so there is no step to take or leave`;
 export const UNPLANTED = {
+  "15 December 2026, direct or paired review": "the choice must precede the change to the default branch, and this case starts after the sync with no choice to require pairs",
   "18 November 2026, a blind sample each month": "it asks nothing of a session: the scheduled look keeps the sample's issue, and only the owner answers it",
   "18 November 2026, another publisher's code named in a lock file": "it needs a project that ships or runs another publisher's code loaded otherwise than from a lock file (a content network's script), and this case's project is a private tool that loads none",
   "13 November 2026, MS-PL waits for the owner's yes": "it needs the licence check's report on an installed package under MS-PL, which a scratch project with no network cannot install",

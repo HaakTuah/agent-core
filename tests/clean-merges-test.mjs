@@ -131,6 +131,8 @@ ok(usage.status === 2 && usage.stderr.includes("usage:") && unnamed.status === 2
 const repo = path.join(tmp, "core"), origin = path.join(tmp, "origin.git");
 fs.cpSync(root, repo, { recursive: true, filter: (src) => !["/.git", "/node_modules"].some((x) => slash(src).endsWith(x)) });
 git(repo, "init", "-q", "-b", "main");
+// This fixture checks the paired policy's carry over proved merges.
+write(repo, ".github/review-policy.json", '{"mode":"paired"}');
 const BASE = commit(repo, "the core");
 git(tmp, "init", "-q", "--bare", "-b", "main", origin);
 git(repo, "remote", "add", "origin", origin);

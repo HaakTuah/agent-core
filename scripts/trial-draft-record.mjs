@@ -1,6 +1,8 @@
 // The trial's record of the drafts (#1334; core-changes/releases.md, "A release's trial opens its update as a draft in
 // the owner's own projects"): what release.mjs --trial takes of what trial-draft.mjs printed (beside this file), the
 // record's counts, their form, what they say and why they hold the cut. Node's own modules and own-read.mjs beside it.
+// Last line: yes
+// Done: refuse a missing draft reading for an active owner project unless its stop switch stood.
 import path from "node:path";
 import { ownText } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -28,20 +30,16 @@ export function draftAnswerOf(text, sha) {
   return counted ? { answer: Object.fromEntries(DRAFT_COUNTS.map(k => [k, a[k]])), repo: a.repo } : { none: a.none, repo: a.repo };
 }
 
-// The arguments of release.mjs --trial after the commit, with each `--draft <file>` taken out and given by the index of
-// the pair before it: { rest, drafts }, or { why } where one follows no whole pair or a pair has two.
+// After --run, each runner needs both readings, in order. No local verdict files (#2023).
 export function draftsIn(args) {
-  const rest = [], drafts = [];
-  let files = 0;
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--sync") { rest.push(args[i], args[i + 1]); i++; continue; }
-    if (args[i].startsWith("--") && args[i] !== "--draft") return { why: `--trial takes no ${args[i]}: each project's pair takes \`--sync <its reading>\` and \`--draft <the file trial-draft.mjs wrote>\` after it, a draft's reading or its \`none\` reading` };
-    if (args[i] !== "--draft") { rest.push(args[i]); files++; continue; }
-    const at = files / 2 - 1;
-    if (!files || files % 2 || drafts[at] !== undefined || args[i + 1] === undefined) return { why: "each project's pair takes one `--draft <the file trial-draft.mjs wrote>` after it" };
-    drafts[at] = { file: args[++i] };
+  const syncs = [], drafts = [];
+  const file = name => !!name && !name.startsWith("--");
+  for (let i = 0; i < args.length; i += 4) {
+    if (args[i] !== "--sync" || !file(args[i + 1]) || args[i + 2] !== "--draft" || !file(args[i + 3])) return { why: "after --run give one `--sync <file> --draft <file>` per project" };
+    syncs.push(args[i + 1]);
+    drafts.push({ file: args[i + 3] });
   }
-  return { rest, drafts };
+  return { syncs, drafts };
 }
 
 // Each pair's reading of its draft, from what `drafts` gives after it (draftsIn): { readings }, each { answer } or
@@ -67,7 +65,7 @@ export function draftReadingsOf(drafts, sha, pairs) {
 export function draftsShort(own, readings) {
   if (own === null) return ownMend`which of the owner's projects take the core could not be read (scripts/state-report.mjs --projects), so the drafts cannot be told one for each. Mend: run it where gh answers for the owner's account, then --trial again`;
   const opened = readings.filter(r => !r.none || r.none === "stop-switch").length;
-  return opened < own ? ownMend`${own} of the owner's projects take the core, as scripts/state-report.mjs --projects finds them, and ${opened} ${opened === 1 ? "was" : "were"} given a draft's reading or a stop switch. Mend: try each of them, its sync opened as a draft pull request and read with trial-draft.mjs, and give its pair` : null;
+  return opened < own ? ownMend`${own} of the owner's projects take the core, as scripts/state-report.mjs --projects finds them, and ${opened} ${opened === 1 ? "was" : "were"} given a draft's reading or a stop switch. Mend: try each of them, its sync opened as a draft pull request and read with trial-draft.mjs, and give both --sync and --draft for each` : null;
 }
 
 // The record's counts of the drafts, from each pair's reading.
