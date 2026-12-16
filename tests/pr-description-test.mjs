@@ -14,7 +14,9 @@ import { numberMend } from "../scripts/pr-number.mjs";
 import { reasonsMend } from "../scripts/pr-reasons.mjs";
 import { heldAt, waitsMend, waitsOn } from "../scripts/pr-waits.mjs";
 import * as facade from "../scripts/pr-description.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { asLog } from "../scripts/printer.mjs";
+import { context, find, fired, whole as ruleText } from "../scripts/rule.mjs";
+import { ghStandIn, projectOf, root, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -163,4 +165,43 @@ const run = body => spawnSync(process.execPath, [fileURLToPath(new URL("../scrip
 const none = run("The change, and nothing else.");
 ok(none.status === 1 && /has no heading "Readings taken"\. Mend: add "## Readings taken"/.test(none.stdout) && mended(none.stdout) && run(whole).status === 0, "run, a description without its headings fails, each failure saying its mend, and one with them passes");
 ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon")}`) && mended(`FAIL ${costMend("x")}`) && mended(`FAIL ${numberMend("## What holds it\n- a rule")}`) && mended(`FAIL ${reasonsMend("x", ["- a"], "")}`), "so do the lines' own failures, as the script prints them");
+// The printer gets the rule from the failed part, never from what the description says (#1912).
+{
+  const tmp = scratchDir("pr-fired-"), { env, ghData } = ghStandIn(process.env, tmp, tmp);
+  const sha = "a".repeat(40), held = "export const WAITS_SINCE; export const COST_SINCE; export const NUMBER_SINCE; export const HEAD_SINCE";
+  fs.writeFileSync(ghData, JSON.stringify({ "/commits": [{ sha, commit: { committer: { date: "2026-11-01T00:00:00Z" } } }],
+    "/contents/": { content: Buffer.from(held).toString("base64") } }));
+  const printed = (body, created = "", ...args) => spawnSync(process.execPath,
+    ["scripts/printer.mjs", process.execPath, "scripts/pr-description.mjs", ...args], { cwd: root, encoding: "utf8",
+      env: { ...env, PR_BODY: body, PR_CREATED: created, GITHUB_REPOSITORY: "someone/project", BASE_SHA: sha, GITHUB_ACTIONS: "false" } });
+  const ctx = context(root), then = "2026-12-15T00:00:00Z";
+  const only = (r, ...leads) => r.status === 1 && mended(r.stdout)
+    && r.stderr.match(/^From `/gmu)?.length === leads.length && leads.every(lead => r.stderr.includes(asLog(ruleText(find(ctx.all, lead), ctx), "")))
+    && r.stderr.includes("What the session scripts/pr-description.mjs stopped does") && r.stderr.includes("The check's failures stand above:");
+  const heading = printed("");
+  ok(only(heading, "Each PR has the headings") && heading.stdout.includes('has no heading "Readings taken". Mend:'),
+    "two absent headings give their one whole rule and the session's next step, with the breach and mend intact");
+  const waits = printed(whole + NO_COST + "\nWaits on: ::rules::An exemption leaves a mark", then);
+  ok(only(waits, "Nothing waits silently") && waits.stdout.includes("in none of the forms"),
+    "an invalid wait gives its own whole rule despite another rule in the description");
+  ok(only(printed(whole, then), "Nothing waits silently", "An exemption leaves a mark"),
+    "missing wait and cost lines give both rules once");
+  ok(only(printed(whole + NO_COST + "\nWaits on: nothing\n## What holds it\nA rule", then, "+What holds it"), "Every rule says what holds it"),
+    "the number missing from What holds it gives the rule for the number");
+  ok(only(printed(whole + NO_COST + "\nWaits on: nothing\nTaken as obvious: missing\nTODO", then),
+    "A yes whose answer is obvious is taken, not asked", "No description left untrue"), "rules held by the parts themselves are found together");
+  const badTime = printed(whole, "invalid");
+  ok(badTime.status === 1 && mended(badTime.stdout) && !badTime.stderr && only(printed("", "invalid"), "Each PR has the headings"),
+    "a time that prevented the lines from being checked gives no rule and cannot mask a heading failure");
+  const script = "scripts/pr-description.mjs", all = fired(script, root);
+  ok(all.includes("Nothing waits silently") && ["[", JSON.stringify(["tasks/reviews.md: Each PR has the headings", "unknown"])].every(report => fired(script, root, report) === all),
+    "a malformed or partly unknown report keeps the full lookup");
+  const cwd = projectOf();
+  fs.writeFileSync(path.join(cwd, "core-manifest.md"), "# Core manifest\n\nFloor: whole. Kinds: none.\n");
+  const project = spawnSync(process.execPath, ["core/scripts/printer.mjs", process.execPath, "core/" + script],
+    { cwd, encoding: "utf8", env: { ...env, PR_CREATED: "", PR_BODY: whole.replace("## Readings taken", "") } });
+  ok(project.status === 1 && project.stderr.match(/^From `/gmu)?.length === 1 && project.stderr.includes("From `core/tasks/reviews.md`")
+    && project.stderr.includes("Each PR has the headings") && project.stderr.includes("What the session core/scripts/pr-description.mjs stopped does"),
+    "a project gets the selected rule and next step under the copy's own paths");
+}
 process.exit(failed ? 1 : 0);

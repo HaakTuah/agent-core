@@ -286,6 +286,23 @@ export function context(cwd = process.cwd(), root = ROOT) {
   return { all, titles, values, names: namesOf(manifest), copy, references, defaults, own, manifest, origins };
 }
 
+// Only a complete report narrows delivery. Validate against the full registry first so a
+// rule left out by a project can be omitted without bringing in unrelated rules.
+function failedRules(applicable, ctx, check, report) {
+  const holders = named(ROOT).named;
+  const fallback = () => ofCheck(applicable, holders, check);
+  if (check !== "scripts/pr-description.mjs" || !report) return fallback();
+  let keys;
+  try { keys = parseBounded(report); } catch { return fallback(); }
+  if (!Array.isArray(keys)) return fallback();
+  // Some entries name the part directly. The core's own workflow holds its extra headings and numbers.
+  const parts = [check, "scripts/pr-line.mjs", "scripts/pr-head.mjs", "scripts/pr-obvious.mjs"];
+  if (!ctx.copy) parts.push(".github/workflows/own-description.yml");
+  const held = new Set(parts.flatMap(part => ofCheck(ctx.all, holders, part)).map(r => r.key));
+  if (!keys.every(key => held.has(key))) return fallback();
+  return applicable.filter(r => keys.includes(r.key));
+}
+
 /** The rule that says what a session a check stopped does (tasks/tests.md; #692, point 12), as scripts/holders/ names it. */
 export const FIRED = "tasks/tests.md: A check that fires names its rule, and the session it stopped says whether it fired rightly";
 
@@ -296,12 +313,12 @@ export const FIRED = "tasks/tests.md: A check that fires names its rule, and the
  *  where the script is none of the core's (in a project, one outside its copy, so that a project's own check is never
  *  given the core's rule of a script of the same name), where no entry names it, or where `cwd` holds no manifest and is
  *  not the core's own, since then the slots could not be filled. */
-export function fired(script, cwd = process.cwd()) {
+export function fired(script, cwd = process.cwd(), report) {
   if (manifestText(path.join(cwd, MANIFEST)) === null && path.resolve(cwd) !== ROOT) return "";
   const ctx = context(cwd);
   const rel = path.relative(cwd, path.resolve(cwd, String(script))).replace(/\\/gu, "/");
   if (ctx.copy && !rel.startsWith(ctx.copy)) return "";
-  const found = ofCheck(ctx.all, named(ROOT).named, ctx.copy ? rel.slice(ctx.copy.length) : rel);
+  const found = failedRules(ctx.all, ctx, rel.slice(ctx.copy.length), report);
   if (!found.length) return "";
   const one = found.length === 1, ask = find(ctx.all, FIRED);
   return [`The check ${rel} holds ${one ? "the rule" : `the ${found.length} rules`} below, given whole: judge each failure above against what ${one ? "it is" : "they are"} for.`,
