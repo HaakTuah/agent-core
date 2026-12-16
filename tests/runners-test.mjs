@@ -143,6 +143,8 @@ try {
   const example = `## Slots\n| Slot | Here |\n| --- | --- |\n| *report* | its look |\n\n| Example | Value |\n| --- | --- |\n${local}`;
   ok(read({ repo: "o/n", dir: flows({ "ci.yml": ci }), manifest: example, gh: host(true) }).where === "hosted",
     "a second example table under Slots leaves the workflow runner in place");
+  ok(["| Example | Value |", "Example | Value"].every(header => runnersRow(`# Core manifest\n\n${header}\n| --- | --- |\n${local}`) === undefined),
+    "a standalone example table gives no runner override with or without edge pipes");
   ok(["", " ", "  ", "   "].every(spaces => runnersRow(`${spaces}| *test runners* | \`local\``) === "local"),
     "the runner row still reads without Markdown's optional closing pipe");
   ok([`${local}\n| *test runners* | \`hosted\` |`, " | *test runners* | `local` or `hosted` |", " | *test runners* | `hosted` | extra |", " | *test runners* | hosted |"]

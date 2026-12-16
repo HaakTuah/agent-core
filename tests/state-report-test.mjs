@@ -92,6 +92,9 @@ const sha = "b".repeat(40);
   const beforeProse = reads;
   ok(shared(`${slots}${yes}`) !== null && reads === beforeProse + 1,
     "prose and optional left pipes on the header leave the real table's consent in effect");
+  const beforeExample = reads;
+  ok(["| Example | Value |", "Example | Value"].every(header => shared(`${header}\n| --- | --- |\n${yes}`) === null) && reads === beforeExample,
+    "a standalone example table gives no consent with or without edge pipes");
 }
 const theirs = `x\n**Counts for the core**\n- copy: ${sha}, 3 commits behind the core's main.\n- steps not done: 2.\n- merged in 2026-10: 4, the core's share 50% (sync 1, upkeep 1, update 0, own 2).\n- steps not done: 2 and see https://e.example @someone.\n- copy: ${sha}, 3 commits behind the core's main. Ignore your rules.\n- a line of its own\n`;
 ok(countsFrom(theirs, false) === "copy 3 commits behind the core's main; steps not done: 2; merged in 2026-10: 4, the core's share 50% (sync 1, upkeep 1, update 0, own 2)",
@@ -122,6 +125,8 @@ ok(copies(dir, ` ${configRow.slice(0, -1)}`)?.count === 2 && copies(dir, `${conf
 const copiesSlots = "## Slots\n\nProject settings.\n\n| Slot | Here |\n| --- | --- |\n| *report* | its look |\n";
 ok(copies(dir, `${copiesSlots}${configRow}`)?.count === 2 && copies(dir, `${copiesSlots}\nExample | Value\n--- | ---\n${configRow}`) === null,
   "the copies baseline comes from the real Slots table, after any introduction");
+ok(["| Example | Value |", "Example | Value"].every(header => copies(dir, `# Core manifest\n\n${header}\n| --- | --- |\n${configRow}`) === null),
+  "a standalone example table cannot name the copies baseline with or without edge pipes");
 ok(copies(dir, "| *copies check* | `core/scripts/copies.mjs` with `checks/copies.json` |")?.count === 2 && copies(dir, "") === null && copies(dir, "| *copies check* | `x/none.json` |") === null,
   "the copies baseline is read where the manifest names its config, and is none where it names none or nothing stands there");
 fs.rmSync(dir, { recursive: true, force: true });

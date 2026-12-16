@@ -31,6 +31,11 @@ const main = " | *follows* | `main` |\n";
 ok(followsOf(`${slots}\n## Examples\n\nExample | Value\n--- | ---\n${main}`) === "releases",
   "an example table in another section leaves another owner's default in place");
 ok(followsOf(`${slots}${main}`) === "main", "the Slots table selects what the project follows after introductory prose");
+const ownerSlots = slots.replace("someone-else", OWNER);
+ok([` ${ownerSlots}`, ownerSlots.replace("Project settings.", "- Project settings.")]
+  .every(m => followsOf(`${m}${releases}`) === "releases"), "a lightly indented Slots heading or introductory list preserves the explicit release choice");
+ok(["| Example | Value |", "Example | Value"].every(header => followsOf(manifest("someone-else", main).replace("| Slot | Here |", header)) === "releases"),
+  "a standalone example table gives no follows choice with or without edge pipes");
 ok([" | *follows* | `releases` | example", " | *follows* | `releases`", " | *follows* | `releases` | <!-- example -->"]
   .every(row => followsOf(`${slots}${main}${row}`) === null), "a second follows row refuses even if its cell has trailing text or a missing pipe");
 ok(followsOf(manifest(OWNER, "| *follows* | releases |\n")) === null && followsOf(manifest(OWNER, "| *follows* | `main` or `releases` |\n")) === null && followsOf(manifest(OWNER, "| *follows* | `tags` |\n")) === null, "a row that says anything else, or says it without backticks, gives no answer");
