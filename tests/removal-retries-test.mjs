@@ -51,7 +51,7 @@ ok(options?.recursive === true && options.force === true && options.maxRetries =
 const FILES = [
   "scripts/check.mjs", "scripts/workflow-run.mjs", "scripts/scratch-core.mjs",
   "scripts/links.mjs", "scripts/replay-start.mjs", "scripts/unused.mjs", "scripts/licence-scan-stage.mjs", "scripts/replay-run.mjs",
-  "scripts/pure-sync.mjs", "scripts/sync.mjs", "scripts/attached.mjs", "scripts/mutate.mjs", "scripts/code-scan.mjs", "scripts/core-moved.mjs",
+  "scripts/pure-sync.mjs", "scripts/sync.mjs", "scripts/attached.mjs", "scripts/mutation-run.mjs", "scripts/code-scan.mjs", "scripts/core-moved.mjs",
   "scripts/replay.mjs", "scripts/agent-tools-scratch.mjs", "scripts/staged/scratch-reader.mjs", "scripts/staged/scratch-setup.mjs",
   // #2623 includes child processes using files in a folder (Git indexes, tool output and configuration).
   "scripts/checks.mjs", "scripts/toolchain.mjs", "scripts/workflows.mjs", "scripts/pruning.mjs", "scripts/release.mjs",
@@ -61,7 +61,7 @@ const FILES = [
   "tests/agent-tools-test.mjs", "tests/hostile-pr-changes-manifest-differences-test.mjs", "tests/replay-setups-test.mjs", "tests/staged-third-test.mjs",
   "tests/pure-sync-test.mjs", "tests/steps-own-configs-test.mjs",
 ];
-const GUARDED = new Set(["scripts/before-ready.mjs", "scripts/adoption.mjs", "scripts/mutate.mjs", "scripts/replay-run.mjs"]);
+const GUARDED = new Set(["scripts/before-ready.mjs", "scripts/adoption.mjs", "scripts/mutation-run.mjs", "scripts/replay-run.mjs"]);
 for (const file of FILES) {
   const text = coreText(file, { bound: 4 * 1024 * 1024 });
   if (file.endsWith("/scratch-reader.mjs")) {
