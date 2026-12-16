@@ -78,30 +78,49 @@ function validUse({ name, input }, cwd) {
   return true;
 }
 
+function entryOf(row) {
+  let entry;
+  try { entry = parseBounded(row); } catch { return null; }
+  if (!isObject(entry) || duplicateKeys(row).length || "usage" in entry) return null;
+  return entry;
+}
+
+function contentOf(message, cwd) {
+  const { content } = message;
+  if (!Array.isArray(content)) return { present: false, readable: !("content" in message), toolOnly: false };
+  const present = content.length > 0;
+  const readable = content.every(c => typeof c?.type === "string" && (c.type !== "tool_use" || validUse(c, cwd)));
+  // Older transcripts can carry the tool invocation separately from the answer's counts.
+  const toolOnly = present && !("usage" in message) && !("model" in message) && content.every(c => c?.type === "tool_use");
+  return { present, readable, toolOnly };
+}
+
+function recordAnswer({ id, model, usage }, answers) {
+  if (!isObject(usage) || typeof model !== "string") return false;
+  const tokens = FIELDS.map(f => usage[f]);
+  if (!tokens.every(n => Number.isSafeInteger(n) && n >= 0)) return false;
+  if (model === "<synthetic>" && tokens.every(n => n === 0)) return true;
+  const family = modelOf.exec(model)?.[1].toLowerCase();
+  if (!family || answers.has(id) && answers.get(id).model !== model) return false;
+  answers.set(id, { model, family, tokens });
+  return true;
+}
+
 function transcript(text, answers) {
   let counted = false, content = false, readable = true;
   for (const row of text.split("\n")) {
     if (!row.trim()) continue;
-    let entry;
-    try { entry = parseBounded(row); } catch { return null; }
-    if (!isObject(entry) || duplicateKeys(row).length || "usage" in entry) return null;
+    const entry = entryOf(row);
+    if (!entry) return null;
     const m = entry.message;
     if (metadata.has(entry.type) && m?.usage === undefined) continue;
     if (entry.type !== "assistant" || typeof m?.id !== "string" || !m.id || m.id.startsWith("#")) return null;
-    if (Array.isArray(m.content)) {
-      content ||= m.content.length > 0;
-      readable &&= m.content.every(c => typeof c?.type === "string" && (c.type !== "tool_use" || validUse(c, entry.cwd)));
-      // Older transcripts can carry the tool invocation separately from the answer's counts.
-      if (!("usage" in m) && !("model" in m) && m.content.length && m.content.every(c => c?.type === "tool_use")) continue;
-    } else if ("content" in m) readable = false;
-    if (!isObject(m.usage) || typeof m.model !== "string") return null;
-    const tokens = FIELDS.map(f => m.usage[f]);
-    if (!tokens.every(n => Number.isSafeInteger(n) && n >= 0)) return null;
+    const parts = contentOf(m, entry.cwd);
+    content ||= parts.present;
+    readable &&= parts.readable;
+    if (parts.toolOnly) continue;
+    if (!recordAnswer(m, answers)) return null;
     counted = true;
-    if (m.model === "<synthetic>" && tokens.every(n => n === 0)) continue;
-    const family = modelOf.exec(m.model)?.[1].toLowerCase();
-    if (!family || answers.has(m.id) && answers.get(m.id).model !== m.model) return null;
-    answers.set(m.id, { model: m.model, family, tokens });
   }
   return counted ? { readable: content && readable } : null;
 }
