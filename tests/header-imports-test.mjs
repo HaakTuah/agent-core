@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { tokens } from "../scripts/code-shape-lexer.mjs";
 import { imports } from "../scripts/code-shape-readers.mjs";
+import { isFile, markOf } from "../scripts/own-mend.mjs";
 import { CORE_ROOT, coreText } from "../scripts/own-read.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 
@@ -40,11 +41,20 @@ ok(stale(claim + oak + 'await import("./ash.mjs");') === undefined, "a mixed loa
 ok(stale("// Node's own modules, oak.mjs, ash.mjs and elm.mjs, beside this file.\n" + oak),
   "a comma-separated list also names all the siblings");
 
-const files = fs.readdirSync(path.join(CORE_ROOT, "scripts"), { recursive: true });
-for (const file of files) {
-  if (!file.endsWith(".mjs") || file.split(path.sep).includes("node_modules")) continue;
-  const mismatch = stale(coreText(path.join("scripts", file)));
-  if (mismatch !== undefined) ok(!mismatch, `scripts/${file} lists its sibling imports`,
+let staleHeader = false;
+const files = fs.readdirSync(path.join(CORE_ROOT, "scripts"), { recursive: true, withFileTypes: true });
+for (const entry of files) {
+  if (!entry.isFile() || !entry.name.endsWith(".mjs")) continue;
+  const file = path.relative(CORE_ROOT, path.join(entry.parentPath, entry.name)).split(path.sep).join("/");
+  if (file.includes("/node_modules/")) continue;
+  const mismatch = stale(coreText(file));
+  if (mismatch) staleHeader = true;
+  if (mismatch !== undefined) ok(!mismatch, `${file} lists its sibling imports`,
     `${mismatch}. Mend: correct or remove the header's list of sibling imports`);
 }
 done("the core scripts' header lists");
+// tests-run.mjs strips the printer's mark. A printer running this test directly gives the rule itself.
+if (staleHeader && (!markOf() || isFile(2))) {
+  const { fired } = await import("../scripts/rule.mjs");
+  console.error(fired("tests/header-imports-test.mjs", CORE_ROOT));
+}
