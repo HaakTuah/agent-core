@@ -129,7 +129,9 @@ ok(stagedFrom(verdicts, true) && faultsFrom(faults, true) && !stagedFrom(verdict
   && !keyFrom({ U: "A", V: "R", W: "B" }, "13", true), "verdicts, faults and keys cannot mix trials");
 ok(refused(report()), "the historical mode cannot count revised records");
 const replayFile = copyFile("R-13"), replay = read(replayFile);
-write(replayFile, JSON.stringify(replay).replace("{", '{"setup":"A",'));
+const serialized = JSON.stringify(replay);
+if (!serialized.startsWith("{") || replay.setup !== "R") throw new Error("expected a replay object for setup R");
+write(replayFile, `{"setup":"A",${serialized.slice(1)}`);
 ok(replaysIn(folder, true).some(r => r.name === "R-13" && !r.record), "a second setup field cannot override the first");
 json(replayFile, { ...replay, wave: start });
 ok(refused(report(...both, "--blind")), "a split wave on the same base cannot yield a packet");
