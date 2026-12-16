@@ -103,15 +103,15 @@ const called = { "tasks/a.md": "the kinds bug", "tasks/b.md": "the kinds cleanin
 const out = list({ all: [still, moved, quiet, loud, floor, passed, stand, young, unknown, own, marked, agents, unreached], named, numbers, record: rec(...p), cases, steps, starts: new Set([still.key, agents.key]),
   since: "2026-09-01", called, joined: r => (r === young ? 3 : r === unknown ? null : 40) });
 const line = r => out.find(l => l.startsWith(`- ${r.key}:`)) ?? "";
-ok(out[0] === "- Read: the pruning of 2026-11-01, against 2026-09-01; 3 staged cases run with their rules taken out; counts from 2026-09-01T00:00:00Z, over 40 merged pull requests; checks' fires from 2026-09-01T00:00:00Z, the core's start (`scripts/pruning.mjs`).", "the list opens with what it read", out[0]);
-ok(/^- tasks\/b\.md: Quiet: it changes nothing: step 2, read on need, it goes to the archive with its reason and its last numbers, free to return; one moved there goes only where nothing changed after its move\. Decided by: does it change what happens\. Changes what happens: no, its check never fired from 2026-09-01T00:00:00Z to 2026-11-01 \(\.github\/workflows\/own\.yml#C\); no correction names it\. Reaches the session: yes, picked for the task by scripts\/reading\.mjs, for the kinds cleaning, 5 times in the span; said by its check's failure, which names the mend \(scripts\/c\.mjs\)\. Costs where it lives: 21 bytes, read on need, its file picked 5 times: 105 bytes read in the span; its checks' run, 4 s; bugs against its check, script or test, 1; review rounds its findings caused, 0\. Its number: none named; cited 0 times\.$/u.test(line(quiet)),
-  "a check that never fired in the span, read on need, goes, with the question that decided it and every number", line(quiet));
+ok(out[0] === "- Read: the pruning of 2026-11-01, against 2026-09-01; 3 staged cases run with their rules taken out; counts from 2026-09-01T00:00:00Z, over 40 merged pull requests; step failures counted from 2026-09-01T00:00:00Z, the core's start (`scripts/pruning.mjs`).", "the list opens with what it read", out[0]);
+ok(/^- tasks\/b\.md: Quiet: step 2, read on need, it goes to the archive with its reason and its last numbers, free to return; one moved there goes only where nothing changed after its move\. Decided by: does it change what happens\. Changes what happens: no, no recorded step failure from 2026-09-01T00:00:00Z to 2026-11-01 \(\.github\/workflows\/own\.yml#C\); no correction names it\. Reaches the session: yes, picked for the task by scripts\/reading\.mjs, for the kinds cleaning, 5 times in the span; said by its check's failure, which names the mend \(scripts\/c\.mjs\)\. Costs where it lives: 21 bytes, read on need, its file picked 5 times: 105 bytes read in the span; its checks' run, 4 s; bugs against its check, script or test, 1; review rounds its findings caused, 0\. Its number: none named; cited 0 times\.$/u.test(line(quiet)),
+  "a rule read on need with no recorded step failure goes, with the question that decided it and every number", line(quiet));
 const unjudged = out.find(l => l.startsWith("- Not judged, its record cannot answer")) ?? "";
 ok(line(passed).includes("step 2, read on need, it goes") && line(passed).includes("no, its staged case c-case passed without it") && !line(moved) && !line(stand)
   && unjudged.includes(`${moved.key} (no check or staged case holds it, and a correction, its one record left, says only yes: it is judged once a check or staged case holds it)`) && unjudged.includes(`${stand.key} (no check or staged case holds it`),
   "a rule whose staged case passed without it goes; one no check or staged case holds is not judged", `${line(passed)}\n${unjudged}`);
-ok(/^- AGENTS\.md: A process rule: it changes nothing: step 1, read at a start, it moves to a file read on need\. Decided by: does it change what happens\./u.test(line(agents)) && line(agents).includes("read at a role's start by each of 40 merged pull requests: 1200 bytes read in the span"),
-  "one read at a start that changes nothing moves first, its cost the bytes every merged pull request read", line(agents));
+ok(/^- AGENTS\.md: A process rule: step 1, read at a start, it moves to a file read on need\. Decided by: does it change what happens\./u.test(line(agents)) && line(agents).includes("read at a role's start by each of 40 merged pull requests: 1200 bytes read in the span"),
+  "one read at a start with no recorded change moves first, its cost the bytes every merged pull request read", line(agents));
 ok(line(unreached).includes("Decided by: does it reach the session when its case comes up.") && line(unreached).includes("Changes what happens: yes, its staged case e-case failed without it. Reaches the session: no,"),
   "one that would change what happens but reaches no session goes too, decided by the second question", line(unreached));
 ok(line(loud).startsWith("- tasks/b.md: Loud: it stays, read on need, and its check may be made cheaper") && line(loud).includes("its checks' run, 9 s; bugs against its check, script or test, 2; review rounds its findings caused, at least 3")
@@ -134,7 +134,7 @@ ok(unread.some(l => l.startsWith("- Not judged, its record cannot answer") && l.
   "a pruning whose counts were not read judges no rule by them", unread.join("\n"));
 const floorStood = R("floor/security.md", "2. Stood"), rec2 = rec({ at: "2026-11-01", fired: {}, prevented: {}, without: { "f-case": { verdict: "pass" } } });
 const guarded = list({ all: [floorStood, marked], named, numbers: { [floorStood.key]: "check fires; outcome: robust", [marked.key]: "check fires; outcome: robust; rare harm" }, record: rec2, cases: [{ name: "f-case", holds: [floorStood.key] }], steps, starts: new Set(), joined: () => 40 });
-ok(guarded.some(l => l.startsWith(`- ${floorStood.key}: it changes nothing`) && l.includes("its staged case f-case passed without it") && l.includes("A rule of the floor: any change the pruning makes to it (a move, a removal, its text made a check or a hook) waits for the owner's yes, proposed in the pull request's description (floor rule 3; floor/topics/protected-files.md).")) && !guarded.some(l => l.startsWith(`- ${marked.key}:`)),
+ok(guarded.some(l => l.startsWith(`- ${floorStood.key}: step 2`) && l.includes("its staged case f-case passed without it") && l.includes("A rule of the floor: any change the pruning makes to it (a move, a removal, its text made a check or a hook) waits for the owner's yes, proposed in the pull request's description (floor rule 3; floor/topics/protected-files.md).")) && !guarded.some(l => l.startsWith(`- ${marked.key}:`)),
   "a rule that guards against rare harm is judged by its staged case alone, and one of the floor waits for the owner's yes", guarded.join("\n"));
 
 // ---- the failed steps, read from GitHub's runs and jobs (a mocked gh) ----
@@ -144,7 +144,7 @@ const runs = [{ id: 1, path: W, conclusion: "success", run_attempt: 1 }, { id: 2
 const failedIn = { 2: "A and B", 3: "A and B", 4: "Its test", 5: "Anything a fork names" };
 const gh = route => {
   calls.push(route);
-  if (route.includes("/actions/runs?")) return JSON.stringify({ workflow_runs: route.includes("page=1") ? runs : [] });
+  if (route.includes("/actions/runs?")) return JSON.stringify({ workflow_runs: route.includes("page=1") ? runs.map(run => ({ ...run, created_at: "2026-10-10T15:00:00Z" })) : [] });
   const id = Number(/runs\/(\d+)\/jobs/u.exec(route)[1]), page = Number(/[?&]page=(\d+)/u.exec(route)?.[1] ?? 1);
   // (run 4 holds a hundred passing jobs on its first page, and its failure on the second)
   if (id === 4 && page === 1) return JSON.stringify({ jobs: Array.from({ length: 100 }, () => ({ steps: [{ name: "C", conclusion: "success" }] })) });

@@ -40,29 +40,29 @@ const plain = s => s.toLowerCase().replace(/[‘’]/gu, "'").replace(/\s+/gu, "
 // wrapped part starts at its first character that is no blank, so a long blank line is read once, not tried each way)
 const italics = (text, normalize = plain) => [...String(text).matchAll(/(?<![*\w])\*([^*\n]+?(?:\n[ \t]*[^*\s][^*\n]*?)?)\*(?![*\w])/gu)].map(m => normalize(m[1]));
 const section = (lines, title) => {
-  // Keep each row as written: stripping a comment must never create a value.
   const visible = seen(lines.join("\n")).split("\n");
   const at = lines.findIndex((l, i) => l.trimEnd() === title && l === visible[i]);
   if (at < 0) return [];
   const end = visible.findIndex((l, i) => i > at && /^#{1,2} /u.test(l));
-  return lines.filter((l, i) => i > at && (end < 0 || i < end) && l === visible[i]);
+  // Keep whole visible rows so stripping a comment cannot create a value.
+  return lines.filter((line, i) => i > at && (end < 0 || i < end) && line === visible[i]);
 };
 // Tables with arbitrary columns, including Tools and the README's marks. Four spaces or a tab start code.
-const rows = lines => lines.filter(l => /^ {0,3}\|/u.test(l)).map(l => l.replace(/\|[ \t]*$/u, "").split("|").slice(1).map(c => c.trim()))
+const tableRows = (text, title) => section(String(text ?? "").split(/\r?\n/u), title)
+  .filter(line => /^ {0,3}\|/u.test(line))
+  .map(line => line.replace(/\|[ \t]*$/u, "").split("|").slice(1).map(cell => cell.trim()))
   .filter(r => r.length >= 2 && !/^[-: ]+$/u.test(r[0]) && !/^slot$/iu.test(r[0]));
-export const tableRows = (text, title) => rows(section(String(text ?? "").split(/\r?\n/u), title));
 
 // Unlike ordinary choices, a declaration about spending must still start in column one. A second row,
 // even one indented as a table row, cannot let a project treat billed minutes as free.
 export function declaredChoice(manifest, slot) {
-  if (slot === "billed minutes" && /^ {1,3}\|[ \t]*\*billed minutes\*[ \t]*\|/mu.test(seen(manifest))) return undefined;
-  return slotChoice(manifest, slot, { closingPipe: slot === "shares its counts" });
+  return slotChoice(manifest, slot, { closingPipe: slot === "shares its counts", columnOne: slot === "billed minutes" });
 }
 
 // The README's "Slots" table: each slot's name, what a project fills in, and its mark, as the third column gives it.
 export function slotTable(readme) {
   const out = new Map();
-  for (const [first, what, mark = ""] of rows(section(String(readme).split(/\r?\n/u), "## Slots"))) {
+  for (const [first, what, mark = ""] of tableRows(readme, "## Slots")) {
     for (const name of italics(first, s => s.trim())) {
       if (out.has(name)) throw new Error(`repeated slot *${name}* in the README`);
       out.set(name, { what, mark });
@@ -137,8 +137,8 @@ const kitWrites = f => kitFiles.has(f) || SKILLS.test(f);
 // rule-files.mjs (FOLDERS, TOOL_FILES) and agent-tools-entries.mjs (SKILL_FOLDERS).
 const ANYWHERE = new Set(["antigravity.md"]);
 const holds = (n, f) => TOOL_FOLDERS[n].some(t => {
-  const at = ANYWHERE.has(n) ? ["", ...f.split("/").slice(0, -1).map((_, i, a) => `${a.slice(0, i + 1).join("/")}/`)] : [""];
-  return at.some(dir => t.endsWith("/") ? f.startsWith(dir + t) : f === dir + t);
+  if (t.endsWith("/")) return f.startsWith(t) || (ANYWHERE.has(n) && f.includes(`/${t}`));
+  return f === t || (ANYWHERE.has(n) && f.endsWith(`/${t}`));
 });
 export function factsOf({ manifest, files = [], gameSlots = [], writers = null }) {
   const slots = new Set(tableRows(manifest, "## Slots").flatMap(([first]) => italics(first)));

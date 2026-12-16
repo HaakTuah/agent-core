@@ -27,16 +27,19 @@ Issue numbers refer to agent-core.
 - **A rule is written in the form a check can hold**. By default a rule of the floor, the modules, `AGENTS.md` or
   `core-changes/` takes a form whose breach a check reads without guessing: whoever writes or changes one looks first
   for such a form, the rule as asked or one slightly different, writes it, and names the check under "What holds it".
-  The one condition that changes it: the checkable form would change what the rule asks or protects in a way that
-  matters a great deal; then the form only a reading holds is kept, and the pull request says why. The trigger is a rule
+  A checkable form must preserve the intended outcome without adding needless restrictions for the sake of a check.
+  Before adding a requirement, try removing an assumption, reusing a general mechanism or leaving a choice to the
+  project where it has authority to decide.
+  The one condition that changes it is that checking would materially change what the rule asks or protects.
+  Then keep the form only a reading holds and say why in the pull request. The trigger is a rule
   written or changed: the design check reads each for it, and blocks one held by reading alone where a checkable form
   exists and the pull request gives no such reason (`roles/shared/review-guidelines.md`, "A rule file changed"); and at
   each pruning in the core ("Rules are pruned by their numbers") the session that takes it proposes, for each rule
   with no holder, beside its other proposal, a slightly different form a check could hold, or why none exists (`form` or `noForm` in
   the rule's proposal, which `scripts/pruning-list.mjs` reads; a proposal of a check, which holds the rule as worded, or that the rule describes needs
   neither). A project's design checks read its own rules the same way, from the release that brings it. It does not mean
-  that a rule's purpose is bent to fit a check, that a rule is turned into a line a pull request declares where what it
-  asks is what the work does, that a check that guesses is written, nor that a rule that stands and no change touches is
+  that a rule is turned into a line a pull request declares where what it asks is what the work does, that a check
+  that guesses is written, nor that a rule that stands and no change touches is
   rewritten for it outside a pruning's proposal. Reason: under the core's release 7 plan, a rule a check holds
   needs no advance reading and is kept even unread, while one held by reading costs every session that reads it.
   Held, for the pruning, by `scripts/pruning.mjs`, whose test reads that the list gives each rule

@@ -1,35 +1,160 @@
 // The manifest's rows (#2359). Up to three spaces leave a table row; a tab or four start code.
-// Keep each occurrence, even one with extra cells, so the caller can refuse a repeated or ambiguous answer.
 import { seen } from "./guards.mjs";
 
-const ROW = /^ {0,3}\|[ \t]*\*([^*|]+)\*[ \t]*\|(.*)$/u;
+const ROW = /^ {0,3}(?:\|[ \t]*)?\*([^*|]+)\*[ \t]*\|(.*)$/u;
+const SLOTS = /^ {0,3}##[ \t]+Slots(?:[ \t]+#+)?[ \t]*$/u;
+const ALIGN = /^:?-+:?$/u;
+const BLOCK = /^(?: {4}| {0,3}\t| {0,3}(?:#{1,6}(?:[ \t]|$)|[<>]|`{3,}|~{3,}|(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)|(?:[-*_][ \t]*){3,}$))/u;
+const PREAMBLE = /^(?:# Core manifest$|Core: |Paths: |Floor: )/u;
+const LIST = /^ {0,3}(?:[-+*]|\d{1,9}[.)])([ \t]+|$)/u;
+const BLANK = /^[ \t]*$/u;
+const BLANK_MARK = "\0";
+
+function htmlEnd(line) {
+  const block = /^ {0,3}<(pre|script|style|textarea)(?=[ \t/>]|$)/iu.exec(line);
+  if (block) return new RegExp(`</${block[1]}>`, "iu");
+  if (/^ {0,3}<\?/u.test(line)) return /\?>/u;
+  if (/^ {0,3}<!\[CDATA\[/u.test(line)) return /\]\]>/u;
+  if (/^ {0,3}<![A-Z]/iu.test(line)) return />/u;
+  if (/^ {0,3}<\/?[A-Z][\w-]*(?=[ \t/>]|$)/iu.test(line)) return /^[ \t]*$/u;
+  return null;
+}
+
+function listIndent(marker) {
+  const gap = marker[1].length;
+  return marker[0].length - gap + (gap > 4 || !gap ? 1 : gap);
+}
+
+function topLevel(lines, visible, listContinuations) {
+  let end = null;
+  let indent = 0;
+  let separated = false;
+  let emptyItem = false;
+  return visible.map((shown, i) => {
+    const blank = shown === BLANK_MARK && BLANK.test(lines[i]);
+    const line = blank ? "" : shown;
+    if (!end) {
+      const content = line.search(/[^ \t]/u);
+      if (content < 0) {
+        if (blank) {
+          separated = true;
+          if (emptyItem) indent = 0;
+        }
+        return "";
+      }
+      // A paragraph in a list can continue at a lower indentation without a blank line or a new block.
+      const continuesItem = indent && (content >= indent || (!separated && !BLOCK.test(line)));
+      separated = false;
+      emptyItem = false;
+      if (continuesItem) {
+        listContinuations?.add(i);
+        return "";
+      }
+      const marker = LIST.exec(line);
+      indent = marker ? listIndent(marker) : 0;
+      if (marker) {
+        emptyItem = marker[0].length === line.length;
+        separated = emptyItem;
+        return "";
+      }
+      end = htmlEnd(line);
+    }
+    if (!end) return line;
+    if (end.test(line)) end = null;
+    return "";
+  });
+}
+
+function tableEnd(lines, start) {
+  const end = lines.findIndex((line, i) => i >= start && (!line.trim() || BLOCK.test(line)));
+  return end < 0 ? lines.length : end;
+}
+
+function tableCells(line = "") {
+  if (!/^ {0,3}[^ \t]/u.test(line)) return [];
+  const cells = line.trim().split("|");
+  if (cells[0] === "") cells.shift();
+  if (cells.at(-1) === "") cells.pop();
+  return cells.map(cell => cell.trim());
+}
+
+function tableHeader(line, separator, slotsOnly = false) {
+  const cells = tableCells(line);
+  if (cells.length !== 2 || cells.some(cell => !cell)) return false;
+  if (slotsOnly && (cells[0] !== "Slot" || cells[1] !== "Here")) return false;
+  const align = tableCells(separator);
+  return align.length === 2 && align.every(cell => ALIGN.test(cell));
+}
+
+function slotsStart(lines) {
+  const heading = lines.findIndex(line => SLOTS.test(line));
+  if (heading < 0) return lines.findIndex(line => line.trim() && !PREAMBLE.test(line));
+  // Introductory text may precede the table. Search only within the top-level Slots section.
+  const end = lines.findIndex((line, i) => i > heading && BLOCK.test(line));
+  return lines.findIndex((line, i) => i > heading && (end < 0 || i < end) && tableHeader(line, lines[i + 1], true));
+}
+
+function tableRows(lines, visible, boundaries = lines) {
+  const pairs = visible.map((line, i) => ({ line, raw: lines[i], number: i + 1 }));
+  const start = slotsStart(pairs.map(({ line, raw }) => line === raw ? line : ""));
+  if (start >= 0 && tableHeader(lines[start], lines[start + 1], true)) {
+    return pairs.slice(start + 2, tableEnd(boundaries, start + 2));
+  }
+  // Older manifests and callers can give just the rows, optionally after the manifest preamble.
+  const standalone = pairs.filter(({ line }) => line.trim() && !PREAMBLE.test(line));
+  return standalone.every(({ line }) => /^ {0,3}\|[ \t]*\*/u.test(line)) ? standalone : [];
+}
+
+function looseRow(lines, name, listContinuations) {
+  let stop = 0;
+  for (const [i, line] of lines.entries()) {
+    if (i < stop) continue;
+    if (tableHeader(line, lines[i + 1]) && (listContinuations || !tableHeader(line, lines[i + 1], true))) stop = tableEnd(lines, i + 2);
+    else if ((!listContinuations || (listContinuations.has(i) && line.startsWith("|"))) && ROW.exec(line)?.[1] === name) return true;
+  }
+  return false;
+}
 
 function cellOf(rest, closingPipe) {
   const closed = /^(.*)\|[ \t]*$/u.exec(rest)?.[1];
-  return closed ?? (closingPipe ? undefined : rest);
+  return closed ?? (closingPipe ? "" : rest);
 }
 
-export function slotRows(manifest, name, { choice = false, closingPipe = true } = {}) {
-  const text = String(manifest ?? "").replaceAll("\r\n", "\n"), lines = text.split("\n"), visible = seen(text).split("\n");
-  const rows = [], start = visible.findIndex((line, i) => line === lines[i] && /^## Slots[ \t]*$/u.test(line));
-  let inTable = start < 0;
-  for (const [i, line] of lines.entries()) {
-    if (!visible[i].trim()) continue; // (a fence or a comment hides the line)
-    if (i === start) { inTable = true; continue; }
-    if (start < 0 && /^(?:# Core manifest$|Core: )/u.test(line)) continue;
-    if (!/^ {0,3}\|/u.test(line)) inTable = false;
-    const row = ROW.exec(line);
-    if (row?.[1] !== name) continue;
-    // A choice must be in the Slots table (or the table alone, with no heading). Never assemble a choice
-    // by stripping a comment, or take a row from an example in prose or another section.
-    const cell = cellOf(row[2], closingPipe);
-    if (choice && (!inTable || line !== visible[i] || cell === undefined)) return [];
-    if (cell !== undefined) rows.push(cell);
-  }
-  return rows;
+function manifestTable(manifest, listContinuations = null) {
+  const lines = String(manifest ?? "").replaceAll(/\r\n?/gu, "\n").split("\n");
+  // Mark source blank lines so seen() can remove those inside hidden blocks along with their contents.
+  const marked = lines.map(line => BLANK.test(line) ? BLANK_MARK : line).join("\n");
+  const shown = seen(marked).split("\n");
+  return { lines, marked, shown, visible: topLevel(lines, shown, listContinuations) };
 }
 
-export function slotChoice(manifest, name, { closingPipe = true } = {}) {
-  const rows = slotRows(manifest, name, { choice: true, closingPipe });
+// The printer keeps the comments that supply historical wording inside the selected Slots table.
+// Operational readers use the original table boundaries and require whole visible rows.
+export function slotEntries(manifest) {
+  const { lines, marked, shown, visible } = manifestTable(manifest);
+  const comments = seen(marked, { comments: true }).split("\n");
+  const boundaries = lines.map((line, i) => !shown[i].trim() && comments[i] ? "|" : line);
+  return tableRows(lines, visible, boundaries).filter(({ raw }) => raw.includes("|"))
+    .map(({ raw, number }) => ({ cells: tableCells(raw), number }));
+}
+
+export function slotRows(manifest, name, { closingPipe = true, rejectLoose = false, columnOne = false } = {}) {
+  const listContinuations = rejectLoose ? new Set() : null;
+  const { lines, shown, visible } = manifestTable(manifest, listContinuations);
+  const rows = tableRows(lines, visible).flatMap(({ line, raw }) => {
+    const row = ROW.exec(line) ?? ROW.exec(raw);
+    if (row?.[1] !== name) return [];
+    return [line === raw && (!columnOne || raw.startsWith("|")) ? cellOf(row[2], closingPipe) : ""];
+  });
+  if (!listContinuations || rows.length) return rows;
+  if (looseRow(visible, name)) return [""];
+  // Column-one declarations used to count even on a list continuation. Refuse them outside a table without using their value.
+  if (!listContinuations.size) return rows;
+  const withLists = visible.map((line, i) => listContinuations.has(i) ? shown[i] : line);
+  return looseRow(withLists, name, listContinuations) ? [""] : rows;
+}
+
+export function slotChoice(manifest, name, { closingPipe = true, columnOne = false } = {}) {
+  const rows = slotRows(manifest, name, { closingPipe, columnOne });
   return rows.length === 1 ? /^[ \t]*`([a-z-]+)`[ \t]*$/u.exec(rows[0])?.[1] : undefined;
 }

@@ -45,6 +45,7 @@ import path from "node:path";
 import { parseBounded, seen } from "./guards.mjs";
 import { namesNoHost, repoOf } from "./inbox.mjs";
 import { KINDS, LABEL, kindOf } from "./outcomes.mjs";
+import { readPages } from "./gh-pages.mjs";
 import { broughtBy } from "./review-record.mjs";
 import { timeOf } from "./moment.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
@@ -351,15 +352,8 @@ export function sinceHere() {
 export const ghApi = (...a) => { const r = spawnSync("gh", ["api", ...a], { encoding: "utf8", maxBuffer: 1 << 28 }); if (r.status !== 0) throw new Error(`${r.stderr ?? r.error}`.trim()); return r.stdout; };
 
 // Every row of a list GitHub gives page by page, through `gh` (ghApi's form).
-export function pagesOf(route, gh = ghApi) {
-  const rows = [];
-  for (let page = 1; page <= 500; page++) {
-    const got = parseBounded(gh(`${route}${route.includes("?") ? "&" : "?"}per_page=100&page=${page}`) || "[]");
-    if (!Array.isArray(got)) throw new Error(`GitHub gave no list for ${route}`);
-    rows.push(...got);
-    if (got.length < 100) break;
-  }
-  return rows;
+export function pagesOf(route, gh = ghApi, project) {
+  return readPages(route, path => parseBounded(gh(path) || (project ? "" : "[]")), project);
 }
 
 // What the check reads of `repo` through `gh` (ghApi's form), page by page, since a cloud session's gh cannot follow

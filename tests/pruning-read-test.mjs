@@ -40,7 +40,7 @@ const p = [span("2026-01-01", { [id("A")]: 2, [id("Same")]: 3, [`${other}#A`]: 4
 const lines = list({ all: [rule], named: { [rule.key]: "check: scripts/a.mjs" }, numbers: {}, cases: [], steps,
   starts: new Set([rule.key]), record: { prunings: p }, since: "2026-01-01", joined: () => 30 });
 const said = lines.find(line => line.includes(rule.key));
-ok(said?.includes(`Changes what happens: yes, its check fired 2 times on pull requests (${id("C")})`),
+ok(said?.includes(`Changes what happens: yes, 2 recorded step failures on pull requests (${id("C")})`),
   "a check that fired under its first name alone still changes what happens after two renames", said);
 const before = JSON.stringify(p), seen = ever([...p, span("2026-01-04", { [id("B")]: 5, [id("C")]: 7 })], null, steps);
 ok(seen.fired[id("C")] === 14 && seen.fired[id("Same")] === 3 && seen.fired[`${other}#A`] === 4
@@ -133,7 +133,7 @@ ok(["gap", "large"].every(x => answer(steps, missing, x) === "unread") && answer
 ok(answer(steps, { ...missing, prevented: { [rule.key]: 1 } }, "gap") === "yes", "decisive evidence still wins over a gap");
 const gapList = list({ all: [rule], named: { [rule.key]: "check: scripts/gap.mjs" }, numbers: {}, cases: [], steps,
   starts: new Set(), record: { prunings: [span("2026-01-02", unread)] }, since: "2026-01-01", joined: () => 30 });
-ok(gapList.some(line => line.includes("Not judged") && line.includes(rule.key)) && !gapList.some(line => line.includes("never fired")),
+ok(gapList.some(line => line.includes("Not judged") && line.includes(rule.key)) && !gapList.some(line => /never fired|no recorded step failure/u.test(line)),
   "an unreadable intervening version cannot justify archiving the rule", gapList.join("\n"));
 
 // Repeated paths share one blob in git's batch. Simulate many such files without writing 64 MiB to disk.
@@ -242,4 +242,21 @@ bounded[long] = bounded[workflow];
 batchOf(long);
 const bytes = Buffer.byteLength(calls[1]?.options.input ?? ""), one = Buffer.byteLength(heads[0] + "\n" + heads[0] + ":" + long + "\n");
 ok(bytes <= 1024 * 1024 && bytes + one > 1024 * 1024, "the input byte limit can end the batch before 4096 pairs");
+
+// Jobs and the bounded local workflow batch both receive only runs created in the exact span.
+const atStart = "2026-01-02T10:00:00Z", atEnd = "2026-01-02T11:00:00Z";
+const dates = ["2026-01-02T09:59:59Z", atStart, atEnd];
+const jobsRead = [];
+runsRead({ repo: "a/b", from: atStart, to: atEnd, known: new Set([id("B")]), steps: bounded,
+  gh: route => {
+    if (route.includes("/jobs?")) {
+      jobsRead.push(Number(/runs\/(\d+)/u.exec(route)[1]));
+      return JSON.stringify({ jobs: [] });
+    }
+    return JSON.stringify({ workflow_runs: dates.map((created_at, i) =>
+      ({ id: i + 1, path: workflow, created_at, conclusion: "failure", ...pull(heads[i], heads[i + 3]) })) });
+  } });
+ok(calls.length === 3 && calls[2].options.input === `${heads[1]}\n${heads[1]}:${workflow}\n${heads[4]}\n${heads[4]}:${workflow}\n`
+  && jobsRead.length === 1 && jobsRead[0] === 2,
+  "an out-of-span run does not consume the local PR workflow budget or fetch jobs");
 done("a pruning's step names");

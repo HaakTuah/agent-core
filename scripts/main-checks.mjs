@@ -125,8 +125,8 @@ const askHost = (route, timeout) => execFileSync("gh", ["api", route, "--jq", RU
   { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout, killSignal: "SIGKILL" });
 
 // One 30 s allowance per commit (SECURITY.md), across all pages, jobs and the local trial record.
-export function checksAt(sha, { ask = askHost, now, readGit, held, blocked, dailyRun }) {
-  const end = now() + 30000;
+export function checksAt(sha, { ask = askHost, now, readGit, held, blocked, dailyRun, until = Infinity }) {
+  const end = Math.min(until, now() + 30000);
   const left = () => {
     const ms = Math.floor(end - now());
     if (ms < 1) throw new Error("the time for this commit's checks ran out");

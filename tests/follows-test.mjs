@@ -21,6 +21,41 @@ ok(followsOf(manifest(OWNER)) === "main" && followsOf(manifest(OWNER.toUpperCase
 ok(followsOf(manifest("someone-else")) === "releases", "with no row, another owner's project follows the releases");
 ok(followsOf(manifest(OWNER, "| *follows* | `releases` |\n")) === "releases" && followsOf(manifest("someone-else", "| *follows* | `main` |\n")) === "main", "a row decides it, either way");
 ok(followsOf(manifest("someone-else", "|*follows*|  `main`  |\n")) === "main", "the row is read whatever its blanks");
+const releases = " | *follows* | `releases` |\r\n";
+ok(followsOf(manifest(OWNER, releases)) === "releases" && followsOf("   |*follows*|\t`main`\t|") === "main", "a row indented one to three spaces still decides what the project follows");
+ok(followsOf(manifest(OWNER, " | *follows* | `tags` |")) === null && followsOf(manifest(OWNER, `${releases}| *follows* | \`main\` |`)) === null,
+  "an indented wrong or second row still prevents a guess from the owner or another row");
+ok(followsOf(manifest(OWNER, `   ~~~\n${releases}   ~~~\n    ${releases}`)) === "main", "a code example leaves the owner's default in place");
+const slots = "## Slots\n\nProject settings.\n\nSlot | Here\n--- | ---\n| *owner's account* | `someone-else` |\n";
+const main = " | *follows* | `main` |\n";
+ok(followsOf(`${slots}\n## Examples\n\nExample | Value\n--- | ---\n${main}`) === "releases",
+  "an example table in another section leaves another owner's default in place");
+ok(followsOf(`${slots}${main}`) === "main", "the Slots table selects what the project follows after introductory prose");
+const ownerSlots = slots.replace("someone-else", OWNER);
+ok([` ${ownerSlots}`, ownerSlots.replace("Project settings.", "- Project settings.")]
+  .every(m => followsOf(`${m}${releases}`) === "releases"), "a lightly indented Slots heading or introductory list preserves the explicit release choice");
+ok(["| Example | Value |", "Example | Value"].every(header => followsOf(manifest("someone-else", main).replace("| Slot | Here |", header)) === "releases"),
+  "a standalone example table gives no follows choice with or without edge pipes");
+const tableAfterList = "| Slot | Here |\n| --- | --- |\n| *owner's account* | `someone-else` |\n";
+ok(followsOf(`## Slots\n- Example:\n${tableAfterList}${main}`) === "releases"
+  && followsOf(`## Slots\n- Introduction:\n\n${tableAfterList}${main}`) === "main",
+  "a table continued inside an item leaves the default in place, while a separate table can set the channel");
+ok(followsOf(`1. Example:\n${main}`, { login: "someone-else", type: "User" }) === "releases",
+  "a bare row continued inside a numbered item leaves the default in place");
+ok(followsOf(`## Slots\n- Project settings.\n\n<!-- Note -->\n${tableAfterList.replace("someone-else", OWNER)}${releases}`) === "releases",
+  "a comment after a separating blank leaves the explicit release choice in place");
+const beforeDifferences = owner => `${manifest(owner).replace("| Slot | Here |", "## Slots\n| Slot | Here |")}
+## Differences\n\n- "13 November 2026, a declared note": left undone here on purpose.\n`;
+const looseReleases = "| *follows* | `releases` |\n", looseMain = "| *follows* | `main` |\n";
+ok(followsOf(`${beforeDifferences(OWNER)}${looseReleases}`) === null,
+  "a legacy follows row appended to a Differences list refuses the channel instead of taking the owner's default");
+ok(followsOf(`${beforeDifferences("someone-else")}${looseMain}${looseReleases}`) === null,
+  "conflicting legacy follows rows appended to a Differences list leave no channel to infer");
+ok(followsOf(beforeDifferences(OWNER)) === "main" && followsOf(beforeDifferences("someone-else")) === "releases"
+  && followsOf(`## Slots\n- Example:\n${tableAfterList}${looseMain}`) === "releases",
+  "an absent follows row and a complete list example leave the owners' defaults in place");
+ok([" | *follows* | `releases` | example", " | *follows* | `releases`", " | *follows* | `releases` | <!-- example -->"]
+  .every(row => followsOf(`${slots}${main}${row}`) === null), "a second follows row refuses even if its cell has trailing text or a missing pipe");
 ok(followsOf(manifest(OWNER, "| *follows* | releases |\n")) === null && followsOf(manifest(OWNER, "| *follows* | `main` or `releases` |\n")) === null && followsOf(manifest(OWNER, "| *follows* | `tags` |\n")) === null, "a row that says anything else, or says it without backticks, gives no answer");
 ok(followsOf(manifest(OWNER, "| *follows* | `main` |\n| *follows* | `releases` |\n")) === null, "two rows give no answer");
 ok(followsOf("| *owner's account* | someone |\n") === null, "no row and no owner's account to go by give no answer");

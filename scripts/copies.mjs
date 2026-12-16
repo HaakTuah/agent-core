@@ -40,6 +40,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { RETRIED } from "./removal-retries.mjs";
 import { firstLink, inProject, leadsOut, linkedOut, logged, parseBounded, unrooted } from "./guards.mjs";
 import { placeAt, readAt, ruleFiles, toolFiles } from "./rule-files.mjs";
 import { whole } from "./core-owned.mjs";
@@ -255,7 +256,7 @@ function lsIn(fill, specs) {
   try {
     fill(env);
     return ls(specs, env);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, ...RETRIED }); }
 }
 const lsAt = (commit, specs) => lsIn(env => gitExec(["-c", "core.splitIndex=false", "read-tree", commit], { env, stdio: "ignore" }), specs);
 // What became of a commit's files in the tree as git holds it now: { to: each renamed file's new name, gone: those
