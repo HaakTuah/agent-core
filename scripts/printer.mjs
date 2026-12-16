@@ -171,17 +171,16 @@ function main(argv) {
  *  log reads text alone (asLogLine, with no mark), since a slot a project's manifest fills is the project's text; else
  *  "". A lookup that fails says so on a line of its own and fails nothing more: the program's status still stands. A
  *  workflow's own step that runs no script, and a project's own check, give none. Where the script is the one wrapper,
- *  shape.mjs with --suite, the program after its "--" is read in its place: a test or a project's command it runs
- *  gives none, and the wrapper's own failure gives none either, since the status does not say which failed. A check
+ *  shape.mjs with --suite, a marked report belongs to the wrapper alone: its command gets no mark. Where the
+ *  wrapper sends no report, the program after "--" is read in its place. A test or project command gives none. A check
  *  that takes "--" of its own keeps its rules. A check can send a marked list of the rules its failed parts hold.
  *  The printer ends it with failedAbove. */
 export async function ruleOf(cmd, args, cwd = process.cwd(), rules) {
   const all = [cmd, ...args].map(String), script = all.find(a => /\.(?:mjs|cjs|js|sh)$/u.test(a));
   if (!script) return "";
-  // (what follows "--" is the program the wrapper runs, `shape.mjs <config> --suite <name> -- <command>`, whose status
-  // is the step's: its rule, never the wrapper's)
+  // A conflicting report (null) still belongs to the wrapper. Let fired validate it and keep the full set.
   const at = all.indexOf("--", all.indexOf(script));
-  if (at >= 0 && /(?:^|[\\/])shape\.mjs$/u.test(script) && all.slice(0, at).includes("--suite"))
+  if (rules === undefined && at >= 0 && /(?:^|[\\/])shape\.mjs$/u.test(script) && all.slice(0, at).includes("--suite"))
     return at + 1 < all.length ? ruleOf(all[at + 1], all.slice(at + 2), cwd) : "";
   let text;
   try { text = (await import("./rule.mjs")).fired(script, cwd, rules); } catch (e) { text = `The rule this check holds could not be given (${e instanceof Error ? e.message : e}); rule.mjs beside the printer, run with --check and the check's path, gives it.`; }

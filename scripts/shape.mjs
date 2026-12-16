@@ -128,7 +128,7 @@ function timed(name, rest, usage) {
 
 function suite(config, at, self, [name, ...rest]) {
   const mark = config.suites[name ?? ""];
-  if (mark === undefined) refuse(`${at} gives the suite ${JSON.stringify(name ?? "")} no time mark`, `name it under "suites" in ${at} with its mark in seconds, set with room above what it takes today so that a slow runner fails nothing`);
+  if (mark === undefined) notRun(`${at} gives the suite ${JSON.stringify(name ?? "")} no time mark`, `name it under "suites" in ${at} with its mark in seconds, set with room above what it takes today so that a slow runner fails nothing`);
   const limit = isObject(mark) ? mark[process.platform] : mark;
   const { took, status } = timed(name, rest, `run node ${self} ${at} --suite ${name} -- <command>`);
   if (status !== 0) return status; // (the suite's own failure, which says its own mend)
