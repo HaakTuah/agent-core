@@ -43,6 +43,7 @@ import { LONGEST, Refused, copyOf, fileWord, limitOf, partsOf, projectOf, refuse
 import { recordScratch } from "./remove-worktree.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
+import { own } from "./own-mend.mjs";
 import { MIB, coreText, readOwn } from "./own-read.mjs";
 import { catchers, catchesAt, whole } from "./stryker-plugin.mjs";
 import { ACTIVE } from "./stryker-vm.mjs";
@@ -262,7 +263,7 @@ function checkDispatch(result, ended, every) {
     const problem = file.mutants.find(m => m.status === "Pending" && m.statusReason)?.statusReason;
     if (!problem) continue;
     if (ended) refuse(problem, rerun(every));
-    console.warn(`warning: ${problem}. Mend: ${rerun(every)}`);
+    console.warn(own`warning: ${problem}. Mend: ${rerun(every)}`);
     return;
   }
 }
