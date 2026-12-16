@@ -107,22 +107,25 @@ function recordAnswer({ id, model, usage }, answers) {
   return true;
 }
 
+function assistantEntry(entry) {
+  const id = entry?.message?.id;
+  return entry?.type === "assistant" && typeof id === "string" && id.length > 0 && !id.startsWith("#");
+}
+
+// A rejected row disqualifies the transcript. Later measured IDs still matter to other builds.
 function transcript(text, answers) {
-  let content = false, readable = true;
+  let complete = true, content = false, readable = true;
   for (const row of text.split("\n")) {
     if (!row.trim()) continue;
     const entry = entryOf(row);
-    if (!entry) return null;
-    const m = entry.message;
-    if (metadata.has(entry.type) && m?.usage === undefined) continue;
-    if (entry.type !== "assistant" || typeof m?.id !== "string" || !m.id || m.id.startsWith("#")) return null;
-    const parts = contentOf(m, entry.cwd);
+    if (metadata.has(entry?.type) && entry.message?.usage === undefined) continue;
+    if (!assistantEntry(entry)) { complete = false; continue; }
+    const parts = contentOf(entry.message, entry.cwd);
     content ||= parts.present;
     readable &&= parts.readable;
-    if (parts.toolOnly) continue;
-    if (!recordAnswer(m, answers)) return null;
+    if (!parts.toolOnly && !recordAnswer(entry.message, answers)) complete = false;
   }
-  return answers.size ? { readable: content && readable } : null;
+  return complete && answers.size ? { readable: content && readable } : null;
 }
 
 // Within a file recordAnswer keeps the last count. Separate copies must agree on that final

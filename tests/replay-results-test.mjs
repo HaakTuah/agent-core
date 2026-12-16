@@ -133,6 +133,13 @@ ok(["", "4,5,0.2,20", "opus:4,5,0.2", "opus:4,5,0.2,20/opus:4,5,0.2,20", "gpt:1,
   && pricesFrom("haiku:1,1.25,0.1,5")?.get("haiku")?.join() === "1,1.25,0.1,5",
   "the prices are refused where a part has another shape, a family is not session-cost.mjs's, or one is given twice");
 const use = (cwd, name, input) => JSON.stringify({ type: "assistant", cwd, message: { id: "m", content: [{ type: "tool_use", name, input }] } });
+// Invalid rows exclude their transcript, but valid answers anywhere in it can still be shared.
+const opening = use("/w", "Read", { file_path: "AGENTS.md" });
+ok(invalid.filter(text => text.trim()).every(bad => [[bad, paid, zero], [paid, bad, zero], [paid, zero, bad]].every(rows => {
+  const answers = new Map();
+  const m = measurements([[opening, ...rows].join("\n")], prices, "claude", new Map(), answers);
+  return m.cost === null && !m.readable && same([...answers.keys()], ["m1", "z"]);
+})), "a rejected row before, between or after measured answers leaves both IDs available for reuse checks");
 const incomplete = [use("/w", "Read", {}), use("relative", "Read", { file_path: "x" }), use("/w", "Bash", { command: 0 })];
 ok(incomplete.every(event => {
   const m = measurements([paid + "\n" + event], prices);
@@ -282,6 +289,19 @@ ok(!reused.unread.length && reused.rows.length === 6 && reused.rows.every(r => r
   "a shared builder or helper answer voids both costs, leaves unrelated builds priced and keeps answer IDs private");
 ok(comparison.costs === 0 && comparison.verdict === "too few to tell" && repeated.comparison.costs === 0 && !repeated.raised,
   "reused answers cannot decide the comparison or raise the noise threshold");
+
+// One valid cost pair. The other C build shares an answer with a damaged noise transcript.
+write(results, "C-line-8/builder.jsonl", usage("distinct", 1e6));
+for (const text of [paid + "\n{}", "{}\n" + paid]) {
+  write(results, "A2-line-9/helpers/h.jsonl", text);
+  const damaged = readFolder(copies, source, null, () => [], null, { results: { folder: results, prices } });
+  const lines = linesOf(damaged.rows.map(r => ({ ...r, blocking: 0 })));
+  const remaining = compare(lines, {}, "C", "A");
+  ok(!damaged.unread.length && damaged.rows.length === 6 && lines["line-9"].A2.cost === null && lines["line-9"].C.cost === null
+    && near(lines["line-8"].C.cost, 29.2) && near(lines["line-8"].A.cost, 58.4) && near(lines["line-9"].A.cost, 58.4)
+    && remaining.costs === 1 && remaining.verdict === "too few to tell",
+    "a shared answer " + (text.startsWith(paid) ? "before" : "after") + " a malformed row cannot supply a winning second cost pair");
+}
 
 // --- what the reading refuses ---
 const refusal = options => { try { readMode(folder, { blind: false, source, host: null, check: "node -e 0", ...options }, m => { throw new Error(m); }); return null; } catch (e) { return e.message; } };
