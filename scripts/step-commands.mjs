@@ -65,24 +65,32 @@ const NODE_VALUES = new Set(["-r", "--require", "--import", "--loader", "--exper
 const NODE_SWITCHES = new Set(["--no-warnings", "--trace-warnings", "--enable-source-maps", "--no-deprecation"]);
 const NODE_NO_ENTRY = new Set(["--run", "--input-type", "-c", "--check",
   "-h", "--help", "-v", "--version", "--v8-options"]);
+// The next index after an entry-preserving option and its value, or undefined where the option is unresolved.
+function pastNodeOption(args, i, flag) {
+  const arg = args[i];
+  if (NODE_SWITCHES.has(arg)) return i + 1;
+  // Node forwards this V8 option in its joined form (`node --v8-options` gives its unsigned integer type).
+  const heapSize = /^--max-old-space-size=(\d+)$/u.exec(arg)?.[1];
+  if (heapSize && Number.isSafeInteger(Number(heapSize))) return i + 1;
+  const joined = arg !== flag;
+  if (!NODE_VALUES.has(flag) || (joined && !flag.startsWith("--"))) return undefined;
+  const value = joined ? arg.slice(flag.length + 1) : args[i + 1];
+  if (!value || (!joined && value.startsWith("-"))) return undefined;
+  return joined ? i + 1 : i + 2;
+}
 // The entry script's index in an argument list, null where there is none and undefined where an option is unresolved.
 /** @param {string[]} args */
 export function nodeEntry(args, start = 0) {
-  for (let i = start; i < args.length; i++) {
+  for (let i = start; i < args.length;) {
     const arg = args[i];
     if (arg === "--") return i + 1 < args.length && args[i + 1] !== "-" ? i + 1 : null;
     if (arg === "-") return null;
     if (!arg.startsWith("-")) return i;
     const flag = arg.split("=", 1)[0];
     if (NODE_NO_ENTRY.has(flag) || evaluates(flag)) return null;
-    if (NODE_SWITCHES.has(arg)) continue;
-    // Node forwards this V8 option in its joined form (`node --v8-options` gives its unsigned integer type).
-    const heapSize = /^--max-old-space-size=(\d+)$/u.exec(arg)?.[1];
-    if (heapSize && Number.isSafeInteger(Number(heapSize))) continue;
-    const joined = arg !== flag;
-    if (!NODE_VALUES.has(flag) || (joined && !flag.startsWith("--"))) return undefined;
-    const value = joined ? arg.slice(flag.length + 1) : args[++i];
-    if (!value || (!joined && value.startsWith("-"))) return undefined;
+    const next = pastNodeOption(args, i, flag);
+    if (next === undefined) return undefined;
+    i = next;
   }
   return null;
 }
