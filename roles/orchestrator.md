@@ -46,13 +46,13 @@ record, else any eligible tool.
   among eligible builders.
   Reason: a second provider may cost more or be unavailable. Held by nothing yet.
 - **Small points of one issue that share a file go in one pull request** (#1504). By default the
-  orchestrator (or builder without one) assigns one builder the ready small points that each name
-  the same file to change. Small means changing a local detail with its proof, outside the *hard work*.
-  Keep splits separate ("Split by meaning, from the start") and points whose kinds need different tiers,
-  effort or security reviews (floor rule 3). Never wait to group.
+  orchestrator (or builder without one) groups ready small points for one builder in one PR when
+  each names the same file to change. Small means changing a local detail with its proof, outside
+  the *hard work*. Keep splits separate ("Split by meaning, from the start") and points whose
+  kinds need different tiers, effort or security reviews (floor rule 3). Never wait to group.
   The one condition that changes it is "Run independent work concurrently". Even in a shared file,
-  use more builders or PRs only as needed to finish sooner at equal or better quality and no higher
-  expected total cost (`tasks/planning.md`).
+  use more builders or PRs only where required to finish sooner at equal or better quality and
+  no higher expected total cost (`tasks/planning.md`).
   Reason: separate PRs repeat starts, reviews and checks. Held by nothing yet.
 
 - **It builds nothing itself:** give each lane a separate builder. Keep to claims, sessions, hand-offs and
