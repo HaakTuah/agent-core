@@ -2,7 +2,7 @@
 // writers do (step-checks-tool-files.mjs, step-writers.mjs, the steps 825 and 827 of steps/, and attached.mjs where the
 // copy was not found whole at its pin): only where the copy lies in the project and is this code itself, or holds what
 // it can load byte for byte as this code does, so that one run from a clone never runs a copy that was changed. Reads
-// only; git, Node's own modules, and step-checks.mjs and workflow-run.mjs beside it.
+// only. It needs git.
 //
 // Not held here, each asking a foothold first (the owner's answer 5 on release 8's hardening): what is installed beside
 // the copy outside git, a change made between this reading and the run, a sync at the pin the copy already has, what
