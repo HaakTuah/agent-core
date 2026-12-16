@@ -50,7 +50,7 @@ function located(word, dir, shell) {
   const at = path.posix.normalize(rooted ? rest : path.posix.join(dir, rest));
   return { at: at === ".." || at.startsWith("../") ? null : at.replace(/^\.\//u, "") };
 }
-const NODE = /(?:^|\/)node(?:\.exe)?$/iu;
+export const NODE = /(?:^|\/)node(?:\.exe)?$/iu;
 const WRAPPERS = new Set(["env", "exec", "time", "command", "nohup", "sudo"]);
 // The shell's words that start a command's place without being one (if …; then node …), passed over as wrappers are.
 // ("!" is none of them: it turns the status of the command after it over, so a check run under it cannot fail, and
@@ -59,7 +59,7 @@ const KEYWORDS = new Set(["if", "then", "else", "elif", "do", "while", "until", 
 // A shell given its commands as one word (`bash -c "…"`), whose commands are read as the step's own.
 const SHELL = /^(?:.*\/)?(?:(?:ba|z|da)?sh|pwsh|powershell)(?:\.exe)?$/iu;
 // Node's options that take the next word as their value, so that it is no script.
-const VALUED = new Set(["-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--env-file", "--title", "--input-type"]);
+export const VALUED = new Set(["-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--env-file", "--title", "--input-type"]);
 const CHDIR = /^(?:cd|pushd|popd|chdir|set-location|sl|push-location|pop-location)$/iu;
 // The word a command runs with node, by its index ({ at }), past what goes before node (a variable set, env, exec)
 // and node's own options; { moves } where the command changes the folder; { inner }, the commands a shell is given as

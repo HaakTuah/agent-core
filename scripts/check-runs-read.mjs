@@ -7,19 +7,14 @@ import { asShown, failures, missing, unmended } from "./mend.mjs";
 
 const SCRIPT = /(?:^|[\\/])scripts[\\/][\w.-]+\.mjs$/u;
 const EVAL = new Set(["-e", "--eval", "-p", "--print", "--input-type=module", "--input-type=commonjs"]);
+export const evaluates = arg => EVAL.has(arg);
 // the proofs whose exit code is their answer ("NOT PURE", "NOT ALONE", a reading), not a failure (floor rule 8, 3)
 export const ANSWERS = new Set(["scripts/pure-sync.mjs", "scripts/pure-revert.mjs", "scripts/queue-only.mjs", "scripts/comment-only.mjs", "scripts/clean-merges.mjs", "scripts/power.mjs"]);
 
-// Read Node's arguments alone, including when a manifest names the command (#815).
-export function nodeEntry(args) {
-  if (!Array.isArray(args) || args.some(a => EVAL.has(a))) return "";
-  return args.find(a => typeof a === "string" && !a.startsWith("-")) ?? "";
-}
-
 // The script a run of Node starts, or "" where it starts none of the core's (code to evaluate, another program).
 export function scriptOf(file, args) {
-  if (file !== process.execPath) return "";
-  const first = nodeEntry(args);
+  if (file !== process.execPath || !Array.isArray(args) || args.some(evaluates)) return "";
+  const first = args.find(a => typeof a === "string" && !a.startsWith("-"));
   if (!first || !SCRIPT.test(first)) return "";
   return ANSWERS.has(`scripts/${first.split(/[\\/]/u).at(-1)}`) ? "" : first;
 }
