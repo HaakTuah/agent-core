@@ -41,7 +41,7 @@ import { started } from "./started.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { copyAt } from "./workflow-calls.mjs";
 import { HERE, mendAt, plain, shown } from "./step-checks.mjs";
-import { Busy, held } from "./step-writers.mjs";
+import { Busy, held, writeShrunk, writeTotal } from "./step-writers.mjs";
 import { ASIDE, asideName, pinsBack, pinsOf, stashed } from "./sync-pins.mjs";
 import { installed, listed, notInstalled } from "./packages.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -142,7 +142,7 @@ function steps(missed) {
     ...missed.map(m => `- ${m.lead}${m.owner ? " (the owner's)" : ""}: ${m.mend}`)].join("\n") + unread;
 }
 
-// Each writer of a step not done in the project at `root` run, in the steps' order, and the step read again after it:
+// Each writer of a step not done in the project at `root` run, the step read again after each write:
 // each { lead, wrote (the files it wrote), mend (what is left of the step, null where it is done now), left (its step's
 // `left`, which no check reads and never throws; #1289) } or { lead, why } where it wrote nothing (it could not run, or its
 // check could not read the project). A step the manifest declares undone on purpose, or done already, is left; a file
@@ -152,7 +152,10 @@ export function written(root, steps = STEPS, merge = null) {
   const busy = held(root), copy = copyAt(project(root)), out = [];
   // (a writer runs the copy's own scripts and reads what the copy holds: this script must be the copy's)
   if (path.resolve(root, copy) !== HERE) throw new Error(`the writers run only as the copy's own script, from the project's root: node ${copy}scripts/steps.mjs --write`);
-  for (const step of steps.filter(s => s.write)) {
+  // Measure after the other writers change the files and the list to count (#2757). Keep the report in step order.
+  const writers = steps.filter(s => s.write), order = writers.map(s => s.lead);
+  const measures = s => s.write === writeShrunk || s.write === writeTotal;
+  for (const step of [...writers.filter(s => !measures(s)), ...writers.filter(measures)]) {
     const p = project(root), mine = p.files.filter(f => !f.startsWith(copy)), own = at => mine.some(f => f === at || f.startsWith(`${at}/`));
     if (declared(p, step)) continue;
     try { if (step.check && !step.check(p)) continue; } catch (e) { out.push({ lead: step.lead, why: `its check could not read the project (${plain(e.message, root)})` }); continue; }
@@ -163,6 +166,7 @@ export function written(root, steps = STEPS, merge = null) {
     try { mend = step.check ? step.check(project(root)) : null; } catch (e) { mend = `its check could not read the project after it (${plain(e.message, root)})`; }
     out.push({ lead: step.lead, wrote, mend: mend && mendAt(mend, copy, own), left: step.left?.(project(root)) });
   }
+  out.sort((a, b) => order.indexOf(a.lead) - order.indexOf(b.lead));
   return merge ? [...out, ...merge(root, busy)] : out;
 }
 

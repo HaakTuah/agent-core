@@ -9,6 +9,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { sizes } from "../scripts/kit-files.mjs";
 import { STAGES } from "../scripts/steps-stage.mjs";
 import { declare, kitIn, only, ruleTexts, wordsKept } from "../scripts/steps-kit.mjs";
 import { ASIDE, MOVED_GLOB, MOVED_GLOBS, STEPS, notDone, report, setAside, writeReport } from "../scripts/steps.mjs";
@@ -46,6 +47,36 @@ ok(r.status === 0 && r.stdout.startsWith("No step left a script could write") &&
 const lead = n => STEPS.find(s => s.lead.startsWith(n)).lead;
 const WHOLE = ["14 November 2026, the size marks' total", "16 November 2026, how code is put together", "18 November 2026, the shape check reads C#", "19 November 2026, the shape check reads the functions of JavaScript", "19 November 2026, the shape check reads the functions of Python", "19 November 2026, a project's own rules", "20 November 2026, no workflow holds a line break", "24 November 2026, the size marks read what", "1 December 2026, the project's own code has its types checked", "11 December 2026, the rules for a kind of project", "11 December 2026, the kinds of a project"].map(lead);
 ok(WHOLE.every(l => STEPS.find(s => s.lead === l).write && STAGES[l]), "each step a writer does whole has its writer and its stage", WHOLE.join("\n"));
+
+// The old list of modules shrinks to a line of kinds (#2757). Leave exactly half a copy's room in the total, with
+// or without another whole copy for the total writer to take off. Either way the shorter manifest crosses
+// the threshold for a note. Its own mark, above "each", must come down with it too.
+{
+  const f = "core-manifest.md", file = "checks/sizes.json", total = WHOLE[0], kinds = lead("11 December 2026, the kinds of a project");
+  for (const extra of [0, 1]) {
+    const marks = JSON.parse(read(file));
+    STAGES[kinds].stage(dir);
+    put(f, crlf(read(f) + "\n" + "x".repeat(marks.each) + "\n"));
+    const bytes = name => Buffer.byteLength(read(name));
+    const count = core => Object.keys(marks.read).filter(name => name.startsWith("core/") === core).reduce((n, name) => n + bytes(name), 0);
+    marks.read[f] = bytes(f);
+    marks.total = count(false) + Math.floor((extra + 0.5) * count(true));
+    put(file, JSON.stringify(marks, null, 2) + "\n");
+    commit("the old manifest at its size mark");
+    const before = missed(total).length;
+    r = write();
+    const after = JSON.parse(read(file)), left = missed(total);
+    const expected = sizes(Object.fromEntries(Object.keys(marks.read).map(name => [name, bytes(name)])));
+    const wrote = r.stdout.split("\n").filter(line => line.startsWith("- "));
+    ok(before === extra && r.status === 0 && !missed(kinds).length && !left.length && after.total === expected.total &&
+      wrote.some(line => line.startsWith(`- ${total}: wrote `)) && r.stdout.indexOf(total) < r.stdout.indexOf(kinds) &&
+      after.read[f] === bytes(f) && after.read[f] < marks.read[f],
+    `the manifest shrinks with the kinds write: both size marks fit after one pass, the total initially ${extra ? "due" : "done"}`,
+    () => `manifest mark ${after.read[f]}, size ${bytes(f)}, total ${after.total}, expected ${expected.total}\n${r.stdout}${r.stderr}\n${report(left)}`);
+    back();
+  }
+}
+
 for (const l of WHOLE) {
   STAGES[l].stage(dir);
   commit(`staged: ${l}`);
