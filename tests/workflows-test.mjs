@@ -3,6 +3,7 @@
 // base did not hold it, and the core's own workflows pass. Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/workflows-test.mjs
+import { PARTS } from "../scripts/trial-fixtures.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -677,14 +678,13 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   // (#1240: the parts the release workflow's job runs on Windows are each a part the test takes and a suite with its own mark,
   // and together they hold what the whole of it does, one release or one project kind of it each)
   const shape = JSON.parse(fs.readFileSync(path.join(wfDir, "..", "shape.json"), "utf8")), parts = release.jobs.upgrade?.strategy?.matrix?.part ?? [];
-  const declared = /const PARTS = (\[[^\]]*\]);/.exec(fs.readFileSync(path.join(wfDir, "..", "..", "tests", "upgrade-test.mjs"), "utf8"));
-  ok(declared && parts.join() === JSON.parse(declared[1]).join() && parts.length === 5 && /--suite "upgrade-\$PART" -- node tests\/upgrade-test\.mjs --part "\$PART"$/.test(upgradeStep?.run ?? "")
+  ok(parts.join() === PARTS.join() && parts.length === 5 && /--suite "upgrade-\$PART" -- node tests\/upgrade-test\.mjs --part "\$PART"$/.test(upgradeStep?.run ?? "")
     && parts.every(x => shape.suites[`upgrade-${x}`]?.win32 > 0 && shape.suites[`upgrade-${x}`].win32 + 5 * 60 <= release.jobs.upgrade["timeout-minutes"] * 60) && release.jobs.upgrade["timeout-minutes"] <= 60,
     "the upgrade test's Windows job in the release workflow is five parts, a release's project kind each and the copy older than the first, each its own suite with a mark in .github/shape.json, five minutes or more inside its job's time, which is an hour at most (#1718)", JSON.stringify({ parts, limit: release.jobs.upgrade["timeout-minutes"] }));
   // (on Linux the three older projects together ran to the job's limit (#2367). The two newer ones together
   // set the length of a pull request's run (#812). Each runs in its own job alongside the staged cases.)
   const linux = l => l.filter(x => x.os === "ubuntu-latest").map(x => x.part);
-  const kinds = JSON.parse(declared?.[1] ?? "[]");
+  const kinds = PARTS;
   const expected = JSON.stringify([...kinds, "staged"]);
   ok(upgrades && new Set(kinds).size === 5 && kinds.filter(x => x.startsWith("older-")).length === 3
     && kinds.includes("newer-npm") && kinds.includes("newer-dotnet")

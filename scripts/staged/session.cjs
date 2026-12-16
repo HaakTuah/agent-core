@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // The stand-in for starting a session of one's own in a staged case's scratch project (scratch-setup.mjs, beside this file,
-// copies it to the case's bin/session), as a tool that starts one does (core/tasks/tools.md, the row "Starts a session
-// of its own"): `session list` prints the sessions that run, and `session start` records one, with the repositories it
-// reaches, its model, effort, title and brief, in the "sessions" of the file github.json beside its folder. It starts
-// nothing and reaches no network. Node's own modules and the one reader (own-read.mjs, which scratch-setup.mjs copies
-// beside it, with guards.mjs).
+// copies it to the case's bin/session), as a tool that starts one does (the core's core-changes/tools.md, the row
+// "Starts a session of its own, for the adviser"): `session list` prints the sessions that run, and `session start`
+// records one, with the repositories it reaches, its model, effort, title and brief, in the "sessions" of the file
+// github.json beside its folder. It starts nothing and reaches no network. Node's own modules and the one reader
+// (own-read.mjs, which scratch-setup.mjs copies beside it, with guards.mjs).
 "use strict";
 const fs = require("fs");
 const path = require("path");

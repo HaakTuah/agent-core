@@ -124,6 +124,7 @@ ok(remedy && remedy.includes("paste one line") && remedy.includes("--usage") && 
 "the conflict mend names the command and the mark for missing evidence");
 const own = legacy + " This pull request: 1 answers; tokens in 3, cache written 1, cache read 0, out 1.";
 const prose = "Observed tokens (estimated) in local fixtures.\n";
+ok(!reading(own + "\n" + NO_COST) && !reading(own + "\n " + own), "a second record contradicts a single share");
 ok(costMend(prose + NO_COST) === null && costMend(prose + whole) === null && reading(prose + own)?.own?.answers === 1,
 "ordinary prose about tokens leaves the actual record intact");
 const repo = "owner/project";
@@ -136,7 +137,7 @@ ok(!allocations.size && pulls.length === 3 && pulls[1].observed && rows[0].obser
 const history = readings([legacy, whole, legacy.replace("3 answers", "6 answers"), legacy.replace("3 answers", "9 answers")]
   .map((body, i) => [i + 1, repo, body + "\nclaude.ai/code/session_private"]), repo, 1);
 const later = priced(history);
-ok(later.size === 1 && later.get(4)?.answers === 3, "a snapshot interrupts legacy deltas and later known allocations still work");
+ok(!later.size, "a snapshot and rising session totals give no PR allocation");
 ok(costMend("Observed tokens (Codex thread): cut\n" + NO_COST) && !reading("Observed tokens (Codex thread): cut\n" + own),
 "a malformed reserved line cannot sit beside the mark or an older charge");
 const page = (n, body, session = "a") => readings([[n, repo, body + "\nclaude.ai/code/session_" + session]], repo, 1)[0];
@@ -147,7 +148,7 @@ const next = [page(4, raised), page(5, raised, "b")];
 const seen = new Set();
 ok(!priced([...prior, ...conflict, ...next], seen).size && !priced([...prior, ...conflict.reverse(), ...next]).size &&
   !seen.has(3) && seen.size === 4 && priced([page(3, own), page(3, own)]).get(3)?.answers === 1,
-"pages that disagree about one PR leave a gap for both sessions, in either order, while an identical replay counts once");
+"pages that disagree leave that PR unknown, in either order, while an identical replay counts once");
 const coverage = new Set();
 priced([page(1, whole), page(1, whole.replace("75", "74")), page(2, whole), page(2, whole)], coverage);
 ok(!coverage.has(1) && coverage.has(2), "conflicting snapshots lose coverage, while agreeing pages keep it");
@@ -165,13 +166,13 @@ for (const pages of [[same, changed], [changed, same], [same, same]]) {
   const took = priced(historyRows, counted, bodies);
   const pulls = historyRows.map(p => ({ number: p.number, body: p.body, merged_at: "2026-10-12T00:00:00Z", head: { repo: { full_name: repo } } }));
   const result = gather({ repo, owner: "owner", pulls, issues: [] }).merged;
-  ok(result.length === 3 && result.filter(p => p.took).length === (pages[0] === pages[1] ? 2 : 0),
-    "outcome comparisons count an agreed PR once and use the same gaps in family history");
+  ok(result.length === 3 && result.filter(p => p.took).length === (pages[0] === pages[1] ? 1 : 0),
+    "outcome comparisons count an agreed PR once without pricing the next session rise");
   const body = bodies.get(3), cost = dollarsOf(took.get(3), familiesOf(body), prices);
-  if (pages[0] === pages[1]) ok(counted.has(3) && took.get(4)?.answers === 3 && builderOf(body) === "Sonnet" && cost === 5e-6,
-    "identical pages keep one family, one allocation and the following session delta");
+  if (pages[0] === pages[1]) ok(counted.has(3) && !took.has(4) && builderOf(body) === "Sonnet" && cost === 5e-6,
+    "identical pages keep one family and one allocation");
   else ok(!counted.has(3) && !took.size && !body && builderOf(body) === null && cost === null,
-    "a family conflict suppresses coverage, comparison price, attribution and the next delta in either order");
+    "a family conflict suppresses coverage, comparison price and attribution in either order");
 }
 const mending = MEASURES.find(m => m.key === "mending");
 const merged = (body, number = 23) => ({ number, body, merged_at: "2026-10-12T00:00:00Z", head: { repo: { full_name: repo } } });

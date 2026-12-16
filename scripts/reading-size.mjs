@@ -86,13 +86,16 @@ const fail = [], notes = [], asked = [];
 const copy = ofCore[0], moved = copy ? movedFiles() : new Map();
 
 // the files every session reads; their total, the project's own alone (the core's copy left out)
-const counted = [];
-let total = 0, core = 0;
+const counted = [], SHOWN = 5;
+let total = 0, core = 0, missing = 0;
 for (const [f, mark] of Object.entries(marks.read)) {
   if (!tracked.has(f)) {
     const file = copy && f.startsWith(copy) ? moved.get(f.slice(copy.length)) : undefined;
-    if (file === undefined) fail.push(ownMend`${f} is listed under "read" in ${MARKS} but is no tracked file. Mend: in ${MARKS}, name it as it now stands, or take it out where no session reads it`);
-    else if (file === null) notes.push(ownMend`${f} is listed under "read" in ${MARKS}, but its rules now stand in several files, so it is not counted and fails nothing. Mend: name the files every session now reads in its place, each with its own mark`);
+    if (file === undefined) {
+      // Count every miss, but build and record only a few examples of the same mend (#2806).
+      missing++;
+      if (missing <= SHOWN) fail.push(ownMend`${f.length > 512 ? f.slice(0, 512) + "…" : f} is listed under "read" in ${MARKS} but is no tracked file. Mend: in ${MARKS}, name it as it now stands, or take it out where no session reads it`);
+    } else if (file === null) notes.push(ownMend`${f} is listed under "read" in ${MARKS}, but its rules now stand in several files, so it is not counted and fails nothing. Mend: name the files every session now reads in its place, each with its own mark`);
     else {
       const to = `${copy}${file}`;
       notes.push(ownMend`${f} is listed under "read" in ${MARKS} at a path the core's rules left, now ${to}, so it is not counted and fails nothing. Mend: name it ${to} there, as the sync's step does once the sync merges`);
@@ -108,6 +111,7 @@ for (const [f, mark] of Object.entries(marks.read)) {
   if (n > mark) fail.push(ownMend`${f} is ${n} bytes, past its mark of ${mark}. Mend: make it smaller, moving what no session needs at every start to a file read when needed; or, once a fresh session that wrote none of it has read the project's own such files whole for more to trim and found too little, raise its mark in ${MARKS}`);
   else if (mark > marks.each && n < mark) fail.push(ownMend`${f} has shrunk to ${n} bytes. Mend: lower its mark in ${MARKS} from ${mark} to ${Math.max(n, marks.each)}`);
 }
+if (missing > SHOWN) fail.push(ownMend`${missing - SHOWN} more untracked path${missing - SHOWN === 1 ? "" : "s"} under "read" in ${MARKS}. Mend: compare the paths with \`git ls-files --recurse-submodules\`, correct each name or remove it where no session reads it`);
 // (a total that leaves room above the project's own files for more than half of what the core's copy every session
 // reads comes to, as one set when it counted that copy does however the core grew since: said, with the mark to set
 // in one step, never failed. The mark takes that copy off as often as the room holds it, keeping what room is left,
@@ -159,8 +163,8 @@ if (!marks.reports) {
   }
   if (listed === null && !fail.length) {
     reportNotes = notes.length;
-    for (const f of Object.keys(sizes).slice(0, 5)) notes.push(ownMend`${f} is ${sizes[f]} bytes, past the ${mark}, and ${BASELINE} is not there yet, which fails nothing. Mend: write it with ${WRITER} and commit it`);
-    if (Object.keys(sizes).length > 5) notes.push(`${Object.keys(sizes).length - 5} more reports are past it`);
+    for (const f of Object.keys(sizes).slice(0, SHOWN)) notes.push(ownMend`${f} is ${sizes[f]} bytes, past the ${mark}, and ${BASELINE} is not there yet, which fails nothing. Mend: write it with ${WRITER} and commit it`);
+    if (Object.keys(sizes).length > SHOWN) notes.push(`${Object.keys(sizes).length - SHOWN} more reports are past it`);
   } else if (listed !== null) {
     for (const [f, n] of Object.entries(sizes)) {
       if (!own(listed, f)) fail.push(ownMend`${f} is ${n} bytes, past the ${mark} and not in the baseline. Mend: make it smaller, or split it into dated reports under the mark`);

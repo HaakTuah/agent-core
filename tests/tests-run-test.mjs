@@ -103,6 +103,10 @@ try {
   ok(fs.readFileSync(path.join(made, WORKFLOW), "utf8") === fs.readFileSync(path.join(root, WORKFLOW), "utf8") && report(made).status === 0,
     "with no change under .github/, and the check that each test runs passes on it", report(made).err.join(" | "));
   fs.writeFileSync(path.join(made, "tests/zz-scratch-not-run-test.mjs"), "console.log('ok   one case ran');\nconsole.log('not run: the other case: no tool here');\n");
+  fs.writeFileSync(path.join(made, "tests/zz-scratch-partial-test.mjs"), "process.stdout.write('progress');\n");
+  const partial = runner(defaultPart, { RUN: " tests/zz-scratch-partial-test.mjs " });
+  ok(partial.status === 0 && /progress\n---- tests\/zz-scratch-partial-test\.mjs passed in /u.test(partial.stdout),
+    "the result starts a fresh line after a test that left stdout mid-line (#1615)", partial.stdout + partial.stderr);
   const partly = runner(defaultPart, { RUN: " tests/zz-scratch-not-run-test.mjs tests/zz-scratch-added-test.mjs " });
   ok(partly.status === 0 && /---- tests\/zz-scratch-not-run-test\.mjs ran in [\d.]+ s, but not whole: 1 line "not run:"/u.test(partly.stdout) && !/zz-scratch-not-run-test\.mjs passed/u.test(partly.stdout) && /: 1 passed, 0 failed, 1 not run whole$/mu.test(partly.stdout),
     "a test that exits 0 having printed a line that opens \"not run:\" is counted not run whole, never passed, and fails nothing (#457, point 3)", partly.stdout + partly.stderr);

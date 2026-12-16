@@ -1,4 +1,6 @@
 {
   "rule": "core-changes/releases.md: The core's state report reads the projects that take it",
-  "behind": [218]
+  "holder": "check: tests/state-report-test.mjs, in part",
+  "behind": [218, "#534.17"],
+  "moment": "task"
 }

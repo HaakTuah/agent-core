@@ -64,7 +64,7 @@ try {
   ok(notDone(tmp, step).length === 0, "the core's lookup and exact-versions scripts may stand before it");
   // Before the NuGet lookup only what cannot run the pull request's build files may stand: an allow-list, so a build
   // spelled any way is caught.
-  for (const [what, line] of [["by a script in another folder named core", "node src/core/scripts/restore.mjs"], ["inside a core script's words", 'node core/scripts/labels.mjs "$(dotnet restore)"'], ["by the core's mutation tool, which runs the project's tests", "node core/scripts/mutate.mjs --report r.json 1"], ["behind a variable", "env X=1 dotnet build"], ["under sudo", "sudo dotnet restore"], ["in a script", "./build.sh"], ["in PowerShell", "pwsh build.ps1"], ["by make", "make restore"], ["by node on another file", "node build.mjs"]]) {
+  for (const [what, line] of [["by a script in another folder named core", "node src/core/scripts/restore.mjs"], ["inside a core script's words", 'node core/scripts/labels.mjs "$(dotnet restore)"'], ["by the core's mutation tool, which runs the project's tests", "node core/scripts/stryker.mjs --tool checks/mutation --report r.json ./src/a.mjs:1-1"], ["behind a variable", "env X=1 dotnet build"], ["under sudo", "sudo dotnet restore"], ["in a script", "./build.sh"], ["in PowerShell", "pwsh build.ps1"], ["by make", "make restore"], ["by node on another file", "node build.mjs"]]) {
     nugetJob(line, "node core/scripts/lookup.mjs c.json --nuget", "node core/scripts/nuget.mjs c.json");
     ok(notDone(tmp, step).length === 1, `a NuGet lookup after a build ${what} does not count`);
   }

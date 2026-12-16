@@ -65,8 +65,8 @@ For the part each check plays, see [what each check leaves out](../README.md#wha
   written its baseline, beside the shape check's, a fault that survives there unlisted fails; where the row names
   no tool, it says that it reads no report and measures nothing (`tasks/code-shape.md`). For code run by Node with tests that are files run by `node`, or by the project's own
   vitest (`--runner vitest`), `stryker.mjs` runs Stryker as such a tool, installed from a lock file of the project's
-  (the core's own, in `tests/mutation/`), and `mutate.mjs` is a tool the core wrote, with fewer kinds of fault, which
-  with `--every` names each test that catches one.
+  (the core's own, in `tests/mutation/`). For the audit's test record, add `--every` to the command for tests
+  run by Node. A completed run names every test that caught each fault. Vitest cannot use this option.
 - **What the tests cost** (`tasks/tests.md`, `tasks/test-runs.md`, `tasks/test-writing.md`): `select.mjs`, a step of the same job before the tests, with
   `SELECT_BASE` set to the pull request's base, selects the tests the change can reach and always includes the
   project's proof. Pull requests, including reruns without a base, need a complete checkout. A tracked path
@@ -102,12 +102,12 @@ For the part each check plays, see [what each check leaves out](../README.md#wha
   project builder's start N bytes after it". If the head and the merge differ in the files that measure a
   start, it says to check those figures in review and still checks the named files' sizes.
   The check asks for no count. Estimates, dated records and other wording stay with the reviews.
-- **The session's cost:** `session-cost.mjs`, which prints the line a description ends with, what the session has
-  spent so far and what the pull request took itself (#1051), where Claude Code's own record of it can be read, and
-  nothing where it cannot. It keeps a tally of its own beside that record (ids, counts, the models' families and
-  which pull request's branch took each answer), so the line does not drop where the record loses answers; run on
-  no pull request's branch, the line says it gives the session's whole.
-- **Session usage from a launcher.** Where the Claude tally is unavailable, a launcher can pipe one
+- **Session usage from a launcher.** The description takes one observation where available.
+  Without one, use the usual missing-line mark. Running `session-cost.mjs` with no arguments
+  now prints nothing even with local records. It leaves old private tallies alone. Existing PR
+  shares remain historical estimates. Changing branches could assign earlier answers to the
+  next change. The separate `--context` and `--helper` options still use local Claude records.
+  A launcher can pipe one
   JSON object to `node core/scripts/session-cost.mjs --usage`. Give it `{ source, expectedId, snapshot }`
   with the intended session or thread UUID from the assignment, independently of the report. Keep
   that input private. The command uses no credentials, installs nothing and makes no calls.
@@ -116,7 +116,7 @@ For the part each check plays, see [what each check leaves out](../README.md#wha
     `account/usage/read` result. Its thread groups are estimates. Omit account summaries and amounts.
   - `ccusage-codex` and `ccusage-claude` take an existing selected session report (ccusage 20.1.3,
     `--id`, `--json --offline --no-cost`). Omit Claude's `entries` to save space. A report based on
-    retained records can shrink. Its duplicate policy differs from the tally. Each Codex model
+    retained records can shrink. Its duplicate policy differs from the old tally. Each Codex model
     must have `isFallback: false`. The selected reports can use zero for missing cache counts,
     and Codex can do the same for input, output and reasoning. Those zeros stay unknown. An
     uncertain cache count also leaves Claude's computed input and total unknown. Positive counts

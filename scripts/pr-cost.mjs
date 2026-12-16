@@ -20,8 +20,8 @@ export function scoped(body) {
 export function costMend(body) {
   const snapshot = scoped(body);
   if (snapshot !== null) return snapshot ? null :
-    own`the description has conflicting or incomplete usage. Mend: paste one line from \`node core/scripts/session-cost.mjs\` or its --usage mode, or where it prints nothing, "${NO_COST}" alone`;
+    own`the description has conflicting or incomplete usage. Mend: paste one line from \`node core/scripts/session-cost.mjs --usage\`, or where it prints nothing, "${NO_COST}" alone`;
   const lines = String(body ?? "").split(/\r\n|\r|\n/u).map(l => l.trim());
   if (lines.some(l => /^Session so far: [\d,]+ answers\b/u.test(l) || l === NO_COST)) return null;
-  return own`the description has neither the line the cost script prints nor the mark that it printed none. Mend: run \`node core/scripts/session-cost.mjs\` (\`node scripts/session-cost.mjs\` in the core) and put the line it prints above the closing lines; where it prints nothing, put there instead, on a line of its own, "${NO_COST}"`;
+  return own`the description has neither the line the cost script prints nor the mark that it printed none. Mend: run \`node core/scripts/session-cost.mjs --usage\` with an available launcher report and put its line above the closing lines; with no report or no line use "${NO_COST}"`;
 }

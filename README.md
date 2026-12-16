@@ -1,27 +1,39 @@
 # Agent Core
 
-*Hammurabi's Agentic Code: one floor, many laws.*
+*Hammurabi's Agentic Code — One floor, many laws.*
 
-You ask an agent to fix a bug. It writes a test, gets it passing and runs out of time. Tomorrow another agent
-can see the patch. Can it tell what you asked for, which assumption the first one made, who checked the fix,
-and whether it's safe to merge?
+## The idea
+
+Agent Core is a seed. Your project is the soil.
+
+Two projects growing from the same seed may develop into vastly different things. Their purpose, environment,
+constraints and ambitions determine how they grow. What they share is the underlying machinery that enables
+that growth.
+
+Agent Core seeks to capture an ideal way of developing software with artificial intelligence, independent
+of any particular model, provider, technology or generation of intelligence.
+
+Its central bet is that a sufficiently well-designed combination of tools, principles, checks and balances
+can scale alongside intelligence itself.
+
+Where an agent falls short, the core intervenes. Where an agent already understands what good work requires,
+the core should impose as little overhead as possible.
+
+As models improve, they should encounter fewer corrections, require less guidance and exercise greater
+autonomy within the same framework. The cost of compensating for yesterday's limitations should not be
+inherited by tomorrow's intelligence.
+
+The core will continue to evolve as we discover better ways of working. But its ambition is to discover
+principles sufficiently enduring that increasingly capable agents follow them intuitively.
+
+**The better the intelligence becomes, the less it should notice the core is there.**
+
+## What the core is for
 
 Agent Core is a set of instructions, scripts and checks for people who give coding agents work to finish.
 You keep a copy in your Git repository. The work travels with the project, from the first issue through
 review and merge, even when the people, sessions or tools change. Projects can share an improvement to how
 they work without having to share their code.
-
-## What the core is for
-
-Agent Core rests on one bet. **Agents working by themselves can produce work their owner would approve
-if shown it blind.** The right checks and balances get them there. A rule or a check earns its
-keep while it raises that share and goes when it doesn't. The core will never be finished. What helps with
-one generation of tools can get in the way of the next.
-
-There's a way to test that bet. Each month a script draws ten changes at random from last month's merges,
-leaving Dependabot's out. In one issue you see the diffs alone. No author, explanation or review to sway you.
-You give each a yes or a no and say what kind of correction a no needs. Each no gets work of its own. The
-next report shows the share you approved, or that the sample went unread. Nothing waits on your answer.
 
 **When the instructions leave room for doubt**, this section is the core's settling reference. In your
 project, “the owner” means you. Agents look to your project's references and your past decisions. Where
@@ -33,6 +45,11 @@ If following a rule to the letter would defeat its purpose, the agent follows th
 “Readings taken” in the pull request and flags the rule for repair. This never overrides the core's
 safety rules (the **floor**) or rules your project marks as safety rules. A guess can guide a reversible
 choice. It can't supply a yes that only you can give.
+
+One way to check the quality of the work is a monthly blind sample. A script draws ten changes at random
+from last month's merges, leaving Dependabot's out. In one issue you see the diffs alone. You give each
+a yes or a no and say what kind of correction a no needs. Each no gets work of its own. The next report
+shows the share you approved, or that the sample went unread. Nothing waits on your answer.
 
 ## One fix, from report to merge
 

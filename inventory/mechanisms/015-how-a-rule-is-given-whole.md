@@ -1,5 +1,7 @@
 - **How a rule is given whole** (`scripts/rule.mjs`, `scripts/rule-references.json`, its tests `tests/rule-test.mjs`, `tests/rule-export-test.mjs`): gives one rule, by its key or as
-  each rule a check's entry in `scripts/holders/` names. It keeps the rule's items and removes the holder sentence and
+  each rule a check's entry in `scripts/holders/` names. The description, size and security review checks can tell the printer
+  which rules fired, including none when a check could not run. Without a complete, valid report it gives all the
+  applicable rules the check holds. It keeps the rule's items and removes the holder sentence and
   brackets that contain only citations. It gives named rules one level deep. The export test derives just the named
   rules from omitted files for on-demand expansion in projects, keeping their core-only duties scoped to the core.
   It fills slots from the project's manifest or the defaults in `scripts/slots.json` and adds the manifest's names

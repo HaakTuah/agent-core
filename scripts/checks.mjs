@@ -34,7 +34,7 @@
 //
 // --from-calls runs only the parts named, each with the inputs the project's calls give it, as with no part named.
 // --own-repository, outside a workflow alone, says the code checked out is the repository's own (a clone of a branch
-// of the owner's own project, never another repository's change, as the daily try and a release's trial make): without it, there, the NuGet check runs no
+// of the owner's own project, never another repository's change). Without it, there, the NuGet check runs no
 // restore (ownCode, below).
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";

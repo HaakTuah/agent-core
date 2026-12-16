@@ -28,7 +28,7 @@ const dirs = { "an-npm-project": lockProject };
 {
   const dir = dirs["an-npm-project"], manifest = path.join(dir, "core-manifest.md"), was = fs.readFileSync(manifest, "utf8");
   const step = STEPS.find(s => s.lead === "16 November 2026, how strong the tests are"), flow = path.join(dir, ".github/workflows/strength.yml");
-  fs.writeFileSync(manifest, was.replace(/^\| \*mutation tool\* \|.*$/m, "| *mutation tool* | `node core/scripts/mutate.mjs --report {report} {lines}` |"));
+  fs.writeFileSync(manifest, was.replace(/^\| \*mutation tool\* \|.*$/m, "| *mutation tool* | `node core/scripts/stryker.mjs --tool checks/mutation --report {report} {lines}` |"));
   const said = body => { fs.writeFileSync(flow, `name: strength\non:\n  pull_request:\njobs:\n  tests:\n    runs-on: ubuntu-latest\n    steps:\n${body}`); return step.check(project(dir)); };
   const S = "node core/scripts/strength.mjs", sh = (...l) => said(`      - run: |\n${l.map(x => `          ${x}\n`).join("")}`);
   const comment = said(`      # TODO: ${S}\n      - run: echo later\n`), bare = sh(S), runs = said(`      - run: ${S}\n        env:\n          STRENGTH_BASE: origin/main\n`);

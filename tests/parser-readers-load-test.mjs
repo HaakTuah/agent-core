@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { run } from "../scripts/mutate.mjs";
+import { run } from "../scripts/mutation-run.mjs";
 import { root, scratchDir, tally, withoutGitVars } from "../scripts/scratch-core.mjs";
 import { scratchHistory } from "../scripts/scratch-shallow.mjs";
 

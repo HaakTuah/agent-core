@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { LIST, lineOf } from "../mutation-tools.mjs";
 import { read, write, SLOTS } from "../stage-helpers.mjs";
 
-const ROW = /^\| \*mutation tool\* \|.*$/mu;
+export const ROW = /^\| \*mutation tool\* \|.*$/mu;
 
 export default {
   asked: true,
