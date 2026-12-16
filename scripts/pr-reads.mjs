@@ -1,10 +1,12 @@
 // What the paths a pull request changes call for, for the line "Read for it:" (split from pr-description.mjs, #888; "One
 // script says what to read" in tasks/tools.md). pr-description.mjs, beside this file, runs it and exports it.
+// Last line: yes
+// Done: Refuse a description missing a module the changed paths call for under the base's reading policy.
 import fs from "node:fs";
 import path from "node:path";
 import { DEFAULT, MANIFEST, OWN as CORE_OWN, readCore } from "./core-path.mjs";
 import { coreAtBase } from "./owner-yes.mjs";
-import { OWN, calledByPaths, changedTests, coreAt, knownOf, leftOut, library, ownOf, ownPaths, pathIn, regular, shown, taken, whole } from "./reading.mjs";
+import { OWN, calledByPaths, coreAt, knownOf, leftOut, library, ownOf, ownPaths, pathIn, regular, shown, taken, testSpecs, testsByPath, whole } from "./reading.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -30,7 +32,7 @@ export function calledFor(dir) {
   const manifest = prefix ? read("core-manifest.md") : null;
   const lib = taken(all, leftOut(manifest ?? "", knownOf(all)), prefix);
   const paths = ownOf(diff.split("\0").filter(Boolean), prefix);
-  const isTest = changedTests(paths, manifest, read, specs => changed(...specs)?.split("\0"));
+  const isTest = testsByPath(paths, paths.length ? testSpecs(manifest, read) : null, specs => changed(...specs)?.split("\0"));
   return calledByPaths(lib, paths, own, undefined, isTest).map(c => ({ ...c, file: `${prefix}${c.file}` }));
 }
 

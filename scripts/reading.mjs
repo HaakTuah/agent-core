@@ -372,20 +372,67 @@ export function ownPaths(text) {
   return Object.entries(paths !== null && typeof paths === "object" && !Array.isArray(paths) ? paths : {}).filter(([p, k]) => p && typeof k === "string" && WORD.test(k)).map(([p, kind]) => ({ path: p, kind }));
 }
 
-// As in shape-files.mjs, the first JSON path on the row, or the config at the end where the check is off.
-// The hook runs on stdin without the shape readers, and reads the row and the config from main alone.
-function shapePath(manifest) {
-  const row = /^.*\*shape check\*.*$/mu.exec(manifest ?? "")?.[0] ?? "";
-  const off = /^[^`]*`\s*none\s*`/u.test(row.slice(row.indexOf("*shape check*") + "*shape check*".length));
-  const field = off ? /\bconfig `([\w./-]+\.json)`[\s|]*$/u : /`([\w./-]+\.json)`/u;
-  return field.exec(row)?.[1] ?? "checks/shape.json";
+// The shared shape manifest reader lives here so the start hook can use it on stdin.
+// A manifest row's first text in backticks after its name `label`: { said } (trimmed) and { reason }, where `said` is
+// `none`, what follows that token as it stands (padded or not), "" where it holds no letter or digit, which gives no
+// reason; null where the row or the token is not there. The rows *shape check* and *mutation tool* (strength.mjs) read
+// it so.
+export function rowToken(text, label) {
+  const row = String(text ?? "").split(/\r?\n/u).find(l => l.includes(label));
+  if (row === undefined) return null;
+  const rest = row.slice(row.indexOf(label) + label.length), token = /`([^`]*)`/u.exec(rest);
+  if (!token) return null;
+  const after = trimTail(rest.slice(token.index + token[0].length).replace(/^[\s:|,;-]+/u, ""));
+  return { said: token[1].trim(), reason: /[\p{L}\p{N}]/u.test(after) ? after : "" };
 }
 
+// `text` with its trailing spaces and table bars taken off, in one pass from its end (a pattern anchored at the end
+// alone would try each start in turn).
+const trimTail = text => {
+  let end = text.length;
+  while (end > 0 && /[\s|]/u.test(text[end - 1])) end -= 1;
+  return text.slice(0, end);
+};
+
+// Whether the manifest's *shape check* row turns the check off (tasks/code-shape.md, "Only the owner turns the shape
+// check off"; #1107, point 3): the reason given after a `none` that is the row's first text in backticks, "" where it
+// gives none, which turns nothing off; null where the row says no `none`.
+export function offBy(manifest) {
+  const token = rowToken(manifest, "*shape check*");
+  if (token?.said !== "none") return null;
+  const reason = withoutConfig(token.reason);
+  return /[\p{L}\p{N}]/u.test(reason) ? reason : "";
+}
+
+// The config's path a `none` row's reason ends with (`; config \`<path>\``): { path, before }, the reason before it
+// with the separators between taken off, which is all of the reason; null where it ends with none. Found from the end,
+// in one pass (a pattern that started at each place would not), and read so by rowNames and offBy alike.
+const configTail = reason => {
+  const at = reason.lastIndexOf("config `"), tail = /^config `([^`]*)`$/u.exec(reason.slice(at));
+  if (at < 0 || /\w/u.test(reason[at - 1] ?? "") || !tail) return null;
+  let end = at;
+  while (end > 0 && /[\s;,]/u.test(reason[end - 1])) end -= 1;
+  return { path: tail[1], before: reason.slice(0, end) };
+};
+const withoutConfig = reason => configTail(reason)?.before ?? reason;
+
+// The config the manifest's *shape check* row names: its first path to a .json file, in backticks; in a row that says
+// `none`, the one after "config" that ends the reason (configTail), which offBy takes off it, so that the config's
+// other readers keep reading it while the check is off and a path the reason quotes is not taken for it. Else the kit's.
+export const rowNames = manifest => {
+  const token = rowToken(manifest, "*shape check*");
+  if (token?.said === "none") return /^[\w./-]+\.json$/u.exec(configTail(token.reason)?.path ?? "")?.[0] ?? null;
+  const row = /^.*\*shape check\*.*$/mu.exec(String(manifest ?? ""))?.[0] ?? "";
+  return /`([\w./-]+\.json)`/u.exec(row)?.[1] ?? null;
+};
+export const SHAPE_KIT = "checks/shape.json";
+export const where = manifest => rowNames(manifest) ?? SHAPE_KIT;
+
 // Just the "tests" pathspecs of the shape check, within its config's mebibyte and the reading's pattern count.
-function testSpecs(manifest, read) {
-  const at = shapePath(manifest ?? read("AGENTS.md"));
+export function testSpecs(manifest, read) {
+  const at = where(manifest ?? read("AGENTS.md"));
   if (at.startsWith("/") || at.split("/").includes("..")) return null;
-  const text = read(at);
+  const text = read(path.posix.normalize(at));
   if (!text || Buffer.byteLength(text) > 1 << 20) return null;
   try {
     const { tests } = JSON.parse(text);
@@ -393,31 +440,16 @@ function testSpecs(manifest, read) {
   } catch { return null; }
 }
 
-const usualTest = file => /(?:^|\/)tests?\//u.test(file) || /(?:[-._]test|\.spec)\./u.test(file.slice(file.lastIndexOf("/") + 1));
+const usualTest = file => {
+  const { whole, name } = pathOf(file);
+  return /(?:^|\/)tests?\//u.test(whole) || /(?:[-._]test|\.spec)\./u.test(name);
+};
 
 // Let git itself match a change, including a deletion. On stdin the start hook has no other file beside it.
-export function changedTests(paths, manifest, read, list) {
-  const specs = paths.length && testSpecs(manifest, read);
-  const files = specs && list(specs);
-  if (!files) return usualTest;
-  const tests = new Set(files);
+export function testsByPath(paths, specs, list) {
+  const matched = specs && paths.length ? list(specs) : null;
+  const tests = new Set(matched ?? paths.filter(usualTest));
   return file => tests.has(file);
-}
-
-// The selection's matcher handles paths given by hand, including ones not yet on disk. Pay for making its
-// pathspecs and for the whole walk of each before trying it, as for a module's patterns.
-async function taskTests(dir, manifest, paths, argv, within) {
-  const read = f => regular(dir, f);
-  if (!argv.includes("--path")) return changedTests(paths, manifest, read, specs => changed(dir, many(argv, "--changed")[0], specs));
-  const specs = paths.length && testSpecs(manifest, read);
-  if (!specs) return usualTest;
-  const size = specs.reduce((n, s) => n + s.length, 0);
-  if (!paid(within, MAKE * specs.length + TRY * size)) return () => true;
-  const { matcher } = await import("./select-matcher.mjs");
-  try {
-    const matches = matcher(specs);
-    return file => !paid(within, TRY + 2 * size * (file.length + 1)) || matches(file);
-  } catch { return usualTest; } // (an invalid character range)
 }
 
 // Every kind the modules name, each with the files it calls for.
@@ -455,7 +487,7 @@ export function calledByPaths(lib, paths, own = [], within = budget(), isTest = 
     for (const [kind, patterns] of of) { const hit = first(patterns); if (hit !== undefined) kinds.set(kind, why(hit, rest(kind))); }
   };
   byKind(KINDS_BY_PATH, () => "");
-  const test = ready.findIndex(n => !paid(within, TRY + n.whole.length) || isTest(n.whole));
+  const test = ready.findIndex((n, i) => !paid(within, TRY + n.whole.length) || isTest(paths[i]));
   if (test >= 0) kinds.set("test", why(paths[test]));
   byKind(own, kind => `, of the kind ${kind} by the project's reading config`);
   for (const [f, w] of [...Object.entries(FLOOR_WHEN), ...Object.entries(lib.modules)]) {
@@ -605,16 +637,18 @@ const git = (dir, ...args) => {
 };
 // The project's main as its remote holds it, by its whole name: a tag or a branch named origin/main stands for nothing.
 const MAIN = "refs/remotes/origin/main";
+const startOf = dir => git(dir, "merge-base", MAIN, "HEAD")?.trim();
 // The paths of a change that are the project's own: in a project, not those of the core's copy, which a sync moves and
 // the core's own pull request held to its reading.
 export const ownOf = (paths, prefix) => (prefix ? paths.filter(p => !p.startsWith(prefix)) : paths);
 // The paths changed since `base` (a commit; left out, where the branch left the remote's main): committed or not, new
 // files too, a renamed file by both its names, each as it is spelled (-z: git quotes none of them).
 export function changed(dir, base, specs = []) {
-  const from = base || git(dir, "merge-base", MAIN, "HEAD")?.trim();
+  const from = base || startOf(dir);
   if (!from) return null;
   const diff = git(dir, "diff", "--name-only", "--no-renames", "-z", "--end-of-options", from, "--", ...specs), fresh = git(dir, "ls-files", "--others", "--exclude-standard", "-z", "--", ...specs);
-  return diff === null ? null : [...new Set(`${diff}\0${fresh ?? ""}`.split("\0").filter(Boolean))];
+  if (fresh === null || diff === null) return null;
+  return [...new Set(`${diff}\0${fresh}`.split("\0").filter(Boolean))];
 }
 
 // The section "What to read" of an issue's text (a heading, or a line in bold as the issue forms write it): its words
@@ -653,13 +687,31 @@ function taskOf(argv, dir, lib, self) {
       else if (WORD.test(word)) notes.push(`the issue names "${word}" under "What to read", which is no kind or file of the core`);
     }
   }
-  const paths = many(argv, "--path");
-  if (argv.includes("--changed")) {
-    const got = changed(dir, many(argv, "--changed")[0]);
-    if (got === null) notes.push("the changed paths could not be read from git: give each with --path");
-    else paths.push(...got);
-  }
-  return { kinds: given, named, paths: ownOf(paths, coreAt(dir)), notes };
+  return { kinds: given, named, notes };
+}
+
+// Read hand-given paths and Git's path list separately. An explicit path may not exist yet. Changed paths also
+// keep any obligations from the base, even when a suite or its last test is removed by this branch.
+async function taskPaths(argv, dir, prefix, manifest, all) {
+  const explicit = ownOf(many(argv, "--path").map(file => path.posix.normalize(file.replaceAll("\\", "/"))), prefix);
+  const base = argv.includes("--changed") ? many(argv, "--changed")[0] ?? startOf(dir) : null;
+  const diff = base ? changed(dir, base) : null, paths = ownOf(diff ?? [], prefix);
+  const specs = explicit.length || paths.length ? testSpecs(manifest, f => regular(dir, f)) : null;
+  const nowTest = testsByPath(paths, specs, wanted => changed(dir, base, wanted));
+  const virtual = explicit.length && specs ? (await import("./reading-pathspec.mjs")).matchTestPaths : null;
+  const handTest = testsByPath(explicit, specs, wanted => virtual?.(dir, explicit, wanted) ?? null);
+  const required = paths.length ? baseRequired(dir, { base, paths, prefix, all, specs, nowTest }) : [];
+  return { paths: [...new Set([...explicit, ...paths])], isTest: file => handTest(file) || nowTest(file), required, diff };
+}
+
+function baseRequired(dir, { base, paths, prefix, all, specs, nowTest }) {
+  const from = f => git(dir, "--no-replace-objects", "show", "--end-of-options", `${base}:${f}`);
+  const manifest = prefix ? from("core-manifest.md") : null;
+  const baseSpecs = testSpecs(manifest, from);
+  const isTest = JSON.stringify(baseSpecs) === JSON.stringify(specs) ? nowTest : testsByPath(paths, baseSpecs, wanted => changed(dir, base, wanted));
+  const lib = taken(all, leftOut(manifest, knownOf(all)), prefix);
+  const own = prefix ? ownPaths(OWN.map(from).find(text => text !== null)) : [];
+  return calledByPaths(lib, paths, own, budget(), isTest);
 }
 // The start hook's line: what the paths changed on the checked-out branch call for, by the roles, modules and config
 // of main's own tree (the copy at the manifest's path where main holds one), named by main's files alone; null where
@@ -691,7 +743,7 @@ export function hookLine(dir, ms = 8000) {
   const list = folder => (inCore("ls-tree", "--name-only", folder) ?? "").split("\n").filter(f => /^[a-z0-9-]+\.md$/u.test(f)).map(f => `${folder}/${f}`);
   const core = gather(f => inCore("show", null, f), list);
   const lib = taken(core, leftOut(manifest ?? "", knownOf(core)), prefix), paths = ownOf(changed(dir) ?? [], prefix);
-  const isTest = changedTests(paths, manifest, read, specs => changed(dir, undefined, specs));
+  const isTest = testsByPath(paths, paths.length ? testSpecs(manifest, read) : null, specs => changed(dir, undefined, specs));
   const called = calledByPaths(lib, paths, prefix ? ownPaths(OWN.map(read).find(text => text !== null)) : [], budget(), isTest);
   const late = Date.now() >= until;
   until = Infinity;
@@ -741,19 +793,27 @@ async function main(argv) {
   if (mode !== null) return mode;
   const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = taskOf(argv, dir, lib, self);
   const config = prefix ? OWN.find(f => real(dir, f) === "file") : undefined, own = config ? ownPaths(regular(dir, config)) : [];
-  const within = budget(), isTest = await taskTests(dir, manifest, task.paths, argv, within);
+  const { paths, isTest, required, diff } = await taskPaths(argv, dir, prefix, manifest, all);
   if (argv.includes("--line")) {
-    const called = calledByPaths(lib, task.paths, own, within, isTest);
-    console.log(`${READ_LINE} ${called.length ? called.map(c => `\`${at(c.file)}\``).join(", ") : "nothing its paths call for"}`);
+    line([...calledByPaths(lib, paths, own, budget(), isTest), ...required], at);
     return 0;
   }
   const loaded = lone(tools) ? importedBy(f => regular(dir, f), "CLAUDE.md", prefix) : [];
-  const got = reading(lib, { role, tools, kinds: task.kinds, paths: task.paths, named: task.named, own, within, isTest, loaded });
+  const got = reading(lib, { role, tools, kinds: task.kinds, paths, named: task.named, own, isTest, loaded });
   if (got.error) { console.error(`FAIL: ${got.error}`); return 1; }
-  const notes = [...task.notes];
-  if (prefix && argv.includes("--changed") && !config) notes.push(`no path of this project's own has a kind: to have a changed screen or the like call its module, name each folder in ${OWN[0]} as { "paths": { "<folder>/": "<kind>" } } (${self} --kinds lists the kinds)`);
-  print(role, got, at, tools.length > 0, notes);
+  const held = new Set([...got.start, ...(got.loaded ?? []), ...got.task.map(c => c.file)]);
+  got.task.push(...required.filter(c => !held.has(c.file)));
+  print(role, got, at, tools.length > 0, changedNotes(argv, { diff, prefix, config, self }, task.notes));
   return 0;
+}
+function changedNotes(argv, { diff, prefix, config, self }, notes) {
+  if (argv.includes("--changed") && diff === null) notes.push("the changed paths could not be read from git: give each with --path");
+  if (prefix && argv.includes("--changed") && !config) notes.push(`no path of this project's own has a kind: to have a changed screen or the like call its module, name each folder in ${OWN[0]} as { "paths": { "<folder>/": "<kind>" } } (${self} --kinds lists the kinds)`);
+  return notes;
+}
+function line(called, at) {
+  const files = [...new Set(called.map(c => c.file))];
+  console.log(`${READ_LINE} ${files.length ? files.map(f => `\`${at(f)}\``).join(", ") : "nothing its paths call for"}`);
 }
 // What a session reads, printed: the start, then what the task calls for with why, then the notes.
 function print(role, got, at, tool, notes) {

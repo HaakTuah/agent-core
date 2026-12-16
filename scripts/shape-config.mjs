@@ -10,8 +10,9 @@ import { cycles } from "./code-shape.mjs";
 import { didNotRun, installed } from "./packages.mjs";
 import { CHANGE_MARKS } from "./shape-readers.mjs";
 import { own } from "./own-mend.mjs";
+import { SHAPE_KIT as KIT } from "./reading.mjs";
 
-export const KIT = "checks/shape.json";
+export { KIT };
 export const TEMPLATE = fileURLToPath(new URL("../setup/template/shape.json.tmpl", import.meta.url));
 // First guesses, which use tunes (the report of 14 November 2026; #246, part G).
 export const MARKS = { lines: 60, depth: 4, branches: 15 };

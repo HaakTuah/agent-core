@@ -168,7 +168,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - what GitHub's API answers, releases and tags, runs and checks, pull requests, whose account holds a repository (the
      workflow's event too) and an account's rights to it: read by `scripts/core-moved.mjs`, `scripts/releases.mjs`,
      `scripts/wait.mjs`, `scripts/stalled.mjs`, `scripts/core-cost.mjs`, `scripts/clean-merges.mjs`,
-     `scripts/security-review.mjs` with its readers (the entry on comments and reviews above), `scripts/merge-line.mjs` with `scripts/merge-line-measure.mjs`, the wait from ready to merge (`scripts/merge-wait.mjs`, the pull requests' timelines, inline comments and their commits' checks, from the scheduled look), `scripts/runners.mjs`, `scripts/stage-order.mjs`,
+     `scripts/security-review.mjs` with its readers (the entry on comments and reviews above), `scripts/merge-line.mjs` with `scripts/merge-line-measure.mjs`, the open inventory for `scripts/new-lane.mjs`, the wait from ready to merge (`scripts/merge-wait.mjs`, the pull requests' timelines, inline comments and their commits' checks, from the scheduled look), `scripts/runners.mjs`, `scripts/stage-order.mjs`,
      `scripts/tools-offer.mjs`, the owner's settings (`scripts/owner-settings.mjs`: a repository's settings, its default
      branch's rules and its secrets' names, never a value) and the scheduled look's reader of the default branch's newest commit, read as a time
      alone (`scripts/look.mjs`, in `scripts/look-pulls.mjs`), the scheduled look's reader of the core's own repository for its secret scanning and its push protection (`scripts/look-host.mjs`'s `scanningOf`, one read of the repository's answer through `ghAsk`, of which it takes the booleans `private` and `permissions.admin` and each scanning state, and nothing else), and
@@ -180,14 +180,20 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      it is not of the form read, a file's name printed on one line), and a pull request's one file and the issues its lines name, by `scripts/queue-only.mjs`; limits: 1 MB of
      an answer to `core-moved.mjs`, `releases.mjs` and `tools-offer.mjs`, 64 MB or 256 MB to the others, 30 commits and
      30 s each for the green main of `releases.mjs`, 30 merged pull requests for the wait, 50 pages and, a lane, 11 commits for the
-     stalled look, 200 for the cost, 10 for the merge line, 50 pages of 100 of the merged pull requests and 500 of a
+     stalled look, 200 for the cost, 10 for the merge line, 10 pages of 100 open PRs for lane starts, 50 pages of 100 of the merged pull requests and 500 of a
      pull request's files for the busy records, and for the wait from ready to merge 31 merged pull requests, 10 pages of a timeline, of the open ones or of a pull request's inline comments and 10 commits' checks a pull request, 20 s for the tools' offer, 30 s for the host's account, 16 MB and 30 s
      each of at most five reads for the owner's settings and one for the look's read of the repository, a name it prints being text alone of at most 100 characters,
      and 20 checks named, and for
      `queue-only.mjs` 16 MB of an issue's answer and 3 pages of its notes, 12 issues, the pull request's answer, the
      first page of its files and the comparison that gives them read whole, at GitHub's own size (its count of one
      file read first), 1 MB of the progress file, 240 characters of a line it adds, 90 s and a job of 3 minutes;
-     hostile tests: `tests/hostile-github-test.mjs`, for the look's read of the repository `tests/look-order-test.mjs`, for the wait from ready to merge `tests/merge-wait-test.mjs`, for the busy records `tests/busy-records-test.mjs`, and for the last `tests/queue-only-test.mjs`.
+     for the optional stalled inventory, 50 pages of 100 open pull requests, 64 MiB of projected JSON and 30 s per page,
+     and 200 levels of JSON nesting. It reads positive safe pull request numbers, a head repository name, head and base
+     branch names of up to 255 UTF-8 bytes, a 40-digit head SHA, a draft boolean, label names of 1 to 50 characters,
+     and descriptions of up to 256 KiB. The description supplies a hash, hand-off presence, at most 3 issue references
+     and up to 200 UTF-16 units of declared wait text. Unavailable fields stay unknown and a multi-page read flags
+     possible omissions. This mode reads the base branch name. It makes no per-pull-request reads.
+     hostile tests: `tests/hostile-github-test.mjs`, for the inventory `tests/stalled-input-test.mjs` and `tests/stalled-test.mjs`, for the look's read of the repository `tests/look-order-test.mjs`, for lane starts `tests/new-lane-test.mjs`, for the wait from ready to merge `tests/merge-wait-test.mjs`, for the busy records `tests/busy-records-test.mjs`, and for the last `tests/queue-only-test.mjs`.
    - the repository's open pull requests, each one's number, its head's commit and its head's and base's repositories,
      a fork's among them: read by the check that a head comes from a branch of the repository itself
      (`scripts/own-head.mjs`, for `scripts/pure-sync.mjs`, `scripts/pure-revert.mjs` and `scripts/attached.mjs`), which compares the repositories

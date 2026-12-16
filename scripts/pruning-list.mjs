@@ -1,7 +1,7 @@
 // The list a pruning prints (split from pruning.mjs, #888; core-changes/holders.md, "Rules are pruned by their numbers"; #303): pure
 // functions over the rules, their numbers, the checks' steps and the record, which read nothing from the host, and the
 // proposals folder UNHELD. pruning.mjs, beside this file, says what the list holds and exports these.
-import { UNHELD, ordered } from "./pruning-record.mjs";
+import { UNHELD, ordered, overlapNote } from "./pruning-record.mjs";
 import { changes, reaches, costs, step, costSaid, costOrder, checkFiles, ever } from "./pruning-questions.mjs";
 import { byReason, decisions, note, proposal } from "./pruning-note.mjs";
 import { ROOT } from "./rules.mjs";
@@ -173,6 +173,8 @@ export function list(input) {
     ...(refs ? decisions(rows, refs, now, numbers) : rows.map(x => lineOf(x.r, x, numbers[x.r.key], now))),
     `- Stays: ${stays} rule${stays === 1 ? "" : "s"} read on need, with no check that costs, that change what happens and reach the session, however rarely they fire.`,
     ...costLines(p),
+    ...(now.to ? [`- Runs created from ${now.from} up to but excluding ${now.to}.`] : []),
+    ...overlapNote(p),
     ...closing({ all, numbers, now, early, unjudged, unread }, refs),
   ], [`- ${goes.length} move or go, ${cheaper.length} may be made cheaper, ${stays} stay, ${early.length} too early, ${unread.length} unknown joining date, ${unjudged.length} not judged for lack of evidence.`]);
 }

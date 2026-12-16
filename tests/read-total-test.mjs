@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { inTime, linkedAway, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { FLOOR, MAKE, START } from "../scripts/reading.mjs";
-import { OPEN, candidates, conditions, cuts, placeOf, tasks, total, unmapped } from "../scripts/read-total.mjs";
+import { OPEN, candidates, conditions, cuts, placeOf, tasks, total, tree, unmapped } from "../scripts/read-total.mjs";
 
 let count = 0, failed = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -191,7 +191,7 @@ ok(bad.status === 1 && mended(bad.stderr) && noBase.status === 1 && mended(noBas
 // (in a project, whose copy of the core it stands in, it reads nothing, says so, and decides nothing)
 const proj = scratchDir("read-total-"), copy = path.join(proj, "core/scripts");
 fs.mkdirSync(copy, { recursive: true });
-for (const f of ["read-total.mjs", "reading.mjs", "file-size.mjs", "guards.mjs", "own-mend.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "started.mjs", "mend.mjs", "own-read.mjs", "pull-number.mjs", "moved.mjs"]) fs.copyFileSync(fileURLToPath(new URL(`../scripts/${f}`, import.meta.url)), path.join(copy, f));
+for (const f of ["read-total.mjs", "reading.mjs", "reading-pathspec.mjs", "file-size.mjs", "guards.mjs", "own-mend.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "started.mjs", "mend.mjs", "own-read.mjs", "pull-number.mjs", "moved.mjs"]) fs.copyFileSync(fileURLToPath(new URL(`../scripts/${f}`, import.meta.url)), path.join(copy, f));
 execFileSync("git", ["init", "-q"], { cwd: proj });
 const inProject = spawnSync(process.execPath, [path.join(copy, "read-total.mjs"), "--compare", "HEAD"], { cwd: proj, encoding: "utf8" });
 removeScratch(proj);
@@ -262,6 +262,11 @@ if (linkedAway(folded, "AGENTS.md")) {
   got = conditions(kindBase([[RULE, was], [PR, was]]), kindHead([[RULE, withTopic(allowed)], [PR, was]]), "", [TOPIC]);
   ok(!got.failures.some(same), "a merged pull request's reader that reads as much in an agreed move is held to no more alone", got.failures.join("\n"));
 }
+
+const testCosts = total(tree(), [{ id: "test", paths: ["tests/x-test.mjs"] }, { id: "fixture", paths: ["tests/fixture.mjs"] }]);
+ok(testCosts.readers.get("the builder of test").files.includes("tasks/tests.md") &&
+  !testCosts.readers.get("the builder of fixture").files.includes("tasks/tests.md"),
+  "the measured tree's own suite charges a matching test and leaves out a fixture in the same folder (#2127)");
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the total read`);
 process.exit(failed ? 1 : 0);

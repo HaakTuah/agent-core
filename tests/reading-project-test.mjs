@@ -30,6 +30,12 @@ for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
   const text = fs.readFileSync(path.join(dir, prefix, shared), "utf8");
   ok(readers.every(role => reading(lib, { role }).start.includes(shared)) && text.includes("**Run independent work concurrently**"),
     `${prefix || "core itself"}: coordinators and delegates read the parallel execution rule at startup`);
+  const tools = "tasks/tools.md", decisions = "Owner decisions";
+  const guidance = fs.readFileSync(path.join(dir, prefix, tools), "utf8");
+  ok(readers.every(role => reading(lib, { role, kinds: ["hand-off"] }).task.some(t => t.file === tools)) &&
+    text.includes(`"${decisions}" (\`${tools}\`)`) && guidance.includes(`**${decisions}`) &&
+    !text.includes("Start every status report"),
+    `${prefix || "core itself"}: the shared rule points to the same decision procedure available at hand-off`);
   const helpers = "tasks/helpers.md", procedure = fs.readFileSync(path.join(dir, prefix, helpers), "utf8");
   ok(reading(lib, { role: "orchestrator", kinds: ["planning"] }).task.some(t => t.file === "tasks/planning.md") &&
     procedure.includes("worker capacity (`tasks/planning.md`)"),
@@ -48,6 +54,8 @@ for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
     ["Objective", "inputs", "irregularities", "limits", "output", "completion criteria", "checks"].every(field => brief.includes(field)),
     `${prefix || "core itself"}: the full brief applies even when an adviser assigns work to an orchestrator`);
   const handoff = brief.split("\n\n").find(p => p.includes("give usable paths or text")) ?? "";
+  ok(handoff.includes('"The work never waits"') && text.includes("**The work never waits"),
+    `${prefix || "core itself"}: even a delegate without startup readings gets the limits of authority`);
   ok(handoff.includes(`\`${shared}\``) &&
     ["Run independent work concurrently", "Read little, print little"].every(title =>
       handoff.includes(`"${title}"`) && text.includes(`**${title}`)) &&
@@ -110,6 +118,18 @@ ok(testLine("cases/sub/new.py").includes("core/tasks/tests.md") && !testLine("te
 fs.mkdirSync(path.join(project, "qa"));
 fs.writeFileSync(path.join(project, "qa", "run.js"), "x");
 ok(listed(at("builder", "--changed", "HEAD", "--line").out).includes("core/tasks/tests.md"), "an untracked test calls for its module on the description line");
+fs.writeFileSync(path.join(project, "qa", "run1.js"), "x");
+for (const spec of ["./qa", ":(glob)qa/run?.js", ":(glob)qa/run[0-9].js", ":(glob,icase)QA/RUN?.JS"]) {
+  config([spec]);
+  const changedLine = (...args) => listed(at("builder", "--changed", "HEAD", ...args, "--line").out);
+  ok(testLine("qa/run2.js").includes("core/tasks/tests.md") && changedLine().includes("core/tasks/tests.md") &&
+    changedLine("--path", "outside.js").includes("core/tasks/tests.md"), `untracked and explicit tests use the same pathspec ${spec}, even when the explicit path does not exist`);
+}
+config(["core/tests"]);
+const copyPaths = ["core/tests/ex.mjs", "./core/tests/ex.mjs", ".\\core\\tests\\ex.mjs"];
+ok(copyPaths.every(file => !testLine(file).includes("core/tasks/tests.md")), "explicit spellings of paths in the copy are excluded even when the suite matches them");
+fs.rmSync(shape);
+ok(copyPaths.every(file => !testLine(file).includes("core/tasks/tests.md")), "explicit paths in the copy are excluded with the fallback forms too");
 for (const [name, text] of Object.entries({ empty: '{"tests":[]}', malformed: "{", mixed: '{"tests":["other",1]}', string: '{"tests":"other"}', large: '{"tests":["other"]}'.padEnd((1 << 20) + 1) })) {
   fs.writeFileSync(shape, text);
   r = at("builder", "--path", "other/a", "--path", "tests/x-test.mjs");

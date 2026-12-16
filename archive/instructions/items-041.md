@@ -207,3 +207,4 @@ The index, and how an item is written: `archive/instructions.md`.
     version, so that an old version is never got by accident. The owner asked who does round 3, since neither the snakes
     nor the Amarna orchestrator can work in the agent-rules repository, and yet the owner is told not to start any new
     Claude Code session for it.
+    Changed by: #2649.3.

@@ -38,6 +38,23 @@ const ok = (cond, what, got = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${
   put("checks/shape.json", "{}"); put("qa/example.js", "x");
   git("add", "-A"); git("commit", "-q", "-m", "change the suite and its config");
   ok(calledFor(project).some(c => c.file === "core/tasks/tests.md" && c.why.includes("qa/example.js")), "the reading required for a changed test follows the suites on the base (#2127)");
+  put("checks/shape.json", JSON.stringify({ tests: ["qa"] }));
+  git("add", "-A"); git("commit", "-q", "-m", "set the old suite");
+  put("checks/shape.json", JSON.stringify({ tests: ["elsewhere"] }));
+  fs.rmSync(path.join(project, "qa/example.js"));
+  put("elsewhere/new.js", "x");
+  git("add", "-A"); git("commit", "-q", "-m", "retire the old suite and start another");
+  const reading = path.join(root, "scripts/reading.mjs");
+  const report = (...args) => execFileSync(process.execPath, [reading, "builder", "--changed", "HEAD^", ...args], { cwd: project, env, encoding: "utf8" });
+  const needed = calledFor(project);
+  ok(needed.some(c => c.file === "core/tasks/tests.md" && c.why.includes("qa/example.js")) && lineMend(report("--line"), needed, "cmd") === null,
+    "the generated description line satisfies the base's test obligation when a suite is retired and its last test deleted (#2127)");
+  fs.rmSync(path.join(project, "elsewhere/new.js"));
+  ok(report().includes("qa/example.js") && lineMend(report("--line"), needed, "cmd") === null,
+    "the builder and its description keep the retired test's reading even when no new test remains");
+  put("qa/example.js", "x"); put("elsewhere/new.js", "x");
+  ok(report().includes("elsewhere/new.js"), "the builder still sees guidance for a test in the new suite");
+  put("qa/example.js", "x"); git("add", "-A"); git("commit", "-q", "-m", "restore the fixture");
   // (where the core lies at the head: read, or a failure with its mend, never a pass)
   ok(JSON.stringify(coreHere(project)) === JSON.stringify({ at: "core/", mend: null }), "where the core lies at the head is read from its manifest, with nothing to mend");
   if (process.platform !== "win32") {

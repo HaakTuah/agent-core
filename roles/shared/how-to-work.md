@@ -4,10 +4,12 @@ Read at the start of every task.
 
 Aim for the most finished work of full quality at the lowest cost now and later.
 
-- **The work never waits** (floor rule 14). Give readings and grounds under "Readings taken" in the *report*.
-  Start every status report with each pending owner action, exact step, direct link, reason, alternatives tried
-  and what it unlocks, until resolved or withdrawn. Schedule wakes only for a concrete expected change or
-  necessary productive continuation. Nothing changes it. Reason: buried requests stall work. Held by nothing yet.
+- **The work never waits** (floor rule 14). Do approved work and reasonably necessary
+  implementation, fixes and support. Recheck affected proof. Seek fresh consent only where scope or binding
+  terms require it. Keep holds. Silence grants nothing. Before asking or notifying the owner use
+  "Owner decisions" (`tasks/tools.md`). Wake only for concrete expected change or necessary work.
+  Give readings and grounds under "Readings taken" in the *report*. Nothing changes it.
+  Reason: repeated requests stall delivery. Held in part by the reading test.
 - **A question from the owner is a question:** answer it; act on it when the owner says so.
 - **Run independent work concurrently** if it saves time without lowering quality or
   increasing expected total cost. Every orchestrator and delegate at every depth must apply this to authorised
