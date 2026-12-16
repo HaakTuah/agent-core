@@ -378,7 +378,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      the pull number, a valid merge time and the exact merge. A contrary answer excludes that replay. With no answer the local diff stays
      unverified and supplies no host measures or paired means. For owner readings before merge, the original comment
      ID, times, account and association must stand. The full head must be listed on the PR. A combined reading's
-     base must be in the merge parent's first-parent history. The report prints declared aliases, revisions and
+     base must be in the merge parent's first-parent history. A hosted summary and badges must agree for the
+     same duty and original PR revision. Incomplete evidence leaves observed counts as lower bounds and the
+     total unknown. The report prints declared aliases, revisions and
      counts without comment text (`scripts/replay-attribution.mjs`). The rework count requires a complete list of distinct
      commits with valid parents, no cycle and just one tip matching the pull request's head. The tool and model are the
      recorded labels alone. Each build's start is the base for setups A

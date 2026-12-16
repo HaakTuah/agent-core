@@ -3,8 +3,8 @@
 import { isDeepStrictEqual } from "node:util";
 import { timeOf } from "./moment.mjs";
 import { combinedDeclaration, originalReview } from "./review-assessment.mjs";
-import { codexs, codexState, foundNone, OPENS } from "./review-codex.mjs";
-import { blockingOf, otherOf, perPull, postedKind, scoreOf } from "./review-comments.mjs";
+import { CODEX, codexs, codexState, foundNone, OPENS } from "./review-codex.mjs";
+import { blockingOf, codexFind, otherOf, perPull, postedKind, scoreOf } from "./review-comments.mjs";
 import { named } from "./review-stands.mjs";
 
 const positive = id => Number.isSafeInteger(id) && id > 0;
@@ -45,17 +45,20 @@ function reduceRound(group) {
 
 // A completed summary needs an actual PR revision and explicit, consistent flags. Even a
 // positive summary cannot replace missing badges. An absent review makes no claim.
-function known(review, heads) {
+function known(review, heads, badges = []) {
+  if (!badges.every(c => heads?.has(c.original_commit_id))) return false;
   if (review === undefined || review === null) return true;
-  if (review.status === null) return foundNone(review);
+  if (review.status === null) return foundNone(review) && !badges.length;
   if (review.status !== "completed" || !heads?.has(review.commit_sha)) return false;
-  return foundNone(review) || (review.has_any_findings === true && typeof review.has_unresolved_findings === "boolean");
+  if (!badges.some(c => c.original_commit_id === review.commit_sha)) return foundNone(review);
+  return review.has_any_findings === true && typeof review.has_unresolved_findings === "boolean";
 }
 
-function readable(comments, heads) {
+function readable(comments, inline, heads) {
   const { state, unread } = codexState(comments);
+  const badges = Map.groupBy([...comments, ...inline], c => codexFind(c)?.review);
   return !unread && comments.filter(c => OPENS.test(c.body)).length <= 1
-    && known(state?.code_review, heads) && known(state?.security_review, heads);
+    && known(state?.code_review, heads, badges.get("code")) && known(state?.security_review, heads, badges.get("security"));
 }
 
 // A later comment says nothing about the merge. A pre-merge comment changed since then
@@ -74,7 +77,7 @@ function appCounts(issues, findings, cutoff, heads) {
   };
   const comments = issues.posts.filter(before), inline = findings.posts.filter(before);
   const { codexCode, codexSecurity } = perPull(comments, inline, "");
-  partial ||= !readable(comments, heads) || codexCode.blocked === "unread" || codexSecurity.blocked === "unread";
+  partial ||= !readable(comments, inline, heads);
   const counts = [];
   for (const [role, r] of Object.entries({ "hosted-code": codexCode, "hosted-security": codexSecurity })) {
     if (!r.got) continue;
@@ -87,16 +90,26 @@ function appCounts(issues, findings, cutoff, heads) {
 
 const total = values => values.length && values.every(Number.isFinite) ? values.reduce((a, b) => a + b) : null;
 
+// A missing author or body can hide a reading before either comment reader recognises it.
+function readableAuthor(c, owner) {
+  const login = c.user?.login;
+  if (typeof login !== "string" || !login) return false;
+  if (login === CODEX) return codexs(c);
+  return login.toLowerCase() !== owner?.toLowerCase() || (c.user.type === "User" && typeof c.body === "string");
+}
+
 // A page boundary may return an ID twice. A conflict loses that ID alone. Avoid
 // discarding an independent reading on the same page, even if the total is lost.
-function page(list, cutoff) {
+function page(list, cutoff, owner = null) {
   const posts = [];
   if (!Array.isArray(list)) return { posts, complete: false };
   let complete = true;
   for (const [c, ...rest] of Map.groupBy(list, item => positive(item?.id) ? item.id : item).values()) {
     if (!c || typeof c !== "object") { complete = false; continue; }
-    if (rest.every(copy => isDeepStrictEqual(copy, c))) posts.push(c);
-    else if ([c, ...rest].some(copy => (timeOf(copy.created_at) ?? -Infinity) < cutoff)) complete = false;
+    if (rest.every(copy => isDeepStrictEqual(copy, c))) {
+      posts.push(c);
+      if ((timeOf(c.created_at) ?? -Infinity) < cutoff && !readableAuthor(c, owner)) complete = false;
+    } else if ([c, ...rest].some(copy => (timeOf(copy.created_at) ?? -Infinity) < cutoff)) complete = false;
   }
   return { posts, complete };
 }
@@ -115,7 +128,7 @@ function posted(comments, owner, cutoff, context) {
 export function originalOf(issues, findings, owner, context = {}) {
   const cutoff = timeOf(context.merged_at);
   if (cutoff === null) return empty;
-  const comments = page(issues, cutoff), inline = page(findings, cutoff);
+  const comments = page(issues, cutoff, owner), inline = page(findings, cutoff);
   const entries = posted(comments.posts, owner, cutoff, context), rounds = entries.map(r => r.row);
   const read = entries.filter(r => r.row.state === "read");
   const groups = Map.groupBy(read, ({ row: r }) => [r.head, r.base, r.role, r.reader].join("/"));

@@ -102,6 +102,29 @@ for (const bad of [change(summary, "codex-review-state:v1", "unknown"), state({ 
 ok(read([state(clean)]).blocking === 0 && read([state({ ...clean, has_any_findings: null, has_unresolved_findings: null })]).other === 0
   && read([state({ ...clean, has_any_findings: true })], [secured]).other === 1,
   "a readable pre-merge summary can establish no findings or confirm observed findings");
+const onFix = { ...clean, commit_sha: fix };
+for (const [claim, find] of [[{ ...onFix, has_any_findings: true }, secured], [clean, secured],
+  [onFix, { ...secured, original_commit_id: null }], [onFix, { ...secured, original_commit_id: base }]]) {
+  const r = read([later, state(claim)], [find]);
+  ok(r.blocking === null && r.other === null && r.hosted[0].state === "partial" && r.hosted[0].other === 1,
+    "a conflicting or unlinked summary leaves the observed badge as a lower bound");
+}
+ok(read([state(onFix)], [secured]).other === 1,
+  "a clean fix and an earlier badge can both be true on separate revisions");
+for (const bad of [{ ...bot, user: { login: CODEX } }, { ...primary, body: null }, { ...primary, user: null }]) {
+  const r = read([later, bad]);
+  ok(r.blocking === null && r.other === null && r.rounds[0].id === later.id && r.score === 9,
+    "a pre-merge comment missing its body or identity cannot turn the surviving reading into a complete zero");
+}
+ok(read([later, { ...late, body: null }]).blocking === 0, "a malformed comment first posted at merge cannot affect an earlier total");
+ok(read([later, { ...primary, body: null, user: { login: "visitor" } }]).blocking === 0,
+  "an unrelated login cannot supply a reading even if its comment is malformed");
+const codeClaim = claim => ({ ...summary, body: "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 "
+  + JSON.stringify({ code_review: claim, security_review: null }) + " -->\n" });
+const codeFix = codeClaim({ ...onFix, has_any_findings: true });
+ok(read([codeFix], [bot]).blocking === null && read([codeFix], [{ ...bot, original_commit_id: fix }]).blocking === 1
+  && read([codeFix], [{ ...secured, original_commit_id: fix }]).blocking === null,
+  "a positive code summary needs a code badge on the named revision");
 for (const p of [primary, later]) {
   const r = read([p], [{ ...bot, updated_at: merged_at }]);
   ok(r.blocking === null && r.other === null && r.rounds[0].id === p.id,

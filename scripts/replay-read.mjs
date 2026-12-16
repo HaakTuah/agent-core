@@ -491,7 +491,7 @@ export const hostReader = (repo, pages, runsOf) => ({
     return rows.length === 1 ? rows[0] : null;
   },
   comments: pr => pages(`repos/${repo}/issues/${pr}/comments?`, ".[] | {id, created_at, updated_at, author_association, user: {login: .user.login, type: .user.type}, body} | @json"),
-  inline: pr => pages(`repos/${repo}/pulls/${pr}/comments?`, ".[] | {id, in_reply_to_id, created_at, updated_at, user: {login: .user.login, type: .user.type}, body} | @json"),
+  inline: pr => pages(`repos/${repo}/pulls/${pr}/comments?`, ".[] | {id, in_reply_to_id, original_commit_id, created_at, updated_at, user: {login: .user.login, type: .user.type}, body} | @json"),
   commits: pr => pages(`repos/${repo}/pulls/${pr}/commits?`, ".[] | {sha, parents: [.parents[] | {sha}]} | @json"),
   runsOf,
 });
