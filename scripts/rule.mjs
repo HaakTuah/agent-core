@@ -10,6 +10,9 @@
 import path from "node:path";
 import { corePath, DEFAULT, manifestText, MANIFEST } from "./core-path.mjs";
 import { parseBounded, seen } from "./guards.mjs";
+import { declaredChoice } from "./manifest-reads.mjs";
+import { slotEntries } from "./manifest-rows.mjs";
+import { ownerOf } from "./releases.mjs";
 import { withHidden } from "./hidden.mjs";
 import { named } from "./holders.mjs";
 import { guard } from "./mend.mjs";
@@ -97,24 +100,31 @@ export function unheld(line) {
 
 // ---- the slots and the names ----
 
+const READ_CHOICES = new Set(["billed minutes", "users get", "merge queue", "test platform", "test runners", "shares its counts"]);
+function acceptedSlot(manifest, name, value, { line, raw }) {
+  if (name !== "owner's account") return !READ_CHOICES.has(name) || Boolean(declaredChoice(manifest, name));
+  // The selected row itself must use the exact form core.yml reads.
+  const owner = line === raw ? ownerOf(raw) : null;
+  return owner !== null && owner === ownerOf(manifest) && value === `\`${owner}\``;
+}
+
 /** The slots a project's manifest fills, with the source line for each name or null for an unclear declaration. */
 export function manifestSlots(manifest, origins = new Map()) {
-  const text = String(manifest ?? ""), heading = /^## Slots\s*$/mu.exec(text);
   const out = new Map();
-  if (!heading) return out;
-  const start = heading.index + heading[0].length;
-  const firstLine = text.slice(0, start).split("\n").length;
-  const part = text.slice(start).split(/^## /mu)[0];
-  for (const [i, row] of part.split("\n").entries()) {
-    if (!/^ {0,3}\|/u.test(row)) continue;
-    const [, names, here = "", ...rest] = row.split("|");
-    const value = /^\|\s*\*/u.test(row) && rest.length ? here.trim() : "";
-    // A malformed or repeated declaration makes the origin unclear without changing what the printer fills.
-    const source = value && !seen(rest.join("|")).trim() ? firstLine + i : null;
-    for (const m of names.matchAll(/\*([^*]+)\*/gu)) {
+  for (const entry of slotEntries(manifest)) {
+    const { cells: [first, here, ...extra], number } = entry;
+    const value = first?.startsWith("*") ? here : undefined;
+    const clear = !extra.length || extra[0].startsWith("<!--") && !seen(extra.join("|")).trim();
+    for (const m of (first ?? "").matchAll(/\*([^*]+)\*/gu)) {
       const name = m[1].trim();
-      if (value) out.set(name, value);
-      origins.set(name, origins.has(name) ? null : source);
+      if (origins.has(name)) {
+        out.delete(name);
+        origins.set(name, null);
+      } else {
+        const fills = value && acceptedSlot(manifest, name, value, entry);
+        if (fills) out.set(name, value);
+        origins.set(name, fills && clear ? number : null);
+      }
     }
   }
   return out;

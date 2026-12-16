@@ -105,6 +105,15 @@ ok(m.taken.has("a.md") && m.taken.has("b.md") && m.notTaken.get("g.md") === "no 
   const game = text => text.replace("| *progress file*", "| *computer players* | `src/ai/` |\n| *progress file*");
   const facts = (text, files = []) => factsOf({ manifest: text, files, gameSlots: GAME });
   const plain = facts(kit("`a.md`"));
+  const gameRow = "| *computer players* | `src/ai/` |";
+  ok(facts(kit("all") + " " + gameRow).game && !facts(kit("all") + "    " + gameRow).game && !facts(kit("all") + `~~~\n${gameRow}\n~~~`).game,
+    "an indented game's row counts, a code example does not");
+  ok(facts(kit("all") + `  ${gameRow} <!-- game note | private -->`).game
+    && !facts(kit("all") + gameRow.replace("computer players", "computer <!-- note -->players")).game,
+    "a note outside the game row is ignored and one inside it cannot assemble the slot name");
+  const example = "| Name | Example |\n| --- | --- |\n";
+  ok(!facts(kit("all") + `\n${example}  ${gameRow}`).game && !facts(kit("all") + `\n- Example:\n  ${gameRow}`).game,
+    "a second table or a list continuation under Slots gives no game choice");
   ok(!plain.game && plain.oneRepository === true && !plain.screen, "a project with no game's row, its copy whole under core/ and no screen's file reads so", JSON.stringify(plain));
   ok(facts(game(kit("`a.md`"))).game && facts(kit("`a.md`"), ["web/App.tsx"]).screen && !facts(kit("`a.md`"), ["src/a.ts"]).screen, "a game's row and a file a screen is made of are read");
   ok(facts(kit("`a.md`", "", `Core: ${CORE}, carried by lib/ under lib/core/`)).oneRepository === false && facts(kit("`a.md`", "", "Core: a line no reader knows")).oneRepository === null, "a library that carries the core reads as more than one repository, and a line in neither form as not read");
@@ -125,6 +134,16 @@ ok(m.taken.has("a.md") && m.taken.has("b.md") && m.notTaken.get("g.md") === "no 
   // manifest's "Tools" table naming the tool as a whole word, in any case; the list "Modules:" says nothing; #2370)
   const TOOLS = (...cells) => `\n## Tools\n\n| Role | Preferred | When it is not at hand |\n| --- | --- | --- |\n${cells.map(c => `| builder | ${c} | Claude |\n`).join("")}`;
   const used = (text, files = []) => [...toolsUsed({ manifest: text, files })].join();
+  const toolRow = "| builder | Kiro | Claude |";
+  ok(used(TOOLS() + "   " + toolRow) === "kiro.md" && !used(TOOLS() + "    " + toolRow) && !used(TOOLS() + `<!--\n${toolRow}\n-->`),
+    "three spaces keep a tool's row, four or a hidden example do not");
+  ok(used(TOOLS() + `  ${toolRow} <!-- owner preference | note -->`) === "kiro.md"
+    && !used(TOOLS() + toolRow.replace("Kiro", "Ki<!-- join -->ro")), "a trailing note keeps a real tool row and an inside note cannot assemble a tool name");
+  const nestedTools = TOOLS("Kiro").trimEnd().split("\n").slice(3).map(line => "  " + line).join("\n");
+  ok(!used(TOOLS() + `\n- Example:\n  ${toolRow}`)
+    && !used(TOOLS() + `\n- Example:\n\n${nestedTools}`),
+    "a list continuation or a table nested in a list does not select a tool");
+  ok(!used(TOOLS("Codex") + `\n${example}  ${toolRow}`), "a second table under Tools does not select a tool");
   ok(used(kit("`a.md`, `kiro.md`, `antigravity.md`"), [".kiro/steering/core.md", ".agents/rules/core.md"]) === "" && used(kit("`a.md`"), [".kiro/specs/a.md", "GEMINI.md"]) === "kiro.md,antigravity.md",
     "a project uses a tool where it holds a file of the tool's own; the kit's files and the manifest's list of modules say nothing");
   ok(used(kit("`a.md`", TOOLS("Kiro"))) === "kiro.md" && used(kit("`a.md`", TOOLS("KIRO, then Codex", "antigravity"))) === "kiro.md,antigravity.md" && used(kit("`a.md`", TOOLS("Claude"))) === "",
