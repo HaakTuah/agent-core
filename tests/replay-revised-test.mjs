@@ -71,20 +71,35 @@ for (const [name, args] of [["A", line.concat(one)], ["A2", line.concat(one)], [
 }
 ok(read(copyFile("A2-line-12")).start === start && read(copyFile("A-line-12")).wave === start
   && read(copyFile("R-13")).wave === next.start && read(copyFile("R-13")).base !== next.start, "A2 repeats A and a replay applies the wave list at its own base");
-for (const name of fs.readdirSync(folder)) {
-  write(copyFile(name, "result"), "work\n");
+// Keep R's line at its known start. A missing branch must never stand in for this empty submission.
+const queue = path.join(folder, "R-line-12");
+for (const [name, color] of [["A-line-12", "red"], ["A2-line-12", "blue"], ["R-13", "green"], ["A-13", "gold"]]) {
+  write(copyFile(name, "result"), `${color}\n`);
   commit(path.join(folder, name), "work");
 }
+git(queue, "branch", "-m", "missing");
+const absent = report(...both), noPacket = report(...both, "--blind");
+ok(refused(absent) && absent.out.includes("R-line-12"), "a missing revised queue branch prevents reporting the pair", absent.out);
+ok(refused(noPacket) && !fs.existsSync(path.join(folder, "blind")), "a missing revised queue branch prevents writing any packet", noPacket.out);
+git(queue, "branch", "-m", "line/12");
+const ranks = new Map();
 const blind = report(...both, "--blind", "--seed", "one");
 ok(blind.status === 0, "blind packets for two waves", blind.out);
 if (blind.status !== 0) process.exit(1);
 for (const [id, labels] of [["13", "A R"], ["line-12", "A A2 R"]]) {
-  const keyFile = copyFile("blind-key", `${id}.json`), key = read(keyFile), letters = Object.keys(key);
+  const keyFile = copyFile("blind-key", `${id}.json`), key = read(keyFile), letters = Object.keys(key).reverse();
   const dir = copyFile("blind", id);
   ok(!keyFrom(key, id) && keyFrom(key, id, true) && Object.values(key).sort().join(" ") === labels
     && !keyFrom({ ...key, X: "merged" }, id, true) && fs.readdirSync(dir).length === labels.split(" ").length
     && letters.every(l => /^[U-Z]$/u.test(l) && !/hidden|tasks/u.test(fs.readFileSync(path.join(dir, `${l}.diff`), "utf8"))),
   "only letters in each packet, the key apart, no setup or merged change");
+  for (const [index, letter] of letters.entries()) {
+    const name = `${key[letter]}-${id}`, copy = path.join(folder, name);
+    const diff = fs.readFileSync(path.join(dir, `${letter}.diff`), "utf8").trim();
+    ok(diff === git(copy, "diff", read(copyFile(name)).start, "HEAD", "--", "result")
+      && (diff === "") === (copy === queue), `${id} ${letter} holds only the keyed change, empty only at the known start`);
+    ranks.set(name, String(index + 1));
+  }
   write(path.join(dir, "verdict.md"), `Rank: ${letters.join(", ")}\n`);
 }
 const verdicts = { test: { A: "pass", R: "fail" } }, faults = { 13: { A: true, R: false } };
@@ -99,6 +114,12 @@ ok(counted.status === 0 && counted.out.includes("line-12 R against A: recorded l
   && counted.out.includes("13 R against A: unmatched (effort)") && counted.out.includes("line-12 A2 against A: unmatched (model, effort)")
   && counted.out.includes("unverified") && counted.out.includes("Staged test:") && counted.out.includes("false"),
 "report each pair's labels separately and retain observations on unmatched assignments", counted.out.slice(-1200));
+const table = counted.out.split("\n").map(row => row.trim().split(/\s{2,}/u));
+const rankColumn = table.find(row => row[0] === "line")?.indexOf("blind rank");
+for (const [name, rank] of ranks) {
+  const row = table.find(([id, label]) => `${label}-${id}` === name);
+  ok(row?.[rankColumn] === rank, `${name} gets its letter's rank, including a known empty change`, counted.out);
+}
 ok(!/decision rule|ratio of totals|ahead|behind|dollars|Original\/rebuild/iu.test(counted.out)
   && refused(report(...both, "--results", results, "--prices", "opus:4,5,0.2,20")), "no first-trial verdict or pricing for revised pairs");
 ok(decide([]).filter(l => /^- /u.test(l)).map(l => l.slice(2, l.indexOf(":"))).join() === "A2 against A,C against A,C against B,B against C,D against C",

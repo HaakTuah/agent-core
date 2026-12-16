@@ -243,9 +243,11 @@ export function faultOf(dir, record, source, startOf = startsFrom(source), tip =
   return branchFault(record, tip, said);
 }
 
-// Check the very tip whose diff the reader will use.
+// Check the very tip whose diff the reader will use. A revised queue branch still at its start
+// establishes an empty change. A missing branch leaves the change unknown.
 function branchFault(record, tip, said) {
   if (record.merged && (!tip || tip === record.start)) return "its replay branch has no build after its start";
+  if (record.wave && !tip) return "its revised branch is missing or unreadable";
   if (tip && said(["merge-base", "--is-ancestor", record.start, tip]) === null) return "its start is not on the line of its branch";
   // (where the branch's work holds a copy's start, by any parent, the record names it: never the base, which would show the setup's change)
   const starts = tip ? (said(["log", "--format=%H %an %P", `${record.base}..${tip}`]) ?? "").split("\n").filter(l => l.endsWith(` replay ${record.base}`)).map(l => l.split(" ")[0]) : [];
