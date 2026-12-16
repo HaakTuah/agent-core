@@ -8,6 +8,11 @@
 // the pull request writes or widens (readsFromMend, below; #593, point 11), and ownLines: the three lines of the core's
 // own repository read from the base, these two and pr-number.mjs's "Number:" in step with the entries, which fail where
 // the base is not in the checkout (fromBase; #1708, point 2).
+// For the core's rule explanations:
+// Last line: yes
+// Done: Refuse a changed or added rule held by reading alone without a reason in its entry or description.
+//
+// For the owner's guide:
 // GitHub cannot require an accompanying edit or an explanation for a change to a rule source (#831).
 // Last line: no, behind it: the independent review of the floor change and its meaning for the owner.
 // Done: catch an omitted page update or explanation. Only the reviewer can judge the wording.

@@ -36,6 +36,8 @@
 // pruning-list.mjs (pure functions over the rules, numbers, steps and record), what is read from git, the workflows, the
 // holders' list and gh in pruning-read.mjs, the record and when a pruning is due in pruning-record.mjs; this file holds
 // the commands.
+// Last line: yes
+// Done: Refuse invalid holder evidence in the list and --record. Refuse to record a case, move or removal proposal without a checkable form or reason.
 //
 //   node scripts/pruning.mjs                               the list, from the record's newest pruning
 //   node scripts/pruning.mjs --full                        the list with every reason and number, even past one note

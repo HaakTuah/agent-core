@@ -27,10 +27,9 @@
 // The list's form, read as the one list the entries make (each part an object, a holder a string or a list of them, a list behind a rule of keys in the
 // archive's form, a number and a moment a string) is its schema's, scripts/schemas/holders.json, read by ajv (schemas.mjs; #530);
 // where ajv is not installed the form goes unchecked, said as a warning, and what holds its form is read as ever.
-// The core's own repository alone; its tests workflow runs it on every pull request here, after the core's install.
-// In a project, --own reads the project's own rules the same way (#662); that reader is holders-own.mjs, beside this
-// file (#888), which this one hands --own to and whose names it exports; what both read a holder and the counts by is in
-// holder-form.mjs.
+// In projects --own delegates to holders-own.mjs (#662). Both readers use holder-form.mjs.
+// Last line: yes
+// Done: Reject invalid holder entries, including noCheck beside a registered check or case, and with --base reject changed rules naming none of the three alternatives.
 //
 //   node scripts/holders.mjs                     the counts, and each wrong entry with its mend
 //   node scripts/holders.mjs --list              the counts, and each rule with no holder
