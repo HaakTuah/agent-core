@@ -52,10 +52,9 @@ fs.cpSync(root, theCore, { recursive: true, filter: src => {
 } });
 git(theCore, "init", "-q", "-b", "main");
 // A predates the exclusion of the core's Claude skills. B carries the actual attributes.
-const caseSkill = ".claude/SKILLS/fixture", distinctCase = !fs.existsSync(path.dirname(path.join(theCore, caseSkill)));
-if (distinctCase) write(theCore, caseSkill, "a case-distinct sibling, kept in the copy\n");
 const attrs = fs.readFileSync(path.join(theCore, ".gitattributes"), "utf8");
-write(theCore, ".gitattributes", attrs.replace("/.claude/skills export-ignore", ""));
+const withoutSkillLine = attrs.replace("/.claude/skills export-ignore", "");
+write(theCore, ".gitattributes", withoutSkillLine);
 const terms = fs.readFileSync(path.join(theCore, ".github/workflows/personal-terms.yml"), "utf8");
 write(theCore, ".github/workflows/personal-terms.yml", `${terms}# A\n`);
 git(theCore, "add", "-A");
@@ -99,6 +98,17 @@ git(theCore, "rm", "-q", "--", ...near);
 git(theCore, "add", "-A");
 git(theCore, "commit", "-q", "-m", "G");
 const G = git(theCore, "rev-parse", "HEAD");
+// Separate pins for the upper-case path keep the case checks runnable on any filesystem.
+git(theCore, "rm", "-qr", "--", ".claude/skills");
+const caseSkill = ".claude/SKILLS/fixture";
+write(theCore, caseSkill, "an upper-case path, kept in the copy\n");
+write(theCore, ".gitattributes", withoutSkillLine);
+git(theCore, "add", "-A");
+git(theCore, "commit", "-q", "-m", "upper-case skills before the exclusion");
+const caseBefore = git(theCore, "rev-parse", "HEAD");
+write(theCore, ".gitattributes", attrs);
+git(theCore, "commit", "-q", "-am", "upper-case skills at a pin with the exclusion");
+const caseAfter = git(theCore, "rev-parse", "HEAD");
 const workflow = git(theCore, "show", `${B}:.github/workflows/core.yml`);
 
 const MANIFEST = (pin = B, more = "") => `# Core manifest\n\nCore: ${CORE} at ${pin}, copied whole under core/ (never edited here).\nFloor: whole. Modules: all.\n\n## Slots\n| Slot | Here |\n| --- | --- |\n| *owner's account* | \`${OWNER}\` |\n${more}`;
@@ -166,8 +176,9 @@ fails("a call written in another form", "a call to the core not written", { ".gi
 fails("a call written in other letters, and in another form", "a call to the core not written", { ".github/workflows/core.yml": CALLS().replace(`${CORE}/.github/workflows/core.yml@${A}`, `${CORE.toLowerCase()}/.github/workflows/core.yml@main`) });
 fails("a call in a workflow ending .yaml, quoted", `personal-terms.yml: ${SIDE} is not a commit of the core's main`, { ".github/workflows/other.yaml": `on: push\njobs:\n  terms:\n    uses: "${CORE}/.github/workflows/personal-terms.yml@${SIDE}"\n` });
 const skill = ".claude/skills/core-tasks-reviews/SKILL.md";
+const inheritedCase = { ...env, GIT_ICASE_PATHSPECS: "1" };
 passes("a copy of an older commit of the core's main, each call at it", { "core-manifest.md": MANIFEST(A), ".github/workflows/core.yml": CALLS(A, A) },
-  { at: A, then: dir => ok(fs.existsSync(path.join(dir, "core", skill)), "  (the older copy still has its skills)") });
+  { at: A, base: inheritedCase, then: dir => ok(fs.existsSync(path.join(dir, "core", skill)), "  (the older copy still has its skills)") });
 fails("a call pinned past the manifest's pin, where its workflow differs from the one at the pin", `personal-terms.yml at ${B} differs`, { "core-manifest.md": MANIFEST(A), ".github/workflows/core.yml": CALLS(B, A) }, { at: A });
 passes("a copy of a commit whose report git quotes the name of, the reports left out as the copy leaves them", { "core-manifest.md": MANIFEST(C) }, { at: C });
 fails("at that commit, a copy that differs outside the reports", "core/ differs from the core at its pin", { "core-manifest.md": MANIFEST(C), "core/README.md": "edited\n" }, { at: C });
@@ -180,16 +191,14 @@ if (D) {
 passes("a copy of a commit whose .gitattributes keeps the core's tests to it, without them (#527)", { "core-manifest.md": MANIFEST(E) }, { at: E, then: dir => ok(!fs.existsSync(path.join(dir, "core", "tests")), "  (the copy holds no tests/)") });
 fails("at that commit, a copy that holds the core's tests all the same", "core/ differs from the core at its pin", { "core-manifest.md": MANIFEST(E), "core/tests/one-test.mjs": "a test of the core's\n" }, { at: E });
 passes("a project's skill beside a copy without the core's (#2594)", { [skill]: "project skill\n" },
-  { then: dir => ok(!fs.existsSync(path.join(dir, "core/.claude/skills")), "  (no nested Claude skills)") });
+  { base: inheritedCase, then: dir => ok(!fs.existsSync(path.join(dir, "core/.claude/skills")), "  (no nested Claude skills)") });
 fails("a copy with the core's skill restored", "core/ differs from the core at its pin", { [`core/${skill}`]: git(theCore, "show", `${B}:${skill}`) });
-if (distinctCase) {
-  const inheritedCase = { ...env, GIT_ICASE_PATHSPECS: "1" };
-  passes("a copy at the older pin under case-insensitive pathspecs",
-    { "core-manifest.md": MANIFEST(A), ".github/workflows/core.yml": CALLS(A, A) }, { at: A, base: inheritedCase });
-  passes("a copy retaining the case-distinct sibling under case-insensitive pathspecs", {}, { base: inheritedCase });
-  fails("a copy missing that sibling under case-insensitive pathspecs", `\t${caseSkill}\n`,
-    {}, { base: inheritedCase, without: caseSkill });
-} else if (inPart("faults")) console.log("note the filesystem cannot distinguish the case of skills/ and SKILLS/");
+passes("a copy retaining the upper-case path at the older pin under case-insensitive pathspecs",
+  { "core-manifest.md": MANIFEST(caseBefore) }, { at: caseBefore, base: inheritedCase });
+passes("a copy retaining the upper-case path at the new pin under case-insensitive pathspecs",
+  { "core-manifest.md": MANIFEST(caseAfter) }, { at: caseAfter, base: inheritedCase });
+fails("a copy missing the upper-case path under case-insensitive pathspecs", `\t${caseSkill}\n`,
+  { "core-manifest.md": MANIFEST(caseAfter) }, { at: caseAfter, base: inheritedCase, without: caseSkill });
 fails("at a pin whose .gitattributes holds the lines, a copy that holds the core's CLAUDE.md all the same", "core/ differs from the core at its pin", { "core/CLAUDE.md": "the core's own rule file\n" });
 fails("and one that holds its AGENTS.md", "core/ differs from the core at its pin", { "core/AGENTS.md": "the core's own rule file\n" });
 passes("a copy of a commit with top-level files named near the core's rule files (AGENTS_md, AGENTSxmd, AGENTS.mdx), which the copy keeps (#2611)", { "core-manifest.md": MANIFEST(F) }, { at: F });
