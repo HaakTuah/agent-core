@@ -1,9 +1,14 @@
 // Tests of the lister of fixed bugs for the sign of the record on types (fixes.mjs): which commits fix which issue,
-// which files are scripts the checker reads, and the lines a fix changed as they stood before it. Node's own modules;
-// the calls to git and gh are the program's own and are not made here, save that it refuses a day that is none.
+// which files are scripts the checker reads, and the lines a fix changed as they stood before it. The command's
+// first-day case (#2772) uses scratch Git history and runs the gh filter with jq against synthetic issues.
 //
 //   node tests/fixes-test.mjs
+import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { mended } from "../scripts/mend.mjs";
+import { removeScratch } from "../scripts/scratch-core.mjs";
 import { scratchHistory } from "../scripts/scratch-shallow.mjs";
 import { changedLines, cutShort, fixedBy, fixesOf, NO_DAY, parentsOf, scriptOf, sinceOf } from "../scripts/fixes.mjs";
 
@@ -39,6 +44,49 @@ ok(sinceOf(["--since", "2026-11-01"]) === "2026-11-01" && sinceOf(["x", "--since
 ok(sinceOf(["--since", "soon"]) === null && sinceOf(["--since"]) === null && sinceOf([]) === null && sinceOf(["2026-11-01"]) === null && sinceOf(["--since", "2026-11-01\nx"]) === null,
   "a day that is none, none given, or a day without the word that asks it is refused");
 ok(/^--since takes a day/.test(NO_DAY), "and the refusal says what it takes");
+
+// The host filters on updates, strictly after since. The command filters the reply on when each issue closed.
+{
+  const day = "2026-12-15";
+  const h = scratchHistory("fixes-midnight-", [
+    { day: "2026-12-14", subject: "Before the fixes", files: { "scripts/a.mjs": "export const n = 0;\n" } },
+    { day, subject: "Fixes #1, fixes #2, fixes #3", files: { "scripts/a.mjs": "export const n = 1;\n" } },
+  ]);
+  try {
+    const stub = path.join(h.dir, "issues.mjs");
+    writeFileSync(stub, `
+      import child from "node:child_process";
+      import { syncBuiltinESMExports } from "node:module";
+      const issues = [
+        { number: 1, closed_at: "${day}T00:00:00Z", updated_at: "${day}T00:00:00Z" },
+        { number: 2, closed_at: "${day}T00:00:01Z", updated_at: "${day}T00:00:01Z" },
+        { number: 3, closed_at: "2026-12-14T23:59:59Z", updated_at: "${day}T00:00:02Z" },
+      ];
+      const run = child.execFileSync;
+      child.execFileSync = (command, args, options) => {
+        if (command !== "gh") return run(command, args, options);
+        const [api, paginate, route, jq, filter] = args;
+        const url = new URL(route, "https://api.example.invalid/");
+        const since = url.searchParams.get("since");
+        if (api !== "api" || paginate !== "--paginate" || jq !== "--jq" || url.pathname !== "/repos/o/r/issues"
+          || url.searchParams.get("state") !== "closed" || url.searchParams.get("labels") !== "bug" || !since)
+          throw new Error("unexpected closed bugs query");
+        const rows = issues.filter(issue => issue.updated_at > since);
+        return run("jq", ["-r", filter], { input: JSON.stringify(rows), encoding: "utf8" });
+      };
+      syncBuiltinESMExports();
+    `);
+    const command = fileURLToPath(new URL("../scripts/fixes.mjs", import.meta.url));
+    const run = spawnSync(process.execPath, ["--import", pathToFileURL(stub).href, command, "--since", day], {
+      cwd: h.src, encoding: "utf8", env: { ...process.env, GITHUB_REPOSITORY: "o/r" },
+    });
+    const fixed = [...run.stdout.matchAll(/^#(\d+) fixed in /gmu)].map(match => match[1]);
+    ok(run.status === 0 && fixed.join() === "1,2" && run.stdout.endsWith(`2 fixes of 2 bugs closed since ${day} changed a script that is no test.\n`),
+      "the fixes command counts closures at midnight and one second later, and excludes a prior closure updated later", run.stdout + run.stderr);
+  } finally {
+    removeScratch(h.dir);
+  }
+}
 
 // A shallow clone holds no fix older than its boundary: the lister refuses it, with the mend, before it counts a part as the whole (#1422).
 {
