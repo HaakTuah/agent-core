@@ -14,7 +14,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { gitSupportsAttrs, scratchProject } from "../scripts/reading-scratch.mjs";
-import { inTime, linkedAway, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
+import { inTime, linkedAway, loadedBy, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { FLOOR, MAKE, START } from "../scripts/reading.mjs";
 import { OPEN, candidates, conditions, cuts, placeOf, tasks, total, tree, unmapped } from "../scripts/read-total.mjs";
 
@@ -188,6 +188,38 @@ ok(same.status === 0 && /no cut or join/.test(same.stdout), "against its own hea
 const bad = spawnSync(process.execPath, [script, "--sum"], { encoding: "utf8" });
 const noBase = spawnSync(process.execPath, [script, "--compare", "no-such-commit-here"], { encoding: "utf8" });
 ok(bad.status === 1 && mended(bad.stderr) && noBase.status === 1 && mended(noBase.stderr), "a call it does not know, and a base that is no commit, fail, saying the mend", bad.stderr + noBase.stderr);
+
+// The core and project both read the shared module for this kind. Only the core opens the split-off file.
+{
+  const dir = scratchDir("read-total-margin-");
+  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: dir, stdio: "ignore" });
+  const write = (file, contents) => fs.writeFileSync(path.join(dir, file), contents);
+  const old = "tasks/example.md", next = "core-changes/example.md";
+  const heading = name => `# ${name}\n\nRead when a rule is written: the kind \`rule\`.\n\n`;
+  const kept = heading("Shared") + rules("kept", 6) + "\n";
+  const moved = rules("moved", 12).padEnd(OPEN + heading("Core").length, " ") + "\n";
+  const compare = () => spawnSync(process.execPath, [path.join(dir, "scripts/read-total.mjs"), "--compare", "HEAD"], { cwd: dir, encoding: "utf8" });
+  try {
+    for (const folder of ["scripts", "tasks", "roles", "core-changes"]) fs.mkdirSync(path.join(dir, folder));
+    for (const file of loadedBy("read-total.mjs")) fs.copyFileSync(path.join(path.dirname(script), file), path.join(dir, "scripts", file));
+    write("roles/builder.md", core["roles/builder.md"]);
+    write(old, kept + moved);
+    git("init", "-q"); git("add", "-A"); git("commit", "-q", "-m", "base");
+    write(old, kept);
+    write(next, heading("Core") + moved);
+    const lower = compare();
+    ok(lower.status === 0 && /the two together ([\d.]+ KB) on the base, \1 here/.test(lower.stdout)
+      && lower.stdout.includes(`bytes read -${OPEN + 1}, file opens +1, estimated bytes -1 at ${OPEN} bytes per open`)
+      && lower.stdout.includes(`Break-even at ${OPEN + 1} bytes per open`),
+    "a split with equal rounded totals shows the exact one-byte saving and where it reverses", lower.stdout + lower.stderr);
+    write(next, heading("Core v") + moved);
+    const higher = compare();
+    ok(higher.status === 1 && higher.stdout.includes(`bytes read -${OPEN - 1}, file opens +1, estimated bytes +1 at ${OPEN} bytes per open`)
+      && higher.stdout.includes(`Break-even at ${OPEN - 1} bytes per open`)
+      && /the total read does not go down/.test(higher.stderr) && mended(higher.stderr),
+    "a split one estimated byte above base shows the tradeoff and still fails with its mend", higher.stdout + higher.stderr);
+  } finally { removeScratch(dir); }
+}
 
 // (in a project, whose copy of the core it stands in, it reads nothing, says so, and decides nothing)
 const proj = scratchDir("read-total-"), copy = path.join(proj, "core/scripts");
