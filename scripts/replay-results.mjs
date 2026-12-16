@@ -133,7 +133,7 @@ export function measurements(records, prices, tool = "claude", snapshots = new M
   if (records.length === 1 && Buffer.byteLength(records[0]) <= MIB) {
     const line = usageLine(records[0]);
     if (line) {
-      const { expectedId: id, source } = JSON.parse(records[0]);
+      const { expectedId: id, source } = parseBounded(records[0]);
       if (tool.toLowerCase() !== (source === "ccusage-claude" ? "claude" : "codex")) return unknown;
       const prior = snapshots.get(id), snapshot = { line: prior ? null : line };
       if (prior) prior.line = null;
