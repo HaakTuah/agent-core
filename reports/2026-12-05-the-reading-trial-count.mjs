@@ -24,6 +24,8 @@ import { NOISE, SETUPS } from "../scripts/replay-record.mjs";
  *  for every wave-2 build. */
 export const STATE = "86f999fe01d56a21024827c4de57768b7b07d708";
 const RECORD = fileURLToPath(new URL("./2026-12-05-the-reading-trial-record.md", import.meta.url));
+// The trial record's "Where the builds run" gives this assignment for the builds and their reruns.
+const ASSIGNMENT = { tool: "claude", model: "opus", effort: "high" };
 
 /** The section of a Markdown text under the heading that starts with `title`, to the next heading of its level. */
 export function sectionOf(text, title) {
@@ -56,10 +58,13 @@ export function withFix(own, blocking, fix) {
 }
 
 /** Every figure the rule reads, from the four published files and the record: { builds: { "<line> <setup>": row },
- *  staged }. A row: { id, setup, own, cost, rank, blocking, guess, repeats, twice }, `own` the build's sessions alone
- *  and `cost` measure 7's, with its fix round; each measure null where not published. */
+ *  staged }. A row has its id, setup and documented assignment (tool, model, effort), then its measures:
+ *  { own, cost, rank, blocking, guess, repeats, twice }, `own` the build's sessions alone and `cost` measure 7's,
+ *  with its fix round; each measure null where not published. */
 export function figuresFrom({ wave1, addendum, wave2, measures, notes, record }) {
-  const builds = {}, at = (id, setup) => (builds[`${id} ${setup}`] ??= { id, setup, own: null, cost: null, rank: null, blocking: null, guess: null, repeats: null, twice: null });
+  const builds = {}, at = (id, setup) => (builds[`${id} ${setup}`] ??= {
+    id, setup, ...ASSIGNMENT, own: null, cost: null, rank: null, blocking: null, guess: null, repeats: null, twice: null,
+  });
   // Wave 1's builds: a build that ended ("success") with its cost and commits; the one stopped by the hold (D-1283) is no build.
   const commits = {};
   for (const [, setup, line, num, cost, n] of sectionOf(wave1, "The builds").matchAll(/^- \*\*([A-D])-(line-)?(\d+)\*\*: \$([\d.]+), (\d+) commits .*?, success,/gmu)) {
@@ -151,6 +156,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     measures: JSON.parse(show("wave2-measures.json")), notes: show("builder-notes.md"), record: fs.readFileSync(RECORD, "utf8") };
   const { builds, staged } = figuresFrom(files);
   console.log(`Read from trial/692-wave1-state at ${state} and the record: ${Object.keys(builds).length} builds, ${Object.keys(staged).length} staged cases. Each cell: cost with the fix round / the judge's rank / measure 3's first-round blocking findings, "-" where none was published.\n`);
+  console.log(`The trial record assigns ${ASSIGNMENT.tool}, ${ASSIGNMENT.model} at ${ASSIGNMENT.effort} to the builds.\n`);
   console.log([...tableOf(builds), "", ...decide(Object.values(builds), staged), "", ownNoiseOf(builds, staged), "",
     "Costs with no fix round recorded where one was due (the build's own sessions published, its measure 7 not):", "",
     ...gapsOf(builds).map(g => `- ${g}`), "",
