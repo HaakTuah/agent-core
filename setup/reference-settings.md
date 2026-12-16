@@ -34,8 +34,9 @@ The [Claude Code plugin](../README.md#setting-up-the-owners-part) is optional.
   the commit it was cut on (core archive 195).
 - This repository's own `main`: deletions restricted, force pushes blocked and a pull request required. The ruleset
   requires six checks from GitHub Actions (`tests`, `size`, `own-description`, the Personal terms workflow's `check`,
-  `Analyze (actions)` and `Analyze (javascript-typescript)`). It requires CodeQL results at High or higher for
-  security alerts and Errors for other alerts, and code quality results at Errors. The core publishes releases, so
+  `Analyze (actions)` and `Analyze (javascript-typescript)`). It requires CodeQL and code quality results, with
+  blocking thresholds of High or higher for CodeQL security alerts and Errors for other CodeQL alerts and code
+  quality findings. The core publishes releases, so
   the ruleset allows a branch to merge without being up to date (floor rule 12, #733, #738). See
   [Direct review here](../README.md#direct-review-here) for the review evidence this repository verifies at merge.
 - Each project's ruleset on its default branch: deletions restricted, force pushes blocked; a pull request required, no
