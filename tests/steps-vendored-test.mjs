@@ -44,11 +44,17 @@ for (const [name, dir] of Object.entries(vendored)) {
   const [step] = notDone(dir, migration);
   ok(step?.work && step.mend.includes("node vendor/core/scripts/stryker.mjs --tool"),
     "#815: the mend names the copy, as work that leaves the project attached", step?.mend);
-  const check = args => migration[0]?.check({ manifest: withTool(`${args} ${old}`) });
+  const checkTool = args => migration[0]?.check({ manifest: withTool(args) });
+  const check = args => checkTool(`${args} ${old}`);
   ok(["--import ./setup.mjs", "--require ./setup.cjs", "-r ./setup.cjs", "--", "--import=./setup.mjs --"].every(args => check(args) === step?.mend),
     "#815: Node preloads and the option terminator leave the old script as the entry");
   ok(["--eval", "-e", "--eval=0", "--require ./setup.cjs own.mjs", `-r ${old} own.mjs`, "-- own.mjs"].every(args => check(args) === null),
     "#815: evaluation, a preload or an argument to another script leaves the row alone");
+  ok([`--env-file-if-exists .env ${old}`, `--env-file-if-exists=.env -- ${old}`, `${old} --run=mutation`].every(args => checkTool(args) === step?.mend)
+    && checkTool(`--env-file-if-exists ${old} own.mjs`) === null,
+    "#815: an optional env file or a script argument does not change which script Node runs");
+  ok(["--run mutation --", "--run=mutation --", "--env-file-if-exists .env --run=mutation --", "--run=mutation"].every(args => check(args) === null),
+    "#815: a package script can receive the old path without running it as Node's entry script");
   const said = body => { fs.writeFileSync(flow, `name: strength\non:\n  pull_request:\njobs:\n  tests:\n    runs-on: ubuntu-latest\n    steps:\n${body}`); return notDone(dir, [strong])[0]?.mend ?? null; };
   const bare = said("      - run: node vendor/core/scripts/strength.mjs\n"), runs = said("      - run: node vendor/core/scripts/strength.mjs\n        env:\n          STRENGTH_BASE: origin/main\n");
   ok(runs === null && bare?.includes("`node vendor/core/scripts/strength.mjs`"), "a workflow that runs the strength check at the copy's path with its base reads done, and the mend asks for the step at that path", `${bare}\n${runs}`);

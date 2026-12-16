@@ -19,7 +19,8 @@ function entryOf(command) {
     const arg = args[i];
     if (arg === "--") return args[i + 1];
     if (!arg.startsWith("-") || arg === "-") return arg;
-    if (evaluates(arg) || evaluates(arg.split("=", 1)[0])) return null;
+    const flag = arg.split("=", 1)[0];
+    if (flag === "--run" || evaluates(arg) || evaluates(flag)) return null;
     if (VALUED.has(arg)) i++;
   }
   return null;

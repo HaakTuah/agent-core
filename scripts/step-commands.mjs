@@ -59,7 +59,7 @@ const KEYWORDS = new Set(["if", "then", "else", "elif", "do", "while", "until", 
 // A shell given its commands as one word (`bash -c "…"`), whose commands are read as the step's own.
 const SHELL = /^(?:.*\/)?(?:(?:ba|z|da)?sh|pwsh|powershell)(?:\.exe)?$/iu;
 // Node's options that take the next word as their value, so that it is no script.
-export const VALUED = new Set(["-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--env-file", "--title", "--input-type"]);
+export const VALUED = new Set(["-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--env-file", "--env-file-if-exists", "--title", "--input-type"]);
 const CHDIR = /^(?:cd|pushd|popd|chdir|set-location|sl|push-location|pop-location)$/iu;
 // The word a command runs with node, by its index ({ at }), past what goes before node (a variable set, env, exec)
 // and node's own options; { moves } where the command changes the folder; { inner }, the commands a shell is given as
