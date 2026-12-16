@@ -29,7 +29,8 @@
 // Node's own modules only.
 import { blockingOf, codexFind, jobsIn, otherOf, postedKind, scoreOf, stanceOf } from "./review-record.mjs";
 import { named } from "./review-stands.mjs";
-import { WRITERS, asPosted } from "./review-writers.mjs";
+import { WRITERS, asPosted, unreadBy } from "./review-writers.mjs";
+import { RIGHTS_UNREAD } from "./review-status.mjs";
 import { own } from "./own-mend.mjs";
 
 // The day from which a posted review is asked its lines, and a pull request opened then its design check.
@@ -130,17 +131,27 @@ function newestOf(comments, whose, since) {
 // posted after it that declares none settles it. The security-review status reads it too (security-review.mjs), so that
 // neither passes while a review it reads says something blocks that no later review settled.
 export const BLOCKS = own`a posted review declares blocking findings. Mend: fix them and have the reviewer post a new review of the push`;
-export function blocksWait(comments, whose, { kinds = Object.keys(KINDS), bound = true, stands, commits, since = MARKS_SINCE } = {}) {
+export function blocksWait(comments, whose, { kinds = Object.keys(KINDS), bound = true, stands, commits, since = MARKS_SINCE, unread = undefined, order = comments } = {}) {
   const posted = (Array.isArray(comments) ? comments : []).filter(c => counts(c, whose) && String(c?.created_at ?? "") >= since);
   const settles = settlerOf(commits, stands);
   for (const kind of kinds) {
     const open = openOf(byPost(posted.filter(c => postedKind(c?.body) === kind)), KINDS[kind], bound, settles);
-    if (open.length) return open.at(-1).why; // (the newest still open named, which a new post mends)
+    if (open.length) {
+      if (bound && unread && open.every(o => o.missing) && replacesMissing(open, kind, unread(), order, settles)) return RIGHTS_UNREAD;
+      return open.at(-1).why;
+    }
   }
   return null;
 }
 // the reviews of one kind in the order posted; of two posted at one time, the later in the list as the newer
 const byPost = list => list.map((c, i) => [c, i]).sort(([a, i], [b, j]) => (String(a.created_at) < String(b.created_at) ? -1 : String(a.created_at) > String(b.created_at) ? 1 : i - j)).map(([c]) => c);
+// A replacement must follow the newest open post, even when their timestamps tie.
+// The security reader's counted list alone has lost the position of the unread post.
+function replacesMissing(open, kind, unread, order, settles) {
+  const last = open.at(-1).c, candidates = new Set(unread.filter(c => postedKind(c.body) === kind));
+  const posts = byPost(order.filter(c => c === last || candidates.has(c)));
+  return posts.slice(posts.indexOf(last) + 1).some(c => open.every(o => settles(c, o.c)));
+}
 // of reviews of one kind (`name`) in the order posted, those still open, each with what its status says: one that blocks,
 // declares no one count or was edited, settled by none posted after it that declares none (`settles`)
 function openOf(ofKind, name, bound, settles) {
@@ -148,7 +159,7 @@ function openOf(ofKind, name, bound, settles) {
   for (const c of ofKind) {
     const edited = bound && !asPosted(c), n = blockingOf(c.body);
     if (!edited && n === 0) open = open.filter(o => !settles(c, o.c));
-    else open.push({ c, why: edited ? own`a ${name} was edited after it was posted. Mend: post it again as a new comment` : n === null ? own`${name} lacks lines. Mend: repost: ${formOf(name)}` : BLOCKS });
+    else open.push({ c, missing: !edited && n === null, why: edited ? own`a ${name} was edited after it was posted. Mend: post it again as a new comment` : n === null ? own`${name} lacks lines. Mend: repost: ${formOf(name)}` : BLOCKS });
   }
   return open;
 }
@@ -184,16 +195,37 @@ export const designAsked = (pull, files, core, since = MARKS_SINCE) => core && S
 export const designed = (comments, whose, chain, carried = chain) => comments.some(c => postedKind(c?.body) === "design" && counts(c, whose) && asPosted(c)
   && named(c.body).some(sha => chain.has(sha) || (carried.has(sha) && blockingOf(c.body) === 0)));
 
+// Only for explaining a wait (#2510). A post must stand for this head and be a review as first posted.
+export function unreadFor(pull, comments, pattern, more, stands) {
+  return unreadBy(pull, comments, pattern, more.reviewers, more.rights).filter(c =>
+    asPosted(c) && KINDS[postedKind(c.body)] && named(c.body).some(stands)
+    && (String(c.created_at) < MARKS_SINCE || blockingOf(c.body) === 0));
+}
+
+// Consider naming one account at a time. A different unread writer's incomplete
+// review cannot disqualify it. The original comments and actual rights stay intact.
+export const unreadPosters = posts => [...new Set(posts.map(c => c.user.login.toLowerCase()))];
+
 // What the marks make a pull request wait on, a line with its mend, or null where they are kept.
 // (the first kind missing is named, so that its form fits; once it is posted again, the next is named)
-export function marksWait({ integrated = false, pull, comments, files, chain, carried, whose, core, bound = true, commits }) {
+export function marksWait(given) {
+  const why = marksOf(given);
+  const { comments: list, whose, bound, chain, commits } = given;
+  if (!why) return blocksWait(list, whose, { bound, unread: given.unread, stands: chain, commits: chain === undefined ? undefined : commits });
+  if (!given.unread || !bound) return why;
+  const lost = unreadPosters(given.unread()).some(login => marksOf({
+    ...given, whose: user => whose(user) || (typeof user?.login === "string" && user.login.toLowerCase() === login),
+  }) === null);
+  return lost ? RIGHTS_UNREAD : why;
+}
+function marksOf({ integrated = false, pull, comments, files, chain, carried, whose, core }) {
   const missing = undeclared(comments, whose);
   if (missing.length) return own`${missing[0]} lacks lines. Mend: repost: ${formOf(missing[0])}`;
   if (unstanced(comments, whose)) return UNSTANCED;
   if (unjobbed(comments, whose)) return UNJOBBED;
   // The combined record requires its own Design line. A separate duty still holds on dissent.
   if (!integrated && files !== undefined && chain !== undefined && designAsked(pull, files, core) && !designed(comments, whose, chain, carried ?? chain)) return own`no design check. Mend: new comment opens:${formOf(KINDS.design)}`;
-  return blocksWait(comments, whose, { bound, stands: chain, commits: chain === undefined ? undefined : commits });
+  return null;
 }
 
 // The pull request a review comment stands on, by its number, from GitHub's API's pull_request_url.

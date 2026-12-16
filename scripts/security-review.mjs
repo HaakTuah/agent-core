@@ -41,7 +41,7 @@ import { SHA, forTheHead, named, since, standsFrom } from "./review-stands.mjs";
 import { floorTwo, lightOf, powerFilesOf, queueOnly } from "./review-two.mjs";
 import { direct, everyAsked, impactOf, incomplete, policyOf } from "./review-every.mjs";
 import { CHECKS, HIDDEN, mendsFor, RIGHTS_UNREAD, status, withCode } from "./review-status.mjs";
-import { blocksWait } from "./review-marks.mjs";
+import { blocksWait, unreadFor } from "./review-marks.mjs";
 import { postedKind } from "./review-comments.mjs";
 import { PASSED } from "./pure-revert.mjs";
 import { own } from "./own-mend.mjs";
@@ -76,17 +76,20 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   // (a posted review stands in for Codex's only where it came after the pull request was last marked ready: #2497)
   const late = afterReady(more.ready);
   const lost = lostReview(pull, list, more, sha, late);
+  const unread = () => unreadFor(pull, list, POSTED, more, stand);
+  const extra = () => sinceBegun(unread(), review, read.began, WAIT.security, Date.parse(pull.created_at));
   // (a pull request proved queue-only by its caller, #750, counts as one only where its files show the one Markdown file)
   const queue = more.queue === true && queueOnly(pull, files, more.copy), pure = more.pure === true || queue;
-  let verdict = judgeWith({ sha, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost });
+  const integrated = asksCombined(pull, more, pure, commits);
+  let verdict = judgeWith({ sha, integrated, list, posted: posted.filter(late), drafted: posted.some((comment) => !late(comment)), forHead: forHead.filter(late), settles: forHead, ever: posted, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read), lost, unread, late });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
-  if (asksCombined(pull, more, pure, commits)) {
+  if (integrated) {
     verdict = combined(verdict, { pull, list, files, more, read, reviewComments, lost, running, forHead, inPlace });
   } else {
-    verdict = floorTwo(verdict, { sha, pull, files, posted, late: posted.filter(late), waited: inPlace.filter(late), standing: forHead, review, running, bound, pure, copy: more.copy, power: more.power, every: everyOf(pull, commits, files, sha, more.merges) });
+    verdict = floorTwo(verdict, { extra, afterReady: late, sha, pull, files, posted, late: posted.filter(late), waited: inPlace.filter(late), standing: forHead, review, running, bound, pure, copy: more.copy, power: more.power, every: everyOf(pull, commits, files, sha, more.merges) });
   }
   if (edited && !verdict.done && editedForHead(all, theirs, chain)) verdict = { ...verdict, why: EDITED };
-  verdict = declaredClear(verdict, { sha, theirs, bound, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
+  verdict = declaredClear(verdict, { sha, list, theirs, bound, unread, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
   return warning ? { ...verdict, warning } : verdict;
 }
 // All open PRs under the active policy use the checks on the default branch.
@@ -139,8 +142,8 @@ function editedForHead(all, theirs, chain) {
 // no one count, or was edited since it was posted, and no later one of the commit it names or a later one declares none
 // (blocksWait, review-marks.mjs: `stands`, the head and the commits only updates from main follow; `commits`, the pull
 // request's), whatever else passed
-function declaredClear(verdict, { sha, theirs, bound, stands, commits }) {
-  const why = verdict.done ? blocksWait(theirs, () => true, { kinds: ["security"], bound, stands, commits }) : null;
+function declaredClear(verdict, { sha, list, theirs, bound, unread, stands, commits }) {
+  const why = verdict.done ? blocksWait(theirs, () => true, { kinds: ["security"], bound, stands, commits, unread, order: list }) : null;
   if (why === null) return verdict;
   // (one whose head does not hold this check as the default branch does stood before it came: reported)
   return bound ? { sha, done: false, why } : { sha, done: true, why: `before this check came, so not waited for: ${why}` };
@@ -207,7 +210,10 @@ function codexRan(given) {
   const { sha, short, bind, stand, chain, review } = given;
   const at = typeof review.commit_sha === "string" && SHA.test(review.commit_sha) ? review.commit_sha : undefined;
   const on = at === undefined ? "" : at === sha ? ` (on ${short})` : ` (on ${at.slice(0, 7)}, earlier than the head ${short}${bind && stand(at) ? `, only ${since(chain, at)} since` : ""})`;
-  if (noneOpen(review)) return codexClear(given, at, on);
+  if (noneOpen(review)) {
+    const verdict = codexClear(given, at, on);
+    return !verdict.done && given.unread().some(given.late) ? { ...verdict, why: RIGHTS_UNREAD } : verdict;
+  }
   return codexFound(given, on);
 }
 // Codex's review completed with no finding open, on the commit it names (at)
@@ -225,29 +231,33 @@ const latestFinding = (list, reviewComments) => newest([...list, ...flat(reviewC
 // a finding of it is marked open: only a review posted after its newest finding, and its summary's last change,
 // settles it, and one that names the head (or a commit only updates from main follow); a check of the fix, which
 // stands in for no review of Codex's, counts posted on the draft too (`settles`, `ever`: every one, #2497)
-function codexFound({ sha, short, list, reviewComments, settles, ever: posted, changed, bound, hold }, on) {
+function codexFound({ sha, integrated, short, list, reviewComments, settles, ever: posted, changed, bound, hold, unread }, on) {
   const found = latestFinding(list, reviewComments);
   const last = newest(settles.map((comment) => Date.parse(comment.created_at) || -Infinity));
   const ever = newest(posted.map((comment) => Date.parse(comment.created_at) || -Infinity));
+  // Keep the finding visible. An answer on the draft can settle it too, but only after both times.
+  // Like covered(), a combined resolution must name this exact head.
+  const answer = why => unread().some(c => (!integrated || named(c.body).includes(sha)) && Date.parse(c.created_at) > Math.max(changed, found))
+    ? `${found === -Infinity ? "Codex finding hidden" : "Codex finding open"}. ${RIGHTS_UNREAD}` : why;
   if (found !== -Infinity) {
     if (last <= found) {
       // (one whose review followed the finding but names no commit the head stands on, from before the check: told)
       if (!bound && ever > found) return hold("", `a review follows Codex's newest security finding, but names not the head ${short}`);
-      return { sha, done: false, why: own`Codex finding open. Mend: answer; ${CHECKS}` };
+      return { sha, done: false, why: answer(own`Codex finding open. Mend: answer; ${CHECKS}`) };
     }
     // after the newest found, but a newer one may be given in a review's own body alone, which is not fetched: the
     // review settles the mark only if posted after Codex's summary last changed too, the latest that one can have
     // come (#293)
     if (last > changed) return { sha, done: true, why: `Codex's security review has run${on}, and a review is posted after its newest finding` };
-    return hold(own`Codex summary changed since. Mend: ${CHECKS}`, "Codex's summary changed after the review that followed its newest finding");
+    return hold(answer(own`Codex summary changed since. Mend: ${CHECKS}`), "Codex's summary changed after the review that followed its newest finding");
   }
   // none is to be found among the comments (one in a review's own body, say): only a review posted after Codex's
   // summary last changed settles it, the latest the finding can have come (#251)
   if (last > changed) return { sha, done: true, why: `Codex's security review has run${on}; its open finding is not among the comments, and a review is posted after it` };
   // (one whose head does not hold this check as the default branch does stood before it came: reported, where a
   // review is posted, which settled it before; with none posted it waited before, and waits still)
-  if (ever === -Infinity) return { sha, done: false, why: HIDDEN };
-  return hold(HIDDEN, "Codex's open security finding is not among the comments, nor a review after it");
+  if (ever === -Infinity) return { sha, done: false, why: answer(HIDDEN) };
+  return hold(answer(HIDDEN), "Codex's open security finding is not among the comments, nor a review after it");
 }
 // where Codex's security review has not completed: a pure sync, a review posted, Dependabot's own, or none
 // why a head proved queue-only, a pure revert (naming the merge it undoes, where given) or a pure sync needs no review

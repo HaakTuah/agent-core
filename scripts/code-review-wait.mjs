@@ -27,7 +27,7 @@ import { CORE } from "./core-address.mjs";
 import { copyHeld, coreItself } from "./core-path.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { PROVED, RECEIPT, REVIEWED, blockingOf, codexFind, postedKind } from "./review-comments.mjs";
-import { formOf, marksWait } from "./review-marks.mjs";
+import { formOf, marksWait, unreadFor, unreadPosters } from "./review-marks.mjs";
 import { codexAsksWait } from "./codex-asks.mjs";
 import { folded, inToolFolder, ruleByName, ruleFiles, toolFolders, wayLinks } from "./rule-files.mjs";
 import { CODE_SINCE, RUNNING, UNREAD, WAIT, beganOf, codexState, codexs, foundNone, newest, sinceBegun } from "./review-codex.mjs";
@@ -74,11 +74,19 @@ export function judge(pull, comments, commits, files, rules = [], bound = true, 
   const open = new Set([...blocked].filter(([at, when]) => !chain.has(at) || !settled(flat(comments), pull, bound, more, chain, when)).map(([at]) => at));
   const held = [...chain].find((at) => open.has(at));
   // Preserve the paired policy's checked fixes. Combined readings name the head.
-  const fixes = direct(pull, more) ? [] : checkedOf(flat(comments), read.state, pull, bound, more);
-  const checked = new Set([...fixes, ...nitFixes(flat(comments), commits, pull, bound, more, clearOf(flat(comments), read.state?.code_review, pull, bound, more, barred), barred)]);
-  for (const at of barred) if (at !== sha) checked.delete(at);
-  const marked = withMarks(judgeWith(sha, flat(comments), read.state?.code_review, pull, commits, files, rules, bound, merges, copy, more, checked, barred, open, held), pull, flat(comments), commits, files, bound, merges, more, checked);
-  const verdict = withEvery(marked, { pull, list: flat(comments), review: read.state?.code_review, began: beganOf(read, CODE_SINCE), commits, files, rules, bound, merges, copy, more, checked });
+  const list = flat(comments), review = read.state?.code_review;
+  const checkedBy = options => {
+    const fixes = direct(pull, options) ? [] : checkedOf(list, read.state, pull, bound, options);
+    const clear = clearOf(list, review, pull, bound, options, barred);
+    const checked = new Set([...fixes, ...nitFixes(list, commits, pull, bound, options, clear, barred)]);
+    for (const at of barred) if (at !== sha) checked.delete(at);
+    return checked;
+  };
+  const checked = checkedBy(more);
+  const given = { pull, list, review, began: beganOf(read, CODE_SINCE), commits, files, rules, bound, merges, copy, more, checked, checkedBy };
+  const initial = judgeWith(sha, given, barred, open, held);
+  const marked = withMarks(initial, pull, given.list, commits, files, bound, merges, more, checked);
+  const verdict = withEvery(marked, given);
   // (a summary whose state cannot be read is no review of Codex's, running or done: the check warns, and goes on)
   return read.unread ? { ...verdict, warning: UNREAD } : verdict;
 }
@@ -93,7 +101,8 @@ function withMarks(verdict, pull, list, commits, files, bound, merges, more, che
   const carried = commits === undefined ? undefined : standsFrom(pull, flat(commits), verdict.sha, merges, fixesOf(commits, checked));
   const core = String(pull.base?.repo?.full_name).toLowerCase() === CORE.toLowerCase();
   const whose = counted(pull, more?.reviewers, writersOf(more?.rights));
-  const why = marksWait({ integrated: more.duties !== undefined, pull, comments: list, files: files === undefined ? undefined : flat(files), chain, carried, whose, core, bound, commits: commits === undefined ? undefined : flat(commits) }) ?? codexAsksWait(pull, list, whose);
+  const unread = () => unreadFor(pull, list, ANY, more, at => carried?.has(at) ?? at === verdict.sha);
+  const why = marksWait({ unread, integrated: more.duties !== undefined, pull, comments: list, files: files === undefined ? undefined : flat(files), chain, carried, whose, core, bound, commits: commits === undefined ? undefined : flat(commits) }) ?? codexAsksWait(pull, list, whose);
   if (why === null) return verdict;
   return bound ? { sha: verdict.sha, done: false, why } : { sha: verdict.sha, done: true, why: `before this check came, so not waited for: ${why}` };
 }
@@ -119,14 +128,19 @@ function withEvery(verdict, { pull, list, review, began, commits, files, rules, 
   const chain = standsFrom(pull, flat(commits), verdict.sha, merges);
   const carried = standsFrom(pull, flat(commits), verdict.sha, merges, fixesOf(commits, checked));
   const standing = posted.filter(c => named(c.body).some(at => chain.has(at) || (carried.has(at) && blockingOf(c.body) === 0)));
-  const missing = missingOf({ codexDone: review?.status === "completed", posted: standing, late: standing.filter(c => inPlace.includes(c)) });
+  const codexDone = review?.status === "completed";
+  const late = standing.filter(c => inPlace.includes(c));
+  const missing = missingOf({ codexDone, posted: standing, late });
   if (missing === null) return verdict;
-  return waitForReading(verdict, bound, missing, running);
+  const unread = unreadFor(pull, list, POSTED, more, at => carried.has(at));
+  const extra = sinceBegun(unread, review, began, WAIT.code, Date.parse(pull.created_at));
+  const lost = bound && unread.length && missingOf({ codexDone, posted: standing.concat(extra.posted), late: late.concat(extra.inPlace) }) === null;
+  return waitForReading(verdict, bound, missing, running, lost);
 }
 
-function waitForReading(verdict, bound, missing, running) {
+function waitForReading(verdict, bound, missing, running, lost = false) {
   // (while Codex's runs, on any commit, the mend is to wait for it first, as point 2 says, and as the security side's)
-  const why = running ? own`Codex's runs. Mend: start+${WAIT.code / 60000}m, fallback posts: ${formOf("Code review")}`
+  const why = lost ? RIGHTS_UNREAD : running ? own`Codex's runs. Mend: start+${WAIT.code / 60000}m, fallback posts: ${formOf("Code review")}`
     : missing === "posted" ? own`code review not posted. Mend: new comment opens: ${formOf("Code review")}` : own`second code review due. Mend: fallback posts: ${formOf("Code review")}`;
   return bound ? { sha: verdict.sha, done: false, why } : { sha: verdict.sha, done: true, why: `before this check came, so not waited for: ${why}` };
 }
@@ -310,10 +324,13 @@ const foundNothing = (at, all, { shas = [], bound = true } = {}) => {
   const names = (prefix) => typeof prefix === "string" && prefix.length >= 10 && shas.filter((sha) => sha.startsWith(prefix)).length === 1 && at.startsWith(prefix);
   return all.some((comment) => codexs(comment) && (!bound || asPosted(comment)) && RECEIPT.test(comment.body) && NOTHING.test(comment.body) && names(REVIEWED.exec(comment.body)?.[1]) && Date.parse(comment.created_at) > last);
 };
-function judgeWith(sha, list, review, pull, commits, files, rules, bound, merges, copy, more, checked = new Set(), barred = new Set(), open = new Set(), held = undefined) {
+function judgeWith(sha, given, barred, open, held) {
+  const { list, review, pull, commits, files, rules, bound, merges, copy, more, checked } = given;
   const posted = lateShas(list, pull, bound, more);
   // (a check of a fix posted on the draft never ends the wait on Codex's running review: only one after the ready mark)
-  if (review !== null && typeof review === "object" && review.commit_sha === sha && RUNNING.includes(review.status)) return whileRunning(sha, lateShas(list, pull, bound, { ...more, found: Infinity }), bound, held);
+  if (review !== null && typeof review === "object" && review.commit_sha === sha && RUNNING.includes(review.status)) {
+    return whileRunning(sha, lateShas(list, pull, bound, { ...more, found: Infinity }), bound, held, () => missedReplacement(given));
+  }
   // Only the workflow's proof of this exact head exempts a sync. A live
   // review or finding on the head still binds.
   if (more?.pure === true && !more.revert)
@@ -330,13 +347,29 @@ function judgeWith(sha, list, review, pull, commits, files, rules, bound, merges
   const lost = unreadBy(pull, list, POSTED, more?.reviewers, more?.rights).some((comment) => late(comment) && postedKind(comment.body) !== "none-needed" && named(comment.body).includes(sha));
   return reviewRan(sha, posted, review, pull, commits, bound, merges, clearOf(list, review, pull, bound, more, barred), checked, open, held, drafted, lost);
 }
+// For the explanation alone, would naming the poster supply the required
+// reviews after the start and wait? Reuse the installed policy's own selection.
+function missedReplacement(given) {
+  const { pull, list, files, more } = given, sha = pull.head.sha;
+  const posts = unreadFor(pull, list, POSTED, more, at => at === sha).filter(afterReady(more.ready));
+  if (!more.every) return posts.length > 0;
+  return unreadPosters(posts).some(login => {
+    const reviewers = Array.isArray(more.reviewers) ? more.reviewers : [];
+    const trial = { ...more, reviewers: [...reviewers, login] };
+    const duties = impactOf(pull, list, flat(files), more.checkout, trial);
+    // A paired replacement may itself check the fix that carries the first review.
+    const checked = duties === undefined ? given.checkedBy(trial) : given.checked;
+    return withEvery({ sha, done: true }, { ...given, checked, more: { ...trial, duties } }).done;
+  });
+}
 // while Codex's code review runs on the head: a code review of the head posted ends the wait, save where a finding of
 // Codex's is open on the head's line (`held`), which the status names, since Codex's run ending settles it not; from
 // before the check, the run is waited for as before
-function whileRunning(sha, posted, bound, held) {
+function whileRunning(sha, posted, bound, held, lost) {
   const short = sha.slice(0, 7);
   if (held !== undefined && bound) return { sha, done: false, why: openWhy(held) };
   if (posted.has(sha) && held === undefined) return { sha, done: true, why: `a code review of ${short} is posted, so Codex's running one is not waited for` };
+  if (held === undefined && lost()) return { sha, done: false, why: RIGHTS_UNREAD };
   return { sha, done: false, why: own`Codex's code review of ${short} is still running. Mend: wait for it` };
 }
 // the commits a code review that found nothing blocking ran on, from which a review stands across checked fixes and a
