@@ -44,8 +44,16 @@ for (const run of ["node 'tests/a-test.mjs'", 'node --test "./tests/a-test.mjs"'
 // script or project is not evidence of an individual file invocation.
 const paths = new Set(["tests/a.test.js", "pkg/tests/a.test.js", "tests/test.py", "--help", "tests/*.js"]);
 const selected = run => stepsOf(JSON.stringify({ jobs: { suite: { steps: [{ name: "run", run }] } } }), paths).get("run");
-for (const program of ["npx vitest", "vitest", "npx jest", "jest", "bun test", "bun", "deno test", "dotnet test",
-  "pytest", "python -m pytest", "python3 -m pytest", "'node --test'", "node scripts/printer.mjs npx vitest"]) {
+// Workflow data only. Exercise the same filter with and without the printer wrapper.
+const filtersByRunner = { npx: ["vitest", "jest"], bun: ["test"], deno: ["test"], dotnet: ["test"], python: ["-m pytest"], python3: ["-m pytest"] };
+for (const [program, filters] of Object.entries(filtersByRunner)) {
+  for (const selector of filters) {
+    const run = `${program} ${selector} "tests/a.test.js"`;
+    assert.equal(selected(run), undefined, run);
+    assert.equal(selected(`node scripts/printer.mjs ${run}`), undefined, run);
+  }
+}
+for (const program of ["vitest", "jest", "bun", "pytest", "'node --test'"]) {
   assert.equal(selected(`${program} "tests/a.test.js"`), undefined, program);
 }
 assert.equal(selected("node --help"), undefined);
