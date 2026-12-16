@@ -27,7 +27,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      Limits: the review comment limits below. Each session alias has up to 40 characters.
      The installed review policy, read by `scripts/review-every.mjs` and `scripts/meaning-kept.mjs`,
      accepts only a single mode (combined or paired), at most 1,024 bytes.
-     Hostile tests: `tests/review-assessment-test.mjs`.
+     The pruning reads direct protection findings (`scripts/check-findings.mjs`) from the same
+     comments. It takes paths of up to 300 characters, one positive line or range up to nine
+     digits, and local Git answers up to 1 MiB and 5 s each. Uncertain findings stay unassigned.
+     Hostile tests: `tests/review-assessment-test.mjs`, `tests/check-cost-test.mjs`.
    - the comments and reviews on a pull request, their bodies and authors: read by the security-review check and the
      code-review wait (`scripts/security-review.mjs`, with the reading of effects and evidence in `scripts/review-assessment.mjs`, its counts in `scripts/review-every.mjs`, `scripts/review-codex.mjs`, `scripts/review-writers.mjs`, `scripts/review-stands.mjs`, `scripts/review-two.mjs` and `scripts/review-status.mjs`, and `scripts/code-review-wait.mjs`, with its reader of Codex's mentions, `scripts/codex-asks.mjs`) and the size check's reader of a
      "Leanness check:" answer (`scripts/size.mjs`), with the descriptions of merged pull requests by the tools reader

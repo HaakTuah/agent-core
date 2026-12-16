@@ -4,8 +4,8 @@
 // fired (it failed on a pull request), how often it fired wrongly (bugs from the owner's account, not closed as not planned, whose text holds the
 // line "Fired wrongly: <workflow>#<its name>", as the session a check stopped files them, #692's point 12), the rounds
 // pull requests took for it (the heads it failed on), the time it adds (its median run time, in seconds, over the runs
-// read, those where a step failed) and the weaknesses security reviews found in it (the pull requests on which a security find of Codex's stands
-// on a script its `run` names). The pruning's list (pruning-list.mjs) then names
+// read, those where a step failed) and the weaknesses security reviews found in it (the pull requests with a hosted security find or an attributable
+// direct protection finding on a script or workflow step, with gaps reported separately). The pruning's list (pruning-list.mjs) then names
 // each check that fired wrongly on more of the pull requests it stopped than rightly, to be mended or to go, as a rule would, and each that security
 // reviews found weak on HARDENED pull requests or more over its last two prunings, to be weighed against a maintained
 // tool or the host's own feature that does its work. It removes nothing: it is weighed with its rule's three questions (pruning-questions.mjs; #2407). Node's own modules.
@@ -88,18 +88,21 @@ function findingKey(c, steps) {
   return held ? `${c.path}#${held.name}` : c.path;
 }
 
-// The pull requests on which a security find of Codex's stands on a file each known step runs, or on its workflow
+// The pull requests on which a hosted or direct security find stands on a file each known step runs, or on its workflow
 // within the lines the step spans (`lines`, stepLines', by the workflow at the pruning, where a find's line is by its own
 // head, so the two can drift), from `inline` (the pull requests' inline comments, as GitHub
-// gives them) made from `from` to `to`: { step: count }.
-export function weakOf(inline, { from, to, steps, known }) {
+// gives them) and direct locations in the span (check-findings.mjs), once across both: { step: count }.
+export function weakOf(inline, { from, to, steps, known, posted = [] }) {
   const a = Date.parse(from), b = Date.parse(to), on = new Map();
+  const add = (key, pr) => {
+    if (!on.has(key)) on.set(key, new Set());
+    on.get(key).add(String(pr));
+  };
+  for (const { key, pr } of posted) add(key, pr);
   for (const c of inline) {
     const at = Date.parse(c.created_at), pr = /\/(\d+)$/u.exec(String(c.pull_request_url ?? ""))?.[1];
     if (!pr || !(at >= a && at < b) || codexFind(c)?.review !== "security") continue;
-    const key = findingKey(c, steps);
-    if (!on.has(key)) on.set(key, new Set());
-    on.get(key).add(pr);
+    add(findingKey(c, steps), pr);
   }
   const out = {};
   for (const step of known) {
@@ -133,9 +136,11 @@ export function costLines(p) {
     if (weak >= HARDENED) signs.push(`security reviews found it weak on ${weak} pull requests over its last two prunings: it is weighed against a maintained tool or the host's own feature that does its work`);
     if (signs.length) listed.push(`- Check ${step}: ${signs.join("; ")}. Fired ${c.fired} on ${c.stopped ?? "?"} pull requests, wrongly ${c.wrongly}, rounds ${c.rounds}, ${c.seconds ?? "unread"} s a run where a step failed, weak on ${c.weak}.`);
   }
+  const gaps = p.slice(-2).some(row => row.unreadWeak?.length);
   const sum = k => all.reduce((n, c) => n + c[k], 0);
   return [
     `- Checks counted: ${all.length} steps, fired ${sum("fired")} times, wrongly ${sum("wrongly")}, over ${sum("rounds")} rounds; security finds on ${sum("weak")} (\`scripts/check-cost.mjs\`).`,
-    ...(listed.length ? listed : ["- No check listed: none fired wrongly more often than rightly or kept needing hardening."]),
+    ...(gaps ? ["- Direct findings remain unassigned. Weak counts are lower bounds. See unreadWeak in the last two records for the affected pull requests."] : []),
+    ...(listed.length ? listed : ["- No check listed by the recorded counts."]),
   ];
 }
