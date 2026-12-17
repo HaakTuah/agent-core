@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { RECORD, record } from "./core-reading.mjs";
 import { CORE } from "./core-address.mjs";
 import { coreBeside, differences, fresh, kind, report as freshReport } from "./fresh.mjs";
 import { notes as manifestNotes } from "./manifest-reads.mjs";
@@ -80,8 +81,8 @@ export function kitIn(tmp) {
     fs.writeFileSync(path.join(dir, "checks/shape-baseline.json"), `${JSON.stringify({ reads: Object.keys(READERS), listed: {} }, null, 2)}\n`);
     // (the first list of what holds the project's own rules, as the starter kit writes it: #662)
     execFileSync(process.execPath, [`${at}scripts/holders.mjs`, "--own", "--write"], { cwd: dir, stdio: "ignore" });
-    // (a reading of the project against the core, recorded as the pull request of its first reading records it: #464)
-    execFileSync(process.execPath, [`${at}scripts/core-reading.mjs`, "--recorded"], { cwd: dir, stdio: "ignore" });
+    // Empty kit fixture, as init.mjs leaves it.
+    fs.writeFileSync(path.join(dir, RECORD), record(undefined, path.join(dir, at)));
     return dir;
   }
   return kit;

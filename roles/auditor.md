@@ -17,8 +17,9 @@ intent, and one who mends it stops reading. Held by nothing yet: who started a r
 
 **Each answer has its evidence, on a fixed scale** (#464, point 7). By default the auditor gives each answer with its
 evidence (a file, a count, a pull request) and on the scale its brief names, the same at every reading of its kind,
-so that two readings can be set side by side. Reason: what was judged had no standard. Held by nothing yet: the
-reviews of the pull request that holds its report read it.
+so that two readings can be set side by side. Nothing changes it. Reason: what was judged had no standard.
+Held in part by `core/scripts/core-reading.mjs` for the reading against the core. The reviews judge
+the evidence and other readings.
 
 **It proposes a check only for a finding seen twice** (#464, point 7). By default the auditor proposes no new check;
 where a finding came up at two readings of its kind, it proposes one in its answers. It does not mean that a reading's

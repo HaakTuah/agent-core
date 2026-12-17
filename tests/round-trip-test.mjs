@@ -7,6 +7,7 @@ import path from "node:path";
 import { kits, plan } from "../scripts/converge.mjs";
 import { blockOf } from "../scripts/core-owned.mjs";
 import { readCore } from "../scripts/core-path.mjs";
+import { fixtureReport } from "../scripts/stages/770-a-project-read-against-the-core.mjs";
 import { recordOf } from "../scripts/core-reading.mjs";
 import { auditOf, reading } from "../scripts/dose.mjs";
 import { differences, fresh, kind } from "../scripts/fresh.mjs";
@@ -239,6 +240,7 @@ for (const c of CASES) {
   const key = h.rules.find(x => /A rule of its own/u.test(x.key))?.key;
   ok(holders.status === 0 && key && h.wrong.length === 0 && h.list, `  the project's own holders written are read back, its own rule named`, `${holders.out}\n${JSON.stringify(h.wrong)}`);
   ran.add("holders-own.mjs");
+  fixtureReport(p.dir);
   const recorded = run(p.dir, "core/scripts/core-reading.mjs", "--recorded");
   let record = null;
   try { record = recordOf(fs.readFileSync(path.join(p.dir, "checks/core-reading.json"), "utf8")); } catch (e) { why = e.message; }

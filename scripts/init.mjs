@@ -13,6 +13,9 @@
 // listing what is left: the lines the project fills in itself, and the owner's settings, and then, last, with the copy's
 // one verdict, `attached: yes` or what stands in the way (attached.mjs; #1113). It commits and pushes nothing. Git, tar and Node's own modules only.
 //
+// Last line: yes
+// Done: Record a reading at setup only for a repository with no files, index entries or commits.
+//
 //   node <the clone>/scripts/init.mjs --owner <login> [--name <the project's name>] [--at <full SHA>]
 //                                     [--npm <the folder of package-lock.json>] [--nuget <the folder of the solution>]
 //                                     [--private] [--game] [--writers <n>] [--pages <its build workflow's name>] [--versions] [--outline]
@@ -40,6 +43,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RECORD, record, writeRecord } from "./core-reading.mjs";
 import { sizeOf } from "./file-size.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { kindsOfProject, toolsUsed } from "./manifest-reads.mjs";
@@ -338,9 +342,10 @@ function verdict(here, empty) {
     const at = path.join(here, "core", "scripts", script);
     return fs.existsSync(at) ? spawnSync(process.execPath, [at, ...args], { cwd: here, env: guarded(), encoding: "utf8", timeout: 600000 }) : null;
   };
-  if (empty && run("core-reading.mjs", ["--recorded"])?.status === 0) {
+  if (empty && fs.existsSync(path.join(here, "core/scripts/core-reading.mjs"))) {
+    writeRecord(here, record(undefined, path.join(here, "core")));
     let staged = true;
-    try { git(["add", "--", "checks/core-reading.json"], here, guarded()); } catch { staged = false; }
+    try { git(["add", "--", RECORD], here, guarded()); } catch { staged = false; }
     console.log(`\nNothing of the project's own stood to be read against the core: its reading is recorded as made today, ${staged ? "and staged" : own`but not staged, since git refused. Mend: run git add checks/core-reading.json once git answers, as with any file the kit wrote`} (checks/core-reading.json).`);
   }
   const a = run("attached.mjs");

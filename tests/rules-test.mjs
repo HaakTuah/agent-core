@@ -180,7 +180,51 @@ const commits = {
   fs.writeFileSync(path.join(here, "core-manifest.md"), "Modules: all\n");
   ok(/A whole reading of the project against the core is due/.test(main([], here)), "a project with no record is asked a whole reading");
   ok(main(["--rules"], here).split("\n").includes("floor/security.md: 1. Nothing secret in the repository"), "--rules lists every rule it takes, by its key");
-  ok(/recorded/.test(main(["--recorded"], here)) && fs.existsSync(path.join(here, RECORD)) && /No reading of the project against the core is due/.test(main([], here)), "--recorded writes the record, and then nothing is due");
+  const keys = main(["--rules"], here).split("\n");
+  const day = "2026-11-21", file = path.join(here, "docs/audits", day + ".md");
+  const report = keys.map((k, i) => k + " | " + ["met", "not met", "partly", "not applicable"][i % 4] + " | test #17");
+  const save = () => main(["--recorded"], here, day);
+  const refusal = () => { try { save(); } catch (e) { return e.message; } return ""; };
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const yesterday = path.join(path.dirname(file), "2026-11-20.md");
+  fs.writeFileSync(yesterday, report.join("\r\n"));
+  ok(mended("FAIL: " + refusal()) && !fs.existsSync(path.join(here, RECORD)), "#971: no report today leaves the reading due");
+  fs.renameSync(yesterday, file);
+  ok(/recorded/.test(save()) && fs.existsSync(path.join(here, RECORD)) && /No reading of the project against the core is due/.test(main([], here)), "--recorded writes the record, and then nothing is due");
+  const at = path.join(here, RECORD), full = fs.readFileSync(at, "utf8"), old = JSON.parse(full);
+  old.day = "2026-11-20";
+  old.read.shift();
+  const before = JSON.stringify(old);
+  fs.writeFileSync(at, before);
+  const [key] = due("Modules: all", before).keys;
+  const answer = key + " | partly | 3 checks missing";
+  const slot = "| *audits* | `notes/reviews/` |";
+  const manifest = path.join(here, "core-manifest.md");
+  fs.writeFileSync(manifest, "| *audits* | `../` |");
+  ok(mended("FAIL: " + refusal()) && fs.readFileSync(at, "utf8") === before, "refuse an audits folder outside the project");
+  fs.writeFileSync(manifest, "## Slots\n| Slot | Here |\n| --- | --- |\n" + slot);
+  const custom = path.join(here, "notes/reviews", day + ".md");
+  fs.mkdirSync(path.dirname(custom), { recursive: true });
+  for (const bad of ["", key + " more | met | #4", key + " | met partly | #4", key + " | 3 | #4",
+    key + " | met | <!-- hidden -->", key + " | not applicable |  ", "```\n" + answer + "\n```", "<!--\n" + answer + "\n-->",
+    answer + "\n" + answer, answer + "\n" + key + " | met | #4", answer + "\n" + key + " | met"]) {
+    fs.writeFileSync(custom, bad);
+    const why = refusal();
+    ok(why.includes(key) && mended("FAIL: " + why) && fs.readFileSync(at, "utf8") === before,
+      "an incomplete or repeated answer leaves the prior record intact: " + bad, why);
+  }
+  fs.writeFileSync(custom, answer + "\n");
+  fs.truncateSync(custom, (1 << 20) + 1);
+  ok(mended("FAIL: " + refusal()) && fs.readFileSync(at, "utf8") === before, "refuse a report past 1 MiB");
+  fs.writeFileSync(custom, "Q2: 3\n" + key + " | not met | 0");
+  ok(/recorded/.test(save()) && fs.readFileSync(at, "utf8") === full, "only the changed rule needs its answer, in the project's audits");
+  const oldDay = full.replace(day, "2026-11-20");
+  fs.writeFileSync(at, oldDay);
+  ok(/unchanged/.test(save()) && fs.readFileSync(at, "utf8") === oldDay, "nothing due preserves the last reading's date");
+  fs.writeFileSync(at, "{");
+  ok(mended("FAIL: " + refusal()) && fs.readFileSync(at, "utf8") === "{", "an unreadable record requires the whole reading");
+  fs.writeFileSync(manifest, "Modules: all\n");
+  fs.renameSync(file, path.join(path.dirname(file), JSON.parse(record()).day + ".md"));
   // (a record, or its folder, reached through a link is never written through: #961's review)
   const outside = path.join(here, "..", `${path.basename(here)}-outside.json`);
   fs.writeFileSync(outside, "kept\n");
