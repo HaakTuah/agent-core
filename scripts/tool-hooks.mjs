@@ -113,7 +113,7 @@ import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 // The owner's file of personal terms: one term a line, blanks around it and a Windows line end not part of it.
 export const TERMS = () => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "agent-core", "personal-terms");
@@ -4770,13 +4770,79 @@ function ownWork(root) {
   return holders.every(ref => ref.startsWith("refs/remotes/") ? originBranch(root, ref) : madeHere(root, ref.slice("refs/heads/".length)));
 }
 
-// Called by the check's worker, never given a path. Keep the latest report whole,
-// even if a compound command went on past an earlier failure.
-export function reportQuickRules(text) {
-  const name = process.env.CORE_QUICK_RULES;
-  if (!name || !/^quick-[0-9a-f]{32}$/u.test(name)) return;
-  const dir = marks(process.cwd());
-  if (dir) record(dir, name, text);
+// The timed command gets a pre-existing file, independent of its own cwd and temp
+// folder. Failure to arrange guidance must never keep the command from running.
+function quickTree(root, manifest) {
+  const prefix = manifest === null ? "" : copiesOf(manifest).core;
+  const rev = git(root, ["--no-replace-objects", "rev-parse", "--verify", `refs/remotes/origin/main:${prefix}scripts`]);
+  const tree = rev.status === 0 ? rev.stdout.trim() : "";
+  return /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u.test(tree) ? tree : null;
+}
+
+function quickFile(root, dir, manifest) {
+  try {
+    const tree = quickTree(root, manifest);
+    if (!tree) return null;
+    const fresh = path.resolve(dir, `quick-${randomBytes(16).toString("hex")}`);
+    fs.writeFileSync(fresh, "", { flag: "wx", mode: 0o600 });
+    try {
+      const stat = fs.lstatSync(fresh, { bigint: true }), file = `${fresh}-${stat.dev}-${stat.ino}`;
+      fs.renameSync(fresh, file);
+      return { file, tree };
+    } catch { fs.unlinkSync(fresh); }
+  } catch { return null; }
+}
+
+// Only in a separate, time-limited process after the decision. Use the checkout
+// for rule data, but take every module from main, as for the hook itself. Never
+// import a name from the check's report, the working tree or an installed package.
+async function renderQuick() {
+  const root = process.cwd(), manifest = mainFile(root, "core-manifest.md");
+  const tree = quickTree(root, manifest);
+  if (!tree || tree !== process.argv[3]) return;
+  const prefix = manifest === null ? "" : copiesOf(manifest).core;
+  const scripts = path.join(root, prefix, "scripts"), entry = pathToFileURL(path.join(scripts, "printer.mjs"));
+  const bytes = inputBytes();
+  if (!bytes || bytes.length > 256 * 1024 || tooDeep(bytes)) return;
+  const [script, report] = JSON.parse(bytes.toString());
+  if (typeof script !== "string" || path.dirname(script) !== scripts || !/^[\w-]+\.mjs$/u.test(path.basename(script))) return;
+  if (report !== null && typeof report !== "string") return;
+  const { registerHooks } = await import("node:module");
+  registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier.startsWith("node:")) return next(specifier, context);
+      const url = new URL(specifier, context.parentURL === import.meta.url ? entry : context.parentURL);
+      return { url: url.href, shortCircuit: true };
+    },
+    load(url, context, next) {
+      if (url.startsWith("node:")) return next(url, context);
+      const name = path.relative(scripts, fileURLToPath(url)).replace(/\\/gu, "/");
+      if (!/^[\w/-]+\.mjs$/u.test(name)) throw new Error();
+      const blob = git(root, ["--no-replace-objects", "show", `${tree}:${name}`]);
+      if (blob.status !== 0) throw new Error();
+      return { format: "module", source: blob.stdout, shortCircuit: true };
+    },
+  });
+  const { ruleOf } = await import("./printer.mjs");
+  const text = await ruleOf(script, [], root, report);
+  if (text) process.stdout.write(text.split("\n").filter(Boolean).join(" "));
+}
+
+function quickGuidance(root, rules) {
+  if (!rules) return "";
+  try {
+    const { file, tree } = rules;
+    const bytes = heldText(file, 256 * 1024);
+    if (!bytes?.startsWith("[")) return "";
+    const line = bytes.split("\n", 1)[0];
+    const result = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "--quick-rules", tree], {
+      cwd: root, input: line, encoding: "utf8",
+      timeout: 5000, killSignal: "SIGKILL", maxBuffer: 256 * 1024,
+    });
+    const text = result.stdout;
+    if (result.status === 0 && text && !/[\p{Cc}\p{Cf}]/u.test(text)) return `\nLast report from a failed check in this command:\n${text}`;
+  } catch {}
+  return "";
 }
 
 // The quick check run in the project's root, so nothing it started outlives the hook: on POSIX in a process group of
@@ -4788,7 +4854,7 @@ function runQuick(root, command, rules) {
   return new Promise(done => {
     const run = { stdout: "", stderr: "", status: null, signal: null }, parts = { stdout: [], stderr: [] }, sizes = { stdout: 0, stderr: 0 };
     let child;
-    const env = { ...process.env, CORE_LOCAL_RULES: "quick", CORE_QUICK_RULES: rules, CORE_QUICK_BY: String(Date.now() + QUICK_TIME) };
+    const env = { ...process.env, CORE_LOCAL_RULES: "quick", CORE_QUICK_RULES: rules?.file ?? "" };
     try { child = spawn("bash", ["-c", command], { cwd: root, env, detached: !windows, stdio: ["ignore", "pipe", "pipe"] }); } catch (error) { return done({ ...run, error }); }
     const group = () => { if (!windows && child.pid) try { process.kill(-child.pid, "SIGKILL"); } catch {} };
     const halt = code => {
@@ -4835,13 +4901,7 @@ function answer(root, dir, ids, command, run, kept, rules) {
   record(dir, ids.failed, standing(root));
   record(dir, ids.streak, String(kept + 1));
   const tail = `${run.stdout}\n${run.stderr}`.split("\n").filter(l => l.trim()).slice(-30).join("\n");
-  // Only after the decision and all 30 lines: a bounded explanation from the check,
-  // never an instruction to look up a script named by the command or its output.
-  let extra = "";
-  try {
-    const text = heldText(path.join(dir, rules), 256 * 1024);
-    if (text && !/[\p{Cc}\p{Cf}]/u.test(text)) extra = `\nLast report from a failed check in this command:\n${text}`;
-  } catch {}
+  const extra = quickGuidance(root, rules);
   say(2, `The quick check (${command}) fails on this work:\n${tail}${extra}\nMend it before ending. Where the failure is not this task's (main has it too), file it as a bug ("Bugs don't wait" in the core's roles/shared/inbox.md) and say so in your last message; ending again with nothing changed goes through.`);
 }
 
@@ -4861,9 +4921,9 @@ async function stop(input) {
   if (elsewhere) return say(0, `Not run here: ${ranOn(elsewhere)}, so the stop hook let the reply end.`);
   const command = quickOf(manifest, mainFile(root, "AGENTS.md"));
   if (command === null) return say(0, "Not run: main names no quick check (its manifest's row *quick check*), so the stop hook let the reply end.");
-  const rules = `quick-${randomBytes(16).toString("hex")}`;
+  const rules = quickFile(root, dir, manifest);
   try { answer(root, dir, ids, command, await runQuick(root, command, rules), kept, rules); }
-  finally { try { fs.unlinkSync(path.join(dir, rules)); } catch {} }
+  finally { if (rules) try { fs.unlinkSync(rules.file); } catch {} }
 }
 
 // What the tool passes a hook is read up to HOOK_BYTES bytes, the core's shared reader's bound on a standard input
@@ -5241,6 +5301,7 @@ function checkin(input) {
 }
 
 const HOOKS = { edit, commit, stop, message, checkin };
+if (process.argv[2] === "--quick-rules" && process.argv[1] === fileURLToPath(import.meta.url)) renderQuick().catch(() => { process.exitCode = 1; });
 // (only where this file was started itself, as every hook's command starts it, by its own name: a script that imports
 // it, as bug-fails-first.mjs does, starts no hook, whatever its own arguments)
 const which = path.basename(process.argv[1] ?? "") === "tool-hooks.mjs" ? process.argv.slice(2).find(a => Object.hasOwn(HOOKS, a)) : undefined;

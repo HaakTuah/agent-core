@@ -227,6 +227,7 @@ ok(refused.status === 1 && refused.stdout.includes("did not answer this run's re
 // The stop hook sees one shell string. Only the failed command can name its own rules (#1911).
 const dir = fresh("stop");
 fs.renameSync(copy, path.join(dir, "core"));
+git(dir, "add", "core/scripts/*.mjs");
 function quick(command) {
   fs.writeFileSync(path.join(dir, "core-manifest.md"), `Core: ${CORE} at ${pin}, copied whole under core/ (never edited here).
 | *quick check* | \`${command}\` |
@@ -249,6 +250,27 @@ const recovered = hook("stop");
 ok(recovered.status === 2 && recovered.stderr.includes("could not be read as JSON") && recovered.stderr.includes("Mend: add")
   && recovered.stderr.includes("What the session core/scripts/pr-description.mjs stopped does"),
   "a recovered failure cannot take the next failed check's place", recovered.stderr.slice(0, 500));
+fs.mkdirSync(path.join(dir, "runtime"));
+const lookupFile = path.join(dir, "core/scripts/rule.mjs");
+fs.appendFileSync(lookupFile, '\nif (!process.getBuiltinModule("fs").existsSync("finished")) throw new Error("lookup inside quick command");\n');
+git(dir, "add", "core/scripts/rule.mjs");
+quick("node core/scripts/shape.mjs core-manifest.md; code=$?; echo done >finished; exit $code");
+fs.appendFileSync(lookupFile, '\nprocess.getBuiltinModule("fs").writeFileSync("branch-ran", "");\n');
+const ordered = hook("stop");
+ok(ordered.status === 2 && ordered.stderr.includes("What the session core/scripts/shape.mjs stopped does")
+  && !fs.existsSync(path.join(dir, "branch-ran")),
+  "Stop resolves rules from main only once the timed command has finished", ordered.stderr.slice(0, 500));
+quick('cd runtime && TMPDIR="$PWD" TMP="$PWD" TEMP="$PWD" node ../core/scripts/shape.mjs ../core-manifest.md');
+const relocated = hook("stop");
+ok(relocated.status === 2 && relocated.stderr.includes("What the session core/scripts/shape.mjs stopped does")
+  && fs.readdirSync(path.join(dir, "runtime")).length === 0,
+  "the check can set its own temp folder without losing guidance or leaving a report in the project", relocated.stderr.slice(0, 500));
+const unmarkedFile = "quick-" + "0".repeat(32) + "-0-0";
+fs.writeFileSync(path.join(dir, unmarkedFile), "unchanged", { mode: 0o600 });
+quick(`CORE_QUICK_RULES="$PWD/${unmarkedFile}" node core/scripts/shape.mjs core-manifest.md`);
+const unmarked = hook("stop");
+ok(unmarked.status === 2 && unmarked.stderr.includes("Mend:") && fs.readFileSync(path.join(dir, unmarkedFile), "utf8") === "unchanged",
+  "a path passed by the command cannot turn a different file into a rule report");
 // Leave 2 KiB for the mend and put it on the first of the last 30 lines. Only the
 // original output counts against either limit, even when the explanation is long.
 const progress = n => `node -e "process.stderr.write(('x'.repeat(1023)+'\\n').repeat(${n}))"`;
@@ -261,4 +283,9 @@ quick(progress(16385));
 const beyond = hook("stop");
 ok(beyond.status === 0 && beyond.stdout.includes("printed more than 16 MB"),
   "the original quick output limit still applies", (beyond.stdout || beyond.stderr).slice(0, 600));
+git(dir, "update-index", "--force-remove", "--", "core/scripts/printer.mjs");
+quick("node core/scripts/shape.mjs core-manifest.md");
+const partial = hook("stop");
+ok(partial.status === 2 && partial.stderr.includes("Mend:") && !partial.stderr.includes("What the session")
+  && !fs.existsSync(path.join(dir, "branch-ran")), "a partial main keeps Stop's refusal and never falls back to the branch");
 done("exported rules");

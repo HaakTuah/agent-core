@@ -155,6 +155,24 @@ export function named(url) {
   return (rel && rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel) ? rel : file).replace(/\\/gu, "/");
 }
 
+// Under Stop the shell still has its own work and deadline. Leave only a check name
+// and its keys, never a lookup. The hook puts the file's own identity in its
+// fresh name. Never create, truncate or follow a link at an environment path.
+function quickReport(script, report) {
+  const file = process.env.CORE_QUICK_RULES;
+  if (!file || !path.isAbsolute(file) || /^[\\/]{2}/u.test(file)) return;
+  const name = path.basename(file);
+  if (!/^quick-[0-9a-f]{32}-\d+-\d+$/u.test(name) || !fs.lstatSync(file).isFile()) return;
+  const fd = fs.openSync(file, fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
+  try {
+    const stat = fs.fstatSync(fd, { bigint: true });
+    if (!stat.isFile() || stat.nlink !== 1n || !name.endsWith(`-${stat.dev}-${stat.ino}`)) return;
+    if (process.getuid && (stat.uid !== BigInt(process.getuid()) || stat.mode & 0o077n)) return;
+    const data = JSON.stringify([script, report]) + "\n";
+    if (Buffer.byteLength(data) <= 256 * 1024) fs.writeSync(fd, data, 0);
+  } finally { fs.closeSync(fd); }
+}
+
 // An exit handler cannot await the printer's rule lookup, and some checks call process.exit
 // directly. Let a worker do it within five seconds, only for a failed check beside this file.
 // No check's status depends on the explanation, even on a partial copy.
@@ -164,14 +182,13 @@ function localRules(url) {
   let failed = false;
   process.once("exit", code => {
     if (!code || !failed || localReport === "[]" || !fs.existsSync(worker)) return;
-    // Do not start a lookup when the quick check lacks even the worker's allowance.
-    const limit = 5000;
-    if (process.env.CORE_LOCAL_RULES === "quick" && !(Date.now() + limit < Number(process.env.CORE_QUICK_BY))) return;
     try {
+      const script = fileURLToPath(url), report = localReport ?? null;
+      if (process.env.CORE_LOCAL_RULES === "quick") return quickReport(script, report);
       const signal = new Int32Array(new SharedArrayBuffer(4));
-      const workerData = { signal, script: fileURLToPath(url), report: localReport ?? null };
+      const workerData = { signal, script, report };
       new Worker(worker, { workerData, execArgv: [] }).unref();
-      Atomics.wait(signal, 0, 0, limit);
+      Atomics.wait(signal, 0, 0, 5000);
     } catch { /* No change to the failure. */ }
   });
   return line => { failed ||= FAILURE.test(line); };
