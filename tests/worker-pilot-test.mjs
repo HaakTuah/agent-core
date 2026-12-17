@@ -234,6 +234,8 @@ assert.equal((await simulate({ tail: line(status(idle)), resting: [] })).report.
 
 for (const prepare of [
   s => { s[1].result.account = null; }, s => { s[1].result.account.type = "apiKey"; },
+  s => { s[1].result.requiresOpenaiAuth = false; }, s => { s[2].result.config.forced_login_method = "api"; },
+  s => { s[2].result.config.features.shell_tool = true; }, s => { s[2].result.config.model_provider = "other"; },
   s => { s[2].result.config.features.rollout_budget.limit_tokens++; },
   s => { s[2].result.config.chatgpt_base_url = "https://other.invalid"; },
   s => { s[2].result.config.features.plugins = true; }, s => { s[2].result.config.features.js_repl = true; }, s => { s[2].result.config.notify = [privateText]; },
@@ -241,7 +243,13 @@ for (const prepare of [
   s => { s[3].result.thread.environments = null; }, s => { s[3].result.thread.turns = [{}]; },
   s => { s[3].result.approvalPolicy = "on-request"; }, s => { s[3].result.modelProvider = "other"; },
   s => { s[3].result.runtimeWorkspaceRoots = [privateText]; }, s => { s[3].result.instructionSources = ["other"]; },
-  s => { s[4].params.thread.id = "other"; }, s => { s[5].result.data = [{}]; },
+  ...[{ sessionId: "other" }, { parentThreadId: "other" }, { forkedFromId: "other" }, { attachedToThreadId: "other" },
+    { model: "gpt-other" }, { reasoningEffort: "high" }].map(fields => s => {
+    Object.assign(s[3].result.thread, fields);
+    Object.assign(s[4].params.thread, fields);
+  }),
+  s => { s[4].params.thread.projectId = "other"; }, s => { s[4].params.thread.id = "other"; },
+  s => { s[5].result.data = [{}]; },
   s => { s[5].result.nextCursor = "next"; }, s => { s[6].result.data[0].hooks.push({}); },
   s => { s[6].result.data[0].errors = [{}]; }, s => { s[6].result.data[0].warnings = [privateText]; },
   s => { s.unshift(packet("deprecationNotice", { summary: privateText, details: 1 })); },

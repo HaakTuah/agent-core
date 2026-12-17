@@ -1,4 +1,5 @@
 - `scripts/qualify-local.mjs`, `scripts/qualify-local-codex.mjs`, `tests/qualify-local-fixture.mjs`,
+  `tests/worker-client.mjs`, `tests/worker-client-test.mjs`,
   `tests/worker-reads.mjs`, `tests/worker-reads-test.mjs`,
   `tests/agent-tools-work.mjs`, `tests/worker-pilot.mjs`, `tests/worker-pilot-test.mjs`,
   `tests/worker-context.mjs`, `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`,
@@ -8,7 +9,9 @@
   check the kit and optional discovery. The core entry adds Windows fixtures. A separate live pilot
   checks a synthetic model request, one fixed controller action and the receipt in a single ephemeral
   thread. *Runs:* local qualification and the live pilot run on the owner's computer by request.
-  The controller checks the sealed local origin, entry file and pinned stand-ins. Before delivery
+  The controller checks the sealed local origin, entry file and pinned stand-ins. The offline
+  stand-in answers the pilot’s preflight for authentication, configuration, budget and
+  integrations with simulated workspace settings and no tool activation. Before delivery
   the simulation compares project and thread responses, settings and history to the fixture.
   The pilot and batch share thread checks and keep execution settings unknown.
   The pilot is deferred. The suite simulates the pilot and pruning batch offline and checks
