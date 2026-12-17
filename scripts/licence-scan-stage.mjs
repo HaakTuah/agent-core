@@ -6,7 +6,7 @@ import path from "node:path";
 import { RETRIED } from "./removal-retries.mjs";
 import { CORE } from "./core-address.mjs";
 import { scratchDir } from "./scratch-core.mjs";
-import { check, loadConfig } from "./licences.mjs";
+import { check, configAt, loadConfig } from "./licences.mjs";
 import { parseBounded } from "./guards.mjs";
 import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -60,8 +60,9 @@ export function run(change = () => {}, before = null, baseConfig = false) {
     }
     change(dir);
     gitExec(["add", "-A"], { cwd: dir });
-    const then = before && baseConfig ? parseBounded(gitExec(["show", "HEAD:licences.json"], { cwd: dir, encoding: "utf8" })) : undefined;
-    const { failures, reports } = check(loadConfig(path.join(dir, "licences.json")), dir, before ? "HEAD" : null, then);
+    const pathToConfig = path.join(dir, "licences.json");
+    const then = before && baseConfig ? configAt(dir, "HEAD", pathToConfig) : undefined;
+    const { failures, reports } = check(loadConfig(pathToConfig, dir), dir, before ? "HEAD" : null, then);
     return Object.assign(failures, { reports }); // (the reports ride on the list, for a test that reads them)
   } catch (e) {
     return [`threw: ${e.message}`];

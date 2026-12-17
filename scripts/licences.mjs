@@ -49,7 +49,7 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inProject, leadsOut, logged, noSignInWhole, opener, parseBounded, quotedAlone } from "./guards.mjs";
-import { blobAt, scan, unchangedAt } from "./licence-scan.mjs";
+import { blobAt, licenceJsonAt, scan, unchangedAt } from "./licence-scan.mjs";
 import { stoodAt, trackedIn, unnamedLocks } from "./licence-locks.mjs";
 import { acceptedList, yesFaults } from "./licence-yes.mjs";
 import { modelFaults, runsForUsers } from "./licence-models.mjs";
@@ -120,7 +120,7 @@ export function textAt(root, rev, file) {
 /** The config at `path` as the commit `rev` held it, parsed, or null where it held none git can give as JSON. */
 export function configAt(root, rev, path) {
   if (!rev) return null;
-  try { const c = JSON.parse(textAt(root, rev, relative(root, resolve(path)).split(sep).join("/"))); return c && typeof c === "object" && !Array.isArray(c) ? c : null; } catch { return null; }
+  try { return licenceJsonAt(root, rev, relative(root, resolve(path)).split(sep).join("/")); } catch { return null; }
 }
 /** The base a pull request's checkout is read against: the first parent of GitHub's merge of it, or null. */
 export function baseOf(root) {

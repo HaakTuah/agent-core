@@ -364,17 +364,22 @@ function weightsNamed(c, f) {
   else c.fail(ownMend`${said}. Mend: ${mend}`);
 }
 
-// Only the audit the base named can establish a standing digest fault. Resolve its links in that
-// tree alone, as readAt does for rule files. A missing or unreadable audit establishes nothing.
-function standingModels({ base, baseAudit, root }) {
-  if (!inProject(baseAudit)) return new Set();
+// Resolve the licence config and its audit in the base tree alone, following links as for rule files.
+// A link's own text is never a declaration. A missing or unreadable object establishes nothing.
+export function licenceJsonAt(root, base, file) {
+  if (!base || !inProject(file)) return null;
   const run = args => gitExec(["--no-replace-objects", ...args], { cwd: root, encoding: "utf8", maxBuffer: FILE_MAX, stdio: ["ignore", "pipe", "ignore"] });
   try {
     const read = readAt(base, placeAt(base, run), { bound: FILE_MAX });
-    const entries = parseBounded(read(baseAudit) ?? "null")?.entries;
-    if (Array.isArray(entries)) return new Set(entries.filter(coversWeights).map(e => JSON.stringify(e)));
-  } catch { /* no standing */ }
-  return new Set();
+    const value = parseBounded(read(file) ?? "null");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+  } catch { return null; }
+}
+
+// Only the audit the base named can establish a standing digest fault.
+function standingModels({ base, baseAudit, root }) {
+  const entries = licenceJsonAt(root, base, baseAudit)?.entries;
+  return new Set(Array.isArray(entries) ? entries.filter(coversWeights).map(e => JSON.stringify(e)) : []);
 }
 
 // (whether the index holds each of `paths`, a file or a folder, as the commit `base` did: weights replaced under an

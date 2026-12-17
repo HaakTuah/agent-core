@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { truncateSync } from "node:fs";
 import { join } from "node:path";
 import { gitExec } from "../scripts/git-entry.mjs";
-import { check, loadConfig } from "../scripts/licences.mjs";
+import { check, configAt, loadConfig } from "../scripts/licences.mjs";
 import { LOCK, asOutput, done, entry, json, ok, run, write } from "../scripts/licence-scan-stage.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { weightsHeld } from "../scripts/step-checks-packages.mjs";
@@ -18,6 +18,7 @@ const mismatch = m => /fern\.ONNX.*digest.*does not match/u.test(m);
 const refused = f => f.some(mismatch) && mended(asOutput(f));
 const clean = f => !f.length && !f.reports.length;
 const stale = named({ files: [file] }, other);
+const gitIn = dir => (args, input) => gitExec(args, { cwd: dir, input, encoding: "utf8" }).trim();
 
 for (const digest of [hash(bytes), ` SHA256:${hash(bytes).toUpperCase()} `, hash(bytes, "sha512"), `sha512:${hash(bytes, "sha512")}`]) {
   const f = run(named({ digest }), nothing);
@@ -81,16 +82,40 @@ for (const digest of [hash(bytes), ` SHA256:${hash(bytes).toUpperCase()} `, hash
     json("licences.json", c => { scan = c.scan; delete c.audit; delete c.scan; })(dir);
   }, true);
   ok(refused(f), "a file the base config never used as an audit gives no standing", asOutput(f));
-  let missing;
-  run(dir => { missing = check(loadConfig(join(dir, "licences.json")), dir, "HEAD", null); }, stale);
-  ok(missing && refused(missing.failures), "an explicitly absent base config grants no standing");
+}
+{
+  // Exercise the CLI's configAt -> check path with real base trees, including where the checkout cannot make links.
+  let same, changed, missing, cyclic;
+  const f = run(dir => {
+    const git = gitIn(dir), path = join(dir, "licences.json"), config = loadConfig(path, dir);
+    const compare = base => check(config, dir, base, configAt(dir, base, path));
+    const id = git(["rev-parse", ":0:licences.json"]);
+    git(["update-index", "--add", "--cacheinfo", "100644", id, "settings.json"]);
+    git(["update-index", "--force-remove", "--", "licences.json"]);
+    const absent = git(["write-tree"]);
+    const linked = target => {
+      git(["update-index", "--add", "--cacheinfo", "120000", git(["hash-object", "-w", "--stdin"], target), "licences.json"]);
+      return git(["write-tree"]);
+    };
+    const base = linked("settings.json"), cycle = linked("licences.json");
+    git(["add", "-A"]); // restore the project's actual index before checking it against the saved trees
+    missing = compare(absent);
+    cyclic = compare(cycle);
+    same = compare(base);
+    json("audit.json", a => { a.entries.at(-1).digest = hash(bytes, "sha512"); })(dir);
+    changed = compare(base);
+  }, stale);
+  ok(missing && refused(missing.failures), "an absent base config grants no standing", asOutput(f));
+  ok(cyclic && refused(cyclic.failures), "a cyclic base config link grants no standing", asOutput(f));
+  ok(same && !same.failures.length && same.reports.some(mismatch), "a linked base config retains an unchanged mismatch as a report", asOutput(same?.failures ?? f));
+  ok(changed && refused(changed.failures), "a linked base config grants no standing to a changed declaration", asOutput(f));
 }
 {
   // Make a base tree with a linked audit even on systems that cannot check out a symlink.
   const linked = target => {
     let same, changed;
     const f = run(dir => {
-      const git = (args, input) => gitExec(args, { cwd: dir, input, encoding: "utf8" }).trim();
+      const git = gitIn(dir);
       const id = git(["hash-object", "-w", "--stdin"], target);
       git(["update-index", "--add", "--cacheinfo", "120000", id, "old.json"]);
       const base = git(["write-tree"]), config = loadConfig(join(dir, "licences.json"));
