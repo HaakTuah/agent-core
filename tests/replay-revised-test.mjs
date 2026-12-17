@@ -93,8 +93,10 @@ ok(refused(report(...both, "--freeze", "--blind")) && refused(report(...both, ..
   && refused(report(...both, "--blind", ...checked, ...checked)) && untouched(), "refuse misplaced, missing and duplicate freeze options");
 // Keep R's line at its known start. A missing branch must never stand in for this empty submission.
 const queue = path.join(folder, "R-line-12");
-write(copyFile("A2-line-12", "result"), "initial\n");
-commit(path.join(folder, "A2-line-12"), "failed head");
+for (const name of ["A2-line-12", "A-13"]) {
+  write(copyFile(name, "result"), "initial\n");
+  commit(path.join(folder, name), "failed head");
+}
 for (const [name, color] of [["A-line-12", "red"], ["A2-line-12", "blue"], ["R-13", "green"], ["A-13", "gold"]]) {
   write(copyFile(name, "result"), `${color}\n`);
   commit(path.join(folder, name), "work");
@@ -148,6 +150,12 @@ for (const [names, change, field] of [
   const mismatch = packetRefusal();
   ok(mismatch.includes("Mend:") && mismatch.includes(field) && !fs.existsSync(packets) && !fs.existsSync(keys),
     `unmatched ${field} on ${names} prevents every packet and key`, mismatch);
+  if (change.tool === "UNKNOWN") {
+    const early = report(...both);
+    ok(early.status === 0 && early.out.includes("13 R against A: unmatched (tool)")
+      && early.out.includes("line-12 R against A: recorded labels match. R minus A: twice -, blocking -, fix blocking -. Blind rank (R/A): -/-")
+      && early.out.split("R minus A").length === 2, "two unknown tools cannot match, missing counts and ranks stay unknown", early.out);
+  }
   for (const [file, record] of saved) json(file, record);
 }
 function held(reason, label) {
@@ -226,8 +234,11 @@ const results = path.join(tmp, "results");
 json(path.join(results, "staged.json"), verdicts);
 json(path.join(results, "faults.json"), faults);
 const noise = copyFile("A2-line-12"), different = copyFile("R-13");
-for (const [name, round, count] of [["A", "", 3], ["A2", "", 1], ["A2", "fix/", 0]]) {
-  write(copyFile(`${name}-line-12`, `reviews/${round}code.md`), `Code review: abc1234\n\nBlocking findings: ${count}.\n`);
+for (const [name, round, count] of [
+  ["A-line-12", "", 3], ["A2-line-12", "", 1], ["A2-line-12", "fix/", 0],
+  ["A-13", "", 2], ["R-13", "", 5], ["A-13", "fix/", 2], ["R-13", "fix/", 0],
+]) {
+  write(copyFile(name, `reviews/${round}code.md`), `Code review: abc1234\n\nBlocking findings: ${count}.\n`);
 }
 const observed = report(...both, "--check", 'node -e "process.exit(1)"');
 const rankPair = `${ranks.get("A2-line-12")}/${ranks.get("A-line-12")}`;
@@ -235,15 +246,28 @@ const comparison = observed.out.indexOf("line-12 A2 against A: recorded labels m
 ok(observed.status === 0 && comparison >= 0 && comparison < observed.out.indexOf("13 R against A")
   && observed.out.includes(`A2 minus A: twice +1, blocking -2, fix blocking -. Blind rank (A2/A): ${rankPair}`)
   && !observed.out.includes("13 A2"), "show repeat variation before any R pair, keeping missing rounds and absent repeats unknown", observed.out);
+const ranksOf = id => `Blind rank (R/A): ${ranks.get(`R-${id}`)}/${ranks.get(`A-${id}`)}`;
+ok(observed.out.includes(`13 R against A: recorded labels match. R minus A: twice -1, blocking +3, fix blocking -2. ${ranksOf("13")}`)
+  && observed.out.includes(`line-12 R against A: recorded labels match. R minus A: twice 0, blocking -, fix blocking -. ${ranksOf("line-12")}`)
+  && comparison < observed.out.indexOf("R minus A"), "compare each revised start against its own current assignment after repeats", observed.out);
 write(copyFile("A2-line-12", "brief.md"), "changed");
+write(copyFile("R-line-12", "brief.md"), "changed");
+fs.unlinkSync(briefs[0]);
 const altered = report(...both);
 ok(altered.status === 0 && altered.out.includes("line-12 A2 against A: unmatched (brief)") && !altered.out.includes("A2 minus A"),
   "a changed repeat brief with unchanged labels and digest cannot support a comparison", altered.out);
+ok(altered.status === 0 && altered.out.includes("13 R against A: unmatched (brief)")
+  && altered.out.includes("line-12 R against A: unmatched (brief)") && !altered.out.includes("R minus A"),
+  "a missing A brief or altered R brief keeps the pair unmatched", altered.out);
+write(briefs[0], original);
+write(copyFile("R-line-12", "brief.md"), fs.readFileSync(copyFile("A-line-12", "brief.md")));
 write(copyFile("A2-line-12", "brief.md"), fs.readFileSync(copyFile("A-line-12", "brief.md")));
 json(noise, { ...read(noise), model: "other", effort: undefined });
 json(different, { ...read(different), effort: "low" });
 const counted = report(...both, "--results", results);
 ok(!counted.out.includes("A2 minus A"), "no differences across unmatched repeat assignments");
+ok(counted.out.split("R minus A").length === 2 && counted.out.includes("line-12 R against A: recorded labels match. R minus A:"),
+  "a mismatched effort withholds only its own comparison", counted.out);
 ok(counted.status === 0 && counted.out.includes("line-12 R against A: recorded labels match")
   && counted.out.includes("13 R against A: unmatched (effort)") && counted.out.includes("line-12 A2 against A: unmatched (model, effort)")
   && counted.out.includes("unverified") && counted.out.includes("Staged test:") && counted.out.includes("false"),

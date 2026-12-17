@@ -2,7 +2,7 @@
 // folder given that holds a replay.json, what was merged set against the rebuild, the work it did twice, its reviews
 // and the blind verdicts on it, and, with --blind, the packets a blind judge reads; a queue line's build (replay.mjs's
 // --line) the same, with no merge to set it against. The revised mode omits the merged change, host measures,
-// prices and first-trial decision. It reports repeat differences, assignment gaps and observations. Per replay it reads
+// prices and first-trial decision. It reports A2 then R against A, assignment gaps and observations. Per replay it reads
 //   paths and lines  `git diff --numstat` of the merged change (base to merge, in the core's clone) and of the rebuild
 //                    (the copy's start, its setup's list committed on the base, to `replay/<pr>`, or a line's
 //                    `line/<issues>`, in its copy), OWN_FILES left out, so the setup's own change is never the
@@ -203,18 +203,19 @@ const assignments = line => ["R", "A2"].filter(setup => line[setup])
 
 // Keep ranks ordinal and missing counts distinct from zero. The folder reader already
 // checks the common base, wave, merge and brief digest and reproduces each setup's start.
-function repeatDifferences({ A2, A }) {
+function differencesFromA(row, A) {
   const difference = key => {
-    if (!Number.isFinite(A2[key]) || !Number.isFinite(A[key])) return "-";
-    const delta = A2[key] - A[key];
+    if (!Number.isFinite(row[key]) || !Number.isFinite(A[key])) return "-";
+    const delta = row[key] - A[key];
     return delta > 0 ? `+${delta}` : fmt(delta);
   };
-  return `A2 minus A: twice ${difference("twice")}, blocking ${difference("blocking")}, fix blocking ${difference("fixBlocking")}. Blind rank (A2/A): ${fmt(A2.rank)}/${fmt(A.rank)}`;
+  return `${row.setup} minus A: twice ${difference("twice")}, blocking ${difference("blocking")}, fix blocking ${difference("fixBlocking")}. Blind rank (${row.setup}/A): ${fmt(row.rank)}/${fmt(A.rank)}`;
 }
 
 function revisedReport(rows, staged) {
   const out = ["Revised setups. Descriptive observations only. No decision on feasibility or adoption.",
     "Tool, model and effort are recorded assignments. Effective settings, PR attribution and other controls are unverified.",
+    "Twice counts heads that failed checks and were then changed. Blind ranks show places, with 1 best.",
     "A dash means unknown. Snapshot counts cover one session only. Rule bytes estimate reading. Neither demonstrates subscription savings."];
   const pairs = [];
   const table = [["line", "setup", "assigned tool/model", "effort", "added", "removed", "twice", "blocking", "fix blocking", "blind rank", "rule bytes", "later fault"]];
@@ -224,8 +225,8 @@ function revisedReport(rows, staged) {
       if (!line.A.briefMatches || !line[setup].briefMatches) gaps.push("brief");
       if (setup === "A2" && line.A.start !== line.A2.start) gaps.push("start");
       const label = `${id} ${setup} against A: ${gaps.length ? `unmatched (${gaps.join(", ")})` : "recorded labels match"}`;
-      if (setup === "A2") out.push(gaps.length ? label : `${label}. ${repeatDifferences(line)}`);
-      else pairs.push(label);
+      const section = setup === "A2" ? out : pairs;
+      section.push(gaps.length ? label : `${label}. ${differencesFromA(line[setup], line.A)}`);
     }
     for (const r of Object.values(line)) {
       table.push([id, r.setup, `${r.tool}/${r.model}`, effortOf(r), ...[r.added, r.removed, r.twice, r.blocking, r.fixBlocking, r.rank, r.read].map(fmt),
