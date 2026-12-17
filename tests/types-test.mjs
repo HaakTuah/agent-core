@@ -18,7 +18,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { parseYaml } from "../scripts/parse-yaml.mjs";
+import { fill } from "../scripts/workflow-run.mjs";
+import { scratchDir, scratchRepositories } from "../scripts/scratch-core.mjs";
 import { check, found, LANGUAGES, PYRIGHT, pyrightFound, run as compile, types } from "../scripts/types.mjs";
 import { project as stepsProject } from "../scripts/steps.mjs";
 import { pathsOf } from "../scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs";
@@ -168,6 +170,40 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
   fs.writeFileSync(path.join(dir, ".github/types-baseline.json"), JSON.stringify({ "scripts/a.mjs": { TS2339: 2 } }));
   r = run(dir);
   ok(r.code === 0 && /2 errors, none above the baseline/u.test(r.text), "a baseline of an earlier sync, keyed by path, still holds", r.text);
+}
+
+// #2948. Evaluate the actual suite's environment against a merge whose base branch moves after checkout.
+{
+  const dir = project(), { git } = scratchRepositories("types-base-");
+  const steps = parseYaml(fs.readFileSync(path.join(root, ".github/workflows/tests.yml"), "utf8")).jobs.suites.steps;
+  const step = steps.find(s => s.run?.includes("node scripts/types.mjs "));
+  const TYPES_BASE = fill(step.env.TYPES_BASE, { github: { event_name: "pull_request", base_ref: "main" } });
+  const compare = () => types([".github/types.json"], { root: dir, env: { TYPES_BASE }, own: true, install: path.join(dir, CONFIG.tool) });
+  const allow = n => fs.writeFileSync(path.join(dir, CONFIG.baseline), JSON.stringify(n ? { "scripts/a.mjs": { TS2339: n } } : {}));
+  git(dir, "init", "-q", "-b", "main");
+  allow(2);
+  git(dir, "add", ".github", "scripts");
+  git(dir, "commit", "-qm", "base");
+  git(dir, "update-ref", "refs/remotes/origin/main", "main");
+  git(dir, "checkout", "-qb", "topic");
+  git(dir, "commit", "--allow-empty", "-qm", "topic");
+  git(dir, "checkout", "-qb", "checked", "main");
+  git(dir, "merge", "--no-ff", "-qm", "checked merge", "topic");
+  ok(compare().code === 0, "an unchanged types baseline passes before main advances");
+  git(dir, "checkout", "-q", "main");
+  allow(0);
+  git(dir, "commit", "-qam", "retire two allowances");
+  git(dir, "update-ref", "refs/remotes/origin/main", "main");
+  git(dir, "checkout", "-q", "checked");
+  const same = compare();
+  ok(same.code === 0, "a later drop of two allowances on main cannot fail the checked merge (#2948)", same.err.join("\n"));
+  allow(3);
+  const raised = compare();
+  ok(raised.code === 1 && /TS2339 3 \(was 2\)/u.test(raised.err.join("\n")), "a real increase still fails against the checked merge's parent", raised.err.join("\n"));
+  allow(2);
+  git(dir, "checkout", "-q", "main~1");
+  const missing = compare();
+  ok(missing.code === 1 && /is no commit here/u.test(missing.err.join("\n")), "an unavailable parent cannot count as a successful comparison", missing.err.join("\n"));
 }
 
 // In a project: the config at .github/types.json with the tool in its copy and the baseline in checks/, as the sync's

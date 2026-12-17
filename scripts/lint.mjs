@@ -177,7 +177,7 @@ export function run(root, c, walked) {
  *  `from` is no commit here, since the comparison could not be made. */
 export function baselineAt(root, c, from) {
   const text = atCommit(from, c.baseline, root);
-  if (text === undefined) fail(ownMend`${from} is no commit here, so the baseline it holds cannot be read. Mend: fetch that branch as the workflow does (git fetch --no-tags --depth=1 origin "+refs/heads/${from.replace(/^origin\//u, "")}:refs/remotes/origin/${from.replace(/^origin\//u, "")}"), then run this check again`);
+  if (text === undefined) fail(ownMend`${from} is no commit here, so the baseline it holds cannot be read. Mend: check out the tested merge with fetch-depth 2 for HEAD^1, or fetch the specified base commit before rerunning this check`);
   if (typeof text !== "string") return null;
   try { return parseBounded(text); } catch { return null; }
 }

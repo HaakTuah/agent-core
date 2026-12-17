@@ -19,7 +19,7 @@ import { readyOnlyHolds } from "../scripts/step-checks-ready.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { keysOnce } from "../scripts/step-checks-workflow-text.mjs";
 import { LONGEST, twice, uncommented } from "../scripts/yaml-keys.mjs";
-import { loadedBy, removeScratch, root as coreRoot, scratchDir } from "../scripts/scratch-core.mjs";
+import { loadedBy, removeScratch, root as coreRoot, scratchDir, scratchRepositories } from "../scripts/scratch-core.mjs";
 import { STAGES } from "../scripts/steps-stage.mjs";
 
 let failed = 0;
@@ -598,7 +598,6 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     "node scripts/week-wait.mjs": "asks npm's registry for the date of each package a change brings",
     "node scripts/lookup.mjs .github/licences.json": "looks each new package up in npm's registry",
     'for d in . parser; do if [ -d "$d/node_modules" ]; then (cd "$d" && npm audit signatures --prefix=.); fi; done': "reads the registry's signatures",
-    'git fetch --no-tags --depth=1 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"': "fetches the base from GitHub",
     "node scripts/install.mjs mutation": "installs Stryker from npm's registry",
     "node scripts/install.mjs lint": "installs oxlint from npm's registry",
     "npm audit signatures --prefix=.": "reads the registry's signatures on Stryker's packages",
@@ -672,25 +671,55 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
       "job timing warns only past 70% with the elapsed seconds and limit, and missing time leaves the result alone (#1954)",
       JSON.stringify(runs.map(({ status, stdout, stderr }) => ({ status, stdout, stderr }))));
   }
+  // #2948. A branch can move between checkout and the checks, including on a re-run.
+  const suiteSteps = tests.jobs.suites.steps;
+  const checkout = suiteSteps.filter(s => s.uses?.startsWith("actions/checkout@"));
+  const verified = suiteSteps.findIndex(s => s.id === "verify_merge");
+  const comparisons = ["copies", "lint", "types", "unused", "choices"].filter(name => {
+    const steps = suiteSteps.filter(s => s.run?.includes(`node scripts/${name}.mjs`));
+    return steps.length !== 1 || suiteSteps.indexOf(steps[0]) <= verified || steps[0].env?.[`${name.toUpperCase()}_BASE`] !== "${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}";
+  });
+  ok(checkout.length === 1 && !checkout[0].with.ref && checkout[0].with["fetch-depth"] === 2 && checkout[0].with["persist-credentials"] === false
+    && verified > suiteSteps.indexOf(checkout[0]) && !comparisons.length && !suiteSteps.some(s => /git fetch /u.test(s.run)),
+    "each PR comparison uses the checked merge's first parent without fetching a moving branch, and has no base on other events", comparisons.join(", "));
+  if (verified >= 0) {
+    const { git, fresh, env } = scratchRepositories("checked-merge-"), dir = fresh("repo");
+    const verify = suiteSteps[verified];
+    const check = (merge, head) => spawnSync("bash", ["-eo", "pipefail", "-c", verify.run], {
+      cwd: dir, encoding: "utf8", env: { ...env, GITHUB_SHA: merge, PR_HEAD: head },
+    });
+    const refused = r => r.status === 1 && /Mend:/u.test(r.stdout + r.stderr);
+    git(dir, "commit", "-qm", "base", "--allow-empty");
+    const parent = git(dir, "rev-parse", "HEAD"), missing = check(parent, parent);
+    git(dir, "checkout", "-qb", "topic");
+    git(dir, "commit", "-qm", "topic", "--allow-empty");
+    const topic = git(dir, "rev-parse", "HEAD"), head = check(topic, parent);
+    git(dir, "checkout", "-q", "main");
+    git(dir, "merge", "-qm", "merge", "--no-ff", "topic");
+    const merge = git(dir, "rev-parse", "HEAD");
+    ok(check(merge, topic).status === 0 && refused(missing) && refused(head),
+      "the suites require a merge with both parents available, rejecting a missing base or a branch head with a mend");
+    ok(verify.env?.PR_HEAD === "${{ github.event.pull_request.head.sha }}" && refused(check(parent, topic)) && refused(check(merge, merge)),
+      "the checkout must match the event's merge and its second parent must match the PR head, even if the head is a merge");
+  }
   // (#1296: onPullRequest in strength.mjs can run the tool on changed lines, watched lines and pending lines.
   // Read the actual jobs and conditions, including the self-test's selection and the signature check's prerequisite.)
-  const suiteSteps = tests.jobs.suites.steps;
-  const mutation = suiteSteps.filter(s => /git fetch |install\.mjs mutation$|^npm audit signatures --prefix=\.$|stryker-test\.mjs|scripts\/strength\.mjs/u.test(s.run));
+  const mutation = suiteSteps.filter(s => s.id === "verify_merge" || /git fetch |install\.mjs mutation$|^npm audit signatures --prefix=\.$|stryker-test\.mjs|scripts\/strength\.mjs/u.test(s.run));
   const [base, install, signatures, self, strength] = mutation;
-  ok(mutation.length === 5 && base.env?.BASE === "${{ github.base_ref }}" && install.id === "mutation"
+  ok(mutation.length === 5 && base.id === "verify_merge" && !base.shell && install.id === "mutation"
     && signatures["working-directory"] === "tests/mutation" && self.run === "node tests/stryker-test.mjs --tool tests/mutation"
-    && strength.env?.STRENGTH_BASE === "origin/${{ github.base_ref }}" && strength.env.MUTATE_BUDGET === "240"
+    && strength.env?.STRENGTH_BASE === "HEAD^1" && strength.env.MUTATE_BUDGET === "240"
     && mutation.every(s => !s["continue-on-error"]) && passedStep.run.includes("select.mjs .github/shape.json --env RUN")
     && suiteSteps.indexOf(passedStep) < suiteSteps.indexOf(base),
-    "the suites select tests and fetch the base before installing Stryker, checking its signatures, testing it and measuring strength against that base", JSON.stringify(mutation));
+    "the suites select tests and verify the checked merge before installing Stryker, checking its signatures, testing it and measuring strength against that base", JSON.stringify(mutation));
   const mismatches = [], limits = [];
   for (const event of ["pull_request", "push", "schedule", "workflow_dispatch"]) for (const matrix of jobs(event)) {
     const windows = matrix.os === "windows-latest", pull = event === "pull_request" && !windows && matrix.node === ".node-version";
-    const measures = pull && matrix.parts === "writes", fetches = measures || (pull && matrix.parts === "rest");
+    const measures = pull && matrix.parts === "writes", verifies = measures || (pull && matrix.parts === "rest");
     const runs = (step, { RUN = "all", outcome = "success", cancelled = false, failed = false } = {}) => holds(step.if, {
       matrix, github: { event_name: event }, runner: { os: windows ? "Windows" : "Linux" }, env: { RUN }, steps: { mutation: { outcome } },
     }, { failed, cancelled });
-    const eligible = s => s === base ? fetches : measures;
+    const eligible = s => s === base ? verifies : measures;
     if ((measures && !runs(passedStep)) || mutation.some(s => runs(s) !== eligible(s) || runs(s, { failed: true }) !== eligible(s) || runs(s, { cancelled: true }))
       || runs(signatures, { outcome: "failure", failed: true }) || runs(self, { RUN: " tests/stryker-test.mjs " }) !== measures
       || runs(self, { RUN: " tests/strength-test.mjs " }) || [install, signatures, strength].some(s => runs(s, { RUN: "none" }) !== measures))
@@ -699,7 +728,7 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     const expected = windows ? 30 : runs(strength) ? 15 + 3 * Number(strength.env.MUTATE_BUDGET) / 60 + 3 : pull && matrix.parts === "third" ? 22 : 15;
     if (minutes !== expected) limits.push({ event, matrix, minutes, expected });
   }
-  ok(!mismatches.length, "only writes on the Linux pull request pin runs all four strength steps, with the base also fetched for rest (#1296)", JSON.stringify(mismatches));
+  ok(!mismatches.length, "only writes on the Linux pull request pin runs all four strength steps, with the merge also verified for rest (#1296)", JSON.stringify(mismatches));
   ok(!limits.length, "only the strength job adds three tool budgets and three minutes of setup to its suites' time, keeping the Windows and base-test limits (#1296)", JSON.stringify(limits));
   // (the archive the tests' set-up fetches for the personal-terms check's tests is the one that check pins: its version and
   // the SHA-256 of its Linux x64 archive, written in both, so a new pin there fails here until the script follows)
