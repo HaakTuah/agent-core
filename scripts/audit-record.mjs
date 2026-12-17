@@ -1,6 +1,9 @@
 // A new audit by a reader (#558, tasks/cleaning.md). Only the dose's record identifies this kind of
 // report. The audits folder also holds other readings and older reports with different questions.
 // Shared with dose.mjs and strength.mjs so the check reads exactly the records their writers name.
+// Last line: yes
+// Done: Refuse a new dose record without its dated report, unrelated changes beyond the report,
+// record and configured strength baseline, and missing or off-scale scores in unambiguous answers.
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { seen, parseBounded, inProject } from "./guards.mjs";

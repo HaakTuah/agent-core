@@ -14,6 +14,9 @@
 //     a name that two such files declare.
 //   - a line of a comment that marks a change, by the marks of shape-readers.mjs and the config's "changes", counted by
 //     file and mark (tasks/code-shape.md, "A comment says why the code is so, never what changed"; #458).
+// Last line: yes
+// Done: Reject new shape breaches, unsupported baseline changes and, against SHAPE_BASE, failures
+// of the report, score and file checks for a new audit in audit-record.mjs.
 // What stood before is in the baseline ("baseline", a file the project keeps), and never fails: a listed function may
 // shrink and may not grow, and a listed import may go. The baseline only shrinks: against the branch a pull request
 // merges into (SHAPE_BASE, set by the workflow) an entry may join only where it stood on that branch already, as this
