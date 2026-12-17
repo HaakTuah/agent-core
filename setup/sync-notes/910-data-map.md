@@ -1,0 +1,1 @@
+- **17 December 2026, the optional data map check.** No action on sync. To check a project's own observations against docs/users-data.md, see "Data map" in `core/setup/reference-checks.md`. The check adds no job and leaves the project's files alone.

@@ -11,6 +11,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    shape and refuse where it fails, as floor topic 5 asks, its hostile tests trying each case. Each answers in 5 s at
    most, as its hostile tests time it (`scripts/hostile.mjs`), and each JSON it parses is nested 200 deep at most
    (`scripts/guards.mjs`); its limits name what it reads beyond that.
+   - the project's data map and observation report (`scripts/data-map.mjs`). Limits: 1 MiB per regular
+     file, a report path of 256 characters, a run ID of 128, names of 256 and needs of 512. All entries
+     within the byte limit, first 10 missing positions shown. Hostile tests: `tests/data-map-test.mjs`.
    - the project's optional speed budget at the base and in the checkout and the project's measurements
      on standard input (`scripts/speed-budget.mjs`). Limits: 1 MiB per input, 100 costs each, 10,000 samples
      per cost up to 9,007,199,254,740,991, names up to 64 characters, labels up to 120, base revision up to

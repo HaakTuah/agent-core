@@ -56,6 +56,46 @@ For the part each check plays, see [what each check leaves out](../README.md#wha
   workflow after its own tool, which holds what that tool found against a baseline in the shape check's form, which
   only shrinks (the *screen checks*; `kinds/screens.md`, "What holds it"). The core runs it nowhere by itself.
 
+## Data map
+
+Optional. First review what the product already does (`tasks/users-data.md`). Keep the project's
+docs/users-data.md as the baseline. For example, put these declarations and their needs at the
+very start of the file, keeping the project's prose about data, destinations and retention below.
+
+```md
+---
+{
+  "addresses": {"role:catalogue": "fetch listings"},
+  "keys": {"theme": "remember the chosen colours"},
+  "files": {"cache/items": "show listings offline"}
+}
+---
+```
+
+In an existing unprivileged test, give the project's observer a fresh run ID, for example
+`node -p "crypto.randomUUID()"`. Use synthetic fixtures. Have it write a new, ignored local
+report like this, replacing the example ID. Write `complete` as true only after a successful
+capture of every contact and device write in that run. Use empty lists for observed absence.
+If any category went unobserved, leave the run incomplete.
+
+```json
+{"run":"test-37","complete":true,"addresses":["role:catalogue"],"keys":["theme"],"files":["cache/items"]}
+```
+
+On success run `node core/scripts/data-map.mjs observed.json test-37` from the project root,
+passing the fresh ID given to the observer. Reusing an ID can admit stale results.
+Discard the report afterwards. Missing inputs,
+an incomplete capture, a different ID or any unlisted name fails. Positions start at zero.
+Matching is exact within each category. A match proves nothing about unexercised behaviour,
+the observer's accuracy, consent or what data was sent.
+
+Use public addresses and distinct roles for private hosts. Keep the same spelling across runs. Give any sensitive or
+unsupported name a distinct safe alias before writing either file. Never include user data,
+values, credentials, queries or personal paths. Names use ASCII letters, digits, underscores,
+dots and hyphens, with colons and slashes allowed after the first character. Avoid drive prefixes
+and parent segments. Each file is UTF-8 up to 1 MiB. Use at most 256 characters per name
+and 512 per plain-text need.
+
 ## Speed budget
 
 Off until the project chooses a fixed run. Use the existing build or test harness.
