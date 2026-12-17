@@ -220,6 +220,18 @@ const commits = {
     fs.rmSync(path.join(tasks, "ignored.md"));
     ok(moved(duplicated), "a single destination cannot inherit a mark from duplicated source rules");
 
+    const rewrap = text => text.replace("before recording", "before\n  recording");
+    write("a.md", rewrap(together));
+    ok(check(read)?.keys?.join() === key, "rewrapping the original cannot also cover a copy at a new key");
+    write("a.md", together);
+    write("b.md", "");
+    write("ignored.md", rewrap(separate));
+    const repeated = record(day, tmp);
+    fs.rmSync(path.join(tasks, "ignored.md"));
+    write("a.md", logs);
+    write("b.md", separate);
+    ok(check(repeated)?.keys?.join() === key, "a rewrapped source copy defeats transfer even when it was excluded");
+
     for (const [why, changed] of [
       ["a changed module title", separate.replace("Checks", "Private projects")],
       ["a conditional opening", separate.replace("Read for", "Read only for")],
@@ -291,6 +303,13 @@ const commits = {
       ok(error.includes(key) && fs.readFileSync(saved, "utf8") === before,
         why + " cannot be recorded by answering only the unrelated new rule", error);
     };
+    write("a.md", separate);
+    write("b.md", "");
+    const oneCopy = record(day, tmp);
+    write("a.md", rewrap(separate));
+    write("b.md", separate);
+    await incomplete(oneCopy, "a copy whose original was rewrapped");
+
     for (const [instruction, after] of [
       ["Run the suite named by the next rule.", false],
       ["Repeat the first rule with coverage enabled.", true],

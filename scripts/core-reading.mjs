@@ -111,12 +111,11 @@ function extractions(text) {
 
 const moveMark = (file, text) => digest([path.posix.dirname(file), text]);
 function evidence(all, root) {
-  const counts = new Map(), documents = new Map();
-  for (const r of all) {
-    documents.set(r.file, r.document);
-    counts.set(r.text, (counts.get(r.text) ?? 0) + 1);
-  }
-  for (const r of all) if (counts.get(r.text) !== 1) documents.delete(r.file);
+  // A rewrapped original still claims its mark. Count bodies with the same whitespace handling.
+  const counts = new Map(), documents = new Map(all.map(r => [r.file, r.document]));
+  const bodies = all.map(r => fingerprint(r.text));
+  for (const body of bodies) counts.set(body, (counts.get(body) ?? 0) + 1);
+  for (const [i, r] of all.entries()) if (counts.get(bodies[i]) !== 1) documents.delete(r.file);
   const moves = new Map(), files = new Map(), folders = new Map();
   for (const [file, text] of documents) {
     if (!text) continue;
