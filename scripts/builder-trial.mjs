@@ -17,10 +17,11 @@
 // over the pull requests it could be read for. Then, for each kind, on findings, rounds and bugs alone, whether the
 // first group comes out worse than the second: its mean above the other's by more than twice the standard error of
 // the difference. The bug fixes' verdicts decided the first trial, since tests were Sonnet's already; in the second,
-// each kind's verdicts decide its own lane. Where each trial stands, and the day the second started, the rule says.
+// each kind's verdicts decided its own lane. For its start and verdicts see archive/instructions/issue-767.4.md.
+// --through includes the named merge on the default branch's first-parent line and excludes all later merges.
 // It reads; it writes nothing. Git, gh and Node's own modules.
 //
-//   node core/scripts/builder-trial.mjs [--since YYYY-MM-DD] [--effort --since YYYY-MM-DD] [--owner login]
+//   node core/scripts/builder-trial.mjs [--since YYYY-MM-DD] [--effort --since YYYY-MM-DD] [--through SHA] [--owner login]
 //
 // #2463's arms, which read each pull request as these trials do: cheaper-trial.mjs, beside this file.
 import { DAY, grid, priced, reading, readings } from "./core-cost.mjs";
@@ -164,10 +165,20 @@ export function readAll(since, by, fail) {
     bugSet: new Set(g.labelled.map(b => b.number)), tied: bugs(g.issues, g.issueComments, new Map(g.merged.map(m => [m.number, m])), g.owner).byPull };
 }
 
+// gather keeps git log's newest-first order, even for several merges on the same day.
+export function trialMerges(merged, args, fail) {
+  const flag = args.indexOf("--through");
+  if (flag < 0) return merged;
+  const end = merged.findIndex(m => m.sha === args[flag + 1]);
+  if (end < 0) return fail("--through needs the full SHA of a first-parent merge in the range from --since");
+  return merged.slice(end);
+}
+
 function main(args) {
   const fail = msg => { console.error(`FAIL: ${msg}`); process.exit(1); };
   const { mode, since, by } = options(args, fail), read = readAll(since, by, fail);
-  console.log(print(read.repo, since, read.merged.map(m => trialRow(m, mode, read)).filter(Boolean), mode));
+  const merged = trialMerges(read.merged, args, fail);
+  console.log(print(read.repo, since, merged.map(m => trialRow(m, mode, read)).filter(Boolean), mode));
 }
 
 if (started(import.meta.url)) main(process.argv.slice(2));

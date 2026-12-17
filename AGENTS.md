@@ -108,7 +108,7 @@ The main lane follows file order.
   review (#1339). Held by nothing yet.
 - **A bug fix and a rework of tests are built on Sonnet** (#767). By default, where "The builders" of
   `roles/orchestrator.md` picks Claude for a line that fixes a bug or reworks tests, the orchestrator starts its builder
-  on Sonnet, at high for a bug fix and at medium for a rework of tests, as Claude's part (`tools/claude.md`) gives it; a
+  on Sonnet at high for bugs (even in tests), at medium for other test rework (`tools/claude.md`). A
   line that writes or changes a rule, touches security or reads a format another publisher defines stays on Opus at
   high. The one condition that changes it: while #2463's arms run, from 10 December 2026, the orchestrator starts in
   turn such a builder on Haiku at high or as above, and that of a line changing only scripts, checks or records, no rule
@@ -119,9 +119,9 @@ The main lane follows file order.
   `--helper`). Each arm's kinds are read, and it ends, as `scripts/cheaper-trial.mjs` prints, its result built in its
   own pull request. It does not mean the order of "The builders" changes; nor that a Haiku or Sonnet builder decides
   what needs judgement (`tools/claude.md`, "Who to call"); nor that a design check, or a review of a rule or of what
-  runs with power, leaves Opus at high; nor that it reaches another tool's part. Reason: Sonnet proved no worse within
-  noise for these (#767), and no one had measured where the cheaper models' threshold lies, nor what the reviews cost
-  (#2463). Held in part by `tests/review-record-test.mjs` and `tests/cheaper-trial-test.mjs`
+  runs with power, leaves Opus at high; nor that it reaches another tool's part.
+  Reason: trials settled model and effort (#1023, #767) but left cheaper models and review costs untested (#2463).
+  Held in part by `tests/review-record-test.mjs` and `tests/cheaper-trial-test.mjs`
   for the counts by builder or reviewer from the review record and cost lines, with nothing yet checking which
   model and effort the orchestrator starts.
 - **An orchestrator may work the file** when the owner starts it or directs the adviser to

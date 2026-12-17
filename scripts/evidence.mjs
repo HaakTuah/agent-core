@@ -52,7 +52,9 @@ export const MEASURES = [
   { title: "What a merged pull request cost", script: "core-cost.mjs", args: month => ["--since", `${before(month)}-01`, "--cost"] },
   { title: "The effect of each rule pruned", script: "pruning.mjs", args: () => ["--effect"] },
   { title: "The first trial of how the builders are run: Sonnet beside Opus", script: "builder-trial.mjs", args: () => [] },
-  { title: "The second trial: Sonnet at medium effort beside high", script: "builder-trial.mjs", args: () => ["--effort", "--since", "2026-11-20"],
+  // The deciding run on #767 (issuecomment-7572050093) used this tip, before later merges that day.
+  { title: "The second trial: Sonnet at medium effort beside high", script: "builder-trial.mjs",
+    args: () => ["--effort", "--since", "2026-11-20", "--through", "a32b9e76c760638872d6a5a0ac1ae5ba5dee2de1"],
     note: "The trials of the workflow's own settings (#1052) have no record yet; their results join here once a script reads them." },
   { title: "The checks that ask a small model, and how often they are right", script: "model-check.mjs", args: () => ["--accuracy"] },
 ];

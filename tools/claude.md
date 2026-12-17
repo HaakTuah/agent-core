@@ -3,7 +3,7 @@
 Read by the tool `claude` at the start of every task.
 
 Anthropic's models, read on 18 November 2026:
-strongest, Opus; middle, Sonnet (also bug fixes) and test rework at medium; light, Haiku;
+strongest, Opus; middle, Sonnet (bug fixes at high, other test rework at medium); light, Haiku;
 scarce top, Fable (xhigh for final escalation if at high).
 
 - **Pass both model and effort** to each session or helper you start, save a helper whose
