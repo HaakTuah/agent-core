@@ -57,13 +57,13 @@ export function watchTurn() {
 // A narrow offline trace, never a client or hook qualification. The first message
 // answers the turn/start request whose ID is the controller's fresh attempt.
 // Only the two fixture answers have a meaning here. Never classify free-form prose.
-export function readTurn(events, { attempt, threadId, brief, reserve }) {
+export function readTurn(events, { attempt, threadId, turnId, brief }) {
   check(Array.isArray(events) && events.length > 0 && events.length <= 512);
   check(validId(attempt) && validId(threadId) && typeof brief === "string" && brief);
   const watch = watchTurn();
   const [reply, ...messages] = events;
   const turn = reply.result.turn;
-  reserve(turn.id);
+  check(turn.id === turnId);
   check(same(reply, { id: attempt, result: { turn } }) && same(turn.items, []));
   watch.start(turn);
   let user, answer, rested = false;

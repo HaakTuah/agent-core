@@ -14,7 +14,7 @@ function read(change) {
   const { events } = receiver.run(privateText);
   const turnId = events[0].result.turn.id;
   change(events);
-  return readTurn(events, { attempt: context.attempt, threadId, brief: privateText, reserve: id => assert.equal(id, turnId) });
+  return readTurn(events, { attempt: context.attempt, threadId, turnId, brief: privateText });
 }
 const rejectEvents = change => assert.throws(() => read(change));
 assert.equal(read(() => {}), "completed");
@@ -80,7 +80,19 @@ async function replay(prepare) {
 
 // Reserve a stale session before delivery, and a stale turn even on a different
 // valid thread after the first turn failed partway through.
-for (const duplicateId of ["thread", "turn"]) {
+let touchedTail = false;
+for (const rejectFirst of [
+  null,
+  data => data.events.pop(),
+  data => { data.model = "wrong"; },
+  data => { data.worker = "wrong"; },
+  data => { data.unexpected = true; },
+  data => {
+    data.events.length = 513;
+    Object.defineProperty(data.events, 1, { get() { touchedTail = true; throw new Error(); } });
+  },
+]) {
+  const thread = !rejectFirst;
   let first;
   const report = await replay(context => {
     const w = simulatedWorker(context);
@@ -88,15 +100,18 @@ for (const duplicateId of ["thread", "turn"]) {
       ...w,
       inspect() {
         const data = w.inspect();
-        if (duplicateId === "thread") data.thread.id = first ??= data.thread.id;
+        if (thread) data.thread.id = first ??= data.thread.id;
         return data;
       },
       run(text) {
         const data = w.run(text);
-        if (duplicateId === "turn") {
+        if (rejectFirst) {
           const events = data.events;
-          if (!first) events.pop();
-          first ??= events[0].result.turn.id;
+          if (!first) {
+            first = events[0].result.turn.id;
+            rejectFirst(data);
+            return data;
+          }
           events[0].result.turn.id = first;
           for (const i of [2, 6]) events[i].params.turn.id = first;
           for (const i of [3, 4, 5]) events[i].params.turnId = first;
@@ -105,11 +120,12 @@ for (const duplicateId of ["thread", "turn"]) {
       },
     };
   });
-  const thread = duplicateId === "thread";
   assert.equal(report.counts.observed, thread ? 1 : 0);
   assert.equal(report.counts.withheld, thread ? 18 : 0);
   assert.ok(report.rows.slice(1).every(r => r.stage === (thread ? "qualification" : "execution") && r.cleaned));
 }
+
+assert.equal(touchedTail, false);
 
 for (const inspect of [
   e => { e.worker = "x".repeat(129); }, e => { e.thread.id = "x".repeat(129); },

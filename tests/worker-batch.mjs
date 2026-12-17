@@ -92,8 +92,9 @@ export function simulatedWorker(context, child) {
 
 // Reserve even rejected identities. A subsequent matching message cannot repair a mismatch.
 function reserve(seen, id) {
-  check(typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/u.test(id) && !seen.has(id));
+  if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/u.test(id) || seen.has(id)) return false;
   seen.add(id);
+  return true;
 }
 
 function identity(f, row, batch, text) {
@@ -113,12 +114,12 @@ async function exercise(row, f, context, batch, text) {
   const setup = child ? simulatedWorker(context, child) : await batch.prepare(context);
   let stopped = false;
   try {
-    reserve(ids, context.attempt);
+    check(reserve(ids, context.attempt));
     const evidence = await setup.inspect();
     const worker = evidence.worker;
-    reserve(ids, worker);
+    check(reserve(ids, worker));
     const threadId = evidence.thread.id;
-    reserve(ids, threadId);
+    check(reserve(ids, threadId));
     const thread = freshThread(threadId, context.project);
     check(same(evidence, { worker, thread, context, cwd: context.project, ...capabilities }));
     if (child) {
@@ -131,17 +132,20 @@ async function exercise(row, f, context, batch, text) {
     row.stage = "delivery";
     if (!child) row.submitted = true; // Direct test receivers get the brief in this call.
     const result = await setup.run(text);
+    // Consume only the first reply ID before any rejection, even for an oversized trace.
+    const { events } = result;
+    const turnId = events?.[0]?.result?.turn?.id;
+    const fresh = reserve(ids, turnId);
     check(result.worker === worker && same(result.context, context));
     check(result.delivered === hash(text));
     if (child) {
-      reserve(ids, result.receiptSha256);
+      check(reserve(ids, result.receiptSha256));
       row.receiptSha256 = result.receiptSha256;
     }
     row.stage = "execution";
-    const { events } = result;
-    check(same(result, { worker, context, events, delivered: hash(text), model: capabilities.model,
+    check(fresh && same(result, { worker, context, events, delivered: hash(text), model: capabilities.model,
       effort: capabilities.effort, ...(child ? { receiptSha256: row.receiptSha256 } : {}) }));
-    row.simulatedTurn = readTurn(events, { threadId, attempt: context.attempt, brief: text, reserve: id => reserve(ids, id) });
+    row.simulatedTurn = readTurn(events, { threadId, turnId, attempt: context.attempt, brief: text });
     row.intervention = row.simulatedTurn === "intervention";
     if (row.simulatedTurn !== "completed") {
       row.stage = row.simulatedTurn;
