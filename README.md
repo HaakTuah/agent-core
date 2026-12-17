@@ -509,7 +509,10 @@ No live client has been qualified by these exchanges.
 
 After delivery the controller sends the pilot's `turn/start` request to the in-memory
 stand-in, with the attempt ID, assigned thread, no environments and only the generated
-brief. It reads a separate bounded JSON stream for the turn. A lost turn identity,
+brief. One JSON stream stays open from preflight through the turn. The controller
+requires all nine setup messages and a clean line boundary before delivery. Each
+phase accepts up to 1 MiB of server output. The turn trace allows 512 messages,
+including the controller's reply on `relay`. A lost turn identity,
 conflicting thread or turn ID, or unreadable stream withholds subsequent briefs.
 A delivery receipt alone cannot establish execution.
 

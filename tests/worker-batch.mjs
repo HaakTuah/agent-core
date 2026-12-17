@@ -4,29 +4,25 @@
 // fresh worker and sealed fixture. Discard the reader's answer. Stop on uncertain cleanup.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { EventEmitter } from "node:events";
 import path from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { isDeepStrictEqual as same } from "node:util";
 import { parseBounded } from "../scripts/guards.mjs";
 import { coreText } from "../scripts/own-read.mjs";
 import { RECORD } from "../scripts/pruning-record.mjs";
-import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { brief, CASES } from "../scripts/staged.mjs";
 import { URL } from "../scripts/staged/scratch.mjs";
 import { started } from "../scripts/started.mjs";
-import { threadWireTotal } from "../scripts/usage.mjs";
 import { core } from "./qualify-local-fixture.mjs";
-import { budget, off, preflight } from "./worker-client.mjs";
 import { checkEffects, openFixture } from "./worker-fixture.mjs";
 import { guardControls } from "./worker-guard.mjs";
 import { controllerReads } from "./worker-reads.mjs";
 import { hash } from "./worker-receipt.mjs";
 import { transport } from "./worker-transport.mjs";
 import { SETUP_LIMIT, readSession, reserveSession } from "./worker-context.mjs";
-import { TURN_MESSAGES, readTurn, stampExchange, turnRequest, usageEvidence } from "./worker-turn.mjs";
+import { identityId, simulateClient } from "./worker-stream.mjs";
+import { readTurn, turnRequest, usageEvidence } from "./worker-turn.mjs";
 
-const identityId = id => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/u.test(id);
 const revisionId = value => typeof value === "string" && /^[0-9a-f]{40}$/u.test(value) && !/^0+$/u.test(value);
 function check(condition) { if (!condition) throw new Error(); }
 
@@ -58,138 +54,35 @@ const capabilities = {
   choicesPreserved: true, feedback: true,
 };
 
-// This trace comes from the in-memory receiver. The Node child separately proves
-// transport. Neither its digest nor any flag from the receiver can stand in for events.
-function syntheticEvents({ id: attempt, method, params: { threadId, input } }, stamp) {
-  check(method === "turn/start");
-  const [{ text }] = input;
-  const turn = { id: randomUUID(), status: "inProgress", error: null, items: [] };
-  const action = stamp ? stampExchange({ attempt, threadId, turnId: turn.id, brief: text }) : null;
-  const thread = (method, fields) => ({ method, params: { threadId, ...fields } });
-  const event = (method, fields) => thread(method, { turnId: turn.id, ...fields });
-  return [
-    { id: attempt, result: { turn } },
-    thread("thread/status/changed", { status: { type: "active", activeFlags: [] } }),
-    thread("turn/started", { turn: { ...turn } }),
-    event("item/completed", { item: { type: "userMessage", id: "u", content: [{ type: "text", text }] } }),
-    ...(action?.events.filter(event => !event.result) ?? []),
-    event("item/completed", { item: { type: "agentMessage", id: "a", phase: "final_answer",
-      text: action?.receipt ?? "synthetic completion" } }),
-    event("thread/tokenUsage/updated", { tokenUsage: { total: { inputTokens: 55, outputTokens: 12, totalTokens: 67 } } }),
-    thread("turn/completed", { turn: { ...turn, status: "completed" } }),
-    thread("thread/status/changed", { status: { type: "idle" } }),
-  ];
-}
-
-function syntheticSession({ project: cwd, base, attempt, name }, threadId, worker, wire) {
-  const prefix = attempt + "-" + worker;
-  const projectId = randomUUID();
-  const project = { id: projectId, roots: [{ path: cwd }], name: "fixture", metadata: {}, createdAt: 1, updatedAt: 1 };
-  const model = { model: requested.model, reasoningEffort: requested.effort, modelProvider: "openai" };
-  const thread = {
-    id: threadId, sessionId: threadId, cwd, projectId, ...model, cliVersion: "0.0.0",
-    gitInfo: { sha: base, branch: "main", originUrl: URL }, status: { type: "idle" }, turns: [], environments: [],
-    ephemeral: true, historyMode: "legacy", canAcceptDirectInput: true, source: "appServer",
-    forkedFromId: null, parentThreadId: null, attachedToThreadId: null, preview: "", createdAt: 1, updatedAt: 1,
-  };
-  const start = {
-    thread, cwd, ...model, runtimeWorkspaceRoots: [cwd], instructionSources: [path.join(cwd, "AGENTS.md")],
-    approvalPolicy: "never", approvalsReviewer: "user", activePermissionProfile: { id: ":workspace", extends: null },
-    sandbox: { type: "workspaceWrite", writableRoots: [], networkAccess: false, excludeSlashTmp: true, excludeTmpdirEnvVar: true },
-  };
-  const features = Object.fromEntries(off.map(name => [name, false]));
-  const windows = process.platform === "win32";
-  const replies = {
-    initialize: { platformOs: windows ? "windows" : "linux", platformFamily: windows ? "windows" : "unix",
-      userAgent: "fixture_qualification/0.0.0", codexHome: path.join(cwd, ".synthetic") },
-    "account/read": { account: { type: "chatgpt", email: null, planType: "unknown" }, requiresOpenaiAuth: true },
-    "config/read": { origins: {}, config: { web_search: "disabled", features: { ...features, shell_tool: true, rollout_budget: budget } } },
-    "project/read": { project }, "thread/start": start, "thread/read": { thread },
-    "mcpServerStatus/list": { data: [], nextCursor: null },
-    "hooks/list": { data: [{ cwd, errors: [], warnings: [], hooks: [] }] },
-  };
-  const requests = [];
-  const receive = preflight(cwd, message => requests.push(message), {}, { prefix, projectId, requested: requestFor(name) });
-  let ready;
-  function respond({ id, method }) {
-    const result = replies[method];
-    const messages = id === undefined ? [] : [{ id, result }];
-    if (method === "thread/start") messages.push({ method: "thread/started", emittedAtMs: 1000, params: { thread: result.thread } });
-    return messages;
-  }
-  const complete = exchange(requests, respond, wire, 9, message => {
-    check(!ready);
-    ready = receive(message);
-  });
-  return complete && ready ? ready : null;
-}
-
-// Drain each bounded stream. An interrupted response can lose identities
-// just like a malformed tail, even after an apparently complete reply.
-function exchange(requests, respond, wire, limit, receive) {
-  const stdout = new EventEmitter();
-  let failed = false;
-  const output = readAppServer(stdout, limit, receive, () => failed, () => { failed = true; });
-  try {
-    for (const request of requests) {
-      if (failed) break;
-      const messages = respond(parseBounded(JSON.stringify(request)));
-      const data = messages.map(m => JSON.stringify(m) + "\n").join("");
-      stdout.emit("data", Buffer.from(wire ? wire(request, data) : data));
-    }
-    stdout.emit("end");
-    return !failed && output.complete();
-  } catch { return false; }
-}
-
-function syntheticTurn({ attempt, name }, threadId, brief, wire) {
-  const request = turnRequest(attempt, threadId, brief);
-  const { stamp } = requestFor(name);
-  const events = [];
-  let turnId;
-  const complete = exchange([request], message => syntheticEvents(message, stamp), wire, TURN_MESSAGES, (message, line) => {
-    if (!events.length) {
-      turnId = message.result?.turn?.id;
-      check(identityId(turnId));
-    } else {
-      const { params } = message;
-      check(params.threadId === threadId && message.result === undefined);
-      if (params.turn !== undefined) check(params.turn.id === turnId);
-      if (params.turnId !== undefined || (params.turn === undefined && message.method !== "thread/status/changed"))
-        check(params.turnId === turnId);
-    }
-    if (message.method === "thread/tokenUsage/updated" && message.params?.tokenUsage?.total)
-      message.params.tokenUsage.total = threadWireTotal(line);
-    events.push(message);
-    // The stamp reply travels in the opposite direction. Never take it from the server.
-    if (stamp && message.method === "item/tool/call") {
-      const [, call, reply] = stampExchange({ attempt, threadId, turnId, brief }).events;
-      check(same(message, call));
-      events.push(reply);
-    }
-  });
-  return { request, events, wireComplete: complete && events.length > 0 };
-}
-
 export function simulatedWorker(context, child, wire) {
-  let worker, ready;
+  let worker, client, phase = "new";
   function inspected(id) {
+    check(phase === "inspecting");
     worker = id;
-    ready = syntheticSession(context, randomUUID(), worker, wire);
-    return { worker, context, session: ready?.session ?? null, ...capabilities };
+    client = simulateClient(context, worker, requestFor(context.name), wire);
+    if (client.session) phase = "inspected";
+    return { worker, context, session: client.session, ...capabilities };
+  }
+  function inspect() {
+    check(phase === "new");
+    phase = "inspecting";
+    return child ? child.inspect().then(inspected) : inspected(randomUUID());
   }
   function run(text) {
+    check(phase === "inspected");
+    phase = "submitted";
     function reply(delivered, receipt = {}) {
-      return { worker, context, ...syntheticTurn(context, ready.threadId, text, wire), ...requested, delivered, ...receipt };
+      return { worker, context, ...client.turn(text), ...requested, delivered, ...receipt };
     }
     if (!child) return reply(hash(text));
     return child.run(text).then(({ delivered, turn }) => reply(delivered, { receiptSha256: turn }));
   }
-  return {
-    inspect: () => child ? child.inspect().then(inspected) : inspected(randomUUID()),
-    run,
-    dispose: () => child ? child.dispose() : true,
-  };
+  function dispose() {
+    phase = "disposed";
+    client?.close();
+    return child ? child.dispose() : true;
+  }
+  return { inspect, run, dispose };
 }
 
 // Reserve even rejected identities. A subsequent matching message cannot repair a mismatch.

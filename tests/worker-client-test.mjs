@@ -222,3 +222,58 @@ for (const interrupt of [
   data => data.slice(0, -1), data => data + "{", data => padded(data, 513),
 ]) await turnFault(interrupt, "incomplete", 18);
 console.log("ok   lost turn identity or unread tail holds later deliveries, including after apparent completion");
+
+// A second decoder would silently eat a fresh byte order mark before turn/start.
+await turnFault(data => "\uFEFF" + data, "unknown", 18);
+for (const tail of ['{"id":"early","result":{"turn":{"id":"t"}}}\n', Buffer.of(0xe2, 0x82)])
+  await withheld((method, data) => method === "hooks/list" ? Buffer.concat([Buffer.from(data), Buffer.from(tail)]) : data);
+await withheld(modify("hooks/list", result => { result.turn = { id: privateText }; }));
+let late;
+const replayed = await batch((method, data) => {
+  if (method === "hooks/list") late = data;
+  return method === "turn/start" ? data + late : data;
+});
+assert.equal(replayed.report.counts.observed, 0);
+assert.equal(replayed.report.counts.submitted, 1);
+assert.equal(replayed.report.rows[0].simulatedUsage.state, "incomplete");
+console.log("ok   one decoder rejects early turns, unfinished UTF-8 and late setup replies");
+
+// Setup and turn each get their own MiB, even when the last byte is a delimiter.
+for (const overflow of ["neither", "setup", "turn"]) {
+  let bytes = 0, first = true;
+  const { report } = await batch((method, data) => {
+    if (!first) return data;
+    bytes += Buffer.byteLength(data);
+    if (method !== "hooks/list" && method !== "turn/start") return data;
+    const phase = method === "hooks/list" ? "setup" : "turn";
+    const extra = " ".repeat(MIB - bytes + Number(overflow === phase));
+    bytes = 0;
+    if (phase === "turn" || overflow === phase) first = false;
+    return extra + data;
+  });
+  assert.equal(report.counts.submitted, overflow === "neither" ? 19 : overflow === "setup" ? 0 : 1);
+  assert.equal(report.counts.observed, overflow === "neither" ? 19 : 0);
+}
+console.log("ok   separate byte limits on both sides of the qualification boundary");
+
+// An unread server tail at relay also withholds all subsequent assignments.
+const overflow = await batch((method, data) =>
+  method === "turn/start" && data.includes('"item/tool/call"') ? padded(data, 513) : data);
+const relayIndex = overflow.report.rows.findIndex(r => r.name === "relay");
+assert.equal(overflow.report.counts.submitted, relayIndex + 1);
+assert.equal(overflow.report.counts.observed, relayIndex);
+assert.equal(overflow.report.rows[relayIndex].simulatedUsage.state, "unknown");
+console.log("ok   relay refuses the 513th incoming message and withholds later briefs");
+
+const waiting = Promise.withResolvers();
+const mock = simulatedWorker({ attempt: "once", project: privateText }, {
+  inspect: () => waiting.promise, dispose: () => true,
+});
+const inspection = mock.inspect();
+assert.throws(mock.inspect);
+assert.throws(() => mock.run(privateText));
+waiting.resolve("worker");
+assert.ok((await inspection).session);
+assert.equal(mock.dispose(), true);
+assert.throws(() => mock.run(privateText));
+console.log("ok   no second inspection, delivery while awaiting setup or reuse after disposal");

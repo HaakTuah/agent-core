@@ -140,7 +140,16 @@ function discovery(send, end) {
 export function readAppServer(stdout, limit, receive, stopped, invalid) {
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let pending = "", count = 0;
-  const output = { bytes: 0, ended: false, complete };
+  let setupBytes = 0, atNewline = false;
+  const output = { bytes: 0, ended: false, complete, beginTurn };
+  // Only the offline batch has two budgets. Require the exact setup count and
+  // a raw LF: a decoder can hold an unfinished UTF-8 character with no pending text.
+  function beginTurn(messages) {
+    if (setupBytes || stopped() || output.ended || count !== limit || !atNewline || pending) throw new Error();
+    setupBytes = output.bytes;
+    count = 0;
+    limit = messages;
+  }
   function complete() {
     if (!output.ended) {
       pending += decoder.decode();
@@ -153,7 +162,8 @@ export function readAppServer(stdout, limit, receive, stopped, invalid) {
     if (output.ended) return invalid();
     try {
       output.bytes += chunk.length;
-      if (output.bytes > MIB) throw new Error();
+      if (output.bytes - setupBytes > MIB) throw new Error();
+      if (chunk.length) atNewline = chunk.at(-1) === 10;
       const lines = (pending + decoder.decode(chunk, { stream: true })).split("\n");
       pending = lines.pop();
       for (const line of lines) {

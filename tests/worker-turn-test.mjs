@@ -8,9 +8,9 @@ import { readTurn } from "./worker-turn.mjs";
 
 const privateText = "private-turn-data";
 const context = { attempt: "one", project: "synthetic" };
-const receiver = simulatedWorker(context);
-const threadId = receiver.inspect().session[3].result.thread.id;
 function read(change) {
+  const receiver = simulatedWorker(context);
+  const threadId = receiver.inspect().session[3].result.thread.id;
   const { events } = receiver.run(privateText);
   const turnId = events[0].result.turn.id;
   change(events);
@@ -287,6 +287,7 @@ console.log("ok   identities reserved across rejected setup exchanges, unread ta
 const actor = simulatedWorker({ ...context, name: "relay" });
 const session = actor.inspect().session;
 const trace = actor.run(privateText).events;
+assert.throws(() => actor.run(privateText));
 const assignment = { attempt: context.attempt, threadId: session[3].result.thread.id,
   turnId: trace[0].result.turn.id, brief: privateText, stamp: true };
 assert.equal(trace.length, 12);
