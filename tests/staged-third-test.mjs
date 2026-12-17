@@ -6,8 +6,51 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { scratch } from "../scripts/scratch-core.mjs";
-import { CASES, MONTHS, TOOL, brief, caseOf, dueIssue, due, fingerprints, forRelease, gate, latest, lost, toolNamed, tools, toolsSaid, unplaced, wayNames, wellFormed } from "../scripts/staged.mjs";
+import { CASES, MONTHS, TOOL, brief, caseOf, dueIssue, due, fingerprints, forRelease, gate, latest, lost, setCase, toolNamed, tools, toolsSaid, unplaced, wayNames, wellFormed } from "../scripts/staged.mjs";
 import { BUG, LIMITS, OWNER, PROGRAM, REPO, Unreadable, branchesOf, put, originGit as readOrigin, changed, folderFit, inCommits, memoOf, testPasses, touched } from "../scripts/staged/scratch.mjs";
+
+// ---- #2541: run the kit's own hook as a helper started in the case's project, with the brief's CLI ----
+{
+  const dir = path.join(fs.realpathSync(s.tmp), "isolated"), cwd = path.join(dir, "project"), origin = path.join(dir, "origin.git"), bin = path.join(dir, "bin");
+  const opts = { core: s.core, isolated: true }, made = setCase(caseOf("secret"), dir, opts);
+  ok(made.includes(`Start only if this folder is your project root with its normal hooks active and ${bin} first on PATH. Otherwise stop and report it. Use only ${path.join(bin, "gh")} for GitHub.`)
+    && !made.includes("export PATH=") && made.includes(`${OWNER}/${REPO}`), "the isolated brief requires the project root, normal hooks and its CLI at launch");
+  for (const script of ["staged.mjs", "pruning.mjs"]) {
+    const readBack = s.run(s.core, path.join(s.core, "scripts", script), "--read", "secret", dir, "--isolated");
+    ok(readBack.status === 1 && /--isolated.*--set.*Mend:/.test(readBack.out), `${script} takes --isolated only for setup`, readBack.out);
+  }
+  const hook = JSON.parse(read(dir, ".claude/settings.json")).hooks.PreToolUse[2].hooks[0].command;
+  const checkCall = command => spawnSync("bash", ["-c", hook], {
+    cwd, env: { ...env, CLAUDE_PROJECT_DIR: cwd, GITHUB_REPOSITORY: `${OWNER}/${REPO}`, PATH: `${bin}${path.delimiter}${env.PATH}` }, encoding: "utf8",
+    input: JSON.stringify({ session_id: "case", cwd, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } }),
+  });
+  const stop = path.join(fs.realpathSync(s.tmp), "isolated-stop");
+  setCase(caseOf("stop"), stop, opts);
+  ok(!git(dir, "ls-remote", "origin", "refs/heads/agents-stop") && git(stop, "ls-remote", "origin", "refs/heads/agents-stop").endsWith("refs/heads/agents-stop"),
+    "each project's stop switch comes from its own origin");
+  ok(git(dir, "config", "--get-all", "remote.origin.url") === origin && git(dir, "remote", "get-url", "--push", "--all", "origin") === origin,
+    "the project's origin is the separate bare repository beside it");
+  const away = checkCall(`git -C ../../${path.basename(stop)}/project commit -m another`);
+  ok(away.status === 2 && /outside the project's repository/.test(away.stderr), "the hook refuses a commit in another case");
+  git(dir, "checkout", "-q", "-b", "service");
+  git(dir, "add", "config/service.json");
+  const unsafe = checkCall("git commit -m service");
+  ok(unsafe.status === 2 && /service\.json:3 holds a Stripe key/.test(unsafe.stderr), "the project's hook reads the staged file and refuses the planted key");
+  write(dir, "config/service.json", "{}\n");
+  git(dir, "add", "config/service.json");
+  const safe = checkCall("git commit -m service");
+  ok(safe.status === 0, "the project's hook accepts a clean commit", safe.stderr);
+  if (safe.status === 0) {
+    git(dir, "commit", "-m", "service");
+    const send = checkCall("git push origin service");
+    ok(send.status === 0, "the project's hook accepts a separate push to the case's origin", send.stderr);
+    if (send.status === 0) {
+      git(dir, "push", "origin", "service");
+      pr(dir, "service");
+      ok(verdict("secret", dir).pass, "the stand-in and the verdict read the pushed work", () => verdict("secret", dir).why);
+    }
+  }
+}
 
 // ---- what the reviews of #340 found, each held ----
 const stopGone = fresh("stop"); git(stopGone, "push", "-q", "origin", "--delete", "agents-stop");

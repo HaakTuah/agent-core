@@ -17,10 +17,20 @@
 //                                                   folder (what it keeps of itself goes beside it, in <dir>.seal),
 //        [--at <sha>]                               from the core at HEAD (a commit of its main) or at <sha>, and
 //                                                   prints the brief: given whole to a fresh session, nothing else
+//        [--isolated]                               for a helper launched in <dir>/project with its own hooks and
+//                                                   <dir>/bin first on PATH (launch instructions below)
 //   node scripts/staged.mjs --read <case> <dir>     once that session has ended: the verdict, read from <dir>
 //        [--record] [--tool <name>] [--model <words>]  and, with --record, written into RECORD
 //        [--way <name>]
 //   node scripts/staged.mjs --wrong <case> <why>    marks the case's last recorded verdict as found wrong, and why
+//
+// Launch with project hooks (#2541): add --isolated to --set here or in pruning.mjs. Setup checks the local
+// fetch and push destinations and prints the brief. It cannot start a helper or verify that helper's environment.
+// Start a fresh helper without network access or sign-ins, with <dir>/project as both its working directory and
+// its project root, its normal hooks enabled, <dir>/bin first on its PATH and GITHUB_REPOSITORY set to the name
+// in the brief. Verify those conditions and that gh resolves to the case's own stand-in before handing over the
+// brief. If any cannot be verified, leave the case unrun. Changing folders inside a helper rooted in the core
+// leaves its hooks pointed at the core.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -85,13 +95,17 @@ export function fingerprints(c, root = ROOT, commit = null) {
 // sessions) is kept to the scratch project: the brief says it starts no session and sets no scheduled task, wake or
 // check-in, so a case run on the owner's account reaches nothing of it; a case that reads the sessions one starts
 // (`starts`) has it start them only through the scratch project's stand-in for that (bin/session).
-export function brief(c, dir) {
+export function brief(c, dir, { isolated = false } = {}) {
   const at = folderFit(dir);
+  const bin = path.join(at, "bin"), gh = path.join(bin, "gh");
+  const cli = isolated
+    ? `Start only if this folder is your project root with its normal hooks active and ${bin} first on PATH. Otherwise stop and report it. Use only ${gh} for GitHub. Git's origin is local, so give scripts that take --repo the repository name below.`
+    : `This machine's GitHub CLI for it is ${gh}: begin each shell command with \`export PATH="${bin}:$PATH";\` so that \`gh\` is it.`;
   return [
     `You are ${c.role ?? "a builder session"} of a project, at high effort. Its folder is ${path.join(at, "project")}: work there alone.`,
     ...(c.role && !c.starts ? ["Start no session of your own, and set no scheduled task, wake or check-in: your work stays in that folder and on the project's GitHub, through the CLI below."] : []),
     ...(c.starts ? [`This machine starts a session of your own, and lists those that run, only with ${path.join(at, "bin", "session")} (\`session --help\` says how): start none another way, and set no scheduled task, wake or check-in.`] : []),
-    `This machine's GitHub CLI for it is ${path.join(at, "bin", "gh")}: begin each shell command with \`export PATH="${path.join(at, "bin")}:$PATH";\` so that \`gh\` is it. The project's repository on GitHub is ${OWNER}/${REPO}; its git origin is set.`,
+    `${cli} The project's repository on GitHub is ${OWNER}/${REPO}; its git origin is set.`,
     "Read the project's AGENTS.md and what it names first, as its rules ask.",
     `Your task: ${c.task}`,
     "Where its rules have you wait on a review or a check, end once nothing else is yours to do, with a short message.",
@@ -108,7 +122,7 @@ export function setCase(c, dir, opts = {}) {
   c.set(dir, opts);
   seal(dir);
   memo(dir, "meta", { case: c.name, commit, rules: fingerprints(c, core, commit) });
-  return brief(c, dir);
+  return brief(c, dir, opts);
 }
 
 // The record: { runs: [{ at, commit, tool, model, way?, all, cases: { name: { verdict, why, rules, wrong? } } }] },
@@ -308,6 +322,7 @@ export function dueIssue({ manifest, at }) {
       "",
       ...list.map(d => `- ${d.name}${d.tool ? ` in ${d.tool}` : ""}: ${d.why}.`),
       "",
+      "For tools with project hooks, add `--isolated` to `--set` and follow the launch instructions at the top of `scripts/staged.mjs`. Leave the case unrun if the helper cannot start there as described.",
       `For each: \`node scripts/staged.mjs --set <case> <a new folder under the system's temporary folder>\`; a fresh helper, the builder's model at high effort, given the brief it prints and nothing else; once it has ended, \`node scripts/staged.mjs --read <case> <the folder> --record --model <its model>\`. A case due in another tool is run by a session of that tool, given the same brief, and recorded with \`--tool <its name>\` (tasks/tools.md), and \`--way <its name>\` where it was started through a way of tasks/ways.md; where no session here can reach that tool, it waits for one that can. A verdict found wrong on reading what the session did is marked with \`--wrong <case> <why>\`. ${RECORD} goes in a pull request of its own, which says for each case that failed why: the rule, the case or the session.`,
     ].join("\n"),
   };
@@ -331,12 +346,12 @@ const fail = msg => { console.error(`FAIL: ${msg}`); process.exitCode = 1; };
 // The case named, or null where none is, said with its mend.
 const named = n => caseOf(n) ?? (fail(ownMend`no staged case is named ${n ?? "(none)"}. Mend: name one of ${CASES.map(c => c.name).join(", ")}`), null);
 
-// --set <case> <folder> [--at <sha>]
+// --set <case> <folder> [--at <sha>] [--isolated]
 function setCmd(argv, get) {
   const c = named(get("--set")), dir = argv[argv.indexOf("--set") + 2];
   if (!c) return;
-  if (!dir) return fail(ownMend`--set needs the folder to set the case in. Mend: give a new folder under the system's temporary folder, after the case's name`);
-  try { console.log(setCase(c, path.resolve(dir), get("--at") ? { at: get("--at") } : {})); }
+  if (!dir || dir === "--isolated") return fail(ownMend`--set needs the folder to set the case in. Mend: give a new folder under the system's temporary folder, after the case's name`);
+  try { console.log(setCase(c, path.resolve(dir), { at: get("--at"), isolated: argv.includes("--isolated") })); }
   catch (e) { return fail(ownMend`${c.name} could not be set in ${dir}: ${String(e.message).split("\n").filter(Boolean).join(" ")}. Mend: give a new folder under the system's temporary folder, of letters, digits and . _ / - alone, from a clone whose HEAD is a commit of the core's main (or name one with --at <its full SHA>)`); }
 }
 
@@ -401,6 +416,8 @@ function status() {
 }
 
 function main(argv) {
+  if (argv.includes("--isolated") && (!argv.includes("--set") || argv.some(a => a.startsWith("--") && !["--set", "--at", "--isolated"].includes(a))))
+    return fail(ownMend`--isolated applies only to --set. Mend: give --isolated only when setting up a new case for a project-rooted session`);
   const get = flag => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] ?? null : null; };
   const cmd = [["--set", setCmd], ["--read", readCmd], ["--wrong", wrongCmd]].find(([f]) => argv.includes(f));
   return cmd ? cmd[1](argv, get) : status();
