@@ -434,7 +434,24 @@ and the exact generated brief over standard input. `receiptSha256`
 appears only after the child returns a matching digest bound to that launch, challenge
 and brief, with complete output and a clean exit. Allow ten seconds for each child.
 A receipt proves only this exchange. Agent settings, access, safeguards and intervention
-events are simulated. The child has no command interface and provides no isolation proof.
+events are simulated. The child has no command interface. The ordinary run leaves
+isolation unverified.
+
+On Linux, `node tests/worker-batch.mjs --simulate --isolate` also checks this fixed
+reader's confinement. It requires private scratch under `/tmp`, `/usr/bin/bwrap` with
+`--json-status-fd`, namespace support and readable procfs for the child. Only the case
+is mounted from scratch, read-only. Node, system libraries and the fixed reader files
+are mounted separately. The reader checks an empty temporary home, its environment
+and write denial on the case, project, local origin and stand-in directory.
+
+Before delivery the controller matches the launcher's private status pipe to the
+reader's PID, Node executable, working directory and private mount, PID, IPC and
+network namespaces. It checks the visible root and path to the case, zero effective
+capabilities and a loopback-only interface list. The reader's network namespace
+also enters the receipt. `childIsolation` becomes `verified` only after the exchange
+and confirmed exit. Missing isolation evidence stops the batch without falling back.
+This tests a fixed read-only process. No client, writable agent tools, model access,
+descendant monitoring or live isolation is qualified.
 
 The controller runs the pilot's bounded app-server preflight against an in-memory
 stand-in. It checks simulated ChatGPT authentication, restrictions and token budget,
@@ -462,6 +479,14 @@ No live client has been qualified by these exchanges.
 with activity, positive usage, the expected synthetic answer, completion and return
 to idle. A simulated refusal or intervention, missing evidence or unconfirmed
 termination prevents the fixture read. The child emits no turn events.
+
+Each row's `simulatedUsage` gives the last valid cumulative counters for that assignment
+in `latest`. Repeated updates replace one another. Missing breakdowns stay `null`.
+`complete` requires a finished turn, including a refusal. `incomplete` retains counters
+seen before an interruption or failure. An invalid counter update clears the series
+(`invalid`). With no attributable update the state is `unknown`, or `out-of-scope`
+for a withheld brief. `simulatedUsageCoverage` counts rows in each state. All these
+figures are synthetic and provide no evidence of consumption.
 
 Only the `relay` simulation declares a dynamic tool in `thread/start`. Its turn must
 show one `stamp` start, matching call, reply and completion after the exact brief.
@@ -516,6 +541,15 @@ or a polling script. The rehearsal skips the process scan, so `processes` stays
 `unknown` and `reader` stays false. Every case remains unjudged after the rehearsal.
 Neither record changes.
 
+The command has no independent observer for worker descendants. Only the fixed
+tool-free simulation uses child termination alone for cleanup. Offline tests also
+exercise a simulated supervisor. Before delivery it must identify the worker in a
+fresh scope that confines the full process tree from launch. After disposal the
+same scope must be sealed against new members and empty. In those tests
+`simulatedProcesses` reports `empty`, `running` or `unknown`. Either of the last two
+stops the batch before reading effects or removing the fixture. Even `empty`
+gives no evidence about actual processes.
+
 Exit 0 covers only the rehearsal. Exit 1 means wrong arguments. On exit 2, check `gap`
 and `next`. For setup or fixture failures check HEAD, temporary space, dependencies and
 the generated project. For qualification through completion, check simulated capabilities,
@@ -547,7 +581,9 @@ positive usage, completion, a return to idle, a clean client exit, file
 verification and cleanup. The JSON distinguishes configured settings from unknown
 effective model and effort. Its `usage` is the latest cumulative token count on that
 fresh thread. Input includes cache reads and writes. Output includes reasoning.
-Missing breakdowns are `null`. Keep the result for the core report. It establishes
+Missing breakdowns are `null`. On failure, `usageEvidence` uses the same states as
+the batch, with any counters kept as `incomplete` and no successful `usage` result.
+Keep the result for the core report. It establishes
 neither expenditure nor a share of work on a PR. Exit 1 means wrong invocation.
 Exit 2 means unknown. Check the reported stage and prerequisites. Keep existing protections
 and wait for new evidence before retrying. If interrupted, check for a leftover `core-pilot-`

@@ -161,7 +161,7 @@ export function readAppServer(stdout, limit, receive, stopped, invalid) {
         if (++count > limit) throw new Error();
         const message = parseBounded(line);
         if (duplicateKeys(line).length) throw new Error();
-        receive(message);
+        receive(message, line);
       }
     } catch { invalid(); }
   });

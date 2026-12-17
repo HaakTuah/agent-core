@@ -14,46 +14,13 @@ import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
+import { duplicateKeys } from "./json-keys-read.mjs";
 guardProcess();
+
+export { duplicateKeys };
 
 const SKIP = ["archive/", "words/"];
 const LOCKS = /(^|\/)(package-lock|npm-shrinkwrap)\.json$/u;
-
-// A string literal of valid JSON, as the text it stands for.
-function decode(literal) {
-  try { return JSON.parse(literal); } catch { return literal; }
-}
-
-// The index of the quote that closes the string opening at `at`.
-function stringEnd(text, at) {
-  let j = at + 1;
-  while (text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
-  return j;
-}
-
-// The keys that stand twice in one object of `text`: [{ key, first, again }], the lines of the two. Of text that is no JSON, none.
-export function duplicateKeys(text) {
-  try { JSON.parse(text); } catch { return []; }
-  const found = [], stack = []; // (one { object, keys, key } for each open object or array: whether a key is next)
-  let line = 1;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i], top = stack[stack.length - 1];
-    if (c === "\n") line++;
-    else if (c === "{" || c === "[") stack.push({ object: c === "{", keys: new Map(), key: c === "{" });
-    else if (c === "}" || c === "]") stack.pop();
-    else if (c === ",") { if (top?.object) top.key = true; }
-    else if (c === '"') {
-      const end = stringEnd(text, i);
-      if (top?.object && top.key) {
-        const key = decode(text.slice(i, end + 1)), first = top.keys.get(key);
-        if (first === undefined) top.keys.set(key, line); else found.push({ key, first, again: line });
-        top.key = false;
-      }
-      i = end;
-    }
-  }
-  return found;
-}
 
 // A key or a file's name as it is said: cut at 80 characters, all but printable ASCII written as "?".
 const clip = text => (text.length > 80 ? `${text.slice(0, 80)}...` : text).replace(/[^\x20-\x7e]/gu, "?");

@@ -363,6 +363,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      1 project root and 1 instruction source, 512 messages per simulated turn, 128 characters per
      worker, project, thread or turn ID, 256 per item ID and 20,000 synthetic
      tokens. hostile tests: `tests/worker-client-test.mjs`, `tests/worker-turn-test.mjs`, `tests/worker-batch-test.mjs`.
+   - synthetic supervisor observations in offline tests (`tests/worker-batch.mjs`).
+     No process list or external input. Only the simulated status leaves the controller.
+     limits: 2 in-memory samples per attempt, 128 characters per scope or worker ID, a 36-character
+     attempt ID and a nonnegative safe integer process count. hostile tests: `tests/worker-batch-test.mjs`.
    - a GitHub Actions jobs export supplied on standard input (`scripts/ci-observations.mjs`). Numeric job, run and
      attempt IDs, commit hashes, final conclusions and timestamps supply observations. Job names, commands, paths and
      runner details are ignored. limits: 64 MiB across all the pages, 200 JSON nesting levels, no network requests. hostile tests:
@@ -552,6 +556,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      of JSON, 80 characters per label and safe nonnegative integers. Hostile tests:
      `tests/current-usage-test.mjs`, `tests/usage-test.mjs`, `tests/session-cost-test.mjs`,
      `tests/replay-results-test.mjs`.
+   - stdout and close status of a launcher-owned fresh `codex exec --json` child (`scripts/codex-exec-usage.mjs`).
+     The collector validates the unique thread and turn lifecycle and emits only fixed wording and counters.
+     Limits: 1 child, 1 thread, 1 completed turn, 8 MiB of stdout, 1 MiB and 200 JSON levels per line,
+     8192 lines, 36 characters for the UUID and safe nonnegative integers for the counters. The launcher
+     owns the child lifetime. The collector adds no timer to the work and drains stdout after refusing usage.
+     Hostile tests: `tests/codex-exec-usage-test.mjs`.
    - a Claude Code session's own record, the transcript whose path the hook's input gives, with tool results and so
      outsiders' text in it, and that input, which Claude Code writes: read by the merge-report hook
      (`scripts/merge-report.mjs`; #1181, #2073), run from `main`'s copy as text, so past the shared reader below, which

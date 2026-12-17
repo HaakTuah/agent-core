@@ -36,7 +36,7 @@ function setup(cwd) {
 }
 
 async function simulate({ prepare = null, before = null, after = null, code = 0, extra = "", tamper = false,
-  leading = "", fault = false, progress = [active], resting = [idle], tail = null } = {}) {
+  leading = "", fault = false, progress = [active], resting = [idle], tail = null, wire = s => s } = {}) {
   const sent = [];
   let cwd, stamped, args, envKeys, closed = false, kills = 0, mark, receipt;
   function launch(file, argv, options) {
@@ -83,7 +83,7 @@ async function simulate({ prepare = null, before = null, after = null, code = 0,
             packet("turn/completed", { threadId, turn: { ...turn, status: "completed" } })];
           after?.(final);
           final.splice(3, 0, ...resting.map(status));
-          push(final.map(line).join("") + extra);
+          push(wire(final.map(line).join("")) + extra);
           if (tail) push(tail);
         }
       }
@@ -124,6 +124,7 @@ for (const [info, category] of [["unauthorized", "unauthorized"], [privateText, 
 
 assert.equal(ok.report.status, "observed");
 assert.equal(ok.report.usage.totalTokens, 67);
+assert.equal(ok.report.usageEvidence, undefined);
 assert.equal(ok.report.effectiveModel, null);
 assert.equal(ok.report.effectiveEffort, null);
 assert.match(ok.report.scope, /No shell/u);
@@ -295,3 +296,47 @@ for (const options of [{ leading: ambient.repeat(512 - 18 + 1) },
   { extra: line({ id: 0, ...packet("item/tool/call", toolRequest("other")) }) }])
   assert.equal((await simulate(options)).report.status, "unknown");
 console.log("ok   synthetic pilot protocol, fixed action, refusal, attribution and cleanup");
+
+// #534. A failed attempt can still have attributable usage. Never promote it to success.
+for (const options of [{ code: 1 }, { tamper: true }, { resting: [] },
+  { after: s => { s[3].params.turn.status = "failed"; } },
+  { after: s => s.splice(3, 0, event("error", { error: { message: privateText }, willRetry: true })) }]) {
+  const { report } = await simulate(options);
+  assert.equal(report.status, "unknown");
+  assert.equal(report.usage, undefined);
+  assert.deepEqual(report.usageEvidence, { state: "incomplete", latest: { ...basic, ...unknown } });
+}
+assert.deepEqual((await snapshots(first, { ...basic, totalTokens: 42 })).usageEvidence,
+  { state: "invalid", latest: null });
+assert.deepEqual((await simulate({ fault: true })).report.usageEvidence, { state: "out-of-scope", latest: null });
+for (const before of [
+  s => s.splice(2, 0, event("thread/tokenUsage/updated", { tokenUsage: { total: basic } })),
+  s => s.push(event("thread/tokenUsage/updated", { turnId: "other", tokenUsage: { total: basic } })),
+]) {
+  const { report } = await simulate({ before });
+  assert.equal(report.status, "unknown");
+  assert.deepEqual(report.usageEvidence, { state: "unknown", latest: null });
+}
+console.log("ok   only assigned pilot counters on failure");
+
+// JSON.parse can round fractions to whole tokens or underflow to zero.
+for (const [key, raw] of Object.entries({
+  inputTokens: "55.000000000000001", outputTokens: "12.0000000000000001", totalTokens: "67.000000000000001",
+  cachedInputTokens: "-0", cacheWriteInputTokens: "1e-700", reasoningOutputTokens: "-1e-700",
+})) {
+  for (const code of [0, 1]) {
+    const { report } = await simulate({
+      code, before: s => s.push(event("thread/tokenUsage/updated", { tokenUsage: { total: basic } })),
+      after: s => { s[2].params.tokenUsage.total[key] = "raw"; },
+      wire: s => s.replace('"raw"', raw),
+    });
+    assert.equal(report.status, "unknown", key);
+    assert.equal(report.usage, undefined);
+    assert.deepEqual(report.usageEvidence, { state: "invalid", latest: null });
+  }
+}
+const ignored = await simulate({ after: s => {
+  s[2].params.tokenUsage = { total: { ...basic, netNewInputTokens: 1.5 }, last: { inputTokens: 1.5 } };
+} });
+assert.deepEqual(ignored.report.usage, { ...basic, ...unknown });
+console.log("ok   only integer literals for reported thread totals");

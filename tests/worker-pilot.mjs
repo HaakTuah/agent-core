@@ -16,9 +16,10 @@ import { installed, readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { entryProblem } from "../scripts/qualify-local.mjs";
 import { guardProcess, guardedEnv } from "../scripts/revision.mjs";
 import { started } from "../scripts/started.mjs";
+import { threadWireTotal } from "../scripts/usage.mjs";
 import { core } from "./qualify-local-fixture.mjs";
 import { ambient, budget, off, preflight } from "./worker-client.mjs";
-import { hasBrief, validId, watchTurn } from "./worker-turn.mjs";
+import { hasBrief, usageEvidence, validId, watchTurn } from "./worker-turn.mjs";
 guardProcess();
 
 const windows = process.platform === "win32";
@@ -47,7 +48,7 @@ function fixture(cwd) {
 
 function session(cwd, send, end, report) {
   const job = fixture(cwd);
-  const turn = watchTurn();
+  const turn = watchTurn(report.usageEvidence);
   let threadId, requestId, user, callId, result, answered;
   const setup = preflight(cwd, send, report);
   function prepare(message) {
@@ -57,6 +58,7 @@ function session(cwd, send, end, report) {
     requestId = ready.nextId;
     requireThat(empty(fs.readdirSync(cwd)));
     report.submitted = true;
+    report.usageEvidence.state = "unknown";
     report.stage = "turn/start";
     send({ method: "turn/start", params: { threadId, environments: [], input: [{ type: "text", text: job.brief }] }, id: requestId });
   }
@@ -96,9 +98,6 @@ function session(cwd, send, end, report) {
       return;
     }
     if (method === "item/started" || method === "item/completed") return itemEvent(p.item, method === "item/completed");
-    if (method === "thread/tokenUsage/updated") {
-      return turn.count(p.tokenUsage.total);
-    }
     if (method === "turn/completed") {
       turn.complete(p.turn, answered);
       report.stage = "client exit";
@@ -108,7 +107,7 @@ function session(cwd, send, end, report) {
       "item/reasoning/textDelta"].includes(method));
   }
 
-  function receive(message) {
+  function receive(message, line) {
     if (!report.submitted) return prepare(message);
     const { id, method, result: response, params, error, jsonrpc } = message;
     requireThat(jsonrpc === undefined && error === undefined);
@@ -125,6 +124,10 @@ function session(cwd, send, end, report) {
     if (method === "serverRequest/resolved") return;
     turn.attribute(method, params);
     if (method === "turn/started") return;
+    if (method === "thread/tokenUsage/updated") {
+      requireThat(user);
+      return turn.count(threadWireTotal(line));
+    }
     if (method === "error") {
       report.failure = failure(params.error?.codexErrorInfo);
       throw new Error();
@@ -191,7 +194,8 @@ function controller(launch, client, cwd) {
 }
 
 export async function pilot({ launch, client, revision, temp }) {
-  const report = { scope, revision, status: "unknown", stage: "native client and checkout", submitted: false };
+  const report = { scope, revision, status: "unknown", stage: "native client and checkout",
+    submitted: false, usageEvidence: usageEvidence(false) };
   let cwd, outcome;
   try {
     requireThat(revision && client);
@@ -202,6 +206,7 @@ export async function pilot({ launch, client, revision, temp }) {
     try { fs.rmSync(cwd, { recursive: true }); }
     catch { return { ...report, stage: "cleanup" }; }
   }
+  if (outcome.status === "observed") delete outcome.usageEvidence;
   return outcome;
 }
 
