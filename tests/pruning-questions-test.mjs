@@ -29,15 +29,35 @@ ok(changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]] }).answer === "
   "a failed step counts toward change without attributing it to a particular check");
 ok(changes({ ...base, key: "k" }).why[0] === "1 correction names it as one that would have prevented it" && changes({ ...base, cases: [{ name: "a" }] }).why[0] === "its staged case a failed without it",
   "so does a rule a correction names, and one whose staged case failed without it");
-const no = changes({ ...base, checks: ["scripts/b.mjs"], runs: [["w#B"]], cases: [{ name: "b" }] });
+const no = changes({ ...base, checks: ["scripts/b.mjs"], runs: [["w#B"]], cases: [{ name: "b", inPart: [] }] });
 ok(no.answer === "no" && show(no.why) === show(["its staged case b passed without it", "no recorded step failure from 2026-09-01T00:00:00Z to 2026-11-01 (w#B)", "no correction names it"]),
   "a quiet step, a pass without the rule and no correction show no recorded change", show(no));
+const quiet = { ...base, checks: ["scripts/b.mjs"], runs: [["w#B"]] };
+const partial = [{ name: "b", inPart: ["x"] }];
+ok(changes(quiet).answer === "unread" && changes({ ...quiet, now: { ...now, checks: { "w#B": { seconds: 4 } } } }).answer === "unread",
+  "neither an absent failure nor a timed step shows a check enforced the rule on a core pull request");
+ok([false, true].every(harm => {
+  const result = changes({ ...base, cases: partial, harm });
+  return result.answer === "unread" && result.why.some(w => w.includes("b") && w.includes("in part"))
+    && changes({ ...base, cases: [{ name: "a", inPart: ["x"] }], harm }).answer === "yes";
+}), "a partial case can show a change but a pass cannot clear the whole rule, even for rare harm");
+ok(changes({ ...quiet, cases: partial }).answer === "unread" && changes({ ...quiet, cases: [{ name: "b" }] }).answer === "unread"
+  && changes({ ...quiet, cases: [{ name: "b", inPart: ["other"] }] }).answer === "no",
+  "silence cannot fill a partial pass or missing coverage data, and a case's coverage is per rule");
 ok(changes(base).answer === "unread" && changes(base).why[0].startsWith("no check or staged case holds it, and a correction, its one record left, says only yes") && changes({ ...base, key: "k" }).answer === "yes",
   "a rule nothing holds is not judged, since a correction, its one record left, can say yes but never alone a no");
 const late = changes({ ...base, checks: ["scripts/b.mjs"], runs: [["w#B"]], now: { ...now, whole: false } });
 ok(late.answer === "unread" && late.why[0] === "step failures before 2026-09-01T00:00:00Z were not counted, or the core's start could not be read from git"
   && changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]], now: { ...now, whole: false } }).answer === "yes",
   "a check that never fired in spans that do not reach back to the core's start is not judged; one that fired in them is", show(late));
+const uncertain = changes({ ...quiet, partial: true, now: { ...now, unreadFires: ["w"] } });
+ok(uncertain.answer === "unread" && show(uncertain.why) === show([
+  "the workflow history cannot identify every failed step for scripts/b.mjs", "its checks hold it only in part",
+]), "uncertain workflow history does not hide known partial coverage", show(uncertain));
+const unmatched = changes({ ...quiet, partial: true, runs: [[]] });
+ok(unmatched.answer === "unread" && show(unmatched.why) === show([
+  "the workflow lookup found no direct step match for scripts/b.mjs", "its checks hold it only in part",
+]), "an unmatched check may run indirectly and its partial coverage still matters", show(unmatched));
 const p = [{ at: "2026-07-01" }, { at: "2026-09-01", from: "2026-07-01T00:00:00Z", recorded: true, fired: { "w#A": 1 }, prevented: { k: 1 } },
   { at: "2026-11-01", from: "2026-09-01T00:00:00Z", recorded: true, fired: { "w#A": 2, "w#B": 1 }, prevented: {} }, { at: "2026-12-01", without: { a: { verdict: "pass" } } }];
 const seen = ever(p, "2026-07-01");
@@ -47,11 +67,11 @@ ok(show(seen.fired) === show({ "w#A": 3, "w#B": 1 }) && show(seen.prevented) ===
 ok(changes({ ...base, checks: ["GitHub's ruleset"], runs: [[]] }).answer === "unread" && changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]], now: { at: "2026-11-01", prevented: {} } }).answer === "unread"
   && changes({ ...base, now: { at: "2026-11-01", fired: {} } }).answer === "unread",
   "a check no step runs, a span whose failed steps or corrections were not counted, leave the answer unread");
-const unrun = changes({ ...base, cases: [{ name: "c" }] }), half = changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#B"]], cases: [{ name: "b" }, { name: "c" }] });
+const unrun = changes({ ...base, cases: [{ name: "c" }] }), half = changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#B"]], cases: [{ name: "b", inPart: [] }, { name: "c" }] });
 ok(unrun.answer === "unread" && unrun.why.includes("its staged case c was not run without it in this pruning") && half.answer === "unread" && half.why.some(w => w.startsWith("its staged case c was not run"))
-  && changes({ ...base, harm: true, cases: [{ name: "b" }, { name: "c" }] }).answer === "unread",
+  && changes({ ...base, harm: true, cases: [{ name: "b", inPart: [] }, { name: "c" }] }).answer === "unread",
   "a staged case whose verdict without the rule was not read leaves the answer unread, never a no, for a rule that guards against rare harm too", `${JSON.stringify(unrun)} ${JSON.stringify(half)}`);
-ok(changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]], harm: true }).answer === "unread" && changes({ ...base, harm: true, cases: [{ name: "b" }] }).answer === "no"
+ok(changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]], harm: true }).answer === "unread" && changes({ ...base, harm: true, cases: [{ name: "b", inPart: [] }] }).answer === "no"
   && changes({ ...base, harm: true, key: "k", cases: [{ name: "a" }] }).why.length === 1,
   "a rule that guards against rare harm is judged by its staged case alone: neither its check nor a correction counts for it");
 

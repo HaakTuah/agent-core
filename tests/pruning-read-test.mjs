@@ -99,7 +99,9 @@ const [back] = readRecord(first.src).prunings;
 const combined = (steps, prior) => ever([prior, span("2026-01-05", {})], "2026-01-01", steps);
 const answer = (steps, now, script) => {
   const checks = [`scripts/${script}.mjs`];
-  return changes({ key: rule.key, checks, runs: checks.map(x => stepsOf(x, steps)), cases: [], harm: false, now }).answer;
+  // A whole staged pass would support a no only if the history is clear.
+  return changes({ key: rule.key, checks, runs: checks.map(x => stepsOf(x, steps)), cases: [{ name: "example", inPart: [] }], harm: false,
+    now: { ...now, without: { example: { verdict: "pass" } } } }).answer;
 };
 const after = combined(atC, back);
 ok(saved.fired[id("B")] === 1 && saved.numbers.overlap === 1 && saved.fireRevisions?.[workflow] === revision(first.src)

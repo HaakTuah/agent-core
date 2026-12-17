@@ -26,12 +26,16 @@ export function without(keys, all, read) {
   return { texts, missing };
 }
 
-// The steps that run the check `by` (a holder's script, or a workflow, all of whose steps do), each "<workflow>#<its
-// name>", from `steps` ({ workflow: [{ name, run }] }).
+// The steps that directly match the check `by` by script text or workflow path, each "<workflow>#<its name>", from
+// `steps` ({ workflow: [{ name, run }] }).
 export const stepsOf = (by, steps) => Object.entries(steps).flatMap(([w, list]) => list.filter(st => (by.startsWith(".github/workflows/") ? w === by : String(st.run ?? "").includes(by))).map(st => `${w}#${st.name}`));
 
 // The checks a rule's holders name (the "holder" of an entry of scripts/holders/), each a script or workflow, or GitHub's setting.
-export const checksOf = (key, named) => [named[key] ?? []].flat().map(h => /^check: (.+?)(?:, in part)?$/u.exec(String(h))?.[1]).filter(Boolean);
+const checkHolders = (key, named) => [named[key] ?? []].flat().flatMap(h => {
+  const m = /^check: (.+?)(, in part)?$/u.exec(String(h));
+  return m ? [{ by: m[1], part: Boolean(m[2]) }] : [];
+});
+export const checksOf = (key, named) => checkHolders(key, named).map(h => h.by);
 
 // Whether the rule `r`, with its number `n`, guards against rare and severe harm: one of the floor, or one whose number
 // says so.
@@ -126,10 +130,11 @@ export function unheldLines({ all, none = [], ownNone = [], noChecks = {}, start
 
 // The three answers of the rule `r` (pruning-questions.mjs), `a`, and the step that follows, `s`, from what list() reads.
 function judged(r, { named, numbers, cases, steps, starts, toolStarts, called, hooks, now, seen }) {
-  const checks = checksOf(r.key, named), runs = checks.map(by => stepsOf(by, steps)), held = cases.filter(c => c.holds.includes(r.key));
+  const holders = checkHolders(r.key, named), checks = holders.map(h => h.by);
+  const runs = checks.map(by => stepsOf(by, steps)), held = cases.filter(c => c.holds.includes(r.key));
   const where = starts.has(r.key) ? "start" : toolStarts.has(r.key) ? "tool" : "need";
   const a = {
-    changes: changes({ key: r.key, checks, runs, cases: held, harm: rare(r, numbers[r.key]), now: seen }),
+    changes: changes({ key: r.key, checks, partial: holders.every(h => h.part), runs, cases: held, harm: rare(r, numbers[r.key]), now: seen }),
     reaches: reaches({ checks, where, called: called[r.file] ?? null, picks: now.picked ? now.picked[r.file] ?? 0 : null, hooks }),
     cost: costs({ key: r.key, file: r.file, text: r.text, where, steps: runs.flat(), files: checkFiles(checks), now }),
   };
@@ -142,7 +147,7 @@ const lineOf = (r, { a, s }, n, now) => `- ${r.key}: ${s.what} Decided by: ${s.q
 const reading = (p, now, seen) => `- Read: the pruning of ${now.at}, against ${p.at(-2)?.at ?? "none before it"}; ${Object.keys(now.without ?? {}).length} staged cases run with their rules taken out; counts from ${now.from ?? "the start"}, over ${now.merged ?? "an uncounted number of"} merged pull requests; step failures counted from ${seen.from ?? "the start"}, ${seen.whole ? "the core's start" : "not reaching back to the core's start"} (\`scripts/pruning.mjs\`).`;
 
 // The list's lines. `all`: the rules (rules.mjs's); `named`: the entries' "holder"; `numbers`: their "number";
-// `record`; `cases`: the staged cases ({ name, holds }); `steps`: the workflows' steps, { path: [{ name, run }] };
+// `record`; `cases`: the staged cases ({ name, holds, inPart }); `steps`: the workflows' steps, { path: [{ name, run }] };
 // `starts`: the keys of the rules a role reads at its start, and `toolStarts` those a tool's part holds; `since`: the
 // day of the core's first commit, or null where git cannot say (the fires counted reach back to it); `called`: for
 // each rule file reading.mjs picks for a task, what picks it; `hooks`: the scripts a hook runs at the action;

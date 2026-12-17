@@ -69,6 +69,38 @@ for (const report of [text, full]) {
 assert.match(text, /Loud — cheaper \| yes yes \(step\)/u);
 assert.match(text, /Still — cheaper \| yes yes \(case\)/u);
 
+// #2551: a scheduled check, a project workflow and a review exemption. No staged pass fills the gap.
+const exemptions = R("tasks/reviews.md", "Review exemption"), project = R("tasks/setup.md", "Checkout");
+const silence = { ...input, cases: [], all: [...input.all, exemptions, project],
+  steps: { ...steps, ".github/workflows/core.yml": [{ name: "Checkout" }],
+    ".github/workflows/queue-only.yml": [{ name: "Proof", run: "node scripts/queue-only.mjs" }],
+    ".github/workflows/look.yml": [{ name: "Look", run: "node scripts/look.mjs" }] },
+  named: { ...named, [agents.key]: "check: scripts/look.mjs, in part", [project.key]: "check: .github/workflows/core.yml",
+    [exemptions.key]: "check: scripts/queue-only.mjs" },
+  joined: r => { assert.equal(r, loud, `unexpected candidate: ${r.key}`); return 40; } };
+for (const full of [true, false]) {
+  const report = list({ ...silence, full }).join("\n");
+  for (const r of [agents, quiet, project, exemptions]) assert.ok(report.includes(r.key));
+  assert.match(report, /its checks hold it only in part/u);
+  assert.match(report, /core pull request.*exemption/u);
+  assert.match(report, /Loud.*cheaper/u);
+}
+
+// Both renderings keep the rule's coverage gap beside its independent workflow gap.
+const security = R("tasks/reviews.md", "Security"), look = ".github/workflows/look.yml";
+const withGaps = { ...silence, all: [...silence.all, security],
+  steps: { ...silence.steps, ".github/workflows/security-review.yml": [{ name: "Review", run: "node scripts/security-review.mjs" }] },
+  named: { ...silence.named, [security.key]: ["check: scripts/security-review.mjs, in part", "check: scripts/review-assessment.mjs, in part"] },
+  record: { prunings: [{ ...p.at(-1), unreadFires: [look] }] } };
+const gapsFull = list({ ...withGaps, full: true }).join("\n"), gapsShort = list(withGaps).join("\n");
+for (const [rule, why] of [
+  [agents, "the workflow history cannot identify every failed step for scripts/look.mjs"],
+  [security, "the workflow lookup found no direct step match for scripts/review-assessment.mjs"],
+]) {
+  const gaps = `${why}; its checks hold it only in part`;
+  assert.ok(gapsFull.includes(`${rule.key} (${gaps})`), `full report: ${rule.key}`);
+  assert.ok(gapsShort.includes(`- Not judged (1) because ${gaps}.\n  - ${rule.key}\n`), `short report: ${rule.key}`);
+}
 // Two checks on one failed step. A separate correction names only one rule.
 const shared = R("tasks/b.md", "Shared");
 const same = { ...input, all: [...input.all, shared],
@@ -91,7 +123,8 @@ assert.match(text, /U3 .*case \(no issue\), noForm/u);
 // Many judgement rows alongside the long proposals and unjudged rules. Even the final row must remain addressable.
 const mixed = Array.from({ length: 350 }, (_, i) => R("tasks/test.md", `A different rule that names its own question ${i}`));
 const additional = Object.fromEntries(mixed.slice(0, 140).map((r, i) => [r.key, i % 2 ? named[loud.key] : named[quiet.key]]));
-const batch = list({ ...input, all: [...input.all, ...mixed], named: { ...named, ...additional } }).join("\n");
+const batch = list({ ...input, all: [...input.all, ...mixed], named: { ...named, ...additional },
+  cases: [{ ...cases[0], holds: [...cases[0].holds, ...Object.keys(additional)] }, ...cases.slice(1)] }).join("\n");
 assert.ok(batch.length < 65536 && mixed.every(r => batch.includes(r.key)), `mixed note ${batch.length}`);
 assert.match(batch, /question 139 — cheaper/u);
 assert.match(batch, /question 138 — goes/u);
