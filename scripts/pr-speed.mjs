@@ -23,33 +23,43 @@ const before = /\b(?:before|base|baseline|old|previous|original)\b/iu;
 const after = /\b(?:after|head|new|candidate|updated)\b/iu;
 const measured = s => /^[≈~<>≤≥+-]?\s*[−-]?(?:\d|[.,]\d)/u.test(s);
 
-// Strip only the run marker and its separators. The remaining label identifies the measurement or work.
+// Keep units in the label used for matching. Ignore a parenthesised or bracketed unit only when deciding
+// what the heading describes. Apply this same classification whether the runs are rows or columns.
+const normal = s => s.toLowerCase().replace(/[\s,:()[\]_-]+/gu, " ").trim();
+const dimension = /^(?:work|workload|case|scenario|input|dataset|fixture|sample size|device|conditions?|unit|n)$/u;
+const identifier = /^(?:(?:git )?(?:commit|revision|rev|sha|hash|version)|run|trial|build|id|identifier)(?: (?:id|identifier|number|no\.?|sha|hash)| ?#)?$/u;
+function roleOf(s) {
+  const name = normal(s.split(/[[(]/u, 1)[0]);
+  if (dimension.test(name.replace(/ (?:id|identifier)$/u, "")) || /^input (?:size|count|rows|items)\b/u.test(name)) return "label";
+  if (identifier.test(name)) return "id";
+  if (/^(?:notes?|comments?)$/u.test(name)) return "note";
+  return "value";
+}
+
 function runOf(s) {
   const side = Number(after.test(s)) - Number(before.test(s));
   if (!side) return null;
-  const label = s.toLowerCase().replace(before, " ").replace(after, " ").replace(/[\s,:()]+/gu, " ").trim();
-  return { side, label };
+  const rest = s.replace(before, " ").replace(after, " ");
+  return { side, label: normal(rest), role: roleOf(rest) };
 }
-
-// These describe the work even where every label is numeric. A free-text note can differ between runs.
-const dimension = /^(?:work|workload|case|scenario|input(?: size| count| rows| items)?|dataset|fixture|sample size|device|conditions?|unit|n)$/iu;
-const note = /^(?:notes?|comments?)$/iu;
 
 // When the headings mark runs, only those columns can provide measurements. Pair the same metric in one row.
 function byColumn(runs, row) {
   const labels = new Map(), values = new Map();
   let found = false;
   for (const [i, run] of runs.entries()) {
-    if (!run || note.test(run.label)) continue;
-    if (dimension.test(run.label)) {
-      if (labels.has(run.label) && labels.get(run.label) !== row[i]) return false;
-      labels.set(run.label, row[i]);
-    } else if (measured(row[i])) {
+    if (run?.role === "label") {
+      // A dimension repeated on both sides must match in name, unit and value.
+      const other = labels.get(run.label);
+      if (other && other.value !== row[i]) return false;
+      if (other?.side === -run.side) labels.delete(run.label);
+      else labels.set(run.label, { side: run.side, value: row[i] });
+    } else if (run?.role === "value" && measured(row[i])) {
       if (values.get(run.label) === -run.side) found = true;
       values.set(run.label, run.side);
     }
   }
-  return found;
+  return found && !labels.size;
 }
 
 // Group on the work, the run marker's position and any label it shares a cell with. Within a group,
@@ -58,8 +68,8 @@ function paired(header, rows) {
   const runs = header.map(runOf);
   if (runs.some(Boolean)) return rows.some(row => byColumn(runs, row));
   const columns = header.map((h, i) => {
-    if (note.test(h)) return "note";
-    return dimension.test(h) || !rows.some(row => measured(row[i])) ? "label" : "value";
+    const role = roleOf(h);
+    return role === "value" && !rows.some(row => measured(row[i])) ? "label" : role;
   });
   const groups = new Map();
   for (const row of rows) {

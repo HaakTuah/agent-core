@@ -94,6 +94,46 @@ test("the run can come before or after the workload or result", async () => {
   ]) assert.deepEqual((await check("Fixes #1\n\n" + table)).mends, [], table);
 });
 
+// The same two runs laid out by row and by column. Vary one field and one result independently.
+async function evidence(field, old, now, wait, paired) {
+  const examples = [
+    `Work | Run | ${field} | Wait\n---|---|---|---\nLoad | Before | ${old} | 2 s\nLoad | After | ${now} | ${wait}`,
+    `${field} | Wait | Work | Run\n---|---|---|---\n${now} | ${wait} | Load | After\n${old} | 2 s | Load | Before`,
+    `Before ${field} | Wait before | ${field} after | Wait after\n---|---|---|---\n${old} | 2 s | ${now} | ${wait}`,
+  ];
+  for (const table of examples) {
+    const result = await check("Fixes #1\n\n" + table);
+    assert.deepEqual(result.keys, paired ? [] : [wanted], table);
+  }
+}
+
+test("unit annotations and spacing preserve the input, never a result", async () => {
+  for (const field of ["Input  size", "Input size (bytes)", "Input size [KiB]", "Input size, items", "Input (rows)", "Work ID"]) {
+    await evidence(field, "128", "128", "", false);
+    await evidence(field, "128", "128", "1 s", true);
+    await evidence(field, "128", "256", "1 s", false);
+  }
+  const units = "Input size (KiB) before | Input size (MiB) after | Wait before | Wait after\n---|---|---|---\n10 | 10 | 2 s | 1 s";
+  assert.deepEqual((await check("Fixes #1\n\n" + units)).keys, [wanted]);
+});
+
+test("run IDs and revisions alone do not supply a missing measurement", async () => {
+  for (const field of ["Run ID", "Run  number", "Run #", "Commit", "Revision", "Git SHA", "Build ID"]) {
+    await evidence(field, "123", "124", "", false);
+    await evidence(field, "18fcb9a", "19cea01", "", false);
+  }
+});
+
+test("run identifiers may change independently of actual paired measurements", async () => {
+  for (const field of ["Run ID", "Commit", "Commit SHA", "Revision"]) {
+    for (const [old, now] of [["123", "124"], ["af778ab", "bef0001"], ["2c14cd8", "ff87e5a"]]) {
+      await evidence(field, old, now, "1 s", true);
+    }
+  }
+  await evidence("Commit time", "2 ms", "1 ms", "", true);
+  await evidence("Run time", "2 s", "1 s", "", true);
+});
+
 test("only an adopted copy and module ask, from their first day", async () => {
   const held = "export const SPEED_SINCE";
   assert.ok(speedAsked(SPEED_SINCE, held));
