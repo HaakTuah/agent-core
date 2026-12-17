@@ -1,12 +1,19 @@
 // One changed entrance across a process or repository (tasks/code-shape.md, #1852).
+// Last line: yes
+// Done: refuse missing, ambiguous, stale or inconsistent evidence of two distinct
+// passing executions of the same test for this entrance, version and run ID.
 // From the entrance's checkout, issue a fresh run ID. Keep it independently of the reports.
 //   check=./core/scripts/contract-runs.mjs
 //   CONTRACT_RUN=$(node "$check" --start api.mjs v2) || exit 1
 //   export CONTRACT_RUN
 // On each side run the shared, single-case test against that side. Select the
 // implementation in the test (here by CONTRACT_SIDE) or in its checkout. With Node 26:
-//   CONTRACT_SIDE=producer node --test --test-reporter="$check" --test-reporter-destination=p.json contract.mjs
-//   CONTRACT_SIDE=consumer node --test --test-reporter="$check" --test-reporter-destination=c.json contract.mjs
+//   CONTRACT_INPUT=$(node "$check" --snapshot contract.mjs) || exit 1
+//   export CONTRACT_INPUT
+//   CONTRACT_SIDE=producer node --test --test-reporter=./core/scripts/contract-report.mjs --test-reporter-destination=p.json contract.mjs
+// Repeat from --snapshot on the consumer side with CONTRACT_SIDE=consumer and c.json.
+// Use stable checkouts throughout. Before and after observations cannot exclude
+// concurrent writers who restore the file and its metadata between observations.
 // Bring the two runner outputs to the first checkout. Keep runner failures fatal.
 //   node "$check" api.mjs v2 contract.mjs "$CONTRACT_RUN" producer p.json consumer c.json
 //
@@ -15,18 +22,16 @@
 // SHA-256 of the test file actually run, and name the common case name. The paths
 // need not agree. Trust only reports from the runs in question.
 // Review checks their origin, the sides and version, coverage and any bump.
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
+import { digest, label, snapshot } from "./contract-report.mjs";
+import { duplicateKeys } from "./json-keys.mjs";
 import { inProject, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { own } from "./own-mend.mjs";
 import { ownText } from "./own-read.mjs";
 
-const label = s => typeof s === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._+-]{0,79}$/u.test(s);
 const nonempty = s => typeof s === "string" && s.trim().length > 0;
-function digest(file) {
-  const bytes = ownText(file, { bytes: true, linked: false });
-  return bytes?.length ? createHash("sha256").update(bytes).digest("hex") : null;
-}
+const uuid = id => typeof id === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(id);
 
 function passed(summary) {
   return summary?.tests === 1 && summary.passed === 1 && summary.failed === 0 && summary.skipped === 0
@@ -49,22 +54,30 @@ function result(file, run, side, testId) {
   if (!text) return null;
   let report;
   try { report = parseBounded(text); } catch { return null; }
+  if (duplicateKeys(text).length) return null;
   const r = report?.results;
   if (report?.reportFormat !== "CTRF" || report.specVersion !== "0.3.0" || report.runId !== run
       || r?.environment?.appName !== side || !nonempty(r.tool?.name) || !singlePass(r, testId)) return null;
   const id = r.tests[0].executionId;
-  if (typeof id !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(id)) return null;
-  return { id: id.toLowerCase(), name: r.tests[0].name, report: report.reportId };
+  if (!uuid(id) || (report.reportId !== undefined && !uuid(report.reportId))) return null;
+  return { id: id.toLowerCase(), name: r.tests[0].name, report: report.reportId?.toLowerCase() };
 }
 
 function compare(a, b, left, right) {
-  if (!a || !b) return own`FAIL contract proof for ${!a ? left : right}. Mend: run the shared test for this ID and provide one passing CTRF 0.3.0 case in a report up to 1 MiB with a unique executionId (UUID), the side as appName and the test file's SHA-256 as testId`;
+  if (!a || !b) return own`FAIL contract proof for ${!a ? left : right}. Mend: run the shared test for this ID (with Node, refresh CONTRACT_INPUT using --snapshot first) and provide one passing CTRF 0.3.0 case in a report up to 1 MiB with a unique executionId (UUID), the side as appName and the test file's SHA-256 as testId`;
   if (a.id === b.id || a.name !== b.name || (a.report !== undefined && a.report === b.report))
     return own`FAIL contract reports repeat a run or name different cases. Mend: run the same single case separately against each side and give both original reports`;
   return null;
 }
 
+function before(args) {
+  const line = args.length === 2 && inProject(args[1]) && snapshot(args[1])?.stamp;
+  if (line) return { line };
+  return { error: own`FAIL contract test snapshot unavailable. Mend: export the run ID as CONTRACT_RUN and give --snapshot the nonempty local test file inside the project, up to 1 MiB, without a link` };
+}
+
 export function contract(args) {
+  if (args[0] === "--snapshot") return before(args);
   const start = args[0] === "--start";
   const [entry, version, test, run, left, first, right, second] = start ? args.slice(1) : args;
   if (args.length !== (start ? 3 : 8) || !label(version) || !inProject(entry))
@@ -83,33 +96,6 @@ export function contract(args) {
   const error = compare(a, b, left, right);
   if (error) return { error };
   return { line: `Contract ${version} passed on ${left} and ${right}.` };
-}
-
-// Node can count an entire file with no registered case as a passed test.
-// Require the summary from inside the file as well as the runner's final one.
-// Drain even a failed stream so the runner can finish and report its exit code.
-function one(summary) {
-  return summary?.success && summary.counts.tests === 1 && summary.counts.passed === 1 && summary.counts.suites === 0;
-}
-
-export default async function* reporter(events) {
-  const start = Date.now();
-  let test, file, summary;
-  for await (const { type, data } of events) {
-    if (type === "test:pass") test = data;
-    if (type === "test:summary") {
-      if (data.file) file = data;
-      else summary = data;
-    }
-  }
-  if (!one(summary) || !one(file) || !test || file.file !== test.file || test.skip || test.todo) return;
-  const testId = digest(test.file);
-  if (!testId) return;
-  yield JSON.stringify({ reportFormat: "CTRF", specVersion: "0.3.0", runId: process.env.CONTRACT_RUN, results: {
-    tool: { name: "node:test" }, environment: { appName: process.env.CONTRACT_SIDE },
-    summary: { tests: 1, passed: 1, skipped: 0, failed: 0, pending: 0, other: 0, start, stop: Date.now() },
-    tests: [{ name: test.name, testId, executionId: randomUUID(), status: "passed", duration: test.details.duration_ms }],
-  } });
 }
 
 if (guard(import.meta.url)) {
