@@ -453,16 +453,21 @@ and confirmed exit. Missing isolation evidence stops the batch without falling b
 This tests a fixed read-only process. No client, writable agent tools, model access,
 descendant monitoring or live isolation is qualified.
 
-The controller separately checks an in-memory simulation of the experimental app-server
-protocol. Before delivery it compares `project/read`, `thread/start`, `thread/started` and
+The controller runs the pilot's bounded app-server preflight against an in-memory
+stand-in. It checks simulated ChatGPT authentication, restrictions and token budget,
+then requires empty MCP and hook listings for the assigned thread. The workspace
+simulation expects the shell feature enabled. The read-only pilot requires it disabled.
+No command runs through this stand-in. These replies establish neither billing terms
+nor hook activation. Before delivery the controller compares `project/read`, `thread/start`, `thread/started` and
 `thread/read` with the intended worker, attempt and checkout. The project root, working
 directory, workspace root, Git branch, project commit (`base`) and synthetic origin must
 agree. The only instruction source must be the project's `AGENTS.md`. Setup checks that
 file against the sealed commit and rejects a local override. A history read with turns
 included must show the same idle thread with no prior work. Missing or conflicting
 evidence at `qualification` withholds the brief. The controller reserves worker, project
-and thread IDs even from incomplete or contradictory setup messages. An exchange over
-the seven-message limit leaves later identities uncertain and withholds all remaining briefs.
+and thread IDs even from incomplete or contradictory setup messages. An unreadable client exchange
+or a project and thread trace over seven messages leaves later identities uncertain
+and withholds all remaining briefs.
 
 Each `simulatedSettings` entry compares the requested model and effort with the configured
 values. The identifiers and client version are synthetic. Effective model and effort
