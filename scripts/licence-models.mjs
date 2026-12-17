@@ -21,20 +21,103 @@ export const WEIGHTS = new RegExp(`\\.(${EXTENSIONS})$`, "iu");
 // An address written out in a file starts with http(s) in any case. Both patterns end at a blank, quote, angle or
 // round bracket or semicolon. CUT also ends at braces, square brackets and bars, as in Markdown links, flow maps
 // and shell pipes. WHOLE keeps those characters where CUT reads no weights from the same start, as for "${REV}".
-// Split a WHOLE match at each bar before another address, so each side's fallback applies independently.
-// Matches and splits advance through the text in linear time. Trim trailing punctuation in code from the end.
+// A bar before another address marks a boundary in bare text outside braces and embedded query addresses.
+// A literal fetch argument keeps the bar in its URL. A literal split call gives separate addresses.
+// For other quoted uses, keep each plausible weights address because its later use is unknown.
 const CUT = /\bhttps?:\/\/[^\s"'`<>()[\]{}|;]+/giu, WHOLE = /\bhttps?:\/\/[^\s"'`<>();]+/giu;
-const JOINED = /\|(?=https?:\/\/)/iu, TRAILING = new Set(".,:!?&]}|");
-const trimmed = (a) => { let n = a.length; while (n > 0 && TRAILING.has(a[n - 1])) n--; return a.slice(0, n); };
+const JOINED = /\|(?=https?:\/\/)/iu, BOUNDARIES = /[{}]|\|(?=https?:\/\/)/giu;
+const TRAILING = new Set(".,:!?&]}|");
+const SPACE = /\s/u, AFTER_SPACE = /\s*/uy, QUOTES = new Set("'\"`");
+const SPLIT_CALL = /\s*\.\s*split\s*\(\s*(['"`])\|\1\s*\)/uy;
+const FETCH_NAME = /(?:^|[^\p{ID_Continue}$])fetch$/u;
+const EMBEDDED = /^[^?#]*[?#][^|]*https?:\/\//iu;
+const PLACEHOLDER = /^\{[^{}\s"'`<>()[\]|;]+\}/u;
+
+// A surrounding brace can close after a placeholder's own matched brace. Keep the latter when stripping punctuation.
+function balancedBraceEnd(address) {
+  let depth = 0, end = 0;
+  for (let i = 0; i < address.length; i++) {
+    if (address[i] === "{") depth++;
+    if (address[i] === "}" && depth > 0) { depth--; end = i + 1; }
+  }
+  return end;
+}
+function trimmed(address) {
+  let end = address.length;
+  while (end > 0 && TRAILING.has(address[end - 1])) end--;
+  if (address.indexOf("}", end) !== -1) end = Math.max(end, balancedBraceEnd(address));
+  return address.slice(0, end);
+}
 const WEIGHTS_PATH = new RegExp(`\\.(?:${EXTENSIONS})$`, "iu");
 const isWeights = (a) => WEIGHTS_PATH.test(a.split(/[?#]/u, 1)[0]);
+
+function beforeSpace(text, start) {
+  while (start > 0 && SPACE.test(text[start - 1])) start--;
+  return start;
+}
+function afterSpace(text, end) {
+  AFTER_SPACE.lastIndex = end;
+  AFTER_SPACE.test(text);
+  return AFTER_SPACE.lastIndex;
+}
+function quotedAt(text, start, end) {
+  start = beforeSpace(text, start);
+  const quote = text[start - 1];
+  if (!QUOTES.has(quote)) return null;
+  const after = afterSpace(text, end);
+  return text[after] === quote ? { start: start - 1, end: after + 1 } : null;
+}
+function fetchArgument(text, quote) {
+  const open = beforeSpace(text, quote.start) - 1;
+  if (text[open] !== "(") return false;
+  const nameEnd = beforeSpace(text, open);
+  return FETCH_NAME.test(text.slice(Math.max(0, nameEnd - 6), nameEnd)) && /[),]/u.test(text[afterSpace(text, quote.end)]);
+}
+function bareCandidates(address) {
+  const first = address.match(CUT) ?? [];
+  const cut = first.map(trimmed), whole = trimmed(address);
+  if (!isWeights(cut[0] ?? "")) return [...cut, whole];
+  // CUT can stop within the URL's query, at the opening brace of a placeholder.
+  const prefix = first[0];
+  if (address.startsWith(prefix) && isWeights(whole) && address[prefix.length] === "{" && PLACEHOLDER.test(address.slice(prefix.length))) {
+    return [whole, ...cut.slice(1)];
+  }
+  return cut;
+}
+// Walk each match once. Protect inner bars as part of their enclosing URL, then resume at the next outer bar.
+function* bareJoined(address) {
+  let depth = 0, from = 0, nested = false;
+  for (const { 0: mark, index } of address.matchAll(BOUNDARIES)) {
+    if (mark === "{") { depth++; continue; }
+    if (mark === "}") { depth = Math.max(0, depth - 1); continue; }
+    if (depth > 0) { nested = true; continue; }
+    const piece = address.slice(from, index);
+    if (EMBEDDED.test(piece)) { yield trimmed(address.slice(from)); return; }
+    yield* nested ? [trimmed(piece)] : bareCandidates(piece);
+    from = index + 1;
+    nested = false;
+  }
+  const piece = address.slice(from);
+  yield* nested ? [trimmed(piece)] : bareCandidates(piece);
+}
+function candidates(text, address, at) {
+  if (!JOINED.test(address)) return bareCandidates(address);
+  const quote = quotedAt(text, at, at + address.length);
+  if (quote === null) return bareJoined(address);
+  SPLIT_CALL.lastIndex = quote.end;
+  if (SPLIT_CALL.test(text)) return address.split("|");
+  if (fetchArgument(text, quote)) return [address];
+  return [address, ...bareJoined(address)];
+}
 /** Each address of a model's weights the text `text` writes out, whole, its query and fragment with it, so an entry
  *  names the address the product fetches: one whose path, before its query, ends in one of those forms. */
-// (each CUT address lies within one WHOLE match, so reading each WHOLE match for its CUT ones keeps the text's order)
-export const weightsAddresses = (text) => [...new Set((String(text).match(WHOLE) ?? []).flatMap(m => m.split(JOINED)).flatMap((m) => {
-  const cut = (m.match(CUT) ?? []).map(trimmed);
-  return isWeights(cut[0] ?? "") ? cut : [...cut, trimmed(m)];
-}).filter(isWeights))];
+export function weightsAddresses(text) {
+  const source = String(text), addresses = new Set();
+  for (const { 0: address, index } of source.matchAll(WHOLE)) {
+    for (const found of candidates(source, address, index)) if (isWeights(found)) addresses.add(found);
+  }
+  return [...addresses];
+}
 // An address that takes weights at the newest of a branch or a release, never one version: Hugging Face's resolve/main
 // and the like, GitHub's raw files at a branch, by its name or by refs/heads/, and its latest release.
 export const NEWEST = /\/(?:resolve|raw|blob)\/(?:main|master|head)\/|^https?:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/(?:main|master|head)\/|\/refs\/heads\/|\/releases\/latest\//iu;

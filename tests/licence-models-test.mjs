@@ -129,6 +129,9 @@ const asData = (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ n
 // (an address of weights a file writes out: named as the "address" of an entry of kind model, never a branch's newest)
 const AT = "https://models.example.org/mossgrip/moss-small-1.2.0.gguf", NEWEST_AT = "https://huggingface.co/mossgrip/moss-small/resolve/main/model.onnx";
 const CATALOG = "https://models.example.org/mossgrip/catalog", TEMPLATE = "HTTPS://models.example.org/mossgrip/{rev}/MOSS.ONNX?v=1&arch=x#weights";
+const REVISION = "https://models.example.org/{publisher}/moss.onnx?rev={rev}", MIRRORS = "https://[2001:db8::1]/moss.onnx?mirrors=https://a.example.org|https://b.example.org";
+const NESTED_CATALOG = "https://a.example.org/?q={local|https://b.example.org/{m}.gguf#nested}&v=1";
+const NESTED_PATH = "https://a.example.org/{m|https://b.example.org/p}.onnx";
 const fetching = (address, f = "site/load.js") => write(f, `export const load = () => fetch("${address}");\n`);
 for (const [what, change] of [
   ["a file that fetches weights from the address its model entry names", (dir) => { fetching(AT)(dir); entry(model({ fetched: true, address: AT }))(dir); }],
@@ -148,6 +151,25 @@ for (const [what, change] of [
   f = run(dir => { load(AT, TEMPLATE)(dir); named(AT)(dir); }, nothing);
   ok(f.length === 1 && f[0].includes(`from ${TEMPLATE}, and no entry`) && mended(asOutput(f)),
     "fails, saying the mend, an unnamed placeholder address joined to a named weights address by a bar with no blank", f.join("\n") || "(it passed)");
+  for (const [first, known] of [[AT, [AT]], [CATALOG, []]]) {
+    f = run(dir => { load(first, REVISION)(dir); named([...known, REVISION])(dir); }, nothing);
+    ok(f.length === 0, `passes a named revision placeholder after ${first} when the literal is split on bars`, f.join("\n"));
+    f = run(dir => { load(first, REVISION)(dir); named(AT)(dir); }, nothing);
+    ok(f.length === 1 && f[0].includes(`from ${REVISION}, and no entry`) && mended(asOutput(f)),
+      `names the whole unaudited revision placeholder after ${first}`, f.join("\n") || "(it passed)");
+  }
+  for (const [address, other] of [[`${CATALOG}|${AT}`, AT], [MIRRORS, MIRRORS.split("|")[0]], [NESTED_PATH, "https://b.example.org/p}.onnx"]]) {
+    f = run(dir => { fetching(address)(dir); named(address)(dir); }, nothing);
+    ok(f.length === 0, `passes a single fetch whose audit names the whole address ${address}`, f.join("\n"));
+    f = run(dir => { fetching(address)(dir); named(other)(dir); }, nothing);
+    ok(f.length === 1 && f[0].includes(`from ${address}, and no entry`) && mended(asOutput(f)),
+      `fails a single fetch where its audit names a different address ${other}`, f.join("\n") || "(it passed)");
+  }
+  f = run(fetching(NESTED_CATALOG), nothing);
+  ok(f.length === 0, "passes a catalogue request with a weights-shaped address inside a query placeholder", f.join("\n"));
+  f = run(write("site/load.js", `const urls = '${AT}|${CATALOG}'; export const load = () => urls.split('|').map(url => fetch(url));\n`), nothing);
+  ok(f.length === 1 && f[0].includes(`from ${AT}, and no entry`) && mended(asOutput(f)),
+    "still asks for an unnamed weights address when the string is split later through a variable", f.join("\n") || "(it passed)");
 }
 for (const [what, change, why] of [
   ["a file that fetches weights from an address no model entry names", fetching(AT), /load\.js fetches a model's weights from https:\/\/models\.example\.org.*no entry of "kind": "model".*names that address/u],
@@ -227,6 +249,18 @@ for (const [text, expected] of [
   [`${TEMPLATE}|${CATALOG}`, [TEMPLATE]],
   [`${AT}|${TEMPLATE}`, [AT, TEMPLATE]],
   [`${TEMPLATE}|${AT}`, [TEMPLATE, AT]],
+  [`${CATALOG}|${REVISION}`, [REVISION]],
+  [`${REVISION}|${AT}`, [REVISION, AT]],
+  [`{u: ${AT}?rev={rev}}, other`, [`${AT}?rev={rev}`]],
+  [`const url = '${CATALOG}|${AT}'; fetch(url);`, [`${CATALOG}|${AT}`, AT]],
+  [`const urls = '${AT}|${CATALOG}'; urls.split('|');`, [AT]],
+  [`fetch('${AT}|${CATALOG}'.trim().split('|')[0])`, [AT]],
+  [`fetch(" ${CATALOG}|${AT} ")`, [`${CATALOG}|${AT}`]],
+  [`'${REVISION}|${AT}' .split( '|' )`, [REVISION, AT]],
+  [MIRRORS, [MIRRORS]],
+  [NESTED_CATALOG, []],
+  [NESTED_PATH, [NESTED_PATH]],
+  [`${NESTED_PATH}|${AT}`, [NESTED_PATH, AT]],
   ["https://models.example.org/mossgrip/a|b/MOSS.ONNX", ["https://models.example.org/mossgrip/a|b/MOSS.ONNX"]],
   [`${AT}?filter=a%7Cb`, [`${AT}?filter=a%7Cb`]],
 ]) {
