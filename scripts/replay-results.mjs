@@ -4,7 +4,7 @@
 // its helpers' and its fix round's, *.jsonl, in it or one folder below), from which its cost (measure 7, its answers
 // each priced at its model family's prices the reading is given, a million tokens each: in, cache written, cache read,
 // out) and what it read (measure 9: the bytes, at the copy's start, of the rule files its session opened) are read;
-// or a single launcher snapshot (session-cost.mjs --usage envelope, up to 1 MiB, one .jsonl file), reported
+// or a single native launcher snapshot (session-cost.mjs --usage envelope, up to 1 MiB, one .jsonl file), reported
 // separately in tokens only. A snapshot is never added to other sessions or a dollar estimate.
 // staged.json, each staged case's counted verdict in each setup (measure 6); and faults.json, for each replay whose
 // merged change brought a later fault, whether each setup's rebuild repeats it (measure 5). Each is read only where it
@@ -154,7 +154,7 @@ export function measurements(records, prices, tool = "claude", snapshots = new M
     const line = usageLine(records[0]);
     if (line) {
       const { expectedId: id, source } = parseBounded(records[0]);
-      if (tool.toLowerCase() !== (source === "ccusage-claude" ? "claude" : "codex")) return unknown;
+      if (source.startsWith("ccusage-") || tool.toLowerCase() !== "codex") return unknown;
       const prior = snapshots.get(id), snapshot = { line: prior ? null : line };
       if (prior) prior.line = null;
       snapshots.set(id, snapshot);

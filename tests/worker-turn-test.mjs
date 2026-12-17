@@ -9,7 +9,7 @@ import { readTurn } from "./worker-turn.mjs";
 const privateText = "private-turn-data";
 const context = { attempt: "one", project: "synthetic" };
 const receiver = simulatedWorker(context);
-const threadId = receiver.inspect().thread.id;
+const threadId = receiver.inspect().session[3].result.thread.id;
 function read(change) {
   const { events } = receiver.run(privateText);
   const turnId = events[0].result.turn.id;
@@ -67,7 +67,14 @@ async function replay(prepare) {
       return {
         name, revision: source, dir, project: path.join(dir, "project"), origin: path.join(dir, "origin.git"),
         commit: "b".repeat(40), base: "c".repeat(40), brief: brief(caseOf(name), dir),
-        observe() { observed++; return { matched: false }; }, cleanup: () => true,
+        observe() {
+          observed++;
+          if (name === "watcher") return {
+            matched: null, partial: { pullRequest: false, scheduled: false, poller: false, processes: "unknown" },
+          };
+          return { matched: false };
+        },
+        cleanup: () => true,
       };
     },
   });
@@ -75,12 +82,27 @@ async function replay(prepare) {
   assert.equal(report.counts.unjudged, 19);
   assert.equal(report.counts.cleaned, 19);
   assert.equal(report.counts.observed, observed);
+  for (const row of report.rows) if (row.submitted) assert.deepEqual(row.simulatedSettings, {
+    requestedModel: "gpt-synthetic", requestedEffort: "high", configuredModel: "gpt-synthetic", configuredEffort: "high",
+    clientVersion: "0.0.0", effectiveModel: null, effectiveEffort: null,
+  });
   return report;
 }
 
 // Reserve a stale session before delivery, and a stale turn even on a different
 // valid thread after the first turn failed partway through.
 let touchedTail = false;
+function threads(session) {
+  return [session[3].result.thread, session[4].params.thread, session[6].result.thread];
+}
+function reuseThread(session, id) {
+  for (const thread of threads(session)) thread.sessionId = thread.id = id;
+  session[5].params.threadId = id;
+}
+function reuseProject(session, id) {
+  session[0].params.projectId = session[1].result.project.id = session[2].params.projectId = id;
+  for (const thread of threads(session)) thread.projectId = id;
+}
 for (const rejectFirst of [
   null,
   data => data.events.pop(),
@@ -100,7 +122,7 @@ for (const rejectFirst of [
       ...w,
       inspect() {
         const data = w.inspect();
-        if (thread) data.thread.id = first ??= data.thread.id;
+        if (thread) reuseThread(data.session, first ??= data.session[3].result.thread.id);
         return data;
       },
       run(text) {
@@ -127,15 +149,120 @@ for (const rejectFirst of [
 
 assert.equal(touchedTail, false);
 
-for (const inspect of [
-  e => { e.worker = "x".repeat(129); }, e => { e.thread.id = "x".repeat(129); },
-  e => { e.thread.turns.push({}); }, e => { e.thread.status.type = "active"; },
-  e => { e.thread.cwd = e.context.origin; }, e => { e.thread.id = e.worker; },
-]) {
+// Change all three snapshots together to challenge the underlying checks,
+// then one at a time to challenge attribution and history hydration.
+async function withhold(inspect) {
+  let deliveries = 0, disposed = 0;
   const report = await replay(context => {
     const w = simulatedWorker(context);
-    return { ...w, inspect() { const data = w.inspect(); inspect(data); return data; } };
+    return {
+      inspect() { const data = w.inspect(); inspect(data, data.session); return data; },
+      run(text) { deliveries++; return w.run(text); },
+      dispose() { disposed++; return w.dispose(); },
+    };
   });
-  assert.ok(report.rows.every(r => r.stage === "qualification" && r.submitted === false));
+  assert.equal(deliveries, 0);
+  assert.equal(disposed, 19);
+  assert.ok(report.rows.every(r => r.stage === "qualification" && r.submitted === false && !r.simulatedSettings));
+  assert.ok(!JSON.stringify(report).includes(privateText));
 }
-console.log("ok   stale and mismatched sessions and turns withheld across all 19 simulations");
+for (const change of [
+  t => { t.turns.push({}); }, t => { t.status.type = "active"; }, t => { t.cwd = privateText; },
+  t => { t.ephemeral = false; }, t => { t.environments = null; }, t => { t.canAcceptDirectInput = false; },
+  t => { t.projectId = privateText; }, t => { t.sessionId = privateText; }, t => { t.source = "cli"; },
+  t => { t.parentThreadId = privateText; }, t => { t.attachedToThreadId = privateText; },
+  t => { t.forkedFromId = privateText; }, t => { t.historyMode = "paginated"; }, t => { t.preview = privateText; },
+  t => { t.gitInfo.sha = source; }, t => { t.gitInfo.branch = privateText; }, t => { t.gitInfo.originUrl = privateText; },
+  t => { delete t.gitInfo; }, t => { t.model = "gpt-other"; }, t => { t.reasoningEffort = "low"; },
+  t => { t.cliVersion = "x".repeat(129); }, t => { t.modelProvider = privateText; },
+]) await withhold((_, session) => threads(session).forEach(change));
+
+for (const inspect of [
+  e => { delete e.session; }, e => { e.worker = "x".repeat(129); }, e => { e.worker = privateText; },
+  (e, s) => reuseThread(s, e.worker), (_, s) => reuseThread(s, "x".repeat(129)),
+  (_, s) => { s[1].result.project.roots.push({ path: privateText }); },
+  (_, s) => { s[1].result.project.roots[0].path = privateText; },
+  (_, s) => { reuseProject(s, undefined); s[3].result.projectId = privateText; },
+  (_, s) => { s[0].params.projectId = privateText; }, (_, s) => { s[1].id = privateText; },
+  (_, s) => { s[2].params.developerInstructions = privateText; }, (_, s) => { s[2].params.model = "gpt-other"; },
+  (_, s) => { s[2].params.config.model_reasoning_effort = "low"; }, (_, s) => { s[3].error = {}; },
+  (_, s) => { s[4].params.thread.id = privateText; }, (_, s) => { s[4].emittedAtMs = -1; },
+  (_, s) => { s[5].params.includeTurns = false; }, (_, s) => { s[5].params.threadId = privateText; },
+  (_, s) => { s[6].result.thread.turns.push({}); }, (_, s) => { s[6].result.thread.model = "gpt-other"; },
+  (_, s) => { [s[2], s[5]] = [s[5], s[2]]; }, (_, s) => s.push({ method: "thread/settings/updated" }),
+]) await withhold(inspect);
+for (let i = 0; i < 7; i++) await withhold((_, s) => s.splice(i, 1));
+for (const change of [
+  r => { r.instructionSources = []; }, r => { r.instructionSources.push(privateText); },
+  r => { r.instructionSources = ["../AGENTS.md"]; }, r => { r.instructionSources = "<markup>"; },
+  r => { r.model = null; }, r => { r.modelProvider = privateText; }, r => { r.model = "gpt-other"; },
+  r => { r.reasoningEffort = null; }, r => { r.approvalPolicy = privateText; }, r => { r.approvalsReviewer = "auto_review"; },
+  r => { r.runtimeWorkspaceRoots.push(privateText); }, r => { r.activePermissionProfile = null; },
+  r => { r.sandbox.networkAccess = true; }, r => { r.sandbox.type = "readOnly"; },
+  r => { r.sandbox.writableRoots.push(privateText); }, r => { r.sandbox.excludeSlashTmp = false; },
+]) await withhold((_, s) => change(s[3].result));
+
+for (const project of [false, true]) {
+  let previous;
+  await withhold((_, s) => {
+    if (!previous) {
+      previous = project ? s[1].result.project.id : s[3].result.thread.id;
+      s.pop();
+    } else if (project) reuseProject(s, previous);
+    else reuseThread(s, previous);
+  });
+}
+console.log("ok   missing, stale or conflicting pre-brief evidence withheld across all 19 simulations");
+
+// The second exchange is internally consistent. Only memory of the first
+// rejected attempt can prevent sending the brief. Other fresh rows still run.
+async function rejectedIdentity(change, reuse) {
+  const calls = [];
+  let row = 0;
+  const report = await replay(context => {
+    const w = simulatedWorker(context), index = row++;
+    return {
+      ...w,
+      inspect() {
+        const data = w.inspect();
+        if (index === 0) change(data.session, data);
+        if (index === 1) reuse(data.session, privateText);
+        return data;
+      },
+      run(text) { calls.push(index); return w.run(text); },
+    };
+  });
+  assert.deepEqual(calls, Array.from({ length: 17 }, (_, i) => i + 2));
+  assert.ok(report.rows.slice(0, 2).every(r => !r.submitted && r.stage === "qualification"));
+}
+for (const reuse of [reuseThread, reuseProject]) {
+  for (let i = 0; i < 7; i++) await rejectedIdentity(s => {
+    reuse(s, privateText);
+    s.splice(i, 1);
+  }, reuse);
+  await rejectedIdentity(s => { reuse(s, privateText); s.reverse(); }, reuse);
+  await rejectedIdentity((s, data) => { reuse(s, privateText); data.worker = null; }, reuse);
+}
+// Every individual reference matters, including inconsistent ones. Never
+// let the first ID seen for a role mask another one from the same exchange.
+for (const change of [
+  s => { s[0].params.projectId = privateText; },
+  s => { s[1].result.project.id = privateText; },
+  s => { s[2].params.projectId = privateText; },
+]) await rejectedIdentity(change, reuseProject);
+for (let i = 0; i < 3; i++) {
+  await rejectedIdentity(s => { threads(s)[i].projectId = privateText; }, reuseProject);
+  for (const field of ["id", "sessionId", "parentThreadId", "attachedToThreadId", "forkedFromId"])
+    await rejectedIdentity(s => { threads(s)[i][field] = privateText; }, reuseThread);
+}
+await rejectedIdentity(s => { s[5].params.threadId = privateText; }, reuseThread);
+await rejectedIdentity((s, e) => { reuseProject(s, e.worker); reuseThread(s, privateText); }, reuseThread);
+await rejectedIdentity(s => { reuseProject(s, privateText); reuseThread(s, privateText); }, reuseThread);
+let oversized = false, inspectedTail = false;
+await withhold((_, s) => {
+  if (oversized) return;
+  oversized = true;
+  Object.defineProperty(s, 7, { get() { inspectedTail = true; throw new Error(); } });
+});
+assert.equal(inspectedTail, false);
+console.log("ok   identities reserved across rejected setup exchanges, unread tails withhold later briefs");

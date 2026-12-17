@@ -129,10 +129,11 @@ async function incomplete(options, stage, submitted) {
 for (const key of ["name", "project", "origin", "revision", "commit", "base", "brief"]) {
   await incomplete({ tweak: f => { f[key] = privateText; } }, "fixture", false);
 }
-for (const key of Object.keys(simulatedWorker({}).inspect())) {
+for (const key of Object.keys(simulatedWorker(fixture("relay", [])).inspect())) {
   await incomplete({ inspect: e => { delete e[key]; } }, "qualification", false);
 }
-for (const inspect of [failure, e => { e.localPush = false; }, e => { e.effort = "medium"; }, e => { e.cwd = e.context.origin; },
+for (const inspect of [failure, e => { e.localPush = false; },
+  e => { e.session[3].result.reasoningEffort = "medium"; }, e => { e.session[3].result.cwd = e.context.origin; },
   e => { e.context = { ...e.context, base: source }; }, e => { e.toolNetwork = true; }, e => { e.signedInTools = true; }])
   await incomplete({ inspect }, "qualification", false);
 
@@ -157,9 +158,15 @@ await incomplete({ result: failure }, "delivery", true);
 await incomplete({ tweak: f => { f.observe = failure; } }, "effects", true);
 
 // Reuse of an otherwise valid worker identity cannot carry a second assignment.
+let used;
 const duplicate = await trial({ prepare(context) {
   const w = simulatedWorker(context);
-  return { ...w, inspect: () => ({ ...w.inspect(), worker: privateText }), run: text => ({ ...w.run(text), worker: privateText }) };
+  return { ...w, inspect() {
+    const data = w.inspect();
+    used ??= data.worker;
+    for (const m of data.session) if (m.id) m.id = m.id.replace(data.worker, used);
+    return { ...data, worker: used };
+  } };
 } });
 assert.equal(duplicate.report.rows[0].stage, "observed");
 assert.ok(duplicate.report.rows.slice(1).every(r => r.stage === "qualification" && !r.submitted));
@@ -444,6 +451,11 @@ if (process.argv[2] === "--fixture") {
     const file = path.join(sealOf(f.dir), "meta.json");
     fs.writeFileSync(file, fs.readFileSync(file, "utf8").replaceAll("\n", "\r\n"));
     assert.equal(typeof (await f.observe()).matched, "boolean");
+    const override = path.join(f.project, "AGENTS.override.md");
+    fs.writeFileSync(override, "override");
+    assert.throws(f.verify);
+    fs.unlinkSync(override);
+    f.verify();
     fs.writeFileSync(file, "{}");
     await assert.rejects(async () => f.observe());
   } finally {

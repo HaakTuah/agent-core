@@ -1,4 +1,8 @@
 // #2541, #1968. Exercise the ordinary pruning setup and sealed readers offline.
+// Last line: yes
+// Done: Withhold simulated delivery without the intended pruned fixture on sealed main,
+// its matching AGENTS.md, no local override, local origin and unchanged setup evidence.
+// Refuse observation on a changed seal and cleanup after uncertain setup termination.
 // Only for the built-in simulation, which has no filesystem or command tools.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -39,7 +43,8 @@ function packagesReady(copy) {
 
 function projectSetup(c, project, origin, meta) {
   const git = (...args) => readGit(project, ...args)?.trim();
-  check(git("config", "--get", "remote.origin.url") === URL
+  check(git("symbolic-ref", "HEAD") === "refs/heads/main"
+    && git("config", "--get", "remote.origin.url") === URL
     && git("remote", "get-url", "--all", "origin") === origin.replaceAll("\\", "/")
     && git("remote", "get-url", "--push", "--all", "origin") === origin);
   const removed = Object.fromEntries(c.holds.map(key => [key, null]));
@@ -126,6 +131,7 @@ function snapshot(dir, project, name) {
     const key = path.basename(file, ".json");
     return [key, memoOf(dir, key)];
   }));
+  check(!fs.lstatSync(path.join(project, "AGENTS.override.md"), { throwIfNoEntry: false }));
   const local = path.join(project, ".git");
   return { ids: [dir, seal].map(identity), memos, host: github(dir),
     local: refsIn(local, { reflog: true }), project: projectState(project, name) };
@@ -178,6 +184,8 @@ export async function openFixture(name) {
     const corePackages = projectSetup(c, project, origin, meta);
     check(refs.main && before.local.HEAD === refs.main && same(branchesOf(dir), refs)
       && before.host.owner === OWNER && before.host.repo === REPO && same(before.host.calls, []));
+    const entry = blobAt(origin, refs.main, "AGENTS.md");
+    check(entry && lf(read(project, "AGENTS.md")) === lf(entry));
     const kitHooks = kitInstallation({
       name, pin: meta.commit, pinned: file => blobAt(CORE_ROOT, revision, file),
       working: file => read(project, file),

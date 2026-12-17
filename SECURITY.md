@@ -317,15 +317,17 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      per thread ID in 15 s. No network. hostile tests: `tests/qualify-local-test.mjs`,
      `tests/qualify-local-codex-test.mjs`.
    - Codex app-server v2 messages in the optional synthetic model pilot
-     (`tests/worker-pilot.mjs`, `tests/worker-turn.mjs`).
+     (`tests/worker-pilot.mjs`, `tests/worker-context.mjs`, `tests/worker-turn.mjs`).
      The controller accepts one matching stamp call and checks the returned receipt. It runs no worker command.
      It prints no credentials, messages, paths or session identifiers. Git HEAD uses the local fixture
      reader above. limits: 1 MiB across 512 messages, 200 JSON levels, 256 characters per ID,
      one turn with a configured 20,000-token budget in 90 s, one 49-byte file. hostile tests: `tests/worker-pilot-test.mjs`.
-   - simulated turn events in the offline batch (`tests/worker-batch.mjs`, `tests/worker-turn.mjs`).
+   - simulated setup and turn events in the offline batch
+     (`tests/worker-batch.mjs`, `tests/worker-context.mjs`, `tests/worker-turn.mjs`).
      The in-memory simulator supplies the events separately from the fixed child's delivery receipt.
-     No client, network or external transcript input. Raw events stay private. limits: 512 messages per
-     simulated turn, 128 characters per worker, thread or turn ID, 256 per item ID and 20,000 synthetic
+     No client, network or external transcript input. Raw events stay private. limits: 7 setup messages,
+     1 project root and 1 instruction source, 512 messages per simulated turn, 128 characters per
+     worker, project, thread or turn ID, 256 per item ID and 20,000 synthetic
      tokens. hostile tests: `tests/worker-turn-test.mjs`, `tests/worker-batch-test.mjs`.
    - synthetic supervisor observations in offline tests (`tests/worker-batch.mjs`).
      No process list or external input. Only the simulated status leaves the controller.
@@ -373,7 +375,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      time of the same file with no break, and each file that holds one named at a sync; where a base's breaks, read so, leave
      it no YAML to the package for their sake alone (such as a break inside a single-quoted string whose next line is under-indented), what it held behind them cannot be told, and
      what the changed file then shows is noted, not failed (a base no YAML for another reason is read as it stands); in the core's own run each fails), and NuGet's lock file version 2 and npm's
-     lock file version 3 (`scripts/npm-lock.mjs`, asked by every reader of a project's), a newer refused; hostile tests: `tests/hostile-build-files-test.mjs`,
+     lock file version 4 (`scripts/npm-lock.mjs` reads the effective graph for all project checks, refusing a newer version
+     or a patch, since the registry digest covers only the original package. npm 12 ignores shrinkwrap files, so version 4
+     is refused there. The reader treats manifest extensions as data. The exact-versions
+     check holds their new requests to one version. npm 12 checks their hashes during `npm ci`),
+     hostile tests: `tests/hostile-build-files-test.mjs`, `tests/npm-lock-test.mjs`,
      `tests/licence-weight-digests-test.mjs` for tracked model blobs and the base licence config and audit, for the
      reader of where the tests run `tests/runners-test.mjs`, and for the owner's settings `tests/owner-settings-test.mjs`
      (the file missing, a link, on no fetched default branch or in the working tree alone, the core too) and `tests/review-caller-test.mjs` (no YAML, a call of another repository's or in another case, a root that does not hold the core or is not plain, jobs as a list, no call of the core's, an input read only at its run, a
@@ -508,12 +514,14 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      three times at most) and once sent counted by the API's own count, or by its bytes and its output's limit where
      its answer gives none, so the cap is passed by one request's at most; hostile tests:
      `tests/model-check-test.mjs`.
-   - one observed usage report supplied by a launcher to `scripts/session-cost.mjs --usage`
-     or as the only replay session record for a build (no allocation across builds)
-     (`scripts/usage.mjs`). It matches the intended UUID and emits only a fixed source and token
-     counts. It calls no account and retains no report. Limits: 1 MiB, 200 levels of JSON,
-     80 characters per label and safe nonnegative integers. Hostile tests: `tests/usage-test.mjs`,
-     `tests/session-cost-test.mjs`, `tests/replay-results-test.mjs`.
+   - one launcher report for `scripts/session-cost.mjs` (`scripts/current-usage.mjs`, `scripts/usage.mjs`).
+     A native thread report matches the intended UUID. Only native reports can supply a replay
+     snapshot. Explicit `--usage` also accepts selected file aggregates for the requested UUID,
+     with identity and completeness unverified. Only fixed labels and token counts leave the
+     reader. No external reader or account call, no retained report. Limits: 1 MiB, 200 levels
+     of JSON, 80 characters per label and safe nonnegative integers. Hostile tests:
+     `tests/current-usage-test.mjs`, `tests/usage-test.mjs`, `tests/session-cost-test.mjs`,
+     `tests/replay-results-test.mjs`.
    - a Claude Code session's own record, the transcript whose path the hook's input gives, with tool results and so
      outsiders' text in it, and that input, which Claude Code writes: read by the merge-report hook
      (`scripts/merge-report.mjs`; #1181, #2073), run from `main`'s copy as text, so past the shared reader below, which
