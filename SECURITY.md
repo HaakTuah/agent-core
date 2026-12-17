@@ -361,6 +361,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      1 project root and 1 instruction source, 512 messages per simulated turn, 128 characters per
      worker, project, thread or turn ID, 256 per item ID and 20,000 synthetic
      tokens. hostile tests: `tests/worker-turn-test.mjs`, `tests/worker-batch-test.mjs`.
+   - synthetic supervisor observations in offline tests (`tests/worker-batch.mjs`).
+     No process list or external input. Only the simulated status leaves the controller.
+     limits: 2 in-memory samples per attempt, 128 characters per scope or worker ID, a 36-character
+     attempt ID and a nonnegative safe integer process count. hostile tests: `tests/worker-batch-test.mjs`.
    - a GitHub Actions jobs export supplied on standard input (`scripts/ci-observations.mjs`). Numeric job, run and
      attempt IDs, commit hashes, final conclusions and timestamps supply observations. Job names, commands, paths and
      runner details are ignored. limits: 64 MiB across all the pages, 200 JSON nesting levels, no network requests. hostile tests:

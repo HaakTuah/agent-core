@@ -61,7 +61,7 @@ export const SETUP_LIMIT = 7;
 // A rejected exchange can still advertise valid IDs. Collect each role
 // across the stream before checking shape or order. Repetition within a role
 // is expected. A collision across roles or with a prior attempt is not.
-function reserveSession(messages, worker, reserve) {
+export function reserveSession(messages, worker, reserve) {
   let fresh = reserve(worker);
   check(Array.isArray(messages) && messages.length <= SETUP_LIMIT);
   const projects = new Set(), threads = new Set();
@@ -82,8 +82,7 @@ function reserveSession(messages, worker, reserve) {
 // Narrow experimental app-server v2 exchange on one worker stream. The project
 // response must resolve the assignment to the exact independently sealed root.
 // Start/announcement always have empty turns, so also read legacy history.
-export function readSession(messages, { attempt, worker, cwd, gitInfo, requested, reserve }) {
-  reserveSession(messages, worker, reserve);
+export function readSession(messages, { attempt, worker, cwd, gitInfo, requested }) {
   const [lookup, found, start, reply, announcement, read, history] = messages;
   const project = found.result.project;
   const r = reply.result, thread = r.thread;

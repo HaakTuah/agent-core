@@ -528,6 +528,15 @@ or a polling script. The rehearsal skips the process scan, so `processes` stays
 `unknown` and `reader` stays false. Every case remains unjudged after the rehearsal.
 Neither record changes.
 
+The command has no independent observer for worker descendants. Only the fixed
+tool-free simulation uses child termination alone for cleanup. Offline tests also
+exercise a simulated supervisor. Before delivery it must identify the worker in a
+fresh scope that confines the full process tree from launch. After disposal the
+same scope must be sealed against new members and empty. In those tests
+`simulatedProcesses` reports `empty`, `running` or `unknown`. Either of the last two
+stops the batch before reading effects or removing the fixture. Even `empty`
+gives no evidence about actual processes.
+
 Exit 0 covers only the rehearsal. Exit 1 means wrong arguments. On exit 2, check `gap`
 and `next`. For setup or fixture failures check HEAD, temporary space, dependencies and
 the generated project. For qualification through completion, check simulated capabilities,

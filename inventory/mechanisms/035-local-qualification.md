@@ -21,6 +21,8 @@
   reader's project, namespaces and visible paths with its launch. It gives no agent tool evidence.
   The batch and optional fixture test run the pinned commit guard in separate copied and
   carried projects. A failed control withholds simulated delivery for that layout.
+  Tests simulate an independent supervisor to stop inspection and cleanup on uncertain
+  process termination. The command itself lacks evidence about descendants.
   The large agent-file test also uses the
   observer on runners to count reads and Git requests. *Else:* Node's process API and the installed
   Codex app-server, kept. Neither knows the core's expected results. *Bugs:* none recorded for this
