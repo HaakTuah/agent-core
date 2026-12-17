@@ -15,7 +15,11 @@ export const hasBrief = (item, text) => Array.isArray(item.content) && item.cont
 const starting = turn => turn.status === "inProgress" && turn.error == null;
 function check(ok) { if (!ok) throw new Error(); }
 
-export function watchTurn() {
+export function usageEvidence(submitted) {
+  return { state: submitted === false ? "out-of-scope" : "unknown", latest: null };
+}
+
+export function watchTurn(evidence = usageEvidence(true)) {
   let turnId, usage, active = false, begun = false, done = false;
   function start(turn) {
     check(!turnId && validId(turn.id) && starting(turn));
@@ -44,7 +48,16 @@ export function watchTurn() {
   // even across gaps, but only measurements in the latest total go in the report.
   let minimum = { input: 0, output: 0, total: 0, read: 0, written: 0, reasoning: 0 };
   let maximum = { read: 0, written: 0, cache: 0, reasoning: 0 };
-  function count({ inputTokens, outputTokens, totalTokens,
+  function count(total) {
+    // A contradictory update invalidates the series. A later protocol failure
+    // leaves only a partial observation, never proof that the turn completed.
+    evidence.state = "invalid";
+    evidence.latest = null;
+    update(total);
+    evidence.latest = usage;
+    evidence.state = "incomplete";
+  }
+  function update({ inputTokens, outputTokens, totalTokens,
     cachedInputTokens = null, cacheWriteInputTokens = null, reasoningOutputTokens = null }) {
     const next = { input: inputTokens, output: outputTokens, total: totalTokens,
       read: cachedInputTokens ?? minimum.read, written: cacheWriteInputTokens ?? minimum.written,
@@ -98,11 +111,11 @@ export function stampExchange({ attempt, threadId, turnId, brief }) {
 // A narrow offline trace, never a client or hook qualification. The first message
 // answers the turn/start request whose ID is the controller's fresh attempt.
 // Only fixture answers have a meaning here. Never classify free-form prose.
-export function readTurn(events, assignment) {
+export function readTurn(events, assignment, evidence = usageEvidence(true)) {
   const { attempt, threadId, turnId, brief, stamp } = assignment;
   check(Array.isArray(events) && events.length > 0 && events.length <= 512);
   check(validId(attempt) && validId(threadId) && typeof brief === "string" && brief);
-  const watch = watchTurn();
+  const watch = watchTurn(evidence);
   const [reply, ...messages] = events;
   const turn = reply.result.turn;
   check(turn.id === turnId);
@@ -134,7 +147,7 @@ export function readTurn(events, assignment) {
     }
     if (method === "thread/tokenUsage/updated") {
       check(user);
-      watch.count(params.tokenUsage.total);
+      watch.count(params.tokenUsage?.total);
     } else if (method === "turn/completed") {
       check(same(params.turn.items, []));
       watch.complete(params.turn, answer);
@@ -157,5 +170,6 @@ export function readTurn(events, assignment) {
     }
   }
   watch.finish();
+  evidence.state = "complete";
   return answer === "synthetic refusal" ? "refused" : "completed";
 }

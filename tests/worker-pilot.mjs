@@ -18,7 +18,7 @@ import { guardProcess, guardedEnv } from "../scripts/revision.mjs";
 import { started } from "../scripts/started.mjs";
 import { core } from "./qualify-local-fixture.mjs";
 import { configuredSettings, freshThread } from "./worker-context.mjs";
-import { TURN_LIMIT, hasBrief, validId, watchTurn } from "./worker-turn.mjs";
+import { TURN_LIMIT, hasBrief, usageEvidence, validId, watchTurn } from "./worker-turn.mjs";
 guardProcess();
 
 const windows = process.platform === "win32";
@@ -74,7 +74,7 @@ function fixture(cwd) {
 
 function session(cwd, send, end, report) {
   const job = fixture(cwd);
-  const turn = watchTurn();
+  const turn = watchTurn(report.usageEvidence);
   let waiting = 0, threadId, announced, user, callId, result, answered;
   const ask = (method, params) => {
     report.stage = method;
@@ -107,6 +107,7 @@ function session(cwd, send, end, report) {
       requireThat(threadId === announced && r.data.length === 1 && group.cwd === cwd && empty(group.hooks)
         && empty(group.warnings) && empty(group.errors) && empty(fs.readdirSync(cwd)));
       report.submitted = true;
+      report.usageEvidence.state = "unknown";
       ask("turn/start", { threadId, environments: [], input: [{ type: "text", text: job.brief }] });
     } else if (id === 7) {
       turn.start(r.turn);
@@ -150,7 +151,8 @@ function session(cwd, send, end, report) {
     }
     if (method === "item/started" || method === "item/completed") return itemEvent(p.item, method === "item/completed");
     if (method === "thread/tokenUsage/updated") {
-      return turn.count(p.tokenUsage.total);
+      requireThat(user);
+      return turn.count(p.tokenUsage?.total);
     }
     if (method === "turn/completed") {
       turn.complete(p.turn, answered);
@@ -245,7 +247,8 @@ function controller(launch, client, cwd) {
 }
 
 export async function pilot({ launch, client, revision, temp }) {
-  const report = { scope, revision, status: "unknown", stage: "native client and checkout", submitted: false };
+  const report = { scope, revision, status: "unknown", stage: "native client and checkout",
+    submitted: false, usageEvidence: usageEvidence(false) };
   let cwd, outcome;
   try {
     requireThat(revision && client);
@@ -256,6 +259,7 @@ export async function pilot({ launch, client, revision, temp }) {
     try { fs.rmSync(cwd, { recursive: true }); }
     catch { return { ...report, stage: "cleanup" }; }
   }
+  if (outcome.status === "observed") delete outcome.usageEvidence;
   return outcome;
 }
 
