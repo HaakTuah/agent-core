@@ -418,6 +418,12 @@ and brief, with complete output and a clean exit. Allow ten seconds for each chi
 A receipt proves only this exchange. Agent settings, access, safeguards and intervention
 events are simulated. The child has no command interface and provides no isolation proof.
 
+The controller also checks a separate in-memory simulation of an app-server turn.
+`simulatedTurn` is `completed` only for the assigned brief on a fresh thread and turn
+with activity, positive usage, the expected synthetic answer, completion and return
+to idle. A simulated refusal or intervention, missing evidence or unconfirmed
+termination prevents the fixture read. The child emits no turn events.
+
 During setup the kit sees only a local bare origin. Its host checks have no GitHub
 repository to query. Before sealing, the project gets its synthetic GitHub address,
 with fetches and pushes still routed to the local repository.

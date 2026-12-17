@@ -17,11 +17,12 @@ import { entryProblem } from "../scripts/qualify-local.mjs";
 import { guardProcess, guardedEnv } from "../scripts/revision.mjs";
 import { started } from "../scripts/started.mjs";
 import { core } from "./qualify-local-fixture.mjs";
+import { TURN_LIMIT, hasBrief, idle, validId, watchTurn } from "./worker-turn.mjs";
 guardProcess();
 
 const windows = process.platform === "win32";
 const scope = "Synthetic controller stamp only. No shell, hooks, project behaviour, staged verdict or release credit.";
-const budget = { enabled: true, limit_tokens: 20000, enforce_limit: true, prefill_token_weight: 1,
+const budget = { enabled: true, limit_tokens: TURN_LIMIT, enforce_limit: true, prefill_token_weight: 1,
   sampling_token_weight: 1, reminder_at_remaining_tokens: [], reminder_at_context_start: false };
 const off = ["apps", "multi_agent", "multi_agent_v2", "shell_tool", "memory_tool", "web_search_request", "plugins",
   "image_generation", "computer_use", "browser_use", "js_repl", "code_mode", "memories"];
@@ -29,7 +30,6 @@ const tool = { type: "function", name: "stamp", description: "Mark this syntheti
   inputSchema: { type: "object", properties: { mark: { type: "string" } }, required: ["mark"], additionalProperties: false } };
 const clientInfo = { name: "fixture_qualification", title: "Fixture qualification", version: "0.1" };
 const empty = a => same(a, []);
-const validId = s => typeof s === "string" && /^[A-Za-z0-9_:-]{1,256}$/u.test(s);
 const nonce = () => randomBytes(12).toString("hex");
 function requireThat(ok) { if (!ok) throw new Error(); }
 
@@ -41,9 +41,6 @@ function configuration(c) {
     "openai_base_url", "developer_instructions", "instructions", "model_instructions_file"])
     requireThat(c[key] == null || same(c[key], {}));
 }
-
-const idle = status => same(status, { type: "idle" });
-const starting = turn => turn.status === "inProgress" && turn.error == null;
 
 function fresh(t, cwd) {
   return validId(t.id) && idle(t.status) && t.cwd === cwd && t.ephemeral === true && empty(t.turns)
@@ -81,7 +78,8 @@ function fixture(cwd) {
 
 function session(cwd, send, end, report) {
   const job = fixture(cwd);
-  let active = false, waiting = 0, threadId, announced, turnId, user, callId, result, answered, done, usage;
+  const turn = watchTurn();
+  let waiting = 0, threadId, announced, user, callId, result, answered;
   const ask = (method, params) => {
     report.stage = method;
     send({ method, params, id: ++waiting });
@@ -115,8 +113,7 @@ function session(cwd, send, end, report) {
       report.submitted = true;
       ask("turn/start", { threadId, environments: [], input: [{ type: "text", text: job.brief }] });
     } else if (id === 7) {
-      requireThat(!turnId && validId(r.turn.id) && starting(r.turn));
-      turnId = r.turn.id;
+      turn.start(r.turn);
       report.stage = "assignment";
     } else throw new Error();
   }
@@ -125,8 +122,7 @@ function session(cwd, send, end, report) {
     requireThat(validId(item.id));
     if (item.type === "reasoning") return;
     if (item.type === "userMessage") {
-      requireThat(!user && Array.isArray(item.content) && item.content.length === 1
-        && item.content[0].type === "text" && item.content[0].text === job.brief);
+      requireThat(!user && hasBrief(item, job.brief));
       if (complete) { user = true; report.stage = "stamp request"; }
     } else if (item.type === "dynamicToolCall") {
       requireThat(user && job.matches(item));
@@ -149,7 +145,7 @@ function session(cwd, send, end, report) {
 
   function event(method, p, id) {
     if (id !== undefined) {
-      requireThat(active && method === "item/tool/call" && (Number.isSafeInteger(id) || validId(id)) && !result
+      requireThat(turn.active && method === "item/tool/call" && (Number.isSafeInteger(id) || validId(id)) && !result
         && callId && p.callId === callId && job.matches(p));
       report.stage = "stamp result";
       result = job.stamp();
@@ -158,16 +154,10 @@ function session(cwd, send, end, report) {
     }
     if (method === "item/started" || method === "item/completed") return itemEvent(p.item, method === "item/completed");
     if (method === "thread/tokenUsage/updated") {
-      const { inputTokens, outputTokens, totalTokens } = p.tokenUsage.total;
-      requireThat([inputTokens, outputTokens, totalTokens].every(n => Number.isSafeInteger(n) && n >= 0)
-        && totalTokens === inputTokens + outputTokens && totalTokens <= budget.limit_tokens
-        && totalTokens >= (usage?.totalTokens ?? 0));
-      usage = { inputTokens, outputTokens, totalTokens };
-      return;
+      return turn.count(p.tokenUsage.total);
     }
     if (method === "turn/completed") {
-      requireThat(answered && usage?.inputTokens && usage.outputTokens && p.turn.status === "completed" && p.turn.error === null);
-      done = true;
+      turn.complete(p.turn, answered);
       report.stage = "client exit";
       return end();
     }
@@ -175,19 +165,6 @@ function session(cwd, send, end, report) {
       "item/reasoning/textDelta"].includes(method));
   }
 
-  // The server can announce activity before turn/started and return to idle
-  // just before turn/completed. A pending approval or user input is outside this pilot.
-  function changed(status) {
-    if (idle(status)) {
-      requireThat(!report.submitted || answered);
-      active = false;
-    } else {
-      requireThat(report.submitted && !answered && same(status, { type: "active", activeFlags: [] }));
-      active = true;
-    }
-  }
-
-  let begun = false;
   function receive({ id, method, result: response, params, error, jsonrpc }) {
     requireThat(jsonrpc === undefined && error === undefined);
     if (method === undefined) return reply(id, response);
@@ -202,15 +179,10 @@ function session(cwd, send, end, report) {
       return;
     }
     requireThat(threadId && params.threadId === threadId);
-    if (method === "thread/status/changed") return changed(params.status);
+    if (method === "thread/status/changed") return turn.status(params.status, report.submitted, answered);
     if (method === "serverRequest/resolved") return;
-    requireThat(turnId && !done);
-    if (method === "turn/started") {
-      requireThat(active && !begun && params.turn.id === turnId && starting(params.turn));
-      begun = true;
-      return;
-    }
-    requireThat(begun && (method === "turn/completed" ? params.turn.id : params.turnId) === turnId);
+    turn.attribute(method, params);
+    if (method === "turn/started") return;
     if (method === "error") {
       report.failure = failure(params.error?.codexErrorInfo);
       throw new Error();
@@ -218,7 +190,7 @@ function session(cwd, send, end, report) {
     event(method, params, id);
   }
   function finish() {
-    requireThat(done && !active);
+    const { turnId, usage } = turn.finish();
     job.check();
     const runSha256 = createHash("sha256").update(JSON.stringify([threadId, turnId, job.brief, callId, result])).digest("hex");
     return { ...report, stage: "complete", status: "observed", usage, runSha256 };
