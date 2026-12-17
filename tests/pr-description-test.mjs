@@ -186,7 +186,8 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
     "an invalid wait gives its own whole rule despite another rule in the description");
   ok(only(printed(whole, then), "Nothing waits silently", "An exemption leaves a mark"),
     "missing wait and cost lines give both rules once");
-  ok(only(printed(whole + NO_COST + "\nWaits on: nothing\n## What holds it\nA rule", then, "+What holds it"), "Every rule says what holds it"),
+  // Asking for this heading also checks the guide against the checkout's actual floor changes.
+  ok(only(printed(whole + NO_COST + "\nFloor guide unchanged: No owner action changes.\nWaits on: nothing\n## What holds it\nA rule", then, "+What holds it"), "Every rule says what holds it"),
     "the number missing from What holds it gives the rule for the number");
   ok(only(printed(whole + NO_COST + "\nWaits on: nothing\nTaken as obvious: missing\nTODO", then),
     "A yes whose answer is obvious is taken, not asked", "No description left untrue"), "rules held by the parts themselves are found together");
