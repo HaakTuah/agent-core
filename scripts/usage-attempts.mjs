@@ -36,22 +36,27 @@ function settingAt(line, marker) {
 }
 
 // Plain pairs of equal backtick runs stay on this line. Leave more complex boundaries uncertain.
-function codeMayContinue(line) {
-  const runs = line.match(/\\?`+/gu);
-  if (!runs) return false;
+function uncertainCodeFrom(line) {
+  const runs = line.matchAll(/\\?`+/gu);
   // Links and HTML can consume a backtick without opening or closing a code span.
-  if (/[\[\]<>]|\b(?:https?:\/\/|www\.)/iu.test(line)) return true;
-  return runs.some((run, i) => i % 2 === 0 && (run.startsWith("\\") || run !== runs[i + 1]));
+  const complex = /[\[\]<>]|\b(?:https?:\/\/|www\.)/iu.test(line);
+  for (const open of runs) {
+    if (complex || open[0].startsWith("\\")) return open.index;
+    const close = runs.next().value;
+    if (open[0] !== close?.[0]) return open.index;
+  }
+  return Infinity;
 }
 
-function codeContinuationLines(raw, visible) {
+function codeBoundaries(raw, visible) {
   let possibleCode = false;
   return visible.map((line, i) => {
     // A physical blank line ends the paragraph. Lines blanked by seen() are not enough.
     if (/^[ \t]*$/u.test(raw[i])) possibleCode = false;
-    const mayBeInCode = possibleCode;
-    possibleCode ||= codeMayContinue(line);
-    return mayBeInCode;
+    if (possibleCode) return 0;
+    const boundary = uncertainCodeFrom(line);
+    possibleCode = boundary !== Infinity;
+    return boundary;
   });
 }
 
@@ -66,7 +71,7 @@ function requestFields(body, reviewer = false) {
   const raw = body.split(/\r?\n/u), visible = seen(body).split("\n");
   const start = visible.findIndex(l => l.trim());
   const end = visible.findIndex((line, i) => i > start && !line.trim());
-  const fields = [], possibleCode = codeContinuationLines(raw, visible);
+  const fields = [], codeStarts = codeBoundaries(raw, visible);
   let labelledOpening = true;
   for (const [i, line] of visible.entries()) {
     if (i >= start && (!ROLE_LINE.test(line) || line !== raw[i])) labelledOpening = false;
@@ -76,7 +81,7 @@ function requestFields(body, reviewer = false) {
     for (const m of markers) {
       const role = Object.keys(m.groups).find(key => m.groups[key]);
       if (!reviewer && !opening && !role) continue;
-      if (possibleCode[i]) return [];
+      if (m.index + line.length - text.length >= codeStarts[i]) return [];
       fields.push({ role, opening, labelled: labelledOpening && m.index === 0, setting: settingAt(text, m) });
     }
   }

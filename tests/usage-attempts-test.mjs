@@ -59,6 +59,9 @@ const sonnet = "Helper: Claude Code, requested `Sonnet` at high.";
 const repeated = [sol, sol, sonnet, sonnet].join("\n");
 assert.deepEqual(descriptionRequestGroups(repeated), { builder: ["Sol at medium"], helper: ["Sonnet at high"] });
 assert.deepEqual(descriptionRequests(repeated), { requested: null, helperRequested: null });
+assert.deepEqual(descriptionRequestGroups(`Example: \`literal\`. ${sol} ${sonnet} Example: \`\`x\`y\`\`.`), {
+  builder: ["Sol at medium"], helper: ["Sonnet at high"],
+});
 for (const body of [null, { body: multiRequest }, `${multiRequest}${" ".repeat(65_536)}`,
   "Writers: sample-writer sample-helper\nRequested settings were Sol at medium and Astra at high.",
   `${sol} ${astra}`, `${sol}\n\n${astra}`, `${sol}\n${astra}\n\nBuilder: Codex, requested Opus at high.`,
@@ -67,6 +70,7 @@ for (const body of [null, { body: multiRequest }, `${multiRequest}${" ".repeat(6
   `> ${sol}\n> ${astra}`, `> An example:\n${sol}\n${astra}`, `\`\`\`\n${sol}\n${astra}\n\`\`\``,
   `${sol} Example: \`\n${astra}\n\``, `${sol} Example: \`\`\n${sonnet}\n\`\``,
   `${sol} See [docs](https://example.test/\`) and an example: \`\n${astra}\n\``,
+  "``x`. Builder: requested Sol at high. ``", "``x`. Helper: requested Sonnet at high. ``",
   `<!--\n${sol}\n${astra}\n-->`, `Example declarations:\n${sol}\n${astra}`]) {
   assert.deepEqual(descriptionRequestGroups(body), { builder: [], helper: [] });
 }
