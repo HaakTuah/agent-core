@@ -65,6 +65,18 @@ for (const line of [candidate, "Cedar (found) — suits our budget", "Kept Cedar
   "The long list:\n- Cedar (found) — works offline.", "Kept: Cedar `(found)`.", "### Long list\r\n* **Cedar**: kept **(found)**."]) {
   ok(!argued(decision(line), "").failed.length, "a marked option in the list passes: " + line);
 }
+// Separators change neither an explicit disposition nor the meaning of a measured result.
+for (const separator of [" ", " — ", ": ", " | "]) {
+  const marked = phrase => decision(`### Long list\n- Ash: kept.\n- Birch: kept.\n- Elm: kept.\n- Cedar (found)${separator}${phrase}`);
+  for (const phrase of ["was dropped for cost.", "was not kept.", "was rejected because it needs a server.",
+    "rejected for cost.", "was discarded.", "discarded (fact: needs a server)."]) {
+    ok(argued(marked(phrase), "").failed.length === 1, `a drop cannot supply the mark: Cedar (found)${separator}${phrase}`);
+  }
+  for (const phrase of ["dropped latency by 10%, kept for trial.", "rejected fewer valid messages.", "dropped latency by 30%.",
+    "discarded fewer samples.", "was kept for trial."]) {
+    ok(!argued(marked(phrase), "").failed.length, `a reason may describe the result: Cedar (found)${separator}${phrase}`);
+  }
+}
 ok(argued(unmarked, full).listed.length === 1 && !argued(unmarked, full).failed.length,
   "a record that stood with all three lines stays exempt by name even when edited");
 // the check from the command line, on a project's history

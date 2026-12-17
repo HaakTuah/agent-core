@@ -87,16 +87,26 @@ const closesGaps = body => {
 const labelled = label => { const l = label.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"); return `^[ \\t]*(?:[-*][ \\t]+)?(?:\\*\\*${l}\\*\\*|${l}(?!\\*))[ \\t]*`; };
 const opens = (body, label) => new RegExp(`${labelled(label)}\\S`, "mu").test(body);
 
-// Read a disposition at the start of an entry or field. A reason may itself say "zero messages dropped".
-// A name must stand apart from the reason. Neither a label nor a particular separator is required.
+// A decision may name the marked candidate directly ("dropped Cedar (found)") or follow it,
+// with or without a separator. A verb with an object ("dropped latency") is not a decision.
+// Leave other prose to review rather than requiring a particular word for keeping an option.
+function explicitDrop(field) {
+  const verb = /\b(?:not kept|drop(?:ped)?|reject(?:ed)?|discard(?:ed)?)\b(?!-)/iu.exec(field);
+  if (!verb) return false;
+  const before = field.slice(0, verb.index).trim();
+  const after = field.slice(verb.index + verb[0].length).trim();
+  if (after.startsWith("(found)") || (!before && after.includes("(found)"))) return true;
+  if (/(?:^|\(found\)\s*)was$/iu.test(before)) return true;
+  if (before && !before.endsWith("(found)")) return false;
+  return /^(?:$|[.!?(]|(?:for|because|due to|as|on|against)\b)/iu.test(after);
+}
+
+// The candidate needs a name apart from any reason. Neither a label nor a separator is required.
 function markedCandidate(entry) {
   const item = entry.replace(/^(?:the )?long list\b[:.,]?/iu, "").replace(/^\|/u, "").replaceAll("`", "").trim();
   const fields = item.split(/[:|,;—–]|\s-\s/u).map(field => field.trim());
+  if (fields.some(explicitDrop)) return false;
   const keep = /^(?:keep|kept)[.!]?$/iu;
-  const drop = /^(?:not kept|drop(?:ped)?|reject(?:ed)?|discard(?:ed)?)\b(?!-)/iu;
-  const status = fields.find(field => keep.test(field)) ?? fields.find(field => /^(?:keep|kept)\b/iu.test(field) || drop.test(field));
-  if (status && drop.test(status)) return false;
-  if (!status && /(?:\(found\)\s+(?:was )?(?:drop(?:ped)?|not kept)\b(?!-)|\b(?:dropped|not kept)\s+\(found\))/iu.test(item)) return false;
   const name = keep.test(fields[0]) ? fields[1] : fields[0];
   return /[\p{L}\p{N}]/u.test((name ?? "").replaceAll("(found)", "").replace(/\b(?:keep|kept)\b/giu, ""));
 }
