@@ -70,6 +70,9 @@ ok(armGroupOf("Sonnet", "medium", efforts) === "Sonnet at medium" && armGroupOf(
   "two efforts of one model are distinguished regardless of group order");
 ok(armGroupOf("Sonnet", "high", ["Sonnet at high", "Sonnet at high"]) === null,
   "a tuple that occurs twice cannot identify one group");
+ok(armGroupOf(["Sonnet"], "high", efforts) === null && armGroupOf("Sonnet", ["high"], efforts) === null
+  && armGroupOf("Sonnet", "high", ["Sonnet at high", null]) === null && armGroupOf("Sonnet", "high", null) === null,
+  "malformed declarations and arms cannot supply an unambiguous group");
 const builderGroup = (body, arm) => armGroupOf(builderOf(body), effortOf(body), arm);
 ok(builderGroup("Sonnet at medium.\n\nFixes #5.", ARMS.tests) === "Sonnet at medium"
   && builderGroup("Sonnet built this PR.", ARMS.tests) === null
@@ -119,6 +122,9 @@ ok(reviewsOf([pricedPrimary, direct("other-reader", "Effects")], OWNER).cost ===
 
 ok(dollarsOf(took, "Mythos, Sonnet", prices, "high") === null, "an unpriced family cannot disappear from a mixed share");
 const stated = line(10) + line(3).replace("Session so far:", " This pull request:");
+ok(builderGroup("Built at Medium.\n" + stated, ARMS.tests) === "Sonnet at medium"
+  && builderGroup("Built this.\n" + stated, ARMS.tests) === null,
+  "a validated historical PR share can still supply a model, never an unstated effort");
 ok(builderOf("> " + stated) === null && builderOf("Opus or Sonnet\n" + stated) === null, "quoted costs and conflicting builder declarations give no attribution");
 const unnamed = stated.replace("3 answers (Sonnet)", "3 answers");
 ok(reading(unnamed)?.own?.answers === 3 && builderOf(unnamed) === null &&

@@ -1,7 +1,6 @@
 # Who does what
 
-Read at its start by the orchestrator, and when a task needs one (who takes a role, who builds a line, who reviews a
-change): the kind `role`.
+Read at its start by the orchestrator, and to assign roles, builders or reviewers: the kind `role`.
 
 Issue numbers refer to agent-core.
 
@@ -49,7 +48,8 @@ point 1) use the revision and fallback row, including for design. Use the app ro
 mean a second tool is needed: a fresh session of the same tool serves. Reason: a reviewer that wrote the change reads
 its own intent instead of the diff. Held by nothing yet: builder and reviewer post under one login (#187).
 
-**The rules name tiers, never a model** (#467). Assign by job and effort.
+**The rules name tiers, never a model** (#467). Assign by duty and risk.
+Support inherits no tier from a parent, path, queue label or review stance.
 
 | Tier | Its jobs | Effort |
 | --- | --- | --- |
@@ -58,15 +58,16 @@ its own intent instead of the diff. Held by nothing yet: builder and reviewer po
 | Light | search | low |
 | Scarce top | planning design, final escalation, work the owner assigns by name | high |
 
-Whoever starts the session uses the tool's dated map. Keep qualifications, pins and project overrides.
-Across providers use owner preference, else models passing staged cases. Prefer suitable
-native family aliases. Match exact IDs and efforts to actual offers. Prefer the family's current
-suitable generation by capability, results and cost, never number alone. Reassess on material
-model, capability, price, result or effort changes. Reuse evidence between changes.
+Use the tool's dated map. Keep qualifications, pins and project overrides.
+Across providers use owner preference, else models passing staged cases.
+Match offered IDs and efforts exactly. Prefer suitable native family aliases and current
+family models by capability, results and cost, never number alone. Reassess on material
+model, capability, price, result or effort changes. Else reuse evidence.
 The one condition that changes it is no match, discovery or control. Use a permitted qualified
 fallback by job, even automatic.
-In PRs and comparisons keep tool and exact IDs. Separate requests and inheritance from verified
-model and effort (else unknown).
+Keep tool and exact IDs in PRs and comparisons. Separate requests and inheritance from
+verified model and effort (else unknown). On matched work vary model or effort alone
+where possible. Compare quality even without costs.
 Reason: fixed defaults age. Held in part by `scripts/general.mjs`, `scripts/tools-offer.mjs`
 and `tests/tools-offer-test.mjs`.
 

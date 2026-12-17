@@ -2,16 +2,20 @@
 
 Read by a session of the tool `codex`, and by whoever hands Codex a task or a review.
 
-For direct sessions follow project preferences. Map tier and effort from `tasks/roles.md` below.
-Where Pace adopts the provisional work preferences, start with the work row instead. Keep required
-qualifications, tiers, efforts and duties. Start a fresh qualified session per independent reading.
+For direct sessions follow project preferences and map tier and effort from `tasks/roles.md`.
+Where Pace adopts the provisional work preferences, apply them among eligible choices.
+Meet every duty's qualifications, tier and effort. Start a fresh session per independent reading.
+Even on regular reviews, revision and fallback reviewers need the strongest tier at high.
 
 | Tier | Family | Effort | Work preference |
 | --- | --- | --- | --- |
 | Strongest or scarce top | Astra | high | Orchestration, consequential architecture, complex implementation, difficult debugging and consequential independent review |
-| Middle | Sol | high | Routine implementation and ordinary substantive review |
-| Middle | Sol | medium | Straightforward implementation, documentation, test maintenance and ordinary support |
+| Middle | Sol | high | Routine implementation, testing competing explanations and ordinary substantive review where eligible |
+| Middle | Sol | medium | Straightforward implementation, documentation, test maintenance and ordinary support such as reproducing a failure |
 | Light | Luna | low or medium | Narrow searches, extraction, classification and simple repetitive tasks where results show it suffices |
+
+A helper can gather evidence or add a regression test for a rule builder. Writing the rule
+and judging its design stay with their qualified roles.
 
 Check delegation and override permissions. Codex Cloud (`list_agent_models` and `spawn_agent`,
 read on 16 December 2026) offered exact IDs. Reuse the applicable listing. When needed, list once,
@@ -38,8 +42,9 @@ retries cost more than starting stronger.
 
 Use the existing task or review record for each assignment. Distinguish requested and inherited
 settings from effective model and effort, each unknown unless independently observed. A listing
-shows availability alone. Compare quality, rework, defects, completion time and measured usage on
-comparable ordinary work as it finishes. Leave missing usage unknown and keep delivery moving.
+shows availability alone. As ordinary work finishes, compare implementation, review, research
+and support separately under `tasks/roles.md`. Include missed defects, rework, completion time
+and measured total usage. Leave gaps unknown and keep delivery moving.
 
 Asked for a review, by the first available way suited to the assignment (`tasks/reviews.md`, point 1):
 - A direct session can take the combined reading or, in a separate fresh session, the focused judgment.

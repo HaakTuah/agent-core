@@ -83,7 +83,7 @@ export const cheaperKind = (body, bugIssues, changed, isPlain) => kindOf(body, b
 
 // The group of `arm` a pull request stands in, when its model and effort match exactly one entry.
 export function armGroupOf(model, effort, arm) {
-  if (!model || !effort) return null;
+  if (!Array.isArray(arm) || ![model, effort, ...arm].every(s => typeof s === "string" && s.trim())) return null;
   const group = `${model} at ${effort}`;
   return arm.filter(entry => entry === group).length === 1 ? group : null;
 }
