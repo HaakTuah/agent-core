@@ -5,6 +5,7 @@
 //   node tests/workflows-test.mjs
 import { PARTS } from "../scripts/trial-fixtures.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -590,12 +591,22 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     "npm audit signatures --prefix=tests/unused": "reads the registry's signatures on knip's packages",
   };
   const shells = tests.jobs.suites.steps.filter(s => "shell" in s);
+  // Pin the exact clock-only scripts that must be able to run in bash without a checkout.
+  const clockScripts = {
+    job_start: "ebb3a0281007c286f92b76dabd306247334f81e22340851dc8038866654a9988",
+    job_timeout_warning: "e465f6fae58ea9d7022ad01c3145fc45be8b6bf74f4bae3bc5fa0a3e0dc03262",
+  };
+  const timing = shells.filter(s => Object.hasOwn(clockScripts, s.id));
+  const clockScript = ({ id, run }) => typeof run === "string" && createHash("sha256").update(run).digest("hex") === clockScripts[id];
   // (each listed by the script it runs, the printer in front of it read past: scripts/printer.mjs)
-  const online = shells.map(s => String(s.run).replace(/\s+#.*$/u, "").trim().replace(/^node scripts\/printer\.mjs /u, ""));
+  const online = shells.filter(s => !timing.includes(s)).map(s => String(s.run).replace(/\s+#.*$/u, "").trim().replace(/^node scripts\/printer\.mjs /u, ""));
   ok(tests.jobs.suites.defaults?.run?.shell === "${{ matrix.os == 'ubuntu-latest' && matrix.parts != 'network' && format('bash {0}/scripts/offline.sh {{0}}', github.workspace) || 'bash' }}"
-    && shells.every(s => s.shell === "bash") && Object.keys(ONLINE).every(r => online.includes(r)) && online.every(r => r in ONLINE),
-    "on Linux, but in the part network, each step of the suites runs with the network cut off, and only those listed with why name their own shell to reach it (#770)",
-    JSON.stringify({ shell: tests.jobs.suites.defaults?.run?.shell, unlisted: online.filter(r => !(r in ONLINE)), missing: Object.keys(ONLINE).filter(r => !online.includes(r)) }));
+    && shells.every(s => s.shell === "bash") && timing.length === 2 && timing.every(clockScript)
+    && Object.keys(ONLINE).every(r => online.includes(r)) && online.every(r => r in ONLINE),
+    "on Linux, but in the part network, only the timing steps and those listed with why use bash outside the offline shell (#770, #1954)",
+    JSON.stringify({ shell: tests.jobs.suites.defaults?.run?.shell, changedTiming: timing.filter(s => !clockScript(s)).map(s => s.id), unlisted: online.filter(r => !(r in ONLINE)), missing: Object.keys(ONLINE).filter(r => !online.includes(r)) }));
+  ok(timing.length === 2 && timing.every(s => !clockScript({ ...s, run: `${s.run}\ntrue\n` })),
+    "adding even a silent command to either timing step makes its script ineligible for the bash exception (#770, #1954)");
   // (each test file a pull request adds or changes is run on its base in a step of its own, on pull requests, offline as
   // the tests run, in one job alone, with a limit of its own past the runs' budget of 300 s, before the suites' time mark
   // starts; #1109)
@@ -615,6 +626,34 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     && runsFirst.every(m => cap(m, "pull_request") >= cap(m, "push") + firsts[0]["timeout-minutes"]),
     "the job that runs the base's step on a pull request has that step's limit added to the limit it has on a push, so the step never takes the suites' time (#2219)",
     JSON.stringify(runsFirst.map(m => ({ ...m, pr: cap(m, "pull_request"), push: cap(m, "push"), step: firsts[0]["timeout-minutes"] }))));
+  const timedJobs = [tests.jobs.suites, tests.jobs.upgrade];
+  const timer = job => job.steps[0];
+  const report = job => job.steps.at(-1);
+  ok(timedJobs.every(job => timer(job).id === "job_start" && timer(job)["continue-on-error"] === true
+    && report(job).id === "job_timeout_warning" && report(job)["continue-on-error"] === true && report(job).if === "${{ always() }}"
+    && report(job).env?.JOB_NAME === job.name && report(job).env?.JOB_TIMEOUT_MINUTES === job["timeout-minutes"]
+    && report(job).env?.JOB_STARTED === "${{ steps.job_start.outputs.seconds }}"),
+    "the suites, upgrade and staged jobs time setup through the last test step, with the job's actual name and limit, including after a failure (#1954)");
+  if (process.platform !== "win32" && timedJobs.every(job => timer(job).id === "job_start" && report(job).env?.JOB_STARTED)) {
+    const timedRun = (run, seconds, env) => spawnSync("bash", ["-eo", "pipefail", "-c", `date() { printf '%s\\n' "$NOW"; }\n${run}`],
+      { encoding: "utf8", env: { PATH: process.env.PATH, NOW: String(seconds), ...env }, timeout: 5000 });
+    const [suitesJob, upgradeJob] = timedJobs;
+    const output = path.join(scratchDir("job-timer-"), "output");
+    const start = timedRun(timer(suitesJob).run, 1000, { GITHUB_OUTPUT: output });
+    const stamp = fs.existsSync(output) ? fs.readFileSync(output, "utf8") : "";
+    const seconds = stamp.trim().replace(/^seconds=/u, "");
+    const cases = [
+      [suitesJob, "suites (ubuntu-latest, projects)", 15, 630, ""],
+      [suitesJob, "suites (ubuntu-latest, third)", 22, 925, "::warning::suites (ubuntu-latest, third) took 925s of its 1320s job limit (22 minutes), past 70%\n"],
+      [upgradeJob, "staged (windows-latest, third)", 30, 1261, "::warning::staged (windows-latest, third) took 1261s of its 1800s job limit (30 minutes), past 70%\n"],
+      [upgradeJob, "upgrade (ubuntu-latest, older-npm)", 30, 1760, ""],
+    ];
+    const runs = cases.map(([job, name, limit, elapsed], i) => timedRun(report(job).run, 1000 + elapsed,
+      { JOB_STARTED: i === 3 ? "" : seconds, JOB_NAME: name, JOB_TIMEOUT_MINUTES: String(limit) }));
+    ok(start.status === 0 && stamp === "seconds=1000\n" && runs.every((run, i) => run.status === 0 && !run.stderr && run.stdout === cases[i][4]),
+      "job timing warns only past 70% with the elapsed seconds and limit, and missing time leaves the result alone (#1954)",
+      JSON.stringify(runs.map(({ status, stdout, stderr }) => ({ status, stdout, stderr }))));
+  }
   // (#1296: onPullRequest in strength.mjs can run the tool on changed lines, watched lines and pending lines.
   // Read the actual jobs and conditions, including the self-test's selection and the signature check's prerequisite.)
   const suiteSteps = tests.jobs.suites.steps;
