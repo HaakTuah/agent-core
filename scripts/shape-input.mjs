@@ -17,7 +17,7 @@ const call = { javascript: "call_expression", python: "call", csharp: "invocatio
 
 // Only plain, static imports. The binding's position distinguishes it from a parameter or a
 // declaration of the same name. Report the API's name even for an alias.
-function jsImports(node, bind) {
+function jsImports(node, bind, allowed) {
   const mod = short(field(node, "source")).slice(1, -1).replace(/^node:(?=fs(?:\/|$))/u, "");
   const api = MODULES.get(mod)?.map(name => name.slice(mod.length + 1));
   if (!api || node.children.some(n => n.type === "type")) return;
@@ -26,9 +26,14 @@ function jsImports(node, bind) {
     if (part.type === "namespace_import") bind(part.lastNamedChild, mod, api);
     if (part.type !== "named_imports") continue;
     for (const spec of part.namedChildren) {
-      const name = field(spec, "name");
-      if (api.includes(short(name)) && spec.firstChild.type !== "type")
-        bind(field(spec, "alias") ?? name, mod + "." + short(name), [""]);
+      if (spec.type !== "import_specifier" || spec.firstChild.type === "type") continue;
+      const name = field(spec, "name"), imported = short(name);
+      // A named import may be a function or the receiver of a method (fs.promises).
+      // Only the remaining path is used through its local binding.
+      const methods = api.filter(path => path.split(".", 1)[0] === imported).map(path => path.slice(imported.length + 1));
+      if (!methods.length) continue;
+      allowed.add(name.id); // The exported name in "name as alias" does not rebind a local "name".
+      bind(field(spec, "alias") ?? name, mod + "." + imported, methods);
     }
   }
 }
@@ -44,7 +49,7 @@ function names(root, lang, allowed) {
   const bind = (node, name, methods) => { if (short(node)) { allowed.add(node.id); put(short(node), name, methods); } };
   if (lang === "javascript") {
     for (const name of ["prompt", "fetch"]) put(name, name, [""]);
-    for (const node of root.namedChildren) if (node.type === "import_statement") jsImports(node, bind);
+    for (const node of root.namedChildren) if (node.type === "import_statement") jsImports(node, bind, allowed);
   } else if (lang === "python") {
     for (const name of ["input", "open"]) put(name, name, [""]);
     for (const node of root.namedChildren) if (node.type === "import_statement") {
@@ -80,16 +85,14 @@ function handle(fn, lang) {
 function direct(node, lang, apis, allowed) {
   if (lang === "javascript" && field(node, "arguments")?.type !== "arguments") return null;
   const fn = field(node, "function"), via = handle(fn, lang), target = via ?? fn;
-  // A write or another direct use beside a read does not rebind the receiver.
-  const object = field(fn, lang === "csharp" ? "expression" : "object");
-  if (fn?.type === "identifier") allowed.add(fn.id);
-  if (object?.type === "identifier") allowed.add(object.id);
-  const api = apis.get(short(target));
-  if (!api || Boolean(via) !== ["open", "urllib.request.urlopen", "fetch"].includes(api)) return null;
+  // Resolve the receiver of every call before looking up reads. The root of a
+  // write such as sys.stdout.write is a use, never a new binding of sys.
   let root = target;
   while (root?.type === member[lang]) root = field(root, lang === "csharp" ? "expression" : "object");
   if (root?.type !== "identifier") return null;
   allowed.add(root.id);
+  const api = apis.get(short(target));
+  if (!api || Boolean(via) !== ["open", "urllib.request.urlopen", "fetch"].includes(api)) return null;
   return { root: root.text, api, line: root.startPosition.row + 1 };
 }
 

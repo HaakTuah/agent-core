@@ -60,7 +60,45 @@ const qualified = ["fs.readFile", "fs.readFileSync", "fs.read", "fs.readSync", "
   "fs.promises.readFile", "fs/promises.readFile", "ai.generateText", "ai.generateObject"];
 ok(same(ids(siblings), qualified.map(api => `input: src/io.mjs -> ${api} (entrance src/index.ts)`).sort()),
   "each JavaScript read retains its own qualified baseline key, including both promises paths", ids(siblings));
+// Compare an actual increase with what the base held, including before the reader was listed.
+// A sibling output call must neither consume nor hide a read.
+for (const [ext, imports, output, use, api] of [
+  ["ts", 'import fs from "node:fs";', "await fs.promises.writeFile(path, value);", "await fs.promises.readFile(path);", "fs.promises.readFile"],
+  ["py", "import sys", "sys.stdout.write(value)", "sys.stdin.readline()", "sys.stdin.readline"],
+  ["cs", "", "System.Console.WriteLine(value);", "System.Console.ReadLine();", "System.Console.ReadLine"],
+  ["js", 'import { promises } from "fs";', "await promises.writeFile(path, value);", "await promises.readFile(path);", "fs.promises.readFile"],
+  ["ts", 'import { promises as files } from "node:fs";', "await files.writeFile(path, value);", "await files.readFile(path);", "fs.promises.readFile"],
+]) {
+  const file = "src/items/mixed." + ext, key = `input: ${file} -> ${api} (entrance src/items/api.ts)`;
+  const mixed = n => ({ [file]: [imports, output, ...Array(n).fill(use)].join("\n") });
+  const first = { [file]: [imports, use].join("\n") };
+  const saved = written(new Map([[key, { count: 1 }]]), {}, null);
+  const fails = (result, count) => {
+    const failure = result.fail.find(group => group.kind === "input")?.join("\n") ?? "";
+    return mended(failure) && failure.includes(key.slice("input: ".length)) && failure.includes(count + " in all")
+      && !result.notes.some(note => note.includes("gone or moved"));
+  };
+  const label = `${imports || "C#"} beside ${output}`;
+  ok(!ids(survey(mixed(0), settings)).length && [old, lostBaseline].every(b => fails(judge(mixed(1), b, mixed(0)), 1)),
+    "a new read fails with both the old and current reader lists for " + label);
+  const standing = judge(mixed(1), old, first);
+  ok(!standing.fail.length && standing.notes.some(n => n.includes("1 breach that stood before"))
+    && !judge(mixed(1), saved, first, old).fail.length && [old, saved].every(b => fails(judge(mixed(2), b, first), 2)),
+    "the old read may be listed, a second fails before and after listing for " + label);
+}
+const triple = judge({ [inner]: `
+  import fs, { promises, promises as files } from "node:fs";
+  await fs.promises.readFile(a);
+  await promises.readFile(b);
+  await files.readFile(c);
+` }, lostBaseline, {});
+const report = triple.fail.find(group => group.kind === "input");
+ok(report?.[0].includes("raw input") && !report[0].includes("1 call") && report[1]?.includes("fs.promises.readFile") && report[1].includes("3 in all"),
+  "the failure does not mistake the number of entries for the number of calls", report);
 const good = {
+  "src/shadow.ts": 'import { promises as io } from "node:fs"; function use(io) { return io.readFile(path); }',
+  "src/shadow.py": 'import sys\ndef use(sys): return sys.stdin.readline()\n',
+  "src/shadow.cs": "class Custom { void Go(dynamic System) { System.Console.ReadLine(); } }",
   "src/index.ts": source + read, "src/items/api.ts": source + read, "src/misc/load.ts": source + read,
   "src/load.test.ts": source + read, "elsewhere.ts": source + read,
   "src/file.ts": source + 'function use(load) { return load(path); }',
