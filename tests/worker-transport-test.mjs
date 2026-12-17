@@ -51,7 +51,7 @@ function pipes() {
 for (const data of ["", "{}", "null\n", "42\n", line("<tag>"), line("../private"), "x".repeat(MIB + 1),
   line(hello).trim(), line({ ...hello, version: 2 }), line({ ...hello, worker: [] }), line({ ...hello, pid: 9999 }),
   line({ ...hello, project: hash("wrong") }), line({ ...hello, tool: "request" }),
-  line(hello).replace("{", '{"pid":1234,'), line(hello) + line(hello), line(hello) + line(response)]) {
+  `{"pid":${hello.pid},` + line(hello).slice(1), line(hello) + line(hello), line(hello) + line(response)]) {
   const { worker, push, sent, close, child } = pipes();
   push(data);
   if (data.endsWith("\n")) assert.ok(child.killed);
