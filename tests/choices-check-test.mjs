@@ -71,10 +71,13 @@ for (const separator of [" ", " — ", ": ", " | "]) {
   for (const phrase of ["was dropped for cost.", "was not kept.", "was rejected because it needs a server.",
     "not kept since it needs a server.", "not kept because it needs a server.", "not kept despite cutting latency by 30%.",
     "dropped from the shortlist.", "was dropped from the shortlist.", "was rejected despite handling more requests.",
+    "dropped for exceeding the budget.", "dropped for exceeding the budget by 10%.",
+    "rejected for missing the deadline.", "rejected for missing the deadline by 5 days.",
     "rejected for cost.", "was discarded.", "discarded (fact: needs a server)."]) {
     ok(argued(marked(phrase), "").failed.length === 1, `a drop cannot supply the mark: Cedar (found)${separator}${phrase}`);
   }
   for (const phrase of ["dropped latency by 10%, kept for trial.", "rejected fewer valid messages.", "dropped latency by 30%.",
+    "dropped latency by 10%.", "dropped no messages.", "dropped zero messages.", "dropped 0 messages.",
     "dropped latency, kept for trial.", "rejected 10 invalid messages.", "discarded fewer samples.", "was kept for trial."]) {
     ok(!argued(marked(phrase), "").failed.length, `a reason may describe the result: Cedar (found)${separator}${phrase}`);
   }

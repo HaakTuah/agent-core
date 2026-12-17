@@ -87,10 +87,10 @@ const closesGaps = body => {
 const labelled = label => { const l = label.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"); return `^[ \\t]*(?:[-*][ \\t]+)?(?:\\*\\*${l}\\*\\*|${l}(?!\\*))[ \\t]*`; };
 const opens = (body, label) => new RegExp(`${labelled(label)}\\S`, "mu").test(body);
 
-// A direct negative or passive decision stands whatever its explanation. A bare verb at the
-// decision position can also describe a result: "rejected fewer requests", "dropped latency by 30%".
-// Treat it as a result with a measured object or a separate explicit keep. Review judges the prose.
-function explicitDrop(field, kept) {
+// A negative or passive decision stands on its own. At a bare verb read only the immediate
+// cue: "dropped for ..." states a decision, "dropped no messages" can describe performance.
+// Review judges other prose. A number elsewhere in the reason tells us nothing about the decision.
+function explicitDrop(field) {
   const verb = /\b(?:not\s+kept|drop(?:ped)?|reject(?:ed)?|discard(?:ed)?)\b(?!-)/iu.exec(field);
   if (!verb) return false;
   const before = field.slice(0, verb.index).trim();
@@ -99,16 +99,14 @@ function explicitDrop(field, kept) {
   if (/(?:^|\(found\)\s*)(?:was|is|has been)$/iu.test(before)) return true;
   if (before && !before.endsWith("(found)")) return false;
   if (/^not\b/iu.test(verb[0]) || !/^[\p{L}\p{N}]/u.test(after)) return true;
-  const measured = /^(?:\d|(?:fewer|less|more)\s+\p{L}|(?:[\p{L}-]+\s+)+by\s+\d)/iu.test(after);
-  return !kept && !measured;
+  return /^(?:for|from|because|due\s+to|as|on|against)\b/iu.test(after);
 }
 
 // The candidate needs a name apart from any reason. Neither a label nor a separator is required.
 function markedCandidate(entry) {
   const item = entry.replace(/^(?:the )?long list\b[:.,]?/iu, "").replace(/^\|/u, "").replaceAll("`", "").trim();
   const fields = item.split(/[:|,;—–]|\s-\s/u).map(field => field.trim());
-  const kept = fields.some(field => /(?:^|\(found\)\s*)(?:keep|kept)\b/iu.test(field));
-  if (fields.some(field => explicitDrop(field, kept))) return false;
+  if (fields.some(explicitDrop)) return false;
   const keep = /^(?:keep|kept)[.!]?$/iu;
   const name = keep.test(fields[0]) ? fields[1] : fields[0];
   return /[\p{L}\p{N}]/u.test((name ?? "").replaceAll("(found)", "").replace(/\b(?:keep|kept)\b/giu, ""));
