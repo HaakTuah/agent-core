@@ -1,9 +1,10 @@
 // A tracked model file must match the audit's digest (#2256 point 1, floor rule 7).
 import { createHash } from "node:crypto";
+import { truncateSync } from "node:fs";
 import { join } from "node:path";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { check, loadConfig } from "../scripts/licences.mjs";
-import { asOutput, done, entry, json, ok, run, write } from "../scripts/licence-scan-stage.mjs";
+import { LOCK, asOutput, done, entry, json, ok, run, write } from "../scripts/licence-scan-stage.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { weightsHeld } from "../scripts/step-checks-packages.mjs";
 import { project } from "../scripts/steps.mjs";
@@ -16,6 +17,7 @@ const nothing = () => {};
 const mismatch = m => /fern\.ONNX.*digest.*does not match/u.test(m);
 const refused = f => f.some(mismatch) && mended(asOutput(f));
 const clean = f => !f.length && !f.reports.length;
+const stale = named({ files: [file] }, other);
 
 for (const digest of [hash(bytes), ` SHA256:${hash(bytes).toUpperCase()} `, hash(bytes, "sha512"), `sha512:${hash(bytes, "sha512")}`]) {
   const f = run(named({ digest }), nothing);
@@ -61,7 +63,6 @@ for (const digest of [hash(bytes), ` SHA256:${hash(bytes).toUpperCase()} `, hash
   ok(refused(f), "a matching model entry cannot mask a different declared digest on the owner's own entry", asOutput(f));
 }
 {
-  const stale = named({ files: [file] }, other);
   const f = run(nothing, stale), g = run(stale);
   ok(!f.length && f.reports.some(r => mismatch(r) && r.includes("base")), "reports an unchanged mismatch", asOutput(f));
   ok(!g.length && g.reports.some(r => mismatch(r) && r.includes("no base")), "reports a mismatch without a base", asOutput(g));
@@ -71,5 +72,51 @@ for (const digest of [hash(bytes), ` SHA256:${hash(bytes).toUpperCase()} `, hash
     ask = weightsHeld(project(dir));
   }, stale);
   ok(!h.length && mismatch(ask), "the sync step names a standing mismatch", asOutput(h));
+}
+{
+  let scan;
+  const f = run(json("licences.json", c => { c.audit = "audit.json"; c.scan = scan; }), dir => {
+    stale(dir);
+    LOCK("MIT")(dir);
+    json("licences.json", c => { scan = c.scan; delete c.audit; delete c.scan; })(dir);
+  }, true);
+  ok(refused(f), "a file the base config never used as an audit gives no standing", asOutput(f));
+  let missing;
+  run(dir => { missing = check(loadConfig(join(dir, "licences.json")), dir, "HEAD", null); }, stale);
+  ok(missing && refused(missing.failures), "an explicitly absent base config grants no standing");
+}
+{
+  // Make a base tree with a linked audit even on systems that cannot check out a symlink.
+  const linked = target => {
+    let same, changed;
+    const f = run(dir => {
+      const git = (args, input) => gitExec(args, { cwd: dir, input, encoding: "utf8" }).trim();
+      const id = git(["hash-object", "-w", "--stdin"], target);
+      git(["update-index", "--add", "--cacheinfo", "120000", id, "old.json"]);
+      const base = git(["write-tree"]), config = loadConfig(join(dir, "licences.json"));
+      git(["update-index", "--force-remove", "--", "old.json"]);
+      const compare = () => check(config, dir, base, { ...config, audit: "old.json" });
+      same = compare();
+      json("audit.json", a => { a.entries.at(-1).digest = hash(bytes, "sha512"); })(dir);
+      changed = compare();
+    }, stale);
+    return { same, changed, detail: asOutput(f) };
+  };
+  const { same, changed, detail } = linked("./audit.json");
+  ok(same && !same.failures.length && same.reports.some(mismatch), "a base audit moved from a relative link to its tracked target retains standing", detail);
+  ok(changed && refused(changed.failures), "the base link reads its own tree, so a changed target declaration fails", detail);
+  for (const target of ["old.json", "../audit.json"]) {
+    const r = linked(target);
+    ok(r.same && refused(r.same.failures), `a cyclic or outward base link to ${target} grants no standing`, r.detail);
+  }
+}
+{
+  const tooLarge = (64 << 20) + 1;
+  const f = run(dir => {
+    named({ digest: hash(Buffer.alloc(tooLarge)) })(dir);
+    write(file, "")(dir);
+    truncateSync(join(dir, file), tooLarge);
+  }, nothing);
+  ok(f.some(m => /cannot check the digest.*64 MiB/u.test(m)) && mended(asOutput(f)), "refuses a binary blob one byte past 64 MiB even when its digest matches", asOutput(f));
 }
 done();

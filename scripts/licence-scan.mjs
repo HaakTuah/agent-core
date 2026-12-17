@@ -3,7 +3,16 @@
 // everything to its list, not only what a lockfile names. It reads the project's tracked files (git ls-files), but
 // what "skip" names and, in a project, its copy of the core, which the core's own scan audits (.github/licences.json
 // in the core). An entry covers a file by its "name" (the file's path) or its "files" (paths, or folders ending in
-// "/"). It needs:
+// "/").
+// Last line: yes
+// Done: Reject gaps in audit coverage and pins for the tracked files and uses recognised below.
+// Given a PR base, reject any valid SHA-256 or SHA-512 declaration on a covering model or own entry
+// that cannot be verified against the regular stage-zero blob (64 MiB maximum), unless that file and
+// entry stood unchanged under the base's configured audit. Report those standing faults and, without
+// a base, all such digest faults.
+// This assumes the index represents the PR. External payloads and runtime verification are outside the scan.
+//
+// The scan needs:
 //   - each lockfile the config's "lockfiles" names, and each package.json with dependencies beside one of them or a
 //     workspace of one, so the check reads every package any of them installs;
 //   - an entry for each action a workflow or action file uses (`uses:`), but the owner's own (the account the core is under, the core's
@@ -46,7 +55,8 @@
 import { statSync } from "node:fs";
 import { join, posix } from "node:path";
 import { OWNER } from "./core-address.mjs";
-import { DEEPEST, leadsOut, parseBounded, tooDeep } from "./guards.mjs";
+import { DEEPEST, inProject, leadsOut, parseBounded, tooDeep } from "./guards.mjs";
+import { placeAt, readAt } from "./rule-files.mjs";
 import { auditMend, fetchesHeld, fetchesIn, fetchesLeft, namesFetches, shown, takeEach, unnamed } from "./licence-audit-fetches.mjs";
 import { commandLines, commands } from "./licence-commands.mjs";
 import { downloads, otherFetches } from "./licence-fetchers.mjs";
@@ -109,7 +119,7 @@ function linesIn(json, f, byHand, fail) {
 const lockNames = (text) => { const lock = parseBounded(text); return lockVersionWrong(lock, "") ? {} : lock.packages ?? {}; };
 
 /** The failures of the scan of the project at `root`, against its audit's `entries` (read from `auditPath`). */
-export function scan(settings, root, entries, auditPath, lockfiles = [], base = null, baseAudit = null, baseLockfiles = [], baseSettings = null) {
+export function scan(settings, root, entries, auditPath, lockfiles = [], base = null, baseAudit = auditPath, baseLockfiles = [], baseSettings = null) {
   const failures = [], reports = [];
   const fail = (m) => { if (!failures.includes(m)) failures.push(m); };
   const git = (...args) => gitExec(args, { cwd: root, encoding: "utf8", maxBuffer: 64 << 20 });
@@ -338,7 +348,7 @@ function weightsNamed(c, f) {
     if (!faults.length) return;
     // A regular file replaced by a link can have the same blob. Check the mode too.
     const unchanged = c.base && unchangedAt(c.root, c.base, [f]);
-    if (unchanged) c.heldModels ??= new Set(baseEntries(c).filter(coversWeights).map(e => JSON.stringify(e)));
+    if (unchanged) c.heldModels ??= standingModels(c);
     for (const { entry, message } of faults) {
       if (!c.base) c.reports.push(`${message}; there is no base to read it against, so it passes`);
       else if (unchanged && c.heldModels.has(JSON.stringify(entry))) c.reports.push(`${message}; it stood so at the pull request's base, so it passes, as the sync's step asks`);
@@ -352,6 +362,19 @@ function weightsNamed(c, f) {
   // (weights changed in place are new weights, which the base's file did not stand for: #485)
   else if (sameBlob(c, f) && !baseEntries(c).some((e) => coversWeights(e) && covers(e, f))) c.reports.push(`${said}; it stood so at the pull request's base, so it passes: ${mend}, as the sync's step asks`);
   else c.fail(ownMend`${said}. Mend: ${mend}`);
+}
+
+// Only the audit the base named can establish a standing digest fault. Resolve its links in that
+// tree alone, as readAt does for rule files. A missing or unreadable audit establishes nothing.
+function standingModels({ base, baseAudit, root }) {
+  if (!inProject(baseAudit)) return new Set();
+  const run = args => gitExec(["--no-replace-objects", ...args], { cwd: root, encoding: "utf8", maxBuffer: FILE_MAX, stdio: ["ignore", "pipe", "ignore"] });
+  try {
+    const read = readAt(base, placeAt(base, run), { bound: FILE_MAX });
+    const entries = parseBounded(read(baseAudit) ?? "null")?.entries;
+    if (Array.isArray(entries)) return new Set(entries.filter(coversWeights).map(e => JSON.stringify(e)));
+  } catch { /* no standing */ }
+  return new Set();
 }
 
 // (whether the index holds each of `paths`, a file or a folder, as the commit `base` did: weights replaced under an

@@ -9,6 +9,11 @@
 // its own checks' (configLists, configPaths and configScan) where they are not. It checks the project it lies in
 // (core/scripts/ there), whatever the directory it is started from; the config's own path is read from that directory,
 // the paths inside it from the project's root.
+// Last line: yes
+// Done: Reject invalid licence settings and violations of the licence, notice and pin requirements below
+// in the configured npm lockfiles and audit, subject to the recorded exceptions and standing reports.
+// When "scan" is configured, fail on any failure it returns, including a new tracked weight digest fault.
+// The check relies on the project's classifications and the PR checkout. --action only emits review lists.
 //
 //   node core/scripts/licences.mjs <config>            the check
 //   node core/scripts/licences.mjs <config> --action   the dependency review's lists, as lines for $GITHUB_OUTPUT
@@ -571,10 +576,11 @@ function lockfilePackages(root, lockPath, ships, text = (f) => ownText(root, f))
 
 /**
  * The check, on the project at `root`, read against `base` (a commit, or null) and the config as the base held it
- * (`baseConfig`; null where the base held none at this config's path, so that nothing counts as shipped there):
+ * (`baseConfig`; null where the base held none at this config's path). Older callers that omit it
+ * use the current audit path for both revisions. Neither case establishes what shipped there:
  * { failures, reports, summary }.
  */
-export function check(config, root, base = null, baseConfig = null) {
+export function check(config, root, base = null, baseConfig = undefined) {
   config = normalised(within(config, root));
   const lists = policy(config);
   const ctx = {
@@ -593,7 +599,8 @@ export function check(config, root, base = null, baseConfig = null) {
   for (const p of packages) checkPackage(ctx, p);
   const entries = config.audit ? checkAudit(ctx) : [];
   unneededYeses(ctx);
-  const scanned = config.scan ? scan(config.scan, root, entries, config.audit, config.lockfiles ?? [], base, auditOf(ctx.then), lockfilesOf(ctx.then), ctx.then.scan ?? null) : undefined;
+  const baseAudit = baseConfig === undefined ? config.audit : auditOf(ctx.then);
+  const scanned = config.scan ? scan(config.scan, root, entries, config.audit, config.lockfiles ?? [], base, baseAudit, lockfilesOf(ctx.then), ctx.then.scan ?? null) : undefined;
   if (scanned) failures.push(...scanned.failures);
   failures.push(...npmrcFailures(root));
   failures.push(...scriptsFaults(root, config.ignoreScriptsIn ?? []));
