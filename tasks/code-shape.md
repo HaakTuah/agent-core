@@ -112,15 +112,16 @@ one declared entrance.
   and a pull request that adds a thing of a named kind and edits other systems is a finding its builder files for the
   cleaning lane (`tasks/cleaning.md`). It does not mean such a place made before the second thing of its kind exists
   ("No layer without a second use"), nor that the pull request fails. Reason: two of one project's most branching
-  functions were chains over a kind, each new member an edit in every system that branched on it. Held by nothing yet: a
-  script that lists the systems a pull request changed, by the config's names, read against the kinds the config names,
-  is #1852.
+  functions were chains over a kind, each new member an edit in every system that branched on it. Held in part by
+  `core/scripts/reading.mjs` with `--changed`, which lists the named places touched and other systems changed.
+  The review judges whether a thing was added.
 - **A task names the systems it opens** (#310, point 9). By default an issue names, on a line `Systems:`, the systems of
   the config it is to change, as it names what is out of scope (`tasks/done-when.md`). Nothing changes it. Whoever files
   it writes the line, and the idea template asks for it. The trigger is a pull request that changes a system its issue
   does not name: its builder says why under "Readings taken". It does not mean a check that fails such a pull request,
   nor the line where the project names one system only. Reason: a task that opens only the systems it names stays apart
-  from the lanes beside it. Held by nothing yet: the script of the rule before reads the line too (#1852).
+  from the lanes beside it. Held in part by `core/scripts/reading.mjs` with `--issue` and `--changed` together.
+  It reports changed systems against the line's comma-separated names. The review reads the reason.
 - **A function is held to three marks:** its lines, how deep its blocks nest, and how often it branches, where each
   `if`, loop, `case` and `catch` counts, and each and, or and choice within a line. The first guesses are 60 lines, 4
   deep and 15 branch points, which use tunes in the config's "marks". The trigger is a new function past a mark, or a
