@@ -13,6 +13,8 @@ const revision = "b".repeat(40);
 const toolRequest = mark => ({ threadId, turnId, callId, tool: "stamp", arguments: { mark } });
 const packet = (method, params) => ({ method, params });
 const event = (method, fields) => packet(method, { threadId, turnId, ...fields });
+const status = value => packet("thread/status/changed", { threadId, status: value });
+const active = { type: "active", activeFlags: [] }, idle = { type: "idle" };
 const reply = (id, result) => ({ id, result });
 const line = obj => JSON.stringify(obj) + "\n";
 
@@ -23,7 +25,7 @@ function setup(cwd) {
     rollout_budget: { enabled: true,
       limit_tokens: 20000, enforce_limit: true, prefill_token_weight: 1, sampling_token_weight: 1,
       reminder_at_remaining_tokens: [], reminder_at_context_start: false } };
-  const thread = { id: threadId, cwd, turns: [], modelProvider: "openai", ephemeral: true, environments: [] };
+  const thread = { id: threadId, cwd, status: idle, turns: [], modelProvider: "openai", ephemeral: true, environments: [] };
   const start = { thread, cwd, modelProvider: "openai", model: "gpt-6.2-sol", reasoningEffort: null,
     sandbox: { type: "readOnly", networkAccess: false }, approvalPolicy: "never", instructionSources: [], runtimeWorkspaceRoots: [] };
   return [reply(1, { platformOs: process.platform === "win32" ? "windows" : "linux" }),
@@ -34,9 +36,9 @@ function setup(cwd) {
 }
 
 async function simulate({ prepare = null, before = null, after = null, code = 0, extra = "", tamper = false,
-  leading = "", fault = false } = {}) {
+  leading = "", fault = false, progress = [active], resting = [idle], tail = null } = {}) {
   const sent = [];
-  let cwd, args, envKeys, closed = false, kills = 0, mark, receipt;
+  let cwd, stamped, args, envKeys, closed = false, kills = 0, mark, receipt;
   function launch(file, argv, options) {
     cwd = options.cwd;
     args = argv;
@@ -52,20 +54,21 @@ async function simulate({ prepare = null, before = null, after = null, code = 0,
       const start = setup(cwd);
       prepare?.(start);
       if (fault) child.stdin.emit("error", new Error(privateText));
-      const data = leading + start.map(line).join("");
+      const data = Buffer.from(leading + start.map(line).join(""));
       push(data.slice(0, 19));
       push(data.slice(19));
       const input = sent.find(m => m.method === "turn/start")?.params.input;
       if (input) {
         mark = /[0-9a-f]{24}/u.exec(input[0].text)[0];
-        const turn = { id: turnId, status: "inProgress", error: null };
+        const turn = { id: turnId, items: [], status: "inProgress", error: null };
         const call = toolRequest(mark);
         const item = { type: "dynamicToolCall", id: callId, tool: call.tool, arguments: call.arguments };
-        const events = [reply(7, { turn }), packet("turn/started", { threadId, turn }),
+        const events = [reply(7, { turn }), packet("turn/started", { threadId, turn: { ...turn } }),
           event("item/completed", { item: { type: "userMessage", id: "u", content: input } }),
           event("item/started", { item: { ...item, status: "inProgress" } }),
           { id: 0, ...packet("item/tool/call", call) }];
         before?.(events);
+        events.splice(1, 0, ...progress.map(status));
         push(events.map(line).join(""));
         const response = sent.find(m => m.id === 0)?.result;
         if (response) {
@@ -79,9 +82,12 @@ async function simulate({ prepare = null, before = null, after = null, code = 0,
             event("thread/tokenUsage/updated", { tokenUsage: { total: { inputTokens: 55, outputTokens: 12, totalTokens: 67 } } }),
             packet("turn/completed", { threadId, turn: { ...turn, status: "completed" } })];
           after?.(final);
+          final.splice(3, 0, ...resting.map(status));
           push(final.map(line).join("") + extra);
+          if (tail) push(tail);
         }
       }
+      stamped = fs.existsSync(path.join(cwd, "stamp"));
       child.stdout.emit("end");
       child.emit("close", code);
     });
@@ -91,13 +97,13 @@ async function simulate({ prepare = null, before = null, after = null, code = 0,
   assert.ok(!fs.existsSync(cwd) && kills <= 1);
   for (const secret of [privateText, threadId, turnId, callId, cwd, mark, receipt].filter(Boolean))
     assert.ok(!JSON.stringify(report).includes(secret));
-  return { sent, report, args, envKeys, closed, mark, receipt };
+  return { sent, report, args, envKeys, closed, mark, receipt, stamped };
 }
 
 const ok = await simulate({ prepare: s => {
   s.push(packet("deprecationNotice", { summary: privateText, details: null }));
   s.push(packet("warning", { message: "Under-development features enabled: rollout_budget. Extra detail." }));
-  s.push(packet("thread/status/changed", { threadId }));
+  s.splice(6, 0, status(idle));
 } });
 const candidates = windowsClients("C:\\Local", "x64");
 assert.equal(candidates.length, 3);
@@ -135,6 +141,42 @@ assert.deepEqual(ok.sent[7].params.environments, []);
 assert.ok(!ok.envKeys.some(k => /KEY|TOKEN|AUTH/u.test(k)));
 assert.ok(ok.args.includes("stdio://") && ok.args.includes("features.shell_tool=false"));
 assert.ok(ok.args.some(a => a.includes("limit_tokens=20000") && a.includes("enforce_limit=true")));
+
+// Fail even if the client continues with valid messages in the same chunk or a later one.
+const fault = { type: "systemError" };
+for (const value of [fault, { type: "notLoaded" }, undefined, null, "idle", { type: "unknown" }, active]) {
+  for (const prepare of [
+    s => { s[3].result.thread.status = value; },
+    s => { s[4].params.thread.status = value; },
+    s => s.splice(6, 0, status(value), status(idle)),
+  ]) {
+    const result = await simulate({ prepare });
+    assert.equal(result.report.status, "unknown");
+    assert.equal(result.sent.some(m => m.method === "turn/start"), false);
+    assert.equal(result.stamped, false);
+  }
+}
+for (const options of [
+  { before: s => { s[0].result.turn.error = { message: privateText }; } },
+  { before: s => { s[1].params.turn.error = { message: privateText }; } },
+  { before: s => s.splice(4, 0, status(fault), status(active)) },
+  { progress: [] }, { progress: [], before: s => s.splice(4, 0, status(active)) },
+  ...[idle, undefined, { type: "notLoaded" }, { type: "active" }, { type: "active", activeFlags: ["waitingOnApproval"] },
+    { type: "active", activeFlags: ["waitingOnUserInput"] }].map(value => ({ progress: [value] })),
+]) {
+  const result = await simulate(options);
+  assert.equal(result.report.status, "unknown");
+  assert.equal(result.report.submitted, true);
+  assert.equal(result.stamped, false);
+  assert.equal(result.receipt, undefined);
+}
+for (const options of [{ after: s => s.splice(1, 0, status(fault)) }, { resting: [] },
+  { resting: [fault, idle] }, { resting: [active] }, { tail: line(status(fault)) }, { tail: line(status(undefined)) }]) {
+  const result = await simulate(options);
+  assert.equal(result.stamped, true);
+  assert.equal(result.report.status, "unknown");
+}
+assert.equal((await simulate({ tail: line(status(idle)), resting: [] })).report.status, "observed");
 
 for (const prepare of [
   s => { s[1].result.account = null; }, s => { s[1].result.account.type = "apiKey"; },
@@ -176,7 +218,16 @@ for (const after of [
   s => { s[3].params.turn.error = {}; }, s => { s.splice(0, 1); }, s => { s.splice(1, 1); },
   s => { s.splice(2, 1); }, s => { s.pop(); }, s => { s.push(s[3]); },
 ]) assert.equal((await simulate({ after })).report.status, "unknown");
-for (const options of [{ code: 1 }, { fault: true }, { tamper: true }, { extra: "x" },
+// 7 setup, 5 turn and call, 4 result and completion, 2 status messages.
+const ambient = line(packet("remoteControl/status/changed", {}));
+assert.equal((await simulate({ leading: ambient.repeat(512 - 18) })).report.status, "observed");
+const utf = line({ padding: "      à", ...packet("remoteControl/status/changed", {}) });
+assert.equal(Buffer.from(utf)[18], 0xc3);
+assert.equal((await simulate({ leading: utf })).report.status, "observed");
+for (const options of [{ leading: ambient.repeat(512 - 18 + 1) },
+  { tail: Buffer.from(utf).fill(0xff, 18, 20) }, { tail: Buffer.of(0xc3) }, { tail: Buffer.of(0xff) }, { tail: ambient.trimEnd() },
+  { tail: '{"method":"error","method":"remoteControl/status/changed","params":{}}\n' },
+  { code: 1 }, { fault: true }, { tamper: true }, { extra: "x" },
   { leading: "x".repeat(MIB + 1) }, { leading: line(packet("remoteControl/status/changed", {})).repeat(513) },
   { leading: '{"id":1,"id":1}\n' }, { leading: "[".repeat(201) + "]".repeat(201) + "\n" },
   { extra: line({ id: 0, ...packet("item/tool/call", toolRequest("other")) }) }])

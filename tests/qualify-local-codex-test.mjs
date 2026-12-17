@@ -89,6 +89,17 @@ assert.deepEqual(ok.sent[2].params, { ephemeral: true, cwd, sandbox: "workspace-
 assert.deepEqual(ok.sent[3], { id: 3, method: "hooks/list", params: { threadId: thread.id } });
 assert.ok(ok.ended && !ok.kills);
 
+// Split the two bytes of à between chunks. Only a complete final line within both limits counts.
+const utf = json({ padding: "  à", ...warning });
+assert.equal(Buffer.from(utf)[14], 0xc3);
+const complete = utf + replies() + json(warning).repeat(128 - 6);
+const atLimit = " ".repeat(MIB - Buffer.byteLength(complete)) + complete;
+assert.equal((await run(complete)).result.status, "passed");
+assert.equal((await run(atLimit)).result.status, "passed");
+for (const text of [" " + atLimit, complete + json(warning), replies().trimEnd(),
+  Buffer.concat([Buffer.from(replies()), Buffer.of(0xc3)]), Buffer.concat([Buffer.from(replies()), Buffer.of(0xff)])])
+  assert.equal((await run(text)).result.status, "failed");
+
 for (const change of [{ trusted: true, trustStatus: "trusted" }, { sourcePath: hidden }, { enabled: false },
   { command: hidden }, { timeoutSec: -1 }, { matcher: 1 }, { pluginId: "other" }]) {
   const altered = [{ ...hooks[0], ...change }, ...hooks.slice(1)];

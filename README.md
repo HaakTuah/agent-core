@@ -407,11 +407,12 @@ For another location append the absolute path of the trusted native `codex` or `
 No wrapper, setup, login, trust change, background service or automatic rerun.
 
 The networked client opens a fresh ephemeral thread without an execution environment.
-It must report read-only access, no tool network, no instructions, hooks or MCP servers,
+It must report an idle thread, read-only access, no tool network, no instructions, hooks or MCP servers,
 and the required restrictions before the command sends a generated challenge. Only
 an exact `stamp` request can make the controller write a fixed file in the empty temporary
 folder. The model must return the fresh receipt from that action. Exit 0 requires the
-same thread and turn throughout, positive usage, completion, a clean client exit, file
+same thread and turn throughout, active status without pending approval or user input,
+positive usage, completion, a return to idle, a clean client exit, file
 verification and cleanup. The JSON distinguishes configured settings from unknown
 effective model and effort. Keep it for the core report. Exit 1 means wrong invocation.
 Exit 2 means unknown. Check the reported stage and prerequisites. Keep existing protections

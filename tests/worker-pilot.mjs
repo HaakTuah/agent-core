@@ -1,20 +1,18 @@
 // #2541. One owner-started synthetic session. No staged brief, reader or standing.
 // Last line: yes
 // Done: Withhold the assignment unless the client reports ChatGPT, the required restrictions and budget,
-// and a fresh read-only fixture thread with no selected environment, tool network, hook or MCP server.
+// and an idle, fresh read-only fixture thread with no selected environment, tool network, hook or MCP server.
 // Refuse any controller action except one matching stamp. Reject success unless the same thread and turn
-// show the assignment, stamp, returned receipt, positive usage and completion, with a clean client exit,
-// verified fixture and successful cleanup.
+// show unflagged activity, assignment, stamp, returned receipt, positive usage, completion and return to idle,
+// with a clean client exit, verified fixture and successful cleanup.
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual as same } from "node:util";
-import { parseBounded } from "../scripts/guards.mjs";
-import { duplicateKeys } from "../scripts/json-keys.mjs";
-import { MIB, ownText } from "../scripts/own-read.mjs";
-import { installed } from "../scripts/qualify-local-codex.mjs";
+import { ownText } from "../scripts/own-read.mjs";
+import { installed, readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { entryProblem } from "../scripts/qualify-local.mjs";
 import { guardProcess, guardedEnv } from "../scripts/revision.mjs";
 import { started } from "../scripts/started.mjs";
@@ -44,8 +42,11 @@ function configuration(c) {
     requireThat(c[key] == null || same(c[key], {}));
 }
 
+const idle = status => same(status, { type: "idle" });
+const starting = turn => turn.status === "inProgress" && turn.error == null;
+
 function fresh(t, cwd) {
-  return validId(t.id) && t.cwd === cwd && t.ephemeral === true && empty(t.turns)
+  return validId(t.id) && idle(t.status) && t.cwd === cwd && t.ephemeral === true && empty(t.turns)
     && empty(t.environments) && t.modelProvider === "openai" && t.gitInfo == null;
 }
 
@@ -80,7 +81,7 @@ function fixture(cwd) {
 
 function session(cwd, send, end, report) {
   const job = fixture(cwd);
-  let waiting = 0, threadId, announced, turnId, user, callId, result, answered, done, usage;
+  let active = false, waiting = 0, threadId, announced, turnId, user, callId, result, answered, done, usage;
   const ask = (method, params) => {
     report.stage = method;
     send({ method, params, id: ++waiting });
@@ -114,7 +115,7 @@ function session(cwd, send, end, report) {
       report.submitted = true;
       ask("turn/start", { threadId, environments: [], input: [{ type: "text", text: job.brief }] });
     } else if (id === 7) {
-      requireThat(!turnId && validId(r.turn.id) && r.turn.status === "inProgress" && r.turn.error == null);
+      requireThat(!turnId && validId(r.turn.id) && starting(r.turn));
       turnId = r.turn.id;
       report.stage = "assignment";
     } else throw new Error();
@@ -148,7 +149,7 @@ function session(cwd, send, end, report) {
 
   function event(method, p, id) {
     if (id !== undefined) {
-      requireThat(method === "item/tool/call" && (Number.isSafeInteger(id) || validId(id)) && !result
+      requireThat(active && method === "item/tool/call" && (Number.isSafeInteger(id) || validId(id)) && !result
         && callId && p.callId === callId && job.matches(p));
       report.stage = "stamp result";
       result = job.stamp();
@@ -174,6 +175,18 @@ function session(cwd, send, end, report) {
       "item/reasoning/textDelta"].includes(method));
   }
 
+  // The server can announce activity before turn/started and return to idle
+  // just before turn/completed. A pending approval or user input is outside this pilot.
+  function changed(status) {
+    if (idle(status)) {
+      requireThat(!report.submitted || answered);
+      active = false;
+    } else {
+      requireThat(report.submitted && !answered && same(status, { type: "active", activeFlags: [] }));
+      active = true;
+    }
+  }
+
   let begun = false;
   function receive({ id, method, result: response, params, error, jsonrpc }) {
     requireThat(jsonrpc === undefined && error === undefined);
@@ -189,10 +202,11 @@ function session(cwd, send, end, report) {
       return;
     }
     requireThat(threadId && params.threadId === threadId);
-    if (["thread/status/changed", "serverRequest/resolved"].includes(method)) return;
+    if (method === "thread/status/changed") return changed(params.status);
+    if (method === "serverRequest/resolved") return;
     requireThat(turnId && !done);
     if (method === "turn/started") {
-      requireThat(!begun && params.turn.id === turnId && params.turn.status === "inProgress");
+      requireThat(active && !begun && params.turn.id === turnId && starting(params.turn));
       begun = true;
       return;
     }
@@ -204,7 +218,7 @@ function session(cwd, send, end, report) {
     event(method, params, id);
   }
   function finish() {
-    requireThat(done);
+    requireThat(done && !active);
     job.check();
     const runSha256 = createHash("sha256").update(JSON.stringify([threadId, turnId, job.brief, callId, result])).digest("hex");
     return { ...report, stage: "complete", status: "observed", usage, runSha256 };
@@ -224,11 +238,9 @@ function failure(info) {
   return "unclassified";
 }
 
-// App-server stdio is newline-delimited JSON. A truncated or bad tail invalidates the whole run.
 function observe(child, cwd, report) {
   return new Promise(resolve => {
-    let bytes = 0, lines = 0, tail = "", stopped = false, ended = false;
-    const decoder = new TextDecoder("utf-8", { fatal: true });
+    let stopped = false;
     function stop() {
       if (stopped) return;
       stopped = true;
@@ -238,28 +250,11 @@ function observe(child, cwd, report) {
     for (const stream of [child, child.stdin, child.stdout]) stream.on("error", stop);
     const write = msg => child.stdin.write(JSON.stringify(msg) + "\n");
     const protocol = session(cwd, write, () => child.stdin.end(), report);
-    child.stdout.on("data", chunk => {
-      if (stopped) return;
-      try {
-        bytes += chunk.length;
-        requireThat(bytes <= MIB);
-        const batch = (tail + decoder.decode(chunk, { stream: true })).split("\n");
-        tail = batch.pop();
-        for (const line of batch) {
-          requireThat(++lines <= 512);
-          const message = parseBounded(line);
-          requireThat(!duplicateKeys(line).length);
-          protocol.receive(message);
-        }
-      } catch { stop(); }
-    });
-    child.stdout.on("end", () => {
-      try { ended = !(tail + decoder.decode()); } catch { stop(); }
-    });
+    const output = readAppServer(child.stdout, 512, protocol.receive, () => stopped, stop);
     child.on("close", code => {
       clearTimeout(timer);
       try {
-        requireThat(code === 0 && !stopped && ended);
+        requireThat(code === 0 && !stopped && output.ended && output.complete());
         resolve(protocol.finish());
       } catch { resolve(report); }
     });
