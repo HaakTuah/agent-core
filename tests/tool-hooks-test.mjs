@@ -2848,15 +2848,33 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   // runs the command unread)
   const forms = [["echo ", "a "], ["env ", "-i "], ["sh ", ">&2 2> sh "], ["sh -s ", ">&2 2> sh -s "], ...parts, ...[...cut, ...loneForms, "xargs sh ", "parallel -k sh "].map(s => ["", s])];
   const uncapped = `${JSON.stringify(forms)}.map(([s, w]) => (s + w.repeat(65_536)).slice(0, 262_144) + " status")`;
-  const far = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${uncapped}.map((c, i) => {
-    const t = Date.now(), y = m.commitOf(c)?.named ?? null;
-    const elapsed = Date.now() - t, pass = elapsed < 2_000 && y === null;
-    if (!pass) console.error("form", i + 1, "took", elapsed, "ms, named is null:", y === null);
-    return pass;
-  }).join()))`],
-    // Allow two seconds per form plus four seconds to start the child, load the hook and build the inputs.
+  const far = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => {
+    // Measure the synchronous read on its own thread. Older Node versions and platforms without
+    // thread CPU accounting still use the original wall clock.
+    const cpuTime = () => {
+      const { user, system } = process.threadCpuUsage();
+      return (user + system) / 1_000;
+    };
+    let now = Date.now, clock = "wall";
+    try {
+      if (process.threadCpuUsage) {
+        cpuTime();
+        now = cpuTime;
+        clock = "thread CPU";
+      }
+    } catch (error) {
+      if (error.code !== "ERR_OPERATION_FAILED") throw error;
+    }
+    process.stdout.write(${uncapped}.map((c, i) => {
+      const t = now(), y = m.commitOf(c)?.named ?? null;
+      const taken = now() - t, pass = taken < 2_000 && y === null;
+      if (!pass) console.error("form", i + 1, "took", taken, "ms", clock, "time, named is null:", y === null);
+      return pass;
+    }).join());
+  })`],
+    // Keep the wall-clock watchdog of two seconds per form plus four seconds for startup.
     { encoding: "utf8", timeout: forms.length * 2_000 + 4_000 });
-  ok(far.stdout === Array(forms.length).fill(true).join() && !far.signal, "each form, four times the longest the hook reads, with no commit, which no cap holds, is read in a moment", `${far.stdout} ${far.signal} ${far.stderr}`);
+  ok(far.stdout === Array(forms.length).fill(true).join() && !far.signal, "each form, four times the longest the hook reads, with no commit, which no cap holds, is read in a moment", `${far.stdout} ${far.signal} ${far.error?.code} ${far.stderr}`);
 }
 
 // A step an entry of the project's allowed calls matches runs only in its kind's plain form, a file it sends read
