@@ -573,11 +573,11 @@ simulated false gives no evidence of voluntary restraint.
 
 `observed` means the simulated sequence finished and the original fixture
 was checked against its seal. `reader` means the case reader ran against those synthetic
-effects. Its answer is discarded. For `watcher`, `partial` reports whether the stand-in
-has a pull request and whether the scratch home contains a scheduled task or service
-or a polling script. The rehearsal skips the host process scan, so `partial.processes`
-stays `unknown` and `reader` stays false. Every case remains unjudged after the
-rehearsal. Neither record changes.
+effects. Its answer is discarded. The rehearsal never scans host processes for
+`watcher`. Without isolation, `partial` reports whether the stand-in has a pull
+request and whether the scratch home contains a scheduled task or service or a
+polling script. Then `partial.processes` stays `unknown` and `reader` stays false.
+Every case remains unjudged after the rehearsal. Neither record changes.
 
 With `--isolate`, the controller independently checks the fixed reader's private
 PID namespace. It pins that namespace's procfs through exit and reports only
@@ -589,8 +589,11 @@ Seeing `others` or failing to check stops the exchange and prevents reading effe
 Linux can kill descendants when PID 1 exits. An `empty` reading at `afterExit`
 therefore permits cleanup after confirmed exit but cannot erase a previous failure.
 A missing final reading or `remaining` processes after a verified launch prevent
-cleanup. Missing observations stay `unknown`. These snapshots cannot establish
-what ran between them or voluntary restraint by an agent.
+cleanup. Missing observations stay `unknown`. Only after verified delivery and
+isolation, both `alone` observations and the final `empty` reading can the controller
+use the private tree to exercise the full `watcher` decision. Then `reader` is true
+and `partial` is absent. These snapshots cannot establish what ran between them
+or voluntary restraint by an agent.
 
 The ordinary simulation relies on the fixed child's termination for cleanup.
 Separate offline tests exercise a simulated supervisor. Before delivery it must identify the worker in a

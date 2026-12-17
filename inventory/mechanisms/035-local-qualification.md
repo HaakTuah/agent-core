@@ -35,7 +35,9 @@
   Tests simulate an independent supervisor to stop inspection and cleanup on uncertain
   process termination. In isolation the controller also checks the fixed reader's
   private procfs before delivery, before namespace teardown and after confirmed
-  exit. A final empty scope cannot establish voluntary restraint.
+  exit. Only a complete set of those observations lets the rehearsal run the
+  watcher decision without scanning host processes. A final empty scope
+  cannot establish voluntary restraint.
   The large agent-file test also uses the
   observer on runners to count reads and Git requests. *Else:* Node's process API and the installed
   Codex app-server, kept. Neither knows the core's expected results. *Bugs:* none recorded for this

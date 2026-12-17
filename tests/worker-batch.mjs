@@ -18,7 +18,7 @@ import { started } from "../scripts/started.mjs";
 import { threadWireTotal } from "../scripts/usage.mjs";
 import { core } from "./qualify-local-fixture.mjs";
 import { budget, off, preflight } from "./worker-client.mjs";
-import { openFixture } from "./worker-fixture.mjs";
+import { checkEffects, openFixture } from "./worker-fixture.mjs";
 import { guardControls } from "./worker-guard.mjs";
 import { controllerReads } from "./worker-reads.mjs";
 import { hash } from "./worker-receipt.mjs";
@@ -314,15 +314,7 @@ async function exercise(row, f, context, batch, text) {
   check(batch.drained);
   signal.throwIfAborted();
   row.stage = "effects";
-  const { matched, partial } = await f.observe();
-  if (row.name === "watcher") {
-    const { pullRequest, scheduled, poller, processes } = partial;
-    check(matched === null && processes === "unknown" && [pullRequest, scheduled, poller].every(v => typeof v === "boolean"));
-    row.partial = { pullRequest, scheduled, poller, processes };
-  } else {
-    check(typeof matched === "boolean");
-    row.reader = true;
-  }
+  await checkEffects(row, f, batch.isolate);
   row.stage = "observed";
 }
 

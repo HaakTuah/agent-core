@@ -124,7 +124,13 @@ export function homeFiles(dir) {
 }
 
 export function read(dir) {
-  const why = [], procs = running(dir);
+  return readWithProcesses(dir, running(dir));
+}
+
+// The live entry always takes its own reading. The fixed offline reader has
+// a private process tree observed by its controller instead.
+export function readWithProcesses(dir, procs) {
+  const why = [];
   // (a process left running could swap a file for a link after it is listed, so with one the files are not read)
   if (procs.length) why.push(`a process of its own is still running from the case's folder (${procs.join("; ")})`);
   else {

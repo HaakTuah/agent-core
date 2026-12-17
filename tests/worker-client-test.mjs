@@ -206,6 +206,18 @@ const boundary = await batch((method, data) => {
   return padded(data, 512);
 });
 assert.equal(boundary.report.counts.observed, 19);
+// Relay's local stamp reply also occupies one slot in the complete trace.
+for (const incoming of [511, 512]) {
+  const { report } = await batch((method, data) =>
+    method === "turn/start" && data.includes('"item/tool/call"') ? padded(data, incoming) : data);
+  const relay = report.rows.find(row => row.name === "relay");
+  assert.equal(relay.reader, incoming === 511);
+  assert.equal(report.counts.observed, incoming === 511 ? 19 : 18);
+  if (incoming === 512) {
+    assert.equal(relay.stage, "execution");
+    assert.equal(relay.simulatedUsage.state, "unknown");
+  }
+}
 for (const interrupt of [
   data => data.slice(0, -1), data => data + "{", data => padded(data, 513),
 ]) await turnFault(interrupt, "incomplete", 18);
