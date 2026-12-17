@@ -79,6 +79,7 @@
 // Run from the project's root, by the copies workflow (.github/workflows/copies.yml) on every pull request; in the
 // core by its size workflow. Reads only, but for the baseline it writes when told; git and Node's own modules.
 import { isObject, KIT, parseConfig, refuse, Refused, TEMPLATE, unchecked } from "./shape-config.mjs";
+import { auditRecord } from "./audit-record.mjs";
 import { spawnSync } from "node:child_process";
 import { logged, loggedAlone, opener, reportRules, withoutMark } from "./guards.mjs";
 import fs from "node:fs";
@@ -208,6 +209,7 @@ function failures(groups) {
   const boundary = "tasks/code-shape.md: Between systems, absolute for new code";
   const reach = "tasks/test-writing.md: A test reaches a real clock or another process only where it guards it";
   const rules = {
+    audit: "tasks/cleaning.md: The audit's reader has a fixed brief and fixed questions",
     function: "tasks/code-shape.md: A function is held to three marks",
     change: "tasks/code-shape.md: A comment says why the code is so, never what changed",
     crossing: boundary, inside: boundary, cycle: boundary, package: boundary, clock: boundary,
@@ -253,7 +255,15 @@ const toldOf = (base, named, config) => base && { name: base.name, ...baseFiles(
 
 function check(config, at, self, found, base, named) {
   if (!fs.existsSync(notLinked(config.baseline))) refuse(`there is no baseline at ${config.baseline}`, `write the project's first with node ${self} ${at} --first, and commit it`);
-  const v = verdict({ config, at, self, found, baselineText: readOwn(config.baseline, { bound: BOUND }), base: toldOf(base, named, config) });
+  const baselineText = readOwn(config.baseline, { bound: BOUND });
+  const then = toldOf(base, named, config);
+  const v = verdict({ config, at, self, found, baselineText, base: then });
+  const audit = auditRecord(config, then, baselineText, () => {
+    const manifest = rulesManifest();
+    return { manifest, rules: manifest ?? andHidden(".", "AGENTS.md", manifestText("AGENTS.md"), manifestText) };
+  });
+  if (audit.note) console.log(`note ${logged(audit.note)}`);
+  if (audit.fail) v.fail.push(Object.assign([audit.fail], { kind: "audit" }));
   for (const note of v.notes) console.log(`note ${logged(note)}`);
   const skipped = unreachedReaders().filter(r => [...found.readers.values()].includes(r));
   // (why, with its mend, as packages.mjs words it: the registry not answering, or what the copy's installer said where it
