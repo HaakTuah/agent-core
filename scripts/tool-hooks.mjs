@@ -2890,9 +2890,9 @@ const say = (code, text) => { if (text) (code ? process.stderr : process.stdout)
 // helper and could wait past the hook's time, nor ask for a sign-in: an object it lacks reads as one it cannot read. A
 // git older than the setting that stops the fetch (2.44, and the fixes of 2024 brought back) is allowed no way to fetch.
 const HUSHED = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
-function runGit(root, args, max, input) {
+function runGit(root, args, max, input, encoding) {
   readNow();
-  const ran = spawnSync("git",["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "diff.submodule=short", "-c", "core.quotePath=false", "-c", "log.showSignature=false", "-c", "i18n.logOutputEncoding=UTF-8", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], env: { ...process.env, ...HUSHED }, timeout: readBy === Infinity ? undefined : Math.max(1, Math.ceil(readBy - Date.now()) + 1) });
+  const ran = spawnSync("git",["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "diff.submodule=short", "-c", "core.quotePath=false", "-c", "log.showSignature=false", "-c", "i18n.logOutputEncoding=UTF-8", ...args], { cwd: root, encoding: encoding ?? "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], env: { ...process.env, ...HUSHED }, timeout: readBy === Infinity ? undefined : Math.max(1, Math.ceil(readBy - Date.now()) + 1) });
   if (/** @type {NodeJS.ErrnoException | undefined} */ (ran.error)?.code === "ETIMEDOUT") readPast();
   readNow();
   return ran;
@@ -2900,9 +2900,9 @@ function runGit(root, args, max, input) {
 // (git's commands the hooks run that, in the forms they run them, with the settings above, run no program whatever the
 // repository sets: a blob's or a commit's text shown with no conversion, a listing of untracked files, refs, settings
 // and attributes)
-const GIT_READS = new Set(["config", "rev-parse", "rev-list", "reflog", "symbolic-ref", "for-each-ref", "var", "check-ignore", "check-attr", "ls-files", "show"]);
-const git = (root, args, max = 64 * 1024 * 1024, input) => GIT_READS.has(args.find(a => !a.startsWith("-"))) || !heldOff(root).length
-  ? runGit(root, args, max, input) : { status: 1, stdout: "", stderr: "", error: new Error("git not run") };
+const GIT_READS = new Set(["config", "rev-parse", "rev-list", "reflog", "symbolic-ref", "for-each-ref", "var", "check-ignore", "check-attr", "ls-files", "show", "ls-tree", "cat-file"]);
+const git = (root, args, max = 64 * 1024 * 1024, input, encoding) => GIT_READS.has(args.find(a => !a.startsWith("-"))) || !heldOff(root).length
+  ? runGit(root, args, max, input, encoding) : { status: 1, stdout: "", stderr: "", error: new Error("git not run") };
 // The settings git may take from a repository's own files, and from the caller's environment, here and in every script
 // that runs git (scripts/revision.mjs's ALLOWED, which takes this list): none names a program for git to run. A key is
 // matched as git prints it, its section and name in lower case. Those a project's checkout commonly holds are here
@@ -4793,6 +4793,43 @@ function quickFile(root, dir, manifest) {
   } catch { return null; }
 }
 
+// A Git process per import consumed the whole five seconds on Windows. Read regular
+// modules of the pinned tree in one batch, by object ID. Sizes are bytes, even
+// where a source contains non-ASCII text. A partial batch supplies no modules.
+function quickModules(root, tree) {
+  const list = git(root, ["--no-replace-objects", "ls-tree", "-rz", tree]);
+  if (list.error || list.status !== 0) return null;
+  const files = list.stdout.split("\0").map(row => /^100(?:644|755) blob ([a-f0-9]+)\t([\w/-]+\.mjs)$/u.exec(row))
+    .filter(match => match && match[1].length === tree.length);
+  if (!files.length) return null;
+  const ids = files.map(([, id]) => id).join("\n") + "\n";
+  const batch = git(root, ["--no-replace-objects", "cat-file", "--batch"], undefined, Buffer.from(ids), "buffer");
+  if (batch.error || batch.status !== 0 || !Buffer.isBuffer(batch.stdout)) return null;
+  const bytes = batch.stdout, sources = new Map();
+  let at = 0;
+  for (const [, id, name] of files) {
+    const line = bytes.indexOf(10, at);
+    if (line < 0) return null;
+    const [oid, type, size] = bytes.toString("utf8", at, line).split(" "), end = line + 1 + Number(size);
+    if (oid !== id || type !== "blob" || !/^\d+$/u.test(size) || bytes[end] !== 10) return null;
+    sources.set(name, bytes.toString("utf8", line + 1, end));
+    at = end + 1;
+  }
+  return at === bytes.length ? sources : null;
+}
+
+function quickInput(scripts) {
+  const bytes = inputBytes();
+  if (!bytes || bytes.length > 256 * 1024 || tooDeep(bytes)) return;
+  let pair;
+  try { pair = JSON.parse(bytes.toString()); } catch { return; }
+  if (!Array.isArray(pair) || pair.length !== 2) return;
+  const [script, report] = pair;
+  if (typeof script !== "string" || path.dirname(script) !== scripts || !/^[\w-]+\.mjs$/u.test(path.basename(script))) return;
+  if (report !== null && typeof report !== "string") return;
+  return { script, report };
+}
+
 // Only in a separate, time-limited process after the decision. Use the checkout
 // for rule data, but take every module from main, as for the hook itself. Never
 // import a name from the check's report, the working tree or an installed package.
@@ -4802,14 +4839,10 @@ async function renderQuick() {
   if (!tree || tree !== process.argv[3]) return;
   const prefix = manifest === null ? "" : copiesOf(manifest).core;
   const scripts = path.join(root, prefix, "scripts"), entry = pathToFileURL(path.join(scripts, "printer.mjs"));
-  const bytes = inputBytes();
-  if (!bytes || bytes.length > 256 * 1024 || tooDeep(bytes)) return;
-  let pair;
-  try { pair = JSON.parse(bytes.toString()); } catch { return; }
-  if (!Array.isArray(pair) || pair.length !== 2) return;
-  const [script, report] = pair;
-  if (typeof script !== "string" || path.dirname(script) !== scripts || !/^[\w-]+\.mjs$/u.test(path.basename(script))) return;
-  if (report !== null && typeof report !== "string") return;
+  const pair = quickInput(scripts);
+  if (!pair) return;
+  const sources = quickModules(root, tree);
+  if (!sources) return;
   const { registerHooks } = await import("node:module");
   registerHooks({
     resolve(specifier, context, next) {
@@ -4820,14 +4853,12 @@ async function renderQuick() {
     load(url, context, next) {
       if (url.startsWith("node:")) return next(url, context);
       const name = path.relative(scripts, fileURLToPath(url)).replace(/\\/gu, "/");
-      if (!/^[\w/-]+\.mjs$/u.test(name)) throw new Error();
-      const blob = git(root, ["--no-replace-objects", "show", `${tree}:${name}`]);
-      if (blob.status !== 0) throw new Error();
-      return { format: "module", source: blob.stdout, shortCircuit: true };
+      if (!sources.has(name)) throw new Error();
+      return { format: "module", source: sources.get(name), shortCircuit: true };
     },
   });
   const { ruleOf } = await import("./printer.mjs");
-  const text = await ruleOf(script, [], root, report);
+  const text = await ruleOf(pair.script, [], root, pair.report);
   if (text) process.stdout.write(text.split("\n").filter(Boolean).join(" "));
 }
 

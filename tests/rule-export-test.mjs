@@ -236,15 +236,23 @@ function quick(command) {
   git(dir, "commit", "-qm", "quick check");
   git(dir, "update-ref", "refs/remotes/origin/main", "HEAD");
 }
-const hook = kind => spawnSync(process.execPath, ["core/scripts/tool-hooks.mjs", kind], {
-  cwd: dir, encoding: "utf8", env: { ...env, PR_CREATED: "", PR_BODY: "", CLAUDE_PROJECT_DIR: dir },
+const hook = (kind, extra = {}) => spawnSync(process.execPath, ["core/scripts/tool-hooks.mjs", kind], {
+  cwd: dir, encoding: "utf8", env: { ...env, PR_CREATED: "", PR_BODY: "", CLAUDE_PROJECT_DIR: dir, ...extra },
   input: JSON.stringify({ session_id: "stop", cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "app.js") } }),
 });
 quick("echo scripts/shape.mjs && node core/scripts/pr-description.mjs");
-const edit = hook("edit"), stop = hook("stop");
+const trace = path.join(project, "stop-git.jsonl"), tree = git(dir, "rev-parse", "refs/remotes/origin/main:core/scripts");
+const edit = hook("edit"), stop = hook("stop", { GIT_TRACE2_EVENT: trace });
 ok(edit.status === 0 && stop.status === 2 && stop.stderr.includes("Mend: add") && stop.stderr.includes("Each PR has the headings")
   && stop.stderr.includes("What the session core/scripts/pr-description.mjs stopped does") && !stop.stderr.includes("The check scripts/shape"),
   "a stop in an exported project gives the failed check's mend, rule and next step", stop.stderr || stop.stdout);
+// Count reads of the pinned scripts tree and its blobs, independent of other Stop work.
+// A process per module exhausted the renderer's five seconds on Windows (#2889).
+const reads = fs.readFileSync(trace, "utf8").trim().split("\n").map(line => JSON.parse(line))
+  .filter(e => e.event === "start" && e.argv.includes("--no-replace-objects") &&
+    (e.argv.includes("cat-file") || e.argv.some(arg => arg === tree || arg.startsWith(tree + ":"))));
+ok(reads.length > 0 && reads.length <= 2, "Stop reads the pinned modules together for the full rule lookup",
+  `${reads.length} Git starts for modules`);
 quick("node core/scripts/shape.mjs core-manifest.md \\|\\| true; node core/scripts/pr-description.mjs");
 const recovered = hook("stop");
 ok(recovered.status === 2 && recovered.stderr.includes("could not be read as JSON") && recovered.stderr.includes("Mend: add")
