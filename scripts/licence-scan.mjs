@@ -94,15 +94,20 @@ const EXACT_CASE = new RegExp(LOCKFILE.source, "u");
 const FILE_MAX = 64 * MIB;
 /** A tracked file's text, a link's that of the file it leads to, read as the link's own, where that lies inside the
  *  project; a link that leads out of it, or nowhere, or a file past FILE_MAX, is not read and fails, since what it holds
- *  cannot be audited. */
-function trackedText(root, f, fail) {
+ *  cannot be audited. A caller checking binary assets can report an oversized file instead. */
+function trackedText(root, f, fail, oversized = fail) {
   const at = join(root, f);
   if (leadsOut(root, at)) { fail(ownMend`${f} is a link that leads out of the project, so what it holds cannot be read. Mend: put the file itself there, in place of the link`); return ""; }
   // (a link to a folder, a device or a pipe is never read: a folder's files are read in their own place, a device can be
   // endless and a pipe never ends; #447)
-  if (!statSync(at, { throwIfNoEntry: false })?.isFile()) { fail(ownMend`${f} is a link to no file of bytes (a folder, a device or a pipe), so the scan reads nothing through it; a folder's files are read in their own place. Mend: put the file itself there, in place of the link, or, for a folder, take the link out of git or link each of its files`); return ""; }
+  const file = statSync(at, { throwIfNoEntry: false });
+  if (!file?.isFile()) { fail(ownMend`${f} is a link to no file of bytes (a folder, a device or a pipe), so the scan reads nothing through it; a folder's files are read in their own place. Mend: put the file itself there, in place of the link, or, for a folder, take the link out of git or link each of its files`); return ""; }
   const text = ownText(at, { root, bound: FILE_MAX });
-  if (text === null) { fail(ownMend`${f} is past the ${FILE_MAX} bytes the scan reads of a file, or could not be read, so what it holds cannot be audited. Mend: keep the file smaller, or out of git`); return ""; }
+  if (text === null) {
+    const tell = file.size > FILE_MAX ? oversized : fail;
+    tell(ownMend`${f} is past the ${FILE_MAX} bytes the scan reads of a file, or could not be read, so what it holds cannot be audited. Mend: keep the file smaller, or out of git`);
+    return "";
+  }
   return text;
 }
 
@@ -416,12 +421,20 @@ function sameBlob(c, f) {
  *  the "address" of an entry of kind "model", and takes no branch's newest (floor rule 7; #485): where it is not, it
  *  fails, but where the pull request's base gave the same fault, or there is no base, it is reported. */
 function weightsFetched(c, f, text) {
+  // Git marks even a lone CR as -text. A NUL early in a binary asset saves reading
+  // the rest. Otherwise check the whole file as step 840 does, within the usual bound.
+  if (c.binary.has(f)) {
+    const head = ownText(join(c.root, f), { root: c.root, head: 8000, bytes: true });
+    if (head?.includes(0)) return;
+    // A binary asset can exceed the text bound. Report that limit without blocking it.
+    text = trackedText(c.root, f, c.fail, message => c.reports.push(message));
+  }
   const faults = addressFaults(c.entries, c.auditPath, f, text, served(c, f));
   if (!faults.length) return;
   // (a fault stood so where the base's file, read by the base's own audit and served setting, gave it too, its address
   // read whole, as the head's is: a pull request that takes away the entry of an address it still fetches fails, as
   // weightsNamed reads, and so does one that says "fetched": false of weights a file reaching users fetched for them)
-  const was = c.base ? atBase(c, f) : null, baseText = was !== null && !was.includes("\0") ? was : null;
+  const baseText = c.base ? atBase(c, f) : null;
   const stood = c.base ? new Set(addressFaults(baseEntries(c), c.baseAudit ?? c.auditPath, f, baseText, servedIn(c.baseSettings, f)).map((b) => `${b.kind} ${b.address}`)) : null;
   for (const { address, kind, said, mend } of faults) {
     if (!c.base) c.reports.push(`${said}; there is no base to read it against, so it passes: ${mend}`);
@@ -434,11 +447,11 @@ function weightsFetched(c, f, text) {
  *  licence-models.mjs), against the audit's `entries` (at `auditPath`): [{ address, kind, said, mend }], one ("unnamed") for an address
  *  no entry of kind "model", nor the owner's own, names as its "address", one ("newest") for an address at the newest,
  *  and, where the file reaches users (`servedFile`), one ("tool") for an address that each entry naming it says only a
- *  tool fetches ("fetched": false). None for prose or the audit itself; a binary file its caller passes as no text, as
- *  it reads one. The scan holds them (weightsFetched, above) and sync note 840's step asks them
+ *  tool fetches ("fetched": false). None for prose, the audit itself or content holding a NUL.
+ *  The scan holds them (weightsFetched, above) and sync note 840's step asks them
  *  (step-checks-packages.mjs), so both read them here alone. */
 export function addressFaults(entries, auditPath, f, text, servedFile = false) {
-  if (PROSE_FILE.test(f) || f === auditPath || typeof text !== "string") return [];
+  if (PROSE_FILE.test(f) || f === auditPath || typeof text !== "string" || text.includes("\0")) return [];
   const out = [];
   for (const address of weightsAddresses(text)) {
     const naming = entries.filter((e) => addressesOf(e).includes(address));

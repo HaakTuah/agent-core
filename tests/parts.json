@@ -20,6 +20,7 @@
     "tests/licence-distribution-test.mjs": "scans",
     "tests/licence-models-test.mjs": "scans",
     "tests/licence-weight-digests-test.mjs": "scans",
+    "tests/licence-weight-text-test.mjs": "scans",
     "tests/licence-fetch-test.mjs": "scans",
     "tests/licence-fetch-places-test.mjs": "scans",
     "tests/licence-fetch-other-test.mjs": "scans",
