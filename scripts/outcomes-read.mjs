@@ -23,7 +23,7 @@ import { FIRST, LABEL, LEAST, MEASURES, MONTHS, SAMPLE, corrections, growth, lin
 import { ownerOf } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { own as ownMend } from "./own-mend.mjs";
-import { attemptLines, correctionEvidence, descriptionRequests, reviewWork } from "./usage-attempts.mjs";
+import { attemptLines, correctionEvidence, descriptionRequestGroups, reviewWork } from "./usage-attempts.mjs";
 
 const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
 
@@ -154,7 +154,7 @@ function merges(repo, pulls, labelled) {
     if (!p.merged_at || same(p.user?.login, "dependabot[bot]")) continue;
     const prior = tasks.get(p.number), closes = mends(p.body);
     if (!prior) tasks.set(p.number, { number: p.number, when: p.merged_at, created: p.created_at, mends: closes, took: took.get(p.number) ?? null,
-      ...descriptionRequests(bodies.get(p.number)) });
+      requestGroups: descriptionRequestGroups(bodies.get(p.number)) });
     else {
       if (prior.mends !== closes) prior.mends = null;
       if (prior.when !== p.merged_at) prior.when = null;
