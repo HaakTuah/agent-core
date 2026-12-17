@@ -1,6 +1,6 @@
 // One changed entrance across a process or repository (tasks/code-shape.md, #1852).
 // From the entrance's checkout, issue a fresh run ID. Keep it independently of the reports.
-//   check=./core/scripts/contract-test.mjs
+//   check=./core/scripts/contract-runs.mjs
 //   CONTRACT_RUN=$(node "$check" --start api.mjs v2) || exit 1
 //   export CONTRACT_RUN
 // On each side run the shared, single-case test against that side. Select the

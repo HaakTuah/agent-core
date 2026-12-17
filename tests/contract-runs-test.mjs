@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { run } from "node:test";
-import reporter, { contract } from "../scripts/contract-test.mjs";
+import reporter, { contract } from "../scripts/contract-runs.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
