@@ -24,8 +24,9 @@ export const WEIGHTS = new RegExp(`\\.(${EXTENSIONS})$`, "iu");
 // A bar before another address marks a boundary in bare text outside braces and embedded query addresses.
 // A literal fetch argument keeps the bar in its URL. A literal split call gives separate addresses.
 // For other quoted uses, keep each plausible weights address because its later use is unknown.
-const CUT = /\bhttps?:\/\/[^\s"'`<>()[\]{}|;]+/giu, WHOLE = /\bhttps?:\/\/[^\s"'`<>();]+/giu;
-const BOUNDARIES = /[{}]|\|(?=https?:\/\/)/giu;
+const CUT = /\bhttps?:\/\/[^\s"'`<>()[\]{}|;]+/giu, TOKEN_CHAR = /[^\s"'`<>();]/u;
+const WHOLE = new RegExp(`\\bhttps?://${TOKEN_CHAR.source}+`, "giu");
+const BOUNDARIES = /[{}]|\|(?=https?:\/\/)/giu, LIST_BOUNDARIES = /[{}|]/gu;
 const TRAILING = new Set(".,:!?&]}|");
 const SPACE = /\s/u, AFTER_SPACE = /\s*/uy, QUOTES = new Set("'\"`");
 const SPLIT_CALL = /\s*\.\s*split\s*\(\s*(['"`])\|\1\s*\)/uy;
@@ -61,11 +62,12 @@ function afterSpace(text, end) {
   return AFTER_SPACE.lastIndex;
 }
 function quotedAt(text, start, end) {
-  start = beforeSpace(text, start);
-  const quote = text[start - 1];
+  const after = afterSpace(text, end), quote = text[after];
   if (!QUOTES.has(quote)) return null;
-  const after = afterSpace(text, end);
-  return text[after] === quote ? { start: start - 1, end: after + 1 } : null;
+  // WHOLE consumes the rest of this token. Its one prefix can hold relative list items.
+  while (start > 0 && TOKEN_CHAR.test(text[start - 1])) start--;
+  const open = beforeSpace(text, start) - 1;
+  return text[open] === quote ? { start: open, end: after + 1, value: text.slice(start, end) } : null;
 }
 function fetchArgument(text, quote) {
   const open = beforeSpace(text, quote.start) - 1;
@@ -84,40 +86,40 @@ function bareCandidates(address) {
   }
   return cut;
 }
-// A quoted value may be split later, even after a query containing another URL.
-// Keep the whole spelling too, then walk the outer boundaries once.
+// A quoted value may be split later at any outer bar, even beside a relative item.
+// Keep its whole spelling too. Only bare text needs punctuation trimming.
 function* joinedCandidates(address, quoted) {
   if (quoted) yield address;
   let depth = 0, from = 0, nested = false;
-  for (const { 0: mark, index } of address.matchAll(BOUNDARIES)) {
+  const parts = piece => quoted ? [piece] : nested ? [trimmed(piece)] : bareCandidates(piece);
+  for (const { 0: mark, index } of address.matchAll(quoted ? LIST_BOUNDARIES : BOUNDARIES)) {
     if (mark === "{") { depth++; continue; }
     if (mark === "}") { depth = Math.max(0, depth - 1); continue; }
     if (depth > 0) { nested = true; continue; }
     const piece = address.slice(from, index);
     if (!quoted && EMBEDDED.test(piece)) { yield trimmed(address.slice(from)); return; }
-    yield* nested ? [trimmed(piece)] : bareCandidates(piece);
+    yield* parts(piece);
     from = index + 1;
     nested = false;
   }
-  const piece = address.slice(from);
-  yield* nested ? [trimmed(piece)] : bareCandidates(piece);
+  yield* parts(address.slice(from));
 }
 function candidates(text, address, at) {
   const quote = quotedAt(text, at, at + address.length);
-  if (quote && fetchArgument(text, quote)) return [address];
-  if (!address.includes("|")) return bareCandidates(address);
   if (quote) {
+    if (fetchArgument(text, quote)) return [quote.value];
     SPLIT_CALL.lastIndex = quote.end;
-    if (SPLIT_CALL.test(text)) return address.split("|").filter(part => /^https?:\/\//iu.test(part));
+    if (SPLIT_CALL.test(text)) return quote.value.split("|");
+    if (quote.value.includes("|")) return joinedCandidates(quote.value, true);
   }
-  return joinedCandidates(address, quote !== null);
+  return address.includes("|") ? joinedCandidates(address, false) : bareCandidates(address);
 }
 /** Each address of a model's weights the text `text` writes out, whole, its query and fragment with it, so an entry
  *  names the address the product fetches: one whose path, before its query, ends in one of those forms. */
 export function weightsAddresses(text) {
   const source = String(text), addresses = new Set();
   for (const { 0: address, index } of source.matchAll(WHOLE)) {
-    for (const found of candidates(source, address, index)) if (isWeights(found)) addresses.add(found);
+    for (const found of candidates(source, address, index)) if (/^https?:\/\//iu.test(found) && isWeights(found)) addresses.add(found);
   }
   return [...addresses];
 }

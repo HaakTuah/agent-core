@@ -146,7 +146,7 @@ for (const [what, change] of [
 ]) { const f = run(change, nothing); ok(f.length === 0, `passes ${what}`, f.join("\n")); }
 {
   const named = (address) => entry(model({ fetched: true, address }));
-  const load = (first, second) => write("site/load.js", `export const load = () => Promise.all("${first}|${second}".split("|").map(url => fetch(url)));\n`);
+  const load = (...items) => write("site/load.js", `export const load = () => Promise.all("${items.join("|")}".split("|").map(url => fetch(url)));\n`);
   let f = run(dir => { load(CATALOG, AT)(dir); named(AT)(dir); }, nothing);
   ok(f.length === 0, "passes a named weights address joined to a preceding catalogue address by a bar with no blank", f.join("\n"));
   f = run(dir => { load(AT, TEMPLATE)(dir); named(AT)(dir); }, nothing);
@@ -171,14 +171,20 @@ for (const [what, change] of [
   f = run(write("site/load.js", `const urls = '${AT}|${CATALOG}'; export const load = () => urls.split('|').map(url => fetch(url));\n`), nothing);
   ok(f.length === 1 && f[0].includes(`from ${AT}, and no entry`) && mended(asOutput(f)),
     "still asks for an unnamed weights address when the string is split later through a variable", f.join("\n") || "(it passed)");
-  for (const [first, second] of [[SOURCE, AT], [AT, SOURCE]]) {
-    const later = write("site/load.js", `const urls = '${first}|${second}'; urls.split('|').map(url => fetch(url));\n`);
-    for (const [when, change] of [["immediate", load(first, second)], ["indirect", later]]) {
+  const relative = "./list.json";
+  for (const items of [
+    [SOURCE, AT], [AT, SOURCE],
+    [relative, SOURCE, AT], [SOURCE, relative, AT], [SOURCE, AT, relative],
+    [relative, AT, SOURCE], [AT, relative, SOURCE], [AT, SOURCE, relative],
+  ]) {
+    const list = items.join("|");
+    const later = write("site/load.js", `const urls = '${list}'; urls.split('|').map(url => fetch(url));\n`);
+    for (const [when, change] of [["immediate", load(...items)], ["indirect", later]]) {
       f = run(dir => { change(dir); named(AT)(dir); }, nothing);
-      ok(!f.length && !f.reports.length, `accepts covered ${when} split of ${first}|${second}`, asOutput(f));
+      ok(!f.length && !f.reports.length, `accepts covered ${when} split of ${list}`, asOutput(f));
       f = run(change, nothing);
       ok(f.length === 1 && f[0].includes(`from ${AT}, and no entry`) && mended(asOutput(f)),
-        `requires the weights in an ${when} split of ${first}|${second}`, asOutput(f) || "(it passed)");
+        `requires the weights in an ${when} split of ${list}`, asOutput(f) || "(it passed)");
     }
   }
 }
@@ -272,6 +278,13 @@ for (const [text, expected] of [
   [`const url = '${NESTED_CATALOG}';`, []],
   [`fetch('${FILTER}', options)`, [FILTER]],
   [`'${AT}|local.onnx|${CATALOG}'.split('|')`, [AT]],
+  [`'./local.onnx|${SOURCE}|${REVISION}'.split('|')`, [REVISION]],
+  [`'./index?source=${AT}|${SOURCE}|${REVISION}'.split('|')`, [REVISION]],
+  [`fetch('./list.json|${AT}')`, []],
+  [`fetch('./index?source=${AT}')`, []],
+  [`const urls = './list.json|${REVISION}|${SOURCE}';`, [REVISION]],
+  [`const urls = '${SOURCE}|${REVISION}|./list.json';`, [REVISION]],
+  [`const urls = '${REVISION}|./list.json|${SOURCE}';`, [`${REVISION}|./list.json|${SOURCE}`, REVISION]],
   [`'${REVISION}|${AT}' .split( '|' )`, [REVISION, AT]],
   [MIRRORS, [MIRRORS]],
   [NESTED_CATALOG, []],
