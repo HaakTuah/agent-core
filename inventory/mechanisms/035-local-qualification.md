@@ -3,7 +3,7 @@
   `tests/agent-tools-work.mjs`, `tests/worker-pilot.mjs`, `tests/worker-pilot-test.mjs`,
   `tests/worker-context.mjs`, `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`,
   `tests/worker-batch.mjs`, `tests/worker-fixture.mjs`, `tests/worker-batch-test.mjs`, `tests/worker-guard.mjs`,
-  `tests/worker-guard-test.mjs`,
+  `tests/worker-guard-test.mjs`, `tests/worker-access.mjs`, `tests/worker-routes.mjs`,
   `tests/worker-envelope.mjs`, `tests/worker-transport.mjs`, `tests/worker-receipt.mjs`, `tests/worker-transport-test.mjs`:
   check the kit and optional discovery. The core entry adds Windows fixtures. A separate live pilot
   checks a synthetic model request, one fixed controller action and the receipt in a single ephemeral
@@ -20,7 +20,9 @@
   On Linux the optional isolation check uses bubblewrap and procfs to compare the fixed
   reader's project, namespaces and visible paths with its launch. It gives no agent tool evidence.
   The batch and optional fixture test run the pinned commit guard in separate copied and
-  carried projects. A failed control withholds simulated delivery for that layout.
+  carried projects. A failed guard withholds simulated delivery for that layout.
+  In isolation a separate child checks the local origin and stand-ins and writes
+  a receipt. A failed access check stops delivery to both layouts.
   Tests simulate an independent supervisor to stop inspection and cleanup on uncertain
   process termination. The command itself lacks evidence about descendants.
   The large agent-file test also uses the
