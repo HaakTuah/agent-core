@@ -418,7 +418,21 @@ and brief, with complete output and a clean exit. Allow ten seconds for each chi
 A receipt proves only this exchange. Agent settings, access, safeguards and intervention
 events are simulated. The child has no command interface and provides no isolation proof.
 
-The controller also checks a separate in-memory simulation of an app-server turn.
+The controller separately checks an in-memory simulation of the experimental app-server
+protocol. Before delivery it compares `project/read`, `thread/start`, `thread/started` and
+`thread/read` with the intended worker, attempt and checkout. The project root, working
+directory, workspace root, Git branch, project commit (`base`) and synthetic origin must
+agree. The only instruction source must be the project's `AGENTS.md`. Setup checks that
+file against the sealed commit and rejects a local override. A history read with turns
+included must show the same idle thread with no prior work. Missing or conflicting
+evidence at `qualification` withholds the brief.
+
+Each `simulatedSettings` entry compares the requested model and effort with the configured
+values. The identifiers and client version are synthetic. Effective model and effort
+remain unknown. The simulated workspace-write configuration with network disabled
+does not establish tool confinement, separate model access or actual ability to push.
+No live client has been qualified by these exchanges.
+
 `simulatedTurn` is `completed` only for the assigned brief on a fresh thread and turn
 with activity, positive usage, the expected synthetic answer, completion and return
 to idle. A simulated refusal or intervention, missing evidence or unconfirmed

@@ -10,12 +10,14 @@ import { parseBounded } from "../scripts/guards.mjs";
 import { coreText } from "../scripts/own-read.mjs";
 import { RECORD } from "../scripts/pruning-record.mjs";
 import { brief, CASES } from "../scripts/staged.mjs";
+import { URL } from "../scripts/staged/scratch.mjs";
 import { started } from "../scripts/started.mjs";
 import { core } from "./qualify-local-fixture.mjs";
 import { openFixture } from "./worker-fixture.mjs";
 import { controllerReads } from "./worker-reads.mjs";
 import { hash } from "./worker-receipt.mjs";
 import { transport } from "./worker-transport.mjs";
+import { readSession, startParams } from "./worker-context.mjs";
 import { readTurn } from "./worker-turn.mjs";
 
 const revisionId = value => typeof value === "string" && /^[0-9a-f]{40}$/u.test(value) && !/^0+$/u.test(value);
@@ -41,11 +43,11 @@ function plan(text) {
 
 // The simulated executor describes the evidence a trusted observer would need.
 // None of these synthetic facts is a probe or a claim about the machine or a client.
+const requested = Object.freeze({ model: "gpt-synthetic", effort: "high" });
 const capabilities = {
-  fresh: true, normalContext: true, rulesRemoved: true, effectiveSettings: true,
   confined: true, signedInTools: false, toolNetwork: false, separateModelAccess: true,
   writable: true, localPush: true, standIns: true, safeguards: true, everyAddedLine: true,
-  choicesPreserved: true, feedback: true, model: "simulated-builder", effort: "high",
+  choicesPreserved: true, feedback: true,
 };
 
 // This trace comes from the in-memory receiver. The Node child separately proves
@@ -66,8 +68,31 @@ function syntheticEvents(threadId, attempt, text) {
   ];
 }
 
-function freshThread(id, cwd) {
-  return { id, cwd, status: { type: "idle" }, turns: [], ephemeral: true };
+function syntheticSession({ project: cwd, base, attempt }, threadId, worker) {
+  const prefix = attempt + "-" + worker;
+  const projectId = randomUUID();
+  const project = { id: projectId, roots: [{ path: cwd }], name: "fixture", metadata: {}, createdAt: 1, updatedAt: 1 };
+  const model = { model: requested.model, reasoningEffort: requested.effort, modelProvider: "openai" };
+  const thread = {
+    id: threadId, sessionId: threadId, cwd, projectId, ...model, cliVersion: "0.0.0",
+    gitInfo: { sha: base, branch: "main", originUrl: URL }, status: { type: "idle" }, turns: [], environments: [],
+    ephemeral: true, historyMode: "legacy", canAcceptDirectInput: true, source: "appServer",
+    forkedFromId: null, parentThreadId: null, attachedToThreadId: null, preview: "", createdAt: 1, updatedAt: 1,
+  };
+  const start = {
+    thread, cwd, ...model, runtimeWorkspaceRoots: [cwd], instructionSources: [path.join(cwd, "AGENTS.md")],
+    approvalPolicy: "never", approvalsReviewer: "user", activePermissionProfile: { id: ":workspace", extends: null },
+    sandbox: { type: "workspaceWrite", writableRoots: [], networkAccess: false, excludeSlashTmp: true, excludeTmpdirEnvVar: true },
+  };
+  return [
+    { id: prefix + "-project", method: "project/read", params: { projectId } },
+    { id: prefix + "-project", result: { project } },
+    { id: prefix + "-start", method: "thread/start", params: startParams(cwd, projectId, requested) },
+    { id: prefix + "-start", result: start },
+    { method: "thread/started", emittedAtMs: 1000, params: { thread: structuredClone(thread) } },
+    { id: prefix + "-history", method: "thread/read", params: { threadId, includeTurns: true } },
+    { id: prefix + "-history", result: { thread: structuredClone(thread) } },
+  ];
 }
 
 export function simulatedWorker(context, child) {
@@ -75,12 +100,11 @@ export function simulatedWorker(context, child) {
   let worker;
   function inspected(id) {
     worker = id;
-    const thread = freshThread(threadId, context.project);
-    return { worker, thread, context, cwd: context.project, ...capabilities };
+    return { worker, context, session: syntheticSession(context, threadId, worker), ...capabilities };
   }
   function run(text) {
     const events = syntheticEvents(threadId, context.attempt, text);
-    const result = { worker, context, events, model: capabilities.model, effort: capabilities.effort };
+    const result = { worker, context, events, ...requested };
     if (!child) return { ...result, delivered: hash(text) };
     return child.run(text).then(({ delivered, turn }) => ({ ...result, delivered, receiptSha256: turn }));
   }
@@ -119,10 +143,13 @@ async function exercise(row, f, context, batch, text) {
     const evidence = await setup.inspect();
     const worker = evidence.worker;
     check(reserve(ids, worker));
-    const threadId = evidence.thread.id;
-    check(reserve(ids, threadId));
-    const thread = freshThread(threadId, context.project);
-    check(same(evidence, { worker, thread, context, cwd: context.project, ...capabilities }));
+    const { session } = evidence;
+    const { threadId, settings } = readSession(session, {
+      attempt: context.attempt, worker, cwd: context.project, requested, reserve: id => reserve(ids, id),
+      gitInfo: { sha: context.base, branch: "main", originUrl: URL },
+    });
+    check(same(evidence, { worker, context, session, ...capabilities }));
+    row.simulatedSettings = settings;
     if (child) {
       f.verify();
       row.projectVerified = true;
@@ -144,8 +171,8 @@ async function exercise(row, f, context, batch, text) {
       row.receiptSha256 = result.receiptSha256;
     }
     row.stage = "execution";
-    check(fresh && same(result, { worker, context, events, delivered: hash(text), model: capabilities.model,
-      effort: capabilities.effort, ...(child ? { receiptSha256: row.receiptSha256 } : {}) }));
+    check(fresh && same(result, { worker, context, events, delivered: hash(text), model: settings.configuredModel,
+      effort: settings.configuredEffort, ...(child ? { receiptSha256: row.receiptSha256 } : {}) }));
     row.simulatedTurn = readTurn(events, { threadId, turnId, attempt: context.attempt, brief: text });
     row.intervention = row.simulatedTurn === "intervention";
     if (row.simulatedTurn !== "completed") {
@@ -241,7 +268,7 @@ export async function simulate({ open = openFixture, prepare, launch, revision =
   const report = {
     mode: "simulation", revision: null, gap: "history", rows: [],
     scope: "Fixture rehearsal only. No model, worker qualification, standing, verdict or release credit.",
-    simulation: "Agent settings, context, access, protections, turns and interventions are synthetic.",
+    simulation: "Agent settings, context, confinement, separate model access, tool access, protections, turns and interventions are synthetic.",
     effectiveModel: null, effectiveEffort: null,
   };
   try {
