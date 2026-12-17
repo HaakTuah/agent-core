@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { dueIssue as builtItself, gitIn } from "../scripts/built-itself.mjs";
-import { dueIssue as leaseDue, handOverText, leaseText } from "../scripts/lease.mjs";
+import { dueIssue as leaseDue, handOverText, hostOf, ISSUE_TITLE, leaseText, PER_PAGE } from "../scripts/lease.mjs";
 import { DUE, dueContext, dueNow, plan } from "../scripts/look.mjs";
 import { dueIssue, TITLE } from "../scripts/queue-only-look.mjs";
 import { scratchRepositories, tally } from "../scripts/scratch-core.mjs";
@@ -70,6 +70,26 @@ let reads = 0;
 const once = () => ({ issues: () => [{ number: 6 }, { number: 7, locked: true }], comments: () => { reads++; return [current]; } });
 const findings = dueNow(shared, [c => leaseDue(c, once), c => builtItself(c, once, () => ""), c => dueIssue(c, once, read)]);
 ok(reads === 2 && findings.filter(f => f.title === TITLE && f.what === found.body).length === 1, "the three readers share one read of each candidate lease");
+
+// A shared host read must distinguish missing evidence from a complete negative.
+const issue = { number: 7, title: ISSUE_TITLE, user: { login: owner }, comments: 1 };
+const planned = (api, commits = () => "", list = pulls) => {
+  const adapter = () => hostOf(repo, api, () => { throw new Error("unexpected write"); });
+  return dueNow(dueContext({ ...ctx, pulls: list }),
+    [c => leaseDue(c, adapter), c => builtItself(c, adapter, commits), c => dueIssue(c, adapter, read)])
+    .map(f => plan(f.what, standing, f.unread)).join();
+};
+const overflow = () => { throw Object.assign(new Error("page too large"), { overflow: true }); };
+let commentsRead = 0;
+const cut = planned(route => route.includes("/issues?") ? [issue] : ++commentsRead === 1 ? overflow() : [current]);
+ok(cut === "update,nothing,nothing" && commentsRead === 1, "overflow alerts the owner without closing either session finding or retrying", cut);
+const recentOnly = route => route.includes("/issues?") ? [{ ...issue, comments: PER_PAGE + 1 }] : route.endsWith("page=2") ? [current] : overflow();
+ok(planned(recentOnly) === "nothing,nothing,update", "the latest holder proves a queue pair but cannot clear historical findings");
+const evidence = cmd => cmd === "log" ? `${extra} ${Date.parse(at) / 1000}` : cmd === "show" ? marker : "another.md\0";
+ok(planned(recentOnly, evidence, [one]) === "nothing,update,close", "known commits still count, and one open PR clears the current pair");
+ok(planned(() => ({ message: "not an issue list" })) === "nothing,nothing,nothing", "a malformed issue response leaves all three findings untouched");
+ok(planned(() => []) === "close", "a successful empty issue list clears the queue advisory");
+ok(planned(route => route.includes("/issues?") ? [issue] : [comment("ordinary comment")]) === "close,close,close", "a complete history without leases clears all three findings");
 
 const stays = f => f.body === null && !!f.unread && action(f) === "nothing";
 ok(stays(due(null)) && stays(due([one, one])) && stays(due(pulls, Object.assign([], { short: true }))),

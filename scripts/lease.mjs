@@ -220,7 +220,12 @@ export function hostOf(repo, read = ghRead, write = ghWrite) {
   return {
     repository: () => read(`repos/${repo}`),
     login: () => read("user")?.login ?? null,
-    issues: owner => (aLogin(owner) ? leaseIssues(read(`repos/${repo}/issues?labels=${LABEL}&state=open&creator=${owner}&per_page=100`), owner) : []),
+    issues: owner => {
+      if (!aLogin(owner)) return [];
+      const got = read(`repos/${repo}/issues?labels=${LABEL}&state=open&creator=${owner}&per_page=100`);
+      if (!Array.isArray(got)) throw new Error("GitHub gave no list of lease issues");
+      return leaseIssues(got, owner);
+    },
     comments: (issue, since) => {
       const from = timeOf(since) ?? 0, count = issue?.comments;
       const last = Number.isInteger(count) && count > 0 ? Math.ceil(count / PER_PAGE) : 1;
@@ -287,6 +292,12 @@ function leaseView({ repo, owner, at }, host = () => hostOf(repo)) {
   return { now, issue, ...(issue && read(issue)) };
 }
 
+// The newest lease can identify today's holder even where earlier wakes or holders are missing.
+// Only a complete read can clear a finding about the whole look period.
+export const noHistoryFinding = (title, rows) => rows.short
+  ? { title, body: null, unread: "the lease comments stopped short of the look's reach" }
+  : { title, body: null };
+
 // The scheduled look's reader (look.mjs, DUE): its issue while a fault of the last LOOK_HOURS stands, closed once none
 // does; none at all where no lease issue stands, or no repository on the host is named.
 export function dueIssue(ctx, host = undefined) {
@@ -297,7 +308,7 @@ export function dueIssue(ctx, host = undefined) {
     const from = now - LOOK_HOURS * HOUR;
     if (unread(rows, entries)) return { title: TITLE, owner: true, body: `The orchestrator's lease (#${issue.number}; \`node core/scripts/lease.mjs\`) cannot be read: the comments it reads hold no lease of the owner's account, so no wake can hold the lease and none stops another. For the owner: hide or delete the comments after the newest lease and lock #${issue.number}, or close it so the next wake opens a fresh one.` };
     const found = faults(entries, from);
-    if (!found.length) return { title: TITLE, body: null };
+    if (!found.length) return noHistoryFinding(TITLE, rows);
     return {
       title: TITLE, owner: false,
       body: [

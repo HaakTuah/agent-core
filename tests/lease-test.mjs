@@ -212,6 +212,10 @@ const run = (argv, s) => { const out = []; const code = main(argv, { host: s.hos
   let threw = false;
   try { hostOf(REPO, () => [], () => ({ number: "9/../x" })).open("claude"); } catch { threw = true; }
   ok(threw, "an issue's number out of its form reaches no route");
+  const writesOnError = [];
+  const malformed = { host: repo => hostOf(repo, route => route === "user" ? { login: OWNER } : { has_issues: true }, route => writesOnError.push(route)) };
+  ok([[], ["--session", "session_a", "--tool", "claude"], ["--hand-over", "any"]].every(argv => run(argv, malformed).code === 1)
+    && !writesOnError.length, "a malformed issue list fails a read, wake or hand-over before it can write");
   // however many comments stand, the newest are read, from the last page back
   const flood = Array.from({ length: 1500 }, (_, i) => comment("a remark", T0 - 2 * HOUR + i));
   flood.push(lease("session_b", T0 - 10 * MIN));

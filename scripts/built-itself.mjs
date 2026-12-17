@@ -13,7 +13,7 @@
 // hash, the session and a count, never a message or a path. Node's own modules, git and gh.
 import { progressOf } from "./done-when.mjs";
 import { aRepository, oneLine } from "./guards.mjs";
-import { LOOK_HOURS, lookLease } from "./lease.mjs";
+import { LOOK_HOURS, lookLease, noHistoryFinding } from "./lease.mjs";
 import { ownText } from "./own-read.mjs";
 import { andHidden } from "./hidden.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -74,12 +74,12 @@ export function builtBy(git, sessions, since, until, progress) {
 export function dueIssue(ctx, host = undefined, git = gitIn(process.cwd()), dir = process.cwd()) {
   if (!aRepository(ctx.repo ?? "")) return null;
   try {
-    const { issue, entries, now } = lookLease(ctx, host);
+    const { issue, entries, rows, now } = lookLease(ctx, host);
     if (!issue) return null;
     const sessions = [...new Set(entries.filter(e => e.kind === "lease").map(e => e.session))];
     const progress = progressHere(ctx.manifest, dir);
     const found = builtBy(git, sessions, now - LOOK_HOURS * HOUR, now, progress);
-    if (!found.length) return { title: TITLE, body: null };
+    if (!found.length) return noHistoryFinding(TITLE, rows);
     return {
       title: TITLE, owner: false,
       body: [
