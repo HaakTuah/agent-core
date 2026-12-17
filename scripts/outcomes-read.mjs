@@ -23,6 +23,7 @@ import { FIRST, LABEL, LEAST, MEASURES, MONTHS, SAMPLE, corrections, growth, lin
 import { ownerOf } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { own as ownMend } from "./own-mend.mjs";
+import { attemptLines, requestedOf, reviewWork } from "./usage-attempts.mjs";
 
 const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
 
@@ -63,7 +64,7 @@ export function read(repo, from, to, owner = repo.split("/")[0], ghRaw = ghApi, 
     if (rows.length < 100 || rows.every(p => String(p.updated_at) < iso)) break;
   }
   const issues = pagesOf(`repos/${repo}/issues?state=all&since=${sinceIncluding(from)}`, gh).filter(i => !i.pull_request);
-  const notes = n => pagesOf(`repos/${repo}/issues/${n}/comments`, gh).map(c => ({ issue: n, at: c.created_at, login: c.user?.login, user: c.user, body: c.body ?? "" }));
+  const notes = n => pagesOf(`repos/${repo}/issues/${n}/comments`, gh).map(c => ({ issue: n, id: c.id, at: c.created_at, created_at: c.created_at, updated_at: c.updated_at, login: c.user?.login, user: c.user, body: c.body ?? "" }));
   const events = n => pagesOf(`repos/${repo}/issues/${n}/events`, gh).map(e => ({ event: e.event, at: e.created_at, number: n, label: e.label?.name ?? null }));
   // Keep the PR tips already listed, including unmerged work, for the pruning's direct findings.
   const heads = new Map(pulls.map(p => [p.number, p.head?.sha]));
@@ -143,14 +144,15 @@ function withShort(out, { short, merged }) {
 // The merged tasks, Dependabot's left out, each with whether it closes a bug or a correction (`labelled`: each issue's
 // label names) and what it was priced at; and the reverts, each with the pull request it undid.
 function merges(repo, pulls, labelled) {
-  const took = priced(readings(pulls.map(p => [p.number, p.head?.repo?.full_name, p.body]), repo, 1));
+  const bodies = new Map(), took = priced(readings(pulls.map(p => [p.number, p.head?.repo?.full_name, p.body]), repo, 1), new Set(), bodies);
   const mends = body => [...String(body ?? "").matchAll(CLOSES)].some(m => (labelled.get(Number(m[1])) ?? []).some(l => l === "bug" || l === LABEL));
   // One merge can cross a page boundary. An edit can change the closing words in either direction.
   const tasks = new Map();
   for (const p of pulls) {
     if (!p.merged_at || same(p.user?.login, "dependabot[bot]")) continue;
     const prior = tasks.get(p.number), closes = mends(p.body);
-    if (!prior) tasks.set(p.number, { number: p.number, when: p.merged_at, created: p.created_at, mends: closes, took: took.get(p.number) ?? null });
+    if (!prior) tasks.set(p.number, { number: p.number, when: p.merged_at, created: p.created_at, mends: closes, took: took.get(p.number) ?? null,
+      requested: requestedOf(bodies.get(p.number)) });
     else {
       if (prior.mends !== closes) prior.mends = null;
       if (prior.when !== p.merged_at) prior.when = null;
@@ -178,20 +180,21 @@ function revertsOf(pulls) {
 // each commit after it was ready by cause.
 function sampled(p, { repo, owner, gh, notes, events }) {
   const lines = gh ? pagesOf(`repos/${repo}/pulls/${p.number}/comments`, gh).map(c => ({ at: c.created_at, user: c.user, body: c.body ?? "", in_reply_to_id: c.in_reply_to_id ?? null })) : [];
-  const mine = [...notes(p.number), ...lines], own = events(p.number);
+  const posted = notes(p.number), mine = [...posted, ...lines], own = events(p.number);
   const ready = own.filter(e => e.event === "ready_for_review" && e.at <= p.when).map(e => e.at).sort().at(-1) ?? p.created;
-  const commits = gh ? pagesOf(`repos/${repo}/pulls/${p.number}/commits`, gh).map(c => ({ sha: c.sha, at: c.commit?.committer?.date, base: (c.parents ?? []).length > 1 })) : [];
+  const commits = gh ? pagesOf(`repos/${repo}/pulls/${p.number}/commits`, gh).map(c => ({ sha: c.sha, at: c.commit?.committer?.date, parents: c.parents })) : [];
   const found = mine.filter(c => codexFind(c) || (same(c.user?.login, owner) && ["security", "code", "design"].includes(postedKind(c.body)) && ((blockingOf(c.body) ?? 0) + (otherOf(c.body) ?? 0)) > 0)).map(c => c.at);
   const after = [];
   commits.forEach((c, i) => {
     if (!(c.at > ready)) return;
-    if (c.base) { after.push("base"); return; }
+    if ((c.parents ?? []).length > 1) { after.push("base"); return; }
     const before = i ? commits[i - 1] : null, since = before && before.at > ready ? before.at : ready;
     if (found.some(at => at > since && at <= c.at)) after.push("finding");
     else if (before && failedOn(repo, before.sha, gh)) after.push("check");
     else after.push("neither");
   });
-  return { ...p, events: [...mine.map(c => c.at), ...own.map(e => e.at), ...commits.map(c => c.at)].filter(Boolean), after };
+  return { ...p, events: [...mine.map(c => c.at), ...own.map(e => e.at), ...commits.map(c => c.at)].filter(Boolean), after,
+    reviewWork: reviewWork(posted, owner, Date.parse(p.when), commits) };
 }
 const failedOn = (repo, sha, gh) => { try { return parseBounded(gh(`repos/${repo}/commits/${sha}/check-runs?per_page=100`)).check_runs?.some(r => r.conclusion === "failure") ?? false; } catch (e) { if (e instanceof RangeError) throw e; return false; } };
 
@@ -211,7 +214,8 @@ export function report({ repo, month, manifest = null, root = ".", previous = nu
   try { data = read(repo, windowOf(month, MONTHS).from, windowOf(month).to, ownerOf(manifest ?? "") ?? repo.split("/")[0], gh, budget); }
   catch (e) { return [e instanceof RangeError ? `- Not read: the pull requests and issues of the months to ${month} took more than the ${budget.calls} calls and ${budget.ms / 1000} seconds a run may spend.` : `- Not read: GitHub did not answer for the pull requests, issues and events of ${month} (the look's job needs \`issues: read\` and \`pull-requests: read\`).`]; }
   const { grown, unread } = growthOf(manifest, root);
-  return withShort(lines({ rows: measure(data, month), grown, unread, share, first: manifest ? null : firstOf(repo, root), previous, blind }), data);
+  return [...withShort(lines({ rows: measure(data, month), grown, unread, share, first: manifest ? null : firstOf(repo, root), previous, blind }), data),
+    ...attemptLines(data, windowOf(month))];
 }
 
 // How the code grows in the project at `root` (its manifest's shape check, or the core's AGENTS.md where it has no
@@ -241,7 +245,7 @@ if (started(import.meta.url)) {
     if (given) data.corrections = parseBounded(readOwn(given, { root: path.dirname(given) }));
     const rows = MEASURES.map(m => ({ key: m.key, outcome: m.outcome, direct: m.direct, label: m.label, text: m.of(data, w).text, months: 1 }));
     const { grown = null, unread = null } = dir ? grownAt(dir) : {};
-    console.log(withShort(lines({ rows, grown, unread }), data).join("\n"));
+    console.log([...withShort(lines({ rows, grown, unread }), data), ...attemptLines(data, w)].join("\n"));
     console.log(JSON.stringify(Object.fromEntries([...rows.map(r => [r.key, r.text]), ...(grown ? [["size", `${grown.kb} KB in ${grown.files} files, ${grown.large} of them over 20 KB`], ["functions", Object.entries(grown.over).map(([k, n]) => `${n} over ${grown.marks[k]} ${k}`).join(", ")]] : [])])));
   }
 }
