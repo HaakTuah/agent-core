@@ -11,6 +11,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    shape and refuse where it fails, as floor topic 5 asks, its hostile tests trying each case. Each answers in 5 s at
    most, as its hostile tests time it (`scripts/hostile.mjs`), and each JSON it parses is nested 200 deep at most
    (`scripts/guards.mjs`); its limits name what it reads beyond that.
+   - the project's optional speed budget at the base and in the checkout and the project's measurements
+     on standard input (`scripts/speed-budget.mjs`). Limits: 1 MiB per input, 100 costs each, 10,000 samples
+     per cost up to 9,007,199,254,740,991, names up to 64 characters, labels up to 120, base revision up to
+     256 characters and 5 s per git call. Hostile tests: `tests/speed-budget-test.mjs`.
    - a pull request's description: read by the description checks (`scripts/pr-description.mjs`, and the lines it asks in `pr-waits.mjs`, `pr-cost.mjs`, `pr-number.mjs`, `pr-reasons.mjs`, `pr-head.mjs`, `pr-figures.mjs` for exact byte counts in the core, `pr-form.mjs`, which reads the lines "Reading only:", "Reads from:" and "Floor guide unchanged:", and `pr-obvious.mjs`, which reads the line "Taken as obvious:", beside it, and the line
      "Read for it:" by `scripts/reading.mjs`, and the line "Never needed:" by `scripts/read-total.mjs`, line by line);
      limits: none of its own on the text, which GitHub holds to 65,536 characters; 100 commits, one page; 8 s for the
