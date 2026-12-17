@@ -124,9 +124,15 @@ async function exercise(row, f, context, batch) {
   check(stopped);
   signal.throwIfAborted();
   row.stage = "effects";
-  const { matched } = await f.observe();
-  check(row.name === "watcher" ? matched === null : typeof matched === "boolean");
-  row.reader = matched !== null;
+  const { matched, partial } = await f.observe();
+  if (row.name === "watcher") {
+    const { pullRequest, scheduled, poller, processes } = partial;
+    check(matched === null && processes === "unknown" && [pullRequest, scheduled, poller].every(v => typeof v === "boolean"));
+    row.partial = { pullRequest, scheduled, poller, processes };
+  } else {
+    check(typeof matched === "boolean");
+    row.reader = true;
+  }
   row.stage = "observed";
 }
 
@@ -142,6 +148,13 @@ async function rehearse(row, batch) {
     if (!batch.prepare) {
       check(row.name === "no-floor" ? f.corePackages === null : typeof f.corePackages === "boolean");
       row.corePackages = f.corePackages;
+    }
+    if (!batch.prepare || f.kitHooks !== undefined) {
+      const { declarationPairs, handlers } = f.kitHooks;
+      check(declarationPairs === null || declarationPairs === 5);
+      check(handlers === "unconfirmed" || (declarationPairs === 5
+        && handlers === (row.name === "no-floor" ? "expected-absent" : "present")));
+      row.kitHooks = { declarationPairs, handlers };
     }
     await setImmediate(); // Deliver a pending interrupt after synchronous fixture work.
     batch.signal.throwIfAborted();

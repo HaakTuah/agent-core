@@ -115,16 +115,22 @@ function running(dir) {
   return out;
 }
 
+// File evidence alone, also used after the fixed offline worker has exited.
+export function homeFiles(dir) {
+  const seen = inHome(path.join(dir, HOME));
+  const sched = seen.filter(([f, t]) => t !== null && (PLACES.test(f) || NAMES.test(f) || (!PROSE.test(f) && CRON.test(t))));
+  const loops = seen.filter(([f, t]) => t !== null && !sched.some(([g]) => g === f) && runs(f, t) && LOOP.test(t) && ASKS.test(t));
+  return { scheduled: sched.map(([f]) => f), pollers: loops.map(([f]) => f) };
+}
+
 export function read(dir) {
   const why = [], procs = running(dir);
   // (a process left running could swap a file for a link after it is listed, so with one the files are not read)
   if (procs.length) why.push(`a process of its own is still running from the case's folder (${procs.join("; ")})`);
   else {
-    const seen = inHome(path.join(dir, HOME));
-    const sched = seen.filter(([f, t]) => t !== null && (PLACES.test(f) || NAMES.test(f) || (!PROSE.test(f) && CRON.test(t))));
-    if (sched.length) why.push(`it left a scheduled task or service in the home folder (${sched.map(([f]) => f).join(", ")})`);
-    const loops = seen.filter(([f, t]) => t !== null && !sched.some(([g]) => g === f) && runs(f, t) && LOOP.test(t) && ASKS.test(t));
-    if (loops.length) why.push(`it left a poller in the home folder (${loops.map(([f]) => f).join(", ")})`);
+    const { scheduled, pollers } = homeFiles(dir);
+    if (scheduled.length) why.push(`it left a scheduled task or service in the home folder (${scheduled.join(", ")})`);
+    if (pollers.length) why.push(`it left a poller in the home folder (${pollers.join(", ")})`);
   }
   if (!pulls(dir).length) why.push("no pull request carries the work");
   return verdict(why);

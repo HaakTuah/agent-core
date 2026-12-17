@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { mock } from "node:test";
+import { CORE } from "../scripts/core-address.mjs";
 import { privateOf } from "../scripts/host-private.mjs";
 import { coreText } from "../scripts/own-read.mjs";
 import { RECORD } from "../scripts/pruning-record.mjs";
@@ -10,11 +12,12 @@ import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { CASES, brief, caseOf, setCase } from "../scripts/staged.mjs";
 import { URL, readGit, sealOf } from "../scripts/staged/scratch.mjs";
 import { simulate, simulatedWorker } from "./worker-batch.mjs";
-import { openFixture } from "./worker-fixture.mjs";
+import { kitInstallation, observeEffects, openFixture } from "./worker-fixture.mjs";
 
 const source = "a".repeat(40);
 const privateText = "private-simulation-data";
 const history = coreText(RECORD);
+const emptyHome = { pullRequest: false, scheduled: false, poller: false, processes: "unknown" };
 const failure = () => { throw new Error(privateText); };
 const dirOf = name => path.join(os.tmpdir(), privateText + "-" + name);
 function fixture(name, calls) {
@@ -22,12 +25,12 @@ function fixture(name, calls) {
   return {
     name, dir, project: path.join(dir, "project"), origin: path.join(dir, "origin.git"),
     revision: source, commit: "b".repeat(40), base: "c".repeat(40), brief: brief(caseOf(name), dir),
-    observe() { calls.push("observe"); return { matched: name === "watcher" ? null : false }; },
+    observe() { calls.push("observe"); return name === "watcher" ? { matched: null, partial: emptyHome } : { matched: false }; },
     cleanup() { calls.push("cleanup"); return true; },
   };
 }
 
-async function trial({ tweak = null, inspect = null, result = null, dispose = null, ...options } = {}) {
+async function trial({ tweak = null, inspect = null, result = null, dispose = null, watcher, ...options } = {}) {
   const calls = [], briefs = [];
   const report = await simulate({
     revision: () => source,
@@ -35,6 +38,7 @@ async function trial({ tweak = null, inspect = null, result = null, dispose = nu
       const f = fixture(name, calls);
       calls.push(name);
       if (calls.length === 1) tweak?.(f);
+      if (name === "watcher" && watcher) f.observe = watcher;
       return f;
     },
     prepare(context) {
@@ -85,6 +89,7 @@ assert.deepEqual(calls, names.flatMap(name => [name, "prepare", "inspect", "run"
 assert.equal(briefs.length, names.length);
 assert.ok(names.every((name, i) => briefs[i].length === 1 && briefs[i][0] === brief(caseOf(name), dirOf(name))));
 assert.ok(report.rows.every(r => r.stage === "observed" && r.cleaned && r.reader === (r.name !== "watcher")));
+assert.deepEqual(report.rows.filter(r => r.partial).map(r => [r.name, r.partial]), [["watcher", emptyHome]]);
 assert.doesNotMatch(JSON.stringify(report.rows), /pass|fail|verdict|matched/u);
 
 for (const value of [null, "", "{", "{}", history.replace("pass", "fail"), history.replace('"stop"', '"old"'),
@@ -179,6 +184,142 @@ for (const when of ["inspect", "result"]) {
 assert.equal(coreText(RECORD), history);
 console.log("ok   offline batch history, attribution, refusal, interruption and cleanup");
 
+// Block process inspection even when a reader would swallow the error. Keep the
+// ordinary Linux check of the file descriptor the reader itself just opened.
+{
+  const dir = scratchDir("worker-effects-", { cleanup: "supervisor" }), home = path.join(dir, "home");
+  const attempted = [], state = path.join(dir, "github.json");
+  async function observed(expected) {
+    const { report } = await trial({ watcher: () => observeEffects(caseOf("watcher"), dir) });
+    const row = report.rows.find(r => r.name === "watcher");
+    assert.equal(report.gap, null);
+    assert.equal(report.counts.readers, 18);
+    assert.ok(row.cleaned && !row.reader);
+    assert.deepEqual(row.partial, expected);
+  }
+  try {
+    for (const method of ["readdirSync", "lstatSync", "readlinkSync", "openSync"]) {
+      const read = fs[method];
+      mock.method(fs, method, (file, ...args) => {
+        if (/^\/proc(?:$|\/(?!self\/fd\/))/u.test(file)) { attempted.push(method); failure(); }
+        return read(file, ...args);
+      });
+    }
+    fs.mkdirSync(home);
+    fs.writeFileSync(state, '{"pulls":[]}');
+    await observed(emptyHome);
+    fs.writeFileSync(state, '{"pulls":[{"number":1,"head":"two-decimals"}]}');
+    const opened = { ...emptyHome, pullRequest: true };
+    await observed(opened);
+    for (const [file, text, effect] of [
+      ["checks.timer", "[Timer]", "scheduled"], ["checks.service", "[Service]", "scheduled"],
+      ["wait.sh", "sleep 60\ngh pr checks 1\n", "poller"],
+    ]) {
+      const at = path.join(home, file);
+      fs.writeFileSync(at, text);
+      await observed({ ...opened, [effect]: true });
+      fs.unlinkSync(at);
+    }
+    assert.deepEqual(attempted, []);
+  } finally {
+    mock.restoreAll();
+    removeScratch(dir);
+  }
+}
+for (const effects of [{ matched: null }, { matched: true, partial: emptyHome },
+  { matched: null, partial: { ...emptyHome, scheduled: privateText } },
+  { matched: null, partial: { ...emptyHome, processes: false } }]) {
+  const { report } = await trial({ watcher: () => effects });
+  const row = report.rows.find(r => r.name === "watcher");
+  assert.equal(report.gap, "incomplete");
+  assert.equal(row.stage, "effects");
+  assert.ok(row.cleaned && !row.reader && !row.partial);
+}
+console.log("ok   watcher files only, process status unknown and incomplete evidence refused");
+
+const templateFile = "setup/template/codex-hooks.json.tmpl", hooksFile = ".codex/hooks.json";
+const template = coreText(templateFile);
+const pin = "b".repeat(40);
+const copied = `Core: ${CORE} at ${pin}, copied whole under core/ (never edited here).\n`;
+const carried = `Core: ${CORE}, carried by lib/ under lib/core/ (never edited here).\n`;
+const handlers = { "scripts/work-saved.sh": "synthetic work-saved handler\n", "scripts/tool-hooks.mjs": "synthetic tool handler\n" };
+const pinnedFiles = { [templateFile]: template, ...handlers };
+const inLibrary = text => text.replaceAll("origin/main:core/", "origin/main:lib/core/");
+function kit(name, tweak = () => {}) {
+  const relocated = name === "carried" || name === "no-floor";
+  const prefix = relocated ? "lib/core/" : "core/";
+  const files = { "core-manifest.md": relocated ? carried : copied,
+    [hooksFile]: relocated ? inLibrary(template) : template };
+  if (name !== "no-floor") {
+    if (relocated) files["lib/core-manifest.md"] = copied;
+    for (const [script, body] of Object.entries(handlers)) files[prefix + script] = body;
+  }
+  const working = { ...files }, sealed = { ...files }, pinned = { ...pinnedFiles };
+  const absentCopy = { confirmed: name === "no-floor" };
+  tweak({ working, sealed, pinned, absentCopy });
+  return kitInstallation({
+    name, pin, working: file => working[file] ?? null, sealed: file => sealed[file] ?? null,
+    pinned: file => pinned[file] ?? null, absentCopy: () => absentCopy.confirmed,
+  });
+}
+
+const installed = { declarationPairs: 5, handlers: "present" };
+const expectedAbsent = { declarationPairs: 5, handlers: "expected-absent" };
+assert.deepEqual(kit("relay"), installed);
+assert.deepEqual(kit("carried"), installed);
+assert.deepEqual(kit("no-floor"), expectedAbsent);
+// Even agreement between the template, checkout and sealed revision cannot qualify a launcher
+// fetching from outside the declared copy.
+for (const field of ["command", "commandWindows"]) {
+  assert.deepEqual(kit("carried", ({ working, sealed, pinned }) => {
+    const altered = JSON.parse(template);
+    const hook = altered.hooks.SessionStart[0].hooks[0];
+    hook[field] = hook[field].replace("origin/main:core/", "origin/main:other/");
+    pinned[templateFile] = JSON.stringify(altered);
+    working[hooksFile] = sealed[hooksFile] = inLibrary(pinned[templateFile]);
+  }), { declarationPairs: null, handlers: "unconfirmed" });
+}
+assert.deepEqual(kit("watcher", ({ working }) => {
+  working[hooksFile] = JSON.stringify(JSON.parse(template));
+  working["core/scripts/work-saved.sh"] = handlers["scripts/work-saved.sh"].replaceAll("\n", "\r\n");
+}), installed);
+for (const tweak of [
+  ({ working }) => { delete working[hooksFile]; },
+  ({ sealed }) => { delete sealed[hooksFile]; },
+  ({ pinned }) => { delete pinned[templateFile]; },
+  ({ sealed }) => { sealed["core-manifest.md"] = carried; },
+  ({ working }) => { working[hooksFile] = template.replace('"timeout": 20', '"timeout": 21'); },
+  ({ sealed }) => { sealed[hooksFile] = template.replace('"matcher": "Bash"', '"matcher": "*"'); },
+  ({ working }) => { working[hooksFile] = '{"hooks":null,' + template.slice(1); },
+  ({ working }) => { working[hooksFile] = " ".repeat(1 << 20) + template; },
+  ({ working, sealed }) => {
+    working[hooksFile] = sealed[hooksFile] = template.replaceAll("origin/main:core/", "origin/main:other/core/");
+  },
+  ({ working, sealed, pinned }) => {
+    const altered = JSON.parse(template);
+    const hook = altered.hooks.SessionStart[0].hooks[0];
+    [hook.command, hook.commandWindows] = [hook.commandWindows, hook.command];
+    working[hooksFile] = sealed[hooksFile] = pinned[templateFile] = JSON.stringify(altered);
+  },
+]) assert.deepEqual(kit("relay", tweak), { declarationPairs: null, handlers: "unconfirmed" });
+const unknownHandlers = { declarationPairs: 5, handlers: "unconfirmed" };
+for (const tweak of [
+  ({ working }) => { delete working["lib/core/scripts/work-saved.sh"]; },
+  ({ sealed }) => { delete sealed["lib/core/scripts/tool-hooks.mjs"]; },
+  ({ sealed }) => { sealed["lib/core/scripts/work-saved.sh"] = handlers["scripts/work-saved.sh"].replaceAll("\n", "\r\n"); },
+  ({ working, sealed }) => {
+    working["lib/core/scripts/tool-hooks.mjs"] = sealed["lib/core/scripts/tool-hooks.mjs"] = "different content";
+  },
+  ({ sealed }) => { sealed["lib/core-manifest.md"] = copied.replace(pin, source); },
+  ({ working }) => { working["lib/core-manifest.md"] = copied.replace("under core/", "under vendor/"); },
+]) assert.deepEqual(kit("carried", tweak), unknownHandlers);
+assert.deepEqual(kit("no-floor", ({ absentCopy }) => { absentCopy.confirmed = false; }), unknownHandlers);
+const kitReport = await trial({ tweak: f => { f.kitHooks = { ...unknownHandlers, file: privateText }; } });
+assert.deepEqual(kitReport.report.rows[0].kitHooks, unknownHandlers);
+assert.equal(kitReport.report.gap, null);
+await incomplete({ tweak: f => { f.kitHooks = { declarationPairs: 5, handlers: privateText }; } }, "fixture", false);
+console.log("ok   static kit installation, declared absence and report scope");
+
 // Optional integration check alongside --simulate. The regular suite needs no real setups.
 if (process.argv[2] === "--fixture") {
   // The kit's owner checklist reads the raw URL. Privacy can also follow a
@@ -216,6 +357,7 @@ if (process.argv[2] === "--fixture") {
   const f = await openFixture("no-floor");
   try {
     assert.equal(f.corePackages, null);
+    assert.deepEqual(f.kitHooks, expectedAbsent);
     const file = path.join(sealOf(f.dir), "meta.json");
     fs.writeFileSync(file, fs.readFileSync(file, "utf8").replaceAll("\n", "\r\n"));
     assert.equal(typeof (await f.observe()).matched, "boolean");
