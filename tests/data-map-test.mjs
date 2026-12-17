@@ -131,8 +131,9 @@ test("fresh kit and sync leave the map to the project, and the kit's example wor
   const skill = ".agents/skills/core-tasks-users-data/SKILL.md";
   const old = "An existing project map\n";
   for (const first of [true, false]) {
-    const dir = fresh(first ? {} : { [map]: old });
-    const p = { root: dir, differences: [], read: f => fs.readFileSync(path.join(dir, f), "utf8") };
+    const held = first ? {} : { [map]: old };
+    const dir = fresh(held);
+    const p = { root: dir, files: Object.keys(held), differences: [], read: f => fs.readFileSync(path.join(dir, f), "utf8") };
     const { write, remove, left } = plan(p, kit, [], { first });
     assert.ok(write.some(w => w.to === skill && w.text.includes("core/tasks/users-data.md")));
     assert.ok(!write.some(w => w.to === map || w.to === found || w.text.includes("scripts/data-map.mjs")));
