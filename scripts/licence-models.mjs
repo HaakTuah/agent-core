@@ -18,21 +18,20 @@ export const MODEL = "model";
 // Lite, Core ML, PyTorch, Keras, Caffe); one in another form is a binary file, which the scan holds to an entry already.
 const EXTENSIONS = "onnx|ort|gguf|ggml|safetensors|tflite|mlmodel|pt|pth|ckpt|keras|caffemodel";
 export const WEIGHTS = new RegExp(`\\.(${EXTENSIONS})$`, "iu");
-// An address written out in a file, as a fetch names it: http(s) in any case, up to a blank, a quote, an angle or round
-// bracket or a semicolon, taken greedily in one pass, so a text of any shape is read in time linear in its length (each
-// match ends where the next search starts; nothing is tried twice). It is read twice: CUT ends it at a brace, a square
-// bracket or a bar too, as a pipe, a Markdown link or a flow map ends it; WHOLE reads a placeholder's braces, square
-// brackets and bars with it ("${REV}", "{rev}"), and is taken where CUT reads no weights from the same start. Its last
-// marks of a sentence or a command, or a closing bracket or bar after it, are left off in code, from its end, so no
-// pattern reads a run of them again from each of its starts.
-const CUT = /\bhttps?:\/\/[^\s"'`<>()[\]{}|;]+/giu, WHOLE = /\bhttps?:\/\/[^\s"'`<>();]+/giu, TRAILING = new Set(".,:!?&]}|");
+// An address written out in a file starts with http(s) in any case. Both patterns end at a blank, quote, angle or
+// round bracket or semicolon. CUT also ends at braces, square brackets and bars, as in Markdown links, flow maps
+// and shell pipes. WHOLE keeps those characters where CUT reads no weights from the same start, as for "${REV}".
+// Split a WHOLE match at each bar before another address, so each side's fallback applies independently.
+// Matches and splits advance through the text in linear time. Trim trailing punctuation in code from the end.
+const CUT = /\bhttps?:\/\/[^\s"'`<>()[\]{}|;]+/giu, WHOLE = /\bhttps?:\/\/[^\s"'`<>();]+/giu;
+const JOINED = /\|(?=https?:\/\/)/iu, TRAILING = new Set(".,:!?&]}|");
 const trimmed = (a) => { let n = a.length; while (n > 0 && TRAILING.has(a[n - 1])) n--; return a.slice(0, n); };
 const WEIGHTS_PATH = new RegExp(`\\.(?:${EXTENSIONS})$`, "iu");
 const isWeights = (a) => WEIGHTS_PATH.test(a.split(/[?#]/u, 1)[0]);
 /** Each address of a model's weights the text `text` writes out, whole, its query and fragment with it, so an entry
  *  names the address the product fetches: one whose path, before its query, ends in one of those forms. */
 // (each CUT address lies within one WHOLE match, so reading each WHOLE match for its CUT ones keeps the text's order)
-export const weightsAddresses = (text) => [...new Set((String(text).match(WHOLE) ?? []).flatMap((m) => {
+export const weightsAddresses = (text) => [...new Set((String(text).match(WHOLE) ?? []).flatMap(m => m.split(JOINED)).flatMap((m) => {
   const cut = (m.match(CUT) ?? []).map(trimmed);
   return isWeights(cut[0] ?? "") ? cut : [...cut, trimmed(m)];
 }).filter(isWeights))];

@@ -128,6 +128,7 @@ const asData = (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ n
 
 // (an address of weights a file writes out: named as the "address" of an entry of kind model, never a branch's newest)
 const AT = "https://models.example.org/mossgrip/moss-small-1.2.0.gguf", NEWEST_AT = "https://huggingface.co/mossgrip/moss-small/resolve/main/model.onnx";
+const CATALOG = "https://models.example.org/mossgrip/catalog", TEMPLATE = "HTTPS://models.example.org/mossgrip/{rev}/MOSS.ONNX?v=1&arch=x#weights";
 const fetching = (address, f = "site/load.js") => write(f, `export const load = () => fetch("${address}");\n`);
 for (const [what, change] of [
   ["a file that fetches weights from the address its model entry names", (dir) => { fetching(AT)(dir); entry(model({ fetched: true, address: AT }))(dir); }],
@@ -139,6 +140,15 @@ for (const [what, change] of [
   ['weights only a tool fetches ("fetched": false), under a licence on the tools\' list', (dir) => { fetching(AT, "site/tools/eval.js")(dir); entry(model({ licence: "GPL-3.0-only", fetched: false, address: AT }))(dir); }],
   ["weights the owner made that the product fetches, under the owner's own entry", (dir) => { fetching(AT)(dir); entry({ name: "Moss, the owner's", kind: "own", licence: "LicenseRef-Owner", fetched: true, address: AT, digest: `sha256:${DIGEST}` })(dir); }],
 ]) { const f = run(change, nothing); ok(f.length === 0, `passes ${what}`, f.join("\n")); }
+{
+  const named = (address) => entry(model({ fetched: true, address }));
+  const load = (first, second) => write("site/load.js", `export const load = () => Promise.all("${first}|${second}".split("|").map(url => fetch(url)));\n`);
+  let f = run(dir => { load(CATALOG, AT)(dir); named(AT)(dir); }, nothing);
+  ok(f.length === 0, "passes a named weights address joined to a preceding catalogue address by a bar with no blank", f.join("\n"));
+  f = run(dir => { load(AT, TEMPLATE)(dir); named(AT)(dir); }, nothing);
+  ok(f.length === 1 && f[0].includes(`from ${TEMPLATE}, and no entry`) && mended(asOutput(f)),
+    "fails, saying the mend, an unnamed placeholder address joined to a named weights address by a bar with no blank", f.join("\n") || "(it passed)");
+}
 for (const [what, change, why] of [
   ["a file that fetches weights from an address no model entry names", fetching(AT), /load\.js fetches a model's weights from https:\/\/models\.example\.org.*no entry of "kind": "model".*names that address/u],
   ["one that takes them at a branch's newest, named or not", (dir) => { fetching(NEWEST_AT)(dir); entry(model({ fetched: true, address: NEWEST_AT }))(dir); }, /a branch's newest, never one exact version/u],
@@ -212,7 +222,22 @@ ok(JSON.stringify(weightsAddresses("GET HTTPS://A.ORG/X.GGUF and [https://a.org/
   "an address is read in any case, a placeholder's braces with it, and a closing bracket or bar after it left off");
 ok(JSON.stringify(weightsAddresses(`curl ${AT}|sh; see [${AT}?a][1] and {u: ${AT}?b},{u: ${AT}?c}`)) === JSON.stringify([AT, `${AT}?a`, `${AT}?b`, `${AT}?c`]),
   "an address ends at a bar, a Markdown link's bracket or a flow map's brace written with no blank after it");
+for (const [text, expected] of [
+  [`${CATALOG}|${TEMPLATE}`, [TEMPLATE]],
+  [`${TEMPLATE}|${CATALOG}`, [TEMPLATE]],
+  [`${AT}|${TEMPLATE}`, [AT, TEMPLATE]],
+  [`${TEMPLATE}|${AT}`, [TEMPLATE, AT]],
+  ["https://models.example.org/mossgrip/a|b/MOSS.ONNX", ["https://models.example.org/mossgrip/a|b/MOSS.ONNX"]],
+  [`${AT}?filter=a%7Cb`, [`${AT}?filter=a%7Cb`]],
+]) {
+  const found = weightsAddresses(text);
+  ok(JSON.stringify(found) === JSON.stringify(expected), `reads weights addresses in ${text} in order`, JSON.stringify(found));
+}
 ok(quick(() => weightsAddresses(`${"http://".repeat(600000)}x.gguf`).length === 1), 'a text of four megabytes of "http://" with no blank is read in one pass, in a few seconds at most');
+ok(quick(() => {
+  const found = weightsAddresses(`${`${CATALOG}|`.repeat(90000)}${TEMPLATE}`);
+  return found.length === 1 && found[0] === TEMPLATE;
+}), "a text of over four megabytes of addresses joined by bars is read in a few seconds at most");
 ok(quick(() => weightsAddresses(`https://a.org/x.gguf${"!".repeat(4000000)}`)[0] === "https://a.org/x.gguf" && weightsAddresses(`https://a.org/x${"!".repeat(4000000)}a`).length === 0), "an address ending in four megabytes of a sentence's marks, or of marks then a letter, is read in time in step with its length");
 
 done();
