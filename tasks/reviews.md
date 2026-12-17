@@ -295,28 +295,37 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      the same reading. Held by nothing yet.
 8. For a finding seen twice, read `tasks/review-record.md`.
 9. The core tests its reviewers.
-10. **The order follows cost** (#397). By default every stage of a pull request's proof and review (the host's checks,
-    and each review, asked or starting by itself) starts together once it is marked ready. In every order, after the
-    session's own run get the evidence needed for readiness on the draft, including point 12's and any design check
-    the description needs. Order only the remaining reviews. The one condition that changes the order:
-    `core/scripts/stage-order.mjs` reads that the run is short of something, from what it can read exactly
-    (its header): the proof billed (a private repository whose suites run on the host's runners, their rate printed),
-    the allowance of a tool that builds, or that of the session's own tool while the session sees its usage warning,
-    which it tells the script. Then a stage goes early where it spends little of what is short and often sends the work
-    back (the script reads what is short, never how often a stage sends the work back, which the review record shows),
-    one that spends a thing ranked less short before one ranked more (the script's header ranks them), and the
-    stage that spends most goes last, once, on settled code: where it is the proof, the reviews are asked on the draft and their blocking findings mended before
-    it is marked ready. Where it is a tool's reviews, ask them once the checks that can finish without outstanding
-    reviews pass and earlier reviews hold nothing blocking on that head. Every required check still gates the merge.
-    The builder runs the script at its task's start or, at the latest, before it asks its first
-    review, and follows the order it prints; the owner's word, said in person, for now or as the pace, overrides it. It
-    does not mean that a review that starts by itself is not waited for and read (floor rule 8), that a stage is left
-    out, that the host's run stops being the proof floor rule 12 gates on (it runs once, when the PR is ready:
-    `tasks/test-runs.md`, "No test run on a draft"), that what is short is written in the repository, nor that an owner is
-    asked it. Reason: one project runs in many set-ups, and an order fixed in its repository, or waiting for its owner
-    to say what is short, is wrong for all but one. Held, in part, by `core/scripts/stage-order.mjs` and its test, each
-    input read from a set-up made for it; that a builder follows the order, by nothing yet, the review record's counts
-    of what each review blocked and of the rounds a pull request took showing it at the reviews of the core.
+10. **The order follows cost** (#397). After local checks get readiness evidence on the draft,
+    including point 12's and design where the description needs it. By default start host checks
+    and remaining reviews together at readiness. Run `core/scripts/stage-order.mjs` at task start
+    or before asking the first review. Follow its order unless the owner overrides it in person
+    for now or as the pace.
+    - The one condition that changes it is scarcity. The script ranks, scarcest first, your tool
+      under a usage warning (tell it), billed proof (private, host runners, rate shown) and tools
+      that build. Never ask the owner or record scarcity in the repository. Prioritise cheap
+      stages that often send work back (review record). Use less scarce resources first.
+      Run the costliest stage last, once on settled code. For proof last, ask reviews on the
+      draft and fix blockers before readiness. For a tool's reviews last, ask once earlier reviews
+      have no blockers on that head and checks independent of outstanding reviews pass.
+    - Skip no stage. Wait for and read automatic reviews (floor rule 8). Keep required host checks
+      for merge (`tasks/test-runs.md`, "No test run on a draft"). Reason: costs vary by setup.
+      Held in part by `core/scripts/stage-order.mjs` and its test for inputs and order. Compliance
+      goes unchecked. The core reviews blockers by review and rounds per PR.
+    - **Readiness starts verification** (#2697). At the action the builder cites standing authority
+      verified at source (`tasks/tools.md`, "Owner decisions"), repository, PR, current base and head,
+      local results, draft evidence and outstanding checks. Keep project and platform controls,
+      holds and reserved decisions. Once authorised and prerequisites met, mark ready without
+      asking again or waiting for checks it starts. Confirm they start on that revision.
+      - Fix applicable failures or record the blocker. The one condition that changes it is proof
+        from the trusted workflow and host that draft status alone withheld tests, even where
+        a gate reports failure. Count them as unexecuted. Absence alone proves nothing.
+      - Before merge require the latest eligible test run and required work to have passed on
+        the current revision after the last ready transition, even on an unchanged head. Verify
+        the PR, base, head and run. Resolve gaps. Keep auto-merge off wherever the host could
+        accept skipped, cancelled or stale evidence (point 12, floor rule 12).
+      - Reason: waiting for draft tests can prevent their start. For one gate see the optional
+        `core/scripts/ready-evidence.mjs` (`core/setup/reference-reviews.md`, "Draft checks").
+        Held in part by `tests/ready-evidence-test.mjs` for classification alone.
     - **The session's own run comes first** (#397, #2649). Before asking for review or marking
       ready, the builder checks the affected work locally. Start from `core/scripts/select.mjs` with
       `SELECT_BASE` set to the default branch. Reuse results where the relevant code, tests, inputs

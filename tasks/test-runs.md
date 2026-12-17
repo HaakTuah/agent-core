@@ -27,17 +27,19 @@ Issue numbers refer to agent-core.
   ("Nothing locks a project", the core's `core-changes/projects.md`); in the core, it fails. It does not mean a new job, nor
   that a project's code is rewritten to add types. Reason: a checker finds type errors without judgement. Held by the type check,
   tested in the core by `tests/types-test.mjs` and the upgrade test on a project of each kind.
-- **No test run on a draft**. By default the job that runs a project's tests on its host starts on a pull request
-  once it is marked ready, and again on each push after, and runs nothing on a draft. Nothing changes it. The trigger is
-  a workflow that runs tests on a pull request: whoever writes or changes it gives its trigger the types opened,
-  synchronize, reopened and ready_for_review and skips each of its jobs on a draft; and a builder runs in its own
-  working copy the checks `tasks/reviews.md`, point 10, asks for ("The session's own run comes first").
-  It does not mean a builder pushes less: it pushes after every commit
-  (`roles/shared/work-flow.md`). Reason: a newer push can waste a draft's whole run. Held in a project by the sync's
-  step "the project's tests at the pace of a release" (`scripts/step-checks-ready.mjs`) for each job that starts a
-  suite through the shape check, as every suite is started; in the core by `tests/steps-test.mjs` for the step and
-  `tests/workflows-test.mjs` for its own workflow; in a project, that the check a ruleset requires fails on a draft
-  rather than being skipped, by nothing yet.
+- **No test run on a draft**. Whoever writes or changes a PR test workflow triggers it on
+  opened, synchronize, reopened and ready_for_review. Skip test jobs on drafts. Run at readiness
+  and on each subsequent push. The builder still checks locally (`tasks/reviews.md`, point 10)
+  and pushes after each commit (`roles/shared/work-flow.md`).
+  - Prefer withholding the required check name on drafts so tests remain expected. A skipped job
+    under that name can satisfy the host. On ready PRs run the gate even if a dependency fails,
+    skips or is cancelled. Require success of all applicable work. See `tasks/reviews.md`, point 10.
+    The one condition that changes it is a project or host needing another draft safeguard.
+    Keep stronger controls, including an existing blocking gate where needed.
+  - Reason: a push can waste a draft's whole run, and a skip can hide missing proof.
+    Held in part by "the project's tests at the pace of a release" (`scripts/step-checks-ready.mjs`)
+    for jobs starting suites through the shape check, by `tests/steps-test.mjs` for the step
+    and by `tests/workflows-test.mjs` for the core's workflow. Project gates need direct verification.
 - **The default branch is tested at its newest commit**. By default a run of the tests on the default
   branch that has started runs to its end, and a newer merge's run waits behind it; of the runs waiting only the newest
   is kept, so that when merges come fast one run covers every merge that landed while the one before it ran: whoever

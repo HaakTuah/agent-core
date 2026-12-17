@@ -28,9 +28,8 @@ export async function passedWhole({ check, selects, asked = askHost }) {
   return { none: true, why: `the merged head ${head.slice(0, 12)} held this tree, ran the whole suite and passed ${check} on it: a tree that passed is not run again` };
 }
 
-// The newest of a check's runs on one head, which decides, as it does for a ruleset: a draft's gate fails by design and
-// the run started when the pull request was marked ready, on the same head, is the newer (#733). A run with no start
-// time reads as the oldest; of two that started together, the higher id.
+// For reuse after merge the newest run of the named check decides, including on old heads with draft failures
+// (#733). Drafts now withhold that name (#2697). A missing start time sorts first, then ties by increasing id.
 const startOf = run => (typeof run?.started_at === "string" ? Date.parse(run.started_at) || 0 : 0);
 const newestOf = runs => runs.reduce((a, b) => (startOf(b) > startOf(a) || (startOf(b) === startOf(a) && Number(b?.id ?? 0) > Number(a?.id ?? 0)) ? b : a));
 

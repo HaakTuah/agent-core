@@ -228,7 +228,7 @@ const CHECKS = {
   ".github/workflows/versions.yml": "tests/core-path-hooks-test.mjs",
   ".github/workflows/nuget.yml": "tests/nuget-gate-test.mjs",
   ".github/workflows/personal-terms.yml": "tests/personal-terms-test.mjs",
-  // (its gate fails on a draft, saying the mend, since a required check whose job is skipped passes; #733)
+  // (the ready gate fails with a mend if a required job did not pass, #733, #2697)
   ".github/workflows/tests.yml": "tests/workflows-test.mjs",
   // (a step's shell, which fails a step it could not cut the network off for, and says so of one that reached it; #770)
   "scripts/offline.sh": "tests/offline-test.mjs",

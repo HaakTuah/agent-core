@@ -2,6 +2,50 @@
 
 See [workflow calls](reference-workflows.md) for scheduling and packages.
 
+## Draft checks
+
+At readiness use [review point 10](../tasks/reviews.md). Check the authorisation at its source
+and the current PR, holds and requirements. Give the evidence with the action, including any
+platform permission request. Use existing records and safe references. For example, an approved
+fix covers starting its checks within the agreed scope. A hold on readiness still applies.
+
+Prefer leaving the required check expected until readiness. In agent-core the draft workflow
+skips the suites and uses a separate, nonrequired job name, `draft, tests expected`. Skipping
+the required `tests` job under its normal name could satisfy GitHub. On ready PRs the gate
+uses that required name and checks the results even when a dependency did not succeed.
+An earlier success can remain visible on the same commit. Verify the actual run.
+
+The optional reader uses `gh api` to inspect one GitHub Actions gate. Give the full expected
+commit IDs and the reviewed workflow's filename, required name and separate draft name.
+GitHub can display a skipped job's unevaluated name expression. Give `--expected` that exact
+displayed name after matching it to the reviewed workflow. Pass it as data, never as shell code.
+In agent-core omit `core/` and the workflow options to use its fixed `tests.yml` policy.
+
+```sh
+node core/scripts/ready-evidence.mjs --repo OWNER/NAME --pr NUMBER --head HEAD_SHA --base BASE_SHA \
+  --authority 'Issue and decision covering this action' --local 'Affected checks, results and gaps' \
+  --workflow verify.yml --gate 'tests' --expected 'draft, tests expected'
+```
+
+Add `--hold 'reason'` for an unmet prerequisite, uncertain authority or other hold.
+The reader repeats the supplied references. It cannot validate them or authorise an action.
+Check all other applicable results separately. Use equivalent direct evidence on other hosts,
+for other workflow designs or where the reader lacks access.
+
+- **Unexecuted** applies when the workflow and host show the draft alone withheld testing.
+  Check the separate skipped draft job and suite skips. For an existing blocking gate use
+  `--marker 'exact draft error'` for its refusal and check its exit annotation and skipped jobs.
+  If no workflow runs until readiness, verify the trigger directly.
+- **Failure** requires investigation and repair or a recorded blocker. A draft marker cannot
+  excuse a failed suite. **Unresolved** evidence (missing, stale, cancelled, pending or
+  inconsistent) proves no success. Resolve gaps for the step that needs the evidence.
+- **Success** covers only verified work in the latest applicable run on this PR's current
+  revision since it last became ready (or opened ready). Verify the base actually tested.
+  For tied timestamps or 100 or more issue events, check the full history and trigger directly.
+  Rerunning an older job cannot refresh its origin. Keep auto-merge off if the host could
+  accept older results. Recheck both commits and all merge requirements under point 12.
+  Never use the reader's exit code as a check result.
+
 ## Review statuses
 
 - **The security-review check** runs through the project's `security-review.yml` with the

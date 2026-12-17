@@ -2,8 +2,8 @@
 // review-record.mjs, beside this file, prints after the reviews' counts: of the commits of a merged pull request that
 // the host's checks ran on, how many ended with a check that failed and were then changed (a later commit followed
 // them), read from the host's check runs of each commit (the newest run of each check: a re-run that passed stands).
-// A check run that failed, timed out or did not start is a failure, but not the `tests` job's on a draft's head, where
-// every job it gates was skipped (it fails there by design, #733 point 2: no check sent work back); one cancelled (a push that supersedes a run
+// A check run that failed, timed out or did not start is a failure, apart from the old draft gate below.
+// One cancelled (a push that supersedes a run
 // cancels it), skipped, neutral or still running is not. A commit that no check ran on (pushed together with a later
 // one) is no head and is not counted, and a pull request whose commits or check runs could not be read is "not read",
 // never none. Only check runs are read: the reviews' commit statuses are no check of the host's, but a check run of a
@@ -14,8 +14,8 @@ import { LAST } from "./review-rounds.mjs";
 
 const FAILED = new Set(["failure", "timed_out", "startup_failure"]);
 
-// The jobs the `tests` job gates (.github/workflows/tests.yml): on a draft's head they are skipped and `tests` fails by
-// design (#733, point 2), which no check sent work back for; where one of them ran, a failure of `tests` is theirs.
+// Before #2697 a draft skipped these jobs and deliberately failed `tests` (#733, point 2).
+// Keep counting that history the same way. New drafts withhold the name `tests`.
 const GATED = /^(suites|upgrade|staged) \(/u;
 
 // Whether any of the check runs `runs` (as GitHub gives them: { name, conclusion }) failed, a draft's stand-in failure of

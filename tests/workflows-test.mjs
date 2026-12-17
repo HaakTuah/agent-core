@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { TEMPLATES } from "../scripts/kit-files.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
-import { evaluate, holds } from "../scripts/workflow-run.mjs";
+import { evaluate, fill, holds } from "../scripts/workflow-run.mjs";
 import { draftHoles, foreignBreaks, foreignBroken, keysTwice, lines, readable, reads, unlinked, unparsed, unreadied } from "../scripts/workflows.mjs";
 import { Unread } from "../scripts/workflow-calls.mjs";
 import { readyOnlyHolds } from "../scripts/step-checks-ready.mjs";
@@ -494,19 +494,37 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   const release = parseYaml(fs.readFileSync(path.join(wfDir, "release.yml"), "utf8"));
   const DRAFT = "!(github.event_name == 'pull_request' && github.event.pull_request.draft)";
   const MOVED = "(github.event_name != 'schedule' || needs.moved.outputs.run == 'true')";
-  const gate = tests.jobs.tests, gateStep = gate.steps.at(-1);
-  ok(tests.on.pull_request.types.includes("ready_for_review") && !tests.on.pull_request.types.includes("edited") && ["suites", "upgrade"].every(j => String(tests.jobs[j].if).includes(DRAFT) && String(tests.jobs[j].if).includes(MOVED)),
+  const gate = Object.values(tests.jobs).find(j => j.needs?.includes("suites")), gateStep = gate.steps.at(-1);
+  const ordinary = ["opened", "synchronize", "reopened"], types = tests.on.pull_request.types;
+  ok([...ordinary, "ready_for_review", "converted_to_draft"].every(t => types.includes(t)) && !types.includes("edited") && ["suites", "upgrade"].every(j => String(tests.jobs[j].if).includes(DRAFT) && String(tests.jobs[j].if).includes(MOVED)),
     "no run on a draft: a pull request's run starts when it is marked ready, and each job of tests skips a draft and an hourly run where main did not move (point 2)");
-  ok(!String(gate.if).includes("draft") && String(gate.if) === `\${{ (github.event_name == 'pull_request' && always() || !cancelled()) && ${MOVED} }}` && /github\.event\.pull_request\.draft/.test(gateStep.env.DRAFT) && /if \[ -n "\$DRAFT" \]; then[\s\S]*Mend:[\s\S]*exit 1/.test(gateStep.run),
-    "but the gate the ruleset requires runs on a draft and fails there, saying its mend, since a required check whose job is skipped passes; a pull request's runs even where its run is cancelled, so a cancelled head never passes, and a run of main, the hour or a hand cancelled whole leaves it aside, never reading failed (#810)", String(gate.if));
+  // (#2697: GitHub can count a skipped job under the required name as passing. Exercise both the name and the condition.)
+  const context = (event_name, event = {}, only = "") => ({ github: { event_name, event }, inputs: { only }, needs: { moved: { outputs: { run: "true" } }, pick: { outputs: {} } } });
+  const pull = (action, draft) => context("pull_request", { action, pull_request: { draft } });
+  const states = [{ failed: false }, { failed: true }, { failed: false, cancelled: true }, { failed: true, cancelled: true }];
+  ok([...ordinary, "converted_to_draft"].every(action => {
+    const ctx = pull(action, true);
+    return fill(gate.name, ctx) === "draft, tests expected" && Object.entries(tests.jobs).every(([id, j]) =>
+      id !== "tests" && fill(j.name, { ...ctx, matrix: {} }) !== "tests" && states.every(s => !holds(j.if, ctx, s)));
+  }), "on drafts even the skipped gate has a distinct name and job id, and no job runs");
+  ok(gate.needs.join() === "moved,pick,suites,upgrade" && gateStep.env.SUITES === "${{ needs.suites.result }}" && gateStep.env.UPGRADE === "${{ needs.upgrade.result }}"
+    && [...ordinary, "ready_for_review"].every(action => {
+    const ctx = pull(action, false);
+    return fill(gate.name, ctx) === "tests" && fill(gateStep.env.PICKED, ctx) === "" && states.every(s => holds(gate.if, ctx, s))
+      && ["suites", "upgrade"].every(j => holds(tests.jobs[j].if, ctx, states[0]));
+  }), "on ready pull requests both matrices start and the required tests gate runs even after failure or cancellation", String(gate.if));
+  ok([context("push"), context("schedule"), context("workflow_dispatch"), context("workflow_dispatch", {}, "windows kit")].every(ctx =>
+    fill(gate.name, ctx) === (ctx.inputs.only ? "tests, only the parts named" : "tests") && holds(gate.if, ctx, states[0]) && !holds(gate.if, ctx, states[2]))
+    && gate.if === `\${{ ${DRAFT} && (github.event_name == 'pull_request' && always() || !cancelled()) && ${MOVED} }}`,
+    "the other events keep their gate names and stand aside on cancellation or an unchanged hourly run (#810, #954)");
   // (the gate's step run in a shell, as the runner runs it: each of its failures says its mend, its pass none)
   if (process.platform !== "win32") {
     const gateRun = env => spawnSync("bash", ["-e", "-c", gateStep.run], { encoding: "utf8", env: { PATH: process.env.PATH, ...env } });
     const said = r => `${r.stdout}${r.stderr}`.replace(/::error::/g, "FAIL: ").replace(/" \\\n\s*"/g, " ");
-    const runs = [gateRun({ DRAFT: "yes", SUITES: "skipped", UPGRADE: "skipped" }), gateRun({ SUITES: "cancelled", UPGRADE: "success" }), gateRun({ SUITES: "success", UPGRADE: "failure" }),
-      gateRun({ SUITES: "skipped", UPGRADE: "success" })];
+    const runs = ["skipped", "cancelled", "failure", ""].flatMap(result => [gateRun({ SUITES: result, UPGRADE: "success" }), gateRun({ SUITES: "success", UPGRADE: result })]);
+    runs.push(gateRun({ SUITES: "skipped", UPGRADE: "skipped" }));
     const passes = gateRun({ SUITES: "success", UPGRADE: "success" });
-    ok(runs.every(r => r.status === 1 && mended(said(r))) && passes.status === 0, "the gate fails a draft, a cancelled job, a failed one and a skipped one, each with its mend, and passes where all passed", runs.map(said).join(" | "));
+    ok(runs.every(r => r.status === 1 && mended(said(r))) && passes.status === 0, "the gate rejects missing, skipped, cancelled and failed results with a mend and passes only two successes", runs.map(said).join(" | "));
     // (#954: a start by hand that names parts passes where the jobs it picked passed, a group none of whose jobs it
     // picked standing skipped, and fails where the pick failed or a group it picked jobs of was skipped)
     const narrowed = [gateRun({ PICKED: "failure", SUITES: "skipped", UPGRADE: "skipped" }), gateRun({ PICKED: "success", NO_UPGRADE: "yes", SUITES: "skipped", UPGRADE: "skipped" }),
