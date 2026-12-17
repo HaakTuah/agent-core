@@ -1,4 +1,10 @@
 // #2541. One owner-started synthetic session. No staged brief, reader or standing.
+// Last line: yes
+// Done: Withhold the assignment unless the client reports ChatGPT, the required restrictions and budget,
+// and a fresh read-only fixture thread with no selected environment, tool network, hook or MCP server.
+// Refuse any controller action except one matching stamp. Reject success unless the same thread and turn
+// show the assignment, stamp, returned receipt, positive usage and completion, with a clean client exit,
+// verified fixture and successful cleanup.
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
