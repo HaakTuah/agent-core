@@ -16,6 +16,7 @@ const fromFiles = source => source.startsWith("ccusage-");
 const fields = ["input", "read", "written", "output", "reasoning", "total"];
 export const SESSION = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u;
 const count = n => Number.isSafeInteger(n) && n >= 0;
+export { count as tokenCount };
 const known = n => n !== null;
 const label = s => typeof s === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/u.test(s);
 const object = v => v !== null && typeof v === "object" && !Array.isArray(v);
