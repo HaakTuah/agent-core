@@ -30,12 +30,13 @@ export const OWN = [
 // copies it before it changes it.
 const HELD = 4_000_000, kept = new Map();
 let held = 0;
-export function readCsharp(src) {
+export function readCsharp(src, inputs = false) {
   if (unreachedFor("csharp")) return { functions: [], usings: null, namespaces: [], types: [], toks: [], comments: [] };
-  if (kept.has(src)) return kept.get(src);
-  const r = csharpTree(src);
+  if (kept.has(src) && (!inputs || kept.get(src).inputs)) return kept.get(src);
+  const r = csharpTree(src, inputs);
   if (!r) return { functions: null, usings: null, namespaces: [], types: [], toks: [], comments: [] };
   if (held + src.length > HELD) { kept.clear(); held = 0; }
+  if (kept.has(src)) held -= src.length;
   kept.set(src, r);
   held += src.length;
   return r;

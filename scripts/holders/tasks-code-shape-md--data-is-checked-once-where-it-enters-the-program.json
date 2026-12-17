@@ -1,5 +1,7 @@
 {
   "rule": "tasks/code-shape.md: Data is checked once, where it enters the program",
+  "holder": "check: scripts/shape.mjs, in part",
+  "moment": "task",
   "behind": [
     "#310"
   ],

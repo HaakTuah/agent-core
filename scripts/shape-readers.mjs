@@ -11,7 +11,7 @@
 // --write lists it (core-changes/projects.md, "Nothing locks a project").
 import path from "node:path";
 import { CODE, globals, imports, isModule, isP, jsxIn, lyingUnder, nameTree, tokens } from "./code-shape.mjs";
-import { javascriptFunctions } from "./javascript-functions.mjs";
+import { javascriptTree } from "./javascript-functions.mjs";
 import { OWN as CS_OWN, csharpIndex, csharpPackages, readCsharp, resolveCsharp } from "./shape-csharp.mjs";
 import { unreachedFor } from "./parser.mjs";
 import { OWN as PY_OWN, STDLIB, pythonPackages, readPython, resolvePython } from "./shape-python.mjs";
@@ -38,7 +38,9 @@ export const READERS = {
   processes: "the tests that start another process",
   skips: "the tests that may not run",
   changes: "the comments that mark a change",
+  inputs: "direct reads of raw input outside a named entrance",
 };
+export const applicableReaders = config => Object.keys(READERS).filter(r => r !== "inputs" || Object.values(config.systems).some(s => s.entrance));
 // The readers that read on the parser and could not run, its packages not installed (parser.mjs, unreachedFor): the
 // check reads their finds as a reader's the baseline does not name, reported and never failed, and
 // says so (#654, point 4; #719).
@@ -114,21 +116,21 @@ const NEVER_SCRIPTS = [".mjs", ".cjs", ".mts", ".cts"];
 // A file of JavaScript or TypeScript: its functions on the parser (none where its packages are not installed, or where
 // they are not asked for), and its tokens, read with JSX where it may hold it, for its imports and names; one whose JSX
 // the lexer cannot follow to its end is read without it.
-function javascript(file, text, withFunctions) {
+function javascript(file, text, withFunctions, inputs) {
   const toks = tokens(text, jsxIn(file)), read = toks.lost ? tokens(text) : toks;
-  const functions = !withFunctions || unreachedReaders().includes("javascript-tree") ? [] : javascriptFunctions(file, text);
-  return { reader: "javascript-tree", toks: read, functions, imports: imports(read), own: JS_OWN, lang: "javascript", comments: toks.lost ? [] : toks.comments };
+  const parsed = !withFunctions || unreachedReaders().includes("javascript-tree") ? { functions: [] } : javascriptTree(file, text, inputs);
+  return { reader: "javascript-tree", toks: read, functions: parsed?.functions ?? null, inputs: parsed?.inputs, imports: imports(read), own: JS_OWN, lang: "javascript", comments: toks.lost ? [] : toks.comments };
 }
 
 // Each file of code as its reader reads it: { reader, toks, functions (null where they cannot be told), imports (null
 // where they cannot be read), own, lang, comments: each line of its comments, { line, text } }, and of C# its namespaces
 // and types. `functions` false reads none of JavaScript's, its parser's work, which the selection of tests does not use
 // (select.mjs; #962): C#'s and Python's imports are read on their parser, so theirs are read all the same.
-export function reading(file, text, { functions = true } = {}) {
+export function reading(file, text, { functions = true, inputs = false } = {}) {
   const ext = path.posix.extname(file);
-  if (ext === ".cs") { const r = readCsharp(text); return { ...r, reader: "csharp-tree", imports: r.usings, own: CS_OWN, lang: "csharp" }; }
-  if (ext === ".py") return { ...readPython(text), reader: "python-tree", own: PY_OWN, lang: "python" };
-  return javascript(file, text, functions);
+  if (ext === ".cs") { const r = readCsharp(text, inputs); return { ...r, reader: "csharp-tree", imports: r.usings, own: CS_OWN, lang: "csharp" }; }
+  if (ext === ".py") return { ...readPython(text, inputs), reader: "python-tree", own: PY_OWN, lang: "python" };
+  return javascript(file, text, functions, inputs);
 }
 
 // What the project declares beside its code, for the readers that need it: where its C# declares each namespace and

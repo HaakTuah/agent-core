@@ -31,6 +31,7 @@
 // the shape check counts it and says so (shape.mjs, "lost"); its imports are those the grammar read whole, outside what
 // it could not, and the selection runs a test that reaches the file as one that reaches every file, since the part lost
 // may import (shape.mjs, "unsure"). A file it cannot read within its time, or past LARGEST, has none of the three told.
+import { inputReads } from "./shape-input.mjs";
 import { inParser } from "./parser.mjs";
 import { COMMENT_READ, HEAD } from "./code-shape.mjs";
 import { LARGEST, budgetOf, parseWithin, walkFunctions } from "./tree-walk.mjs";
@@ -40,9 +41,9 @@ import { own, ownParts } from "./own-mend.mjs";
  *  they cannot be told; imports: [{ level, module, names, line, dynamic, types }]; toks: [{ t, v, line }]; comments:
  *  [{ line, text }] }; null where the parser could not read it within its time or it is past LARGEST. Read in the
  *  parser's thread (read, below). */
-export function pythonTree(src) {
+export function pythonTree(src, inputs = false) {
   if (src.length > LARGEST.python) return null;
-  try { const r = inParser(import.meta.url, "read", src); return r && { ...r, toks: unpacked(r.toks) }; } catch (e) {
+  try { const r = inParser(import.meta.url, "read", src, inputs); return r && { ...r, toks: unpacked(r.toks) }; } catch (e) {
     if (e?.kind === "read") return null;
     // (the load's own mend where it gives one, packages.mjs's, which in a job names the install step: #719; told by the record, never by a marker in the words: #2449)
     const mended = ownParts(e?.message).mend !== null;
@@ -52,13 +53,13 @@ export function pythonTree(src) {
 }
 
 /** `src` read with the parser's `parse` (in its thread: pythonTree, above). */
-export function read(parse, src) {
+export function read(parse, src, inputs = false) {
   const tree = parseWithin(parse, "python", src, budgetOf(src));
   if (!tree) return null;
   try {
     const root = tree.rootNode, whole = !root.hasError || signsInFormats(root);
     const comments = [], toks = packed(tokensOf(root, comments));
-    return { functions: whole ? walkFunctions(root, { functionBody, nameOf, branches, isControl, rowsOf, outside: node => HOLDS.has(node.type) }) : null, imports: importsOf(root), toks, comments };
+    return { functions: whole ? walkFunctions(root, { functionBody, nameOf, branches, isControl, rowsOf, outside: node => HOLDS.has(node.type) }) : null, imports: importsOf(root), toks, comments, inputs: inputs && !root.hasError ? inputReads(root, "python") : undefined };
   } finally { tree.delete(); }
 }
 
