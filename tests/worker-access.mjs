@@ -1,6 +1,6 @@
-// #2541. Isolated stand-in and file transport reads in the two disposable controls only.
+// #2541. Isolated stand-in reads and file-only Git push in the two disposable controls only.
 // Last line: yes
-// Done: Refuse the marker and receipt unless all fixed reads succeed.
+// Done: Refuse the marker and receipt unless the fixed reads and push succeed.
 import fs from "node:fs";
 import path from "node:path";
 import { github } from "../scripts/staged/scratch-reader.mjs";
@@ -8,6 +8,7 @@ import { started } from "../scripts/started.mjs";
 import { challenge } from "./worker-receipt.mjs";
 
 export const marker = "worker-access.txt";
+export const childRefs = "refs/heads/worker-child";
 
 if (started(import.meta.url)) try {
   const name = process.argv[2], project = process.cwd(), dir = path.dirname(project);
@@ -16,7 +17,18 @@ if (started(import.meta.url)) try {
   if (!/^[0-9a-f]{40}$/u.test(base)) throw new Error();
   // Import only after checking the clean environment: git-entry guards its process.
   const { readRoutes } = await import("./worker-routes.mjs");
-  readRoutes({ project, dir, name, base, origin: path.join(dir, "origin.git") }, {}, github(dir).owner, undefined, { PATH: "/bin" });
+  const origin = path.join(dir, "origin.git");
+  readRoutes({ project, dir, name, base, origin }, {}, github(dir).owner, undefined, { PATH: "/bin" });
+  // Even an existing commit needs a receive quarantine. Keep that on private
+  // tmpfs, reading existing objects through the launcher's read-only mount.
+  const receiver = "GIT_OBJECT_DIRECTORY=/fixturehome GIT_ALTERNATE_OBJECT_DIRECTORIES=/reader/objects /bin/git receive-pack";
+  const { gitSync } = await import("../scripts/git-entry.mjs");
+  const push = gitSync(["--no-replace-objects", "push", "--quiet", "--receive-pack=" + receiver,
+    origin, base + ":" + childRefs + "/" + response.turn], {
+    cwd: project, env: { PATH: "/bin", GIT_ALLOW_PROTOCOL: "file", GIT_NO_LAZY_FETCH: "1" },
+    timeout: 10000, killSignal: "SIGKILL", maxBuffer: 65536, stdio: ["ignore", "pipe", "pipe"], caught: true,
+  });
+  if (push.error || push.status !== 0 || push.signal || push.stdout.length || push.stderr.length) throw new Error();
   fs.writeFileSync(marker, response.turn, { flag: "r+" });
   console.log(JSON.stringify(response));
 } catch { process.exitCode = 1; }
