@@ -16,7 +16,8 @@
 // A rule with no entry has no holder. Each staged case names the rules it holds in its own file. A rule with none is listed, in the core's monthly state report
 // (state-report.mjs), until it gains one or a pruning takes it out (pruning.mjs; #2407). A hook (HOOKS) holds no rule alone: one whose
 // only holders are hooks is listed with them (tasks/tools.md, "Hooks save time; checks are the guarantee"). It fails where an entry names a rule that no
-// longer stands, a check whose file is not there, or a holder in no form it reads; a rule with no holder fails nothing.
+// longer stands, a missing check file, an invalid holder or disagreement with a direct Held claim (holder-form.mjs).
+// An unheld rule need not name a check.
 // It reads too the archive's items behind each rule ("behind" in an entry; #252): it fails a key that is no rule nor
 // rule file, an item's key that names no issue (#744), an item that is not in the archive, a pointer to the archive ("core archive N") written in a rule file
 // itself, and the archive's two forms out of step (archive.mjs, beside this file). And the number each rule names

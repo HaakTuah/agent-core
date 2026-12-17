@@ -1,5 +1,5 @@
 {
   "rule": "tasks/review-record.md: A finding seen twice becomes a check",
-  "holder": "check: scripts/look.mjs, in part",
+  "holder": ["check: scripts/look.mjs, in part", "check: tests/review-record-test.mjs, in part"],
   "behind": [219]
 }

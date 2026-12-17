@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { inProject, parseBounded, seen } from "./guards.mjs";
-import { ownRuleText } from "./rules.mjs";
+import { HELD_BY, ownTextAt } from "./rules.mjs";
 import { real } from "./reading.mjs";
 import { ownText } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -89,16 +89,24 @@ export function holderOf(key, value, root, file = FILE, paths = PATHS, show = t 
   return { kind, by: what, part: Boolean(m[5]) };
 }
 
-// Only an explicit limit on the holder counts (#2183). Leave other sentences, examples and
-// qualifications of what the check reads ("it tests … in part") to the reviewer.
-function limited(text) {
-  const prose = seen(text).replace(/^[ \t]*>.*$/gmu, "").replace(/`[^`]*`|"[^"]*"|“[^“”]*”/gu, "…")
+// Read just one Held sentence. Keep plain paths in code spans but hide examples, including
+// their punctuation, before looking for sentence boundaries.
+function heldSentence(text) {
+  const prose = seen(text).replace(/^[ \t]*>.*$/gmu, "")
+    .replace(/`[^`]*`|"[^"]*"|“[^“”]*”/gu, s => /^`[\w.@/-]+`$/u.test(s) ? s : "…")
     .replace(/\s+/gu, " ");
   const held = prose.split(/(?<=[.!?]) |\*\* /u).filter(s => /^Held[ ,]/u.test(s));
+  return held.length === 1 ? held[0] : "";
+}
+
+// Only an explicit limit on the holder counts (#2183). Leave other sentences, examples and
+// qualifications of what the check reads ("it tests … in part") to the reviewer.
+function limited(sentenceText) {
+  const held = sentenceText.replace(/`[^`]*`/gu, "…");
   // A separate whole holder can be the one the entry names.
-  if (held.length !== 1 || /\b(?:in full|in whole|wholly|fully|whole by)\b/u.test(held[0])) return false;
+  if (/\b(?:in full|in whole|wholly|fully|whole by)\b/u.test(held)) return false;
   // A scope before "by" and a citation beside a check can both contain punctuation.
-  const sentence = held[0].replace(/\([^()]*\)/gu, "…")
+  const sentence = held.replace(/\([^()]*\)/gu, "…")
     .replace(/^Held(?:,? in (?:the core|a project),?|, for [^,;]+,) /u, "Held ");
   if (/^Held,? in part,? (?:by|where)\b/u.test(sentence)) return true;
   if (!sentence.startsWith("Held by ")) return false;
@@ -106,14 +114,59 @@ function limited(text) {
     /(?:^Held|[,;]|the rest) by nothing yet\b/u.test(sentence);
 }
 
+// A path directly after "by", then the other members of the list. A path mentioned in
+// what a check reads or where it runs need not hold the rule. Only a complete list excludes
+// other checks or claims the whole rule. In core rules "core/" is how a project sees the copy.
+const CORE_PATH = /^(?:scripts|tests|\.github\/workflows)\//u;
+function claimOf(held, projectPaths) {
+  const mark = HELD_BY.exec(held);
+  if (!mark || mark.index !== 0) return null;
+  const rest = held.slice(mark[0].length + 1);
+  const list = /^`[^`]+`(?:(?:, |,? and )(?:by )?`[^`]+`)*/u.exec(rest)?.[0];
+  if (!list) return null;
+  const paths = projectPaths ?? CORE_PATH;
+  const names = [...list.matchAll(/`([^`]+)`/gu)].map(m => projectPaths ? m[1] : m[1].replace(/^core\//u, ""));
+  if (!names.every(name => paths.test(name))) return null;
+  const end = rest.slice(list.length);
+  const complete = /^(?:, which [^,;]+|, in part)?\.?$/u.test(end);
+  return { paths, names, complete, whole: mark[0] === "Held by" && !end.startsWith(", in part") };
+}
+
+function disagreement(held, entry, projectPaths, limitedWhole) {
+  const checks = entry.filter(x => x.kind === "check");
+  if (!projectPaths && /^Held by nothing yet(?:[.:;]|$)/u.test(held) && checks.length) return "claims no holder but lists a check";
+  const claim = claimOf(held, projectPaths);
+  if (!claim) return "";
+  const { names, paths } = claim;
+  const listed = new Set(checks.map(x => x.by));
+  if (names.some(name => !listed.has(name))) return "names a check missing from its entry";
+  if (limitedWhole) return "limits a check the entry counts as whole";
+  if (!claim.complete) return "";
+  const claimed = new Set(names);
+  if (checks.some(x => paths.test(x.by) && !claimed.has(x.by))) return "omits a check its entry names";
+  if (claim.whole && entry.every(x => x.part)) return 'claims the whole rule but its entry says ", in part"';
+  return "";
+}
+
 // A mixed entry need not say which holder the qualification concerns. Check the entries
 // before staged cases join them: a case has its own record of how much it holds.
-export function partialWrong(all, heldBy) {
+export function partialWrong(all, heldBy, project) {
   const wrong = [];
-  for (const r of all) {
+  for (const [i, r] of all.entries()) {
+    if (!r.text.includes("Held")) continue;
+    if (project && !Object.hasOwn(project.named, r.key)) continue;
     const entry = heldBy(r.key);
-    if (!entry.some(x => x.kind === "check" && !hook(x)) || entry.some(x => x.part)) continue;
-    if (limited(ownRuleText(r, all))) wrong.push(ownMend`${FILE}/${entryFile(r.key)} counts "${r.key}" as held whole by a check, but its Held sentence says otherwise. Mend: append ", in part" to each check that holds only part of the rule, or remove a holder that holds none`);
+    const held = heldSentence(ownTextAt(all, i));
+    if (!held) continue;
+    const limitedWhole = entry.some(x => x.kind === "check" && !hook(x)) && !entry.some(x => x.part) && limited(held);
+    const conflict = disagreement(held, entry, project?.paths, limitedWhole);
+    if (!project && limitedWhole && !conflict) {
+      wrong.push(ownMend`${FILE}/${entryFile(r.key)} counts "${r.key}" as held whole by a check, but its Held sentence says otherwise. Mend: append ", in part" to each check that holds only part of the rule, or remove a holder that holds none`);
+    } else if (conflict) {
+      const at = project?.file ?? `${FILE}/${entryFile(r.key)}`;
+      const key = project ? project.span(r.key) : `"${r.key}"`;
+      wrong.push(ownMend`${at}: ${key} ${conflict}. Mend: make the rule's Held by name what ${at} names, or the file what the rule names, including ", in part" where needed. The rule's words and the file are one fact`);
+    }
   }
   return wrong;
 }
