@@ -154,11 +154,28 @@ function originalPosts(comments, owner, cutoff) {
   return { posts: posts.sort((a, b) => timeOf(a.created_at) - timeOf(b.created_at) || a.id - b.id), unread };
 }
 
+// The list endpoint can stop at 250 commits and the PR listing gives no total.
+const PR_COMMIT_LIMIT = 250;
+const commitId = value => typeof value === "string" && SHA.test(value);
+const commitIds = ({ sha, parents }) => commitId(sha) && Array.isArray(parents) && parents.every(p => commitId(p?.sha));
+
+// Compare the facts the measures use, in the list's order. A disputed row can change which commit preceded another.
+export function commitSequence(rows) {
+  if (!rows.length || rows.length >= PR_COMMIT_LIMIT) return null;
+  const commits = new Map();
+  for (const row of rows) {
+    const { sha, at, parents } = row;
+    if (!commitIds(row) || timeOf(at) === null) return null;
+    const facts = { sha, at, parents: parents.map(p => ({ sha: p.sha })) };
+    if (commits.has(sha) && !isDeepStrictEqual(commits.get(sha), facts)) return null;
+    commits.set(sha, facts);
+  }
+  return [...commits.values()];
+}
+
 function commitsByHead(commits) {
-  // The list endpoint can stop at 250 commits and the PR listing gives no total.
-  if (commits.length >= 250) return new Map();
-  const valid = commits.every(c => typeof c?.sha === "string" && SHA.test(c.sha) && Array.isArray(c.parents)
-    && c.parents.every(p => typeof p?.sha === "string" && SHA.test(p.sha)));
+  if (commits.length >= PR_COMMIT_LIMIT) return new Map();
+  const valid = commits.every(c => c && commitIds(c));
   if (!valid || new Set(commits.map(c => c.sha)).size !== commits.length) return new Map();
   return new Map(commits.map(c => [c.sha, c]));
 }
@@ -235,10 +252,13 @@ export function attemptLines(data, { from, to }) {
   const when = new Map(merges.map(p => [p.number, timeOf(p.when)]));
   const samples = data.sample.filter(p => when.has(p.number) && p.reviewWork);
   const reviews = samples.map(p => p.reviewWork), sum = key => reviews.reduce((n, r) => n + r[key], 0);
-  const after = Map.groupBy(samples.flatMap(p => p.after), value => value);
+  const after = Map.groupBy(samples.flatMap(p => p.after ?? []), value => value);
+  const commitUnread = samples.filter(p => p.after === null).length;
   const correctionRead = data.correctionEvidence;
   const corrected = correctionRead.records.filter(c => c.kind && timeOf(c.at) > when.get(c.pull) && timeOf(c.at) < to);
   const bySample = key => samples.reduce((n, p) => n + p[key], 0);
+  const commitCounts = commitUnread && commitUnread === samples.length ? "none read." : `${after.get("finding")?.length ?? 0} associated with a finding, ${bySample("precedingFailures")} after a recorded check failure, ${after.get("base")?.length ?? 0} multi-parent commits. Preceding check lookups with unknown results — ${bySample("checksUnread")}.`;
+  const commitMissing = commitUnread ? ` Commit sequences unread — ${commitUnread} of ${samples.length} sampled pull requests.` : "";
   const reviewRequests = reviews.flatMap(r => r.requests);
   return [
     "- **Work visible in pull request records**",
@@ -249,7 +269,7 @@ export function attemptLines(data, { from, to }) {
     `  - Follow-up readings by the same alias — ${sum("base")} on a changed base or base merge, ${sum("changed")} on a changed work head, ${sum("unresolved")} with a head change the commit list could not classify.`,
     `  - Posts declaring blockers — ${sum("blockers")}. Posts declaring other findings — ${sum("other")}. Posts missing a finding count — ${sum("unknownFindings")}.`,
     `  - Linked post-merge correction records through the period — ${corrected.length}. Correction threads with invalid IDs or conflicting versions among the records read — ${correctionRead.invalidOrConflicting}.`,
-    `  - Sampled commits after ready — ${after.get("finding")?.length ?? 0} associated with a finding, ${bySample("precedingFailures")} after a recorded check failure, ${after.get("base")?.length ?? 0} multi-parent commits. Preceding check lookups with unknown results — ${bySample("checksUnread")}.`,
+    `  - Sampled commits after ready — ${commitCounts}${commitMissing}`,
     "  - These are observations from host records. Effective model and effort, total worker and retry counts, and usage remain unknown here.",
   ];
 }

@@ -23,7 +23,7 @@ import { FIRST, LABEL, LEAST, MEASURES, MONTHS, SAMPLE, corrections, growth, lin
 import { ownerOf } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { own as ownMend } from "./own-mend.mjs";
-import { attemptLines, correctionEvidence, descriptionRequestGroups, reviewWork } from "./usage-attempts.mjs";
+import { attemptLines, commitSequence, correctionEvidence, descriptionRequestGroups, reviewWork } from "./usage-attempts.mjs";
 
 const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
 
@@ -178,17 +178,26 @@ function revertsOf(pulls) {
   return out;
 }
 
-// One pull request of the sample: its events (its comments, those on its lines, GitHub's events and its commits), and
-// each commit after it was ready by cause.
+function sampleCommits(repo, number, gh) {
+  if (!gh) return null;
+  let rows;
+  try {
+    rows = pagesOf(`repos/${repo}/pulls/${number}/commits`, gh,
+      c => ({ sha: c?.sha, at: c?.commit?.committer?.date, parents: c?.parents }));
+  } catch (e) { if (e instanceof RangeError) throw e; return null; }
+  return commitSequence(rows);
+}
+
+// One pull request of the sample: its events and each commit after it was ready by cause, or null for an unread sequence.
 function sampled(p, { repo, owner, gh, notes, events }) {
   const lines = gh ? pagesOf(`repos/${repo}/pulls/${p.number}/comments`, gh).map(c => ({ at: c.created_at, user: c.user, body: c.body ?? "", in_reply_to_id: c.in_reply_to_id ?? null })) : [];
   const posted = notes(p.number), mine = [...posted, ...lines], own = events(p.number);
   const ready = own.filter(e => e.event === "ready_for_review" && e.at <= p.when).map(e => e.at).sort().at(-1) ?? p.created;
-  const commits = gh ? pagesOf(`repos/${repo}/pulls/${p.number}/commits`, gh).map(c => ({ sha: c.sha, at: c.commit?.committer?.date, parents: c.parents })) : [];
+  const commits = sampleCommits(repo, p.number, gh);
   const found = mine.filter(c => codexFind(c) || (same(c.user?.login, owner) && ["security", "code", "design"].includes(postedKind(c.body)) && ((blockingOf(c.body) ?? 0) + (otherOf(c.body) ?? 0)) > 0)).map(c => c.at);
   const after = [];
   let checksUnread = 0, precedingFailures = 0;
-  commits.forEach((c, i) => {
+  commits?.forEach((c, i) => {
     if (!(c.at > ready)) return;
     if (Array.isArray(c.parents) && c.parents.length > 1) { after.push("base"); return; }
     const before = i ? commits[i - 1] : null, since = before && before.at > ready ? before.at : ready;
@@ -198,8 +207,8 @@ function sampled(p, { repo, owner, gh, notes, events }) {
     if (check?.timely === true) precedingFailures++;
     after.push(check?.failed ? "check" : "neither");
   });
-  return { ...p, events: [...mine.map(c => c.at), ...own.map(e => e.at), ...commits.map(c => c.at)].filter(Boolean), after, checksUnread, precedingFailures,
-    reviewWork: reviewWork(posted, owner, Date.parse(p.when), commits) };
+  return { ...p, events: [...mine.map(c => c.at), ...own.map(e => e.at), ...(commits ?? []).map(c => c.at)].filter(Boolean),
+    after: commits ? after : null, checksUnread, precedingFailures, reviewWork: reviewWork(posted, owner, Date.parse(p.when), commits ?? []) };
 }
 
 function beforeCommit(run, before, commit) {

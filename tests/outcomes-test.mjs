@@ -117,6 +117,8 @@ ok(!outcomesFrom(forged).includes("secret") && !outcomesFrom(forged).includes("n
 
 // ---- read through gh ----
 const iso = d => `2026-10-${String(d).padStart(2, "0")}T00:00:00Z`;
+const [parent, first, last] = ["a", "b", "c"].map(c => c.repeat(40));
+const commit = (sha, at, before) => ({ sha, commit: { committer: { date: at } }, parents: [{ sha: before }] });
 const fixtures = {
   pulls: [{ number: 20, merged_at: iso(10), created_at: iso(9), user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "x", body: "Fixes #5\nSession so far: 10 answers; tokens in 1, cache written 1, cache read 1, out 10.\nhttps://claude.ai/code/session_A" },
     { number: 21, merged_at: iso(11), created_at: iso(10), user: { login: "dependabot[bot]" }, head: { repo: { full_name: "o/r" } }, title: "Bump", body: "" },
@@ -133,8 +135,9 @@ const gh = route => {
   if (/\/issues\/5\/events/.test(route)) return page1([{ event: "labeled", created_at: iso(8), label: { name: "queued" } }]);
   if (/\/issues\/20\/events/.test(route)) return page1([{ event: "ready_for_review", created_at: iso(9) }]);
   if (/\/issues\/6\/comments/.test(route)) return page1([{ created_at: iso(12), user: { login: "o" }, body: "Correction: looks wrong\nBrought in by: #20" }]);
-  if (/\/pulls\/20\/commits/.test(route)) return page1([{ sha: "a1", commit: { committer: { date: iso(9).replace("00:00:00", "01:00:00") } }, parents: [{}] }, { sha: "b2", commit: { committer: { date: iso(9).replace("00:00:00", "05:00:00") } }, parents: [{}] }]);
-  if (/\/commits\/a1\/check-runs/.test(route)) return JSON.stringify({ check_runs: [{ conclusion: "failure" }] });
+  if (/\/pulls\/20\/commits/.test(route)) return page1([commit(first, iso(9).replace("00:00:00", "01:00:00"), parent), commit(last, iso(9).replace("00:00:00", "05:00:00"), first)]);
+  if (/\/pulls\/22\/commits/.test(route)) return page1([commit(last, iso(11), first)]);
+  if (route.includes(`/commits/${first}/check-runs`)) return JSON.stringify({ check_runs: [{ conclusion: "failure" }] });
   return "[]";
 };
 fixtures.issues.push({ number: 6, state: "open", created_at: iso(11), labels: [{ name: "correction" }], user: { login: "o" }, body: "Correction: misread\nBrought in by: #20" });

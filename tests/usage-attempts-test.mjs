@@ -99,6 +99,7 @@ const commits = [
   { sha: updated, at: date(5), parents: [{ sha: first }, { sha: newBase }] },
   { sha: last, at: date(6), parents: [{ sha: updated }] },
 ];
+const commitRows = rows => rows.map(c => c && ({ ...c, commit: { committer: { date: c.at } } }));
 const work = reviewWork(comments, owner, Date.parse(date(12)), commits);
 assert.deepEqual(work, { posts: 9, unread: 3, unaliased: 2, aliases: 2, repeated: 1, base: 2, changed: 1, unresolved: 1,
   requests: Array(7).fill("gpt-test-2 at low"), blockers: 1, other: 0, unknownFindings: 1 });
@@ -143,7 +144,8 @@ const gh = route => {
     correction(5, 10, 1), correction(6, 15, 15), ...Array.from({ length: 96 }, (_, i) => ({ number: 100 + i, labels: [] })),
   ] : [{ ...sameIssue }, correction(7, 13, 3)]);
   if (route.includes("/issues/1/comments")) return JSON.stringify(comments);
-  if (route.includes("/pulls/1/commits")) return JSON.stringify(commits.map(c => ({ ...c, commit: { committer: { date: c.at } } })));
+  if (route.includes("/pulls/1/commits")) return JSON.stringify(commitRows(commits));
+  if (/\/pulls\/[23]\/commits/u.test(route)) return JSON.stringify(commitRows(commits.slice(0, 1)));
   if (route.includes("/check-runs?")) return JSON.stringify(checkReply);
   return "[]";
 };
@@ -178,6 +180,59 @@ checkReply = { total_count: 0, check_runs: [] };
 const noChecks = monthlyReport();
 assert.match(noChecks, /0 after a recorded check failure, 1 multi-parent commits\. Preceding check lookups with unknown results — 0\./u);
 assert.equal(routes.length, 7 * 16);
+
+// Repeated rows may differ in metadata.
+const older = Array.from({ length: 98 }, (_, i) => ({ sha: i.toString(16).padStart(40, "0"), at: date(1), parents: [] }));
+const pageOne = [...older, ...commits.slice(0, 2)];
+function commitReport(pages, other = null) {
+  const asked = [];
+  const lines = report({ ...project, gh: route => {
+    asked.push(route);
+    if (route.includes("/pulls?state=all")) return JSON.stringify([pull(1, builderRequest), ...(other ? [pull(2, "")] : [])]);
+    if (route.includes("/issues/1/comments")) return JSON.stringify(comments);
+    if (/\/pulls\/[12]\/commits\?/u.test(route)) {
+      const page = Number(route.split("&page=")[1]);
+      const rows = (route.includes("/pulls/1/") ? pages : other)[page - 1] ?? [];
+      return JSON.stringify(Array.isArray(rows) ? commitRows(rows) : rows);
+    }
+    if (route.includes("/check-runs?")) return JSON.stringify({ total_count: 1, check_runs: [timedFailure] });
+    return "[]";
+  } });
+  return { text: lines.join("\n"), checks: asked.filter(r => r.includes("/check-runs?")), calls: asked.length };
+}
+const unique = commitReport([pageOne, [commits[2]]]);
+const repeatedCommits = commitReport([pageOne, [{ ...commits[1], url: "other", parents: commits[1].parents.map(p => ({ ...p, url: "other" })) }, commits[2], commits[2]]]);
+assert.match(unique.text, /2 on a changed base or base merge, 1 on a changed work head, 1 with a head change/u);
+assert.match(unique.text, /1 after a recorded check failure, 1 multi-parent commits/u);
+assert.deepEqual(repeatedCommits, unique);
+assert.deepEqual(unique.checks, [`repos/o/r/commits/${updated}/check-runs?per_page=100`]);
+
+const olderAgain = older.map((c, i) => ({ ...c, sha: (i + 100).toString(16).padStart(40, "0") }));
+for (const pages of [
+  [[]],
+  [pageOne, [{ ...commits[1], parents: commits[1].parents.slice(0, 1) }, commits[2]]],
+  [pageOne, [{ ...commits[1], parents: [...commits[1].parents].reverse() }, commits[2]]],
+  [pageOne, [{ ...commits[1], at: date(6) }, commits[2]]],
+  [pageOne, [null, commits[2]]],
+  ...[{ at: null }, { sha: "aaa" }, { parents: [{}] }].map(fields => [pageOne, [{ ...commits[2], ...fields }]]),
+  [pageOne, { message: "No list" }],
+  [pageOne, [...olderAgain, commits[0], commits[1]], [...older.slice(0, 49), commits[2]]],
+]) {
+  const unread = commitReport(pages);
+  assert.match(unread.text, /commits after a pull request was ready, by cause: none read .*1 of 1 pull requests with unread commit sequences/u);
+  assert.match(unread.text, /open hours with no event for over an hour: none read/u);
+  assert.match(unread.text, /Sampled commits after ready — none read\. Commit sequences unread — 1 of 1 sampled pull requests/u);
+  assert.match(unread.text, /In 1 of 1 merges sampled, 9 original review posts read/u);
+  assert.match(unread.text, /1 on a changed base or base merge, 0 on a changed work head, 3 with a head change/u);
+  assert.deepEqual(unread.checks, []);
+}
+const mixed = commitReport([pageOne, [null]], [commits]);
+assert.match(mixed.text, /a failed check 1.*1 bringing the branch up to date \(1 of 2 pull requests with unread commit sequences\)/u);
+assert.match(mixed.text, /1 after a recorded check failure, 1 multi-parent commits.*Commit sequences unread — 1 of 2 sampled pull requests/u);
+assert.deepEqual(mixed.checks, unique.checks);
+const twoReadable = commitReport([pageOne, [commits[2]]], [commits]);
+assert.match(twoReadable.text, /2 after a recorded check failure, 2 multi-parent commits/u);
+assert.deepEqual(twoReadable.checks, [...unique.checks, ...unique.checks]);
 
 const correctionRoutes = [];
 const noteLinkReport = calls => report({ ...project, budget: { calls, ms: 60_000 }, gh: route => {
