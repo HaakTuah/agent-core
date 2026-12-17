@@ -49,7 +49,7 @@ const script = fileURLToPath(new URL("../scripts/dose.mjs", import.meta.url)), s
 const dir = scratchDir("dose-test-");
 const git = (...args) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
-const run = (file, args = []) => { const r = spawnSync(process.execPath, [file, ...args], { cwd: dir, encoding: "utf8", env: { ...process.env, SHAPE_BASE: "" } }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
+const run = (file, args = [], base = "") => { const r = spawnSync(process.execPath, [file, ...args], { cwd: dir, encoding: "utf8", env: { ...process.env, SHAPE_BASE: base } }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
 const commit = what => { git("add", "-A"); git("commit", "-q", "-m", what); };
 const long = (name, lines) => `export function ${name}(a) {\n${"  a++;\n".repeat(lines - 2)}}\n`;
 const manifest = "# Core manifest\n\n## Slots\n| Slot | Here |\n| --- | --- |\n| *shape check* | `core/scripts/shape.mjs` with `checks/shape.json` |\n";
@@ -79,7 +79,41 @@ r = run(script, ["--audited"]);
 const baseline = () => JSON.parse(fs.readFileSync(path.join(dir, "checks/shape-baseline.json"), "utf8"));
 ok(r.status === 0 && same(baseline().audited, { day: now.slice(0, 10), listed: 5, read: 3 }) && Object.keys(baseline().listed).length === 5 && run(shape).status === 0, "--audited records the day and the counts in the baseline, which the shape check still reads", r.out);
 ok(auditIsDue({ manifest, at: now, root: dir }).body === null, "after which no audit is due");
+// #558. Let the shape check read a real --audited change against the commit just before it.
+{
+  const file = `docs/audits/${baseline().audited.day}-shape.md`;
+  const scores = Array.from({ length: 13 }, (_, i) => `Q${i + 1}: ${i % 4} — some evidence`);
+  const check = () => run(shape, [], "HEAD");
+  const fails = pattern => { const result = check(); return result.status === 1 && mended(result.out) && pattern.test(result.out); };
+  ok(fails(/no new report/), "an audit record needs a new report in the same change");
+  const source = file.replace(/\.md$/u, ".go");
+  put(source, 'package example\nconst report = "two owners"\n');
+  git("add", source);
+  ok(fails(/no new report/), "dated source in a language the shape check does not parse cannot stand in for the report");
+  fs.unlinkSync(path.join(dir, source));
+  put(file, scores.slice(0, -1).join("\n"));
+  git("add", file);
+  ok(fails(/question\(s\) 13\./), "a report omitting the last question fails with its number and mend");
+  put(file, scores.join("\n"));
+  const green = check();
+  ok(green.status === 0, "the dose writer and a new dated report alone pass against the base", green.out);
+  put("src/a.js", git("show", "HEAD:src/a.js") + "// extra\n");
+  ok(fails(/other files/), "code bundled with the audit fails even when it breaks no shape mark");
+  put("src/a.js", git("show", "HEAD:src/a.js"));
+  const name = "checks/shape-baseline.json", held = baseline();
+  put(name, JSON.stringify({ ...held, grown: { other: "unrelated" } }));
+  ok(fails(/outside the audit record/), "only the dose's record may change in the shape baseline");
+  put(name, JSON.stringify({ ...held, audited: { ...held.audited, extra: true } }));
+  ok(fails(/outside the audit record/), "the audit record cannot conceal unrelated fields either");
+  put(name, JSON.stringify(held));
+  const extra = "checks/strength-baseline.json";
+  put(extra, "{}");
+  git("add", extra);
+  ok(fails(/other files/), "an unconfigured mutation tool grants no strength baseline exception");
+  fs.unlinkSync(path.join(dir, extra));
+}
 commit("the audit recorded");
+ok(run(shape, [], "HEAD^").status === 0, "the committed default report and dose record still pass");
 ok(/0 of the 6 changes that reached this branch in the last 30 days lowered the baseline/.test(cleaningDue({ manifest, at: new Date().toISOString(), root: dir }).body), "a change that only records an audit lowered nothing, and is no part of the cleaning lane's share");
 const later = new Date(Date.parse(now) + (DAYS + 1) * 86400000).toISOString();
 audit = auditIsDue({ manifest, at: later, root: dir });
@@ -122,6 +156,36 @@ ok(r.status === 0 && /\*\*in standard\*\* \(named so in the project's rules\)/.t
   const got = [run(script), run(shape), run(choices)];
   ok(got.every(x => x.status === 1 && /core-manifest\.md stands but/.test(x.out) && mended(x.out)), "a manifest that stands but cannot be read fails the dose, the shape check and the choice records' check, each with the mend, never read as none", got.map(x => x.out).join("\n"));
   fs.rmSync(path.join(dir, "core-manifest.md"), { recursive: true }); put("core-manifest.md", kept);
+}
+// The project can move both records and name a tool. Its whole run's file is allowed, never run here.
+{
+  const at = "notes/checks/current.json", report = "reviews/code/2027-01-02.txt";
+  const strength = "notes/checks/strength-baseline.json";
+  const answers = Array.from({ length: 13 }, (_, i) => `| ${i + 1} | **${i % 4}** | 9 files |`);
+  const table = ["| Question | Score | Evidence |", "|---|---|---|", ...answers].join("\n");
+  const previous = baseline(), config = git("show", "HEAD:checks/shape.json");
+  put("core-manifest.md", manifest + "| *audits* | `reviews/code/` |\n| *mutation tool* | `sample {lines}` |\n");
+  put("checks/shape.json", JSON.stringify({ ...JSON.parse(config), baseline: at }));
+  put(at, JSON.stringify({ ...previous, audited: { ...previous.audited, day: "2026-11-14" } }));
+  commit("a project with an earlier audit");
+  const start = git("rev-parse", "HEAD").trim();
+  const check = () => run(shape, [], start);
+  put(report, "An unrelated reading");
+  git("add", report);
+  ok(check().status === 0, "a dated file and no new dose record never call for scores");
+  put(at, JSON.stringify({ ...previous, audited: { ...previous.audited, day: "2027-01-02" } }));
+  put(strength, '{"whole":{"day":"2027-01-02"},"listed":{}}');
+  put(report, table);
+  commit("new audit with a strength baseline");
+  const good = check();
+  ok(good.status === 0 && !/by hand/.test(good.out), "a new table and the strength baseline beside the configured baseline pass", good.out);
+  put(report, table.replace("**1**", "4"));
+  const bad = check();
+  ok(bad.status === 1 && /question\(s\) 2\./.test(bad.out) && mended(bad.out), "a score of 4 fails even with a permitted strength baseline", bad.out);
+  put(report, "x".repeat((1 << 20) + 1));
+  const huge = check();
+  ok(huge.status === 1 && /1 MiB/.test(huge.out) && mended(huge.out), "a report over the reading limit is refused with its mend", huge.out);
+  put("checks/shape.json", config);
 }
 put("checks/shape-baseline.json", "{}");
 const unread = cleaningDue({ manifest, at: now, root: dir });
