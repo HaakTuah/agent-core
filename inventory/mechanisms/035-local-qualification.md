@@ -19,7 +19,7 @@
   Batch coverage counts rows with synthetic evidence only.
   The pilot is deferred. The suite simulates the pilot and pruning batch offline and checks
   delivery to a fixed Node child. The stand-in answers the shared `turn/start` request.
-  One bounded JSON stream spans preflight and the turn, with a separate budget for each.
+  Paired asynchronous byte streams carry bounded JSON in both directions through preflight and the turn.
   The controller checks assignment, activity, usage, completion and idle on that thread. For relay it checks a simulated
   stamp request, response and receipt echo without executing a tool.
   The batch also checks package availability, project

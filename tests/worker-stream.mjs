@@ -3,10 +3,10 @@
 // Done: Pause after bounded preflight and require a fresh budget on the same
 // decoder for the assigned turn. Never accept a server-supplied stamp reply.
 import { randomUUID } from "node:crypto";
-import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { finished } from "node:stream/promises";
 import path from "node:path";
 import { isDeepStrictEqual as same } from "node:util";
-import { parseBounded } from "../scripts/guards.mjs";
 import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { URL } from "../scripts/staged/scratch.mjs";
 import { threadWireTotal } from "../scripts/usage.mjs";
@@ -25,7 +25,7 @@ function syntheticEvents({ id: attempt, method, params: { threadId, input } }, s
   const action = stamp ? stampExchange({ attempt, threadId, turnId: turn.id, brief: text }) : null;
   const thread = (method, fields) => ({ method, params: { threadId, ...fields } });
   const event = (method, fields) => thread(method, { turnId: turn.id, ...fields });
-  return [
+  const messages = [
     { id: attempt, result: { turn } },
     thread("thread/status/changed", { status: { type: "active", activeFlags: [] } }),
     thread("turn/started", { turn: { ...turn } }),
@@ -37,6 +37,7 @@ function syntheticEvents({ id: attempt, method, params: { threadId, input } }, s
     thread("turn/completed", { turn: { ...turn, status: "completed" } }),
     thread("thread/status/changed", { status: { type: "idle" } }),
   ];
+  return { messages, expected: action?.events[2] };
 }
 
 function standIn({ project: cwd, base }, projectId, requested) {
@@ -71,7 +72,7 @@ function standIn({ project: cwd, base }, projectId, requested) {
     const result = replies[method];
     const messages = id === undefined ? [] : [{ id, result }];
     if (method === "thread/start") messages.push({ method: "thread/started", emittedAtMs: 1000, params: { thread: result.thread } });
-    return messages;
+    return { messages };
   };
 }
 
@@ -99,63 +100,146 @@ function turnTrace(assignment) {
       const [, call, reply] = stampExchange({ ...assignment, turnId }).events;
       check(!replied && same(message, call));
       replied = true;
-      events.push(reply);
+      return reply;
     }
   }
   return { events, receive };
 }
 
-export function simulateClient(context, worker, requested, wire) {
+const encode = message => JSON.stringify(message) + "\n";
+function write(pipe, bytes) {
+  return new Promise((resolve, reject) => pipe.write(bytes, error => error ? reject(error) : resolve()));
+}
+
+// A single stdio pair for this attempt. Both peers consume bounded NDJSON.
+// Test responders can delay or fragment output. A stalled responder cannot
+// prevent cancellation or make a partial transcript look complete.
+export function simulateClient(context, worker, requested, wire, signal) {
   const { attempt, project: cwd } = context;
   const projectId = randomUUID();
   const respond = standIn(context, projectId, requested);
-  const stdout = new EventEmitter();
+  const stdin = new PassThrough(), stdout = new PassThrough();
+  const stopped = Promise.withResolvers();
+  let failed = false, ending = false, sending = false, answering = false;
+  function close() {
+    failed = true;
+    stopped.resolve();
+    stdin.destroy();
+    stdout.destroy();
+  }
+  const lost = () => failed || (!ending && (stdin.destroyed || stdout.destroyed || stdin.writableEnded || stdout.writableEnded));
+  for (const pipe of [stdin, stdout]) {
+    pipe.on("error", close);
+    pipe.on("close", () => { if (!ending) close(); });
+  }
+  // Even an unfinished byte during the qualification pause invalidates the stream.
+  stdin.on("data", () => { if (!sending) close(); });
+  stdout.on("data", () => { if (!answering) close(); });
+  async function bounded(task) {
+    const timer = setTimeout(close, 10000);
+    signal?.addEventListener("abort", close, { once: true });
+    try {
+      signal?.throwIfAborted();
+      await Promise.race([task(), stopped.promise]);
+      check(!lost());
+    } catch { close(); }
+    finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", close);
+    }
+  }
+
+  let command;
+  const input = readAppServer(stdin, 9, message => {
+    check(!command);
+    command = message;
+  }, lost, close);
+  async function transmit(request) {
+    check(!lost());
+    sending = true;
+    await write(stdin, encode(request));
+    sending = false;
+    check(!lost() && same(command, request));
+    const received = command;
+    command = undefined;
+    return received;
+  }
+
   const requests = [];
   const setup = preflight(cwd, message => requests.push(message), {}, {
     prefix: attempt + "-" + worker, projectId, requested,
   });
-  let failed = false, ready, trace, sent;
+  let ready, trace, sent, reply;
   function receive(message, line) {
-    if (trace) return trace.receive(message, line);
+    if (trace) {
+      check(!reply);
+      reply = trace.receive(message, line);
+      return;
+    }
     check(!ready && (message.id === undefined || message.id === sent));
     const body = message.result ?? message.params;
     check(body.turn === undefined && body.turnId === undefined);
     ready = setup(message);
   }
-  const output = readAppServer(stdout, 9, receive, () => failed, () => { failed = true; });
-  function send(request) {
+  const output = readAppServer(stdout, 9, receive, lost, close);
+
+  async function send(request) {
+    const { messages, expected } = respond(await transmit(request));
     sent = request.id;
-    const messages = respond(parseBounded(JSON.stringify(request)));
-    const data = messages.map(m => JSON.stringify(m) + "\n").join("");
-    const bytes = Buffer.from(wire ? wire(request, data) : data);
-    const chunk = 16 * 1024;
-    for (let i = 0; !failed && i < bytes.length; i += chunk)
-      stdout.emit("data", bytes.subarray(i, i + chunk));
-  }
-  function close() {
-    if (!output.ended) stdout.emit("end");
-  }
-
-  // Drain every byte before exposing the setup to independent qualification.
-  // Neither an empty queue nor a successful hooks/list alone is a boundary.
-  try {
-    for (const request of requests) {
-      if (failed) break;
-      send(request);
+    const data = messages.map(encode).join("");
+    const response = wire ? await wire(request, data, { stdin, stdout }) : data;
+    const fragmented = typeof response?.[Symbol.asyncIterator] === "function";
+    const parts = fragmented ? response : [response];
+    for await (const part of parts) {
+      check(!lost() && (typeof part === "string" || part instanceof Uint8Array));
+      const bytes = Buffer.from(part);
+      check(!fragmented || bytes.length);
+      for (let i = 0; i < bytes.length;) {
+        // Stop at each relay line until the peer has received the controller's
+        // reply. The final answer cannot supply the receipt for its own call.
+        let end = Math.min(i + 16384, bytes.length);
+        if (expected) {
+          const lf = bytes.subarray(i, end).indexOf(10);
+          if (lf >= 0) end = i + lf + 1;
+        }
+        answering = true;
+        await write(stdout, bytes.subarray(i, end));
+        answering = false;
+        check(!lost());
+        i = end;
+        if (reply) {
+          const received = await transmit(reply);
+          check(same(received, expected));
+          trace.events.push(received);
+          reply = undefined;
+        }
+      }
     }
-    check(ready);
-    output.beginTurn(TURN_MESSAGES);
-  } catch { failed = true; }
+  }
 
-  function turn(brief) {
-    check(!failed && !trace && !output.ended);
+  async function inspect() {
+    await bounded(async () => {
+      for (const request of requests) await send(request);
+      check(ready);
+      input.beginTurn(2);
+      output.beginTurn(TURN_MESSAGES);
+    });
+    return lost() ? null : ready.session;
+  }
+
+  async function turn(brief) {
     const { threadId } = ready;
     const request = turnRequest(attempt, threadId, brief);
     trace = turnTrace({ attempt, threadId, brief, stamp: requested.stamp });
-    try { send(request); } catch { failed = true; }
-    close();
+    await bounded(async () => {
+      await send(request);
+      check(!lost());
+      ending = true;
+      await Promise.all([finished(stdin.end()), finished(stdout.end())]);
+      check(input.ended && input.complete() && output.ended && output.complete());
+    });
     const { events } = trace;
-    return { request, events, wireComplete: !failed && output.complete() && events.length > 0 };
+    return { request, events, wireComplete: !lost() && events.length > 0 };
   }
-  return { session: failed ? null : ready.session, turn, close };
+  return { inspect, turn, close, lost };
 }

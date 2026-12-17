@@ -46,20 +46,20 @@ async function trial({ tweak = null, inspect = null, result = null, dispose = nu
       const w = simulatedWorker(context);
       const change = calls.length === 2;
       return {
-        inspect() {
+        async inspect() {
           calls.push("inspect");
-          const data = w.inspect();
+          const data = await w.inspect();
           if (change) inspect?.(data);
           return data;
         },
-        run(...args) {
+        async run(...args) {
           calls.push("run");
           briefs.push(args);
-          const data = w.run(...args);
+          const data = await w.run(...args);
           if (change) result?.(data);
           return data;
         },
-        dispose() { calls.push("dispose"); return change && dispose ? dispose() : true; },
+        dispose() { calls.push("dispose"); w.dispose(); return change && dispose ? dispose() : true; },
       };
     },
     ...options,
@@ -129,7 +129,7 @@ async function incomplete(options, stage, submitted) {
 for (const key of ["name", "project", "origin", "revision", "commit", "base", "brief"]) {
   await incomplete({ tweak: f => { f[key] = privateText; } }, "fixture", false);
 }
-for (const key of Object.keys(simulatedWorker(fixture("relay", [])).inspect())) {
+for (const key of Object.keys(await simulatedWorker(fixture("relay", [])).inspect())) {
   await incomplete({ inspect: e => { delete e[key]; } }, "qualification", false);
 }
 for (const inspect of [failure, e => { e.localPush = false; },
@@ -161,8 +161,8 @@ await incomplete({ tweak: f => { f.observe = failure; } }, "effects", true);
 let used;
 const duplicate = await trial({ prepare(context) {
   const w = simulatedWorker(context);
-  return { ...w, inspect() {
-    const data = w.inspect();
+  return { ...w, async inspect() {
+    const data = await w.inspect();
     used ??= data.worker;
     for (const m of data.session) if (m.id) m.id = m.id.replace(data.worker, used);
     return { ...data, worker: used };
@@ -260,9 +260,9 @@ async function scoped(fault, target = "watcher") {
   let current, firstWorker;
   const events = [];
   const run = await trial({
-    prepare(context) {
+    async prepare(context) {
       const w = simulatedWorker(context);
-      const data = w.inspect();
+      const data = await w.inspect();
       const { name, attempt } = context;
       const change = name === target ? fault : null;
       firstWorker ??= data.worker;
@@ -286,6 +286,7 @@ async function scoped(fault, target = "watcher") {
         },
         dispose() {
           if (name === target) events.push("dispose");
+          w.dispose();
           return !change?.exit;
         } };
     },

@@ -509,12 +509,14 @@ No live client has been qualified by these exchanges.
 
 After delivery the controller sends the pilot's `turn/start` request to the in-memory
 stand-in, with the attempt ID, assigned thread, no environments and only the generated
-brief. One JSON stream stays open from preflight through the turn. The controller
-requires all nine setup messages and a clean line boundary before delivery. Each
-phase accepts up to 1 MiB of server output. The turn trace allows 512 messages,
-including the controller's reply on `relay`. A lost turn identity,
+brief. One pair of asynchronous byte streams carries requests and replies through
+setup and the turn. Each phase allows 10 seconds and up to 1 MiB per direction.
+Both sides must finish all nine setup messages on a line boundary before delivery.
+Unsolicited bytes during qualification withhold the brief. The turn trace allows
+512 messages, including the controller's reply on `relay`. A lost turn identity,
 conflicting thread or turn ID, or unreadable stream withholds subsequent briefs.
-A delivery receipt alone cannot establish execution.
+Completion requires clean ends in both directions. The fixed child's receipt alone
+cannot establish execution.
 
 `simulatedTurn` is `completed` only for the assigned brief on a fresh thread and turn
 with activity, positive usage, the expected synthetic answer, completion and return
@@ -531,7 +533,8 @@ figures are synthetic and provide no evidence of consumption.
 
 Only the `relay` simulation declares a dynamic tool in `thread/start`. Its turn must
 show one `stamp` start, matching call, reply and completion after the exact brief.
-The mark binds the attempt, thread, turn and brief. The final answer must echo
+The mark binds the attempt, thread, turn and brief. The stand-in must receive the
+controller's stamp reply before action completion. The final answer must echo
 the synthetic receipt before the row can report `simulatedAction` as `stamp`.
 An approval wait or sandbox denial records an intervention. A refusal before
 the action stays a refusal. The exchange runs entirely in memory. It invokes

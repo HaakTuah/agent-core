@@ -2,13 +2,14 @@
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
+import { mock as nodeMock } from "node:test";
 import { MIB } from "../scripts/own-read.mjs";
 import { brief, caseOf } from "../scripts/staged.mjs";
 import { simulate, simulatedWorker } from "./worker-batch.mjs";
 
 const privateText = "private-client-detail";
 const source = "a".repeat(40);
-async function batch(wire) {
+async function batch(wire, paused) {
   const sent = [], delivered = [], turns = [];
   let cleaned = 0, disposed = 0;
   const report = await simulate({
@@ -21,12 +22,14 @@ async function batch(wire) {
         cleanup() { cleaned++; return true; } };
     },
     prepare(context) {
-      const worker = simulatedWorker(context, null, (request, data) => {
+      const worker = simulatedWorker(context, null, (request, data, pipes) => {
         if (request.method === "turn/start") turns.push({ attempt: context.attempt, request });
         else sent.push(request);
-        return wire(request.method, data, request);
+        return wire(request.method, data, request, pipes);
       });
-      return { ...worker, run(text) { delivered.push(text); return worker.run(text); },
+      return { ...worker,
+        async inspect() { const result = await worker.inspect(); paused?.(); return result; },
+        run(text) { delivered.push(text); return worker.run(text); },
         dispose() { disposed++; return worker.dispose(); } };
     },
   });
@@ -277,3 +280,101 @@ assert.ok((await inspection).session);
 assert.equal(mock.dispose(), true);
 assert.throws(() => mock.run(privateText));
 console.log("ok   no second inspection, delivery while awaiting setup or reuse after disposal");
+
+// A split through a multibyte code point must not expose partial setup or lose the assignment.
+const fragmented = await batch(async function* (method, data) {
+  if (method === "account/read") data = data.replace('"email":null', '"email":"€"');
+  if (!data) return;
+  const bytes = Buffer.from(data);
+  const split = method === "account/read" ? bytes.indexOf("€") + 1 : Math.floor(bytes.length / 2);
+  yield bytes.subarray(0, split);
+  yield bytes.subarray(split);
+});
+assert.equal(fragmented.report.counts.observed, 19);
+assert.equal(fragmented.report.rows.find(row => row.name === "relay").simulatedAction, "stamp");
+console.log("ok   asynchronous setup and turn fragments, including a split UTF-8 character");
+
+// Observe the two directions together, including the reply received by the stand-in.
+const traffic = [];
+const duplex = await batch((method, data, request, { stdin, stdout }) => {
+  if (method === "hooks/list") {
+    stdin.on("data", line => traffic.push(JSON.parse(line)));
+    stdout.on("data", line => {
+      if (line.includes('"dynamicToolCall"') && line.includes('"status":"completed"')) traffic.push("completed");
+    });
+  }
+  return data;
+});
+assert.equal(duplex.report.counts.observed, 19);
+assert.deepEqual(traffic.filter(m => m.method), duplex.turns.map(t => t.request));
+const [reply, completed] = traffic.filter(m => !m.method);
+assert.equal(reply.result.success, true);
+assert.match(reply.id, /^request-[a-f0-9]{64}$/u);
+assert.equal(completed, "completed");
+const lost = await batch((method, data, request, { stdin }) => {
+  if (method === "hooks/list") stdin.on("data", line => {
+    if (JSON.parse(line).result) stdin.destroy();
+  });
+  return data;
+});
+assert.equal(lost.report.counts.submitted, relayIndex + 1);
+assert.equal(lost.report.counts.observed, relayIndex);
+assert.equal(lost.report.rows[relayIndex].simulatedAction, undefined);
+await turnFault(async function* (data) { yield data; throw new Error(privateText); }, "incomplete", 18);
+console.log("ok   assignment and stamp reply reach the same peer before action completion");
+
+// A lost stream can hide identities even in the quiet interval before delivery.
+for (const interrupt of [
+  p => p.stdout.write("{"), p => p.stdin.end(), p => p.stdout.destroy(new Error(privateText)),
+]) {
+  let pipes;
+  const result = await batch((method, data, request, pair) => {
+    if (method === "initialize") pipes ??= pair;
+    return data;
+  }, () => {
+    if (!pipes.stdout.destroyed) interrupt(pipes);
+  });
+  assert.equal(result.report.counts.withheld, 19);
+  assert.equal(result.turns.length, 0);
+  assert.equal(result.delivered.length, 0);
+}
+console.log("ok   unsolicited bytes, EOF and errors during qualification prevent delivery");
+
+for (const method of ["hooks/list", "turn/start"]) {
+  for (const reason of ["abort", "close", "timeout"]) {
+    const controller = new AbortController();
+    const partial = Promise.withResolvers(), release = Promise.withResolvers();
+    let pair;
+    const worker = simulatedWorker({ attempt: "once", project: privateText }, null,
+      async function* (request, data, pipes) {
+        if (data) yield data;
+        if (request.method === method) {
+          pair = pipes;
+          partial.resolve();
+          await release.promise;
+        }
+      }, controller.signal);
+    if (reason === "timeout") nodeMock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const setup = worker.inspect();
+      const pending = method === "hooks/list" ? setup : setup.then(() => worker.run(privateText));
+      await partial.promise;
+      assert.throws(() => worker.run(privateText));
+      if (reason === "abort") controller.abort();
+      if (reason === "close") pair.stdout.destroy();
+      if (reason === "timeout") nodeMock.timers.tick(10000);
+      const result = await pending;
+      if (method === "hooks/list") assert.equal(result.session, null);
+      else {
+        assert.equal(result.wireComplete, false);
+        assert.equal(result.events.at(-1).params.status.type, "idle");
+      }
+      assert.ok(pair.stdin.destroyed && pair.stdout.destroyed);
+    } finally {
+      release.resolve();
+      worker.dispose();
+      if (reason === "timeout") nodeMock.timers.reset();
+    }
+  }
+}
+console.log("ok   a valid prefix followed by lost transport, cancellation or timeout stays incomplete");
