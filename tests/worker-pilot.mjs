@@ -300,7 +300,7 @@ export async function pilot({ launch, client, revision, temp }) {
 export function windowsClients(base, arch) {
   const cpu = { x64: "x86_64", arm64: "aarch64" }[arch];
   if (!cpu || !base || !/^[a-z]:[\\/]/iu.test(base)) return [];
-  const packages = path.win32.join(base, "npm", "node_modules", "@openai");
+  const packages = path.win32.join(base, "npm/node_modules/@openai");
   const root = path.win32.join(packages, "codex"), alias = "codex-win32-" + arch;
   return [path.win32.join(packages, alias), path.win32.join(root, "node_modules", "@openai", alias), root]
     .map(dir => path.win32.join(dir, "vendor", cpu + "-pc-windows-msvc", "bin", "codex.exe"));
