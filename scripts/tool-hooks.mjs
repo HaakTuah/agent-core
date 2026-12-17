@@ -4804,7 +4804,10 @@ async function renderQuick() {
   const scripts = path.join(root, prefix, "scripts"), entry = pathToFileURL(path.join(scripts, "printer.mjs"));
   const bytes = inputBytes();
   if (!bytes || bytes.length > 256 * 1024 || tooDeep(bytes)) return;
-  const [script, report] = JSON.parse(bytes.toString());
+  let pair;
+  try { pair = JSON.parse(bytes.toString()); } catch { return; }
+  if (!Array.isArray(pair) || pair.length !== 2) return;
+  const [script, report] = pair;
   if (typeof script !== "string" || path.dirname(script) !== scripts || !/^[\w-]+\.mjs$/u.test(path.basename(script))) return;
   if (report !== null && typeof report !== "string") return;
   const { registerHooks } = await import("node:module");
