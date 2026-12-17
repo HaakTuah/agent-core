@@ -1,8 +1,8 @@
 - `scripts/qualify-local.mjs`, `scripts/qualify-local-codex.mjs`, `tests/qualify-local-fixture.mjs`,
   `tests/worker-reads.mjs`, `tests/worker-reads-test.mjs`,
   `tests/agent-tools-work.mjs`, `tests/worker-pilot.mjs`, `tests/worker-pilot-test.mjs`,
-  `tests/worker-batch.mjs`, `tests/worker-fixture.mjs`, `tests/worker-batch-test.mjs`,
-  `tests/worker-guard.mjs`, `tests/worker-guard-test.mjs`,
+  `tests/worker-batch.mjs`, `tests/worker-fixture.mjs`, `tests/worker-batch-test.mjs`, `tests/worker-guard.mjs`,
+  `tests/worker-guard-test.mjs`,
   `tests/worker-transport.mjs`, `tests/worker-receipt.mjs`, `tests/worker-transport-test.mjs`:
   check the kit and optional discovery. The core entry adds Windows fixtures. A separate live pilot
   checks a synthetic model request, one fixed controller action and the receipt in a single ephemeral
