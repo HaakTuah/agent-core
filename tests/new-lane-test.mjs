@@ -72,7 +72,7 @@ ok(v.code === 1 && /^hold: .*2 × 45 min a merge \(median of 2\) = 90 min ahead,
 ok(run(drafts, "--lane 90", true).code === 0 && run(drafts, "--lane 89", true).code === 1, "drafts count, equality starts");
 ok(run([pull(3)], "--lane 60", true).code === 0, "a shorter line starts");
 v = run(drafts, "", true);
-ok(v.code === 1 && /5 min draft floor/.test(v.line), "without --lane the measured floor bounds starts", v.line);
+ok(v.code === 1 && /at least 5 min to ready \(draft opening/.test(v.line), "without --lane the measured floor bounds starts", v.line);
 ok(run(open, "--lane 4500", true).code === 1, "even a long lane accounts for all 99 drafts");
 ok(run(drafts, "--lane 120 --reviews 2", true).code === 1 && run(drafts, "--lane 120 --ci 2", true).code === 1,
   "a fast merge line does not free a saturated reviewer or runner");

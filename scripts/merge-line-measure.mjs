@@ -1,13 +1,13 @@
 // The merge line's measure (tasks/hosts.md, "Ready pull requests merge in a line"; #702), which the
 // monthly state report gives through merge-line.mjs --measure, beside this file: of the last merged pull requests into
 // the default branch, the pushes whose checks ran on each, and the minutes from its turn to its merge, its turn the
-// later of the merge before it and its last marking ready; and, which new-lane.mjs reads, the minutes from its opening
-// to its first marking ready. Apart from the host's facts and the cancelling, which it
+// later of the merge before it and its last marking ready; and, which new-lane.mjs reads, the minutes from a draft's
+// recorded start (its opening where no start is known) to its first marking ready. Apart from the host's facts and the cancelling, which it
 // shares nothing with but its refusal (#1345). gh and Node's own modules.
 import { aRepository, parseBounded } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
 import { ghApi } from "./labels.mjs";
-import { defaultBranch, listPage } from "./pull-pages.mjs";
+import { pullRepository, listPage } from "./pull-pages.mjs";
 import { COUNT, lastMerged, median } from "./wait.mjs";
 import { own } from "./own-mend.mjs";
 
@@ -37,6 +37,15 @@ export const readyIn = rows => rows.reduce((last, e) => (e.event === "ready_for_
 // And of its first, or null where it was never a draft (new-lane.mjs: a lane's time from its start to ready).
 export const firstReadyIn = rows => rows.reduce((first, e) => (e.event === "ready_for_review" && timeOf(e.created_at) !== null ? Math.min(first ?? Infinity, timeOf(e.created_at)) : first), null);
 
+function draftTiming(p, { rows, complete }) {
+  const opened = timeOf(p.created_at), first = firstReadyIn(rows);
+  if (!complete || opened === null || first === null || first < opened || first > timeOf(p.merged_at)) return null;
+  // An earlier conversion hides a period when it was already ready. An undated ready event hides the first one.
+  const uncertain = rows.some(e => (e.event === "ready_for_review" && timeOf(e.created_at) === null) ||
+    (e.event === "convert_to_draft" && (timeOf(e.created_at) ?? -Infinity) <= first));
+  return uncertain ? null : { opened, first };
+}
+
 // The head commits a pull request's checks were started on, from its branch's runs between its opening and its merge.
 function pushesRun(repo, p, gh) {
   const from = timeOf(p.created_at), to = timeOf(p.merged_at), shas = new Set();
@@ -49,25 +58,27 @@ function pushesRun(repo, p, gh) {
 }
 
 // The measure of the last `count` merged pull requests into the default branch: { branch, read, pushes (counts, null for timingOnly),
-// minutes (each one's, from its turn to its merge), built (the minutes from its opening to its first marking ready, of
-// each that opened as a draft: a lane's time from its start to ready, new-lane.mjs) }.
-export function measure({ repo, count = COUNT, gh = ghApi, timingOnly = false }) {
+// minutes (from its turn to its merge), built (from start or opening to first ready), starts (lease evidence where read) }.
+export function measure({ repo, count = COUNT, gh = ghApi, timingOnly = false, readStarts = null }) {
   if (!aRepository(repo)) refuse(`${JSON.stringify(String(repo)).slice(0, 80)} names no repository`, "name it as <owner>/<name>");
-  const branch = defaultBranch(repo, gh);
+  const repository = pullRepository(repo, gh), branch = repository.default_branch;
   // (those into the default branch are kept before the sample is cut, so the merge before the oldest is one of them)
   const into = p => Number.isSafeInteger(p.number) && p.base?.ref === branch && timeOf(p.merged_at) !== null && typeof p.head?.ref === "string";
   const merged = lastMerged(repo, count + 1, gh, into)
     .sort((a, b) => timeOf(a.merged_at) - timeOf(b.merged_at));
-  const pushes = timingOnly ? null : [], minutes = [], built = [];
+  const pushes = timingOnly ? null : [], minutes = [], drafts = new Map();
   merged.forEach((p, i) => {
     if (i === 0 && merged.length > count) return;
-    const { rows } = timeline(repo, p.number, gh), ready = readyIn(rows) ?? timeOf(p.created_at), first = firstReadyIn(rows);
-    if (first !== null && timeOf(p.created_at) !== null) built.push(Math.max(0, (first - timeOf(p.created_at)) / 60000));
+    const trace = timeline(repo, p.number, gh), ready = readyIn(trace.rows) ?? timeOf(p.created_at);
+    const draft = draftTiming(p, trace);
+    if (draft) drafts.set(p.number, draft);
     const turn = Math.max(ready ?? 0, i > 0 ? timeOf(merged[i - 1].merged_at) : 0);
     minutes.push(Math.max(0, (timeOf(p.merged_at) - turn) / 60000));
     if (pushes) pushes.push(pushesRun(repo, p, gh));
   });
-  return { branch, read: minutes.length, pushes, minutes, built };
+  const starts = readStarts?.(repository, drafts) ?? null;
+  const built = [...drafts].map(([n, { opened, first }]) => (first - (starts?.times.get(n) ?? opened)) / 60000);
+  return { branch, read: minutes.length, pushes, minutes, built, starts };
 }
 
 // The state report's line of the measure.
