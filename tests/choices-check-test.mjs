@@ -45,6 +45,11 @@ const decision = line => full.replace(candidate, line);
 const unmarked = decision("- Cedar: kept.");
 for (const line of ["- Cedar: kept.", "- Ash: kept.\n- Cedar (found): **dropped**, needs a server.", "Drop Cedar (found).",
   "- Cedar: not kept (found).", "Cedar: drop (found)", "Cedar (found) dropped for cost.",
+  "Cedar dropped (found).", "Cedar (found) was dropped.",
+  "- (found) — kept, works offline.", "- Kept (found): works offline.", "| (found) | kept | no server |",
+  "- Cedar (found) — dropped (fact: needs a server).", "- Dropped Cedar (found) because it needs a server (fact).",
+  "- Cedar (found): dropped (fact: server required).", "- Cedar (found): dropped - slow.", "- Cedar (found): dropped due to cost.",
+  "### Long list\n- Ash: kept.\n### Options kept\n- Pine (found) — passed.", "### Shortlist\n- Cedar (found): kept.",
   "- The long list: (found)", "- Kept (found)", "- Cedar: kept.\n  - (found)", "Criteria: a search uses the mark (found).",
   "- Mark (found) beside an option.", "### Criteria\n- A (found) here\n### Long list\n- Cedar: kept.",
   "<!-- Cedar (found): kept -->", "```\n- Cedar (found): kept\n```", "### Options\n- Cedar (found): kept.",
@@ -53,6 +58,8 @@ for (const line of ["- Cedar: kept.", "- Ash: kept.\n- Cedar (found): **dropped*
   ok(argued(decision(line), "").failed.length === 1, "no kept option marked in the list: " + line.split("\n")[0]);
 }
 for (const line of [candidate, "Cedar (found) — suits our budget", "Kept Cedar (found) because it dropped latency.",
+  "- Cedar (found) — dropped latency, kept.",
+  "- Cedar (found) — zero messages dropped, kept.", "- Cedar (found) — kept, zero messages dropped.",
   "Cedar (found) rejected fewer valid messages.", "Cedar (found): kept, no writes were dropped.",
   "1. Keep Cedar (found) for offline use.", "Cedar (found) — a drop-in replacement, kept.", "| Cedar | kept (found) | offline |",
   "The long list:\n- Cedar (found) — works offline.", "Kept: Cedar `(found)`.", "### Long list\r\n* **Cedar**: kept **(found)**."]) {

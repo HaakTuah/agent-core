@@ -1,8 +1,8 @@
-// The records' check a pull request runs (#515; split from choices.mjs, #912): with CHOICES_BASE set, as the copies check
-// sets it to the commit a pull request merges into, choices.mjs runs `checkOf`, which fails a record the pull request
-// adds without its (found) mark or a line of ARGUED (choices-records.mjs), and one of a choice already made without its sign, and lists,
-// never fails, one that stood there (core-changes/projects.md, "Nothing locks a project"). It reads only, posts nothing
-// and exits 0, save where the records cannot be read or that check fails. git and Node's own modules.
+// The records' check a pull request runs (#515). The copies check sets CHOICES_BASE to the commit it merges into.
+// Last line: yes
+// Done: reject unreadable records the base held as a file and new decisions missing a marked long-list option
+// or an argument line. Require a sign for newly recorded prior choices and a closing gap statement for new
+// stack records. List existing records with omissions without failing them (core-changes/projects.md).
 import { CORE } from "./core-address.mjs";
 import { MOST, UNREAD, inFolder, parse, wholeOf, where } from "./choices-records.mjs";
 import { guardProcess } from "./revision.mjs";

@@ -1,11 +1,11 @@
 // The script that runs the readers of the records of the choices that are hard to undo (tasks/choices.md; core archive
 // 222 and 231; split, #912): where a project keeps them and what they hold (choices-records.mjs), whether the pass over
 // them, twice a year, is due and whether a sign written in a measure has tripped (choices-look.mjs, the scheduled look's
-// readers), and the records' check (choices-check.mjs): with CHOICES_BASE set, as the copies check sets it to the commit
-// a pull request merges into, it fails a record the pull request adds without its (found) mark or a line of ARGUED, and one of a choice
-// already made without its line "Reopens it:", and lists, never fails, one that stood there (core-changes/projects.md,
-// "Nothing locks a project"). It reads only, posts nothing and exits 0, save where the records cannot be read or that
-// check fails. git and Node's own modules.
+// readers), and the records' check (choices-check.mjs). It reads only, posts nothing. Git and Node's own modules.
+// Last line: yes
+// Done: refuse an unreadable manifest or a failed records check. With CHOICES_BASE set, apply the check
+// to the base comparison, including the (found) mark and argument lines on new decisions. In a report,
+// fail if the records cannot be read.
 //
 //   node core/scripts/choices.mjs      from a project's root: each record, whether it names its sign and is argued,
 //                                      each condition and the number it reads, and whether the pass is due (in the

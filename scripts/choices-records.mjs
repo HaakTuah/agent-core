@@ -87,8 +87,21 @@ const closesGaps = body => {
 const labelled = label => { const l = label.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"); return `^[ \\t]*(?:[-*][ \\t]+)?(?:\\*\\*${l}\\*\\*|${l}(?!\\*))[ \\t]*`; };
 const opens = (body, label) => new RegExp(`${labelled(label)}\\S`, "mu").test(body);
 
-// A long list precedes the options and the argument (#1852). It has no prescribed heading, bullets or
-// wording. Exclude clear drops and mentions outside the list. Review judges the prose and the search.
+// Read a disposition at the start of an entry or field. A reason may itself say "zero messages dropped".
+// A name must stand apart from the reason. Neither a label nor a particular separator is required.
+function markedCandidate(entry) {
+  const item = entry.replace(/^(?:the )?long list\b[:.,]?/iu, "").replace(/^\|/u, "").replaceAll("`", "").trim();
+  const fields = item.split(/[:|,;—–]|\s-\s/u).map(field => field.trim());
+  const keep = /^(?:keep|kept)[.!]?$/iu;
+  const drop = /^(?:not kept|drop(?:ped)?|reject(?:ed)?|discard(?:ed)?)\b(?!-)/iu;
+  const status = fields.find(field => keep.test(field)) ?? fields.find(field => /^(?:keep|kept)\b/iu.test(field) || drop.test(field));
+  if (status && drop.test(status)) return false;
+  if (!status && /(?:\(found\)\s+(?:was )?(?:drop(?:ped)?|not kept)\b(?!-)|\b(?:dropped|not kept)\s+\(found\))/iu.test(item)) return false;
+  const name = keep.test(fields[0]) ? fields[1] : fields[0];
+  return /[\p{L}\p{N}]/u.test((name ?? "").replaceAll("(found)", "").replace(/\b(?:keep|kept)\b/giu, ""));
+}
+
+// A long list precedes the options and the argument (#1852). Review judges ambiguous prose and the search.
 const afterList = new RegExp([...ARGUED, "Reopens it:", "Trips when:", UNREAD].map(labelled).join("|"), "mu");
 function foundOption(body) {
   if (!body.includes("(found)")) return false;
@@ -96,14 +109,9 @@ function foundOption(body) {
   const start = visible.search(/^[ \t]*(?:#{3,6} |[-*+] )?(?:\*\*)?(?:the )?long list(?:[:.,]|$)/imu);
   for (const line of visible.slice(Math.max(0, start)).split("\n")) {
     const entry = line.trim().replace(/^(?:[-*+]|\d+[.)])\s+/u, "").replaceAll("*", "");
-    if (/^(?:#{3,6} )?(?:the )?(?:options|short list|trials?)(?:[.:,]|$)/iu.test(entry)) break;
+    if (/^(?:#{3,6} )?(?:the )?(?:options(?: kept)?|short ?list|trials?)(?:[.:,]|$)/iu.test(entry)) break;
     if (!entry.includes("(found)") || /^(?:>|#|FILL IN:|criteria:|notes?:|(?:in the long list )?mark\s+`?\(found\))/iu.test(entry)) continue;
-    // A disposition is distinct from a reason like "kept because it dropped latency".
-    const option = entry.replace(/^(?:the )?long list\b/iu, "").replaceAll("(found)", "").trim();
-    if (/^(?:drop|reject|discard)\s/iu.test(option) || /\bnot kept\b/iu.test(option)) continue;
-    const disposition = option.split(/\b(?:keep|kept)\b/iu, 1)[0];
-    if (/\b(?:drop(?:ped)?|reject(?:ed)?|discarded)\b(?=\s*(?:$|[.,;:|—–]|\b(?:as|for|on|against|because)\b))/iu.test(disposition)) continue;
-    if (/[\p{L}\p{N}]/u.test(option.replace(/\b(?:keep|kept)\b/giu, ""))) return true;
+    if (markedCandidate(entry)) return true;
   }
   return false;
 }
