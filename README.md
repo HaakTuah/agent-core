@@ -95,8 +95,22 @@ when they cost the same in total. Reviews, checks and upgrades also take time, a
 the jobs. For a one-off script you intend to inspect yourself, a short instruction file can be enough.
 The core has more to offer where work repeatedly passes between sessions or projects.
 
-To compare CI time on a delivered pull request, export the GitHub Actions jobs for the runs you want
-to count. Include earlier runs for failed pushes and use `filter=all` for reruns.
+To compare CI time on a delivered pull request, list the GitHub Actions workflow run IDs you want to
+count. Include earlier runs for failed pushes alongside the corrected runs.
+
+```bash
+node core/scripts/ci-observations.mjs "$repo" "$pr" --runs "$failed_run_id" "$corrected_run_id"
+```
+
+Set `repo` to `owner/name` and `pr` to the pull request number. In the core's own checkout, use
+`node scripts/ci-observations.mjs`. The command uses `gh` to read all available attempts for each
+selected run with `filter=all`. One call accepts up to 20 run IDs and reads up to five pages of 100
+jobs per run within a shared 30-second read budget. Repeated run IDs are read once. Unavailable or
+inconsistent pages leave a partial snapshot and the report retains usable observations.
+
+For an offline comparison, omit `--runs` and pipe in a saved GitHub Actions jobs response or an
+array of pages from one or several selected runs. To create an export for one run with `gh`, use
+its workflow run ID as `run_id`.
 
 ```bash
 (
@@ -106,14 +120,12 @@ to count. Include earlier runs for failed pushes and use `filter=all` for reruns
 )
 ```
 
-Set `repo` to `owner/name`, `run_id` to the workflow run ID and `pr` to the pull request number. In the
-core's own checkout, use `node scripts/ci-observations.mjs`. With older `gh`, omit `--slurp` and pipe
-the pages through `jq -s` with `pipefail` enabled. The script accepts pages combined from several
-selected runs. It reports summed job seconds, wall spans including idle gaps, and gaps in the
-evidence. The repository and pull request number label the caller's selection. `snapshotCoverage`
-checks the supplied export against its own job counts, attempt numbers and timestamps. Later attempts
-or other runs may be missing. The script reports each run's head SHA when the supplied valid hashes
-agree. PR coverage stays partial and billing is outside the measurement.
+With older `gh`, omit `--slurp` and pipe the pages through `jq -s` with `pipefail` enabled. The script
+reports summed job seconds, wall spans including idle gaps, and gaps in the evidence. The repository
+and pull request number label the caller's selection. `snapshotCoverage` checks the available jobs
+against their reported counts, attempt numbers and timestamps. A complete snapshot can still miss
+later attempts or runs outside the selection. The script reports each run's head SHA when the
+supplied valid hashes agree. PR coverage stays partial and billing is outside the measurement.
 
 ## Which tools work together
 
