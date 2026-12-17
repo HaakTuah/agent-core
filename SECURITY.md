@@ -360,12 +360,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      one turn with a configured 20,000-token budget in 90 s, one 49-byte file. hostile tests: `tests/worker-pilot-test.mjs`.
    - simulated setup and turn events in the offline batch
      (`tests/worker-batch.mjs`). The in-memory simulator answers preflight
-     (`tests/worker-client.mjs`) and supplies project, thread and turn events
+     (`tests/worker-client.mjs`) and `turn/start` with project, thread and turn events
      (`tests/worker-context.mjs`, `tests/worker-turn.mjs`) separately from the fixed child's delivery receipt.
      No client, network or external transcript input. Raw events stay private. limits: at most 1 synthetic
      stamp exchange with a 64-character mark and a 64-character receipt, 1 MiB across 9 app-server
      v2 preflight replies and notifications, 200 JSON levels, 7 project and thread trace messages,
-     1 project root and 1 instruction source, 512 messages per simulated turn, 128 characters per
+     1 project root and 1 instruction source, 1 MiB across 512 messages per simulated turn, 128 characters per
      worker, project, thread or turn ID, 256 per item ID and 20,000 synthetic
      tokens. hostile tests: `tests/worker-client-test.mjs`, `tests/worker-turn-test.mjs`, `tests/worker-batch-test.mjs`.
    - synthetic supervisor observations in offline tests (`tests/worker-batch.mjs`).

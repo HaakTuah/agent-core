@@ -500,6 +500,12 @@ remain unknown. The simulated workspace-write configuration with network disable
 does not establish tool confinement, separate model access or actual ability to push.
 No live client has been qualified by these exchanges.
 
+After delivery the controller sends the pilot's `turn/start` request to the in-memory
+stand-in, with the attempt ID, assigned thread, no environments and only the generated
+brief. It reads a separate bounded JSON stream for the turn. A lost turn identity,
+conflicting thread or turn ID, or unreadable stream withholds subsequent briefs.
+A delivery receipt alone cannot establish execution.
+
 `simulatedTurn` is `completed` only for the assigned brief on a fresh thread and turn
 with activity, positive usage, the expected synthetic answer, completion and return
 to idle. A simulated refusal or intervention, missing evidence or unconfirmed

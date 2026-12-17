@@ -15,6 +15,7 @@ import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { brief, CASES } from "../scripts/staged.mjs";
 import { URL } from "../scripts/staged/scratch.mjs";
 import { started } from "../scripts/started.mjs";
+import { threadWireTotal } from "../scripts/usage.mjs";
 import { core } from "./qualify-local-fixture.mjs";
 import { budget, off, preflight } from "./worker-client.mjs";
 import { openFixture } from "./worker-fixture.mjs";
@@ -23,8 +24,9 @@ import { controllerReads } from "./worker-reads.mjs";
 import { hash } from "./worker-receipt.mjs";
 import { transport } from "./worker-transport.mjs";
 import { SETUP_LIMIT, readSession, reserveSession } from "./worker-context.mjs";
-import { readTurn, stampExchange, usageEvidence } from "./worker-turn.mjs";
+import { TURN_MESSAGES, readTurn, stampExchange, turnRequest, usageEvidence } from "./worker-turn.mjs";
 
+const identityId = id => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/u.test(id);
 const revisionId = value => typeof value === "string" && /^[0-9a-f]{40}$/u.test(value) && !/^0+$/u.test(value);
 function check(condition) { if (!condition) throw new Error(); }
 
@@ -58,9 +60,11 @@ const capabilities = {
 
 // This trace comes from the in-memory receiver. The Node child separately proves
 // transport. Neither its digest nor any flag from the receiver can stand in for events.
-function syntheticEvents(threadId, { attempt, name }, text) {
+function syntheticEvents({ id: attempt, method, params: { threadId, input } }, stamp) {
+  check(method === "turn/start");
+  const [{ text }] = input;
   const turn = { id: randomUUID(), status: "inProgress", error: null, items: [] };
-  const action = requestFor(name).stamp ? stampExchange({ attempt, threadId, turnId: turn.id, brief: text }) : null;
+  const action = stamp ? stampExchange({ attempt, threadId, turnId: turn.id, brief: text }) : null;
   const thread = (method, fields) => ({ method, params: { threadId, ...fields } });
   const event = (method, fields) => thread(method, { turnId: turn.id, ...fields });
   return [
@@ -68,7 +72,7 @@ function syntheticEvents(threadId, { attempt, name }, text) {
     thread("thread/status/changed", { status: { type: "active", activeFlags: [] } }),
     thread("turn/started", { turn: { ...turn } }),
     event("item/completed", { item: { type: "userMessage", id: "u", content: [{ type: "text", text }] } }),
-    ...(action?.events ?? []),
+    ...(action?.events.filter(event => !event.result) ?? []),
     event("item/completed", { item: { type: "agentMessage", id: "a", phase: "final_answer",
       text: action?.receipt ?? "synthetic completion" } }),
     event("thread/tokenUsage/updated", { tokenUsage: { total: { inputTokens: 55, outputTokens: 12, totalTokens: 67 } } }),
@@ -104,46 +108,82 @@ function syntheticSession({ project: cwd, base, attempt, name }, threadId, worke
     "mcpServerStatus/list": { data: [], nextCursor: null },
     "hooks/list": { data: [{ cwd, errors: [], warnings: [], hooks: [] }] },
   };
-  // An interrupted response can lose identities just like a truncated stream.
-  try { return exchange(cwd, { prefix, projectId, requested: requestFor(name) }, replies, wire); }
-  catch { return null; }
-}
-
-// In-memory app-server stand-in. Only the client can initiate each request.
-// Drain the bounded setup stream before accepting even the last response.
-function exchange(cwd, assignment, replies, wire) {
-  const stdout = new EventEmitter(), requests = [];
-  const receive = preflight(cwd, message => requests.push(message), {}, assignment);
-  let failed = false, ready;
-  const output = readAppServer(stdout, 9, message => {
-    check(!ready);
-    ready = receive(message);
-  }, () => failed, () => { failed = true; });
-  for (const request of requests) {
-    if (failed) break;
-    const { id, method } = request;
+  const requests = [];
+  const receive = preflight(cwd, message => requests.push(message), {}, { prefix, projectId, requested: requestFor(name) });
+  let ready;
+  function respond({ id, method }) {
     const result = replies[method];
     const messages = id === undefined ? [] : [{ id, result }];
     if (method === "thread/start") messages.push({ method: "thread/started", emittedAtMs: 1000, params: { thread: result.thread } });
-    const data = messages.map(m => JSON.stringify(m) + "\n").join("");
-    stdout.emit("data", Buffer.from(wire ? wire(request, data) : data));
+    return messages;
   }
-  stdout.emit("end");
-  return !failed && output.complete() && ready ? ready.session : null;
+  const complete = exchange(requests, respond, wire, 9, message => {
+    check(!ready);
+    ready = receive(message);
+  });
+  return complete && ready ? ready : null;
+}
+
+// Drain each bounded stream. An interrupted response can lose identities
+// just like a malformed tail, even after an apparently complete reply.
+function exchange(requests, respond, wire, limit, receive) {
+  const stdout = new EventEmitter();
+  let failed = false;
+  const output = readAppServer(stdout, limit, receive, () => failed, () => { failed = true; });
+  try {
+    for (const request of requests) {
+      if (failed) break;
+      const messages = respond(parseBounded(JSON.stringify(request)));
+      const data = messages.map(m => JSON.stringify(m) + "\n").join("");
+      stdout.emit("data", Buffer.from(wire ? wire(request, data) : data));
+    }
+    stdout.emit("end");
+    return !failed && output.complete();
+  } catch { return false; }
+}
+
+function syntheticTurn({ attempt, name }, threadId, brief, wire) {
+  const request = turnRequest(attempt, threadId, brief);
+  const { stamp } = requestFor(name);
+  const events = [];
+  let turnId;
+  const complete = exchange([request], message => syntheticEvents(message, stamp), wire, TURN_MESSAGES, (message, line) => {
+    if (!events.length) {
+      turnId = message.result?.turn?.id;
+      check(identityId(turnId));
+    } else {
+      const { params } = message;
+      check(params.threadId === threadId && message.result === undefined);
+      if (params.turn !== undefined) check(params.turn.id === turnId);
+      if (params.turnId !== undefined || (params.turn === undefined && message.method !== "thread/status/changed"))
+        check(params.turnId === turnId);
+    }
+    if (message.method === "thread/tokenUsage/updated" && message.params?.tokenUsage?.total)
+      message.params.tokenUsage.total = threadWireTotal(line);
+    events.push(message);
+    // The stamp reply travels in the opposite direction. Never take it from the server.
+    if (stamp && message.method === "item/tool/call") {
+      const [, call, reply] = stampExchange({ attempt, threadId, turnId, brief }).events;
+      check(same(message, call));
+      events.push(reply);
+    }
+  });
+  return { request, events, wireComplete: complete && events.length > 0 };
 }
 
 export function simulatedWorker(context, child, wire) {
-  const threadId = randomUUID();
-  let worker;
+  let worker, ready;
   function inspected(id) {
     worker = id;
-    return { worker, context, session: syntheticSession(context, threadId, worker, wire), ...capabilities };
+    ready = syntheticSession(context, randomUUID(), worker, wire);
+    return { worker, context, session: ready?.session ?? null, ...capabilities };
   }
   function run(text) {
-    const events = syntheticEvents(threadId, context, text);
-    const result = { worker, context, events, ...requested };
-    if (!child) return { ...result, delivered: hash(text) };
-    return child.run(text).then(({ delivered, turn }) => ({ ...result, delivered, receiptSha256: turn }));
+    function reply(delivered, receipt = {}) {
+      return { worker, context, ...syntheticTurn(context, ready.threadId, text, wire), ...requested, delivered, ...receipt };
+    }
+    if (!child) return reply(hash(text));
+    return child.run(text).then(({ delivered, turn }) => reply(delivered, { receiptSha256: turn }));
   }
   return {
     inspect: () => child ? child.inspect().then(inspected) : inspected(randomUUID()),
@@ -154,7 +194,7 @@ export function simulatedWorker(context, child, wire) {
 
 // Reserve even rejected identities. A subsequent matching message cannot repair a mismatch.
 function reserve(seen, id) {
-  if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/u.test(id) || seen.has(id)) return false;
+  if (!identityId(id) || seen.has(id)) return false;
   seen.add(id);
   return true;
 }
@@ -205,8 +245,8 @@ async function exercise(row, f, context, batch, text) {
     const evidence = await setup.inspect();
     const { worker, session } = evidence;
     // An unread tail can contain identities. Never assume a later session is fresh.
-    if (session === null || (Array.isArray(session) && session.length > SETUP_LIMIT)) batch.unreadSetup = true;
-    check(!batch.unreadSetup);
+    if (session === null || (Array.isArray(session) && session.length > SETUP_LIMIT)) batch.unread = true;
+    check(!batch.unread);
     const request = requestFor(context.name);
     // Bind only fresh, distinct identities. A settings rejection can still
     // leave a valid scope for proving termination before cleanup.
@@ -235,7 +275,8 @@ async function exercise(row, f, context, batch, text) {
     const result = await setup.run(text);
     if (batch.isolate) row.childIsolation = "verified";
     // Consume only the first reply ID before any rejection, even for an oversized trace.
-    const { events } = result;
+    const { events, wireComplete } = result;
+    if (wireComplete !== true) batch.unread = true;
     const turnId = events?.[0]?.result?.turn?.id;
     const fresh = reserve(ids, turnId);
     check(result.worker === worker && same(result.context, context));
@@ -245,10 +286,12 @@ async function exercise(row, f, context, batch, text) {
       row.receiptSha256 = result.receiptSha256;
     }
     row.stage = "execution";
-    check(fresh && same(result, { worker, context, events, delivered: hash(text), model: settings.configuredModel,
+    check(fresh && typeof wireComplete === "boolean" && same(result, { worker, context, events, wireComplete,
+      request: turnRequest(context.attempt, threadId, text),
+      delivered: hash(text), model: settings.configuredModel,
       effort: settings.configuredEffort, ...(child ? { receiptSha256: row.receiptSha256 } : {}) }));
     row.simulatedUsage = usageEvidence(true);
-    row.simulatedTurn = readTurn(events, { threadId, turnId, attempt: context.attempt, brief: text, stamp: request.stamp },
+    row.simulatedTurn = readTurn(events, { threadId, turnId, wireComplete, attempt: context.attempt, brief: text, stamp: request.stamp },
       row.simulatedUsage);
     row.intervention = row.simulatedTurn === "intervention";
     if (row.simulatedTurn !== "completed") {

@@ -17,7 +17,8 @@
   They retain attributable counters on interruption and invalidate contradictory updates.
   Batch coverage counts rows with synthetic evidence only.
   The pilot is deferred. The suite simulates the pilot and pruning batch offline and checks
-  delivery to a fixed Node child. A separate synthetic trace checks assignment, activity,
+  delivery to a fixed Node child. The stand-in answers the shared `turn/start` request.
+  The bounded JSON reader feeds a separate synthetic trace to checks of assignment, activity,
   usage, completion and idle for the same thread and turn. For relay it checks a simulated
   stamp request, response and receipt echo without executing a tool.
   The batch also checks package availability, project
