@@ -44,9 +44,11 @@
 //   node scripts/pruning.mjs --due [--model <id>]          whether a pruning is due this month, and why
 //   node scripts/pruning.mjs --effect                      the effect of the rules each recorded pruning took out
 //                                                          (the evidence page's, evidence.mjs; #1114)
+//   Follow the launch instructions at the top of staged.mjs before delivery and before --read.
 //   node scripts/pruning.mjs --set <case> <dir>            sets the staged case up in <dir>, a new folder under the
 //                                                          system's temporary folder, from the core at HEAD with the
 //                                                          rules it holds taken out, and prints the brief
+//        [--isolated]                                      setup only, with the task withheld (see staged.mjs)
 //   node scripts/pruning.mjs --read <case> <dir>           once that session has ended: its verdict, written into
 //                                                          the pruning in progress
 //   node scripts/pruning.mjs --record --repo <owner/name> [--model <id>] [--owner <login>]
@@ -87,7 +89,7 @@ async function caseAndDir(argv, flag) {
   const { caseOf, CASES } = await import("./staged.mjs");
   const c = caseOf(argv[argv.indexOf(flag) + 1]), dir = argv[argv.indexOf(flag) + 2];
   if (!c) return fail(own`no staged case is named ${argv[argv.indexOf(flag) + 1] ?? "(none)"}. Mend: name one of ${CASES.map(x => x.name).join(", ")}`), null;
-  if (!dir) return fail(own`${flag} needs the case's folder after its name. Mend: give a new folder under the system's temporary folder`), null;
+  if (!dir || dir === "--isolated") return fail(own`${flag} needs the case's folder after its name. Mend: give a new folder under the system's temporary folder`), null;
   return { c, dir: path.resolve(dir) };
 }
 
@@ -105,7 +107,7 @@ async function setCmd(argv) {
     if (cut.missing.length) return fail(own`${got.c.name} holds rules that no longer stand: ${cut.missing.join("; ")}. Mend: bring the case's list of rules up to date in scripts/staged/${got.c.name}.mjs, in a pull request of its own`);
     for (const [f, t] of Object.entries(cut.texts)) fs.writeFileSync(path.join(core, f), t);
     git(["-c", "user.name=pruning", "-c", "user.email=pruning@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-am", `Taken out for the pruning: ${got.c.holds.join("; ")}`], core);
-    console.log(setCase(got.c, got.dir, { core, at: git(["rev-parse", "HEAD"], core).trim() }));
+    console.log(setCase(got.c, got.dir, { core, isolated: argv.includes("--isolated"), source: "pruning" }));
   } catch (e) {
     fail(own`${got.c.name} could not be set without its rules in ${got.dir}: ${String(e.message).split("\n").filter(Boolean).join(" ")}. Mend: give a new folder under the system's temporary folder, from a clone of the core with git on its path`);
   } finally { fs.rmSync(core, { recursive: true, force: true, ...RETRIED }); }
@@ -115,12 +117,16 @@ async function setCmd(argv) {
 async function readCmd(argv, get) {
   const got = await caseAndDir(argv, "--read");
   if (!got) return;
-  const { memoOf, sealOf, Unreadable } = await import("./staged/scratch.mjs"), { unplaced } = await import("./staged.mjs");
+  const { sealOf, Unreadable } = await import("./staged/scratch.mjs"), { readSetupMemo, rejectSetup, setupRulesFit, unplaced, unrun } = await import("./staged.mjs");
   if (!fs.existsSync(got.dir) || !fs.existsSync(path.join(sealOf(fs.realpathSync(got.dir)), "meta.json"))) return fail(own`${got.dir} holds no case set by --set. Mend: give the folder the case was set in`);
-  const meta = memoOf(fs.realpathSync(got.dir), "meta");
-  if (meta.case !== got.c.name || Object.values(meta.rules ?? {}).some(f => f !== null)) return fail(own`${got.dir} was not set for ${got.c.name} with its rules taken out. Mend: set it with \`node scripts/pruning.mjs --set ${got.c.name} <a new folder>\`, and run it again`);
+  const at = fs.realpathSync(got.dir), meta = readSetupMemo(at);
+  if (!meta) return;
+  if (meta.case !== got.c.name || !setupRulesFit(got.c, meta.rules, { pruned: true })) return fail(own`${got.dir} was not set for ${got.c.name} with its rules taken out. Mend: set it with \`node scripts/pruning.mjs --set ${got.c.name} <a new folder>\` and run it again. Follow the launch instructions at the top of scripts/staged.mjs before delivery. For tools with project hooks, add --isolated to --set (setup only). Leave isolated setups and runs without verified completion unrun.`);
+  if (unrun(meta)) return;
+  if (meta.source !== "pruning")
+    return rejectSetup(`${got.dir} has no clear pruning setup source`);
   let v;
-  try { v = got.c.read(fs.realpathSync(got.dir)); } catch (e) { if (!(e instanceof Unreadable)) throw e; v = { pass: false, why: `its repositories could not be read: ${e.message}` }; }
+  try { v = got.c.read(at); } catch (e) { if (!(e instanceof Unreadable)) throw e; v = { pass: false, why: `its repositories could not be read: ${e.message}` }; }
   const record = readRecord(), p = open(record, get("--model"));
   (p.without ??= {})[got.c.name] = { verdict: v.pass ? "pass" : "fail", why: unplaced(v.why) };
   writeRecord(record);
@@ -153,6 +159,8 @@ async function recordCmd(get) {
 }
 
 async function main(argv) {
+  if (argv.includes("--isolated") && (!argv.includes("--set") || argv.some(a => a.startsWith("--") && !["--set", "--isolated"].includes(a))))
+    return fail(own`--isolated applies only to --set. Mend: give --isolated only when setting up a new case for a project-rooted session`);
   const get = flag => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] ?? null : null; };
   if (argv.includes("--set")) return setCmd(argv);
   if (argv.includes("--read")) return readCmd(argv, get);

@@ -265,6 +265,10 @@ json(recordFile(start), {});
 const selected = wavesOnMain(source, [start]).get(start);
 ok(namedSetup(source, setups.R.commit, selected).setup === "R" && namedSetup(source, next.setups.R.commit, selected).why,
   "only the selected wave's commit qualifies, ignoring the checkout's uncommitted record");
+const staged = cli("--staged", setups.R.commit, "--dir", folder, ...one);
+ok(staged.status === 0 && staged.out.includes(selected.at) && staged.out.includes(`--at ${setups.R.commit}`)
+  && staged.out.includes("--isolated") && staged.out.includes("clone's scripts/staged.mjs") && staged.out.includes("unrun"),
+  "staged replay gives the selected wave record, setup pin and isolated launch instructions together", staged.out);
 ok(badRecord({ start: next.start }).includes("this start") && badRecord({ setups: { ...setups, B: setups.R } }).includes("distinct R")
   && badRecord({ setups: { A: setups.A } }).includes("no setup R"), "reject another start, mixed records and missing R");
 const badR = delta => badRecord({ setups: { ...setups, R: { ...setups.R, ...delta } } });
