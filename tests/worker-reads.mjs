@@ -1,4 +1,9 @@
 // #2541. Only the controller reads these routes, before a simulated worker exists.
+// Last line: yes
+// Done: Refuse remote reads outside the fixture's local bare origin. Start no stand-in
+// unless main matches the seal and every stand-in and import matches the pinned revision.
+// Withhold simulated delivery without exact replies, expected exits and an unchanged seal.
+// Prevent cleanup if a probe's termination is uncertain.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
