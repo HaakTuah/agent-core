@@ -11,11 +11,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { MARK } from "../scripts/core-owned.mjs";
 import { kits, plan } from "../scripts/converge.mjs";
-import { project as held } from "../scripts/steps.mjs";
+import { differences, fresh } from "../scripts/fresh.mjs";
+import { project as held, notDone, STEPS } from "../scripts/steps.mjs";
 import { scratch, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
-const { git, run, project } = scratch("sync-own-files-test-");
+const { git, run, project, fresh: empty, script } = scratch("sync-own-files-test-");
 const p = project("a-dotnet-project", "--owner", "the-owner", "--nuget", ".");
 const at = f => path.join(p.dir, f), has = f => fs.existsSync(at(f));
 const read = f => fs.readFileSync(at(f), "utf8");
@@ -54,5 +55,71 @@ for (const first of [false, true]) {
 const wrote = run(p.dir, "core/scripts/converge.mjs", "--write");
 ok(wrote.status === 0 && !kept().length, "the process, run as the sync runs it, leaves every byte of the project's own files as it stood", `${kept().join(", ")}\n${wrote.out}`);
 ok(/Left as the project's[\s\S]*dependabot\.yml is not the core's/u.test(wrote.out), "  and says so of each, for the sync's pull request", wrote.out);
+
+// #2371. A project already taking issues through a YAML form, before its first copy.
+const folder = ".github/ISSUE_TEMPLATE/", bug = folder + "bug_report.md", idea = folder + "feature_request.md";
+const dir = empty("existing"), yaml = folder + "problem.yml", form = "name: Problem\ndescription: A fault\nlabels: [Bug]\nbody:\n  - type: textarea\n    attributes:\n      label: What happened\n";
+const file = name => path.join(dir, name);
+fs.mkdirSync(file(folder), { recursive: true });
+fs.writeFileSync(file(yaml), form);
+const start = run(dir, script, "--owner", "the-owner", "--no-verdict");
+const alone = () => !fs.existsSync(file(bug)) && !fs.existsSync(file(idea)) && fs.readFileSync(file(yaml), "utf8") === form;
+ok(start.status === 0 && alone(), "the starter kit leaves the project's own issue form alone, with neither Markdown template beside it", start.out.slice(-500));
+for (const first of [true, false]) {
+  const next = run(dir, "core/scripts/converge.mjs", "--write", ...(first ? ["--first"] : []));
+  ok(next.status === 0 && alone(), "convergence and a repeat still write no issue templates", next.out);
+}
+const q = held(dir);
+ok(!differences(q, fresh(q)).some(d => d.startsWith(folder)), "the missing pair is no difference from a fresh start");
+const check = STEPS.filter(s => s.lead.includes("project's own issue forms"));
+const ask = root => notDone(root, check)[0]?.mend ?? "";
+ok(/how to make it happen/iu.test(ask(dir)), "the step asks for the missing bug headings");
+
+// A previous kit by itself is upgraded. It must not be reinstalled after a
+// project replaces the templates, or overwritten beside the project's forms.
+const old = read(bug).replace("What happened", "A previous heading");
+put(bug, old.replace(/\r?\n/gu, "\r\n"));
+fs.unlinkSync(at(idea));
+put(folder + "config.yml", "blank_issues_enabled: false\n");
+put(folder + "nested/request.md", "# Not in the picker\n");
+const planned = (differences = []) => {
+  const project = held(p.dir), { kit } = kits(project, null);
+  project.differences.push(...differences);
+  const { write, remove } = plan(project, kit, [[[bug, old]]]);
+  return [...write, ...remove].filter(w => w.to.startsWith(folder));
+};
+ok(planned().length === 2, "the earlier kit, picker settings and a nested document still get both kit updates");
+ok(!planned([`"${bug}"`]).length, "the manifest can claim even a byte-identical old form");
+put(yaml, form);
+ok(!planned().length, "even an older kit copy stays untouched beside a project's form");
+fs.unlinkSync(at(yaml));
+put(bug, old + "Project field\n");
+ok(!planned().length, "a customised kit path alone prevents restoring the companion");
+fs.unlinkSync(at(bug));
+put(folder + "own.md", "---\nlabels: enhancement\n---\n## What it is\n");
+ok(!planned().length && /done when/iu.test(ask(p.dir)), "a project Markdown template also stands alone and gets the idea headings");
+
+// A heading on one form cannot fill a gap in another, or in a static hint.
+const complete = form + ["How to make it happen", "What was expected", "Why it matters", "Where", "What to read"].map(label =>
+  `  - type: input\n    attributes:\n      label: "${label.toUpperCase()}:"\n`).join("");
+fs.writeFileSync(file(folder + "extra.yaml"), complete);
+ok(ask(dir).includes("problem.yml") && !/extra.yaml|what happened|done when/iu.test(ask(dir)), "only the incomplete bug form needs work");
+fs.writeFileSync(file(yaml), complete);
+ok(!ask(dir), "normalised field labels satisfy the step");
+const spaced = complete.replace("label: What happened", 'label: "What happened: "');
+fs.writeFileSync(file(yaml), spaced);
+ok(!ask(dir), "trailing space after a quoted label's colon is ignored as on the filed issue", () => ask(dir));
+fs.writeFileSync(file(yaml), spaced.replace("What happened: ", "What happened: next "));
+ok(/missing bug headings: what happened\./iu.test(ask(dir)), "a colon inside a different label does not supply the missing heading");
+fs.writeFileSync(file(yaml), complete);
+fs.writeFileSync(file(bug), read("core/setup/template/issue-bug.md.tmpl").replace("{{owner}}", "the-owner"));
+ok(/retire/iu.test(ask(dir)), "the step flags a duplicate without deleting it");
+fs.unlinkSync(file(bug));
+for (const text of ["", "labels: [bug, 7]\nbody: []", "labels: bug\nbody: [", "labels: bug\nbody: [1]", "x".repeat(65537)]) {
+  fs.writeFileSync(file(yaml), text);
+  ok(ask(dir).includes("unreadable"), "an unreadable form is never reported complete");
+}
+fs.writeFileSync(file(yaml), form + "  - type: markdown\n    attributes:\n      value: '## How to make it happen <script>../../bad'\n");
+ok(/how to make it happen/iu.test(ask(dir)) && !ask(dir).includes("bad"), "static help does not supply an answer heading or enter the report");
 
 done("the sync and a project's own files");

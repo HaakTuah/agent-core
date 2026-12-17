@@ -134,6 +134,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      notes what it left unread and `--clear` writes nothing; 10 pages of an issue's events back from the newest and 100 closes a
      reading, past which a close is unread; for the look, the search's first page and five authors' rights; hostile
      tests: `tests/queue-test.mjs`, `tests/queue-form-test.mjs`, `tests/look-test.mjs`, `tests/look-order-test.mjs`, `tests/release-due-test.mjs`.
+   - a project's issue templates in `.github/ISSUE_TEMPLATE/`, read at setup and sync by
+     `scripts/issue-forms.mjs` and the headings step. Only regular files count for matching kit
+     text or reading headings. The limits: 65,536 bytes each, no separate count beyond the project's
+     file list. For hostile tests: `tests/sync-own-files-test.mjs`.
    - issues, their comments and labels: read by the labels check (`scripts/labels.mjs`), the stand-in's and the reviews'
      records (`scripts/stand-in-record.mjs`, `scripts/review-record.mjs`), the scheduled look (`scripts/look.mjs`,
      with `scripts/look-keep.mjs` and `scripts/look-pulls.mjs`), the reader of whether a question filed from a project

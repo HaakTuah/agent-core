@@ -39,8 +39,10 @@ comes from", and `core-changes/parts.md`, "Nothing duplicates the host".
   end in the same state, and run again changes nothing. The core owns each workflow, Dependabot
   config, issue form, hooks' settings, tool entry file and skill of a module read on need (#1116) the kit writes, whole,
   where it is not there, carries the core's mark or is what a kit writes for the project; and its part of `AGENTS.md`
-  and `CLAUDE.md`, between its marks. A workflow of the core's whose check the one job of the `core.yml` it ends with
-  runs, it takes out (#1083, point 1), a skill of the core's whose module the kit no longer writes, and a part of one
+  and `CLAUDE.md`, between its marks. Where the project has issue templates of its own, the process
+  writes none, to avoid a second set in the issue picker (#2371). A sync step asks for the kit's
+  headings on the project's forms. Earlier duplicates stay for a separate reviewed change.
+  A workflow of the core's whose check the one job of the `core.yml` it ends with runs, it takes out (#1083, point 1), a skill of the core's whose module the kit no longer writes, and a part of one
   tool's own where the project uses no such tool (`tasks/tools.md`, "A tool's own parts follow its use"; #2370).
   Each value of the project's that lands in a file it writes is held to its form first (floor topic 5), and where one is
   not, it writes nothing and says the mend. The one condition that changes it: a file the project holds that is not
@@ -59,7 +61,8 @@ comes from", and `core-changes/parts.md`, "Nothing duplicates the host".
   for a new one. Held by `tests/converge-test.mjs` and `tests/pure-sync-test.mjs` (a render that differs, a word outside
   the core's part changed, a value out of its form, a deletion the one job does not cover, each refused), by `tests/upgrade-test.mjs`, which takes
   projects of the last two releases through the process and finds the core's files and parts as the kit writes them in
-  a new repository set up as the project is, and by the copies part's check of
+  a new repository set up as the project is, by `tests/sync-own-files-test.mjs` for the project's own
+  forms and their headings, and by the copies part's check of
   `scripts/checks.mjs`, in `core.yml`'s job and `copies.yml`'s, which fails a pull request that changes a file or part
   the core marks so that it is not as the core writes it.
 - **The core's checks run in a project's own jobs as they stand** (#1093). By default a script of the core that a
