@@ -4776,7 +4776,7 @@ function quickTree(root, manifest) {
   const prefix = manifest === null ? "" : copiesOf(manifest).core;
   const rev = git(root, ["--no-replace-objects", "rev-parse", "--verify", `refs/remotes/origin/main:${prefix}scripts`]);
   const tree = rev.status === 0 ? rev.stdout.trim() : "";
-  return /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u.test(tree) ? tree : null;
+  return SHA.test(tree) && [40, 64].includes(tree.length) ? tree : null;
 }
 
 function quickFile(root, dir, manifest) {
