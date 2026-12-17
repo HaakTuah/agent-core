@@ -437,6 +437,9 @@ const planted = (plus, value) => (plus ? value.replace(/^:/u, "") : value).split
 // shell reads them wherever they stand; -1 for a word before it; and `wrapped`, the command words reached past such a
 // word, where one may be a value of its option (`sudo -u me env …`))
 function headsOf(words) {
+  // The words, their unquoted lengths and the preceding redirection are fixed before the first
+  // lookup. Share this read-only index only within that part, as for prefixOf.
+  if (words.heads) return words.heads;
   const heads = Object.assign([], { wrapped: new Set() });
   for (let i = 0, head = -1, wrapped = false, target = !!words.before; i < words.length; i++) {
     const w = words[i], r = head < 0 ? redirectOf(words, i) : null, aimed = target;
@@ -450,6 +453,7 @@ function headsOf(words) {
     }
     heads.push(head);
   }
+  words.heads = heads;
   return heads;
 }
 // (whether a word is an `env` that runs what follows it: wherever it stands (`xargs env`, `find -exec env`), save among
@@ -1720,7 +1724,7 @@ function execFills(w) {
   return false;
 }
 const builtCommit = (words, i) => words.built.has(i) && couldBeGit(words[i], ["commit"]);
-const nameOf = w => w.split(/[\\/]/u).at(-1);
+const nameOf = w => w.slice(1 + Math.max(w.lastIndexOf("/"), w.lastIndexOf("\\")));
 const dataOnly = w => DATA.has(nameOf(w)) || isGit(w);
 // (git's options before its command, from words[i]: the word after them, the folders `-C` names, and `--git-dir`,
 // `--work-tree` or a `-c` or `--config-env` that sets `core.worktree`, git's keys taken in any case; one that sets an
