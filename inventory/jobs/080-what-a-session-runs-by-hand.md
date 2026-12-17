@@ -23,7 +23,9 @@
   as such. Keeping private answer IDs and branches cost a second reader and still assigned earlier
   work to the next branch. Retire that tally and never infer PR shares from session deltas.
   Keep the historical reader and the separate Claude context, marked helper and replay paths.
-  Codex App Server v2 gives cumulative usage or thread estimates independently of limits. The
+  Codex App Server v2 gives cumulative usage or thread estimates independently of limits.
+  The core's synthetic pilot uses the same consistency checks on the latest cumulative
+  counts from one fresh thread. Missing cache and reasoning details stay unknown. The
   ccusage selected Codex session reported 4,400 tokens across repeated events and an archived copy.
   Both providers' selected JSON reports work as optional inputs. No rollout parser, pricing table or
   install needed. The separate @ccusage/codex 19.0.0 package is a deprecation stub.

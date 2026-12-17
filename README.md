@@ -509,7 +509,10 @@ folder. The model must return the fresh receipt from that action. Exit 0 require
 same thread and turn throughout, active status without pending approval or user input,
 positive usage, completion, a return to idle, a clean client exit, file
 verification and cleanup. The JSON distinguishes configured settings from unknown
-effective model and effort. Keep it for the core report. Exit 1 means wrong invocation.
+effective model and effort. Its `usage` is the latest cumulative token count on that
+fresh thread. Input includes cache reads and writes. Output includes reasoning.
+Missing breakdowns are `null`. Keep the result for the core report. It establishes
+neither expenditure nor a share of work on a PR. Exit 1 means wrong invocation.
 Exit 2 means unknown. Check the reported stage and prerequisites. Keep existing protections
 and wait for new evidence before retrying. If interrupted, check for a leftover `core-pilot-`
 folder after the client stops.

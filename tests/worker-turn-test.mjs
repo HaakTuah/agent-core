@@ -48,6 +48,20 @@ for (const id of [null, 7, "<markup>", "../path", "x".repeat(257)])
 for (const [inputTokens, outputTokens] of [[0, 1], [1, 0], [-1, 2], [1.5, 1], [20000, 1]]) {
   rejectEvents(e => { e[5].params.tokenUsage.total = { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens }; });
 }
+for (const key of ["cachedInputTokens", "cacheWriteInputTokens", "reasoningOutputTokens"]) {
+  for (const bad of [false, [], {}, "../path", "<tag>", "1", -1, 1.5, Number.MAX_SAFE_INTEGER + 1])
+    rejectEvents(e => { e[5].params.tokenUsage.total[key] = bad; });
+  // A gap cannot erase a previous lower bound or turn it into a new measurement.
+  rejectEvents(e => {
+    const update = n => ({ method: e[5].method, params: { ...e[5].params,
+      tokenUsage: { total: { ...e[5].params.tokenUsage.total, [key]: n } } } });
+    e.splice(5, 0, update(2));
+    e.splice(7, 0, update(1));
+  });
+}
+for (const [inputTokens, outputTokens] of [[56, 1], [1, 13]])
+  rejectEvents(e => e.splice(5, 0, { method: e[5].method, params: { ...e[5].params,
+    tokenUsage: { total: { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens } } } }));
 for (const change of [
   e => { e[1].params.status.activeFlags.push("waitingOnApproval"); },
   e => { e[1].params.status.activeFlags.push("waitingOnUserInput"); },

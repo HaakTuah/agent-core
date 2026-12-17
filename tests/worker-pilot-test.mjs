@@ -142,6 +142,35 @@ assert.ok(!ok.envKeys.some(k => /KEY|TOKEN|AUTH/u.test(k)));
 assert.ok(ok.args.includes("stdio://") && ok.args.includes("features.shell_tool=false"));
 assert.ok(ok.args.some(a => a.includes("limit_tokens=20000") && a.includes("enforce_limit=true")));
 
+// One fresh thread. A repeated cumulative update, its last sample and its subtotals all overlap.
+const basic = { inputTokens: 55, outputTokens: 12, totalTokens: 67 };
+const details = { cachedInputTokens: 32, cacheWriteInputTokens: 23, reasoningOutputTokens: 12 };
+const unknown = { cachedInputTokens: null, cacheWriteInputTokens: null, reasoningOutputTokens: null };
+assert.deepEqual(ok.report.usage, { ...basic, ...unknown });
+const first = { inputTokens: 30, outputTokens: 8, totalTokens: 38, cachedInputTokens: 10, reasoningOutputTokens: 8 };
+async function snapshots(...totals) {
+  const result = await simulate({ before: events => {
+    for (const total of totals.slice(0, -1)) events.push(event("thread/tokenUsage/updated", { tokenUsage: { total } }));
+  }, after: events => {
+    events[2].params.tokenUsage = { total: totals.at(-1), last: first, modelContextWindow: 200000 };
+  } });
+  return result.report;
+}
+const measured = await snapshots(first, first, { ...basic, ...details, message: privateText, estimatedUsageCreditsMicros: 42 });
+assert.deepEqual(measured.usage, { ...basic, ...details });
+assert.equal(measured.configuredModel, "gpt-6.2-sol");
+assert.equal(measured.effectiveModel, null);
+assert.equal(measured.effectiveEffort, null);
+assert.deepEqual((await snapshots(first, basic)).usage, { ...basic, ...unknown });
+assert.deepEqual((await snapshots({ ...basic, cachedInputTokens: 0, reasoningOutputTokens: null })).usage,
+  { ...basic, ...unknown, cachedInputTokens: 0 });
+for (const bad of [{ cachedInputTokens: 56 }, { ...details, cacheWriteInputTokens: 24 }, { reasoningOutputTokens: 13 },
+  { cachedInputTokens: privateText }, { reasoningOutputTokens: -1 }, { cacheWriteInputTokens: 1.5 }]) {
+  const report = await snapshots(first, { ...basic, ...bad });
+  assert.equal(report.status, "unknown");
+  assert.equal(report.usage, undefined);
+}
+
 // Fail even if the client continues with valid messages in the same chunk or a later one.
 const fault = { type: "systemError" };
 for (const value of [fault, { type: "notLoaded" }, undefined, null, "idle", { type: "unknown" }, active]) {

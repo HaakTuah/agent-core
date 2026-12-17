@@ -3,6 +3,7 @@
 // Done: Require a matching start, unflagged activity, positive bounded usage, completion
 // and return to idle. In the offline batch also require the exact assignment and synthetic answer.
 import { isDeepStrictEqual as same } from "node:util";
+import { validTokenCounts } from "../scripts/usage.mjs";
 
 export const TURN_LIMIT = 20000;
 export const validId = s => typeof s === "string" && /^[A-Za-z0-9_:-]{1,256}$/u.test(s);
@@ -37,11 +38,19 @@ export function watchTurn() {
       check(begun && (method === "turn/completed" ? params.turn.id : params.turnId) === turnId);
     }
   }
-  function count({ inputTokens, outputTokens, totalTokens }) {
-    check([inputTokens, outputTokens, totalTokens].every(n => Number.isSafeInteger(n) && n >= 0)
-      && totalTokens === inputTokens + outputTokens && totalTokens <= TURN_LIMIT
-      && totalTokens >= (usage?.totalTokens ?? 0));
-    usage = { inputTokens, outputTokens, totalTokens };
+  // One turn on a fresh thread. Previous cumulative counters constrain later updates
+  // even across gaps, but only measurements in the latest total go in the report.
+  let bounds = { input: 0, output: 0, total: 0, read: 0, written: 0, reasoning: 0 };
+  function count({ inputTokens, outputTokens, totalTokens,
+    cachedInputTokens = null, cacheWriteInputTokens = null, reasoningOutputTokens = null }) {
+    const next = { input: inputTokens, output: outputTokens, total: totalTokens,
+      read: cachedInputTokens ?? bounds.read, written: cacheWriteInputTokens ?? bounds.written,
+      reasoning: reasoningOutputTokens ?? bounds.reasoning };
+    check(inputTokens !== null && outputTokens !== null && totalTokens !== null
+      && validTokenCounts(next) && totalTokens <= TURN_LIMIT);
+    for (const [key, prior] of Object.entries(bounds)) check(next[key] >= prior);
+    bounds = next;
+    usage = { inputTokens, outputTokens, totalTokens, cachedInputTokens, cacheWriteInputTokens, reasoningOutputTokens };
   }
   function complete(turn, answered) {
     check(answered && usage?.inputTokens && usage.outputTokens && turn.status === "completed" && turn.error === null);
