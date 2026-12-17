@@ -9,7 +9,7 @@ import { setOf } from "../scripts/power.mjs";
 import { ARMS, EARLY, KEPT, REVIEWER_ARM, armGroupOf, armsPrint, boundOf, cheaperKind, dollarsOf, lowerOf, missedOf, plain, powerOf, reviewerOf, reviewsOf } from "../scripts/cheaper-trial.mjs";
 import { NO_COST } from "../scripts/pr-cost.mjs";
 import { reading } from "../scripts/core-cost.mjs";
-import { WANTED, builderOf, familiesOf } from "../scripts/builder-trial.mjs";
+import { WANTED, builderOf, effortOf, familiesOf } from "../scripts/builder-trial.mjs";
 import { combinedPost } from "../scripts/review-assessment.mjs";
 import { pricesFrom } from "../scripts/replay-results.mjs";
 
@@ -58,11 +58,27 @@ const bugSet = new Set([5]), few = { tests: 1, all: 10 };
 ok(cheaperKind("Fixes #5", bugSet, few, () => false) === "bug fix" && cheaperKind("x", bugSet, few, () => true) === "scripts"
   && cheaperKind("x", bugSet, few, () => false) === null && cheaperKind("x\nTrial kind: neither", bugSet, few, () => true) === null,
   "a bug fix and a rework of tests keep their kinds; else a plain pull request is of scripts; one marked neither is none");
-ok(armGroupOf("Haiku", "high", ARMS["bug fix"]) === "Haiku at high" && armGroupOf("Sonnet", null, ARMS.tests) === "Sonnet at medium"
-  && armGroupOf("Sonnet", "high", ARMS.tests) === null && armGroupOf("Haiku", null, ARMS.scripts) === null && armGroupOf(null, "high", ARMS.scripts) === null,
-  "a pull request stands in its arm's group of its model, and in none where its first line names another effort or another model");
+ok(armGroupOf("Haiku", "high", ARMS["bug fix"]) === "Haiku at high" && armGroupOf("Sonnet", "medium", ARMS.tests) === "Sonnet at medium"
+  && armGroupOf("Sonnet", "high", ARMS.tests) === null && armGroupOf("Sonnet", null, ARMS.tests) === null
+  && armGroupOf("Haiku", "high", ARMS.scripts) === null && armGroupOf(null, "high", ARMS.scripts) === null,
+  "a pull request needs both the model and effort of a group in its own arm");
 ok(Object.values(ARMS).every(arm => arm.length === 2 && new Set(arm.map(g => g.split(" ")[0])).size === 2),
-  "each arm sets two models against each other, so a pull request's model gives one group at most");
+  "each existing arm sets two models against each other");
+const efforts = ["Sonnet at medium", "Sonnet at high"];
+ok(armGroupOf("Sonnet", "medium", efforts) === "Sonnet at medium" && armGroupOf("Sonnet", "high", efforts) === "Sonnet at high"
+  && armGroupOf("Sonnet", "high", [...efforts].reverse()) === "Sonnet at high" && armGroupOf("Sonnet", "low", efforts) === null,
+  "two efforts of one model are distinguished regardless of group order");
+ok(armGroupOf("Sonnet", "high", ["Sonnet at high", "Sonnet at high"]) === null,
+  "a tuple that occurs twice cannot identify one group");
+ok(armGroupOf(["Sonnet"], "high", efforts) === null && armGroupOf("Sonnet", ["high"], efforts) === null
+  && armGroupOf("Sonnet", "high", ["Sonnet at high", null]) === null && armGroupOf("Sonnet", "high", null) === null,
+  "malformed declarations and arms cannot supply an unambiguous group");
+const builderGroup = (body, arm) => armGroupOf(builderOf(body), effortOf(body), arm);
+ok(builderGroup("Sonnet at medium.\n\nFixes #5.", ARMS.tests) === "Sonnet at medium"
+  && builderGroup("Sonnet built this PR.", ARMS.tests) === null
+  && builderGroup("Sonnet at medium, then at high.", ARMS.tests) === null
+  && builderGroup("Sonnet or Opus at medium.", ARMS.tests) === null,
+  "an explicit tuple can group a PR sharing no usage, and missing or conflicting declarations cannot");
 
 // the reviewer, and what the reviews cost
 const OWNER = "some-owner", by = (login, body) => ({ user: { login }, body });
@@ -106,6 +122,9 @@ ok(reviewsOf([pricedPrimary, direct("other-reader", "Effects")], OWNER).cost ===
 
 ok(dollarsOf(took, "Mythos, Sonnet", prices, "high") === null, "an unpriced family cannot disappear from a mixed share");
 const stated = line(10) + line(3).replace("Session so far:", " This pull request:");
+ok(builderGroup("Built at Medium.\n" + stated, ARMS.tests) === "Sonnet at medium"
+  && builderGroup("Built this.\n" + stated, ARMS.tests) === null,
+  "a validated historical PR share can still supply a model, never an unstated effort");
 ok(builderOf("> " + stated) === null && builderOf("Opus or Sonnet\n" + stated) === null, "quoted costs and conflicting builder declarations give no attribution");
 const unnamed = stated.replace("3 answers (Sonnet)", "3 answers");
 ok(reading(unnamed)?.own?.answers === 3 && builderOf(unnamed) === null &&
@@ -159,9 +178,12 @@ ok(crossed(mixedPrice("high"), 5.5).includes("Undecided: its cost not lower")
 ok(run([...many(WANTED, "Sonnet at high", () => null), ...many(WANTED, "Opus at high", () => null)]).includes("Undecided: blocking findings missed too few to tell"),
   "an arm with a measure too few to tell never moves, whatever its cost");
 const unpriced = rows => rows.map(p => ({ ...p, dollars: null }));
-ok(run(unpriced([...many(WANTED, "Sonnet at high", i => i % 2), ...many(WANTED, "Opus at high", i => i % 2)])).includes("Undecided: its cost not priced"),
-  "an arm whose cost is not priced is undecided, not said to cost no less");
-ok(run([row(7, "reviews", "Sonnet at high", 0), { ...row(8, "reviews", "Sonnet at high", 0), group: null }]).includes("In neither group (no model of its arm read, or another effort named): #8"),
+const noPrices = run(unpriced([...many(WANTED, "Sonnet at high", i => i % 2), ...many(WANTED, "Opus at high", i => i % 2)]));
+ok(noPrices.includes("blocking findings missed no worse within noise") && noPrices.includes("Undecided: its cost not priced"),
+  "quality evidence remains available when missing cost leaves the switch undecided");
+ok(run(unpriced([...many(EARLY, "Sonnet at high", () => 2), ...many(EARLY, "Opus at high", () => 0)]))
+  .includes("Stops early: its blocking findings missed read worse after 10"), "a quality regression still stops an unpriced arm early");
+ok(run([row(7, "reviews", "Sonnet at high", 0), { ...row(8, "reviews", "Sonnet at high", 0), group: null }]).includes("In neither group (no unambiguous model and effort match): #8"),
   "a pull request in neither group is named");
 
 console.log(`\n${count - failed} of ${count} passed`);

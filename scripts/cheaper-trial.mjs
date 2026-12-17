@@ -4,7 +4,8 @@
 //   The builders' arms (points 1 and 10), ARMS: a pull request's kind is "bug fix" or "tests" as builder-trial.mjs reads
 //   it, else "scripts" where every path it changes stands outside KEPT and outside automated workflows and settings
 //   (powerOf), at the merge and at its parent; its model is the one of MODELS its first line names, else its PR share's alone; and
-//   a first line that names another effort than its arm's puts it in neither group, so no pull request stands in two.
+//   its effort is the single one its first line names. A pull request belongs to a group only where both match one
+//   entry in its arm. Quality counts for a matched pull request even when its cost is unknown.
 //   With --reviewers, the reviewers' arm (point 11), REVIEWER_ARM: every pull request whose paths all stand outside
 //   KEPT and what runs with power (power.mjs's whole set), whoever built it; its group is the one model and effort every code and security
 //   review the owner's account posted on it names on a line "Reviewer: <model> at <effort>.", and its cost estimated from
@@ -80,11 +81,11 @@ export const plain = (paths, powers) => paths.length > 0 && paths.every(f => !KE
 export const cheaperKind = (body, bugIssues, changed, isPlain) => kindOf(body, bugIssues, changed)
   ?? (lines(body).some(l => /^Trial kind: neither\s*$/u.test(l.trim())) || !isPlain() ? null : "scripts");
 
-// The group of `arm` a pull request stands in, from its model and the effort its first line names, or null: an effort
-// named that is not its arm's puts it in none.
+// The group of `arm` a pull request stands in, when its model and effort match exactly one entry.
 export function armGroupOf(model, effort, arm) {
-  const group = model ? arm.find(g => g.startsWith(`${model} at `)) : null;
-  return group && (!effort || group === `${model} at ${effort}`) ? group : null;
+  if (!Array.isArray(arm) || ![model, effort, ...arm].every(s => typeof s === "string" && s.trim())) return null;
+  const group = `${model} at ${effort}`;
+  return arm.filter(entry => entry === group).length === 1 ? group : null;
 }
 
 // The reviewer a posted review names on a line of its own ("Reviewer: Sonnet at high."), or null where none or two.
@@ -173,7 +174,7 @@ export function armsPrint(title, pulls, arms, measures, decide, early) {
     out.push(`- ${kind}, ${cheap} against ${dear}: ${decide.map(key => `${name(key)} ${said[key]}`).join("; ")}; cost ${cost}. ${state}`);
   }
   const none = pulls.filter(p => p.group === null);
-  if (none.length) out.push("", `In neither group (no model of its arm read, or another effort named): ${none.map(p => `#${p.number}`).join(", ")}`);
+  if (none.length) out.push("", `In neither group (no unambiguous model and effort match): ${none.map(p => `#${p.number}`).join(", ")}`);
   return out.join("\n");
 }
 
