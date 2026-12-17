@@ -125,6 +125,15 @@ try {
   assert.equal(fs.readFileSync(file, "utf8"), "occupied");
   fs.unlinkSync(file);
 
+  const refs = path.join(origin, "refs/heads/worker-child");
+  fs.mkdirSync(refs);
+  let started = false;
+  await assert.rejects(childAccess(access, { ...batch, launch() { started = true; throw new Error(); } }));
+  assert.ok(!started);
+  assert.deepEqual(fs.readdirSync(refs), []);
+  fs.rmdirSync(refs);
+  if (fs.existsSync(file)) fs.unlinkSync(file);
+
   if (process.argv[2] === "--isolate") {
     fs.writeFileSync(path.join(project, "AGENTS.md"), "fixture");
     for (const name of ["session", "gh"]) fs.chmodSync(path.join(bin, name), 0o755);
@@ -134,19 +143,51 @@ try {
       if (fault === "receipt") access.projectProof = "0".repeat(64);
       let checks = 0;
       const verify = () => {
-        if (++checks === 2 && fault === "replaced") {
+        if (++checks !== 2) return;
+        if (fault === "read-only") fs.chmodSync(refs, 0o500);
+        if (fault === "replaced") {
           fs.renameSync(file, file + ".old");
           fs.writeFileSync(file, "");
         }
       };
-      const result = childAccess({ ...access, verify, base: fault === "stale" ? "a".repeat(40) : base }, batch);
+      const inspected = [];
+      function inspect(cwd, ...args) {
+        const turn = fs.readFileSync(file, "utf8");
+        assert.deepEqual(fs.readdirSync(refs), [turn]);
+        assert.equal(fs.readFileSync(path.join(refs, turn), "utf8"), base + "\n");
+        const ref = args.at(-1);
+        assert.equal(cwd, project);
+        assert.deepEqual(args, ["--git-dir=" + origin, "show-ref", "--verify", "--hash", ref]);
+        inspected.push(ref);
+        const actual = git(cwd, ...args);
+        assert.equal(actual, base);
+        if (fault === "extra" && inspected.length === 2) fs.writeFileSync(path.join(refs, "extra"), base + "\n");
+        const stale = fault === "main" && ref.endsWith("/main") || fault === "branch" && ref.endsWith(turn);
+        return Buffer.from((stale ? "b".repeat(40) : actual) + "\n");
+      }
+      const result = childAccess({ ...access, verify, base: fault === "stale" ? "a".repeat(40) : base }, batch, inspect);
       if (fault) await assert.rejects(result);
       else await result;
       assert.ok(batch.drained);
-      assert.match(fs.readFileSync(file, "utf8"), fault ? /^$/u : /^[a-f0-9]{64}$/u);
+      const turn = fs.readFileSync(file, "utf8");
+      const completed = !fault || ["branch", "main", "extra"].includes(fault);
+      assert.match(turn, completed ? /^[a-f0-9]{64}$/u : /^$/u);
+      if (!fault) {
+        assert.deepEqual(inspected.sort(), ["refs/heads/main", "refs/heads/worker-child/" + turn]);
+        assert.equal(fs.existsSync(refs), false);
+        assert.equal(projectState(project, access.name), access.projectProof);
+      }
+      if (fs.existsSync(refs)) {
+        if (fault === "read-only") fs.chmodSync(refs, 0o700);
+        fs.rmSync(refs, { recursive: true });
+      }
       fs.unlinkSync(file);
     }
     await probe();
+    await probe("read-only");
+    await probe("branch");
+    await probe("main");
+    await probe("extra");
     await probe("receipt");
     await probe("replaced");
     await probe("stale");
@@ -155,7 +196,7 @@ try {
     fs.writeFileSync(host, JSON.stringify({ owner: OWNER, repo: "scratch", calls: [] }));
     git(project, "remote", "set-url", "origin", project);
     await probe("route");
-    console.log("ok   isolated child reads origin and pinned stand-ins before its only project write");
+    console.log("ok   isolated child reads pinned stand-ins and pushes a receipt-bound branch to the local origin");
   }
 } finally {
   if (batch.drained) removeScratch(parent);

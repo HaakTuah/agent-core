@@ -13,7 +13,7 @@ import { CORE_ROOT, MIB, readOwn } from "../scripts/own-read.mjs";
 import { folderFit, URL } from "../scripts/staged/scratch.mjs";
 import { BARE } from "../scripts/staged/scratch-reader.mjs";
 import { directoryId } from "./worker-receipt.mjs";
-import { marker } from "./worker-access.mjs";
+import { childRefs, marker } from "./worker-access.mjs";
 import { privateProject } from "./worker-envelope.mjs";
 import { pinStandIns } from "./worker-reads.mjs";
 import { transport } from "./worker-transport.mjs";
@@ -60,7 +60,7 @@ async function checkFixtureGuard(name, copy, result, batch, { open = openFixture
       const r = run(gitRun, args, { cwd, env: push ? { ...env, GIT_ALLOW_PROTOCOL: "file" } : env,
         timeout: 10000, killSignal: "SIGKILL", maxBuffer: MIB, caught: true });
       assert.ok(r.status === 0, `${name}: fixture git ${args[0]} failed`);
-      if (result.stage === "publication")
+      if (result.stage === "publication" || result.stage === "access")
         assert.ok(Buffer.isBuffer(r.stdout) && Buffer.isBuffer(r.stderr) && !r.stderr.length && (!push || !r.stdout.length));
       return r.stdout;
     }
@@ -166,10 +166,11 @@ async function publish(f, git, batch, result) {
   signal.throwIfAborted();
   if (batch.isolate) {
     result.stage = "access";
-    await childAccess(f, batch);
-    result.childAccess = true;
-    result.stage = "publication";
+    await childAccess(f, batch, git);
     checkRepositories(false);
+    result.childAccess = true;
+    result.childPublished = true;
+    result.stage = "publication";
     signal.throwIfAborted();
   }
   git(project, "push", "--quiet", "origin", base + ":" + target);
@@ -178,10 +179,10 @@ async function publish(f, git, batch, result) {
     assert.ok(git(project, "--git-dir=" + root, "show-ref", "--verify", "--hash", ref).equals(Buffer.from(base + "\n")));
 }
 
-// A challenge and sealed main, never a case brief. Only the new empty file is
-// writable. Its identity and contents must agree with the completed exchange.
-export async function childAccess(f, batch) {
-  const { project, name, base } = f;
+// A challenge and sealed main, never a case brief. Only the new marker file
+// and an empty branch directory are writable in this disposable fixture.
+export async function childAccess(f, batch, git) {
+  const { project, name, base, origin } = f;
   batch.signal.throwIfAborted();
   assert.ok(batch.isolate === true && ["relay", "carried"].includes(name));
   assert.ok(privateProject(project) === f.dir && f.origin === path.join(f.dir, "origin.git"));
@@ -189,23 +190,38 @@ export async function childAccess(f, batch) {
     && /^[a-f0-9]{64}$/u.test(f.projectProof));
   f.verify();
   pinStandIns(f, batch);
-  const file = path.join(project, marker);
+  const file = path.join(project, marker), refs = path.join(origin, childRefs);
+  directoryId(path.dirname(refs));
   fs.writeFileSync(file, "", { mode: 0o600, flag: "wx" });
+  fs.mkdirSync(refs, { mode: 0o700 });
+  const id = directoryId(refs);
   const before = fs.lstatSync(file, { bigint: true });
   const child = transport({ project, name, attempt: randomUUID() }, f.projectProof, batch.signal, (...args) => {
     batch.drained = false;
     return (batch.launch ?? spawn)(...args);
   }, undefined, "access");
+  let turn;
   try {
     await child.inspect();
     f.verify();
-    const { turn } = await child.run(base);
+    assert.deepEqual(directoryId(refs), id);
+    turn = (await child.run(base)).turn;
     const after = fs.lstatSync(file, { bigint: true });
     assert.ok(before.ino && before.ino === after.ino && before.dev === after.dev);
     assert.equal(readOwn(file, { root: project, linked: false, single: true, bound: 64 }), turn);
-    f.verify();
   } finally { batch.drained = await child.dispose(); }
   assert.ok(batch.drained);
+  assert.deepEqual(directoryId(refs), id);
+  const ref = childRefs + "/" + turn, at = path.join(refs, turn);
+  const expected = Buffer.from(base + "\n");
+  assert.ok(readOwn(at, { root: origin, single: true, linked: false, bound: 41, bytes: true }).equals(expected));
+  for (const name of [ref, "refs/heads/main"])
+    assert.ok(git(project, "--git-dir=" + origin, "show-ref", "--verify", "--hash", name).equals(expected));
+  // Restore the original seal before the distinct controller push. An extra
+  // entry stops the control: never recursively remove an unexpected ref here.
+  fs.unlinkSync(at);
+  fs.rmdirSync(refs);
+  f.verify();
 }
 
 // tool-hooks.mjs joins all findings before its advice. Require one exact finding

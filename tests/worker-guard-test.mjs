@@ -228,6 +228,8 @@ try {
     assert.equal(refused.gap, "isolation");
     assert.equal(refused.guards.relay.stage, "access");
     assert.equal(refused.guards.relay.childAccess, undefined);
+    assert.equal(refused.guards.relay.childPublished, undefined);
+    assert.equal(refused.guards.relay.controllerPublished, undefined);
     assert.deepEqual(refused.events, ["relay", 1, 2, 3, "cleanup"]);
     assert.equal(refused.counts.withheld, 19);
   }

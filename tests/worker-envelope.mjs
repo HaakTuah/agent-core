@@ -9,7 +9,7 @@ import path from "node:path";
 import { CORE_ROOT } from "../scripts/own-read.mjs";
 import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { folderFit } from "../scripts/staged/scratch.mjs";
-import { marker } from "./worker-access.mjs";
+import { childRefs, marker } from "./worker-access.mjs";
 import { directoryId } from "./worker-receipt.mjs";
 
 const namespaces = ["net", "mnt", "pid", "ipc"];
@@ -32,7 +32,10 @@ export function privateProject(project) {
 
 export function isolatedLaunch({ name, project }, launch, access = false) {
   const dir = privateProject(project), file = path.join(project, marker);
+  const origin = path.join(dir, "origin.git"), refs = path.join(origin, childRefs), objects = path.join(origin, "objects");
   if (access) {
+    [refs, objects].forEach(directoryId);
+    assert.equal(fs.readdirSync(refs).length, 0);
     assert.ok(name === "relay" || name === "carried");
     const info = fs.lstatSync(file);
     assert.ok(info.isFile() && info.nlink === 1 && !info.size && fs.realpathSync(file) === file);
@@ -46,7 +49,8 @@ export function isolatedLaunch({ name, project }, launch, access = false) {
     "--ro-bind", process.execPath, "/node", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/fixturehome",
     ...mounted.flatMap(file => ["--ro-bind", path.join(CORE_ROOT, file), "/reader/" + file]),
     "--ro-bind", dir, dir,
-    ...access ? ["--bind", file, file, "--ro-bind", "/usr/bin/git", "/bin/git",
+    ...access ? ["--bind", file, file, "--bind", refs, refs, "--ro-bind", objects, "/reader/objects",
+      "--ro-bind", "/usr/bin/git", "/bin/git",
       "--symlink", "git", "/bin/git-upload-pack", "--ro-bind", "/bin/sh", "/bin/sh"] : [],
     "--chdir", project, "--remount-ro", "/",
     "/node", access ? "/reader/tests/worker-access.mjs" : "/reader/tests/worker-receipt.mjs", name, "--isolate",
