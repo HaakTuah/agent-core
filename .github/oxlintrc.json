@@ -1,7 +1,15 @@
 {
   // oxlint 1.93.0's own defaults (the correctness rules of every plugin it turns on), read by kind in the trial of #589
-  // (inventory/lacks/010-…); a rule is off here only with its reason written beside it.
+  // (inventory/lacks/010-…), plus the checks for floor topic 6 (#556).
+  // no-implied-eval needs these globals to recognize bare timer calls.
+  "globals": {
+    "setTimeout": "readonly",
+    "setInterval": "readonly"
+  },
   "rules": {
+    "eslint/no-eval": "error",
+    "eslint/no-implied-eval": "error",
+    "eslint/no-new-func": "error",
     // 29 findings, each a character class that strips or tests for control characters in text a check prints or reads
     // (`/[\u0000-\u001f]/u`): written on purpose, floor rule 5; a finding here would never be a fault.
     "no-control-regex": "off",
