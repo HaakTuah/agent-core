@@ -1,7 +1,7 @@
 // A project read against the core (tasks/core-reading.md, "A project is read against the core once, then for what each
 // release changes"; #464): the rules the project takes, the floor's and its modules' as rules.mjs reads them from its
 // copy, against RECORD, the record of the readings made: the day of the last and a mark of each rule of the copy at
-// that reading, made from its key and its text, so that a rule a release adds or changes is no longer covered. Every
+// that reading, made from its key and its text. A separate mark can cover a unique, unchanged rule that moves. Every
 // rule of the copy is marked, not only those taken, so that a module the project takes later is read for what a
 // release changes in it, as the rest are, and taking it in asks nothing by itself. What is due:
 // a whole reading where no record stands or it cannot be read, else the rules no reading covered, each by its key.
@@ -19,6 +19,7 @@
 //                                                  the pull request that holds the reading's report
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { copyOf } from "./core-path.mjs";
 import { READ_MOST } from "./own-files.mjs";
 import { seen } from "./guards.mjs";
@@ -26,24 +27,109 @@ import { markdownSource } from "./markdown.mjs";
 import { installed, load, notInstalled } from "./packages.mjs";
 import { auditsFolder } from "./slots.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
+import { whenOf } from "./reading.mjs";
 import { fingerprint, ROOT, rules, takenRules } from "./rules.mjs";
 import { guard, saysMend } from "./mend.mjs";
 import { own } from "./own-mend.mjs";
 
 export const RECORD = "checks/core-reading.json";
 const DAY = /^\d{4}-\d\d-\d\d$/u, MARK = /^[0-9a-f]{12}$/u;
+const MOVE_MARK = /^[0-9a-f]{64}$/u;
 const markOf = r => fingerprint(`${r.key}\n${r.text}`);
 const calendarDay = day => typeof day === "string" && DAY.test(day) && Number.isFinite(Date.parse(day))
   && new Date(day).toISOString().slice(0, 10) === day;
 
-// The record's text read: { day, marks } where it is in its form, false where it is not, null where there is none.
+// Supplemental evidence is usable only where each original mark and each move mark names one entry.
+function readMoves(entries) {
+  const moves = new Map(), origins = new Set();
+  if (!Array.isArray(entries)) return moves;
+  for (const pair of entries) {
+    if (!Array.isArray(pair) || (pair.length !== 2 && pair.length !== 3)) return new Map();
+    const [origin, ...hashes] = pair;
+    if (typeof origin !== "string" || !MARK.test(origin) || origins.has(origin)) return new Map();
+    origins.add(origin);
+    for (const move of hashes) {
+      if (typeof move !== "string" || !MOVE_MARK.test(move) || moves.has(move)) return new Map();
+      moves.set(move, origin);
+    }
+  }
+  return moves;
+}
+
+// The record's text read: { day, marks, moves }, false where it is unreadable, null where there is none.
 export function recordOf(text) {
   if (text === null || text === undefined) return null;
   let r;
   try { r = JSON.parse(text); } catch { return false; }
   const ok = calendarDay(r?.day) && Array.isArray(r.read) && r.read.every(m => typeof m === "string" && MARK.test(m));
-  return ok ? { day: r.day, marks: new Set(r.read) } : false;
+  return ok ? { day: r.day, marks: new Set(r.read), moves: readMoves(r.moves) } : false;
 }
+
+// A reference to the surrounding document or a Markdown link or reference can change what the text means when moved.
+const fileReference = /\b(?:above|below|here|herein|preceding|following|this (?:file|module|page|section|document|chapter))\b|\[[^[\]\n]*\](?!\(https?:\/\/)/iu;
+
+// A split can retitle a task. Accept that only when the surviving source names the destination
+// by its title and path, and the destination points back. The old title and source path are
+// bound into the mark. Only a reader list with explicit routes and an optional task pointer
+// qualifies, never arbitrary prose starting with "Read".
+const conditional = /\b(?:if|unless|except|only|never|excluding)\b/iu;
+function taskRoute(r) {
+  if (!r.file.startsWith("tasks/")) return null;
+  const [title, ...rest] = r.placement[0].split("\n");
+  if (!title.startsWith("# ") || rest.some(line => line.startsWith("#"))) return null;
+  const [read, ...prose] = rest.join(" ").split(". ");
+  if (!/^Read (?:by [^.:]+: |for )the (?:kinds?|paths?) `/u.test(read) || conditional.test(read)) return null;
+  const route = whenOf(read);
+  if (!route || !(route.kinds.length || route.paths.length) || !/`\.?$/u.test(read)) return null;
+  // Keep other prose, including an extra restriction in the opening paragraph. A pointer
+  // must occupy its own sentence, ending in a task path.
+  const refs = [];
+  const context = prose.filter(sentence => {
+    if (!sentence.startsWith("What ") || conditional.test(sentence)) return true;
+    const links = sentence.split("; ").map(part => /^[^.`]+[(:] ?`(tasks\/[a-z0-9-]+\.md)`\)?\.?$/u.exec(part));
+    if (links.some(link => !link)) return true;
+    refs.push(...links.map(link => link[1]));
+    return false;
+  });
+  return { file: r.file, title: title.slice(2), refs, context };
+}
+
+function splitSource(all, route) {
+  const sources = [];
+  for (const from of route.refs) {
+    const source = all.find(r => r.file === from);
+    if (from === route.file || !source?.placement) continue;
+    const [title, ...text] = source.placement[0].split("\n");
+    if (!title.startsWith("# ")) continue;
+    const pointer = ": `" + route.file + "`";
+    const names = text.join(" ").replace(/\.$/u, "").split(/[.;] /u).filter(p => p.endsWith(pointer));
+    if (names.length === 1 && names[0].slice(0, -pointer.length).toLowerCase() === route.title.toLowerCase()) {
+      sources.push([from, title.slice(2)]);
+    }
+  }
+  return sources.length === 1 ? sources[0] : null;
+}
+
+const digest = fields => createHash("sha256").update(JSON.stringify(fields)).digest("hex");
+function moveMarks(all, recording = false) {
+  const counts = new Map();
+  const texts = all.map(r => fingerprint(r.text));
+  for (const text of texts) counts.set(text, (counts.get(text) ?? 0) + 1);
+  const moves = new Map();
+  for (const [i, r] of all.entries()) {
+    if (counts.get(texts[i]) !== 1 || !r.placement || fileReference.test([r.text, ...r.placement].join("\n"))) continue;
+    const marks = [digest([path.posix.dirname(r.file), r.text, r.placement])];
+    const route = taskRoute(r);
+    if (route) {
+      const source = recording ? [r.file, route.title] : splitSource(all, route);
+      if (source) marks.push(digest([source, route.context, r.text, r.placement.slice(1)]));
+    }
+    moves.set(r, marks);
+  }
+  return moves;
+}
+
+const readingRules = (root = ROOT) => rules(root, { withPlacement: true });
 
 // What is due in a project whose manifest's text is `manifest` and whose record's text is `text` (null where it has
 // none), against the rules of the copy at `root`: null where nothing is; { whole, why } for a whole reading; else
@@ -52,12 +138,16 @@ export function due(manifest, text, root = ROOT) {
   const record = recordOf(text);
   if (record === null) return { whole: true, why: `no reading of the project against the core is recorded (\`${RECORD}\`)` };
   if (record === false) return { whole: true, why: `\`${RECORD}\` cannot be read as JSON with a "day" (YYYY-MM-DD) and a list "read" of marks` };
-  const keys = uncovered(rules(root), manifest, record);
+  const keys = uncovered(readingRules(root), manifest, record);
   return keys.length ? { day: record.day, keys } : null;
 }
 
 function uncovered(all, manifest, record) {
-  return takenRules(all, manifest).filter(r => !record || !record.marks.has(markOf(r))).map(r => r.key);
+  const taken = takenRules(all, manifest);
+  if (!record) return taken.map(r => r.key);
+  const moves = record.moves.size ? moveMarks(all) : new Map();
+  return taken.filter(r => !record.marks.has(markOf(r))
+    && !moves.get(r)?.some(mark => record.marks.has(record.moves.get(mark)))).map(r => r.key);
 }
 
 // What is due, in words a session acts on with no rule file open; null where nothing is. `copy`, the copy's path.
@@ -70,13 +160,14 @@ export function said(d, copy = "core/") {
 
 // The reading recorded: every rule of the copy as it stands, marked, with the day.
 export function record(day = today(), root = ROOT) {
-  return snapshot(day, rules(root));
+  return snapshot(day, readingRules(root));
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
 function snapshot(day, all) {
   const marks = [...new Set(all.map(markOf))].sort();
-  return `${JSON.stringify({ day, read: marks }, null, 2)}\n`;
+  const moves = [...moveMarks(all, true)].map(([r, hashes]) => [markOf(r), ...hashes]).sort();
+  return `${JSON.stringify({ day, read: marks, moves }, null, 2)}\n`;
 }
 
 // The path of `file` under `cwd`, where neither it nor a folder on its way is a link and, where it stands, it is a plain
@@ -165,7 +256,7 @@ export async function main(args, cwd = process.cwd(), day = today()) {
   if (manifest === null) return "No core-manifest.md here: the core's own repository takes no copy, so it is read against nothing (#259 is its reading); run this from a project's root.";
   if (args[0] === "--recorded") {
     // Use the same copy for the keys checked and the marks written.
-    const all = rules(), keys = uncovered(all, manifest, recordOf(read(RECORD)));
+    const all = readingRules(), keys = uncovered(all, manifest, recordOf(read(RECORD)));
     if (!keys.length) return "No reading is due. The record is unchanged.";
     await checkReport(cwd, manifest, day, keys);
     writeRecord(cwd, snapshot(day, all));

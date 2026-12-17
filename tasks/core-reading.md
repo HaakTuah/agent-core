@@ -4,6 +4,9 @@ Read by the session that takes a reading of a project against the core and by it
 names it, and by whoever changes the record of the readings: the path `checks/core-reading.json`. What it files is
 taken at the dose, and its report stands with the audits' (`tasks/cleaning.md`).
 
+A reading mark follows a unique rule moved word for word in a split when the record and the copy establish
+the same scope. With only the older marks, a move to a new key still comes due.
+
 - **A project is read against the core once, then for what each release changes**. By default a project is
   read against the core whole once, from when it takes the core, and after that, at each sync that brings rules
   changed since the last reading (a release, or `main`'s newest commit for a project that follows `main`), against
