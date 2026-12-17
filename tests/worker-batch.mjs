@@ -257,7 +257,9 @@ async function exercise(row, f, context, batch, text) {
     row.stage = "termination";
   } finally {
     if (child) row.submitted = child.submitted;
-    if (await setup.dispose() === true) {
+    const disposed = await setup.dispose();
+    if (child?.processes) row.childProcesses = { ...child.processes };
+    if (disposed === true) {
       if (sealed) row.simulatedProcesses = await sealed();
       // The fixed tool-free rehearsal can clean up without an observer. Once
       // attached, missing evidence must never fall back to child exit alone.

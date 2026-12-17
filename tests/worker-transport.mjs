@@ -56,12 +56,18 @@ export function transport(context, project, signal, launch = spawn, timeout = se
     if (!hello) {
       const { worker } = message;
       check(child.pid > 0 && uuid(worker));
-      hello = isolate ? { version: 3, pid: 1, worker, project, network: message.network }
+      hello = isolate ? { version: 4, pid: 1, worker, project, network: message.network }
         : { version: 2, pid: child.pid, worker, project };
       check(same(message, hello));
       ready.resolve(worker);
     } else {
       check(expected && !result && same(message, expected));
+      if (launcher) {
+        // PID 1 is waiting for EOF. Its exit can force surviving processes
+        // to stop, so inspect the namespace while they are still observable.
+        launcher.verify(hello.network, "beforeExit");
+        child.stdin.end();
+      }
       result = message;
     }
   }
@@ -92,7 +98,12 @@ export function transport(context, project, signal, launch = spawn, timeout = se
     expected = { delivered, turn: receipt(hello, attempt, delivered) };
     // An attempted write can fail after sending some or all of the bytes.
     submitted = null;
-    child.stdin.end(attempt + brief);
+    if (launcher) {
+      const frame = Buffer.alloc(4 + Buffer.byteLength(attempt + brief));
+      frame.writeUInt32BE(frame.length - 4);
+      frame.write(attempt + brief, 4);
+      child.stdin.write(frame);
+    } else child.stdin.end(attempt + brief);
     check(await closed.promise && result && child.stdin.writableFinished);
     submitted = true;
     return result;
@@ -102,5 +113,5 @@ export function transport(context, project, signal, launch = spawn, timeout = se
     await closed.promise;
     return drained;
   }
-  return { inspect, run, dispose, get submitted() { return submitted; } };
+  return { inspect, run, dispose, processes: launcher?.processes, get submitted() { return submitted; } };
 }

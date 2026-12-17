@@ -336,12 +336,14 @@ if (process.argv[2] === "--isolate") {
     assert.equal(await native(change, true, true), undefined, change);
   const parent = fs.realpathSync(scratchDir("child-", { cleanup: "supervisor" }));
   const name = "watcher", f = fixture(name, parent);
+  await (await import("./worker-tree-test.mjs")).checkTree(f);
   fs.writeFileSync(path.join(parent, "outside"), text);
   // Corrupt only the controller's observation. No run relaxes isolation.
   const proof = projectState(f.project, name);
   for (const [method, suffix, wrong] of [
     ["readlinkSync", "/cwd", f.origin], ["readlinkSync", "/ns/net", "net:[0]"],
     ["readFileSync", "/status", "PPid:\t0"], ["readFileSync", "/net/dev", "a\nb\nlo: 0\nother: 0"],
+    ["readlinkSync", "/1/ns/pid", "pid:[0]"],
     ["readdirSync", "/root" + parent, ["case", "outside"]], [],
   ]) {
     let seen = false;

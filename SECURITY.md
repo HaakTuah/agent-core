@@ -372,6 +372,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      No process list or external input. Only the simulated status leaves the controller.
      limits: 2 in-memory samples per attempt, 128 characters per scope or worker ID, a 36-character
      attempt ID and a nonnegative safe integer process count. hostile tests: `tests/worker-batch-test.mjs`.
+   - isolated offline reader exchange (`tests/worker-receipt.mjs`, `tests/worker-transport.mjs`,
+     `tests/worker-envelope.mjs`). The controller checks the fixed reader's private procfs only.
+     No process names or IDs are reported. limits: protocol 4, one 4-byte length followed by
+     at most 1 MiB including the challenge, 2 JSON messages and 1 MiB each for reader and
+     launcher output, 10 seconds plus 2 seconds for shutdown. Up to 4 process snapshots per
+     launch. hostile tests: `tests/worker-transport-test.mjs`, `tests/worker-tree-test.mjs`.
    - a GitHub Actions jobs export supplied on standard input (`scripts/ci-observations.mjs`). Numeric job, run and
      attempt IDs, commit hashes, final conclusions and timestamps supply observations. Job names, commands, paths and
      runner details are ignored. limits: 64 MiB across all the pages, 200 JSON nesting levels, no network requests. hostile tests:
