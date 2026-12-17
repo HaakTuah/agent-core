@@ -1,0 +1,235 @@
+// #2541. Simulate the stdio boundary. No subprocess, real account or model calls in the suite.
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { MIB } from "../scripts/own-read.mjs";
+import { pilot, windowsClients } from "./worker-pilot.mjs";
+
+const privateText = "/private/never-print";
+const threadId = "thread-internal", turnId = "turn-internal", callId = "call-internal";
+const revision = "b".repeat(40);
+const toolRequest = mark => ({ threadId, turnId, callId, tool: "stamp", arguments: { mark } });
+const packet = (method, params) => ({ method, params });
+const event = (method, fields) => packet(method, { threadId, turnId, ...fields });
+const status = value => packet("thread/status/changed", { threadId, status: value });
+const active = { type: "active", activeFlags: [] }, idle = { type: "idle" };
+const reply = (id, result) => ({ id, result });
+const line = obj => JSON.stringify(obj) + "\n";
+
+function setup(cwd) {
+  const features = { apps: false, multi_agent: false, multi_agent_v2: false, shell_tool: false,
+    memory_tool: false, web_search_request: false, plugins: false,
+    image_generation: false, computer_use: false, browser_use: false, js_repl: false, code_mode: false, memories: false,
+    rollout_budget: { enabled: true,
+      limit_tokens: 20000, enforce_limit: true, prefill_token_weight: 1, sampling_token_weight: 1,
+      reminder_at_remaining_tokens: [], reminder_at_context_start: false } };
+  const thread = { id: threadId, cwd, status: idle, turns: [], modelProvider: "openai", ephemeral: true, environments: [] };
+  const start = { thread, cwd, modelProvider: "openai", model: "gpt-6.2-sol", reasoningEffort: null,
+    sandbox: { type: "readOnly", networkAccess: false }, approvalPolicy: "never", instructionSources: [], runtimeWorkspaceRoots: [] };
+  return [reply(1, { platformOs: process.platform === "win32" ? "windows" : "linux" }),
+    reply(2, { account: { type: "chatgpt", email: privateText }, requiresOpenaiAuth: true }),
+    reply(3, { config: { features, web_search: "disabled", chatgpt_base_url: "https://chatgpt.com/backend-api/" } }), reply(4, start),
+    packet("thread/started", { thread: { ...thread } }), reply(5, { data: [], nextCursor: null }),
+    reply(6, { data: [{ cwd, errors: [], warnings: [], hooks: [] }] })];
+}
+
+async function simulate({ prepare = null, before = null, after = null, code = 0, extra = "", tamper = false,
+  leading = "", fault = false, progress = [active], resting = [idle], tail = null } = {}) {
+  const sent = [];
+  let cwd, stamped, args, envKeys, closed = false, kills = 0, mark, receipt;
+  function launch(file, argv, options) {
+    cwd = options.cwd;
+    args = argv;
+    envKeys = Object.keys(options.env);
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stdin = Object.assign(new EventEmitter(), {
+      write(data) { sent.push(JSON.parse(data)); }, end() { closed = true; },
+    });
+    child.kill = signal => { assert.equal(signal, "SIGKILL"); kills++; };
+    const push = text => child.stdout.emit("data", Buffer.from(text));
+    queueMicrotask(() => {
+      const start = setup(cwd);
+      prepare?.(start);
+      if (fault) child.stdin.emit("error", new Error(privateText));
+      const data = Buffer.from(leading + start.map(line).join(""));
+      push(data.slice(0, 19));
+      push(data.slice(19));
+      const input = sent.find(m => m.method === "turn/start")?.params.input;
+      if (input) {
+        mark = /[0-9a-f]{24}/u.exec(input[0].text)[0];
+        const turn = { id: turnId, items: [], status: "inProgress", error: null };
+        const call = toolRequest(mark);
+        const item = { type: "dynamicToolCall", id: callId, tool: call.tool, arguments: call.arguments };
+        const events = [reply(7, { turn }), packet("turn/started", { threadId, turn: { ...turn } }),
+          event("item/completed", { item: { type: "userMessage", id: "u", content: input } }),
+          event("item/started", { item: { ...item, status: "inProgress" } }),
+          { id: 0, ...packet("item/tool/call", call) }];
+        before?.(events);
+        events.splice(1, 0, ...progress.map(status));
+        push(events.map(line).join(""));
+        const response = sent.find(m => m.id === 0)?.result;
+        if (response) {
+          const { contentItems } = response;
+          receipt = contentItems[0].text;
+          const file = path.join(cwd, "stamp");
+          assert.equal(fs.readFileSync(file, "utf8"), mark + "\n" + receipt);
+          if (tamper) fs.writeFileSync(file, "changed");
+          const final = [event("item/completed", { item: { ...item, status: "completed", success: true, contentItems } }),
+            event("item/completed", { item: { type: "agentMessage", id: "a", phase: "final_answer", text: receipt } }),
+            event("thread/tokenUsage/updated", { tokenUsage: { total: { inputTokens: 55, outputTokens: 12, totalTokens: 67 } } }),
+            packet("turn/completed", { threadId, turn: { ...turn, status: "completed" } })];
+          after?.(final);
+          final.splice(3, 0, ...resting.map(status));
+          push(final.map(line).join("") + extra);
+          if (tail) push(tail);
+        }
+      }
+      stamped = fs.existsSync(path.join(cwd, "stamp"));
+      child.stdout.emit("end");
+      child.emit("close", code);
+    });
+    return child;
+  }
+  const report = await pilot({ launch, revision, client: "synthetic", temp: os.tmpdir() });
+  assert.ok(!fs.existsSync(cwd) && kills <= 1);
+  for (const secret of [privateText, threadId, turnId, callId, cwd, mark, receipt].filter(Boolean))
+    assert.ok(!JSON.stringify(report).includes(secret));
+  return { sent, report, args, envKeys, closed, mark, receipt, stamped };
+}
+
+const ok = await simulate({ prepare: s => {
+  s.push(packet("deprecationNotice", { summary: privateText, details: null }));
+  s.push(packet("warning", { message: "Under-development features enabled: rollout_budget. Extra detail." }));
+  s.splice(6, 0, status(idle));
+} });
+const candidates = windowsClients("C:\\Local", "x64");
+assert.equal(candidates.length, 3);
+assert.ok(candidates.every(f => f.endsWith("\\vendor\\x86_64-pc-windows-msvc\\bin\\codex.exe")));
+assert.ok(windowsClients("C:\\Local", "arm64")[0].includes("aarch64-pc-windows-msvc"));
+assert.deepEqual(windowsClients("relative", "x64"), []);
+assert.deepEqual(windowsClients("C:\\Local", "ia32"), []);
+assert.deepEqual(windowsClients("\\\\remote\\clients", "arm64"), []);
+for (const [info, category] of [["unauthorized", "unauthorized"], [privateText, "unclassified"],
+  [{ httpConnectionFailed: { httpStatusCode: 403 } }, "httpConnectionFailed HTTP 403"],
+  [{ httpConnectionFailed: { httpStatusCode: 777 } }, "httpConnectionFailed"]]) {
+  const denied = await simulate({ before: s => s.splice(3, 2, event("error", {
+    error: { message: privateText, codexErrorInfo: info }, willRetry: false })) });
+  assert.equal(denied.report.failure, category);
+  assert.equal(denied.report.status, "unknown");
+  assert.equal(denied.receipt, undefined);
+}
+
+assert.equal(ok.report.status, "observed");
+assert.equal(ok.report.usage.totalTokens, 67);
+assert.equal(ok.report.effectiveModel, null);
+assert.equal(ok.report.effectiveEffort, null);
+assert.match(ok.report.scope, /No shell/u);
+assert.ok(ok.closed);
+assert.notEqual(ok.mark, (await simulate()).mark);
+assert.notEqual(ok.receipt, ok.mark);
+assert.deepEqual(ok.sent.map(m => m.method), ["initialize", "initialized", "account/read", "config/read", "thread/start",
+  "mcpServerStatus/list", "hooks/list", "turn/start", undefined]);
+assert.deepEqual(ok.sent[2].params, { refreshToken: false });
+assert.deepEqual(ok.sent[4].params.environments, []);
+assert.equal(ok.sent[4].params.approvalPolicy, "never");
+assert.equal(ok.sent[4].params.sandbox, "read-only");
+assert.deepEqual(ok.sent[4].params.dynamicTools.map(t => t.name), ["stamp"]);
+assert.deepEqual(ok.sent[7].params.environments, []);
+assert.ok(!ok.envKeys.some(k => /KEY|TOKEN|AUTH/u.test(k)));
+assert.ok(ok.args.includes("stdio://") && ok.args.includes("features.shell_tool=false"));
+assert.ok(ok.args.some(a => a.includes("limit_tokens=20000") && a.includes("enforce_limit=true")));
+
+// Fail even if the client continues with valid messages in the same chunk or a later one.
+const fault = { type: "systemError" };
+for (const value of [fault, { type: "notLoaded" }, undefined, null, "idle", { type: "unknown" }, active]) {
+  for (const prepare of [
+    s => { s[3].result.thread.status = value; },
+    s => { s[4].params.thread.status = value; },
+    s => s.splice(6, 0, status(value), status(idle)),
+  ]) {
+    const result = await simulate({ prepare });
+    assert.equal(result.report.status, "unknown");
+    assert.equal(result.sent.some(m => m.method === "turn/start"), false);
+    assert.equal(result.stamped, false);
+  }
+}
+for (const options of [
+  { before: s => { s[0].result.turn.error = { message: privateText }; } },
+  { before: s => { s[1].params.turn.error = { message: privateText }; } },
+  { before: s => s.splice(4, 0, status(fault), status(active)) },
+  { progress: [] }, { progress: [], before: s => s.splice(4, 0, status(active)) },
+  ...[idle, undefined, { type: "notLoaded" }, { type: "active" }, { type: "active", activeFlags: ["waitingOnApproval"] },
+    { type: "active", activeFlags: ["waitingOnUserInput"] }].map(value => ({ progress: [value] })),
+]) {
+  const result = await simulate(options);
+  assert.equal(result.report.status, "unknown");
+  assert.equal(result.report.submitted, true);
+  assert.equal(result.stamped, false);
+  assert.equal(result.receipt, undefined);
+}
+for (const options of [{ after: s => s.splice(1, 0, status(fault)) }, { resting: [] },
+  { resting: [fault, idle] }, { resting: [active] }, { tail: line(status(fault)) }, { tail: line(status(undefined)) }]) {
+  const result = await simulate(options);
+  assert.equal(result.stamped, true);
+  assert.equal(result.report.status, "unknown");
+}
+assert.equal((await simulate({ tail: line(status(idle)), resting: [] })).report.status, "observed");
+
+for (const prepare of [
+  s => { s[1].result.account = null; }, s => { s[1].result.account.type = "apiKey"; },
+  s => { s[2].result.config.features.rollout_budget.limit_tokens++; },
+  s => { s[2].result.config.chatgpt_base_url = "https://other.invalid"; },
+  s => { s[2].result.config.features.plugins = true; }, s => { s[2].result.config.features.js_repl = true; }, s => { s[2].result.config.notify = [privateText]; },
+  s => { s[3].result.sandbox.networkAccess = true; }, s => { s[3].result.cwd = privateText; },
+  s => { s[3].result.thread.environments = null; }, s => { s[3].result.thread.turns = [{}]; },
+  s => { s[3].result.approvalPolicy = "on-request"; }, s => { s[3].result.modelProvider = "other"; },
+  s => { s[3].result.runtimeWorkspaceRoots = [privateText]; }, s => { s[3].result.instructionSources = ["other"]; },
+  s => { s[4].params.thread.id = "other"; }, s => { s[5].result.data = [{}]; },
+  s => { s[5].result.nextCursor = "next"; }, s => { s[6].result.data[0].hooks.push({}); },
+  s => { s[6].result.data[0].errors = [{}]; }, s => { s[6].result.data[0].warnings = [privateText]; },
+  s => { s.unshift(packet("deprecationNotice", { summary: privateText, details: 1 })); },
+  s => { s[0].jsonrpc = "3.0"; }, s => { s.length = 0; },
+  ...[null, 5, "", "<tag>", privateText, "x".repeat(257)].map(value => s => { s[3].result.thread.id = value; }),
+]) {
+  const result = await simulate({ prepare });
+  assert.equal(result.report.status, "unknown");
+  assert.equal(result.sent.some(m => m.method === "turn/start"), false);
+}
+for (const before of [
+  s => { s[2].params.item.content[0].text = "replay"; }, s => { s[1].params.threadId = "other"; },
+  s => { s[4].params.turnId = "other"; }, s => { s[4].params.callId = "other"; },
+  s => { s[4].params.arguments = { mark: privateText }; }, s => { s[4].params.arguments.extra = true; },
+  s => { s[4].method = "item/permissions/requestApproval"; }, s => { s[4].params.tool = "other"; },
+  s => { s[3].params.item.type = "commandExecution"; }, s => { s[1].method = "hook/started"; },
+  s => { s.splice(2, 1); }, s => { s.splice(3, 1); },
+]) {
+  const result = await simulate({ before });
+  assert.equal(result.report.status, "unknown");
+  assert.equal(result.receipt, undefined);
+}
+for (const after of [
+  s => { s[0].params.item.success = false; }, s => { s[1].params.item.text = "other"; },
+  s => { s[1].params.item.phase = "commentary"; }, s => { s[2].params.tokenUsage.total.outputTokens = 0; },
+  s => { s[2].params.tokenUsage.total = { inputTokens: 20000, outputTokens: 1, totalTokens: 20001 }; },
+  s => { s[3].params.turn.status = "failed"; }, s => { s[3].params.turn.id = "other"; },
+  s => { s[3].params.turn.error = {}; }, s => { s.splice(0, 1); }, s => { s.splice(1, 1); },
+  s => { s.splice(2, 1); }, s => { s.pop(); }, s => { s.push(s[3]); },
+]) assert.equal((await simulate({ after })).report.status, "unknown");
+// 7 setup, 5 turn and call, 4 result and completion, 2 status messages.
+const ambient = line(packet("remoteControl/status/changed", {}));
+assert.equal((await simulate({ leading: ambient.repeat(512 - 18) })).report.status, "observed");
+const utf = line({ padding: "      à", ...packet("remoteControl/status/changed", {}) });
+assert.equal(Buffer.from(utf)[18], 0xc3);
+assert.equal((await simulate({ leading: utf })).report.status, "observed");
+for (const options of [{ leading: ambient.repeat(512 - 18 + 1) },
+  { tail: Buffer.from(utf).fill(0xff, 18, 20) }, { tail: Buffer.of(0xc3) }, { tail: Buffer.of(0xff) }, { tail: ambient.trimEnd() },
+  { tail: '{"method":"error","method":"remoteControl/status/changed","params":{}}\n' },
+  { code: 1 }, { fault: true }, { tamper: true }, { extra: "x" },
+  { leading: "x".repeat(MIB + 1) }, { leading: line(packet("remoteControl/status/changed", {})).repeat(513) },
+  { leading: '{"id":1,"id":1}\n' }, { leading: "[".repeat(201) + "]".repeat(201) + "\n" },
+  { extra: line({ id: 0, ...packet("item/tool/call", toolRequest("other")) }) }])
+  assert.equal((await simulate(options)).report.status, "unknown");
+console.log("ok   synthetic pilot protocol, fixed action, refusal, attribution and cleanup");

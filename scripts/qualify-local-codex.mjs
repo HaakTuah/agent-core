@@ -37,7 +37,7 @@ export function qualifyKit(text = codexTemplate) {
 }
 
 // Only known system installation directories. A wrapper gets no interpreter inside the sandbox.
-function installed() {
+export function installed() {
   for (const dir of (process.env.PATH ?? "").split(":")) {
     if (!["/usr/bin", "/usr/local/bin", "/opt/codex/bin"].includes(dir)) continue;
     const file = dir + "/codex";
@@ -127,10 +127,45 @@ function discovery(send, end) {
   return { receive, outcome };
 }
 
+// Both v2 clients consume complete newline-delimited JSON messages. Leave process
+// lifetime and the distinction between absent and invalid evidence to each caller.
+export function readAppServer(stdout, limit, receive, stopped, invalid) {
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let pending = "", count = 0;
+  const output = { bytes: 0, ended: false, complete };
+  function complete() {
+    if (!output.ended) {
+      pending += decoder.decode();
+      output.ended = true;
+    }
+    return !pending;
+  }
+  stdout.on("data", chunk => {
+    if (stopped()) return;
+    if (output.ended) return invalid();
+    try {
+      output.bytes += chunk.length;
+      if (output.bytes > MIB) throw new Error();
+      const lines = (pending + decoder.decode(chunk, { stream: true })).split("\n");
+      pending = lines.pop();
+      for (const line of lines) {
+        if (stopped()) return;
+        if (++count > limit) throw new Error();
+        const message = parseBounded(line);
+        if (duplicateKeys(line).length) throw new Error();
+        receive(message);
+      }
+    } catch { invalid(); }
+  });
+  stdout.on("end", () => {
+    try { complete(); } catch { invalid(); }
+  });
+  return output;
+}
+
 function monitor(child) {
   return new Promise(resolve => {
-    let bytes = 0, count = 0, pending = "", failure;
-    const decoder = new TextDecoder("utf-8", { fatal: true });
+    let output, failure;
     function stop(reason) {
       if (failure) return;
       failure = reason;
@@ -139,35 +174,19 @@ function monitor(child) {
     const timeout = setTimeout(() => stop(failed("Codex discovery exceeded 15 seconds.")), 15000);
     const invalid = failed("Check Codex app-server v2 responses and the untrusted kit definitions.");
     const absent = unavailable("Check Linux bubblewrap isolation, Git and native Codex availability.");
-    child.on("error", () => stop(bytes ? invalid : absent));
+    child.on("error", () => stop(output?.bytes ? invalid : absent));
     child.on("close", code => {
       clearTimeout(timeout);
-      if (!bytes && code !== 0) failure ??= absent;
-      resolve(failure ?? (code === 0 && !pending ? session.outcome() : invalid));
+      if (!output.bytes && code !== 0) failure ??= absent;
+      try { resolve(failure ?? (code === 0 && output.complete() ? session.outcome() : invalid)); }
+      catch { resolve(invalid); }
     });
-    for (const stream of child.stdio.filter(Boolean)) stream.on("error", () => stop(bytes ? invalid : absent));
+    for (const stream of child.stdio.filter(Boolean)) stream.on("error", () => stop(output?.bytes ? invalid : absent));
     child.stdio[3].end(codexTemplate);
     child.stdio[4].end("ref: refs/heads/main\n");
     const send = (method, params, id = undefined) => child.stdin.write(JSON.stringify({ method, params, id }) + "\n");
     const session = discovery(send, () => child.stdin.end());
-    child.stdout.on("data", chunk => {
-      if (failure) return;
-      try {
-        bytes += chunk.length;
-        if (bytes > MIB) throw new Error();
-        const lines = (pending + decoder.decode(chunk, { stream: true })).split("\n");
-        pending = lines.pop();
-        for (const line of lines) {
-          if (++count > 128) throw new Error();
-          const msg = parseBounded(line);
-          if (duplicateKeys(line).length) throw new Error();
-          session.receive(msg);
-        }
-      } catch { stop(invalid); }
-    });
-    child.stdout.on("end", () => {
-      try { pending += decoder.decode(); } catch { stop(invalid); }
-    });
+    output = readAppServer(child.stdout, 128, session.receive, () => failure, () => stop(invalid));
   });
 }
 
