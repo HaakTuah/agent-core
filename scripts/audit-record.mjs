@@ -60,14 +60,14 @@ function scores(text) {
     const body = line.replace(/^(?:#{1,6}|-)\s+/u, "");
     const q = number.exec(body);
     if (q) pending = q[2];
+    if (!pending) continue;
     const tail = q ? body.slice(q[0].length).trimStart().replace(/^[.:)–—]\s*/u, "") : body;
+    // Read standalone Score fields, never the word inside a label such as Previous score.
     // Q6: 2 — evidence gives a score. Q6: 2 files may give one later, after a label.
-    const direct = q?.[1] && /^[-+]?\d+\s*(?:$|[.,;:–—)|/-])/u.test(tail);
-    const label = /\bscore\b\s*[:=]\s*(.*)/iu.exec(tail);
-    if (pending && (label || direct)) {
-      record(given, pending, label?.[1] ?? tail);
-      pending = null;
-    }
+    const [first, ...labels] = tail.split(/(?:^|[.!?,;:()|–—-]|(?<=\d)\s)\s*(?:current\s+)?score\s*[:=]\s*/iu);
+    if (q?.[1] && /^[-+]?\d+\s*(?:$|[.,;:–—)|/-])/u.test(first)) labels.push(first);
+    for (const value of labels) record(given, pending, value);
+    if (labels.length) pending = null;
   }
   return given;
 }

@@ -23,6 +23,14 @@ ok(/by hand/.test(report(["1. 4 paths", "2. 6 systems", "Our ratings follow in p
 const accepted = lines => !Object.keys(report(lines)).length;
 ok(refused(rows.with(5, "Q6: 2 files. Score: 4.")) && accepted(rows.with(5, "Q6: 6 files. Score: 3."))
   && accepted(rows.with(5, "Q6: Score: 2. 6 files.")), "the label gives the score, whichever side the evidence is on");
+ok(refused(rows.with(5, "Q6: 4/3 — two owners. Previous score: 2/3."))
+  && accepted(rows.with(5, "Q6: 2/3 — two owners. Previous score: 4/3."))
+  && refused(rows.with(5, "Q6: Previous score: 2/3.")), "a prior score can neither replace nor supply a current score");
+ok(accepted(rows.with(5, "Q6: Previous score: 4/3. Current score: 2/3."))
+  && refused(rows.with(5, "Q6: 2 files. Previous score: 2. Score: 4.")), "a labelled current score stands apart from history and counts");
+const disputed = report(rows.with(5, "Q6: Score: 2. Score: 3."));
+ok(!disputed.fail && /by hand/.test(disputed.note) && accepted(rows.with(5, "Q6: 2/3. Score: 2.")),
+  "disagreeing scores on one line need review and agreeing ones pass");
 ok(refused(rows.with(5, "Q6: 2 files.")) && accepted(rows.with(5, "Q6: 6 files.\nScore: 2"))
   && /by hand/.test(report(["Q1: 2 files.", "Q2: 6 systems."]).note),
   "a count alone supplies no score and leaves room for a score on the next line");
