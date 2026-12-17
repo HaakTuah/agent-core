@@ -95,8 +95,22 @@ when they cost the same in total. Reviews, checks and upgrades also take time, a
 the jobs. For a one-off script you intend to inspect yourself, a short instruction file can be enough.
 The core has more to offer where work repeatedly passes between sessions or projects.
 
-To compare CI time on a delivered pull request, export the GitHub Actions jobs for the runs you want
-to count. Include earlier runs for failed pushes and use `filter=all` for reruns.
+To compare CI time on a delivered pull request, list the GitHub Actions workflow run IDs you want to
+count. Include earlier runs for failed pushes alongside the corrected runs.
+
+```bash
+node core/scripts/ci-observations.mjs "$repo" "$pr" --runs "$failed_run_id" "$corrected_run_id"
+```
+
+Set `repo` to `owner/name` and `pr` to the pull request number. In the core's own checkout, use
+`node scripts/ci-observations.mjs`. The command uses `gh` to read all available attempts for each
+selected run with `filter=all`. One call accepts up to 20 run IDs and reads up to five pages of 100
+jobs per run within a shared 30-second read budget. Repeated run IDs are read once. Unavailable or
+inconsistent pages leave a partial snapshot and the report retains usable observations.
+
+For an offline comparison, omit `--runs` and pipe in a saved GitHub Actions jobs response or an
+array of pages from one or several selected runs. To create an export for one run with `gh`, use
+its workflow run ID as `run_id`.
 
 ```bash
 (
@@ -106,14 +120,12 @@ to count. Include earlier runs for failed pushes and use `filter=all` for reruns
 )
 ```
 
-Set `repo` to `owner/name`, `run_id` to the workflow run ID and `pr` to the pull request number. In the
-core's own checkout, use `node scripts/ci-observations.mjs`. With older `gh`, omit `--slurp` and pipe
-the pages through `jq -s` with `pipefail` enabled. The script accepts pages combined from several
-selected runs. It reports summed job seconds, wall spans including idle gaps, and gaps in the
-evidence. The repository and pull request number label the caller's selection. `snapshotCoverage`
-checks the supplied export against its own job counts, attempt numbers and timestamps. Later attempts
-or other runs may be missing. The script reports each run's head SHA when the supplied valid hashes
-agree. PR coverage stays partial and billing is outside the measurement.
+With older `gh`, omit `--slurp` and pipe the pages through `jq -s` with `pipefail` enabled. The script
+reports summed job seconds, wall spans including idle gaps, and gaps in the evidence. The repository
+and pull request number label the caller's selection. `snapshotCoverage` checks the available jobs
+against their reported counts, attempt numbers and timestamps. A complete snapshot can still miss
+later attempts or runs outside the selection. The script reports each run's head SHA when the
+supplied valid hashes agree. PR coverage stays partial and billing is outside the measurement.
 
 ## Which tools work together
 
@@ -280,7 +292,7 @@ for. The starter kit still writes its rows. Scripts take the names, marks and de
 | *users get* | `merges` or `releases`, in backticks: whether the project still publishes what its users get on each merge to its default branch (a site deployed on each push), or only from that branch's green newest commit or a release cut there (floor rule 12; `tasks/hosts.md`) | cannot be read: a deploy on each push and a release workflow each say it only in part; left out, `merges`, under which a pull request is brought up to date first, until the project's publishing waits on a green branch and its row says `releases` |
 | *merge queue* | `on`, `offered` or `none`, in backticks: whether the host offers the repository a merge queue and whether it is on (`tasks/hosts.md`, "The merge line follows the host") | read: from who holds the repository, whether it is private and its rules on the default branch (`scripts/merge-line.mjs`) |
 | *test runners* | `hosted`, `self-hosted` or `local`, in backticks: where the project's tests run, the host's runners, a runner of the owner's own, or a session's or the owner's computer alone (`tasks/test-runs.md`, on the slow suites) | read: from the project's workflows, the jobs on a pull request or a push that start a suite through the shape check, and the runner each takes (`scripts/runners.mjs`) |
-| *test platform* | `linux`, `windows` or `macos`, in backticks: the one platform a pull request's run tests on, under the rule the row above names | read: as that rule says, from the runners of the jobs a pull request starts (`scripts/step-checks-batch.mjs`) |
+| *test platform* | `linux`, `windows` or `macos`, in backticks: overrides the platform for pull request suites under the slow suites rule in `tasks/test-runs.md` | read: from *test system* when it names one OS, otherwise from the runners of the jobs a pull request starts (`scripts/step-checks-batch.mjs`) |
 | *test system* | `windows`, `macos` or `linux`, in backticks: the one system the project's tests run on, where they run on no other, in its CI on that system, or `any` (`tasks/tests.md`, "Tests are asked only where they can run"); the start and stop hooks read it from main's manifest, `scripts/bug-fails-first.mjs` from the base's, and `scripts/read-nothing.mjs` from the manifest the sync reads | read: the sync's step, by `scripts/step-checks-system.mjs`, asks it where a .NET test project targets Windows alone or every job that runs the tests runs on one system other than Linux; left out, or `any`, any: the tests run where the session or check runs |
 | *billed minutes* | `yes` or `no`, in backticks: whether the host bills the repository's runner minutes (`tasks/hosts.md`, "The merge line follows the host") | read: whether the repository is private (`scripts/merge-line.mjs`) |
 | *other builders*, *code reviewers*, *security reviewer* | rows of the *tools* table, "Builder", "Code reviewer" and "Security reviewer"; one still standing among the slots is read as that row | read: as the *tools* (`scripts/tools-read.mjs`) |
@@ -328,6 +340,9 @@ Floor: whole. Kinds: <screens, game, repositories, teams, naming only those that
 Start the *owner's account* and *billed minutes* rows in column one. The core workflow
 checks the owner's row in the exact form the starter kit writes. The merge line and runner advice ignore an
 indented billing override so that indentation alone cannot make billed minutes appear free.
+
+For Windows-only tests, set *test system* to `windows` and leave *test platform* out. For tests that run anywhere
+with pull requests tested on macOS, set *test platform* to `macos`.
 
 For example, `Floor: whole. Kinds: screens, game.` takes the general modules, `screens.md` and the game's
 base and parts. `Floor: whole. Kinds: none.` takes the general modules alone, including `users-data.md` and the
@@ -470,16 +485,21 @@ and confirmed exit. Missing isolation evidence stops the batch without falling b
 This tests a fixed read-only process. No client, writable agent tools, model access,
 descendant monitoring or live isolation is qualified.
 
-The controller separately checks an in-memory simulation of the experimental app-server
-protocol. Before delivery it compares `project/read`, `thread/start`, `thread/started` and
+The controller runs the pilot's bounded app-server preflight against an in-memory
+stand-in. It checks simulated ChatGPT authentication, restrictions and token budget,
+then requires empty MCP and hook listings for the assigned thread. The workspace
+simulation expects the shell feature enabled. The read-only pilot requires it disabled.
+No command runs through this stand-in. These replies establish neither billing terms
+nor hook activation. Before delivery the controller compares `project/read`, `thread/start`, `thread/started` and
 `thread/read` with the intended worker, attempt and checkout. The project root, working
 directory, workspace root, Git branch, project commit (`base`) and synthetic origin must
 agree. The only instruction source must be the project's `AGENTS.md`. Setup checks that
 file against the sealed commit and rejects a local override. A history read with turns
 included must show the same idle thread with no prior work. Missing or conflicting
 evidence at `qualification` withholds the brief. The controller reserves worker, project
-and thread IDs even from incomplete or contradictory setup messages. An exchange over
-the seven-message limit leaves later identities uncertain and withholds all remaining briefs.
+and thread IDs even from incomplete or contradictory setup messages. An unreadable client exchange
+or a project and thread trace over seven messages leaves later identities uncertain
+and withholds all remaining briefs.
 
 Each `simulatedSettings` entry compares the requested model and effort with the configured
 values. The identifiers and client version are synthetic. Effective model and effort
@@ -491,6 +511,14 @@ No live client has been qualified by these exchanges.
 with activity, positive usage, the expected synthetic answer, completion and return
 to idle. A simulated refusal or intervention, missing evidence or unconfirmed
 termination prevents the fixture read. The child emits no turn events.
+
+Each row's `simulatedUsage` gives the last valid cumulative counters for that assignment
+in `latest`. Repeated updates replace one another. Missing breakdowns stay `null`.
+`complete` requires a finished turn, including a refusal. `incomplete` retains counters
+seen before an interruption or failure. An invalid counter update clears the series
+(`invalid`). With no attributable update the state is `unknown`, or `out-of-scope`
+for a withheld brief. `simulatedUsageCoverage` counts rows in each state. All these
+figures are synthetic and provide no evidence of consumption.
 
 Only the `relay` simulation declares a dynamic tool in `thread/start`. Its turn must
 show one `stamp` start, matching call, reply and completion after the exact brief.
@@ -585,7 +613,11 @@ positive usage, completion, a return to idle, a clean client exit, file
 verification and cleanup. The JSON distinguishes configured settings from unknown
 effective model and effort. Its `usage` is the latest cumulative token count on that
 fresh thread. Input includes cache reads and writes. Output includes reasoning.
-Missing breakdowns are `null`. Keep the result for the core report. It establishes
+Missing breakdowns are `null`. On failure, `usageEvidence` uses the same states as
+the batch, with any counters kept as `incomplete` and no successful `usage` result.
+Turn snapshots can omit the user item. When present it must match the completed
+assignment's ID and exact text. A conflict leaves usage unknown even after an update.
+Keep the result for the core report. It establishes
 neither expenditure nor a share of work on a PR. Exit 1 means wrong invocation.
 Exit 2 means unknown. Check the reported stage and prerequisites. Keep existing protections
 and wait for new evidence before retrying. If interrupted, check for a leftover `core-pilot-`

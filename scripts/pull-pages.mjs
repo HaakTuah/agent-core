@@ -3,11 +3,13 @@
 import { aBranch, parseBounded } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
 
-export function defaultBranch(repo, gh) {
-  const branch = parseBounded(gh(`repos/${repo}`) || "null")?.default_branch;
-  if (!aBranch(branch)) throw new Error("GitHub named no valid default branch");
-  return branch;
+export function pullRepository(repo, gh) {
+  const repository = parseBounded(gh(`repos/${repo}`) || "null");
+  if (!aBranch(repository?.default_branch)) throw new Error("GitHub named no valid default branch");
+  return repository;
 }
+
+export const defaultBranch = (repo, gh) => pullRepository(repo, gh).default_branch;
 
 export function listPage(route, gh, field = null) {
   const reply = parseBounded(gh(route) || "null");

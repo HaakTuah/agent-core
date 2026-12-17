@@ -16,11 +16,13 @@ export const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 // (`atCopy`, `mendAt` and `inCopy` of core-path.mjs: the starter kit's and the notes' words for the copy, in the project's own)
 export { atCopy, inCopy, mendAt };
 
+export const WORKFLOW_REVIEW = "with the reviews required by floor rule 3 and `core/tasks/reviews.md` (including a second reader for material changes to verification)";
+
 // Roughly what a step costs a project where it is not done yet (a step done costs nothing).
 export const COST = {
   check: "nothing while its check passes; else what the failure says, in the pull request it fails",
   line: "a line or two of a protected file: one small pull request of a builder's",
-  workflow: "a workflow's change: one small pull request, with floor rule 3's two security reviews",
+  workflow: `a workflow's change: one small pull request, ${WORKFLOW_REVIEW}`,
   read: "a read of the project's own rules or settings against the entry, and a small pull request where one differs",
   config: "a check's config and its first baseline: one small pull request of a builder's; what the baseline lists is a debt worked down by tasks, at the dose the codebase's state sets",
   owner: "the owner's yes, asked once; nothing of a session's beyond the ask",

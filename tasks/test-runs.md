@@ -63,10 +63,13 @@ Issue numbers refer to agent-core.
   that changes it: where every merge goes live (the *users get* slot, `merges` where no row says), each merge is a
   release, so the slow suites run before each merge, on its pull request. Where the tests run and who pays is read,
   never asked: `core/scripts/runners.mjs --repo <owner>/<name>` prints both and the schedule, and the manifest's rows
-  *test runners* and *billed minutes* only override them; so is the one platform, the one a job that starts a suite on a
-  pull request runs on, Linux where one does, else the one most do, which the row *test platform* only overrides. The
-  trigger is a workflow that runs the tests on a pull request: whoever writes or changes it moves the platform suites,
-  and any it moves for their time, to that schedule. In the core, the Linux suites run after every merge and the Windows
+  *test runners* and *billed minutes* only override them.
+  Whoever writes or changes a pull request workflow takes its platform from *test platform* if set.
+  Otherwise use *test system* if it names one system. With `any` or neither row, use Linux if any pull
+  request suite job runs there, else the platform most such jobs use. Keep the required pull request
+  suites running on a supported system (`tasks/tests.md`, "Tests are asked only where they can run")
+  before moving other platforms' runs and slow suites to the batch.
+  In the core, the Linux suites run after every merge and the Windows
   suites once an hour, with the tests that reach the network on both (`.github/workflows/tests.yml`); a builder whose
   change needs the Windows suites before its merge starts that workflow by hand naming in its input `only` the parts and
   system its change reaches, and a run in full only where its change reaches every part, a run so narrowed never read as
@@ -75,7 +78,7 @@ Issue numbers refer to agent-core.
   for the owner, labelled `needs-owner`), nor that a suite runs less than once before each release, nor that a project
   changes its workflow for this before its builders take it up. Reason: a full run on the default branch after every
   merge holds most of the host's jobs at once and leaves the pull requests waiting, and a slow suite run once per change
-  costs most where it is paid for, in money or in a machine's hours. Held in a project by the same step as
+  costs most where it is paid for, in money or in a machine's hours. Held in part by the same sync step as
   "No test run on a draft" (`scripts/step-checks-batch.mjs`), which reports each job on a pull request that runs such
   a suite where users get a release, the rest left to the session that syncs; in the core by `tests/runners-test.mjs`
   for what is read, `tests/steps-batch-test.mjs` for the step and by its workflow's schedule and matrix, which the

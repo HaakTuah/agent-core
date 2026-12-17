@@ -36,7 +36,7 @@ function setup(cwd) {
 }
 
 async function simulate({ prepare = null, before = null, after = null, code = 0, extra = "", tamper = false,
-  leading = "", fault = false, progress = [active], resting = [idle], tail = null } = {}) {
+  leading = "", fault = false, progress = [active], resting = [idle], tail = null, wire = s => s } = {}) {
   const sent = [];
   let cwd, stamped, args, envKeys, closed = false, kills = 0, mark, receipt;
   function launch(file, argv, options) {
@@ -83,7 +83,7 @@ async function simulate({ prepare = null, before = null, after = null, code = 0,
             packet("turn/completed", { threadId, turn: { ...turn, status: "completed" } })];
           after?.(final);
           final.splice(3, 0, ...resting.map(status));
-          push(final.map(line).join("") + extra);
+          push(wire(final.map(line).join("")) + extra);
           if (tail) push(tail);
         }
       }
@@ -124,6 +124,7 @@ for (const [info, category] of [["unauthorized", "unauthorized"], [privateText, 
 
 assert.equal(ok.report.status, "observed");
 assert.equal(ok.report.usage.totalTokens, 67);
+assert.equal(ok.report.usageEvidence, undefined);
 assert.equal(ok.report.effectiveModel, null);
 assert.equal(ok.report.effectiveEffort, null);
 assert.match(ok.report.scope, /No shell/u);
@@ -234,6 +235,8 @@ assert.equal((await simulate({ tail: line(status(idle)), resting: [] })).report.
 
 for (const prepare of [
   s => { s[1].result.account = null; }, s => { s[1].result.account.type = "apiKey"; },
+  s => { s[1].result.requiresOpenaiAuth = false; }, s => { s[2].result.config.forced_login_method = "api"; },
+  s => { s[2].result.config.features.shell_tool = true; }, s => { s[2].result.config.model_provider = "other"; },
   s => { s[2].result.config.features.rollout_budget.limit_tokens++; },
   s => { s[2].result.config.chatgpt_base_url = "https://other.invalid"; },
   s => { s[2].result.config.features.plugins = true; }, s => { s[2].result.config.features.js_repl = true; }, s => { s[2].result.config.notify = [privateText]; },
@@ -241,7 +244,13 @@ for (const prepare of [
   s => { s[3].result.thread.environments = null; }, s => { s[3].result.thread.turns = [{}]; },
   s => { s[3].result.approvalPolicy = "on-request"; }, s => { s[3].result.modelProvider = "other"; },
   s => { s[3].result.runtimeWorkspaceRoots = [privateText]; }, s => { s[3].result.instructionSources = ["other"]; },
-  s => { s[4].params.thread.id = "other"; }, s => { s[5].result.data = [{}]; },
+  ...[{ sessionId: "other" }, { parentThreadId: "other" }, { forkedFromId: "other" }, { attachedToThreadId: "other" },
+    { model: "gpt-other" }, { reasoningEffort: "high" }].map(fields => s => {
+    Object.assign(s[3].result.thread, fields);
+    Object.assign(s[4].params.thread, fields);
+  }),
+  s => { s[4].params.thread.projectId = "other"; }, s => { s[4].params.thread.id = "other"; },
+  s => { s[5].result.data = [{}]; },
   s => { s[5].result.nextCursor = "next"; }, s => { s[6].result.data[0].hooks.push({}); },
   s => { s[6].result.data[0].errors = [{}]; }, s => { s[6].result.data[0].warnings = [privateText]; },
   s => { s.unshift(packet("deprecationNotice", { summary: privateText, details: 1 })); },
@@ -287,3 +296,91 @@ for (const options of [{ leading: ambient.repeat(512 - 18 + 1) },
   { extra: line({ id: 0, ...packet("item/tool/call", toolRequest("other")) }) }])
   assert.equal((await simulate(options)).report.status, "unknown");
 console.log("ok   synthetic pilot protocol, fixed action, refusal, attribution and cleanup");
+
+// #534. A failed attempt can still have attributable usage. Never promote it to success.
+for (const options of [{ code: 1 }, { tamper: true }, { resting: [] },
+  { after: s => { s[3].params.turn.status = "failed"; } },
+  { after: s => s.splice(3, 0, event("error", { error: { message: privateText }, willRetry: true })) }]) {
+  const { report } = await simulate(options);
+  assert.equal(report.status, "unknown");
+  assert.equal(report.usage, undefined);
+  assert.deepEqual(report.usageEvidence, { state: "incomplete", latest: { ...basic, ...unknown } });
+}
+assert.deepEqual((await snapshots(first, { ...basic, totalTokens: 42 })).usageEvidence,
+  { state: "invalid", latest: null });
+assert.deepEqual((await simulate({ fault: true })).report.usageEvidence, { state: "out-of-scope", latest: null });
+for (const before of [
+  s => s.splice(2, 0, event("thread/tokenUsage/updated", { tokenUsage: { total: basic } })),
+  s => s.push(event("thread/tokenUsage/updated", { turnId: "other", tokenUsage: { total: basic } })),
+]) {
+  const { report } = await simulate({ before });
+  assert.equal(report.status, "unknown");
+  assert.deepEqual(report.usageEvidence, { state: "unknown", latest: null });
+}
+console.log("ok   only assigned pilot counters on failure");
+
+// JSON.parse can round fractions to whole tokens or underflow to zero.
+for (const [key, raw] of Object.entries({
+  inputTokens: "55.000000000000001", outputTokens: "12.0000000000000001", totalTokens: "67.000000000000001",
+  cachedInputTokens: "-0", cacheWriteInputTokens: "1e-700", reasoningOutputTokens: "-1e-700",
+})) {
+  for (const code of [0, 1]) {
+    const { report } = await simulate({
+      code, before: s => s.push(event("thread/tokenUsage/updated", { tokenUsage: { total: basic } })),
+      after: s => { s[2].params.tokenUsage.total[key] = "raw"; },
+      wire: s => s.replace('"raw"', raw),
+    });
+    assert.equal(report.status, "unknown", key);
+    assert.equal(report.usage, undefined);
+    assert.deepEqual(report.usageEvidence, { state: "invalid", latest: null });
+  }
+}
+const ignored = await simulate({ after: s => {
+  s[2].params.tokenUsage = { total: { ...basic, netNewInputTokens: 1.5 }, last: { inputTokens: 1.5 } };
+} });
+assert.deepEqual(ignored.report.usage, { ...basic, ...unknown });
+console.log("ok   only integer literals for reported thread totals");
+
+// A turn can echo the assignment before or after the corresponding item events.
+async function disputed(options) {
+  const { report, stamped } = await simulate(options);
+  if (options.before) assert.equal(stamped, false);
+  assert.equal(report.status, "unknown");
+  assert.equal(report.usage, undefined);
+  assert.deepEqual(report.usageEvidence, { state: "unknown", latest: null });
+}
+const conflict = { type: "userMessage", id: "u", content: [{ type: "text", text: privateText }] };
+for (const code of [0, 1]) {
+  await disputed({ code, before: s => { s[0].result.turn = { ...s[0].result.turn, items: [conflict] }; } });
+  await disputed({ code, before: s => { s[1].params.turn.items = [conflict]; } });
+  await disputed({ code, after: s => { s[3].params.turn.items = [conflict]; } });
+}
+for (const status of ["failed", "interrupted"]) {
+  await disputed({ after: s => { Object.assign(s[3].params.turn, { status, items: [conflict] }); } });
+}
+for (const before of [
+  s => { s[0].result.turn.items = [{ ...s[2].params.item, id: "other" }]; },
+  s => { s[1].params.turn.items = [s[2].params.item, s[2].params.item]; },
+  s => s.splice(2, 0, event("item/started", { item: { ...s[2].params.item, id: "other" } })),
+]) await disputed({ before });
+for (const items of [undefined, null, {}, [null], [{ type: "reasoning", id: "u" }]])
+  await disputed({ after: s => { s[3].params.turn.items = items; } });
+await disputed({ after: s => s.splice(3, 0, event("item/completed", { item: conflict })) });
+await disputed({ before: s => {
+  s[1].params.turn.items = [s[2].params.item];
+  s.splice(2, 1);
+} });
+let echo;
+const consistent = await simulate({
+  before(s) {
+    echo = structuredClone(s[2].params.item);
+    echo.content[0].text_elements = [];
+    s[0].result.turn.items = [echo];
+    s[1].params.turn.items = [echo];
+    s.splice(2, 0, event("item/started", { item: echo }));
+  },
+  after(s) { s[3].params.turn.items = [echo, s[0].params.item, s[1].params.item]; },
+});
+assert.equal(consistent.report.status, "observed");
+assert.deepEqual(consistent.report.usage, ok.report.usage);
+console.log("ok   one assignment across pilot snapshots and item events, including interrupted turns");

@@ -23,7 +23,7 @@ import path from "node:path";
 import { MIB, inputText, ownText } from "./own-read.mjs";
 import { duplicateKeys } from "./json-keys.mjs";
 import { currentUsage } from "./current-usage.mjs";
-import { SESSION, observationLine, tokenCount, usageLine } from "./usage.mjs";
+import { SESSION, observationLine, parseWireCounts, tokenCount, usageLine } from "./usage.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -32,6 +32,8 @@ guardProcess();
 
 export const FIELDS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"];
 export const FAMILIES = ["fable", "mythos", "opus", "sonnet", "haiku"];
+const transcriptCounters = new Set(FIELDS);
+export const parseTranscriptRow = row => parseWireCounts(row, transcriptCounters);
 
 const CLAUDE_MODEL = new RegExp(`^claude-(?:[0-9]+-)*(${FAMILIES.join("|")})(?:-[a-z0-9.]+)*$`, "iu");
 export const claudeFamilyOf = model => CLAUDE_MODEL.exec(model)?.[1].toLowerCase();
@@ -41,14 +43,15 @@ const familyOf = model => {
 };
 
 // Undefined skips an entry. Null means the counters of a candidate answer cannot be read.
-function answerOf(entry, mainOnly, complete) {
+function answerOf({ value: entry, invalid }, mainOnly, complete) {
   if (mainOnly && entry?.isSidechain === true) return;
   const message = entry?.message, usage = message?.usage, id = message?.id;
   if (complete && entry?.type !== "assistant") return usage === undefined && entry?.usage === undefined ? undefined : null;
   if (typeof id === "string" && id.startsWith("#")) return;
   if (typeof id !== "string" || !usage || typeof usage !== "object") return null;
   const model = typeof message.model === "string" ? message.model : "";
-  return { id, tokens: FIELDS.map(f => usage[f]), model };
+  const rejected = invalid?.get(usage);
+  return { id, tokens: FIELDS.map(f => rejected?.has(f) ? undefined : usage[f]), model };
 }
 
 function completeSnapshot({ id, tokens, model }, prior) {
@@ -71,7 +74,7 @@ export function answersIn(records, { mainOnly = false, complete = false } = {}) 
       if (complete ? !row.trim() : !row.includes('"usage"')) continue;
       let entry;
       try {
-        entry = JSON.parse(row);
+        entry = parseTranscriptRow(row);
         if (complete && duplicateKeys(row).length) return null;
       } catch {
         if (complete) return null;

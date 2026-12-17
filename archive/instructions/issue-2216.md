@@ -13,3 +13,4 @@ The index, and how an item is written: `archive/instructions.md`.
      was told of this rule only as a line of the step's `partly`. It stands behind clauses of "The slow suites run once
      per batch, wherever they run" and "No test run on a draft" in `tasks/tests.md`, and the slot *test platform* in
      `README.md`.
+     Changed by: #2327.

@@ -1,5 +1,5 @@
 // Before each new lane (roles/orchestrator.md). Reads GitHub, writes nothing. Exit 0 start, 1 hold, 2 unread.
-//   node core/scripts/new-lane.mjs --repo owner/name [--lane minutes] [--reviews N] [--ci N] [--building N]
+//   node core/scripts/new-lane.mjs --repo owner/name [--owner login] [--lane minutes] [--reviews N] [--ci N] [--building N]
 //     [--review-window 30-60,0-30] [--ci-window 40-70,0-0] [--merge-window 70-80,30-40]
 //     [--integrations '10@head=1@head,2@head;11@head=3@head']
 //     [--complete 4,7] [--parked 9,10] [--blocked] [--late]
@@ -10,7 +10,10 @@
 // Use the same capacities and time origin throughout. Only the first can have a blocker or exemption.
 // Read each verdict in order. Exit 1 if any hold. Refresh on changed evidence or a start not made.
 // Include only candidates with available builders. The forecast charges each start to later candidates.
-// Give each lane's credible estimate from start to ready. The draft median covers only opening to ready.
+// Give each lane's credible estimate from start to ready. For a historical estimate, the owner-account
+// lease hand-off can begin with one `Builder start: #123 2026-12-17T09:00:00Z` line per observed start.
+// Name the draft PR once known, using the start actually observed. Use --owner for a lease opened by an
+// account other than the repository's user owner. Draft openings supply lower bounds for missing starts.
 // Give each known stage window of the first candidate followed by one per known commitment in any
 // order, in minutes from now (start-end). Above, review frees at minute 30, CI is done (0-0) and the
 // earlier merge clears at 40. Count all active work across bases for review and CI, only default-branch
@@ -36,8 +39,9 @@
 // Include each priority start in --building until it appears as a PR. A handover adds no work.
 // On other hosts apply the same comparison to their inventory and merge times.
 import { parseArgs } from "node:util";
-import { aRepository, oneLine } from "./guards.mjs";
+import { aLogin, aRepository, oneLine } from "./guards.mjs";
 import { ghApi } from "./labels.mjs";
+import { builderStarts } from "./lease-builder-starts.mjs";
 import { Refused, measure, refuse } from "./merge-line-measure.mjs";
 import { integrations, listPage } from "./pull-pages.mjs";
 import { medianOf } from "./merge-wait.mjs";
@@ -46,7 +50,7 @@ import { own as ownMend } from "./own-mend.mjs";
 
 const usage = "run node core/scripts/new-lane.mjs --repo owner/name with the options in its header";
 const string = /** @type {const} */ ({ type: "string", multiple: false }), flag = /** @type {const} */ ({ type: "boolean" });
-const options = { repo: string, lane: string, reviews: string, ci: string, building: string,
+const options = { repo: string, owner: string, lane: string, reviews: string, ci: string, building: string,
   next: /** @type {const} */ ({ ...string, multiple: true }),
   "review-window": string, "ci-window": string, "merge-window": string,
   integrations: string, complete: string, parked: string, blocked: flag, late: flag, exempt: string, pr: string, urgent: string };
@@ -71,6 +75,7 @@ function request(argv) {
   const { next = [], ...v } = parsed.values;
   if (parsed.tokens.length !== Object.keys(v).length + next.length) refuse("repeated lane option", usage);
   if (!aRepository(v.repo ?? "")) refuse("no repository was named", usage);
+  if (v.owner !== undefined && !aLogin(v.owner)) refuse("--owner needs the lease owner's login", usage);
   const number = key => v[key] === undefined ? undefined : count(v[key], key);
   return { ...v, next, lane: minutes(v.lane), building: number("building") ?? 0,
     reviews: number("reviews"), ci: number("ci"), pr: number("pr"), urgent: number("urgent"),
@@ -210,14 +215,30 @@ function finishAhead(window, remaining, turn) {
   return (end * 10 + remaining * size) / 10;
 }
 
+const lowerTenth = n => Math.floor(n * 10) / 10;
+const hasDraftFloor = ({ built, starts }) => built.length > (starts?.times.size ?? 0);
+
 function timing(v, work, m) {
-  const turn = medianOf(m.minutes), lane = v.lane ?? medianOf(m.built);
-  const arrival = v.mergeWindow?.start ?? (earliestMerge(v, lane) || null);
+  const floor = hasDraftFloor(m), turn = medianOf(m.minutes);
+  const lane = v.lane ?? medianOf(m.built, floor ? lowerTenth : undefined);
+  const earliest = earliestMerge(v, lane);
+  const arrival = v.mergeWindow?.start ?? (earliest > 0 ? earliest : lane);
   const remaining = work.merge.unknown + (work.observed ? 0 : work.shared);
   const ahead = turn > 0 ? finishAhead(v.mergeWindow, remaining, turn) : null;
   const wait = turn > 0 ? `${remaining} × ${turn} min a merge (median of ${m.read})${v.mergeWindow ? " around existing bookings" : ""} = ${ahead} min ahead` : "merge time unknown";
-  const duration = v.lane ? `${lane} min to ready (--lane)` : lane > 0 ? `${lane} min draft floor` : "lane time unknown";
+  const duration = v.lane ? `${lane} min to ready (--lane)` : measuredDuration(lane, floor, m.starts);
   return { arrival, ahead, text: `${wait}, ${duration}${v.mergeWindow ? `. ${work.merge.text}` : ""}` };
+}
+
+function measuredDuration(lane, floor, starts) {
+  if (lane === null) return "lane time unknown";
+  const duration = `${floor ? "at least " : ""}${lane} min to ready`;
+  const sources = floor ? ["draft opening where start unknown"] : [];
+  if (starts) {
+    const named = [...starts.times].sort(([a], [b]) => a - b).map(([n, start]) => `#${n} ${new Date(start).toISOString()}`);
+    sources.push(`lease #${starts.issue} start${named.length > 1 ? "s" : ""} ${named.join(", ")}`);
+  }
+  return `${duration} (${sources.join(", ")})`;
 }
 
 function verdict(v, open, history) {
@@ -242,6 +263,11 @@ function nextCandidate(value, first) {
     mergeWindow: windows(merge, "merge") };
 }
 
+function startReader(candidates, { repo, owner }, gh) {
+  if (!candidates.some(c => c.lane === null && !c.blocked && c.exempt !== "open-pr")) return null;
+  return (repository, drafts) => builderStarts(repo, repository, drafts, { owner, gh: gh === ghApi ? undefined : gh });
+}
+
 const stages = ["reviewWindow", "ciWindow", "mergeWindow"];
 export function main(argv, { gh = ghApi, say = console.log } = {}) {
   const v = request(argv);
@@ -255,7 +281,8 @@ export function main(argv, { gh = ghApi, say = console.log } = {}) {
   if (v.pr && !open.has(v.pr)) refuse("--pr needs an open pull request", usage);
 
   let sample, building = v.building;
-  const history = () => (sample ??= measure({ repo: v.repo, gh, timingOnly: true }));
+  const readStarts = startReader(candidates, v, gh);
+  const history = () => (sample ??= measure({ repo: v.repo, gh, timingOnly: true, readStarts }));
   const jobs = Object.fromEntries(stages.map(key => [key, v[key]?.jobs ?? []]));
   const results = candidates.map(c => {
     for (const key of stages) if (c[key]) c[key].jobs = jobs[key];

@@ -99,6 +99,27 @@ ok((await answering(async () => new Response("<html>", { status: 502 }))).body =
 const reply = text => async () => ({ status: 200, body: answer(text) });
 const parts = Array.from({ length: 10 }, (_, i) => ({ lines: [`f:${i}: line`] }));
 const one = guess(request(check, parts[0].lines)), most = bound(request(check, parts[0].lines));
+// Keep the original JSON numbers through the stub response: JS literals would already be rounded (#2932).
+const finished = JSON.stringify(answer('{"answer":"no"}', { usage: null }));
+for (const [usage, tokens] of [
+  ['{"input_tokens":55.000000000000001,"output_tokens":1e-8900}', null],
+  ['{"input_tokens":55.000000000000001,"output_tokens":0}', null],
+  ['{"input_tokens":55,"output_tokens":1e-8900}', null],
+  [String.raw`{"\u0069nput_tokens":54.999999999999999,"output_tokens":0}`, null],
+  [String.raw`{"input_tokens":55,"output_tokens":9,"\u006futput_tokens":0}`, null],
+  ['{},"usage":{"input_tokens":55,"output_tokens":0}', null],
+  ['{"input_tokens":55,"output_tokens":0}', 55],
+  ['{"input_tokens":0,"output_tokens":0}', 0],
+  ['{"input_tokens":10000000,"output_tokens":1,"other":{"input_tokens":1e-8900},"extra":0,"extra":1}', 10000001],
+  ['{"input_tokens":10000001,"output_tokens":1}', null],
+]) {
+  const response = await answering(async () => new Response(finished.replace("null", usage)));
+  const run = await within(check, parts.slice(0, 1), { key: "k", asking: async () => response });
+  ok(run.asked[0]?.answer === "no" && run.asked[0].tokens === tokens && run.used === (tokens ?? most),
+    `a finished answer with ${usage} uses ${tokens ?? most} tokens`, JSON.stringify(run));
+}
+const deep = "[".repeat(201) + "]".repeat(201);
+ok((await answering(async () => new Response(deep))).body === null, "an answer past the JSON nesting limit is unread");
 let asks = 0;
 const capped = await within({ ...check, cap: most * 2 + one }, parts, { key: "k", asking: async () => { asks++; return { status: 200, body: answer('{"answer":"no"}', { usage: {} }) }; } });
 ok(capped.unread === 7 && asks === 3 && capped.used === most * 3 && most > one, "a run stops before the request that would pass its cap, one whose answer gives no count held to its bytes and output's limit, and says how many it left",

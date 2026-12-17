@@ -1,16 +1,21 @@
 - `scripts/qualify-local.mjs`, `scripts/qualify-local-codex.mjs`, `tests/qualify-local-fixture.mjs`,
+  `tests/worker-client.mjs`, `tests/worker-client-test.mjs`,
   `tests/worker-reads.mjs`, `tests/worker-reads-test.mjs`,
   `tests/agent-tools-work.mjs`, `tests/worker-pilot.mjs`, `tests/worker-pilot-test.mjs`,
-  `tests/worker-context.mjs`, `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`,
+  `tests/worker-context.mjs`, `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`, `tests/worker-usage-test.mjs`,
   `tests/worker-batch.mjs`, `tests/worker-fixture.mjs`, `tests/worker-batch-test.mjs`, `tests/worker-guard.mjs`,
   `tests/worker-guard-test.mjs`, `tests/worker-access.mjs`, `tests/worker-routes.mjs`,
   `tests/worker-envelope.mjs`, `tests/worker-transport.mjs`, `tests/worker-receipt.mjs`, `tests/worker-transport-test.mjs`:
   check the kit and optional discovery. The core entry adds Windows fixtures. A separate live pilot
   checks a synthetic model request, one fixed controller action and the receipt in a single ephemeral
   thread. *Runs:* local qualification and the live pilot run on the owner's computer by request.
-  The controller checks the sealed local origin, entry file and pinned stand-ins. Before delivery
+  The controller checks the sealed local origin, entry file and pinned stand-ins. The offline
+  stand-in answers the pilot’s preflight for authentication, configuration, budget and
+  integrations with simulated workspace settings and no tool activation. Before delivery
   the simulation compares project and thread responses, settings and history to the fixture.
   The pilot and batch share thread checks and keep execution settings unknown.
+  They retain attributable counters on interruption and invalidate contradictory updates.
+  Batch coverage counts rows with synthetic evidence only.
   The pilot is deferred. The suite simulates the pilot and pruning batch offline and checks
   delivery to a fixed Node child. A separate synthetic trace checks assignment, activity,
   usage, completion and idle for the same thread and turn. For relay it checks a simulated

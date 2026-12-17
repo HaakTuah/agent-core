@@ -191,18 +191,33 @@ export function usageJson(text) {
   return uniqueJson(text, USAGE_DEPTH);
 }
 
-// After a bounded read, check the original spelling of used counters. Keep other JSON fields intact.
-function withWireCounts(text, use) {
-  const invalid = new WeakMap();
+// Plain integer properties need only the normal parse. Check the original spelling where a
+// property could hold a decimal, exponent or negative number, and keep unrelated fields intact.
+export function parseWireCounts(text, counters = wireCounters) {
   try {
-    const parsed = JSON.parse(text, function (key, value, context) {
-      if (wireCounters.has(key) && typeof value === "number" && !/^\d+$/u.test(context.source)) {
+    if (!/"[ \t\r\n]*:[ \t\r\n]*(?:-\d|\d+[.eE])/u.test(text)) return { value: JSON.parse(text) };
+    const invalid = new WeakMap();
+    const value = JSON.parse(text, function (key, value, context) {
+      if (counters.has(key) && typeof value === "number" && !/^\d+$/u.test(context.source)) {
         if (!invalid.has(this)) invalid.set(this, new Set());
         invalid.get(this).add(key);
       }
       return value;
     });
-    return use(parsed, (row, fields) => fields.every(field => !invalid.get(row)?.has(field)));
+    return { value, invalid };
+  } catch {
+    throw new SyntaxError("could not read token counter JSON");
+  }
+}
+
+// Native reports have already passed their size, depth and duplicate-key checks.
+function withWireCounts(text, use) {
+  try {
+    const { value, invalid } = parseWireCounts(text);
+    return use(value, (row, fields) => {
+      const rejected = invalid?.get(row);
+      return !rejected || fields.every(field => !rejected.has(field));
+    });
   } catch { return null; }
 }
 
@@ -210,6 +225,16 @@ export function codexExecEvent(text) {
   const event = usageJson(text);
   if (event?.type !== "turn.completed") return event;
   return withWireCounts(text, (parsed, wire) => wire(parsed.usage, execCounterFields) ? parsed : null);
+}
+
+// Preserve the pilot's optional breakdowns. The turn reader checks their
+// values and consistency, but cannot recover a rounded JSON number.
+export function threadWireTotal(text) {
+  if (usageJson(text)?.method !== "thread/tokenUsage/updated") return null;
+  return withWireCounts(text, ({ params }, wire) => {
+    const total = params?.tokenUsage?.total;
+    return object(total) && wire(total, threadCounters) ? total : null;
+  });
 }
 
 export function usageObservation(text, matches = () => true) {

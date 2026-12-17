@@ -16,43 +16,17 @@ import { installed, readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { entryProblem } from "../scripts/qualify-local.mjs";
 import { guardProcess, guardedEnv } from "../scripts/revision.mjs";
 import { started } from "../scripts/started.mjs";
+import { threadWireTotal } from "../scripts/usage.mjs";
 import { core } from "./qualify-local-fixture.mjs";
-import { configuredSettings, freshThread } from "./worker-context.mjs";
-import { TURN_LIMIT, hasBrief, validId, watchTurn } from "./worker-turn.mjs";
+import { ambient, budget, off, preflight } from "./worker-client.mjs";
+import { usageEvidence, validId, watchTurn } from "./worker-turn.mjs";
 guardProcess();
 
 const windows = process.platform === "win32";
 const scope = "Synthetic controller stamp only. No shell, hooks, project behaviour, staged verdict or release credit.";
-const budget = { enabled: true, limit_tokens: TURN_LIMIT, enforce_limit: true, prefill_token_weight: 1,
-  sampling_token_weight: 1, reminder_at_remaining_tokens: [], reminder_at_context_start: false };
-const off = ["apps", "multi_agent", "multi_agent_v2", "shell_tool", "memory_tool", "web_search_request", "plugins",
-  "image_generation", "computer_use", "browser_use", "js_repl", "code_mode", "memories"];
-const tool = { type: "function", name: "stamp", description: "Mark this synthetic fixture once and return its receipt.",
-  inputSchema: { type: "object", properties: { mark: { type: "string" } }, required: ["mark"], additionalProperties: false } };
-const clientInfo = { name: "fixture_qualification", title: "Fixture qualification", version: "0.1" };
 const empty = a => same(a, []);
 const nonce = () => randomBytes(12).toString("hex");
 function requireThat(ok) { if (!ok) throw new Error(); }
-
-function configuration(c) {
-  requireThat(c.web_search === "disabled" && same(c.features?.rollout_budget, budget)
-    && off.every(name => c.features[name] === false));
-  requireThat(c.chatgpt_base_url == null || ["https://chatgpt.com/backend-api", "https://chatgpt.com/backend-api/"].includes(c.chatgpt_base_url));
-  for (const key of ["mcp_servers", "hooks", "model_providers", "notify",
-    "openai_base_url", "developer_instructions", "instructions", "model_instructions_file"])
-    requireThat(c[key] == null || same(c[key], {}));
-}
-
-function fresh(t, cwd) {
-  return freshThread(t, cwd) && t.gitInfo == null;
-}
-
-function threadSettings(r, cwd) {
-  requireThat(fresh(r.thread, cwd) && r.cwd === cwd && r.modelProvider === "openai"
-    && r.approvalPolicy === "never" && r.sandbox.type === "readOnly" && r.sandbox.networkAccess === false
-    && empty(r.instructionSources) && (empty(r.runtimeWorkspaceRoots) || same(r.runtimeWorkspaceRoots, [cwd])));
-  return configuredSettings(r);
-}
 
 // No string from the worker becomes a filename, file content, command or environment variable.
 // The second nonce exists only after the exact challenge has come back through the tool request.
@@ -69,56 +43,31 @@ function fixture(cwd) {
     check();
     return [{ type: "inputText", text: receipt }];
   }
-  return { brief, stamp, check, matches: p => p.tool === tool.name && p.namespace == null && same(p.arguments, { mark }) };
+  return { brief, stamp, check, matches: p => p.tool === "stamp" && p.namespace == null && same(p.arguments, { mark }) };
 }
 
 function session(cwd, send, end, report) {
   const job = fixture(cwd);
-  const turn = watchTurn();
-  let waiting = 0, threadId, announced, user, callId, result, answered;
-  const ask = (method, params) => {
-    report.stage = method;
-    send({ method, params, id: ++waiting });
-  };
-  ask("initialize", { clientInfo, capabilities: { experimentalApi: true } });
-
-  function reply(id, r) {
-    requireThat(id === waiting && r);
-    if (id === 1) {
-      requireThat(r.platformOs === (windows ? "windows" : "linux"));
-      send({ method: "initialized" });
-      ask("account/read", { refreshToken: false });
-    } else if (id === 2) {
-      requireThat(r.account?.type === "chatgpt" && r.requiresOpenaiAuth === true);
-      ask("config/read", { includeLayers: false, cwd });
-    } else if (id === 3) {
-      configuration(r.config);
-      ask("thread/start", { cwd, ephemeral: true, runtimeWorkspaceRoots: [cwd], selectedCapabilityRoots: [],
-        approvalPolicy: "never", sandbox: "read-only", modelProvider: "openai", dynamicTools: [tool], environments: [] });
-    } else if (id === 4) {
-      Object.assign(report, threadSettings(r, cwd));
-      threadId = r.thread.id;
-      ask("mcpServerStatus/list", { threadId });
-    } else if (id === 5) {
-      requireThat(empty(r.data) && r.nextCursor === null);
-      ask("hooks/list", { threadId });
-    } else if (id === 6) {
-      const [group] = r.data;
-      requireThat(threadId === announced && r.data.length === 1 && group.cwd === cwd && empty(group.hooks)
-        && empty(group.warnings) && empty(group.errors) && empty(fs.readdirSync(cwd)));
-      report.submitted = true;
-      ask("turn/start", { threadId, environments: [], input: [{ type: "text", text: job.brief }] });
-    } else if (id === 7) {
-      turn.start(r.turn);
-      report.stage = "assignment";
-    } else throw new Error();
+  const turn = watchTurn(report.usageEvidence, job.brief);
+  let threadId, requestId, user, callId, result, answered;
+  const setup = preflight(cwd, send, report);
+  function prepare(message) {
+    const ready = setup(message);
+    if (!ready) return;
+    threadId = ready.threadId;
+    requestId = ready.nextId;
+    requireThat(empty(fs.readdirSync(cwd)));
+    report.submitted = true;
+    report.usageEvidence.state = "unknown";
+    report.stage = "turn/start";
+    send({ method: "turn/start", params: { threadId, environments: [], input: [{ type: "text", text: job.brief }] }, id: requestId });
   }
 
   function itemEvent(item, complete) {
     requireThat(validId(item.id));
     if (item.type === "reasoning") return;
     if (item.type === "userMessage") {
-      requireThat(!user && hasBrief(item, job.brief));
+      requireThat(!user);
       if (complete) { user = true; report.stage = "stamp request"; }
     } else if (item.type === "dynamicToolCall") {
       requireThat(user && job.matches(item));
@@ -149,9 +98,6 @@ function session(cwd, send, end, report) {
       return;
     }
     if (method === "item/started" || method === "item/completed") return itemEvent(p.item, method === "item/completed");
-    if (method === "thread/tokenUsage/updated") {
-      return turn.count(p.tokenUsage.total);
-    }
     if (method === "turn/completed") {
       turn.complete(p.turn, answered);
       report.stage = "client exit";
@@ -161,24 +107,27 @@ function session(cwd, send, end, report) {
       "item/reasoning/textDelta"].includes(method));
   }
 
-  function receive({ id, method, result: response, params, error, jsonrpc }) {
+  function receive(message, line) {
+    if (!report.submitted) return prepare(message);
+    const { id, method, result: response, params, error, jsonrpc } = message;
     requireThat(jsonrpc === undefined && error === undefined);
-    if (method === undefined) return reply(id, response);
-    requireThat(response === undefined && (id === undefined || method === "item/tool/call"));
-    if (method === "deprecationNotice" && typeof params.summary === "string"
-      && (params.details == null || typeof params.details === "string")) return;
-    if (method === "warning" && typeof params.message === "string" && params.message.startsWith("Under-development features enabled: rollout_budget.")) return;
-    if (["account/rateLimits/updated", "remoteControl/status/changed"].includes(method)) return;
-    if (method === "thread/started") {
-      requireThat(waiting >= 4 && !announced && fresh(params.thread, cwd));
-      announced = params.thread.id;
+    if (method === undefined) {
+      requireThat(id === requestId && report.stage === "turn/start");
+      turn.start(response.turn);
+      report.stage = "assignment";
       return;
     }
+    requireThat(response === undefined && (id === undefined || method === "item/tool/call"));
+    if (ambient(method, params)) return;
     requireThat(threadId && params.threadId === threadId);
     if (method === "thread/status/changed") return turn.status(params.status, report.submitted, answered);
     if (method === "serverRequest/resolved") return;
     turn.attribute(method, params);
     if (method === "turn/started") return;
+    if (method === "thread/tokenUsage/updated") {
+      requireThat(user);
+      return turn.count(threadWireTotal(line));
+    }
     if (method === "error") {
       report.failure = failure(params.error?.codexErrorInfo);
       throw new Error();
@@ -240,12 +189,13 @@ function controller(launch, client, cwd) {
   const limit = Object.entries(budget).map(([key, value]) => key + "=" + (key.endsWith("_weight") ? "1.0" : JSON.stringify(value))).join(",");
   const args = ["app-server", "--listen", "stdio://", "-c", "features.rollout_budget={" + limit + "}",
     "-c", 'web_search="disabled"', "-c", 'shell_environment_policy.inherit="none"',
-    ...off.flatMap(name => ["-c", "features." + name + "=false"])];
+    ...["shell_tool", ...off].flatMap(name => ["-c", "features." + name + "=false"])];
   return launch(client, args, { cwd, env, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
 }
 
 export async function pilot({ launch, client, revision, temp }) {
-  const report = { scope, revision, status: "unknown", stage: "native client and checkout", submitted: false };
+  const report = { scope, revision, status: "unknown", stage: "native client and checkout",
+    submitted: false, usageEvidence: usageEvidence(false) };
   let cwd, outcome;
   try {
     requireThat(revision && client);
@@ -256,6 +206,7 @@ export async function pilot({ launch, client, revision, temp }) {
     try { fs.rmSync(cwd, { recursive: true }); }
     catch { return { ...report, stage: "cleanup" }; }
   }
+  if (outcome.status === "observed") delete outcome.usageEvidence;
   return outcome;
 }
 
