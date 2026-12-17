@@ -13,6 +13,7 @@ import { brief, CASES } from "../scripts/staged.mjs";
 import { started } from "../scripts/started.mjs";
 import { core } from "./qualify-local-fixture.mjs";
 import { openFixture } from "./worker-fixture.mjs";
+import { controllerReads } from "./worker-reads.mjs";
 import { hash } from "./worker-receipt.mjs";
 import { transport } from "./worker-transport.mjs";
 
@@ -145,6 +146,12 @@ async function rehearse(row, batch) {
     const context = identity(f, row, batch);
     row.commit = context.commit;
     row.base = context.base;
+    if (batch.open === openFixture) {
+      row.stage = "controller";
+      controllerReads(f, batch);
+      row.controllerReads = true;
+      row.stage = "fixture";
+    }
     if (!batch.prepare) {
       check(row.name === "no-floor" ? f.corePackages === null : typeof f.corePackages === "boolean");
       row.corePackages = f.corePackages;

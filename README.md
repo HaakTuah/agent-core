@@ -422,6 +422,14 @@ During setup the kit sees only a local bare origin. Its host checks have no GitH
 repository to query. Before sealing, the project gets its synthetic GitHub address,
 with fetches and pushes still routed to the local repository.
 
+Before starting the child, the controller reads `origin` over file transport and checks
+the advertised `main` against the seal. It checks the stand-ins and their imports against
+HEAD, then invokes the fixed files with Node for the simulated session list, account
+and, for `watcher`, five scheduler queries. Node permits reads under the fixture and
+on Linux its own file descriptors for the file checks. `controllerReads` is true only
+after exact responses and a seal recheck. Failure at `controller` withholds delivery.
+This tests neither the child's tool routing nor its access or ability to push.
+
 The setup uses offline npm with a private home. In a disconnected test environment with
 `CORE_OFFLINE=1`, an optional dedicated `npm_config_cache` can provide the locked packages
 from a preloaded, read-only `_cacache`. Per project, `corePackages` reports whether the
