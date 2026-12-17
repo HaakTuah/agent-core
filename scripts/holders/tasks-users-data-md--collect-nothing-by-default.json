@@ -1,5 +1,7 @@
 {
   "rule": "tasks/users-data.md: Collect nothing by default",
+  "holder": "check: scripts/data-map.mjs, in part",
+  "moment": "task",
   "behind": ["#314"],
   "number": "correction: does not work; outcome: robust; rare harm"
 }

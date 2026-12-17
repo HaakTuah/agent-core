@@ -96,6 +96,8 @@ dots and hyphens, with colons and slashes allowed after the first character. Avo
 and parent segments. Each file is UTF-8 up to 1 MiB. Use at most 256 characters per name
 and 512 per plain-text need.
 
+For personal data the product keeps, [test deletion](data-deletion.md) in the same run.
+
 ## Speed budget
 
 Off until the project chooses a fixed run. Use the existing build or test harness.
