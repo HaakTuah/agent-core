@@ -81,9 +81,13 @@ const detail = (r) => [...(r.bugJob?.steps ?? []), ...r.job.steps].map((s) => `$
 for (const name of ["own-description", "pr-description", "core"]) {
   const flow = parseYaml(fs.readFileSync(path.join(root, `.github/workflows/${name}.yml`), "utf8"));
   const step = flow.jobs[name].steps.find(s => s.env?.PR_CREATED);
-  const flag = (...names) => fill(step.env.PR_HARDENING, { github: { event: { pull_request: { labels: names.map(name => ({ name })) } } } });
+  const from = pull => fill(step.env.PR_HARDENING, { github: { event: { pull_request: pull } } });
+  const flag = (...names) => from({ labels: names.map(name => ({ name })) });
   ok(flag("other", "hardening") === "true" && flag() === "false" && flag("no-hardening", "x,hardening") === "false",
     `${name} passes a boolean for the whole hardening label`);
+  let refused = false;
+  try { from({}); } catch (e) { refused = e.message.includes("no collection"); }
+  ok(refused, `${name} simulation refuses a fixture missing the labels list instead of treating it as empty`);
 }
 {
   const r = run({ head: "notes", draft: false, description: 1 });

@@ -517,7 +517,7 @@ function checks(p, event, sha, { baseSha = "", title = "A change", body = BODY, 
   const hidden = p.isPrivate ? { GH_PRIVATE: p.repo } : {};
   const tokenFor = (grant, caller = null) => !p.isPrivate ? null
     : ask => `test-token:${Object.entries(caller ? capped(granted(ask, grant), grant, caller) : granted(ask, grant)).map(([k, v]) => `${k}=${v}`).join(",")}`;
-  const pull = { number: 1, state: "open", draft, title, body, base: { sha: baseSha, ref: "main" }, head: { sha, ref: "change", repo: { full_name: p.repo } }, user: { login: p.owner } };
+  const pull = { number: 1, state: "open", draft, labels: [], title, body, base: { sha: baseSha, ref: "main" }, head: { sha, ref: "change", repo: { full_name: p.repo } }, user: { login: p.owner } };
   const github = { event_name: event, repository: p.repo, actor: p.owner, server_url: "https://github.com", run_id: "1", token: "", sha,
     base_ref: event === "pull_request" ? "main" : "", head_ref: event === "pull_request" ? "change" : "", ref: event === "pull_request" ? "refs/pull/1/merge" : "refs/heads/main",
     event: event === "pull_request" ? { action, pull_request: pull, repository } : event === "push" ? { ref: "refs/heads/main", before: baseSha, after: sha, repository } : { repository } };
