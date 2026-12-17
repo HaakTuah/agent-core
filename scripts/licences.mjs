@@ -437,9 +437,8 @@ function configShape(config) {
     if (config.scan !== undefined) configScan(config);
   } else if (faults.length) throw new Error(faults[0]);
   if (nothing(config)) throw new Error(NOTHING);
-  for (const key of ["served", "tools", "skip"]) {
-    if (!(config.scan?.[key] ?? []).every((p) => scanPathOk(key, p))) throw new Error(ownMend`the config's "scan.${key}" is not a list of paths in the project. Mend: list each as a path from the project's root`);
-  }
+  const scanFault = faults === null ? null : scanPathsFault(config.scan);
+  if (scanFault) throw new Error(scanFault);
 }
 
 /** The config's keys, each one it knows, its lists each a list of names, and "ships" among them. */
@@ -469,12 +468,19 @@ function configScan(config) {
   if (!s || typeof s !== "object" || Array.isArray(s)) throw new Error(ownMend`the config\'s "scan" is not a JSON object. Mend: write it as one: { "served": [...], "skip": [...] }`);
   const odd = Object.keys(s).filter((k) => !["served", "tools", "skip"].includes(k));
   if (odd.length) throw new Error(ownMend`the config's "scan" holds keys it does not know: ${odd.join(", ")}. Mend: take them out, or correct their spelling`);
-  for (const key of ["served", "tools", "skip"]) {
-    const v = s[key];
-    if (v !== undefined && (!Array.isArray(v) || !v.every((p) => scanPathOk(key, p)))) throw new Error(ownMend`the config's "scan.${key}" is not a list of paths in the project. Mend: list each as a path from the project's root`);
-  }
+  const fault = scanPathsFault(s);
+  if (fault) throw new Error(fault);
   if (!Array.isArray(s.served)) throw new Error(ownMend`the config\'s "scan" does not say what reaches users. Mend: add "served", the folders whose files reach users, or "served": [] if none does`);
   if (!config.audit) throw new Error(ownMend`the config\'s "scan" needs an "audit" to hold what it finds. Mend: name the audit\'s file in "audit"`);
+}
+
+/** The first malformed scan path list and its mend, shared with the sync's weights step. */
+export function scanPathsFault(scan) {
+  for (const key of ["served", "tools", "skip"]) {
+    const paths = scan?.[key];
+    if (paths !== undefined && (!Array.isArray(paths) || !paths.every((p) => scanPathOk(key, p)))) return ownMend`the config's "scan.${key}" is not a list of paths in the project. Mend: list each as a path from the project's root`;
+  }
+  return null;
 }
 
 // (each written as git lists it: "site/" for a folder, never "./site/" or "site//", which would match nothing)

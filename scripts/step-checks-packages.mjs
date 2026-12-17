@@ -4,7 +4,7 @@
 // step names the ones it needs, none runs by itself. It reads only. Node's own modules and git only.
 import { copyAt } from "./workflow-calls.mjs";
 import { licenceConfig } from "./check-configs.mjs";
-import { releaseAge, WAIT } from "./licences.mjs";
+import { releaseAge, scanPathsFault, WAIT } from "./licences.mjs";
 import { addressFaults, audits, codeOf, covers, pinFault, pinRead, servedIn, trackedDigests, unauditedIn } from "./licence-scan.mjs";
 import { MODEL, WEIGHTS, coversWeights, modelFaults } from "./licence-models.mjs";
 import { trackedIn } from "./licence-locks.mjs";
@@ -83,7 +83,10 @@ function addressAsks(p, config, read) {
 // entry that lacks what licence-models.mjs asks of it (its version, publisher and digest), and each address
 // addressAsks reads (#485): the licence check reports what a pull request's base held so, and fails the rest.
 export function weightsHeld(p) {
-  const config = jsonAt(p, licenceConfig(p)), read = config && scanOf(p, config);
+  const configPath = licenceConfig(p), config = jsonAt(p, configPath);
+  const fault = scanPathsFault(config?.scan);
+  if (fault) return `In \`${shown(configPath)}\`, ${fault}`;
+  const read = config && scanOf(p, config);
   if (!read) return null;
   const models = read.entries.filter(coversWeights);
   // project() lists untracked files too. Only tracked files have an index blob to compare.
