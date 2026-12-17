@@ -202,6 +202,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      - limits: 16 MB of gh's answer; 20 s for the read with no sign-in, and 30 s for its process; of each answer only a
        boolean field `private` is taken, from the read with no sign-in only with status 200, all else reading nothing;
      - hostile tests: `tests/host-private-test.mjs`.
+   - a project's release and reporting observations (`scripts/build-parts.mjs`). Limits: one generator result
+     of 16 MiB, one positive safe integer release ID, 1000 assets with SHA-256 digests, a repository name of
+     140 characters and one exact reporting URL. Hostile tests: `tests/build-parts-test.mjs`.
    - what GitHub's API answers, releases and tags, runs and checks, pull requests, whose account holds a repository (the
      workflow's event too) and an account's rights to it: read by `scripts/core-moved.mjs`, `scripts/releases.mjs`,
      `scripts/wait.mjs`, `scripts/stalled.mjs`, `scripts/core-cost.mjs`, `scripts/clean-merges.mjs`,

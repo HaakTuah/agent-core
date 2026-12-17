@@ -1,0 +1,1 @@
+- **17 December 2026, optional checks for a published build.** No action on sync. See `core/setup/build-parts.md` to compare a published asset with the generated list and check a product's reporting link. No job or setting changes.
