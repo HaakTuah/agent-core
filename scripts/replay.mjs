@@ -547,7 +547,7 @@ function checkFreeze(args) {
   const valid = args.includes("--blind")
     ? flags[0] === "--frozen" && /^[0-9a-f]{64}$/u.test(value(args, "--frozen"))
     : flags[0] === "--freeze" && !["--results", "--prices", "--check", "--seed"].some(flag => args.includes(flag));
-  if (!mode || flags.length !== 1 || !valid) fail(own`invalid freeze options. Mend: use --read with --revised and either --freeze before work or --blind --frozen <receiver's SHA-256> at submission`);
+  if (!mode || flags.length !== 1 || !valid) fail(own`invalid freeze options. Mend: use --read with --revised and either --freeze before work or --blind --seed <packet-seed> --frozen <receiver's SHA-256> at submission`);
 }
 
 function main(args) {
@@ -566,6 +566,9 @@ function main(args) {
 function read(args) {
   const repo = repoOf(), seed = value(args, "--seed"), check = value(args, "--check");
   if (args.includes("--lists")) fail(own`--lists is no option: each setup's list of changes is the one ${SETUPS_FILE} on main records. Mend: leave --lists out`);
+  if (args.includes("--frozen") && (!seed || args.filter(a => /^--seed(?:=|$)/u.test(a)).length !== 1)) {
+    fail(own`missing or duplicate packet seed. Mend: supply --seed once with the receiver's separate packet seed`);
+  }
   if (args.includes("--seed") && !seed) fail(own`--seed takes a word. Mend: give the seed after --seed, or leave it out for a random one`);
   if (args.includes("--check") && !(check?.trim() && COMMAND.test(check))) fail(own`--check takes a command on one line. Mend: give the command that runs the checks, quoted, after --check, or leave it out for the quick check each replay's base names`);
   const given = flag => args.includes(flag) ? value(args, flag) ?? "" : null;

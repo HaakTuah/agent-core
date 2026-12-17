@@ -94,14 +94,22 @@ ok(refused(absent) && absent.out.includes("R-line-12"), "a missing revised queue
 ok(refused(noPacket) && !fs.existsSync(path.join(folder, "blind")), "a missing revised queue branch prevents writing any packet", noPacket.out);
 git(queue, "branch", "-m", "line/12");
 ok(refused(report(...both, "--freeze")) && untouched(), "the submitted builds cannot supply their own freeze");
-const wrong = report(...both, "--blind", "--frozen", "0".repeat(64));
+const wrong = report(...both, "--blind", "--seed", "one", "--frozen", "0".repeat(64));
 ok(refused(wrong) && wrong.out.includes("frozen assignments") && untouched(), "the CLI checks the submitted set against the supplied digest", wrong.out);
+// An empty shell expansion can leave --frozen in the packet seed's place.
+for (const args of [["--seed"], [], ["--seed", ""], ["--seed", " "], ["--seed", "-x"],
+  ["--seed", "one", "--seed", "two"], ["--seed", "one", "--seed=two"]]) {
+  const outcome = report(...both, "--blind", ...args, ...checked);
+  ok(refused(outcome) && outcome.out.includes("--seed") && untouched(),
+    `require one explicit packet seed before reservation with ${JSON.stringify(args)}`, outcome.out);
+  if (!untouched()) process.exit(1);
+}
 // These refusals change the copies or output folders. Resolve the unchanged source waves once.
 const waves = wavesOnMain(source, [start, next.start]);
-function packetRefusal(frozen = null) {
+function packetRefusal(frozen = null, seed = "two") {
   const refusal = new Error();
   try {
-    readMode(folder, { blind: true, seed: "two", source, waves, frozen }, message => {
+    readMode(folder, { blind: true, seed, source, waves, frozen }, message => {
       refusal.message = message;
       throw refusal;
     });
@@ -111,6 +119,7 @@ function packetRefusal(frozen = null) {
   }
   return "";
 }
+ok(packetRefusal(digest, null).includes("--seed") && untouched(), "the reader cannot generate a substitute seed for frozen packets");
 // A starts at the same base in either wave. Change just its wave before there is any packet.
 const currentFile = copyFile("A-13"), current = read(currentFile);
 json(currentFile, { ...current, wave: start });

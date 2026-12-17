@@ -576,6 +576,9 @@ function reserveRevised(folder) {
  *  `git diff` alone from the copy's start, and the key in <folder>/blind-key/<id>.json, the letters shuffled from `seed`.
  *  `lists` as readFolder's. The ids written. */
 export function writeBlind(folder, seed, source, lists = null, waves = null, frozen = null) {
+  if (frozen !== null && (typeof seed !== "string" || !seed.trim() || seed.trimStart().startsWith("-"))) {
+    throw new Error("--seed needs a nonempty packet seed that does not start with a hyphen");
+  }
   const byId = packetBuilds(replaysIn(folder, Boolean(waves)), source, lists, waves);
   if (frozen !== null && (!waves || assignmentDigest(byId) !== frozen)) throw new Error("the submissions differ from the frozen assignments");
   if (waves) reserveRevised(folder);
@@ -668,7 +671,8 @@ export function readMode(folder, { blind, seed, source, host, check, freeze = fa
 function blindMode(folder, { seed, source, waves, frozen }, fail) {
   let ids;
   try {
-    ids = writeBlind(folder, seed ?? crypto.randomBytes(16).toString("hex"), source, null, waves, frozen);
+    const packetSeed = frozen === null ? seed ?? crypto.randomBytes(16).toString("hex") : seed;
+    ids = writeBlind(folder, packetSeed, source, null, waves, frozen);
   } catch (e) {
     const reason = shown(String(e.message).split("\n")[0]);
     if (waves) return fail(own`revised blind packets refused (${reason}). Mend: preserve all evidence and withhold the packets. Check assignments and checkpoints with the receiver. Use --read without --blind for observations.`);
