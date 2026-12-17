@@ -60,37 +60,38 @@ const row = { inputTokens: 3000, cacheReadTokens: 1100, cacheCreationTokens: 0, 
 const selected = (counts, isFallback) => wrap("ccusage-codex", { sessionId: directory + "/" + sessionFile, directory, sessionFile,
   ...counts, models: { "gpt-5.2-codex": { ...counts, isFallback } } });
 const codex = selected(row, false);
-ok(line(claude) === "Observed tokens (ccusage Claude session): input 8750, read 1800, written 950, output 600, reasoning unknown, total 9350." &&
-  line(codex) === whole.replace("Codex thread", "ccusage Codex session"),
+const selectionLine = text => !observedLine(text) && observedLine(text, { includeSelections: true });
+ok(line(claude) === "Selected tokens (ccusage Claude, session and completeness unverified): input 8750, read 1800, written 950, output 600, reasoning unknown, subtotal 9350." &&
+  line(codex) === "Selected tokens (ccusage Codex, session and completeness unverified): input 4100, read 1100, written unknown, output 300, reasoning 75, subtotal 4400.",
 "the selected ccusage models counted once, never their overlapping entries or totals");
-const observed = observation(codex);
+const observed = observation(codex)?.selection;
 ok(observed?.groups[0].written === null && observed.counts.written === null && observed.counts.total === 4400 &&
-  observedLine(line(codex)) && !observedLine(line(codex).replace("written unknown", "written 0")),
-"ccusage emits zero for absent Codex cache writes, so both readers keep them unknown and preserve the reported total");
+  selectionLine(line(codex)) && !selectionLine(line(codex).replace("written unknown", "written 0")),
+"ccusage emits zero for absent Codex cache writes, so both readers keep them unknown and preserve the reported subtotal");
 ok([true, "true", "false", null, undefined, 0, {}].every(flag => !line(selected(row, flag))) && line(codex),
 "each selected Codex model requires an explicit false fallback flag");
 const writes = selected({ ...row, inputTokens: 2900, cacheCreationTokens: 100 }, false);
 const missing = selected({ ...row, inputTokens: 4100, cacheReadTokens: 0, reasoningOutputTokens: 0 }, false);
-ok(line(writes).includes("written 100") && observedLine(line(writes)) &&
-  line(missing).endsWith("input 4100, read unknown, written unknown, output 300, reasoning unknown, total 4400.") &&
-  observedLine(line(missing)) && observation(missing).groups[0].fresh === null,
+ok(line(writes).includes("written 100") && selectionLine(line(writes)) &&
+  line(missing).endsWith("input 4100, read unknown, written unknown, output 300, reasoning unknown, subtotal 4400.") &&
+  selectionLine(line(missing)) && observation(missing).selection.groups[0].fresh === null,
 "positive cache writes count once, and defaults for reads and reasoning cannot prove zero or uncached input");
 const zeroOut = selected({ ...row, outputTokens: 0, reasoningOutputTokens: 0, totalTokens: 4100 }, false);
-ok(line(zeroOut).endsWith("output unknown, reasoning unknown, total 4100.") && observedLine(line(zeroOut)) &&
-  !observedLine(line(codex).replace("total 4400", "total unknown")) &&
-  !observedLine(line(codex).replace("input 4100", "input unknown")) &&
-  !observedLine(line(codex).replace("output 300", "output unknown")) &&
+ok(line(zeroOut).endsWith("output unknown, reasoning unknown, subtotal 4100.") && selectionLine(line(zeroOut)) &&
+  !selectionLine(line(codex).replace("subtotal 4400", "subtotal unknown")) &&
+  !selectionLine(line(codex).replace("input 4100", "input unknown")) &&
+  !selectionLine(line(codex).replace("output 300", "output unknown")) &&
   !line(selected({ ...row, outputTokens: 0 }, false)),
 "Codex defaults never hide contradictory counts or allow a public breakdown without the required counters");
 const noCache = wrap(claude.source, { sessionId: expectedId, totalTokens: 8400,
   modelBreakdowns: [{ ...claudeModel, cacheCreationTokens: 0 }] });
-ok(line(noCache).endsWith("input unknown, read 1800, written unknown, output 600, reasoning unknown, total unknown.") &&
-  observedLine(line(noCache)) && !observedLine(line(noCache).replace("written unknown", "written 0")),
+ok(line(noCache).endsWith("input unknown, read 1800, written unknown, output 600, reasoning unknown, subtotal unknown.") &&
+  selectionLine(line(noCache)) && !selectionLine(line(noCache).replace("written unknown", "written 0")),
 "Claude omits defaulted cache counters from its computed total, leaving the input and total uncertain");
 const another = { ...row, inputTokens: 2900, cacheCreationTokens: 100, isFallback: false };
 const twoModels = wrap(codex.source, { ...codex.snapshot, inputTokens: 5900, cacheCreationTokens: 100, cacheReadTokens: 2200,
   outputTokens: 600, reasoningOutputTokens: 150, totalTokens: 8800, models: { ...codex.snapshot.models, another } });
-ok(line(twoModels).includes("written unknown") && line(twoModels).endsWith("total 8800.") && observedLine(line(twoModels)) &&
+ok(line(twoModels).includes("written unknown") && line(twoModels).endsWith("subtotal 8800.") && selectionLine(line(twoModels)) &&
   !line(wrap(codex.source, { ...twoModels.snapshot, cacheCreationTokens: 0, inputTokens: 6000 })) &&
   !line(wrap(claude.source, { ...claude.snapshot, modelBreakdowns: [{ ...claudeModel, isFallback: true }] })),
 "one uncertain model keeps its sum unknown only after the raw totals agree and each model uses the provider's fields");
@@ -101,7 +102,7 @@ for (const e of [thread(), mixed, claude, codex]) {
   const one = line(e);
   ok(one && costMend("text\r\n" + one) === null && !reading(one) && !line({ ...e, expectedId: expectedId.replace("3", "4") }) &&
     !line({ ...e, requested: "high" }) && !line({ ...e, snapshot: { ...e.snapshot, ...account(group).snapshot, ...thread().snapshot } }),
-  e.source + " binds to one expected session, gives no answers or allocation and rejects mixed sources");
+  e.source + " checks the expected ID, gives no answers or allocation and rejects mixed sources");
 }
 ok([null, [], true, {}, thread({}), account(), account(null), account({ totalTokens: null }), wrap("codex-account", { summary: {} }),
   wrap("codex-thread", { rateLimits: {} }), wrap("other", thread().snapshot)].every(v => !line(v)),

@@ -227,35 +227,54 @@ without `noise`, `target`, `mode` or `grown`.
   project builder's start N bytes after it". If the head and the merge differ in the files that measure a
   start, it says to check those figures in review and still checks the named files' sizes.
   The check asks for no count. Estimates, dated records and other wording stay with the reviews.
-- **Session usage from a launcher.** The description takes one observation where available.
-  Without one, use the usual missing-line mark. Running `session-cost.mjs` with no arguments
-  now prints nothing even with local records. It leaves old private tallies alone. Existing PR
-  shares remain historical estimates. Changing branches could assign earlier answers to the
-  next change. The separate `--context` and `--helper` options still use local Claude records.
-  A launcher can pipe one
-  JSON object to `node core/scripts/session-cost.mjs --usage`. Give it `{ source, expectedId, snapshot }`
-  with the intended session or thread UUID from the assignment, independently of the report. Keep
-  that input private. The command uses no credentials, installs nothing and makes no calls.
-  - `codex-thread` takes Codex App Server v2 `thread/tokenUsage/updated` params. It uses the cumulative
-    `tokenUsage.total` alone. For `codex-account` use `snapshot: { threadUsage }` from the
-    `account/usage/read` result. Its thread groups are estimates. Omit account summaries and amounts.
-  - `ccusage-codex` and `ccusage-claude` take an existing selected session report (ccusage 20.1.3,
-    `--id`, `--json --offline --no-cost`). Omit Claude's `entries` to save space. A report based on
-    retained records can shrink. Its duplicate policy differs from the old tally. Each Codex model
-    must have `isFallback: false`. The selected reports can use zero for missing cache counts,
-    and Codex can do the same for input, output and reasoning. Those zeros stay unknown. An
-    uncertain cache count also leaves Claude's computed input and total unknown. Positive counts
-    describe the retained report only. Codex's reported input already includes its cache counts.
-  - Use the newest single snapshot available for that session. Replace its previous line. Never
-    add sources, helpers already included or successive snapshots. Input includes cache reads and
-    writes. Output includes reasoning. Missing counts are unknown. Allowance, API estimates, bills,
-    elapsed time and CI are separate. Missing, mismatched or invalid evidence or input over 1 MiB
-    prints nothing. The usual missing-line mark still works.
-  - The local `observation` function in `usage.mjs` also returns group model and effort where reported.
-    Keep requested settings separate. The public line gives only the source and counts. Associate it
-    with the role, assignment, issue and outcome through the existing work record, including failed
-    attempts and corrections. `core-cost.mjs --cost` counts PRs with a reading but no allocation as
-    “scoped only”. A session total supplies neither an answer count nor the PR's own share.
+- **Session usage from a launcher.** Run `node core/scripts/session-cost.mjs` for one native
+  observation. Without evidence use the usual missing-line mark. Keep inputs private and local
+  to that invocation. The core installs nothing and never calls an account or a usage tool.
+  - A trusted launcher can set `CODEX_THREAD_ID` and `AGENT_CORE_USAGE` for the command alone.
+    Supply the intended thread UUID from the assignment independently of the fresh report.
+    The JSON form is `{ source, expectedId, snapshot }`. A conflicting ID, including a simultaneous
+    `CLAUDE_CODE_SESSION_ID`, disables pickup. For `codex-thread` use Codex App Server v2
+    `thread/tokenUsage/updated` params. Only cumulative `tokenUsage.total` counts. For
+    `codex-account` use `snapshot: { threadUsage }` from `account/usage/read`. These groups
+    are estimates. Omit summaries, daily buckets, amounts and credentials.
+  - For example, a Node launcher with the event's `params` and the assigned `threadId` can
+    call the ordinary command from the project root:
+
+    ```js
+    import { execFileSync } from "node:child_process";
+    const report = { source: "codex-thread", expectedId: threadId, snapshot: params };
+    const line = execFileSync(process.execPath, ["core/scripts/session-cost.mjs"], {
+      env: { CODEX_THREAD_ID: threadId, AGENT_CORE_USAGE: JSON.stringify(report) },
+      encoding: "utf8", stdio: ["ignore", "pipe", "ignore"]
+    }).trim();
+    ```
+
+  - For a larger report or a file selection pipe the same private JSON form to
+    `node core/scripts/session-cost.mjs --usage`. For example, given a selected Claude
+    `snapshot` and the requested `sessionId` from the launcher:
+
+    ```js
+    const report = { source: "ccusage-claude", expectedId: sessionId, snapshot };
+    const line = execFileSync(process.execPath, ["core/scripts/session-cost.mjs", "--usage"], {
+      input: JSON.stringify(report), encoding: "utf8", env: {}, stdio: ["pipe", "pipe", "ignore"]
+    }).trim();
+    ```
+
+    `ccusage-codex` and `ccusage-claude` accept a report the launcher already has from
+    ccusage 20.1.3 (`--id`, `--json --offline --no-cost`). Each Codex model must have
+    `isFallback: false`. Omit Claude's `entries` to save space. **Selected tokens** describe
+    only that file selection. Internal IDs can disagree with filenames, duplicate policies
+    differ and retained records can shrink. Defaults can hide missing cache or other counts
+    even in a positive subtotal. Neither these nor older ccusage lines establish session
+    coverage, replay measurements, effective settings or PR shares.
+  - Replace the last line. Never add sources, successive reports or helpers already included.
+    Input includes cache and output includes reasoning. Missing measurements remain unknown.
+    An invalid report or input over 1 MiB prints nothing. `currentUsage()` in `current-usage.mjs`
+    gives native counts and groups locally. Keep reported model and effort separate from requests.
+    `observation()` in `usage.mjs` puts file results under `selection` alone. The public line
+    omits settings, identifiers and amounts. Historical PR shares and Claude's separate
+    `--context` and `--helper` modes still work. A native observation supplies no answer count,
+    allocation or price. `core-cost.mjs --cost` calls it “scoped only”.
 - **The outcomes:** `outcomes.mjs` and `outcomes-read.mjs`, which the monthly state report leads with: the five
   outcomes the owner named, each by its direct measure or said to have none yet, then what the work cost, read
   through gh from the pull requests, issues and the label `correction` (`roles/shared/inbox.md`, "A correction is

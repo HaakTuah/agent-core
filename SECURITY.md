@@ -508,12 +508,14 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      three times at most) and once sent counted by the API's own count, or by its bytes and its output's limit where
      its answer gives none, so the cap is passed by one request's at most; hostile tests:
      `tests/model-check-test.mjs`.
-   - one observed usage report supplied by a launcher to `scripts/session-cost.mjs --usage`
-     or as the only replay session record for a build (no allocation across builds)
-     (`scripts/usage.mjs`). It matches the intended UUID and emits only a fixed source and token
-     counts. It calls no account and retains no report. Limits: 1 MiB, 200 levels of JSON,
-     80 characters per label and safe nonnegative integers. Hostile tests: `tests/usage-test.mjs`,
-     `tests/session-cost-test.mjs`, `tests/replay-results-test.mjs`.
+   - one launcher report for `scripts/session-cost.mjs` (`scripts/current-usage.mjs`, `scripts/usage.mjs`).
+     A native thread report matches the intended UUID. Only native reports can supply a replay
+     snapshot. Explicit `--usage` also accepts selected file aggregates for the requested UUID,
+     with identity and completeness unverified. Only fixed labels and token counts leave the
+     reader. No external reader or account call, no retained report. Limits: 1 MiB, 200 levels
+     of JSON, 80 characters per label and safe nonnegative integers. Hostile tests:
+     `tests/current-usage-test.mjs`, `tests/usage-test.mjs`, `tests/session-cost-test.mjs`,
+     `tests/replay-results-test.mjs`.
    - a Claude Code session's own record, the transcript whose path the hook's input gives, with tool results and so
      outsiders' text in it, and that input, which Claude Code writes: read by the merge-report hook
      (`scripts/merge-report.mjs`; #1181, #2073), run from `main`'s copy as text, so past the shared reader below, which
