@@ -11,7 +11,6 @@ import { CASES, brief, caseOf, setCase } from "../scripts/staged.mjs";
 import { URL, readGit, sealOf } from "../scripts/staged/scratch.mjs";
 import { simulate, simulatedWorker } from "./worker-batch.mjs";
 import { openFixture } from "./worker-fixture.mjs";
-import { checkFixtureGuard } from "./worker-guard.mjs";
 
 const source = "a".repeat(40);
 const privateText = "private-simulation-data";
@@ -210,6 +209,7 @@ if (process.argv[2] === "--fixture") {
   } finally { removeScratch(kit); }
   console.log("ok   no host route during setup even without readable privacy data");
 
+  const { checkFixtureGuard } = await import("./worker-guard.mjs");
   await checkFixtureGuard("relay", "core");
   await checkFixtureGuard("carried", "lib/core");
 
