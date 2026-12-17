@@ -7,6 +7,7 @@
 //   node tests/evidence-test.mjs
 import fs from "node:fs";
 import path from "node:path";
+import * as trial from "../scripts/builder-trial.mjs";
 import { check, INTRO, MEASURES, MOST, okLine, PAGE, page, section, WIDE } from "../scripts/evidence.mjs";
 import { effect } from "../scripts/pruning-record.mjs";
 import { ROOT } from "../scripts/rules.mjs";
@@ -22,8 +23,20 @@ ok(check(standing) === null, `${PAGE} as it stands: its form is the one --write 
 // ---- a page written from the scripts' output ----
 const written = page(MEASURES.map(m => section(m, m.args("2026-12"), "line one: 3 of 4\n\nline two: 75%\n", "2026-12-01")));
 ok(check(written) === null, "a page written from each script's output passes", check(written) ?? "");
-ok(written.includes("From `node scripts/review-record.mjs --since 2026-11-01`, run on 2026-12-01.") && written.includes("From `node scripts/core-cost.mjs --since 2026-11-01 --cost`, run on 2026-12-01.") && written.includes("From `node scripts/builder-trial.mjs --effort --since 2026-11-20`, run on 2026-12-01."),
-  "each section names its command, its span from the first of the month before, and the day it ran");
+ok(written.includes("From `node scripts/review-record.mjs --since 2026-11-01`, run on 2026-12-01.") && written.includes("From `node scripts/core-cost.mjs --since 2026-11-01 --cost`, run on 2026-12-01."),
+  "the review and cost sections name their commands, their span from the first of the month before, and the day it ran");
+// The deciding reading on #767 used this tip. Later merges on the same day are outside the trial (#2424).
+const tip = "a32b9e76c760638872d6a5a0ac1ae5ba5dee2de1";
+const effort = MEASURES.map(m => m.args("2027-01")).find(args => args.includes("--effort"));
+const merges = [{ sha: "b".repeat(40) }, { sha: tip }, { sha: "c".repeat(40) }];
+ok(written.includes(`From \`node scripts/builder-trial.mjs --effort --since 2026-11-20 --through ${tip}\`, run on 2026-12-01.`),
+  "the monthly report names the full range of the second trial");
+ok(effort.includes("--through") && trial.trialMerges(merges, effort).map(m => m.sha).join() === [tip, merges[2].sha].join(),
+  "from the newest first, keep the deciding merge and earlier ones, excluding later merges");
+ok(effort.includes("--through") && trial.trialMerges([merges[0]], effort, why => why).includes("first-parent")
+  && trial.trialMerges(merges, ["--through"], why => why).includes("first-parent")
+  && trial.trialMerges(merges, []).length === 3,
+  "only an omitted --through leaves the trial open, never a missing commit or a missing SHA");
 const long = section(MEASURES[0], [], Array.from({ length: MOST + 5 }, (_, i) => `row ${i}`).join("\n"), "2026-12-01");
 ok(long.includes(`(5 more lines: run the command to read them)`) && !long.includes(`row ${MOST}`) && check(page(MEASURES.map((m, i) => i ? section(m, m.args("2026-12"), "x", "2026-12-01") : long))) === null,
   "a long output is cut at its mark, the rest counted, and the page still passes");
