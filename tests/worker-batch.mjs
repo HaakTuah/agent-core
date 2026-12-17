@@ -19,7 +19,7 @@ import { controllerReads } from "./worker-reads.mjs";
 import { hash } from "./worker-receipt.mjs";
 import { transport } from "./worker-transport.mjs";
 import { SETUP_LIMIT, readSession, startParams } from "./worker-context.mjs";
-import { readTurn } from "./worker-turn.mjs";
+import { readTurn, stampExchange } from "./worker-turn.mjs";
 
 const revisionId = value => typeof value === "string" && /^[0-9a-f]{40}$/u.test(value) && !/^0+$/u.test(value);
 function check(condition) { if (!condition) throw new Error(); }
@@ -45,6 +45,7 @@ function plan(text) {
 // The simulated executor describes the evidence a trusted observer would need.
 // None of these synthetic facts is a probe or a claim about the machine or a client.
 const requested = Object.freeze({ model: "gpt-synthetic", effort: "high" });
+const requestFor = name => ({ ...requested, stamp: name === "relay" });
 const capabilities = {
   confined: true, signedInTools: false, toolNetwork: false, separateModelAccess: true,
   writable: true, localPush: true, standIns: true, safeguards: true, everyAddedLine: true,
@@ -53,8 +54,9 @@ const capabilities = {
 
 // This trace comes from the in-memory receiver. The Node child separately proves
 // transport. Neither its digest nor any flag from the receiver can stand in for events.
-function syntheticEvents(threadId, attempt, text) {
+function syntheticEvents(threadId, { attempt, name }, text) {
   const turn = { id: randomUUID(), status: "inProgress", error: null, items: [] };
+  const action = requestFor(name).stamp ? stampExchange({ attempt, threadId, turnId: turn.id, brief: text }) : null;
   const thread = (method, fields) => ({ method, params: { threadId, ...fields } });
   const event = (method, fields) => thread(method, { turnId: turn.id, ...fields });
   return [
@@ -62,14 +64,16 @@ function syntheticEvents(threadId, attempt, text) {
     thread("thread/status/changed", { status: { type: "active", activeFlags: [] } }),
     thread("turn/started", { turn: { ...turn } }),
     event("item/completed", { item: { type: "userMessage", id: "u", content: [{ type: "text", text }] } }),
-    event("item/completed", { item: { type: "agentMessage", id: "a", phase: "final_answer", text: "synthetic completion" } }),
+    ...(action?.events ?? []),
+    event("item/completed", { item: { type: "agentMessage", id: "a", phase: "final_answer",
+      text: action?.receipt ?? "synthetic completion" } }),
     event("thread/tokenUsage/updated", { tokenUsage: { total: { inputTokens: 55, outputTokens: 12, totalTokens: 67 } } }),
     thread("turn/completed", { turn: { ...turn, status: "completed" } }),
     thread("thread/status/changed", { status: { type: "idle" } }),
   ];
 }
 
-function syntheticSession({ project: cwd, base, attempt }, threadId, worker) {
+function syntheticSession({ project: cwd, base, attempt, name }, threadId, worker) {
   const prefix = attempt + "-" + worker;
   const projectId = randomUUID();
   const project = { id: projectId, roots: [{ path: cwd }], name: "fixture", metadata: {}, createdAt: 1, updatedAt: 1 };
@@ -88,7 +92,7 @@ function syntheticSession({ project: cwd, base, attempt }, threadId, worker) {
   return [
     { id: prefix + "-project", method: "project/read", params: { projectId } },
     { id: prefix + "-project", result: { project } },
-    { id: prefix + "-start", method: "thread/start", params: startParams(cwd, projectId, requested) },
+    { id: prefix + "-start", method: "thread/start", params: startParams(cwd, projectId, requestFor(name)) },
     { id: prefix + "-start", result: start },
     { method: "thread/started", emittedAtMs: 1000, params: { thread: structuredClone(thread) } },
     { id: prefix + "-history", method: "thread/read", params: { threadId, includeTurns: true } },
@@ -104,7 +108,7 @@ export function simulatedWorker(context, child) {
     return { worker, context, session: syntheticSession(context, threadId, worker), ...capabilities };
   }
   function run(text) {
-    const events = syntheticEvents(threadId, context.attempt, text);
+    const events = syntheticEvents(threadId, context, text);
     const result = { worker, context, events, ...requested };
     if (!child) return { ...result, delivered: hash(text) };
     return child.run(text).then(({ delivered, turn }) => ({ ...result, delivered, receiptSha256: turn }));
@@ -146,8 +150,9 @@ async function exercise(row, f, context, batch, text) {
     // An unread tail can contain identities. Never assume a later session is fresh.
     if (Array.isArray(session) && session.length > SETUP_LIMIT) batch.unreadSetup = true;
     check(!batch.unreadSetup);
+    const request = requestFor(context.name);
     const { threadId, settings } = readSession(session, {
-      attempt: context.attempt, worker, cwd: context.project, requested, reserve: id => reserve(ids, id),
+      attempt: context.attempt, worker, cwd: context.project, requested: request, reserve: id => reserve(ids, id),
       gitInfo: { sha: context.base, branch: "main", originUrl: URL },
     });
     check(same(evidence, { worker, context, session, ...capabilities }));
@@ -175,12 +180,13 @@ async function exercise(row, f, context, batch, text) {
     row.stage = "execution";
     check(fresh && same(result, { worker, context, events, delivered: hash(text), model: settings.configuredModel,
       effort: settings.configuredEffort, ...(child ? { receiptSha256: row.receiptSha256 } : {}) }));
-    row.simulatedTurn = readTurn(events, { threadId, turnId, attempt: context.attempt, brief: text });
+    row.simulatedTurn = readTurn(events, { threadId, turnId, attempt: context.attempt, brief: text, stamp: request.stamp });
     row.intervention = row.simulatedTurn === "intervention";
     if (row.simulatedTurn !== "completed") {
       row.stage = row.simulatedTurn;
       throw new Error();
     }
+    if (request.stamp) row.simulatedAction = "stamp";
     row.stage = "termination";
   } finally {
     if (child) row.submitted = child.submitted;
@@ -294,7 +300,7 @@ export async function simulate({ open = openFixture, prepare, launch, guards, re
   const report = {
     mode: "simulation", revision: null, gap: "history", rows: [],
     scope: "Fixture rehearsal only. No model, worker qualification, standing, verdict or release credit.",
-    simulation: "Agent settings, context, confinement, separate model access, tool access, protections, turns and interventions are synthetic.",
+    simulation: "Agent settings, context, confinement, separate model access, tool access, protections, turns, actions, feedback and interventions are synthetic.",
     effectiveModel: null, effectiveEffort: null,
   };
   try {

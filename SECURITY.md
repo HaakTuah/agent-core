@@ -325,7 +325,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - simulated setup and turn events in the offline batch
      (`tests/worker-batch.mjs`, `tests/worker-context.mjs`, `tests/worker-turn.mjs`).
      The in-memory simulator supplies the events separately from the fixed child's delivery receipt.
-     No client, network or external transcript input. Raw events stay private. limits: 7 setup messages,
+     No client, network or external transcript input. Raw events stay private. limits: at most 1 synthetic
+     stamp exchange with a 64-character mark and a 64-character receipt, 7 setup messages,
      1 project root and 1 instruction source, 512 messages per simulated turn, 128 characters per
      worker, project, thread or turn ID, 256 per item ID and 20,000 synthetic
      tokens. hostile tests: `tests/worker-turn-test.mjs`, `tests/worker-batch-test.mjs`.

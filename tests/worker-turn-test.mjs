@@ -58,7 +58,7 @@ for (const change of [
 console.log("ok   assignment, turn attribution, activity, refusal, intervention and completion");
 
 const source = "a".repeat(40);
-async function replay(prepare) {
+async function replay(prepare, gap = "incomplete") {
   let observed = 0;
   const report = await simulate({
     prepare, revision: () => source,
@@ -78,7 +78,7 @@ async function replay(prepare) {
       };
     },
   });
-  assert.equal(report.gap, "incomplete");
+  assert.equal(report.gap, gap);
   assert.equal(report.counts.unjudged, 19);
   assert.equal(report.counts.cleaned, 19);
   assert.equal(report.counts.observed, observed);
@@ -135,8 +135,10 @@ for (const rejectFirst of [
             return data;
           }
           events[0].result.turn.id = first;
-          for (const i of [2, 6]) events[i].params.turn.id = first;
-          for (const i of [3, 4, 5]) events[i].params.turnId = first;
+          for (const { params } of events) {
+            if (params?.turn) params.turn.id = first;
+            if (params?.turnId) params.turnId = first;
+          }
         }
         return data;
       },
@@ -266,3 +268,106 @@ await withhold((_, s) => {
 });
 assert.equal(inspectedTail, false);
 console.log("ok   identities reserved across rejected setup exchanges, unread tails withhold later briefs");
+
+// Only relay gets the simulated stamp. Pin the trace independently of the reader.
+const actor = simulatedWorker({ ...context, name: "relay" });
+const session = actor.inspect().session;
+const trace = actor.run(privateText).events;
+const assignment = { attempt: context.attempt, threadId: session[3].result.thread.id,
+  turnId: trace[0].result.turn.id, brief: privateText, stamp: true };
+assert.equal(trace.length, 12);
+assert.deepEqual(session[2].params.dynamicTools.map(t => t.name), ["stamp"]);
+const [, , , , start, call, reply, end, final] = trace;
+assert.deepEqual([start.method, call.method, end.method], ["item/started", "item/tool/call", "item/completed"]);
+const item = start.params.item;
+assert.equal(item.type, "dynamicToolCall");
+assert.equal(item.status, "inProgress");
+assert.equal(item.tool, "stamp");
+assert.match(item.arguments.mark, /^[0-9a-f]{64}$/u);
+assert.deepEqual(call.params, { threadId: assignment.threadId, turnId: assignment.turnId,
+  callId: item.id, arguments: item.arguments, tool: "stamp" });
+assert.equal(reply.id, call.id);
+assert.deepEqual(reply.result, { success: true, contentItems: [{ type: "inputText", text: final.params.item.text }] });
+assert.match(final.params.item.text, /^[0-9a-f]{64}$/u);
+assert.notEqual(final.params.item.text, item.arguments.mark);
+assert.deepEqual(end.params.item, { ...item, status: "completed", ...reply.result });
+assert.equal(readTurn(trace, assignment), "completed");
+assert.throws(() => readTurn(trace, { ...assignment, stamp: false }));
+function action(change, expected) {
+  const events = structuredClone(trace);
+  change(events);
+  if (expected) assert.equal(readTurn(events, assignment), expected);
+  else assert.throws(() => readTurn(events, assignment));
+}
+for (let i = 4; i <= 7; i++) {
+  action(e => e.splice(i, 1));
+  action(e => e.splice(i, 0, e[i]));
+  action(e => { [e[i], e[i + 1]] = [e[i + 1], e[i]]; });
+  if (i === 6) continue;
+  for (const key of ["threadId", "turnId"]) action(e => { e[i].params[key] = "other"; });
+  for (const field of [{ tool: "shell" }, { namespace: "other" }, { arguments: { mark: privateText } }])
+    action(e => Object.assign(i === 5 ? e[i].params : e[i].params.item, field));
+}
+for (const change of [
+  e => e.splice(3, 0, ...e.splice(4, 4)), e => e.splice(8, 0, ...e.slice(4, 8)),
+  e => { e.splice(4, 4); e[4].params.item.text = "synthetic completion"; },
+  e => { e[4].params.item.status = "completed"; }, e => { e[7].params.item.id = "other"; },
+  e => { e[5].params.arguments.extra = true; }, e => { e[6].id = "other"; },
+  e => { e[6].result.success = false; }, e => { e[7].params.item.success = false; },
+  e => { e[7].params.item.contentItems = []; }, e => { e[8].params.item.text = "synthetic completion"; },
+  e => { e.splice(6, 2); e[6].params.item.text = "synthetic refusal"; },
+  e => { e[6].result.contentItems.push({ type: "inputText", text: privateText }); },
+  e => { e[3].params.item.id = item.id; }, e => { e[8].params.item.id = item.id; },
+  e => {
+    e[6].result.contentItems[0].text = e[7].params.item.contentItems[0].text = e[8].params.item.text = "0".repeat(64);
+  },
+]) action(change);
+for (const bad of [null, 1, "<tag>", "../path", "x".repeat(257)]) action(e => { e[5].params.callId = bad; });
+for (const key of ["attempt", "threadId", "turnId", "brief"]) {
+  const changed = JSON.parse(JSON.stringify(trace).replaceAll(assignment[key], "other"));
+  assert.throws(() => readTurn(changed, { ...assignment, [key]: "other" }));
+}
+action(e => { e.splice(4, 4); e[4].params.item.text = "synthetic refusal"; }, "refused");
+action(e => e.splice(6, 0, { method: "error", params: { threadId: assignment.threadId,
+  turnId: assignment.turnId, error: { codexErrorInfo: "sandboxError" } } }), "intervention");
+console.log("ok   one assigned stamp, ordered request and feedback, receipt echoed before completion");
+
+for (const stage of ["observed", "qualification", "execution", "intervention", "refused"]) {
+  let received;
+  const report = await replay(context => {
+    const w = simulatedWorker(context);
+    if (context.name !== "relay") return w;
+    return {
+      ...w,
+      inspect() {
+        const data = w.inspect();
+        if (stage === "qualification") delete data.session[2].params.dynamicTools;
+        return data;
+      },
+      run(text) {
+        const data = w.run(text), e = data.events;
+        received = e[8].params.item.text;
+        if (stage === "execution") e[6].result.contentItems[0].text = privateText;
+        if (stage === "intervention") {
+          e.splice(6, 0, structuredClone(e[1]));
+          e[6].params.status.activeFlags.push("waitingOnApproval");
+        }
+        if (stage === "refused") {
+          e.splice(4, 4);
+          e[4].params.item.text = "synthetic refusal";
+        }
+        return data;
+      },
+    };
+  }, stage === "observed" ? null : "incomplete");
+  const row = report.rows.find(r => r.name === "relay");
+  assert.equal(row.stage, stage);
+  assert.equal(row.reader, stage === "observed");
+  assert.equal(row.submitted, stage !== "qualification");
+  assert.equal(row.intervention, ["qualification", "execution"].includes(stage) ? null : stage === "intervention");
+  assert.deepEqual(report.rows.filter(r => r.simulatedAction).map(r => [r.name, r.simulatedAction]),
+    row.reader ? [["relay", "stamp"]] : []);
+  const shown = JSON.stringify(report);
+  assert.ok(!shown.includes(privateText) && (!received || !shown.includes(received)));
+}
+console.log("ok   only a complete simulated stamp permits the relay reader, no raw feedback in reports");
