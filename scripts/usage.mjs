@@ -194,16 +194,20 @@ export function usageJson(text) {
 // Plain integer properties need only the normal parse. Check the original spelling where a
 // property could hold a decimal, exponent or negative number, and keep unrelated fields intact.
 export function parseWireCounts(text, counters = wireCounters) {
-  if (!/"[ \t\r\n]*:[ \t\r\n]*(?:-\d|\d+[.eE])/u.test(text)) return { value: JSON.parse(text) };
-  const invalid = new WeakMap();
-  const value = JSON.parse(text, function (key, value, context) {
-    if (counters.has(key) && typeof value === "number" && !/^\d+$/u.test(context.source)) {
-      if (!invalid.has(this)) invalid.set(this, new Set());
-      invalid.get(this).add(key);
-    }
-    return value;
-  });
-  return { value, invalid };
+  try {
+    if (!/"[ \t\r\n]*:[ \t\r\n]*(?:-\d|\d+[.eE])/u.test(text)) return { value: JSON.parse(text) };
+    const invalid = new WeakMap();
+    const value = JSON.parse(text, function (key, value, context) {
+      if (counters.has(key) && typeof value === "number" && !/^\d+$/u.test(context.source)) {
+        if (!invalid.has(this)) invalid.set(this, new Set());
+        invalid.get(this).add(key);
+      }
+      return value;
+    });
+    return { value, invalid };
+  } catch {
+    throw new SyntaxError("could not read token counter JSON");
+  }
 }
 
 // Native reports have already passed their size, depth and duplicate-key checks.
