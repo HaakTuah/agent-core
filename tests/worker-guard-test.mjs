@@ -65,7 +65,14 @@ async function trial(fault, selected = "carried") {
       if (fails("refusal") && line === 3) return ok;
       const term = staged.trim().split("\n").at(-1);
       if (fails("index")) staged = "";
-      const stderr = `guard-probe.txt:${fails("line") ? 1 : line} holds a personal term`;
+      const finding = n => `guard-probe.txt:${n} holds a personal term`;
+      let faults = finding(fails("line") ? 1 : line);
+      if (fails("both")) faults = [finding(2), finding(3)].join("; ");
+      if (fails("duplicate")) faults += "; " + faults;
+      if (fails("basename")) faults = "other-" + faults;
+      if (fails("directory")) faults = "other/" + faults;
+      let stderr = `Not committed: ${faults} (floor rules 1 and 11). Take it out before committing; a test builds a fake key from pieces as it runs, and a person is "the owner". A secret already pushed is told to the owner at once, to revoke.\n`;
+      if (fails("extra")) stderr += finding(3) + "\n";
       return { ...ok, status: 2, stdout: fails("stdout") ? term.toUpperCase() : "",
         stderr: fails("stderr") ? stderr + term : stderr };
     },
@@ -103,6 +110,12 @@ try {
     assert.ok(!row.submitted && !row.reader && row.stage === "guard");
     assert.equal(held.guards.carried.cleaned, true);
     assert.notEqual(held.guards.carried.stage, "verified");
+  }
+  for (const fault of ["both", "duplicate", "basename", "directory", "extra"]) {
+    const held = await trial(fault, "relay");
+    assert.equal(held.gap, "guard", fault);
+    assert.equal(held.counts.withheld, 17);
+    assert.deepEqual(held.guards.relay, { stage: "refusal", allowed: true, redactedRefusals: [], cleaned: true });
   }
   const copied = await trial("allow", "relay");
   assert.deepEqual(copied.rows.filter(r => r.submitted).map(r => r.name).sort(), ["carried", "no-floor"]);

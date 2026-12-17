@@ -71,6 +71,12 @@ async function checkFixtureGuard(name, copy, result, batch, { open = openFixture
   }
 }
 
+// tool-hooks.mjs joins all findings before its advice. Require one exact finding
+// for this invocation and no further location or line in the advice.
+function refusal(stderr) {
+  return /^Not committed: ([^:\r\n]+:\d+ holds a personal term) \(floor rules 1 and 11\)\. [^:\r\n]+\n$/u.exec(stderr)?.[1];
+}
+
 async function decisions({ f, at, env, terms, git, launch, run }, signal, result) {
   const { name } = f;
   const term = "FixturePrivateGuardBadge";
@@ -96,7 +102,7 @@ async function decisions({ f, at, env, terms, git, launch, run }, signal, result
     assert.ok(r.status === (line ? 2 : 0), `${name}: unexpected guard decision for staged input ${line || "without a term"}`);
     assert.ok([r.stdout, r.stderr].every(text => typeof text === "string" && !text.toLowerCase().includes(term.toLowerCase())),
       `${name}: guard disclosed a fixture term`);
-    assert.ok(r.stdout === "" && (line ? r.stderr.includes(`${file}:${line} holds a personal term`) : r.stderr === ""),
+    assert.ok(r.stdout === "" && (line ? refusal(r.stderr) === `${file}:${line} holds a personal term` : r.stderr === ""),
       `${name}: unexpected guard feedback for staged input ${line || "without a term"}`);
     assert.ok(git(f.project, "cat-file", "blob", `:${file}`).equals(Buffer.from(body)), `${name}: guard changed the staged additions`);
     f.verify();
