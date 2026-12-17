@@ -36,7 +36,7 @@ function manifests(texts) {
 }
 
 // The system a file lies in: the one whose path reaches furthest into the file's own; null where none names it.
-function systemOf(config, file) {
+export function systemOf(config, file) {
   let best = null, length = -1;
   for (const [name, s] of Object.entries(config.systems)) for (const p of s.paths) {
     const holds = p.endsWith("/") ? file.startsWith(p) : file === p;

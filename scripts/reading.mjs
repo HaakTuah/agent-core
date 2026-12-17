@@ -25,7 +25,9 @@
 //
 //   node core/scripts/reading.mjs <role> [--tool <t>]... [--kind <k>]... [--issue <n or an inbox file>] [--path <p>]...
 //   node core/scripts/reading.mjs <role> --changed [<base>]   for the paths changed since <base> (where the branch
-//                                                             left origin/main); with --line, the line
+//                                                             left origin/main); with --issue too, compare
+//                                                             changed systems with its Systems: line.
+//                                                             With --line, only the line
 //                                                             "Read for it:" for the pull request's description
 //   node core/scripts/reading.mjs --kinds                     each kind, with the files it calls for
 //   node scripts/reading.mjs --check                          in the core: every module and role says when it is read
@@ -429,7 +431,7 @@ export const SHAPE_KIT = "checks/shape.json";
 export const where = manifest => rowNames(manifest) ?? SHAPE_KIT;
 
 const UNREAD_SUITE = Symbol("test suite exceeds the reading limit");
-const TEST_CONFIG_BYTES = 1 << 20;
+export const TEST_CONFIG_BYTES = 1 << 20;
 // Just the shape check's "tests" pathspecs. An oversized config was unread, rather than missing or malformed.
 export function testSpecs(manifest, read, size = null) {
   const at = where(manifest ?? read("AGENTS.md"));
@@ -692,16 +694,17 @@ function issue(dir, which) {
   const repo = process.env.GITHUB_REPOSITORY || /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/u.exec(origin)?.[1] || /\/git\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/u.exec(origin)?.[1];
   if (!repo || !/^[\w.-]+\/[\w.-]+$/u.test(repo) || repo.split("/").some(part => /^\.+$/u.test(part))) return null;
   const r = spawnSync("gh", ["api", `repos/${repo}/issues/${which}`], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 });
-  try { const got = JSON.parse(r.status === 0 ? r.stdout : "null"); return got && { labels: (got.labels ?? []).map(l => String(l?.name ?? "")), body: String(got.body ?? "") }; } catch { return null; }
+  try { const got = JSON.parse(r.status === 0 ? r.stdout : "null"); return got && { labels: (got.labels ?? []).map(l => String(l?.name ?? "")), body: typeof got.body === "string" ? got.body : null }; } catch { return null; }
 }
 
 const many = (argv, flag) => argv.flatMap((a, i) => (a === flag && argv[i + 1] !== undefined && !argv[i + 1].startsWith("--") ? [argv[i + 1]] : []));
 // The task the arguments give: its kinds ([{ kind, why }]), the files its issue names, its paths, and what to note.
 function taskOf(argv, dir, lib, self) {
-  const kinds = kindsOf(lib), notes = [], given = many(argv, "--kind").map(k => ({ kind: k, why: `the kind ${k}` })), named = [];
+  const kinds = kindsOf(lib), notes = [], issues = [], given = many(argv, "--kind").map(k => ({ kind: k, why: `the kind ${k}` })), named = [];
   for (const k of given) if (!kinds.has(k.kind)) notes.push(`no module is read for the kind "${k.kind}" (${self} --kinds lists them)`);
   for (const which of many(argv, "--issue")) {
     const got = issue(dir, which);
+    issues.push(got?.body);
     if (!got) { notes.push(`the issue ${which} could not be read: give its kinds with --kind (${self} --kinds lists them)`); continue; }
     given.push(...got.labels.filter(l => kinds.has(l)).map(l => ({ kind: l, why: `the kind ${l}, the issue's label` })));
     for (const word of asked(got.body)) {
@@ -711,7 +714,7 @@ function taskOf(argv, dir, lib, self) {
       else if (WORD.test(word)) notes.push(`the issue names "${word}" under "What to read", which is no kind or file of the core`);
     }
   }
-  return { kinds: given, named, notes };
+  return { kinds: given, named, notes, issues };
 }
 
 // Read hand-given paths and Git's path list separately. An explicit path may not exist yet. Changed paths also
@@ -829,8 +832,19 @@ async function main(argv) {
   const held = new Set([...got.start, ...(got.loaded ?? []), ...got.task.map(c => c.file)]);
   got.task.push(...required.filter(c => !held.has(c.file)));
   print(role, got, at, tools.length > 0, changedNotes(argv, { diff, prefix, config, self }, task.notes));
+  if (argv.includes("--changed")) await reportSystems(dir, core, diff, task.issues);
   return 0;
 }
+// A missing report never blocks the reading or changes the machine-readable description line.
+async function reportSystems(dir, { manifest, prefix }, diff, issues) {
+  try {
+    const { systemReport } = await import("./system-coverage.mjs");
+    const at = where(manifest ?? regular(dir, "AGENTS.md"));
+    const text = at.startsWith("/") ? null : regular(dir, at);
+    console.log(systemReport(text, diff && ownOf(diff, prefix), issues));
+  } catch { console.log("Changed systems: report unavailable. Review the shape config, changed paths and issue together."); }
+}
+
 function changedNotes(argv, { diff, prefix, config, self }, notes) {
   if (argv.includes("--changed") && diff === null) notes.push("the changed paths could not be read from git: give each with --path");
   if (prefix && argv.includes("--changed") && !config) notes.push(`no path of this project's own has a kind: to have a changed screen or the like call its module, name each folder in ${OWN[0]} as { "paths": { "<folder>/": "<kind>" } } (${self} --kinds lists the kinds)`);
@@ -858,5 +872,6 @@ if (direct()) {
   // (an error it does not catch fails with its mend, mend.mjs imported late as guards.mjs is: from stdin, as the start
   // hook runs it, nothing stands beside it)
   if (process.argv[1] !== "-") (await import("./mend.mjs")).guard(import.meta.url);
-  process.exitCode = await main(process.argv.slice(2));
+  // The optional report loads the shape reader, which imports this module. Let this module finish loading first.
+  main(process.argv.slice(2)).then(code => { process.exitCode = code; });
 }

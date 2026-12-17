@@ -1,5 +1,6 @@
 {
   "rule": "tasks/code-shape.md: Adding a thing of a known kind touches one place",
+  "holder": "check: scripts/reading.mjs, in part",
   "behind": [
     "#310"
   ],

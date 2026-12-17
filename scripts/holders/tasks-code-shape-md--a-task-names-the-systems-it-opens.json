@@ -1,5 +1,6 @@
 {
   "rule": "tasks/code-shape.md: A task names the systems it opens",
+  "holder": "check: scripts/reading.mjs, in part",
   "behind": [
     "#310"
   ],

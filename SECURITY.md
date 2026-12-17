@@ -65,7 +65,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      them, which read only regular files in real folders of the checkout's own, a pipe or device as no file and a link
      at any depth refused with its mend, and the first tries the changed paths on the path patterns within 16 million steps for each
      reading, a run of it or a pull request's description, each with a budget of its own, past which every pattern
-     left matches), the shape check (`scripts/shape.mjs`, its files as the branch holds them through
+     left matches), its report on changed systems (`scripts/system-coverage.mjs`, the shape config up to
+     1,048,576 bytes, 65,536 characters per issue and 16,777,216 path and issue comparisons,
+     with only plain names and places from the config shown), the shape check (`scripts/shape.mjs`, its files as the branch holds them through
      `scripts/shape-files.mjs`, a link or what lies under one as no file, and each file of code by its reader through
      `scripts/shape-readers.mjs`: `scripts/code-shape.mjs`, `scripts/shape-csharp.mjs` and `scripts/shape-python.mjs`,
      and on the parser `scripts/javascript-functions.mjs`, `scripts/csharp-tree.mjs` and `scripts/python-tree.mjs`,
@@ -110,7 +112,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      answer, and a list of 3,000 files or more, which GitHub may cut, not read, the reading said unread; hostile tests: a file for each reader, `tests/hostile-pr-changes-pure-sync-test.mjs`, `tests/hostile-pr-changes-comment-only-test.mjs`, `tests/hostile-pr-changes-select-test.mjs`, `tests/hostile-pr-changes-copy-tree-test.mjs`, `tests/hostile-pr-changes-manifest-differences-test.mjs`, `tests/hostile-pr-changes-read-total-test.mjs`, `tests/hostile-pr-changes-reading-test.mjs` and `tests/hostile-pr-changes-shape-test.mjs`, for the
      shape check's readers' own limits (a file past the largest, a tree past its nodes, a grammar past its time, a file that never closes)
      `tests/code-shape-functions-test.mjs`, `tests/shape-readers-csharp-test.mjs` and `tests/shape-readers-python-test.mjs`,
-     for the audit report `tests/dose-test.mjs` and `tests/audit-record-test.mjs`, for the
+     for changed systems `tests/system-coverage-test.mjs`, for the audit report `tests/dose-test.mjs` and `tests/audit-record-test.mjs`, for the
      rules file and the config `tests/select-test.mjs`, for C# `tests/select-csharp-held-test.mjs`,
      `tests/select-csharp-msbuild-test.mjs`, `tests/select-csharp-unsure-test.mjs` and, timed,
      `tests/select-csharp-slow-test.mjs`, for the entries' numbers, `tests/pr-description-entries-test.mjs`, and for the look's reader
