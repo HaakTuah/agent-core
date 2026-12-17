@@ -40,6 +40,8 @@
 # Each job of the suites, eight on Linux and fifteen on Windows on each Node, the network's on both, and the upgrade
 # test, are measured against a time mark (the "suites" of .github/shape.json, by scripts/shape.mjs), which a job past
 # it says as a warning and never fails on (tasks/tests.md, "A time mark measures and never fails"; #733, point 5).
+# A separate warning measures from before checkout through the last test or check, including setup and mutation, and
+# names the job and its limit past 70% of timeout-minutes, whenever the runner reaches the warning step (#1954).
 # On a pull request each job runs only the suites its change can reach, against the merge's first parent, its base, and
 # says on its summary what it ran; a push to main, the hourly run, a start by hand and a re-run run every suite
 # (scripts/select.mjs; tasks/tests.md, "A pull request runs the tests its change can reach"), but a push's first run
@@ -181,7 +183,7 @@ jobs:
   # test failing for another cause may end early, so the figures of such a part are read again when it passes).
   # Beside them the upgrade job, which takes longer; #387, #405, #411, #424, #425, #489, #504, #540, #514, #1213)
   suites:
-    name: suites (${{ matrix.os }}, ${{ matrix.parts }}${{ matrix.node == '.node-least' && ', the least Node' || '' }})
+    name: &suites_name suites (${{ matrix.os }}, ${{ matrix.parts }}${{ matrix.node == '.node-least' && ', the least Node' || '' }})
     needs: [moved, pick]
     # (no run on a draft, #733, point 2; the hourly one only where main moved; a start by hand that names parts only
     # where they were picked and take a job here, #954)
@@ -213,17 +215,26 @@ jobs:
     # And the Linux job that also runs the base's step on a pull request, third on the pin: the step's own
     # limit, 7, added to the 15 its suites have on a push, so the step never takes their time, since a change that made
     # the whole part run took about 9.5 minutes there beside the step's 5 and was cancelled past 15 twice; #2219)
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 30 || (matrix.os == 'ubuntu-latest' && matrix.node == '.node-version' && github.event_name == 'pull_request' && (matrix.strength && 30 || matrix.parts == 'third' && 22) || 15) }}
+    timeout-minutes: &suites_timeout ${{ matrix.os == 'windows-latest' && 30 || (matrix.os == 'ubuntu-latest' && matrix.node == '.node-version' && github.event_name == 'pull_request' && (matrix.strength && 30 || matrix.parts == 'third' && 22) || 15) }}
     # (on Linux, but in the part network, each step runs with the network cut off, loopback still up, so a test that
     # reaches it fails there, saying its mend where its output shows the fetch refused, or stalls until its time runs
     # out; a step that must reach it names its own shell, bash, and
     # tests/workflows-test.mjs holds which those are: the installs, the tools' fetches, the selection, the registry's
     # lookups and the base's fetch, the week's wait on each new package, and the fetches of the code scan's wheels and of
-    # Betterleaks' archive for their tests; scripts/offline.sh; #770, #772)
+    # Betterleaks' archive for their tests. Job timing uses bash even if the checkout is unavailable (#1954).
+    # scripts/offline.sh; #770, #772)
     defaults:
       run:
         shell: ${{ matrix.os == 'ubuntu-latest' && matrix.parts != 'network' && format('bash {0}/scripts/offline.sh {{0}}', github.workspace) || 'bash' }}
     steps:
+      - &job_start
+        name: Start the job timer
+        id: job_start
+        continue-on-error: true
+        shell: bash
+        run: |
+          started=$(date +%s)
+          printf 'seconds=%s\n' "$started" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -477,6 +488,24 @@ jobs:
           STRENGTH_BASE: origin/${{ github.base_ref }}
           MUTATE_BUDGET: "240"
         run: node scripts/printer.mjs node scripts/strength.mjs
+      - name: Warn when the job nears its timeout
+        id: job_timeout_warning
+        if: ${{ always() }}
+        continue-on-error: true
+        shell: bash
+        env:
+          JOB_NAME: *suites_name
+          JOB_TIMEOUT_MINUTES: *suites_timeout
+          JOB_STARTED: ${{ steps.job_start.outputs.seconds }}
+        run: &warn_job_timeout |
+          if [[ "$JOB_STARTED" =~ ^[1-9][0-9]*$ && "$JOB_TIMEOUT_MINUTES" =~ ^[1-9][0-9]*$ ]]; then
+            now=$(date +%s)
+            elapsed=$((now - JOB_STARTED))
+            limit=$((JOB_TIMEOUT_MINUTES * 60))
+            if (( elapsed > limit * 7 / 10 )); then
+              printf '::warning::%s took %ss of its %ss job limit (%s minutes), past 70%%\n' "$JOB_NAME" "$elapsed" "$limit" "$JOB_TIMEOUT_MINUTES"
+            fi
+          fi
 
   # (on Linux the upgrade test runs one job per project kind for each release, plus the copy older than the first.
   # The older release's parts together ran to the job's limit (#2367) and the newer release's set the length of a
@@ -487,7 +516,7 @@ jobs:
   # 24 minutes (#2392); on Linux the four one after another in a job of their own, each under the mark, since after the
   # upgrade test's parts they made those jobs the longest; #304, #508, #515, #715)
   upgrade:
-    name: ${{ (matrix.os == 'windows-latest' || matrix.part == 'staged') && 'staged' || 'upgrade' }} (${{ matrix.os }}, ${{ matrix.part }})
+    name: &upgrade_name ${{ (matrix.os == 'windows-latest' || matrix.part == 'staged') && 'staged' || 'upgrade' }} (${{ matrix.os }}, ${{ matrix.part }})
     needs: [moved, pick]
     if: ${{ !cancelled() && !(github.event_name == 'pull_request' && github.event.pull_request.draft) && (github.event_name != 'schedule' || needs.moved.outputs.run == 'true') && (github.event_name != 'workflow_dispatch' || inputs.only == '' || needs.pick.result == 'success' && needs.pick.outputs.upgrade != '[]') }}
     strategy:
@@ -497,11 +526,12 @@ jobs:
       matrix:
         include: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'push') && '[{"os":"ubuntu-latest","part":"older-npm"},{"os":"ubuntu-latest","part":"older-dotnet"},{"os":"ubuntu-latest","part":"older-pre"},{"os":"ubuntu-latest","part":"newer-npm"},{"os":"ubuntu-latest","part":"newer-dotnet"},{"os":"ubuntu-latest","part":"staged"}]' || github.event_name == 'schedule' && '[{"os":"windows-latest","part":"older"},{"os":"windows-latest","part":"newer"},{"os":"windows-latest","part":"third"},{"os":"windows-latest","part":"steps"}]' || inputs.only != '' && needs.pick.outputs.upgrade || '[{"os":"ubuntu-latest","part":"older-npm"},{"os":"ubuntu-latest","part":"older-dotnet"},{"os":"ubuntu-latest","part":"older-pre"},{"os":"ubuntu-latest","part":"newer-npm"},{"os":"ubuntu-latest","part":"newer-dotnet"},{"os":"ubuntu-latest","part":"staged"},{"os":"windows-latest","part":"older"},{"os":"windows-latest","part":"newer"},{"os":"windows-latest","part":"third"},{"os":"windows-latest","part":"steps"}]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: &upgrade_timeout 30
     defaults:
       run:
         shell: bash
     steps:
+      - *job_start
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -534,6 +564,16 @@ jobs:
           case " $STAGED " in *" third "*) node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite staged -- node tests/staged-third-test.mjs || failed=1;; esac
           case " $STAGED " in *" steps "*) node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite staged -- node tests/staged-steps-test.mjs || failed=1;; esac
           exit "$failed"
+      - name: Warn when the job nears its timeout
+        id: job_timeout_warning
+        if: ${{ always() }}
+        continue-on-error: true
+        shell: bash
+        env:
+          JOB_NAME: *upgrade_name
+          JOB_TIMEOUT_MINUTES: *upgrade_timeout
+          JOB_STARTED: ${{ steps.job_start.outputs.seconds }}
+        run: *warn_job_timeout
 
   # (the one check the ruleset asks for by name: it passes only where the suites, the staged cases and the upgrade test
   # on Linux passed that the run started, on Windows too where it started them; a job that ran out of its time is
