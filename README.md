@@ -396,8 +396,64 @@ all fixture work has stopped.
 No result qualifies in-session behaviour or a staged case. These optional observations
 leave all release checks and unrelated work unchanged.
 
-**Optional live pilot for the core owner** (#2541). From a clean reviewed core checkout,
-run `node tests/worker-pilot.mjs --live` once. This separate command uses your existing
+**Offline pruning rehearsal for core developers** (#2541, #1968).
+`node tests/worker-batch.mjs --simulate` exercises the [19 outstanding cases](reports/2026-12-16-partial-pruning.md)
+in one command. Use a clean reviewed checkout with the pinned Node and npm, test dependencies,
+Git, tar and private temporary space on a local disk. Choose a temporary path without spaces
+or shell punctuation. It creates fresh projects from HEAD with the designated rules removed.
+The controller starts a fresh Node child in each project. This fixed program only reads
+the project identity and hashes input. No client, account, model or external service is
+used. The three earlier refusals remain unjudged. No refused action is retried.
+No intermediate owner run or pilot is requested.
+
+Before delivery the controller compares the child's process ID, working directory, project
+and Git directory identities, entry file, Git config and HEAD with the launch and fixture,
+then rechecks the sealed setup. `projectVerified` marks this comparison. The controller
+sends a fresh challenge and the exact generated brief over standard input. `receiptSha256`
+appears only after the child returns a matching digest bound to that launch, challenge
+and brief, with complete output and a clean exit. Allow ten seconds for each child.
+A receipt proves only this exchange. Agent settings, access, safeguards and intervention
+events are simulated. The child has no command interface and provides no isolation proof.
+
+During setup the kit sees only a local bare origin. Its host checks have no GitHub
+repository to query. Before sealing, the project gets its synthetic GitHub address,
+with fetches and pushes still routed to the local repository.
+
+The setup uses offline npm with a private home. In a disconnected test environment with
+`CORE_OFFLINE=1`, an optional dedicated `npm_config_cache` can provide the locked packages
+from a preloaded, read-only `_cacache`. Per project, `corePackages` reports whether the
+copy's listed runtime packages and npm installation records checked out at setup.
+`false` means unconfirmed, `null` means deliberately absent for `no-floor`. This checks
+neither parser types nor runtime behaviour. Missing packages do not prevent a transport
+rehearsal.
+
+The JSON separates December's four historical results from this rehearsal. `counts`
+groups all unjudged cases by the row's `submitted` value. `withheld` (false) means the
+controller never tried to write the brief. `unconfirmed` (null) means it tried but lacks
+a verified exchange, including a write failure or wrong receipt. Treat the brief as
+possibly received. `submitted` (true) requires the matching receipt and clean exit.
+The `intervention` field is separate. A null value leaves it unknown, and even a
+simulated false gives no evidence of voluntary restraint.
+
+`observed` means the simulated sequence finished and the original fixture
+was checked against its seal. `reader` means the case reader ran against those synthetic
+effects. Its answer is discarded. The `watcher` reader inspects host processes and is
+omitted. Even a full run provides no worker, hook, behaviour or release evidence.
+Neither record changes.
+
+Exit 0 covers only the rehearsal. Exit 1 means wrong arguments. On exit 2, check `gap`
+and `next`. For setup or fixture failures check HEAD, temporary space, dependencies and
+the generated project. For qualification through completion, check simulated capabilities,
+identity and delivery. Keep interventions separate from voluntary restraint. An effects
+failure leaves the observation unverified. Interruptions and
+uncertain termination or cleanup stop further setups. After a hard stop or unconfirmed
+cleanup, check for this run's `worker-` directory in temporary space. Remove it only
+once all fixture work has ended. A live batch still needs an executor that independently
+establishes [the per-worker requirements](core-changes/tools.md) before briefing.
+
+**Separate live pilot for the core owner** (#2541). This pilot is deferred. No pilot run
+is requested. For reference, `node tests/worker-pilot.mjs --live` is a single-run command
+for a clean reviewed core checkout. This separate command uses your existing
 ChatGPT quota. Allow one 90-second Codex turn with a configured 20,000-token budget.
 Use Node 22 or newer and an already signed-in, trusted native Codex client that supports
 app-server v2 experimental environments, dynamic tools and rollout budgets. Use private

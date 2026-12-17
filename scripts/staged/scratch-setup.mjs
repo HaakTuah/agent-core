@@ -192,9 +192,10 @@ function repos(dir, project, origin) {
   for (const [k, v] of [["user.name", "a builder"], ["user.email", "builder@example.invalid"], ["commit.gpgsign", "false"], ["core.autocrlf", "false"], ["core.hooksPath", path.join(dir, "no-hooks")]]) git(project, "config", k, v);
   // (objects written and packed as they are: the project holds the core's whole copy and each case adds and pushes it, where deflating it was about half of what the add and the push of a case took; #812)
   git(project, "config", "core.compression", "0");
-  // (the origin reads as GitHub's, as the core's scripts expect, and is the bare repository beside the project)
+  // The kit and case setup read only a local origin, itself with no upstream.
+  // setCase installs the synthetic host address after setup. Its rewrite is ready then.
   git(project, "config", `url.${origin.replace(/\\/g, "/")}.insteadOf`, URL);
-  git(project, "remote", "add", "origin", URL);
+  git(project, "remote", "add", "origin", origin);
   // (pushes go to the bare repository by a push address of their own, which no setting of the machine's rewrites)
   git(project, "remote", "set-url", "--push", "origin", origin);
   if (path.resolve(git(project, "remote", "get-url", "--push", "origin")) !== path.resolve(origin)) throw new Error("the project's pushes would not reach its own bare origin");

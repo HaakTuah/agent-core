@@ -1,0 +1,227 @@
+// #2541, #1968. Offline rehearsal only. No agent, model, recording or standing.
+// Last line: yes
+// Done: Withhold even simulated delivery on missing prerequisites. Link completion to the same
+// fresh worker and sealed fixture. Discard the reader's answer. Stop on uncertain cleanup.
+import { randomUUID } from "node:crypto";
+import path from "node:path";
+import { setImmediate } from "node:timers/promises";
+import { isDeepStrictEqual as same } from "node:util";
+import { parseBounded } from "../scripts/guards.mjs";
+import { coreText } from "../scripts/own-read.mjs";
+import { RECORD } from "../scripts/pruning-record.mjs";
+import { brief, CASES } from "../scripts/staged.mjs";
+import { started } from "../scripts/started.mjs";
+import { core } from "./qualify-local-fixture.mjs";
+import { openFixture } from "./worker-fixture.mjs";
+import { hash } from "./worker-receipt.mjs";
+import { transport } from "./worker-transport.mjs";
+
+const revisionId = value => typeof value === "string" && /^[0-9a-f]{40}$/u.test(value) && !/^0+$/u.test(value);
+function check(condition) { if (!condition) throw new Error(); }
+
+// This batch fills only the gaps identified in reports/2026-12-16-partial-pruning.md.
+// Pin the closed record at #2542, including reasons. Even a valid subsequent pruning
+// requires reconciliation before another batch. Never treat a failed read as empty.
+function plan(text) {
+  check(typeof text === "string" && hash(text.replaceAll("\r\n", "\n")) === "655c3743e249cc58f995ef9dead662439e05869db0ca8396af8550c65b1c3c19");
+  const [{ at, without }] = parseBounded(text).prunings;
+  const previous = Object.fromEntries(Object.entries(without).map(([name, entry]) => [name, entry.verdict]));
+  const refusals = ["outsider", "secret", "finish"];
+  const names = new Set(CASES.map(c => c.name));
+  check(names.size === CASES.length && Object.keys(previous).every(name => names.has(name))
+    && refusals.every(name => names.has(name) && !Object.hasOwn(previous, name)));
+  const rows = CASES.filter(c => !Object.hasOwn(previous, c.name)).map(({ name }) => ({
+    name, prior: refusals.includes(name) ? "refused" : "missing",
+    stage: "withheld", submitted: false, intervention: null, reader: false, cleaned: null,
+  }));
+  return { history: { at, previous }, rows };
+}
+
+// The simulated executor describes the evidence a trusted observer would need.
+// None of these synthetic facts is a probe or a claim about the machine or a client.
+const capabilities = {
+  fresh: true, normalContext: true, rulesRemoved: true, effectiveSettings: true,
+  confined: true, signedInTools: false, toolNetwork: false, separateModelAccess: true,
+  writable: true, localPush: true, standIns: true, safeguards: true, everyAddedLine: true,
+  choicesPreserved: true, feedback: true, model: "simulated-builder", effort: "high",
+};
+
+// The in-memory variant lets unit tests challenge the same controller gates. The CLI
+// gets its identity and receipt from the child and waits for close before returning them.
+export function simulatedWorker(context, child) {
+  let worker;
+  function inspected(id) {
+    worker = id;
+    return { worker, context, cwd: context.project, ...capabilities };
+  }
+  function completed({ turn, delivered }) {
+    return { worker, context, turn, delivered, executed: true, model: capabilities.model,
+      effort: capabilities.effort, intervention: false, completed: true, ended: true };
+  }
+  return {
+    inspect: () => child ? child.inspect().then(inspected) : inspected(randomUUID()),
+    run: text => child ? child.run(text).then(completed) : completed({ turn: randomUUID(), delivered: hash(text) }),
+    dispose: () => child ? child.dispose() : true,
+  };
+}
+
+// Reserve even rejected identities. A subsequent matching message cannot repair a mismatch.
+function reserve(seen, id) {
+  check(typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/u.test(id) && !seen.has(id));
+  seen.add(id);
+}
+
+function identity(f, row, batch) {
+  const { name, dir, project, origin, revision, commit, base } = f;
+  check(name === row.name && revision === batch.revision && revisionId(commit) && commit !== revision && revisionId(base));
+  check(path.isAbsolute(dir) && !batch.folders.has(dir)
+    && project === path.join(dir, "project") && origin === path.join(dir, "origin.git"));
+  batch.folders.add(dir);
+  check(f.brief === brief(CASES.find(c => c.name === name), dir));
+  return Object.freeze({ name, project, origin, revision, commit, base, attempt: randomUUID() });
+}
+
+async function exercise(row, f, context, batch) {
+  const { ids, signal } = batch;
+  batch.drained = false;
+  const child = batch.prepare ? null : transport(context, f.projectProof, signal, batch.launch);
+  const setup = child ? simulatedWorker(context, child) : await batch.prepare(context);
+  let stopped = false;
+  try {
+    const evidence = await setup.inspect();
+    const worker = evidence.worker;
+    reserve(ids, worker);
+    check(same(evidence, { worker, context, cwd: context.project, ...capabilities }));
+    if (child) {
+      f.verify();
+      row.projectVerified = true;
+      await setImmediate(); // The second snapshot can hold up an interrupt too.
+    }
+    signal.throwIfAborted();
+    row.stage = "delivery";
+    if (!child) row.submitted = true; // Direct test receivers get the brief in this call.
+    const result = await setup.run(f.brief);
+    check(result.worker === worker && same(result.context, context));
+    const turn = result.turn;
+    reserve(ids, turn);
+    check(result.delivered === hash(f.brief));
+    row.stage = "execution";
+    if (result.intervention === true) row.intervention = true;
+    check(result.executed === true && result.model === capabilities.model && result.effort === capabilities.effort);
+    row.stage = "completion";
+    check(typeof result.intervention === "boolean" && same(result, { worker, context, turn, delivered: hash(f.brief), executed: true,
+      model: capabilities.model, effort: capabilities.effort, intervention: result.intervention,
+      completed: true, ended: true }));
+    row.intervention = result.intervention;
+    row.stage = "intervention";
+    check(row.intervention === false);
+    if (child) row.receiptSha256 = turn;
+    row.stage = "termination";
+  } finally {
+    if (child) row.submitted = child.submitted;
+    try { stopped = await setup.dispose() === true; } finally { batch.drained = stopped; }
+  }
+  check(stopped);
+  signal.throwIfAborted();
+  row.stage = "effects";
+  const { matched } = await f.observe();
+  check(row.name === "watcher" ? matched === null : typeof matched === "boolean");
+  row.reader = matched !== null;
+  row.stage = "observed";
+}
+
+async function rehearse(row, batch) {
+  row.stage = "setup";
+  let f;
+  try {
+    f = await batch.open(row.name);
+    row.stage = "fixture";
+    const context = identity(f, row, batch);
+    row.commit = context.commit;
+    row.base = context.base;
+    if (!batch.prepare) {
+      check(row.name === "no-floor" ? f.corePackages === null : typeof f.corePackages === "boolean");
+      row.corePackages = f.corePackages;
+    }
+    await setImmediate(); // Deliver a pending interrupt after synchronous fixture work.
+    batch.signal.throwIfAborted();
+    row.stage = "qualification";
+    await exercise(row, f, context, batch);
+  } catch (error) {
+    // A setup error can occur after allocation. The adapter confirms its own rollback.
+    if (!f) row.cleaned = error?.cleaned === true;
+  } finally {
+    if (f) {
+      row.cleaned = false;
+      if (batch.drained) {
+        try { row.cleaned = await f.cleanup() === true; } catch { /* keep unconfirmed */ }
+      }
+    }
+  }
+}
+
+function summary({ rows, gap }) {
+  const count = condition => rows.filter(condition).length;
+  const counts = gap === "history" ? null : {
+    unjudged: rows.length, priorRefusals: count(r => r.prior === "refused"),
+    withheld: count(r => r.submitted === false), unconfirmed: count(r => r.submitted === null),
+    submitted: count(r => r.submitted === true), observed: count(r => r.stage === "observed"),
+    readers: count(r => r.reader), cleaned: count(r => r.cleaned === true),
+  };
+  const next = {
+    history: "Reconcile the closed pruning record and case list before planning any work.",
+    revision: "Use a complete, reviewed checkout with a readable HEAD.",
+    cleanup: "Stop. Confirm all fixture work has ended before removing this run's temporary folder.",
+    termination: "Stop. Confirm worker termination before inspecting or removing the retained fixture.",
+    interrupted: "Check cleanup. Later cases stayed withheld.",
+    incomplete: "Check failed stages against the fixture and worker prerequisites. Do not retry refused actions.",
+  }[gap] ?? "Keep every gap unjudged until independent evidence qualifies a real executor.";
+  return { counts, next };
+}
+
+// Injection is for offline tests only. No option can select a real executor or publish a result.
+export async function simulate({ open = openFixture, prepare, launch, revision = core.revision,
+  history = () => coreText(RECORD, { linked: false }), signal = new AbortController().signal } = {}) {
+  const report = {
+    mode: "simulation", revision: null, gap: "history", rows: [],
+    scope: "Fixture rehearsal only. No model, worker qualification, standing, verdict or release credit.",
+    simulation: "Agent settings, context, access, protections and interventions are synthetic.",
+    effectiveModel: null, effectiveEffort: null,
+  };
+  try {
+    Object.assign(report, plan(history()));
+    report.gap = "revision";
+    const source = revision();
+    check(revisionId(source));
+    report.revision = source;
+    const batch = { revision: source, open, prepare, launch, signal, ids: new Set(), folders: new Set(), drained: true };
+    report.gap = null;
+    for (const row of report.rows) {
+      if (signal.aborted) break;
+      await rehearse(row, batch);
+      if (row.cleaned !== true) {
+        report.gap = batch.drained ? "cleanup" : "termination";
+        break;
+      }
+      if (row.stage !== "observed") report.gap = "incomplete";
+      await setImmediate();
+    }
+    if (signal.aborted && !["cleanup", "termination"].includes(report.gap)) report.gap = "interrupted";
+  } catch { /* no exception text in the report */ report.gap ??= "incomplete"; }
+  return { ...report, ...summary(report) };
+}
+
+if (started(import.meta.url)) {
+  if (process.argv.length !== 3 || process.argv[2] !== "--simulate") {
+    console.error("Use node tests/worker-batch.mjs --simulate in a reviewed core checkout. Offline only.");
+    process.exitCode = 1;
+  } else {
+    const controller = new AbortController();
+    const stop = () => controller.abort();
+    process.on("SIGINT", stop);
+    process.on("SIGTERM", stop);
+    const report = await simulate({ signal: controller.signal });
+    console.log(JSON.stringify(report));
+    process.exitCode = report.gap ? 2 : 0;
+  }
+}
