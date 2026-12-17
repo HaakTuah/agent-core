@@ -4,7 +4,7 @@
 // at the sealed checkout before simulated delivery. Never infer execution settings.
 import path from "node:path";
 import { isDeepStrictEqual as same } from "node:util";
-import { idle, validId } from "./worker-turn.mjs";
+import { idle, sameServerMessage, validId } from "./worker-turn.mjs";
 
 function check(ok) { if (!ok) throw new Error(); }
 
@@ -94,9 +94,7 @@ export function readSession(messages, { attempt, worker, cwd, gitInfo, requested
   check(same(reply, { id: start.id, result: r }));
   const settings = checkStart(r, cwd, requested);
   checkThread(thread, cwd, gitInfo, project.id, settings);
-  const { emittedAtMs, ...notification } = announcement;
-  check(emittedAtMs === undefined || (Number.isSafeInteger(emittedAtMs) && emittedAtMs >= 0));
-  check(same(notification, { method: "thread/started", params: { thread } }));
+  check(sameServerMessage(announcement, { method: "thread/started", params: { thread } }));
   check(same(read, { id: prefix + "-history", method: "thread/read", params: { threadId: thread.id, includeTurns: true } }));
   check(same(history, { id: read.id, result: { thread } }));
   return { threadId: thread.id, settings };

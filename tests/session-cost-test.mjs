@@ -115,6 +115,18 @@ ok(r.status === 0 && r.stdout === "" && r.stderr === "", "with no record it prin
     !run({ ...current, CODEX_THREAD_ID: other }).stdout && !run(current, "--helper", "helper-test").stdout &&
     !run(current, "--context").stdout && !run(current, "--usage").stdout,
   "ordinary invocation picks up only the matching current thread, separately from explicit modes");
+  const sdk = JSON.stringify({ expectedId: session, source: "claude-sdk-result", snapshot: {
+    type: "result", session_id: session, modelUsage: {
+      "sample-model": { inputTokens: 11, cacheReadInputTokens: 5, cacheCreationInputTokens: 0, outputTokens: 2 },
+    },
+  } });
+  const sdkEnv = { ...at, AGENT_CORE_USAGE: sdk };
+  const sdkResult = run(sdkEnv);
+  ok(sdkResult.status === 0 && !sdkResult.stderr && sdkResult.stdout === read(sdk).stdout &&
+    sdkResult.stdout === "Observed tokens (Claude SDK result snapshot): input 16, read 5, written 0, output 2, reasoning unknown, total 18.\n" &&
+    !run({ ...sdkEnv, CLAUDE_CODE_SESSION_ID: other }).stdout &&
+    !run({ ...sdkEnv, CODEX_THREAD_ID: session }).stdout && !run(sdkEnv, "--usage").stdout,
+  "the ordinary and explicit CLI print the scoped Claude SDK result from the matching launcher alone");
   const first = read(claude(5100, 4000)), second = read(claude(3100, 2000));
   ok(first.stdout.startsWith("Selected tokens (") && first.stdout.endsWith("subtotal 5100.\n") &&
     second.stdout.startsWith("Selected tokens (") && second.stdout.endsWith("subtotal 3100.\n") &&

@@ -276,6 +276,8 @@ without `noise`, `target`, `mode` or `grown`.
     `--context` and `--helper` modes still work. A native observation supplies no answer count,
     allocation or price. `core-cost.mjs --cost` calls it “scoped only”.
   - A launcher that owns a fresh Codex CLI invocation can collect its [turn usage from stdout](reference-codex-exec-usage.md).
+  - A launcher that already consumes the Claude Agent SDK for TypeScript can collect its
+    [cumulative result snapshot](reference-claude-sdk-usage.md) from that same stream.
 - **The outcomes:** `outcomes.mjs` and `outcomes-read.mjs`, which the monthly state report leads with: the five
   outcomes the owner named, each by its direct measure or said to have none yet, then what the work cost, read
   through gh from the pull requests, issues and the label `correction` (`roles/shared/inbox.md`, "A correction is

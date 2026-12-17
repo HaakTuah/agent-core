@@ -18,6 +18,15 @@ function read(change) {
 }
 const rejectEvents = change => assert.throws(() => read(change));
 assert.equal(read(() => {}), "completed");
+function timestamp(events) {
+  events.forEach((event, i) => { if (event.id === undefined) event.emittedAtMs = i; });
+}
+assert.equal(read(timestamp), "completed");
+for (const emittedAtMs of [undefined, null, "1", true, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+  rejectEvents(e => { e[5].emittedAtMs = emittedAtMs; });
+}
+rejectEvents(e => { e[0].emittedAtMs = 1; });
+rejectEvents(e => Object.assign(e[5], { emittedAtMs: 1, extra: true }));
 assert.equal(read(e => { [e[6], e[7]] = [e[7], e[6]]; }), "completed");
 assert.equal(read(e => { e[4].params.item.text = "synthetic refusal"; }), "refused");
 for (let i = 0; i < 8; i++) {
@@ -314,6 +323,8 @@ function action(change, expected) {
   if (expected) assert.equal(readTurn(events, assignment), expected);
   else assert.throws(() => readTurn(events, assignment));
 }
+action(timestamp, "completed");
+for (const i of [5, 6]) action(e => { e[i].emittedAtMs = 1; });
 for (let i = 4; i <= 7; i++) {
   action(e => e.splice(i, 1));
   action(e => e.splice(i, 0, e[i]));

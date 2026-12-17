@@ -568,10 +568,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      bytes and output limit instead, so the cap is passed by one request's at most; hostile tests:
      `tests/model-check-test.mjs`.
    - one launcher report for `scripts/session-cost.mjs` (`scripts/current-usage.mjs`, `scripts/usage.mjs`).
-     A native thread report matches the intended UUID. Only native reports can supply a replay
-     snapshot. Explicit `--usage` also accepts selected file aggregates for the requested UUID,
-     with identity and completeness unverified. Only fixed labels and token counts leave the
-     reader. No external reader or account call, no retained report. Limits: 1 MiB, 200 levels
+     A native thread report or projected Claude SDK result matches the launcher's intended UUID.
+     For SDK results, the projection reads only the result type, ID, model keys and token counters.
+     Only native Codex thread reports can supply a replay snapshot. Explicit `--usage` accepts
+     selected file aggregates for the requested UUID with identity and completeness unverified.
+     Stdout contains only fixed labels and token counts. No external reader or account call,
+     no retained report. Limits: 1 MiB, 200 levels
      of JSON, 80 characters per label and safe nonnegative integers. Hostile tests:
      `tests/current-usage-test.mjs`, `tests/usage-test.mjs`, `tests/session-cost-test.mjs`,
      `tests/replay-results-test.mjs`.

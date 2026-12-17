@@ -4,9 +4,12 @@
 // Only the normalised token counts and source are public. Group settings stay with the launcher.
 import { uniqueJson } from "./json-keys-read.mjs";
 
+export const CLAUDE_SDK_SOURCE = "claude-sdk-result";
+
 const sources = new Map([
   ["codex-thread", "Codex thread"],
   ["codex-account", "Codex thread estimate"],
+  [CLAUDE_SDK_SOURCE, "Claude SDK result snapshot"],
   ["ccusage-codex", "ccusage Codex"],
   ["ccusage-claude", "ccusage Claude"],
 ]);
@@ -24,9 +27,11 @@ const threadShape = { counters: threadCounters, fields: threadCounters };
 const accountShape = { counters: accountCounters,
   fields: [...accountCounters, "model", "reasoningEffort", "speed", "estimatedUsageCreditsMicros"] };
 const claudeModelCounters = ["inputTokens", "cacheCreationTokens", "cacheReadTokens", "outputTokens"];
+const sdkRequired = ["inputTokens", "cacheReadInputTokens", "cacheCreationInputTokens", "outputTokens"];
+const sdkCounters = [...sdkRequired, "thinkingTokens"];
 const codexSelectionCounters = [...claudeModelCounters, "reasoningOutputTokens", "totalTokens"];
 const claudeSelectionCounters = ["totalTokens"];
-const wireCounters = new Set([...execCounterFields, ...threadCounters, ...accountCounters, ...codexSelectionCounters]);
+const wireCounters = new Set([...execCounterFields, ...threadCounters, ...accountCounters, ...codexSelectionCounters, ...sdkCounters]);
 export const USAGE_BYTES = 1 << 20;
 const USAGE_DEPTH = 200;
 export const SESSION = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u;
@@ -83,6 +88,32 @@ function ccusage(model, row, claude, wire) {
     reasoning: claude ? null : row.reasoningOutputTokens, model, effort: null, speed: null };
 }
 
+// Provider model IDs can contain registry prefixes and version qualifiers.
+function sdkModel(model) {
+  return model.length <= 80 && !/^[a-z]:/iu.test(model) &&
+    /^[a-z0-9][a-z0-9._:@-]*(?:\/[a-z0-9][a-z0-9._:@-]*)*$/iu.test(model);
+}
+
+function sdkGroup(model, row, wire) {
+  if (!sdkModel(model) || !only(row, sdkCounters) || !wire(row, sdkCounters) ||
+      !sdkRequired.every(key => Object.hasOwn(row, key) && count(row[key]))) return null;
+  const { inputTokens: fresh, cacheReadInputTokens: read, cacheCreationInputTokens: written, outputTokens: output } = row;
+  const thinking = Object.hasOwn(row, "thinkingTokens") ? row.thinkingTokens : null;
+  if (Object.hasOwn(row, "thinkingTokens") && (!count(thinking) || thinking > output)) return null;
+  const input = fresh + read + written;
+  // Thinking can be partial after a resume. Keep the reported subset locally.
+  return { input, read, written, fresh, output, reasoning: null, thinking, total: input + output, model, effort: null, speed: null };
+}
+
+const sdkCounts = ({ input, read, written, output, reasoning, total }) =>
+  [input, read, written, output, total].every(count) && total > 0 && reasoning === null;
+
+function sdkGroups(s, expected, wire) {
+  if (!only(s, ["type", "session_id", "modelUsage"]) || s.type !== "result" ||
+      s.session_id !== expected || !object(s.modelUsage)) return [];
+  return Object.entries(s.modelUsage).map(([model, row]) => sdkGroup(model, row, wire));
+}
+
 function groupsOf(source, expected, s, wire) {
   if (source === "codex-thread") {
     if (!only(s, ["threadId", "turnId", "tokenUsage"]) || s.threadId !== expected || !label(s.turnId) ||
@@ -97,7 +128,7 @@ function groupsOf(source, expected, s, wire) {
         !Array.isArray(thread.groups)) return [];
     return thread.groups.map(g => codex(g, true, wire));
   }
-  return selected(s, expected, source === "ccusage-claude", wire);
+  return source === CLAUDE_SDK_SOURCE ? sdkGroups(s, expected, wire) : selected(s, expected, source === "ccusage-claude", wire);
 }
 
 // The Codex selected report identifies a session by a dated rollout name. Check both identifiers.
@@ -146,13 +177,34 @@ function observationOf(envelope, wire) {
   const groups = groupsOf(source, expectedId, snapshot, wire);
   if (!groups.length || groups.some(g => !g || !valid(g))) return null;
   const counts = combine(groups);
-  if (!counts) return null;
+  if (!counts || source === CLAUDE_SDK_SOURCE && !sdkCounts(counts)) return null;
   if (!fromFiles(source)) return { source, groups, counts };
   return selectedObservation(source, snapshot, groups, counts, wire);
 }
 
 // A parsed object carries numeric values but has no original JSON spelling to verify.
 export const observation = envelope => observationOf(envelope, () => true);
+
+/** Project an SDK result the launcher already received for its independently intended session. */
+export function claudeSdkReport(expectedId, message) {
+  if (message?.type !== "result" || message.session_id !== expectedId || !object(message.modelUsage)) return null;
+  const modelUsage = Object.fromEntries(Object.entries(message.modelUsage).map(([model, row]) =>
+    [model, object(row) ? Object.fromEntries(sdkCounters.filter(key => Object.hasOwn(row, key)).map(key => [key, row[key]])) : null]));
+  const report = { source: CLAUDE_SDK_SOURCE, expectedId, snapshot: { type: "result", session_id: message.session_id, modelUsage } };
+  return observation(report) && Buffer.byteLength(JSON.stringify(report)) <= USAGE_BYTES ? report : null;
+}
+
+/** Keep the latest line in the launcher's slot even when the handler or the next SDK read throws. */
+export async function collectClaudeUsage(messages, sessionId, handleMessage, slot) {
+  slot.line = "";
+  for await (const message of messages) {
+    if (message?.type === "result") {
+      const report = claudeSdkReport(sessionId, message);
+      slot.line = report ? usageLine(JSON.stringify(report)) : "";
+    }
+    await handleMessage(message);
+  }
+}
 
 function selectedObservation(source, snapshot, groups, counts, wire) {
   if (source === "ccusage-codex") {
@@ -271,6 +323,7 @@ function claudeCounts({ input, read, written, output, total }, legacy) {
 
 function reportedCounts(source, counts, legacy) {
   if (source === execSource) return execCounts(counts);
+  if (source === CLAUDE_SDK_SOURCE) return sdkCounts(counts);
   const { input, read, written, output, reasoning, total } = counts;
   if (source === "codex-account") return written === null && reasoning === null;
   if (source === "codex-thread") return [input, read, output, reasoning, total].every(count);
