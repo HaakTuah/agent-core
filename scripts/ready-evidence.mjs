@@ -8,12 +8,13 @@ import { CORE, CORE_ID } from "./core-address.mjs";
 import { aCommit, aRepository, loggedAlone } from "./guards.mjs";
 import { readyIn } from "./merge-line-measure.mjs";
 import { timeOf } from "./moment.mjs";
+import { own } from "./own-mend.mjs";
 import { ghAsk } from "./owner-settings.mjs";
 import { started } from "./started.mjs";
 import { coreText } from "./own-read.mjs";
 import { FULL, WORKFLOW, pullLists } from "./tests-parts.mjs";
 
-const MARKER = "a draft is not tested here (#733, point 2), so this check stands failed on its head. Mend: run the suites the change reaches in your own working copy, then mark the pull request ready, which starts this run again";
+const MARKER = own`a draft is not tested here (#733, point 2), so this check stands failed on its head. Mend: run the suites the change reaches in your own working copy, then mark the pull request ready, which starts this run again`;
 const defaults = { workflow: WORKFLOW.split("/").at(-1), gate: FULL, expected: "draft, tests expected", marker: MARKER };
 const EXIT = "Process completed with exit code 1.";
 const positive = n => Number.isSafeInteger(n) && n > 0;
