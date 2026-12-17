@@ -1,7 +1,7 @@
 - `scripts/qualify-local.mjs`, `scripts/qualify-local-codex.mjs`, `tests/qualify-local-fixture.mjs`,
   `tests/worker-reads.mjs`, `tests/worker-reads-test.mjs`,
   `tests/agent-tools-work.mjs`, `tests/worker-pilot.mjs`, `tests/worker-pilot-test.mjs`,
-  `tests/worker-context.mjs`, `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`,
+  `tests/worker-context.mjs`, `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`, `tests/worker-usage-test.mjs`,
   `tests/worker-batch.mjs`, `tests/worker-fixture.mjs`, `tests/worker-batch-test.mjs`, `tests/worker-guard.mjs`,
   `tests/worker-guard-test.mjs`,
   `tests/worker-envelope.mjs`, `tests/worker-transport.mjs`, `tests/worker-receipt.mjs`, `tests/worker-transport-test.mjs`:
@@ -11,6 +11,8 @@
   The controller checks the sealed local origin, entry file and pinned stand-ins. Before delivery
   the simulation compares project and thread responses, settings and history to the fixture.
   The pilot and batch share thread checks and keep execution settings unknown.
+  They retain attributable counters on interruption and invalidate contradictory updates.
+  Batch coverage counts rows with synthetic evidence only.
   The pilot is deferred. The suite simulates the pilot and pruning batch offline and checks
   delivery to a fixed Node child. A separate synthetic trace checks assignment, activity,
   usage, completion and idle for the same thread and turn. For relay it checks a simulated
@@ -21,6 +23,8 @@
   reader's project, namespaces and visible paths with its launch. It gives no agent tool evidence.
   The batch and optional fixture test run the pinned commit guard in separate copied and
   carried projects. A failed control withholds simulated delivery for that layout.
+  Tests simulate an independent supervisor to stop inspection and cleanup on uncertain
+  process termination. The command itself lacks evidence about descendants.
   The large agent-file test also uses the
   observer on runners to count reads and Git requests. *Else:* Node's process API and the installed
   Codex app-server, kept. Neither knows the core's expected results. *Bugs:* none recorded for this

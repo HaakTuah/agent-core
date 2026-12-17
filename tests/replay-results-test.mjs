@@ -143,13 +143,19 @@ ok(near(costOf([usage("versioned", 1e6, "CLAUDE-3-5-SoNnEt-20241022")], prices),
 const rounded = paid.replace('"input_tokens":1000000', '"input_tokens":1000000.00000000001');
 ok(costOf([rounded], prices) === null && costOf([paid, rounded], prices) === null && near(costOf([paid], prices), 29.2),
   "a fractional JSON counter cannot price a replay alone or after a valid transcript");
-const invalid = ["", "  ", "{}", "null", "{", '{"type":"response_item"}', '{"type":"assistant","message":{}}',
-  paid.replace('"input_tokens":1000000,', ""), paid.replace("1000000", "-1"), paid.replace("1000000", '"1"'),
-  paid.replace("1000000", "1.5"), paid.replace("1000000", "9007199254740992"), paid.replace("1000000", '0,"input_tokens":1'),
-  paid.replace('"m1"', '""'), paid.replace("claude-opus-x", "other-opus-x"),
-  ...["unrelated-nonopus", "x-sonnet-experiment", "claude-opusx"].map(model => usage("foreign", 1, model)),
-  usage("z", 0, "foreign")];
-ok(invalid.every(text => costOf([text], prices) === null && costOf([paid, text], prices) === null
+const invalid = [
+  ...["", "  ", "{}", "null", "{", '{"type":"response_item"}', '{"type":"assistant","message":{}}'].map(text => [text]),
+  [paid.replace('"input_tokens":1000000,', ""), "m1"], [paid.replace("1000000", "-1"), "m1"],
+  [paid.replace("1000000", '"1"'), "m1"], [paid.replace("1000000", "1.5"), "m1"],
+  [paid.replace("1000000", "9007199254740992"), "m1"], [rounded, "m1"],
+  [paid.replace("1000000", '0,"input_tokens":1')], [paid.replace('"m1"', '""')],
+  [paid.replace('"id":"m1"', '"id":"first","id":"last"')],
+  [paid.replace("claude-opus-x", "other-opus-x"), "m1"],
+  ...["unrelated-nonopus", "x-sonnet-experiment", "claude-opusx"].map(model => [usage("foreign", 1, model), "foreign"]),
+  [usage("z", 0, "foreign"), "z"],
+  [synthetic.replace('"input_tokens":0', '"input_tokens":1e-8900')],
+];
+ok(invalid.every(([text]) => costOf([text], prices) === null && costOf([paid, text], prices) === null
   && (!text.trim() || costOf([paid + "\n" + text], prices) === null)),
   "no empty, foreign, malformed or incomplete session can price a build, alone, as a helper or among valid answers");
 ok(costOf([paid, usage("m1", 1, "claude-sonnet-x")], prices) === null &&
@@ -166,13 +172,17 @@ ok(["", "4,5,0.2,20", "opus:4,5,0.2", "opus:4,5,0.2,20/opus:4,5,0.2,20", "gpt:1,
   && pricesFrom("haiku:1,1.25,0.1,5")?.get("haiku")?.join() === "1,1.25,0.1,5",
   "the prices are refused where a part has another shape, a family is not session-cost.mjs's, or one is given twice");
 const use = (cwd, name, input) => JSON.stringify({ type: "assistant", cwd, message: { id: "m", content: [{ type: "tool_use", name, input }] } });
-// Invalid rows exclude their transcript, but valid answers anywhere in it can still be shared.
+// Invalid rows exclude their transcript. Identifiable answers can still be shared.
 const opening = use("/w", "Read", { file_path: "AGENTS.md" });
-ok(invalid.filter(text => text.trim()).every(bad => [[bad, paid, zero], [paid, bad, zero], [paid, zero, bad]].every(rows => {
-  const answers = new Map();
-  const m = measurements([[opening, ...rows].join("\n")], prices, "claude", new Map(), answers);
-  return m.cost === null && !m.readable && same([...answers.keys()], ["m1", "z"]);
-})), "a rejected row before, between or after measured answers leaves both IDs available for reuse checks");
+ok(invalid.filter(([text]) => text.trim()).every(([bad, id]) => {
+  const expected = new Set(["m1", "z"]);
+  if (id) expected.add(id);
+  return [[bad, paid, zero], [paid, bad, zero], [paid, zero, bad]].every(rows => {
+    const observed = new Map();
+    const m = measurements([[opening, ...rows].join("\n")], prices, "claude", new Map(), observed);
+    return m.cost === null && !m.readable && same([...observed.keys()].sort(), [...expected].sort());
+  });
+}), "a rejected row leaves identifiable IDs available for reuse checks and adds no synthetic, ambiguous or tool-only ID");
 const incomplete = [use("/w", "Read", {}), use("relative", "Read", { file_path: "x" }), use("/w", "Bash", { command: 0 })];
 ok(incomplete.every(event => {
   const m = measurements([paid + "\n" + event], prices);
@@ -325,7 +335,11 @@ ok(comparison.costs === 0 && comparison.verdict === "too few to tell" && repeate
 
 // One valid cost pair. The other C build shares an answer with a damaged noise transcript.
 write(results, "C-line-8/builder.jsonl", usage("distinct", 1e6));
-for (const text of [paid + "\n{}", "{}\n" + paid]) {
+for (const [position, text] of [
+  ["before a malformed row", paid + "\n{}"],
+  ["after a malformed row", "{}\n" + paid],
+  ["in a row with a rounded counter", rounded],
+]) {
   write(results, "A2-line-9/helpers/h.jsonl", text);
   const damaged = readFolder(copies, source, null, () => [], null, { results: { folder: results, prices } });
   const lines = linesOf(damaged.rows.map(r => ({ ...r, blocking: 0 })));
@@ -333,7 +347,8 @@ for (const text of [paid + "\n{}", "{}\n" + paid]) {
   ok(!damaged.unread.length && damaged.rows.length === 6 && lines["line-9"].A2.cost === null && lines["line-9"].C.cost === null
     && near(lines["line-8"].C.cost, 29.2) && near(lines["line-8"].A.cost, 58.4) && near(lines["line-9"].A.cost, 58.4)
     && remaining.costs === 1 && remaining.verdict === "too few to tell",
-    "a shared answer " + (text.startsWith(paid) ? "before" : "after") + " a malformed row cannot supply a winning second cost pair");
+    `a shared answer ${position} cannot supply a winning second cost pair`,
+    JSON.stringify({ noiseCost: lines["line-9"].A2.cost, candidateCost: lines["line-9"].C.cost, costs: remaining.costs, verdict: remaining.verdict }));
 }
 
 // --- what the reading refuses ---

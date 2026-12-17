@@ -45,7 +45,7 @@ const HOUR = 3600000;
 
 const tenth = x => Math.round(x * 10) / 10;
 // Round each median and the elapsed nearest-rank 90th percentile to tenths of an hour.
-export const medianOf = xs => { const s = [...xs].sort((a, b) => a - b), k = s.length >> 1; return s.length ? tenth(s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2) : null; };
+export const medianOf = (xs, round = tenth) => { const s = [...xs].sort((a, b) => a - b), k = s.length >> 1; return s.length ? round(s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2) : null; };
 export const p90Of = xs => { const s = [...xs].sort((a, b) => a - b); return s.length ? tenth(s[Math.ceil(0.9 * s.length) - 1]) : null; };
 
 // The pull requests open now, ready and draft apart, of at most 10 pages.

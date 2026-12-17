@@ -209,7 +209,8 @@ export const unread = (rows, entries) => rows?.short === true && !entries.some(e
 
 // The host as the script reads and writes it: the repository's answer, the login gh acts as, the lease issues, an
 // issue's comments from the newest back to the first older than `since` (an ISO time), at most PAGES pages of PER_PAGE,
-// `short` where they stop before it (the bound, or a page past gh's buffer), the lease issue opened and locked
+// `short` where they stop before it (the bound, or a page past gh's buffer). A caller can check each page before its
+// times are used to stop. Also provides the lease issue opened and locked
 // ({ number, locked, why }), and an issue locked ({ locked, why }).
 export function hostOf(repo, read = ghRead, write = ghWrite) {
   if (!aRepository(repo)) throw new Error("no repository in the form owner/name");
@@ -226,7 +227,7 @@ export function hostOf(repo, read = ghRead, write = ghWrite) {
       if (!Array.isArray(got)) throw new Error("GitHub gave no list of lease issues");
       return leaseIssues(got, owner);
     },
-    comments: (issue, since) => {
+    comments: (issue, since, checkPage = null) => {
       const from = timeOf(since) ?? 0, count = issue?.comments;
       const last = Number.isInteger(count) && count > 0 ? Math.ceil(count / PER_PAGE) : 1;
       const rows = Object.assign([], { short: last > PAGES });
@@ -235,6 +236,7 @@ export function hostOf(repo, read = ghRead, write = ghWrite) {
         try { got = read(`repos/${repo}/issues/${issue.number}/comments?per_page=${PER_PAGE}&page=${page}`); }
         catch (e) { if (e.overflow) { rows.short = true; return rows; } throw e; }
         if (!Array.isArray(got)) throw new Error("GitHub gave no list of comments");
+        checkPage?.(got, page);
         rows.unshift(...got);
         if (got.some(c => (timeOf(c?.created_at) ?? 0) < from)) { rows.short = false; break; }
       }

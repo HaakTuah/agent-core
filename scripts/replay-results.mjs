@@ -80,10 +80,9 @@ function validUse({ name, input }, cwd) {
 
 function entryOf(row) {
   try {
-    const { value: entry, invalid } = parseTranscriptRow(row);
-    if (!isObject(entry) || tooDeep(entry) || duplicateKeys(row).length || "usage" in entry ||
-        invalid?.get(entry.message?.usage)?.size) return null;
-    return entry;
+    const parsed = parseTranscriptRow(row), entry = parsed.value;
+    if (!isObject(entry) || tooDeep(entry) || duplicateKeys(row).length || "usage" in entry) return null;
+    return parsed;
   } catch { return null; }
 }
 
@@ -97,8 +96,8 @@ function contentOf(message, cwd) {
   return { present, readable, toolOnly };
 }
 
-function recordAnswer({ id, model, usage }, answers) {
-  if (!isObject(usage) || typeof model !== "string") return false;
+function recordAnswer({ id, model, usage }, answers, invalid) {
+  if (!isObject(usage) || typeof model !== "string" || invalid?.get(usage)?.size) return false;
   const tokens = FIELDS.map(f => usage[f]);
   if (!tokens.every(n => Number.isSafeInteger(n) && n >= 0)) return false;
   if (model === "<synthetic>" && tokens.every(n => n === 0)) return true;
@@ -113,31 +112,34 @@ function assistantEntry(entry) {
   return entry?.type === "assistant" && typeof id === "string" && id.length > 0 && !id.startsWith("#");
 }
 
-// A rejected row disqualifies the transcript. Later measured IDs still matter to other builds.
-function transcript(text, answers) {
+// A rejected counter disqualifies the transcript. An identifiable answer still matters to other builds.
+function transcript(text, answers, observed) {
   let complete = true, content = false, readable = true;
   for (const row of text.split("\n")) {
     if (!row.trim()) continue;
-    const entry = entryOf(row);
+    const parsed = entryOf(row), entry = parsed?.value;
     if (metadata.has(entry?.type) && entry.message?.usage === undefined) continue;
     if (!assistantEntry(entry)) { complete = false; continue; }
-    const parts = contentOf(entry.message, entry.cwd);
+    const { message } = entry, parts = contentOf(message, entry.cwd);
     content ||= parts.present;
     readable &&= parts.readable;
-    if (!parts.toolOnly && !recordAnswer(entry.message, answers)) complete = false;
+    if (parts.toolOnly) continue;
+    if (observed && message.model !== "<synthetic>" && !observed.has(message.id)) observed.set(message.id, null);
+    if (!recordAnswer(message, answers, parsed.invalid)) complete = false;
   }
   return complete && answers.size ? { readable: content && readable } : null;
 }
 
-// Within a file recordAnswer keeps the last count. Separate copies must agree on that final
-// observation. Keep measured IDs even for an unpriced build so another build cannot claim them.
-function claudeUsage(records, prices, answers) {
+// Within a file recordAnswer keeps the last count. Separate copies must agree on that final observation.
+function claudeUsage(records, prices, observed) {
+  const answers = new Map();
   let consistent = true;
   const sessions = records.map(text => {
-    const file = new Map(), session = transcript(text, file);
+    const file = new Map(), session = transcript(text, file, observed);
     for (const [id, answer] of file) {
       if (answers.has(id) && !isDeepStrictEqual(answers.get(id), answer)) consistent = false;
       answers.set(id, answer);
+      observed?.set(id, answer);
     }
     return session;
   });
@@ -147,8 +149,9 @@ function claudeUsage(records, prices, answers) {
 }
 
 /** Estimated dollars for the supplied complete Claude records, or null. Reading needs tool content
- *  as well, but does not need prices. A launcher snapshot can give only a session observation. */
-export function measurements(records, prices, tool = "claude", snapshots = new Map(), answers = new Map()) {
+ *  as well, but does not need prices. A launcher snapshot can give only a session observation.
+ *  The caller can collect answer IDs in `observed`, with null where an answer has no usable counts. */
+export function measurements(records, prices, tool = "claude", snapshots = new Map(), observed = undefined) {
   const unknown = { cost: null, readable: false };
   if (!records?.length || records.some(text => typeof text !== "string")) return unknown;
   if (records.length === 1 && Buffer.byteLength(records[0]) <= MIB) {
@@ -163,7 +166,7 @@ export function measurements(records, prices, tool = "claude", snapshots = new M
     }
   }
   if (tool.toLowerCase() !== "claude") return unknown;
-  return claudeUsage(records, prices, answers);
+  return claudeUsage(records, prices, observed);
 }
 
 export const costOf = (records, prices) => measurements(records, prices).cost;

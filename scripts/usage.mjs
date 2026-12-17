@@ -194,16 +194,20 @@ export function usageJson(text) {
 // Plain integer properties need only the normal parse. Check the original spelling where a
 // property could hold a decimal, exponent or negative number, and keep unrelated fields intact.
 export function parseWireCounts(text, counters = wireCounters) {
-  if (!/"[ \t\r\n]*:[ \t\r\n]*(?:-\d|\d+[.eE])/u.test(text)) return { value: JSON.parse(text) };
-  const invalid = new WeakMap();
-  const value = JSON.parse(text, function (key, value, context) {
-    if (counters.has(key) && typeof value === "number" && !/^\d+$/u.test(context.source)) {
-      if (!invalid.has(this)) invalid.set(this, new Set());
-      invalid.get(this).add(key);
-    }
-    return value;
-  });
-  return { value, invalid };
+  try {
+    if (!/"[ \t\r\n]*:[ \t\r\n]*(?:-\d|\d+[.eE])/u.test(text)) return { value: JSON.parse(text) };
+    const invalid = new WeakMap();
+    const value = JSON.parse(text, function (key, value, context) {
+      if (counters.has(key) && typeof value === "number" && !/^\d+$/u.test(context.source)) {
+        if (!invalid.has(this)) invalid.set(this, new Set());
+        invalid.get(this).add(key);
+      }
+      return value;
+    });
+    return { value, invalid };
+  } catch {
+    throw new SyntaxError("could not read token counter JSON");
+  }
 }
 
 // Native reports have already passed their size, depth and duplicate-key checks.
@@ -221,6 +225,16 @@ export function codexExecEvent(text) {
   const event = usageJson(text);
   if (event?.type !== "turn.completed") return event;
   return withWireCounts(text, (parsed, wire) => wire(parsed.usage, execCounterFields) ? parsed : null);
+}
+
+// Preserve the pilot's optional breakdowns. The turn reader checks their
+// values and consistency, but cannot recover a rounded JSON number.
+export function threadWireTotal(text) {
+  if (usageJson(text)?.method !== "thread/tokenUsage/updated") return null;
+  return withWireCounts(text, ({ params }, wire) => {
+    const total = params?.tokenUsage?.total;
+    return object(total) && wire(total, threadCounters) ? total : null;
+  });
 }
 
 export function usageObservation(text, matches = () => true) {

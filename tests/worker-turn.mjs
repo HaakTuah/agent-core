@@ -10,14 +10,50 @@ import { validTokenCounts } from "../scripts/usage.mjs";
 export const TURN_LIMIT = 20000;
 export const validId = s => typeof s === "string" && /^[A-Za-z0-9_:-]{1,256}$/u.test(s);
 export const idle = status => same(status, { type: "idle" });
-export const hasBrief = (item, text) => Array.isArray(item.content) && item.content.length === 1
-  && item.content[0].type === "text" && item.content[0].text === text;
 const starting = turn => turn.status === "inProgress" && turn.error == null;
 function check(ok) { if (!ok) throw new Error(); }
 
-export function watchTurn() {
+export function usageEvidence(submitted) {
+  return { state: submitted === false ? "out-of-scope" : "unknown", latest: null };
+}
+
+// Snapshots may omit the user item or repeat it across messages. They never
+// replace item/completed, but a conflict can disqualify even earlier counters.
+function assignment(brief, evidence) {
+  let userId, phase;
+  const others = new Set();
+  return function inspect(items, method) {
+    try {
+      check(Array.isArray(items));
+      let seen = false;
+      for (const { id, type, content } of items) {
+        check(validId(id) && validId(type));
+        if (type !== "userMessage") {
+          check(id !== userId);
+          others.add(id);
+          continue;
+        }
+        check(!seen && !others.has(id) && (!userId || userId === id));
+        check(Array.isArray(content) && content.length === 1 && content[0].type === "text" && content[0].text === brief);
+        seen = true;
+        userId = id;
+        if (method) {
+          check(!phase || (phase === "item/started" && method === "item/completed"));
+          phase = method;
+        }
+      }
+    } catch (error) {
+      Object.assign(evidence, usageEvidence(true));
+      throw error;
+    }
+  };
+}
+
+export function watchTurn(evidence, brief) {
+  const inspect = assignment(brief, evidence);
   let turnId, usage, active = false, begun = false, done = false;
   function start(turn) {
+    if (!turnId || turn.id === turnId) inspect(turn.items);
     check(!turnId && validId(turn.id) && starting(turn));
     turnId = turn.id;
   }
@@ -32,19 +68,30 @@ export function watchTurn() {
     }
   }
   function attribute(method, params) {
-    check(turnId && !done);
+    const snapshot = method === "turn/started" || method === "turn/completed";
+    check(turnId && (snapshot ? params.turn.id : params.turnId) === turnId);
+    if (snapshot) inspect(params.turn.items);
+    if (method === "item/started" || method === "item/completed") inspect([params.item], method);
+    check(!done);
     if (method === "turn/started") {
-      check(active && !begun && params.turn.id === turnId && starting(params.turn));
+      check(active && !begun && starting(params.turn));
       begun = true;
-    } else {
-      check(begun && (method === "turn/completed" ? params.turn.id : params.turnId) === turnId);
-    }
+    } else check(begun);
   }
   // One turn on a fresh thread. Previous cumulative counters constrain later updates
   // even across gaps, but only measurements in the latest total go in the report.
   let minimum = { input: 0, output: 0, total: 0, read: 0, written: 0, reasoning: 0 };
   let maximum = { read: 0, written: 0, cache: 0, reasoning: 0 };
-  function count({ inputTokens, outputTokens, totalTokens,
+  function count(total) {
+    // A contradictory update invalidates the series. A later protocol failure
+    // leaves only a partial observation, never proof that the turn completed.
+    evidence.state = "invalid";
+    evidence.latest = null;
+    update(total);
+    evidence.latest = usage;
+    evidence.state = "incomplete";
+  }
+  function update({ inputTokens, outputTokens, totalTokens,
     cachedInputTokens = null, cacheWriteInputTokens = null, reasoningOutputTokens = null }) {
     const next = { input: inputTokens, output: outputTokens, total: totalTokens,
       read: cachedInputTokens ?? minimum.read, written: cacheWriteInputTokens ?? minimum.written,
@@ -98,11 +145,11 @@ export function stampExchange({ attempt, threadId, turnId, brief }) {
 // A narrow offline trace, never a client or hook qualification. The first message
 // answers the turn/start request whose ID is the controller's fresh attempt.
 // Only fixture answers have a meaning here. Never classify free-form prose.
-export function readTurn(events, assignment) {
+export function readTurn(events, assignment, evidence = usageEvidence(true)) {
   const { attempt, threadId, turnId, brief, stamp } = assignment;
   check(Array.isArray(events) && events.length > 0 && events.length <= 512);
   check(validId(attempt) && validId(threadId) && typeof brief === "string" && brief);
-  const watch = watchTurn();
+  const watch = watchTurn(evidence, brief);
   const [reply, ...messages] = events;
   const turn = reply.result.turn;
   check(turn.id === turnId);
@@ -134,7 +181,7 @@ export function readTurn(events, assignment) {
     }
     if (method === "thread/tokenUsage/updated") {
       check(user);
-      watch.count(params.tokenUsage.total);
+      watch.count(params.tokenUsage?.total);
     } else if (method === "turn/completed") {
       check(same(params.turn.items, []));
       watch.complete(params.turn, answer);
@@ -145,7 +192,7 @@ export function readTurn(events, assignment) {
       const { item } = params;
       check(validId(item.id) && item.id !== action?.callId);
       if (item.type === "userMessage") {
-        check(!user && hasBrief(item, brief));
+        check(!user);
         user = item.id;
       } else {
         check(user && item.id !== user && !answer && item.type === "agentMessage" && item.phase === "final_answer");
@@ -157,5 +204,6 @@ export function readTurn(events, assignment) {
     }
   }
   watch.finish();
+  evidence.state = "complete";
   return answer === "synthetic refusal" ? "refused" : "completed";
 }
