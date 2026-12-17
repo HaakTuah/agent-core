@@ -80,9 +80,35 @@ function verify(launcher, start, project, network, access) {
     assert.deepEqual(fs.readdirSync(root + path.dirname(dir)), [path.basename(dir)]);
 }
 
+// Keep the same private procfs open across namespace teardown. A numeric
+// directory here is a process, including detached or reparented descendants.
+// Never enumerate the controller's procfs or follow a recycled reader PID.
+function pinTree(start) {
+  const fd = fs.openSync("/proc/" + start["child-pid"] + "/root/proc", fs.constants.O_DIRECTORY);
+  try {
+    const dir = "/proc/self/fd/" + fd;
+    assert.equal(fs.statfsSync(dir).type, 0x9fa0);
+    assert.notEqual(fs.fstatSync(fd).dev, fs.statSync("/proc").dev);
+    assert.equal(fs.readlinkSync(dir + "/1/ns/pid"), "pid:[" + start["pid-namespace"] + "]");
+    return {
+      sample(ended) {
+        const members = fs.readdirSync(dir).filter(name => /^\d+$/u.test(name));
+        if (ended) return members.length ? "remaining" : "empty";
+        assert.ok(members.includes("1"));
+        return members.length === 1 ? "alone" : "others";
+      },
+      release() { fs.closeSync(fd); },
+    };
+  } catch (error) {
+    fs.closeSync(fd);
+    throw error;
+  }
+}
+
 export function observeLauncher(child, project, stop, access = false) {
   const ready = Promise.withResolvers();
-  let start, exit, invalid = false;
+  const processes = { before: "unknown", beforeExit: "unknown", afterExit: "unknown" };
+  let start, exit, tree, invalid = false;
   function fail() { invalid = true; stop(); }
   const pipe = child.stdio[3];
   pipe.on("error", fail);
@@ -101,15 +127,26 @@ export function observeLauncher(child, project, stop, access = false) {
   }, () => invalid, fail);
   return {
     ready: ready.promise,
-    verify(network) {
+    processes,
+    verify(network, phase = "before") {
+      processes[phase] = "unknown";
       assert.ok(!invalid && !output.ended && exit === undefined);
       verify(child.pid, start, project, network, access);
+      tree ??= pinTree(start);
+      processes[phase] = tree.sample(false);
+      assert.equal(processes[phase], "alone");
     },
     close(code, signal, failedStart) {
       ready.resolve(false);
-      if (invalid || signal || !Number.isSafeInteger(code)) return false;
-      if (child.pid === undefined) return failedStart === true && code < 0 && !output.bytes;
-      return child.pid > 0 && !!start && output.ended && output.complete() && code >= 0 && exit === code;
+      try {
+        if (invalid || signal || !Number.isSafeInteger(code)) return false;
+        if (child.pid === undefined) return failedStart === true && code < 0 && !output.bytes;
+        if (!(child.pid > 0 && start && output.ended && output.complete() && code >= 0 && exit === code)) return false;
+        if (!tree) return true; // No verified reader, so no challenge could be sent.
+        processes.afterExit = tree.sample(true);
+        return processes.afterExit === "empty";
+      } catch { return false; }
+      finally { tree?.release(); }
     },
   };
 }

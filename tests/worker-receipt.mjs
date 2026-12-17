@@ -58,6 +58,28 @@ export function projectState(project, name) {
 
 export const receipt = (hello, attempt, delivered) => hash(JSON.stringify([hello, attempt, delivered]));
 
+// In the private PID namespace, leave stdin open until the controller has
+// sampled the tree. A byte length delimits the one challenge before EOF.
+export function frame(bound) {
+  function read(size) {
+    const bytes = Buffer.alloc(size);
+    for (let at = 0; at < size;) {
+      const n = fs.readSync(0, bytes, at, size - at, null);
+      if (!n) throw new Error();
+      at += n;
+    }
+    return bytes;
+  }
+  const size = read(4).readUInt32BE();
+  if (size > bound) throw new Error();
+  return read(size).toString("utf8");
+}
+
+export async function reply(response, isolated) {
+  await new Promise(resolve => process.stdout.write(JSON.stringify(response) + "\n", resolve));
+  if (isolated) inputText({ bound: 0 });
+}
+
 export async function challenge(name, isolated, bound) {
   const hello = { version: 2, pid: process.pid, worker: randomUUID(), project: projectState(process.cwd(), name) };
   if (isolated) {
@@ -70,12 +92,12 @@ export async function challenge(name, isolated, bound) {
       try { fs.accessSync(file, fs.constants.W_OK); throw new Error(); }
       catch (error) { if (error.code !== "EROFS") throw error; }
     }
-    hello.version = 3;
+    hello.version = 4;
     hello.network = fs.readlinkSync("/proc/self/ns/net");
   }
   await new Promise(resolve => process.stdout.write(JSON.stringify(hello) + "\n", resolve));
-  // One UUID challenge, then the exact payload through EOF.
-  const input = inputText({ bound });
+  // One UUID challenge, then the exact payload.
+  const input = isolated ? frame(bound) : inputText({ bound });
   const attempt = input.slice(0, 36);
   if (!uuid(attempt) || input.length === 36) throw new Error();
   const value = input.slice(36), delivered = hash(value);
@@ -87,6 +109,6 @@ if (started(import.meta.url)) {
     const isolated = process.argv.length === 4 && process.argv[3] === "--isolate";
     if (!isolated && process.argv.length !== 3) throw new Error();
     const { response } = await challenge(process.argv[2], isolated, MIB);
-    console.log(JSON.stringify(response));
+    await reply(response, isolated);
   } catch { process.exitCode = 1; }
 }

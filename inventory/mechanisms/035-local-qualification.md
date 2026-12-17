@@ -5,6 +5,7 @@
   `tests/worker-context.mjs`, `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`, `tests/worker-usage-test.mjs`,
   `tests/worker-batch.mjs`, `tests/worker-fixture.mjs`, `tests/worker-batch-test.mjs`, `tests/worker-guard.mjs`,
   `tests/worker-guard-test.mjs`, `tests/worker-access.mjs`, `tests/worker-routes.mjs`,
+  `tests/worker-tree-test.mjs`,
   `tests/worker-envelope.mjs`, `tests/worker-transport.mjs`, `tests/worker-receipt.mjs`, `tests/worker-transport-test.mjs`:
   check the kit and optional discovery. The core entry adds Windows fixtures. A separate live pilot
   checks a synthetic model request, one fixed controller action and the receipt in a single ephemeral
@@ -30,7 +31,9 @@
   In isolation a separate child checks the local origin and stand-ins and writes
   a receipt. A failed access check stops delivery to both layouts.
   Tests simulate an independent supervisor to stop inspection and cleanup on uncertain
-  process termination. The command itself lacks evidence about descendants.
+  process termination. In isolation the controller also checks the fixed reader's
+  private procfs before delivery, before namespace teardown and after confirmed
+  exit. A final empty scope cannot establish voluntary restraint.
   The large agent-file test also uses the
   observer on runners to count reads and Git requests. *Else:* Node's process API and the installed
   Codex app-server, kept. Neither knows the core's expected results. *Bugs:* none recorded for this

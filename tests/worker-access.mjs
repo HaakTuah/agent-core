@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { github } from "../scripts/staged/scratch-reader.mjs";
 import { started } from "../scripts/started.mjs";
-import { challenge } from "./worker-receipt.mjs";
+import { challenge, reply } from "./worker-receipt.mjs";
 
 export const marker = "worker-access.txt";
 
@@ -18,5 +18,5 @@ if (started(import.meta.url)) try {
   const { readRoutes } = await import("./worker-routes.mjs");
   readRoutes({ project, dir, name, base, origin: path.join(dir, "origin.git") }, {}, github(dir).owner, undefined, { PATH: "/bin" });
   fs.writeFileSync(marker, response.turn, { flag: "r+" });
-  console.log(JSON.stringify(response));
+  await reply(response, true);
 } catch { process.exitCode = 1; }
