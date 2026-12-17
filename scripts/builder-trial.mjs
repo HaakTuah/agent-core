@@ -6,8 +6,8 @@
 //             bug fix", "tests" or "neither" in its description overrides what was read;
 //   model     is the one of Sonnet and Opus its description's first line names (a Sonnet builder's says so:
 //             tools/claude.md, "Who to call"), else a single family on its validated PR share (#1051), else unknown;
-//   effort    is the one of "at medium" and "at high" its first line names, read with --effort alone (the second trial, Sonnet
-//             at medium against Sonnet at high, whose builders' first lines name it), since no record holds it.
+//   effort    is the single recognized effort its first line names. An observation outside the comparison is listed
+//             in neither group.
 // The groups set against each other: Sonnet and Opus, or with --effort Sonnet at medium and Sonnet at high. For each
 // kind and group it prints the pull requests and the mean, per pull request, of the findings its reviews raised
 // (blocking and other, of review-record.mjs's five; a pull request with a review that ran and whose count was not read
@@ -51,7 +51,13 @@ export const effortOf = body => { const said = [...(lines(body).find(l => l.trim
   return new Set(said).size === 1 ? said[0] : null; };
 
 // The group a pull request (with its model and effort) stands in, of GROUPS' `mode`, or null where it stands in none.
-export const groupOf = (p, mode) => mode === "effort" ? (p.model === "Sonnet" && p.effort ? `Sonnet at ${p.effort}` : null) : p.model;
+export function groupOf(p, mode) {
+  return GROUPS[mode].find(group => {
+    if (mode === "model") return group === p.model;
+    const [model, effort] = group.split(" at ");
+    return model === p.model && effort === p.effort;
+  }) ?? null;
+}
 
 // A session may span several builders. Only the validated share can supply a family.
 export const familiesOf = body => reading(body)?.own?.families ?? null;
@@ -104,12 +110,13 @@ export function verdict(sonnet, opus) {
 // The printout, from `pulls` as { number, kind, group, findings, blocking, rounds, bugs, answers, out, into } (a measure
 // null where it was not read), for GROUPS' `mode`.
 export function print(repo, since, pulls, mode = "model") {
-  const [first, second] = GROUPS[mode];
+  const groups = GROUPS[mode], [first, second] = groups;
   const fmt = n => n === null ? "-" : Number.isInteger(n) ? String(n) : n.toFixed(1);
   const of = (kind, group) => pulls.filter(p => p.kind === kind && p.group === group);
   const values = (ps, key) => ps.map(p => p[key]).filter(v => v !== null);
   // (the twenty the trial waits for: Sonnet's in the first, those of both efforts together in the second)
-  const built = pulls.filter(p => mode === "effort" ? p.group !== null : p.group === first), unread = pulls.filter(p => p.group === null);
+  const inTrial = p => groups.includes(p.group);
+  const built = pulls.filter(p => mode === "effort" ? inTrial(p) : p.group === first), unmatched = pulls.filter(p => !inTrial(p));
   const out = [`The ${mode === "effort" ? "second trial of #767, of effort alone" : "trial of #767"} in ${repo}, from ${since}: bug fixes and reworks of tests, by who built them. ${mode === "effort" ? `${first} and ${second.replace(/^Sonnet /u, "")}` : first} built ${built.length} of the ${WANTED} the trial waits for, ${built.filter(p => p.kind === "bug fix").length} of them bug fixes.`,
     "Means over PRs with evidence (sample size in brackets). Token and answer estimates use reported PR shares only.", ""];
   out.push(grid([["", "pull requests", ...MEASURES.map(([, name]) => name)],
@@ -117,7 +124,7 @@ export function print(repo, since, pulls, mode = "model") {
       return [`${kind}, ${group}`, String(ps.length), ...MEASURES.map(([key]) => { const v = values(ps, key); return v.length ? `${fmt(mean(v))} (${v.length})` : "-"; })]; }))]));
   out.push("", `${first} against ${second}, kind by kind, on what decides the trial: a measure is worse where ${first}'s mean is above ${second}'s by more than twice the standard error of the difference.`);
   for (const kind of KINDS) out.push(`- ${kind}: ${DECIDE.map(key => `${MEASURES.find(([k]) => k === key)[1]} ${verdict(values(of(kind, first), key), values(of(kind, second), key))}`).join("; ")}`);
-  if (unread.length) out.push("", `In neither group (no first line naming ${mode === "effort" ? "Sonnet and one effort" : "Sonnet or Opus, nor a valid PR share naming one alone"}): ${unread.map(p => `#${p.number}`).join(", ")}`);
+  if (unmatched.length) out.push("", `In neither group (${mode === "effort" ? `no match for ${first} or ${second}` : "no first line naming Sonnet or Opus, nor a valid PR share naming one alone"}): ${unmatched.map(p => `#${p.number}`).join(", ")}`);
   return out.join("\n");
 }
 
