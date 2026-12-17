@@ -55,12 +55,18 @@ assert.deepEqual(descriptionRequestGroups(`${builderRequest} Helper: Codex, requ
 });
 const sol = "Builder: Codex, requested Sol at medium.";
 const astra = "Builder: Codex, requested Astra at high.";
-for (const body of [null, { body: multiRequest }, `${multiRequest}${" ".repeat(65_536)}`, `${sol}\n${sol}`,
+const sonnet = "Helper: Claude Code, requested `Sonnet` at high.";
+const repeated = [sol, sol, sonnet, sonnet].join("\n");
+assert.deepEqual(descriptionRequestGroups(repeated), { builder: ["Sol at medium"], helper: ["Sonnet at high"] });
+assert.deepEqual(descriptionRequests(repeated), { requested: null, helperRequested: null });
+for (const body of [null, { body: multiRequest }, `${multiRequest}${" ".repeat(65_536)}`,
   "Writers: sample-writer sample-helper\nRequested settings were Sol at medium and Astra at high.",
   `${sol} ${astra}`, `${sol}\n\n${astra}`, `${sol}\n${astra}\n\nBuilder: Codex, requested Opus at high.`,
   `${sol}\n${astra} Requested Opus at high.`, `${sol}\n${astra}\nBuilder: Codex, requested /tmp/gpt at high.`,
   `${sol}\n${astra}\nBuilder: Codex, requested Opus at 9007199254740992.`,
   `> ${sol}\n> ${astra}`, `> An example:\n${sol}\n${astra}`, `\`\`\`\n${sol}\n${astra}\n\`\`\``,
+  `${sol} Example: \`\n${astra}\n\``, `${sol} Example: \`\`\n${sonnet}\n\`\``,
+  `${sol} See [docs](https://example.test/\`) and an example: \`\n${astra}\n\``,
   `<!--\n${sol}\n${astra}\n-->`, `Example declarations:\n${sol}\n${astra}`]) {
   assert.deepEqual(descriptionRequestGroups(body), { builder: [], helper: [] });
 }

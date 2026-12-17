@@ -35,24 +35,52 @@ function settingAt(line, marker) {
   return model.length <= 80 && (quoted || /[A-Z0-9._-]/u.test(bare)) ? `${model} at ${effort}` : null;
 }
 
+// Plain pairs of equal backtick runs stay on this line. Leave more complex boundaries uncertain.
+function codeMayContinue(line) {
+  const runs = line.match(/\\?`+/gu);
+  if (!runs) return false;
+  // Links and HTML can consume a backtick without opening or closing a code span.
+  if (/[\[\]<>]|\b(?:https?:\/\/|www\.)/iu.test(line)) return true;
+  return runs.some((run, i) => i % 2 === 0 && (run.startsWith("\\") || run !== runs[i + 1]));
+}
+
+function codeContinuationLines(raw, visible) {
+  let possibleCode = false;
+  return visible.map((line, i) => {
+    // A physical blank line ends the paragraph. Lines blanked by seen() are not enough.
+    if (/^[ \t]*$/u.test(raw[i])) possibleCode = false;
+    const mayBeInCode = possibleCode;
+    possibleCode ||= codeMayContinue(line);
+    return mayBeInCode;
+  });
+}
+
+function isRequestLine(line, raw, reviewer) {
+  return line === raw && /[Rr]equested /u.test(line) && !/^[\s>]|[<>]/u.test(line)
+    && (reviewer ? REVIEWER.test(line) : !line.startsWith("Reviewer:"));
+}
+
 // Only the opening can supply a role assignment. Later attributed fields can make it ambiguous.
 function requestFields(body, reviewer = false) {
   if (!smallText(body) || !/[Rr]equested /u.test(body)) return [];
   const raw = body.split(/\r?\n/u), visible = seen(body).split("\n");
   const start = visible.findIndex(l => l.trim());
   const end = visible.findIndex((line, i) => i > start && !line.trim());
+  const fields = [], possibleCode = codeContinuationLines(raw, visible);
   let labelledOpening = true;
-  return visible.flatMap((line, i) => {
+  for (const [i, line] of visible.entries()) {
     if (i >= start && (!ROLE_LINE.test(line) || line !== raw[i])) labelledOpening = false;
-    if (!/[Rr]equested /u.test(line) || line !== raw[i] || /^[\s>]/u.test(line) || /[<>]/u.test(line)) return [];
-    if (reviewer ? !REVIEWER.test(line) : line.startsWith("Reviewer:")) return [];
+    if (!isRequestLine(line, raw[i], reviewer)) continue;
     const text = line.replace(REVIEWER, ""), markers = [...text.matchAll(MARKER)].filter(m => !m[0].startsWith("`"));
     const opening = end === -1 || i < end;
-    return markers.flatMap(m => {
+    for (const m of markers) {
       const role = Object.keys(m.groups).find(key => m.groups[key]);
-      return reviewer || opening || role ? [{ role, opening, labelled: labelledOpening && m.index === 0, setting: settingAt(text, m) }] : [];
-    });
-  });
+      if (!reviewer && !opening && !role) continue;
+      if (possibleCode[i]) return [];
+      fields.push({ role, opening, labelled: labelledOpening && m.index === 0, setting: settingAt(text, m) });
+    }
+  }
+  return fields;
 }
 
 function descriptionRequest(named, unassigned) {
@@ -71,7 +99,7 @@ function requestGroup(named, unassigned) {
   if (single) return [single];
   // Multiple declarations require separate, labelled lines at the start. A setting is counted once per role.
   const settings = new Set(named.map(f => f.setting));
-  if (settings.size < 2 || settings.has(null) || unassigned.length || named.some(f => !f.labelled)) return [];
+  if (!settings.size || settings.has(null) || unassigned.length || named.some(f => !f.labelled)) return [];
   return [...settings];
 }
 
