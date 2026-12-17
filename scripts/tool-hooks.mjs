@@ -4779,7 +4779,7 @@ function runQuick(root, command) {
   return new Promise(done => {
     const run = { stdout: "", stderr: "", status: null, signal: null }, parts = { stdout: [], stderr: [] }, sizes = { stdout: 0, stderr: 0 };
     let child;
-    try { child = spawn("bash", ["-c", command], { cwd: root, detached: !windows, stdio: ["ignore", "pipe", "pipe"] }); } catch (error) { return done({ ...run, error }); }
+    try { child = spawn("bash", ["-c", command], { cwd: root, env: { ...process.env, CORE_LOCAL_RULES: "quick" }, detached: !windows, stdio: ["ignore", "pipe", "pipe"] }); } catch (error) { return done({ ...run, error }); }
     const group = () => { if (!windows && child.pid) try { process.kill(-child.pid, "SIGKILL"); } catch {} };
     const halt = code => {
       if (run.error) return;

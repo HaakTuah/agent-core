@@ -129,13 +129,13 @@ check here reads is the *shape check*'s config.
   against harm lets anything through meanwhile, nor that the owner is not told it failed (floor rule 14); nor that a
   project's own checks are asked to name their rule, though a session one of them stops mends or files as here; nor that
   a workflow's own step that runs no script gives a rule, since what holds a rule names the workflow as a whole, whose
-  many rules would mislead; nor, yet, that a check run by hand or by a hook in a session gives its rule.
+  many rules would mislead. A guarded core check run directly or in the stop hook's quick check also gives its
+  rules on failure where its errors reach the session. A file receiving the errors gets no extra output.
   Reason: a session told only that a check failed cannot tell a rule broken from a check mistaken, and nothing counted the
   second; the bugs filed so are how often each check fired wrongly. Held, in the core, in part by
-  `tests/printer-test.mjs` and `tests/rule-test.mjs`, which fail where the printer (`core/scripts/printer.mjs`) no
-  longer gives, after the output of a check of the core's that failed, unless the step reads its status itself
-  (`--read-status`), the rules it holds and this rule, as `core/scripts/rule.mjs` gives them; that the session mends
-  or files, by nothing yet.
+  `tests/printer-test.mjs`, `tests/rule-test.mjs` and `tests/rule-export-test.mjs`, which check delivery of the
+  rules and this rule by the printer (unless the step reads the status itself with `--read-status`), a direct
+  run and the stop hook, leaving the session's decision to mend or file unchecked.
 - **Tests are asked only where they can run**. By default what a rule
   asks run of a project's tests (the *quick check*, the *other builders' checks*, the *major version checks*, a bug's
   test on its base: `tasks/bugs.md`) runs where the session or check runs. The one condition that changes it: the

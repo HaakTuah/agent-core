@@ -20,7 +20,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { logged, loggedAlone, loggedCause, markers, noSignInWhole, unmarked, unmarkedEnd, visible } from "./guards.mjs";
+import { Worker } from "node:worker_threads";
+import { localReport, logged, loggedAlone, loggedCause, markers, noSignInWhole, unmarked, unmarkedEnd, visible } from "./guards.mjs";
 import { fields, isFile, markOf, own, ownMendOf, ownParts } from "./own-mend.mjs";
 import { started } from "./started.mjs";
 
@@ -154,6 +155,25 @@ export function named(url) {
   return (rel && rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel) ? rel : file).replace(/\\/gu, "/");
 }
 
+// An exit handler cannot await the printer's rule lookup, and some checks call process.exit
+// directly. Let a worker do it within five seconds, only for a failed check beside this file.
+// No check's status depends on the explanation, even on a partial copy.
+function localRules(url) {
+  const worker = new URL("./local-rule.mjs", import.meta.url);
+  if (markOf() || isFile(2) || process.env.CORE_LOCAL_RULES === "off" || new URL(".", url).href !== new URL(".", worker).href) return;
+  let failed = false;
+  process.once("exit", code => {
+    if (!code || !failed || localReport === "[]" || !fs.existsSync(worker)) return;
+    try {
+      const signal = new Int32Array(new SharedArrayBuffer(4));
+      const workerData = { signal, script: fileURLToPath(url), report: localReport ?? null };
+      new Worker(worker, { workerData, execArgv: [] }).unref();
+      Atomics.wait(signal, 0, 0, 5000);
+    } catch { /* No change to the failure. */ }
+  });
+  return line => { failed ||= FAILURE.test(line); };
+}
+
 // A check's entry: whether its file was started by itself (as started() of started.mjs says), and, where it was, an
 // error it does not catch, thrown or rejected, ends it with the failure unknown() words and exit code 1, never Node's
 // own trace. The script is named by its path from the folder it runs in, as a mend names it.
@@ -162,7 +182,7 @@ export function guard(url) {
   if (!started(url)) return false;
   if (guarded) return true;
   guarded = true;
-  const script = named(url);
+  const script = named(url), note = localRules(url);
   // (with no printer above it, each line it prints, to its output or its errors, as defused() writes it, so a failure
   // that shows a project's text holding a mend's marker gives the check's own mend or one of its own, never the planted
   // one; under the printer the mend is the check's own field, marked as own-mend.mjs writes it, and the printer defuses
@@ -171,7 +191,7 @@ export function guard(url) {
     if (markOf() && !isFile(stream.fd)) continue;
     const write = stream.write.bind(stream);
     stream.write = (chunk, ...rest) => write(typeof chunk === "string" || Buffer.isBuffer(chunk)
-      ? String(chunk).split("\n").map(l => defused(l, script)).join("\n") : chunk, ...rest);
+      ? String(chunk).split("\n").map(l => { note?.(l); return defused(l, script); }).join("\n") : chunk, ...rest);
   }
   const stop = error => {
     try { process.stderr.write(`${unknown(script, error)}\n`); } catch { /* the line cannot be written: the exit code still says it */ }

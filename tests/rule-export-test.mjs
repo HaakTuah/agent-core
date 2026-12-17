@@ -224,4 +224,21 @@ const refused = runOwn(`Part of #77\nFloor guide unchanged: the fixture checks i
 ok(refused.status === 1 && refused.stdout.includes("did not answer this run's reads") && refused.stdout.includes("wrong count") &&
   refused.stderr.includes("Each PR has the headings") && refused.stderr.includes("The owner's yes in the PR"),
   "a refused approval read retains broad guidance beside a known figures fault", refused.stdout + refused.stderr);
+// The stop hook sees one shell string. Only the failed command can name its own rules (#1911).
+const dir = fresh("stop");
+fs.renameSync(copy, path.join(dir, "core"));
+fs.writeFileSync(path.join(dir, "core-manifest.md"), `Core: ${CORE} at ${pin}, copied whole under core/ (never edited here).
+| *quick check* | \`echo scripts/shape.mjs && node core/scripts/pr-description.mjs\` |
+`);
+git(dir, "add", "core-manifest.md");
+git(dir, "commit", "-qm", "quick check");
+git(dir, "update-ref", "refs/remotes/origin/main", "HEAD");
+const hook = kind => spawnSync(process.execPath, ["core/scripts/tool-hooks.mjs", kind], {
+  cwd: dir, encoding: "utf8", env: { ...env, PR_CREATED: "", PR_BODY: "", CLAUDE_PROJECT_DIR: dir },
+  input: JSON.stringify({ session_id: "stop", cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "app.js") } }),
+});
+const edit = hook("edit"), stop = hook("stop");
+ok(edit.status === 0 && stop.status === 2 && stop.stderr.includes("Mend: add") && stop.stderr.includes("Each PR has the headings")
+  && stop.stderr.includes("What the session core/scripts/pr-description.mjs stopped does") && !stop.stderr.includes("The check scripts/shape"),
+  "a stop in an exported project gives the failed check's mend, rule and next step", stop.stderr || stop.stdout);
 done("exported rules");
