@@ -353,19 +353,21 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      per thread ID in 15 s. No network. hostile tests: `tests/qualify-local-test.mjs`,
      `tests/qualify-local-codex-test.mjs`.
    - Codex app-server v2 messages in the optional synthetic model pilot
-     (`tests/worker-pilot.mjs`, `tests/worker-context.mjs`, `tests/worker-turn.mjs`).
+     (`tests/worker-pilot.mjs`, `tests/worker-client.mjs`, `tests/worker-context.mjs`, `tests/worker-turn.mjs`).
      The controller accepts one matching stamp call and checks the returned receipt. It runs no worker command.
      It prints no credentials, messages, paths or session identifiers. Git HEAD uses the local fixture
      reader above. limits: 1 MiB across 512 messages, 200 JSON levels, 256 characters per ID,
      one turn with a configured 20,000-token budget in 90 s, one 49-byte file. hostile tests: `tests/worker-pilot-test.mjs`.
    - simulated setup and turn events in the offline batch
-     (`tests/worker-batch.mjs`, `tests/worker-context.mjs`, `tests/worker-turn.mjs`).
-     The in-memory simulator supplies the events separately from the fixed child's delivery receipt.
+     (`tests/worker-batch.mjs`). The in-memory simulator answers preflight
+     (`tests/worker-client.mjs`) and supplies project, thread and turn events
+     (`tests/worker-context.mjs`, `tests/worker-turn.mjs`) separately from the fixed child's delivery receipt.
      No client, network or external transcript input. Raw events stay private. limits: at most 1 synthetic
-     stamp exchange with a 64-character mark and a 64-character receipt, 7 setup messages,
+     stamp exchange with a 64-character mark and a 64-character receipt, 1 MiB across 9 app-server
+     v2 preflight replies and notifications, 200 JSON levels, 7 project and thread trace messages,
      1 project root and 1 instruction source, 512 messages per simulated turn, 128 characters per
      worker, project, thread or turn ID, 256 per item ID and 20,000 synthetic
-     tokens. hostile tests: `tests/worker-turn-test.mjs`, `tests/worker-batch-test.mjs`.
+     tokens. hostile tests: `tests/worker-client-test.mjs`, `tests/worker-turn-test.mjs`, `tests/worker-batch-test.mjs`.
    - synthetic supervisor observations in offline tests (`tests/worker-batch.mjs`).
      No process list or external input. Only the simulated status leaves the controller.
      limits: 2 in-memory samples per attempt, 128 characters per scope or worker ID, a 36-character
@@ -375,6 +377,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      runner details are ignored. limits: 64 MiB across all the pages, 200 JSON nesting levels, no network requests. hostile tests:
      `tests/ci-observations-test.mjs`, `tests/hostile-github-test.mjs` (command line), and `tests/own-read-test.mjs`
      (shared input bound).
+   - the caller's selected workflow run IDs and the corresponding GitHub Actions jobs responses
+     (`scripts/ci-observations.mjs --runs`). The repository and numeric run IDs form fixed REST jobs routes for read-only
+     `gh` calls. A job must match the requested run ID. Job names, commands, paths, runner details and raw errors are
+     excluded from the report. limits: 140 characters for `owner/name`, 20 run ID arguments, 16 digits and a positive
+     safe integer for each run ID and the PR label, 5 pages of up to 100 jobs and 4 MiB per page per run, 200 JSON
+     nesting levels, 30 seconds shared across the requests. hostile tests: `tests/ci-observations-test.mjs`.
    - a project's build, package and workflow files: read by the licence, exact-versions, NuGet, workflow and agent-tools
      checks and the reader of where the tests run (`scripts/licences.mjs`, `scripts/exact-versions.mjs`,
      `scripts/nuget.mjs`, `scripts/workflows.mjs`, `scripts/agent-tools.mjs`, `scripts/runners.mjs`), the reader of a
@@ -538,7 +546,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      `tests/replay-test.mjs`, `tests/replay-attribution-test.mjs`, `tests/replay-setups-test.mjs`, `tests/replay-revised-test.mjs`, `tests/replay-results-test.mjs`.
    - a model's answer to a check that asks it of the lines a pull request adds (`scripts/model-check.mjs`; #1119): only
      a JSON object whose one field `answer` is `yes` or `no`, in the one text block of a finished answer, is read, and
-     anything else, a refusal, a cut answer or a count of tokens out of range among them, is said as unread and fails
+     anything else, a refusal or a cut answer among them, is said as unread and fails
      nothing; the lines it sends are framed as data, never followed, read from git's diff as text whatever the pull
      request's attributes say, a file that is not text named as unread; what leaves is every added line a check does not
      skip, with its path and line, sent to the model's provider at each push, a secret or personal detail pushed by
@@ -548,8 +556,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      text, 60 s a request, 8,000 characters of added lines a request, 8 minutes a run, 64 MB of one file's diff and
      256 MB of all, a file past either named as unread, and each check's cap of tokens a run (floor rule 14), past which
      the rest is said as unread, a request's tokens guessed before it is sent (a run of hex letters counted under by
-     three times at most) and once sent counted by the API's own count, or by its bytes and its output's limit where
-     its answer gives none, so the cap is passed by one request's at most; hostile tests:
+     three times at most) and once sent counted by the API's input and output counts (unsigned decimal digits,
+     each at most 10,000,000). Missing, repeated or invalid counts leave the answer intact and charge the request's
+     bytes and output limit instead, so the cap is passed by one request's at most; hostile tests:
      `tests/model-check-test.mjs`.
    - one launcher report for `scripts/session-cost.mjs` (`scripts/current-usage.mjs`, `scripts/usage.mjs`).
      A native thread report matches the intended UUID. Only native reports can supply a replay

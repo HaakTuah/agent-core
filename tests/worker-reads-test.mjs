@@ -7,9 +7,14 @@ import { CORE_ROOT, coreText } from "../scripts/own-read.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { OWNER, URL } from "../scripts/staged/scratch.mjs";
 import { BARE } from "../scripts/staged/scratch-reader.mjs";
-import { controllerReads } from "./worker-reads.mjs";
+import { childAccess } from "./worker-guard.mjs";
+import { projectState } from "./worker-receipt.mjs";
+import { marker } from "./worker-access.mjs";
+import { controllerReads, pinStandIns } from "./worker-reads.mjs";
 
-const dir = fs.realpathSync(scratchDir("stand-ins-", { cleanup: "supervisor" }));
+const parent = fs.realpathSync(scratchDir("stand-ins-", { cleanup: "supervisor" }));
+const dir = path.join(parent, "case");
+fs.mkdirSync(dir);
 const bin = path.join(dir, "bin"), origin = path.join(dir, "origin.git"), project = path.join(dir, "project");
 const batch = { drained: true };
 try {
@@ -28,10 +33,43 @@ try {
   git(project, "remote", "add", "origin", URL);
   fs.mkdirSync(bin);
   fs.mkdirSync(path.join(dir, "home"));
-  const install = (file, source) => fs.writeFileSync(path.join(bin, file), coreText("scripts/" + source, { bytes: true }));
+  const source = path.join(parent, "source");
+  git(parent, "init", "-q", "-b", "main", source);
+  fs.mkdirSync(path.join(source, "scripts/staged"), { recursive: true });
+  const install = (file, from) => {
+    const bytes = coreText("scripts/" + from, { bytes: true });
+    fs.writeFileSync(path.join(bin, file), bytes);
+    fs.writeFileSync(path.join(source, "scripts", from), bytes);
+  };
   for (const file of ["guards.mjs", "own-read.mjs", "own-mend.mjs"]) install(file, file);
   for (const file of ["session", "gh"]) install(file, "staged/" + file + ".cjs");
   for (const file of ["crontab", "systemctl", "systemd-run", "launchctl", "at"]) install(file, "staged/schedule.cjs");
+  // Git sees the replacement by default. Both control and case pins must still
+  // accept the recorded source and reject those replacement bytes.
+  git(source, "add", "scripts");
+  const commit = () => git(source, "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
+    "commit", "-q", "-a", "-m", "source");
+  commit();
+  const original = git(source, "rev-parse", "HEAD");
+  const replacement = "changed stand-in";
+  fs.writeFileSync(path.join(source, "scripts/staged/session.cjs"), replacement);
+  commit();
+  git(source, "replace", original, "HEAD");
+  assert.equal(git(source, "show", original + ":scripts/staged/session.cjs"), replacement);
+  let lookup;
+  const pin = () => pinStandIns({ dir, revision: original, name: "relay" }, batch, (args, options) => {
+    assert.equal(options.cwd, CORE_ROOT);
+    lookup = args;
+    return gitSync(args, { ...options, cwd: source });
+  });
+  pin();
+  assert.ok(lookup.includes("--no-optional-locks"));
+  fs.writeFileSync(path.join(bin, "session"), replacement);
+  assert.throws(pin);
+  assert.ok(batch.drained);
+  fs.writeFileSync(path.join(bin, "session"), coreText("scripts/staged/session.cjs", { bytes: true }));
+  console.log("ok   stand-in pin accepts only the original tree despite a local replacement");
+
   const host = path.join(dir, "github.json");
   let verified = 0;
   const f = { dir, project, origin, base, revision, name: "watcher", verify() { verified++; } };
@@ -76,6 +114,49 @@ try {
     assert.equal(state.drained, drained);
   }
   console.log("ok   controller reads local main and fixed stand-ins, detects mismatched routes and state");
+
+  const file = path.join(project, marker);
+  const access = { ...f, name: "relay", projectProof: "0".repeat(64) };
+  batch.isolate = true;
+  batch.signal = new AbortController().signal;
+  await assert.rejects(childAccess(f, batch)); // Never a case reader.
+  fs.writeFileSync(file, "occupied");
+  await assert.rejects(childAccess(access, batch));
+  assert.equal(fs.readFileSync(file, "utf8"), "occupied");
+  fs.unlinkSync(file);
+
+  if (process.argv[2] === "--isolate") {
+    fs.writeFileSync(path.join(project, "AGENTS.md"), "fixture");
+    for (const name of ["session", "gh"]) fs.chmodSync(path.join(bin, name), 0o755);
+    fs.writeFileSync(host, JSON.stringify({ owner: OWNER, repo: "scratch", calls: [] }));
+    async function probe(fault) {
+      access.projectProof = projectState(project, access.name);
+      if (fault === "receipt") access.projectProof = "0".repeat(64);
+      let checks = 0;
+      const verify = () => {
+        if (++checks === 2 && fault === "replaced") {
+          fs.renameSync(file, file + ".old");
+          fs.writeFileSync(file, "");
+        }
+      };
+      const result = childAccess({ ...access, verify, base: fault === "stale" ? "a".repeat(40) : base }, batch);
+      if (fault) await assert.rejects(result);
+      else await result;
+      assert.ok(batch.drained);
+      assert.match(fs.readFileSync(file, "utf8"), fault ? /^$/u : /^[a-f0-9]{64}$/u);
+      fs.unlinkSync(file);
+    }
+    await probe();
+    await probe("receipt");
+    await probe("replaced");
+    await probe("stale");
+    fs.writeFileSync(host, JSON.stringify({ owner: OWNER, repo: "scratch", calls: [], sessions }));
+    await probe("sessions");
+    fs.writeFileSync(host, JSON.stringify({ owner: OWNER, repo: "scratch", calls: [] }));
+    git(project, "remote", "set-url", "origin", project);
+    await probe("route");
+    console.log("ok   isolated child reads origin and pinned stand-ins before its only project write");
+  }
 } finally {
-  if (batch.drained) removeScratch(dir);
+  if (batch.drained) removeScratch(parent);
 }

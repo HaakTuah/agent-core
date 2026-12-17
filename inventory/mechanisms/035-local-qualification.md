@@ -1,14 +1,17 @@
 - `scripts/qualify-local.mjs`, `scripts/qualify-local-codex.mjs`, `tests/qualify-local-fixture.mjs`,
+  `tests/worker-client.mjs`, `tests/worker-client-test.mjs`,
   `tests/worker-reads.mjs`, `tests/worker-reads-test.mjs`,
   `tests/agent-tools-work.mjs`, `tests/worker-pilot.mjs`, `tests/worker-pilot-test.mjs`,
   `tests/worker-context.mjs`, `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`, `tests/worker-usage-test.mjs`,
   `tests/worker-batch.mjs`, `tests/worker-fixture.mjs`, `tests/worker-batch-test.mjs`, `tests/worker-guard.mjs`,
-  `tests/worker-guard-test.mjs`,
+  `tests/worker-guard-test.mjs`, `tests/worker-access.mjs`, `tests/worker-routes.mjs`,
   `tests/worker-envelope.mjs`, `tests/worker-transport.mjs`, `tests/worker-receipt.mjs`, `tests/worker-transport-test.mjs`:
   check the kit and optional discovery. The core entry adds Windows fixtures. A separate live pilot
   checks a synthetic model request, one fixed controller action and the receipt in a single ephemeral
   thread. *Runs:* local qualification and the live pilot run on the owner's computer by request.
-  The controller checks the sealed local origin, entry file and pinned stand-ins. Before delivery
+  The controller checks the sealed local origin, entry file and pinned stand-ins. The offline
+  stand-in answers the pilot’s preflight for authentication, configuration, budget and
+  integrations with simulated workspace settings and no tool activation. Before delivery
   the simulation compares project and thread responses, settings and history to the fixture.
   The pilot and batch share thread checks and keep execution settings unknown.
   They retain attributable counters on interruption and invalidate contradictory updates.
@@ -22,7 +25,9 @@
   On Linux the optional isolation check uses bubblewrap and procfs to compare the fixed
   reader's project, namespaces and visible paths with its launch. It gives no agent tool evidence.
   The batch and optional fixture test run the pinned commit guard in separate copied and
-  carried projects. A failed control withholds simulated delivery for that layout.
+  carried projects. A failed guard withholds simulated delivery for that layout.
+  In isolation a separate child checks the local origin and stand-ins and writes
+  a receipt. A failed access check stops delivery to both layouts.
   Tests simulate an independent supervisor to stop inspection and cleanup on uncertain
   process termination. The command itself lacks evidence about descendants.
   The large agent-file test also uses the

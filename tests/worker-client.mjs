@@ -1,0 +1,129 @@
+// #2541. Codex app-server v2 preflight. No launcher or assignment here.
+// Last line: yes
+// Done: Require ChatGPT auth, restricted configuration and budget, one fresh thread,
+// and empty integration listings. The workspace trace still needs readSession before delivery.
+import { isDeepStrictEqual as same } from "node:util";
+import { configuredSettings, freshThread, startParams } from "./worker-context.mjs";
+import { TURN_LIMIT, idle } from "./worker-turn.mjs";
+
+export const budget = { enabled: true, limit_tokens: TURN_LIMIT, enforce_limit: true, prefill_token_weight: 1,
+  sampling_token_weight: 1, reminder_at_remaining_tokens: [], reminder_at_context_start: false };
+export const off = ["apps", "multi_agent", "multi_agent_v2", "memory_tool", "web_search_request", "plugins",
+  "image_generation", "computer_use", "browser_use", "js_repl", "code_mode", "memories"];
+const tool = { type: "function", name: "stamp", description: "Mark this synthetic fixture once and return its receipt.",
+  inputSchema: { type: "object", properties: { mark: { type: "string" } }, required: ["mark"], additionalProperties: false } };
+const clientInfo = { name: "fixture_qualification", title: "Fixture qualification", version: "0.1" };
+const empty = a => same(a, []);
+function check(ok) { if (!ok) throw new Error(); }
+
+function configuration(c, workspace) {
+  check(c.web_search === "disabled" && same(c.features?.rollout_budget, budget)
+    && c.features.shell_tool === workspace && off.every(name => c.features[name] === false));
+  check(c.chatgpt_base_url == null || ["https://chatgpt.com/backend-api", "https://chatgpt.com/backend-api/"].includes(c.chatgpt_base_url));
+  check(c.model_provider == null || c.model_provider === "openai");
+  check(c.forced_login_method == null || c.forced_login_method === "chatgpt");
+  for (const key of ["mcp_servers", "hooks", "model_providers", "notify",
+    "openai_base_url", "developer_instructions", "instructions", "model_instructions_file"])
+    check(c[key] == null || same(c[key], {}));
+}
+
+function pilotSettings(r, cwd) {
+  const t = r.thread;
+  check(t.gitInfo == null && r.cwd === cwd && r.modelProvider === "openai"
+    && r.approvalPolicy === "never" && r.sandbox.type === "readOnly" && r.sandbox.networkAccess === false
+    && empty(r.instructionSources) && (empty(r.runtimeWorkspaceRoots) || same(r.runtimeWorkspaceRoots, [cwd])));
+  check(t.parentThreadId == null && t.forkedFromId == null && t.attachedToThreadId == null
+    && (t.sessionId === undefined || t.sessionId === t.id) && (t.model === undefined || t.model === r.model)
+    && (t.reasoningEffort === undefined || t.reasoningEffort === r.reasoningEffort));
+  return configuredSettings(r);
+}
+
+export function ambient(method, params) {
+  if (method === "deprecationNotice") return typeof params.summary === "string"
+    && (params.details == null || typeof params.details === "string");
+  if (method === "warning") return typeof params.message === "string"
+    && params.message.startsWith("Under-development features enabled: rollout_budget.");
+  return ["account/rateLimits/updated", "remoteControl/status/changed"].includes(method);
+}
+
+// One outstanding request. Keep only project and thread messages for workspace
+// attribution. Account and configuration replies never leave the client.
+export function preflight(cwd, send, report, workspace = null) {
+  let waiting, sequence = 0, thread, announced;
+  const session = [];
+  function ask(method, params, tag) {
+    report.stage = method;
+    const id = workspace ? workspace.prefix + "-" + (tag ?? method) : ++sequence;
+    const request = { id, method, params };
+    waiting = { method, id, tag };
+    if (tag) session.push(request);
+    send(request);
+  }
+  ask("initialize", { clientInfo, capabilities: { experimentalApi: true } });
+
+  function reply(message) {
+    const { id, result: r } = message;
+    check(waiting && id === waiting.id && r && same(message, { id, result: r }));
+    if (waiting.tag) session.push(message);
+    switch (waiting.method) {
+      case "initialize":
+        check(r.platformOs === (process.platform === "win32" ? "windows" : "linux"));
+        send({ method: "initialized" });
+        return ask("account/read", { refreshToken: false });
+      case "account/read":
+        check(r.account?.type === "chatgpt" && r.requiresOpenaiAuth === true);
+        return ask("config/read", { includeLayers: false, cwd });
+      case "config/read":
+        configuration(r.config, !!workspace);
+        if (workspace) return ask("project/read", { projectId: workspace.projectId }, "project");
+        return ask("thread/start", { cwd, ephemeral: true, runtimeWorkspaceRoots: [cwd], selectedCapabilityRoots: [],
+          approvalPolicy: "never", sandbox: "read-only", modelProvider: "openai", dynamicTools: [tool], environments: [] });
+      case "project/read":
+        check(r.project.id === workspace.projectId && same(r.project.roots, [{ path: cwd }]));
+        return ask("thread/start", startParams(cwd, workspace.projectId, workspace.requested), "start");
+      case "thread/start":
+        thread = r.thread;
+        check(freshThread(thread, cwd));
+        if (workspace) {
+          waiting = null;
+          return;
+        }
+        Object.assign(report, pilotSettings(r, cwd));
+        return ask("mcpServerStatus/list", { threadId: thread.id });
+      case "thread/read":
+        return ask("mcpServerStatus/list", { threadId: thread.id });
+      case "mcpServerStatus/list":
+        check(empty(r.data) && r.nextCursor === null);
+        return ask("hooks/list", { threadId: thread.id });
+      case "hooks/list": {
+        const [group] = r.data;
+        check(same(announced, thread) && Array.isArray(r.data) && r.data.length === 1 && group.cwd === cwd
+          && empty(group.hooks) && empty(group.warnings) && empty(group.errors));
+        waiting = null;
+        return { threadId: thread.id, session, nextId: sequence + 1 };
+      }
+      default: throw new Error();
+    }
+  }
+
+  return function receive(message) {
+    const { id, method, params, result, error, jsonrpc } = message;
+    check(jsonrpc === undefined && error === undefined);
+    if (method === undefined) return reply(message);
+    check(id === undefined && result === undefined);
+    if (ambient(method, params)) return;
+    if (method === "thread/status/changed") {
+      check(thread && params.threadId === thread.id && idle(params.status));
+      return;
+    }
+    check(method === "thread/started" && !announced && freshThread(params.thread, cwd));
+    announced = params.thread;
+    if (!workspace) {
+      check(thread || waiting.method === "thread/start");
+      return;
+    }
+    check(thread && !waiting && same(thread, announced));
+    session.push(message);
+    ask("thread/read", { threadId: thread.id, includeTurns: true }, "history");
+  };
+}

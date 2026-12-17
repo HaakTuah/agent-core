@@ -39,13 +39,12 @@
 // (parse-yaml.mjs).
 //
 //   node core/scripts/labels.mjs [--make] [--owner login] [--since 2026-11-16T00:00:00Z]
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { parseBounded, seen } from "./guards.mjs";
 import { namesNoHost, repoOf } from "./inbox.mjs";
 import { KINDS, LABEL, kindOf } from "./outcomes.mjs";
-import { readPages } from "./gh-pages.mjs";
+import { ghCall, readPages } from "./gh-pages.mjs";
 import { broughtBy } from "./review-record.mjs";
 import { sinceIncluding, timeOf } from "./moment.mjs";
 import { TEMPLATE_MOST } from "./issue-forms.mjs";
@@ -354,7 +353,7 @@ export function sinceHere() {
 }
 
 // gh's api, as this check calls it: the output, or an Error with gh's words where it fails.
-export const ghApi = (...a) => { const r = spawnSync("gh", ["api", ...a], { encoding: "utf8", maxBuffer: 1 << 28 }); if (r.status !== 0) throw new Error(`${r.stderr ?? r.error}`.trim()); return r.stdout; };
+export const ghApi = (...a) => ghCall(a);
 
 // Every row of a list GitHub gives page by page, through `gh` (ghApi's form).
 export function pagesOf(route, gh = ghApi, project) {
