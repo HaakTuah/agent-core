@@ -260,9 +260,7 @@ without `noise`, `target`, `mode` or `grown`.
   outcomes the owner named, each by its direct measure or said to have none yet, then what the work cost, read
   through gh from the pull requests, issues and the label `correction` (`roles/shared/inbox.md`, "A correction is
   marked"; `tasks/cleaning.md`), and after them the share of the blind sample approved (`blind-sample.mjs`; [the blind sample](../README.md#what-the-core-is-for)). The look's job runs them with the permissions it has; they add no job.
-  The same report reads explicitly attributed builder and helper requests from merged PR descriptions and requests from original owner-account
-  review posts in its existing sample. It shows model names that match public naming patterns and groups other requests by
-  effort. Combined reviews supply declared reader aliases and head and base revisions.
-  The report counts follow-ups by alias, check and finding activity, and linked corrections through the end of the period.
-  Actual settings, session and retry counts, and usage remain unknown in these records. No additional declaration or
-  GitHub call is needed.
+  Optional examples in the PR description's opening are `Builder: Codex, requested Sol at high.` and
+  `Helper: Codex, requested Sol at medium.` An original review post can use `Reviewer: Codex, requested Astra at high.`
+  The report groups other model names by effort and shows recorded review activity and linked corrections.
+  These records leave actual settings, session and retry counts, and usage unknown. The report uses its existing reads.

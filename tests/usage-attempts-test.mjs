@@ -1,7 +1,7 @@
 // Existing PR records can describe requests and review activity (#534). They carry no turn telemetry.
 import assert from "node:assert/strict";
 import { report } from "../scripts/outcomes-read.mjs";
-import { descriptionRequests, requestedOf, reviewWork } from "../scripts/usage-attempts.mjs";
+import { correctionEvidence, descriptionRequests, requestedOf, reviewWork } from "../scripts/usage-attempts.mjs";
 
 const request = "Requested `gpt-test-1` at high.";
 const builderRequest = `Codex builder. ${request}`;
@@ -25,6 +25,7 @@ for (const body of [null, 42, {}, "", request, "I would use gpt-test-1 at high."
   "Codex builder `one` requested Sol at medium.\nCodex builder `two` requested Sol at medium.",
   "Codex builder `one` requested Sol at medium. Codex builder `two` requested Sol at medium.",
   "Builder: Codex. Requested Sol at medium. Builder: Claude. Requested Sol at medium.",
+  "Builder: Codex, requested Sol at medium.\n\nDetails.\n\nBuilder: Codex, requested Astra at high.",
 ]) {
   assert.equal(requestedOf(body), null);
 }
@@ -34,6 +35,9 @@ assert.equal(requestedOf("Reviewer: Codex requested Astra at high."), null);
 assert.deepEqual(descriptionRequests(`${builderRequest} Helper: Codex, requested Sol at medium.`), { requested: "gpt-test-1 at high", helperRequested: "Sol at medium" });
 assert.deepEqual(descriptionRequests("Codex helper. Requested Sol at medium."), { requested: null, helperRequested: "Sol at medium" });
 assert.equal(descriptionRequests("Helper: Codex requested Sol at medium. Helper: Claude requested Sol at medium.").helperRequested, null);
+assert.equal(descriptionRequests("Helper: Codex, requested Sol at medium.\n\nHelper: Claude, requested Opus at high.").helperRequested, null);
+assert.equal(requestedOf(`${builderRequest}\n\n> Builder: Codex, requested Astra at high.\n\n\`\`\`\nBuilder: Codex, requested Astra at high.\n\`\`\``), "gpt-test-1 at high");
+assert.equal(requestedOf(`${builderRequest}\n\nRequested Astra at high.`), "gpt-test-1 at high");
 
 const date = day => `2026-10-${String(day).padStart(2, "0")}T00:00:00Z`;
 const [first, updated, last, base, newBase, lost] = ["a", "b", "c", "d", "e", "f"].map(c => c.repeat(40));
@@ -80,14 +84,24 @@ const merged = { created_at: date(1), updated_at: date(20), merged_at: date(12),
 const pull = (number, body, full_name = "o/r") => ({ ...merged, number, body, head: { repo: { full_name } } });
 const correction = (number, day, pr) => ({ number, created_at: date(day), user: { login: owner },
   labels: ["correction"], comments: 0, body: `Correction: misread\nBrought in by: #${pr}` });
-let checkReply = { check_runs: [{ conclusion: "failure" }] };
+const sameIssue = correction(4, 13, 1), disputedIssue = correction(7, 13, 1);
+const note = { id: 40, issue: 4, login: owner, at: date(14), body: "Correction: looks wrong" };
+const distinct = correction(8, 13, 1);
+assert.deepEqual(correctionEvidence([sameIssue, { ...sameIssue }, distinct], [note, { ...note }], owner), {
+  records: [{ at: date(13), pull: 1, kind: "misread" }, { at: date(14), pull: 1, kind: "looks wrong" }, { at: date(13), pull: 1, kind: "misread" }], unknown: 0,
+});
+assert.deepEqual(correctionEvidence([sameIssue], [note, { ...note, body: "Correction: rule missing" }], owner), { records: [], unknown: 1 });
+const timedFailure = { head_sha: updated, conclusion: "failure", completed_at: "2026-10-05T12:00:00Z" };
+let checkReply = { total_count: 1, check_runs: [timedFailure] };
 const gh = route => {
   routes.push(route);
   if (route.includes("/pulls?state=all")) return JSON.stringify([
     pull(1, `${builderRequest} Helper: Codex requested Sol at medium.`), pull(2, builderRequest, "foreign/r"),
     pull(3, builderRequest), pull(3, "Codex builder. Requested gpt-test-2 at medium."),
   ]);
-  if (route.includes("/issues?state=all")) return JSON.stringify([correction(4, 13, 1), correction(5, 10, 1), correction(6, 15, 15)]);
+  if (route.includes("/issues?state=all")) return JSON.stringify(route.endsWith("&page=1") ? [sameIssue, disputedIssue,
+    correction(5, 10, 1), correction(6, 15, 15), ...Array.from({ length: 96 }, (_, i) => ({ number: 100 + i, labels: [] })),
+  ] : [{ ...sameIssue }, correction(7, 13, 3)]);
   if (route.includes("/issues/1/comments")) return JSON.stringify(comments);
   if (route.includes("/pulls/1/commits")) return JSON.stringify(commits.map(c => ({ ...c, commit: { committer: { date: c.at } } })));
   if (route.includes("/check-runs?")) return JSON.stringify(checkReply);
@@ -98,17 +112,25 @@ assert.match(monthly, /Builder requests read from merged descriptions — 1 of 3
 assert.match(monthly, /Merged descriptions with a single explicit helper request — 1 of 3 — Sol at medium \(1\)/u);
 assert.match(monthly, /In 3 of 3 merges sampled, 9 original review posts read and 3 unread/u);
 assert.match(monthly, /2 on a changed base or base merge, 1 on a changed work head, 1 with a head change/u);
-assert.match(monthly, /Linked post-merge correction records through the period — 1\./u);
+assert.match(monthly, /Linked post-merge correction records through the period — 1\. Unread or conflicting correction threads in the source listings — 1\./u);
 assert.match(monthly, /Sampled commits after ready — 0 associated with a finding, 1 after a recorded check failure, 1 multi-parent commits\. Preceding check lookups with unknown results — 0\./u);
 assert.match(monthly, /Effective model and effort, total worker and retry counts, and usage remain unknown here/u);
 assert.doesNotMatch(monthly, /gpt-test-[12]/u);
-assert.equal(routes.length, 15);
+assert.equal(routes.length, 16);
+checkReply = { total_count: 1, check_runs: [{ ...timedFailure, completed_at: date(7) }] };
+const late = report({ repo: "o/r", month: "2026-10", gh }).join("\n");
+assert.match(late, /0 after a recorded check failure, 1 multi-parent commits\. Preceding check lookups with unknown results — 0\./u);
+assert.match(late, /commits after a pull request was ready, by cause: .*a failed check 1/u);
+for (const check of [{ completed_at: null }, { completed_at: date(6) }, { head_sha: first }]) {
+  checkReply = { total_count: 1, check_runs: [{ ...timedFailure, ...check }] };
+  const unknown = report({ repo: "o/r", month: "2026-10", gh }).join("\n");
+  assert.match(unknown, /0 after a recorded check failure, 1 multi-parent commits\. Preceding check lookups with unknown results — 1\./u);
+}
 checkReply = { total_count: 2, check_runs: [{ conclusion: "success" }] };
 const incomplete = report({ repo: "o/r", month: "2026-10", gh }).join("\n");
 assert.match(incomplete, /0 after a recorded check failure, 1 multi-parent commits\. Preceding check lookups with unknown results — 1\./u);
-assert.equal(routes.length, 30);
 checkReply = { total_count: 0, check_runs: [] };
 const noChecks = report({ repo: "o/r", month: "2026-10", gh }).join("\n");
 assert.match(noChecks, /0 after a recorded check failure, 1 multi-parent commits\. Preceding check lookups with unknown results — 0\./u);
-assert.equal(routes.length, 45);
+assert.equal(routes.length, 7 * 16);
 console.log("ok   PR assignment and review evidence stays within the monthly report's existing reads");

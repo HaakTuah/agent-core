@@ -17,13 +17,13 @@ import { reading as shapeReading, rulesOf } from "./dose.mjs";
 import { parseBounded } from "./guards.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { unreadWhy } from "./mend.mjs";
-import { sinceIncluding } from "./moment.mjs";
+import { sinceIncluding, timeOf } from "./moment.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { FIRST, LABEL, LEAST, MEASURES, MONTHS, SAMPLE, corrections, growth, lines, measure, same, windowOf } from "./outcomes.mjs";
 import { ownerOf } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { own as ownMend } from "./own-mend.mjs";
-import { attemptLines, descriptionRequests, reviewWork } from "./usage-attempts.mjs";
+import { attemptLines, correctionEvidence, descriptionRequests, reviewWork } from "./usage-attempts.mjs";
 
 const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
 
@@ -100,7 +100,9 @@ export function gather({ repo, owner, to = Infinity, pulls, issues, notes = () =
   // part is said cut short while the budget has calls left)
   for (const k of keys) if (got[k].length < parts[k].length) got[k].push(...whileLeft(parts[k].slice(got[k].length), one[k], gh, NONE));
   const short = keys.map(part => ({ part, read: got[part].length, of: parts[part].length })).filter(s => s.read < s.of);
-  return { merged, reverts, queued: got.queued.filter(q => q.joined), bugs, sample: got.sample, corrections: corrections(issues, got.corrections.flat(), owner), short };
+  const correctionNotes = got.corrections.flat();
+  return { merged, reverts, queued: got.queued.filter(q => q.joined), bugs, sample: got.sample, corrections: corrections(issues, correctionNotes, owner),
+    correctionEvidence: correctionEvidence(issues, correctionNotes, owner), short };
 }
 
 // What each part read item by item is to leave for the parts after it, { calls, ms }: what the budget of `gh`
@@ -185,26 +187,38 @@ function sampled(p, { repo, owner, gh, notes, events }) {
   const commits = gh ? pagesOf(`repos/${repo}/pulls/${p.number}/commits`, gh).map(c => ({ sha: c.sha, at: c.commit?.committer?.date, parents: c.parents })) : [];
   const found = mine.filter(c => codexFind(c) || (same(c.user?.login, owner) && ["security", "code", "design"].includes(postedKind(c.body)) && ((blockingOf(c.body) ?? 0) + (otherOf(c.body) ?? 0)) > 0)).map(c => c.at);
   const after = [];
-  let checksUnread = 0;
+  let checksUnread = 0, precedingFailures = 0;
   commits.forEach((c, i) => {
     if (!(c.at > ready)) return;
     if (Array.isArray(c.parents) && c.parents.length > 1) { after.push("base"); return; }
     const before = i ? commits[i - 1] : null, since = before && before.at > ready ? before.at : ready;
     if (found.some(at => at > since && at <= c.at)) { after.push("finding"); return; }
-    const failed = before ? failedOn(repo, before.sha, gh) : false;
-    if (failed === null) checksUnread++;
-    after.push(failed ? "check" : "neither");
+    const check = before ? checkEvidence(repo, before, c, gh) : null;
+    if (check?.timely === null) checksUnread++;
+    if (check?.timely === true) precedingFailures++;
+    after.push(check?.failed ? "check" : "neither");
   });
-  return { ...p, events: [...mine.map(c => c.at), ...own.map(e => e.at), ...commits.map(c => c.at)].filter(Boolean), after, checksUnread,
+  return { ...p, events: [...mine.map(c => c.at), ...own.map(e => e.at), ...commits.map(c => c.at)].filter(Boolean), after, checksUnread, precedingFailures,
     reviewWork: reviewWork(posted, owner, Date.parse(p.when), commits) };
 }
-function failedOn(repo, sha, gh) {
+
+function beforeCommit(run, before, commit) {
+  const ended = timeOf(run.completed_at), earlier = timeOf(before.at), later = timeOf(commit.at);
+  if (run.head_sha !== before.sha || ended === null || earlier === null || later === null || ended < earlier || ended === later) return null;
+  return ended < later;
+}
+
+// Keep the historical rework measure and read timing separately for the activity report.
+function checkEvidence(repo, before, commit, gh) {
+  const unknown = { failed: false, timely: null };
   try {
-    const { check_runs: runs, total_count: total } = parseBounded(gh(`repos/${repo}/commits/${sha}/check-runs?per_page=100`));
-    if (!Array.isArray(runs)) return null;
-    if (runs.some(r => r?.conclusion === "failure")) return true;
-    return total === runs.length && runs.every(r => typeof r?.conclusion === "string" && r.conclusion) ? false : null;
-  } catch (e) { if (e instanceof RangeError) throw e; return null; }
+    const { check_runs: runs, total_count: total } = parseBounded(gh(`repos/${repo}/commits/${before.sha}/check-runs?per_page=100`));
+    if (!Array.isArray(runs)) return unknown;
+    const failures = runs.filter(r => r?.conclusion === "failure");
+    const timing = failures.map(run => beforeCommit(run, before, commit));
+    const complete = total === runs.length && runs.every(r => typeof r?.conclusion === "string" && r.conclusion);
+    return { failed: failures.length > 0, timely: timing.includes(true) ? true : complete && !timing.includes(null) ? false : null };
+  } catch (e) { if (e instanceof RangeError) throw e; return unknown; }
 }
 
 // The first reading's texts for `repo`, by key, from the core's own file (a project's copy holds no reports/, and a file

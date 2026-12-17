@@ -3,7 +3,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { seen } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
-import { same } from "./outcomes.mjs";
+import { corrections, LABEL, same } from "./outcomes.mjs";
 import { combinedDeclaration } from "./review-assessment.mjs";
 import { blockingOf, otherOf, postedKind } from "./review-comments.mjs";
 import { roundHeads } from "./review-rounds.mjs";
@@ -34,24 +34,27 @@ function settingAt(line, marker) {
   return model.length <= 80 && (quoted || /[A-Z0-9._-]/u.test(bare)) ? `${model} at ${effort}` : null;
 }
 
-// Descriptions supply requests from the opening paragraph. A review supplies its Reviewer line.
+// Only the opening can supply a role assignment. Later attributed fields can make it ambiguous.
 function requestFields(body, reviewer = false) {
   if (!smallText(body) || !/[Rr]equested /u.test(body)) return [];
   const raw = body.split(/\r?\n/u), visible = seen(body).split("\n");
   const start = visible.findIndex(l => l.trim());
   const end = visible.findIndex((line, i) => i > start && !line.trim());
-  const candidates = reviewer || end === -1 ? visible : visible.slice(0, end);
-  return candidates.flatMap((line, i) => {
-    if (line !== raw[i] || /^[\s>]/u.test(line) || /[<>]/u.test(line)) return [];
+  return visible.flatMap((line, i) => {
+    if (!/[Rr]equested /u.test(line) || line !== raw[i] || /^[\s>]/u.test(line) || /[<>]/u.test(line)) return [];
     if (reviewer ? !REVIEWER.test(line) : line.startsWith("Reviewer:")) return [];
     const text = line.replace(REVIEWER, ""), markers = [...text.matchAll(MARKER)].filter(m => !m[0].startsWith("`"));
-    return markers.map(m => ({ role: Object.keys(m.groups).find(role => m.groups[role]), setting: settingAt(text, m) }));
+    const opening = end === -1 || i < end;
+    return markers.flatMap(m => {
+      const role = Object.keys(m.groups).find(key => m.groups[key]);
+      return reviewer || opening || role ? [{ role, opening, setting: settingAt(text, m) }] : [];
+    });
   });
 }
 
 function descriptionRequest(fields, role) {
   const named = fields.filter(f => f.role === role);
-  if (named.length !== 1 || fields.some(f => !f.role && f.setting !== named[0].setting)) return null;
+  if (named.length !== 1 || !named[0].opening || fields.some(f => !f.role && f.setting !== named[0].setting)) return null;
   return named[0].setting;
 }
 
@@ -64,6 +67,27 @@ export function requestedOf(body, reviewer = false) {
   if (!reviewer) return descriptionRequests(body).requested;
   const fields = requestFields(body, true), values = new Set(fields.map(f => f.setting));
   return values.size === 1 && fields.every(f => !f.role) ? fields[0].setting : null;
+}
+
+const sameVersion = ([first, ...rest]) => rest.every(row => isDeepStrictEqual(first, row));
+const correctionIssue = issue => !issue.pull_request && (issue.labels ?? []).some(label => (label?.name ?? label) === LABEL);
+
+// An uncertain note can change the issue's fallback link, so its whole thread stays unknown.
+export function correctionEvidence(issues, comments, owner) {
+  const byIssue = Map.groupBy(comments.filter(comment => same(comment.login, owner)), comment => comment.issue);
+  const threads = [], notes = [];
+  let unknown = 0;
+  for (const [number, versions] of Map.groupBy(issues, issue => issue.number)) {
+    if (!versions.some(correctionIssue)) continue;
+    const noteVersions = [...Map.groupBy(byIssue.get(number) ?? [], comment => comment.id).values()];
+    if (!itemId(number) || !sameVersion(versions) || noteVersions.some(rows => !itemId(rows[0].id) || !sameVersion(rows))) {
+      unknown++;
+      continue;
+    }
+    threads.push(versions[0]);
+    notes.push(...noteVersions.map(rows => rows[0]));
+  }
+  return { records: corrections(threads, notes, owner), unknown };
 }
 
 function originalPosts(comments, owner, cutoff) {
@@ -156,7 +180,9 @@ export function attemptLines(data, { from, to }) {
   const samples = data.sample.filter(p => when.has(p.number) && p.reviewWork);
   const reviews = samples.map(p => p.reviewWork), sum = key => reviews.reduce((n, r) => n + r[key], 0);
   const after = Map.groupBy(samples.flatMap(p => p.after), value => value);
-  const corrected = data.corrections.filter(c => c.kind && timeOf(c.at) > when.get(c.pull) && timeOf(c.at) < to);
+  const correctionRead = data.correctionEvidence;
+  const corrected = correctionRead.records.filter(c => c.kind && timeOf(c.at) > when.get(c.pull) && timeOf(c.at) < to);
+  const bySample = key => samples.reduce((n, p) => n + p[key], 0);
   return [
     "- **Work visible in pull request records**",
     `  - Builder requests read from merged descriptions — ${requestsLine(merges.map(p => p.requested).filter(Boolean), merges.length)}. Remaining requests are unknown.`,
@@ -164,8 +190,9 @@ export function attemptLines(data, { from, to }) {
     `  - In ${samples.length} of ${merges.length} merges sampled, ${sum("posts")} original review posts read and ${sum("unread")} unread. Posts declaring a review request — ${requestsLine(reviews.flatMap(r => r.requests), sum("posts"))}.`,
     `  - Declared reader aliases, counted per merge — ${sum("aliases")}. Posts with no readable alias — ${sum("unaliased")}. Repeat posts by the same alias on the same head and base — ${sum("repeated")}.`,
     `  - Follow-up readings by the same alias — ${sum("base")} on a changed base or base merge, ${sum("changed")} on a changed work head, ${sum("unresolved")} with a head change the commit list could not classify.`,
-    `  - Posts declaring blockers — ${sum("blockers")}. Posts declaring other findings — ${sum("other")}. Posts missing a finding count — ${sum("unknownFindings")}. Linked post-merge correction records through the period — ${corrected.length}.`,
-    `  - Sampled commits after ready — ${after.get("finding")?.length ?? 0} associated with a finding, ${after.get("check")?.length ?? 0} after a recorded check failure, ${after.get("base")?.length ?? 0} multi-parent commits. Preceding check lookups with unknown results — ${samples.reduce((n, p) => n + (p.checksUnread ?? 0), 0)}.`,
+    `  - Posts declaring blockers — ${sum("blockers")}. Posts declaring other findings — ${sum("other")}. Posts missing a finding count — ${sum("unknownFindings")}.`,
+    `  - Linked post-merge correction records through the period — ${corrected.length}. Unread or conflicting correction threads in the source listings — ${correctionRead.unknown}.`,
+    `  - Sampled commits after ready — ${after.get("finding")?.length ?? 0} associated with a finding, ${bySample("precedingFailures")} after a recorded check failure, ${after.get("base")?.length ?? 0} multi-parent commits. Preceding check lookups with unknown results — ${bySample("checksUnread")}.`,
     "  - These are observations from host records. Effective model and effort, total worker and retry counts, and usage remain unknown here.",
   ];
 }
