@@ -16,7 +16,7 @@ import { readRoutes, scheduler } from "./worker-routes.mjs";
 guardProcess();
 
 function check(ok) { if (!ok) throw new Error(); }
-export function pinStandIns({ dir, revision, name }, batch) {
+export function pinStandIns({ dir, revision, name }, batch, git = gitSync) {
   const bin = path.join(dir, "bin");
   // Match every program and import to a regular blob of the checked revision before
   // starting any of them. The private fixture has no other writers during this check.
@@ -34,7 +34,8 @@ export function pinStandIns({ dir, revision, name }, batch) {
   const files = Object.keys(ids).sort();
   const expected = files.map(file => `100644 blob ${ids[file]}\tscripts/${file}\0`).join("");
   batch.drained = false;
-  const r = gitSync(["ls-tree", "-z", "--end-of-options", revision, "--", ...files.map(file => "scripts/" + file)], {
+  const r = git(["--no-optional-locks", "--no-replace-objects", "ls-tree", "-z", "--end-of-options",
+    revision, "--", ...files.map(file => "scripts/" + file)], {
     cwd: CORE_ROOT, env: { ...BARE, GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "", NODE_V8_COVERAGE: undefined },
     timeout: 10000, killSignal: "SIGKILL", maxBuffer: 65536, stdio: ["ignore", "pipe", "pipe"], caught: true,
   });
