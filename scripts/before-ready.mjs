@@ -11,6 +11,7 @@
 //   - in a project, its copy's checks.mjs, the parts copies (the reading-size check among them) and description, each
 //     with the inputs the project's own calls to the core's workflows give it (--from-calls), and never the package
 //     checks, which install or restore the change's packages.
+// The host alone has the event's labels. Set PR_HARDENING=true to try the labelled case here.
 // It runs the branch's own steps with the session's environment, so it is for the builder's own branch, never another's.
 // It fails a repository that tracks both the core's own script and a manifest with a "Core:" line (core-both.mjs, #1843).
 // Only committed work is read: what is not committed is said, never read. A worktree Git cannot remove is reported;
@@ -42,6 +43,7 @@ export const JOBS = [[".github/workflows/own-description.yml", "own-description"
 export const EXPRESSIONS = {
   "github.event.pull_request.body": v => v.body,
   "github.event.pull_request.created_at": v => v.created,
+  "contains(github.event.pull_request.labels.*.name, 'hardening')": () => process.env.PR_HARDENING ?? "", // labels known on the host
   "github.event.pull_request.base.sha": v => v.base,
   "github.event.pull_request.draft": () => "false",
   "github.token": () => process.env.GH_TOKEN ?? "",
@@ -130,6 +132,7 @@ function behind(tree) {
 // The checks the host runs, in the merge's worktree `tree`; the names of those that failed.
 function checks({ tree, scratch, made, project, body, env }) {
   const failed = [];
+  if (env.PR_HARDENING !== "true") console.log("note no pull request labels read here. The host checks the hardening label. Set PR_HARDENING=true to try that case.");
   const run = (name, cmd, cmdArgs, more = {}) => {
     console.log(`== ${name}`);
     // (a step runs the project's code, which the core did not write, so it is given no mark: own-mend.mjs)

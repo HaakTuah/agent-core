@@ -83,7 +83,7 @@ import { numberOf, statedWhole } from "./meaning-kept.mjs";
 import { proven } from "./path-only.mjs";
 import { lineMend, pathIn, textOf, whole } from "./reading.mjs";
 import { changedMend, plain, testsChanged } from "./weakened.mjs";
-import { bugCheck } from "./pr-bugs.mjs";
+import { bugCheck, said } from "./pr-bugs.mjs";
 import { lineCheck } from "./pr-line.mjs";
 import { speedCheck } from "./pr-speed.mjs";
 import { outlineCheck } from "./pr-outline.mjs";
@@ -171,6 +171,9 @@ export const lineAsked = (created, then) => String(created) >= LINE_SINCE && Boo
 export const SPEED_SINCE = "2026-12-17T00:00:00Z";
 export const speedAsked = (created, then) => String(created) >= SPEED_SINCE && Boolean(then?.includes("export const SPEED_SINCE"));
 
+// Only the event's hardening label asks for the kind of weakness (floor rule 9, #1527).
+export const HARDENING_SINCE = "2026-12-17T00:00:00Z";
+
 // The path of the copy whose history says which lines a pull request is asked, in the checkout at `dir`, the merge commit
 // against its first parent, the base: where the base's manifest puts the core (its "Core:" line, read by pathIn), or the
 // core's own scripts/ where the base holds no manifest; never the head's, so that a pull request cannot move the path to
@@ -233,6 +236,11 @@ if (guard(import.meta.url)) {
     if (here.mend) mends.push(here.mend); // The failed location read can affect several rules.
     if (then?.includes("export const WAITS_SINCE")) { const mend = waitsMend(process.env.PR_BODY); if (mend) fail("roles/shared/work-flow.md: Nothing waits silently", mend); }
     else console.log(`ok   the line "${WAITS}" is not asked here: ${why}`);
+    if (process.env.PR_HARDENING === "true") {
+      if (created < HARDENING_SINCE || !then?.includes("export const HARDENING_SINCE")) console.log(`ok   the line "Hardens against:" is not asked here: ${why}`);
+      else if (!said(process.env.PR_BODY, "Hardens against:")) fail("floor/topics/weaknesses.md: A weakness fixed twice is fixed at its root",
+        ownMend`the description of this pull request labelled hardening lacks a kind of weakness. Mend: add a line "Hardens against: <kind>" in the same general words the pull request uses, never how to attack it`);
+    }
     if (created >= READS_SINCE && then?.includes("export const READS_SINCE")) {
       const called = calledFor(process.cwd());
       if (called === null) console.log("ok   the line that lists what the changed paths call for is not asked here: the change could not be read against its base");

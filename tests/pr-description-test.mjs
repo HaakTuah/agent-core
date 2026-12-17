@@ -169,8 +169,9 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
 {
   const tmp = scratchDir("pr-fired-"), { env, ghData } = ghStandIn(process.env, tmp, tmp);
   const sha = "a".repeat(40), held = "export const WAITS_SINCE; export const COST_SINCE; export const NUMBER_SINCE; export const HEAD_SINCE";
-  fs.writeFileSync(ghData, JSON.stringify({ "/commits": [{ sha, commit: { committer: { date: "2026-11-01T00:00:00Z" } } }],
-    "/contents/": { content: Buffer.from(held).toString("base64") } }));
+  const baseWith = text => fs.writeFileSync(ghData, JSON.stringify({ "/commits": [{ sha, commit: { committer: { date: "2026-11-01T00:00:00Z" } } }],
+    "/contents/": { content: Buffer.from(text).toString("base64") } }));
+  baseWith(held);
   const printed = (body, created = "", ...args) => spawnSync(process.execPath,
     ["scripts/printer.mjs", process.execPath, "scripts/pr-description.mjs", ...args], { cwd: root, encoding: "utf8",
       env: { ...env, PR_BODY: body, PR_CREATED: created, GITHUB_REPOSITORY: "someone/project", BASE_SHA: sha, GITHUB_ACTIONS: "false" } });
@@ -186,6 +187,22 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
     "an invalid wait gives its own whole rule despite another rule in the description");
   ok(only(printed(whole, then), "Nothing waits silently", "An exemption leaves a mark"),
     "missing wait and cost lines give both rules once");
+  // Floor rule 9 (#1527): the event supplies the label, never the description.
+  const opened = "2026-12-17T00:00:00Z", ready = whole + NO_COST + "\nWaits on: nothing\n";
+  env.PR_HARDENING = "true";
+  ok(printed(ready, opened).status === 0, "a base without the hardening check asks nothing");
+  baseWith("export const HARDENING_SINCE");
+  const rule = "A weakness fixed twice is fixed at its root";
+  ok(only(printed(ready, opened), rule), "a labelled pull request without the line fails with the floor rule and its mend");
+  const missingKind = printed("## Custom\n> Hardens against: quoted\nHardens against: \t\r\nprivate-example", opened, "Custom");
+  ok(only(missingKind, rule) && missingKind.stdout.includes("Hardens against:")
+    && !missingKind.stdout.includes("private-example"), "a quoted or empty line on a labelled PR fails with its own rule and mend even with custom headings");
+  const named = ready + "  Hardens against: a general kind\r\n";
+  ok(printed(named, opened).status === 0 && printed(ready, then).status === 0, "a named kind passes and a PR opened before the check is spared");
+  env.PR_HARDENING = "false";
+  ok(printed(ready + "hardening", opened).status === 0 && printed(named, opened).status === 0, "neither the word nor the line obliges a label");
+  delete env.PR_HARDENING;
+  baseWith(held);
   // Asking for this heading also checks the guide against the checkout's actual floor changes.
   ok(only(printed(whole + NO_COST + "\nFloor guide unchanged: No owner action changes.\nWaits on: nothing\n## What holds it\nA rule", then, "+What holds it"), "Every rule says what holds it"),
     "the number missing from What holds it gives the rule for the number");

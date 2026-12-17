@@ -17,7 +17,7 @@ import { checkoutStandIn, loadedBy, projectOf, root, scratchDir, scratchEnv, tal
 import { mended } from "../scripts/mend.mjs";
 import { runWorkflow } from "../scripts/workflow-run.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
-import { holds } from "../scripts/workflow-expressions.mjs";
+import { fill, holds } from "../scripts/workflow-expressions.mjs";
 
 const { ok, done } = tally();
 const WORKFLOW = fs.readFileSync(path.join(root, ".github/workflows/own-description.yml"), "utf8");
@@ -65,7 +65,7 @@ function run({ head, draft, description = 0, queue = 0, total = 0, login = "some
   git("checkout", "-q", "--detach", HEADS[head]);
   fs.writeFileSync(log, "");
   const github = { event_name: "pull_request", repository: "someone/project", token: "a-read-only-token", run_id: "1",
-    event: { pull_request: { number: 1, draft, body: "the description", created_at: "2026-11-23T00:00:00Z", base: { sha: BASE }, user: { login } } } };
+    event: { pull_request: { number: 1, draft, labels: [], body: "the description", created_at: "2026-11-23T00:00:00Z", base: { sha: BASE }, user: { login } } } };
   const jobs = runWorkflow(WORKFLOW, { github, temp: tmp, workspace: () => repo,
     base: { ...env, STAND_IN_LOG: log, DESCRIPTION_EXIT: String(description), QUEUE_EXIT: String(queue), TOTAL_EXIT: String(total), BUGS_FOUND: bugs, RUN_EXIT: String(runExit) },
     uses: { "actions/checkout": checkoutStandIn(env, tmp), "actions/setup-node": () => {} } });
@@ -78,6 +78,17 @@ const NOTICE = "::notice::A draft:";
 const detail = (r) => [...(r.bugJob?.steps ?? []), ...r.job.steps].map((s) => `${s.name}: ${s.ran ? (s.passed ? "passed" : "failed") : "not run"}\n${s.out}`).join("\n");
 
 // ---- the description's check ----
+for (const name of ["own-description", "pr-description", "core"]) {
+  const flow = parseYaml(fs.readFileSync(path.join(root, `.github/workflows/${name}.yml`), "utf8"));
+  const step = flow.jobs[name].steps.find(s => s.env?.PR_CREATED);
+  const from = pull => fill(step.env.PR_HARDENING, { github: { event: { pull_request: pull } } });
+  const flag = (...names) => from({ labels: names.map(name => ({ name })) });
+  ok(flag("other", "hardening") === "true" && flag() === "false" && flag("no-hardening", "x,hardening") === "false",
+    `${name} passes a boolean for the whole hardening label`);
+  let refused = false;
+  try { from({}); } catch (e) { refused = e.message.includes("no collection"); }
+  ok(refused, `${name} simulation refuses a fixture missing the labels list instead of treating it as empty`);
+}
 {
   const r = run({ head: "notes", draft: false, description: 1 });
   ok(!r.job.passed && r.description.ran && !r.description.passed && !r.description.out.includes(NOTICE), "a ready pull request whose description fails the check fails the job, at the description's step, with no draft's notice", detail(r));
