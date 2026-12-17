@@ -6,8 +6,8 @@
 //   node core/scripts/session-cost.mjs --usage
 //        one selected report on stdin (usage.mjs). No arguments keeps the old missing-line path.
 //   node core/scripts/session-cost.mjs --helper <mark>
-//        a helper's own line, of the one helper record that holds the mark its brief gave it (a reviewer's: #2463), no
-//        tally kept; nothing where no record or more than one holds it
+//        a helper's own line, from the one record whose brief holds the whole mark (a reviewer's: #2463), with
+//        complete and consistent counts; no tally kept
 //   node core/scripts/session-cost.mjs --context [--condenses <tokens>]
 //        the tokens of context the newest main-thread answer was given: against the point the project sets for Claude
 //        Code to condense at (`setPoint`), where it sets one and --condenses gives no higher one, or the point
@@ -19,7 +19,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { MIB, inputText, ownText } from "./own-read.mjs";
-import { usageLine } from "./usage.mjs";
+import { duplicateKeys } from "./json-keys.mjs";
+import { tokenCount, usageLine } from "./usage.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -32,20 +33,44 @@ export const FAMILIES = ["fable", "mythos", "opus", "sonnet", "haiku"];
 const SESSION = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const NAMES = FAMILIES.map((name) => name[0].toUpperCase() + name.slice(1));
 
-/** The last counts by answer id for the optional Claude context, helper and replay readers.
- *  Sidechains use separate contexts. Preserve the old reader's exclusion of reserved ids. */
-export function answersIn(records, { mainOnly = false } = {}) {
+// Undefined skips an entry. Null means the counters of a candidate answer cannot be read.
+function answerOf(entry, mainOnly, complete) {
+  if (mainOnly && entry?.isSidechain === true || complete && entry?.type !== "assistant") return;
+  const message = entry?.message, usage = message?.usage, id = message?.id;
+  if (typeof id === "string" && id.startsWith("#")) return;
+  if (typeof id !== "string" || !usage || typeof usage !== "object") return null;
+  const model = typeof message.model === "string" ? message.model.toLowerCase() : "";
+  const family = NAMES[FAMILIES.findIndex(name => model.includes(name))] ?? "";
+  return { id, tokens: FIELDS.map(f => usage[f]), family };
+}
+
+function completeSnapshot(row, { id, tokens, family }, prior) {
+  if (!id || !tokens.every(tokenCount) || duplicateKeys(row).length) return false;
+  return !prior || tokens.slice(0, 3).every((count, i) => count === prior[i]) && tokens[3] >= prior[3] &&
+    (!prior[4] || !family || prior[4] === family);
+}
+
+/** The last counts by answer id. Sidechains use separate contexts and reserved ids do not count.
+ *  A helper total requires every answer's counters. An answer's input counts stay fixed across
+ *  repeated snapshots and its cumulative output can grow. */
+export function answersIn(records, { mainOnly = false, complete = false } = {}) {
   const answers = new Map();
   for (const text of records) {
     for (const row of text.split("\n")) {
-      if (!row.includes('"usage"')) continue;
+      if (complete ? !row.trim() : !row.includes('"usage"')) continue;
       let entry;
-      try { entry = JSON.parse(row); } catch { continue; }
-      if (mainOnly && entry?.isSidechain === true) continue;
-      const message = entry?.message, usage = message?.usage;
-      if (typeof message?.id !== "string" || message.id.startsWith("#") || !usage || typeof usage !== "object") continue;
-      const model = typeof message.model === "string" ? message.model.toLowerCase() : "";
-      answers.set(message.id, [...FIELDS.map((f) => (Number.isSafeInteger(usage[f]) && usage[f] > 0 ? usage[f] : 0)), NAMES[FAMILIES.findIndex((name) => model.includes(name))] ?? ""]);
+      try { entry = JSON.parse(row); } catch {
+        if (complete) return null;
+        continue;
+      }
+      const answer = answerOf(entry, mainOnly, complete);
+      if (!answer) {
+        if (complete && answer === null) return null;
+        continue;
+      }
+      const { id, tokens, family } = answer;
+      if (complete && !completeSnapshot(row, answer, answers.get(id))) return null;
+      answers.set(id, [...tokens.map(count => tokenCount(count) && count > 0 ? count : 0), family]);
     }
   }
   return answers;
@@ -53,16 +78,15 @@ export function answersIn(records, { mainOnly = false } = {}) {
 
 /** A marked helper's own counts. */
 export function cost(records) {
-  const counts = answersIn(records).values();
+  const counts = answersIn(records, { complete: true });
+  if (!counts) return null;
   const sum = Object.fromEntries(FIELDS.map((f) => [f, 0]));
   const families = new Set();
-  let answers = 0;
-  for (const c of counts) {
-    answers++;
+  for (const c of counts.values()) {
     FIELDS.forEach((f, i) => { sum[f] += c[i]; });
     if (c[4]) families.add(c[4]);
   }
-  return { answers, sum, families: [...families].sort() };
+  return Object.values(sum).every(tokenCount) ? { answers: counts.size, sum, families: [...families].sort() } : null;
 }
 
 const n = (value) => value.toLocaleString("en-US");
@@ -70,7 +94,7 @@ const counts = ({ answers, sum, families }) => `${n(answers)} answers${families.
   `cache written ${n(sum.cache_creation_input_tokens)}, cache read ${n(sum.cache_read_input_tokens)}, out ${n(sum.output_tokens)}.`;
 
 /** The existing helper line. Old descriptions with a branch share are still read by core-cost. */
-export const line = whole => whole.answers ? `Session so far: ${counts(whole)}` : "";
+export const line = whole => whole?.answers ? `Session so far: ${counts(whole)}` : "";
 
 // (the most bytes of a session's record read, each kept under Claude Code's folder: a long session's runs to tens of
 // megabytes)
@@ -180,9 +204,10 @@ export function ownRecord(home, session) {
 /** A helper's brief: its record's first entry where that is the helper's own opening message, else "" (a session's own
  *  record opens otherwise). */
 export function briefOf(text) {
+  const opening = String(text).split("\n", 1)[0];
   let first;
-  try { first = JSON.parse(String(text).split("\n", 1)[0]); } catch { return ""; }
-  if (first?.isSidechain !== true || first.type !== "user") return "";
+  try { first = JSON.parse(opening); } catch { return ""; }
+  if (first?.isSidechain !== true || first.type !== "user" || duplicateKeys(opening).length) return "";
   const said = first.message?.content;
   return typeof said === "string" ? said : Array.isArray(said) ? said.map((part) => (typeof part?.text === "string" ? part.text : "")).join("\n") : "";
 }
@@ -191,9 +216,18 @@ export function briefOf(text) {
  *  another shape: a reviewer started as a helper prints its own cost with it (#2463). Only the brief is read, so a
  *  helper that met the mark later in its work, and the session's own record, never match. */
 export const MARK_SHAPE = /^[A-Za-z0-9][\w.-]{5,79}$/u;
+// A bare token may end a sentence. Quote a mark ending in a literal period to keep it.
+const BRIEF_TOKENS = /(["'`])([\w.-]+)\1|[\w.-]+/gu;
+function holdsMark(text, mark) {
+  for (const [token, , quoted] of briefOf(text).matchAll(BRIEF_TOKENS)) {
+    if ((quoted ?? token.replace(/\.$/u, "")) === mark) return true;
+  }
+  return false;
+}
+
 export function helperRecord(home, session, mark) {
   if (!MARK_SHAPE.test(mark ?? "")) return "";
-  const found = records(home, session).filter((text) => briefOf(text).includes(mark));
+  const found = records(home, session).filter(text => holdsMark(text, mark));
   return found.length === 1 ? found[0] : "";
 }
 

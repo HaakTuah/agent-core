@@ -15,12 +15,12 @@ const answer = (id, model, usage) => JSON.stringify({ type: "assistant", message
 const usage = (i, w, r, o) => ({ input_tokens: i, cache_creation_input_tokens: w, cache_read_input_tokens: r, output_tokens: o });
 
 const own = [answer("a1", "claude-opus-9", usage(10, 100, 1000, 5)), answer("a1", "claude-opus-9", usage(10, 100, 1000, 7)),
-  '{"type":"user","message":{"content":"a line about \\"usage\\" that is no answer"}}', "not json at all \"usage\"",
+  '{"type":"user","message":{"content":"a line about \\"usage\\" that is no answer"}}',
   answer("a2", "claude-opus-9", usage(1, 0, 2000, 3))].join("\n");
-const helper = [answer("h1", "claude-haiku-9", usage(2, 20, 0, 1)), answer("h2", "some-other-model", { input_tokens: -5, output_tokens: "many" })].join("\n");
+const helper = [answer("h1", "claude-haiku-9", usage(2, 20, 0, 1)), answer("h2", "some-other-model", usage(0, 0, 0, 0))].join("\n");
 const c = cost([own, helper]);
 ok(c.answers === 4 && c.sum.input_tokens === 13 && c.sum.cache_creation_input_tokens === 120 && c.sum.cache_read_input_tokens === 3000 && c.sum.output_tokens === 11,
-  "every answer once, by its id, its last count kept; a helper's added; a count that is no whole number above zero left out", JSON.stringify(c));
+  "every answer once, by its id, its last count kept, including a helper's answers and observed zeros", JSON.stringify(c));
 ok(c.families.join() === "Haiku,Opus", "models by family alone, a model of no known family unnamed", c.families.join());
 ok(line(c) === "Session so far: 4 answers (Haiku, Opus); tokens in 13, cache written 120, cache read 3,000, out 11.", "the line", line(c));
 ok(line(cost([])) === "" && line(cost(["{}\n"])) === "", "nothing to say where there is no answer");
@@ -87,7 +87,8 @@ ok(r.status === 0 && r.stdout === "" && r.stderr === "", "with no record it prin
 // that met the mark only later in its work.
 const helped = scratchDir("session-cost-helper-"), helpers = path.join(helped, "projects", "-some-folder", session, "subagents");
 fs.mkdirSync(helpers, { recursive: true });
-const brief = (mark) => `{"isSidechain":true,"type":"user","message":{"content":"Review it, then run the script with --helper ${mark}."}}`;
+const opening = content => JSON.stringify({ isSidechain: true, type: "user", message: { content } });
+const brief = mark => opening(`Review it, then run the script with --helper ${mark}.`);
 const reviewer = [brief("review-2481-c4ddc68"), answer("r1", "claude-sonnet-9", usage(3, 30, 300, 4))].join("\n");
 fs.writeFileSync(path.join(helped, "projects", "-some-folder", `${session}.jsonl`), [own, brief("review-2481-c4ddc68")].join("\n"));
 fs.writeFileSync(path.join(helpers, "agent-1.jsonl"), reviewer);
@@ -101,6 +102,42 @@ const bad = run({ CLAUDE_CONFIG_DIR: helped, CLAUDE_CODE_SESSION_ID: session }, 
 ok(r.status === 0 && r.stdout === "" && bad.status === 2 && /Mend: give that mark/u.test(bad.stderr),
   "a mark two helpers hold prints nothing, never a guess; a mark of another shape fails, saying the mend", `${r.stdout} ${bad.status} ${bad.stderr}`);
 
+const helperPath = path.join(helpers, "agent-3.jsonl");
+const readHelper = mark => run({ CLAUDE_CONFIG_DIR: helped, CLAUDE_CODE_SESSION_ID: session }, "--helper", mark);
+const quiet = result => result.status === 0 && !result.stdout && !result.stderr;
+const punctuatedMark = "review-1234.v1";
+for (const longer of [`pre-${punctuatedMark}`, `${punctuatedMark}-next`, `${punctuatedMark}.next`, `${punctuatedMark}_next`]) {
+  fs.writeFileSync(helperPath, [brief(longer), answer("r2", "claude-opus-9", usage(7, 0, 0, 12))].join("\n"));
+  ok(quiet(readHelper(punctuatedMark)), `a substring of ${longer} cannot select that helper`);
+  ok(readHelper(longer).stdout.includes("tokens in 7, cache written 0, cache read 0, out 12."), "the longer mark still selects its own helper");
+}
+const quoted = [{ type: "text", text: `For the report, use \`--helper ${punctuatedMark}\`.` }];
+const complete = answer("r2", "claude-opus-9", usage(0, 0, 0, 12));
+fs.writeFileSync(helperPath, [opening(`Use the mark \`${punctuatedMark}.\`.`), complete].join("\n"));
+ok(quiet(readHelper(punctuatedMark)) && readHelper(`${punctuatedMark}.`).stdout.includes("out 12."),
+  "a quoted trailing period belongs to the mark");
+fs.writeFileSync(helperPath, [opening(quoted), complete, complete, answer("r2", "claude-opus-9", usage(0, 0, 0, 13))].join("\n"));
+const observed = readHelper(punctuatedMark);
+ok(observed.status === 0 && observed.stderr === "" && observed.stdout === "Session so far: 1 answers (Opus); tokens in 0, cache written 0, cache read 0, out 13.\n",
+  "a mark in a brief's text block counts observed zeros and keeps the latest cumulative output once", observed.stdout);
+for (const [defect, row] of [
+  ["an absent count", answer("r3", "claude-opus-9", usage(0, undefined, 0, 1))],
+  ["an absent usage object", answer("r3", "claude-opus-9")],
+  ["a null count", answer("r3", "claude-opus-9", usage(0, null, 0, 1))],
+  ["a negative count", answer("r3", "claude-opus-9", usage(0, -1, 0, 1))],
+  ["a string count", answer("r3", "claude-opus-9", usage(0, "0", 0, 1))],
+  ["an unsafe count", answer("r3", "claude-opus-9", usage(0, 0, 0, Number.MAX_SAFE_INTEGER + 1))],
+  ["an unsafe sum", answer("r3", "claude-opus-9", usage(0, 0, 0, Number.MAX_SAFE_INTEGER))],
+  ["conflicting input snapshots", answer("r2", "claude-opus-9", usage(1, 0, 0, 13))],
+  ["a falling output snapshot", answer("r2", "claude-opus-9", usage(0, 0, 0, 11))],
+  ["conflicting model families", answer("r2", "claude-sonnet-9", usage(0, 0, 0, 13))],
+  ["a repeated counter key", complete.replace('"input_tokens":0', '"input_tokens":1,"input_tokens":0')],
+  ["a truncated row", complete.slice(0, -1)],
+]) {
+  fs.writeFileSync(helperPath, [brief(punctuatedMark), complete, row].join("\n"));
+  ok(quiet(readHelper(punctuatedMark)), `the selected helper prints nothing with ${defect}`);
+}
+
 // A project can also have no writable provider directory.
 const blocked = path.join(tmp, "blocked");
 fs.mkdirSync(path.join(blocked, "projects", "-f"), { recursive: true });
@@ -108,6 +145,8 @@ fs.writeFileSync(path.join(blocked, "projects", "-f", `${session}.jsonl`), own);
 fs.writeFileSync(path.join(blocked, "session-cost"), "a file where the tallies' folder would be");
 
 ok(context(own) === 2001, "context counts the newest answer's input and cache reads");
+ok(context([own, 'not JSON "usage"', answer("partial", "claude-opus-9", { cache_read_input_tokens: 11 })].join("\n")) === 11,
+  "the historical context reader skips malformed rows and keeps partial context counts");
 ok(context(helper.split("\n")[0]) === 22, "context includes cache writes");
 ok(context("") === 0, "an empty record has no context");
 
