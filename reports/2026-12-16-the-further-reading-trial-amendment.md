@@ -66,6 +66,13 @@ arm during the block.
   environment, obligations, retries, corrections, completion and resources. Give each build
   its own fresh context. Retry a no-commit build once fresh. Preserve both attempts.
   Disclose a generation or access change as a break. Never pool mismatched pairs.
+- Before work the independent receiver checks each task folder against the reviewed
+  assignments, including whether A2 belongs, and verifies the brief against the frozen
+  original. At the verified starts run
+  `node scripts/replay.mjs --read <folder> --revised <start> --freeze` per task.
+  Keep its SHA-256 with the receiver outside the copies. Reuse it on retry and recovery,
+  never derive it from submissions. It binds the setup records the reader uses and checks
+  the brief bytes. It cannot establish delivery, execution or isolation.
 - Before creating packets, the independent receiver checks every expected submission,
   including repeats, against the frozen assignment. Record last place outside the paired
   report, with findings unknown, only when independent launcher records show both matched
@@ -77,7 +84,7 @@ arm during the block.
   review duties. Mark the comparison incomplete and give no comparative credit. Never
   manufacture a commit, hand-build a packet or omit a required repeat.
 - For complete submissions use `--read` with `--revised <start>` and `--blind --seed` with
-  the separate packet seed.
+  the separate packet seed and `--frozen <digest>` from that task’s receiver record.
   Inspect packets for leaks before delivery. Keep keys, setup clues, costs and other
   judgments out. Give each strong independent reader only one anonymous submission
   and the common requirements and evidence needed to check it. Correct blockers and

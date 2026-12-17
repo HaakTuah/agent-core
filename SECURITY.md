@@ -403,7 +403,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      alone, held to the tree it names, else removed. For the further trial each `--revised` names a start on main's
      first-parent line. One snapshot of main supplies the records under those starts, both commits' trees checked
      against the lists. Each revised copy names its wave and start. Only whole A and R pairs within a wave may be
-     reported or sent for blind judging. Revised packets and observations omit the merged answer. The report
+     reported or sent for blind judging. For feasibility the receiver checks the expected set at the starts.
+     `--freeze` prints the SHA-256 of the validated assignments. Revised `--blind --frozen` compares those
+     fields across all submissions with that digest before writing. Both check each copy’s `brief.md`
+     by its exact bytes against the recorded digest, refusing links and second names. This cannot verify
+     actual delivery or execution. Revised packets and observations omit the merged answer. The report
      distinguishes matched assignment labels from mismatches, without a decision or prices. A review as text, only its count lines taken; a verdict as text, only its line "Rank:" where it names each letter of
      its key once and its lines "Guess" each in its shape (`scripts/replay-judge.mjs`). A verdict counts only where
      every letter's saved diff matches the diff made again for that letter. The folder `--results` gives,

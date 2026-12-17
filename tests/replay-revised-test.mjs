@@ -5,7 +5,7 @@ import { ghStandIn, root, scratchEnv, scratchRepositories, tally } from "../scri
 import { MAIN_REF, applySetup, wavesOnMain } from "../scripts/replay-start.mjs";
 import { readMode, replaysIn } from "../scripts/replay-read.mjs";
 import { cloneReplay, namedSetup } from "../scripts/replay.mjs";
-import { recordFrom, keyFrom } from "../scripts/replay-record.mjs";
+import { recordFrom, keyFrom, sha256 } from "../scripts/replay-record.mjs";
 import { faultsFrom, stagedFrom } from "../scripts/replay-results.mjs";
 import { decide } from "../scripts/replay-decide.mjs";
 
@@ -71,6 +71,17 @@ for (const [name, args] of [["A", line.concat(one)], ["A2", line.concat(one)], [
 }
 ok(read(copyFile("A2-line-12")).start === start && read(copyFile("A-line-12")).wave === start
   && read(copyFile("R-13")).wave === next.start && read(copyFile("R-13")).base !== next.start, "A2 repeats A and a replay applies the wave list at its own base");
+// The receiver checks the expected set before work. Keep the digest outside the copies.
+const packets = path.join(folder, "blind"), keys = path.join(folder, "blind-key");
+const untouched = () => !fs.existsSync(packets) && !fs.existsSync(keys);
+const frozen = report(...both, "--freeze"), digest = frozen.out.trim();
+ok(frozen.status === 0 && /^[a-f0-9]{64}$/u.test(digest) && untouched(),
+  "freeze a complete set at the verified starts, with and without A2, without producing packets", frozen.out);
+if (frozen.status !== 0) process.exit(1);
+const checked = ["--frozen", digest];
+ok(refused(report(...both, "--freeze", "--blind")) && refused(report(...both, ...checked))
+  && refused(report("--blind", ...checked)) && refused(report(...both, "--blind", "--frozen"))
+  && refused(report(...both, "--blind", ...checked, ...checked)) && untouched(), "refuse misplaced, missing and duplicate freeze options");
 // Keep R's line at its known start. A missing branch must never stand in for this empty submission.
 const queue = path.join(folder, "R-line-12");
 for (const [name, color] of [["A-line-12", "red"], ["A2-line-12", "blue"], ["R-13", "green"], ["A-13", "gold"]]) {
@@ -82,13 +93,23 @@ const absent = report(...both), noPacket = report(...both, "--blind");
 ok(refused(absent) && absent.out.includes("R-line-12"), "a missing revised queue branch prevents reporting the pair", absent.out);
 ok(refused(noPacket) && !fs.existsSync(path.join(folder, "blind")), "a missing revised queue branch prevents writing any packet", noPacket.out);
 git(queue, "branch", "-m", "line/12");
-const packets = path.join(folder, "blind"), keys = path.join(folder, "blind-key");
+ok(refused(report(...both, "--freeze")) && untouched(), "the submitted builds cannot supply their own freeze");
+const wrong = report(...both, "--blind", "--seed", "one", "--frozen", "0".repeat(64));
+ok(refused(wrong) && wrong.out.includes("frozen assignments") && untouched(), "the CLI checks the submitted set against the supplied digest", wrong.out);
+// An empty shell expansion can leave --frozen in the packet seed's place.
+for (const args of [["--seed"], [], ["--seed", ""], ["--seed", " "], ["--seed", "-x"],
+  ["--seed", "one", "--seed", "two"], ["--seed", "one", "--seed=two"]]) {
+  const outcome = report(...both, "--blind", ...args, ...checked);
+  ok(refused(outcome) && outcome.out.includes("--seed") && untouched(),
+    `require one explicit packet seed before reservation with ${JSON.stringify(args)}`, outcome.out);
+  if (!untouched()) process.exit(1);
+}
 // These refusals change the copies or output folders. Resolve the unchanged source waves once.
 const waves = wavesOnMain(source, [start, next.start]);
-function packetRefusal() {
+function packetRefusal(frozen = null, seed = "two") {
   const refusal = new Error();
   try {
-    readMode(folder, { blind: true, seed: "two", source, waves }, message => {
+    readMode(folder, { blind: true, seed, source, waves, frozen }, message => {
       refusal.message = message;
       throw refusal;
     });
@@ -98,6 +119,7 @@ function packetRefusal() {
   }
   return "";
 }
+ok(packetRefusal(digest, null).includes("--seed") && untouched(), "the reader cannot generate a substitute seed for frozen packets");
 // A starts at the same base in either wave. Change just its wave before there is any packet.
 const currentFile = copyFile("A-13"), current = read(currentFile);
 json(currentFile, { ...current, wave: start });
@@ -117,6 +139,35 @@ for (const [names, change, field] of [
     `unmatched ${field} on ${names} prevents every packet and key`, mismatch);
   for (const [file, record] of saved) json(file, record);
 }
+function held(reason, label) {
+  const why = packetRefusal(digest);
+  ok(why.includes("Mend:") && why.includes(reason) && untouched(), label, why);
+}
+const away = path.join(tmp, "away"), repeat = copyFile("A2-line-12");
+for (const item of [repeat, path.dirname(repeat)]) {
+  fs.renameSync(item, away);
+  held("frozen", `withhold all packets without ${path.basename(item)} for the designated repeat`);
+  fs.renameSync(away, item);
+}
+const pair = ["A-13", "R-13"].map(name => copyFile(name)).map(file => [file, read(file)]);
+for (const [file, record] of pair) json(file, { ...record, model: "another" });
+held("frozen", "two matching new models cannot replace the assigned pair");
+const briefs = pair.map(([file]) => path.join(path.dirname(file), "brief.md"));
+const original = fs.readFileSync(briefs[0]);
+for (const file of briefs) write(file, "replacement");
+for (const [file, record] of pair) json(file, { ...record, brief: sha256("replacement") });
+held("frozen", "even a matching replacement brief and records cannot change the assignment");
+for (const [file, record] of pair) json(file, { ...record, made: "2026-12-16T00:00:00Z" });
+write(briefs[0], original);
+held("brief.md", "an altered brief alone withholds the packets");
+write(briefs[1], Buffer.alloc((1 << 20) + 1));
+held("brief.md", "a brief past one MiB cannot be checked");
+fs.renameSync(briefs[1], away);
+held("brief.md", "an absent brief cannot be checked");
+fs.linkSync(briefs[0], briefs[1]);
+held("brief.md", "a second name for another copy's brief is refused");
+fs.unlinkSync(briefs[1]);
+write(briefs[1], original);
 // An interrupted run may have left only one side, even for the last task.
 for (const [left, absent, file] of [[keys, packets, "line-12.json"], [packets, keys, "line-12/U.diff"]]) {
   const partial = path.join(left, file);
@@ -128,9 +179,18 @@ for (const [left, absent, file] of [[keys, packets, "line-12.json"], [packets, k
   fs.renameSync(left, path.join(tmp, path.basename(left)));
 }
 const ranks = new Map();
+const issued = report(...both, "--blind", "--seed", "one", ...checked);
+ok(issued.status === 0 && !issued.out.includes(digest) && !issued.out.includes("No frozen"), "accept the same assignments after work without disclosing the digest", issued.out);
+if (issued.status !== 0) process.exit(1);
+const packetFiles = dir => fs.readdirSync(dir, { recursive: true }).sort()
+  .map(file => path.join(dir, file)).filter(file => fs.statSync(file).isFile()).map(file => [file, fs.readFileSync(file, "utf8")]);
+const evidence = () => JSON.stringify([keys, packets].flatMap(packetFiles));
+const committed = evidence();
+for (const dir of [keys, packets]) fs.renameSync(dir, path.join(tmp, "saved-" + path.basename(dir)));
 const blind = report(...both, "--blind", "--seed", "one");
 ok(blind.status === 0, "blind packets for two waves", blind.out);
 if (blind.status !== 0) process.exit(1);
+ok(blind.out.includes("No frozen") && evidence() === committed, "ordinary revised packets are identical and labelled unchecked");
 for (const [id, labels] of [["13", "A R"], ["line-12", "A A2 R"]]) {
   const keyFile = copyFile("blind-key", `${id}.json`), key = read(keyFile), letters = Object.keys(key).reverse();
   const dir = copyFile("blind", id);
@@ -147,10 +207,8 @@ for (const [id, labels] of [["13", "A R"], ["line-12", "A A2 R"]]) {
   }
   write(path.join(dir, "verdict.md"), `Rank: ${letters.join(", ")}\n`);
 }
-const evidence = () => [keys, packets].flatMap(dir => fs.readdirSync(dir, { recursive: true }).sort()
-  .map(file => path.join(dir, file)).filter(file => fs.statSync(file).isFile()).map(file => [file, fs.readFileSync(file, "utf8")]));
-const before = JSON.stringify(evidence()), repeated = report(...both, "--blind", "--seed", "two");
-ok(refused(repeated) && repeated.out.includes("--read") && JSON.stringify(evidence()) === before,
+const before = evidence(), repeated = report(...both, "--blind", "--seed", "two");
+ok(refused(repeated) && repeated.out.includes("--read") && evidence() === before,
   "a second seed cannot replace the keys, packets or returned verdicts", repeated.out);
 const verdicts = { test: { A: "pass", R: "fail" } }, faults = { 13: { A: true, R: false } };
 const results = path.join(tmp, "results");

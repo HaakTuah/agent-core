@@ -43,13 +43,13 @@ import { SHA } from "./review-stands.mjs";
 import { blockingOf, otherOf, postedKind, scoreOf } from "./review-comments.mjs";
 import { leadsOut, parseBounded } from "./guards.mjs";
 import { duplicateKeys } from "./json-keys.mjs";
-import { ID, branchOf, idOf, keyFrom, recordFrom } from "./replay-record.mjs";
+import { ID, branchOf, idOf, keyFrom, recordFrom, sha256 } from "./replay-record.mjs";
 import { LETTERS, VERDICT_FORM, judgedOf, lettersFor } from "./replay-judge.mjs";
 import { assignmentGaps, decide, linesOf } from "./replay-decide.mjs";
 import { listsOnMain, remadeStart } from "./replay-start.mjs";
 import { faultsFrom, measurements, openedIn, pricesFrom, readBytes, recordsIn, stagedFrom, startReading } from "./replay-results.mjs";
 import { checkRun, commandFor } from "./replay-run.mjs";
-import { readOwn } from "./own-read.mjs";
+import { ownText, readOwn } from "./own-read.mjs";
 import { shown } from "./reading.mjs";
 import { own } from "./own-mend.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -234,7 +234,7 @@ const tipOf = (dir, record) => { try { return git(dir, ["rev-parse", "--verify",
  *  or the base where the list changes nothing, so a session that forges its start, another setup's among them, and
  *  moves its copy's refs to match is still caught; and the start on the line of the build's branch, where one stands.
  *  The record is the building session's to write, and its start decides what is diffed, checked and shown blind. */
-export function faultOf(dir, record, source, startOf = startsFrom(source), tip = tipOf(dir, record)) {
+export function faultOf(dir, record, source, startOf = startsFrom(source), tip = tipOf(dir, record), freeze = false) {
   const said = (args, at = dir) => { try { return git(at, args).trim(); } catch { return null; } };
   if (record.merged && said(["rev-parse", "--verify", "--quiet", `${record.merged}^1`], source) !== record.base) return "its base is not the first parent of its merge in the core's clone";
   let made;
@@ -243,6 +243,7 @@ export function faultOf(dir, record, source, startOf = startsFrom(source), tip =
   if (said(["rev-parse", "--verify", "--quiet", "refs/remotes/origin/main"]) !== record.start) return "its start is not the copy's origin/main, where the copy was made to start";
   if (record.start !== record.base && (said(["rev-list", "--parents", "-n", "1", record.start]) !== `${record.start} ${record.base}`
     || said(["log", "-1", "--format=%an", record.start]) !== "replay")) return "its start is not the copy's start made on its base";
+  if (freeze) return tip === record.start ? null : "freeze each assignment at its start before building";
   return branchFault(record, tip, said);
 }
 
@@ -528,16 +529,43 @@ export function readFolder(folder, source, host, runsOf = checkRun, check = null
 // written through, each checked again as it is made)
 const inside = (folder, at) => { if (leadsOut(folder, at)) throw new Error(`${path.relative(folder, at)} leads out of the replay folder, through a link`); return at; };
 
-// Validate every task before issuing any letters. Either output folder can survive an interruption.
-// Claim both exclusively so concurrent or repeated revised runs cannot replace even partial evidence.
-function reserveRevised(folder, byId, count) {
+// Both the receiver's pre-build check and the packet writer use these same records.
+// Only the former takes historical branches at their starts.
+function packetBuilds(replays, source, lists, waves, freeze = false) {
+  const byId = new Map(), split = splitBases(replays), startOf = startsFrom(source, lists, waves);
+  for (const { record, dir } of replays) {
+    if (!record || split.has(idOf(record)) || path.basename(dir) !== `${record.setup}-${idOf(record)}`) continue;
+    const tip = tipOf(dir, record);
+    if (faultOf(dir, record, source, startOf, tip, freeze)) continue;
+    byId.set(idOf(record), [...(byId.get(idOf(record)) ?? []), { record, dir, tip }]);
+  }
+  if (waves) checkRevised(byId, replays.length);
+  return byId;
+}
+
+function checkRevised(byId, count) {
   const rows = [...byId.values()].flat().map(({ record }) => ({ ...record, id: idOf(record) }));
-  if (rows.length !== count || !paired(rows)) throw new Error("the folder must hold whole A and R pairs from the selected waves");
+  if (!rows.length || rows.length !== count || !paired(rows)) throw new Error("the folder must hold whole A and R pairs from the selected waves");
   for (const [id, line] of Object.entries(linesOf(rows))) {
     for (const { setup, gaps } of assignments(line)) {
       if (gaps.length) throw new Error(`${id} ${setup} against A: unmatched (${gaps.join(", ")})`);
     }
   }
+}
+
+// recordFrom supplies fields in fixed order, independent of the input JSON, and
+// omits the creation timestamp so a fresh retry of the same assignment still matches.
+function assignmentDigest(byId) {
+  const records = [...byId.values()].flat().map(({ record, dir }) => {
+    const bytes = ownText(path.join(dir, "brief.md"), { root: dir, bytes: true, linked: false, single: true });
+    if (!bytes || sha256(bytes) !== record.brief) throw new Error("brief.md is unreadable or differs from its setup record");
+    return JSON.stringify(record);
+  });
+  return sha256(JSON.stringify(records.sort()));
+}
+
+// Claim both exclusively so concurrent or repeated revised runs cannot replace even partial evidence.
+function reserveRevised(folder) {
   const roots = ["blind", "blind-key"].map(name => inside(folder, path.join(folder, name)));
   if (roots.some(root => fs.lstatSync(root, { throwIfNoEntry: false }))) throw new Error("blind or blind-key already exists");
   for (const root of roots) fs.mkdirSync(root);
@@ -547,16 +575,13 @@ function reserveRevised(folder, byId, count) {
  *  for the merged change, a first-trial replay's alone (read in `source`, the core's clone, from its base), and each setup's build,
  *  `git diff` alone from the copy's start, and the key in <folder>/blind-key/<id>.json, the letters shuffled from `seed`.
  *  `lists` as readFolder's. The ids written. */
-export function writeBlind(folder, seed, source, lists = null, waves = null) {
-  const byId = new Map(), replays = replaysIn(folder, Boolean(waves)), split = splitBases(replays), startOf = startsFrom(source, lists, waves);
-  // (only a build whose record holds, as readFolder reads it, so no start the building session chose unblinds its packet)
-  for (const { record, dir } of replays) {
-    if (!record || split.has(idOf(record)) || path.basename(dir) !== `${record.setup}-${idOf(record)}`) continue;
-    const tip = tipOf(dir, record);
-    if (faultOf(dir, record, source, startOf, tip)) continue;
-    byId.set(idOf(record), [...(byId.get(idOf(record)) ?? []), { record, dir, tip }]);
+export function writeBlind(folder, seed, source, lists = null, waves = null, frozen = null) {
+  if (frozen !== null && (typeof seed !== "string" || !seed.trim() || seed.trimStart().startsWith("-"))) {
+    throw new Error("--seed needs a nonempty packet seed that does not start with a hyphen");
   }
-  if (waves) reserveRevised(folder, byId, replays.length);
+  const byId = packetBuilds(replaysIn(folder, Boolean(waves)), source, lists, waves);
+  if (frozen !== null && (!waves || assignmentDigest(byId) !== frozen)) throw new Error("the submissions differ from the frozen assignments");
+  if (waves) reserveRevised(folder);
   const written = [];
   for (const [id, builds] of byId) {
     const { record } = builds[0];
@@ -626,27 +651,35 @@ const paired = rows => [...Map.groupBy(rows, r => r.id).values()].every(group =>
 /** The --read mode: `folder` as given, `blind` whether to write the packets, `seed` theirs, `source` the core's clone,
  *  `host` the reader of the host (or null), `results` and `prices` as given (trialFrom). `fail` is called with what is
  *  wrong. */
-export function readMode(folder, { blind, seed, source, host, check, results = null, prices = null, waves = null }, fail) {
+export function readMode(folder, { blind, seed, source, host, check, freeze = false, frozen = null, results = null, prices = null, waves = null }, fail) {
   if (!folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) fail(own`--read needs the folder the replays stand in. Mend: give the --dir the setups were made in, after --read`);
   const copies = replaysIn(folder, Boolean(waves));
   if (copies.some(r => r.wrongTrial)) return fail(own`the folder holds a further trial build. Mend: use --revised for each start and keep the first trial separate`);
   if (!copies.length) fail(own`no replay found in the folder given (a folder in it holding a replay.json). Mend: make one with --setup or --line and this --dir, or give the folder they stand in`);
-  const trial = trialFrom(folder, { results, prices, waves }, fail);
-  if (blind) {
-    let ids;
-    try {
-      ids = writeBlind(folder, seed ?? crypto.randomBytes(16).toString("hex"), source, null, waves);
-    } catch (e) {
-      const reason = shown(String(e.message).split("\n")[0]);
-      if (waves) return fail(own`revised blind packets refused (${reason}). Mend: preserve all evidence and withhold the packets. Check assignments and checkpoints with the receiver. Use --read without --blind for observations.`);
-      return fail(own`a blind packet could not be written (${reason}). Mend: run it in the core's clone that holds the merges replayed, \`git fetch --unshallow\` if it is shallow`);
-    }
-    console.log([`Blind packets written, one a pull request or queue line, each diff under a letter (${LETTERS.join(", ")}), the key apart.`,
-      ...ids.map(id => `Copy to a folder of its own, outside this one, and hand the judge that copy: ${path.join(folder, "blind", id)}`),
-      `Keep from the judge: ${path.join(folder, "blind-key")}, and this folder with it, since the key stands beside the packets. The judge writes its verdict in verdict.md in its copy, these lines: ${waves ? VERDICT_FORM[0] : VERDICT_FORM.join("; ")}; put that verdict.md back in the packet's folder here, where the reading takes it.`].join("\n"));
-    return;
+  if (freeze) {
+    if (!waves || blind) return fail(own`invalid freeze mode. Mend: use --freeze with --revised before work, without --blind`);
+    try { return console.log(assignmentDigest(packetBuilds(copies, source, null, waves, true))); }
+    catch { return fail(own`cannot freeze the revised assignments. Mend: check each A, R and designated A2 record, matching labels, brief.md and branch at the verified start before building`); }
   }
+  const trial = trialFrom(folder, { results, prices, waves }, fail);
+  if (blind) return blindMode(folder, { seed, source, waves, frozen }, fail);
   const { rows, unread, guessed } = readFolder(folder, source, host, checkRun, check, trial);
   if (waves && (unread.length || !paired(rows))) return fail(own`incomplete or invalid revised pairs (${unread.join("; ")}). Mend: keep whole A and R pairs from the selected waves together and correct any named records`);
   console.log(waves ? revisedReport(rows, trial.staged) : print(rows, unread, trial.staged, guessed));
+}
+
+function blindMode(folder, { seed, source, waves, frozen }, fail) {
+  let ids;
+  try {
+    const packetSeed = frozen === null ? seed ?? crypto.randomBytes(16).toString("hex") : seed;
+    ids = writeBlind(folder, packetSeed, source, null, waves, frozen);
+  } catch (e) {
+    const reason = shown(String(e.message).split("\n")[0]);
+    if (waves) return fail(own`revised blind packets refused (${reason}). Mend: preserve all evidence and withhold the packets. Check assignments and checkpoints with the receiver. Use --read without --blind for observations.`);
+    return fail(own`a blind packet could not be written (${reason}). Mend: run it in the core's clone that holds the merges replayed, \`git fetch --unshallow\` if it is shallow`);
+  }
+  if (waves && frozen === null) console.log("No frozen assignment check. Withhold these packets from the feasibility trial.");
+  console.log([`Blind packets written, one a pull request or queue line, each diff under a letter (${LETTERS.join(", ")}), the key apart.`,
+    ...ids.map(id => `Copy to a folder of its own, outside this one, and hand the judge that copy: ${path.join(folder, "blind", id)}`),
+    `Keep from the judge: ${path.join(folder, "blind-key")}, and this folder with it, since the key stands beside the packets. The judge writes its verdict in verdict.md in its copy, these lines: ${waves ? VERDICT_FORM[0] : VERDICT_FORM.join("; ")}; put that verdict.md back in the packet's folder here, where the reading takes it.`].join("\n"));
 }
