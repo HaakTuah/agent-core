@@ -3,7 +3,7 @@
   `scripts/licence-wrappers.mjs`, `scripts/licence-audit-fetches.mjs`, `scripts/licence-pages.mjs`, `scripts/licence-cdn.mjs`, `scripts/licence-scan-stage.mjs`, `scripts/licence-locks.mjs`, `tests/licence-locks-test.mjs`,
   `scripts/licences.d.mts`, `.github/licences.json`, `.github/licences-audit.json`, `tests/licence-fetch-test.mjs`, `tests/licence-fetch-places-test.mjs`,
   `tests/licence-fetch-other-test.mjs`, `tests/licence-fetch-wrapper-test.mjs`, `tests/licence-audit-fetches-test.mjs`, `tests/licence-fetch-pages-test.mjs`, `tests/licence-scan-limits-test.mjs`,
-  `tests/licence-scan-pins-test.mjs`, `tests/licence-cdn-test.mjs`, `tests/licence-distribution-test.mjs`,
+  `tests/licence-scan-pins-test.mjs`, `tests/licence-scan-settings-test.mjs`, `tests/licence-cdn-test.mjs`, `tests/licence-distribution-test.mjs`,
   `scripts/licence-models.mjs`, `tests/licence-models-test.mjs`, `tests/licence-weight-digests-test.mjs`,
   `tests/licence-weight-text-test.mjs`: hold
   every package the lock files install, and every entry of the audit, to floor rule 10's list, with the owner's yes for

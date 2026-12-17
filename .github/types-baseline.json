@@ -335,9 +335,6 @@
   "scripts/step-checks-modules.mjs": {
     "TS2339": 2
   },
-  "scripts/step-checks-packages.mjs": {
-    "TS2305": 2
-  },
   "scripts/step-checks-ready.mjs": {
     "TS2339": 4,
     "TS2345": 1

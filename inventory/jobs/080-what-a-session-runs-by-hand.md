@@ -51,8 +51,8 @@
   changed entrance across repositories or processes. *Else:* use Node's test events and Common Test Report Format
   (CTRF). GitHub checks give job outcomes. The audit's JUnit reader keeps fragments and aggregates by file.
   **Keep** the comparison of the two single-case results to the current test, entrance, version and run.
-- **Observed CI time** (`scripts/ci-observations.mjs`, `tests/ci-observations-test.mjs`). *Runs:* on demand in a
-  session with a GitHub Actions jobs export. *Else:* `gh api` provides the paginated jobs with their documented
+- **Observed CI time** (`scripts/ci-observations.mjs`, `tests/ci-observations-test.mjs`). *Runs:* on demand with
+  selected workflow run IDs through `gh`, or offline with a GitHub Actions jobs export. *Else:* `gh api` provides the paginated jobs with their documented
   attempt, status, conclusion and timestamps. `gh run view --json jobs` displays job details for one run or attempt.
   The pruning and test records measure steps for their own questions. **Keep** the small reduction of the REST
   pages into observed job seconds and wall spans for selected runs. It retains retries, failed runs and evidence gaps.

@@ -1,6 +1,6 @@
 // The observed job time on selected delivery runs (#534) keeps parallel time, earlier work, skips and gaps distinct.
 import assert from "node:assert/strict";
-import { observations } from "../scripts/ci-observations.mjs";
+import { main, observations } from "../scripts/ci-observations.mjs";
 
 const at = seconds => new Date(Date.UTC(2026, 0, 1, 0, 0, seconds)).toISOString();
 const job = (id, start, end, fields = {}) => ({
@@ -80,5 +80,87 @@ assert.equal(disputed.conflictingJobs, 2);
 assert.equal(disputed.runs[0].snapshotCoverage, "partial");
 assert.equal(disputed.runs[0].attempts[0].observedJobSeconds, null);
 assert.equal(disputed.observedJobSeconds, 9);
+
+// Exercise the CLI with synthetic REST pages. Validate the fixed route and retain a failed earlier attempt.
+function collect(args, response, now = () => 0) {
+  const routes = [], messages = [], errors = [];
+  const code = main(args, {
+    ask: (route, timeout) => {
+      assert.match(route, /^repos\/example\/project\/actions\/runs\/\d+\/jobs\?filter=all&per_page=100&page=\d+$/u);
+      assert.ok(timeout > 0 && timeout <= 30_000);
+      routes.push(route);
+      return response(route);
+    },
+    now, say: msg => messages.push(msg), warn: msg => errors.push(msg), input: () => assert.fail("read stdin in selected-run mode"),
+  });
+  return { code, routes, errors, report: messages.length ? JSON.parse(messages[0]) : null };
+}
+
+const baseArgs = ["example/project", "42", "--runs"];
+const firstPage = page([failed[0], ...Array.from({ length: 99 }, (_, i) => job(1000 + i, 12, 13))], 101);
+const host = collect([...baseArgs, "123", "124", "123", "125"], route => {
+  if (route.includes("/123/jobs")) return JSON.stringify(route.endsWith("page=1") ? firstPage : page(rerun, 101));
+  if (route.includes("/124/jobs")) return JSON.stringify(pages[0]);
+  throw new Error("private host error");
+});
+assert.equal(host.code, 0);
+assert.equal(host.routes.length, 4, "one paginated run, one corrected head, and one unavailable run are each read once");
+assert.deepEqual(host.report.runs.map(r => [r.runId, r.snapshotCoverage, r.observedJobSeconds]),
+  [[123, "complete", 114], [124, "complete", 4], [125, "partial", null]]);
+assert.deepEqual(host.report.runs.map(r => r.headSha), [firstHead, correctedHead, null]);
+assert.deepEqual(host.report.runs[0].attempts.map(a => [a.attempt, a.conclusions.failure]), [[1, 1], [2, undefined]]);
+assert.equal(host.report.runs[2].unreadablePages, 1);
+assert.equal(host.report.snapshotCoverage, "partial");
+assert.equal(host.report.coverage, "partial");
+assert.deepEqual(host.errors, []);
+assert.ok(!JSON.stringify(host.report).includes("private host error"));
+
+for (const answer of ["", "<markup>", "../../a/file", JSON.stringify({ jobs: {} }),
+  JSON.stringify(page(Array(101).fill(failed[0]))), " ".repeat(4 << 20) + "{}", "[".repeat(201) + "]".repeat(201)]) {
+  const broken = collect([...baseArgs, "123"], () => answer).report;
+  assert.equal(broken.observedJobSeconds, null);
+  assert.equal(broken.runs[0].unreadablePages, 1);
+}
+
+const unfinished = collect([...baseArgs, "123"], route => route.endsWith("page=1") ? JSON.stringify(firstPage) : "{}").report;
+assert.equal(unfinished.observedJobSeconds, 109, "a failed later read keeps the observed first page");
+assert.equal(unfinished.runs[0].unreadablePages, 1);
+assert.equal(unfinished.runs[0].snapshotCoverage, "partial");
+
+const foreign = collect([...baseArgs, "123"], () => JSON.stringify(page(correction))).report;
+assert.deepEqual(foreign.runs.map(r => [r.runId, r.malformedRows, r.observedJobSeconds]), [[123, 1, null]]);
+assert.equal(foreign.runs[0].headSha, null);
+const empty = collect([...baseArgs, "123"], () => JSON.stringify(page([]))).report.runs[0];
+assert.equal(empty.expectedJobs, 0);
+assert.equal(empty.snapshotCoverage, "partial");
+assert.equal(empty.observedJobSeconds, null);
+
+const changing = collect([...baseArgs, "123"], route => JSON.stringify(route.endsWith("page=1")
+  ? firstPage : page([job(11, 10, 20), ...rerun], 101))).report;
+assert.equal(changing.runs[0].inconsistentPages, 1);
+assert.equal(changing.runs[0].conflictingJobs, 1);
+assert.equal(changing.observedJobSeconds, 104);
+assert.equal(changing.snapshotCoverage, "partial");
+
+const capped = collect([...baseArgs, "123"], () => JSON.stringify({ ...firstPage, total_count: 501 }));
+assert.equal(capped.routes.length, 5);
+assert.equal(capped.report.runs[0].expectedJobs, 501);
+assert.equal(capped.report.runs[0].snapshotCoverage, "partial");
+const late = collect([...baseArgs, "123", "124"], () => assert.fail("read after deadline"), (() => {
+  let time = 0;
+  return () => { const current = time; time += 30_000; return current; };
+})());
+assert.deepEqual(late.routes, []);
+assert.equal(late.report.unreadablePages, 2);
+
+for (const args of [[...baseArgs], [...baseArgs, "<tag>"], [...baseArgs, "../1"], [...baseArgs, "1.2"],
+  [...baseArgs, "9007199254740992"], [...baseArgs, ...Array(21).fill("123")], ["example/project", "42", "--arbitrary", "123"],
+  [`${"x".repeat(133)}/project`, "42", "--runs", "123"], ["../project", "42", "--runs", "123"]]) {
+  const invalid = collect(args, () => assert.fail("read with invalid arguments"));
+  assert.equal(invalid.code, 1);
+  assert.match(invalid.errors[0], /^FAIL .*\. Mend: /u);
+  assert.equal(invalid.report, null);
+  assert.deepEqual(invalid.routes, []);
+}
 
 console.log("CI observation tests passed");
