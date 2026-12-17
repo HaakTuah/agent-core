@@ -5,7 +5,7 @@
 // the same record, so the reader of the results holds a record's start to its setup whatever the copy's own refs say
 // (#2091, "A record's start is held to its setup and its copy"). It needs git.
 // Last line: yes
-// Done: refuse a setup list unless the record and every patch and operations file it names are blobs at one commit of main.
+// Done: refuse setup lists whose record and files are not blobs at one commit of main, and new replays if the shared reader patch overlaps the merged change or the path comparison fails.
 //
 //   import { MAIN_REF, SETUPS_FILE, applySetup, listsOnMain, remadeStart, setupsOnMain } from "./replay-start.mjs";
 import fs from "node:fs";
@@ -139,16 +139,32 @@ function patched(dest, text, what) {
   }
 }
 
+// Compare only the shared patch, before a setup's own changes. Keep both sides of renames
+// and compare path bytes one to one, including whitespace. The merge stays in the source.
+function checkReaders(dest, { source, base, merged }) {
+  const paths = (dir, ...args) => run(dir, ["--no-replace-objects", "diff", "--name-only", "--no-renames",
+    "--ignore-submodules=none", "-z", ...args, "--"], { encoding: "latin1" }).split("\0").filter(Boolean);
+  let overlap;
+  try {
+    const original = new Set(paths(source, base, merged));
+    overlap = paths(dest, "--cached", "HEAD").some(file => original.has(file));
+  } catch {
+    throw new Error(own`cannot compare the readers' patch with the merged change. Mend: verify both repositories before retrying setup`);
+  }
+  if (overlap) throw new Error(own`the readers' patch overlaps the merged change. Mend: leave this task out of every setup and record the reason`);
+}
+
 /** The setup's list of changes `list` (listsOnMain's: `readers`, `ops` and `patch`, each a text or null) applied to
  *  the copy at `dest`, made by cloneReplay, in that order, each on what the one before it left: the files they change
  *  written and committed on its branch as one commit, by a fixed name at the base's own time, so the same list on the
  *  same base gives the same commit, and MAIN_REF moved there. The copy's start, or its base where the list changes
  *  nothing. It throws, naming each operation that does not apply and why, or the patch that does not, where any does
  *  not, its list's lines checked before anything is written; the copy is then its maker's to remove. */
-export function applySetup(dest, { readers = null, ops = null, patch = null }) {
+export function applySetup(dest, { readers = null, ops = null, patch = null }, replay = null) {
   const parsed = ops === null ? { ops: [], bad: [] } : parseOps(ops);
   if (parsed.bad.length) throw new Error(own`the setup's list does not apply to this base: ${parsed.bad.map(b => `${b.line} (${b.why})`).join("; ")}. Mend: leave this base out, named with that reason, and take the next of its kind`);
   patched(dest, readers, "the readers' patch");
+  if (readers !== null && replay?.merged) checkReaders(dest, replay);
   const { files, notApplied } = applyOps(readIn(dest), parsed.ops);
   if (notApplied.length) throw new Error(own`the setup's list does not apply to this base: ${notApplied.map(n => `${n.op.line} (${n.why})`).join("; ")}. Mend: leave this base out, named with that reason, and take the next of its kind`);
   const out = [...files.keys()].find(f => leadsOut(dest, path.join(dest, f)));

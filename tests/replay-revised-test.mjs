@@ -25,14 +25,23 @@ const commit = (dir, message) => {
 };
 const ops = "move `tasks/a.md: An item` to hidden/kept.md\n";
 const recordFile = start => path.join(source, "reports/2026-12-10-the-further-reading-trial-setups", start, "setups.json");
-function wave(n) {
+function wave(n, readers = null) {
   write(path.join(source, "tasks/a.md"), `# Word ${n}\n\n- **An item.** A sentence.\n`);
   const start = commit(source, "start"), copy = path.join(tmp, `make-${n}`);
   cloneReplay(source, copy, { branch: "line/1", base: start });
-  const revised = applySetup(copy, { ops });
+  const revised = applySetup(copy, { readers, ops });
   git(source, "fetch", "-q", copy, revised);
   const setup = sha => ({ commit: sha, tree: git(source, "rev-parse", `${sha}^{tree}`) });
   const record = { start, setups: { A: setup(start), R: { ...setup(revised), ops: "R.ops" } } };
+  if (readers) {
+    const a = path.join(tmp, `current-${n}`);
+    cloneReplay(source, a, { branch: "line/1", base: start });
+    const current = applySetup(a, { readers });
+    git(source, "fetch", "-q", a, current);
+    record.setups.A = setup(current);
+    record.patch = "readers.patch";
+    write(path.join(path.dirname(recordFile(start)), record.patch), readers);
+  }
   write(path.join(path.dirname(recordFile(start)), "R.ops"), ops);
   json(recordFile(start), record);
   git(source, "update-ref", MAIN_REF, commit(source, "wave"));
@@ -263,4 +272,32 @@ ok(badR({ ops: "../R.ops" }).includes("no file") && badR({ ops: "missing.ops" })
   && badR({ ops: undefined }).includes("distinct R"), "R needs its list beside the record on main");
 ok(badR({ commit: start }).includes("recorded tree") && badR({ tree: [setups.R.tree] }).includes("no setup R")
   && badR(next.setups.R).includes("reproduce"), "check the named commit, tree type and the tree reproduced by the list");
+// #2087. The common patch changes a file renamed by one merge. R's own move overlaps another.
+const reader = "reader file";
+write(path.join(source, reader), "before\n");
+const shared = wave(3, `--- a/${reader}\t\n+++ b/${reader}\t\n@@ -1 +1 @@\n-before\n+shared\n`);
+write(path.join(source, "tasks/a.md"), "# Historical answer\n\n- **An item.** A sentence.\n");
+const allowed = commit(source, "change a rule file");
+git(source, "mv", reader, "renamed");
+const overlap = commit(source, "rename the reader");
+git(source, "update-ref", MAIN_REF, overlap);
+const answers = read(host.ghData);
+const invalid = [[16, allowed.slice(0, 12)], [17, [allowed]], [18, "HEAD^"], [19, null], [20, allowed, 14], [21, allowed, "21"]];
+for (const [pr, sha, number = pr] of [[14, allowed], [15, overlap], ...invalid]) {
+  answers[`/pulls/${pr}[?]`] = { ...answers["/pulls/13[?]"], number, merge_commit_sha: sha };
+}
+json(host.ghData, answers);
+for (const [number] of invalid) {
+  const result = build("R", "--setup", String(number), "--revised", shared.start);
+  ok(refused(result) && result.out.includes("whole merge commit") && !fs.existsSync(path.join(folder, `R-${number}`)),
+    `reject #${number}'s invalid host identity or merge before making a copy`, result.out);
+}
+for (const name of ["A", "R", "A2"]) {
+  const result = build(name, "--setup", "15", "--revised", shared.start);
+  ok(refused(result) && result.out.includes("readers' patch overlaps") && !fs.existsSync(path.join(folder, `${name}-15`)),
+    `${name} refuses the old path of the merge's rename and removes the copy`, result.out);
+}
+const kept = build("R", "--setup", "14", "--revised", shared.start);
+ok(kept.status === 0 && fs.readFileSync(copyFile("R-14", reader), "utf8") === "shared\n"
+  && fs.existsSync(copyFile("R-14", "hidden/kept.md")), "a disjoint reader patch allows R's own rule move", kept.out);
 done("the revised reading trial's setups");
