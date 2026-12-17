@@ -4,7 +4,7 @@
 // config with entries for NuGet, pip and the .NET SDK; and its own Claude agents, skills, hooks and settings. The one
 // process the sync runs (scripts/converge.mjs; #1083) plans to write or take out none of them, at a later copy and at a
 // first, names each it would otherwise own as left as the project's, and run with --write leaves every byte of them as
-// it stood. Git and Node's own modules.
+// it stood. Both the plan and the process take an earlier kit (#2352). Git and Node's own modules.
 //
 //   node tests/sync-own-files-test.mjs
 import fs from "node:fs";
@@ -16,7 +16,7 @@ import { project as held, notDone, STEPS } from "../scripts/steps.mjs";
 import { scratch, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
-const { git, run, project, fresh: empty, script } = scratch("sync-own-files-test-");
+const { tmp, git, run, project, fresh: empty, script } = scratch("sync-own-files-test-");
 const p = project("a-dotnet-project", "--owner", "the-owner", "--nuget", ".");
 const at = f => path.join(p.dir, f), has = f => fs.existsSync(at(f));
 const read = f => fs.readFileSync(at(f), "utf8");
@@ -25,6 +25,19 @@ ok(p.status === 0 && read(".github/dependabot.yml").startsWith(MARK) && has(".gi
   "the starter kit writes a .NET project, with Dependabot's config, CodeQL's workflow and Claude's settings of the core's", p.out.slice(-800));
 git(p.dir, "add", "-A");
 git(p.dir, "commit", "-q", "-m", "the kit");
+
+// Lay out an earlier kit as sync does. An unmarked file that matches only
+// this kit's text proves the process actually reads it.
+const older = path.join(tmp, "kits");
+const templates = path.join(older, "earlier", "setup", "template");
+fs.cpSync(at("core/setup/template"), templates, { recursive: true });
+const earlierWorkflow = "workflows/delete-merged-branches.yml";
+const upgraded = `.github/${earlierWorkflow}`;
+const current = read(upgraded), earlierLine = "# From an earlier kit\n";
+const earlierText = earlierLine + current.replace(`${MARK}\n`, "");
+fs.writeFileSync(path.join(templates, `${earlierWorkflow}.tmpl`),
+  earlierLine + read(`core/setup/template/${earlierWorkflow}.tmpl`));
+put(upgraded, earlierText);
 
 // ---- the project's own files, none marked as the core's ----
 const own = {
@@ -38,13 +51,14 @@ const own = {
 };
 for (const [f, text] of Object.entries(own)) put(f, text);
 git(p.dir, "add", "-A");
-git(p.dir, "commit", "-q", "-m", "the project's own files");
-const kept = () => Object.keys(own).filter(f => !has(f) || read(f) !== own[f]);
+git(p.dir, "commit", "-q", "-m", "the earlier workflow and the project's own files");
+const changed = () => Object.keys(own).filter(f => !has(f) || !fs.readFileSync(at(f)).equals(Buffer.from(own[f])));
 const whole = [".github/workflows/codeql.yml", ".github/dependabot.yml", ".claude/settings.json"];
 
 // ---- the plan ----
+const upgradeProject = held(p.dir), { kit, before } = kits(upgradeProject, older);
 for (const first of [false, true]) {
-  const q = held(p.dir), { kit, before } = kits(q, null), r = plan(q, kit, before, { first });
+  const r = plan(upgradeProject, kit, before, { first });
   const touched = [...r.write, ...r.remove].map(w => w.to).filter(to => Object.hasOwn(own, to));
   ok(!touched.length, `${first ? "at a first copy" : "at a later copy"}: the sync's process plans to write or take out none of the project's own files`, touched.join(", "));
   const named = whole.filter(f => !r.left.some(l => l.to === f && /is not the core's/u.test(l.why)));
@@ -52,9 +66,21 @@ for (const first of [false, true]) {
 }
 
 // ---- as the sync runs it ----
-const wrote = run(p.dir, "core/scripts/converge.mjs", "--write");
-ok(wrote.status === 0 && !kept().length, "the process, run as the sync runs it, leaves every byte of the project's own files as it stood", `${kept().join(", ")}\n${wrote.out}`);
-ok(/Left as the project's[\s\S]*dependabot\.yml is not the core's/u.test(wrote.out), "  and says so of each, for the sync's pull request", wrote.out);
+for (const mode of ["plan", "write"]) {
+  const writing = mode === "write";
+  const result = run(p.dir, "core/scripts/converge.mjs", "--older", older, ...(writing ? ["--write"] : []));
+  const changedFiles = changed();
+  ok(result.status === 0 && !changedFiles.length, `${mode}: the process leaves every byte of the project's own files as it stood`, `${changedFiles.join(", ")}\n${result.out}`);
+  const report = /^Left as the project's[^\n]*\n(?:- [^\n]*\n)*/mu.exec(result.out)?.[0] ?? "";
+  for (const f of whole) {
+    ok(report.split("\n").some(line => line.startsWith(`- ${f} is not the core's`)),
+      `${mode}: the printed report names ${f} as the project's own`, result.out);
+  }
+  const list = result.out.split("\n").find(line => line.startsWith(`The core's files and parts ${writing ? "written" : "to write"} (`));
+  const paths = list?.slice(list.indexOf("): ") + 3, -1).split(", ") ?? [];
+  ok(paths.includes(upgraded) && has(upgraded) && read(upgraded) === (writing ? current : earlierText),
+    `${mode}: the earlier kit's unchanged workflow is recognised for upgrade`, result.out);
+}
 
 const folder = ".github/ISSUE_TEMPLATE/", bug = folder + "bug_report.md", idea = folder + "feature_request.md";
 // #1859. The prompt belongs under Where in the rendered bug form.
