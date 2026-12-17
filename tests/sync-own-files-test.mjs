@@ -56,8 +56,12 @@ const wrote = run(p.dir, "core/scripts/converge.mjs", "--write");
 ok(wrote.status === 0 && !kept().length, "the process, run as the sync runs it, leaves every byte of the project's own files as it stood", `${kept().join(", ")}\n${wrote.out}`);
 ok(/Left as the project's[\s\S]*dependabot\.yml is not the core's/u.test(wrote.out), "  and says so of each, for the sync's pull request", wrote.out);
 
-// #2371. A project already taking issues through a YAML form, before its first copy.
 const folder = ".github/ISSUE_TEMPLATE/", bug = folder + "bug_report.md", idea = folder + "feature_request.md";
+// #1859. The prompt belongs under Where in the rendered bug form.
+const where = /\*\*Where\*\*\n([\s\S]*?)\n\*\*What to read\*\*/u.exec(read(bug))?.[1] ?? "";
+ok(/more than one system.*`Systems:`/u.test(where), "the kit's bug form asks under Where for a Systems: line in a project with more than one system", where);
+
+// #2371. A project already taking issues through a YAML form, before its first copy.
 const dir = empty("existing"), yaml = folder + "problem.yml", form = "name: Problem\ndescription: A fault\nlabels: [Bug]\nbody:\n  - type: textarea\n    attributes:\n      label: What happened\n";
 const file = name => path.join(dir, name);
 fs.mkdirSync(file(folder), { recursive: true });
