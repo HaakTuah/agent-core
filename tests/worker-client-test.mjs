@@ -1,4 +1,4 @@
-// #2541, #1968. Lost or conflicting preflight evidence must prevent even simulated delivery.
+// #2541, #1968. Check preflight before delivery and the bounded turn exchange after it.
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
@@ -9,7 +9,7 @@ import { simulate, simulatedWorker } from "./worker-batch.mjs";
 const privateText = "private-client-detail";
 const source = "a".repeat(40);
 async function batch(wire) {
-  const sent = [], delivered = [];
+  const sent = [], delivered = [], turns = [];
   let cleaned = 0, disposed = 0;
   const report = await simulate({
     revision: () => source,
@@ -22,8 +22,9 @@ async function batch(wire) {
     },
     prepare(context) {
       const worker = simulatedWorker(context, null, (request, data) => {
-        sent.push(request);
-        return wire(request.method, data);
+        if (request.method === "turn/start") turns.push({ attempt: context.attempt, request });
+        else sent.push(request);
+        return wire(request.method, data, request);
       });
       return { ...worker, run(text) { delivered.push(text); return worker.run(text); },
         dispose() { disposed++; return worker.dispose(); } };
@@ -32,7 +33,7 @@ async function batch(wire) {
   assert.equal(cleaned, 19);
   assert.equal(disposed, 19);
   assert.doesNotMatch(JSON.stringify(report), /private-client-detail|chatgpt|rollout_budget|[a-f0-9]{8}-[a-f0-9]{4}-/u);
-  return { sent, delivered, report };
+  return { sent, delivered, report, turns };
 }
 
 const methods = ["initialize", "initialized", "account/read", "config/read", "project/read", "thread/start",
@@ -47,6 +48,7 @@ function modify(method, change) {
 }
 const ok = await batch(modify("account/read", r => { r.account.email = privateText; }));
 assert.equal(ok.delivered.length, 19);
+assert.equal(ok.turns.length, 19);
 assert.equal(ok.report.counts.unjudged, 19);
 assert.equal(ok.report.counts.observed, 19);
 const ids = ok.sent.filter(r => r.id !== undefined).map(r => r.id);
@@ -68,11 +70,15 @@ for (const [index, row] of ok.report.rows.entries()) {
   assert.deepEqual(requests[6].params, { threadId, includeTurns: true });
   for (const request of requests.slice(7)) assert.deepEqual(request.params, { threadId });
   assert.equal(ok.delivered[index], brief(caseOf(row.name), path.dirname(cwd)));
+  const { attempt, request } = ok.turns[index];
+  assert.deepEqual(request, { id: attempt, method: "turn/start",
+    params: { threadId, environments: [], input: [{ type: "text", text: ok.delivered[index] }] } });
 }
 console.log("ok   bounded preflight, private settings and exact workspace assignment on all 19 simulations");
 
 async function withheld(wire, last) {
-  const { sent, delivered, report } = await batch(wire);
+  const { sent, delivered, report, turns } = await batch(wire);
+  assert.equal(turns.length, 0);
   assert.equal(delivered.length, 0);
   assert.equal(report.gap, "incomplete");
   assert.equal(report.counts.withheld, 19);
@@ -136,3 +142,71 @@ for (const interrupt of [() => undefined, () => { throw new Error(privateText); 
   assert.equal(listed, 19);
 }
 console.log("ok   interrupted final reply withholds reused and fresh threads after disposal");
+
+// The receiver took the brief. A turn failure cannot turn it into a withheld
+// attempt or let a valid receipt stand in for completion.
+async function turnFault(change, state, withheld = 0) {
+  let starts = 0;
+  const { report, delivered } = await batch((method, data, request) =>
+    method === "turn/start" && ++starts === 1 ? change(data, request) : data);
+  const [row] = report.rows;
+  assert.equal(report.gap, "incomplete");
+  assert.equal(report.counts.withheld, withheld);
+  assert.equal(report.counts.observed, 18 - withheld);
+  assert.equal(report.counts.submitted, 19 - withheld);
+  assert.equal(delivered.length, 19 - withheld);
+  assert.equal(starts, delivered.length);
+  assert.equal(row.stage, "execution");
+  assert.equal(row.reader, false);
+  assert.equal(row.submitted, true);
+  assert.equal(row.simulatedUsage.state, state);
+  assert.equal(row.simulatedUsage.latest?.totalTokens ?? null, state === "incomplete" ? 67 : null);
+}
+// A matching reply cannot repair contradictory evidence of what went out.
+for (const change of [
+  request => { request.id = "other"; }, request => { request.params.threadId = "other"; },
+  request => { request.params.input[0].text += " "; }, request => { request.params.environments.push({}); },
+]) await turnFault((data, request) => { change(request); return data; }, "unknown");
+for (const change of [
+  (_, [reply]) => { reply.id = "other"; },
+  (_, [reply]) => { reply.error = { message: privateText }; },
+  (_, messages) => { messages[3].params.item.content[0].text += " "; },
+]) await turnFault(data => modify("turn/start", change)("turn/start", data), "unknown");
+await turnFault(data => data.replace('"status":"completed"', '"status":"failed"'), "incomplete");
+await turnFault(data => data.replace('"inputTokens":55', '"inputTokens":55.0000000000000001'), "invalid");
+await turnFault(data => data.replace('"totalTokens":67', '"totalTokens":67,"cachedInputTokens":1e-500'), "invalid");
+const detailed = await batch(modify("turn/start", (_, messages) => {
+  const update = messages.find(m => m.method === "thread/tokenUsage/updated");
+  update.params.tokenUsage.total.cacheWriteInputTokens = 0;
+}));
+assert.equal(detailed.report.counts.observed, 19);
+assert.ok(detailed.report.rows.every(r => r.simulatedUsage.latest.cacheWriteInputTokens === 0
+  && r.simulatedUsage.latest.cachedInputTokens === null && r.simulatedUsage.latest.reasoningOutputTokens === null));
+console.log("ok   failed turns, exact wire counters and missing optional details");
+
+for (const interrupt of [
+  () => undefined, () => { throw new Error(privateText); }, () => "", () => Buffer.of(0xff),
+  data => data.slice(data.indexOf("\n") + 1),
+  data => data.replace(/"threadId":"[^"]+"/u, '"threadId":"other"'),
+  data => data.replace(/"turnId":"[^"]+"/u, '"turnId":"other"'),
+  data => data.replace(/"turnId":"[^"]+",/u, ""),
+  data => data.replace('"id":', '"id":"other","id":'),
+  data => " ".repeat(MIB + 1) + data,
+]) await turnFault(interrupt, "unknown", 18);
+// A 512-message stream with repeated valid cumulative updates is still complete.
+function padded(data, count) {
+  const lines = data.trimEnd().split("\n");
+  const at = lines.findIndex(line => line.includes("thread/tokenUsage/updated"));
+  return lines.toSpliced(at, 0, ...Array(count - lines.length).fill(lines[at])).join("\n") + "\n";
+}
+let firstTurn = true;
+const boundary = await batch((method, data) => {
+  if (!firstTurn || method !== "turn/start") return data;
+  firstTurn = false;
+  return padded(data, 512);
+});
+assert.equal(boundary.report.counts.observed, 19);
+for (const interrupt of [
+  data => data.slice(0, -1), data => data + "{", data => padded(data, 513),
+]) await turnFault(interrupt, "incomplete", 18);
+console.log("ok   lost turn identity or unread tail holds later deliveries, including after apparent completion");

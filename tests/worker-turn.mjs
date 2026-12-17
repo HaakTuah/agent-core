@@ -8,10 +8,15 @@ import { isDeepStrictEqual as same } from "node:util";
 import { validTokenCounts } from "../scripts/usage.mjs";
 
 export const TURN_LIMIT = 20000;
+export const TURN_MESSAGES = 512;
 export const validId = s => typeof s === "string" && /^[A-Za-z0-9_:-]{1,256}$/u.test(s);
 export const idle = status => same(status, { type: "idle" });
 const starting = turn => turn.status === "inProgress" && turn.error == null;
 function check(ok) { if (!ok) throw new Error(); }
+
+export function turnRequest(id, threadId, text) {
+  return { method: "turn/start", params: { threadId, environments: [], input: [{ type: "text", text }] }, id };
+}
 
 export function usageEvidence(submitted) {
   return { state: submitted === false ? "out-of-scope" : "unknown", latest: null };
@@ -146,8 +151,8 @@ export function stampExchange({ attempt, threadId, turnId, brief }) {
 // answers the turn/start request whose ID is the controller's fresh attempt.
 // Only fixture answers have a meaning here. Never classify free-form prose.
 export function readTurn(events, assignment, evidence = usageEvidence(true)) {
-  const { attempt, threadId, turnId, brief, stamp } = assignment;
-  check(Array.isArray(events) && events.length > 0 && events.length <= 512);
+  const { attempt, threadId, turnId, brief, stamp, wireComplete = true } = assignment;
+  check(Array.isArray(events) && events.length > 0 && events.length <= TURN_MESSAGES);
   check(validId(attempt) && validId(threadId) && typeof brief === "string" && brief);
   const watch = watchTurn(evidence, brief);
   const [reply, ...messages] = events;
@@ -203,6 +208,7 @@ export function readTurn(events, assignment, evidence = usageEvidence(true)) {
       }
     }
   }
+  check(wireComplete);
   watch.finish();
   evidence.state = "complete";
   return answer === "synthetic refusal" ? "refused" : "completed";

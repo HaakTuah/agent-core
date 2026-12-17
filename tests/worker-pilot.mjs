@@ -19,7 +19,7 @@ import { started } from "../scripts/started.mjs";
 import { threadWireTotal } from "../scripts/usage.mjs";
 import { core } from "./qualify-local-fixture.mjs";
 import { ambient, budget, off, preflight } from "./worker-client.mjs";
-import { usageEvidence, validId, watchTurn } from "./worker-turn.mjs";
+import { TURN_MESSAGES, turnRequest, usageEvidence, validId, watchTurn } from "./worker-turn.mjs";
 guardProcess();
 
 const windows = process.platform === "win32";
@@ -60,7 +60,7 @@ function session(cwd, send, end, report) {
     report.submitted = true;
     report.usageEvidence.state = "unknown";
     report.stage = "turn/start";
-    send({ method: "turn/start", params: { threadId, environments: [], input: [{ type: "text", text: job.brief }] }, id: requestId });
+    send(turnRequest(requestId, threadId, job.brief));
   }
 
   function itemEvent(item, complete) {
@@ -167,7 +167,7 @@ function observe(child, cwd, report) {
     for (const stream of [child, child.stdin, child.stdout]) stream.on("error", stop);
     const write = msg => child.stdin.write(JSON.stringify(msg) + "\n");
     const protocol = session(cwd, write, () => child.stdin.end(), report);
-    const output = readAppServer(child.stdout, 512, protocol.receive, () => stopped, stop);
+    const output = readAppServer(child.stdout, TURN_MESSAGES, protocol.receive, () => stopped, stop);
     child.on("close", code => {
       clearTimeout(timer);
       try {
