@@ -221,7 +221,8 @@ const hasDraftFloor = ({ built, starts }) => built.length > (starts?.times.size 
 function timing(v, work, m) {
   const floor = hasDraftFloor(m), turn = medianOf(m.minutes);
   const lane = v.lane ?? medianOf(m.built, floor ? lowerTenth : undefined);
-  const arrival = v.mergeWindow?.start ?? (earliestMerge(v, lane) || null);
+  const earliest = earliestMerge(v, lane);
+  const arrival = v.mergeWindow?.start ?? (earliest > 0 ? earliest : lane);
   const remaining = work.merge.unknown + (work.observed ? 0 : work.shared);
   const ahead = turn > 0 ? finishAhead(v.mergeWindow, remaining, turn) : null;
   const wait = turn > 0 ? `${remaining} × ${turn} min a merge (median of ${m.read})${v.mergeWindow ? " around existing bookings" : ""} = ${ahead} min ahead` : "merge time unknown";

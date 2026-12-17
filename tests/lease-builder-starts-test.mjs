@@ -109,6 +109,24 @@ for (const result of Object.values(uncertain)) {
 assert.match(close.line, /5\.1 min ahead/u);
 assert.equal(run({ issues: conflictingLease, pages: { 1: conflictPage, 2: [sample, note("Ordinary hand-off")] } }).code, 1);
 
+const spare = ["--reviews", "3", "--ci", "3"];
+const quickDraft = {
+  comments: [], args: spare, pulls: [{ ...recent[0], merged_at: "2026-12-17T11:39:52Z" }, recent[1]],
+  timelines: { 2: [{ event: "ready_for_review", created_at: "2026-12-17T10:50:04Z" }] },
+};
+const unknown = run({ ...quickDraft, timelines: {} });
+assert.equal(unknown.code, 0);
+assert.match(unknown.line, /lane time unknown/u);
+const incomplete = run({ ...quickDraft, args: ["--reviews", "3"], timelines: { 2: [{ event: "ready_for_review" }] } });
+assert.equal(incomplete.code, 1);
+assert.match(incomplete.line, /^hold: finish active work or supply capacity evidence.*lane time unknown/u);
+
+const zero = run(quickDraft);
+assert.equal(zero.code, 1, zero.line);
+assert.match(zero.line, /^hold: finish work ahead.*39\.9 min ahead, at least 0 min to ready/u);
+assert.equal(run({ ...quickDraft, open: [] }).code, 0);
+assert.equal(run({ ...quickDraft, args: [...spare, "--review-window", "35-40,0-0"] }).code, 0);
+
 const bounded = run({ issues: [{ ...lease, comments: 330 }], pages: { 11: [...fullPage.slice(1), sample] } });
 assert.equal(bounded.code, 0);
 assert.equal(bounded.routes.filter(route => route.includes("/comments?")).length, 1);
