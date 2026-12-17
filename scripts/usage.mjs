@@ -14,6 +14,9 @@ const sources = new Map([
 ]);
 const fromFiles = source => source.startsWith("ccusage-");
 const fields = ["input", "read", "written", "output", "reasoning", "total"];
+const execSource = "codex-exec";
+const execHeading = "Observed tokens (Codex exec turn):";
+const execFields = ["input", "read", "uncached", "written", "output", "reasoning", "total"];
 export const SESSION = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u;
 const count = n => Number.isSafeInteger(n) && n >= 0;
 const known = n => n !== null;
@@ -151,19 +154,21 @@ function selectedObservation(source, snapshot, groups, counts) {
 
 const observed = "Observed tokens (", selectedPrefix = "Selected tokens (";
 const historical = source => observed + sources.get(source) + (fromFiles(source) ? " session" : "") + "):";
-const heading = source => fromFiles(source) ?
+const heading = source => source === execSource ? execHeading : fromFiles(source) ?
   selectedPrefix + sources.get(source) + ", session and completeness unverified):" : historical(source);
 const headings = new Map();
 for (const source of sources.keys()) {
   headings.set(heading(source), source);
   headings.set(historical(source), source);
 }
+headings.set(execHeading, execSource);
 
 // Reserve known headings and malformed lists, leaving ordinary prose alone.
 export const snapshotLine = line => (line.startsWith(observed) || line.startsWith(selectedPrefix)) &&
   ([...headings.keys()].some(title => line.startsWith(title)) || line.includes("): input "));
+const fieldsOf = source => source === execSource ? execFields : fields;
 const render = (source, counts, title = heading(source)) => title + " " +
-  fields.map(k => (k === "total" && title.startsWith(selectedPrefix) ? "subtotal" : k) +
+  fieldsOf(source).map(k => (k === "total" && title.startsWith(selectedPrefix) ? "subtotal" : k) +
     " " + (counts[k] ?? "unknown")).join(", ") + ".";
 
 export function usageJson(text) {
@@ -177,6 +182,24 @@ export function usageJson(text) {
 export const observationLine = found => found ? render(found.source, (found.selection ?? found).counts) : "";
 export const usageLine = text => observationLine(observation(usageJson(text)));
 
+function execCounts(counts) {
+  const { input, read, uncached, output, total } = counts;
+  // The CLI can emit zero-initialized counters when it receives no token update.
+  return [input, output, total].every(count) && total > 0 && uncached === (known(read) ? input - read : null);
+}
+
+// The exec stream supplies turn counters, with no settings or expenditure. Cache writes,
+// when supplied, are already part of the input left after cache reads.
+export function codexExecLine(usage) {
+  if (!only(usage, ["input_tokens", "cached_input_tokens", "cache_write_input_tokens", "output_tokens",
+    "reasoning_output_tokens"]) || !Object.values(usage).every(count)) return "";
+  const { input_tokens: input, cached_input_tokens: read = null, cache_write_input_tokens: written = null,
+    output_tokens: output, reasoning_output_tokens: reasoning = null } = usage;
+  if (!count(input) || !count(output)) return "";
+  const counts = { input, read, uncached: known(read) ? input - read : null, written, output, reasoning, total: input + output };
+  return valid(counts) && execCounts(counts) ? observationLine({ source: execSource, counts }) : "";
+}
+
 function claudeCounts({ input, read, written, output, total }, legacy) {
   const cached = known(read) && known(written);
   if (legacy) return known(output) && known(input) === cached && known(total) === cached;
@@ -185,6 +208,7 @@ function claudeCounts({ input, read, written, output, total }, legacy) {
 }
 
 function reportedCounts(source, counts, legacy) {
+  if (source === execSource) return execCounts(counts);
   const { input, read, written, output, reasoning, total } = counts;
   if (source === "codex-account") return written === null && reasoning === null;
   if (source === "codex-thread") return [input, read, output, reasoning, total].every(count);
@@ -202,7 +226,7 @@ export function observedLine(line, { includeSelections = false } = {}) {
   const key = title + "):", source = headings.get(key);
   if (!source || !list || !includeSelections && fromFiles(source)) return false;
   const parts = list.split(", ");
-  const counts = Object.fromEntries(fields.map((k, i) => {
+  const counts = Object.fromEntries(fieldsOf(source).map((k, i) => {
     const value = parts[i]?.split(" ")[1];
     return [k, value === "unknown" ? null : Number(value)];
   }));
