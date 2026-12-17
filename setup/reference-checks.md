@@ -161,6 +161,22 @@ without `noise`, `target`, `mode` or `grown`.
   read:", or whose description names a "core archive N" the copy's archive does not hold or leaves a placeholder in (`TBD`,
   `TODO`, `XXX`, `FIXME`, "to be added"; `pr-head.mjs`, #1136); the lines only of a pull request opened since the
   project's copy held them. The original cost line is recognised by its opening (#750).
+  Where the project takes `keeps-working.md`, a speed change needs a Markdown table of paired numbers (#1840).
+  The check recognises a `speed` label or that kind in backticks under the issue's "What to read". It reads
+  the issues the description closes, names with "Part of" or "Step k of", or opens by assigning with
+  "From a builder session, on #n". For example, for the same page on the same device:
+
+  | Work | Median before | Median after |
+  | --- | ---: | ---: |
+  | First paint | 1.4 s | 1.1 s |
+
+  Pair the same work and metric. The numbers can also share a column with Before and After in the row
+  labels or in a separate run column in either order. Keep the work and input labels the same across those
+  rows. For example, Input size (bytes) describes the work. Run ID and Commit can differ between runs.
+  None of those columns supplies the measurement. Base and Head or Old and New work too.
+  No particular heading is needed. Use the fixed run where enabled, otherwise describe the common method.
+  Review checks the column meanings, units, unchanged behaviour and gain to users after noise and other costs.
+  It also checks work known only from a brief or an unreadable issue.
   A launcher snapshot must match the printed line in full and stand alone.
   In the core's own repository, for pull requests opened since the base gained
   `pr-figures.mjs` (#1968), it also compares exact byte counts with the pull request's head. A sentence can open

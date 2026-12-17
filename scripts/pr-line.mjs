@@ -20,7 +20,7 @@ guardProcess();
 const named = body => [...new Set([...String(body ?? "").matchAll(/(?<![\w/&])#(\d{1,9})(?!\d)/gu)].map(m => Number(m[1])))];
 // The issues it names a part of, each form with single blanks, as the mend writes them; never the last step ("Step 3 of
 // 3 of #n"), which completes its issue.
-const parts = body => new Set([...String(body ?? "").matchAll(/\b(?:part|step (\d{1,4})(?: of (\d{1,4}))?) of #(\d{1,9})(?!\d)/giu)]
+export const parts = body => new Set([...String(body ?? "").matchAll(/\b(?:part|step (\d{1,4})(?: of (\d{1,4}))?) of #(\d{1,9})(?!\d)/giu)]
   .filter(m => m[2] === undefined || Number(m[1]) !== Number(m[2])).map(m => Number(m[3])));
 const shown = list => list.map(n => `#${n}`).join(", ");
 

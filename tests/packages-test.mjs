@@ -237,6 +237,10 @@ try {
   fs.mkdirSync(path.join(project, "node_modules/yaml"), { recursive: true });
   fs.writeFileSync(path.join(project, "node_modules/yaml/package.json"), JSON.stringify({ name: "yaml", version: "0.0.1", main: "index.js" }));
   fs.writeFileSync(path.join(project, "node_modules/yaml/index.js"), "module.exports = { Lexer: class {}, project: true };\n");
+  const marked = path.join(project, "node_modules/marked"), used = path.join(tmp, "project-marked-used");
+  fs.mkdirSync(marked, { recursive: true });
+  fs.writeFileSync(path.join(marked, "package.json"), JSON.stringify({ name: "marked", version: "0.0.1", main: "index.js" }));
+  fs.writeFileSync(path.join(marked, "index.js"), `require("node:fs").writeFileSync(${JSON.stringify(used)}, "loaded");\n`);
   // (and whose own package.json takes in every folder as a workspace: the copy's packages stand in a dot folder, which
   // no such pattern takes in, and install on their own all the same)
   fs.writeFileSync(path.join(project, "package.json"), JSON.stringify({ name: "project", private: true, workspaces: ["*", "**"] }));
@@ -261,7 +265,9 @@ try {
   fs.writeFileSync(path.join(copy, "scripts/install.mjs"), `import { spawnSync } from "node:child_process";\nimport fs from "node:fs";\nimport { fileURLToPath } from "node:url";\nimport { own } from "./own-mend.mjs";\nfs.appendFileSync(${JSON.stringify(asked)}, \`\${process.argv.slice(2).join(" ") || "all"}\\n\`);\nif (fs.existsSync(${JSON.stringify(fails)})) { console.error(own\`FAIL: the core's packages were not installed: npm could not be started. Mend: install npm beside Node, then run this again\`); process.exit(1); }\nprocess.exit(spawnSync(process.execPath, [fileURLToPath(new URL("./install-real.mjs", import.meta.url)), ...process.argv.slice(2)], { stdio: "inherit" }).status ?? 1);\n`);
   fs.writeFileSync(fails, "");
   // (each script that loads a package, by the call that loads it; a script that loads one and has no case here fails)
-  const CALLS = { "yaml-keys.mjs": `twice("a: 1\\n")`, "comment-only-yaml.mjs": `readYaml("a: 1\\n")`, "parse-yaml.mjs": `parseYaml("a: 1\\n")`, "markdown.mjs": "markdownReader()", "runners.mjs": `workflowsIn(".github/workflows")`, "toml.mjs": `parseToml("a = 1\\n")`, "schemas.mjs": `shapeFaults("copies", {})`, "workflows.mjs": `draftHoles("on: pull_request\\njobs: {}\\n")` };
+  const CALLS = {
+    "pr-speed.mjs": `speedCheck({ asked: true, queue: { manifest: "Floor: whole. Modules: all." }, at: "core/", body: "Fixes #1", read: () => ({ labels: ["speed"] }) })`,
+    "yaml-keys.mjs": `twice("a: 1\\n")`, "comment-only-yaml.mjs": `readYaml("a: 1\\n")`, "parse-yaml.mjs": `parseYaml("a: 1\\n")`, "markdown.mjs": "markdownReader()", "runners.mjs": `workflowsIn(".github/workflows")`, "toml.mjs": `parseToml("a = 1\\n")`, "schemas.mjs": `shapeFaults("copies", {})`, "workflows.mjs": `draftHoles("on: pull_request\\njobs: {}\\n")` };
   // (a reader whose caller goes on without the package, saying so as a warning: it answers null, and loads nothing)
   const ANSWERS_NULL = new Set(["schemas.mjs"]);
   // (parseYaml throws where the package is not installed, and each of its callers says so as a failure or an unread file:
@@ -281,6 +287,15 @@ try {
   }
   for (const f of loads.filter(x => !ANSWERS_NULL.has(x))) {
     fs.rmSync(asked, { force: true });
+    // The speed check returns its warning to the description check so other failures still reach the caller.
+    if (f === "pr-speed.mjs") {
+      const r = call(f, `await ${callOf(f)}`);
+      const result = r.status === 0 && r.stdout.trim() ? JSON.parse(r.stdout) : null;
+      ok(result?.mends?.length === 0 && result.keys.length === 0 && !r.stderr && askedOf() === "all\n" && !fs.existsSync(used)
+        && /^::warning::the speed comparison was not checked: the package marked could not be installed in \S+: npm could not be started\. "Mend": /u.test(result.line) && told(result.line),
+      `${f} runs the copy's installer once, then returns the warning and mend without loading the project's Marked`, `${r.status} ${r.stdout}${r.stderr}${askedOf()}`);
+      continue;
+    }
     const r = call(f, callOf(f)), out = `${r.stdout}${r.stderr}`;
     ok(r.status === (THROWS.has(f) ? 1 : 0) && /(?:did not run[^\n]*|^FAIL): the package \S+ could not be installed in \S+: npm could not be started\. "Mend": /mu.test(out) && (THROWS.has(f) || /^::warning::/mu.test(r.stderr)) && !r.stdout.trim() && askedOf() === "all\n" && told(out),
       `${f}, with nothing installed beside the copy, runs the copy's installer once, and where it installs nothing says it did not run and why, ${THROWS.has(f) ? "to its caller" : "as a warning that fails nothing"}, and does not take the project's own package of the name`, `${r.status} ${out}${askedOf()}`);
