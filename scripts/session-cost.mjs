@@ -4,9 +4,9 @@
 // separate opt-in operations. They have no equivalent in a selected session aggregate.
 //
 //   node core/scripts/session-cost.mjs
-//        current native thread report from the launcher (current-usage.mjs)
+//        current native report from the launcher (current-usage.mjs)
 //   node core/scripts/session-cost.mjs --usage
-//        one selected report on stdin (usage.mjs)
+//        one launcher report on stdin (usage.mjs)
 //   node core/scripts/session-cost.mjs --helper <mark>
 //        a helper's own line, from the one record whose brief holds the whole mark (a reviewer's: #2463), with
 //        complete and consistent counts; no tally kept
