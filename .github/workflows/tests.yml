@@ -223,7 +223,7 @@ jobs:
     # reaches it fails there, saying its mend where its output shows the fetch refused, or stalls until its time runs
     # out; a step that must reach it names its own shell, bash, and
     # tests/workflows-test.mjs holds which those are: the installs, the tools' fetches, the selection, the registry's
-    # lookups and the base's fetch, the week's wait on each new package, and the fetches of the code scan's wheels and of
+    # lookups, the week's wait on each new package, and the fetches of the code scan's wheels and of
     # Betterleaks' archive for their tests. Job timing uses bash even if the checkout is unavailable (#1954).
     # scripts/offline.sh; #770, #772)
     defaults:
@@ -241,7 +241,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2 # the merge a pull request's run checks out, and its base, for the selection
+          fetch-depth: 2 # the merge a pull request's run checks out, and its parents, for the selection and comparisons
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ${{ matrix.node }}
@@ -395,20 +395,28 @@ jobs:
       - name: Every tool the core's own agents load is listed (floor topic 15)
         if: ${{ !cancelled() && contains(matrix.parts, 'licences') }}
         run: node scripts/printer.mjs node scripts/agent-tools.mjs .github/licences.json --core
-      - name: The base branch's latest commit, for the core's copies baseline and the strength check (once each, on Linux; not the whole history)
+      - name: Verify both parents of the checked merge before comparing with its base
+        id: verify_merge
         if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && (contains(matrix.parts, 'rest') || matrix.strength) && github.event_name == 'pull_request' }}
+        # The PR head may itself be a merge. Bind this checkout to the event's merge and its second parent.
+        # The first parent is the base actually tested, even when the event's base differs (#1231, #2948).
         env:
-          BASE: ${{ github.base_ref }}
-        shell: bash
-        run: git fetch --no-tags --depth=1 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if ! merge=$(git rev-parse --verify 'HEAD^{commit}') || [ "$merge" != "$GITHUB_SHA" ] ||
+             ! git rev-parse --verify 'HEAD^1^{commit}' ||
+             ! head=$(git rev-parse --verify 'HEAD^2^{commit}') || [ "$head" != "$PR_HEAD" ]; then
+            echo "::error::The checkout lacks the expected pull request merge or its parents. Mend: check out the event's merge with fetch-depth 2 and rerun the job."
+            exit 1
+          fi
       - name: No new copy in the core's own code, rule files and descriptions, and its baseline only shrinks (once, on Linux)
         if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
         env:
-          COPIES_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+          COPIES_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: node scripts/printer.mjs node scripts/copies.mjs .github/copies.json
       # (the core's linter, oxlint, a tool that only runs: installed first from its own lock file in tests/lint/ at the
       # version it pins, with no package's install scripts (floor rules 7 and 15), then its signatures checked, then the
-      # check run, whose baseline only shrinks against the base fetched above; #589)
+      # check run, whose baseline only shrinks against the merge's first parent; #589)
       - name: oxlint, from its lock file, with no install scripts (once, on Linux)
         id: lint
         if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
@@ -421,14 +429,14 @@ jobs:
       - name: No new finding of the general linter in the core's scripts, and its baseline only shrinks (once, on Linux)
         if: ${{ !cancelled() && steps.lint.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
         env:
-          LINT_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+          LINT_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: node scripts/printer.mjs node scripts/lint.mjs .github/lint.json
       - name: Oxlint reports the floor's text-as-code forms (once, on Linux)
         if: ${{ !cancelled() && steps.lint.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
         run: node tests/lint-test.mjs --real
       # (the core's type check, TypeScript's compiler with Node's types, and Pyright, which a project's Python is checked
       # by, tools that only run: installed from their own lock file in .packages/types/ as the linter is, its signatures checked, then the check run, whose baseline only shrinks
-      # against the base fetched above; #1110)
+      # against the merge's first parent; #1110)
       - name: The type checkers, TypeScript's compiler with Node's types and Pyright, from their lock file, with no install scripts (once, on Linux)
         id: types
         if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
@@ -441,11 +449,11 @@ jobs:
       - name: No new type error in the core's scripts, and its baseline only shrinks (once, on Linux)
         if: ${{ !cancelled() && steps.types.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
         env:
-          TYPES_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+          TYPES_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: node scripts/printer.mjs node scripts/types.mjs .github/types.json
       # (the core's reader of code nothing uses across files, knip, a tool that only runs: installed from its own lock file
       # in tests/unused/ as the linter is, its signatures checked, then the check run on a copy of the folders it reads,
-      # whose baseline only shrinks against the base fetched above; #591)
+      # whose baseline only shrinks against the merge's first parent; #591)
       - name: knip, from its lock file, with no install scripts (once, on Linux)
         id: unused
         if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
@@ -458,12 +466,12 @@ jobs:
       - name: No new export nothing imports in the core's scripts, and its baseline only shrinks (once, on Linux)
         if: ${{ !cancelled() && steps.unused.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
         env:
-          UNUSED_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+          UNUSED_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: node scripts/printer.mjs node scripts/unused.mjs tests/unused-config/unused.json
       - name: Each choice record the change adds is argued in full, one that stood before listed (once, on Linux)
         if: ${{ !cancelled() && runner.os == 'Linux' && contains(matrix.parts, 'rest') }}
         env:
-          CHOICES_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+          CHOICES_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: node scripts/printer.mjs node scripts/choices.mjs
       # (a job past its mark is said as a warning, never a failure, #733, point 5)
       - name: The suites measured against their time mark
@@ -471,7 +479,7 @@ jobs:
           SUITE: ${{ matrix.suite }}
         run: node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite "$SUITE" --since "$SUITES_START"
       # (after the time mark, which it is no part of: the faults put into the lines a pull request changes, with the
-      # base fetched above; the tool stops at its budget and says what it left unrun. Writes has room on a large change
+      # merge's first parent; the tool stops at its budget and says what it left unrun. Writes has room on a large change
       # (in run 49239817074, 434 s beside projects' 873 s including these four steps' 306 s, #812). Stryker,
       # the core's mutation tool, is installed first from its own lock file at the versions it pins, with no package's
       # install scripts (floor rules 7 and 15), and its run tested with it)
@@ -491,7 +499,7 @@ jobs:
       - name: How strong the tests are, on the lines the pull request changes (once, on Linux)
         if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && matrix.strength && github.event_name == 'pull_request' }}
         env:
-          STRENGTH_BASE: origin/${{ github.base_ref }}
+          STRENGTH_BASE: HEAD^1
           MUTATE_BUDGET: "240"
         run: node scripts/printer.mjs node scripts/strength.mjs
       - name: Warn when the job nears its timeout
