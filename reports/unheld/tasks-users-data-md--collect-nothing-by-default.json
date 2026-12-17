@@ -1,6 +1,0 @@
-{
-  "rule": "tasks/users-data.md: Collect nothing by default",
-  "mark": "check",
-  "by": "#1880",
-  "why": "#1880 item 3 asks for a test that deleting a person’s data does delete it wherever the map lists data kept. Item 1 compares only reported addresses, keys and files. It cannot tell what personal data they carry, whether the product keeps the least it needs or for how long"
-}

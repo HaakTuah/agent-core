@@ -1,4 +1,4 @@
-// #1880 item 1. A project's own run must name only addresses, keys and files on its map (tasks/users-data.md).
+// #1880 items 1 and 3. Check reported names and deletion against the map (tasks/users-data.md).
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -9,6 +9,7 @@ import { files, TEMPLATES } from "../scripts/kit-files.mjs";
 import { coreFiles } from "../scripts/kit-skills.mjs";
 import { namesAt } from "../scripts/reading.mjs";
 import step from "../scripts/steps/910-data-map.mjs";
+import deletionStep from "../scripts/steps/911-data-deletion.mjs";
 import { leads, quiet } from "../scripts/sync-notes.mjs";
 import { quick, scratch } from "../scripts/hostile.mjs";
 import { mended } from "../scripts/mend.mjs";
@@ -142,6 +143,9 @@ test("fresh kit and sync leave the map to the project, and the kit's example wor
   assert.equal(step.asks, "nothing");
   assert.ok(quiet(coreText("scripts/steps/910-data-map.mjs")));
   assert.deepEqual(leads(coreText("setup/sync-notes/910-data-map.md")), [step.lead]);
+  assert.equal(deletionStep.asks, "nothing");
+  assert.ok(quiet(coreText("scripts/steps/911-data-deletion.mjs")));
+  assert.deepEqual(leads(coreText("setup/sync-notes/911-data-deletion.md")), [deletionStep.lead]);
   const section = coreText("setup/reference-checks.md").split("## Data map")[1].split("## ")[0].replaceAll("\r\n", "\n");
   const [declared, observed] = [...section.matchAll(/^```(?:md|json)\n([\s\S]*?)^```/gmu)].map(m => m[1]);
   const dir = fresh({ ...copy, [map]: declared + old, [found]: observed });
@@ -149,4 +153,58 @@ test("fresh kit and sync leave the map to the project, and the kit's example wor
   assert.equal(result.status, 0);
   assert.match(result.out, /addresses=1, keys=1, files=1/);
   assert.equal(fs.readFileSync(path.join(dir, map), "utf8"), declared + old);
+});
+
+test("a fresh read of synthetic storage catches a delete that leaves one mapped kind behind", () => {
+  const [declared, example] = [...coreText("setup/data-deletion.md").replaceAll("\r\n", "\n")
+    .matchAll(/^```(?:md|json)\n([\s\S]*?)^```/gmu)].map(m => m[1]);
+  const dir = fresh({ [map]: declared });
+  const stores = { profile: new Map(), history: new Map() };
+  const person = "fixture";
+  const snapshot = () => Object.fromEntries(Object.entries(stores).map(([id, rows]) => [id, rows.has(person)]));
+  for (const rows of Object.values(stores)) rows.set(person, "synthetic");
+  const before = snapshot();
+  function capture() {
+    const text = JSON.stringify({ run, complete: true, addresses: [], keys: [], files: [], deletion: { run, before, after: snapshot() } });
+    fs.writeFileSync(path.join(dir, found), text);
+    return check(dir);
+  }
+  stores.profile.delete(person);
+  const retained = capture();
+  assert.equal(retained.status, 1);
+  assert.match(retained.out, /deletion\.after/);
+  assert.doesNotMatch(retained.out, /profile|history|test-37/);
+  stores.history.delete(person);
+  assert.equal(capture().status, 0);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, found), "utf8")), JSON.parse(example));
+});
+
+test("deletion needs a fresh pair of observations for every kind, with no guessing from device writes", () => {
+  const kept = { "private-test": "synthetic need", constructor: "second need" };
+  const declared = header({ ...names, kept });
+  const before = { "private-test": true, constructor: true }, after = { "private-test": false, constructor: false };
+  const deletion = { run, before, after };
+  const capture = data => JSON.stringify({ ...report, deletion: data });
+  assert.match(compareData(declared, capture(deletion), run), /deletion=2/);
+  assert.match(compareData(header({ ...names, kept: {} }), JSON.stringify(report), run), /deletion=0/);
+  refuse(header(), capture(deletion), /deletion/);
+  refuse(declared, JSON.stringify({ ...report, deletion, complete: false }), /incomplete/);
+  refuse(declared, capture({ ...deletion, before: { ...before, constructor: false } }), /deletion\.before/);
+  refuse(declared, capture({ ...deletion, after: { ...after, "private-test": true } }), /deletion\.after/);
+  for (const data of [undefined, true, "tests/delete.js", { passed: true }, null, [], { before, after },
+    { ...deletion, run: "stale" }, { ...deletion, complete: false }, { ...deletion, before: after },
+    { ...deletion, after: before }, { ...deletion, after: { ...after, value: "hidden-value" } }]) {
+    refuse(declared, capture(data), /deletion/);
+  }
+  for (const phase of ["before", "after"]) {
+    for (const value of [null, [], { constructor: true }, { ...deletion[phase], "private-test": 0 },
+      { ...deletion[phase], constructor: "false" }, { "private-test": deletion[phase]["private-test"], wrong: false }]) {
+      refuse(declared, capture({ ...deletion, [phase]: value }), /deletion/);
+    }
+  }
+  refuse(declared, capture(deletion).replace('"after"', '"after":{},"after"'));
+  refuse(declared, capture(deletion).replace('"keys":["theme"]', '"keys":["hidden-value"]'), /absent/);
+  for (const value of [null, [], true, { "../private-test": "test" }, { "<b>": "test" }, { ["x".repeat(257)]: "test" }, { key: "" }]) {
+    refuse(header({ ...names, kept: value }), JSON.stringify(report), /invalid/);
+  }
 });

@@ -1,0 +1,1 @@
+- **17 December 2026, deletion evidence in the optional data map check.** No action on sync. To check a project's own deletion test, see `core/setup/data-deletion.md`. Existing observations and maps need no change. No job is added.

@@ -1,6 +1,7 @@
 // #1880. The project's tool observes the product. GitHub has no check against its data map.
 // Last line: yes
 // Done: refuse missing or mismatched evidence and any reported name absent from its own category.
+// For mapped personal data, compare the project's observations before and after deletion.
 // node core/scripts/data-map.mjs <report.json> <fresh-run-id> (setup/reference-checks.md)
 import { fenced } from "./front-fence.mjs";
 import { firstLink, inProject, parseBounded } from "./guards.mjs";
@@ -16,17 +17,39 @@ const need = s => typeof s === "string" && s.length <= 512 && s.trim() && !/[\p{
 const declarations = group => record(group) && Object.entries(group).every(([id, why]) => name(id) && need(why));
 const observations = group => Array.isArray(group) && group.every(name);
 
-function read(text, source, valid, fields) {
+function read(text, source, valid, fields, optional) {
   try {
     const data = parseBounded(text);
-    if (record(data) && !duplicateKeys(text).length && Object.keys(data).length === fields && kinds.every(k => valid(data[k]))) return data;
+    if (record(data) && !duplicateKeys(text).length && kinds.every(k => valid(data[k])) &&
+        Object.keys(data).length === fields + Number(Object.hasOwn(data, optional))) return data;
   } catch { /* No part of either input belongs in the log. */ }
   throw new Error(own`FAIL: missing or invalid ${source}. Mend: give addresses, keys and files once each, as name-to-need objects in JSON between --- lines at the start of docs/users-data.md and lists of names alongside run and complete in the JSON report. Use safe names or roles as in core/setup/reference-checks.md.`);
 }
 
+// Check both snapshots against the map. A missing read is never evidence of absence.
+function deletionCount(kept = {}, deletion, run) {
+  if (!declarations(kept)) {
+    throw new Error(own`FAIL: invalid kept in docs/users-data.md. Mend: map each kind of personal data the product keeps to its need using safe names as in core/setup/data-deletion.md.`);
+  }
+  const ids = Object.keys(kept);
+  if (!ids.length && deletion === undefined) return 0;
+  if (!ids.length || !record(deletion) || Object.keys(deletion).length !== 3 || deletion.run !== run) {
+    throw new Error(own`FAIL: missing or mismatched deletion evidence in the observation report. Mend: test deletion on synthetic data. Include deletion with run, before and after as in core/setup/data-deletion.md. Use this run's ID. Omit deletion only with no kept kinds.`);
+  }
+  const matches = (snapshot, expected) => record(snapshot) && Object.keys(snapshot).length === ids.length &&
+    ids.every(id => Object.hasOwn(snapshot, id) && snapshot[id] === expected);
+  if (!matches(deletion.before, true)) {
+    throw new Error(own`FAIL: deletion.before does not show all kept data present. Mend: seed the synthetic person's data, read storage and report true for each kind in kept, with no extra keys. Rerun the whole test.`);
+  }
+  if (!matches(deletion.after, false)) {
+    throw new Error(own`FAIL: deletion.after does not show all kept data gone. Mend: delete through the product, read storage again and fix any retained data. Rerun the whole test. Expect false for each kind in kept, with no extra keys.`);
+  }
+  return ids.length;
+}
+
 export function compareData(mapText, reportText, run) {
-  const declared = read(fenced(mapText).lines?.join("\n"), map, declarations, kinds.length);
-  const observed = read(reportText, "observation report", observations, kinds.length + 2);
+  const declared = read(fenced(mapText).lines?.join("\n"), map, declarations, kinds.length, "kept");
+  const observed = read(reportText, "observation report", observations, kinds.length + 2, "deletion");
   if (typeof run !== "string" || observed.complete !== true || observed.run !== run || !/^[\w-]{1,128}$/u.test(run)) {
     throw new Error(own`FAIL: incomplete or mismatched data map run. Mend: rerun the project's tool with a fresh ID of 1 to 128 letters, digits, underscores or hyphens. Write that run and complete=true only after a full capture, then pass the same ID to the check.`);
   }
@@ -41,7 +64,8 @@ export function compareData(mapText, reportText, run) {
     });
   }
   if (missing.length) throw new Error(own`FAIL: observations absent from docs/users-data.md at zero-based report positions ${missing.join(", ")} (${count} total). Mend: remove each unnecessary call or write, or document the needed name and reason in its map category, using roles for private hosts. Rerun the capture and check.`);
-  return kinds.map(k => `${k}=${observed[k].length}`).join(", ");
+  const deleted = deletionCount(declared.kept, observed.deletion, run);
+  return [...kinds.map(k => `${k}=${observed[k].length}`), `deletion=${deleted}`].join(", ");
 }
 
 function text(file, source) {
