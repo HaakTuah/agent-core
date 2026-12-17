@@ -79,7 +79,8 @@ Issue numbers refer to agent-core.
   it: until the project turns its fixed run on, nothing is measured by itself. It does not mean a budget for what no one waits on,
   a job the host bills added by the core, a tool the core names, or numbers in the core beyond a page's defaults.
   Reason: without a budget, slowness arrives a little with each change, and only the owner, using the product, notices
-  it. Held by nothing yet (#1840).
+  it. Held in part by `scripts/speed-budget.mjs` for comparable runs and baselines where enabled.
+  The choice of work, counts, runner and repeats and the reasons for a loss still need review.
 - **An optimisation shows its numbers, measured first** (#318). By default the plain version of the code stays. The
   trigger is a pull request made for speed, its issue labelled, or given the kind, `speed`.
   Its builder first locates the slow spot by measuring where time goes. Compare the same work

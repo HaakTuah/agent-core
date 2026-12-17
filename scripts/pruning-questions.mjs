@@ -5,11 +5,9 @@
 //   - Does it change what happens? Yes where a staged case that holds it failed with it taken out, a step that runs its
 //     check failed on a pull request in any span the record counts ("fired", summed by ever()), or an issue marked
 //     `correction` names it on a line "Rule:" as one that would have prevented it ("prevented", summed alike); no where
-//     a case passed without it or its check never fired from the core's start; unread where the record cannot say (a
-//     check run by no step of a workflow, a staged case that holds it not run without it, spans that do not reach back to the core's start or whose failed steps or
-//     corrections were not counted, or a rule held by no check or staged case, whose one record left, the corrections,
-//     can say yes but never alone a no), and a rule so unread is not judged. One that guards against rare and severe
-//     harm is judged by its staged case alone.
+//     its cases passed without it and at least one holds it whole. A workflow can mention a check without running
+//     it on core pull requests, and an exemption can work without failing. The record proves neither execution of
+//     the check nor its purpose from a quiet step. Rare and severe harm is judged by staged cases alone.
 //   - Does it reach the session when its case comes up? Yes where it is read at a role's or its tool's start, its file
 //     says when scripts/reading.mjs picks it for a task, or a check holds it, run by a hook at the action or failing on
 //     a pull request with its mend (own-mend.mjs); a rule that reaches no one changes nothing.
@@ -105,18 +103,17 @@ function yesFrom(cases, steps = [], corrections = []) {
   return { answer: "yes", why: [...cases, ...steps, ...corrections], sources };
 }
 
-// Does it change what happens: { answer: "yes" | "no" | "unread", why: [...], sources? }. `checks`, the rule's checks; `runs`, for
-// each the steps that run it; `cases`, the staged cases that hold it; `harm`, whether it guards against rare and severe
-// harm; `now`, ever()'s counts.
-export function changes({ key, checks, runs, cases, harm, now }) {
-  const { yes, no } = byCases(cases, now), unrun = unrunOf(cases, now);
+// Does it change what happens: { answer: "yes" | "no" | "unread", why: [...], sources? }. `checks`, the rule's checks;
+// `partial`, whether all hold it in part; `runs`, the matching steps for each; `cases`, the staged cases that hold it;
+// `harm`, whether it guards against rare and severe harm; `now`, ever()'s counts.
+export function changes({ key, checks, partial, runs, cases, harm, now }) {
+  const { yes, no } = byCases(cases, now), unrun = caseGaps(key, cases, now);
   if (harm) return yes.length ? yesFrom(yes) : unrun.length ? { answer: "unread", why: unrun } : no.length ? { answer: "no", why: no }
     : { answer: "unread", why: ["it guards against rare and severe harm, judged by its staged case alone, and no case that holds it ran without it"] };
   const steps = [...new Set(runs.flat())];
   const failures = byFires(steps, now), corrections = byCorrections(now.prevented?.[key] ?? 0);
   if (yes.length || failures.length || corrections.length) return yesFrom(yes, failures, corrections);
-  if (!checks.length && !cases.length) return { answer: "unread", why: ["no check or staged case holds it, and a correction, its one record left, says only yes: it is judged once a check or staged case holds it"] };
-  const unread = [...unrun, ...unreadOf(checks, runs, now)];
+  const unread = gapsForNo({ checks, partial, runs, cases, now }, unrun);
   if (unread.length) return { answer: "unread", why: unread };
   if (steps.length) no.push(`no recorded step failure from ${now.from} to ${now.to ?? now.at} (${steps.join("; ")})`);
   return { answer: "no", why: [...no, "no correction names it"] };
@@ -142,22 +139,33 @@ function byFires(steps, now) {
 // That `n` corrections name a rule as one that would have prevented them, or nothing.
 const byCorrections = n => (n ? [`${times(n, "correction")} name${n === 1 ? "s" : ""} it as one that would have prevented ${n === 1 ? "it" : "them"}`] : []);
 
-// That a staged case of `cases` that holds a rule was not run without it in this pruning, or nothing: either way the
-// record cannot say the rule changes nothing.
-function unrunOf(cases, now) {
+// A missing verdict still blocks a no even if another case covers the rule. Partial passes do not add up
+// to whole coverage. A case may hold one rule whole and another in part.
+function caseGaps(key, cases, now) {
   const unrun = cases.filter(c => !["pass", "fail"].includes(now.without?.[c.name]?.verdict)).map(c => c.name);
-  return unrun.length ? [`its staged case ${unrun.join(", ")} was not run without it in this pruning`] : [];
+  if (unrun.length) return [`its staged case ${unrun.join(", ")} was not run without it in this pruning`];
+  if (!cases.length || cases.some(c => Array.isArray(c.inPart) && !c.inPart.includes(key))) return [];
+  const scope = cases.every(c => Array.isArray(c.inPart)) ? "only in part" : "with no proof of whole coverage";
+  return [`its staged cases (${cases.map(c => c.name).join(", ")}) passed without it but hold it ${scope}`];
 }
 
-// Why the record cannot say a rule changes nothing: a check run by no step, or spans that do not reach back to the
-// core's start or whose failed steps or corrections were not counted.
-function unreadOf(checks, runs, now) {
+// Collect the gaps that prevent a no, including limits on what silence can show.
+function gapsForNo({ checks, partial, runs, cases, now }, unrun) {
+  if (!checks.length && !cases.length) return ["no check or staged case holds it, and a correction, its one record left, says only yes: it is judged once a check or staged case holds it"];
+  const gaps = [...unrun, ...countGaps(checks, runs, now)];
+  if (!gaps.length && cases.length) return gaps;
+  if (checks.length && partial) gaps.push("its checks hold it only in part");
+  return gaps.length ? gaps : ["the record does not prove a check ran on a core pull request to enforce a requirement or prohibition. An exemption can work without a failure"];
+}
+
+// Unmatched checks or gaps in the failure or correction counts.
+function countGaps(checks, runs, now) {
   const gaps = now.unreadFires ?? [];
   const uncertain = checks.filter((c, i) => runs[i]?.some(id => uncertainStep(id, gaps)));
-  const idle = checks.filter((c, i) => !runs[i]?.length);
+  const unmatched = checks.filter((c, i) => !runs[i]?.length);
   return [
     ...(uncertain.length ? [`the workflow history cannot identify every failed step for ${uncertain.join(", ")}`] : []),
-    ...(idle.length ? [`its check is run by no step of a workflow (${idle.join(", ")})`] : []),
+    ...(unmatched.length ? [`the workflow lookup found no direct step match for ${unmatched.join(", ")}`] : []),
     ...(checks.length && !now.fired ? ["the span's failed steps were not counted"] : []),
     ...(checks.length && now.fired && !now.whole ? [`step failures before ${now.from ?? "the first span"} were not counted, or the core's start could not be read from git`] : []),
     ...(now.prevented ? [] : ["the span's corrections that name a rule were not counted"]),

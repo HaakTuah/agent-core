@@ -10,7 +10,7 @@ import { RETRIED } from "./removal-retries.mjs";
 import { inProject } from "./guards.mjs";
 import { MIB, ownText } from "./own-read.mjs";
 import { refuse } from "./shape-config.mjs";
-export { offBy, rowNames, rowToken, where } from "./reading.mjs";
+export { offBy, rowNames, where } from "./reading.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";

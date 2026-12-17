@@ -22,6 +22,8 @@
 //   node core/scripts/dose.mjs --audited   record that the audit was made today: the session that takes the audit's
 //                                          task runs it in the pull request that holds the audit's report
 import fs from "node:fs";
+import { auditOf } from "./audit-record.mjs";
+export { auditOf };
 import path from "node:path";
 import { fileOf, notLinked, parseBaseline, parseConfig, standing, survey, where } from "./shape.mjs";
 import { bothSignals } from "./core-both.mjs";
@@ -55,10 +57,6 @@ export function stateOf({ listed, read }, name = null) {
   return share > STANDARD ? "paying down" : "in standard";
 }
 
-const aDay = v => typeof v === "string" && /^\d{4}-\d\d-\d\d$/u.test(v) && Number.isFinite(Date.parse(`${v}T00:00:00Z`));
-const aCount = v => Number.isInteger(v) && v >= 0;
-// The last audit a baseline records, or null where it records none the script can read.
-export const auditOf = audited => (audited && aDay(audited.day) && aCount(audited.listed) && aCount(audited.read) ? audited : null);
 const daysSince = (day, at) => Math.floor((Date.parse(at) - Date.parse(`${day}T00:00:00Z`)) / 86400000);
 
 // Whether an audit by a reader is due: { why, owner } or null. `owner` where the project is in debt, the audit comes
