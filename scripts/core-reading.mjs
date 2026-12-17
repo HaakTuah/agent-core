@@ -23,7 +23,7 @@ import { copyOf } from "./core-path.mjs";
 import { READ_MOST } from "./own-files.mjs";
 import { seen } from "./guards.mjs";
 import { markdownSource } from "./markdown.mjs";
-import { installed, loadSync, notInstalled } from "./packages.mjs";
+import { installed, load, notInstalled } from "./packages.mjs";
 import { auditsFolder } from "./slots.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { fingerprint, ROOT, rules, takenRules } from "./rules.mjs";
@@ -112,9 +112,9 @@ function hasText(tokens) {
 
 // Read the source lines of paragraphs and tables, never examples in code, lists, quotes or HTML.
 // Keep the exact keys, even where Markdown would style them. Unrelated rows need no inline reading.
-export function readingRows(text, due) {
+export async function readingRows(text, due) {
   if (!installed("marked")) throw new Error(notInstalled("marked"));
-  const { Lexer } = loadSync("marked");
+  const { Lexer } = await load("marked");
   const rows = [];
   try {
     const source = markdownSource(text.replace(/[\u0085\u2028\u2029]/gu, "\n"));
@@ -131,7 +131,7 @@ export function readingRows(text, due) {
 
 // Read only the lines for this reading. Other questions in the same report use different scales.
 // The reviews judge whether the evidence supports the answer and what holds the rule.
-function checkReport(cwd, manifest, day, keys) {
+async function checkReport(cwd, manifest, day, keys) {
   const dir = auditsFolder(manifest);
   if (dir === null) throw new Error(own`Cannot locate the reading. Mend: name one project-relative folder for *audits* in core-manifest.md`);
   const file = `${dir}${day}.md`;
@@ -139,7 +139,7 @@ function checkReport(cwd, manifest, day, keys) {
   if (text === null) throw new Error(own`${file}: no readable report for today. Mend: put the reading there as a regular file of at most 1 MiB, one line per due rule as key | answer | evidence and what holds it`);
   const due = new Set(keys), answered = new Set();
   const scale = ["met", "partly", "not met", "not applicable"];
-  for (const { key, answer, evidence } of readingRows(text, due)) {
+  for (const { key, answer, evidence } of await readingRows(text, due)) {
     if (answered.has(key) || !scale.includes(answer) || !evidence) {
       throw new Error(own`${file}: repeated or incomplete answer for ${key}. Mend: give the exact key once as key | answer | evidence and what holds it, with answer one of ${scale.join(", ")}`);
     }
@@ -159,7 +159,7 @@ export function writeRecord(cwd, contents) {
 }
 
 // What the command prints, run in `cwd` with `args`; it writes the record with --recorded.
-export function main(args, cwd = process.cwd(), day = today()) {
+export async function main(args, cwd = process.cwd(), day = today()) {
   const read = f => { const at = plain(f, cwd); return fs.existsSync(at) ? readOwn(at, { root: cwd, bound: READ_MOST, linked: false }) : null; };
   const manifest = read("core-manifest.md");
   if (manifest === null) return "No core-manifest.md here: the core's own repository takes no copy, so it is read against nothing (#259 is its reading); run this from a project's root.";
@@ -167,7 +167,7 @@ export function main(args, cwd = process.cwd(), day = today()) {
     // Use the same copy for the keys checked and the marks written.
     const all = rules(), keys = uncovered(all, manifest, recordOf(read(RECORD)));
     if (!keys.length) return "No reading is due. The record is unchanged.";
-    checkReport(cwd, manifest, day, keys);
+    await checkReport(cwd, manifest, day, keys);
     writeRecord(cwd, snapshot(day, all));
     return `${RECORD}: the reading of today is recorded, marking every rule of the copy.`;
   }
@@ -178,7 +178,7 @@ export function main(args, cwd = process.cwd(), day = today()) {
 if (guard(import.meta.url)) {
   const args = process.argv.slice(2);
   if (args.length > 1 || (args[0] && !["--rules", "--recorded"].includes(args[0]))) { console.error(own`FAIL: the reading against the core does not know that. Mend: run it with no option, with --rules or with --recorded`); process.exitCode = 1; }
-  else try { console.log(main(args)); } catch (e) {
+  else try { console.log(await main(args)); } catch (e) {
     const message = e.message.split(process.cwd()).join("<the project>"); // no path of the machine's in a line a session may paste
     console.error(saysMend(message) ? `FAIL: ${message}` : own`FAIL: what is due could not be read here (${message}). Mend: run it from the project's root, beside core-manifest.md`); process.exitCode = 1;
   }

@@ -174,21 +174,21 @@ const commits = {
   const here = scratchDir("core-reading-cli-");
   const checks = path.join(here, "checks"), at = path.join(here, RECORD), manifest = path.join(here, "core-manifest.md");
   const saved = () => fs.readFileSync(at, "utf8");
-  ok(/takes no copy/.test(main([], here)), "where no manifest stands, as in the core's own repository, nothing is read");
+  ok(/takes no copy/.test(await main([], here)), "without a manifest there is no reading");
   fs.writeFileSync(manifest, "Modules: all\n");
-  ok(/A whole reading of the project against the core is due/.test(main([], here)), "a project with no record is asked a whole reading");
-  const keys = main(["--rules"], here).split("\n");
+  ok(/A whole reading of the project against the core is due/.test(await main([], here)), "a project with no record is asked a whole reading");
+  const keys = (await main(["--rules"], here)).split("\n");
   ok(keys.includes("floor/security.md: 1. Nothing secret in the repository"), "--rules lists every rule it takes, by its key");
   const day = "2026-11-21", file = path.join(here, "docs/audits", day + ".md");
   const report = keys.map((k, i) => k + " | " + ["met", "not met", "partly", "not applicable"][i % 4] + " | test #17");
   const save = (args = ["--recorded"]) => main(args, here, day);
-  const refusal = args => { try { save(args); } catch (e) { return e.message; } return ""; };
+  const refusal = async args => { try { await save(args); } catch (e) { return e.message; } return ""; };
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const yesterday = path.join(path.dirname(file), "2026-11-20.md");
   fs.writeFileSync(yesterday, report.join("\r\n"));
-  ok(mended("FAIL: " + refusal()) && !fs.existsSync(at), "#971: no report today leaves the reading due");
+  ok(mended("FAIL: " + await refusal()) && !fs.existsSync(at), "#971: no report today leaves the reading due");
   fs.renameSync(yesterday, file);
-  ok(/recorded/.test(save()) && fs.existsSync(at) && /No reading of the project against the core is due/.test(main([], here)), "--recorded writes the record, and then nothing is due");
+  ok(/recorded/.test(await save()) && fs.existsSync(at) && /No reading of the project against the core is due/.test(await main([], here)), "--recorded writes the record, and then nothing is due");
   const full = saved(), old = JSON.parse(full);
   old.day = "2026-11-20";
   old.read.shift();
@@ -198,7 +198,7 @@ const commits = {
   const answer = key + " | partly | 3 checks missing";
   const slot = "| *audits* | `notes/reviews/` |";
   fs.writeFileSync(manifest, "| *audits* | `../` |");
-  ok(mended("FAIL: " + refusal()) && saved() === before, "refuse an audits folder outside the project");
+  ok(mended("FAIL: " + await refusal()) && saved() === before, "refuse an audits folder outside the project");
   fs.writeFileSync(manifest, "## Slots\n| Slot | Here |\n| --- | --- |\n" + slot);
   const custom = path.join(here, "notes/reviews", day + ".md");
   fs.mkdirSync(path.dirname(custom), { recursive: true });
@@ -206,7 +206,7 @@ const commits = {
   for (const fields of [{ day: [old.day] }, { day: "2026-02-29" }, { day: "2026-13-01" }, { read: [...old.read, [old.read[0]]] }]) {
     const broken = JSON.stringify({ ...old, ...fields });
     fs.writeFileSync(at, broken);
-    ok(/A whole reading/.test(main([], here)) && mended("FAIL: " + refusal()) && saved() === broken,
+    ok(/A whole reading/.test(await main([], here)) && mended("FAIL: " + await refusal()) && saved() === broken,
       "marks from a malformed record cover nothing in listing or recording");
   }
   const sample = "- Example\n\n    ~~~\n    " + answer + "\n    ~~~";
@@ -219,28 +219,28 @@ const commits = {
     answer + "\n" + answer, answer + "\n" + key + " | met | #4", answer + "\n" + key + " | met"]) {
     fs.writeFileSync(at, before);
     fs.writeFileSync(custom, bad);
-    const why = refusal();
+    const why = await refusal();
     ok(why.includes(key) && mended("FAIL: " + why) && saved() === before,
       "an incomplete or repeated answer leaves the prior record intact: " + JSON.stringify(bad), why);
   }
   fs.writeFileSync(at, before);
   fs.writeFileSync(custom, answer + "\n");
   fs.truncateSync(custom, (1 << 20) + 1);
-  ok(mended("FAIL: " + refusal()) && saved() === before, "refuse a report past 1 MiB");
+  ok(mended("FAIL: " + await refusal()) && saved() === before, "refuse a report past 1 MiB");
   fs.writeFileSync(custom, ">".repeat(101) + " note\n\n" + answer);
-  ok(mended("FAIL: " + refusal()) && saved() === before, "refuse excessive Markdown nesting before lexing");
+  ok(mended("FAIL: " + await refusal()) && saved() === before, "refuse excessive Markdown nesting before lexing");
   for (const proof of ["0", "未対応", "👩‍💻", "[#17](./tests)", "`check()`"]) {
     fs.writeFileSync(at, before);
     fs.writeFileSync(custom, sample + "\n\nQ2: 3\r" + key + " | not met | " + proof);
-    ok(/recorded/.test(save()) && saved() === full, "only the changed rule needs its answer, in the project's audits");
+    ok(/recorded/.test(await save()) && saved() === full, "only the changed rule needs its answer, in the project's audits");
   }
   const oldDay = full.replace(day, "2026-11-20");
   fs.writeFileSync(at, oldDay);
-  ok(/unchanged/.test(save()) && saved() === oldDay, "nothing due preserves the last reading's date");
+  ok(/unchanged/.test(await save()) && saved() === oldDay, "nothing due preserves the last reading's date");
   fs.writeFileSync(at, "{");
-  ok(mended("FAIL: " + refusal()) && saved() === "{", "an unreadable record requires the whole reading");
+  ok(mended("FAIL: " + await refusal()) && saved() === "{", "an unreadable record requires the whole reading");
   fs.writeFileSync(manifest, "Modules: all\n");
-  // (a record, or its folder, reached through a link is never written through: #961's review)
+  // No reads or writes through links (#961).
   const outside = path.join(here, "..", `${path.basename(here)}-outside.json`);
   fs.writeFileSync(outside, "kept\n");
   fs.rmSync(at);
@@ -249,47 +249,48 @@ const commits = {
   if (!canLink) console.log("not run: the links: this machine lets the test make none");
   else {
   const elsewhere = path.join(here, "elsewhere"), moved = path.join(here, "manifest-elsewhere.md");
-  let refused = refusal();
-  ok(mended(`FAIL: ${refused}`) && /reached through a link/.test(refused) && fs.readFileSync(outside, "utf8") === "kept\n", "a record that is a link is refused, with its mend, and what it leads to is left as it was", refused);
+  let refused = await refusal();
+  ok(mended(`FAIL: ${refused}`) && /reached through a link/.test(refused) && fs.readFileSync(outside, "utf8") === "kept\n", "refuse a linked record with a mend and preserve its target", refused);
   fs.rmSync(at);
   fs.renameSync(file, yesterday);
   fs.symlinkSync(yesterday, file);
-  ok(/reached through a link/.test(refusal()) && !fs.existsSync(at), "even a linked report in the same folder is refused");
+  ok(/reached through a link/.test(await refusal()) && !fs.existsSync(at), "even a linked report in the same folder is refused");
   fs.rmSync(file);
   fs.renameSync(yesterday, file);
   fs.rmSync(checks, { recursive: true });
   fs.mkdirSync(elsewhere);
   fs.symlinkSync(elsewhere, checks, "dir");
-  refused = refusal();
+  refused = await refusal();
   ok(/reached through a link \(checks\)/.test(refused) && !fs.readdirSync(elsewhere).length, "and so is one whose folder is a link, writing nothing", refused);
   // (nor read through: the record, or the manifest, a link when what is due is read)
   fs.rmSync(checks);
   fs.mkdirSync(checks);
   fs.symlinkSync(outside, at);
-  refused = refusal([]);
+  refused = await refusal([]);
   ok(mended(`FAIL: ${refused}`) && /reached through a link/.test(refused), "a record that is a link is not read either, with its mend", refused);
   fs.rmSync(at);
   fs.renameSync(manifest, moved);
   fs.symlinkSync(moved, manifest);
-  refused = refusal([]);
+  refused = await refusal([]);
   ok(/core-manifest\.md is reached through a link/.test(refused), "nor a manifest that is a link", refused);
   fs.rmSync(manifest);
   fs.renameSync(moved, manifest);
   }
   fs.rmSync(outside, { force: true });
-  // (a folder where the record stands is neither read nor written, and the failure names no path of the machine's)
   fs.rmSync(checks, { recursive: true, force: true });
   fs.mkdirSync(at, { recursive: true });
-  const folder = refusal();
-  ok(mended(`FAIL: ${folder}`) && /is not a plain file/.test(folder) && fs.statSync(at).isDirectory(), "a folder where the record stands is refused, with its mend, and left as it was", folder);
+  const folder = await refusal();
+  ok(mended(`FAIL: ${folder}`) && /is not a plain file/.test(folder) && fs.statSync(at).isDirectory(), "refuse a directory as a record and leave it alone", folder);
   fs.rmSync(checks, { recursive: true });
   fs.writeFileSync(checks, "a file where the record's folder goes\n"); // the system's error names the whole path
   const script = fileURLToPath(new URL("../scripts/core-reading.mjs", import.meta.url));
-  const cli = arg => spawnSync(process.execPath, [script, arg], { cwd: here, encoding: "utf8" });
+  const cli = arg => spawnSync(process.execPath, ["--no-experimental-require-module", script, arg], { cwd: here, encoding: "utf8" });
   fixtureReport(here, report.join("\n"));
   const run = cli("--recorded");
   ok(run.status === 1 && mended(run.stderr.trim()) && /<the project>/.test(run.stderr) && !run.stderr.includes(fs.realpathSync(here)) && !run.stderr.includes(here), "the command's failure line names no path of the machine's", run.stderr);
   fs.rmSync(checks);
+  const recorded = cli("--recorded");
+  ok(recorded.status === 0 && due("Modules: all", saved()) === null, "record every answer without require(ESM)", recorded.stderr);
   // (the command's own exit code and failure line, which only a process shows)
   const wrong = cli("--all");
   ok(wrong.status === 1 && mended(wrong.stderr.trim()), "an option it does not know fails, with its mend", wrong.stderr);
