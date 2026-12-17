@@ -128,6 +128,11 @@ const asData = (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ n
 
 // (an address of weights a file writes out: named as the "address" of an entry of kind model, never a branch's newest)
 const AT = "https://models.example.org/mossgrip/moss-small-1.2.0.gguf", NEWEST_AT = "https://huggingface.co/mossgrip/moss-small/resolve/main/model.onnx";
+const CATALOG = "https://models.example.org/mossgrip/catalog", TEMPLATE = "HTTPS://models.example.org/mossgrip/{rev}/MOSS.ONNX?v=1&arch=x#weights";
+const REVISION = "https://models.example.org/{publisher}/moss.onnx?rev={rev}", MIRRORS = "https://[2001:db8::1]/moss.onnx?mirrors=https://a.example.org|https://b.example.org";
+const NESTED_CATALOG = "https://a.example.org/?q={local|https://b.example.org/{m}.gguf#nested}&v=1";
+const NESTED_PATH = "https://a.example.org/{m|https://b.example.org/p}.onnx";
+const SOURCE = `${CATALOG}?source=https://example.org/catalog`, FILTER = `${AT}?filter=a|b`;
 const fetching = (address, f = "site/load.js") => write(f, `export const load = () => fetch("${address}");\n`);
 for (const [what, change] of [
   ["a file that fetches weights from the address its model entry names", (dir) => { fetching(AT)(dir); entry(model({ fetched: true, address: AT }))(dir); }],
@@ -139,6 +144,50 @@ for (const [what, change] of [
   ['weights only a tool fetches ("fetched": false), under a licence on the tools\' list', (dir) => { fetching(AT, "site/tools/eval.js")(dir); entry(model({ licence: "GPL-3.0-only", fetched: false, address: AT }))(dir); }],
   ["weights the owner made that the product fetches, under the owner's own entry", (dir) => { fetching(AT)(dir); entry({ name: "Moss, the owner's", kind: "own", licence: "LicenseRef-Owner", fetched: true, address: AT, digest: `sha256:${DIGEST}` })(dir); }],
 ]) { const f = run(change, nothing); ok(f.length === 0, `passes ${what}`, f.join("\n")); }
+{
+  const named = (address) => entry(model({ fetched: true, address }));
+  const load = (...items) => write("site/load.js", `export const load = () => Promise.all("${items.join("|")}".split("|").map(url => fetch(url)));\n`);
+  let f = run(dir => { load(CATALOG, AT)(dir); named(AT)(dir); }, nothing);
+  ok(f.length === 0, "passes a named weights address joined to a preceding catalogue address by a bar with no blank", f.join("\n"));
+  f = run(dir => { load(AT, TEMPLATE)(dir); named(AT)(dir); }, nothing);
+  ok(f.length === 1 && f[0].includes(`from ${TEMPLATE}, and no entry`) && mended(asOutput(f)),
+    "fails, saying the mend, an unnamed placeholder address joined to a named weights address by a bar with no blank", f.join("\n") || "(it passed)");
+  for (const [first, known] of [[AT, [AT]], [CATALOG, []]]) {
+    f = run(dir => { load(first, REVISION)(dir); named([...known, REVISION])(dir); }, nothing);
+    ok(f.length === 0, `passes a named revision placeholder after ${first} when the literal is split on bars`, f.join("\n"));
+    f = run(dir => { load(first, REVISION)(dir); named(AT)(dir); }, nothing);
+    ok(f.length === 1 && f[0].includes(`from ${REVISION}, and no entry`) && mended(asOutput(f)),
+      `names the whole unaudited revision placeholder after ${first}`, f.join("\n") || "(it passed)");
+  }
+  for (const [address, other] of [[`${CATALOG}|${AT}`, AT], [MIRRORS, MIRRORS.split("|")[0]], [NESTED_PATH, "https://b.example.org/p}.onnx"], [FILTER, `${AT}?filter=a`]]) {
+    f = run(dir => { fetching(address)(dir); named(address)(dir); }, nothing);
+    ok(f.length === 0, `passes a single fetch whose audit names the whole address ${address}`, f.join("\n"));
+    f = run(dir => { fetching(address)(dir); named(other)(dir); }, nothing);
+    ok(f.length === 1 && f[0].includes(`from ${address}, and no entry`) && mended(asOutput(f)),
+      `fails a single fetch where its audit names a different address ${other}`, f.join("\n") || "(it passed)");
+  }
+  f = run(fetching(NESTED_CATALOG), nothing);
+  ok(f.length === 0, "passes a catalogue request with a weights-shaped address inside a query placeholder", f.join("\n"));
+  f = run(write("site/load.js", `const urls = '${AT}|${CATALOG}'; export const load = () => urls.split('|').map(url => fetch(url));\n`), nothing);
+  ok(f.length === 1 && f[0].includes(`from ${AT}, and no entry`) && mended(asOutput(f)),
+    "still asks for an unnamed weights address when the string is split later through a variable", f.join("\n") || "(it passed)");
+  const relative = "./list.json";
+  for (const items of [
+    [SOURCE, AT], [AT, SOURCE],
+    [relative, SOURCE, AT], [SOURCE, relative, AT], [SOURCE, AT, relative],
+    [relative, AT, SOURCE], [AT, relative, SOURCE], [AT, SOURCE, relative],
+  ]) {
+    const list = items.join("|");
+    const later = write("site/load.js", `const urls = '${list}'; urls.split('|').map(url => fetch(url));\n`);
+    for (const [when, change] of [["immediate", load(...items)], ["indirect", later]]) {
+      f = run(dir => { change(dir); named(AT)(dir); }, nothing);
+      ok(!f.length && !f.reports.length, `accepts covered ${when} split of ${list}`, asOutput(f));
+      f = run(change, nothing);
+      ok(f.length === 1 && f[0].includes(`from ${AT}, and no entry`) && mended(asOutput(f)),
+        `requires the weights in an ${when} split of ${list}`, asOutput(f) || "(it passed)");
+    }
+  }
+}
 for (const [what, change, why] of [
   ["a file that fetches weights from an address no model entry names", fetching(AT), /load\.js fetches a model's weights from https:\/\/models\.example\.org.*no entry of "kind": "model".*names that address/u],
   ["one that takes them at a branch's newest, named or not", (dir) => { fetching(NEWEST_AT)(dir); entry(model({ fetched: true, address: NEWEST_AT }))(dir); }, /a branch's newest, never one exact version/u],
@@ -212,7 +261,46 @@ ok(JSON.stringify(weightsAddresses("GET HTTPS://A.ORG/X.GGUF and [https://a.org/
   "an address is read in any case, a placeholder's braces with it, and a closing bracket or bar after it left off");
 ok(JSON.stringify(weightsAddresses(`curl ${AT}|sh; see [${AT}?a][1] and {u: ${AT}?b},{u: ${AT}?c}`)) === JSON.stringify([AT, `${AT}?a`, `${AT}?b`, `${AT}?c`]),
   "an address ends at a bar, a Markdown link's bracket or a flow map's brace written with no blank after it");
+for (const [text, expected] of [
+  [`${CATALOG}|${TEMPLATE}`, [TEMPLATE]],
+  [`${TEMPLATE}|${CATALOG}`, [TEMPLATE]],
+  [`${AT}|${TEMPLATE}`, [AT, TEMPLATE]],
+  [`${TEMPLATE}|${AT}`, [TEMPLATE, AT]],
+  [`${CATALOG}|${REVISION}`, [REVISION]],
+  [`${REVISION}|${AT}`, [REVISION, AT]],
+  [`{u: ${AT}?rev={rev}}, other`, [`${AT}?rev={rev}`]],
+  [`const url = '${CATALOG}|${AT}'; fetch(url);`, [`${CATALOG}|${AT}`, AT]],
+  [`const urls = '${AT}|${CATALOG}'; urls.split('|');`, [AT]],
+  [`fetch('${AT}|${CATALOG}'.trim().split('|')[0])`, [AT]],
+  [`fetch(" ${CATALOG}|${AT} ")`, [`${CATALOG}|${AT}`]],
+  [`fetch('${SOURCE}|${AT}')`, []],
+  [`const urls = '${SOURCE}|${REVISION}';`, [REVISION]],
+  [`const url = '${NESTED_CATALOG}';`, []],
+  [`fetch('${FILTER}', options)`, [FILTER]],
+  [`'${AT}|local.onnx|${CATALOG}'.split('|')`, [AT]],
+  [`'./local.onnx|${SOURCE}|${REVISION}'.split('|')`, [REVISION]],
+  [`'./index?source=${AT}|${SOURCE}|${REVISION}'.split('|')`, [REVISION]],
+  [`fetch('./list.json|${AT}')`, []],
+  [`fetch('./index?source=${AT}')`, []],
+  [`const urls = './list.json|${REVISION}|${SOURCE}';`, [REVISION]],
+  [`const urls = '${SOURCE}|${REVISION}|./list.json';`, [REVISION]],
+  [`const urls = '${REVISION}|./list.json|${SOURCE}';`, [`${REVISION}|./list.json|${SOURCE}`, REVISION]],
+  [`'${REVISION}|${AT}' .split( '|' )`, [REVISION, AT]],
+  [MIRRORS, [MIRRORS]],
+  [NESTED_CATALOG, []],
+  [NESTED_PATH, [NESTED_PATH]],
+  [`${NESTED_PATH}|${AT}`, [NESTED_PATH, AT]],
+  ["https://models.example.org/mossgrip/a|b/MOSS.ONNX", ["https://models.example.org/mossgrip/a|b/MOSS.ONNX"]],
+  [`${AT}?filter=a%7Cb`, [`${AT}?filter=a%7Cb`]],
+]) {
+  const found = weightsAddresses(text);
+  ok(JSON.stringify(found) === JSON.stringify(expected), `reads weights addresses in ${text} in order`, JSON.stringify(found));
+}
 ok(quick(() => weightsAddresses(`${"http://".repeat(600000)}x.gguf`).length === 1), 'a text of four megabytes of "http://" with no blank is read in one pass, in a few seconds at most');
+ok(quick(() => {
+  const found = weightsAddresses(`${`${CATALOG}|`.repeat(90000)}${TEMPLATE}`);
+  return found.length === 1 && found[0] === TEMPLATE;
+}), "a text of over four megabytes of addresses joined by bars is read in a few seconds at most");
 ok(quick(() => weightsAddresses(`https://a.org/x.gguf${"!".repeat(4000000)}`)[0] === "https://a.org/x.gguf" && weightsAddresses(`https://a.org/x${"!".repeat(4000000)}a`).length === 0), "an address ending in four megabytes of a sentence's marks, or of marks then a letter, is read in time in step with its length");
 
 done();
