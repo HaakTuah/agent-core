@@ -20,7 +20,7 @@ function yamlForm(text) {
     if (field?.type === "markdown") continue;
     const label = field?.attributes?.label;
     if (!["input", "textarea", "dropdown", "checkboxes"].includes(field?.type) || typeof label !== "string") return null;
-    headings.push(norm(label));
+    headings.push(norm(label.trim()));
   }
   return { labels, headings };
 }
