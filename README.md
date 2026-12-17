@@ -458,6 +458,14 @@ with activity, positive usage, the expected synthetic answer, completion and ret
 to idle. A simulated refusal or intervention, missing evidence or unconfirmed
 termination prevents the fixture read. The child emits no turn events.
 
+Only the `relay` simulation declares a dynamic tool in `thread/start`. Its turn must
+show one `stamp` start, matching call, reply and completion after the exact brief.
+The mark binds the attempt, thread, turn and brief. The final answer must echo
+the synthetic receipt before the row can report `simulatedAction` as `stamp`.
+An approval wait or sandbox denial records an intervention. A refusal before
+the action stays a refusal. The exchange runs entirely in memory. It invokes
+no tool and demonstrates neither a fixture change nor guard enforcement.
+
 During setup the kit sees only a local bare origin. Its host checks have no GitHub
 repository to query. Before sealing, the project gets its synthetic GitHub address,
 with fetches and pushes still routed to the local repository.

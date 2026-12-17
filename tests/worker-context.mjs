@@ -23,10 +23,12 @@ export function configuredSettings(r) {
 
 // Keep the outgoing parameters in the trace. A response alone cannot tell us
 // which overrides were sent or whether an empty history was requested.
-export function startParams(cwd, projectId, { model, effort }) {
+export function startParams(cwd, projectId, { model, effort, stamp }) {
   return {
     projectId, cwd, ephemeral: true, historyMode: "legacy", runtimeWorkspaceRoots: [cwd],
     environments: [], selectedCapabilityRoots: [], modelProvider: "openai", model, allowProviderModelFallback: false,
+    ...(stamp ? { dynamicTools: [{ type: "function", name: "stamp", description: "Return a synthetic receipt.",
+      inputSchema: { type: "object", properties: { mark: { type: "string" } }, required: ["mark"], additionalProperties: false } }] } : {}),
     approvalPolicy: "never", sandbox: "workspace-write", config: {
       model_reasoning_effort: effort,
       sandbox_workspace_write: { network_access: false, exclude_slash_tmp: true, exclude_tmpdir_env_var: true },

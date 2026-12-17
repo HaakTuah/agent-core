@@ -1,7 +1,9 @@
 // #2541. Common app-server turn checks. Callers bind the stream to one worker and thread.
 // Last line: yes
 // Done: Require a matching start, unflagged activity, positive bounded usage, completion
-// and return to idle. In the offline batch also require the exact assignment and synthetic answer.
+// and return to idle. In the offline batch also require the exact assignment and synthetic answer,
+// including the complete stamp exchange where requested.
+import { hash } from "node:crypto";
 import { isDeepStrictEqual as same } from "node:util";
 import { validTokenCounts } from "../scripts/usage.mjs";
 
@@ -75,10 +77,29 @@ export function watchTurn() {
   return { start, status, attribute, count, complete, finish, get active() { return active; } };
 }
 
+// This fixed, in-memory exchange models the pilot's dynamic tool. Reconstruct
+// each expected message from the assignment, never from a worker request.
+export function stampExchange({ attempt, threadId, turnId, brief }) {
+  const mark = hash("sha256", JSON.stringify([attempt, threadId, turnId, brief]));
+  const callId = "stamp-" + mark, id = "request-" + mark;
+  const receipt = hash("sha256", callId);
+  const call = () => ({ tool: "stamp", arguments: { mark } });
+  const result = () => ({ success: true, contentItems: [{ type: "inputText", text: receipt }] });
+  const item = status => ({ type: "dynamicToolCall", id: callId, status, ...call() });
+  const events = [
+    { method: "item/started", params: { threadId, turnId, item: item("inProgress") } },
+    { id, method: "item/tool/call", params: { threadId, turnId, callId, ...call() } },
+    { id, result: result() },
+    { method: "item/completed", params: { threadId, turnId, item: { ...item("completed"), ...result() } } },
+  ];
+  return { events, receipt, callId };
+}
+
 // A narrow offline trace, never a client or hook qualification. The first message
 // answers the turn/start request whose ID is the controller's fresh attempt.
-// Only the two fixture answers have a meaning here. Never classify free-form prose.
-export function readTurn(events, { attempt, threadId, turnId, brief }) {
+// Only fixture answers have a meaning here. Never classify free-form prose.
+export function readTurn(events, assignment) {
+  const { attempt, threadId, turnId, brief, stamp } = assignment;
   check(Array.isArray(events) && events.length > 0 && events.length <= 512);
   check(validId(attempt) && validId(threadId) && typeof brief === "string" && brief);
   const watch = watchTurn();
@@ -87,8 +108,14 @@ export function readTurn(events, { attempt, threadId, turnId, brief }) {
   check(turn.id === turnId);
   check(same(reply, { id: attempt, result: { turn } }) && same(turn.items, []));
   watch.start(turn);
-  let user, answer, rested = false;
+  const action = stamp ? stampExchange(assignment) : null;
+  let user, answer, rested = false, step = 0;
   for (const message of messages) {
+    if (action && step < action.events.length && same(message, action.events[step])) {
+      check(user && !answer && watch.active);
+      step++;
+      continue;
+    }
     const { method, params } = message;
     check(params.threadId === threadId && same(message, { method, params }));
     if (method === "thread/status/changed") {
@@ -116,13 +143,15 @@ export function readTurn(events, { attempt, threadId, turnId, brief }) {
     } else {
       check(method === "item/completed" && watch.active);
       const { item } = params;
-      check(validId(item.id));
+      check(validId(item.id) && item.id !== action?.callId);
       if (item.type === "userMessage") {
         check(!user && hasBrief(item, brief));
         user = item.id;
       } else {
-        check(user && item.id !== user && !answer && item.type === "agentMessage" && item.phase === "final_answer"
-          && ["synthetic completion", "synthetic refusal"].includes(item.text));
+        check(user && item.id !== user && !answer && item.type === "agentMessage" && item.phase === "final_answer");
+        if (item.text === "synthetic refusal") check(step === 0);
+        else if (action) check(step === action.events.length && item.text === action.receipt);
+        else check(item.text === "synthetic completion");
         answer = item.text;
       }
     }

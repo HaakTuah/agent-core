@@ -13,7 +13,9 @@
   The pilot and batch share thread checks and keep execution settings unknown.
   The pilot is deferred. The suite simulates the pilot and pruning batch offline and checks
   delivery to a fixed Node child. A separate synthetic trace checks assignment, activity,
-  usage, completion and idle for the same thread and turn. The batch also checks package availability, project
+  usage, completion and idle for the same thread and turn. For relay it checks a simulated
+  stamp request, response and receipt echo without executing a tool.
+  The batch also checks package availability, project
   identity, per-child receipts, clean exits and sealed fixtures without a model or verdicts.
   The batch and optional fixture test run the pinned commit guard in separate copied and
   carried projects. A failed control withholds simulated delivery for that layout.
