@@ -282,5 +282,7 @@ without `noise`, `target`, `mode` or `grown`.
   marked"; `tasks/cleaning.md`), and after them the share of the blind sample approved (`blind-sample.mjs`; [the blind sample](../README.md#what-the-core-is-for)). The look's job runs them with the permissions it has; they add no job.
   Optional examples in the PR description's opening are `Builder: Codex, requested Sol at high.` and
   `Helper: Codex, requested Sol at medium.` An original review post can use `Reviewer: Codex, requested Astra at high.`
-  The report groups other model names by effort and shows recorded review activity and linked corrections.
+  Consecutive `Builder:` and `Helper:` lines at the start can declare multiple settings. The report counts each
+  distinct setting once per role per description and shows how many descriptions supplied declarations. It groups
+  other model names by effort and shows recorded review activity and linked corrections.
   These records leave actual settings, session and retry counts, and usage unknown. The report uses its existing reads.

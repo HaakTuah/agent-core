@@ -16,6 +16,7 @@
     "tests/licence-yes-test.mjs": "scans",
     "tests/licence-scan-limits-test.mjs": "scans",
     "tests/licence-scan-pins-test.mjs": "scans",
+    "tests/licence-scan-settings-test.mjs": "scans",
     "tests/licence-cdn-test.mjs": "scans",
     "tests/licence-distribution-test.mjs": "scans",
     "tests/licence-models-test.mjs": "scans",

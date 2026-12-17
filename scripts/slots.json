@@ -32,7 +32,7 @@
   {"names": ["users get"], "mark": "cannot be read", "detail": "a deploy on each push and a release workflow each say it only in part", "default": "`merges`, under which a pull request is brought up to date first, until the project's publishing waits on a green branch and its row says `releases`"},
   {"names": ["merge queue"], "mark": "read", "detail": "from who holds the repository, whether it is private and its rules on the default branch (`scripts/merge-line.mjs`)"},
   {"names": ["test runners"], "mark": "read", "detail": "from the project's workflows, the jobs on a pull request or a push that start a suite through the shape check, and the runner each takes (`scripts/runners.mjs`)"},
-  {"names": ["test platform"], "mark": "read", "detail": "as that rule says, from the runners of the jobs a pull request starts (`scripts/step-checks-batch.mjs`)"},
+  {"names": ["test platform"], "mark": "read", "detail": "from *test system* when it names one OS, otherwise from the runners of the jobs a pull request starts (`scripts/step-checks-batch.mjs`)"},
   {"names": ["test system"], "mark": "read", "detail": "the sync's step, by `scripts/step-checks-system.mjs`, asks it where a .NET test project targets Windows alone or every job that runs the tests runs on one system other than Linux", "default": "or `any`, any: the tests run where the session or check runs"},
   {"names": ["billed minutes"], "mark": "read", "detail": "whether the repository is private (`scripts/merge-line.mjs`)"},
   {"names": ["other builders", "code reviewers", "security reviewer"], "mark": "read", "detail": "as the *tools* (`scripts/tools-read.mjs`)"},
