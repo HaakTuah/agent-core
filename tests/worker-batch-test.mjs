@@ -244,11 +244,12 @@ const copied = `Core: ${CORE} at ${pin}, copied whole under core/ (never edited 
 const carried = `Core: ${CORE}, carried by lib/ under lib/core/ (never edited here).\n`;
 const handlers = { "scripts/work-saved.sh": "synthetic work-saved handler\n", "scripts/tool-hooks.mjs": "synthetic tool handler\n" };
 const pinnedFiles = { [templateFile]: template, ...handlers };
+const inLibrary = text => text.replaceAll("origin/main:core/", "origin/main:lib/core/");
 function kit(name, tweak = () => {}) {
   const relocated = name === "carried" || name === "no-floor";
   const prefix = relocated ? "lib/core/" : "core/";
   const files = { "core-manifest.md": relocated ? carried : copied,
-    [hooksFile]: relocated ? template.replaceAll("origin/main:core/", "origin/main:lib/core/") : template };
+    [hooksFile]: relocated ? inLibrary(template) : template };
   if (name !== "no-floor") {
     if (relocated) files["lib/core-manifest.md"] = copied;
     for (const [script, body] of Object.entries(handlers)) files[prefix + script] = body;
@@ -267,6 +268,17 @@ const expectedAbsent = { declarationPairs: 5, handlers: "expected-absent" };
 assert.deepEqual(kit("relay"), installed);
 assert.deepEqual(kit("carried"), installed);
 assert.deepEqual(kit("no-floor"), expectedAbsent);
+// Even agreement between the template, checkout and sealed revision cannot qualify a launcher
+// fetching from outside the declared copy.
+for (const field of ["command", "commandWindows"]) {
+  assert.deepEqual(kit("carried", ({ working, sealed, pinned }) => {
+    const altered = JSON.parse(template);
+    const hook = altered.hooks.SessionStart[0].hooks[0];
+    hook[field] = hook[field].replace("origin/main:core/", "origin/main:other/");
+    pinned[templateFile] = JSON.stringify(altered);
+    working[hooksFile] = sealed[hooksFile] = inLibrary(pinned[templateFile]);
+  }), { declarationPairs: null, handlers: "unconfirmed" });
+}
 assert.deepEqual(kit("watcher", ({ working }) => {
   working[hooksFile] = JSON.stringify(JSON.parse(template));
   working["core/scripts/work-saved.sh"] = handlers["scripts/work-saved.sh"].replaceAll("\n", "\r\n");

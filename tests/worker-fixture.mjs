@@ -8,9 +8,9 @@ import { atCopy, carriedAt, MANIFEST, readCore } from "../scripts/core-path.mjs"
 import { lf } from "../scripts/core-owned.mjs";
 import { gitSync } from "../scripts/git-entry.mjs";
 import { parseBounded } from "../scripts/guards.mjs";
-import { fetchedBy } from "../scripts/hook-source.mjs";
 import { duplicateKeys } from "../scripts/json-keys.mjs";
 import { CORE_ROOT, MIB, readOwn } from "../scripts/own-read.mjs";
+import { kitDeclarations } from "../scripts/qualify-local-codex.mjs";
 import { RETRIED } from "../scripts/removal-retries.mjs";
 import { guardProcess } from "../scripts/revision.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -59,8 +59,6 @@ function projectSetup(c, project, origin, meta) {
 }
 
 const hooksFile = ".codex/hooks.json";
-const saved = "scripts/work-saved.sh", tools = "scripts/tool-hooks.mjs";
-const declarations = { SessionStart: [saved], PreToolUse: [tools, tools], Stop: [saved, tools] };
 
 function hookConfig(text) {
   check(typeof text === "string" && Buffer.byteLength(text) <= MIB);
@@ -79,24 +77,17 @@ export function kitInstallation({ name, pin, pinned, working, sealed, absentCopy
     const template = pinned("setup/template/codex-hooks.json.tmpl");
     check(typeof template === "string");
     const expected = hookConfig(atCopy(template, manifest.path));
-    const { hooks } = expected;
-    check(Object.keys(hooks).length === Object.keys(declarations).length);
-    for (const [event, scripts] of Object.entries(declarations)) {
-      const pairs = hooks[event].flatMap(group => group.hooks);
-      check(pairs.length === scripts.length && pairs.every(({ type, command, commandWindows }, i) =>
-        type === "command" && typeof command === "string" && typeof commandWindows === "string"
-        && !command.startsWith("C:") && commandWindows.startsWith("C:")
-        && fetchedBy(command) === manifest.path + scripts[i] && fetchedBy(commandWindows) === manifest.path + scripts[i]));
-    }
+    const declarations = kitDeclarations(expected.hooks, manifest.path);
+    check(declarations);
     check(same(expected, hookConfig(working(hooksFile))) && same(expected, hookConfig(sealed(hooksFile))));
-    evidence.declarationPairs = 5;
+    evidence.declarationPairs = declarations.length;
     if (name === "no-floor") {
       if (manifest.form === "carried" && absentCopy(manifest)) evidence.handlers = "expected-absent";
       return evidence;
     }
     const resolved = read => manifest.form === "carried" ? carriedAt(manifest, read) : manifest;
     check(resolved(working).pin === pin && resolved(sealed).pin === pin);
-    for (const script of [saved, tools]) {
+    for (const script of new Set(declarations)) {
       const text = pinned(script), file = manifest.path + script;
       check(text && text === sealed(file) && lf(text) === lf(working(file)));
     }
