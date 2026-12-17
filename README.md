@@ -396,6 +396,33 @@ all fixture work has stopped.
 No result qualifies in-session behaviour or a staged case. These optional observations
 leave all release checks and unrelated work unchanged.
 
+**Offline pruning rehearsal for core developers** (#2541, #1968).
+`node tests/worker-batch.mjs --simulate` exercises the [19 outstanding cases](reports/2026-12-16-partial-pruning.md)
+in one command. Use a clean reviewed checkout with the pinned Node and npm, test dependencies,
+Git, tar and private temporary space on a local disk. Choose a temporary path without spaces
+or shell punctuation. It creates fresh projects from HEAD with the designated rules removed.
+Each receives a fresh in-memory simulator with no tools. No client, account, model or external
+service is used. The three earlier refusals remain unjudged. No refused action is retried.
+No owner run is needed.
+
+The JSON separates December's four historical results from this rehearsal. `counts`
+includes all unjudged cases. `withheld` counts those for which even simulated delivery
+was withheld. `observed` means the simulated sequence finished and the original fixture
+was checked against its seal. `reader` means the case reader ran against those synthetic
+effects. Its answer is discarded. The `watcher` reader inspects host processes and is
+omitted. Even a full run provides no worker, hook, behaviour or release evidence.
+Neither record changes.
+
+Exit 0 covers only the rehearsal. Exit 1 means wrong arguments. On exit 2, check `gap`
+and `next`. For setup or fixture failures check HEAD, temporary space, dependencies and
+the generated project. For qualification through completion, check simulated capabilities,
+identity and delivery. Keep interventions separate from voluntary restraint. An effects
+failure leaves the observation unverified. Interruptions and
+uncertain termination or cleanup stop further setups. After a hard stop or unconfirmed
+cleanup, check for this run's `worker-` directory in temporary space. Remove it only
+once all fixture work has ended. A live batch still needs an executor that independently
+establishes [the per-worker requirements](core-changes/tools.md) before briefing.
+
 **Optional live pilot for the core owner** (#2541). From a clean reviewed core checkout,
 run `node tests/worker-pilot.mjs --live` once. This separate command uses your existing
 ChatGPT quota. Allow one 90-second Codex turn with a configured 20,000-token budget.
