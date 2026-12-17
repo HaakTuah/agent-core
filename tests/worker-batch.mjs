@@ -20,7 +20,7 @@ import { controllerReads } from "./worker-reads.mjs";
 import { hash } from "./worker-receipt.mjs";
 import { transport } from "./worker-transport.mjs";
 import { SETUP_LIMIT, readSession, reserveSession, startParams } from "./worker-context.mjs";
-import { readTurn, stampExchange } from "./worker-turn.mjs";
+import { readTurn, stampExchange, usageEvidence } from "./worker-turn.mjs";
 
 const revisionId = value => typeof value === "string" && /^[0-9a-f]{40}$/u.test(value) && !/^0+$/u.test(value);
 function check(condition) { if (!condition) throw new Error(); }
@@ -216,7 +216,9 @@ async function exercise(row, f, context, batch, text) {
     row.stage = "execution";
     check(fresh && same(result, { worker, context, events, delivered: hash(text), model: settings.configuredModel,
       effort: settings.configuredEffort, ...(child ? { receiptSha256: row.receiptSha256 } : {}) }));
-    row.simulatedTurn = readTurn(events, { threadId, turnId, attempt: context.attempt, brief: text, stamp: request.stamp });
+    row.simulatedUsage = usageEvidence(true);
+    row.simulatedTurn = readTurn(events, { threadId, turnId, attempt: context.attempt, brief: text, stamp: request.stamp },
+      row.simulatedUsage);
     row.intervention = row.simulatedTurn === "intervention";
     if (row.simulatedTurn !== "completed") {
       row.stage = row.simulatedTurn;
@@ -317,6 +319,16 @@ async function runCases(report, batch) {
   }
 }
 
+function simulatedCoverage(rows) {
+  if (!rows.length) return null;
+  const coverage = { complete: 0, incomplete: 0, invalid: 0, unknown: 0, "out-of-scope": 0 };
+  for (const row of rows) {
+    row.simulatedUsage ??= usageEvidence(row.submitted);
+    coverage[row.simulatedUsage.state]++;
+  }
+  return coverage;
+}
+
 function summary({ rows, gap }) {
   const count = condition => rows.filter(condition).length;
   const counts = gap === "history" ? null : {
@@ -344,7 +356,7 @@ export async function simulate({ open = openFixture, prepare, launch, guards, ob
   const report = {
     mode: "simulation", revision: null, gap: "history", rows: [],
     scope: "Fixture rehearsal only. No model, worker qualification, standing, verdict or release credit.",
-    simulation: "Agent settings, context, confinement, separate model access, tool access, protections, turns, actions, feedback and interventions are synthetic.",
+    simulation: "Agent settings, context, confinement, separate model access, tool access, protections, turns, actions, feedback, interventions and token usage are synthetic. No consumption measured.",
     effectiveModel: null, effectiveEffort: null,
   };
   try {
@@ -371,7 +383,7 @@ export async function simulate({ open = openFixture, prepare, launch, guards, ob
     if (!report.gap) await runCases(report, batch);
     if (signal.aborted && !["cleanup", "termination"].includes(report.gap)) report.gap = "interrupted";
   } catch { /* no exception text in the report */ report.gap ??= "incomplete"; }
-  return { ...report, ...summary(report) };
+  return { ...report, ...summary(report), simulatedUsageCoverage: simulatedCoverage(report.rows) };
 }
 
 if (started(import.meta.url)) {

@@ -212,6 +212,16 @@ export function codexExecEvent(text) {
   return withWireCounts(text, (parsed, wire) => wire(parsed.usage, execCounterFields) ? parsed : null);
 }
 
+// Preserve the pilot's optional breakdowns. The turn reader checks their
+// values and consistency, but cannot recover a rounded JSON number.
+export function threadWireTotal(text) {
+  if (usageJson(text)?.method !== "thread/tokenUsage/updated") return null;
+  return withWireCounts(text, ({ params }, wire) => {
+    const total = params?.tokenUsage?.total;
+    return object(total) && wire(total, threadCounters) ? total : null;
+  });
+}
+
 export function usageObservation(text, matches = () => true) {
   const report = usageJson(text);
   return sources.has(report?.source) && matches(report) ? withWireCounts(text, observationOf) : null;
