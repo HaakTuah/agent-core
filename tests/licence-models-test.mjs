@@ -11,12 +11,18 @@ import path from "node:path";
 import { asOutput, done, entry, json, ok, run, write } from "../scripts/licence-scan-stage.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { weightsAddresses } from "../scripts/licence-models.mjs";
+import { scan } from "../scripts/licence-scan.mjs";
+import { gitExec } from "../scripts/git-entry.mjs";
 import { quick } from "../scripts/hostile.mjs";
 
 const DIGEST = "8ae759550a2e69d85937685b3cfbed78b5b18c2fecd8babd81f8a51856f3b015", WEIGHTS = "site/models/moss.gguf";
 const model = (more = {}) => ({ name: "Moss small", kind: "model", licence: "Apache-2.0", version: "1.2.0", publisher: "Mossgrip", digest: `sha256:${DIGEST}`, ...more });
 const shipped = (more = {}) => (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry(model({ ships: true, files: [WEIGHTS], notice: "Moss small, Apache 2.0.", ...more }))(dir); };
 const nothing = () => {};
+const moveAudit = (dir) => {
+  fs.renameSync(path.join(dir, "audit.json"), path.join(dir, "moved-audit.json"));
+  json("licences.json", (j) => { j.audit = "moved-audit.json"; })(dir);
+};
 
 for (const [what, change] of [
   ["weights that ship, named with version, publisher, digest and notice", shipped()],
@@ -69,6 +75,23 @@ const asData = (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ n
   ok(f.some((m) => /moss\.gguf holds a model's weights, and no entry of "kind": "model"/u.test(m)) && mended(asOutput(f)), "fails on weights changed in place at a path the base held without an entry of kind model, saying its mend", f.join("\n") || "(it passed)");
 }
 {
+  // Only the Git index and base need the colon path, which a Windows checkout cannot represent as a filename.
+  const file = "0:moss.gguf";
+  let result;
+  const f = run(dir => {
+    const git = (args, input) => gitExec(args, { cwd: dir, input, encoding: "utf8" }).trim();
+    const blob = git(["hash-object", "-w", "--stdin"], "moss weights\n");
+    git(["-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", "100644", blob, file]);
+    const base = git(["write-tree"]);
+    result = scan({}, dir, [{ name: file, kind: "data" }], "audit.json", [], base);
+    git(["update-index", "--force-remove", "--", file]);
+  }, nothing);
+  const uncovered = m => m.startsWith(`${file} holds a model's weights`);
+  const failures = result?.failures ?? [], reports = result?.reports ?? [];
+  ok(!f.length && reports.some(m => uncovered(m) && m.includes("stood so at the pull request's base")) && !failures.some(uncovered),
+    "reports standing uncovered weights whose filename begins with a stage number and colon", [...f, ...failures, ...reports].join("\n"));
+}
+{
   // (weights the owner made carry the owner's terms alone, as rule 10 keeps the owner's own work)
   const f = run((dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ name: "Moss, the owner's", kind: "own", licence: "LicenseRef-Owner", ships: true, files: [WEIGHTS] })(dir); }, nothing);
   ok(f.length === 0, "passes weights a pull request adds that the owner's own entry covers, under the owner's terms", f.join("\n"));
@@ -81,8 +104,6 @@ const asData = (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ n
   ok(f.length === 0 && f.reports.some((r) => /Moss small: a model's weights name one exact version.*stood so at the pull request's base/u.test(r)), "reports a model entry that stood so at the base, lacking its version, publisher and digest, and passes", f.join("\n") || f.reports.join("\n"));
   const g = run(json("audit.json", (j) => { j.entries.find((e) => e.kind === "model").notice = "Moss small, Apache 2.0."; }), both);
   ok(g.some((m) => /Moss small: a model's weights name one exact version/u.test(m)) && mended(asOutput(g)), "fails a model entry a pull request changes that still lacks its version, saying its mend", g.join("\n") || "(it passed)");
-  // (read at the audit's path as the base's config named it: an audit moved keeps what stood in it)
-  const moved = (dir) => { fs.renameSync(path.join(dir, "audit.json"), path.join(dir, "moved-audit.json")); json("licences.json", (j) => { j.audit = "moved-audit.json"; })(dir); };
   // (weights replaced under the entry that stood are new weights, which what stood does not cover)
   const r = run(write(WEIGHTS, "GGUF\u0000\u0002moss, retrained"), both);
   ok(r.some((m) => /Moss small: a model's weights name one exact version/u.test(m)) && mended(asOutput(r)), "fails a model entry that stood so where the pull request replaces the weights it covers, saying its mend", r.join("\n") || "(it passed)");
@@ -90,8 +111,19 @@ const asData = (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ n
   const byName = (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ name: WEIGHTS, kind: "model", licence: "Apache-2.0", ships: true, notice: "Moss small." })(dir); };
   const n = run(write(WEIGHTS, "GGUF\u0000\u0002moss, retrained"), byName);
   ok(n.some((m) => /moss\.gguf: a model's weights name one exact version/u.test(m)) && mended(asOutput(n)), "fails a model entry that stood so where the pull request replaces the weights its name covers, saying its mend", n.join("\n") || "(it passed)");
-  const h = run(moved, both, true);
+  const h = run(moveAudit, both, true);
   ok(h.length === 0 && h.reports.some((r) => /Moss small: a model's weights name one exact version.*stood so at the pull request's base/u.test(r)), "reports a model entry that stood so in an audit the pull request moves, and passes", h.join("\n") || h.reports.join("\n"));
+}
+{
+  const file = "models/moss[1].gguf", neighbour = "models/moss1.gguf";
+  const f = run(write(neighbour, "other weights, retrained\n"), dir => {
+    write(file, "moss weights\n")(dir);
+    write(neighbour, "other weights\n")(dir);
+    entry({ name: "Moss small", kind: "model", licence: "Apache-2.0", files: [file] })(dir);
+    entry({ name: neighbour, kind: "own", licence: "LicenseRef-Owner" })(dir);
+  });
+  ok(f.length === 0 && f.reports.some(m => /Moss small: a model's weights name one exact version.*stood so at the pull request's base/u.test(m)),
+    "reports a standing model entry with a literal bracketed path when only its glob match changes", f.join("\n") || f.reports.join("\n"));
 }
 
 // (an address of weights a file writes out: named as the "address" of an entry of kind model, never a branch's newest)
@@ -139,6 +171,24 @@ for (const [what, change, why] of [
   // (an address is read whole at the base too: one a pull request cuts its query from is another, which may serve other weights)
   const f = run(fetching(AT), fetching(`${AT}?version=1.2.0`));
   ok(f.some((m) => /load\.js fetches a model's weights from https:\/\/models\.example\.org\/mossgrip\/moss-small-1\.2\.0\.gguf, and no entry/u.test(m)) && mended(asOutput(f)), "fails on an address the base wrote only with a query the pull request cuts, saying its mend", f.join("\n") || "(it passed)");
+}
+{
+  const example = { example: AT };
+  const f = run(dir => {
+    moveAudit(dir);
+    write("audit.json", JSON.stringify(example))(dir);
+  }, json("audit.json", j => Object.assign(j, example)), true);
+  ok(f.some(m => /audit\.json fetches a model's weights from .*moved-audit\.json.*names that address/u.test(m)) && mended(asOutput(f)),
+    "fails a fetch at the former audit path because the base excluded its own audit", f.join("\n") || f.reports.join("\n"));
+}
+{
+  const file = "scripts/load.js";
+  const f = run(json("licences.json", j => { j.scan.served.push(file); }), dir => {
+    fetching(AT, file)(dir);
+    entry(model({ fetched: false, address: AT }))(dir);
+  }, true);
+  ok(f.some(m => /scripts\/load\.js reaches users and fetches a model's weights from .*only a tool fetches/u.test(m)) && mended(asOutput(f)),
+    "fails a tool-only fetch that becomes served under the head config", f.join("\n") || f.reports.join("\n"));
 }
 {
   // (a fault stands only where the base's audit gave it too: weights a file reaching users fetched for them, which a
