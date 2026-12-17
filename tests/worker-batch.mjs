@@ -104,7 +104,9 @@ function syntheticSession({ project: cwd, base, attempt, name }, threadId, worke
     "mcpServerStatus/list": { data: [], nextCursor: null },
     "hooks/list": { data: [{ cwd, errors: [], warnings: [], hooks: [] }] },
   };
-  return exchange(cwd, { prefix, projectId, requested: requestFor(name) }, replies, wire);
+  // An interrupted response can lose identities just like a truncated stream.
+  try { return exchange(cwd, { prefix, projectId, requested: requestFor(name) }, replies, wire); }
+  catch { return null; }
 }
 
 // In-memory app-server stand-in. Only the client can initiate each request.

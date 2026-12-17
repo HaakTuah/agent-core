@@ -55,7 +55,7 @@ const tableRows = (text, title) => section(String(text ?? "").split(/\r?\n/u), t
 
 // Unlike ordinary choices, a declaration about spending must still start in column one. A second row,
 // even one indented as a table row, cannot let a project treat billed minutes as free.
-const NOTED_CHOICES = new Set(["billed minutes", "merge queue", "test platform", "users get"]);
+const NOTED_CHOICES = new Set(["billed minutes", "merge queue", "test platform", "test system", "users get"]);
 export function declaredChoice(manifest, slot) {
   return slotChoice(manifest, slot, {
     closingPipe: slot === "shares its counts", columnOne: slot === "billed minutes", trailingNote: NOTED_CHOICES.has(slot),

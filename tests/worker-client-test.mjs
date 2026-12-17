@@ -121,3 +121,18 @@ await withheld((method, data) => {
   return data + "unfinished";
 });
 console.log("ok   missing, conflicting and malformed replies withhold delivery and keep cleanup");
+
+// The first stream breaks after revealing its thread. The second reuses it,
+// then seventeen fresh streams follow. None may reach delivery.
+for (const interrupt of [() => undefined, () => { throw new Error(privateText); }]) {
+  let listed = 0, firstThread;
+  await withheld((method, data) => {
+    if (method === "hooks/list" && ++listed === 1) return interrupt();
+    if (listed >= 2 || !["thread/start", "thread/read"].includes(method)) return data;
+    const id = JSON.parse(data.split("\n")[0]).result.thread.id;
+    firstThread ??= id;
+    return data.replaceAll(id, firstThread);
+  });
+  assert.equal(listed, 19);
+}
+console.log("ok   interrupted final reply withholds reused and fresh threads after disposal");

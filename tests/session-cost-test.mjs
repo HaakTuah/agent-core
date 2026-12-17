@@ -34,6 +34,30 @@ ok(line(cost([answer("known", "CLAUDE-3-5-SoNnEt-20241022", usage(2, 3, 4, 5))])
 ok(line(cost([])) === "" && line(cost(["{}\n"])) === "", "nothing to say where there is no answer");
 ok(cost([answer("#pulls", "claude-opus-9", usage(1, 1, 1, 1))]).answers === 0, "a reserved id beginning with # cannot count as an answer");
 
+// Keep the original JSON numbers: serializing fixtures would round invalid counts before the reader sees them.
+const rounded = '{"type":"assistant","message":{"model":"claude-opus-4","id":"id1","usage":{"input_tokens":55.000000000000001,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":1e-8900}}}';
+const whole = rounded.replace("55.000000000000001", "55").replace("1e-8900", "0");
+ok(line(cost([rounded])) === "", "a helper cannot report rounded input and underflowed output as whole counts");
+ok(line(cost([whole])) === "Session so far: 1 answers (Opus); tokens in 55, cache written 0, cache read 0, out 0.",
+  "the adjacent whole-number helper counts still report exactly");
+for (const [field, good, fraction] of [
+  ["input_tokens", "55", "54.999999999999999"],
+  ["cache_creation_input_tokens", "0", "1e-8900"],
+  ["cache_read_input_tokens", "0", "-1e-8900"],
+  ["output_tokens", "0", "1e-8900"],
+]) {
+  const malformed = whole.replace(`"${field}":${good}`, `"${field}":${fraction}`);
+  ok(line(cost([malformed])) === "", `a fractional ${field} with all other counters valid withholds the helper total`);
+}
+const escaped = rounded.replace('"input_tokens"', String.raw`"\u0069nput_tokens"`).replace("1e-8900", "0");
+ok(line(cost([escaped])) === "", "escaping a counter key in JSON cannot obscure its fractional value");
+const unrelated = whole.replace('"usage":', '"other":{"input_tokens":1e-8900},"usage":');
+ok(line(cost([unrelated])) === line(cost([whole])) && context(unrelated) === 55,
+  "only counters in the answer's usage object affect the observation");
+ok(context(whole.replace('"cache_read_input_tokens":0', '"cache_read_input_tokens":11')) === 66 &&
+  context(rounded.replace('"cache_read_input_tokens":0', '"cache_read_input_tokens":11')) === 11,
+  "context keeps usable input counts without treating a rounded fraction as a whole count");
+
 const tmp = scratchDir("session-cost-test-");
 const session = "01234567-89ab-cdef-0123-456789abcdef", other = "11111111-2222-3333-4444-555555555555";
 const project = path.join(tmp, "projects", "-some-folder");
@@ -175,6 +199,7 @@ for (const [defect, ...rows] of [
   ["a null count", answer("r3", "claude-opus-9", usage(0, null, 0, 1))],
   ["a negative count", answer("r3", "claude-opus-9", usage(0, -1, 0, 1))],
   ["a string count", answer("r3", "claude-opus-9", usage(0, "0", 0, 1))],
+  ["a raw fractional count", rounded],
   ["an unsafe count", answer("r3", "claude-opus-9", usage(0, 0, 0, Number.MAX_SAFE_INTEGER + 1))],
   ["an unsafe sum", answer("r3", "claude-opus-9", usage(0, 0, 0, Number.MAX_SAFE_INTEGER))],
   ["conflicting input snapshots", answer("r2", "claude-opus-9", usage(1, 0, 0, 13))],
