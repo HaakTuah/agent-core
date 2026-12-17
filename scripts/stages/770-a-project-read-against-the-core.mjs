@@ -5,11 +5,14 @@ import { spawnSync } from "node:child_process";
 import { at, read, write } from "../stage-helpers.mjs";
 import { takenRules, rules } from "../rules.mjs";
 
-// Synthetic answers for the upgrade and round-trip fixtures only.
-export function fixtureReport(dir) {
-  const keys = takenRules(rules(at(dir, "core")), read(dir, "core-manifest.md"));
-  const day = new Date().toISOString().slice(0, 10);
-  write(dir, `docs/audits/${day}.md`, keys.map(r => `${r.key} | partly | fixture #1, the review`).join("\n"));
+// Synthetic answers in scratch projects only. The recorder may start across UTC midnight.
+export function fixtureReport(dir, answers) {
+  const text = answers ?? takenRules(rules(at(dir, "core")), read(dir, "core-manifest.md"))
+    .map(r => `${r.key} | partly | fixture #1, the review`).join("\n");
+  const now = Date.now();
+  const days = [now, now + 86400000].map(ms => new Date(ms).toISOString().slice(0, 10));
+  for (const day of days) write(dir, `docs/audits/${day}.md`, text);
+  return days;
 }
 
 export default {

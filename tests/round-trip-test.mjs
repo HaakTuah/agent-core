@@ -240,12 +240,12 @@ for (const c of CASES) {
   const key = h.rules.find(x => /A rule of its own/u.test(x.key))?.key;
   ok(holders.status === 0 && key && h.wrong.length === 0 && h.list, `  the project's own holders written are read back, its own rule named`, `${holders.out}\n${JSON.stringify(h.wrong)}`);
   ran.add("holders-own.mjs");
-  fixtureReport(p.dir);
+  const days = fixtureReport(p.dir);
   const recorded = run(p.dir, "core/scripts/core-reading.mjs", "--recorded");
   let record = null;
   try { record = recordOf(fs.readFileSync(path.join(p.dir, "checks/core-reading.json"), "utf8")); } catch (e) { why = e.message; }
   const due = run(p.dir, "core/scripts/core-reading.mjs");
-  ok(recorded.status === 0 && record?.day === last?.day && record?.marks?.size > 0 && due.status === 0 && /^No reading of the project against the core is due/mu.test(due.out),
+  ok(recorded.status === 0 && days.includes(record?.day) && record?.marks?.size > 0 && due.status === 0 && /^No reading of the project against the core is due/mu.test(due.out),
     `  the reading against the core recorded is read back: nothing is due`, `${recorded.out}\n${due.out}\n${why}`);
   ran.add("core-reading.mjs");
   first ??= p;

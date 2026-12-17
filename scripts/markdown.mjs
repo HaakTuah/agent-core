@@ -51,11 +51,17 @@ const nesting = line => {
   return w;
 };
 
-function read(text, Lexer) {
+// Bound the lexer's input the same way for pointers and project reading reports.
+export function markdownSource(text) {
   // (lines end as the lexer ends them: at a line feed, a carriage return, or both)
-  let src = String(text).replace(/\r\n?/gu, "\n");
+  const src = String(text).replace(/\r\n?/gu, "\n");
   const deep = src.split("\n").findIndex(l => l.trim() && nesting(l) > MAX_NESTING);
   if (deep >= 0) throw new Error(`line ${deep + 1} nests lists or quotes deeper than the reader follows (about ${MAX_NESTING / 2} levels)`);
+  return src;
+}
+
+function read(text, Lexer) {
+  let src = markdownSource(text);
   const out = { heads: [], bolds: [], blocks: [], codes: [], tables: [] }, front = /^---\n(?:.*\n)*?---(?:\n|$)/u.exec(src);
   let line = 0;
   if (front) {

@@ -329,7 +329,7 @@ function init(argv) {
 // in its history, is not taken for empty. Where git cannot say, it is not, and its reading stays due.
 function unheld(here) {
   if (!fs.readdirSync(here).every(name => name === ".git")) return false;
-  try { return !git(["ls-files"], here, guarded()) && !git(["rev-list", "-n", "1", "--all"], here, guarded()); } catch { return false; }
+  try { return !raw(["ls-files", "-z"], here, guarded()) && !git(["rev-list", "-n", "1", "--all"], here, guarded()); } catch { return false; }
 }
 
 // One command takes the core in, ending with the copy's one verdict (attached.mjs; #1113). A repository that held

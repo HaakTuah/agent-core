@@ -7,7 +7,7 @@
 // a whole reading where no record stands or it cannot be read, else the rules no reading covered, each by its key.
 // The sync's step (steps/, beside this file) reads it, and so the scheduled look's issue of steps not done; it fails
 // nothing (core-changes/projects.md of the core, "Nothing locks a project"). The core's own repository takes no copy: there it reads
-// nothing (#259 is that reading). Node's own modules.
+// nothing (#259 is that reading). Only recording a report needs the core's Markdown lexer.
 //
 // Last line: yes
 // Done: Refuse --recorded unless today's report gives every due key one answer on the reading's scale with evidence.
@@ -22,6 +22,8 @@ import path from "node:path";
 import { copyOf } from "./core-path.mjs";
 import { READ_MOST } from "./own-files.mjs";
 import { seen } from "./guards.mjs";
+import { markdownSource } from "./markdown.mjs";
+import { installed, loadSync, notInstalled } from "./packages.mjs";
 import { auditsFolder } from "./slots.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { fingerprint, ROOT, rules, takenRules } from "./rules.mjs";
@@ -31,13 +33,15 @@ import { own } from "./own-mend.mjs";
 export const RECORD = "checks/core-reading.json";
 const DAY = /^\d{4}-\d\d-\d\d$/u, MARK = /^[0-9a-f]{12}$/u;
 const markOf = r => fingerprint(`${r.key}\n${r.text}`);
+const calendarDay = day => typeof day === "string" && DAY.test(day) && Number.isFinite(Date.parse(day))
+  && new Date(day).toISOString().slice(0, 10) === day;
 
 // The record's text read: { day, marks } where it is in its form, false where it is not, null where there is none.
 export function recordOf(text) {
   if (text === null || text === undefined) return null;
   let r;
   try { r = JSON.parse(text); } catch { return false; }
-  const ok = r && typeof r === "object" && DAY.test(r.day) && Array.isArray(r.read) && r.read.every(m => MARK.test(m));
+  const ok = calendarDay(r?.day) && Array.isArray(r.read) && r.read.every(m => typeof m === "string" && MARK.test(m));
   return ok ? { day: r.day, marks: new Set(r.read) } : false;
 }
 
@@ -91,6 +95,40 @@ function plain(file, cwd) {
   return path.join(cwd, file);
 }
 
+// Count the text shown, including the label of a link or a code span. The lexer decodes numeric
+// references but leaves named spaces and formatting characters in ordinary text as written.
+const blank = /&(?:nbsp|NonBreakingSpace|emsp|emsp13|emsp14|ensp|numsp|puncsp|thinsp|ThinSpace|hairsp|VeryThinSpace|MediumSpace|ThickSpace|ZeroWidthSpace|Negative(?:VeryThin|Thin|Medium|Thick)Space|Tab|NewLine|shy|zwnj|zwj|lrm|rlm|NoBreak|InvisibleTimes|InvisibleComma|ApplyFunction|it|ic|af);/gu;
+function hasText(tokens) {
+  for (const t of tokens) {
+    // The contents of raw HTML can be hidden. Ask for evidence in the Markdown itself.
+    if (t.type === "html") return false;
+    if (t.tokens) { if (hasText(t.tokens)) return true; continue; }
+    if (!["text", "codespan", "escape"].includes(t.type)) continue;
+    const text = t.type === "text" ? t.text.replace(blank, "") : t.text;
+    if (/[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}\u2800]/u.test(text)) return true;
+  }
+  return false;
+}
+
+// Read the source lines of paragraphs and tables, never examples in code, lists, quotes or HTML.
+// Keep the exact keys, even where Markdown would style them. Unrelated rows need no inline reading.
+export function readingRows(text, due) {
+  if (!installed("marked")) throw new Error(notInstalled("marked"));
+  const { Lexer } = loadSync("marked");
+  const rows = [];
+  try {
+    const source = markdownSource(text.replace(/[\u0085\u2028\u2029]/gu, "\n"));
+    const blocks = Lexer.lex(source).filter(t => t.type === "paragraph" || t.type === "table");
+    for (const line of seen(blocks.map(t => t.raw).join("\n")).split("\n")) {
+      const [key, answer, evidence = ""] = line.split("|", 3).map(cell => cell.trim());
+      if (due.has(key)) rows.push({ key, answer, evidence: hasText(Lexer.lexInline(evidence)) });
+    }
+  } catch {
+    throw new Error(own`Cannot read the Markdown report. Mend: use plain lines for the answers and remove deeply nested lists or quotes`);
+  }
+  return rows;
+}
+
 // Read only the lines for this reading. Other questions in the same report use different scales.
 // The reviews judge whether the evidence supports the answer and what holds the rule.
 function checkReport(cwd, manifest, day, keys) {
@@ -101,9 +139,7 @@ function checkReport(cwd, manifest, day, keys) {
   if (text === null) throw new Error(own`${file}: no readable report for today. Mend: put the reading there as a regular file of at most 1 MiB, one line per due rule as key | answer | evidence and what holds it`);
   const due = new Set(keys), answered = new Set();
   const scale = ["met", "partly", "not met", "not applicable"];
-  for (const line of seen(text).split("\n")) {
-    const [key, answer, evidence = ""] = line.split("|", 3).map(cell => cell.trim());
-    if (!due.has(key)) continue;
+  for (const { key, answer, evidence } of readingRows(text, due)) {
     if (answered.has(key) || !scale.includes(answer) || !evidence) {
       throw new Error(own`${file}: repeated or incomplete answer for ${key}. Mend: give the exact key once as key | answer | evidence and what holds it, with answer one of ${scale.join(", ")}`);
     }

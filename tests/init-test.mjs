@@ -719,6 +719,13 @@ ok(ve.status === 0 && /\nattached: yes\n/u.test(`${ve.out}\n`) && fs.existsSync(
 const vu = inCore(unchecked, script, "--owner", "x");
 const apart = out => /\nattached: yes\n(?:(?!In the way)[^])*?^The project's agents' to take, each a task of its own, in the way of nothing:\n- [^\n]*a project read against the core: A whole reading/mu.test(out);
 ok([[vk, kept], [vu, unchecked]].every(([v, dir]) => v.status === 0 && apart(v.out) && !fs.existsSync(path.join(dir, "checks", "core-reading.json"))), "in a repository that held a file of its own, in its folder or only in its commits, the reading is left to be made, and the verdict ends attached, naming it apart as the project's agents' work", `${vk.out.slice(-1500)}\n---\n${vu.out.slice(-1500)}`);
+// An index entry alone counts, even when trimming its name would leave nothing.
+const indexed = fresh("index-only");
+const blob = git(indexed, "hash-object", "-w", path.join(core, "README.md"));
+git(indexed, "update-index", "--add", "--cacheinfo", "100644", blob, " ");
+const vi = inCore(indexed, script, "--owner", "x");
+ok(vi.status === 0 && apart(vi.out) && !fs.existsSync(path.join(indexed, "checks", "core-reading.json")),
+  "a file only in the index leaves the reading due", vi.out.slice(-1500));
 // (and measured, #1113: a fifth more seconds and any byte more beside the release are named; the run itself, on the
 // commit under test: tests/upgrade-test.mjs)
 const grown = said({ sha: "a".repeat(40), seconds: 13, verdict: "attached: yes", bytes: 101 }, { sha: "b".repeat(40), seconds: 10, verdict: "attached: no, 1 thing in the way", bytes: 100 }, "release-8");
