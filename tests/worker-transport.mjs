@@ -1,4 +1,7 @@
 // #2541. One trusted Node child, one bounded exchange, no inherited options or client.
+// Last line: yes
+// Done: Withhold the brief without matching reader, fixture and requested isolation.
+// Refuse incomplete exchanges and prevent cleanup when termination is uncertain.
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
@@ -40,6 +43,13 @@ export function transport(context, project, signal, launch = spawn, timeout = se
   for (const stream of [child, child.stdin, child.stdout, child.stderr]) stream.on("error", stop);
   child.stderr.on("data", stop);
 
+  // A reader can emit bytes after a stop, when the parser no longer counts
+  // them. Even a partial reply contradicts an apparent failure to spawn.
+  let spawnError = false, readerOutput = false;
+  if (isolate) {
+    child.once("error", () => { spawnError = true; });
+    child.stdout.once("data", () => { readerOutput = true; });
+  }
   const launcher = isolate ? observeLauncher(child, context.project, stop) : null;
   function receive(message) {
     if (!hello) {
@@ -61,7 +71,7 @@ export function transport(context, project, signal, launch = spawn, timeout = se
     clearTimeout(grace);
     signal.removeEventListener("abort", stop);
     ready.resolve(null);
-    drained = !launcher || launcher.close(code, reason);
+    drained = !launcher || launcher.close(code, reason, spawnError && !readerOutput);
     closed.resolve(drained && !stopped && code === 0 && !reason && output.ended && output.complete() && child.stderr.readableEnded);
   });
 

@@ -2,6 +2,7 @@
 // Last line: yes
 // Done: Withhold even simulated delivery on missing prerequisites. Link completion to the same
 // fresh worker and sealed fixture. Discard the reader's answer. Stop on uncertain cleanup.
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -134,9 +135,15 @@ function identity(f, row, batch, text) {
 }
 
 async function exercise(row, f, context, batch, text) {
-  const { ids, signal } = batch;
-  batch.drained = false;
-  const child = batch.prepare ? null : transport(context, f.projectProof, signal, batch.launch, undefined, batch.isolate);
+  const { ids, signal, launch: run = spawn } = batch;
+  // A refused preflight starts nothing. Once a launcher is called, even a
+  // synchronous throw leaves termination uncertain.
+  function launch(...args) {
+    batch.drained = false;
+    return run(...args);
+  }
+  if (batch.prepare) batch.drained = false;
+  const child = batch.prepare ? null : transport(context, f.projectProof, signal, launch, undefined, batch.isolate);
   const setup = child ? simulatedWorker(context, child) : await batch.prepare(context);
   let stopped = false;
   try {

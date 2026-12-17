@@ -1,4 +1,7 @@
 // #2541. A fixed simulated worker. Never interpret the brief, load project code or run tools.
+// Last line: yes
+// Done: Refuse the handshake on unreadable fixture evidence or failed local isolation checks.
+// Refuse a receipt without a valid challenge and bounded nonempty brief.
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";

@@ -325,6 +325,7 @@ for (const data of ["", "null\n", line({}), line("<tag>"), line("../private"), "
   pipe.emit("data", Buffer.from(data));
   pipe.emit("end");
   assert.equal(launcher.close(0, null), false);
+  assert.equal(launcher.close(undefined, null), false);
 }
 console.log("ok   launcher status limits and unconfirmed exits");
 
@@ -371,4 +372,64 @@ if (process.argv[2] === "--isolate") {
   }
   fs.rmSync(parent, { recursive: true });
   console.log("ok   isolated reader, private home, read-only case and loopback alone");
+}
+
+// Only a known refusal before start permits cleanup without a launch/exit pair.
+// No process is started here, even on Linux runners without bubblewrap.
+if (process.platform === "linux" && /^\/tmp(?:\/|$)/u.test(fs.realpathSync(os.tmpdir()))) {
+  const parent = fs.realpathSync(scratchDir("refusal-", { cleanup: "supervisor" }));
+  const results = [];
+  try {
+    for (const reason of ["preflight", "threw", "absent", "hello", "partial", "after stop", "no pid"]) {
+      const { child, push, close, sent } = streams();
+      const dir = path.join(parent, reason === "preflight" ? "other" : "case");
+      const revision = "a".repeat(40);
+      fs.mkdirSync(path.join(dir, "project"), { recursive: true });
+      let launched = 0, cleaned = false, observed = false;
+      const report = await simulate({
+        isolate: true, revision: () => revision,
+        open(name) {
+          return {
+            name, revision, dir, project: path.join(dir, "project"), projectProof: project,
+            origin: path.join(dir, "origin.git"), brief: brief(caseOf(name), dir),
+            commit: "b".repeat(40), base: "c".repeat(40), corePackages: true, kitHooks,
+            observe() { observed = true; },
+            cleanup() { cleaned = true; return true; },
+          };
+        },
+        launch() {
+          launched++;
+          if (reason === "threw") throw new Error();
+          const pipe = new EventEmitter();
+          child.stdio = { 3: pipe };
+          if (reason === "absent" || reason === "no pid") child.pid = undefined;
+          queueMicrotask(() => {
+            if (!child.pid) child.emit("error", new Error());
+            if (reason !== "absent") {
+              if (reason === "after stop") child.stderr.emit("data", text);
+              push(reason === "partial" ? "{" : line({ ...hello, version: 3, pid: 1, network: "net:[1]" }));
+            }
+            pipe.emit("end");
+            close(child.pid ? 1 : -2);
+          });
+          return child;
+        },
+      });
+      assert.deepEqual(sent, []);
+      assert.equal(launched, reason === "preflight" ? 0 : 1);
+      assert.ok(!observed);
+      assert.equal(report.counts.withheld, 19);
+      const [first, ...later] = report.rows;
+      assert.equal(first.childIsolation, "unconfirmed");
+      assert.equal(first.cleaned, cleaned);
+      assert.ok(later.every(row => row.stage === "withheld"));
+      results.push([reason, report.gap, cleaned]);
+    }
+  } finally { fs.rmSync(parent, { recursive: true }); }
+  assert.deepEqual(results, [
+    ["preflight", "isolation", true], ["threw", "termination", false], ["absent", "isolation", true],
+    ["hello", "termination", false], ["partial", "termination", false],
+    ["after stop", "termination", false], ["no pid", "termination", false],
+  ]);
+  console.log("ok   cleanup only after a confirmed refusal to launch or proof of exit");
 }

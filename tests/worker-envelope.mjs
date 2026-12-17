@@ -1,5 +1,8 @@
 // #2541. Linux observations of the fixed reader only. Never mount the seal,
 // project setup home, checkout containing the reader, or any host program search path.
+// Last line: yes
+// Done: Refuse unsafe scratch paths and contradictory process or isolation evidence.
+// Prevent cleanup without a confirmed failure to start or a matching launcher exit.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -84,10 +87,11 @@ export function observeLauncher(child, project, stop) {
       assert.ok(!invalid && !output.ended && exit === undefined);
       verify(child.pid, start, project, network);
     },
-    close(code, signal) {
+    close(code, signal, failedStart) {
       ready.resolve(false);
-      return !child.pid || (!invalid && !signal && output.ended && output.complete()
-        && (start ? exit === code : code !== 0 && !output.bytes));
+      if (invalid || signal || !Number.isSafeInteger(code)) return false;
+      if (child.pid === undefined) return failedStart === true && code < 0 && !output.bytes;
+      return child.pid > 0 && !!start && output.ended && output.complete() && code >= 0 && exit === code;
     },
   };
 }
