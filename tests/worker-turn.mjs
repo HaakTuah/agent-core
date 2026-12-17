@@ -40,16 +40,28 @@ export function watchTurn() {
   }
   // One turn on a fresh thread. Previous cumulative counters constrain later updates
   // even across gaps, but only measurements in the latest total go in the report.
-  let bounds = { input: 0, output: 0, total: 0, read: 0, written: 0, reasoning: 0 };
+  let minimum = { input: 0, output: 0, total: 0, read: 0, written: 0, reasoning: 0 };
+  let maximum = { read: 0, written: 0, cache: 0, reasoning: 0 };
   function count({ inputTokens, outputTokens, totalTokens,
     cachedInputTokens = null, cacheWriteInputTokens = null, reasoningOutputTokens = null }) {
     const next = { input: inputTokens, output: outputTokens, total: totalTokens,
-      read: cachedInputTokens ?? bounds.read, written: cacheWriteInputTokens ?? bounds.written,
-      reasoning: reasoningOutputTokens ?? bounds.reasoning };
+      read: cachedInputTokens ?? minimum.read, written: cacheWriteInputTokens ?? minimum.written,
+      reasoning: reasoningOutputTokens ?? minimum.reasoning };
     check(inputTokens !== null && outputTokens !== null && totalTokens !== null
       && validTokenCounts(next) && totalTokens <= TURN_LIMIT);
-    for (const [key, prior] of Object.entries(bounds)) check(next[key] >= prior);
-    bounds = next;
+    for (const [key, prior] of Object.entries(minimum)) check(next[key] >= prior);
+
+    // Only new input can grow each cache count, and both share those same tokens.
+    // Keep the joint ceiling too, since either count can be absent for several updates.
+    const input = inputTokens - minimum.input;
+    const cache = maximum.cache + input;
+    const reasoning = maximum.reasoning + outputTokens - minimum.output;
+    check(next.read <= maximum.read + input && next.written <= maximum.written + input
+      && next.read + next.written <= cache && next.reasoning <= reasoning);
+    const read = cachedInputTokens ?? Math.min(maximum.read + input, cache - next.written);
+    const written = cacheWriteInputTokens ?? Math.min(maximum.written + input, cache - next.read);
+    maximum = { read, written, cache: Math.min(cache, read + written), reasoning: reasoningOutputTokens ?? reasoning };
+    minimum = next;
     usage = { inputTokens, outputTokens, totalTokens, cachedInputTokens, cacheWriteInputTokens, reasoningOutputTokens };
   }
   function complete(turn, answered) {
