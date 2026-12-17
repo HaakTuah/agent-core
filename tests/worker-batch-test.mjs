@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { privateOf } from "../scripts/host-private.mjs";
 import { coreText } from "../scripts/own-read.mjs";
 import { RECORD } from "../scripts/pruning-record.mjs";
-import { CASES, brief, caseOf } from "../scripts/staged.mjs";
-import { sealOf } from "../scripts/staged/scratch.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
+import { CASES, brief, caseOf, setCase } from "../scripts/staged.mjs";
+import { URL, readGit, sealOf } from "../scripts/staged/scratch.mjs";
 import { simulate, simulatedWorker } from "./worker-batch.mjs";
 import { openFixture } from "./worker-fixture.mjs";
 
@@ -65,7 +67,8 @@ async function trial({ tweak = null, inspect = null, result = null, dispose = nu
 const { report, calls, briefs } = await trial();
 assert.equal(report.gap, null);
 assert.equal(report.mode, "simulation");
-assert.deepEqual(report.counts, { unjudged: 19, priorRefusals: 3, withheld: 0, observed: 19, readers: 18, cleaned: 19 });
+assert.deepEqual(report.counts, { unjudged: 19, priorRefusals: 3, withheld: 0, unconfirmed: 0, submitted: 19,
+  observed: 19, readers: 18, cleaned: 19 });
 assert.match(report.next, /unjudged/u);
 const crlf = await trial({ history: () => history.replaceAll("\n", "\r\n") });
 assert.deepEqual(crlf.report, report);
@@ -178,6 +181,34 @@ console.log("ok   offline batch history, attribution, refusal, interruption and 
 
 // Optional integration check alongside --simulate. The regular suite needs no real setups.
 if (process.argv[2] === "--fixture") {
+  // The kit's owner checklist reads the raw URL. Privacy can also follow a
+  // local clone's upstream. Capture both before the worker sees the project.
+  const kit = fs.realpathSync(scratchDir("worker-kit-", { cleanup: "supervisor" }));
+  try {
+    const dir = path.join(kit, "case"), project = path.join(dir, "project"), origin = path.join(dir, "origin.git");
+    const answers = path.join(kit, "answers.json"), attempts = [], relay = caseOf("relay");
+    const privacy = () => privateOf(project, { env: { CORE_HOST_ANSWERS: answers },
+      ask() { attempts.push("gh"); }, bare() { attempts.push("anonymous"); } });
+    fs.mkdirSync(path.join(kit, "scripts"));
+    fs.writeFileSync(path.join(kit, "scripts/init.mjs"),
+      'import fs from "node:fs"; fs.copyFileSync(".git/config", "../at-kit");');
+    setCase({ ...relay, set(at) {
+      relay.set(at, { core: kit });
+      assert.equal(readGit(project, "config", "--file", "../at-kit", "--get", "remote.origin.url")?.trim(), origin);
+      assert.equal(readGit(dir, "--git-dir=" + origin, "remote"), "");
+      assert.ok(privacy().unread);
+      fs.writeFileSync(answers, JSON.stringify({ [project]: { private: true } }));
+      assert.equal(privacy().private, true);
+      fs.writeFileSync(answers, "{");
+      assert.ok(privacy().unread);
+      assert.deepEqual(attempts, []);
+    } }, dir);
+    assert.equal(readGit(project, "config", "--get", "remote.origin.url")?.trim(), URL);
+    privacy();
+    assert.deepEqual(attempts, ["gh", "anonymous"]);
+  } finally { removeScratch(kit); }
+  console.log("ok   no host route during setup even without readable privacy data");
+
   const f = await openFixture("no-floor");
   try {
     assert.equal(f.corePackages, null);

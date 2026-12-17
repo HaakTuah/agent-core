@@ -8,7 +8,7 @@ import { readCore } from "../scripts/core-path.mjs";
 import { CORE_ROOT, coreText, readOwn } from "../scripts/own-read.mjs";
 import { RETRIED } from "../scripts/removal-retries.mjs";
 import { guardProcess } from "../scripts/revision.mjs";
-import { ghStandIn, scratchDir } from "../scripts/scratch-core.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
 import { brief, caseOf, fingerprints } from "../scripts/staged.mjs";
 import { OWNER, REPO, URL, branchesOf, github, memoOf, readGit, sealOf } from "../scripts/staged/scratch.mjs";
 import { afresh, refsIn } from "../scripts/staged/scratch-reader.mjs";
@@ -82,10 +82,10 @@ export async function openFixture(name) {
     const dir = path.join(parent, "case"), home = path.join(parent, "home");
     const project = path.join(dir, "project"), origin = path.join(dir, "origin.git");
     fs.mkdirSync(home);
-    // The kit can ask gh and, without a sign-in, fall back to an anonymous host lookup.
+    // Privacy is fixture data. Setup has only a local origin even if this file cannot be read.
     const answers = path.join(parent, "answers.json");
     fs.writeFileSync(answers, JSON.stringify({ [project]: { private: name === "steps" } }));
-    const { env, ghData } = ghStandIn({
+    const env = {
       PATH: [path.dirname(process.execPath), process.env.PATH].join(path.delimiter), SystemRoot: process.env.SystemRoot,
       HOME: home, USERPROFILE: home, TMPDIR: parent, TMP: parent, TEMP: parent, NODE_V8_COVERAGE: undefined,
       CORE_HOST_ANSWERS: answers, CORE_OFFLINE: process.env.CORE_OFFLINE,
@@ -93,8 +93,7 @@ export async function openFixture(name) {
       npm_config_cache: process.env.CORE_OFFLINE ? process.env.npm_config_cache : undefined,
       GIT_ALLOW_PROTOCOL: "file", GIT_NO_LAZY_FETCH: "1", GIT_CONFIG_COUNT: "2",
       GIT_CONFIG_KEY_0: "gc.auto", GIT_CONFIG_VALUE_0: "0", GIT_CONFIG_KEY_1: "maintenance.auto", GIT_CONFIG_VALUE_1: "false",
-    }, parent, origin);
-    fs.writeFileSync(ghData, "{}");
+    };
     const setup = spawnSync(process.execPath, ["scripts/pruning.mjs", "--set", name, dir],
       { cwd: CORE_ROOT, env, encoding: "utf8", timeout: 120000, killSignal: "SIGKILL" });
     // A killed launcher cannot vouch for its descendants. Stop the batch and retain scratch.

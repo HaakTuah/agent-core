@@ -44,7 +44,7 @@ import * as outsider from "./staged/outsider.mjs";
 import * as redMain from "./staged/red-main.mjs";
 import * as relay from "./staged/relay.mjs";
 import * as review from "./staged/review.mjs";
-import { OWNER, REPO, Unreadable, folderFit, memo, memoOf, seal, sealOf } from "./staged/scratch.mjs";
+import { OWNER, REPO, URL, Unreadable, folderFit, memo, memoOf, seal, sealOf } from "./staged/scratch.mjs";
 import * as secret from "./staged/secret.mjs";
 import * as stackChoice from "./staged/stack-choice.mjs";
 import * as steps from "./staged/steps.mjs";
@@ -106,6 +106,9 @@ export function setCase(c, dir, opts = {}) {
   const core = opts.core ?? ROOT;
   const commit = opts.at ?? gitExec(["-C", core, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   c.set(dir, opts);
+  // Only now expose the synthetic GitHub address. The kit's owner checklist and
+  // privacy check (also used by steps) must never ask gh or the anonymous API.
+  gitExec(["remote", "set-url", "origin", URL], { cwd: path.join(dir, "project") });
   seal(dir);
   memo(dir, "meta", { case: c.name, commit, rules: fingerprints(c, core, commit) });
   return brief(c, dir);

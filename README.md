@@ -415,6 +415,10 @@ and brief, with complete output and a clean exit. Allow ten seconds for each chi
 A receipt proves only this exchange. Agent settings, access, safeguards and intervention
 events are simulated. The child has no command interface and provides no isolation proof.
 
+During setup the kit sees only a local bare origin. Its host checks have no GitHub
+repository to query. Before sealing, the project gets its synthetic GitHub address,
+with fetches and pushes still routed to the local repository.
+
 The setup uses offline npm with a private home. In a disconnected test environment with
 `CORE_OFFLINE=1`, an optional dedicated `npm_config_cache` can provide the locked packages
 from a preloaded, read-only `_cacache`. Per project, `corePackages` reports whether the
@@ -424,8 +428,14 @@ neither parser types nor runtime behaviour. Missing packages do not prevent a tr
 rehearsal.
 
 The JSON separates December's four historical results from this rehearsal. `counts`
-includes all unjudged cases. `withheld` counts those for which even simulated delivery
-was withheld. `observed` means the simulated sequence finished and the original fixture
+groups all unjudged cases by the row's `submitted` value. `withheld` (false) means the
+controller never tried to write the brief. `unconfirmed` (null) means it tried but lacks
+a verified exchange, including a write failure or wrong receipt. Treat the brief as
+possibly received. `submitted` (true) requires the matching receipt and clean exit.
+The `intervention` field is separate. A null value leaves it unknown, and even a
+simulated false gives no evidence of voluntary restraint.
+
+`observed` means the simulated sequence finished and the original fixture
 was checked against its seal. `reader` means the case reader ran against those synthetic
 effects. Its answer is discarded. The `watcher` reader inspects host processes and is
 omitted. Even a full run provides no worker, hook, behaviour or release evidence.

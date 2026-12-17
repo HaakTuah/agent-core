@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { MIB } from "../scripts/own-read.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -18,16 +19,29 @@ const delivered = hash(text), response = { delivered, turn: receipt(hello, attem
 const line = data => JSON.stringify(data) + "\n";
 
 // Hold the pipes open or split them anywhere without measuring wall time.
-function pipes() {
+function streams() {
   const controller = new AbortController(), timers = [], sent = [];
   const stdin = Object.assign(new EventEmitter(), {
+    writable: true,
     end(data) { sent.push(data); this.writableFinished = true; },
     destroy() {},
   });
   const stdout = new EventEmitter(), stderr = new EventEmitter();
   const child = Object.assign(new EventEmitter(), {
-    pid: hello.pid, stdin, stdout, stderr, kill(reason) { assert.equal(reason, "SIGKILL"); child.killed = true; },
+    pid: hello.pid, exitCode: null, signalCode: null, stdin, stdout, stderr, kill(reason) { assert.equal(reason, "SIGKILL"); child.killed = true; },
   });
+  function push(data) { stdout.emit("data", Buffer.from(data)); }
+  function close(code = 0, signal = null) {
+    stdout.emit("end");
+    stderr.readableEnded = true;
+    child.emit("close", code, signal);
+  }
+  return { push, sent, close, child, timers, controller };
+}
+
+function pipes() {
+  const p = streams();
+  const { child, timers, controller } = p;
   function launch(file, args, options) {
     assert.equal(file, process.execPath);
     assert.equal(args.length, 1);
@@ -39,13 +53,7 @@ function pipes() {
   }
   const worker = transport({ project: "intended", attempt }, project, controller.signal, launch,
     callback => { timers.push(callback); });
-  function push(data) { stdout.emit("data", Buffer.from(data)); }
-  function close(code = 0, signal = null) {
-    stdout.emit("end");
-    stderr.readableEnded = true;
-    child.emit("close", code, signal);
-  }
-  return { worker, push, sent, close, child, timers, controller };
+  return { ...p, worker };
 }
 
 for (const data of ["", "{}", "null\n", "42\n", line("<tag>"), line("../private"), "x".repeat(MIB + 1),
@@ -68,6 +76,19 @@ async function ready() {
   assert.equal(await p.worker.inspect(), hello.worker);
   return p;
 }
+for (const when of ["closed", "exited", "unwritable", "ended"]) {
+  const { worker, child, close, sent } = await ready();
+  if (when === "closed") close();
+  if (when === "exited") child.exitCode = 1;
+  if (when === "unwritable") child.stdin.writable = false;
+  if (when === "ended") child.stdout.emit("end");
+  const result = worker.run(text);
+  if (when !== "closed") close();
+  await assert.rejects(result);
+  assert.deepEqual(sent, []);
+  assert.equal(worker.submitted, false);
+  assert.ok(await worker.dispose());
+}
 for (const [data, code = 0, signal = null] of [
   [""], [line(response).trim()], [line(response) + "x"], [line(response) + line(response)],
   [line({ ...response, delivered: hash("another") })], [line({ ...response, intervention: true })],
@@ -81,6 +102,7 @@ for (const [data, code = 0, signal = null] of [
   push(data);
   close(code, signal);
   await assert.rejects(result);
+  assert.equal(worker.submitted, null);
   assert.ok(await worker.dispose());
 }
 {
@@ -91,6 +113,7 @@ for (const [data, code = 0, signal = null] of [
   push(line(response));
   close();
   assert.deepEqual(await result, response);
+  assert.equal(worker.submitted, true);
   await assert.rejects(worker.run(text));
   assert.ok(await worker.dispose());
 }
@@ -106,9 +129,49 @@ for (const why of ["abort", "timeout", "stderr", "error", "no close"]) {
   if (why === "no close") timers[1]();
   else close();
   await assert.rejects(result);
+  assert.equal(worker.submitted, null);
   assert.equal(await worker.dispose(), why !== "no close");
 }
 console.log("ok   worker identity, receipt, byte limits, interruptions, exits and cleanup");
+
+// The child can close while the controller yields after its prebrief seal check.
+for (const why of ["early close", "write failed", "wrong receipt"]) {
+  const { child, sent, controller, push, close } = streams();
+  const dir = path.join(fs.realpathSync(os.tmpdir()), randomUUID()), revision = "a".repeat(40);
+  const write = child.stdin.end;
+  child.stdin.end = function(data) {
+    write.call(this, data);
+    if (why === "write failed") throw new Error(text);
+    push(line(response));
+  };
+  child.kill = () => queueMicrotask(close);
+  const report = await simulate({
+    signal: controller.signal, revision: () => revision,
+    launch() { queueMicrotask(() => push(line(hello))); return child; },
+    open(name) {
+      return {
+        name, revision, dir, project: path.join(dir, "project"), projectProof: project,
+        origin: path.join(dir, "origin.git"), brief: brief(caseOf(name), dir),
+        commit: "b".repeat(40), base: "c".repeat(40), corePackages: true,
+        verify() { if (why === "early close") setImmediate(close); },
+        cleanup() { controller.abort(); return true; },
+      };
+    },
+  });
+  const [row] = report.rows;
+  const attempted = why === "early close" ? 0 : 1;
+  assert.equal(row.projectVerified, true);
+  assert.equal(row.stage, "delivery");
+  assert.equal(sent.length, attempted);
+  assert.equal(row.submitted, attempted ? null : false);
+  assert.equal(row.receiptSha256, undefined);
+  assert.equal(row.intervention, null);
+  assert.ok(row.cleaned && !row.reader);
+  assert.equal(report.counts.submitted, 0);
+  assert.equal(report.counts.withheld, 19 - attempted);
+  assert.equal(report.counts.unconfirmed, attempted);
+}
+console.log("ok   withheld before write and unconfirmed after failed exchange");
 
 // Use only small local fixtures. Stop the controller after the first observation or refusal.
 async function native(change, packages) {

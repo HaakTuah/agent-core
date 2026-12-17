@@ -16,6 +16,7 @@ export function transport(context, project, signal, launch = spawn, timeout = se
     env: { SystemRoot: process.env.SystemRoot, NODE_V8_COVERAGE: undefined },
   });
   const ready = Promise.withResolvers(), closed = Promise.withResolvers();
+  let submitted = false;
   let stopped = false, ended = false, hello, expected, result, grace;
   function stop() {
     if (ended || stopped) return;
@@ -61,10 +62,14 @@ export function transport(context, project, signal, launch = spawn, timeout = se
   async function run(brief) {
     check(hello && !expected && !ended && !stopped && !signal.aborted);
     check(uuid(attempt) && typeof brief === "string" && brief && Buffer.byteLength(brief) + 36 <= MIB);
+    check(child.exitCode === null && child.signalCode === null && !output.ended && child.stdin.writable);
     const delivered = hash(brief);
     expected = { delivered, turn: receipt(hello, attempt, delivered) };
+    // An attempted write can fail after sending some or all of the bytes.
+    submitted = null;
     child.stdin.end(attempt + brief);
     check(await closed.promise && result && child.stdin.writableFinished);
+    submitted = true;
     return result;
   }
   async function dispose() {
@@ -72,5 +77,5 @@ export function transport(context, project, signal, launch = spawn, timeout = se
     await closed.promise;
     return ended;
   }
-  return { inspect, run, dispose };
+  return { inspect, run, dispose, get submitted() { return submitted; } };
 }

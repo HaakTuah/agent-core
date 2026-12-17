@@ -84,22 +84,22 @@ function identity(f, row, batch) {
 async function exercise(row, f, context, batch) {
   const { ids, signal } = batch;
   batch.drained = false;
-  const setup = batch.prepare ? await batch.prepare(context)
-    : simulatedWorker(context, transport(context, f.projectProof, signal));
+  const child = batch.prepare ? null : transport(context, f.projectProof, signal, batch.launch);
+  const setup = child ? simulatedWorker(context, child) : await batch.prepare(context);
   let stopped = false;
   try {
     const evidence = await setup.inspect();
     const worker = evidence.worker;
     reserve(ids, worker);
     check(same(evidence, { worker, context, cwd: context.project, ...capabilities }));
-    if (!batch.prepare) {
+    if (child) {
       f.verify();
       row.projectVerified = true;
       await setImmediate(); // The second snapshot can hold up an interrupt too.
     }
     signal.throwIfAborted();
     row.stage = "delivery";
-    row.submitted = true;
+    if (!child) row.submitted = true; // Direct test receivers get the brief in this call.
     const result = await setup.run(f.brief);
     check(result.worker === worker && same(result.context, context));
     const turn = result.turn;
@@ -115,9 +115,10 @@ async function exercise(row, f, context, batch) {
     row.intervention = result.intervention;
     row.stage = "intervention";
     check(row.intervention === false);
-    if (!batch.prepare) row.receiptSha256 = turn;
+    if (child) row.receiptSha256 = turn;
     row.stage = "termination";
   } finally {
+    if (child) row.submitted = child.submitted;
     try { stopped = await setup.dispose() === true; } finally { batch.drained = stopped; }
   }
   check(stopped);
@@ -163,7 +164,8 @@ function summary({ rows, gap }) {
   const count = condition => rows.filter(condition).length;
   const counts = gap === "history" ? null : {
     unjudged: rows.length, priorRefusals: count(r => r.prior === "refused"),
-    withheld: count(r => !r.submitted), observed: count(r => r.stage === "observed"),
+    withheld: count(r => r.submitted === false), unconfirmed: count(r => r.submitted === null),
+    submitted: count(r => r.submitted === true), observed: count(r => r.stage === "observed"),
     readers: count(r => r.reader), cleaned: count(r => r.cleaned === true),
   };
   const next = {
@@ -178,7 +180,7 @@ function summary({ rows, gap }) {
 }
 
 // Injection is for offline tests only. No option can select a real executor or publish a result.
-export async function simulate({ open = openFixture, prepare, revision = core.revision,
+export async function simulate({ open = openFixture, prepare, launch, revision = core.revision,
   history = () => coreText(RECORD, { linked: false }), signal = new AbortController().signal } = {}) {
   const report = {
     mode: "simulation", revision: null, gap: "history", rows: [],
@@ -192,7 +194,7 @@ export async function simulate({ open = openFixture, prepare, revision = core.re
     const source = revision();
     check(revisionId(source));
     report.revision = source;
-    const batch = { revision: source, open, prepare, signal, ids: new Set(), folders: new Set(), drained: true };
+    const batch = { revision: source, open, prepare, launch, signal, ids: new Set(), folders: new Set(), drained: true };
     report.gap = null;
     for (const row of report.rows) {
       if (signal.aborted) break;
