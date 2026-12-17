@@ -170,7 +170,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      which it is left unread, and the first 100 edits of its history, and for the lease 16 MB of an answer, 10 pages of
      30 comments from the newest, 4,000 characters of a comment's body, past which each is unread, and 60 s a call;
      `scripts/lease-builder-starts.mjs` reads those same bounded comments once for a `new-lane.mjs` sample, with one
-     open owner-account lease among the first 100 issues in its query. It takes only a matching positive safe PR
+     open lease with a valid owner-account login among the first 100 issues in its query. It checks page counts and
+     host comment times before using the history. It takes only a matching positive safe PR
      number (at most 16 digits) and a validated ISO time from the leading start records in an unedited owner-account
      comment. Lease timing is optional and a start inconsistent with host times is dropped;
      with the lease's sessions, the checkout's commits that name one, by the reader of the orchestrator's own commits

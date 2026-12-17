@@ -215,20 +215,23 @@ function finishAhead(window, remaining, turn) {
   return (end * 10 + remaining * size) / 10;
 }
 
+const lowerTenth = n => Math.floor(n * 10) / 10;
+const hasDraftFloor = ({ built, starts }) => built.length > (starts?.times.size ?? 0);
+
 function timing(v, work, m) {
-  const turn = medianOf(m.minutes), lane = v.lane ?? medianOf(m.built);
+  const floor = hasDraftFloor(m), turn = medianOf(m.minutes);
+  const lane = v.lane ?? medianOf(m.built, floor ? lowerTenth : undefined);
   const arrival = v.mergeWindow?.start ?? (earliestMerge(v, lane) || null);
   const remaining = work.merge.unknown + (work.observed ? 0 : work.shared);
   const ahead = turn > 0 ? finishAhead(v.mergeWindow, remaining, turn) : null;
   const wait = turn > 0 ? `${remaining} × ${turn} min a merge (median of ${m.read})${v.mergeWindow ? " around existing bookings" : ""} = ${ahead} min ahead` : "merge time unknown";
-  const duration = v.lane ? `${lane} min to ready (--lane)` : measuredDuration(lane, m);
+  const duration = v.lane ? `${lane} min to ready (--lane)` : measuredDuration(lane, floor, m.starts);
   return { arrival, ahead, text: `${wait}, ${duration}${v.mergeWindow ? `. ${work.merge.text}` : ""}` };
 }
 
-function measuredDuration(lane, { built, starts }) {
+function measuredDuration(lane, floor, starts) {
   if (lane === null) return "lane time unknown";
-  const floor = built.length > (starts?.times.size ?? 0);
-  const duration = floor ? `at least ${medianOf(built, n => Math.floor(n * 10) / 10)} min to ready` : `${lane} min to ready`;
+  const duration = `${floor ? "at least " : ""}${lane} min to ready`;
   const sources = floor ? ["draft opening where start unknown"] : [];
   if (starts) {
     const named = [...starts.times].sort(([a], [b]) => a - b).map(([n, start]) => `#${n} ${new Date(start).toISOString()}`);
