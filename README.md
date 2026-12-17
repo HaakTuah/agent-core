@@ -444,6 +444,16 @@ is mounted from scratch, read-only. Node, system libraries and the fixed reader 
 are mounted separately. The reader checks an empty temporary home, its environment
 and write denial on the case, project, local origin and stand-in directory.
 
+In this mode the two controls each get a separate fixed child before the controller
+push. The same isolation checks apply. The launcher also mounts `/usr/bin/git` and
+`/bin/sh` read-only and makes one new, empty file in the control project writable.
+The child receives a challenge and the sealed commit ID. It reads `main` through
+the local `origin`, checks the pinned stand-ins' `session list` and `gh auth` replies,
+and writes its 64-byte receipt to that file. The controller sets `childAccess` only
+after confirming the exit, receipt, original file identity and unchanged fixture seal.
+Failure at `access` stops the batch before any case delivery. The 19 case readers
+keep their read-only mounts. This probe gives no evidence of worker push access.
+
 Before delivery the controller matches the launcher's private status pipe to the
 reader's PID, Node executable, working directory and private mount, PID, IPC and
 network namespaces. It checks the visible root and path to the case, zero effective

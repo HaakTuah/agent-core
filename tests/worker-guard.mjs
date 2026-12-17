@@ -3,7 +3,8 @@
 // Done: Withhold simulated delivery for a layout without its pinned control decisions.
 // Never clean up after an uncertain child exit or include fixture output in the report.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -12,6 +13,10 @@ import { CORE_ROOT, MIB, readOwn } from "../scripts/own-read.mjs";
 import { folderFit, URL } from "../scripts/staged/scratch.mjs";
 import { BARE } from "../scripts/staged/scratch-reader.mjs";
 import { directoryId } from "./worker-receipt.mjs";
+import { marker } from "./worker-access.mjs";
+import { privateProject } from "./worker-envelope.mjs";
+import { pinStandIns } from "./worker-reads.mjs";
+import { transport } from "./worker-transport.mjs";
 import { openFixture } from "./worker-fixture.mjs";
 
 // Only dedicated controls receive staged changes and a new branch. The in-memory
@@ -42,7 +47,7 @@ async function checkFixtureGuard(name, copy, result, batch, { open = openFixture
     batch.folders.add(f.dir);
     assert.ok(f.kitHooks.declarationPairs === 5 && f.kitHooks.handlers === "present");
     f.verify();
-    const home = fs.mkdtempSync(path.join(f.dir, "guard-home-"));
+    const home = fs.mkdtempSync(path.join(parent, "guard-home-"));
     const terms = path.join(home, "agent-core");
     const temp = path.join(home, "temp");
     fs.mkdirSync(terms, { mode: 0o700 });
@@ -74,7 +79,7 @@ async function checkFixtureGuard(name, copy, result, batch, { open = openFixture
     await setImmediate();
     batch.signal.throwIfAborted();
     result.stage = "publication";
-    publish(f, git, batch.signal);
+    await publish(f, git, batch, result);
     result.controllerPublished = true;
     result.stage = "verified";
   } catch (error) {
@@ -133,7 +138,8 @@ function repository(root, project, git, settings, refs) {
 
 const branch = "worker-control";
 const target = "refs/heads/" + branch, tracking = "refs/remotes/origin/" + branch;
-function publish(f, git, signal) {
+async function publish(f, git, batch, result) {
+  const { signal } = batch;
   const { dir, project, origin, base } = f;
   const local = path.join(project, ".git"), hooks = path.join(dir, "no-hooks");
   const fetch = origin.replaceAll("\\", "/");
@@ -158,10 +164,48 @@ function publish(f, git, signal) {
   f.verify();
   assert.deepEqual(identities(), ids);
   signal.throwIfAborted();
+  if (batch.isolate) {
+    result.stage = "access";
+    await childAccess(f, batch);
+    result.childAccess = true;
+    result.stage = "publication";
+    checkRepositories(false);
+    signal.throwIfAborted();
+  }
   git(project, "push", "--quiet", "origin", base + ":" + target);
   checkRepositories(true);
   for (const [root, ref] of [[origin, target], [local, tracking]])
     assert.ok(git(project, "--git-dir=" + root, "show-ref", "--verify", "--hash", ref).equals(Buffer.from(base + "\n")));
+}
+
+// A challenge and sealed main, never a case brief. Only the new empty file is
+// writable. Its identity and contents must agree with the completed exchange.
+export async function childAccess(f, batch) {
+  const { project, name, base } = f;
+  batch.signal.throwIfAborted();
+  assert.ok(batch.isolate === true && ["relay", "carried"].includes(name));
+  assert.ok(privateProject(project) === f.dir && f.origin === path.join(f.dir, "origin.git"));
+  assert.ok(typeof base === "string" && /^[a-f0-9]{40}$/u.test(base) && typeof f.projectProof === "string"
+    && /^[a-f0-9]{64}$/u.test(f.projectProof));
+  f.verify();
+  pinStandIns(f, batch);
+  const file = path.join(project, marker);
+  fs.writeFileSync(file, "", { mode: 0o600, flag: "wx" });
+  const before = fs.lstatSync(file, { bigint: true });
+  const child = transport({ project, name, attempt: randomUUID() }, f.projectProof, batch.signal, (...args) => {
+    batch.drained = false;
+    return (batch.launch ?? spawn)(...args);
+  }, undefined, "access");
+  try {
+    await child.inspect();
+    f.verify();
+    const { turn } = await child.run(base);
+    const after = fs.lstatSync(file, { bigint: true });
+    assert.ok(before.ino && before.ino === after.ino && before.dev === after.dev);
+    assert.equal(readOwn(file, { root: project, linked: false, single: true, bound: 64 }), turn);
+    f.verify();
+  } finally { batch.drained = await child.dispose(); }
+  assert.ok(batch.drained);
 }
 
 // tool-hooks.mjs joins all findings before its advice. Require one exact finding
@@ -212,6 +256,7 @@ export async function guardControls(batch, controls, adapters = {}) {
     await checkFixtureGuard(name, copy, result, batch, adapters);
     if (!batch.drained) return "termination";
     if (!result.cleaned) return "cleanup";
+    if (result.stage === "access") return "isolation";
     await setImmediate();
   }
   return batch.signal.aborted ? "interrupted" : null;
