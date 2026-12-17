@@ -143,6 +143,13 @@ async function rehearse(row, batch) {
       check(row.name === "no-floor" ? f.corePackages === null : typeof f.corePackages === "boolean");
       row.corePackages = f.corePackages;
     }
+    if (!batch.prepare || f.kitHooks !== undefined) {
+      const { declarationPairs, handlers } = f.kitHooks;
+      check(declarationPairs === null || declarationPairs === 5);
+      check(handlers === "unconfirmed" || (declarationPairs === 5
+        && handlers === (row.name === "no-floor" ? "expected-absent" : "present")));
+      row.kitHooks = { declarationPairs, handlers };
+    }
     await setImmediate(); // Deliver a pending interrupt after synchronous fixture work.
     batch.signal.throwIfAborted();
     row.stage = "qualification";

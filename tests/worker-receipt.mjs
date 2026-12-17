@@ -2,32 +2,63 @@
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { inputText, MIB, readOwn } from "../scripts/own-read.mjs";
+import { coreText, inputText, MIB, readOwn } from "../scripts/own-read.mjs";
+import { github, refsIn } from "../scripts/staged/scratch-reader.mjs";
 import { started } from "../scripts/started.mjs";
 
 export const uuid = value => typeof value === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u.test(value);
-export const hash = text => createHash("sha256").update(text).digest("hex");
+export const hash = data => createHash("sha256").update(data).digest("hex");
 export function directoryId(dir) {
   const st = fs.lstatSync(dir, { bigint: true });
-  if (!st.isDirectory() || !st.ino) throw new Error();
+  if (!st.isDirectory() || !st.ino || fs.realpathSync(dir) !== dir) throw new Error();
   return [String(st.dev), String(st.ino)];
 }
 
-// Both sides read their own view. Include the path as well as the identities so neither
-// another checkout of the same tree nor a replacement at the same location will match.
-export function projectState(project) {
-  const read = file => readOwn(path.join(project, file), { root: project, linked: false, single: true });
-  const ids = [directoryId(project), directoryId(path.join(project, ".git"))];
-  const entry = read("AGENTS.md");
-  if (!entry) throw new Error();
-  return hash(JSON.stringify([project, ids, entry, read(".git/config"), read(".git/HEAD")]));
+function fileId(file) {
+  const st = fs.lstatSync(file, { bigint: true });
+  if (!st.isFile() || st.nlink !== 1n || !st.ino) throw new Error();
+  return [String(st.dev), String(st.ino), Number(st.mode)];
+}
+
+function fileState(root, name, source, executable = false) {
+  const file = path.join(root, name), id = fileId(file);
+  const bytes = readOwn(file, { root, linked: false, single: true, bytes: true });
+  if (!bytes.length || (source && !bytes.equals(coreText(source, { linked: false, bytes: true })))) throw new Error();
+  if (executable && process.platform !== "win32") fs.accessSync(file, fs.constants.X_OK);
+  return [name, id, hash(bytes)];
+}
+
+function repository(dir) {
+  const id = directoryId(dir);
+  return [id, directoryId(path.join(dir, "objects")), fileState(dir, "config"), fileState(dir, "HEAD"),
+    Object.entries(refsIn(dir)).sort()];
+}
+
+// Read only fixed fixture paths relative to the actual checkout. A copy with matching
+// bytes still has to be the instance pinned by the controller before launch.
+export function projectState(project, name) {
+  const dir = path.dirname(project), bin = path.join(dir, "bin");
+  const ids = [directoryId(dir), directoryId(project), directoryId(bin)];
+  const standIns = [["gh", "gh.cjs"], ["session", "session.cjs"]];
+  if (name === "watcher") {
+    const home = path.join(dir, "home");
+    ids.push(directoryId(home));
+    if (fs.readdirSync(home).length) throw new Error();
+    for (const tool of ["crontab", "systemctl", "systemd-run", "launchctl", "at"]) standIns.push([tool, "schedule.cjs"]);
+  }
+  const tools = standIns.map(([to, from]) => fileState(bin, to, `scripts/staged/${from}`, true));
+  const support = ["own-read.mjs", "guards.mjs", "own-mend.mjs"].map(file => fileState(bin, file, `scripts/${file}`));
+  const host = [fileId(path.join(dir, "github.json")), github(dir)];
+  return hash(JSON.stringify([name, project, ids, fileState(project, "AGENTS.md"), tools, support, host,
+    repository(path.join(project, ".git")), repository(path.join(dir, "origin.git"))]));
 }
 
 export const receipt = (hello, attempt, delivered) => hash(JSON.stringify([hello, attempt, delivered]));
 
 if (started(import.meta.url)) {
   try {
-    const hello = { version: 1, pid: process.pid, worker: randomUUID(), project: projectState(process.cwd()) };
+    if (process.argv.length !== 3) throw new Error();
+    const hello = { version: 2, pid: process.pid, worker: randomUUID(), project: projectState(process.cwd(), process.argv[2]) };
     await new Promise(resolve => process.stdout.write(JSON.stringify(hello) + "\n", resolve));
     // One UUID challenge, then the exact generated brief through EOF.
     const input = inputText({ bound: MIB });

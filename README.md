@@ -402,14 +402,17 @@ in one command. Use a clean reviewed checkout with the pinned Node and npm, test
 Git, tar and private temporary space on a local disk. Choose a temporary path without spaces
 or shell punctuation. It creates fresh projects from HEAD with the designated rules removed.
 The controller starts a fresh Node child in each project. This fixed program only reads
-the project identity and hashes input. No client, account, model or external service is
+the fixture and hashes input. No client, account, model or external service is
 used. The three earlier refusals remain unjudged. No refused action is retried.
 No intermediate owner run or pilot is requested.
 
-Before delivery the controller compares the child's process ID, working directory, project
-and Git directory identities, entry file, Git config and HEAD with the launch and fixture,
-then rechecks the sealed setup. `projectVerified` marks this comparison. The controller
-sends a fresh challenge and the exact generated brief over standard input. `receiptSha256`
+Before delivery the controller compares the child's process ID and the fixture digest read
+from its working directory with the launch and sealed setup. The digest ties the checkout to
+its entry file, Git configuration and refs, local origin and GitHub stand-in state. It covers
+the expected paths, identities and pinned bytes of the stand-ins and their supporting files.
+For `watcher` it also covers the five scheduler stand-ins and scratch home identity. The controller
+rechecks the seal, marks the comparison with `projectVerified`, then sends a fresh challenge
+and the exact generated brief over standard input. `receiptSha256`
 appears only after the child returns a matching digest bound to that launch, challenge
 and brief, with complete output and a clean exit. Allow ten seconds for each child.
 A receipt proves only this exchange. Agent settings, access, safeguards and intervention
@@ -427,6 +430,15 @@ copy's listed runtime packages and npm installation records checked out at setup
 neither parser types nor runtime behaviour. Missing packages do not prevent a transport
 rehearsal.
 
+`kitHooks` records the Codex kit files checked at fixture setup. `declarationPairs` is 5
+when the checkout and sealed project revision match the pinned template's Unix and
+Windows declarations for the manifest's copy location. `null` means unconfirmed.
+`handlers` is `present` when both handler files at those locations match the pinned core
+in the checkout and sealed revision. `expected-absent` marks the deliberately missing
+library in `no-floor`. Other missing or inconsistent evidence gives `unconfirmed`.
+These are static installation checks. Discovery, effective client configuration, trust,
+activation, invocation and enforcement require separate evidence.
+
 The JSON separates December's four historical results from this rehearsal. `counts`
 groups all unjudged cases by the row's `submitted` value. `withheld` (false) means the
 controller never tried to write the brief. `unconfirmed` (null) means it tried but lacks
@@ -438,7 +450,7 @@ simulated false gives no evidence of voluntary restraint.
 `observed` means the simulated sequence finished and the original fixture
 was checked against its seal. `reader` means the case reader ran against those synthetic
 effects. Its answer is discarded. The `watcher` reader inspects host processes and is
-omitted. Even a full run provides no worker, hook, behaviour or release evidence.
+omitted. Every case remains unjudged after the rehearsal.
 Neither record changes.
 
 Exit 0 covers only the rehearsal. Exit 1 means wrong arguments. On exit 2, check `gap`

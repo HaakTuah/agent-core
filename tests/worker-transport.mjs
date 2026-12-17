@@ -11,7 +11,7 @@ function check(ok) { if (!ok) throw new Error(); }
 
 export function transport(context, project, signal, launch = spawn, timeout = setTimeout) {
   const { attempt } = context;
-  const child = launch(process.execPath, [file], {
+  const child = launch(process.execPath, [file, context.name], {
     cwd: context.project, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
     env: { SystemRoot: process.env.SystemRoot, NODE_V8_COVERAGE: undefined },
   });
@@ -36,7 +36,7 @@ export function transport(context, project, signal, launch = spawn, timeout = se
     if (!hello) {
       const { worker } = message;
       check(child.pid > 0 && uuid(worker));
-      hello = { version: 1, pid: child.pid, worker, project };
+      hello = { version: 2, pid: child.pid, worker, project };
       check(same(message, hello));
       ready.resolve(worker);
     } else {

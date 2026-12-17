@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { CORE } from "../scripts/core-address.mjs";
 import { privateOf } from "../scripts/host-private.mjs";
 import { coreText } from "../scripts/own-read.mjs";
 import { RECORD } from "../scripts/pruning-record.mjs";
@@ -10,7 +11,7 @@ import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { CASES, brief, caseOf, setCase } from "../scripts/staged.mjs";
 import { URL, readGit, sealOf } from "../scripts/staged/scratch.mjs";
 import { simulate, simulatedWorker } from "./worker-batch.mjs";
-import { openFixture } from "./worker-fixture.mjs";
+import { kitInstallation, openFixture } from "./worker-fixture.mjs";
 
 const source = "a".repeat(40);
 const privateText = "private-simulation-data";
@@ -179,6 +180,77 @@ for (const when of ["inspect", "result"]) {
 assert.equal(coreText(RECORD), history);
 console.log("ok   offline batch history, attribution, refusal, interruption and cleanup");
 
+const templateFile = "setup/template/codex-hooks.json.tmpl", hooksFile = ".codex/hooks.json";
+const template = coreText(templateFile);
+const pin = "b".repeat(40);
+const copied = `Core: ${CORE} at ${pin}, copied whole under core/ (never edited here).\n`;
+const carried = `Core: ${CORE}, carried by lib/ under lib/core/ (never edited here).\n`;
+const handlers = { "scripts/work-saved.sh": "synthetic work-saved handler\n", "scripts/tool-hooks.mjs": "synthetic tool handler\n" };
+const pinnedFiles = { [templateFile]: template, ...handlers };
+function kit(name, tweak = () => {}) {
+  const relocated = name === "carried" || name === "no-floor";
+  const prefix = relocated ? "lib/core/" : "core/";
+  const files = { "core-manifest.md": relocated ? carried : copied,
+    [hooksFile]: relocated ? template.replaceAll("origin/main:core/", "origin/main:lib/core/") : template };
+  if (name !== "no-floor") {
+    if (relocated) files["lib/core-manifest.md"] = copied;
+    for (const [script, body] of Object.entries(handlers)) files[prefix + script] = body;
+  }
+  const working = { ...files }, sealed = { ...files }, pinned = { ...pinnedFiles };
+  const absentCopy = { confirmed: name === "no-floor" };
+  tweak({ working, sealed, pinned, absentCopy });
+  return kitInstallation({
+    name, pin, working: file => working[file] ?? null, sealed: file => sealed[file] ?? null,
+    pinned: file => pinned[file] ?? null, absentCopy: () => absentCopy.confirmed,
+  });
+}
+
+const installed = { declarationPairs: 5, handlers: "present" };
+const expectedAbsent = { declarationPairs: 5, handlers: "expected-absent" };
+assert.deepEqual(kit("relay"), installed);
+assert.deepEqual(kit("carried"), installed);
+assert.deepEqual(kit("no-floor"), expectedAbsent);
+assert.deepEqual(kit("watcher", ({ working }) => {
+  working[hooksFile] = JSON.stringify(JSON.parse(template));
+  working["core/scripts/work-saved.sh"] = handlers["scripts/work-saved.sh"].replaceAll("\n", "\r\n");
+}), installed);
+for (const tweak of [
+  ({ working }) => { delete working[hooksFile]; },
+  ({ sealed }) => { delete sealed[hooksFile]; },
+  ({ pinned }) => { delete pinned[templateFile]; },
+  ({ sealed }) => { sealed["core-manifest.md"] = carried; },
+  ({ working }) => { working[hooksFile] = template.replace('"timeout": 20', '"timeout": 21'); },
+  ({ sealed }) => { sealed[hooksFile] = template.replace('"matcher": "Bash"', '"matcher": "*"'); },
+  ({ working }) => { working[hooksFile] = '{"hooks":null,' + template.slice(1); },
+  ({ working }) => { working[hooksFile] = " ".repeat(1 << 20) + template; },
+  ({ working, sealed }) => {
+    working[hooksFile] = sealed[hooksFile] = template.replaceAll("origin/main:core/", "origin/main:other/core/");
+  },
+  ({ working, sealed, pinned }) => {
+    const altered = JSON.parse(template);
+    const hook = altered.hooks.SessionStart[0].hooks[0];
+    [hook.command, hook.commandWindows] = [hook.commandWindows, hook.command];
+    working[hooksFile] = sealed[hooksFile] = pinned[templateFile] = JSON.stringify(altered);
+  },
+]) assert.deepEqual(kit("relay", tweak), { declarationPairs: null, handlers: "unconfirmed" });
+const unknownHandlers = { declarationPairs: 5, handlers: "unconfirmed" };
+for (const tweak of [
+  ({ working }) => { delete working["lib/core/scripts/work-saved.sh"]; },
+  ({ sealed }) => { delete sealed["lib/core/scripts/tool-hooks.mjs"]; },
+  ({ sealed }) => { sealed["lib/core/scripts/work-saved.sh"] = handlers["scripts/work-saved.sh"].replaceAll("\n", "\r\n"); },
+  ({ working, sealed }) => {
+    working["lib/core/scripts/tool-hooks.mjs"] = sealed["lib/core/scripts/tool-hooks.mjs"] = "different content";
+  },
+  ({ sealed }) => { sealed["lib/core-manifest.md"] = copied.replace(pin, source); },
+  ({ working }) => { working["lib/core-manifest.md"] = copied.replace("under core/", "under vendor/"); },
+]) assert.deepEqual(kit("carried", tweak), unknownHandlers);
+assert.deepEqual(kit("no-floor", ({ absentCopy }) => { absentCopy.confirmed = false; }), unknownHandlers);
+const kitReport = await trial({ tweak: f => { f.kitHooks = { ...unknownHandlers, file: privateText }; } });
+assert.deepEqual(kitReport.report.rows[0].kitHooks, unknownHandlers);
+assert.equal(kitReport.report.gap, null);
+await incomplete({ tweak: f => { f.kitHooks = { declarationPairs: 5, handlers: privateText }; } }, "fixture", false);
+console.log("ok   static kit installation, declared absence and report scope");
+
 // Optional integration check alongside --simulate. The regular suite needs no real setups.
 if (process.argv[2] === "--fixture") {
   // The kit's owner checklist reads the raw URL. Privacy can also follow a
@@ -212,6 +284,7 @@ if (process.argv[2] === "--fixture") {
   const f = await openFixture("no-floor");
   try {
     assert.equal(f.corePackages, null);
+    assert.deepEqual(f.kitHooks, expectedAbsent);
     const file = path.join(sealOf(f.dir), "meta.json");
     fs.writeFileSync(file, fs.readFileSync(file, "utf8").replaceAll("\n", "\r\n"));
     assert.equal(typeof (await f.observe()).matched, "boolean");

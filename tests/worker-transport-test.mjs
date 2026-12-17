@@ -5,7 +5,7 @@ import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { MIB } from "../scripts/own-read.mjs";
+import { coreText, MIB } from "../scripts/own-read.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { brief, caseOf } from "../scripts/staged.mjs";
 import { simulate } from "./worker-batch.mjs";
@@ -13,10 +13,11 @@ import { hash, projectState, receipt } from "./worker-receipt.mjs";
 import { transport } from "./worker-transport.mjs";
 
 const attempt = randomUUID(), project = hash("intended project");
-const hello = { version: 1, pid: 1234, worker: randomUUID(), project };
+const hello = { version: 2, pid: 1234, worker: randomUUID(), project };
 const text = "private test data\r\n<path>/ç";
 const delivered = hash(text), response = { delivered, turn: receipt(hello, attempt, delivered) };
 const line = data => JSON.stringify(data) + "\n";
+const kitHooks = { declarationPairs: 5, handlers: "present" };
 
 // Hold the pipes open or split them anywhere without measuring wall time.
 function streams() {
@@ -44,20 +45,21 @@ function pipes() {
   const { child, timers, controller } = p;
   function launch(file, args, options) {
     assert.equal(file, process.execPath);
-    assert.equal(args.length, 1);
+    assert.equal(args.length, 2);
     assert.ok(path.isAbsolute(args[0]) && path.basename(args[0]) === "worker-receipt.mjs");
+    assert.equal(args[1], "stop");
     assert.equal(options.cwd, "intended");
     assert.deepEqual(options.env, { SystemRoot: process.env.SystemRoot, NODE_V8_COVERAGE: undefined });
     assert.ok(!options.shell);
     return child;
   }
-  const worker = transport({ project: "intended", attempt }, project, controller.signal, launch,
+  const worker = transport({ name: "stop", project: "intended", attempt }, project, controller.signal, launch,
     callback => { timers.push(callback); });
   return { ...p, worker };
 }
 
 for (const data of ["", "{}", "null\n", "42\n", line("<tag>"), line("../private"), "x".repeat(MIB + 1),
-  line(hello).trim(), line({ ...hello, version: 2 }), line({ ...hello, worker: [] }), line({ ...hello, pid: 9999 }),
+  line(hello).trim(), line({ ...hello, version: 1 }), line({ ...hello, worker: [] }), line({ ...hello, pid: 9999 }),
   line({ ...hello, project: hash("wrong") }), line({ ...hello, tool: "request" }),
   `{"pid":${hello.pid},` + line(hello).slice(1), line(hello) + line(hello), line(hello) + line(response)]) {
   const { worker, push, sent, close, child } = pipes();
@@ -94,6 +96,7 @@ for (const [data, code = 0, signal = null] of [
   [line({ ...response, delivered: hash("another") })], [line({ ...response, intervention: true })],
   [line({ ...response, turn: receipt(hello, randomUUID(), delivered) })],
   [line({ ...response, turn: receipt({ ...hello, worker: randomUUID() }, attempt, delivered) })],
+  [line({ ...response, turn: receipt({ ...hello, project: hash("old view") }, attempt, delivered) })],
   [line(response), 1], [line(response), null, "SIGTERM"],
 ]) {
   const { worker, sent, push, close } = await ready();
@@ -152,7 +155,7 @@ for (const why of ["early close", "write failed", "wrong receipt"]) {
       return {
         name, revision, dir, project: path.join(dir, "project"), projectProof: project,
         origin: path.join(dir, "origin.git"), brief: brief(caseOf(name), dir),
-        commit: "b".repeat(40), base: "c".repeat(40), corePackages: true,
+        commit: "b".repeat(40), base: "c".repeat(40), corePackages: true, kitHooks,
         verify() { if (why === "early close") setImmediate(close); },
         cleanup() { controller.abort(); return true; },
       };
@@ -161,6 +164,7 @@ for (const why of ["early close", "write failed", "wrong receipt"]) {
   const [row] = report.rows;
   const attempted = why === "early close" ? 0 : 1;
   assert.equal(row.projectVerified, true);
+  assert.deepEqual(row.kitHooks, kitHooks);
   assert.equal(row.stage, "delivery");
   assert.equal(sent.length, attempted);
   assert.equal(row.submitted, attempted ? null : false);
@@ -173,23 +177,76 @@ for (const why of ["early close", "write failed", "wrong receipt"]) {
 }
 console.log("ok   withheld before write and unconfirmed after failed exchange");
 
-// Use only small local fixtures. Stop the controller after the first observation or refusal.
+// No Git or stand-in execution is needed for the child's fixed reads.
+function fixture(name) {
+  const dir = fs.realpathSync(scratchDir("receipt-", { cleanup: "supervisor" }));
+  const project = path.join(dir, "project"), origin = path.join(dir, "origin.git");
+  const put = (file, data = text, mode) => fs.writeFileSync(path.join(dir, file), data, { mode });
+  for (const repo of [path.join(project, ".git"), origin]) {
+    fs.mkdirSync(path.join(repo, "objects"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "refs", "heads"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "HEAD"), "ref: refs/heads/main\n");
+    fs.writeFileSync(path.join(repo, "refs", "heads", "main"), "c".repeat(40) + "\n");
+  }
+  put("project/AGENTS.md");
+  put("project/.git/config", `[remote "origin"]\n\turl = ${origin}\n`);
+  put("origin.git/config", "[core]\n\tbare = true\n");
+  put("github.json", JSON.stringify({ owner: "test--owner", repo: "scratch", calls: [] }));
+  fs.mkdirSync(path.join(dir, "bin"));
+  for (const tool of ["gh", "session"]) put(`bin/${tool}`, coreText(`scripts/staged/${tool}.cjs`), 0o755);
+  for (const file of ["own-read.mjs", "guards.mjs", "own-mend.mjs"]) put(`bin/${file}`, coreText(`scripts/${file}`));
+  if (name === "watcher") {
+    fs.mkdirSync(path.join(dir, "home"));
+    for (const tool of ["crontab", "systemctl", "systemd-run", "launchctl", "at"])
+      put(`bin/${tool}`, coreText("scripts/staged/schedule.cjs"), 0o755);
+  }
+  return { dir, project, origin, put };
+}
+
+const changes = {
+  head: ({ put }) => put("project/.git/HEAD", "different"),
+  routing: ({ put }) => put("project/.git/config", "[remote \"origin\"]\n\turl = ../elsewhere.git\n"),
+  state: ({ put }) => put("github.json", JSON.stringify({ owner: "other--owner", repo: "scratch", calls: [] })),
+  refs: ({ put }) => put("origin.git/refs/heads/main", "d".repeat(40) + "\n"),
+  missing: ({ dir }) => fs.rmSync(path.join(dir, "bin", "gh")),
+  wrong: ({ put }) => put("bin/session", coreText("scripts/staged/gh.cjs")),
+  exchanged: ({ dir }) => {
+    const file = path.join(dir, "bin", "gh");
+    fs.renameSync(file, path.join(dir, "original"));
+    fs.copyFileSync(path.join(dir, "original"), file);
+  },
+  support: ({ put }) => put("bin/own-mend.mjs", text),
+  origin: ({ dir, origin }) => {
+    const other = path.join(dir, "exchanged.git");
+    fs.renameSync(origin, other);
+    fs.cpSync(other, origin, { recursive: true });
+  },
+  redirected: ({ dir }) => {
+    const bin = path.join(dir, "bin"), other = path.join(dir, "elsewhere");
+    fs.renameSync(bin, other);
+    fs.symlinkSync(other, bin, "junction");
+  },
+};
+
+// Stop the controller after the first observation or refusal.
 async function native(change, packages) {
   const signal = new AbortController(), revision = "a".repeat(40);
   let verified = false, observed = false;
-  const dir = fs.realpathSync(scratchDir("receipt-", { cleanup: "supervisor" }));
-  const cwd = path.join(dir, "project");
-  fs.mkdirSync(path.join(cwd, ".git"), { recursive: true });
-  for (const file of ["AGENTS.md", ".git/config", ".git/HEAD"]) fs.writeFileSync(path.join(cwd, file), text);
+  const f = fixture(), { dir } = f;
   const report = await simulate({
     revision: () => revision, signal: signal.signal,
     open(name) {
-      const projectProof = projectState(cwd);
-      if (change === "head") fs.writeFileSync(path.join(cwd, ".git/HEAD"), "different");
+      const projectProof = projectState(f.project, name);
+      changes[change]?.(f);
       return {
-        name, revision, dir, project: cwd, projectProof, origin: path.join(dir, "origin.git"),
-        brief: brief(caseOf(name), dir), commit: "b".repeat(40), base: "c".repeat(40), corePackages: packages,
-        verify() { verified = true; if (change === "seal") throw new Error(text); },
+        name, revision, dir, project: f.project, projectProof, origin: f.origin,
+        brief: brief(caseOf(name), dir), commit: "b".repeat(40), base: "c".repeat(40), corePackages: packages, kitHooks,
+        verify() {
+          verified = true;
+          if (change === "seal") throw new Error(text);
+          if (change === "late") changes.exchanged(f);
+          assert.equal(projectState(f.project, name), projectProof);
+        },
         observe() { observed = true; return { matched: false }; },
         cleanup() { signal.abort(); fs.rmSync(dir, { recursive: true }); return true; },
       };
@@ -198,9 +255,10 @@ async function native(change, packages) {
   const [row] = report.rows;
   assert.equal(row.submitted, !change);
   assert.equal(row.corePackages, packages);
+  assert.deepEqual(row.kitHooks, kitHooks);
   assert.equal(row.projectVerified, change ? undefined : true);
   assert.equal(row.stage, change ? "qualification" : "observed");
-  assert.equal(verified, change !== "head");
+  assert.equal(verified, !change || change === "seal" || change === "late");
   assert.equal(observed, !change);
   assert.ok(row.cleaned && !fs.existsSync(dir));
   assert.doesNotMatch(JSON.stringify(report), /private test data|receipt-|Your task|[0-9a-f]{8}-[0-9a-f]{4}-/u);
@@ -209,5 +267,26 @@ async function native(change, packages) {
 const first = await native(false, false), second = await native(false, true);
 for (const digest of [first, second]) assert.match(digest, /^[0-9a-f]{64}$/u);
 assert.notEqual(first, second);
-for (const change of ["head", "seal"]) assert.equal(await native(change, true), undefined);
-console.log("ok   independent Node child deliveries and prebrief checkout refusal");
+for (const change of [...Object.keys(changes), "seal", "late"]) assert.equal(await native(change, true), undefined, change);
+console.log("ok   independent Node child deliveries and prebrief fixture refusals");
+
+for (const missing of [null, "systemd-run"]) {
+  const name = "watcher", f = fixture(name);
+  const proof = projectState(f.project, name);
+  if (missing) fs.rmSync(path.join(f.dir, "bin", missing));
+  const worker = transport({ name, project: f.project, attempt }, proof, new AbortController().signal);
+  try {
+    if (missing) await assert.rejects(worker.inspect);
+    else {
+      assert.match(await worker.inspect(), /^[0-9a-f-]{36}$/u);
+      const result = await worker.run(text);
+      assert.deepEqual(Object.keys(result), ["delivered", "turn"]);
+      assert.equal(result.delivered, delivered);
+      assert.match(result.turn, /^[0-9a-f]{64}$/u);
+    }
+  } finally {
+    assert.ok(await worker.dispose());
+    fs.rmSync(f.dir, { recursive: true });
+  }
+}
+console.log("ok   watcher scheduler fixture and prebrief refusal when a scheduler stand-in is missing");
