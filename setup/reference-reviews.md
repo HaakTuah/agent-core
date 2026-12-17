@@ -17,6 +17,8 @@ An earlier success can remain visible on the same commit. Verify the actual run.
 
 The optional reader uses `gh api` to inspect one GitHub Actions gate. Give the full expected
 commit IDs and the reviewed workflow's filename, required name and separate draft name.
+GitHub can display a skipped job's unevaluated name expression. Give `--expected` that exact
+displayed name after matching it to the reviewed workflow. Pass it as data, never as shell code.
 In agent-core omit `core/` and the workflow options to use its fixed `tests.yml` policy.
 
 ```sh

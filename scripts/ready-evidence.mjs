@@ -96,7 +96,7 @@ function coverage(jobs, core, draft) {
 const failed = job => ["failure", "startup_failure", "timed_out"].includes(job.conclusion);
 function draftResult(api, request, run, gate, peers, suites) {
   if (!coverage(suites, request.core, true) || !peers.every(j => j.conclusion === "skipped")) return "unresolved";
-  if (gate.name === request.expected) {
+  if (gate.name !== request.gate) {
     return gate.conclusion === "skipped" && gate.output?.annotations_count === 0
       && ["success", "skipped"].includes(run.conclusion) ? "unexecuted" : "unresolved";
   }
@@ -127,7 +127,13 @@ function gateResult(api, request, draft, run, lines) {
     return "failure";
   }
   if (run.status !== "completed" || suite.size !== jobs.length || !jobs.every(j => matches(j, suite.get(j.id), run))) return "unresolved";
-  const gates = jobs.filter(j => j.name === request.gate || j.name === request.expected);
+  const names = new Set([request.gate, request.expected]);
+  if (draft && request.core) {
+    // GitHub can show the skipped gate's whole name expression without the delimiters (#2909).
+    const expression = /^  gate:\r?\n    name: \$\{\{ (.+) \}\}$/mu.exec(coreText(WORKFLOW));
+    if (expression) names.add(expression[1]);
+  }
+  const gates = jobs.filter(j => names.has(j.name));
   if (gates.length !== 1) return "unresolved";
   const gate = suite.get(gates[0].id), peers = jobs.filter(j => j.id !== gate.id);
   lines.push(`Gate ${loggedAlone(gate.name)} job ${gate.id}. Other jobs ${peers.length}, skipped ${peers.filter(j => j.conclusion === "skipped").length}.`);

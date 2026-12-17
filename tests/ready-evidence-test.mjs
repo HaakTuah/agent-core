@@ -67,6 +67,22 @@ function withheld() {
 const pending = withheld().read();
 assert.equal(pending.state, "unexecuted", "only a distinct, skipped draft job leaves verification expected");
 assert.match(pending.lines.join("\n"), /draft, tests expected/u);
+// GitHub returned the unevaluated gate expression without delimiters on the skipped run of #2909.
+const literal = "github.event_name == 'pull_request' && github.event.pull_request.draft && 'draft, tests expected' || github.event_name == 'workflow_dispatch' && inputs.only != '' && 'tests, only the parts named' || 'tests'";
+const skipped = withheld();
+skipped.run.conclusion = "skipped";
+for (const [index, name] of [literal,
+  "suites (${{ matrix.os }}, ${{ matrix.parts }}${{ (((matrix.node == '.node-least') && ', the least Node') || '') }})",
+  "${{ (((((matrix.os == 'windows-latest') || (matrix.part == 'staged'))) && 'staged') || 'upgrade') }} (${{ matrix.os }}, ${{ matrix.part }})",
+].entries()) skipped.jobs[index].name = skipped.checks[index].name = name;
+assert.equal(skipped.read().state, "unexecuted", "all five jobs skipped, required gate absent");
+for (const other of [literal + " ", "prefix " + literal, literal.replace("pull_request", "push"), "tests"]) {
+  skipped.jobs[0].name = skipped.checks[0].name = other;
+  assert.equal(skipped.read().state, "unresolved", "a lookalike or skipped required check gives no proof");
+}
+skipped.jobs[0].name = skipped.checks[0].name = literal;
+skipped.routes["pulls/44"].draft = false;
+assert.equal(skipped.read().state, "unresolved", "a skipped draft gate cannot count after readiness");
 const draft = fixture().read();
 assert.equal(draft.state, "unexecuted", draft.lines.join("\n"));
 assert.match(draft.lines.join("\n"), /assigned issue #23[\s\S]*unit and before-ready passed/u);
@@ -259,6 +275,9 @@ for (const draftMode of [true, false]) {
     checks[0].output.annotations_count = 0;
     assert.equal(readyEvidence(project, route => routes[route]).state, "unresolved");
     assert.equal(readyEvidence([...project, "--expected", jobs[0].name], route => routes[route]).state, "unexecuted");
+    jobs[0].name = checks[0].name = literal;
+    assert.equal(readyEvidence(project, route => routes[route]).state, "unresolved", "core expression is scoped to the core");
+    assert.equal(readyEvidence([...project, "--expected", literal], route => routes[route]).state, "unexecuted");
   }
 }
 assert.ok(workflow.includes(expected), "the alternate name still matches the workflow");
