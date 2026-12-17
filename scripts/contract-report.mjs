@@ -50,6 +50,7 @@ export default async function* reporter(events) {
   yield JSON.stringify({ reportFormat: "CTRF", specVersion: "0.3.0", runId, results: {
     tool: { name: "node:test" }, environment: { appName: side },
     summary: { tests: 1, passed: 1, skipped: 0, failed: 0, pending: 0, other: 0, start, stop: Date.now() },
-    tests: [{ name: test.name, testId: after.testId, executionId: randomUUID(), status: "passed", duration: test.details.duration_ms }],
+    tests: [{ name: test.name, testId: after.testId, executionId: randomUUID(),
+      line: test.line, extra: { column: test.column }, status: "passed", duration: test.details.duration_ms }],
   } });
 }

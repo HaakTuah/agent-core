@@ -386,7 +386,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - Contract runs (`scripts/contract-runs.mjs`, `scripts/contract-report.mjs`). Check the local test before
      and after a Node run. Compare the entrance, test and two reports within the project.
      Limits: 1 MiB per file, CTRF 0.3.0 with one case, version and side labels of up to 80 characters,
-     run ID up to 178 characters, snapshot of 64 hex digits, no network. Hostile tests: `tests/contract-runs-test.mjs`.
+     run ID up to 178 characters, snapshot of 64 hex digits, reported line and column are positive safe
+     integers, no network. Hostile tests: `tests/contract-runs-test.mjs`.
    - the core test runner's job logs (`scripts/test-job-log.mjs`, #1615). Only paired results in the runner's command
      group that agree with its totals and step conclusion count, for known files alone. No log text is printed.
      limits: one page each of 100 runs and 100 jobs per run, 256 MiB per gh answer, 16 MiB per log parsed,

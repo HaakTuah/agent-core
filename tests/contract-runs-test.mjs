@@ -43,6 +43,42 @@ try {
   reject(args); // the second result is missing
   const good = await execute("consumer", b);
   assert.equal(contract(args).line, "Contract v2 passed on producer and consumer.");
+  // Identical bytes and case names, but each side registers a different case.
+  for (const gap of [" ", "\n"]) {
+    const split = `import {test} from "node:test";
+import assert from "node:assert/strict";
+import {read} from "./api.mjs";
+if (process.env.CONTRACT_SIDE === "producer")
+  test("read", () => assert.equal(read(3), "v2/3")); else${gap}test("read", () => assert.equal(2 + 2, 4));`;
+    put(a, split);
+    put(b, split);
+    const left = JSON.parse(await execute("producer", a)).results.tests[0];
+    const right = JSON.parse(await execute("consumer", b)).results.tests[0];
+    assert.equal(left.testId, right.testId);
+    assert.equal(left.name, right.name);
+    reject(args);
+  }
+  put(a, source);
+  put(b, source);
+  put("producer.json", JSON.stringify(first));
+
+  // A different runner may provide neither coordinate or just CTRF's line.
+  const external = JSON.parse(good);
+  external.results.tool.name = "other";
+  const other = external.results.tests[0];
+  delete other.extra;
+  delete other.line;
+  const save = () => put("consumer.json", JSON.stringify(external));
+  save();
+  assert.ok(contract(args).line);
+  other.line = first.results.tests[0].line;
+  save();
+  assert.ok(contract(args).line);
+  other.line++;
+  save();
+  reject(args);
+  put("consumer.json", good);
+
   // An unrelated case replaces its own source with the expected test before the report.
   put(b, `import {test} from "node:test";
 import fs from "node:fs";
@@ -91,6 +127,10 @@ test("read", () => fs.writeFileSync(import.meta.filename, ${JSON.stringify(sourc
     reject(args);
   }
   for (const change of [
+    r => delete r.results.tests[0].line, r => delete r.results.tests[0].extra,
+    r => r.results.tests[0].line++, r => r.results.tests[0].extra.column++,
+    r => r.results.tests[0].line = 0, r => r.results.tests[0].line = "4",
+    r => r.results.tests[0].extra.column = -1, r => r.results.tests[0].extra.column = 1.5,
     r => r.reportId = null, r => r.reportId = [], r => r.reportId = "broken",
     r => r.results.tests[0].executionId = first.results.tests[0].executionId,
     r => r.results.tests[0].executionId = "same", r => r.specVersion = "1.0.0", r => r.runId = "earlier", r => r.results.environment.appName = "producer",
