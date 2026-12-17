@@ -5,6 +5,7 @@ import { closes, descriptionFailures, MOST, takesIt } from "./done-when.mjs";
 import { seen } from "./guards.mjs";
 import { own } from "./own-mend.mjs";
 import { didNotRun, load, unreached } from "./packages.mjs";
+import { linesOf } from "./pr-head.mjs";
 import { parts } from "./pr-line.mjs";
 import { asked as kinds } from "./reading.mjs";
 
@@ -13,7 +14,7 @@ const RULE = "tasks/keeps-working.md: An optimisation shows its numbers, measure
 // Use the same issues as the closing and line checks, plus an explicit assignment. A passing reference, a quote
 // or an example is no assignment. An issue's label or the kind under "What to read" is what reading.mjs takes.
 function issues(text) {
-  const prose = text.replace(/`[^`\n]*`/gu, " ");
+  const prose = linesOf(text).map(line => line.prose).join("\n");
   const builder = /^From a builder session, on #(\d{1,9})(?!\d)/iu.exec(prose.trimStart());
   return new Set([...closes(prose), ...[...parts(prose)].map(n => `#${n}`), ...(builder ? [`#${builder[1]}`] : [])]);
 }
@@ -21,23 +22,59 @@ function issues(text) {
 const before = /\b(?:before|base|baseline|old|previous|original)\b/iu;
 const after = /\b(?:after|head|new|candidate|updated)\b/iu;
 const measured = s => /^[≈~<>≤≥+-]?\s*[−-]?(?:\d|[.,]\d)/u.test(s);
-const side = s => Number(after.test(s)) - Number(before.test(s));
 
-// Match columns in a single row, or rows in a single column. Never pair observations from different tables.
+// Strip only the run marker and its separators. The remaining label identifies the measurement or work.
+function runOf(s) {
+  const side = Number(after.test(s)) - Number(before.test(s));
+  if (!side) return null;
+  const label = s.toLowerCase().replace(before, " ").replace(after, " ").replace(/[\s,:()]+/gu, " ").trim();
+  return { side, label };
+}
+
+// These describe the work even where every label is numeric. A free-text note can differ between runs.
+const dimension = /^(?:work|workload|case|scenario|input(?: size| count| rows| items)?|dataset|fixture|sample size|device|conditions?|unit|n)$/iu;
+const note = /^(?:notes?|comments?)$/iu;
+
+// When the headings mark runs, only those columns can provide measurements. Pair the same metric in one row.
+function byColumn(runs, row) {
+  const labels = new Map(), values = new Map();
+  let found = false;
+  for (const [i, run] of runs.entries()) {
+    if (!run || note.test(run.label)) continue;
+    if (dimension.test(run.label)) {
+      if (labels.has(run.label) && labels.get(run.label) !== row[i]) return false;
+      labels.set(run.label, row[i]);
+    } else if (measured(row[i])) {
+      if (values.get(run.label) === -run.side) found = true;
+      values.set(run.label, run.side);
+    }
+  }
+  return found;
+}
+
+// Group on the work, the run marker's position and any label it shares a cell with. Within a group,
+// only measurements from the same column can pair. Never credit the run marker itself as an observation.
 function paired(header, rows) {
-  const sides = header.map(side);
-  // In a table with several pairs, a second metric's After is no match for a missing value.
-  const many = sides.filter(Boolean).length > 2;
-  const metric = header.map(s => many ? s.toLowerCase().replace(before, "").replace(after, "").trim() : "");
-  const across = new Map();
+  const runs = header.map(runOf);
+  if (runs.some(Boolean)) return rows.some(row => byColumn(runs, row));
+  const columns = header.map((h, i) => {
+    if (note.test(h)) return "note";
+    return dimension.test(h) || !rows.some(row => measured(row[i])) ? "label" : "value";
+  });
+  const groups = new Map();
   for (const row of rows) {
-    const along = new Map(), label = side(row[0]);
+    const markers = row.map((s, i) => columns[i] === "note" ? null : runOf(s));
+    const plain = markers.findIndex(run => run?.label === "");
+    const at = plain < 0 ? markers.findIndex(Boolean) : plain;
+    if (at < 0) continue;
+    const { label, side } = markers[at];
+    const key = JSON.stringify(row.map((s, i) => i === at ? [label] : columns[i] === "label" ? s : null));
+    if (!groups.has(key)) groups.set(key, new Map());
+    const values = groups.get(key);
     for (const [i, value] of row.entries()) {
-      if (!measured(value)) continue;
-      const column = sides[i];
-      if (column && along.get(metric[i]) === -column || label && across.get(i) === -label) return true;
-      if (column) along.set(metric[i], column);
-      if (label) across.set(i, label);
+      if (i === at || columns[i] !== "value" || !measured(value)) continue;
+      if (values.get(i) === -side) return true;
+      values.set(i, side);
     }
   }
   return false;
@@ -88,6 +125,6 @@ export async function speedCheck({ asked, why, queue, at = "", body, read, alrea
   if (unreached("marked")) return { keys, mends, line: didNotRun("the speed comparison was not checked", "marked") };
   const found = comparison(text, await load("marked"));
   if (found === null) fail(null, own`the comparison would need a table larger than the reader allows. Mend: split the table into smaller tables with both sides in each`);
-  else if (!found) fail(RULE, own`the description for speed work (${speed.join(", ")}) has no recognised table of paired numbers. Mend: show the same work before and after in a Markdown table, for example with Before and After columns. Use the fixed run where enabled, otherwise say how you measured both the same way. Give evidence of unchanged behaviour and the gain to users after noise and other costs (${at}tasks/keeps-working.md)`);
+  else if (!found) fail(RULE, own`the description for speed work (${speed.join(", ")}) has no recognised table of paired numbers. Mend: show the same work and metric before and after in a Markdown table, for example with Before and After columns. Use the fixed run where enabled, otherwise say how you measured both the same way. Give evidence of unchanged behaviour and the gain to users after noise and other costs (${at}tasks/keeps-working.md)`);
   return { keys, mends, line: found ? "ok   paired speed figures found. Review the method, unchanged behaviour, noise, costs and gain for users" : null };
 }

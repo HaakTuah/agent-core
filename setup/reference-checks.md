@@ -170,8 +170,10 @@ without `noise`, `target`, `mode` or `grown`.
   | --- | ---: | ---: |
   | First paint | 1.4 s | 1.1 s |
 
-  The numbers can also share a column with Before and After as row labels. Base and Head or Old and New
-  work too. No particular heading is needed. Use the fixed run where enabled, otherwise describe the common
+  Pair the same work and metric. The numbers can also share a column with Before and After in the row
+  labels or in a separate run column in either order. Keep the work and input labels the same across those
+  rows. Base and Head or Old and New work too. No particular heading is needed.
+  Use the fixed run where enabled, otherwise describe the common
   method. Review checks that evidence, unchanged behaviour and the gain to users after noise and other costs.
   It also checks work known only from a brief or an unreadable issue.
   A launcher snapshot must match the printed line in full and stand alone.

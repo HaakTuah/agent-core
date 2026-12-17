@@ -50,6 +50,50 @@ test("numbers must be visible and paired on the same work", async () => {
   }
 });
 
+test("a quoted example names no assignment, while a real assignment beside it still counts", async () => {
+  for (const sample of ['"Part of #1"', "“Part of #1”", "«Fixes #1»", "„Step 1 of #1“"]) {
+    const calls = [];
+    const got = await check(`Fixes #3. Write ${sample} for example.`, { read: item => { calls.push(item); return read(item); } });
+    assert.deepEqual(calls, ["#3"]);
+    assert.deepEqual(got.mends, []);
+    assert.deepEqual((await check(`Part of #2. Write ${sample} for example.`)).keys, [wanted]);
+  }
+});
+
+test("numeric work labels and input sizes cannot fill a missing result", async () => {
+  for (const table of [
+    "Work | Before | After\n---|---|---\n10 items before | 2 s |\n10 items after | |",
+    "Work | Wait\n---|---\n10 items before |\n10 items after |",
+    "Run | Input size | Wait\n---|---|---\nBefore | 10 | 2 s\nAfter | 10 |",
+    "Input before | Input after | Wait before | Wait after\n---|---|---|---\n10|10|2 s|",
+    "Work | Run | Wait\n---|---|---\n10 items | Before | 2 s\n10 items | After |",
+  ]) assert.deepEqual((await check("Fixes #1\n\n" + table)).keys, [wanted], table);
+});
+
+test("a comparison covers the same work and metric in either direction", async () => {
+  for (const table of [
+    "Work before | Work after | Time before | Time after\n---|---|---|---\nLoad|Save|2 s|1 s",
+    "Calls before | Bytes after\n---|---\n10 | 8",
+    "Load before | Save after\n---|---\n2 s | 1 s",
+    "Work | Time\n---|---\nStartup before | 2 s\nShutdown after | 1 s",
+    "Run | Work | Time\n---|---|---\nBefore | Load | 2 s\nAfter | Save | 1 s",
+    "Work | Run | Time\n---|---|---\nLoad | Before | 2 s\nSave | After | 1 s",
+    "Run | Input size | Time\n---|---|---\nBefore | 10 | 2 s\nAfter | 100 | 1 s",
+  ]) assert.deepEqual((await check("Fixes #1\n\n" + table)).keys, [wanted], table);
+});
+
+test("the run can come before or after the workload or result", async () => {
+  for (const table of [
+    "Work | Run | Wait\n---|---|---\nLoad | Before | 2 s\nLoad | After | 1 s",
+    "Run | Work | Wait\n---|---|---\nBefore | Load | 2 s\nAfter | Load | 1 s",
+    "Wait | Work | Run\n---|---|---\n1 s | Load | After\n3 s | Save | Before\n2 s | Load | Before",
+    "Wait | Work\n---|---\n2 s | 10 items before\n1 s | 10 items after",
+    "Time | Run | Input size\n---|---|---\n2 s | Before | 10\n1 s | After | 10",
+    "Run | Input latency | Notes\n---|---|---\nBefore|2 s|original\nAfter|1 s|new build",
+    "Before, calls | Calls after\n---|---\n10 | 8",
+  ]) assert.deepEqual((await check("Fixes #1\n\n" + table)).mends, [], table);
+});
+
 test("only an adopted copy and module ask, from their first day", async () => {
   const held = "export const SPEED_SINCE";
   assert.ok(speedAsked(SPEED_SINCE, held));
