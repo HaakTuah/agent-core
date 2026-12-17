@@ -70,6 +70,12 @@ ok(r.status === 0 && r.stdout === "" && r.stderr === "", "with no record it prin
     snapshot: { sessionId: session, totalTokens: total, modelBreakdowns: [{
       modelName: "claude-sonnet-4-20250514", inputTokens: fresh, cacheReadTokens: 600,
       cacheCreationTokens: 300, outputTokens: 200 }] } });
+  const current = { CODEX_THREAD_ID: session, AGENT_CORE_USAGE: raw };
+  const report = run(current);
+  ok(report.status === 0 && !report.stderr && report.stdout && report.stdout === read(raw).stdout &&
+    !run({ ...current, CODEX_THREAD_ID: other }).stdout && !run(current, "--helper", "helper-test").stdout &&
+    !run(current, "--context").stdout && !run(current, "--usage").stdout,
+  "ordinary invocation picks up only the matching current thread, separately from explicit modes");
   const first = read(claude(5100, 4000)), second = read(claude(3100, 2000));
   ok(first.stdout.endsWith("total 5100.\n") && second.stdout.endsWith("total 3100.\n") &&
     !second.stdout.includes(session) && !second.stdout.includes("This pull request"),

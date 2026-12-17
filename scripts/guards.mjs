@@ -79,6 +79,14 @@ function placed(root, at) {
   }
 }
 
+/** Whether `dir` lies inside a git repository by its own folders: a `.git` in it or in a folder above it. */
+export function underGit(dir) {
+  for (let at = path.resolve(dir); ; at = path.dirname(at)) {
+    if (fs.existsSync(path.join(at, ".git"))) return true;
+    if (path.dirname(at) === at) return false;
+  }
+}
+
 /** The first link on the way to `at`, as written from the folder it is run from, `at` itself included; null where none
  *  stands there: for a refusal that names the link to mend. */
 export const firstLink = at => {

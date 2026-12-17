@@ -2,6 +2,7 @@
 // session-cost.mjs --usage. Use the id the launcher intended independently of the response. Each
 // source is an alternative snapshot of one session. Replace it on refresh, never sum observations.
 // Only the normalised token counts and source are public. Group settings stay with the launcher.
+import { MIB } from "./own-read.mjs";
 import { parseBounded } from "./guards.mjs";
 import { duplicateKeys } from "./json-keys.mjs";
 
@@ -12,7 +13,7 @@ const sources = new Map([
   ["ccusage-claude", "ccusage Claude session"],
 ]);
 const fields = ["input", "read", "written", "output", "reasoning", "total"];
-const id = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u;
+export const SESSION = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u;
 const count = n => Number.isSafeInteger(n) && n >= 0;
 const known = n => n !== null;
 const label = s => typeof s === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/u.test(s);
@@ -121,7 +122,7 @@ function combine(groups) {
 export function observation(envelope) {
   if (!only(envelope, ["source", "expectedId", "snapshot"])) return null;
   const { source, expectedId, snapshot } = envelope;
-  if (!sources.has(source) || typeof expectedId !== "string" || !id.test(expectedId) || !object(snapshot)) return null;
+  if (!sources.has(source) || typeof expectedId !== "string" || !SESSION.test(expectedId) || !object(snapshot)) return null;
   const groups = groupsOf(source, expectedId, snapshot);
   if (!groups.length || groups.some(g => !g || !valid(g))) return null;
   const counts = combine(groups);
@@ -150,14 +151,16 @@ export const snapshotLine = line => line.startsWith(PREFIX) &&
 const render = (source, counts) => heading(source) + " " +
   fields.map(k => k + " " + (counts[k] ?? "unknown")).join(", ") + ".";
 
-export function usageLine(text) {
+export function usageJson(text) {
+  if (typeof text !== "string" || Buffer.byteLength(text) > MIB) return null;
   try {
     const parsed = parseBounded(text);
-    if (duplicateKeys(text).length) return "";
-    const found = observation(parsed);
-    return found ? render(found.source, found.counts) : "";
-  } catch { return ""; }
+    return duplicateKeys(text).length ? null : parsed;
+  } catch { return null; }
 }
+
+export const observationLine = found => found ? render(found.source, found.counts) : "";
+export const usageLine = text => observationLine(observation(usageJson(text)));
 
 function reportedCounts(source, counts) {
   const { input, read, written, output, reasoning, total } = counts;

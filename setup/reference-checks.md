@@ -227,15 +227,22 @@ without `noise`, `target`, `mode` or `grown`.
   project builder's start N bytes after it". If the head and the merge differ in the files that measure a
   start, it says to check those figures in review and still checks the named files' sizes.
   The check asks for no count. Estimates, dated records and other wording stay with the reviews.
-- **Session usage from a launcher.** The description takes one observation where available.
-  Without one, use the usual missing-line mark. Running `session-cost.mjs` with no arguments
-  now prints nothing even with local records. It leaves old private tallies alone. Existing PR
-  shares remain historical estimates. Changing branches could assign earlier answers to the
-  next change. The separate `--context` and `--helper` options still use local Claude records.
-  A launcher can pipe one
-  JSON object to `node core/scripts/session-cost.mjs --usage`. Give it `{ source, expectedId, snapshot }`
-  with the intended session or thread UUID from the assignment, independently of the report. Keep
-  that input private. The command uses no credentials, installs nothing and makes no calls.
+- **Session usage from a launcher.** Run `node core/scripts/session-cost.mjs` for one observation.
+  Without evidence use the usual missing-line mark. A trusted launcher can enable pickup for this
+  command alone. Give exactly one current UUID in `CODEX_THREAD_ID` or `CLAUDE_CODE_SESSION_ID`.
+  - For Codex set `AGENT_CORE_USAGE` to a fresh private JSON report `{ source, expectedId, snapshot }`
+    with the intended thread UUID from the assignment, independently of the snapshot.
+    A supplied report, even an invalid one, disables local lookup.
+  - Alternatively set `AGENT_CORE_CCUSAGE` to the absolute path of a trusted, already installed
+    native `ccusage` (`ccusage.exe` on Windows) 20.1.3. This authorises reading that provider's
+    retained records with the selected session command below. Use canonical paths outside checkouts
+    for the executable and provider directory (`CODEX_HOME` or `CLAUDE_CONFIG_DIR`, default
+    `.codex` or `.claude` under home). Links and multiple roots are unsupported. The version and
+    session calls each have five seconds and 1 MiB, with telemetry disabled and pricing offline.
+  - For a preselected report from any supported source pipe the same JSON form to
+    `node core/scripts/session-cost.mjs --usage`. Use this for larger reports that exceed system
+    environment limits. Keep all inputs private. Never set them from the checkout or pass them
+    on to unrelated processes. The core installs nothing and contacts no account.
   - `codex-thread` takes Codex App Server v2 `thread/tokenUsage/updated` params. It uses the cumulative
     `tokenUsage.total` alone. For `codex-account` use `snapshot: { threadUsage }` from the
     `account/usage/read` result. Its thread groups are estimates. Omit account summaries and amounts.
@@ -251,7 +258,9 @@ without `noise`, `target`, `mode` or `grown`.
     writes. Output includes reasoning. Missing counts are unknown. Allowance, API estimates, bills,
     elapsed time and CI are separate. Missing, mismatched or invalid evidence or input over 1 MiB
     prints nothing. The usual missing-line mark still works.
-  - The local `observation` function in `usage.mjs` also returns group model and effort where reported.
+  - `currentUsage()` in `current-usage.mjs` returns the same local groups as `observation` in
+    `usage.mjs`, including model and effort where reported. The CLI leaves private tallies alone.
+    Historical PR shares and Claude's separate `--context` and `--helper` modes still work.
     Keep requested settings separate. The public line gives only the source and counts. Associate it
     with the role, assignment, issue and outcome through the existing work record, including failed
     attempts and corrections. `core-cost.mjs --cost` counts PRs with a reading but no allocation as
