@@ -159,9 +159,15 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      changed paths, NUL-separated, none of them printed; limits: 16 MB of git's answer and 60 s a call, past which the
      reading is said unread, 500 commits of one session over the look's reach, past which none is read and the reading
      is said unread, a commit dated past the look's own time, which is not read, and 65,536 characters of a message,
-     past which it names no session;
+     past which it names no session. For the current lease, `scripts/queue-only-look.mjs` takes
+     the same session lines (65,536 characters per message, 16 MiB and 60 s per git call)
+     on the look's open pull requests from the repository's own branches (a full 50th page
+     of 100 leaves the list unread). From each pair of 40-digit hexadecimal base and head
+     hashes it reads the paths changed since their merge base and, for the progress file alone,
+     non-merge commits outside the base. It prints only positive safe pull request numbers.
+     Missing history or an incomplete list cannot close the issue;
      hostile tests: `tests/hostile-issues-test.mjs`, for the reasons `tests/reasons-said-test.mjs`, for the take-out `tests/issue-terms-test.mjs`, for the lease
-     `tests/lease-test.mjs`, for the commits `tests/built-itself-test.mjs`, for the ideas missed
+     `tests/lease-test.mjs`, for the commits `tests/built-itself-test.mjs` and `tests/queue-only-look-test.mjs`, for the ideas missed
      `tests/stand-in-missed-test.mjs`, for comment pages `tests/comment-pages-test.mjs`, and for the bugs' age `tests/bug-age-test.mjs`.
    - the open Dependabot alerts' fields (never an advisory's text), the open pull requests' titles, branches, descriptions
      and authors, and the titles and authors of every issue, whatever its label, never a pull request's: read by the daily reading of the alerts (`scripts/alerts.mjs`),
