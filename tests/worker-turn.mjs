@@ -3,6 +3,7 @@
 // Done: Require a matching start, unflagged activity, positive bounded usage, completion
 // and return to idle. In the offline batch also require the exact assignment and synthetic answer.
 import { isDeepStrictEqual as same } from "node:util";
+import { validTokenCounts } from "../scripts/usage.mjs";
 
 export const TURN_LIMIT = 20000;
 export const validId = s => typeof s === "string" && /^[A-Za-z0-9_:-]{1,256}$/u.test(s);
@@ -37,11 +38,31 @@ export function watchTurn() {
       check(begun && (method === "turn/completed" ? params.turn.id : params.turnId) === turnId);
     }
   }
-  function count({ inputTokens, outputTokens, totalTokens }) {
-    check([inputTokens, outputTokens, totalTokens].every(n => Number.isSafeInteger(n) && n >= 0)
-      && totalTokens === inputTokens + outputTokens && totalTokens <= TURN_LIMIT
-      && totalTokens >= (usage?.totalTokens ?? 0));
-    usage = { inputTokens, outputTokens, totalTokens };
+  // One turn on a fresh thread. Previous cumulative counters constrain later updates
+  // even across gaps, but only measurements in the latest total go in the report.
+  let minimum = { input: 0, output: 0, total: 0, read: 0, written: 0, reasoning: 0 };
+  let maximum = { read: 0, written: 0, cache: 0, reasoning: 0 };
+  function count({ inputTokens, outputTokens, totalTokens,
+    cachedInputTokens = null, cacheWriteInputTokens = null, reasoningOutputTokens = null }) {
+    const next = { input: inputTokens, output: outputTokens, total: totalTokens,
+      read: cachedInputTokens ?? minimum.read, written: cacheWriteInputTokens ?? minimum.written,
+      reasoning: reasoningOutputTokens ?? minimum.reasoning };
+    check(inputTokens !== null && outputTokens !== null && totalTokens !== null
+      && validTokenCounts(next) && totalTokens <= TURN_LIMIT);
+    for (const [key, prior] of Object.entries(minimum)) check(next[key] >= prior);
+
+    // Only new input can grow each cache count, and both share those same tokens.
+    // Keep the joint ceiling too, since either count can be absent for several updates.
+    const input = inputTokens - minimum.input;
+    const cache = maximum.cache + input;
+    const reasoning = maximum.reasoning + outputTokens - minimum.output;
+    check(next.read <= maximum.read + input && next.written <= maximum.written + input
+      && next.read + next.written <= cache && next.reasoning <= reasoning);
+    const read = cachedInputTokens ?? Math.min(maximum.read + input, cache - next.written);
+    const written = cacheWriteInputTokens ?? Math.min(maximum.written + input, cache - next.read);
+    maximum = { read, written, cache: Math.min(cache, read + written), reasoning: reasoningOutputTokens ?? reasoning };
+    minimum = next;
+    usage = { inputTokens, outputTokens, totalTokens, cachedInputTokens, cacheWriteInputTokens, reasoningOutputTokens };
   }
   function complete(turn, answered) {
     check(answered && usage?.inputTokens && usage.outputTokens && turn.status === "completed" && turn.error === null);

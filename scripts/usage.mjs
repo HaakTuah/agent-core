@@ -21,6 +21,8 @@ const label = s => typeof s === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/u
 const object = v => v !== null && typeof v === "object" && !Array.isArray(v);
 const only = (v, names) => object(v) && Object.keys(v).every(k => names.includes(k));
 
+export { valid as validTokenCounts };
+
 // Input includes cache, output includes reasoning. Missing counts stay null across every sum.
 function valid(counts) {
   const { input, read, written, output, reasoning, total, fresh = null } = counts;
