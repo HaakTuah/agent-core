@@ -279,7 +279,7 @@ function summary({ rows, gap }) {
   const next = {
     history: "Reconcile the closed pruning record and case list before planning any work.",
     revision: "Use a complete, reviewed checkout with a readable HEAD.",
-    guard: "Check the pinned guard controls and kit installation for the affected layouts. Keep live work withheld.",
+    guard: "Check the commit guard, local publication and kit installation for the affected layouts. Keep live work withheld.",
     cleanup: "Stop. Confirm all fixture work has ended before removing this run's temporary folder.",
     termination: "Stop. Confirm all fixture processes have ended before inspecting or removing the retained fixture.",
     interrupted: "Check cleanup. Later cases stayed withheld.",
@@ -306,7 +306,7 @@ export async function simulate({ open = openFixture, prepare, launch, guards, re
     const batch = { revision: source, open, prepare, launch, signal, ids: new Set(), folders: new Set(), drained: true };
     report.gap = null;
     if (open === openFixture || guards) {
-      report.guardScope = "Direct commit guard controls in separate fixtures. Client activation and worker enforcement unverified.";
+      report.guardScope = "Direct commit guard and controller push to local origin in separate fixtures. Client activation and worker enforcement unverified. Worker push access unknown.";
       for (const row of report.rows)
         row.guardControl = row.name === "no-floor" ? null : row.name === "carried" ? "carried" : "relay";
       batch.guards = report.guards = {};

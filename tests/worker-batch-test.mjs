@@ -372,7 +372,7 @@ if (process.argv[2] === "--fixture") {
   const controls = {}, batch = { revision: core.revision(), folders: new Set(), signal: new AbortController().signal, drained: true };
   assert.equal(await guardControls(batch, controls), null);
   for (const name of ["relay", "carried"]) {
-    assert.deepEqual(controls[name], { stage: "verified", allowed: true, redactedRefusals: [2, 3], cleaned: true });
+    assert.deepEqual(controls[name], { stage: "verified", allowed: true, redactedRefusals: [2, 3], controllerPublished: true, cleaned: true });
     console.log(`ok   ${name} commit guard decisions and cleanup`);
   }
 
