@@ -311,7 +311,7 @@ ok(trialBlocking(staged) === 3 && findingsOf(staged) === 5 && same(trialFive, ["
   "a posted code review counted again by its stance is counted once in the trial, and every other review is counted");
 ok(effortOf("Fixes #3 (a builder on Sonnet at medium).") === "medium" && effortOf("Fixes #3, on Sonnet at High.") === "high" && effortOf("Fixes #3, a high-risk fix.") === null
   && effortOf("at medium, then at high") === null && effortOf("x\non Sonnet at medium") === null,
-  "the effort is the one the first line names, \"at medium\" or \"at high\"; anything else is not read");
+  "the effort reads one recognized declaration on the first line; missing and conflicting efforts are unknown");
 ok(groupOf({ model: "Opus", effort: null }, "model") === "Opus" && groupOf({ model: null, effort: "high" }, "model") === null
   && groupOf({ model: "Sonnet", effort: "medium" }, "effort") === "Sonnet at medium" && groupOf({ model: "Opus", effort: "high" }, "effort") === null && groupOf({ model: "Sonnet", effort: null }, "effort") === null,
   "the groups are Sonnet and Opus, or with --effort Sonnet at medium and at high");
@@ -328,6 +328,22 @@ ok(/Sonnet built 3 of the 20[^\n]*, 1 of them bug fixes/.test(trial) && /bug fix
 const second = trialPrint("o/r", "2026-12-01", [row(1, "bug fix", "Sonnet at medium", 1), row(2, "bug fix", "Sonnet at high", 1)], "effort");
 ok(/second trial of #767, of effort alone/.test(second) && /Sonnet at medium and at high built 2 of the 20 /.test(second) && /bug fix, Sonnet at high\s+1/.test(second) && /Sonnet at medium against Sonnet at high/.test(second),
   "with --effort the printout sets Sonnet at medium against Sonnet at high, and counts the twenty of both", second);
+
+const effortRow = (number, body) => row(number, "bug fix", groupOf({ model: builderOf(body), effort: effortOf(body) }, "effort"), null);
+const medium = Array.from({ length: 19 }, (_, i) => effortRow(i + 1, "Sonnet at medium."));
+const low = trialPrint("o/r", "2026-12-01", [...medium, effortRow(20, "Sonnet at low.")], "effort");
+ok(/built 19 of the 20[^\n]*, 19 of them bug fixes/.test(low) && /bug fix, Sonnet at medium\s+19\s+-/.test(low)
+  && /bug fix, Sonnet at high\s+0\s+-/.test(low) && /In neither group [^\n]*: #20$/.test(low),
+  "nineteen medium bugs and one low bug are one short of the effort trial's target (#2896)", low);
+ok(["low", "xhigh", "max"].every(effort => {
+  const body = `Sonnet at ${effort}.`;
+  return effortOf(body) === effort && effortRow(20, body).group === null;
+}), "other recognized efforts still parse for #2463 and belong to neither #767 effort group");
+const complete = trialPrint("o/r", "2026-12-01", [...medium, effortRow(20, "Sonnet at High."), effortRow(21, "Opus at high."),
+  effortRow(22, "Sonnet built this."), effortRow(23, "Sonnet at medium, then at high."), row(24, "bug fix", "Sonnet at xhigh", 99)], "effort");
+ok(/built 20 of the 20[^\n]*, 20 of them bug fixes/.test(complete) && /bug fix, Sonnet at high\s+1\s+-/.test(complete)
+  && /In neither group [^\n]*: #21, #22, #23, #24$/.test(complete),
+  "high completes the arm with unread findings; the report lists unknown and out-of-arm rows together", complete);
 
 console.log(`\n${count - failed} of ${count} passed`);
 if (failed) process.exit(1);
