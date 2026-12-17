@@ -463,7 +463,8 @@ function makeCopy(root, dest, o, { branch, base, brief, record, what }) {
   let start, tree = null;
   // (a copy cloneReplay could not make it has removed, or never made where the folder stood already)
   try { cloneReplay(root, dest, { branch, base }); } catch (e) { fail(e.message); }
-  try { start = applySetup(dest, o.list); } catch (e) { fs.rmSync(dest, { recursive: true, force: true, ...RETRIED }); fail(e.message); }
+  try { start = applySetup(dest, o.list, { source: root, base, merged: record.merged }); }
+  catch (e) { fs.rmSync(dest, { recursive: true, force: true, ...RETRIED }); fail(e.message); }
   try { tree = git(dest, ["--no-replace-objects", "rev-parse", "--verify", "--quiet", `${start}^{tree}`]); } catch { tree = null; }
   if (base === o.trialStart && tree !== o.list.tree) { fs.rmSync(dest, { recursive: true, force: true, ...RETRIED }); fail(own`the copy's start does not hold setup ${o.setup}'s tree as ${o.atFile} on main names it, so the copy was removed. Mend: run it again from a clone of the core whose objects are whole (\`git fsck\`) and whose origin/main is main as it stands`); }
   fs.writeFileSync(path.join(dest, "brief.md"), brief);
@@ -497,7 +498,7 @@ function setup(args) {
   const dest = placeOrFail(o, `${o.setup}-${o.pr}`, root);
   const { pull, issue, notes, left, point } = fromHost(repo, o.pr);
   let base;
-  try { base = git(root, ["rev-parse", "--verify", "--quiet", `${pull.merge_commit_sha}^1`]); } catch { fail(own`the merge commit of #${o.pr} is not in this clone. Mend: run \`git fetch --unshallow\` and run this again`); }
+  try { base = git(root, ["--no-replace-objects", "rev-parse", "--verify", "--quiet", "--end-of-options", `${pull.merge_commit_sha}^1`]); } catch { fail(own`the merge commit of #${o.pr} is not in this clone. Mend: run \`git fetch --unshallow\` and run this again`); }
   const kind = kindOfPull(pull.body, new Set(issue.labels.includes("bug") ? [issue.number] : []), git(root, ["diff", "--numstat", "--no-renames", base, pull.merge_commit_sha]));
   makeCopy(root, dest, o, { branch: `replay/${o.pr}`, base, brief: briefOrFail(briefText(issue, notes, left, point), o.brief), record: { issue: issue.number, kind, merged: pull.merge_commit_sha }, what: `the commit before #${o.pr}'s merge` });
 }
