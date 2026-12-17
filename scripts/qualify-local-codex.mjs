@@ -37,7 +37,7 @@ export function qualifyKit(text = codexTemplate) {
 }
 
 // Only known system installation directories. A wrapper gets no interpreter inside the sandbox.
-function installed() {
+export function installed() {
   for (const dir of (process.env.PATH ?? "").split(":")) {
     if (!["/usr/bin", "/usr/local/bin", "/opt/codex/bin"].includes(dir)) continue;
     const file = dir + "/codex";

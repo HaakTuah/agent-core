@@ -396,6 +396,32 @@ all fixture work has stopped.
 No result qualifies in-session behaviour or a staged case. These optional observations
 leave all release checks and unrelated work unchanged.
 
+**Optional live pilot for the core owner** (#2541). From a clean reviewed core checkout,
+run `node tests/worker-pilot.mjs --live` once. This separate command uses your existing
+ChatGPT quota. Allow one 90-second Codex turn with a configured 20,000-token budget.
+Use Node 22 or newer and an already signed-in, trusted native Codex client that supports
+app-server v2 experimental environments, dynamic tools and rollout budgets. Use private
+local temporary space. On Linux the command looks for the native client as for Discovery.
+On Windows it looks under the usual global npm installation in AppData (x64 or Arm64).
+For another location append the absolute path of the trusted native `codex` or `codex.exe`.
+No wrapper, setup, login, trust change, background service or automatic rerun.
+
+The networked client opens a fresh ephemeral thread without an execution environment.
+It must report read-only access, no tool network, no instructions, hooks or MCP servers,
+and the required restrictions before the command sends a generated challenge. Only
+an exact `stamp` request can make the controller write a fixed file in the empty temporary
+folder. The model must return the fresh receipt from that action. Exit 0 requires the
+same thread and turn throughout, positive usage, completion, a clean client exit, file
+verification and cleanup. The JSON distinguishes configured settings from unknown
+effective model and effort. Keep it for the core report. Exit 1 means wrong invocation.
+Exit 2 means unknown. Check the reported stage and prerequisites. Keep existing protections
+and wait for new evidence before retrying. If interrupted, check for a leftover `core-pilot-`
+folder after the client stops.
+
+Success would show only a model directing that single action. It gives no evidence of
+shell isolation, ordinary project access, hooks, Git or a staged case. Windows support
+and a live round trip still need confirmation. Projects have nothing to run.
+
 - The core beyond a project, in Claude Code (#1116, point 2), optional and never required: this repository is a Claude
   Code plugin and its own marketplace (`.claude-plugin/`), carrying the core's hooks and its skills of the modules read
   on need to a session in a repository that holds no copy of the core. The owner adds the marketplace at a release's
