@@ -168,7 +168,8 @@ written in a measure, and checks the records a pull request adds ("Held by", bel
   waiting on the owner.
 
 Held by: the records' check (`core/scripts/choices.mjs`, a step of the copies check), which fails a record a pull
-request adds without its lines `Looked for:`, `The blind pick:` and `The judgment:`, and a stack's without its line
+request adds without a `(found)` mark in the long list or its lines `Looked for:`, `The blind pick:` and `The judgment:`
+(review judges whether the marked option was kept and new to the writer), and a stack's without its line
 `The core cannot read:`, and one of a choice already made without its line `Reopens it:`, and lists, never fails, one
 that stood before; the starter kit, whose *choice records* ask for
 a new project's stack before its first code; the scheduled look, which keeps the pass's issue and that of a sign written

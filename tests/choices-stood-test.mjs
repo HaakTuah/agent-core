@@ -19,7 +19,7 @@ const here = fileURLToPath(new URL("../scripts", import.meta.url));
 const signed = "## Choice: no build step\n- Chosen for: pages served as written.\n- Stood before: at the start, in 2025.\n- Reopens it: a page past 1 MB.\n";
 const unsigned = "## Choice: one platform\n- Chosen for: the runner at hand.\n- Stood before: at the start, in 2025.\n";
 const emptySign = "## Choice: one database\n- **Stood before:** at the start.\n- **Reopens it:**\n";
-const argue = "## Choice: argued\n- Looked for: none found.\n- The blind pick: the same.\n- The judgment: it stands.\n";
+const argue = "## Choice: argued\n- Oak: kept (found).\n- Looked for: none found.\n- The blind pick: the same.\n- The judgment: it stands.\n";
 const names = recs => recs.map(r => r.name).join();
 
 // ---- known breaches ----

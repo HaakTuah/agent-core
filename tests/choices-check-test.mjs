@@ -23,7 +23,8 @@ let link = true;
 { const d = scratchDir("choices-linkable-"); try { fs.symlinkSync("target", path.join(d, "link")); } catch { link = false; } fs.rmSync(d, { recursive: true, force: true }); }
 
 // ---- argued on its lines (#515) ----
-const full = "## Choice: full\n- Looked for: none found, in the registry and the web.\n- **The blind pick:** the same.\nThe judgment: it stands.\n- Reopens it: x.\n";
+const candidate = "  - Cedar (found): **kept**, runs offline.";
+const full = `## Choice: full\n${candidate}\n- Looked for: none found, in the registry and the web.\n- **The blind pick:** the same.\nThe judgment: it stands.\n- Reopens it: x.\n`;
 const half = "## Choice: half\n- The blind pick: another.\n- Looked for:\n- Reopens it: x.\n";
 ok(parse(full).records[0].lacks.length === 0 && parse(half).records[0].lacks.join() === "Looked for:,The judgment:" && parse("## Choice: n\n").records[0].lacks.join() === ARGUED.join(),
   "a record is read for each line it is argued on, as a list item, bold or plain, and an empty line is none", JSON.stringify(parse(half).records));
@@ -39,6 +40,26 @@ ok(both.failed.map(r => r.name).join() === "half" && both.listed.map(r => r.name
 const made = "## Choice: made\n- Stood before: chosen at the start, in 2025.\n- Reopens it: x.\n";
 ok(argued(`${old}\n${made}`, old).failed.length === 0 && argued(`${old}\n${made}`, old).listed.map(r => r.name).join() === "old,made", "a record of a choice already made is listed, never failed");
 ok(argued(`${old}\n${half}`, null).failed.length === 2 && argued(full, null).failed.length === 0, "where the base held no records, each record is the change's own");
+// A mark belongs to a kept option of this record's long list (#1852), before the deliberations.
+const decision = line => full.replace(candidate, line);
+const unmarked = decision("- Cedar: kept.");
+for (const line of ["- Cedar: kept.", "- Ash: kept.\n- Cedar (found): **dropped**, needs a server.", "Drop Cedar (found).",
+  "- Cedar: not kept (found).", "Cedar: drop (found)", "Cedar (found) dropped for cost.",
+  "- The long list: (found)", "- Kept (found)", "- Cedar: kept.\n  - (found)", "Criteria: a search uses the mark (found).",
+  "- Mark (found) beside an option.", "### Criteria\n- A (found) here\n### Long list\n- Cedar: kept.",
+  "<!-- Cedar (found): kept -->", "```\n- Cedar (found): kept\n```", "### Options\n- Cedar (found): kept.",
+  "- The blind pick: Cedar (found) kept.", "Looked for: Cedar, kept (found).", "- **The judgment:** kept Cedar (found).",
+  "Reopens it: Cedar (found) is kept.", "## Notes\n- Cedar (found): kept."]) {
+  ok(argued(decision(line), "").failed.length === 1, "no kept option marked in the list: " + line.split("\n")[0]);
+}
+for (const line of [candidate, "Cedar (found) — suits our budget", "Kept Cedar (found) because it dropped latency.",
+  "Cedar (found) rejected fewer valid messages.", "Cedar (found): kept, no writes were dropped.",
+  "1. Keep Cedar (found) for offline use.", "Cedar (found) — a drop-in replacement, kept.", "| Cedar | kept (found) | offline |",
+  "The long list:\n- Cedar (found) — works offline.", "Kept: Cedar `(found)`.", "### Long list\r\n* **Cedar**: kept **(found)**."]) {
+  ok(!argued(decision(line), "").failed.length, "a marked option in the list passes: " + line);
+}
+ok(argued(unmarked, full).listed.length === 1 && !argued(unmarked, full).failed.length,
+  "a record that stood with all three lines stays exempt by name even when edited");
 // the check from the command line, on a project's history
 const hist = scratchDir("choices-argued-");
 const h = (...args) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: hist, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -72,6 +93,11 @@ fs.writeFileSync(path.join(hist, "core-manifest.md"), "| *choice records* | `rec
 c = check(slotted);
 ok(c.status === 0 && /listed, not failed: "old"/.test(c.out) && /listed, not failed: "half"/.test(c.out) && !/FAIL/.test(c.out), "records moved to the path the change names are read at the base where the base named them, and stay listed", c.out);
 ok(baseRecords(slotted, hist) === `${old}\n${half}` && baseRecords(empty, hist) === null && baseRecords("nowhere", hist) === undefined, "the base's records are its own slot's, none where it held none, and nothing where there is no such commit");
+fs.appendFileSync(path.join(hist, "records.md"), `\n${unmarked.replace("full", "new")}`);
+c = check(slotted);
+ok(c.status === 1 && /FAIL: `records.md`: the record "new".*\(found\).*Mend:.*long list.*search/.test(c.out)
+  && /1 record this change adds not argued in full/.test(c.out) && mended(c.out),
+  "on a project's own path the mark alone can fail a new record, naming it and the mend", c.out);
 // a records file that was a link at the base stays unread there, so nothing in it fails
 fs.writeFileSync(path.join(hist, "target.md"), half); fs.rmSync(path.join(hist, "records.md")); fs.symlinkSync("target.md", path.join(hist, "records.md"));
 h("add", "-A"); h("commit", "-q", "-m", "a link"); const linkedAt = h("rev-parse", "HEAD").trim();

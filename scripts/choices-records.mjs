@@ -11,6 +11,7 @@
 // modules.
 import fs from "node:fs";
 import path from "node:path";
+import { seen } from "./guards.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 
 export const KIT = "docs/choices.md";
@@ -86,13 +87,34 @@ const closesGaps = body => {
 const labelled = label => { const l = label.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"); return `^[ \\t]*(?:[-*][ \\t]+)?(?:\\*\\*${l}\\*\\*|${l}(?!\\*))[ \\t]*`; };
 const opens = (body, label) => new RegExp(`${labelled(label)}\\S`, "mu").test(body);
 
+// A long list precedes the options and the argument (#1852). It has no prescribed heading, bullets or
+// wording. Exclude clear drops and mentions outside the list. Review judges the prose and the search.
+const afterList = new RegExp([...ARGUED, "Reopens it:", "Trips when:", UNREAD].map(labelled).join("|"), "mu");
+function foundOption(body) {
+  if (!body.includes("(found)")) return false;
+  const visible = seen(body).split(afterList, 1)[0];
+  const start = visible.search(/^[ \t]*(?:#{3,6} |[-*+] )?(?:\*\*)?(?:the )?long list(?:[:.,]|$)/imu);
+  for (const line of visible.slice(Math.max(0, start)).split("\n")) {
+    const entry = line.trim().replace(/^(?:[-*+]|\d+[.)])\s+/u, "").replaceAll("*", "");
+    if (/^(?:#{3,6} )?(?:the )?(?:options|short list|trials?)(?:[.:,]|$)/iu.test(entry)) break;
+    if (!entry.includes("(found)") || /^(?:>|#|FILL IN:|criteria:|notes?:|(?:in the long list )?mark\s+`?\(found\))/iu.test(entry)) continue;
+    // A disposition is distinct from a reason like "kept because it dropped latency".
+    const option = entry.replace(/^(?:the )?long list\b/iu, "").replaceAll("(found)", "").trim();
+    if (/^(?:drop|reject|discard)\s/iu.test(option) || /\bnot kept\b/iu.test(option)) continue;
+    const disposition = option.split(/\b(?:keep|kept)\b/iu, 1)[0];
+    if (/\b(?:drop(?:ped)?|reject(?:ed)?|discarded)\b(?=\s*(?:$|[.,;:|—–]|\b(?:as|for|on|against|because)\b))/iu.test(disposition)) continue;
+    if (/[\p{L}\p{N}]/u.test(option.replace(/\b(?:keep|kept)\b/giu, ""))) return true;
+  }
+  return false;
+}
+
 // The heading's end of the record of what a project would be built on today (setup/rules/moves.md, "What the project would
 // be built on today"; #515), whose line "The suggestion:" names the issue filed to the project's owner.
 export const TODAY = /judged again as if written today\s*$/u;
 
 // What a records file holds: each record's name (cut to its printed length), whether its whole heading ends as TODAY's
-// (`today`), whether it names its sign, the lines of ARGUED it lacks (`lacks`), whether it records a choice already made
-// (a line "Stood before:"), the issue its line "The suggestion:" names ("#12", or null), and its line "Trips when:"
+// (`today`), whether it names its sign or marks an option (`found`), the lines of ARGUED it lacks (`lacks`),
+// whether it records a choice already made (a line "Stood before:"), the issue its line "The suggestion:" names ("#12", or null), and its line "Trips when:"
 // (`conditions`, `unknown`); the day of the last pass (null where the line is missing or holds no day); and how many
 // lines are still left to fill in (FILL IN). A record whose heading is still the starter kit's, left to fill in, is no
 // record yet, so a new project's file makes no pass due.
@@ -102,7 +124,7 @@ export function parse(text) {
   const records = heads.map((m, i) => {
     const body = t.slice(m.index + m[0].length, i + 1 < heads.length ? heads[i + 1].index : t.length).split(/^#{1,2} /mu)[0];
     return { name: plain(m[1]), today: TODAY.test(m[1]), sign: opens(body, "Reopens it:"), lacks: ARGUED.filter(label => !opens(body, label)),
-      gaps: !STACK.test(m[1]) || closesGaps(body),
+      found: foundOption(body), gaps: !STACK.test(m[1]) || closesGaps(body),
       stood: opens(body, "Stood before:"), suggestion: new RegExp(`${labelled("The suggestion:")}(#\\d+)\\b`, "mu").exec(body)?.[1] ?? null, ...tripsOf(body) };
   }).filter(r => !r.name.startsWith("FILL IN:"));
   const read = /^(?:\*\*)?Read whole:(?:\*\*)?[ \t]*(\d{4}-\d\d-\d\d)\b/mu.exec(t)?.[1] ?? null;
