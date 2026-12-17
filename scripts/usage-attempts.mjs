@@ -16,8 +16,10 @@ const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 const ASSIGNMENT = new RegExp(`^(?:\`(${MODEL})\`|(${MODEL})) at (${EFFORTS.join("|")})(?:\\.(?= |$)|,(?= [Ee]ffective (?:model|effort)\\b))`, "u");
 const TOOL = "[A-Z][A-Za-z0-9-]{0,23}(?: [A-Z][A-Za-z0-9-]{0,23}){0,2}";
 const REVIEWER = new RegExp(`^Reviewer: (?:${TOOL},? )?(?=[Rr]equested )`, "u");
-const BUILDER = `Builder: (?:${TOOL}[.,]? )?|${TOOL} builder(?: \`[A-Za-z0-9_-]{1,40}\`)?[.,]? |From a builder session, on #[1-9]\\d{0,8} \\((?:${TOOL},? )?`;
-const MARKER = new RegExp(`\`+[^\`]*\`+|(?:^|(?<=\\. ))(?<builder>${BUILDER})?[Rr]equested `, "gu");
+const roleOf = (name, role) => `${name}: (?:${TOOL}[.,]? )?|${TOOL} ${role}(?: \`[A-Za-z0-9_-]{1,40}\`)?[.,]? |From a ${role} session, on #[1-9]\\d{0,8} \\((?:${TOOL},? )?`;
+const BUILDER = `${roleOf("Builder", "builder")}|Built by ${TOOL}\\. `;
+const HELPER = roleOf("Helper", "helper");
+const MARKER = new RegExp(`\`+[^\`]*\`+|(?:^|(?<=\\. ))(?:(?<builder>${BUILDER})|(?<helper>${HELPER}))?[Rr]equested `, "gu");
 // An explicit field can hold a private label. Only display public naming families with controlled parts.
 const PUBLIC_MODEL = /^(?:Astra|Sol|Luna|Opus|Sonnet|Haiku|Gemini|gpt-\d{1,2}(?:\.\d{1,2})?(?:-(?:astra|sol|luna|codex|mini|nano|pro))?|claude-(?:opus|sonnet|haiku)-\d{1,2}(?:-\d{1,2})?|gemini-\d{1,2}(?:\.\d{1,2})?-(?:pro|flash|flash-lite)|o[134](?:-mini|-pro)?)$/u;
 const ROLES = ["code", "security", "design"];
@@ -32,23 +34,36 @@ function settingAt(line, marker) {
   return model.length <= 80 && (quoted || /[A-Z0-9._-]/u.test(bare)) ? `${model} at ${effort}` : null;
 }
 
-// The builder's opening paragraph and the review's Reviewer line are existing declarations.
-// Keep an exact explicit request only. Hidden text and quotes can carry someone else's request.
-export function requestedOf(body, reviewer = false) {
-  if (!smallText(body) || !/[Rr]equested /u.test(body)) return null;
+// Descriptions supply requests from the opening paragraph. A review supplies its Reviewer line.
+function requestFields(body, reviewer = false) {
+  if (!smallText(body) || !/[Rr]equested /u.test(body)) return [];
   const raw = body.split(/\r?\n/u), visible = seen(body).split("\n");
   const start = visible.findIndex(l => l.trim());
   const end = visible.findIndex((line, i) => i > start && !line.trim());
   const candidates = reviewer || end === -1 ? visible : visible.slice(0, end);
-  let builderFields = 0;
-  const values = new Set(candidates.flatMap((line, i) => {
+  return candidates.flatMap((line, i) => {
     if (line !== raw[i] || /^[\s>]/u.test(line) || /[<>]/u.test(line)) return [];
     if (reviewer ? !REVIEWER.test(line) : line.startsWith("Reviewer:")) return [];
     const text = line.replace(REVIEWER, ""), markers = [...text.matchAll(MARKER)].filter(m => !m[0].startsWith("`"));
-    builderFields += markers.filter(m => m.groups.builder).length;
-    return markers.map(m => settingAt(text, m));
-  }));
-  return values.size === 1 && builderFields <= (reviewer ? 0 : 1) ? [...values][0] : null;
+    return markers.map(m => ({ role: Object.keys(m.groups).find(role => m.groups[role]), setting: settingAt(text, m) }));
+  });
+}
+
+function descriptionRequest(fields, role) {
+  const named = fields.filter(f => f.role === role);
+  if (named.length !== 1 || fields.some(f => !f.role && f.setting !== named[0].setting)) return null;
+  return named[0].setting;
+}
+
+export function descriptionRequests(body) {
+  const fields = requestFields(body);
+  return { requested: descriptionRequest(fields, "builder"), helperRequested: descriptionRequest(fields, "helper") };
+}
+
+export function requestedOf(body, reviewer = false) {
+  if (!reviewer) return descriptionRequests(body).requested;
+  const fields = requestFields(body, true), values = new Set(fields.map(f => f.setting));
+  return values.size === 1 && fields.every(f => !f.role) ? fields[0].setting : null;
 }
 
 function originalPosts(comments, owner, cutoff) {
@@ -145,11 +160,12 @@ export function attemptLines(data, { from, to }) {
   return [
     "- **Work visible in pull request records**",
     `  - Builder requests read from merged descriptions — ${requestsLine(merges.map(p => p.requested).filter(Boolean), merges.length)}. Remaining requests are unknown.`,
+    `  - Merged descriptions with a single explicit helper request — ${requestsLine(merges.map(p => p.helperRequested).filter(Boolean), merges.length)}.`,
     `  - In ${samples.length} of ${merges.length} merges sampled, ${sum("posts")} original review posts read and ${sum("unread")} unread. Posts declaring a review request — ${requestsLine(reviews.flatMap(r => r.requests), sum("posts"))}.`,
     `  - Declared reader aliases, counted per merge — ${sum("aliases")}. Posts with no readable alias — ${sum("unaliased")}. Repeat posts by the same alias on the same head and base — ${sum("repeated")}.`,
     `  - Follow-up readings by the same alias — ${sum("base")} on a changed base or base merge, ${sum("changed")} on a changed work head, ${sum("unresolved")} with a head change the commit list could not classify.`,
     `  - Posts declaring blockers — ${sum("blockers")}. Posts declaring other findings — ${sum("other")}. Posts missing a finding count — ${sum("unknownFindings")}. Linked post-merge correction records through the period — ${corrected.length}.`,
-    `  - Sampled commits after ready — ${after.get("finding")?.length ?? 0} associated with a finding, ${after.get("check")?.length ?? 0} with a failed check, ${after.get("base")?.length ?? 0} bringing the branch up to date.`,
+    `  - Sampled commits after ready — ${after.get("finding")?.length ?? 0} associated with a finding, ${after.get("check")?.length ?? 0} after a recorded check failure, ${after.get("base")?.length ?? 0} multi-parent commits. Preceding check lookups with unknown results — ${samples.reduce((n, p) => n + (p.checksUnread ?? 0), 0)}.`,
     "  - These are observations from host records. Effective model and effort, total worker and retry counts, and usage remain unknown here.",
   ];
 }

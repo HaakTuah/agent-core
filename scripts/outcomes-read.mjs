@@ -23,7 +23,7 @@ import { FIRST, LABEL, LEAST, MEASURES, MONTHS, SAMPLE, corrections, growth, lin
 import { ownerOf } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { own as ownMend } from "./own-mend.mjs";
-import { attemptLines, requestedOf, reviewWork } from "./usage-attempts.mjs";
+import { attemptLines, descriptionRequests, reviewWork } from "./usage-attempts.mjs";
 
 const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
 
@@ -152,7 +152,7 @@ function merges(repo, pulls, labelled) {
     if (!p.merged_at || same(p.user?.login, "dependabot[bot]")) continue;
     const prior = tasks.get(p.number), closes = mends(p.body);
     if (!prior) tasks.set(p.number, { number: p.number, when: p.merged_at, created: p.created_at, mends: closes, took: took.get(p.number) ?? null,
-      requested: requestedOf(bodies.get(p.number)) });
+      ...descriptionRequests(bodies.get(p.number)) });
     else {
       if (prior.mends !== closes) prior.mends = null;
       if (prior.when !== p.merged_at) prior.when = null;
@@ -185,18 +185,27 @@ function sampled(p, { repo, owner, gh, notes, events }) {
   const commits = gh ? pagesOf(`repos/${repo}/pulls/${p.number}/commits`, gh).map(c => ({ sha: c.sha, at: c.commit?.committer?.date, parents: c.parents })) : [];
   const found = mine.filter(c => codexFind(c) || (same(c.user?.login, owner) && ["security", "code", "design"].includes(postedKind(c.body)) && ((blockingOf(c.body) ?? 0) + (otherOf(c.body) ?? 0)) > 0)).map(c => c.at);
   const after = [];
+  let checksUnread = 0;
   commits.forEach((c, i) => {
     if (!(c.at > ready)) return;
-    if ((c.parents ?? []).length > 1) { after.push("base"); return; }
+    if (Array.isArray(c.parents) && c.parents.length > 1) { after.push("base"); return; }
     const before = i ? commits[i - 1] : null, since = before && before.at > ready ? before.at : ready;
-    if (found.some(at => at > since && at <= c.at)) after.push("finding");
-    else if (before && failedOn(repo, before.sha, gh)) after.push("check");
-    else after.push("neither");
+    if (found.some(at => at > since && at <= c.at)) { after.push("finding"); return; }
+    const failed = before ? failedOn(repo, before.sha, gh) : false;
+    if (failed === null) checksUnread++;
+    after.push(failed ? "check" : "neither");
   });
-  return { ...p, events: [...mine.map(c => c.at), ...own.map(e => e.at), ...commits.map(c => c.at)].filter(Boolean), after,
+  return { ...p, events: [...mine.map(c => c.at), ...own.map(e => e.at), ...commits.map(c => c.at)].filter(Boolean), after, checksUnread,
     reviewWork: reviewWork(posted, owner, Date.parse(p.when), commits) };
 }
-const failedOn = (repo, sha, gh) => { try { return parseBounded(gh(`repos/${repo}/commits/${sha}/check-runs?per_page=100`)).check_runs?.some(r => r.conclusion === "failure") ?? false; } catch (e) { if (e instanceof RangeError) throw e; return false; } };
+function failedOn(repo, sha, gh) {
+  try {
+    const { check_runs: runs, total_count: total } = parseBounded(gh(`repos/${repo}/commits/${sha}/check-runs?per_page=100`));
+    if (!Array.isArray(runs)) return null;
+    if (runs.some(r => r?.conclusion === "failure")) return true;
+    return total === runs.length && runs.every(r => typeof r?.conclusion === "string" && r.conclusion) ? false : null;
+  } catch (e) { if (e instanceof RangeError) throw e; return null; }
+}
 
 // The first reading's texts for `repo`, by key, from the core's own file (a project's copy holds no reports/, and a file
 // of a project's is never read for it); null where it holds none for it, or none in its form.
