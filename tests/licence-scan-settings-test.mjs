@@ -5,6 +5,7 @@ import weights from "../scripts/steps/840-a-model-s-weights-named-in-the-licence
 
 const file = "site/tools/lichen.js", address = new URL("fern-1.gguf", "https://models.example.org/").href;
 const configPath = "checks/licences.json";
+const dottedFile = "...lichen.js";
 function readBoth(scan) {
   let steps;
   const failures = run(dir => {
@@ -12,6 +13,7 @@ function readBoth(scan) {
     write("licences.json", config)(dir);
     write(configPath, config)(dir);
     write(file, `fetch("${address}");\n`)(dir);
+    write(dottedFile, "")(dir);
     entry({ name: "Fern", kind: "model", licence: "MIT", address, fetched: false, version: "1", publisher: "Moss", digest: "a".repeat(64) })(dir);
     steps = notDone(dir, [weights]);
   });
@@ -27,6 +29,19 @@ for (const [key, value] of [["served", "site/"], ["tools", {}], ["tools", null],
   ok(steps?.length === 1 && !step.unread && step.mend.includes(configPath) && namesField(step.mend) && step.mend.includes("Mend: list each as a path from the project's root"),
     `step 840 gives a mend for ${field} = ${JSON.stringify(value)}`, step?.mend);
 }
+
+for (const key of ["served", "tools", "skip"]) {
+  const { steps, failures } = readBoth({ ...valid, [key]: [...valid[key], ".."] });
+  const givesPathMend = message => message.includes(`scan.${key}`) && message.includes("Mend: list each as a path from the project's root");
+  const step = steps?.[0];
+  ok(failures.some(givesPathMend), `the licence check gives a path mend when scan.${key} contains ".."`, asOutput(failures));
+  ok(steps?.length === 1 && !step.unread && step.mend.includes(configPath) && givesPathMend(step.mend),
+    `step 840 gives a path mend when scan.${key} contains ".."`, step?.mend);
+}
+
+const dotted = readBoth({ ...valid, served: [...valid.served, dottedFile] });
+ok(dotted.failures.length === 0, `the licence check accepts a tracked file named ${dottedFile}`, asOutput(dotted.failures));
+ok(dotted.steps?.length === 0, `step 840 accepts a file named ${dottedFile}`, dotted.steps?.[0]?.mend);
 
 for (const scan of [valid, { served: [] }, { served: [""], tools: [file] }, { served: [""], skip: [file] }]) {
   const { steps } = readBoth(scan);
