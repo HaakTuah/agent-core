@@ -101,6 +101,9 @@ async function evidence(field, old, now, wait, paired) {
     `${field} | Wait | Work | Run\n---|---|---|---\n${now} | ${wait} | Load | After\n${old} | 2 s | Load | Before`,
     `Before ${field} | Wait before | ${field} after | Wait after\n---|---|---|---\n${old} | 2 s | ${now} | ${wait}`,
   ];
+  for (const [before, after] of [["(Before)", "(After)"], ["[Before]", "[After]"]]) {
+    examples.push(`${before} ${field} | ${after} ${field} | Wait before | Wait after\n---|---|---|---\n${old}|${now}|2 s|${wait}`);
+  }
   for (const table of examples) {
     const result = await check("Fixes #1\n\n" + table);
     assert.deepEqual(result.keys, paired ? [] : [wanted], table);
@@ -132,6 +135,15 @@ test("run identifiers may change independently of actual paired measurements", a
   }
   await evidence("Commit time", "2 ms", "1 ms", "", true);
   await evidence("Run time", "2 s", "1 s", "", true);
+});
+
+test("separators around a run marker preserve the words on either side", async () => {
+  const body = "Fixes #1\n\nRun [Before] ID | Run (After) ID | Run (Before) time [ms] | Run [After] time (ms)\n---|---|---|---\n1|2|20|";
+  assert.deepEqual((await check(body)).keys, [wanted]);
+  assert.deepEqual((await check(body + "18")).mends, []);
+  const wrapped = "Fixes #1\n\n[Before] — [Run ID] | (After) — (Run ID) | Wait before | Wait after\n---|---|---|---\n1|2|20|";
+  assert.deepEqual((await check(wrapped)).keys, [wanted]);
+  assert.deepEqual((await check(wrapped + "20")).mends, []);
 });
 
 test("only an adopted copy and module ask, from their first day", async () => {

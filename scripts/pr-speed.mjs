@@ -25,11 +25,13 @@ const measured = s => /^[≈~<>≤≥+-]?\s*[−-]?(?:\d|[.,]\d)/u.test(s);
 
 // Keep units in the label used for matching. Ignore a parenthesised or bracketed unit only when deciding
 // what the heading describes. Apply this same classification whether the runs are rows or columns.
-const normal = s => s.toLowerCase().replace(/[\s,:()[\]_-]+/gu, " ").trim();
+const normal = s => s.toLowerCase().replace(/[\s,:()[\]_\p{Pd}]+/gu, " ").trim();
 const dimension = /^(?:work|workload|case|scenario|input|dataset|fixture|sample size|device|conditions?|unit|n)$/u;
 const identifier = /^(?:(?:git )?(?:commit|revision|rev|sha|hash|version)|run|trial|build|id|identifier)(?: (?:id|identifier|number|no\.?|sha|hash)| ?#)?$/u;
 function roleOf(s) {
-  const name = normal(s.split(/[[(]/u, 1)[0]);
+  // A removed run marker can leave empty brackets anywhere. Keep the surrounding words, or the
+  // heading itself when it was entirely bracketed.
+  const name = normal(s.replace(/\([^()]*\)|\[[^[\]]*\]/gu, " ")) || normal(s);
   if (dimension.test(name.replace(/ (?:id|identifier)$/u, "")) || /^input (?:size|count|rows|items)\b/u.test(name)) return "label";
   if (identifier.test(name)) return "id";
   if (/^(?:notes?|comments?)$/u.test(name)) return "note";
