@@ -29,7 +29,7 @@
 // where ajv is not installed the form goes unchecked, said as a warning, and what holds its form is read as ever.
 // In projects --own delegates to holders-own.mjs (#662). Both readers use holder-form.mjs.
 // Last line: yes
-// Done: Reject invalid holder entries, including noCheck beside a registered check or case, and with --base reject changed rules naming none of the three alternatives.
+// Done: Reject invalid holder entries, including overstated coverage and noCheck beside a check or case, and with --base reject changed rules naming none of the three alternatives.
 //
 //   node scripts/holders.mjs                     the counts, and each wrong entry with its mend
 //   node scripts/holders.mjs --list              the counts, and each rule with no holder
@@ -39,7 +39,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { inStep, items, KEY, LAST_NUMBERED } from "./archive.mjs";
-import { FILE, HOOKS, baseOf, counts, entryFile, hook, holderOf, noCheckWrong, own, readEntries } from "./holder-form.mjs";
+import { FILE, HOOKS, baseOf, counts, entryFile, hook, holderOf, noCheckWrong, own, partialWrong, readEntries } from "./holder-form.mjs";
 import { OWN, ownHolders, ownMain, ownReport, writeOwn } from "./holders-own.mjs";
 import { NUMBER } from "./outcomes.mjs";
 import { didNotRun, installed } from "./packages.mjs";
@@ -168,6 +168,7 @@ export function holders(root = ROOT, cases = CASES) {
       if (typeof h === "string") wrong.push(h); else if (h) mapOf(key).push(h);
     }
   }
+  wrong.push(...partialWrong(every, mapOf));
   for (const c of cases) for (const key of c.holds) mapOf(key)?.push({ kind: "case", by: c.name, part: c.inPart.includes(key) });
   wrong.push(...sharedFiles(every));
   if (!read.wrong) wrong.push(...behindWrong(root, read.behind), ...numbersWrong(root, read.numbers), ...stillNumbers(read.numbers, mapOf), ...momentsWrong(root, read.moments, mapOf), ...noCheckWrong(read.noChecks, mapOf));
