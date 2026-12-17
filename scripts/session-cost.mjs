@@ -32,6 +32,10 @@ export const FAMILIES = ["fable", "mythos", "opus", "sonnet", "haiku"];
 
 const SESSION = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const NAMES = FAMILIES.map((name) => name[0].toUpperCase() + name.slice(1));
+const familyOf = model => {
+  const lower = model.toLowerCase();
+  return NAMES[FAMILIES.findIndex(name => lower.includes(name))] ?? "";
+};
 
 // Undefined skips an entry. Null means the counters of a candidate answer cannot be read.
 function answerOf(entry, mainOnly, complete) {
@@ -39,15 +43,18 @@ function answerOf(entry, mainOnly, complete) {
   const message = entry?.message, usage = message?.usage, id = message?.id;
   if (typeof id === "string" && id.startsWith("#")) return;
   if (typeof id !== "string" || !usage || typeof usage !== "object") return null;
-  const model = typeof message.model === "string" ? message.model.toLowerCase() : "";
-  const family = NAMES[FAMILIES.findIndex(name => model.includes(name))] ?? "";
-  return { id, tokens: FIELDS.map(f => usage[f]), family };
+  const model = typeof message.model === "string" ? message.model : "";
+  return { id, tokens: FIELDS.map(f => usage[f]), model };
 }
 
-function completeSnapshot(row, { id, tokens, family }, prior) {
-  if (!id || !tokens.every(tokenCount) || duplicateKeys(row).length) return false;
-  return !prior || tokens.slice(0, 3).every((count, i) => count === prior[i]) && tokens[3] >= prior[3] &&
-    (!prior[4] || !family || prior[4] === family);
+function completeSnapshot({ id, tokens, model }, prior) {
+  if (!id || !tokens.every(tokenCount)) return null;
+  const priorModel = prior?.[5];
+  const observed = model || priorModel || "";
+  if (prior && (tokens.slice(0, 3).some((count, i) => count !== prior[i]) || tokens[3] < prior[3] ||
+    priorModel && priorModel !== observed)) return null;
+  // Keep the observed identity for the next snapshot. Only its family appears in the total.
+  return [...tokens, familyOf(observed), observed];
 }
 
 /** The last counts by answer id. Sidechains use separate contexts and reserved ids do not count.
@@ -59,7 +66,10 @@ export function answersIn(records, { mainOnly = false, complete = false } = {}) 
     for (const row of text.split("\n")) {
       if (complete ? !row.trim() : !row.includes('"usage"')) continue;
       let entry;
-      try { entry = JSON.parse(row); } catch {
+      try {
+        entry = JSON.parse(row);
+        if (complete && duplicateKeys(row).length) return null;
+      } catch {
         if (complete) return null;
         continue;
       }
@@ -68,9 +78,11 @@ export function answersIn(records, { mainOnly = false, complete = false } = {}) 
         if (complete && answer === null) return null;
         continue;
       }
-      const { id, tokens, family } = answer;
-      if (complete && !completeSnapshot(row, answer, answers.get(id))) return null;
-      answers.set(id, [...tokens.map(count => tokenCount(count) && count > 0 ? count : 0), family]);
+      const { id, tokens, model } = answer;
+      const snapshot = complete ? completeSnapshot(answer, answers.get(id)) :
+        [...tokens.map(count => tokenCount(count) && count > 0 ? count : 0), familyOf(model)];
+      if (!snapshot) return null;
+      answers.set(id, snapshot);
     }
   }
   return answers;

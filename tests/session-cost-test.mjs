@@ -120,7 +120,12 @@ fs.writeFileSync(helperPath, [opening(quoted), complete, complete, answer("r2", 
 const observed = readHelper(punctuatedMark);
 ok(observed.status === 0 && observed.stderr === "" && observed.stdout === "Session so far: 1 answers (Opus); tokens in 0, cache written 0, cache read 0, out 13.\n",
   "a mark in a brief's text block counts observed zeros and keeps the latest cumulative output once", observed.stdout);
-for (const [defect, row] of [
+const noModel = answer("r2", undefined, usage(0, 0, 0, 13));
+fs.writeFileSync(helperPath, [brief(punctuatedMark), complete, noModel].join("\n"));
+ok(readHelper(punctuatedMark).stdout === observed.stdout, "a later snapshot can omit the same answer's already observed model");
+ok(line(cost([noModel])) === "Session so far: 1 answers; tokens in 0, cache written 0, cache read 0, out 13.",
+  "complete usage with no observed model reports counts without a model label");
+for (const [defect, ...rows] of [
   ["an absent count", answer("r3", "claude-opus-9", usage(0, undefined, 0, 1))],
   ["an absent usage object", answer("r3", "claude-opus-9")],
   ["a null count", answer("r3", "claude-opus-9", usage(0, null, 0, 1))],
@@ -131,10 +136,13 @@ for (const [defect, row] of [
   ["conflicting input snapshots", answer("r2", "claude-opus-9", usage(1, 0, 0, 13))],
   ["a falling output snapshot", answer("r2", "claude-opus-9", usage(0, 0, 0, 11))],
   ["conflicting model families", answer("r2", "claude-sonnet-9", usage(0, 0, 0, 13))],
+  ["conflicting models across an omitted model", noModel, answer("r2", "claude-sonnet-9", usage(0, 0, 0, 13))],
+  ["conflicting model versions in the same family", answer("r2", "claude-opus-8", usage(0, 0, 0, 13))],
+  ["a duplicate type that hides an answer", complete.replace('"type":"assistant"', '"type":"assistant","type":"user"')],
   ["a repeated counter key", complete.replace('"input_tokens":0', '"input_tokens":1,"input_tokens":0')],
   ["a truncated row", complete.slice(0, -1)],
 ]) {
-  fs.writeFileSync(helperPath, [brief(punctuatedMark), complete, row].join("\n"));
+  fs.writeFileSync(helperPath, [brief(punctuatedMark), complete, ...rows].join("\n"));
   ok(quiet(readHelper(punctuatedMark)), `the selected helper prints nothing with ${defect}`);
 }
 
