@@ -13,8 +13,7 @@
 // hash, the session and a count, never a message or a path. Node's own modules, git and gh.
 import { progressOf } from "./done-when.mjs";
 import { aRepository, oneLine } from "./guards.mjs";
-import { LOOK_HOURS, TERM_HOURS, chosenIssue, entriesOf, hostOf } from "./lease.mjs";
-import { timeOf } from "./moment.mjs";
+import { LOOK_HOURS, lookLease } from "./lease.mjs";
 import { ownText } from "./own-read.mjs";
 import { andHidden } from "./hidden.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -26,8 +25,6 @@ export const COMMITS = 500;
 const HOUR = 3600000, MESSAGE = 65536, MOST = 1 << 20, SKEW = 300000;
 const LINE = /^[A-Za-z][A-Za-z-]{0,39}-Session:[ \t]*(\S{1,300})$/u, HASH = /^[0-9a-f]{40,64}$/u;
 
-const iso = t => new Date(t).toISOString().replace(/\.\d{3}Z$/u, "Z");
-
 // git in the folder `dir`: its output, or null where it failed, printed past its buffer or ran past its time.
 export const gitIn = dir => (...args) => {
   const r = gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24, timeout: 60000 });
@@ -35,8 +32,11 @@ export const gitIn = dir => (...args) => {
 };
 
 // The sessions a commit's message names, each the value of a session line, or its link's last part.
-export const sessionsOf = message => String(message ?? "").split(/\r?\n/u)
-  .map(l => LINE.exec(l.trim())?.[1]).filter(Boolean).map(v => v.split("/").filter(Boolean).at(-1));
+export function sessionsOf(message) {
+  if (typeof message !== "string" || message.length > MESSAGE) return [];
+  return message.split(/\r?\n/u).map(l => LINE.exec(l.trim())?.[1]).filter(Boolean)
+    .map(v => v.split("/").filter(Boolean).at(-1));
+}
 
 // The progress file's path: the manifest's slot, or in the core, where no manifest stands, AGENTS.md's.
 function progressHere(manifest, dir) {
@@ -59,7 +59,7 @@ export function builtBy(git, sessions, since, until, progress) {
     if (recent.size > COMMITS) throw new Error(`more than ${COMMITS} commits name the session ${session}, past which none is read`);
     for (const sha of recent) {
       const message = git("show", "-s", "--format=%B", sha);
-      if (message === null || message.length > MESSAGE || !sessionsOf(message).includes(session)) continue;
+      if (!sessionsOf(message).includes(session)) continue;
       const paths = git("diff-tree", "--no-commit-id", "--name-only", "-r", "-z", "--root", sha);
       if (paths === null) throw new Error(`git could not read the paths of ${sha.slice(0, 12)}`);
       const files = paths.split("\0").filter(p => p && p !== progress).length;
@@ -71,16 +71,13 @@ export function builtBy(git, sessions, since, until, progress) {
 
 // The scheduled look's reader (look.mjs, DUE): its issue while such a commit stands, closed once none does; none at all
 // where no lease issue stands, or no repository on the host is named.
-export function dueIssue({ repo, owner, at, manifest }, host = () => hostOf(repo), git = gitIn(process.cwd()), dir = process.cwd()) {
-  if (!aRepository(repo ?? "")) return null;
+export function dueIssue(ctx, host = undefined, git = gitIn(process.cwd()), dir = process.cwd()) {
+  if (!aRepository(ctx.repo ?? "")) return null;
   try {
-    const now = timeOf(at) ?? Date.now();
-    const h = host(), since = iso(now - (LOOK_HOURS + TERM_HOURS) * HOUR);
-    const holds = issue => entriesOf(h.comments(issue, since), owner).some(e => e.kind === "lease");
-    const issue = chosenIssue(h.issues(owner), holds);
+    const { issue, entries, now } = lookLease(ctx, host);
     if (!issue) return null;
-    const sessions = [...new Set(entriesOf(h.comments(issue, since), owner).filter(e => e.kind === "lease").map(e => e.session))];
-    const progress = progressHere(manifest, dir);
+    const sessions = [...new Set(entries.filter(e => e.kind === "lease").map(e => e.session))];
+    const progress = progressHere(ctx.manifest, dir);
     const found = builtBy(git, sessions, now - LOOK_HOURS * HOUR, now, progress);
     if (!found.length) return { title: TITLE, body: null };
     return {

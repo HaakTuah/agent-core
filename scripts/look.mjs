@@ -51,7 +51,7 @@
 //     had stood a day on the stand-in's list when a verdict of its was posted on another.
 //   - The orchestrator's lease (lease.mjs; #1106), where one stands: renewed by two sessions, or its holder's wakes more
 //     than an hour apart while builders ran; and a commit of its holder's session that changes more than the progress
-//     file (built-itself.mjs; #1118).
+//     file (built-itself.mjs; #1118), or several open pull requests of that file alone (queue-only-look.mjs).
 //   - Once a month, the state report (state-report.mjs, beside this file), opened once and not touched again; and, in a
 //     project, the packages it holds that have gone stale (held.mjs, beside this file, run as a process of its own, since
 //     it asks the registries over the network): no release within the year, gone from their registry, or their
@@ -91,6 +91,7 @@ import { started } from "./started.mjs";
 import { due as capPassed } from "./size.mjs";
 import { splitAsked } from "./look-split.mjs";
 import { dueIssue as trialDue } from "./release-due.mjs";
+import { dueIssue as queueOnly } from "./queue-only-look.mjs";
 import { dueIssue as leaseDue } from "./lease.mjs";
 import { dueIssue as builtItself } from "./built-itself.mjs";
 import { dueIssue as stagedCases } from "./staged.mjs";
@@ -132,19 +133,19 @@ const ownHeld = scripts => { try { return ownReport(process.cwd(), scripts); } c
 // The readers of what else is due, each (ctx) => { title, body, unread, owner } or null, a body of null closing the
 // issue it keeps and `unread` leaving it as it stands: the staged cases (staged.mjs), a cap passed (size.mjs) and a
 // release's trial due (release-due.mjs), in the core alone; the orchestrator's lease (lease.mjs), where one stands, and a commit of its holder's beyond the progress file
-// (built-itself.mjs); a file past the split mark whose question stands
+// (built-itself.mjs) or several queue-only pull requests (queue-only-look.mjs); a file past the split mark whose question stands
 // (look-split.mjs); the pass over
 // the choices that are hard to undo and a sign of theirs that has tripped (choices.mjs); and the cleaning and the audit
 // the dose makes due (dose.mjs); the blind sample (blind-sample.mjs), whose draw is laid out on the first run of
 // each month; the wait from ready to merge past its mark (merge-wait.mjs; #2217); and the bugs left open past theirs (bug-age.mjs; #2222); and the day's reviews past one session a revision (review-sessions.mjs; #2466); and the ideas a call of the stand-in's missed (stand-in-missed.mjs; #2544). One that says `owner`, true or false, has its issue's state label kept to it:
 // needs-owner where true, else queued; one that gives `requeue`, the key of a line of its lists, has it put back to
 // queued where an update brings a key the issue did not hold (`updating`).
-export const DUE = [stagedCases, capPassed, trialDue, leaseDue, builtItself, splitAsked, choicesDue, signs, cleaningDue, auditIsDue, blindSample, mergeWaitDue, bugAgeDue, reviewSessions, standInMissed];
+export const DUE = [stagedCases, capPassed, trialDue, leaseDue, builtItself, queueOnly, splitAsked, choicesDue, signs, cleaningDue, auditIsDue, blindSample, mergeWaitDue, bugAgeDue, reviewSessions, standInMissed];
 
 // What the look gives each reader of what is due: its repository, manifest, time, the owner's account, the open pull
 // requests it listed (null where it could not) and whether it reads the issues (`issues`, its reach; else the inbox's
-// files).
-export const dueContext = ({ repo, manifest, at, owner, pulls = null, issues = true }) => ({ repo, manifest, at, owner, pulls, issues });
+// files). A cache for the lease belongs to just this look.
+export const dueContext = ({ repo, manifest, at, owner, pulls = null, issues = true }) => ({ repo, manifest, at, owner, pulls, issues, lease: {} });
 
 export const dueNow = (ctx, readers = DUE) => readers.map(read => read(ctx)).filter(Boolean).map(d => ({ title: d.title, what: d.body, unread: d.unread ?? null, owner: d.owner, ...(typeof d.requeue === "function" ? { requeue: d.requeue } : {}) }));
 

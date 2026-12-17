@@ -19,7 +19,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { REPO } from "./core-cost.mjs";
-import { aBranch, jsonWithin, parseBounded } from "./guards.mjs";
+import { aBranch, aRepository, jsonWithin, parseBounded } from "./guards.mjs";
 import { readOwn } from "./own-read.mjs";
 import { read } from "./queue.mjs";
 import { reviewEvents } from "./review-comments.mjs";
@@ -119,7 +119,7 @@ export function standingStill({ queue, closed, pulls, notices, now, latest = nul
 // How many merge commits at a branch's head openPulls steps back over to find a commit's message that is no merge's.
 export const MERGES_SKIPPED = 10;
 
-const OPEN_PAGES = 50;
+export const OPEN_PAGES = 50;
 const PAGE_BYTES = 64 * (1 << 20);
 const BODY_BYTES = 256 * (1 << 10);
 const openRoute = repo => `repos/${repo}/pulls?state=open`;
@@ -128,13 +128,13 @@ const PULL_ROW = '[.number, .title, .head.ref, .head.sha, .head.repo.full_name, 
 
 // The open pull requests of `repo`, through `api` (gh api's route and --jq, as main gives it), page by page, since a
 // cloud session's gh cannot follow pages by itself: each { number, title, ref, sha, own, draft, body, labels, base,
-// trunk, at, message }, `base` the branch it merges into and `trunk` the repository's default branch, `at` the time of its newest commit and `message` the message of its newest commit that is no merge (a merge of
+// trunk, baseSha, at, message }, `base` the branch it merges into and `trunk` the repository's default branch, `at` the time of its newest commit and `message` the message of its newest commit that is no merge (a merge of
 // the base into the branch carries no next step; the first parent is followed, up to MERGES_SKIPPED merges back), where
 // its branch is in this repository. Also read by the scheduled look (look.mjs).
 export function openPulls(repo, api) {
-  const pulls = paged(api, openRoute(repo), `.[] | ${PULL_ROW} | @json`, OPEN_PAGES)
-    .map(([number, title, ref, sha, from, draft, body, labels, base, trunk]) => ({
-      number, title, ref, sha, own: from?.toLowerCase() === repo.toLowerCase(), draft, body: body || "", labels, base: base ?? "", trunk: trunk ?? "",
+  const pulls = paged(api, openRoute(repo), `.[] | ${PULL_ROW} + [.base.sha] | @json`, OPEN_PAGES)
+    .map(([number, title, ref, sha, from, draft, body, labels, base, trunk, baseSha]) => ({
+      number, title, ref, sha, baseSha, own: aRepository(from) ? from.toLowerCase() === repo.toLowerCase() : null, draft, body: body || "", labels, base: base ?? "", trunk: trunk ?? "",
     }));
   for (const p of pulls) {
     if (!p.own || !/^[0-9a-f]{40}$/.test(p.sha)) continue;

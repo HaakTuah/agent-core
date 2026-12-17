@@ -1,5 +1,6 @@
 {
   "rule": "roles/orchestrator.md: One queue-only pull request at a time",
+  "holder": "check: scripts/queue-only-look.mjs, in part",
   "behind": ["#1413.7"],
   "number": "correction: misread; outcome: fast"
 }

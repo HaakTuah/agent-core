@@ -263,17 +263,38 @@ const iso = t => new Date(t).toISOString().replace(/\.\d{3}Z$/u, "Z");
 // Whether an issue's comments since `since` hold a lease of the owner's account (chosenIssue's `holds`).
 const holdsOf = (h, owner, since) => issue => entriesOf(h.comments(issue, since), owner).some(e => e.kind === "lease");
 
+// All the look's lease readers use one snapshot, including on a failed read. Choosing among
+// competing issues may already have read the winning issue's comments.
+export function lookLease(ctx, host = undefined) {
+  const cache = ctx.lease ?? {};
+  if ("failure" in cache) throw cache.failure;
+  try { cache.view ??= leaseView(ctx, host); }
+  catch (e) { cache.failure = e; throw e; }
+  return cache.view;
+}
+
+function leaseView({ repo, owner, at }, host = () => hostOf(repo)) {
+  const now = timeOf(at) ?? Date.now(), since = iso(now - (LOOK_HOURS + TERM_HOURS) * HOUR);
+  const h = host(), seen = new Map();
+  const read = issue => {
+    if (!seen.has(issue)) {
+      const rows = h.comments(issue, since);
+      seen.set(issue, { rows, entries: entriesOf(rows, owner) });
+    }
+    return seen.get(issue);
+  };
+  const issue = chosenIssue(h.issues(owner), i => read(i).entries.some(e => e.kind === "lease"));
+  return { now, issue, ...(issue && read(issue)) };
+}
+
 // The scheduled look's reader (look.mjs, DUE): its issue while a fault of the last LOOK_HOURS stands, closed once none
 // does; none at all where no lease issue stands, or no repository on the host is named.
-export function dueIssue({ repo, owner, at }, host = () => hostOf(repo)) {
-  if (!aRepository(repo ?? "")) return null;
+export function dueIssue(ctx, host = undefined) {
+  if (!aRepository(ctx.repo ?? "")) return null;
   try {
-    const now = timeOf(at) ?? Date.now();
-    const h = host();
-    const since = iso(now - (LOOK_HOURS + TERM_HOURS) * HOUR);
-    const issue = chosenIssue(h.issues(owner), holdsOf(h, owner, since));
+    const { issue, entries, rows, now } = lookLease(ctx, host);
     if (!issue) return null;
-    const from = now - LOOK_HOURS * HOUR, rows = h.comments(issue, since), entries = entriesOf(rows, owner);
+    const from = now - LOOK_HOURS * HOUR;
     if (unread(rows, entries)) return { title: TITLE, owner: true, body: `The orchestrator's lease (#${issue.number}; \`node core/scripts/lease.mjs\`) cannot be read: the comments it reads hold no lease of the owner's account, so no wake can hold the lease and none stops another. For the owner: hide or delete the comments after the newest lease and lock #${issue.number}, or close it so the next wake opens a fresh one.` };
     const found = faults(entries, from);
     if (!found.length) return { title: TITLE, body: null };
