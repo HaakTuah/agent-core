@@ -20,7 +20,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { gitSync } from "./git-entry.mjs";
 import { gitPath } from "./git-path.mjs";
-import { asText, parseBounded } from "./guards.mjs";
+import { asText, parseBounded, tooDeep } from "./guards.mjs";
+import { duplicateKeys } from "./json-keys-read.mjs";
+import { parseWireCounts } from "./usage.mjs";
 import { CORE_ROOT, coreText } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
 import { guard } from "./mend.mjs";
@@ -67,6 +69,17 @@ export const request = (check, lines) => ({
 });
 
 const count = n => (Number.isSafeInteger(n) && n >= 0 && n <= 10_000_000 ? n : null);
+const counters = new Set(["input_tokens", "output_tokens"]);
+
+// JSON decoding can round a fraction to an integer or keep only the last of repeated counts.
+// Discard ambiguous usage without losing a finished answer.
+function responseBody(text) {
+  const { value, invalid } = parseWireCounts(text, counters);
+  if (tooDeep(value)) return null;
+  if (isObject(value?.usage) && (invalid?.has(value.usage) ||
+    duplicateKeys(text).some(({ key }) => key === "usage" || counters.has(key)))) value.usage = null;
+  return value;
+}
 
 /** What an answer of the API says, read as data: { answer: "yes"|"no", tokens } or { unread: why, tokens }, tokens
  *  null where the answer gives no count it can be held to. */
@@ -118,7 +131,7 @@ export async function ask(body, key) {
       pieces.push(piece);
     }
     const text = Buffer.concat(pieces).toString("utf8");
-    try { return { status: r.status, body: parseBounded(text) }; } catch { return { status: r.status, body: null }; }
+    try { return { status: r.status, body: responseBody(text) }; } catch { return { status: r.status, body: null }; }
   } catch { return { status: null, body: null }; }
 }
 

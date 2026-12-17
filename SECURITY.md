@@ -529,7 +529,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      `tests/replay-test.mjs`, `tests/replay-attribution-test.mjs`, `tests/replay-setups-test.mjs`, `tests/replay-revised-test.mjs`, `tests/replay-results-test.mjs`.
    - a model's answer to a check that asks it of the lines a pull request adds (`scripts/model-check.mjs`; #1119): only
      a JSON object whose one field `answer` is `yes` or `no`, in the one text block of a finished answer, is read, and
-     anything else, a refusal, a cut answer or a count of tokens out of range among them, is said as unread and fails
+     anything else, a refusal or a cut answer among them, is said as unread and fails
      nothing; the lines it sends are framed as data, never followed, read from git's diff as text whatever the pull
      request's attributes say, a file that is not text named as unread; what leaves is every added line a check does not
      skip, with its path and line, sent to the model's provider at each push, a secret or personal detail pushed by
@@ -539,8 +539,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      text, 60 s a request, 8,000 characters of added lines a request, 8 minutes a run, 64 MB of one file's diff and
      256 MB of all, a file past either named as unread, and each check's cap of tokens a run (floor rule 14), past which
      the rest is said as unread, a request's tokens guessed before it is sent (a run of hex letters counted under by
-     three times at most) and once sent counted by the API's own count, or by its bytes and its output's limit where
-     its answer gives none, so the cap is passed by one request's at most; hostile tests:
+     three times at most) and once sent counted by the API's input and output counts (unsigned decimal digits,
+     each at most 10,000,000). Missing, repeated or invalid counts leave the answer intact and charge the request's
+     bytes and output limit instead, so the cap is passed by one request's at most; hostile tests:
      `tests/model-check-test.mjs`.
    - one launcher report for `scripts/session-cost.mjs` (`scripts/current-usage.mjs`, `scripts/usage.mjs`).
      A native thread report matches the intended UUID. Only native reports can supply a replay
