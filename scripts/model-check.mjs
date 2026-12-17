@@ -1,3 +1,6 @@
+// Last line: yes
+// Done: stop before sending a request whose estimated tokens plus prior charges exceed the check's cap.
+// Charge each prior request at its bound if either usage count is missing, repeated or invalid.
 // The checks that ask a small model one narrow question (the core's core-changes/reviews.md, "A check that asks a small model is measured
 // before it binds"; #1119), each for a rule no script holds without guessing. A check is a file of model-checks/, beside
 // this one: the rule it holds, its question, its model and effort, its cap of tokens a run (floor rule 14, "A run with a
