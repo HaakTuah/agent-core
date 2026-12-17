@@ -160,7 +160,9 @@ try {
   lockOf({ "node_modules/vitest": { version: "3.2.4", dev: true } });
   const locked = readProject(dir, "");
   // (a lock file of a version no reader here knows, npm-lock.mjs, is not read for it: a newer one, or what is no number)
-  const newer = [4, "3", 0].map(v => { lockOf({ "node_modules/vitest": { version: "3.2.4", dev: true } }, v); return readProject(dir, "")?.locked; });
+  lockOf({ "node_modules/vitest": { version: "3.2.4", dev: true } }, 4);
+  ok(readProject(dir, "")?.locked === true, "the root vitest entry of a version 4 lock file counts");
+  const newer = [5, "4", "3", 0].map(v => { lockOf({ "node_modules/vitest": { version: "3.2.4", dev: true } }, v); return readProject(dir, "")?.locked; });
   lockOf({ "node_modules/other/node_modules/vitest": { version: "3.2.4" } });
   const nested = readProject(dir, "");
   put("package-lock.json", "{ not json");
@@ -169,7 +171,7 @@ try {
   const unlockedProject = readProject(dir, "");
   ok(locked?.runner === "vitest" && locked.locked === true && nested?.locked === false && broken?.locked === false && unlockedProject?.locked === false,
     "vitest is read as installed where the root's npm lock file holds it at the root, and not where it holds it deeper, cannot be read or is not there", JSON.stringify({ locked, nested, broken, unlockedProject }));
-  ok(newer.every(l => l === false), "vitest is not read as installed from a lock file of version 4, or of a version that is no number npm writes", JSON.stringify(newer));
+  ok(newer.every(l => l === false), "vitest is not read as installed from a lock file of version 5, or of a version that is no number npm writes", JSON.stringify(newer));
   const plainOf = script => { put("package.json", JSON.stringify({ scripts: { test: script } })); return readProject(dir, "")?.plain; };
   ok(plainOf("vitest run") === true && plainOf(" vitest ") === true && plainOf("vitest run --globals") === false && plainOf("vitest run && node x.mjs") === false && plainOf("node --test") === true,
     "a vitest test script is plain where it holds vitest, or vitest run, alone; another runner's is not read for it");

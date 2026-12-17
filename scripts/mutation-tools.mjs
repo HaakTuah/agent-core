@@ -34,7 +34,7 @@ import { started } from "./started.mjs";
 import { measuredCode, toolOf } from "./strength.mjs";
 import { installIn } from "./stryker.mjs";
 import { parseBounded } from "./guards.mjs";
-import { lockVersionWrong } from "./npm-lock.mjs";
+import { npmEntries } from "./npm-lock.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
 export const LIST = parseBounded(coreText("scripts/mutation-tools.json"));
@@ -82,7 +82,7 @@ export function testRunner(packageJson) {
 // Whether the npm lock file at the project's root (its text, `lock`) holds `name` installed at the root, where the
 // project's own scripts find it; false where it does not, cannot be read, or is of a version no reader here knows.
 export function lockHolds(lock, name) {
-  try { const read = JSON.parse(lock ?? "null"); return !lockVersionWrong(read, "") && Boolean(read?.packages?.[`node_modules/${name}`]); } catch { return false; }
+  try { return Boolean(npmEntries("package-lock.json", () => lock)[`node_modules/${name}`]); } catch { return false; }
 }
 
 // The row the list gives a project: { command, tool, rest } or { none } (its reason), from `code` (its files of code that

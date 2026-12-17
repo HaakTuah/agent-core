@@ -77,7 +77,27 @@ f = run(both(lock(), page("https://unpkg.com/mossgrip@1.3.0/dist/moss.min.js")),
 ok(f.length === 1 && f[0].includes("mossgrip@1.3.0"), "a new version of one that stood so fails: the debt does not move", JSON.stringify(f));
 f = run(both(lock(), page(MOSS)), both(lock(["mossgrip", "1.2.3"]), page(MOSS)));
 ok(f.length === 1 && f[0].includes("mossgrip@1.2.3"), "one a lock file named at the base and a pull request takes out fails", JSON.stringify(f));
-// (a lock file of a version the readers do not know, npm-lock.mjs, names nothing: at the base, what it would name stood unnamed)
-f = run(both(lock(), page(MOSS)), both(lock(["mossgrip", "1.2.3"]), json("package-lock.json", (j) => { j.lockfileVersion = 4; }), page(MOSS)));
-ok(f.length === 0 && f.reports.some((m) => m.includes("mossgrip@1.2.3") && m.includes("at the pull request's base")), "one only a lock file of a newer version than the readers know named at the base stood unnamed there: nothing of that lock file is read", JSON.stringify([f, f.reports]));
+// A pass for an existing omission needs evidence from every lock file the base named.
+const baseLock = json("licences.json", j => j.lockfiles.push("other/npm-shrinkwrap.json"));
+for (const [why, data] of [["unknown", '{"lockfileVersion":5,"packages":{"":{}}}'], ["malformed", "{"], ["absent", null], ["no packages", "{}"]]) {
+  const other = data === null ? () => {} : write("other/npm-shrinkwrap.json", data);
+  f = run(PAGE, both(PAGE, baseLock, other), true);
+  ok(stands(f, "mossgrip@1.2.3").length === 1 && mended(asOutput(f)) && !f.reports?.some(m => m.includes("mossgrip")), `a second base lock file ${why} proves no omission`, JSON.stringify(f));
+}
+for (const [version, entry] of [[3, null], [4, { version: 123 }], [3, {}], [4, { name: [], version: "1.2.3" }]]) {
+  const broken = json("package-lock.json", j => { j.lockfileVersion = version; j.packages["node_modules/mossgrip"] = entry; });
+  f = run(PAGE, both(PAGE, broken));
+  ok(stands(f, "mossgrip@1.2.3").length === 1 && !f.reports?.some(m => m.includes("mossgrip")), `unreadable version ${version} entry ${JSON.stringify(entry)} proves no omission`, JSON.stringify(f));
+}
+const local = json("package-lock.json", j => {
+  j.packages["node_modules/sprig"] = { link: true, resolved: "packages/sprig" };
+  j.packages["packages/sprig"] = { name: "sprig" };
+});
+f = run(PAGE, both(PAGE, local));
+ok(!f.length && f.reports.some(m => m.includes("mossgrip")), "a workspace link and versionless local packages still establish an omission");
+const fourth = json("package-lock.json", j => { j.lockfileVersion = 4; });
+f = run(PAGE, both(PAGE, fourth));
+ok(!f.length && f.reports.some(m => m.includes("mossgrip@1.2.3")), "a version 4 base can establish an existing omission");
+f = run(both(lock(["mossgrip", "1.2.3"]), fourth, page(MOSS)), PAGE);
+ok(!f.length && !f.reports.some(m => m.includes("mossgrip")), "a version 4 lock file names the package on the page");
 done();

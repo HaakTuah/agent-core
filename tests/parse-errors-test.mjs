@@ -1,3 +1,5 @@
+// Last line: yes
+// Done: Detect parse errors that can disclose input, duplicate JSON keys and direct project lock reads outside npm-lock.
 // Holds that a parse error the core prints names where, not what (#1333): the kind of fault and its line and column,
 // never text of the input. The readers, each given texts that are no JSON, YAML or TOML and that hold a mark, refuse
 // them in parseFault's form (scripts/guards.mjs) with the mark nowhere in what they say, at the fault's own place; and
@@ -14,6 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SEEK, parseBounded } from "../scripts/guards.mjs";
+import { accessCases, checkAccess } from "./npm-lock-access.mjs";
 import { load } from "../scripts/parser.mjs";
 import { LARGEST, budgetOf, parseWithin } from "../scripts/tree-walk.mjs";
 import { parseToml } from "../scripts/toml.mjs";
@@ -145,10 +148,12 @@ function printed(call, file) {
 }
 const parser = await load();
 const files = fs.readdirSync(path.join(root, "scripts"), { recursive: true }).map(f => `scripts/${String(f).replaceAll("\\", "/")}`).filter(f => f.endsWith(".mjs")).sort();
-const found = [], calls = { raw: 0 };
+// #2473: the same walk checks direct reads of the project's npm package map.
+accessCases(parser, ok);
+const found = [], calls = { raw: 0 }, outsideLock = [], access = checkAccess();
 for (const file of files) {
   const src = fs.readFileSync(path.join(root, file), "utf8");
-  if (!src.includes("JSON.parse")) continue;
+  if (!src.includes("JSON.parse") && !src.includes("packages")) continue;
   // (with the limits the core reads any JavaScript in: a file past them is not read, and fails here)
   const tree = src.length > LARGEST.javascript ? null : parseWithin(parser.parse, "javascript", src, budgetOf(src));
   if (!tree) { found.push(`${file}: too large, or too slow, for the parser to read within the limits of scripts/tree-walk.mjs, so its calls of JSON.parse are not read. Mend: split it into scripts of their own`); continue; }
@@ -156,6 +161,7 @@ for (const file of files) {
   while (stack.length) {
     const n = stack.pop();
     stack.push(...n.children);
+    if (!access(file, n)) outsideLock.push(`${file}:${n.startPosition.row + 1}`);
     if (n.type !== "call_expression" || n.childForFieldName("function")?.text !== "JSON.parse") continue;
     calls.raw++;
     const why = printed(n, file);
@@ -163,6 +169,7 @@ for (const file of files) {
   }
   tree.delete();
 }
+ok(!outsideLock.length, "only scripts/npm-lock.mjs reads a project's packages", outsideLock);
 ok(files.length > 100 && calls.raw > 50, `the scripts are read: ${files.length} files, ${calls.raw} calls of JSON.parse`, files.length);
 ok(found.length === 0, "no JSON.parse of scripts/ has its error printed: each stands in a try whose catch reads only its kind, or is parseBounded", found.join("\n"));
 // (the reader's own rule, read on texts made for it: each way an error leaves is found, and each catch that reads only

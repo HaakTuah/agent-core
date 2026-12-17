@@ -1,3 +1,5 @@
+// Last line: yes
+// Done: Refuse patches, packages installed but absent from the lock, and licence or version discrepancies for the entries checked below.
 // Is each package's licence, as the lock file names it, what the package itself says (floor rule 10)? The licence
 // check (licences.mjs, beside this file) reads every package's licence from the lock file, as npm wrote it there from
 // the package's own package.json; npm checks a package's bytes against the lock file and never those fields, so a
@@ -22,7 +24,7 @@ import { join } from "node:path";
 import { DEEPEST, leadsOut, parseBounded, quotedAlone } from "./guards.mjs";
 import { lockInstalled, lockPathOk, lockRead, workspacesIn } from "./licences.mjs";
 import { guard } from "./mend.mjs";
-import { lockVersionWrong } from "./npm-lock.mjs";
+import { hasPatches, npmEntries, patchProblem } from "./npm-lock.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
@@ -130,13 +132,14 @@ export function check(dir, system = thisSystem()) {
   const failures = [];
   // (every entry is written as npm writes one, or the lock file fails before anything is left out or read: lockPathOk,
   // in licences.mjs)
-  const odd = Object.entries(lock.packages).filter(([path, entry]) => !lockPathOk(path) || !entry || typeof entry !== "object" || Array.isArray(entry));
+  const odd = Object.entries(lock).filter(([path, entry]) => !lockPathOk(path) || !entry || typeof entry !== "object" || Array.isArray(entry));
   if (odd.length) return { failures: odd.map(([path]) => ownMend`${name}: an entry at ${shown(path)} that is not written as npm writes one. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`), summary: `${name} not read; ${odd.length} failing (floor rule 10)` };
   let pkg = {};
   try { pkg = JSON.parse(readOwn(join(dir, "package.json"), { root: dir })); } catch { /* (none: the install read none, and no workspace stands) */ }
+  if (hasPatches(pkg)) throw new Error(patchProblem(name));
   const context = { dir, name, lock, failures };
-  const { read, absent } = readBack(context, leftOut(lock.packages, system), pkg);
-  for (const folder of Object.keys(lock.packages).filter((path) => !lockInstalled(path))) unnamed(context, folder === "" ? "node_modules" : `${folder}/node_modules`);
+  const { read, absent } = readBack(context, leftOut(lock, system), pkg);
+  for (const folder of Object.keys(lock).filter((path) => !lockInstalled(path))) unnamed(context, folder === "" ? "node_modules" : `${folder}/node_modules`);
   const summary = `${read} packages of ${name} read back from the packages themselves, their licence and their version` +
     `${absent ? `; ${absent} of another system, not installed here, not read` : ""}; ${failures.length} failing (floor rule 10)`;
   return { failures, summary };
@@ -148,12 +151,7 @@ function lockIn(dir) {
   if (!name) throw new Error(ownMend`no npm-shrinkwrap.json or package-lock.json in the folder. Mend: name the folder that holds the lock file, as the signatures workflow's \"directory\"`);
   // (an install reads the shrinkwrap file of the two, and the licence check the one its config names: only one may stand)
   if (second) throw new Error(ownMend`both npm-shrinkwrap.json and package-lock.json stand in the folder. Mend: delete one, keeping the file the project installs from`);
-  let lock;
-  // (a lock file read up to the 64 MB the licence check reads of one: SECURITY.md)
-  try { lock = parseBounded(readOwn(join(dir, name), { root: dir, bound: 64 * MIB })); } catch { throw new Error(ownMend`cannot read ${name} as JSON, nested no deeper than ${DEEPEST} objects and lists. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`); }
-  const wrong = lockVersionWrong(lock, name);
-  if (wrong) throw new Error(wrong);
-  if (!lock || typeof lock.packages !== "object" || !lock.packages || Array.isArray(lock.packages)) throw new Error(ownMend`${name} has no "packages" (npm's lockfile version 2 or 3). Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only, with npm 7 or later`);
+  const lock = npmEntries(name, () => readOwn(join(dir, name), { root: dir, bound: 64 * MIB }), { installed: true });
   return { name, lock };
 }
 
@@ -163,7 +161,7 @@ function readBack({ dir, name, lock, failures }, mayLack, pkg) {
   let read = 0, absent = 0;
   // (the entries the licence check reads, by its own reading: every installed package, a link's folder among them,
   // but a workspace, the project's own)
-  for (const { path, at, entry } of lockRead(lock.packages, workspacesIn(pkg, "package.json"))) {
+  for (const { path, at, entry } of lockRead(lock, workspacesIn(pkg, "package.json"))) {
     if (at === null) { failures.push(ownMend`${shown(path)}: a link to a folder ${name} holds no entry for, so what it says of itself cannot be read. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`); continue; }
     const file = join(dir, at, "package.json");
     if (!existsSync(file)) {
@@ -194,7 +192,7 @@ function unnamed(context, folder) {
     for (const [named, d] of found) {
       if (!d.isDirectory() && !d.isSymbolicLink()) continue;
       const at = `${folder}/${named}`;
-      if (!Object.hasOwn(lock.packages, at)) { failures.push(ownMend`${shown(at)}: installed, and ${name} holds no entry for it, so no check reads its licence: a package bundled in another's and left out of the lock file. Mend: replace the package that bundles it, or ask its makers to name what it bundles`); continue; }
+      if (!Object.hasOwn(lock, at)) { failures.push(ownMend`${shown(at)}: installed, and ${name} holds no entry for it, so no check reads its licence: a package bundled in another's and left out of the lock file. Mend: replace the package that bundles it, or ask its makers to name what it bundles`); continue; }
       if (d.isDirectory()) unnamed(context, `${at}/node_modules`);
     }
   }
