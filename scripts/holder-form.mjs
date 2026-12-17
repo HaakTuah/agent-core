@@ -94,6 +94,8 @@ export function holderOf(key, value, root, file = FILE, paths = PATHS, show = t 
 function heldSentence(text) {
   const prose = seen(text).replace(/^[ \t]*>.*$/gmu, "")
     .replace(/`[^`]*`|"[^"]*"|“[^“”]*”/gu, s => /^`[\w.@/-]+`$/u.test(s) ? s : "…")
+    // Mark the start of a list item before folding wrapped lines into the sentence.
+    .replace(/^[ \t]*(?:[-*+]|\d+\.)[ \t]+(?=Held[ ,])/gmu, ". ")
     .replace(/\s+/gu, " ");
   const held = prose.split(/(?<=[.!?]) |\*\* /u).filter(s => /^Held[ ,]/u.test(s));
   return held.length === 1 ? held[0] : "";
@@ -118,23 +120,40 @@ function limited(sentenceText) {
 // what a check reads or where it runs need not hold the rule. Only a complete list excludes
 // other checks or claims the whole rule. In core rules "core/" is how a project sees the copy.
 const CORE_PATH = /^(?:scripts|tests|\.github\/workflows)\//u;
+// Commas within a description need not limit the claim. Leave qualifications and
+// other possible holders ("its test", another path after a comma) to review.
+function simpleEnd(end) {
+  if (/^(?:, in part)?\.?$/u.test(end)) return true;
+  return end.startsWith(", which ") && !/\bin part\b|, (?:and )?(?:its test\b|by |with |`)/u.test(end);
+}
+
 function claimOf(held, projectPaths) {
   const mark = HELD_BY.exec(held);
   if (!mark || mark.index !== 0) return null;
-  const rest = held.slice(mark[0].length + 1);
-  const list = /^`[^`]+`(?:(?:, |,? and )(?:by )?`[^`]+`)*/u.exec(rest)?.[0];
-  if (!list) return null;
+  const rest = held.slice(mark[0].length + 1).replace(/\([^()]*\)/gu, "…");
   const paths = projectPaths ?? CORE_PATH;
-  const names = [...list.matchAll(/`([^`]+)`/gu)].map(m => projectPaths ? m[1] : m[1].replace(/^core\//u, ""));
-  if (!names.every(name => paths.test(name))) return null;
-  const end = rest.slice(list.length);
-  const complete = /^(?:, which [^,;]+|, in part)?\.?$/u.test(end);
-  return { paths, names, complete, whole: mark[0] === "Held by" && !end.startsWith(", in part") };
+  const names = [];
+  let complete = !rest.includes(";"), whole = mark[0] === "Held by";
+  // A description can end with another explicit attribution. A bare "by" inside
+  // it ("run by ... and by ...") does not start a holder list.
+  for (const clause of rest.split(/(?:, and|;(?: and)?) by (?=`)/u)) {
+    const list = /^`[^`]+`(?:(?:, |,? and )(?:by )?`[^`]+`)*/u.exec(clause)?.[0];
+    if (!list) { complete = false; continue; }
+    for (const [, raw] of list.matchAll(/`([^`]+)`/gu)) {
+      const name = projectPaths ? raw : raw.replace(/^core\//u, "");
+      if (paths.test(name)) names.push(name);
+      else complete = false;
+    }
+    const end = clause.slice(list.length);
+    if (!simpleEnd(end)) complete = false;
+    if (end.startsWith(", in part")) whole = false;
+  }
+  return names.length ? { paths, names, complete, whole } : null;
 }
 
 function disagreement(held, entry, projectPaths, limitedWhole) {
   const checks = entry.filter(x => x.kind === "check");
-  if (!projectPaths && /^Held by nothing yet(?:[.:;]|$)/u.test(held) && checks.length) return "claims no holder but lists a check";
+  if (!projectPaths && /^Held by nothing yet(?: \(#\d+\))?(?:[.:;]|$)/u.test(held) && checks.length) return "claims no holder but lists a check";
   const claim = claimOf(held, projectPaths);
   if (!claim) return "";
   const { names, paths } = claim;

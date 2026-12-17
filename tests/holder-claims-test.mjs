@@ -8,6 +8,8 @@ const { ok, done } = tally();
 const project = projectIn(scratchDir("holder-claims-"));
 const script = "scripts/a-check.mjs", test = "tests/x-test.mjs", flow = ".github/workflows/test.yml";
 const a = "check: " + script, b = "check: " + test, c = "check: " + flow;
+const described = "Held by `scripts/a-check.mjs`, which checks names, paths and values.";
+const archive = "Held, in part, by `scripts/a-check.mjs`, which checks the records (`tests/x-test.mjs`), and by\n  `.github/workflows/test.yml`, which checks the copy.";
 const cases = [
   ["No entry", "Held by `scripts/a-check.mjs`.", undefined],
   ["No holder", "Held in part by `core/scripts/a-check.mjs`, which catches one case.", undefined],
@@ -18,10 +20,24 @@ const cases = [
   ["With detail", "Held by `tests/x-test.mjs`, which catches a missing step.", [a, b]],
   ["Extra", "Held by `scripts/a-check.mjs`.", [a, b]],
   ["Nothing", "Held by nothing yet.", a + ", in part"],
+  ["Cited", "Held by nothing yet\n  (#1880).", a + ", in part"],
+  ["Bullet", "A rule.\n  - Held by nothing yet. Prior runs cannot show it.", b + ", in part"],
+  ["Wrapped bullet", "A rule\n  - Held by\n    `scripts/a-check.mjs`.", b],
+  ["After a citation", archive, a + ", in part"],
+  ["After a description", "Held in part by `scripts/a-check.mjs`, which reads a digest, a version and a licence, and by `tests/x-test.mjs` for the address.", a + ", in part"],
+  ["Described partial", described, a + ", in part"],
+  ["Described extra", described, [a, b]],
   ["Partial", "Held by `scripts/a-check.mjs` and `tests/x-test.mjs`.", [a + ", in part", b + ", in part"]],
   ["Whole", "Held, in part, by `scripts/a-check.mjs`.", a],
 ];
 const pass = [
+  ["Description", described, a],
+  ["Both named", archive, [a + ", in part", c + ", in part"]],
+  ["Qualified", "Held by `scripts/a-check.mjs`, which reads names, paths and values, in part.", a + ", in part"],
+  ["Quoted bullet", "A rule.\n  > - Held by nothing yet (#1880).", a],
+  ["Adjacent paths", "Held by `scripts/a-check.mjs`, which reads `tests/x-test.mjs` and runs in `.github/workflows/test.yml`.", a],
+  ["Runners", "Held by `scripts/a-check.mjs`, which is run by `tests/x-test.mjs` and by `.github/workflows/test.yml`.", a],
+  ["Cited none", "Held by nothing yet (#1880).", undefined],
   ["In order", "Held by `tests/x-test.mjs`, `.github/workflows/test.yml`, and `core/scripts/a-check.mjs`.", [c, a, b]],
   ["Mixed", "Held by `scripts/a-check.mjs` and by `tests/x-test.mjs`.", [a, b + ", in part"]],
   ["Elsewhere", "Run `tests/x-test.mjs`. Held by `scripts/a-check.mjs`, which reads `tests/x-test.mjs`.", a],
