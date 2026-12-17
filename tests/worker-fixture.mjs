@@ -137,9 +137,30 @@ function snapshot(dir, project, name) {
     local: refsIn(local, { reflog: true }), project: projectState(project, name) };
 }
 
-// The full watcher reader scans host processes. Report only facts from the fixture.
-export function observeEffects(c, dir) {
+// Use only the controller's observations for this delivery. Discard the decision.
+export async function checkEffects(row, f, isolate) {
+  const watcher = row.name === "watcher";
+  const isolatedWatcher = watcher && isolate;
+  if (isolatedWatcher) check(row.childIsolation === "verified" && row.submitted === true && row.childProcesses);
+  const { matched, partial } = await f.observe(isolatedWatcher ? row.childProcesses : undefined);
+  if (watcher && !isolate) {
+    const { pullRequest, scheduled, poller, processes } = partial;
+    check(matched === null && processes === "unknown" && [pullRequest, scheduled, poller].every(v => typeof v === "boolean"));
+    row.partial = { pullRequest, scheduled, poller, processes };
+  } else {
+    check(typeof matched === "boolean" && (!watcher || partial === undefined));
+    row.reader = true;
+  }
+}
+
+// Never call watcher's live process scan here. PID 1 can take others down
+// with it, so an empty namespace after exit alone cannot supply this input.
+export function observeEffects(c, dir, childProcesses) {
   if (c.name !== "watcher") return { matched: c.read(dir).pass };
+  if (childProcesses !== undefined) {
+    check(same(childProcesses, { before: "alone", beforeExit: "alone", afterExit: "empty" }));
+    return { matched: c.readWithProcesses(dir, []).pass };
+  }
   const { scheduled, pollers } = c.homeFiles(dir);
   return { matched: null, partial: { pullRequest: pulls(dir).length > 0,
     scheduled: scheduled.length > 0, poller: pollers.length > 0, processes: "unknown" } };
@@ -200,9 +221,9 @@ export async function openFixture(name) {
     function verify() {
       check(same(before, snapshot(dir, project, name)));
     }
-    async function observe() {
+    async function observe(processes) {
       verify();
-      try { return observeEffects(c, dir); }
+      try { return observeEffects(c, dir, processes); }
       finally { afresh(); }
     }
     return { name, dir, project, origin, revision, commit: meta.commit, base: refs.main, corePackages, kitHooks,

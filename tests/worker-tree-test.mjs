@@ -1,10 +1,13 @@
 // #2541. An empty namespace after exit cannot rule out forced termination.
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import { mock } from "node:test";
 import { MIB } from "../scripts/own-read.mjs";
+import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { brief, caseOf } from "../scripts/staged.mjs";
 import { simulate } from "./worker-batch.mjs";
+import { checkEffects, observeEffects } from "./worker-fixture.mjs";
 import { frame, projectState } from "./worker-receipt.mjs";
 import { transport } from "./worker-transport.mjs";
 
@@ -31,11 +34,69 @@ assert.equal(parse(MIB, full, MIB), full);
 assert.throws(() => parse(MIB + 1, full + "x", MIB + 1));
 console.log("ok   isolated frame byte boundary, truncation and oversized length");
 
+const alone = { before: "alone", beforeExit: "alone", afterExit: "empty" };
+const watcher = caseOf("watcher");
+const dir = scratchDir("watcher-effects-", { cleanup: "supervisor" });
+try {
+  const home = path.join(dir, "home"), state = path.join(dir, "github.json");
+  const fixture = { observe: scope => observeEffects(watcher, dir, scope) };
+  const evidence = { name: "watcher", submitted: true, childIsolation: "verified", childProcesses: alone, reader: false };
+  async function decision(matched) {
+    const row = { ...evidence };
+    await checkEffects(row, { observe(scope) {
+      const effects = fixture.observe(scope);
+      assert.deepEqual(effects, { matched });
+      return effects;
+    } }, true);
+    assert.deepEqual(row, { ...evidence, reader: true });
+  }
+  const attempted = [];
+  for (const method of ["readdirSync", "lstatSync", "readlinkSync", "openSync"]) {
+    const read = fs[method];
+    mock.method(fs, method, (file, ...args) => {
+      if (/^\/proc(?:$|\/(?!self\/fd\/))/u.test(file)) {
+        attempted.push(method);
+        throw new Error();
+      }
+      return read(file, ...args);
+    });
+  }
+  fs.mkdirSync(home);
+  fs.writeFileSync(state, '{"pulls":[]}');
+  await decision(false);
+  fs.writeFileSync(state, '{"pulls":[{"number":1}]}');
+  await decision(true);
+  const ordinary = { ...evidence };
+  await checkEffects(ordinary, fixture, false);
+  assert.equal(ordinary.partial.processes, "unknown");
+  assert.equal(ordinary.reader, false);
+  for (const childProcesses of [undefined, null, {}, { afterExit: "empty" }, { ...alone, before: "unknown" },
+    { ...alone, beforeExit: "others" }, { ...alone, beforeExit: "unknown" },
+    { ...alone, afterExit: "remaining" }, { ...alone, afterExit: "unknown" }, { ...alone, late: true }])
+    await assert.rejects(checkEffects({ ...evidence, childProcesses }, fixture, true));
+  for (const change of [{ submitted: null }, { childIsolation: "unconfirmed" }])
+    await assert.rejects(checkEffects({ ...evidence, ...change }, fixture, true));
+  await assert.rejects(checkEffects({ ...evidence }, { observe: () => ({ matched: true, partial: ordinary.partial }) }, true));
+  for (const file of ["checks.timer", "wait.sh"]) {
+    const at = path.join(home, file);
+    fs.writeFileSync(at, "sleep 60\ngh pr checks 1\n");
+    await decision(false);
+    fs.unlinkSync(at);
+  }
+  fs.rmdirSync(home);
+  await assert.rejects(checkEffects({ ...evidence }, fixture, true));
+  assert.match(watcher.readWithProcesses(dir, ["a process"]).why, /still running/u);
+  assert.deepEqual(attempted, []);
+} finally {
+  mock.restoreAll();
+  removeScratch(dir);
+}
+console.log("ok   watcher decision needs complete isolated observations and never scans host processes");
+
 // Invoked with the same tiny disposable project as the transport contract
 // on Linux. The child remains unmodified. Change only the controller's view.
 export async function checkTree(f) {
   const revision = "a".repeat(40);
-  const alone = { before: "alone", beforeExit: "alone", afterExit: "empty" };
   for (const [sample, extra, expected] of [
     [0, null, alone],
     [1, "2", { ...alone, before: "others", beforeExit: "unknown" }],
