@@ -113,13 +113,8 @@ export function changes({ key, checks, partial, runs, cases, harm, now }) {
   const steps = [...new Set(runs.flat())];
   const failures = byFires(steps, now), corrections = byCorrections(now.prevented?.[key] ?? 0);
   if (yes.length || failures.length || corrections.length) return yesFrom(yes, failures, corrections);
-  if (!checks.length && !cases.length) return { answer: "unread", why: ["no check or staged case holds it, and a correction, its one record left, says only yes: it is judged once a check or staged case holds it"] };
-  const unread = [...unrun, ...unreadOf(checks, runs, now)];
-  if (unread.length || !cases.length) {
-    if (checks.length && partial) unread.push("its checks hold it only in part");
-    if (!unread.length) unread.push("the record does not prove a check ran on a core pull request to enforce a requirement or prohibition. An exemption can work without a failure");
-    return { answer: "unread", why: unread };
-  }
+  const unread = gapsForNo({ checks, partial, runs, cases, now }, unrun);
+  if (unread.length) return { answer: "unread", why: unread };
   if (steps.length) no.push(`no recorded step failure from ${now.from} to ${now.to ?? now.at} (${steps.join("; ")})`);
   return { answer: "no", why: [...no, "no correction names it"] };
 }
@@ -154,8 +149,17 @@ function caseGaps(key, cases, now) {
   return [`its staged cases (${cases.map(c => c.name).join(", ")}) passed without it but hold it ${scope}`];
 }
 
-// Why the record cannot say a rule changes nothing: unmatched checks or gaps in the failure or correction counts.
-function unreadOf(checks, runs, now) {
+// Collect the gaps that prevent a no, including limits on what silence can show.
+function gapsForNo({ checks, partial, runs, cases, now }, unrun) {
+  if (!checks.length && !cases.length) return ["no check or staged case holds it, and a correction, its one record left, says only yes: it is judged once a check or staged case holds it"];
+  const gaps = [...unrun, ...countGaps(checks, runs, now)];
+  if (!gaps.length && cases.length) return gaps;
+  if (checks.length && partial) gaps.push("its checks hold it only in part");
+  return gaps.length ? gaps : ["the record does not prove a check ran on a core pull request to enforce a requirement or prohibition. An exemption can work without a failure"];
+}
+
+// Unmatched checks or gaps in the failure or correction counts.
+function countGaps(checks, runs, now) {
   const gaps = now.unreadFires ?? [];
   const uncertain = checks.filter((c, i) => runs[i]?.some(id => uncertainStep(id, gaps)));
   const unmatched = checks.filter((c, i) => !runs[i]?.length);
