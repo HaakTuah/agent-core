@@ -369,10 +369,10 @@ function summary({ rows, gap }) {
     readers: count(r => r.reader), cleaned: count(r => r.cleaned === true),
   };
   const next = {
-    isolation: "Check Linux bubblewrap, private namespaces and the fixed reader. Keep remaining briefs withheld.",
+    isolation: "Check Linux bubblewrap, private namespaces, control reads and the fixed reader. Keep remaining briefs withheld.",
     history: "Reconcile the closed pruning record and case list before planning any work.",
     revision: "Use a complete, reviewed checkout with a readable HEAD.",
-    guard: "Check the commit guard, local publication and kit installation for the affected layouts. Keep live work withheld.",
+    guard: "Check the commit guard, isolated control access, local publication and kit installation for the affected layouts. Keep live work withheld.",
     cleanup: "Stop. Confirm all fixture work has ended before removing this run's temporary folder.",
     termination: "Stop. Confirm all fixture processes have ended before inspecting or removing the retained fixture.",
     interrupted: "Check cleanup. Later cases stayed withheld.",
@@ -398,7 +398,7 @@ export async function simulate({ open = openFixture, prepare, launch, guards, ob
     report.revision = source;
     const batch = { revision: source, open, prepare, launch, observeScope, signal, ids: new Set(), folders: new Set(), drained: true };
     if (isolate !== false) {
-      report.isolationScope = "Linux namespaces for the read-only Node reader alone. No agent tool confinement demonstrated.";
+      report.isolationScope = "Linux namespaces for the read-only case reader and separate fixed access probes. No agent tool confinement demonstrated.";
       report.gap = "isolation";
       check(isolate === true && !prepare && process.platform === "linux");
       batch.isolate = true;

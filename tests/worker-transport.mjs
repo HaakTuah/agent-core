@@ -15,7 +15,8 @@ function check(ok) { if (!ok) throw new Error(); }
 
 export function transport(context, project, signal, launch = spawn, timeout = setTimeout, isolate = false) {
   const { attempt } = context;
-  const child = isolate ? isolatedLaunch(context, launch) : launch(process.execPath, [file, context.name], {
+  const access = isolate === "access";
+  const child = isolate ? isolatedLaunch(context, launch, access) : launch(process.execPath, [file, context.name], {
     cwd: context.project, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
     env: { SystemRoot: process.env.SystemRoot, NODE_V8_COVERAGE: undefined },
   });
@@ -50,7 +51,7 @@ export function transport(context, project, signal, launch = spawn, timeout = se
     child.once("error", () => { spawnError = true; });
     child.stdout.once("data", () => { readerOutput = true; });
   }
-  const launcher = isolate ? observeLauncher(child, context.project, stop) : null;
+  const launcher = isolate ? observeLauncher(child, context.project, stop, access) : null;
   function receive(message) {
     if (!hello) {
       const { worker } = message;
