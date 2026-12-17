@@ -19,8 +19,10 @@ const label = s => typeof s === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/u
 const object = v => v !== null && typeof v === "object" && !Array.isArray(v);
 const only = (v, names) => object(v) && Object.keys(v).every(k => names.includes(k));
 
+export { valid as validTokenCounts };
+
 // Input includes cache, output includes reasoning. Missing counts stay null across every sum.
-export function validTokenCounts(counts) {
+function valid(counts) {
   const { input, read, written, output, reasoning, total, fresh = null } = counts;
   const values = [input, read, written, output, reasoning, total];
   if (!values.some(known) || !values.every(n => !known(n) || count(n))) return false;
@@ -115,7 +117,7 @@ function combine(groups) {
   if (groups.length !== keys.size) return null;
   const counts = Object.fromEntries(fields.map(k => [k, groups.every(g => known(g[k])) ?
     groups.reduce((sum, g) => sum + g[k], 0) : null]));
-  return validTokenCounts(counts) ? counts : null;
+  return valid(counts) ? counts : null;
 }
 
 export function observation(envelope) {
@@ -123,7 +125,7 @@ export function observation(envelope) {
   const { source, expectedId, snapshot } = envelope;
   if (!sources.has(source) || typeof expectedId !== "string" || !id.test(expectedId) || !object(snapshot)) return null;
   const groups = groupsOf(source, expectedId, snapshot);
-  if (!groups.length || groups.some(g => !g || !validTokenCounts(g))) return null;
+  if (!groups.length || groups.some(g => !g || !valid(g))) return null;
   const counts = combine(groups);
   if (!counts) return null;
   if (!source.startsWith("ccusage-")) return { source, groups, counts };
@@ -183,6 +185,6 @@ export function observedLine(line) {
     const value = parts[i]?.split(" ")[1];
     return [k, value === "unknown" ? null : Number(value)];
   }));
-  if (!validTokenCounts(counts) || render(source, counts) !== line) return false;
+  if (!valid(counts) || render(source, counts) !== line) return false;
   return reportedCounts(source, counts);
 }
