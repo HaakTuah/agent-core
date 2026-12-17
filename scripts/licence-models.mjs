@@ -10,6 +10,7 @@
 // their address and digest where the product fetches them.
 // licences.mjs holds each entry to it; licence-scan.mjs, that a tracked file of weights, known by its name, is covered
 // by such an entry. Weights a user brings are no entry: the product ships and fetches none. Node's own modules only.
+import { createHash } from "node:crypto";
 import { own } from "./own-mend.mjs";
 
 export const MODEL = "model";
@@ -49,6 +50,28 @@ export const addressesOf = (e) => (coversWeights(e) ? [e.address].flat().filter(
  *  refuses that of an address in a file that reaches users). */
 export const fetchedForUsers = (e) => coversWeights(e) && (e.fetched === true || (e.fetched !== false && addressesOf(e).length > 0));
 const DIGEST = /^(?:sha256:)?[0-9a-f]{64}$|^(?:sha512:)?[0-9a-f]{128}$/iu;
+const declared = e => typeof e.digest === "string" && DIGEST.test(e.digest.trim());
+
+// The scan and sync step check each declared digest against this file alone (#2256). Read the blob once,
+// hashing once per algorithm even where entries overlap. pinFaults handles missing and malformed pins.
+export function digestFaults(audit, file, models, read) {
+  const pinned = models.filter(declared);
+  if (!pinned.length) return [];
+  const bytes = read(), hashes = new Map();
+  const faults = [];
+  for (const entry of pinned) {
+    const at = `${audit}: ${entry.name}: ${file}`;
+    if (bytes === null) {
+      faults.push({ entry, message: own`${at}: cannot check the digest of the tracked weights (floor rule 7). Mend: stage a readable regular file of at most 64 MiB or keep it out of git` });
+      continue;
+    }
+    const hex = entry.digest.trim().toLowerCase().split(":").at(-1);
+    const algorithm = hex.length === 64 ? "sha256" : "sha512";
+    if (!hashes.has(algorithm)) hashes.set(algorithm, createHash(algorithm).update(bytes).digest("hex"));
+    if (hex !== hashes.get(algorithm)) faults.push({ entry, message: own`${at}: the ${algorithm} digest does not match the tracked weights (floor rule 7). Mend: restore the verified file or verify the new weights and record their digest in the audit, using separate entries for different digests` });
+  }
+  return faults;
+}
 // (a version that is no one version: a word for the newest, a range or a wildcard)
 const LOOSE = /^(?:latest|newest|main|master|head|stable|current|next|any)$|[*^~<>|]|^x$|\.x\b|\s/iu;
 
@@ -81,6 +104,6 @@ function pinFaults(at, e) {
   const faults = [], named = (v) => typeof v === "string" && v.trim() !== "";
   if (e.kind !== "own" && (!named(e.version) || LOOSE.test(e.version.trim()))) faults.push(own`${at}: a model's weights name one exact version, never "the newest" nor a range (floor rule 7). Mend: write the exact version, or the publisher's revision, as "version"`);
   if (e.kind !== "own" && !named(e.publisher)) faults.push(own`${at}: a model's weights name their publisher (floor rule 7). Mend: write who publishes them as "publisher"`);
-  if (typeof e.digest !== "string" || !DIGEST.test(e.digest.trim())) faults.push(own`${at}: a model's weights name the digest they are checked against (floor rule 7). Mend: write their SHA-256 as "digest", 64 hex digits ("sha256:" before it or not), and check the weights against it before they are loaded`);
+  if (!declared(e)) faults.push(own`${at}: a model's weights name the digest they are checked against (floor rule 7). Mend: write their SHA-256 as "digest", 64 hex digits ("sha256:" before it or not), and check the weights against it before they are loaded`);
   return faults;
 }

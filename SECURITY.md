@@ -319,7 +319,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      cannot read said unread, never not for the project);
      limits: 60 s for each of the workflow check's two tools on one file
      (zizmor and actionlint, `scripts/workflow-tools.mjs`, each file run on its own, one a tool stops on or cannot load said
-     as a finding with its mend, and neither run in a session), 64 MB of a file for the licence check (256 MB for NuGet's), 1
+     as a finding with its mend, and neither run in a session), 64 MB of a file for the licence check (256 MB for NuGet's),
+     64 MiB per regular stage-zero Git blob for the tracked model digest check (`scripts/licence-scan.mjs`),
+     64 MiB each for the base tree listing, licence config and its configured audit, following at most
+     40 links per path of up to 4096 bytes each within that tree to establish standing, 1
      MB of an action and 5,000 steps of a workflow, 256 K characters of a workflow for the readers of its YAML (past it,
      said unread with its mend, never given to the parser, and `parseYaml` throws it with its mend; such a file
      unchanged from the base is only noted, its calls left without ready_for_review unread, and
@@ -339,7 +342,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      time of the same file with no break, and each file that holds one named at a sync; where a base's breaks, read so, leave
      it no YAML to the package for their sake alone (such as a break inside a single-quoted string whose next line is under-indented), what it held behind them cannot be told, and
      what the changed file then shows is noted, not failed (a base no YAML for another reason is read as it stands); in the core's own run each fails), and NuGet's lock file version 2 and npm's
-     lock file version 3 (`scripts/npm-lock.mjs`, asked by every reader of a project's), a newer refused; hostile tests: `tests/hostile-build-files-test.mjs`, for the
+     lock file version 3 (`scripts/npm-lock.mjs`, asked by every reader of a project's), a newer refused; hostile tests: `tests/hostile-build-files-test.mjs`,
+     `tests/licence-weight-digests-test.mjs` for tracked model blobs and the base licence config and audit, for the
      reader of where the tests run `tests/runners-test.mjs`, and for the owner's settings `tests/owner-settings-test.mjs`
      (the file missing, a link, on no fetched default branch or in the working tree alone, the core too) and `tests/review-caller-test.mjs` (no YAML, a call of another repository's or in another case, a root that does not hold the core or is not plain, jobs as a list, no call of the core's, an input read only at its run, a
      condition on the call, a job needed with none, no pull request among its triggers or only some, GitHub's own types, no comment trigger, no right to write statuses, a call granted less than it asks, a job needed that is not there, a call of another's, a concurrency, an input not defined or not of its type, a secret passed, a runner on a call, jobs needing each other or themselves, a job not a call, a key not the kit's, a job named as GitHub refuses, a comment on the line, each in a public repository and a private one; its

@@ -9,6 +9,11 @@
 // its own checks' (configLists, configPaths and configScan) where they are not. It checks the project it lies in
 // (core/scripts/ there), whatever the directory it is started from; the config's own path is read from that directory,
 // the paths inside it from the project's root.
+// Last line: yes
+// Done: Reject invalid licence settings and violations of the licence, notice and pin requirements below
+// in the configured npm lockfiles and audit, subject to the recorded exceptions and standing reports.
+// When "scan" is configured, fail on any failure it returns, including a new tracked weight digest fault.
+// The check relies on the project's classifications and the PR checkout. --action only emits review lists.
 //
 //   node core/scripts/licences.mjs <config>            the check
 //   node core/scripts/licences.mjs <config> --action   the dependency review's lists, as lines for $GITHUB_OUTPUT
@@ -44,7 +49,7 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inProject, leadsOut, logged, noSignInWhole, opener, parseBounded, quotedAlone } from "./guards.mjs";
-import { blobAt, scan } from "./licence-scan.mjs";
+import { blobAt, licenceJsonAt, scan, unchangedAt } from "./licence-scan.mjs";
 import { stoodAt, trackedIn, unnamedLocks } from "./licence-locks.mjs";
 import { acceptedList, yesFaults } from "./licence-yes.mjs";
 import { modelFaults, runsForUsers } from "./licence-models.mjs";
@@ -115,7 +120,7 @@ export function textAt(root, rev, file) {
 /** The config at `path` as the commit `rev` held it, parsed, or null where it held none git can give as JSON. */
 export function configAt(root, rev, path) {
   if (!rev) return null;
-  try { const c = JSON.parse(textAt(root, rev, relative(root, resolve(path)).split(sep).join("/"))); return c && typeof c === "object" && !Array.isArray(c) ? c : null; } catch { return null; }
+  try { return licenceJsonAt(root, rev, relative(root, resolve(path)).split(sep).join("/")); } catch { return null; }
 }
 /** The base a pull request's checkout is read against: the first parent of GitHub's merge of it, or null. */
 export function baseOf(root) {
@@ -571,10 +576,11 @@ function lockfilePackages(root, lockPath, ships, text = (f) => ownText(root, f))
 
 /**
  * The check, on the project at `root`, read against `base` (a commit, or null) and the config as the base held it
- * (`baseConfig`; null where the base held none at this config's path, so that nothing counts as shipped there):
+ * (`baseConfig`; null where the base held none at this config's path). Older callers that omit it
+ * use the current audit path for both revisions. Neither case establishes what shipped there:
  * { failures, reports, summary }.
  */
-export function check(config, root, base = null, baseConfig = null) {
+export function check(config, root, base = null, baseConfig = undefined) {
   config = normalised(within(config, root));
   const lists = policy(config);
   const ctx = {
@@ -593,7 +599,8 @@ export function check(config, root, base = null, baseConfig = null) {
   for (const p of packages) checkPackage(ctx, p);
   const entries = config.audit ? checkAudit(ctx) : [];
   unneededYeses(ctx);
-  const scanned = config.scan ? scan(config.scan, root, entries, config.audit, config.lockfiles ?? [], base, auditOf(ctx.then), lockfilesOf(ctx.then), ctx.then.scan ?? null) : undefined;
+  const baseAudit = baseConfig === undefined ? config.audit : auditOf(ctx.then);
+  const scanned = config.scan ? scan(config.scan, root, entries, config.audit, config.lockfiles ?? [], base, baseAudit, lockfilesOf(ctx.then), ctx.then.scan ?? null) : undefined;
   if (scanned) failures.push(...scanned.failures);
   failures.push(...npmrcFailures(root));
   failures.push(...scriptsFaults(root, config.ignoreScriptsIn ?? []));
@@ -724,13 +731,6 @@ function heldInAudit(root, base, audit) {
     return stood.get(e);
   };
   return held;
-}
-
-// (whether the index holds each of `paths`, a file or a folder, as the commit `base` did: weights replaced under an
-// entry that stood are new weights, which what stood does not cover; read literally, so no path is a pattern)
-function unchangedAt(root, base, paths) {
-  if (!paths.length) return true;
-  try { gitExec(["--literal-pathspecs", "diff", "--cached", "--quiet", base, "--", ...paths], { cwd: root, stdio: "ignore" }); return true; } catch { return false; }
 }
 
 /** One entry of the audit, held to its shape, its list or the owner's yes, and, where it ships, its notice. */

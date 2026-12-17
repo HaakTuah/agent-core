@@ -13,7 +13,7 @@ import { mended } from "../scripts/mend.mjs";
 import { weightsAddresses } from "../scripts/licence-models.mjs";
 import { quick } from "../scripts/hostile.mjs";
 
-const DIGEST = "0a1b2c3d".repeat(8), WEIGHTS = "site/models/moss.gguf";
+const DIGEST = "8ae759550a2e69d85937685b3cfbed78b5b18c2fecd8babd81f8a51856f3b015", WEIGHTS = "site/models/moss.gguf";
 const model = (more = {}) => ({ name: "Moss small", kind: "model", licence: "Apache-2.0", version: "1.2.0", publisher: "Mossgrip", digest: `sha256:${DIGEST}`, ...more });
 const shipped = (more = {}) => (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry(model({ ships: true, files: [WEIGHTS], notice: "Moss small, Apache 2.0.", ...more }))(dir); };
 const nothing = () => {};

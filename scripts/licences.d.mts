@@ -29,5 +29,8 @@ export function shippedPaths(
 export function registryOverrides(npmrc: string): string[];
 export function scriptsOff(npmrc: string): boolean;
 export function loadConfig(path: string, root?: string | null): LicenceConfig;
+export function configAt(root: string, rev: string | null, path: string): Record<string, unknown> | null;
 export function actionLists(config: LicenceConfig): string[];
-export function check(config: LicenceConfig, root: string): { failures: string[]; summary: string };
+export function check(
+  config: LicenceConfig, root: string, base?: string | null, baseConfig?: LicenceConfig | Record<string, unknown> | null,
+): { failures: string[]; reports: string[]; summary: string };
