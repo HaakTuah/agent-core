@@ -50,6 +50,20 @@ assert.deepEqual(one, expected.map(task => ({
   launchOrder: task.id === "900101" ? ["R", "A"] : task.id === "900105" ? ["A", "R"] : task.launchOrder,
 })));
 
+const singletonSlots = Array.from({ length: 6 }, (_, index) => ({
+  configuration: "small", eligible: [String(900001 + index)],
+}));
+const danish = new Intl.Collator("da-DK");
+const localeCompare = String.prototype.localeCompare;
+try {
+  // Danish collation treats "aa" as a letter after "f", unlike ordinal digest order.
+  String.prototype.localeCompare = function (other) { return danish.compare(this, other); };
+  const [first] = replaySchedule("seed24", { configurations: configurations.slice(0, 1), slots: singletonSlots });
+  assert.deepEqual(first, { id: "900001", configuration: "small", repeat: false, launchOrder: ["A", "R"] });
+} finally {
+  String.prototype.localeCompare = localeCompare;
+}
+
 const withSlot = (patch, index = 0) => ({
   ...input, slots: slots.map((slot, i) => i === index ? { ...slot, ...patch } : slot),
 });

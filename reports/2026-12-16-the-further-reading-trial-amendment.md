@@ -108,7 +108,8 @@ arm during the block.
   requirements. Allow ties. Record suspected unblinding. Never include a historical solution.
 - Checkpoint each attempt and judgment by digest with the receiver under the December
   plan's disclosure limits. On recovery verify identity, isolation and remaining
-  capacity for follow-up before resuming. Preserve missing and invalid observations as such.
+  capacity for follow-up before resuming. Keep the recorded assignments and packet keys.
+  Preserve missing and invalid observations as such.
 
 ## Read once
 
