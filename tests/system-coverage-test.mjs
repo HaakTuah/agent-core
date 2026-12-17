@@ -7,6 +7,7 @@ import { scratchProject } from "../scripts/reading-scratch.mjs";
 import { TEMPLATE, parseConfig } from "../scripts/shape-config.mjs";
 import { TEST_CONFIG_BYTES } from "../scripts/reading.mjs";
 import { mended } from "../scripts/mend.mjs";
+import { DEEPEST } from "../scripts/guards.mjs";
 
 const { ok, done } = tally();
 const settings = two({ paths: ["src/"], kinds: { message: "src/messages/", unit: "src/units.csv", command: "src/view/" } },
@@ -18,6 +19,37 @@ const { project, git, at } = scratchProject("system-coverage-", { copy: ["floor"
   "src/messages/a": "data", "src/units.csv": "one", "src/view/icons/icon": "icon",
 } });
 const write = (file, data) => fs.writeFileSync(path.join(project, file), data);
+// One change on the target alone, one identical on both sides, one on the branch alone.
+git("checkout", "-qb", "target");
+write("src/view/icons/icon", "target");
+write("src/view/base-test.mjs", "target");
+write("src/units.csv", "both");
+git("add", "src");
+git("commit", "-qm", "target advanced");
+git("update-ref", "refs/remotes/origin/main", "HEAD");
+git("checkout", "-q", "main");
+write("src/messages/a", "branch");
+write("src/units.csv", "both");
+git("commit", "-qam", "branch changes");
+const compare = (...base) => at("reviewer", "--changed", ...base, "--issue", "inbox/task.md");
+for (const base of [[], ["origin/main"], [git("rev-parse", "target").trim()]]) {
+  const r = compare(...base);
+  ok(r.status === 0 && r.out.includes("Changed systems: rules.") && r.out.includes("Not named by Systems: none") &&
+    r.out.includes("unit (src/units.csv)") && r.out.includes("message (src/messages/)") && !r.out.includes("icon (src/view/icons)") &&
+    r.out.includes("core/tasks/tests.md") === Boolean(base.length),
+    "only the report follows the merge base when a target advances, including identical edits", r.out);
+}
+ok(at("builder", "--changed", "origin/main", "--line").out.includes("core/tasks/tests.md"),
+  "an explicit endpoint still determines the description's reading");
+write("src/view/icons/icon", "target");
+git("commit", "-qam", "same icon on the branch");
+const same = compare("origin/main");
+ok(same.status === 0 && same.out.includes("Changed systems: rules, view") && same.out.includes("Not named by Systems: view") &&
+  same.out.includes("icon (src/view/icons)") && same.out.includes("compares endpoints"),
+  "an identical icon change on both branches still opens the view system in this pull request", same.out);
+const unavailable = compare("HEAD^{tree}");
+ok(unavailable.status === 0 && unavailable.out.includes("merge base unavailable") && !unavailable.out.includes("Not named by Systems"),
+  "a diff endpoint without a merge base is no evidence of pull request scope", unavailable.out);
 git("mv", "src/messages/a", "src/view/icons/moved");
 write("src/units.csv.old", "copy");
 write("other.txt", "outside");
@@ -27,6 +59,7 @@ const first = at(...args, "--path", "src/units.csv");
 ok(first.status === 0 && first.out.includes("Changed systems: rules, view") &&
   first.out.includes("Outside named systems: 1") && first.out.includes("Not named by Systems: view") &&
   first.out.includes("Readings taken"), "the report survives a discrepancy and counts a move on both sides, ignoring the core copy", first.out);
+ok(first.out.includes("schema unchecked"), "package-free comparisons disclose missing schema validation", first.out);
 ok(first.out.includes("rules / message (src/messages/)") && first.out.includes("view / icon (src/view/icons)") &&
   first.out.includes("Other changed systems: view") && first.out.includes("Other changed systems: rules") &&
   !first.out.includes("command (src/view/") && !first.out.includes("unit (src/units.csv)"),
@@ -37,6 +70,10 @@ const next = at("reviewer", ...args.slice(1));
 ok(next.status === 0 && next.out.includes("unit (src/units.csv)") && next.out.includes("Not named by Systems: none"),
   "a reviewer sees the changed data file, with no guess about an addition", next.out);
 ok(!at(...args, "--line").out.includes("Changed systems:"), "the description line stays machine readable");
+write("other/custom.json", config({ ...settings, unknown: JSON.parse("[".repeat(DEEPEST) + "]".repeat(DEEPEST)) }));
+const deep = at(...args);
+ok(deep.status === 0 && deep.out.includes("invalid shape config") && !deep.out.includes("Not named by Systems"),
+  "an over-deep config cannot supply scope, even with no schema package", deep.out);
 write("core-manifest.md", "Modules: all\n");
 write("checks/shape.json", fs.readFileSync(TEMPLATE));
 const fresh = at(...args);
@@ -53,6 +90,9 @@ for (const kinds of [1, null, [], { x: 0 }, { x: "" }]) {
 ok(parseConfig(shape).systems.rules.kinds.unit === "src/units.csv", "the shape schema admits a system's named places");
 const { systemReport } = await import("../scripts/system-coverage.mjs");
 const report = (body, raw = shape) => systemReport(raw, ["src/messages/n", "src/view/item"], [body]);
+const literal = config({ systems: { none: { paths: ["src/"] } } });
+ok(report("Systems: none", literal).includes('Changed systems: "none".') &&
+  systemReport(literal, []).includes("Changed systems: none."), "a system named none is distinct from an empty list");
 ok(report("<!-- Systems: view -->\n```\nSystems: rules\n```").includes("Systems: missing") &&
   report("Systems: rules\nSystems: view").includes("multiple lines"), "hidden examples and conflicting declarations are not evidence");
 ok(report("Systems: `rules` view").includes("Not named by Systems: none") && report("Systems: rules and more").includes("unclear"),

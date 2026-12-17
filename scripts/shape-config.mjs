@@ -110,6 +110,11 @@ export function unchecked() {
 export function parseConfig(text, at = KIT) {
   let c;
   try { c = JSON.parse(text); } catch { refuse(`${at} could not be read as JSON`, KIT_FORM); }
+  return configOf(c, at);
+}
+
+// The advisory reader applies the input depth bound before sharing the shape check's interpretation.
+export function configOf(c, at = KIT) {
   if (!isObject(c)) refuse(`${at} is not a JSON object`, KIT_FORM);
   readShape(c, at);
   const systems = formed(c.systems, isObject, {});

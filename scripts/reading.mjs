@@ -25,8 +25,9 @@
 //
 //   node core/scripts/reading.mjs <role> [--tool <t>]... [--kind <k>]... [--issue <n or an inbox file>] [--path <p>]...
 //   node core/scripts/reading.mjs <role> --changed [<base>]   for the paths changed since <base> (where the branch
-//                                                             left origin/main); with --issue too, compare
-//                                                             changed systems with its Systems: line.
+//                                                             left origin/main by default). The systems
+//                                                             report always starts at the merge base.
+//                                                             With --issue, compare its Systems: line.
 //                                                             With --line, only the line
 //                                                             "Read for it:" for the pull request's description
 //   node core/scripts/reading.mjs --kinds                     each kind, with the files it calls for
@@ -663,7 +664,7 @@ const git = (dir, ...args) => {
 };
 // The project's main as its remote holds it, by its whole name: a tag or a branch named origin/main stands for nothing.
 const MAIN = "refs/remotes/origin/main";
-const startOf = dir => git(dir, "merge-base", MAIN, "HEAD")?.trim();
+const startOf = (dir, base = MAIN) => git(dir, "merge-base", "--end-of-options", base, "HEAD")?.trim();
 // The paths of a change that are the project's own: in a project, not those of the core's copy, which a sync moves and
 // the core's own pull request held to its reading.
 export const ownOf = (paths, prefix) => (prefix ? paths.filter(p => !p.startsWith(prefix)) : paths);
@@ -721,14 +722,15 @@ function taskOf(argv, dir, lib, self) {
 // keep any obligations from the base, even when a suite or its last test is removed by this branch.
 async function taskPaths(argv, dir, prefix, manifest, all) {
   const explicit = ownOf(many(argv, "--path").map(file => path.posix.normalize(file.replaceAll("\\", "/"))), prefix);
-  const base = argv.includes("--changed") ? many(argv, "--changed")[0] ?? startOf(dir) : null;
+  const target = many(argv, "--changed")[0];
+  const base = argv.includes("--changed") ? target ?? startOf(dir) : null;
   const diff = base ? changed(dir, base) : null, paths = ownOf(diff ?? [], prefix);
   const specs = explicit.length || paths.length ? testSpecs(manifest, f => regular(dir, f)) : null;
   const nowTest = testsByPath(paths, specs, wanted => changed(dir, base, wanted));
   const virtual = explicit.length && Array.isArray(specs) ? (await import("./reading-pathspec.mjs")).matchTestPaths : null;
   const handTest = testsByPath(explicit, specs, wanted => virtual?.(dir, explicit, wanted) ?? null);
   const required = paths.length ? baseRequired(dir, { base, paths, prefix, all, specs, nowTest }) : [];
-  return { paths: [...new Set([...explicit, ...paths])], isTest: file => handTest(file) || nowTest(file), required, diff };
+  return { paths: [...new Set([...explicit, ...paths])], isTest: file => handTest(file) || nowTest(file), required, diff, target };
 }
 
 function baseRequired(dir, { base, paths, prefix, all, specs, nowTest }) {
@@ -821,7 +823,7 @@ async function main(argv) {
   if (mode !== null) return mode;
   const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = taskOf(argv, dir, lib, self);
   const config = prefix ? OWN.find(f => real(dir, f) === "file") : undefined, own = config ? ownPaths(regular(dir, config)) : [];
-  const { paths, isTest, required, diff } = await taskPaths(argv, dir, prefix, manifest, all);
+  const { paths, isTest, required, diff, target } = await taskPaths(argv, dir, prefix, manifest, all);
   if (argv.includes("--line")) {
     line([...calledByPaths(lib, paths, own, budget(), isTest), ...required], at);
     return 0;
@@ -832,12 +834,20 @@ async function main(argv) {
   const held = new Set([...got.start, ...(got.loaded ?? []), ...got.task.map(c => c.file)]);
   got.task.push(...required.filter(c => !held.has(c.file)));
   print(role, got, at, tools.length > 0, changedNotes(argv, { diff, prefix, config, self }, task.notes));
-  if (argv.includes("--changed")) await reportSystems(dir, core, diff, task.issues);
+  if (argv.includes("--changed")) await reportSystems(dir, core, diff, target, task.issues);
   return 0;
 }
 // A missing report never blocks the reading or changes the machine-readable description line.
-async function reportSystems(dir, { manifest, prefix }, diff, issues) {
+async function reportSystems(dir, { manifest, prefix }, diff, target, issues) {
   try {
+    // Only the default reading already starts at the merge base. Comparing endpoints can both
+    // include changes on the target alone and hide identical edits on the two branches.
+    if (target !== undefined) {
+      const start = startOf(dir, target);
+      if (!start) return console.log("Changed systems: unknown. Git merge base unavailable.");
+      if (start !== target) diff = changed(dir, start);
+      console.log("The reading above compares endpoints. Systems below use the merge base and include local changes.");
+    }
     const { systemReport } = await import("./system-coverage.mjs");
     const at = where(manifest ?? regular(dir, "AGENTS.md"));
     const text = at.startsWith("/") ? null : regular(dir, at);

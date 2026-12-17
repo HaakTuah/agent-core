@@ -1,11 +1,12 @@
 // Advisory part of reading.mjs --changed [--issue ...] (#1852). File names show where work happened.
 // Whether a thing was added, and the reason for touching another system, stay with the review.
-import { seen } from "./guards.mjs";
+import { parseBounded, seen } from "./guards.mjs";
+import { installed } from "./packages.mjs";
 import { STEPS, TEST_CONFIG_BYTES } from "./reading.mjs";
-import { isObject, parseConfig, plainPath } from "./shape-config.mjs";
+import { configOf, isObject, plainPath } from "./shape-config.mjs";
 import { systemOf } from "./shape-survey.mjs";
 
-const names = list => list.join(", ") || "none";
+const names = list => list.map(name => name === "none" ? '"none"' : name).join(", ") || "none";
 const systemName = name => /^[a-z][a-z0-9-]*$/u.test(name);
 const field = /^ {0,3}Systems:/u;
 
@@ -66,7 +67,7 @@ export function systemReport(text, paths, issues = []) {
   if (!paths) return "Changed systems: unknown. Git changes unavailable.";
   if (typeof text !== "string" || Buffer.byteLength(text) > TEST_CONFIG_BYTES) return "Changed systems: shape config missing or unreadable.";
   let config;
-  try { config = parseConfig(text); } catch { return "Changed systems: invalid shape config."; }
+  try { config = configOf(parseBounded(text)); } catch { return "Changed systems: invalid shape config."; }
   const systems = Object.keys(config.systems);
   if (!systems.length) return "Changed systems: no systems configured.";
   if (!systems.every(systemName)) return "Changed systems: invalid system names.";
@@ -79,6 +80,7 @@ export function systemReport(text, paths, issues = []) {
   const changed = systems.filter(name => owners.has(name));
   return [
     `Changed systems: ${names(changed)}. Outside named systems: ${files.filter(([, name]) => name === null).length}.`,
+    ...(!installed("ajv") ? ["Shape config schema unchecked. The core's ajv package is unavailable."] : []),
     ...(ties ? ["Shared paths in config. The shape check uses the first system for a tie. Review ownership."] : []),
     places(config, files, changed),
     ...issues.map((body, i) => (issues.length > 1 ? `Issue ${i + 1} of ${issues.length}. ` : "") + declaration(body, systems, changed)),
