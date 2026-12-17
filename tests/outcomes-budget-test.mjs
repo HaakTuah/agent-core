@@ -26,6 +26,8 @@ ok(CALLS * 2 <= 1000 && SECONDS * 2 <= 300, "the run's budget is under half the 
 // after ready and no check read; `notes` gives each correction issue's note count as listed; issue 509 never queued)
 const busy = ({ fixes, done, merges, notes = () => 1, cheap = false }) => {
   const day = n => new Date(Date.UTC(2026, 9, 2) + n * 60e3).toISOString().replace(/\.\d{3}Z$/u, "Z");
+  const [parent, first, last] = ["a", "b", "c"].map(c => c.repeat(40));
+  const commit = (sha, at, before) => ({ sha, commit: { committer: { date: day(at) } }, parents: [{ sha: before }] });
   const pulls = Array.from({ length: merges }, (_, n) => ({ number: 1000 + n, merged_at: day(2 * n + 1), created_at: day(2 * n), updated_at: day(2 * n + 1), user: { login: "a" }, head: { repo: { full_name: "o/r" } }, title: "x", body: "" }));
   const issues = [...Array.from({ length: fixes }, (_, n) => ({ number: 100 + n, state: "open", created_at: day(n), comments: notes(n), labels: [{ name: "correction" }], user: { login: "o" }, body: "Correction: misread\nBrought in by: #1000" })),
     ...Array.from({ length: done }, (_, n) => ({ number: 500 + n, state: "closed", state_reason: "completed", created_at: day(n), closed_at: day(n + 1), labels: [{ name: "queued" }], user: { login: "o" }, body: "" })),
@@ -40,7 +42,7 @@ const busy = ({ fixes, done, merges, notes = () => 1, cheap = false }) => {
     if (/\/issues\/\d+\/comments/u.test(route)) return JSON.stringify([{ created_at: day(5), user: { login: "o" }, body: "Correction: looks wrong" }]);
     if (/\/issues\/509\/events/u.test(route)) return JSON.stringify([{ event: "labeled", created_at: day(0), label: { name: "bug" } }]);
     if (/\/issues\/\d+\/events/u.test(route)) return JSON.stringify([{ event: "labeled", created_at: day(0), label: { name: "queued" } }, { event: "ready_for_review", created_at: day(0) }]);
-    if (/\/pulls\/\d+\/commits/u.test(route)) return JSON.stringify([{ sha: "c1", commit: { committer: { date: day(1e4) } }, parents: [{}] }, { sha: "c2", commit: { committer: { date: day(1e4 + 1) } }, parents: [{}] }].slice(cheap ? 1 : 0));
+    if (/\/pulls\/\d+\/commits/u.test(route)) return JSON.stringify([commit(first, 1e4, parent), commit(last, 1e4 + 1, first)].slice(cheap ? 1 : 0));
     if (/check-runs/u.test(route)) return JSON.stringify({ check_runs: [] });
     return "[]";
   };

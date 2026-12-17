@@ -138,21 +138,29 @@ function cost(d, w, uncorrected = false) {
   const n = uncorrected ? p.filter(x => !d.corrections.some(c => c.pull === x.number)).length : p.length;
   return { n, text: n ? `${big(sum("answers") / n)} answers, ${big(sum("out") / n)} output tokens (of ${p.length} priced${uncorrected ? `, ${n} not corrected` : ""})` : `none, every priced task corrected` };
 }
-function idle(d, w) {
+function commitSample(d, w) {
   const s = d.sample.filter(p => within(p.when, w));
+  const read = s.filter(p => p.after !== null), unread = s.length - read.length;
+  return { read, missing: unread ? ` (${unread} of ${s.length} pull requests with unread commit sequences)` : "" };
+}
+function idle(d, w) {
+  const { read, missing } = commitSample(d, w);
   let open = 0, gaps = 0;
-  for (const p of s) {
+  for (const p of read) {
     const t = [p.created, ...p.events, p.when].map(ms).filter(x => x >= ms(p.created) && x <= ms(p.when)).sort((a, b) => a - b);
     open += t.at(-1) - t[0];
     for (let i = 1; i < t.length; i++) if (t[i] - t[i - 1] > HOUR) gaps += t[i] - t[i - 1];
   }
-  return { n: s.length, text: s.length ? `${pct(gaps, open)} of ${big(open / HOUR)} open hours (of the ${s.length} newest merged)` : "none read" };
+  const scope = missing ? `${read.length} pull requests read` : `of the ${read.length} newest merged`;
+  const text = read.length ? `${pct(gaps, open)} of ${big(open / HOUR)} open hours (${scope})` : "none read";
+  return { n: read.length, text: text + missing };
 }
 function rework(d, w) {
-  const s = d.sample.filter(p => within(p.when, w)), by = { finding: 0, check: 0, neither: 0, base: 0 };
-  for (const p of s) for (const c of p.after ?? []) by[c]++;
+  const { read, missing } = commitSample(d, w), by = { finding: 0, check: 0, neither: 0, base: 0 };
+  if (!read.length && missing) return { n: 0, text: `none read${missing}` };
+  for (const p of read) for (const c of p.after ?? []) by[c]++;
   const n = by.finding + by.check + by.neither;
-  return { n, text: `${counted(n)} in ${s.length} pull requests: a review finding ${by.finding}, a failed check ${by.check}, neither (measuring again, or the builder's own) ${by.neither}; and ${by.base} bringing the branch up to date` };
+  return { n, text: `${counted(n)} in ${read.length} pull requests: a review finding ${by.finding}, a failed check ${by.check}, neither (measuring again, or the builder's own) ${by.neither}; and ${by.base} bringing the branch up to date${missing}` };
 }
 
 // The window of `months` months that ends with `month` (YYYY-MM), as { from, to } in ms.
@@ -211,7 +219,7 @@ export function measure(data, month) {
 // The words a measure's value is written in, all that outcomesFrom lets through beside numbers and marks.
 const WORDS = new Set(("of merged for every ten none h days answers output tokens priced not corrected open hours the newest in pull requests a "
   + "review finding failed check neither measuring again or builder's own and bringing branch up to date kb files them over lines depth branches "
-  + "months last still under it read all answered drawn from yet here").split(" "));
+  + "months last still under it read all answered drawn from yet here with unread commit sequences").split(" "));
 const NAMES = new Set([...MEASURES.map(m => m.label), "the code's size", "functions over each mark", BLIND]);
 const VALUE = /^[\p{L}\d ±%().,;:'-]{1,300}$/u;
 
