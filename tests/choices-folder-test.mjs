@@ -27,7 +27,7 @@ let link = true;
   const g = (...args) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const write = (f, t) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), t); };
   const pointer = "Its records stand in `choices/`, a file each, read in the order of their names.";
-  const rec = (name, lines = true) => `## Choice: ${name}\n\n- Reopens it: a test takes over a minute.\n${lines ? "- Looked for: z.\n- The blind pick: y.\n- The judgment: x.\n" : ""}`;
+  const rec = (name, lines = true) => `## Choice: ${name}\n\n- Fir: kept (found).\n- Reopens it: a test takes over a minute.\n${lines ? "- Looked for: z.\n- The blind pick: y.\n- The judgment: x.\n" : ""}`;
   const head = "# Choices\n\nRead whole: 2026-11-15\n\n";
   const rules = "the *choice records*: `CHOICES.md`;";
   const whole = `${head}${rec("a")}\n${rec("b")}\n${rec("c", false)}`;
@@ -87,6 +87,8 @@ let link = true;
   const addedAt = (name, text) => { write(`choices/${name}`, text); const r = checkOf(records(rules, dir), split0, dir); fs.rmSync(path.join(dir, `choices/${name}`)); return r; };
   let r = addedAt("040-d.md", rec("d", false));
   ok(r[1] === true && /the record "d", which this change adds, is argued on no line/.test(r[0].join("\n")) && mended(r[0].join("\n")) && /listed, not failed: "c"/.test(r[0].join("\n")), "a record file a change adds without its lines fails, saying the mend, and one that stood is listed", r[0].join("\n"));
+  const missing = addedAt("040-d.md", rec("d").replace(" (found)", ""));
+  ok(missing[1] && /the record "d".*\(found\)/.test(missing[0].join("\n")), "a mark in another file of the core's folder does not count");
   ok(addedAt("040-d.md", rec("d"))[1] === false && checkOf(records(rules, dir), whole0, dir)[1] === false, "one argued in full passes, and so do the records moved into the folder from the file they stood in");
   // the command, as the copies check runs it, on the base as it stood
   const cmd = spawnSync(process.execPath, [path.join(here, "choices.mjs")], { cwd: dir, encoding: "utf8", env: { ...process.env, CHOICES_BASE: whole0 } });
