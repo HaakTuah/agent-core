@@ -9,17 +9,15 @@ From the project root, use the existing message stream and message handler. For 
 fresh query, pass the assigned UUID as `options.sessionId` when creating `messages`.
 
 ```js
-import { claudeSdkReport, usageLine } from "./core/scripts/usage.mjs";
+import { collectClaudeUsage } from "./core/scripts/usage.mjs";
 
-async function collectUsage(messages, sessionId, handleMessage) {
-  let report = null;
-  for await (const message of messages) {
-    if (message.type === "result") report = claudeSdkReport(sessionId, message);
-    await handleMessage(message);
-  }
-  return report ? usageLine(JSON.stringify(report)) : "";
-}
+const record = {};
+await collectClaudeUsage(messages, sessionId, handleMessage, record);
 ```
+
+Use a separate writable record per query. The SDK can throw after yielding an
+error result. The caller can still read `record.line` when that happens or when the
+handler fails. Let the original failure propagate.
 
 The adapter projects the result identity and `modelUsage` counters into a private
 report. `modelUsage` includes the main loop, subagents and internal calls the SDK

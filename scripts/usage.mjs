@@ -194,6 +194,18 @@ export function claudeSdkReport(expectedId, message) {
   return observation(report) && Buffer.byteLength(JSON.stringify(report)) <= USAGE_BYTES ? report : null;
 }
 
+/** Keep the latest line in the launcher's slot even when the handler or the next SDK read throws. */
+export async function collectClaudeUsage(messages, sessionId, handleMessage, slot) {
+  slot.line = "";
+  for await (const message of messages) {
+    if (message?.type === "result") {
+      const report = claudeSdkReport(sessionId, message);
+      slot.line = report ? usageLine(JSON.stringify(report)) : "";
+    }
+    await handleMessage(message);
+  }
+}
+
 function selectedObservation(source, snapshot, groups, counts, wire) {
   if (source === "ccusage-codex") {
     const check = ccusage("all", snapshot, false, wire);

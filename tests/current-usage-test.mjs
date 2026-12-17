@@ -1,7 +1,7 @@
 // #534: a launcher can supply native thread usage. A ccusage file selection cannot
 // establish the identity or completeness of the underlying records.
 import { currentUsage } from "../scripts/current-usage.mjs";
-import { claudeSdkReport, observation, observationLine, observedLine, usageLine } from "../scripts/usage.mjs";
+import { claudeSdkReport, collectClaudeUsage, observation, observationLine, observedLine, usageLine } from "../scripts/usage.mjs";
 import { readings, priced } from "../scripts/core-cost.mjs";
 import { costMend, NO_COST } from "../scripts/pr-cost.mjs";
 import { measurements } from "../scripts/replay-results.mjs";
@@ -81,6 +81,27 @@ ok(readSdk(JSON.stringify(refreshed))?.counts.total === 27 &&
   "a fresh cumulative result replaces its predecessor, and missing, reset or ambiguous identities block native pickup");
 const zeroUsage = { inputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 0 };
 const zeroSdk = { ...sdk, modelUsage: { sample: zeroUsage } };
+const failure = new Error("query failed"), slot = {};
+async function* interrupted(last) {
+  yield withMain({ ...mainUsage, inputTokens: 15 });
+  yield last;
+  throw failure;
+}
+for (const last of [sdk, zeroSdk]) {
+  let caught, seen = 0;
+  try {
+    await collectClaudeUsage(interrupted(last), id, () => ++seen, slot);
+  } catch (error) { caught = error; }
+  ok(caught === failure && seen === 2 && slot.line === (last === sdk ? sdkLine : ""),
+    "the latest result replaces or clears the previous snapshot before the original query error propagates");
+}
+let handlerError;
+try {
+  await collectClaudeUsage([sdk], id, () => { throw failure; }, slot);
+} catch (error) { handlerError = error; }
+ok(handlerError === failure && slot.line === sdkLine, "a failing handler cannot lose the observed result");
+await collectClaudeUsage([], id, () => {}, slot);
+ok(slot.line === "", "an empty query cannot retain a previous observation");
 ok(!claudeSdkReport(id, zeroSdk) && !usageLine(native("claude-sdk-result", {
   type: "result", session_id: id, modelUsage: zeroSdk.modelUsage,
 })) && !observedLine(sdkLine.replace(/\b(?:21|5|2|23)\b/gu, "0")),
