@@ -4,22 +4,25 @@
 // fresh worker and sealed fixture. Discard the reader's answer. Stop on uncertain cleanup.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
 import path from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { isDeepStrictEqual as same } from "node:util";
 import { parseBounded } from "../scripts/guards.mjs";
 import { coreText } from "../scripts/own-read.mjs";
 import { RECORD } from "../scripts/pruning-record.mjs";
+import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { brief, CASES } from "../scripts/staged.mjs";
 import { URL } from "../scripts/staged/scratch.mjs";
 import { started } from "../scripts/started.mjs";
 import { core } from "./qualify-local-fixture.mjs";
+import { budget, off, preflight } from "./worker-client.mjs";
 import { openFixture } from "./worker-fixture.mjs";
 import { guardControls } from "./worker-guard.mjs";
 import { controllerReads } from "./worker-reads.mjs";
 import { hash } from "./worker-receipt.mjs";
 import { transport } from "./worker-transport.mjs";
-import { SETUP_LIMIT, readSession, reserveSession, startParams } from "./worker-context.mjs";
+import { SETUP_LIMIT, readSession, reserveSession } from "./worker-context.mjs";
 import { readTurn, stampExchange, usageEvidence } from "./worker-turn.mjs";
 
 const revisionId = value => typeof value === "string" && /^[0-9a-f]{40}$/u.test(value) && !/^0+$/u.test(value);
@@ -74,7 +77,7 @@ function syntheticEvents(threadId, { attempt, name }, text) {
   ];
 }
 
-function syntheticSession({ project: cwd, base, attempt, name }, threadId, worker) {
+function syntheticSession({ project: cwd, base, attempt, name }, threadId, worker, wire) {
   const prefix = attempt + "-" + worker;
   const projectId = randomUUID();
   const project = { id: projectId, roots: [{ path: cwd }], name: "fixture", metadata: {}, createdAt: 1, updatedAt: 1 };
@@ -90,23 +93,51 @@ function syntheticSession({ project: cwd, base, attempt, name }, threadId, worke
     approvalPolicy: "never", approvalsReviewer: "user", activePermissionProfile: { id: ":workspace", extends: null },
     sandbox: { type: "workspaceWrite", writableRoots: [], networkAccess: false, excludeSlashTmp: true, excludeTmpdirEnvVar: true },
   };
-  return [
-    { id: prefix + "-project", method: "project/read", params: { projectId } },
-    { id: prefix + "-project", result: { project } },
-    { id: prefix + "-start", method: "thread/start", params: startParams(cwd, projectId, requestFor(name)) },
-    { id: prefix + "-start", result: start },
-    { method: "thread/started", emittedAtMs: 1000, params: { thread: structuredClone(thread) } },
-    { id: prefix + "-history", method: "thread/read", params: { threadId, includeTurns: true } },
-    { id: prefix + "-history", result: { thread: structuredClone(thread) } },
-  ];
+  const features = Object.fromEntries(off.map(name => [name, false]));
+  const windows = process.platform === "win32";
+  const replies = {
+    initialize: { platformOs: windows ? "windows" : "linux", platformFamily: windows ? "windows" : "unix",
+      userAgent: "fixture_qualification/0.0.0", codexHome: path.join(cwd, ".synthetic") },
+    "account/read": { account: { type: "chatgpt", email: null, planType: "unknown" }, requiresOpenaiAuth: true },
+    "config/read": { origins: {}, config: { web_search: "disabled", features: { ...features, shell_tool: true, rollout_budget: budget } } },
+    "project/read": { project }, "thread/start": start, "thread/read": { thread },
+    "mcpServerStatus/list": { data: [], nextCursor: null },
+    "hooks/list": { data: [{ cwd, errors: [], warnings: [], hooks: [] }] },
+  };
+  // An interrupted response can lose identities just like a truncated stream.
+  try { return exchange(cwd, { prefix, projectId, requested: requestFor(name) }, replies, wire); }
+  catch { return null; }
 }
 
-export function simulatedWorker(context, child) {
+// In-memory app-server stand-in. Only the client can initiate each request.
+// Drain the bounded setup stream before accepting even the last response.
+function exchange(cwd, assignment, replies, wire) {
+  const stdout = new EventEmitter(), requests = [];
+  const receive = preflight(cwd, message => requests.push(message), {}, assignment);
+  let failed = false, ready;
+  const output = readAppServer(stdout, 9, message => {
+    check(!ready);
+    ready = receive(message);
+  }, () => failed, () => { failed = true; });
+  for (const request of requests) {
+    if (failed) break;
+    const { id, method } = request;
+    const result = replies[method];
+    const messages = id === undefined ? [] : [{ id, result }];
+    if (method === "thread/start") messages.push({ method: "thread/started", emittedAtMs: 1000, params: { thread: result.thread } });
+    const data = messages.map(m => JSON.stringify(m) + "\n").join("");
+    stdout.emit("data", Buffer.from(wire ? wire(request, data) : data));
+  }
+  stdout.emit("end");
+  return !failed && output.complete() && ready ? ready.session : null;
+}
+
+export function simulatedWorker(context, child, wire) {
   const threadId = randomUUID();
   let worker;
   function inspected(id) {
     worker = id;
-    return { worker, context, session: syntheticSession(context, threadId, worker), ...capabilities };
+    return { worker, context, session: syntheticSession(context, threadId, worker, wire), ...capabilities };
   }
   function run(text) {
     const events = syntheticEvents(threadId, context, text);
@@ -174,7 +205,7 @@ async function exercise(row, f, context, batch, text) {
     const evidence = await setup.inspect();
     const { worker, session } = evidence;
     // An unread tail can contain identities. Never assume a later session is fresh.
-    if (Array.isArray(session) && session.length > SETUP_LIMIT) batch.unreadSetup = true;
+    if (session === null || (Array.isArray(session) && session.length > SETUP_LIMIT)) batch.unreadSetup = true;
     check(!batch.unreadSetup);
     const request = requestFor(context.name);
     // Bind only fresh, distinct identities. A settings rejection can still
