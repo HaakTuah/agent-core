@@ -526,7 +526,7 @@ jobs:
       matrix:
         include: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'push') && '[{"os":"ubuntu-latest","part":"older-npm"},{"os":"ubuntu-latest","part":"older-dotnet"},{"os":"ubuntu-latest","part":"older-pre"},{"os":"ubuntu-latest","part":"newer-npm"},{"os":"ubuntu-latest","part":"newer-dotnet"},{"os":"ubuntu-latest","part":"staged"}]' || github.event_name == 'schedule' && '[{"os":"windows-latest","part":"older"},{"os":"windows-latest","part":"newer"},{"os":"windows-latest","part":"third"},{"os":"windows-latest","part":"steps"}]' || inputs.only != '' && needs.pick.outputs.upgrade || '[{"os":"ubuntu-latest","part":"older-npm"},{"os":"ubuntu-latest","part":"older-dotnet"},{"os":"ubuntu-latest","part":"older-pre"},{"os":"ubuntu-latest","part":"newer-npm"},{"os":"ubuntu-latest","part":"newer-dotnet"},{"os":"ubuntu-latest","part":"staged"},{"os":"windows-latest","part":"older"},{"os":"windows-latest","part":"newer"},{"os":"windows-latest","part":"third"},{"os":"windows-latest","part":"steps"}]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: &upgrade_timeout ${{ 30 }}
+    timeout-minutes: &upgrade_timeout 30
     defaults:
       run:
         shell: bash
