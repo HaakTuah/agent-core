@@ -1,14 +1,16 @@
 - `scripts/qualify-local.mjs`, `scripts/qualify-local-codex.mjs`, `tests/qualify-local-fixture.mjs`,
   `tests/worker-reads.mjs`, `tests/worker-reads-test.mjs`,
   `tests/agent-tools-work.mjs`, `tests/worker-pilot.mjs`, `tests/worker-pilot-test.mjs`,
-  `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`,
+  `tests/worker-context.mjs`, `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`,
   `tests/worker-batch.mjs`, `tests/worker-fixture.mjs`, `tests/worker-batch-test.mjs`, `tests/worker-guard.mjs`,
   `tests/worker-guard-test.mjs`,
   `tests/worker-transport.mjs`, `tests/worker-receipt.mjs`, `tests/worker-transport-test.mjs`:
   check the kit and optional discovery. The core entry adds Windows fixtures. A separate live pilot
   checks a synthetic model request, one fixed controller action and the receipt in a single ephemeral
   thread. *Runs:* local qualification and the live pilot run on the owner's computer by request.
-  The controller checks the sealed local origin and pinned stand-ins before simulated delivery.
+  The controller checks the sealed local origin, entry file and pinned stand-ins. Before delivery
+  the simulation compares project and thread responses, settings and history to the fixture.
+  The pilot and batch share thread checks and keep execution settings unknown.
   The pilot is deferred. The suite simulates the pilot and pruning batch offline and checks
   delivery to a fixed Node child. A separate synthetic trace checks assignment, activity,
   usage, completion and idle for the same thread and turn. The batch also checks package availability, project

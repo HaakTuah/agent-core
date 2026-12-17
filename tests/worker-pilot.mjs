@@ -17,7 +17,8 @@ import { entryProblem } from "../scripts/qualify-local.mjs";
 import { guardProcess, guardedEnv } from "../scripts/revision.mjs";
 import { started } from "../scripts/started.mjs";
 import { core } from "./qualify-local-fixture.mjs";
-import { TURN_LIMIT, hasBrief, idle, validId, watchTurn } from "./worker-turn.mjs";
+import { configuredSettings, freshThread } from "./worker-context.mjs";
+import { TURN_LIMIT, hasBrief, validId, watchTurn } from "./worker-turn.mjs";
 guardProcess();
 
 const windows = process.platform === "win32";
@@ -43,19 +44,14 @@ function configuration(c) {
 }
 
 function fresh(t, cwd) {
-  return validId(t.id) && idle(t.status) && t.cwd === cwd && t.ephemeral === true && empty(t.turns)
-    && empty(t.environments) && t.modelProvider === "openai" && t.gitInfo == null;
+  return freshThread(t, cwd) && t.gitInfo == null;
 }
 
 function threadSettings(r, cwd) {
   requireThat(fresh(r.thread, cwd) && r.cwd === cwd && r.modelProvider === "openai"
     && r.approvalPolicy === "never" && r.sandbox.type === "readOnly" && r.sandbox.networkAccess === false
     && empty(r.instructionSources) && (empty(r.runtimeWorkspaceRoots) || same(r.runtimeWorkspaceRoots, [cwd])));
-  const configuredModel = typeof r.model === "string" && /^gpt-[a-z0-9.-]{1,60}$/u.test(r.model) ? r.model : null;
-  const clientVersion = typeof r.thread.cliVersion === "string" && /^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-(?:alpha|beta|rc)\.\d{1,4})?$/u.test(r.thread.cliVersion)
-    ? r.thread.cliVersion : null;
-  const configuredEffort = ["none", "minimal", "low", "medium", "high", "xhigh", "ultra"].includes(r.reasoningEffort) ? r.reasoningEffort : null;
-  return { clientVersion, configuredModel, configuredEffort, effectiveModel: null, effectiveEffort: null };
+  return configuredSettings(r);
 }
 
 // No string from the worker becomes a filename, file content, command or environment variable.
