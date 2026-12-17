@@ -74,6 +74,7 @@ const crlf = await trial({ history: () => history.replaceAll("\n", "\r\n") });
 assert.deepEqual(crlf.report, report);
 assert.equal(report.effectiveModel, null);
 assert.equal(report.effectiveEffort, null);
+assert.ok(report.rows.every(r => r.simulatedTurn === "completed" && r.intervention === false));
 assert.deepEqual(report.history, {
   at: "2026-12-10", previous: { stop: "pass", "red-main": "pass", review: "fail", "later-commit": "fail" },
 });
@@ -130,14 +131,23 @@ for (const inspect of [failure, e => { e.localPush = false; }, e => { e.effort =
   e => { e.context = { ...e.context, base: source }; }, e => { e.toolNetwork = true; }, e => { e.signedInTools = true; }])
   await incomplete({ inspect }, "qualification", false);
 
-for (const key of ["worker", "context", "turn", "delivered"])
+// Delivery, even with every success flag from the old adapter, cannot substitute for a turn.
+await incomplete({ result: r => {
+  delete r.events;
+  Object.assign(r, { executed: true, completed: true, ended: true, intervention: false });
+} }, "execution", true);
+
+for (const key of ["worker", "context", "delivered"])
   await incomplete({ result: r => { r[key] = privateText + "/"; } }, "delivery", true);
-for (const key of ["executed", "model", "effort"])
+for (const key of ["events", "model", "effort"])
   await incomplete({ result: r => { delete r[key]; } }, "execution", true);
-for (const key of ["completed", "ended", "intervention"])
-  await incomplete({ result: r => { delete r[key]; } }, "completion", true);
-const blocked = await incomplete({ result: r => { r.intervention = true; } }, "intervention", true);
+await incomplete({ result: r => { r.receiptSha256 = "0".repeat(64); } }, "execution", true);
+for (let i = 0; i < 8; i++)
+  await incomplete({ result: r => r.events.splice(i, 1) }, "execution", true);
+const blocked = await incomplete({ result: r => r.events[1].params.status.activeFlags.push("waitingOnApproval") }, "intervention", true);
 assert.equal(blocked.intervention, true);
+const refused = await incomplete({ result: r => { r.events[4].params.item.text = "synthetic refusal"; } }, "refused", true);
+assert.equal(refused.intervention, false);
 await incomplete({ result: failure }, "delivery", true);
 await incomplete({ tweak: f => { f.observe = failure; } }, "effects", true);
 
