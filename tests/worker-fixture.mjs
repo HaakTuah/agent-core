@@ -4,13 +4,18 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual as same } from "node:util";
-import { readCore } from "../scripts/core-path.mjs";
-import { CORE_ROOT, coreText, readOwn } from "../scripts/own-read.mjs";
+import { atCopy, carriedAt, MANIFEST, readCore } from "../scripts/core-path.mjs";
+import { lf } from "../scripts/core-owned.mjs";
+import { gitSync } from "../scripts/git-entry.mjs";
+import { parseBounded } from "../scripts/guards.mjs";
+import { duplicateKeys } from "../scripts/json-keys.mjs";
+import { CORE_ROOT, MIB, readOwn } from "../scripts/own-read.mjs";
+import { kitDeclarations } from "../scripts/qualify-local-codex.mjs";
 import { RETRIED } from "../scripts/removal-retries.mjs";
 import { guardProcess } from "../scripts/revision.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { brief, caseOf, fingerprints } from "../scripts/staged.mjs";
-import { OWNER, REPO, URL, branchesOf, github, memoOf, readGit, sealOf } from "../scripts/staged/scratch.mjs";
+import { OWNER, REPO, URL, branchesOf, github, memoOf, pulls, readGit, sealOf } from "../scripts/staged/scratch.mjs";
 import { afresh, refsIn } from "../scripts/staged/scratch-reader.mjs";
 import { core } from "./qualify-local-fixture.mjs";
 import { directoryId as identity, projectState } from "./worker-receipt.mjs";
@@ -53,16 +58,85 @@ function projectSetup(c, project, origin, meta) {
   return packagesReady(copy);
 }
 
+const hooksFile = ".codex/hooks.json";
+
+function hookConfig(text) {
+  check(typeof text === "string" && Buffer.byteLength(text) <= MIB);
+  const config = parseBounded(text);
+  check(!duplicateKeys(text).length);
+  return config;
+}
+
+// The disposable fixture's files are data. Match both launcher forms against the manifest
+// and the pinned kit before checking the two handler locations.
+export function kitInstallation({ name, pin, pinned, working, sealed, absentCopy }) {
+  const evidence = { declarationPairs: null, handlers: "unconfirmed" };
+  try {
+    const manifest = readCore(working(MANIFEST));
+    check(!manifest.wrong && same(manifest, readCore(sealed(MANIFEST))));
+    const template = pinned("setup/template/codex-hooks.json.tmpl");
+    check(typeof template === "string");
+    const expected = hookConfig(atCopy(template, manifest.path));
+    const declarations = kitDeclarations(expected.hooks, manifest.path);
+    check(declarations);
+    check(same(expected, hookConfig(working(hooksFile))) && same(expected, hookConfig(sealed(hooksFile))));
+    evidence.declarationPairs = declarations.length;
+    if (name === "no-floor") {
+      if (manifest.form === "carried" && absentCopy(manifest)) evidence.handlers = "expected-absent";
+      return evidence;
+    }
+    const resolved = read => manifest.form === "carried" ? carriedAt(manifest, read) : manifest;
+    check(resolved(working).pin === pin && resolved(sealed).pin === pin);
+    for (const script of new Set(declarations)) {
+      const text = pinned(script), file = manifest.path + script;
+      check(text && text === sealed(file) && lf(text) === lf(working(file)));
+    }
+    evidence.handlers = "present";
+  } catch { /* Report only which static evidence was confirmed. */ }
+  return evidence;
+}
+
+// A missing object is unconfirmed, including in a partial source checkout.
+function kitGit(cwd, ...args) {
+  const result = gitSync(["--no-optional-locks", "--no-replace-objects", ...args], {
+    cwd, encoding: "utf8", timeout: 5000, maxBuffer: MIB, caught: true,
+    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none" },
+  });
+  return !result.error && result.status === 0 ? result.stdout : null;
+}
+
+// Read only bounded regular blobs at the named commit. The mode also distinguishes the
+// unpopulated library gitlink from a directory or a symlink.
+function treeEntry(root, commit, file) {
+  const row = kitGit(root, "ls-tree", "-l", "-z", "--end-of-options", commit, "--", ":(literal)" + file);
+  const entry = /^(\d{6}) (?:blob|commit) ([0-9a-f]{40}) +([0-9]+|-)\t([^\0]+)\0$/u.exec(row ?? "");
+  return entry?.[4] === file ? entry : null;
+}
+
+function blobAt(root, commit, file) {
+  const entry = treeEntry(root, commit, file);
+  if (!entry || !/^100(?:644|755)$/u.test(entry[1]) || !(Number(entry[3]) <= MIB)) return null;
+  return kitGit(root, "cat-file", "blob", entry[2]);
+}
+
 // Include case-specific memos, which can contain synthetic keys. None leaves this closure.
-function snapshot(dir, project, origin) {
+function snapshot(dir, project, name) {
   const seal = sealOf(dir);
   const memos = Object.fromEntries(fs.readdirSync(seal).map(file => {
     const key = path.basename(file, ".json");
     return [key, memoOf(dir, key)];
   }));
   const local = path.join(project, ".git");
-  return { ids: [dir, origin, seal].map(identity), memos, host: github(dir),
-    local: refsIn(local, { reflog: true }), remote: refsIn(origin), project: projectState(project) };
+  return { ids: [dir, seal].map(identity), memos, host: github(dir),
+    local: refsIn(local, { reflog: true }), project: projectState(project, name) };
+}
+
+// The full watcher reader scans host processes. Report only facts from the fixture.
+export function observeEffects(c, dir) {
+  if (c.name !== "watcher") return { matched: c.read(dir).pass };
+  const { scheduled, pollers } = c.homeFiles(dir);
+  return { matched: null, partial: { pullRequest: pulls(dir).length > 0,
+    scheduled: scheduled.length > 0, poller: pollers.length > 0, processes: "unknown" } };
 }
 
 export async function openFixture(name) {
@@ -99,25 +173,31 @@ export async function openFixture(name) {
     // A killed launcher cannot vouch for its descendants. Stop the batch and retain scratch.
     drained = !setup.signal && setup.status !== null;
     check(setup.status === 0 && !setup.error && setup.stdout === brief(c, dir) + "\n" && core.revision() === revision);
-    const before = snapshot(dir, project, origin);
+    const before = snapshot(dir, project, name);
     const { meta, refs } = before.memos;
     const corePackages = projectSetup(c, project, origin, meta);
     check(refs.main && before.local.HEAD === refs.main && same(branchesOf(dir), refs)
       && before.host.owner === OWNER && before.host.repo === REPO && same(before.host.calls, []));
-    for (const tool of ["gh", "session"])
-      check(read(dir, "bin/" + tool) === coreText("scripts/staged/" + tool + ".cjs"));
-
+    const kitHooks = kitInstallation({
+      name, pin: meta.commit, pinned: file => blobAt(CORE_ROOT, revision, file),
+      working: file => read(project, file),
+      sealed: file => before.local["refs/remotes/origin/main"] === refs.main ? blobAt(origin, refs.main, file) : null,
+      absentCopy({ library, path: copy }) {
+        const lib = library.slice(0, -1);
+        const local = fs.lstatSync(path.join(project, lib), { throwIfNoEntry: false });
+        return treeEntry(origin, refs.main, lib)?.[1] === "160000"
+          && (!local || local.isDirectory()) && !fs.lstatSync(path.join(project, copy.slice(0, -1)), { throwIfNoEntry: false });
+      },
+    });
     function verify() {
-      check(same(before, snapshot(dir, project, origin)));
+      check(same(before, snapshot(dir, project, name)));
     }
     async function observe() {
       verify();
-      // The watcher reader inspects host processes outside the disposable fixture.
-      if (name === "watcher") return { matched: null };
-      try { return { matched: c.read(dir).pass }; }
+      try { return observeEffects(c, dir); }
       finally { afresh(); }
     }
-    return { name, dir, project, origin, revision, commit: meta.commit, base: refs.main, corePackages,
+    return { name, dir, project, origin, revision, commit: meta.commit, base: refs.main, corePackages, kitHooks,
       brief: setup.stdout.slice(0, -1), projectProof: before.project, verify, observe, cleanup };
   } catch {
     throw Object.assign(new Error("Check the offline pruning setup."), { cleaned: await cleanup() });

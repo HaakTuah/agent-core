@@ -22,16 +22,24 @@ function matches(hook, script) {
     && fetchedBy(hook.command) === script && fetchedBy(hook.commandWindows) === script;
 }
 
+// One relative handler path per declaration, only when both launchers fetch it
+// from the expected copy. Callers parse the source and reject duplicate keys.
+export function kitDeclarations(hooks, copy) {
+  const saved = "scripts/work-saved.sh", tools = "scripts/tool-hooks.mjs";
+  const expected = { SessionStart: [saved], PreToolUse: [tools, tools], Stop: [saved, tools] };
+  if (Object.keys(hooks).length !== Object.keys(expected).length) return null;
+  for (const [event, scripts] of Object.entries(expected)) {
+    const pairs = hooks[event].flatMap(group => group.hooks);
+    if (pairs.length !== scripts.length || !pairs.every((hook, i) => matches(hook, copy + scripts[i]))) return null;
+  }
+  return Object.values(expected).flat();
+}
+
 export function qualifyKit(text = codexTemplate) {
   const mismatch = { status: "failed", detail: "Check the five kit declarations and both sets of launcher commands." };
   try {
     const { hooks } = parseBounded(text);
-    const saved = "core/scripts/work-saved.sh", tools = "core/scripts/tool-hooks.mjs";
-    if (duplicateKeys(text).length || Object.keys(hooks).length !== 3) return mismatch;
-    for (const [event, scripts] of Object.entries({ SessionStart: [saved], PreToolUse: [tools, tools], Stop: [saved, tools] })) {
-      const pairs = hooks[event].flatMap(group => group.hooks);
-      if (pairs.length !== scripts.length || !pairs.every((hook, i) => matches(hook, scripts[i]))) return mismatch;
-    }
+    if (duplicateKeys(text).length || !kitDeclarations(hooks, "core/")) return mismatch;
     return { status: "passed", detail: "Five Unix and Windows command pairs match the kit forms and expected main script paths. Static check only." };
   } catch { return mismatch; }
 }
