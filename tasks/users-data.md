@@ -53,7 +53,9 @@ Cited issues are in agent-core.
   Nothing changes it. It does not mean the list for a build published only where the owner alone can reach it, such
   as a private repository's release, nor a way to report for a private repository's product: floor rule 9's ways need
   the repository, and the owner's own address is personal (floor rule 11). Reason: whoever runs the product can see
-  what is in it when a part is found bad, and a weakness they find reaches the project. Held by nothing yet (#1880).
+  what is in it when a part is found bad, and a weakness they find reaches the project. Held in part by the optional
+  `scripts/build-parts.mjs` for observed release assets and reporting links (`setup/build-parts.md`). Coverage,
+  list contents and what users see still take a reading.
 - **Where a person can meet a language model in a product, the product says so once.** By default the product says
   it in one line, where a new user sees it, in the product's own look and size, never larger or louder than the text
   around it. The one condition that changes it: where the owner asks for it, the product also says which participant

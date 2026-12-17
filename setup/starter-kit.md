@@ -26,6 +26,7 @@ as for the sync. The kit reads a screen's files itself and prints the `Kinds:` l
 
 For a product with users, the kit includes an optional [data map check](reference-checks.md#data-map).
 Connect the project's own tests, including a [deletion test](data-deletion.md) for personal data it keeps.
+For a published build, see [parts lists and reporting links](build-parts.md).
 The kit creates no declarations or observations.
 
 For a private repository without GitHub's paid code security, pass `--private` if the kit cannot read

@@ -1,5 +1,7 @@
 {
   "rule": "tasks/users-data.md: A product handed to others says what it is built from",
+  "holder": "check: scripts/build-parts.mjs, in part",
+  "moment": "task",
   "behind": ["#314"],
   "number": "correction: rule missing; outcome: robust; rare harm"
 }
