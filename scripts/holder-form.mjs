@@ -97,10 +97,12 @@ function limited(text) {
   const held = prose.split(/(?<=[.!?]) |\*\* /u).filter(s => /^Held[ ,]/u.test(s));
   // A separate whole holder can be the one the entry names.
   if (held.length !== 1 || /\b(?:in full|in whole|wholly|fully|whole by)\b/u.test(held[0])) return false;
-  const sentence = held[0].replace(/^Held,? in the core,? /u, "Held ");
-  if (/^Held,? in part,? by\b/u.test(sentence)) return true;
+  // A scope before "by" and a citation beside a check can both contain punctuation.
+  const sentence = held[0].replace(/\([^()]*\)/gu, "…")
+    .replace(/^Held(?:,? in (?:the core|a project),?|, for [^,;]+,) /u, "Held ");
+  if (/^Held,? in part,? (?:by|where)\b/u.test(sentence)) return true;
   if (!sentence.startsWith("Held by ")) return false;
-  return /^Held by [^,;]+, in part[.;:,]/u.test(sentence) ||
+  return /^Held by [^,;]+(?:, (?:for|once) [^,;]+)?, in part[.;:,]/u.test(sentence) ||
     /(?:^Held|[,;]|the rest) by nothing yet\b/u.test(sentence);
 }
 

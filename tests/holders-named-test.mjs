@@ -56,6 +56,14 @@ ok(JSON.stringify(asked({}, { noChecks })) === JSON.stringify([k("Its own item")
     "- **Gap.** Held by `scripts/shape.mjs`; the rest, by\n  nothing yet.",
     "- **Postfix.** Held by the shape check, in part.",
     "- **Empty.** Held by nothing yet.",
+    "- **Higher right.** Held, for changes to the floor, by the description check; for the other yeses, by nothing yet.",
+    "- **Milestones.** Held by the description check (`scripts/pr-description.mjs`, with `scripts/milestones.mjs`),\n  in part: it checks the heading.",
+    "- **Project.** Held in a project by the check; the rest, by nothing yet.",
+    "- **Challenge.** Held, in part, where a check reads the list.",
+    "- **Effect.** Held by the check, for its length, in part; the rest needs judgment.",
+    "- **Copy.** Held by the copies check, once a rule stands in both places, in part.",
+    "- **Aside.** Held by the check (tested in part by another check).",
+    "- **Detail.** Held by the check, which matches a heading, in part.",
     "- **Whole.** Held by the shape check. An example says it is held in part, by nothing yet.",
     "- **Parent.** A separate rule follows.",
     "  - **Nested.** Held in part by a check.",
@@ -65,14 +73,16 @@ ok(JSON.stringify(asked({}, { noChecks })) === JSON.stringify([k("Its own item")
     "**Mixed.** Held in part by the first check.",
     "**Another.** Held in part by the audit and in full by the shape check.",
   ].join("\n");
+  const partial = ["Not run", "Plain", "Postfix", "Higher right", "Milestones", "Project", "Challenge", "Effect", "Copy"];
   const inspect = suffix => holders(project({
-    [k("Approval")]: `check: ${ruleset}${suffix}`, [k("Not run")]: shape + suffix, [k("Gap")]: [shape + suffix],
-    [k("Plain")]: shape + suffix, [k("Postfix")]: shape + suffix,
-    [k("Parent")]: shape, ...(!suffix && { [k("Empty")]: shape }),
-    [k("Whole")]: shape, [k("Another")]: shape, [k("Examples")]: shape, [k("Mixed")]: [shape, "check: scripts/a-check.mjs, in part"],
+    ...Object.fromEntries(partial.map(lead => [k(lead), shape + suffix])),
+    [k("Approval")]: `check: ${ruleset}${suffix}`, [k("Gap")]: [shape + suffix], ...(!suffix && { [k("Empty")]: shape }),
+    [k("Parent")]: shape, [k("Aside")]: shape, [k("Detail")]: shape, [k("Whole")]: shape, [k("Another")]: shape,
+    [k("Examples")]: shape, [k("Mixed")]: [shape, "check: scripts/a-check.mjs, in part"],
   }, { "tasks/x.md": file, "scripts/shape.mjs": "" }), []).wrong;
   const wrong = inspect("");
-  ok(wrong.length === 6 && ["Approval", "Not run", "Gap", "Plain", "Postfix", "Empty"].every(lead => wrong.some(w =>
+  const gaps = ["Approval", "Gap", "Empty", ...partial];
+  ok(wrong.length === gaps.length && gaps.every(lead => wrong.some(w =>
     w.includes(entryFile(k(lead))) && w.includes(k(lead)) && w.includes(", in part") && mended(`FAIL ${w}`))),
     "the approval (#2168) and not-run (#2190) gaps and an explicit unheld remainder each name the entry and mend", wrong.join("\n"));
   const fixed = inspect(", in part");
