@@ -30,6 +30,11 @@ for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
   const text = fs.readFileSync(path.join(dir, prefix, shared), "utf8");
   ok(readers.every(role => reading(lib, { role }).start.includes(shared)) && text.includes("**Run independent work concurrently**"),
     `${prefix || "core itself"}: coordinators and delegates read the parallel execution rule at startup`);
+  const coordinator = "roles/orchestrator.md";
+  ok(reading(lib, { role: "orchestrator" }).start.includes(coordinator) &&
+    /After each start, hold or completion[^*]*new-lane\.mjs[^*]*--next/.test(fs.readFileSync(path.join(dir, prefix, coordinator), "utf8")) &&
+    fs.readFileSync(path.join(dir, prefix, "scripts/new-lane.mjs"), "utf8").includes("--next"),
+    `${prefix || "core itself"}: the coordinator reads the lane rule and can evaluate several candidates`);
   const choices = "tasks/choices.md", parts = "core-changes/parts.md";
   const manifest = prefix ? fs.readFileSync(path.join(dir, "core-manifest.md"), "utf8") : null;
   const available = taken(lib, leftOut(manifest, knownOf(lib)), prefix);
