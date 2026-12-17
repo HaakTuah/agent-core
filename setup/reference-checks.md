@@ -279,3 +279,7 @@ without `noise`, `target`, `mode` or `grown`.
   outcomes the owner named, each by its direct measure or said to have none yet, then what the work cost, read
   through gh from the pull requests, issues and the label `correction` (`roles/shared/inbox.md`, "A correction is
   marked"; `tasks/cleaning.md`), and after them the share of the blind sample approved (`blind-sample.mjs`; [the blind sample](../README.md#what-the-core-is-for)). The look's job runs them with the permissions it has; they add no job.
+  Optional examples in the PR description's opening are `Builder: Codex, requested Sol at high.` and
+  `Helper: Codex, requested Sol at medium.` An original review post can use `Reviewer: Codex, requested Astra at high.`
+  The report groups other model names by effort and shows recorded review activity and linked corrections.
+  These records leave actual settings, session and retry counts, and usage unknown. The report uses its existing reads.

@@ -137,10 +137,14 @@ ok(near(costOf([[paid, synthetic, paid].join("\n"), paid], prices), 29.2) && cos
   && near(costOf([usage("m1", 1e6), usage("h1", 1e6, "claude-sonnet-x")], prices), 29.2 + 17.52) && costOf([usage("h1", 1e6, "claude-haiku-x")], prices) === null
   && costOf([usage("u1", 1, "another")], prices) === null,
   "a build's cost prices each answer once at its model family's prices, a helper's on another model at its own, and is not read where a family that used tokens has none");
+ok(near(costOf([usage("versioned", 1e6, "CLAUDE-3-5-SoNnEt-20241022")], prices), 17.52),
+  "replay still prices a supported Claude model with a version prefix");
 const invalid = ["", "  ", "{}", "null", "{", '{"type":"response_item"}', '{"type":"assistant","message":{}}',
   paid.replace('"input_tokens":1000000,', ""), paid.replace("1000000", "-1"), paid.replace("1000000", '"1"'),
   paid.replace("1000000", "1.5"), paid.replace("1000000", "9007199254740992"), paid.replace("1000000", '0,"input_tokens":1'),
-  paid.replace('"m1"', '""'), paid.replace("claude-opus-x", "other-opus-x"), usage("z", 0, "foreign")];
+  paid.replace('"m1"', '""'), paid.replace("claude-opus-x", "other-opus-x"),
+  ...["unrelated-nonopus", "x-sonnet-experiment", "claude-opusx"].map(model => usage("foreign", 1, model)),
+  usage("z", 0, "foreign")];
 ok(invalid.every(text => costOf([text], prices) === null && costOf([paid, text], prices) === null
   && (!text.trim() || costOf([paid + "\n" + text], prices) === null)),
   "no empty, foreign, malformed or incomplete session can price a build, alone, as a helper or among valid answers");

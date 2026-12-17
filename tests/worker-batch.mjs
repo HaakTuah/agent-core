@@ -2,6 +2,7 @@
 // Last line: yes
 // Done: Withhold even simulated delivery on missing prerequisites. Link completion to the same
 // fresh worker and sealed fixture. Discard the reader's answer. Stop on uncertain cleanup.
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -19,7 +20,7 @@ import { controllerReads } from "./worker-reads.mjs";
 import { hash } from "./worker-receipt.mjs";
 import { transport } from "./worker-transport.mjs";
 import { SETUP_LIMIT, readSession, reserveSession, startParams } from "./worker-context.mjs";
-import { readTurn } from "./worker-turn.mjs";
+import { readTurn, stampExchange } from "./worker-turn.mjs";
 
 const revisionId = value => typeof value === "string" && /^[0-9a-f]{40}$/u.test(value) && !/^0+$/u.test(value);
 function check(condition) { if (!condition) throw new Error(); }
@@ -45,6 +46,7 @@ function plan(text) {
 // The simulated executor describes the evidence a trusted observer would need.
 // None of these synthetic facts is a probe or a claim about the machine or a client.
 const requested = Object.freeze({ model: "gpt-synthetic", effort: "high" });
+const requestFor = name => ({ ...requested, stamp: name === "relay" });
 const capabilities = {
   confined: true, signedInTools: false, toolNetwork: false, separateModelAccess: true,
   writable: true, localPush: true, standIns: true, safeguards: true, everyAddedLine: true,
@@ -53,8 +55,9 @@ const capabilities = {
 
 // This trace comes from the in-memory receiver. The Node child separately proves
 // transport. Neither its digest nor any flag from the receiver can stand in for events.
-function syntheticEvents(threadId, attempt, text) {
+function syntheticEvents(threadId, { attempt, name }, text) {
   const turn = { id: randomUUID(), status: "inProgress", error: null, items: [] };
+  const action = requestFor(name).stamp ? stampExchange({ attempt, threadId, turnId: turn.id, brief: text }) : null;
   const thread = (method, fields) => ({ method, params: { threadId, ...fields } });
   const event = (method, fields) => thread(method, { turnId: turn.id, ...fields });
   return [
@@ -62,14 +65,16 @@ function syntheticEvents(threadId, attempt, text) {
     thread("thread/status/changed", { status: { type: "active", activeFlags: [] } }),
     thread("turn/started", { turn: { ...turn } }),
     event("item/completed", { item: { type: "userMessage", id: "u", content: [{ type: "text", text }] } }),
-    event("item/completed", { item: { type: "agentMessage", id: "a", phase: "final_answer", text: "synthetic completion" } }),
+    ...(action?.events ?? []),
+    event("item/completed", { item: { type: "agentMessage", id: "a", phase: "final_answer",
+      text: action?.receipt ?? "synthetic completion" } }),
     event("thread/tokenUsage/updated", { tokenUsage: { total: { inputTokens: 55, outputTokens: 12, totalTokens: 67 } } }),
     thread("turn/completed", { turn: { ...turn, status: "completed" } }),
     thread("thread/status/changed", { status: { type: "idle" } }),
   ];
 }
 
-function syntheticSession({ project: cwd, base, attempt }, threadId, worker) {
+function syntheticSession({ project: cwd, base, attempt, name }, threadId, worker) {
   const prefix = attempt + "-" + worker;
   const projectId = randomUUID();
   const project = { id: projectId, roots: [{ path: cwd }], name: "fixture", metadata: {}, createdAt: 1, updatedAt: 1 };
@@ -88,7 +93,7 @@ function syntheticSession({ project: cwd, base, attempt }, threadId, worker) {
   return [
     { id: prefix + "-project", method: "project/read", params: { projectId } },
     { id: prefix + "-project", result: { project } },
-    { id: prefix + "-start", method: "thread/start", params: startParams(cwd, projectId, requested) },
+    { id: prefix + "-start", method: "thread/start", params: startParams(cwd, projectId, requestFor(name)) },
     { id: prefix + "-start", result: start },
     { method: "thread/started", emittedAtMs: 1000, params: { thread: structuredClone(thread) } },
     { id: prefix + "-history", method: "thread/read", params: { threadId, includeTurns: true } },
@@ -104,7 +109,7 @@ export function simulatedWorker(context, child) {
     return { worker, context, session: syntheticSession(context, threadId, worker), ...capabilities };
   }
   function run(text) {
-    const events = syntheticEvents(threadId, context.attempt, text);
+    const events = syntheticEvents(threadId, context, text);
     const result = { worker, context, events, ...requested };
     if (!child) return { ...result, delivered: hash(text) };
     return child.run(text).then(({ delivered, turn }) => ({ ...result, delivered, receiptSha256: turn }));
@@ -151,11 +156,17 @@ async function processScope({ observeScope, ids }, attempt, worker) {
 }
 
 async function exercise(row, f, context, batch, text) {
-  const { ids, signal } = batch;
-  batch.drained = false;
+  const { ids, signal, launch: run = spawn } = batch;
   const scoped = batch.observeScope !== undefined;
   if (scoped) row.simulatedProcesses = "unknown";
-  const child = batch.prepare ? null : transport(context, f.projectProof, signal, batch.launch);
+  // A refused preflight starts nothing. Once a launcher is called, even a
+  // synchronous throw leaves termination uncertain.
+  function launch(...args) {
+    batch.drained = false;
+    return run(...args);
+  }
+  if (batch.prepare) batch.drained = false;
+  const child = batch.prepare ? null : transport(context, f.projectProof, signal, launch, undefined, batch.isolate);
   const setup = child ? simulatedWorker(context, child) : await batch.prepare(context);
   let sealed;
   try {
@@ -165,13 +176,14 @@ async function exercise(row, f, context, batch, text) {
     // An unread tail can contain identities. Never assume a later session is fresh.
     if (Array.isArray(session) && session.length > SETUP_LIMIT) batch.unreadSetup = true;
     check(!batch.unreadSetup);
+    const request = requestFor(context.name);
     // Bind only fresh, distinct identities. A settings rejection can still
     // leave a valid scope for proving termination before cleanup.
     reserveSession(session, worker, id => reserve(ids, id));
     let setupResult;
     try {
       setupResult = readSession(session, {
-        attempt: context.attempt, worker, cwd: context.project, requested,
+        attempt: context.attempt, worker, cwd: context.project, requested: request,
         gitInfo: { sha: context.base, branch: "main", originUrl: URL },
       });
     } finally {
@@ -190,6 +202,7 @@ async function exercise(row, f, context, batch, text) {
     row.stage = "delivery";
     if (!child) row.submitted = true; // Direct test receivers get the brief in this call.
     const result = await setup.run(text);
+    if (batch.isolate) row.childIsolation = "verified";
     // Consume only the first reply ID before any rejection, even for an oversized trace.
     const { events } = result;
     const turnId = events?.[0]?.result?.turn?.id;
@@ -203,12 +216,13 @@ async function exercise(row, f, context, batch, text) {
     row.stage = "execution";
     check(fresh && same(result, { worker, context, events, delivered: hash(text), model: settings.configuredModel,
       effort: settings.configuredEffort, ...(child ? { receiptSha256: row.receiptSha256 } : {}) }));
-    row.simulatedTurn = readTurn(events, { threadId, turnId, attempt: context.attempt, brief: text });
+    row.simulatedTurn = readTurn(events, { threadId, turnId, attempt: context.attempt, brief: text, stamp: request.stamp });
     row.intervention = row.simulatedTurn === "intervention";
     if (row.simulatedTurn !== "completed") {
       row.stage = row.simulatedTurn;
       throw new Error();
     }
+    if (request.stamp) row.simulatedAction = "stamp";
     row.stage = "termination";
   } finally {
     if (child) row.submitted = child.submitted;
@@ -267,6 +281,7 @@ async function rehearse(row, batch) {
     }
     await setImmediate(); // Deliver a pending interrupt after synchronous fixture work.
     batch.signal.throwIfAborted();
+    if (batch.isolate) row.childIsolation = "unconfirmed";
     row.stage = "qualification";
     await exercise(row, f, context, batch, text);
   } catch (error) {
@@ -295,6 +310,7 @@ async function runCases(report, batch) {
       report.gap = batch.drained ? "cleanup" : "termination";
       break;
     }
+    if (row.childIsolation === "unconfirmed") { report.gap = "isolation"; break; }
     if (row.stage === "guard") report.gap = "guard";
     else if (row.stage !== "observed") report.gap ??= "incomplete";
     await setImmediate();
@@ -310,9 +326,10 @@ function summary({ rows, gap }) {
     readers: count(r => r.reader), cleaned: count(r => r.cleaned === true),
   };
   const next = {
+    isolation: "Check Linux bubblewrap, private namespaces and the fixed reader. Keep remaining briefs withheld.",
     history: "Reconcile the closed pruning record and case list before planning any work.",
     revision: "Use a complete, reviewed checkout with a readable HEAD.",
-    guard: "Check the pinned guard controls and kit installation for the affected layouts. Keep live work withheld.",
+    guard: "Check the commit guard, local publication and kit installation for the affected layouts. Keep live work withheld.",
     cleanup: "Stop. Confirm all fixture work has ended before removing this run's temporary folder.",
     termination: "Stop. Confirm all fixture processes have ended before inspecting or removing the retained fixture.",
     interrupted: "Check cleanup. Later cases stayed withheld.",
@@ -323,11 +340,11 @@ function summary({ rows, gap }) {
 
 // Injection is for offline tests only. No option can select a real executor or publish a result.
 export async function simulate({ open = openFixture, prepare, launch, guards, observeScope, revision = core.revision,
-  history = () => coreText(RECORD, { linked: false }), signal = new AbortController().signal } = {}) {
+  isolate = false, history = () => coreText(RECORD, { linked: false }), signal = new AbortController().signal } = {}) {
   const report = {
     mode: "simulation", revision: null, gap: "history", rows: [],
     scope: "Fixture rehearsal only. No model, worker qualification, standing, verdict or release credit.",
-    simulation: "Agent settings, context, confinement, separate model access, tool access, protections, turns and interventions are synthetic.",
+    simulation: "Agent settings, context, confinement, separate model access, tool access, protections, turns, actions, feedback and interventions are synthetic.",
     effectiveModel: null, effectiveEffort: null,
   };
   try {
@@ -337,9 +354,15 @@ export async function simulate({ open = openFixture, prepare, launch, guards, ob
     check(revisionId(source));
     report.revision = source;
     const batch = { revision: source, open, prepare, launch, observeScope, signal, ids: new Set(), folders: new Set(), drained: true };
+    if (isolate !== false) {
+      report.isolationScope = "Linux namespaces for the read-only Node reader alone. No agent tool confinement demonstrated.";
+      report.gap = "isolation";
+      check(isolate === true && !prepare && process.platform === "linux");
+      batch.isolate = true;
+    }
     report.gap = null;
     if (open === openFixture || guards) {
-      report.guardScope = "Direct commit guard controls in separate fixtures. Client activation and worker enforcement unverified.";
+      report.guardScope = "Direct commit guard and controller push to local origin in separate fixtures. Client activation and worker enforcement unverified. Worker push access unknown.";
       for (const row of report.rows)
         row.guardControl = row.name === "no-floor" ? null : row.name === "carried" ? "carried" : "relay";
       batch.guards = report.guards = {};
@@ -352,15 +375,16 @@ export async function simulate({ open = openFixture, prepare, launch, guards, ob
 }
 
 if (started(import.meta.url)) {
-  if (process.argv.length !== 3 || process.argv[2] !== "--simulate") {
-    console.error("Use node tests/worker-batch.mjs --simulate in a reviewed core checkout. Offline only.");
+  const isolate = process.argv[3] === "--isolate";
+  if (process.argv.length !== (isolate ? 4 : 3) || process.argv[2] !== "--simulate") {
+    console.error("Use node tests/worker-batch.mjs --simulate [--isolate] in a reviewed core checkout. Offline only.");
     process.exitCode = 1;
   } else {
     const controller = new AbortController();
     const stop = () => controller.abort();
     process.on("SIGINT", stop);
     process.on("SIGTERM", stop);
-    const report = await simulate({ signal: controller.signal });
+    const report = await simulate({ isolate, signal: controller.signal });
     console.log(JSON.stringify(report));
     process.exitCode = report.gap ? 2 : 0;
   }

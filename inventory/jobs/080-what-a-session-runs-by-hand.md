@@ -2,7 +2,7 @@
   `scripts/current-usage.mjs`, `tests/current-usage-test.mjs`, `tests/usage-test.mjs`, `scripts/labels.mjs`, `tests/labels-window-test.mjs`, `scripts/reasons-said.mjs`, `scripts/labels.json`,
   `scripts/pruning-note.mjs`, `tests/pruning-counts-test.mjs`, `scripts/pruning-history.mjs`,
   `scripts/inbox.mjs`, `scripts/state-report.mjs`, `scripts/pruning.mjs`, `scripts/pruning-list.mjs`, `scripts/pruning-read.mjs`, `scripts/pruning-record.mjs`, `scripts/pruning-questions.mjs`, `tests/pruning-questions-test.mjs`, `scripts/check-cost.mjs`, `scripts/check-findings.mjs`, `tests/pruning-unheld-test.mjs`, `scripts/pruning-scratch.mjs`, `scripts/cited.mjs`, `scripts/outcomes.mjs`,
-  `scripts/outcomes-read.mjs`, `tests/outcomes-budget-test.mjs`, `scripts/stand-in-record.mjs`, `scripts/review-record.mjs`, `scripts/review-comments.mjs`, `scripts/review-lines.mjs`, `scripts/review-rounds.mjs`, `scripts/review-checks.mjs`,
+  `scripts/outcomes-read.mjs`, `scripts/usage-attempts.mjs`, `tests/usage-attempts-test.mjs`, `tests/outcomes-budget-test.mjs`, `scripts/stand-in-record.mjs`, `scripts/review-record.mjs`, `scripts/review-comments.mjs`, `scripts/review-lines.mjs`, `scripts/review-rounds.mjs`, `scripts/review-checks.mjs`,
   `scripts/gh-pages.mjs`, `tests/comment-pages-test.mjs`,
   `scripts/core-cost.mjs`, `scripts/builder-trial.mjs`, `scripts/cheaper-trial.mjs`, `scripts/replay.mjs`, `scripts/replay-record.mjs`, `scripts/replay-read.mjs`, `scripts/replay-attribution.mjs`, `scripts/replay-run.mjs`, `scripts/replay-ops.mjs`, `scripts/replay-start.mjs`, `scripts/replay-judge.mjs`, `scripts/replay-results.mjs`, `scripts/replay-decide.mjs`, `tests/replay-setups-test.mjs`, `tests/replay-revised-test.mjs`, `tests/replay-results-test.mjs`, `tests/replay-report-test.mjs`, `tests/replay-historical-count-test.mjs`, `tests/trial-setups-test.mjs`, `scripts/fixes.mjs`, `scripts/shallow.mjs`, `scripts/pull-number.mjs`, `scripts/scratch-shallow.mjs`, `scripts/test-record.mjs`,
   `scripts/test-step.mjs`, `scripts/test-job-log.mjs`, `tests/test-job-log-test.mjs`, `scripts/job-log.mjs`,
@@ -24,7 +24,9 @@
   as such. Keeping private answer IDs and branches cost a second reader and still assigned earlier
   work to the next branch. Retire that tally and never infer PR shares from session deltas.
   Keep the historical reader and the separate Claude context, marked helper and replay paths.
-  Codex App Server v2 gives cumulative usage or thread estimates independently of limits. The
+  Codex App Server v2 gives cumulative usage or thread estimates independently of limits.
+  The core's synthetic pilot uses the same consistency checks on the latest cumulative
+  counts from one fresh thread. Missing cache and reasoning details stay unknown. The
   ccusage selected Codex session reported 4,400 tokens across repeated events and an archived copy.
   Changing IDs inside both providers' records left those figures unchanged. Removing one
   helper cache counter still gave 1,100 reads and a subtotal of 8,650. A matching selection

@@ -57,6 +57,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      requests and a line read as a heading only within 300 characters; hostile tests: `tests/hostile-pr-comments-test.mjs`; for the closing attribution
      line, `tests/tools-read-test.mjs`; for the order's own reading of names, `tests/stage-order-test.mjs`; and
      for the count, `tests/cited-test.mjs`.
+   - the monthly outcomes report's existing PR descriptions, review comments, and commit lists (`scripts/usage-attempts.mjs`).
+     Limits: the outcomes reader's existing sample and budget, up to 65,536 characters per description or comment,
+     positive safe comment IDs, model identifiers of up to 80 characters, and declared reader aliases. The report prints
+     counts and at most four groups of requested settings per role. Model labels outside its public naming patterns are
+     reported by effort alone. Hostile tests: `tests/usage-attempts-test.mjs`.
    - what a pull request changes, its files' paths and content and its commits, a fork's among them: read by the
      proofs of a pure sync, of a pure revert and of a change of comments alone (`scripts/pure-sync.mjs`,
      `scripts/pure-revert.mjs`, `scripts/comment-only.mjs`),
@@ -234,6 +239,32 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      and up to 200 UTF-16 units of declared wait text. Unavailable fields stay unknown and a multi-page read flags
      possible omissions. This mode reads the base branch name. It makes no per-pull-request reads.
      hostile tests: `tests/hostile-github-test.mjs`, for the inventory `tests/stalled-input-test.mjs` and `tests/stalled-test.mjs`, for the look's read of the repository `tests/look-order-test.mjs`, for lane starts `tests/new-lane-test.mjs`, for the wait from ready to merge `tests/merge-wait-test.mjs`, for the busy records `tests/busy-records-test.mjs`, and for the last `tests/queue-only-test.mjs`.
+   - the account login, the repositories it owns or works in as a collaborator, named repositories, their ownership
+     and access answers, and code search hits: read by `scripts/state-report.mjs --projects`. A fork is the account's
+     own only if it also owns the parent and source. Only its own public projects are named. Code search supplies
+     candidates whose manifests must still allow sharing. limits: 256 MiB per gh answer, up to 500 listing pages
+     requesting 100 rows apiece, one code search answer with no separate hit cap, and no script deadline. Discovery
+     metadata parsed by `parseBounded` allows 200 nesting levels. Code search uses plain JSON parsing.
+     hostile tests: `tests/state-report-test.mjs`, `tests/cited-test.mjs`.
+   - a candidate's `core-manifest.md`: read by `scripts/state-report.mjs --projects` from GitHub's contents answer.
+     It requires a single line pinning this core and, for a candidate reached only by sharing, a single unambiguous
+     sharing row that says `yes`. The path in the pin is parsed as text. Only a 404 counts as an absent manifest.
+     limits: one 256 MiB gh answer per candidate, JSON nested at most 200 levels, at most 1,048,576 UTF-16 code
+     units of decoded manifest, a 40-digit lowercase hexadecimal pin and no script deadline.
+     hostile tests: `tests/state-report-test.mjs`, `tests/cited-test.mjs`.
+   - each project's newest GitHub issue labelled `by:look`: read by `scripts/state-report.mjs --projects`. It uses
+     the greatest `State report, YYYY-MM` title from the project's owner or GitHub Actions, excluding pull requests.
+     limits: 256 MiB per gh answer, JSON nested at most 200 levels, up to 500 pages requesting 100 rows apiece,
+     a 21-character title and no script deadline. hostile tests: `tests/state-report-test.mjs`.
+   - the selected report's counts, waits, rule citations and public outcomes: read by `scripts/state-report.mjs`
+     through `countsFrom`, `citedFrom` and `outcomesFrom`. Output is rebuilt from recognised forms and the core's
+     own rule names. The pin is shown only for the account's own public project and outcomes only for public projects.
+     limits: within the issue answer above, no separate body, line count or time cap. Count fields use up to
+     9 decimal digits, share percentages up to 3, and pins 40 lowercase hexadecimal digits. Waits use up to
+     6 integer digits and 1 fractional digit for the wait, 9 digits for billed minutes and 3 for sample size.
+     Citation lines allow 4,096 UTF-16 code units, 7 digits for text and frequency counts and 5 for rule counts.
+     Outcome labels and values allow 120 and 300 characters respectively.
+     hostile tests: `tests/state-report-test.mjs`, `tests/cited-test.mjs`, `tests/outcomes-test.mjs`.
    - the repository's open pull requests, each one's number, its head's commit and its head's and base's repositories,
      a fork's among them: read by the check that a head comes from a branch of the repository itself
      (`scripts/own-head.mjs`, for `scripts/pure-sync.mjs`, `scripts/pure-revert.mjs` and `scripts/attached.mjs`), which compares the repositories
@@ -325,7 +356,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - simulated setup and turn events in the offline batch
      (`tests/worker-batch.mjs`, `tests/worker-context.mjs`, `tests/worker-turn.mjs`).
      The in-memory simulator supplies the events separately from the fixed child's delivery receipt.
-     No client, network or external transcript input. Raw events stay private. limits: 7 setup messages,
+     No client, network or external transcript input. Raw events stay private. limits: at most 1 synthetic
+     stamp exchange with a 64-character mark and a 64-character receipt, 7 setup messages,
      1 project root and 1 instruction source, 512 messages per simulated turn, 128 characters per
      worker, project, thread or turn ID, 256 per item ID and 20,000 synthetic
      tokens. hostile tests: `tests/worker-turn-test.mjs`, `tests/worker-batch-test.mjs`.

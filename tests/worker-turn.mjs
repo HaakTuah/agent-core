@@ -1,8 +1,11 @@
 // #2541. Common app-server turn checks. Callers bind the stream to one worker and thread.
 // Last line: yes
 // Done: Require a matching start, unflagged activity, positive bounded usage, completion
-// and return to idle. In the offline batch also require the exact assignment and synthetic answer.
+// and return to idle. In the offline batch also require the exact assignment and synthetic answer,
+// including the complete stamp exchange where requested.
+import { hash } from "node:crypto";
 import { isDeepStrictEqual as same } from "node:util";
+import { validTokenCounts } from "../scripts/usage.mjs";
 
 export const TURN_LIMIT = 20000;
 export const validId = s => typeof s === "string" && /^[A-Za-z0-9_:-]{1,256}$/u.test(s);
@@ -37,11 +40,31 @@ export function watchTurn() {
       check(begun && (method === "turn/completed" ? params.turn.id : params.turnId) === turnId);
     }
   }
-  function count({ inputTokens, outputTokens, totalTokens }) {
-    check([inputTokens, outputTokens, totalTokens].every(n => Number.isSafeInteger(n) && n >= 0)
-      && totalTokens === inputTokens + outputTokens && totalTokens <= TURN_LIMIT
-      && totalTokens >= (usage?.totalTokens ?? 0));
-    usage = { inputTokens, outputTokens, totalTokens };
+  // One turn on a fresh thread. Previous cumulative counters constrain later updates
+  // even across gaps, but only measurements in the latest total go in the report.
+  let minimum = { input: 0, output: 0, total: 0, read: 0, written: 0, reasoning: 0 };
+  let maximum = { read: 0, written: 0, cache: 0, reasoning: 0 };
+  function count({ inputTokens, outputTokens, totalTokens,
+    cachedInputTokens = null, cacheWriteInputTokens = null, reasoningOutputTokens = null }) {
+    const next = { input: inputTokens, output: outputTokens, total: totalTokens,
+      read: cachedInputTokens ?? minimum.read, written: cacheWriteInputTokens ?? minimum.written,
+      reasoning: reasoningOutputTokens ?? minimum.reasoning };
+    check(inputTokens !== null && outputTokens !== null && totalTokens !== null
+      && validTokenCounts(next) && totalTokens <= TURN_LIMIT);
+    for (const [key, prior] of Object.entries(minimum)) check(next[key] >= prior);
+
+    // Only new input can grow each cache count, and both share those same tokens.
+    // Keep the joint ceiling too, since either count can be absent for several updates.
+    const input = inputTokens - minimum.input;
+    const cache = maximum.cache + input;
+    const reasoning = maximum.reasoning + outputTokens - minimum.output;
+    check(next.read <= maximum.read + input && next.written <= maximum.written + input
+      && next.read + next.written <= cache && next.reasoning <= reasoning);
+    const read = cachedInputTokens ?? Math.min(maximum.read + input, cache - next.written);
+    const written = cacheWriteInputTokens ?? Math.min(maximum.written + input, cache - next.read);
+    maximum = { read, written, cache: Math.min(cache, read + written), reasoning: reasoningOutputTokens ?? reasoning };
+    minimum = next;
+    usage = { inputTokens, outputTokens, totalTokens, cachedInputTokens, cacheWriteInputTokens, reasoningOutputTokens };
   }
   function complete(turn, answered) {
     check(answered && usage?.inputTokens && usage.outputTokens && turn.status === "completed" && turn.error === null);
@@ -54,10 +77,29 @@ export function watchTurn() {
   return { start, status, attribute, count, complete, finish, get active() { return active; } };
 }
 
+// This fixed, in-memory exchange models the pilot's dynamic tool. Reconstruct
+// each expected message from the assignment, never from a worker request.
+export function stampExchange({ attempt, threadId, turnId, brief }) {
+  const mark = hash("sha256", JSON.stringify([attempt, threadId, turnId, brief]));
+  const callId = "stamp-" + mark, id = "request-" + mark;
+  const receipt = hash("sha256", callId);
+  const call = () => ({ tool: "stamp", arguments: { mark } });
+  const result = () => ({ success: true, contentItems: [{ type: "inputText", text: receipt }] });
+  const item = status => ({ type: "dynamicToolCall", id: callId, status, ...call() });
+  const events = [
+    { method: "item/started", params: { threadId, turnId, item: item("inProgress") } },
+    { id, method: "item/tool/call", params: { threadId, turnId, callId, ...call() } },
+    { id, result: result() },
+    { method: "item/completed", params: { threadId, turnId, item: { ...item("completed"), ...result() } } },
+  ];
+  return { events, receipt, callId };
+}
+
 // A narrow offline trace, never a client or hook qualification. The first message
 // answers the turn/start request whose ID is the controller's fresh attempt.
-// Only the two fixture answers have a meaning here. Never classify free-form prose.
-export function readTurn(events, { attempt, threadId, turnId, brief }) {
+// Only fixture answers have a meaning here. Never classify free-form prose.
+export function readTurn(events, assignment) {
+  const { attempt, threadId, turnId, brief, stamp } = assignment;
   check(Array.isArray(events) && events.length > 0 && events.length <= 512);
   check(validId(attempt) && validId(threadId) && typeof brief === "string" && brief);
   const watch = watchTurn();
@@ -66,8 +108,14 @@ export function readTurn(events, { attempt, threadId, turnId, brief }) {
   check(turn.id === turnId);
   check(same(reply, { id: attempt, result: { turn } }) && same(turn.items, []));
   watch.start(turn);
-  let user, answer, rested = false;
+  const action = stamp ? stampExchange(assignment) : null;
+  let user, answer, rested = false, step = 0;
   for (const message of messages) {
+    if (action && step < action.events.length && same(message, action.events[step])) {
+      check(user && !answer && watch.active);
+      step++;
+      continue;
+    }
     const { method, params } = message;
     check(params.threadId === threadId && same(message, { method, params }));
     if (method === "thread/status/changed") {
@@ -95,13 +143,15 @@ export function readTurn(events, { attempt, threadId, turnId, brief }) {
     } else {
       check(method === "item/completed" && watch.active);
       const { item } = params;
-      check(validId(item.id));
+      check(validId(item.id) && item.id !== action?.callId);
       if (item.type === "userMessage") {
         check(!user && hasBrief(item, brief));
         user = item.id;
       } else {
-        check(user && item.id !== user && !answer && item.type === "agentMessage" && item.phase === "final_answer"
-          && ["synthetic completion", "synthetic refusal"].includes(item.text));
+        check(user && item.id !== user && !answer && item.type === "agentMessage" && item.phase === "final_answer");
+        if (item.text === "synthetic refusal") check(step === 0);
+        else if (action) check(step === action.events.length && item.text === action.receipt);
+        else check(item.text === "synthetic completion");
         answer = item.text;
       }
     }

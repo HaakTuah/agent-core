@@ -410,12 +410,19 @@ First the controller runs the pinned commit guard directly in two separate dispo
 projects at the batch revision. `guards.relay` covers the ordinary copy and `guards.carried`
 the library copy. Each `verified` control allowed an ordinary staged addition and refused
 a synthetic personal term on staged lines 2 and 3 in separate probes. The refusals named
-the right lines without disclosing the term. The probes make no commit. Each row's
+the right lines without disclosing the term. The probes make no commit.
+
+In each of those two controls only, the controller checks the private paths, repository
+identities, Git settings, hooks and routes. It pushes the sealed `main` commit through
+`origin` over file transport to a fresh `worker-control` branch. `controllerPublished` is
+true only after the controller reads the expected branch in the bare origin and the
+tracking ref in the checkout, with the original refs intact. A failure at `publication`
+leaves the layout unverified. The 19 case fixtures receive no such push. Each row's
 `guardControl` names its layout's result. A failed control withholds those deliveries,
 and unconfirmed kit installation withholds the affected case. `no-floor` needs confirmed
 absence and has a null control. Uncertain termination or cleanup stops the batch.
-These controls show only those guard decisions. They cannot establish client activation,
-worker enforcement or coverage of every possible addition.
+These controls cannot establish worker push access, client activation, worker
+enforcement or coverage of every possible addition.
 
 Before delivery the controller compares the child's process ID and the fixture digest read
 from its working directory with the launch and sealed setup. The digest ties the checkout to
@@ -427,7 +434,24 @@ and the exact generated brief over standard input. `receiptSha256`
 appears only after the child returns a matching digest bound to that launch, challenge
 and brief, with complete output and a clean exit. Allow ten seconds for each child.
 A receipt proves only this exchange. Agent settings, access, safeguards and intervention
-events are simulated. The child has no command interface and provides no isolation proof.
+events are simulated. The child has no command interface. The ordinary run leaves
+isolation unverified.
+
+On Linux, `node tests/worker-batch.mjs --simulate --isolate` also checks this fixed
+reader's confinement. It requires private scratch under `/tmp`, `/usr/bin/bwrap` with
+`--json-status-fd`, namespace support and readable procfs for the child. Only the case
+is mounted from scratch, read-only. Node, system libraries and the fixed reader files
+are mounted separately. The reader checks an empty temporary home, its environment
+and write denial on the case, project, local origin and stand-in directory.
+
+Before delivery the controller matches the launcher's private status pipe to the
+reader's PID, Node executable, working directory and private mount, PID, IPC and
+network namespaces. It checks the visible root and path to the case, zero effective
+capabilities and a loopback-only interface list. The reader's network namespace
+also enters the receipt. `childIsolation` becomes `verified` only after the exchange
+and confirmed exit. Missing isolation evidence stops the batch without falling back.
+This tests a fixed read-only process. No client, writable agent tools, model access,
+descendant monitoring or live isolation is qualified.
 
 The controller separately checks an in-memory simulation of the experimental app-server
 protocol. Before delivery it compares `project/read`, `thread/start`, `thread/started` and
@@ -450,6 +474,14 @@ No live client has been qualified by these exchanges.
 with activity, positive usage, the expected synthetic answer, completion and return
 to idle. A simulated refusal or intervention, missing evidence or unconfirmed
 termination prevents the fixture read. The child emits no turn events.
+
+Only the `relay` simulation declares a dynamic tool in `thread/start`. Its turn must
+show one `stamp` start, matching call, reply and completion after the exact brief.
+The mark binds the attempt, thread, turn and brief. The final answer must echo
+the synthetic receipt before the row can report `simulatedAction` as `stamp`.
+An approval wait or sandbox denial records an intervention. A refusal before
+the action stays a refusal. The exchange runs entirely in memory. It invokes
+no tool and demonstrates neither a fixture change nor guard enforcement.
 
 During setup the kit sees only a local bare origin. Its host checks have no GitHub
 repository to query. Before sealing, the project gets its synthetic GitHub address,
@@ -534,7 +566,10 @@ folder. The model must return the fresh receipt from that action. Exit 0 require
 same thread and turn throughout, active status without pending approval or user input,
 positive usage, completion, a return to idle, a clean client exit, file
 verification and cleanup. The JSON distinguishes configured settings from unknown
-effective model and effort. Keep it for the core report. Exit 1 means wrong invocation.
+effective model and effort. Its `usage` is the latest cumulative token count on that
+fresh thread. Input includes cache reads and writes. Output includes reasoning.
+Missing breakdowns are `null`. Keep the result for the core report. It establishes
+neither expenditure nor a share of work on a PR. Exit 1 means wrong invocation.
 Exit 2 means unknown. Check the reported stage and prerequisites. Keep existing protections
 and wait for new evidence before retrying. If interrupted, check for a leftover `core-pilot-`
 folder after the client stops.

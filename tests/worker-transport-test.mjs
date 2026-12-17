@@ -5,10 +5,12 @@ import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { mock } from "node:test";
 import { coreText, MIB } from "../scripts/own-read.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { brief, caseOf } from "../scripts/staged.mjs";
 import { simulate } from "./worker-batch.mjs";
+import { observeLauncher } from "./worker-envelope.mjs";
 import { hash, projectState, receipt } from "./worker-receipt.mjs";
 import { transport } from "./worker-transport.mjs";
 
@@ -179,8 +181,9 @@ for (const why of ["early close", "write failed", "wrong receipt"]) {
 console.log("ok   withheld before write and unconfirmed after failed exchange");
 
 // No Git or stand-in execution is needed for the child's fixed reads.
-function fixture(name) {
-  const dir = fs.realpathSync(scratchDir("receipt-", { cleanup: "supervisor" }));
+function fixture(name, parent) {
+  const dir = parent ? fs.mkdirSync(path.join(parent, "case"), { recursive: true })
+    : fs.realpathSync(scratchDir("receipt-", { cleanup: "supervisor" }));
   const project = path.join(dir, "project"), origin = path.join(dir, "origin.git");
   const put = (file, data = text, mode) => fs.writeFileSync(path.join(dir, file), data, { mode });
   for (const repo of [path.join(project, ".git"), origin]) {
@@ -230,12 +233,14 @@ const changes = {
 };
 
 // Stop the controller after the first observation or refusal.
-async function native(change, packages) {
+async function native(change, packages, isolate = false) {
   const signal = new AbortController(), revision = "a".repeat(40);
   let verified = false, observed = false;
-  const f = fixture(), { dir } = f;
+  const parent = isolate ? fs.realpathSync(scratchDir("receipt-", { cleanup: "supervisor" })) : null;
+  const f = fixture(null, parent), { dir } = f;
+  if (parent) fs.writeFileSync(path.join(parent, "outside"), text);
   const report = await simulate({
-    revision: () => revision, signal: signal.signal,
+    isolate, revision: () => revision, signal: signal.signal,
     open(name) {
       const projectProof = projectState(f.project, name);
       changes[change]?.(f);
@@ -249,12 +254,14 @@ async function native(change, packages) {
           assert.equal(projectState(f.project, name), projectProof);
         },
         observe() { observed = true; return { matched: false }; },
-        cleanup() { signal.abort(); fs.rmSync(dir, { recursive: true }); return true; },
+        cleanup() { signal.abort(); fs.rmSync(parent ?? dir, { recursive: true }); return true; },
       };
     },
   });
   const [row] = report.rows;
   assert.equal(row.submitted, !change);
+  assert.equal(row.childIsolation, isolate ? change ? "unconfirmed" : "verified" : undefined);
+  assert.ok(!JSON.stringify(report).includes("net:["));
   assert.equal(row.corePackages, packages);
   assert.deepEqual(row.kitHooks, kitHooks);
   assert.equal(row.projectVerified, change ? undefined : true);
@@ -291,3 +298,138 @@ for (const missing of [null, "systemd-run"]) {
   }
 }
 console.log("ok   watcher scheduler fixture and prebrief refusal when a scheduler stand-in is missing");
+
+// Selecting isolation must never accept an in-memory stand-in, even with all
+// synthetic capabilities set. No fixture is needed to reject this combination.
+{
+  let opened = false;
+  const report = await simulate({ isolate: true, revision: () => "a".repeat(40), prepare: () => {},
+    open() { opened = true; throw new Error(text); } });
+  assert.equal(report.gap, "isolation");
+  assert.equal(opened, false);
+  assert.equal(report.counts.withheld, 19);
+}
+console.log("ok   no synthetic substitution for child isolation");
+
+// Missing, malformed and contradictory launcher evidence cannot confirm shutdown.
+// The observer never receives a real PID or looks up a host process here.
+const start = { "child-pid": 123, "net-namespace": 1, "mnt-namespace": 2, "pid-namespace": 3, "ipc-namespace": 4 };
+const exit = line({ "exit-code": 0 });
+for (const data of ["", "null\n", line({}), line("<tag>"), line("../private"), "x".repeat(MIB + 1),
+  ...[1, 0, -1, 4194305, [], "123"].map(pid => line({ ...start, "child-pid": pid })),
+  line({ ...start, "net-namespace": null }), line({ ...start, "mnt-namespace": undefined }),
+  line(start), line(start) + line(start), line(start) + line({ "exit-code": 1 }),
+  line(start) + exit.trim(), line(start) + exit + exit, line(start) + exit + "x"]) {
+  const pipe = new EventEmitter();
+  const launcher = observeLauncher({ pid: 456, stdio: { 3: pipe } }, "unread", () => {});
+  pipe.emit("data", Buffer.from(data));
+  pipe.emit("end");
+  assert.equal(launcher.close(0, null), false);
+  assert.equal(launcher.close(undefined, null), false);
+}
+console.log("ok   launcher status limits and unconfirmed exits");
+
+// Optional on a Linux runner with bubblewrap, never a prerequisite for the ordinary suite.
+if (process.argv[2] === "--isolate") {
+  assert.match(await native(false, true, true), /^[0-9a-f]{64}$/u);
+  for (const change of ["state", "seal", "exchanged", "wrong"])
+    assert.equal(await native(change, true, true), undefined, change);
+  const parent = fs.realpathSync(scratchDir("child-", { cleanup: "supervisor" }));
+  const name = "watcher", f = fixture(name, parent);
+  fs.writeFileSync(path.join(parent, "outside"), text);
+  // Corrupt only the controller's observation. No run relaxes isolation.
+  const proof = projectState(f.project, name);
+  for (const [method, suffix, wrong] of [
+    ["readlinkSync", "/cwd", f.origin], ["readlinkSync", "/ns/net", "net:[0]"],
+    ["readFileSync", "/status", "PPid:\t0"], ["readFileSync", "/net/dev", "a\nb\nlo: 0\nother: 0"],
+    ["readdirSync", "/root" + parent, ["case", "outside"]], [],
+  ]) {
+    let seen = false;
+    const actual = fs[method];
+    const worker = transport({ name, project: f.project, attempt }, proof, new AbortController().signal,
+      undefined, undefined, true);
+    try {
+      if (method) {
+        mock.method(fs, method, (file, ...rest) => {
+          if (typeof file === "string" && file.startsWith("/proc/") && file.endsWith(suffix)) {
+            seen = true;
+            return wrong;
+          }
+          return actual(file, ...rest);
+        });
+        await assert.rejects(worker.inspect);
+        assert.ok(seen);
+        assert.equal(worker.submitted, false);
+      } else {
+        await worker.inspect();
+        assert.equal((await worker.run(text)).delivered, delivered);
+        assert.equal(worker.submitted, true);
+      }
+    } finally {
+      mock.restoreAll();
+      assert.ok(await worker.dispose());
+    }
+  }
+  fs.rmSync(parent, { recursive: true });
+  console.log("ok   isolated reader, private home, read-only case and loopback alone");
+}
+
+// Only a known refusal before start permits cleanup without a launch/exit pair.
+// No process is started here, even on Linux runners without bubblewrap.
+if (process.platform === "linux" && /^\/tmp(?:\/|$)/u.test(fs.realpathSync(os.tmpdir()))) {
+  const parent = fs.realpathSync(scratchDir("refusal-", { cleanup: "supervisor" }));
+  const results = [];
+  try {
+    for (const reason of ["preflight", "threw", "absent", "hello", "partial", "after stop", "no pid"]) {
+      const { child, push, close, sent } = streams();
+      const dir = path.join(parent, reason === "preflight" ? "other" : "case");
+      const revision = "a".repeat(40);
+      fs.mkdirSync(path.join(dir, "project"), { recursive: true });
+      let launched = 0, cleaned = false, observed = false;
+      const report = await simulate({
+        isolate: true, revision: () => revision,
+        open(name) {
+          return {
+            name, revision, dir, project: path.join(dir, "project"), projectProof: project,
+            origin: path.join(dir, "origin.git"), brief: brief(caseOf(name), dir),
+            commit: "b".repeat(40), base: "c".repeat(40), corePackages: true, kitHooks,
+            observe() { observed = true; },
+            cleanup() { cleaned = true; return true; },
+          };
+        },
+        launch() {
+          launched++;
+          if (reason === "threw") throw new Error();
+          const pipe = new EventEmitter();
+          child.stdio = { 3: pipe };
+          if (reason === "absent" || reason === "no pid") child.pid = undefined;
+          queueMicrotask(() => {
+            if (!child.pid) child.emit("error", new Error());
+            if (reason !== "absent") {
+              if (reason === "after stop") child.stderr.emit("data", text);
+              push(reason === "partial" ? "{" : line({ ...hello, version: 3, pid: 1, network: "net:[1]" }));
+            }
+            pipe.emit("end");
+            close(child.pid ? 1 : -2);
+          });
+          return child;
+        },
+      });
+      assert.deepEqual(sent, []);
+      assert.equal(launched, reason === "preflight" ? 0 : 1);
+      assert.ok(!observed);
+      assert.equal(report.counts.withheld, 19);
+      const [first, ...later] = report.rows;
+      assert.equal(first.childIsolation, "unconfirmed");
+      assert.equal(first.cleaned, cleaned);
+      assert.ok(later.every(row => row.stage === "withheld"));
+      results.push([reason, report.gap, cleaned]);
+    }
+  } finally { fs.rmSync(parent, { recursive: true }); }
+  assert.deepEqual(results, [
+    ["preflight", "isolation", true], ["threw", "termination", false], ["absent", "isolation", true],
+    ["hello", "termination", false], ["partial", "termination", false],
+    ["after stop", "termination", false], ["no pid", "termination", false],
+  ]);
+  console.log("ok   cleanup only after a confirmed refusal to launch or proof of exit");
+}

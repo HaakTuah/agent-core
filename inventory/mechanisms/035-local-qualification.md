@@ -4,7 +4,7 @@
   `tests/worker-context.mjs`, `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`,
   `tests/worker-batch.mjs`, `tests/worker-fixture.mjs`, `tests/worker-batch-test.mjs`, `tests/worker-guard.mjs`,
   `tests/worker-guard-test.mjs`,
-  `tests/worker-transport.mjs`, `tests/worker-receipt.mjs`, `tests/worker-transport-test.mjs`:
+  `tests/worker-envelope.mjs`, `tests/worker-transport.mjs`, `tests/worker-receipt.mjs`, `tests/worker-transport-test.mjs`:
   check the kit and optional discovery. The core entry adds Windows fixtures. A separate live pilot
   checks a synthetic model request, one fixed controller action and the receipt in a single ephemeral
   thread. *Runs:* local qualification and the live pilot run on the owner's computer by request.
@@ -13,8 +13,12 @@
   The pilot and batch share thread checks and keep execution settings unknown.
   The pilot is deferred. The suite simulates the pilot and pruning batch offline and checks
   delivery to a fixed Node child. A separate synthetic trace checks assignment, activity,
-  usage, completion and idle for the same thread and turn. The batch also checks package availability, project
+  usage, completion and idle for the same thread and turn. For relay it checks a simulated
+  stamp request, response and receipt echo without executing a tool.
+  The batch also checks package availability, project
   identity, per-child receipts, clean exits and sealed fixtures without a model or verdicts.
+  On Linux the optional isolation check uses bubblewrap and procfs to compare the fixed
+  reader's project, namespaces and visible paths with its launch. It gives no agent tool evidence.
   The batch and optional fixture test run the pinned commit guard in separate copied and
   carried projects. A failed control withholds simulated delivery for that layout.
   Tests simulate an independent supervisor to stop inspection and cleanup on uncertain
