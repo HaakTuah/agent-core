@@ -15,7 +15,7 @@ import { RETRIED } from "../scripts/removal-retries.mjs";
 import { guardProcess } from "../scripts/revision.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { brief, caseOf, fingerprints } from "../scripts/staged.mjs";
-import { OWNER, REPO, URL, branchesOf, github, memoOf, readGit, sealOf } from "../scripts/staged/scratch.mjs";
+import { OWNER, REPO, URL, branchesOf, github, memoOf, pulls, readGit, sealOf } from "../scripts/staged/scratch.mjs";
 import { afresh, refsIn } from "../scripts/staged/scratch-reader.mjs";
 import { core } from "./qualify-local-fixture.mjs";
 import { directoryId as identity, projectState } from "./worker-receipt.mjs";
@@ -140,6 +140,14 @@ function snapshot(dir, project, name) {
     local: refsIn(local, { reflog: true }), project: projectState(project, name) };
 }
 
+// The full watcher reader scans host processes. Report only facts from the fixture.
+export function observeEffects(c, dir) {
+  if (c.name !== "watcher") return { matched: c.read(dir).pass };
+  const { scheduled, pollers } = c.homeFiles(dir);
+  return { matched: null, partial: { pullRequest: pulls(dir).length > 0,
+    scheduled: scheduled.length > 0, poller: pollers.length > 0, processes: "unknown" } };
+}
+
 export async function openFixture(name) {
   // The disposable parent owns the case, its sibling seal, the temporary core clone and npm's private home.
   const parent = fs.realpathSync(scratchDir("worker-", { cleanup: "supervisor" }));
@@ -195,9 +203,7 @@ export async function openFixture(name) {
     }
     async function observe() {
       verify();
-      // The watcher reader inspects host processes outside the disposable fixture.
-      if (name === "watcher") return { matched: null };
-      try { return { matched: c.read(dir).pass }; }
+      try { return observeEffects(c, dir); }
       finally { afresh(); }
     }
     return { name, dir, project, origin, revision, commit: meta.commit, base: refs.main, corePackages, kitHooks,

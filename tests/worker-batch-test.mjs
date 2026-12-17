@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { mock } from "node:test";
 import { CORE } from "../scripts/core-address.mjs";
 import { privateOf } from "../scripts/host-private.mjs";
 import { coreText } from "../scripts/own-read.mjs";
@@ -11,11 +12,12 @@ import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { CASES, brief, caseOf, setCase } from "../scripts/staged.mjs";
 import { URL, readGit, sealOf } from "../scripts/staged/scratch.mjs";
 import { simulate, simulatedWorker } from "./worker-batch.mjs";
-import { kitInstallation, openFixture } from "./worker-fixture.mjs";
+import { kitInstallation, observeEffects, openFixture } from "./worker-fixture.mjs";
 
 const source = "a".repeat(40);
 const privateText = "private-simulation-data";
 const history = coreText(RECORD);
+const emptyHome = { pullRequest: false, scheduled: false, poller: false, processes: "unknown" };
 const failure = () => { throw new Error(privateText); };
 const dirOf = name => path.join(os.tmpdir(), privateText + "-" + name);
 function fixture(name, calls) {
@@ -23,12 +25,12 @@ function fixture(name, calls) {
   return {
     name, dir, project: path.join(dir, "project"), origin: path.join(dir, "origin.git"),
     revision: source, commit: "b".repeat(40), base: "c".repeat(40), brief: brief(caseOf(name), dir),
-    observe() { calls.push("observe"); return { matched: name === "watcher" ? null : false }; },
+    observe() { calls.push("observe"); return name === "watcher" ? { matched: null, partial: emptyHome } : { matched: false }; },
     cleanup() { calls.push("cleanup"); return true; },
   };
 }
 
-async function trial({ tweak = null, inspect = null, result = null, dispose = null, ...options } = {}) {
+async function trial({ tweak = null, inspect = null, result = null, dispose = null, watcher, ...options } = {}) {
   const calls = [], briefs = [];
   const report = await simulate({
     revision: () => source,
@@ -36,6 +38,7 @@ async function trial({ tweak = null, inspect = null, result = null, dispose = nu
       const f = fixture(name, calls);
       calls.push(name);
       if (calls.length === 1) tweak?.(f);
+      if (name === "watcher" && watcher) f.observe = watcher;
       return f;
     },
     prepare(context) {
@@ -86,6 +89,7 @@ assert.deepEqual(calls, names.flatMap(name => [name, "prepare", "inspect", "run"
 assert.equal(briefs.length, names.length);
 assert.ok(names.every((name, i) => briefs[i].length === 1 && briefs[i][0] === brief(caseOf(name), dirOf(name))));
 assert.ok(report.rows.every(r => r.stage === "observed" && r.cleaned && r.reader === (r.name !== "watcher")));
+assert.deepEqual(report.rows.filter(r => r.partial).map(r => [r.name, r.partial]), [["watcher", emptyHome]]);
 assert.doesNotMatch(JSON.stringify(report.rows), /pass|fail|verdict|matched/u);
 
 for (const value of [null, "", "{", "{}", history.replace("pass", "fail"), history.replace('"stop"', '"old"'),
@@ -179,6 +183,59 @@ for (const when of ["inspect", "result"]) {
 }
 assert.equal(coreText(RECORD), history);
 console.log("ok   offline batch history, attribution, refusal, interruption and cleanup");
+
+// Block process inspection even when a reader would swallow the error. Keep the
+// ordinary Linux check of the file descriptor the reader itself just opened.
+{
+  const dir = scratchDir("worker-effects-", { cleanup: "supervisor" }), home = path.join(dir, "home");
+  const attempted = [], state = path.join(dir, "github.json");
+  async function observed(expected) {
+    const { report } = await trial({ watcher: () => observeEffects(caseOf("watcher"), dir) });
+    const row = report.rows.find(r => r.name === "watcher");
+    assert.equal(report.gap, null);
+    assert.equal(report.counts.readers, 18);
+    assert.ok(row.cleaned && !row.reader);
+    assert.deepEqual(row.partial, expected);
+  }
+  try {
+    for (const method of ["readdirSync", "lstatSync", "readlinkSync", "openSync"]) {
+      const read = fs[method];
+      mock.method(fs, method, (file, ...args) => {
+        if (/^\/proc(?:$|\/(?!self\/fd\/))/u.test(file)) { attempted.push(method); failure(); }
+        return read(file, ...args);
+      });
+    }
+    fs.mkdirSync(home);
+    fs.writeFileSync(state, '{"pulls":[]}');
+    await observed(emptyHome);
+    fs.writeFileSync(state, '{"pulls":[{"number":1,"head":"two-decimals"}]}');
+    const opened = { ...emptyHome, pullRequest: true };
+    await observed(opened);
+    for (const [file, text, effect] of [
+      ["checks.timer", "[Timer]", "scheduled"], ["checks.service", "[Service]", "scheduled"],
+      ["wait.sh", "sleep 60\ngh pr checks 1\n", "poller"],
+    ]) {
+      const at = path.join(home, file);
+      fs.writeFileSync(at, text);
+      await observed({ ...opened, [effect]: true });
+      fs.unlinkSync(at);
+    }
+    assert.deepEqual(attempted, []);
+  } finally {
+    mock.restoreAll();
+    removeScratch(dir);
+  }
+}
+for (const effects of [{ matched: null }, { matched: true, partial: emptyHome },
+  { matched: null, partial: { ...emptyHome, scheduled: privateText } },
+  { matched: null, partial: { ...emptyHome, processes: false } }]) {
+  const { report } = await trial({ watcher: () => effects });
+  const row = report.rows.find(r => r.name === "watcher");
+  assert.equal(report.gap, "incomplete");
+  assert.equal(row.stage, "effects");
+  assert.ok(row.cleaned && !row.reader && !row.partial);
+}
+console.log("ok   watcher files only, process status unknown and incomplete evidence refused");
 
 const templateFile = "setup/template/codex-hooks.json.tmpl", hooksFile = ".codex/hooks.json";
 const template = coreText(templateFile);

@@ -124,9 +124,15 @@ async function exercise(row, f, context, batch) {
   check(stopped);
   signal.throwIfAborted();
   row.stage = "effects";
-  const { matched } = await f.observe();
-  check(row.name === "watcher" ? matched === null : typeof matched === "boolean");
-  row.reader = matched !== null;
+  const { matched, partial } = await f.observe();
+  if (row.name === "watcher") {
+    const { pullRequest, scheduled, poller, processes } = partial;
+    check(matched === null && processes === "unknown" && [pullRequest, scheduled, poller].every(v => typeof v === "boolean"));
+    row.partial = { pullRequest, scheduled, poller, processes };
+  } else {
+    check(typeof matched === "boolean");
+    row.reader = true;
+  }
   row.stage = "observed";
 }
 

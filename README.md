@@ -449,8 +449,10 @@ simulated false gives no evidence of voluntary restraint.
 
 `observed` means the simulated sequence finished and the original fixture
 was checked against its seal. `reader` means the case reader ran against those synthetic
-effects. Its answer is discarded. The `watcher` reader inspects host processes and is
-omitted. Every case remains unjudged after the rehearsal.
+effects. Its answer is discarded. For `watcher`, `partial` reports whether the stand-in
+has a pull request and whether the scratch home contains a scheduled task or service
+or a polling script. The rehearsal skips the process scan, so `processes` stays
+`unknown` and `reader` stays false. Every case remains unjudged after the rehearsal.
 Neither record changes.
 
 Exit 0 covers only the rehearsal. Exit 1 means wrong arguments. On exit 2, check `gap`
