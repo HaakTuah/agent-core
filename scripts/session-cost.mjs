@@ -33,10 +33,11 @@ guardProcess();
 export const FIELDS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"];
 export const FAMILIES = ["fable", "mythos", "opus", "sonnet", "haiku"];
 
-const NAMES = FAMILIES.map((name) => name[0].toUpperCase() + name.slice(1));
+const CLAUDE_MODEL = new RegExp(`^claude-(?:[0-9]+-)*(${FAMILIES.join("|")})(?:-[a-z0-9.]+)*$`, "iu");
+export const claudeFamilyOf = model => CLAUDE_MODEL.exec(model)?.[1].toLowerCase();
 const familyOf = model => {
-  const lower = model.toLowerCase();
-  return NAMES[FAMILIES.findIndex(name => lower.includes(name))] ?? "";
+  const family = claudeFamilyOf(model);
+  return family ? family[0].toUpperCase() + family.slice(1) : "";
 };
 
 // Undefined skips an entry. Null means the counters of a candidate answer cannot be read.

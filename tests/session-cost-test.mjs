@@ -23,6 +23,14 @@ ok(c.answers === 4 && c.sum.input_tokens === 13 && c.sum.cache_creation_input_to
   "every answer once, by its id, its last count kept, including a helper's answers and observed zeros", JSON.stringify(c));
 ok(c.families.join() === "Haiku,Opus", "models by family alone, a model of no known family unnamed", c.families.join());
 ok(line(c) === "Session so far: 4 answers (Haiku, Opus); tokens in 13, cache written 120, cache read 3,000, out 11.", "the line", line(c));
+for (const model of ["unrelated-nonopus", "x-sonnet-experiment", "claude-opusx"]) {
+  ok(line(cost([answer("unknown", model, usage(2, 3, 4, 5))])) ===
+    "Session so far: 1 answers; tokens in 2, cache written 3, cache read 4, out 5.",
+    `complete counters remain reportable without inferring a family from ${model}`);
+}
+ok(line(cost([answer("known", "CLAUDE-3-5-SoNnEt-20241022", usage(2, 3, 4, 5))])) ===
+  "Session so far: 1 answers (Sonnet); tokens in 2, cache written 3, cache read 4, out 5.",
+  "a supported Claude model with a version prefix still reports its family");
 ok(line(cost([])) === "" && line(cost(["{}\n"])) === "", "nothing to say where there is no answer");
 ok(cost([answer("#pulls", "claude-opus-9", usage(1, 1, 1, 1))]).answers === 0, "a reserved id beginning with # cannot count as an answer");
 
