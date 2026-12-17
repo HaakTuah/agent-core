@@ -76,18 +76,18 @@ const correctionIssue = issue => !issue.pull_request && (issue.labels ?? []).som
 export function correctionEvidence(issues, comments, owner) {
   const byIssue = Map.groupBy(comments.filter(comment => same(comment.login, owner)), comment => comment.issue);
   const threads = [], notes = [];
-  let unknown = 0;
+  let invalidOrConflicting = 0;
   for (const [number, versions] of Map.groupBy(issues, issue => issue.number)) {
     if (!versions.some(correctionIssue)) continue;
     const noteVersions = [...Map.groupBy(byIssue.get(number) ?? [], comment => comment.id).values()];
     if (!itemId(number) || !sameVersion(versions) || noteVersions.some(rows => !itemId(rows[0].id) || !sameVersion(rows))) {
-      unknown++;
+      invalidOrConflicting++;
       continue;
     }
     threads.push(versions[0]);
     notes.push(...noteVersions.map(rows => rows[0]));
   }
-  return { records: corrections(threads, notes, owner), unknown };
+  return { records: corrections(threads, notes, owner), invalidOrConflicting };
 }
 
 function originalPosts(comments, owner, cutoff) {
@@ -191,7 +191,7 @@ export function attemptLines(data, { from, to }) {
     `  - Declared reader aliases, counted per merge — ${sum("aliases")}. Posts with no readable alias — ${sum("unaliased")}. Repeat posts by the same alias on the same head and base — ${sum("repeated")}.`,
     `  - Follow-up readings by the same alias — ${sum("base")} on a changed base or base merge, ${sum("changed")} on a changed work head, ${sum("unresolved")} with a head change the commit list could not classify.`,
     `  - Posts declaring blockers — ${sum("blockers")}. Posts declaring other findings — ${sum("other")}. Posts missing a finding count — ${sum("unknownFindings")}.`,
-    `  - Linked post-merge correction records through the period — ${corrected.length}. Unread or conflicting correction threads in the source listings — ${correctionRead.unknown}.`,
+    `  - Linked post-merge correction records through the period — ${corrected.length}. Correction threads with invalid IDs or conflicting versions among the records read — ${correctionRead.invalidOrConflicting}.`,
     `  - Sampled commits after ready — ${after.get("finding")?.length ?? 0} associated with a finding, ${bySample("precedingFailures")} after a recorded check failure, ${after.get("base")?.length ?? 0} multi-parent commits. Preceding check lookups with unknown results — ${bySample("checksUnread")}.`,
     "  - These are observations from host records. Effective model and effort, total worker and retry counts, and usage remain unknown here.",
   ];

@@ -89,9 +89,10 @@ const sameIssue = correction(4, 13, 1), disputedIssue = correction(7, 13, 1);
 const note = { id: 40, issue: 4, login: owner, at: date(14), body: "Correction: looks wrong" };
 const distinct = correction(8, 13, 1);
 assert.deepEqual(correctionEvidence([sameIssue, { ...sameIssue }, distinct], [note, { ...note }], owner), {
-  records: [{ at: date(13), pull: 1, kind: "misread" }, { at: date(14), pull: 1, kind: "looks wrong" }, { at: date(13), pull: 1, kind: "misread" }], unknown: 0,
+  records: [{ at: date(13), pull: 1, kind: "misread" }, { at: date(14), pull: 1, kind: "looks wrong" }, { at: date(13), pull: 1, kind: "misread" }], invalidOrConflicting: 0,
 });
-assert.deepEqual(correctionEvidence([sameIssue], [note, { ...note, body: "Correction: rule missing" }], owner), { records: [], unknown: 1 });
+assert.deepEqual(correctionEvidence([sameIssue], [note, { ...note, body: "Correction: rule missing" }], owner), { records: [], invalidOrConflicting: 1 });
+assert.deepEqual(correctionEvidence([sameIssue], [{ ...note, id: null }], owner), { records: [], invalidOrConflicting: 1 });
 const timedFailure = { head_sha: updated, conclusion: "failure", completed_at: "2026-10-05T12:00:00Z" };
 let checkReply = { total_count: 1, check_runs: [timedFailure] };
 const gh = route => {
@@ -118,7 +119,7 @@ assert.match(monthly, /Builder requests read from merged descriptions — 1 of 3
 assert.match(monthly, /Merged descriptions with a single explicit helper request — 1 of 3 — Sol at medium \(1\)/u);
 assert.match(monthly, /In 3 of 3 merges sampled, 9 original review posts read and 3 unread/u);
 assert.match(monthly, /2 on a changed base or base merge, 1 on a changed work head, 1 with a head change/u);
-assert.match(monthly, /Linked post-merge correction records through the period — 1\. Unread or conflicting correction threads in the source listings — 1\./u);
+assert.match(monthly, /Linked post-merge correction records through the period — 1\. Correction threads with invalid IDs or conflicting versions among the records read — 1\./u);
 assert.match(monthly, /Sampled commits after ready — 0 associated with a finding, 1 after a recorded check failure, 1 multi-parent commits\. Preceding check lookups with unknown results — 0\./u);
 assert.match(monthly, /Effective model and effort, total worker and retry counts, and usage remain unknown here/u);
 assert.doesNotMatch(monthly, /gpt-test-[12]/u);
@@ -139,4 +140,21 @@ checkReply = { total_count: 0, check_runs: [] };
 const noChecks = monthlyReport();
 assert.match(noChecks, /0 after a recorded check failure, 1 multi-parent commits\. Preceding check lookups with unknown results — 0\./u);
 assert.equal(routes.length, 7 * 16);
+
+const correctionRoutes = [];
+const noteLinkReport = calls => report({ ...project, budget: { calls, ms: 60_000 }, gh: route => {
+  correctionRoutes.push(route);
+  if (route.includes("/pulls?state=all")) return JSON.stringify([pull(1, builderRequest)]);
+  if (route.includes("/issues?state=all")) return JSON.stringify([{ ...sameIssue, comments: 1, body: "Correction: misread" }]);
+  if (route.includes("/issues/4/comments")) return JSON.stringify([{ id: 40, created_at: date(14), user: { login: owner }, body: "Brought in by: #1" }]);
+  throw new Error("Unexpected fixture route");
+} }).join("\n");
+const cutNotes = noteLinkReport(2);
+assert.match(cutNotes, /the notes of 0 of 1 issues labelled correction, so their counts may be low/u);
+assert.match(cutNotes, /Linked post-merge correction records through the period — 0\. Correction threads with invalid IDs or conflicting versions among the records read — 0\./u);
+assert.equal(correctionRoutes.length, 2);
+const readNotes = noteLinkReport(3);
+assert.match(readNotes, /Linked post-merge correction records through the period — 1\. Correction threads with invalid IDs or conflicting versions among the records read — 0\./u);
+assert.doesNotMatch(readNotes, /notes of .* issues labelled correction/u);
+assert.equal(correctionRoutes.length, 5);
 console.log("ok   PR assignment and review evidence stays within the monthly report's existing reads");
