@@ -17,7 +17,11 @@ taken at the dose, and its report stands with the audits' (`tasks/cleaning.md`).
   *audits* as an audit's report is put there, files each gap as a task the project's agents take at the dose, a step
   only the owner can take labelled `needs-owner`, and records the reading (`--recorded`).
   - **Its question, for each rule it is given:** met, partly, not met or not applicable, with its evidence and what
-    holds it in the project: a check, a test, the review, or nothing.
+    holds it in the project: a check, a test, the review, or nothing. Nothing changes it. In *audits*, name the report
+    with today's UTC date in `YYYY-MM-DD` format followed by `.md`. Copy each due key exactly and give it one line
+    as `key | answer | evidence and what holds it`. Reason: recording a reading hides an unanswered rule until it changes.
+    Held in part by `core/scripts/core-reading.mjs`: `--recorded` checks the keys, scale and presence of evidence.
+    The reviews judge the evidence and what holds each rule.
 
   It does not mean that anything fails, blocks or waits on the owner; that a repository the starter kit takes the core
   into while it holds nothing of its own, no file and no commit, is read, where nothing of its own stands to read (the kit records

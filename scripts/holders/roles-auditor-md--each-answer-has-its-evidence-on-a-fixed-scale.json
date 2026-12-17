@@ -1,6 +1,6 @@
 {
   "rule": "roles/auditor.md: Each answer has its evidence, on a fixed scale",
-  "holder": "check: scripts/shape.mjs, in part",
+  "holder": ["check: scripts/shape.mjs, in part", "check: scripts/core-reading.mjs, in part"],
   "behind": ["#464"],
   "number": "correction: looks wrong; outcome: readable"
 }

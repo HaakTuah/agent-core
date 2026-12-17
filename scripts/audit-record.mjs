@@ -6,13 +6,12 @@
 // record and configured strength baseline, and missing or off-scale scores in unambiguous answers.
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { seen, parseBounded, inProject } from "./guards.mjs";
-import { CORE_ROOT, coreText, MIB, ownText } from "./own-read.mjs";
+import { seen, parseBounded } from "./guards.mjs";
+import { coreText, MIB, ownText } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
 import { rawOf } from "./nit-fix.mjs";
 import { leftOut, rowToken } from "./reading.mjs";
-import { configSlotCell } from "./manifest-rows.mjs";
-import { slotDefinitions } from "./slots.mjs";
+import { auditsFolder } from "./slots.mjs";
 import { git, notLinked, tolerant } from "./shape-files.mjs";
 import { SCRIPT } from "./power.mjs";
 
@@ -88,18 +87,9 @@ export function answers(text, file) {
   return result;
 }
 
-function folder(manifest, rules) {
-  const cell = manifest === null ? rowToken(rules, "*audits*")?.said : configSlotCell(manifest, "audits");
-  const value = cell === "" || cell === undefined ? slotDefinitions(CORE_ROOT).get("audits").default : cell;
-  const name = /`([^`]+)`/u.exec(value)?.[1] ?? value;
-  if (!inProject(name)) return null;
-  const dir = path.posix.join(name.replaceAll("\\", "/"), "/");
-  return dir === "./" ? "" : dir;
-}
-
 // A rename also changes its old path. A link, a deletion or a mode change is neither writer's work.
 function report(config, base, day, manifest, rules) {
-  const dir = folder(manifest, rules), strength = toolOf(rules)?.command && baselineOf(config);
+  const dir = auditsFolder(manifest, rules), strength = toolOf(rules)?.command && baselineOf(config);
   const changes = tolerant(() => rawOf(git(["diff", "--raw", "--no-abbrev", "-z", "--no-renames", "--no-relative", "--ignore-submodules=none", "--no-ext-diff", base, "--"], { maxBuffer: 64 * MIB })));
   if (!changes || dir === null) return { fail: own`FAIL: cannot locate the new audit report. Mend: check the base is available in git and name the audits folder by a project-relative path in the manifest` };
   const others = changes.filter(({ file, before, after, status }) => {

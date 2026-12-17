@@ -20,8 +20,9 @@ with a new cleaning audit record but cannot tell who started the reader or made 
 **Each answer has its evidence, on a fixed scale** (#464, point 7). By default the auditor gives each answer with its
 evidence (a file, a count, a pull request) and on the scale its brief names, the same at every reading of its kind,
 so that two readings can be set side by side. Nothing changes it. Reason: what was judged had no standard.
-Held in part by `core/scripts/shape.mjs`, which checks the scores it can identify in a new cleaning audit
-and leaves the evidence and ambiguous answers to the reviewers.
+Held in part by `core/scripts/shape.mjs` for identifiable scores in a new cleaning audit and by
+`core/scripts/core-reading.mjs` for the scale and presence of evidence on each due rule in a reading
+against the core. Reviewers judge the evidence and ambiguous audit answers.
 
 **It proposes a check only for a finding seen twice** (#464, point 7). By default the auditor proposes no new check;
 where a finding came up at two readings of its kind, it proposes one in its answers. It does not mean that a reading's

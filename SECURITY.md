@@ -355,6 +355,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      256 MB of git's diff of a file, 1 GB of the engine's answer, and the description whole as
      the host gives it, at most 65,536 characters; hostile tests: of the code `tests/code-scan-test.mjs`, of the
      description `tests/code-scan-logic-test.mjs`.
+   - The auditor's project reading (`scripts/core-reading.mjs`). Recording checks today's UTC report in the
+     project's audits folder for one answer on the reading scale with visible evidence per due rule.
+     Limits: one regular file of at most 1 MiB, no links along its path, Markdown nesting weight at most 200
+     (about 100 list or quote levels). The manifest and previous record are regular files of at most 64 MiB
+     each, also without links. Hostile tests: `tests/rules-test.mjs`.
    - JUnit reports for the test record (`scripts/test-record.mjs`). Only complete cases count,
      including in partial reports. File and class names are labels. No declared entities are resolved.
      Limits: 64 MiB per regular file within the report folder. Hostile tests: `tests/test-record-test.mjs`.

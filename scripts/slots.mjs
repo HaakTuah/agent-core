@@ -2,9 +2,11 @@
 // The default is the text rule.mjs fills in. The mark is its human form, checked by manifest-reads.mjs --core.
 import path from "node:path";
 import { readCore } from "./core-path.mjs";
-import { logged, parseBounded } from "./guards.mjs";
+import { inProject, logged, parseBounded } from "./guards.mjs";
 import { own as ownMend } from "./own-mend.mjs";
-import { readOwn } from "./own-read.mjs";
+import { configSlotCell } from "./manifest-rows.mjs";
+import { rowToken } from "./reading.mjs";
+import { CORE_ROOT, readOwn } from "./own-read.mjs";
 
 const text = s => typeof s === "string" && s.length > 0 && s === s.trim();
 function valid(row) {
@@ -30,6 +32,16 @@ export function slotDefinitions(root) {
     }
   }
   return out;
+}
+
+// The folder shared by the different kinds of reading. Only the core itself has no manifest.
+export function auditsFolder(manifest, rules = "") {
+  const cell = manifest === null ? rowToken(rules, "*audits*")?.said : configSlotCell(manifest, "audits");
+  const value = cell === "" || cell === undefined ? slotDefinitions(CORE_ROOT).get("audits").default : cell;
+  const name = /`([^`]+)`/u.exec(value)?.[1] ?? value;
+  if (!inProject(name)) return null;
+  const dir = path.posix.join(name.replaceAll("\\", "/"), "/");
+  return dir === "./" ? "" : dir;
 }
 
 // Trace the printer's choices, including a slot named by another, once each even for a cycle.

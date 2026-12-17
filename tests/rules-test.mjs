@@ -1,11 +1,5 @@
-// Tests rulesAt (scripts/rules.mjs; #812): the rules of a commit are read from git once for each root, commit id and
-// `agents`, since the staged cases set from one commit read it once for each case (staged.mjs, fingerprints); a name
-// that moves (HEAD, a branch, one written like an id) is read again, as it names another commit; and what a caller does
-// with the rules it was given changes none that is asked after. The git it reads is handed in, a fake that answers
-// from a table of commits and counts what it was asked, so no repository is made; one case reads the core's own
-// repository with the git it runs by itself. And the rules a project takes (takenRules), as the reading of a project
-// against the core reads them against its record (core-reading.mjs; #464): a whole reading where no record stands or
-// it cannot be read, else each rule added or changed since, by its key. Node's own modules.
+// rulesAt (#812) caches commits, never moving names. One case uses the core's own git.
+// Project readings (#464, #971) cover the rules taken, then what changed. Reports use the Markdown lexer.
 //
 //   node tests/rules-test.mjs
 import { spawnSync } from "node:child_process";
@@ -13,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { RECORD, due, main, record, said } from "../scripts/core-reading.mjs";
+import { fixtureReport } from "../scripts/stages/770-a-project-read-against-the-core.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { ROOT, rulesAt, rulesWithHidden, takenRules, rules } from "../scripts/rules.mjs";
 import { removeScratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
@@ -162,6 +157,7 @@ const commits = {
   ok(whole.whole && /no reading/.test(whole.why) && unreadable.whole && /cannot be read/.test(unreadable.why), "with no record, or one in no form it reads, a whole reading is due");
   const recorded = record("2026-11-20", tmp);
   ok(due(manifest, recorded, tmp) === null && said(null) === null, "once recorded, nothing is due");
+  ok(due(manifest, record("2000-02-29", tmp), tmp) === null, "a reading on a past leap day still covers its rules");
   write("tasks/a.md", "- **Rule one.** Its text, changed.\n- **Rule three.** New.\n");
   write("tasks/b.md", "- **Rule two.** Left out, and changed.\n");
   const after = due(manifest, recorded, tmp);
@@ -176,58 +172,127 @@ const commits = {
 }
 {
   const here = scratchDir("core-reading-cli-");
-  ok(/takes no copy/.test(main([], here)), "where no manifest stands, as in the core's own repository, nothing is read");
-  fs.writeFileSync(path.join(here, "core-manifest.md"), "Modules: all\n");
-  ok(/A whole reading of the project against the core is due/.test(main([], here)), "a project with no record is asked a whole reading");
-  ok(main(["--rules"], here).split("\n").includes("floor/security.md: 1. Nothing secret in the repository"), "--rules lists every rule it takes, by its key");
-  ok(/recorded/.test(main(["--recorded"], here)) && fs.existsSync(path.join(here, RECORD)) && /No reading of the project against the core is due/.test(main([], here)), "--recorded writes the record, and then nothing is due");
-  // (a record, or its folder, reached through a link is never written through: #961's review)
+  const checks = path.join(here, "checks"), at = path.join(here, RECORD), manifest = path.join(here, "core-manifest.md");
+  const saved = () => fs.readFileSync(at, "utf8");
+  ok(/takes no copy/.test(await main([], here)), "without a manifest there is no reading");
+  fs.writeFileSync(manifest, "Modules: all\n");
+  ok(/A whole reading of the project against the core is due/.test(await main([], here)), "a project with no record is asked a whole reading");
+  const keys = (await main(["--rules"], here)).split("\n");
+  ok(keys.includes("floor/security.md: 1. Nothing secret in the repository"), "--rules lists every rule it takes, by its key");
+  const day = "2026-11-21", file = path.join(here, "docs/audits", day + ".md");
+  const report = keys.map((k, i) => k + " | " + ["met", "not met", "partly", "not applicable"][i % 4] + " | test #17");
+  const save = (args = ["--recorded"]) => main(args, here, day);
+  const refusal = async args => { try { await save(args); } catch (e) { return e.message; } return ""; };
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const yesterday = path.join(path.dirname(file), "2026-11-20.md");
+  fs.writeFileSync(yesterday, report.join("\r\n"));
+  ok(mended("FAIL: " + await refusal()) && !fs.existsSync(at), "#971: no report today leaves the reading due");
+  fs.renameSync(yesterday, file);
+  ok(/recorded/.test(await save()) && fs.existsSync(at) && /No reading of the project against the core is due/.test(await main([], here)), "--recorded writes the record, and then nothing is due");
+  const full = saved(), old = JSON.parse(full);
+  old.day = "2026-11-20";
+  old.read.shift();
+  const before = JSON.stringify(old);
+  fs.writeFileSync(at, before);
+  const [key] = due("Modules: all", before).keys;
+  const answer = key + " | partly | 3 checks missing";
+  const slot = "| *audits* | `notes/reviews/` |";
+  fs.writeFileSync(manifest, "| *audits* | `../` |");
+  ok(mended("FAIL: " + await refusal()) && saved() === before, "refuse an audits folder outside the project");
+  fs.writeFileSync(manifest, "## Slots\n| Slot | Here |\n| --- | --- |\n" + slot);
+  const custom = path.join(here, "notes/reviews", day + ".md");
+  fs.mkdirSync(path.dirname(custom), { recursive: true });
+  fs.writeFileSync(custom, answer);
+  for (const fields of [{ day: [old.day] }, { day: "2026-02-29" }, { day: "2026-13-01" }, { read: [...old.read, [old.read[0]]] }]) {
+    const broken = JSON.stringify({ ...old, ...fields });
+    fs.writeFileSync(at, broken);
+    ok(/A whole reading/.test(await main([], here)) && mended("FAIL: " + await refusal()) && saved() === broken,
+      "marks from a malformed record cover nothing in listing or recording");
+  }
+  const sample = "- Example\n\n    ~~~\n    " + answer + "\n    ~~~";
+  for (const bad of ["", key + " more | met | #4", key + " | met partly | #4", key + " | 3 | #4",
+    sample, "- ```\n  " + answer + "\n  ```", "    " + answer, "<pre>\n" + answer + "\n</pre>",
+    key + " | met | \rQ2: 3", answer + "\r" + key + " | met | #4", key + " | met | \u2028Q2: 3",
+    ...["\u200b", "\u2060\t\u00ad", "\u0000", "\ufe0f", "\u2800", "&#8203;", "&nbsp;", "<br>", "[](#4)", "<style>i{}</style>"]
+      .map(proof => key + " | met | " + proof),
+    key + " | met | <!-- hidden -->", key + " | not applicable |  ", "```\n" + answer + "\n```", "<!--\n" + answer + "\n-->",
+    answer + "\n" + answer, answer + "\n" + key + " | met | #4", answer + "\n" + key + " | met"]) {
+    fs.writeFileSync(at, before);
+    fs.writeFileSync(custom, bad);
+    const why = await refusal();
+    ok(why.includes(key) && mended("FAIL: " + why) && saved() === before,
+      "an incomplete or repeated answer leaves the prior record intact: " + JSON.stringify(bad), why);
+  }
+  fs.writeFileSync(at, before);
+  fs.writeFileSync(custom, answer + "\n");
+  fs.truncateSync(custom, (1 << 20) + 1);
+  ok(mended("FAIL: " + await refusal()) && saved() === before, "refuse a report past 1 MiB");
+  fs.writeFileSync(custom, ">".repeat(101) + " note\n\n" + answer);
+  ok(mended("FAIL: " + await refusal()) && saved() === before, "refuse excessive Markdown nesting before lexing");
+  for (const proof of ["0", "未対応", "👩‍💻", "[#17](./tests)", "`check()`"]) {
+    fs.writeFileSync(at, before);
+    fs.writeFileSync(custom, sample + "\n\nQ2: 3\r" + key + " | not met | " + proof);
+    ok(/recorded/.test(await save()) && saved() === full, "only the changed rule needs its answer, in the project's audits");
+  }
+  const oldDay = full.replace(day, "2026-11-20");
+  fs.writeFileSync(at, oldDay);
+  ok(/unchanged/.test(await save()) && saved() === oldDay, "nothing due preserves the last reading's date");
+  fs.writeFileSync(at, "{");
+  ok(mended("FAIL: " + await refusal()) && saved() === "{", "an unreadable record requires the whole reading");
+  fs.writeFileSync(manifest, "Modules: all\n");
+  // No reads or writes through links (#961).
   const outside = path.join(here, "..", `${path.basename(here)}-outside.json`);
   fs.writeFileSync(outside, "kept\n");
-  fs.rmSync(path.join(here, RECORD));
+  fs.rmSync(at);
   let canLink = true;
-  try { fs.symlinkSync(outside, path.join(here, RECORD)); } catch { canLink = false; }
+  try { fs.symlinkSync(outside, at); } catch { canLink = false; }
   if (!canLink) console.log("not run: the links: this machine lets the test make none");
   else {
-  let refused = "";
-  try { main(["--recorded"], here); } catch (e) { refused = e.message; }
-  ok(mended(`FAIL: ${refused}`) && /reached through a link/.test(refused) && fs.readFileSync(outside, "utf8") === "kept\n", "a record that is a link is refused, with its mend, and what it leads to is left as it was", refused);
-  fs.rmSync(path.join(here, "checks"), { recursive: true });
-  fs.mkdirSync(path.join(here, "elsewhere"));
-  fs.symlinkSync(path.join(here, "elsewhere"), path.join(here, "checks"), "dir");
-  refused = "";
-  try { main(["--recorded"], here); } catch (e) { refused = e.message; }
-  ok(/reached through a link \(checks\)/.test(refused) && !fs.readdirSync(path.join(here, "elsewhere")).length, "and so is one whose folder is a link, writing nothing", refused);
+  const elsewhere = path.join(here, "elsewhere"), moved = path.join(here, "manifest-elsewhere.md");
+  let refused = await refusal();
+  ok(mended(`FAIL: ${refused}`) && /reached through a link/.test(refused) && fs.readFileSync(outside, "utf8") === "kept\n", "refuse a linked record with a mend and preserve its target", refused);
+  fs.rmSync(at);
+  fs.renameSync(file, yesterday);
+  fs.symlinkSync(yesterday, file);
+  ok(/reached through a link/.test(await refusal()) && !fs.existsSync(at), "even a linked report in the same folder is refused");
+  fs.rmSync(file);
+  fs.renameSync(yesterday, file);
+  fs.rmSync(checks, { recursive: true });
+  fs.mkdirSync(elsewhere);
+  fs.symlinkSync(elsewhere, checks, "dir");
+  refused = await refusal();
+  ok(/reached through a link \(checks\)/.test(refused) && !fs.readdirSync(elsewhere).length, "and so is one whose folder is a link, writing nothing", refused);
   // (nor read through: the record, or the manifest, a link when what is due is read)
-  fs.rmSync(path.join(here, "checks"));
-  fs.mkdirSync(path.join(here, "checks"));
-  fs.symlinkSync(outside, path.join(here, RECORD));
-  refused = "";
-  try { main([], here); } catch (e) { refused = e.message; }
+  fs.rmSync(checks);
+  fs.mkdirSync(checks);
+  fs.symlinkSync(outside, at);
+  refused = await refusal([]);
   ok(mended(`FAIL: ${refused}`) && /reached through a link/.test(refused), "a record that is a link is not read either, with its mend", refused);
-  fs.rmSync(path.join(here, RECORD));
-  fs.renameSync(path.join(here, "core-manifest.md"), path.join(here, "manifest-elsewhere.md"));
-  fs.symlinkSync(path.join(here, "manifest-elsewhere.md"), path.join(here, "core-manifest.md"));
-  refused = "";
-  try { main([], here); } catch (e) { refused = e.message; }
+  fs.rmSync(at);
+  fs.renameSync(manifest, moved);
+  fs.symlinkSync(moved, manifest);
+  refused = await refusal([]);
   ok(/core-manifest\.md is reached through a link/.test(refused), "nor a manifest that is a link", refused);
-  fs.rmSync(path.join(here, "core-manifest.md"));
-  fs.renameSync(path.join(here, "manifest-elsewhere.md"), path.join(here, "core-manifest.md"));
+  fs.rmSync(manifest);
+  fs.renameSync(moved, manifest);
   }
   fs.rmSync(outside, { force: true });
-  // (a folder where the record stands is neither read nor written, and the failure names no path of the machine's)
-  fs.rmSync(path.join(here, "checks"), { recursive: true, force: true });
-  fs.mkdirSync(path.join(here, RECORD), { recursive: true });
-  let folder = "";
-  try { main(["--recorded"], here); } catch (e) { folder = e.message; }
-  ok(mended(`FAIL: ${folder}`) && /is not a plain file/.test(folder) && fs.statSync(path.join(here, RECORD)).isDirectory(), "a folder where the record stands is refused, with its mend, and left as it was", folder);
-  fs.rmSync(path.join(here, "checks"), { recursive: true });
-  fs.writeFileSync(path.join(here, "checks"), "a file where the record's folder goes\n"); // the system's error names the whole path
-  const run = spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/core-reading.mjs", import.meta.url)), "--recorded"], { cwd: here, encoding: "utf8" });
+  fs.rmSync(checks, { recursive: true, force: true });
+  fs.mkdirSync(at, { recursive: true });
+  const folder = await refusal();
+  ok(mended(`FAIL: ${folder}`) && /is not a plain file/.test(folder) && fs.statSync(at).isDirectory(), "refuse a directory as a record and leave it alone", folder);
+  fs.rmSync(checks, { recursive: true });
+  fs.writeFileSync(checks, "a file where the record's folder goes\n"); // the system's error names the whole path
+  const script = fileURLToPath(new URL("../scripts/core-reading.mjs", import.meta.url));
+  const cli = arg => spawnSync(process.execPath, ["--no-experimental-require-module", script, arg], { cwd: here, encoding: "utf8" });
+  fixtureReport(here, report.join("\n"));
+  const run = cli("--recorded");
   ok(run.status === 1 && mended(run.stderr.trim()) && /<the project>/.test(run.stderr) && !run.stderr.includes(fs.realpathSync(here)) && !run.stderr.includes(here), "the command's failure line names no path of the machine's", run.stderr);
-  fs.rmSync(path.join(here, "checks"));
+  fs.rmSync(checks);
+  const recorded = cli("--recorded");
+  ok(recorded.status === 0 && due("Modules: all", saved()) === null, "record every answer without require(ESM)", recorded.stderr);
   // (the command's own exit code and failure line, which only a process shows)
-  const wrong = spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/core-reading.mjs", import.meta.url)), "--all"], { cwd: here, encoding: "utf8" });
+  const wrong = cli("--all");
   ok(wrong.status === 1 && mended(wrong.stderr.trim()), "an option it does not know fails, with its mend", wrong.stderr);
   removeScratch(here);
 }

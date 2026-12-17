@@ -266,10 +266,11 @@ try {
   const ANSWERS_NULL = new Set(["schemas.mjs"]);
   // (parseYaml throws where the package is not installed, and each of its callers says so as a failure or an unread file:
   // here as a check would, so its words are read as one)
-  // (a script that stops for want of the package, in a copy, warns and fails nothing; parseYaml and parseToml, which
+  // (a script that stops for want of the package, in a copy, warns and fails nothing; the readers below, which
   // throw for their callers to say, are read as their callers here read them, a failure)
-  const THROWS = new Set(["parse-yaml.mjs", "toml.mjs"]);
-  const callOf = f => (THROWS.has(f) ? `(() => { try { return m.${CALLS[f]}; } catch (e) { console.error(\`FAIL: \${e.message}\`); process.exit(1); } })()` : `m.${CALLS[f]}`);
+  CALLS["core-reading.mjs"] = `readingRows("", new Set())`;
+  const THROWS = new Set(["parse-yaml.mjs", "toml.mjs", "core-reading.mjs"]);
+  const callOf = f => (THROWS.has(f) ? `await (async () => { try { return await m.${CALLS[f]}; } catch (e) { console.error(\`FAIL: \${e.message}\`); process.exit(1); } })()` : `m.${CALLS[f]}`);
   const loads = fs.readdirSync(path.join(root, "scripts")).filter(f => f.endsWith(".mjs") && f !== "packages.mjs" && /\bload(?:Sync)?\("/u.test(fs.readFileSync(path.join(root, "scripts", f), "utf8")));
   ok(loads.length > 0 && loads.every(f => CALLS[f]), "each script that loads a package has its call here", loads.filter(f => !CALLS[f]).join(", "));
   const call = (f, expr) => spawnSync(process.execPath, ["--input-type=module", "-e", `const m = await import(${JSON.stringify(pathToFileURL(path.join(copy, "scripts", f)).href)}); console.log(JSON.stringify(${expr}));`], { cwd: project, encoding: "utf8", timeout: 60000, env });
