@@ -44,7 +44,8 @@ The issue numbers, review history and test cited here are agent-core's.
     marks its own ready.
   - Not meant: a private record, anything waiting on the owner, a label or kind that says more than the pull request
     already does, or a weakness not yet fixed labelled or listed: the label goes on the pull request that holds its
-    fix alone. The session that closes it unmerged removes the label.
+    fix alone. The label comes off every pull request closed unmerged. By default the session that closes it
+    removes the label.
   - Reason: fixing each case alone leaves the cause to let in the next one. Held in part by the description check
     where it covers the `hardening` label (#1527). It checks only that the line has text.
 - **A root fix makes the whole kind impossible by its design** (#1858, point 3).
