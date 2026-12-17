@@ -88,7 +88,8 @@ one declared entrance.
   entrance: its builder runs the contract's test on both sides, and a change that breaks it raises the version and says
   so in its pull request. It does not mean a version between the systems of one program, whose entrances the shape check
   holds. Reason: a system about to stand in a repository of its own (#285) had nothing that held its two sides together.
-  Held by nothing yet: a check that the contract's test exists and runs on both sides is #1852.
+  Held in part by `core/scripts/contract-test.mjs` on a named entrance, version and two sides. Its header shows
+  how to check both runs of the same test. Review judges the boundaries, coverage and version changes.
 - **Data is checked once, where it enters the program** (#310, point 3). By default data taken from a file, the network,
   a person or a model is checked at the entrance of the system that takes it in, and, where it is untrusted input, as
   floor rule 5 asks (`floor/topics/input.md`), and trusted inside. Nothing changes it. The trigger is code that reads

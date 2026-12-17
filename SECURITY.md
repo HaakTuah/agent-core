@@ -383,6 +383,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - JUnit reports for the test record (`scripts/test-record.mjs`). Only complete cases count,
      including in partial reports. File and class names are labels. No declared entities are resolved.
      Limits: 64 MiB per regular file within the report folder. Hostile tests: `tests/test-record-test.mjs`.
+   - Contract runs (`scripts/contract-test.mjs`). Compare the entrance, test and two reports within the project.
+     Limits: 1 MiB per file, CTRF 0.3.0 with one case, version and side labels of up to 80 characters,
+     no network. Hostile tests: `tests/contract-test-test.mjs`.
    - the core test runner's job logs (`scripts/test-job-log.mjs`, #1615). Only paired results in the runner's command
      group that agree with its totals and step conclusion count, for known files alone. No log text is printed.
      limits: one page each of 100 runs and 100 jobs per run, 256 MiB per gh answer, 16 MiB per log parsed,

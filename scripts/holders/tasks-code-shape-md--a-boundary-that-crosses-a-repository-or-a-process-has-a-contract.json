@@ -1,5 +1,6 @@
 {
   "rule": "tasks/code-shape.md: A boundary that crosses a repository or a process has a contract",
+  "holder": "check: scripts/contract-test.mjs, in part",
   "behind": [
     "#310"
   ],

@@ -89,6 +89,7 @@
     "tests/select-folders-test.mjs": "rest",
     "tests/select-passed-test.mjs": "rest",
     "tests/test-record-test.mjs": "rest",
+    "tests/contract-test-test.mjs": "rest",
     "tests/wait-test.mjs": "rest",
     "tests/merge-line-test.mjs": "rest",
     "tests/merge-line-measure-test.mjs": "rest",
