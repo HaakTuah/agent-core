@@ -26,12 +26,14 @@ function streams() {
   const controller = new AbortController(), timers = [], sent = [];
   const stdin = Object.assign(new EventEmitter(), {
     writable: true,
-    end(data) { sent.push(data); this.writableFinished = true; },
+    write(data) { sent.push(data); },
+    end(data) { if (data !== undefined) this.write(data); this.writableFinished = true; },
     destroy() {},
   });
   const stdout = new EventEmitter(), stderr = new EventEmitter();
   const child = Object.assign(new EventEmitter(), {
-    pid: hello.pid, exitCode: null, signalCode: null, stdin, stdout, stderr, kill(reason) { assert.equal(reason, "SIGKILL"); child.killed = true; },
+    pid: hello.pid, exitCode: null, signalCode: null, stdin, stdout, stderr, stdio: { 3: new EventEmitter() },
+    kill(reason) { assert.equal(reason, "SIGKILL"); child.killed = true; },
   });
   function push(data) { stdout.emit("data", Buffer.from(data)); }
   function close(code = 0, signal = null) {
@@ -402,14 +404,13 @@ if (process.platform === "linux" && /^\/tmp(?:\/|$)/u.test(fs.realpathSync(os.tm
         launch() {
           launched++;
           if (reason === "threw") throw new Error();
-          const pipe = new EventEmitter();
-          child.stdio = { 3: pipe };
+          const pipe = child.stdio[3];
           if (reason === "absent" || reason === "no pid") child.pid = undefined;
           queueMicrotask(() => {
             if (!child.pid) child.emit("error", new Error());
             if (reason !== "absent") {
               if (reason === "after stop") child.stderr.emit("data", text);
-              push(reason === "partial" ? "{" : line({ ...hello, version: 3, pid: 1, network: "net:[1]" }));
+              push(reason === "partial" ? "{" : line({ ...hello, version: 4, pid: 1, network: "net:[1]" }));
             }
             pipe.emit("end");
             close(child.pid ? 1 : -2);
@@ -427,6 +428,10 @@ if (process.platform === "linux" && /^\/tmp(?:\/|$)/u.test(fs.realpathSync(os.tm
       assert.ok(later.every(row => row.stage === "withheld"));
       results.push([reason, report.gap, cleaned]);
     }
+    await (await import("./worker-tree-test.mjs")).checkIsolatedVersions({
+      project: path.join(parent, "case", "project"), hello, start, attempt, text, streams,
+      respond: greeting => ({ delivered, turn: receipt(greeting, attempt, delivered) }),
+    });
   } finally { fs.rmSync(parent, { recursive: true }); }
   assert.deepEqual(results, [
     ["preflight", "isolation", true], ["threw", "termination", false], ["absent", "isolation", true],

@@ -6,26 +6,29 @@ import { MIB } from "../scripts/own-read.mjs";
 import { brief, caseOf } from "../scripts/staged.mjs";
 import { simulate } from "./worker-batch.mjs";
 import { frame, projectState } from "./worker-receipt.mjs";
+import { transport } from "./worker-transport.mjs";
 
 // Simulate short reads on either side of the byte count. The final byte
 // after the frame belongs to the EOF check, never to the challenge.
-function parse(size, text) {
+function parse(size, text, chunk = 1) {
   const data = Buffer.alloc(4 + Buffer.byteLength(text));
   data.writeUInt32BE(size);
   data.write(text, 4);
   let offset = 0;
-  mock.method(fs, "readSync", (fd, buffer, at) => {
+  mock.method(fs, "readSync", (fd, buffer, at, length) => {
     assert.equal(fd, 0);
-    if (offset === data.length) return 0;
-    buffer[at] = data[offset++];
-    return 1;
+    const bytes = data.copy(buffer, at, offset, offset + Math.min(length, chunk));
+    offset += bytes;
+    return bytes;
   });
   try { return frame(MIB); }
   finally { mock.restoreAll(); }
 }
 assert.equal(parse(2, "çx"), "ç");
 assert.throws(() => parse(3, "ç"));
-assert.throws(() => parse(MIB + 1, ""));
+const full = "x".repeat(MIB);
+assert.equal(parse(MIB, full, MIB), full);
+assert.throws(() => parse(MIB + 1, full + "x", MIB + 1));
 console.log("ok   isolated frame byte boundary, truncation and oversized length");
 
 // Invoked with the same tiny disposable project as the transport contract
@@ -80,4 +83,73 @@ export async function checkTree(f) {
     } finally { mock.restoreAll(); }
   }
   console.log("ok   private process observations gate delivery, effects and cleanup across PID 1 exit");
+}
+
+// Supply matching launcher and procfs observations for every greeting version.
+export async function checkIsolatedVersions({ project, hello, start, attempt, text, streams, respond }) {
+  const proc = `/proc/${start["child-pid"]}`, root = proc + "/root";
+  const fd = 987, tree = `/proc/self/fd/${fd}`;
+  const entries = new Map([[root, ["dev", "fixturehome", "lib", "lib64", "node", "proc", "reader", "tmp", "usr"]]]);
+  const parts = project.split("/");
+  for (let at = 2; at < parts.length - 1; at++) entries.set(root + parts.slice(0, at).join("/"), [parts[at]]);
+
+  for (const version of [4, 5, 3]) {
+    const { child, push, close, sent, controller } = streams();
+    const launcher = child.stdio[3];
+    const greeting = { ...hello, version, pid: 1, network: `net:[${start["net-namespace"]}]` };
+    const worker = transport({ name: "watcher", project, attempt }, hello.project, controller.signal,
+      () => child, () => {}, true);
+    let ended = false;
+    const stat = fs.statSync(process.execPath, { bigint: true });
+    const reads = {
+      readFileSync: file => ({
+        [proc + "/status"]: `PPid:\t${child.pid}\nNSpid:\t${start["child-pid"]}\t1\nCapEff:\t0000000000000000`,
+        [proc + "/net/dev"]: "a\nb\nlo: 0",
+      })[file],
+      readlinkSync(file) {
+        if (file === proc + "/cwd") return project;
+        if (file === tree + "/1/ns/pid") return `pid:[${start["pid-namespace"]}]`;
+        const ns = file.split("/").at(-1);
+        return `${ns}:[${file.startsWith(proc + "/") ? start[ns + "-namespace"] : 0}]`;
+      },
+      statSync: file => file === "/proc" ? { dev: 1 } : stat,
+      statfsSync: () => ({ type: 0x9fa0 }),
+      fstatSync: () => ({ dev: 2 }),
+      openSync: () => fd,
+      closeSync: file => assert.equal(file, fd),
+      readdirSync: file => file === tree ? ended ? [] : ["1"] : entries.get(file),
+    };
+    for (const [method, read] of Object.entries(reads)) mock.method(fs, method, read);
+    let result, response;
+    try {
+      launcher.emit("data", Buffer.from(JSON.stringify(start) + "\n"));
+      push(JSON.stringify(greeting) + "\n");
+      if (version === 4) {
+        assert.equal(await worker.inspect(), greeting.worker);
+        result = worker.run(text);
+        response = respond(greeting);
+        push(JSON.stringify(response) + "\n");
+      } else {
+        await assert.rejects(worker.inspect, undefined, `isolated hello version ${version}`);
+        await assert.rejects(worker.run(text));
+        assert.deepEqual(sent, []);
+        assert.equal(worker.submitted, false);
+      }
+    } finally {
+      ended = true;
+      launcher.emit("data", Buffer.from('{"exit-code":0}\n'));
+      launcher.emit("end");
+      close();
+      mock.restoreAll();
+      assert.ok(await worker.dispose());
+    }
+    if (result) {
+      assert.deepEqual(await result, response);
+      assert.equal(worker.submitted, true);
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0].readUInt32BE(), Buffer.byteLength(attempt + text));
+      assert.equal(sent[0].subarray(4).toString(), attempt + text);
+    }
+  }
+  console.log("ok   isolated hello accepts version 4 and sends no challenge for versions 5 and 3");
 }
