@@ -21,7 +21,10 @@ if (started(import.meta.url)) try {
   readRoutes({ project, dir, name, base, origin }, {}, github(dir).owner, undefined, { PATH: "/bin" });
   // Even an existing commit needs a receive quarantine. Keep that on private
   // tmpfs, reading existing objects through the launcher's read-only mount.
-  const receiver = "GIT_OBJECT_DIRECTORY=/fixturehome GIT_ALTERNATE_OBJECT_DIRECTORIES=/reader/objects /bin/git receive-pack";
+  // This disposable receiver needs no maintenance. Git can detach it and
+  // leave an unreaped descendant in the reader's private PID namespace.
+  const receiver = "GIT_OBJECT_DIRECTORY=/fixturehome GIT_ALTERNATE_OBJECT_DIRECTORIES=/reader/objects "
+    + "/bin/git -c receive.autoGC=false receive-pack";
   const { gitSync } = await import("../scripts/git-entry.mjs");
   const push = gitSync(["--no-replace-objects", "push", "--quiet", "--receive-pack=" + receiver,
     origin, base + ":" + childRefs + "/" + response.turn], {
