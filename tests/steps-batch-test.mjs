@@ -3,9 +3,9 @@
 // #2216): where every merge goes live nothing is reported; where users get a release, each job on a pull request that
 // runs a suite on a platform but the project's one, or a suite the shape check's config names "slow", is named, the
 // slow one wherever its job runs; a job whose condition does more than skip a draft, or whose suite step has one, is
-// left to the session, and one whose runner is the owner's or an expression gives counts for no platform; the row *test platform* overrides the one
-// platform read; and a long line is read within 5 s (rule 5, SECURITY.md). On a project held in memory, its workflows
-// read by the core's YAML reader.
+// left to the session, and one whose runner is the owner's or an expression gives counts for no platform. #2327:
+// an explicit *test platform* takes precedence over *test system*, which supplies the platform when it names a
+// single OS. A long line is read within 5 s (rule 5, SECURITY.md). The workflows use the core's YAML reader.
 //
 //   node tests/steps-batch-test.mjs
 import { parseYaml } from "../scripts/parse-yaml.mjs";
@@ -21,10 +21,11 @@ const CONFIG = slow => JSON.stringify({ baseline: "checks/shape-baseline.json", 
 const flow = (jobs, extra = "") => `on:\n  pull_request:\n    types: [opened, synchronize, reopened, ready_for_review]\n${extra}jobs:\n${jobs}`;
 const job = (name, runner, suite, { cond = "!github.event.pull_request.draft", stepIf = "" } = {}) =>
   `  ${name}:\n    if: \${{ ${cond} }}\n    runs-on: ${runner}\n    steps:\n      - run: node core/scripts/shape.mjs checks/shape.json --suite ${suite} -- node --test\n${stepIf && `        if: ${stepIf}\n`}`;
-const project = (files, { users = "releases", platform, slow } = {}) => ({
+const slot = (name, value) => value ? `| *${name}* | \`${value}\` |\n` : "";
+const project = (files, { users = "releases", platform, system, slow } = {}) => ({
   root: ".",
   files: [],
-  manifest: `${users ? `| *users get* | \`${users}\` |\n` : ""}${platform ? `| *test platform* | \`${platform}\` |\n` : ""}`,
+  manifest: slot("users get", users) + slot("test platform", platform) + slot("test system", system),
   differences: [],
   read: f => (f === "checks/shape.json" ? CONFIG(slow) : null),
   workflows: Object.fromEntries(Object.entries(files).map(([f, text]) => [f, { text, yaml: parseYaml(text) }])),
@@ -41,7 +42,8 @@ ok(batchOffPullRequests(project({ "ci.yml": both }, { users: "merges" })) === nu
 let said = batchOffPullRequests(project({ "ci.yml": both }));
 ok(BATCH.test(said ?? "") && /its job `win` \(on windows\)/u.test(said) && !/its job `unit`/u.test(said) && /one platform, linux/u.test(said),
   "where users get a release, a job on Windows beside one on Linux is named, Linux the one platform", said);
-ok(/workflow_dispatch/u.test(said) && /only/u.test(said) && /before each release/u.test(said) && /floor rule 3's two security reviews/u.test(said),
+ok(/workflow_dispatch/u.test(said) && /only/u.test(said) && /before each release/u.test(said) && /floor rule 3/u.test(said)
+  && said.includes("tasks/reviews.md") && said.includes("second reader for material changes to verification") && !said.includes("two security reviews"),
   "its mend moves the job to the batch's schedule, runs it in full before each release and gives a run by hand", said);
 
 said = batchOffPullRequests(project({ "ci.yml": flow(job("mac", "macos-14", "unit") + job("win", "windows-latest", "unit") + job("win2", "windows-2022", "e2e")) }));
@@ -50,6 +52,29 @@ ok(/one platform, windows/u.test(said ?? "") && /its job `mac` \(on macos\)/u.te
 
 said = batchOffPullRequests(project({ "ci.yml": both }, { platform: "windows" }));
 ok(/one platform, windows/u.test(said ?? "") && /its job `unit` \(on linux\)/u.test(said) && !/its job `win`/u.test(said), "the row *test platform* overrides the one platform read", said);
+
+said = batchOffPullRequests(project({ "ci.yml": both }, { system: "windows" }));
+ok(/one platform, windows/u.test(said ?? "") && /its job `unit` \(on linux\)/u.test(said) && !/its job `win`/u.test(said),
+  "with no *test platform*, a *test system* of Windows supplies the platform despite the Linux job (#2327)", said);
+said = batchOffPullRequests(project({ "ci.yml": both }, { platform: "linux", system: "windows" }));
+ok(/one platform, linux/u.test(said ?? "") && /its job `win` \(on windows\)/u.test(said) && !/its job `unit`/u.test(said),
+  "an explicit *test platform* of Linux wins for scheduling even with a *test system* of Windows", said);
+ok(said.includes("conflicts with *test system* (windows)") && said.includes("before moving any tests") && !said.includes("workflow_dispatch"),
+  "a scheduling override cannot move the only supported system off pull requests", said);
+said = batchOffPullRequests(project({ "ci.yml": flow(job("unit", "ubuntu-latest", "unit")) }, { platform: "linux", system: "windows" }));
+ok(said?.includes("conflicts with *test system* (windows)") && !said.includes("workflow_dispatch"),
+  "flag conflicting rows even when the sole runner matches the override", said);
+said = batchOffPullRequests(project({ "ci.yml": both }, { system: "any" }));
+ok(/one platform, linux/u.test(said ?? "") && /its job `win` \(on windows\)/u.test(said) && !/its job `unit`/u.test(said),
+  "a *test system* of `any` leaves the platform inferred from the jobs", said);
+said = batchOffPullRequests(project({ "ci.yml": flow(job("unit", "ubuntu-latest", "unit")) }, { system: "windows" }));
+ok(/one platform, windows/u.test(said ?? "") && /its job `unit` \(on linux\)/u.test(said),
+  "a Windows-only declaration does not relabel a Linux runner when no Windows job is read", said);
+ok(said.includes("pull request coverage on windows before moving any tests") && !said.includes("workflow_dispatch"),
+  "keep pull request coverage when the only job read runs on the wrong system", said);
+said = batchOffPullRequests(project({ "ci.yml": both }, { system: "any", platform: "windows" }));
+ok(said.includes("one platform, windows") && said.includes("workflow_dispatch") && !said.includes("its job `win`"),
+  "any leaves an explicit platform in force", said);
 
 said = batchOffPullRequests(project({ "ci.yml": flow(job("unit", "ubuntu-latest", "unit") + job("e2e", "ubuntu-latest", '"e2e"')) }, { slow: ["e2e"] }));
 ok(/its job `e2e` \(the slow `e2e`\)/u.test(said ?? "") && !/its job `unit`/u.test(said), "a job on the one platform that starts a suite the config names slow is named", said);
