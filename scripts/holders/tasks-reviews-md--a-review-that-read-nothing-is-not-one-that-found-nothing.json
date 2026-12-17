@@ -1,6 +1,11 @@
 {
   "rule": "tasks/reviews.md: A review that read nothing is not one that found nothing",
-  "holder": ["check: scripts/code-review-wait.mjs, in part", "check: scripts/security-review.mjs, in part"],
+  "holder": [
+    "check: scripts/code-review-wait.mjs, in part",
+    "check: scripts/security-review.mjs, in part",
+    "check: scripts/review-assessment.mjs, in part",
+    "check: tests/review-record-test.mjs, in part"
+  ],
   "behind": ["#2386", "#2649"],
   "number": "correction: does not work; outcome: robust"
 }

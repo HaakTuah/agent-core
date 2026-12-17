@@ -67,8 +67,9 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      or all changed files earns no credit. Ask once more, from a plain clone outside the temporary folder
      if no file was named, then use point 2. Never name unread files. The one condition that changes it
      is an app taking no brief, read by its own marks. Reason: a plug-in once reported nothing because
-     it could not read git data. Held in part by `core/scripts/review-assessment.mjs` for combined review
-     and `core/scripts/review-record.mjs` for the count.
+     it could not read git data. Held in part by `core/scripts/review-assessment.mjs`,
+     `core/scripts/code-review-wait.mjs`, `core/scripts/security-review.mjs` and `tests/review-record-test.mjs`
+     for combined readings, revision checks and the count.
 2. **No sign in about 5 minutes, no finished review in about 20, or an answer that is not a review:** the next reviewer,
    last the fallback reviewer, takes the PR at once.
    - **A review already running is waited for,** unless an allowed replacement takes over after
@@ -141,14 +142,16 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      security reading with no blocker carries without a note over a light commit. Light means no file
      touched runs with power at the commit or its parent (`node scripts/power.mjs --list`). Keep
      checks of security fixes and point 1's effects. Reason: about 1,100 of 1,675 review comments
-     checked a later commit. Held in part by `scripts/power.mjs` and `scripts/security-review.mjs`.
+     checked a later commit. Held in part by `scripts/power.mjs`, `scripts/security-review.mjs`
+     and `scripts/code-review-wait.mjs`.
    - **A fix of a nit gets no new review** (#2048). By default review the change. The one condition
      that changes it is a commit answering only nonblocking findings on a revision with no blocker,
      effects unchanged. The builder names the head and findings, with the result of
      `node scripts/nit-fix.mjs <that commit> <each place they named>`. In paired mode open the note
      "Code review: none needed" to carry code and design. In combined mode confirm retained work in
      the current reading (point 7). Keep any required security review. Reason: a nit sent the reviews
-     round again. Held in part by `scripts/nit-fix.mjs` and `scripts/code-review-wait.mjs`.
+     round again. Held in part by `scripts/nit-fix.mjs`, `scripts/code-review-wait.mjs`
+     and `scripts/review-assessment.mjs`.
    - **A pull request of the *progress file* alone needs no review of its own** (#750). By default every pull request
      gets its reviews. Where `scripts/queue-only.mjs`, run from the default branch on the head, proves that it changes
      the *progress file* alone, from a branch of the repository's own into the default branch, each line it adds in a
@@ -174,7 +177,8 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      is needed declares nothing. A hosted review uses its own form. Post the text, never a file
      path. Edits earn no credit. Resolve disagreement with the reader under point 7 and post a fresh
      reading. Reason: inconsistent wording left findings uncounted. Held in part by
-     `core/scripts/review-marks.mjs` and `core/scripts/review-writers.mjs`.
+     `core/scripts/review-marks.mjs`, `core/scripts/review-writers.mjs`, `core/scripts/review-comments.mjs`
+     and `core/scripts/code-review-wait.mjs`.
    - **A routine pull request's reviews leave the score out, on trial** (#2043, point 2). By default a posted review
      declares its score as above. The one condition that changes it: a review posted from 5 December 2026 on a
      routine pull request, one with a posted code review and each saying "Stance: regular." (point 1), which leaves

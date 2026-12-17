@@ -6,10 +6,10 @@ Read where the monthly state report's step leads, and when its findings list cha
 Issue numbers refer to agent-core.
 
 - **A finding seen twice becomes a check** (#254). By default a kind of finding stays a point a
-  review holds a change to, and needs nothing more. Once the findings of a second pull request name the same rule
-  that stands (the core's, or the project's own in its `AGENTS.md` or `SECURITY.md`), which
-  `core/scripts/review-record.mjs` lists under "Found twice" from their lines `Rule:` ("A finding
-  names its rule" in `roles/shared/review-guidelines.md`), the session that takes the monthly state report, which
+  review holds a change to, and needs nothing more. The one condition that changes it is a second pull request
+  whose findings name the same standing rule (the core's or the project's own in `AGENTS.md` or `SECURITY.md`).
+  `core/scripts/review-record.mjs` lists it under "Found twice" from their lines `Rule:` ("A finding names its rule"
+  in `roles/shared/review-guidelines.md`). Then the session that takes the monthly state report, which
   names the step, files for each rule listed that no open issue takes an issue naming the breach the findings share:
   for a rule of the project's own, in the project, for a check that reads that breach exactly; for one of the core's,
   in the core (`README.md`, "Reporting to the core"; in the core, its own), for such a check or, where none can read
@@ -18,9 +18,9 @@ Issue numbers refer to agent-core.
   is answered as "Reporting to the core" says. It does not mean that a finding seen once waits for anything, that
   reviews stop raising the point before its holder merges, that a plain bug, which names no rule, is counted, nor that
   anything fails a pull request. Reason: a correction that keeps coming up costs a round of review each time, while a
-  check says it at the moment it matters, to any tool. Held by `core/scripts/review-record.mjs`, which lists exactly
-  the rules two pull requests' findings name, and by the monthly state report the scheduled look opens; no check
-  reads that the issues are filed.
+  check says it at the moment it matters, to any tool. Held in part by `tests/review-record-test.mjs` and `core/scripts/look.mjs`
+  for the rules two pull requests' findings name and the opening of the monthly state report respectively,
+  with no check that the issues are filed.
   - **A finding named a missing check is filed as one found twice** (#1120). By default a kind of finding becomes a
     check once a second pull request's findings name its rule. The one condition that changes it: a finding whose line
     `Job:` says `next check` (`roles/shared/review-guidelines.md`, "A reviewer does four jobs") and whose own line

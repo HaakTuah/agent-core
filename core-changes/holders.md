@@ -7,9 +7,9 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
 `scripts/stages/`, `CHOICES.md`, `choices/`, `core-address.mjs` and `core.yml`.
 
 - **Every rule says what holds it.** By default a rule of the floor or the modules is held by
-  a check that fails where it is broken (a script, a workflow, a hook, or GitHub's setting that refuses it); where no
-  check can read its breach exactly, by a staged case, the holder of last resort, or by the scheduled audit; and where
-  none holds it yet, it is listed. Whoever writes or changes a rule names its holder in that PR: in
+  a check that fails where it is broken (a script, a workflow, a hook, or GitHub's setting that refuses it).
+  The one condition that changes it is that no check can read the breach exactly. Then a staged case, the holder
+  of last resort, or the scheduled audit holds it. A rule with no holder yet is listed. Whoever writes or changes a rule names its holder in that PR: in
   `scripts/holders/`, a file by the rule's file and bold lead, or in a staged case's own file; and under the PR's heading
   "What holds it" (`.github/workflows/own-description.yml` fails one without it), for each rule it adds or widens, what
   went wrong or would without it (an incident, a review's finding, the owner's reason), what holds it (the next rule),
@@ -23,12 +23,11 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   says what is protected, binding no one, is marked "describes" there and is not listed. It does not mean that a rule
   that stands with no holder fails, save by the next rule, or goes by itself, that a review is a holder, or that a
   count of a rule's citations is its number: a citation says a rule is applied, never that it helps. Reason: the audit
-  of 13 November found 43 of 122 rules held by nothing but a session reading them, and nothing listed them. Held by
-  `scripts/holders.mjs`, in `.github/workflows/tests.yml`, which fails where an entry names a rule that no longer
-  stands, a check that is not there, a number in no form or `check fires` where none of the rule's holders is a check
-  (#1138), and by the heading's check, which asks the line "Number:" where the heading holds more than "None" and lines
-  "Reads from:" and, here, one of its own for each entry whose number the pull request adds or changes, each line a
-  number an entry holds.
+  of 13 November found 43 of 122 rules held by nothing but a session reading them, and nothing listed them. Held in part by
+  `scripts/holders.mjs` and `.github/workflows/own-description.yml`, the first checking names against the
+  rules and the files, agreement on explicit check paths, the form of a number and that `check fires` has a check
+  (#1138), the second asking for "Number:" beyond "None" and "Reads from:" lines, here one per number the
+  pull request adds or changes, each a number an entry holds.
 - **A rule added or changed names what holds it** (#2471). By default a pull request that adds a rule of the floor, the
   modules, `AGENTS.md` or `core-changes/`, or changes one, names one of three: a check or staged case built with it or
   standing, named by its `scripts/holders/` entry or the case; the issue filed for one, as "by" in its `check` or

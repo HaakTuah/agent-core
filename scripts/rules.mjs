@@ -21,6 +21,9 @@ guardProcess();
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const FOLDERS = ["floor", "floor/topics", "roles", "roles/shared", "tasks", "tools", "kinds", "kinds/game", "setup/rules"];
 
+// The holder mark shared by the pattern and the comparison with the entry.
+export const HELD_BY = /\bHeld(?: here| in part|, in part,|, (?:for|in) [^,.]+,)? by\b/u;
+
 // A line that opens a rule: its depth (the spaces before its marker, or -1 for a paragraph) and its lead.
 const OPENS = /^( *)(?:(?:[-*]|\d+\.) +)?\*\*(.+?)\*\*/u;
 const ITEM = /^( *)(?:[-*]|\d+\.) /u;
@@ -154,6 +157,15 @@ function rulesAtRead(git, commit, agents) {
 // A short fingerprint of a rule's text, which changes when any word of it does: what a staged case's run records, so
 // that a change to a rule it holds makes the case due again.
 export const fingerprint = text => crypto.createHash("sha256").update(String(text).replace(/\s+/gu, " ").trim()).digest("hex").slice(0, 12);
+
+// In file order a rule's nested items follow it. Stop at the first unrelated rule
+// rather than scanning a project's entire list for each entry.
+export function ownTextAt(all, i) {
+  const r = all[i];
+  let text = r.text;
+  for (let j = i + 1; j < all.length && all[j].file === r.file && r.text.includes(all[j].text); j++) text = text.replace(all[j].text, "");
+  return text;
+}
 
 // The rule's own text, without its items that are rules in their own right.
 export function ownRuleText(r, all) {
