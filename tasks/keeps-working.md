@@ -92,7 +92,9 @@ Issue numbers refer to agent-core.
   where the change's issue names it as slow, written into the budget first, or a measurement shows it past its number or
   within its noise of it. It does not
   mean a measure asked of a change made for anything else. Reason: a change made "for speed" can merge having made
-  nothing faster, and code tuned where nothing was at risk is harder to read for no gain. The reading test checks delivery only (#1840).
+  nothing faster, and code tuned where nothing was at risk is harder to read for no gain. Held in part by
+  `scripts/pr-description.mjs` for paired figures in a table and `tests/reading-project-test.mjs` for delivery (#1840).
+  Review judges the measurements, behaviour and gain.
 
 Kept out, for a project to choose as a rule of its own: releasing to a share of users first, switches that turn
 features on and off, targets for uptime, anyone on call and reports a program sends home by itself.
