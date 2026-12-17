@@ -17,7 +17,7 @@ import { openFixture } from "./worker-fixture.mjs";
 import { controllerReads } from "./worker-reads.mjs";
 import { hash } from "./worker-receipt.mjs";
 import { transport } from "./worker-transport.mjs";
-import { readSession, startParams } from "./worker-context.mjs";
+import { SETUP_LIMIT, readSession, startParams } from "./worker-context.mjs";
 import { readTurn } from "./worker-turn.mjs";
 
 const revisionId = value => typeof value === "string" && /^[0-9a-f]{40}$/u.test(value) && !/^0+$/u.test(value);
@@ -141,9 +141,10 @@ async function exercise(row, f, context, batch, text) {
   try {
     check(reserve(ids, context.attempt));
     const evidence = await setup.inspect();
-    const worker = evidence.worker;
-    check(reserve(ids, worker));
-    const { session } = evidence;
+    const { worker, session } = evidence;
+    // An unread tail can contain identities. Never assume a later session is fresh.
+    if (Array.isArray(session) && session.length > SETUP_LIMIT) batch.unreadSetup = true;
+    check(!batch.unreadSetup);
     const { threadId, settings } = readSession(session, {
       attempt: context.attempt, worker, cwd: context.project, requested, reserve: id => reserve(ids, id),
       gitInfo: { sha: context.base, branch: "main", originUrl: URL },

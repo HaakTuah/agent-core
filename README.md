@@ -425,7 +425,9 @@ directory, workspace root, Git branch, project commit (`base`) and synthetic ori
 agree. The only instruction source must be the project's `AGENTS.md`. Setup checks that
 file against the sealed commit and rejects a local override. A history read with turns
 included must show the same idle thread with no prior work. Missing or conflicting
-evidence at `qualification` withholds the brief.
+evidence at `qualification` withholds the brief. The controller reserves worker, project
+and thread IDs even from incomplete or contradictory setup messages. An exchange over
+the seven-message limit leaves later identities uncertain and withholds all remaining briefs.
 
 Each `simulatedSettings` entry compares the requested model and effort with the configured
 values. The identifiers and client version are synthetic. Effective model and effort

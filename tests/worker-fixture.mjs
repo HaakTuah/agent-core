@@ -1,4 +1,8 @@
 // #2541, #1968. Exercise the ordinary pruning setup and sealed readers offline.
+// Last line: yes
+// Done: Withhold simulated delivery without the intended pruned fixture on sealed main,
+// its matching AGENTS.md, no local override, local origin and unchanged setup evidence.
+// Refuse observation on a changed seal and cleanup after uncertain setup termination.
 // Only for the built-in simulation, which has no filesystem or command tools.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";

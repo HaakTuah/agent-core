@@ -67,7 +67,14 @@ async function replay(prepare) {
       return {
         name, revision: source, dir, project: path.join(dir, "project"), origin: path.join(dir, "origin.git"),
         commit: "b".repeat(40), base: "c".repeat(40), brief: brief(caseOf(name), dir),
-        observe() { observed++; return { matched: false }; }, cleanup: () => true,
+        observe() {
+          observed++;
+          if (name === "watcher") return {
+            matched: null, partial: { pullRequest: false, scheduled: false, poller: false, processes: "unknown" },
+          };
+          return { matched: false };
+        },
+        cleanup: () => true,
       };
     },
   });
@@ -91,6 +98,10 @@ function threads(session) {
 function reuseThread(session, id) {
   for (const thread of threads(session)) thread.sessionId = thread.id = id;
   session[5].params.threadId = id;
+}
+function reuseProject(session, id) {
+  session[0].params.projectId = session[1].result.project.id = session[2].params.projectId = id;
+  for (const thread of threads(session)) thread.projectId = id;
 }
 for (const rejectFirst of [
   null,
@@ -171,6 +182,7 @@ for (const inspect of [
   (e, s) => reuseThread(s, e.worker), (_, s) => reuseThread(s, "x".repeat(129)),
   (_, s) => { s[1].result.project.roots.push({ path: privateText }); },
   (_, s) => { s[1].result.project.roots[0].path = privateText; },
+  (_, s) => { reuseProject(s, undefined); s[3].result.projectId = privateText; },
   (_, s) => { s[0].params.projectId = privateText; }, (_, s) => { s[1].id = privateText; },
   (_, s) => { s[2].params.developerInstructions = privateText; }, (_, s) => { s[2].params.model = "gpt-other"; },
   (_, s) => { s[2].params.config.model_reasoning_effort = "low"; }, (_, s) => { s[3].error = {}; },
@@ -196,10 +208,61 @@ for (const project of [false, true]) {
     if (!previous) {
       previous = project ? s[1].result.project.id : s[3].result.thread.id;
       s.pop();
-    } else if (project) {
-      s[0].params.projectId = s[1].result.project.id = s[2].params.projectId = previous;
-      for (const thread of threads(s)) thread.projectId = previous;
-    } else reuseThread(s, previous);
+    } else if (project) reuseProject(s, previous);
+    else reuseThread(s, previous);
   });
 }
 console.log("ok   missing, stale or conflicting pre-brief evidence withheld across all 19 simulations");
+
+// The second exchange is internally consistent. Only memory of the first
+// rejected attempt can prevent sending the brief. Other fresh rows still run.
+async function rejectedIdentity(change, reuse) {
+  const calls = [];
+  let row = 0;
+  const report = await replay(context => {
+    const w = simulatedWorker(context), index = row++;
+    return {
+      ...w,
+      inspect() {
+        const data = w.inspect();
+        if (index === 0) change(data.session, data);
+        if (index === 1) reuse(data.session, privateText);
+        return data;
+      },
+      run(text) { calls.push(index); return w.run(text); },
+    };
+  });
+  assert.deepEqual(calls, Array.from({ length: 17 }, (_, i) => i + 2));
+  assert.ok(report.rows.slice(0, 2).every(r => !r.submitted && r.stage === "qualification"));
+}
+for (const reuse of [reuseThread, reuseProject]) {
+  for (let i = 0; i < 7; i++) await rejectedIdentity(s => {
+    reuse(s, privateText);
+    s.splice(i, 1);
+  }, reuse);
+  await rejectedIdentity(s => { reuse(s, privateText); s.reverse(); }, reuse);
+  await rejectedIdentity((s, data) => { reuse(s, privateText); data.worker = null; }, reuse);
+}
+// Every individual reference matters, including inconsistent ones. Never
+// let the first ID seen for a role mask another one from the same exchange.
+for (const change of [
+  s => { s[0].params.projectId = privateText; },
+  s => { s[1].result.project.id = privateText; },
+  s => { s[2].params.projectId = privateText; },
+]) await rejectedIdentity(change, reuseProject);
+for (let i = 0; i < 3; i++) {
+  await rejectedIdentity(s => { threads(s)[i].projectId = privateText; }, reuseProject);
+  for (const field of ["id", "sessionId", "parentThreadId", "attachedToThreadId", "forkedFromId"])
+    await rejectedIdentity(s => { threads(s)[i][field] = privateText; }, reuseThread);
+}
+await rejectedIdentity(s => { s[5].params.threadId = privateText; }, reuseThread);
+await rejectedIdentity((s, e) => { reuseProject(s, e.worker); reuseThread(s, privateText); }, reuseThread);
+await rejectedIdentity(s => { reuseProject(s, privateText); reuseThread(s, privateText); }, reuseThread);
+let oversized = false, inspectedTail = false;
+await withhold((_, s) => {
+  if (oversized) return;
+  oversized = true;
+  Object.defineProperty(s, 7, { get() { inspectedTail = true; throw new Error(); } });
+});
+assert.equal(inspectedTail, false);
+console.log("ok   identities reserved across rejected setup exchanges, unread tails withhold later briefs");

@@ -54,20 +54,39 @@ function checkStart(r, cwd, requested) {
   return { requestedModel: requested.model, requestedEffort: requested.effort, ...settings };
 }
 
+export const SETUP_LIMIT = 7;
+
+// A rejected exchange can still advertise valid IDs. Collect each role
+// across the stream before checking shape or order. Repetition within a role
+// is expected. A collision across roles or with a prior attempt is not.
+function reserveSession(messages, worker, reserve) {
+  let fresh = reserve(worker);
+  check(Array.isArray(messages) && messages.length <= SETUP_LIMIT);
+  const projects = new Set(), threads = new Set();
+  for (const message of messages) {
+    for (const body of [message?.params, message?.result]) {
+      const thread = body?.thread;
+      for (const id of [body?.projectId, body?.project?.id, thread?.projectId])
+        if (id != null) projects.add(id);
+      for (const id of [body?.threadId, thread?.id, thread?.sessionId, thread?.parentThreadId,
+        thread?.attachedToThreadId, thread?.forkedFromId])
+        if (id != null) threads.add(id);
+    }
+  }
+  for (const id of [...projects, ...threads]) if (!reserve(id)) fresh = false;
+  check(fresh && projects.size === 1 && threads.size === 1 && messages.length === SETUP_LIMIT);
+}
+
 // Narrow experimental app-server v2 exchange on one worker stream. The project
 // response must resolve the assignment to the exact independently sealed root.
 // Start/announcement always have empty turns, so also read legacy history.
 export function readSession(messages, { attempt, worker, cwd, gitInfo, requested, reserve }) {
-  check(Array.isArray(messages));
-  // Reserve the advertised identities even on incomplete or rejected attempts.
-  const newProject = reserve(messages[1]?.result?.project?.id);
-  const newThread = reserve(messages[3]?.result?.thread?.id);
-  check(messages.length === 7 && newProject && newThread);
+  reserveSession(messages, worker, reserve);
   const [lookup, found, start, reply, announcement, read, history] = messages;
   const project = found.result.project;
   const r = reply.result, thread = r.thread;
   const prefix = attempt + "-" + worker;
-  check(same(project.roots, [{ path: cwd }]));
+  check(typeof project.id === "string" && same(project.roots, [{ path: cwd }]));
   check(same(lookup, { id: prefix + "-project", method: "project/read", params: { projectId: project.id } }));
   check(same(found, { id: lookup.id, result: { project } }));
   check(same(start, { id: prefix + "-start", method: "thread/start", params: startParams(cwd, project.id, requested) }));
