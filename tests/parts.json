@@ -60,6 +60,7 @@
     "tests/work-saved-test.mjs": "rest",
     "tests/last-line-test.mjs": "rest",
     "tests/session-cost-test.mjs": "rest",
+    "tests/usage-attempts-test.mjs": "rest",
     "tests/queue-test.mjs": "rest",
     "tests/queue-form-test.mjs": "rest",
     "tests/core-cost-test.mjs": "rest",

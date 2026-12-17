@@ -57,6 +57,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      requests and a line read as a heading only within 300 characters; hostile tests: `tests/hostile-pr-comments-test.mjs`; for the closing attribution
      line, `tests/tools-read-test.mjs`; for the order's own reading of names, `tests/stage-order-test.mjs`; and
      for the count, `tests/cited-test.mjs`.
+   - the monthly outcomes report's existing PR descriptions, review comments, and commit lists (`scripts/usage-attempts.mjs`).
+     Limits: the outcomes reader's existing sample and budget, up to 65,536 characters per description or comment,
+     positive safe comment IDs, model identifiers of up to 80 characters, and declared reader aliases. The report prints
+     counts and at most four groups of requested settings per role. Model labels outside its public naming patterns are
+     reported by effort alone. Hostile tests: `tests/usage-attempts-test.mjs`.
    - what a pull request changes, its files' paths and content and its commits, a fork's among them: read by the
      proofs of a pure sync, of a pure revert and of a change of comments alone (`scripts/pure-sync.mjs`,
      `scripts/pure-revert.mjs`, `scripts/comment-only.mjs`),
