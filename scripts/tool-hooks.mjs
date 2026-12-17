@@ -109,7 +109,7 @@
 //   echo '{"session_id":"s1","tool_name":"SendMessage","tool_input":{"to":"a","message":"see the branch x"}}' | node core/scripts/tool-hooks.mjs message
 //   echo '{"transcript_path":"<the record>","tool_name":"mcp__claude-code-remote__send_later","tool_input":{"delay_minutes":10,"message":"look at #7"}}' | node core/scripts/tool-hooks.mjs checkin
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -4770,16 +4770,26 @@ function ownWork(root) {
   return holders.every(ref => ref.startsWith("refs/remotes/") ? originBranch(root, ref) : madeHere(root, ref.slice("refs/heads/".length)));
 }
 
+// Called by the check's worker, never given a path. Keep the latest report whole,
+// even if a compound command went on past an earlier failure.
+export function reportQuickRules(text) {
+  const name = process.env.CORE_QUICK_RULES;
+  if (!name || !/^quick-[0-9a-f]{32}$/u.test(name)) return;
+  const dir = marks(process.cwd());
+  if (dir) record(dir, name, text);
+}
+
 // The quick check run in the project's root, so nothing it started outlives the hook: on POSIX in a process group of
 // its own, which goes once the check ends; on Windows, where no group reaches what Git Bash forks, as its process tree,
 // which taskkill ends while the check still runs, at its time or past 16 MB (one it leaves behind once it ends there
 // runs on). Its result reads as spawnSync's.
-function runQuick(root, command) {
+function runQuick(root, command, rules) {
   const windows = process.platform === "win32", MAX = 16 * 1024 * 1024;
   return new Promise(done => {
     const run = { stdout: "", stderr: "", status: null, signal: null }, parts = { stdout: [], stderr: [] }, sizes = { stdout: 0, stderr: 0 };
     let child;
-    try { child = spawn("bash", ["-c", command], { cwd: root, env: { ...process.env, CORE_LOCAL_RULES: "quick" }, detached: !windows, stdio: ["ignore", "pipe", "pipe"] }); } catch (error) { return done({ ...run, error }); }
+    const env = { ...process.env, CORE_LOCAL_RULES: "quick", CORE_QUICK_RULES: rules, CORE_QUICK_BY: String(Date.now() + QUICK_TIME) };
+    try { child = spawn("bash", ["-c", command], { cwd: root, env, detached: !windows, stdio: ["ignore", "pipe", "pipe"] }); } catch (error) { return done({ ...run, error }); }
     const group = () => { if (!windows && child.pid) try { process.kill(-child.pid, "SIGKILL"); } catch {} };
     const halt = code => {
       if (run.error) return;
@@ -4817,7 +4827,7 @@ export function endedBy(run, windows = process.platform === "win32") {
 
 // The quick check's end, as the stop hook answers it: through where it passed or the fault is the core's; else the
 // work as the check left it recorded (so a log or report it writes makes no stop after it new) and the reply kept going.
-function answer(root, dir, ids, command, run, kept) {
+function answer(root, dir, ids, command, run, kept, rules) {
   const why = { ETIMEDOUT: `ran past ${QUICK_TIME / 1000} seconds`, ENOBUFS: "printed more than 16 MB" }[run.error?.code] ?? (!run.error && endedBy(run) ? `was ended by ${endedBy(run)}` : "could not start");
   if (run.error || run.status === null || endedBy(run)) return say(0, `Not run to its end: the quick check (${command}) ${why}, so the stop hook let the reply end unchecked.`);
   if (run.status === 126 || run.status === 127) return say(0, `Not run: the quick check's command (${command}) was not found here, so the stop hook let the reply end.`);
@@ -4825,7 +4835,14 @@ function answer(root, dir, ids, command, run, kept) {
   record(dir, ids.failed, standing(root));
   record(dir, ids.streak, String(kept + 1));
   const tail = `${run.stdout}\n${run.stderr}`.split("\n").filter(l => l.trim()).slice(-30).join("\n");
-  say(2, `The quick check (${command}) fails on this work:\n${tail}\nMend it before ending. Where the failure is not this task's (main has it too), file it as a bug ("Bugs don't wait" in the core's roles/shared/inbox.md) and say so in your last message; ending again with nothing changed goes through.`);
+  // Only after the decision and all 30 lines: a bounded explanation from the check,
+  // never an instruction to look up a script named by the command or its output.
+  let extra = "";
+  try {
+    const text = heldText(path.join(dir, rules), 256 * 1024);
+    if (text && !/[\p{Cc}\p{Cf}]/u.test(text)) extra = `\nLast report from a failed check in this command:\n${text}`;
+  } catch {}
+  say(2, `The quick check (${command}) fails on this work:\n${tail}${extra}\nMend it before ending. Where the failure is not this task's (main has it too), file it as a bug ("Bugs don't wait" in the core's roles/shared/inbox.md) and say so in your last message; ending again with nothing changed goes through.`);
 }
 
 async function stop(input) {
@@ -4844,7 +4861,9 @@ async function stop(input) {
   if (elsewhere) return say(0, `Not run here: ${ranOn(elsewhere)}, so the stop hook let the reply end.`);
   const command = quickOf(manifest, mainFile(root, "AGENTS.md"));
   if (command === null) return say(0, "Not run: main names no quick check (its manifest's row *quick check*), so the stop hook let the reply end.");
-  answer(root, dir, ids, command, await runQuick(root, command), kept);
+  const rules = `quick-${randomBytes(16).toString("hex")}`;
+  try { answer(root, dir, ids, command, await runQuick(root, command, rules), kept, rules); }
+  finally { try { fs.unlinkSync(path.join(dir, rules)); } catch {} }
 }
 
 // What the tool passes a hook is read up to HOOK_BYTES bytes, the core's shared reader's bound on a standard input

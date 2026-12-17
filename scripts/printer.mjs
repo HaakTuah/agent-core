@@ -197,7 +197,7 @@ export async function ruleOf(cmd, args, cwd = process.cwd(), rules) {
     return at + 1 < all.length ? ruleOf(all[at + 1], all.slice(at + 2), cwd, rules === SUITE_FAILED ? null : undefined) : "";
   let text;
   try { text = (await import("./rule.mjs")).fired(script, cwd, rules); } catch (e) { text = `The rule this check holds could not be given (${e instanceof Error ? e.message : e}); rule.mjs beside the printer, run with --check and the check's path, gives it.`; }
-  // Keep the whole explanation inside the stop hook's 30-line tail, beside the failure.
+  // The stop hook accepts one line of guidance, separate from the check's output.
   const lines = text.split("\n").map(l => asLogLine(l, ""));
   return process.env.CORE_LOCAL_RULES === "quick" ? lines.filter(Boolean).join(" ") : lines.join("\n");
 }

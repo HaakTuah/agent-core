@@ -164,11 +164,14 @@ function localRules(url) {
   let failed = false;
   process.once("exit", code => {
     if (!code || !failed || localReport === "[]" || !fs.existsSync(worker)) return;
+    // Do not start a lookup when the quick check lacks even the worker's allowance.
+    const limit = 5000;
+    if (process.env.CORE_LOCAL_RULES === "quick" && !(Date.now() + limit < Number(process.env.CORE_QUICK_BY))) return;
     try {
       const signal = new Int32Array(new SharedArrayBuffer(4));
       const workerData = { signal, script: fileURLToPath(url), report: localReport ?? null };
       new Worker(worker, { workerData, execArgv: [] }).unref();
-      Atomics.wait(signal, 0, 0, 5000);
+      Atomics.wait(signal, 0, 0, limit);
     } catch { /* No change to the failure. */ }
   });
   return line => { failed ||= FAILURE.test(line); };
