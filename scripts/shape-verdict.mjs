@@ -8,7 +8,7 @@ import { survey, unfollowed } from "./shape-survey.mjs";
 import { append } from "./code-shape.mjs";
 import { isObject, MARKS, parseConfig } from "./shape-config.mjs";
 import { tolerant } from "./shape-files.mjs";
-import { READERS, unreachedReaders, WHOLE_ON_PARSER } from "./shape-readers.mjs";
+import { applicableReaders, READERS, unreachedReaders, WHOLE_ON_PARSER } from "./shape-readers.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
 // ---- the verdict ----
@@ -42,6 +42,8 @@ const SAID = {
     "call the code the process would run from the test itself, beneath the process; only where starting it is what the test guards (a command's own line, its exit code, what it prints), list the entry in the baseline with that reason under \"grown\", by its id, and in the pull request"],
   "not run": n => [`${plural(n, "test skips", "tests skip")} a case or ${n === 1 ? "says" : "say"} "not run:", so ${n === 1 ? "it" : "they"} may not run, where no test of ${n === 1 ? "its" : "their"} file did before`,
     "make the test run, or fail where it cannot find what it needs (what tasks/test-writing.md, \"A test that did not run is counted as not run\", lists), never pass; only where it cannot run everywhere, list the entry in the baseline with that reason under \"grown\" (what it needs), by its id, and in the pull request"],
+  input: n => [`${plural(n, "call reads", "calls read")} raw input outside the system's entrance`,
+    "move each read and the check of its result to the entrance shown, then pass the checked data in"],
   clock: n => [`${plural(n, "file", "files")} of the rules ${n === 1 ? "reads" : "read"} the clock or ${n === 1 ? "makes" : "make"} randomness of ${n === 1 ? "its" : "their"} own`, "pass the time and the source of randomness in as arguments, so that the same input gives the same result"],
 };
 
@@ -195,7 +197,8 @@ function notesOf(read) {
   if (read.timed) notes.push(`${plural(read.timed, "test file")} of ${read.tests} ${read.timed === 1 ? "reaches" : "reach"} a real clock (tasks/test-writing.md): each is listed, and a new one fails`);
   if (read.processes) notes.push(`${plural(read.processes, "test file")} of ${read.tests} ${read.processes === 1 ? "starts" : "start"} another process (tasks/test-writing.md): each is listed, and a new one fails`);
   if (read.skips) notes.push(`${plural(read.skips, "test file")} of ${read.tests} may not run, skipping a case or saying "not run:" (tasks/test-writing.md): each is listed, and a new one fails`);
-  if (read.noEntrance && read.systems > 1) notes.push(`${plural(read.noEntrance, "system names", "systems name")} no entrance: nothing holds what the others import from ${read.noEntrance === 1 ? "it" : "them"}`);
+  if (read.systems > read.noEntrance) notes.push(`Raw input: checked listed calls in ${plural(read.inputs, "file")} outside named entrances, skipped ${read.inputsMissed} unreadable. Review other calls and validation.`);
+  if (read.noEntrance) notes.push(`${plural(read.noEntrance, "system names", "systems name")} no entrance: nothing holds raw input calls or what the others import from ${read.noEntrance === 1 ? "it" : "them"}`);
   return notes;
 }
 
@@ -213,7 +216,7 @@ export function verdict({ config, at, self, found, baselineText, base }) {
   // parser, the imports, cycles and clock of JavaScript, and a file new to the baseline, are held as ever; of a file the
   // parser reads whole (C#'s and Python's), each entry is so: #654, point 4; #530, item 6)
   const reads = new Set(baseline.reads), skipped = unreachedReaders();
-  const wholly = id => { const r = found.readers.get(fileOf(id)); return skipped.includes(r) && WHOLE_ON_PARSER.includes(r); };
+  const wholly = id => { const r = found.readers.get(fileOf(id)); return skipped.includes(r) && (WHOLE_ON_PARSER.includes(r) || groupOf(id).kind === "input"); };
   const unread = id => { const r = readerOf(id, found.readers); return r !== null && (!reads.has(r) || (skipped.includes(r) && groupOf(id).kind === "function") || wholly(id)); };
   const kept = id => !current.has(id) && ((skipped.includes(readerOf(id, found.readers)) && ["function", "lost"].includes(groupOf(id).kind)) || wholly(id));
   const gone = id => !current.has(id) && !unread(id) && !kept(id);
@@ -242,7 +245,7 @@ function staleOf({ config, at, self, baseline, wrote, gone }) {
 
 // What a baseline written before a reader came does not list yet, said, never failed.
 function unlisted({ config, at, self, reads, later, reread }) {
-  const missing = Object.keys(READERS).filter(r => !reads.has(r)).map(r => READERS[r]);
+  const missing = applicableReaders(config).filter(r => !reads.has(r)).map(r => READERS[r]);
   if (!missing.length) return [];
   const found = [later.length ? `${plural(later.length, "breach", "breaches")} that stood before ${later.length === 1 ? "is" : "are"} not listed yet` : "", reread ? `${plural(reread, "entry", "entries")} listed there ${reread === 1 ? "reads" : "read"} otherwise now` : ""].filter(Boolean);
   return [`${config.baseline} was written before the check read ${missing.join(", ")}${found.length ? `: ${found.join(", and ")}` : ""}. Nothing fails over ${found.length ? "them" : "it"}; node ${self} ${at} --write lists what stands, and the baseline it writes is committed`];

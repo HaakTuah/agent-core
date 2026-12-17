@@ -4,6 +4,7 @@
 //   - a function past a mark ("marks": its lines, how deep its blocks nest, how often it branches), tests left out;
 //   - an import from one system into another that it does not declare it uses ("systems", each with its "paths", the
 //     systems it "uses", its "entrance", its "domain" and the packages it "wraps");
+//   - a direct raw input call (shape-input.mjs) outside its system's named entrance, tests left out;
 //   - an import that reaches inside a system past its entrance, from anywhere outside it;
 //   - an import that lies on a cycle between files (of what runs: a dynamic import or one of types alone makes none);
 //   - an import of what binds code to one platform ("platform") outside a system of the domain "platform";
@@ -214,6 +215,7 @@ function failures(groups) {
   const rules = {
     audit: "tasks/cleaning.md: The audit's reader has a fixed brief and fixed questions",
     function: "tasks/code-shape.md: A function is held to three marks",
+    input: "tasks/code-shape.md: Data is checked once, where it enters the program",
     change: "tasks/code-shape.md: A comment says why the code is so, never what changed",
     crossing: boundary, inside: boundary, cycle: boundary, package: boundary, clock: boundary,
     platform: "tasks/code-shape.md: Portable by default",
@@ -272,7 +274,7 @@ function check(config, at, self, found, base, named) {
   // (why, with its mend, as packages.mjs words it: the registry not answering, or what the copy's installer said where it
   // ran for this check and did not install the parser's packages; #719, #1093, point 1)
   const { what: why, mend } = ownParts(notInstalled("web-tree-sitter"));
-  if (skipped.length) console.log(ownMend`${opener("warning")}The shape check did not read ${skipped.map(r => `${READERS[r]} (the reader ${r})`).join(", ")}: ${why}, so what it would find there on the parser is reported, never failed${v.kept ? `, and the ${plural(v.kept, "entry", "entries")} its baseline lists there (functions, files the grammar cannot read, and all of a file of C# or Python) ${v.kept === 1 ? "is" : "are"} kept as listed, never failed as gone` : ""}; what it reads without the parser is held as ever. Mend: ${mend}`);
+  if (skipped.length) console.log(ownMend`${opener("warning")}The shape check did not read ${skipped.map(r => `${READERS[r]} (the reader ${r})`).join(", ")}: ${why}, so what it would find there on the parser is reported, never failed${v.kept ? `, and the ${plural(v.kept, "entry", "entries")} its baseline lists there (functions, ${found.read.inputsMissed ? "raw input calls, " : ""}files the grammar cannot read, and all of a file of C# or Python) ${v.kept === 1 ? "is" : "are"} kept as listed, never failed as gone` : ""}; what it reads without the parser is held as ever. Mend: ${mend}`);
   if (!base) console.log("note no base to compare with (set SHAPE_BASE to the branch the work started from), so the baseline was not checked for what joined it, and what the config newly reads is not told from what is new");
   if (v.fail.length) return failures(v.fail);
   console.log(`ok   nothing new in how the code is put together: ${plural(found.read.functions, "function")} and ${plural(found.read.imports, "import")} read, ${plural(v.listed, "old breach", "old breaches")} listed in ${config.baseline}, to be cleaned`);

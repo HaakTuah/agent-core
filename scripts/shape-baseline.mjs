@@ -33,7 +33,7 @@ export function fileOf(id) {
 
 // The reader that found an entry: the reader of its file as the check reads it now, the shared space's own; null where
 // the file is not read now.
-const OWN_READER = { global: "scripts", screen: "screens", timed: "clocks", process: "processes", "not run": "skips", change: "changes" };
+const OWN_READER = { global: "scripts", screen: "screens", timed: "clocks", process: "processes", "not run": "skips", change: "changes", input: "inputs" };
 export const readerOf = (id, readers) => OWN_READER[groupOf(id).kind] ?? readers.get(fileOf(id)) ?? null;
 
 export const NUMBERS = ["lines", "depth", "branches", "count"];

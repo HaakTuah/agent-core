@@ -22,6 +22,7 @@
 // grammar the core installs does not know, or no JavaScript), or cannot read within its time, has no functions told, and
 // the shape check counts it and says so (shape.mjs, "lost").
 import path from "node:path";
+import { inputReads } from "./shape-input.mjs";
 import { inParser } from "./parser.mjs";
 import { LARGEST, budgetOf, parseWithin, walkFunctions } from "./tree-walk.mjs";
 import { own as ownMend, ownParts } from "./own-mend.mjs";
@@ -33,9 +34,11 @@ export const grammarOf = file => GRAMMAR[path.posix.extname(file)] ?? "javascrip
 
 /** The functions of `src`, the text of `file`: [{ name, line, lines, depth, branches }], in the order their bodies
  *  open; null where they cannot be told. Read in the parser's thread (read, below). */
-export function javascriptFunctions(file, src) {
+export const javascriptFunctions = (file, src) => javascriptTree(file, src)?.functions ?? null;
+
+export function javascriptTree(file, src, inputs = false) {
   if (src.length > LARGEST.javascript) return null;
-  try { return inParser(import.meta.url, "read", grammarOf(file), src); } catch (e) {
+  try { return inParser(import.meta.url, "read", grammarOf(file), src, inputs); } catch (e) {
     if (e?.kind === "read") return null;
     // (the load's own mend where it gives one, packages.mjs's, which in a job names the install step: #719; told by the record, never by a marker in the words: #2449)
     const mended = ownParts(e?.message).mend !== null;
@@ -45,10 +48,15 @@ export function javascriptFunctions(file, src) {
 }
 
 /** The functions of `src`, read with the parser's `parse` and the grammar named (in its thread: javascriptFunctions). */
-export function read(parse, grammar, src) {
+export function read(parse, grammar, src, inputs = false) {
   const tree = parseWithin(parse, grammar, src, budgetOf(src));
   if (!tree) return null;
-  try { return tree.rootNode.hasError && !wordsAlone(tree.rootNode) ? null : walkFunctions(tree.rootNode, { functionBody, nameOf, branches, isControl }); } finally { tree.delete(); }
+  try {
+    const root = tree.rootNode;
+    if (root.hasError && !wordsAlone(root)) return null;
+    return { functions: walkFunctions(root, { functionBody, nameOf, branches, isControl }),
+      inputs: inputs && !root.hasError ? inputReads(root, "javascript") : undefined };
+  } finally { tree.delete(); }
 }
 
 // Whether every error the grammar met under `root` is a word it does not know, nothing else: no sign in it and nothing

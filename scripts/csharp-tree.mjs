@@ -38,6 +38,7 @@
 // it cannot read in time, has none told. Proven old against new by tests/shape-readers-csharp-test.mjs, and against counts taken by hand.
 import { HEAD, commentLines } from "./code-shape.mjs";
 import { asIdentifiers, leaves, preprocessor } from "./csharp-text.mjs";
+import { inputReads } from "./shape-input.mjs";
 import { inParser } from "./parser.mjs";
 import { LARGEST, budgetOf, parseWithin, walkFunctions } from "./tree-walk.mjs";
 import { own, ownParts } from "./own-mend.mjs";
@@ -45,9 +46,9 @@ import { own, ownParts } from "./own-mend.mjs";
 /** The file `src` read: { functions: [{ name, line, lines, depth, branches }] in the order their bodies open, null
  *  where they cannot be told; usings: [{ target, static, alias }]; namespaces; types; toks: [{ t, v, line }] }; null
  *  where the parser could not read it in time, or it is past LARGEST. Read in the parser's thread (read, below). */
-export function csharpTree(src) {
+export function csharpTree(src, inputs = false) {
   if (src.length > LARGEST.csharp) return null;
-  try { return inParser(import.meta.url, "read", src); } catch (e) {
+  try { return inParser(import.meta.url, "read", src, inputs); } catch (e) {
     if (e?.kind === "read") return null;
     // (the load's own mend where it gives one, packages.mjs's, which in a job names the install step: #719; told by the record, never by a marker in the words: #2449)
     if (e?.kind === "load") throw new Error(`The parser or C#'s grammar could not be loaded: ${ownParts(e.message).mend !== null ? e.message : own`${e.message}. Mend: run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs parser; fi\` (in PowerShell, \`if (Test-Path core/scripts/install.mjs) { node core/scripts/install.mjs parser }\`; in the core, node scripts/install.mjs parser), which installs the parser's packages from its lock file, then run the check again`}`);
@@ -65,7 +66,7 @@ const OPERATORS = new Set(["&&", "||", "??"]);
 const WORD = /^@?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*$/u;
 
 /** `src` read with the parser's `parse` (in its thread: csharpTree, above). */
-export function read(parse, src) {
+export function read(parse, src, inputs = false) {
   // (one budget for the file, which its parses share: the plain one, and again with the directives blanked and with the
   // word extension written where the grammar misread it)
   const until = performance.now() + budgetOf(src), parsed = text => parseWithin(parse, "csharp", text, Math.max(until - performance.now(), 0));
@@ -83,7 +84,7 @@ export function read(parse, src) {
     if (kept !== text) { text = kept; tree.delete(); tree = parsed(text); if (!tree) return null; }
     const root = tree.rootNode, before = root.hasError ? null : leafBefore(root), comments = [], toks = tokensOf(root, text, comments);
     const functions = before ? walkFunctions(root, { functionBody, nameOf: node => nameOf(node, before), branches, isControl }) : null;
-    return { functions, ...declarations(root), toks, comments };
+    return { functions, ...declarations(root), toks, comments, inputs: inputs && !root.hasError ? inputReads(root, "csharp") : undefined };
   } finally { tree?.delete(); }
 }
 

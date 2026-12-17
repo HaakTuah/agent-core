@@ -1,8 +1,9 @@
 - `scripts/shape.mjs`, `scripts/shape-config.mjs`, `scripts/shape-baseline.mjs`, `scripts/shape-survey.mjs`, `scripts/shape-files.mjs`, `scripts/shape-verdict.mjs`, `scripts/code-shape.mjs`, `scripts/code-shape-lexer.mjs`, `scripts/code-shape-readers.mjs`, `scripts/shape-readers.mjs`, `tests/shape-readers-csharp-test.mjs`, `tests/shape-readers-python-test.mjs`, `tests/code-shape-functions-test.mjs`, `tests/shape-config-test.mjs`, `tests/shape-breaches-test.mjs`, `tests/shape-other-code-test.mjs`, `tests/shape-verdict-test.mjs`, `tests/shape-runs-test.mjs`, `tests/shape-copy-left-out-test.mjs`, `scripts/shape-scratch.mjs`, `scripts/shape-csharp.mjs`,
-  `scripts/shape-python.mjs`, `scripts/csharp-tree.mjs`, `scripts/csharp-text.mjs`, `scripts/javascript-functions.mjs`,
+  `scripts/shape-input.mjs`, `tests/shape-input-test.mjs`, `scripts/shape-python.mjs`, `scripts/csharp-tree.mjs`, `scripts/csharp-text.mjs`, `scripts/javascript-functions.mjs`,
   `scripts/python-tree.mjs`, `scripts/tree-walk.mjs`, `scripts/dose.mjs`, `scripts/audit-record.mjs`, `scripts/revision.mjs`, `scripts/git-entry.mjs`, `tests/revision-test.mjs`, `tests/git-guard-test.mjs`, `scripts/wait.mjs`, `.github/shape.json`,
   `.github/shape-baseline.json`, `tests/readers-test.mjs`: fails what is new in how the code is put together: a function past its marks for lines,
-  depth and branching, an import on a cycle, a file in no system. *Runs:* any session and the runners. *Else:* Lizard
+  depth and branching, an import on a cycle, a file in no system, a listed raw input call outside its named entrance.
+  This uses the same parse trees as the functions. ESLint selectors alone cannot read imports, configured entrances, C# and Python together. *Runs:* any session and the runners. *Else:* Lizard
   (MIT, Python, some 30 languages), dropped on fact: its definitions of a branch are fixed in its code (#519's record);
   ESLint's `complexity` and `max-lines-per-function`, dropped on fact: JavaScript alone; dependency-cruiser (MIT, 18
   packages) and madge, for cycles and boundaries, dropped on fact: JavaScript and TypeScript alone, where the check

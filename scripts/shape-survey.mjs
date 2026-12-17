@@ -260,8 +260,35 @@ function computed(r, text) {
 // which may stand in the part it lost.
 export const unfollowed = r => !r.imports || (!r.functions && ["csharp", "python"].includes(r.lang));
 
+// A project's own module or type can provide an API of the same name. Without a
+// compiler, decline even a possible collision across files.
+function localInput(ctx, lang, call) {
+  if (lang === "csharp") {
+    ctx.localTypes ??= new Set([...ctx.idx.csharp.types.keys()].map(name => name.split(".").at(-1)));
+    return ctx.localTypes.has("System") || ctx.localTypes.has(call.split(".").at(-2));
+  }
+  if (lang === "python") {
+    if (!call.startsWith("urllib.")) return false;
+    return ctx.localUrllib ??= [...ctx.files].some(f => /(?:^|\/)urllib(?:\.py|\/)/u.test(f));
+  }
+  if (!call.includes(".")) return false;
+  const spec = call.split(".", 1)[0];
+  return ctx.packages.has(packageOf(spec)) || Object.keys(ctx.config.aliases).some(a => spec.startsWith(a));
+}
+
+function checkInputs(ctx, file, { entrance, inputs, lang }) {
+  if (!entrance) return;
+  if (!inputs) { ctx.read.inputsMissed++; return; }
+  ctx.read.inputs++;
+  for (const [call, n] of inputs) {
+    if (localInput(ctx, lang, call)) continue;
+    const group = `${call} (entrance ${entrance})`;
+    add(ctx, "input", `${file} -> ${group}`, group, n);
+  }
+}
+
 function oneFile(ctx, file, r, watch) {
-  const system = systemOf(ctx.config, file), domain = system ? ctx.config.systems[system].domain ?? null : null, from = { file, system, domain };
+  const system = r.system, domain = system ? ctx.config.systems[system].domain ?? null : null, from = { file, system, domain };
   if (computed(r, ctx.texts[file] ?? "")) ctx.unsure.add(file);
   if (!system) ctx.unnamed.push(file);
   ctx.readers.set(file, r.reader);
@@ -271,6 +298,7 @@ function oneFile(ctx, file, r, watch) {
   if (!watch) {
     if (domain === "rules") ownClock(ctx, file, r);
     changeMarks(ctx, file, r.marks);
+    checkInputs(ctx, file, r);
     testReach(ctx, file, r);
     mayNotRun(ctx, file, r);
   }
@@ -327,9 +355,16 @@ export function codeToRead(texts, watch) {
 // which the selection does not use (#962). Only reach, scripts and unsure are complete under the watch.
 export function survey(texts, config, tests = new Set(), watch = null) {
   const code = codeToRead(texts, watch);
-  const read = { files: code.length, functions: 0, imports: 0, jsx: 0, nowhere: 0, unnamed: 0, systems: Object.keys(config.systems).length, noEntrance: Object.values(config.systems).filter(s => !s.entrance).length };
+  const read = { inputs: 0, inputsMissed: 0, files: code.length, functions: 0, imports: 0, jsx: 0, nowhere: 0, unnamed: 0, systems: Object.keys(config.systems).length, noEntrance: Object.values(config.systems).filter(s => !s.entrance).length };
   const timed = (file, read) => (watch ? watch.timed(file, read) : read());
-  const readOne = file => { const r = reading(file, texts[file], { functions: !watch }); if (!watch) r.marks = marksOf(config, r.comments); delete r.comments; return r; };
+  const readOne = file => {
+    const system = systemOf(config, file), home = system && config.systems[system];
+    const entrance = !watch && !tests.has(file) && home?.domain !== "tests" && home?.entrance !== file && home?.entrance;
+    const r = reading(file, texts[file], { functions: !watch, inputs: Boolean(entrance) });
+    if (!watch) r.marks = marksOf(config, r.comments);
+    delete r.comments;
+    return { ...r, system, entrance };
+  };
   const byFile = new Map((watch ? watch.first(code) : code).map(file => [file, timed(file, () => readOne(file))]));
   const readings = code.map(file => [file, byFile.get(file)]);
   const idx = index(readings, texts), js = manifests(texts);

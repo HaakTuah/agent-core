@@ -67,6 +67,7 @@
     "tests/size-test.mjs": "rest",
     "tests/reading-size-reports-test.mjs": "rest",
     "tests/shape-config-test.mjs": "rest",
+    "tests/shape-input-test.mjs": "rest",
     "tests/shape-breaches-test.mjs": "rest",
     "tests/shape-other-code-test.mjs": "rest",
     "tests/shape-verdict-test.mjs": "rest",

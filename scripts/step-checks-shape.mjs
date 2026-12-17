@@ -3,7 +3,7 @@
 // steps.mjs's `project` reads it and returns the mend, or null where the step is done; a step names the ones it needs,
 // none runs by itself. It reads only. Node's own modules and git only.
 import { offBy, parseBaseline, parseConfig, scanMend, where as shapeAt } from "./shape.mjs";
-import { LANGUAGES, READERS } from "./shape-readers.mjs";
+import { applicableReaders, LANGUAGES, READERS } from "./shape-readers.mjs";
 import { plain } from "./step-checks.mjs";
 import { coreText } from "./own-read.mjs";
 import { parseBounded } from "./guards.mjs";
@@ -41,7 +41,7 @@ const readersNamed = (held, readers) => {
 export function shapeWritten(p) {
   const held = shapeHeld(p);
   if (held.off) return null;
-  return held.mend ?? readersNamed(held, Object.keys(READERS).filter(r => !LATER_READERS.includes(r)));
+  return held.mend ?? readersNamed(held, applicableReaders(held.config).filter(r => !LATER_READERS.includes(r)));
 }
 
 // Whether the shape check's baseline names `reader`, one of its readers on the parser, so that it lists what that reader

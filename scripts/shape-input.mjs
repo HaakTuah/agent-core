@@ -1,0 +1,114 @@
+// Direct reads for tasks/code-shape.md (#1852). Called on the shape reader's bounded tree, never on
+// tokens or source lines. These are API names, not arbitrary objects' methods. Keep the list small:
+// a request alone may only send data, and opening a file may be for writing.
+const FILES = ["readFile", "readFileSync", "read", "readSync", "readv", "readvSync"];
+const MODULES = new Map([
+  ["fs", [...FILES, "promises.readFile"]], ["fs/promises", ["readFile"]],
+  ["ai", ["generateText", "generateObject"]],
+]);
+const DISK = ["ReadAllText", "ReadAllBytes", "ReadAllLines", "ReadLines"].flatMap(n => [n, n + "Async"]);
+const TERMINAL = ["Read", "ReadLine", "ReadKey"];
+const field = (node, name) => node?.childForFieldName(name);
+// Bound every slice independently of nesting (a chain of calls can be as long as the file).
+const short = n => n && n.endIndex - n.startIndex <= 160 ? n.text : "";
+const member = { javascript: "member_expression", python: "attribute", csharp: "member_access_expression" };
+const call = { javascript: "call_expression", python: "call", csharp: "invocation_expression" };
+
+// Only plain, static imports. The binding's position distinguishes it from a parameter or a
+// declaration of the same name. Report the API's name even for an alias.
+function jsImports(node, bind) {
+  const mod = short(field(node, "source")).slice(1, -1).replace(/^node:fs(?=\/|$)/u, "fs");
+  const api = MODULES.get(mod);
+  if (!api || node.children.some(n => n.type === "type")) return;
+  for (const part of node.namedChildren.find(n => n.type === "import_clause")?.namedChildren ?? []) {
+    if (part.type === "identifier" && mod !== "ai") bind(part, mod, api);
+    if (part.type === "namespace_import") bind(part.lastNamedChild, mod, api);
+    if (part.type !== "named_imports") continue;
+    for (const spec of part.namedChildren) {
+      const name = field(spec, "name");
+      if (api.includes(short(name)) && spec.firstChild.type !== "type")
+        bind(field(spec, "alias") ?? name, mod + "." + short(name), [""]);
+    }
+  }
+}
+
+function names(root, lang, allowed) {
+  const apis = new Map();
+  function put(local, name, methods) {
+    for (const suffix of methods) {
+      const tail = suffix ? "." + suffix : "";
+      apis.set(local + tail, name + tail);
+    }
+  }
+  const bind = (node, name, methods) => { if (short(node)) { allowed.add(node.id); put(short(node), name, methods); } };
+  if (lang === "javascript") {
+    for (const name of ["prompt", "fetch"]) put(name, name, [""]);
+    for (const node of root.namedChildren) if (node.type === "import_statement") jsImports(node, bind);
+  } else if (lang === "python") {
+    for (const name of ["input", "open"]) put(name, name, [""]);
+    for (const node of root.namedChildren) if (node.type === "import_statement") {
+      if (short(node) === "import urllib.request") bind(field(node, "name").firstNamedChild, "urllib", ["request.urlopen"]);
+      if (short(node) === "import sys") bind(field(node, "name").firstNamedChild, "sys", ["stdin.read", "stdin.readline", "stdin.readlines"]);
+    }
+  } else csharpNames(root, put, allowed);
+  return apis;
+}
+
+function csharpNames(root, put, allowed) {
+  put("System.IO.File", "System.IO.File", DISK);
+  put("System.Console", "System.Console", TERMINAL);
+  for (const node of root.namedChildren) if (node.type === "using_directive") {
+    if (short(node) === "using System.IO;") put("File", "System.IO.File", DISK);
+    if (short(node) === "using System;") put("Console", "System.Console", TERMINAL);
+    if (!field(node, "name")) for (const id of node.descendantsOfType("identifier")) if (id.text === "System") allowed.add(id.id);
+  }
+}
+
+// For a response or file handle require the read itself: (await fetch(url)).json(),
+// open(path).read(), urllib.request.urlopen(url).read(). Never copy arguments into a finding.
+function handle(fn, lang) {
+  const target = field(fn, "object");
+  if (lang === "python" && target?.type === "call" && ["read", "readline", "readlines"].includes(short(field(fn, "attribute"))))
+    return field(target, "function");
+  if (lang !== "javascript" || target?.type !== "parenthesized_expression") return null;
+  if (!["text", "json", "arrayBuffer", "bytes", "formData", "blob"].includes(short(field(fn, "property")))) return null;
+  const wait = target.firstNamedChild, request = wait?.firstNamedChild;
+  return wait?.type === "await_expression" && request?.type === "call_expression" && field(request, "arguments")?.type === "arguments" ? field(request, "function") : null;
+}
+
+function direct(node, lang, apis, allowed) {
+  if (lang === "javascript" && field(node, "arguments")?.type !== "arguments") return null;
+  const fn = field(node, "function"), via = handle(fn, lang), target = via ?? fn;
+  // A write or another direct use beside a read does not rebind the receiver.
+  const object = field(fn, lang === "csharp" ? "expression" : "object");
+  if (fn?.type === "identifier") allowed.add(fn.id);
+  if (object?.type === "identifier") allowed.add(object.id);
+  const api = apis.get(short(target));
+  if (!api || Boolean(via) !== ["open", "urllib.request.urlopen", "fetch"].includes(api)) return null;
+  let root = target;
+  while (root?.type === member[lang]) root = field(root, lang === "csharp" ? "expression" : "object");
+  if (root?.type !== "identifier") return null;
+  allowed.add(root.id);
+  return { root: root.text, api, line: root.startPosition.row + 1 };
+}
+
+// A second binding anywhere in the file may shadow the import or global. Decline that name
+// altogether, even on an unrelated use we cannot distinguish from another binding.
+export function inputReads(root, lang) {
+  const allowed = new Set(), apis = names(root, lang, allowed), calls = [];
+  if (lang === "python" && root.descendantsOfType("wildcard_import").length) return [];
+  for (const node of root.descendantsOfType(call[lang])) {
+    const read = direct(node, lang, apis, allowed);
+    if (read) calls.push(read);
+  }
+  if (!calls.length) return [];
+  const other = new Set();
+  for (const id of root.descendantsOfType(["identifier", "shorthand_property_identifier_pattern", "type_identifier"]))
+    if (!allowed.has(id.id)) other.add(short(id).replace(/^@/u, ""));
+  const counts = new Map();
+  for (const { root: name, api, line } of calls) if (!other.has(name)) {
+    if (!counts.has(api)) counts.set(api, { count: 0, line });
+    counts.get(api).count++;
+  }
+  return [...counts];
+}

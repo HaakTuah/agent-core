@@ -95,8 +95,9 @@ one declared entrance.
   such data: its builder puts the check at that entrance, and the systems behind it do not check it again. It does not
   mean that floor rule 5 asks less anywhere, nor that data handed on by another system's entrance is checked a second
   time. Reason: checks spread through the code are missed in one place and repeated in the next, and defensive code an
-  agent adds when pushed hides where the data was checked. Held by the reviews; a check, where a language allows one,
-  that only that entrance reads raw input, by nothing yet (#1852).
+  agent adds when pushed hides where the data was checked. Held in part by the shape check for direct reads outside a
+  named entrance (the calls listed in `core/scripts/shape-input.mjs`, tests excluded). Reviews judge other reads,
+  validation and whether it is repeated.
 - **The build draws a boundary where it can** (#310, point 10). By default where the stack's build can refuse an import
   (a package or a project of its own that cannot reference the other), a boundary the config declares is drawn there,
   and the shape check is the fallback where the build cannot. Nothing changes it. The trigger is a system named, or a
