@@ -237,10 +237,15 @@ const commits = {
     write("b.md", split + rule);
     ok(moved(original), "a mention of the source alone cannot establish a split across different titles");
     write("a.md", old.trimEnd() + " Using tests: `tasks/b.md`.\n\n" + stay);
-    ok(check(original) === null, "a split with reciprocal pointers naming the new task keeps its mark");
+    ok(moved(original), "reciprocal pointers establish a split but cannot prove the same scope");
     for (const restriction of [
       split.replace("Read by", "Read only by"),
       split.replace("builders:", "builders if publishing:"),
+      split.replace("builders:", "reviewers:"),
+      split.replace("builders:", "builders when publishing:"),
+      split.replace("builders:", "builders of games:"),
+      split.replace("tests/`.", "tests/` when publishing `packages`."),
+      split.replace("What to run:", "What to run for games:"),
       split.replace("Using tests", "Tests"),
       split.trimEnd() + " Apply to games.\n\n",
       split + "## Private projects\n\n",
@@ -248,6 +253,78 @@ const commits = {
       write("b.md", restriction + rule);
       ok(moved(original), "a changed title or restriction defeats reciprocal pointers: " + restriction.trim());
     }
+
+    write("a.md", old.trimEnd() + " Using tests: `tasks/b.md`.\n\n" + stay.replace("Store", "Keep"));
+    write("b.md", split.replace("builders:", "auditors:") + rule);
+    fs.writeFileSync(path.join(tmp, "core-manifest.md"), manifest);
+    const saved = path.join(tmp, RECORD), reports = path.join(tmp, "docs/audits");
+    fs.mkdirSync(path.dirname(saved), { recursive: true });
+    fs.mkdirSync(reports, { recursive: true });
+    fs.writeFileSync(saved, original);
+    fs.writeFileSync(path.join(reports, day + ".md"), "tasks/a.md: Keep the logs | met | test #17");
+    let refused = "";
+    try { await main(["--recorded"], tmp, day, tmp); } catch (e) { refused = e.message; }
+    ok(refused.includes(key) && fs.readFileSync(saved, "utf8") === original,
+      "a report answering only the remaining rule cannot record an unanswered move to a new audience", refused);
+
+    const suite = "1. **Run tests.** Run the unit suite.\n";
+    const point = "2. **Verify coverage.** Repeat point 1 with coverage enabled.\n";
+    const other = suite.replace("unit", "integration");
+    write("a.md", header + suite + point);
+    write("b.md", header + other);
+    const inOrder = record(day, tmp);
+    write("a.md", header + suite);
+    write("b.md", header + other + point);
+    ok(check(inOrder)?.keys?.join() === "tasks/b.md: Verify coverage",
+      "an unchanged reference to point 1 can name a different suite after a move");
+
+    const wrapped = rule.replace("the suite", "[the test\n  suite](#suite)");
+    const section = "\n## Suite\n\nRun the unit suite.\n";
+    write("a.md", header + wrapped + section);
+    write("b.md", "");
+    const linked = record(day, tmp);
+    write("a.md", "");
+    write("b.md", header + wrapped + section.replace("unit", "integration"));
+    ok(moved(linked), "a local link whose label wraps across lines can resolve differently after a move");
+
+    const kinds = path.join(tmp, "kinds"), map = path.join(tmp, "scripts/moved.json");
+    fs.mkdirSync(kinds);
+    fs.mkdirSync(path.dirname(map));
+    const dest = path.join(kinds, "a.md"), to = "kinds/a.md";
+    const mapText = JSON.stringify({ "tasks/a.md": { to } });
+    const fileKey = "kinds/a.md: Verify coverage";
+    const whole = header + suite + point;
+    write("a.md", whole);
+    write("b.md", "");
+    const previous = record(day, tmp);
+    fs.rmSync(path.join(tasks, "a.md"));
+    fs.writeFileSync(dest, whole);
+    ok(check(previous)?.keys.includes(fileKey), "a folder change alone cannot identify the same module");
+    fs.writeFileSync(map, mapText);
+    ok(check(previous) === null, "a declared whole-file move preserves its audience and local numbered references");
+    const partialFile = JSON.parse(previous);
+    partialFile.read = [];
+    ok(check(JSON.stringify(partialFile))?.keys.includes(fileKey), "a whole file still needs each original reading mark");
+    const ambiguousFile = JSON.parse(previous);
+    ambiguousFile.files.push(ambiguousFile.files[0]);
+    ok(check(JSON.stringify(ambiguousFile))?.keys.includes(fileKey), "ambiguous whole-file evidence covers nothing");
+    fs.writeFileSync(map, JSON.stringify({ "tasks/a.md": { to, also: ["tasks/new.md"] } }));
+    ok(check(previous)?.keys.includes(fileKey), "a split path cannot corroborate a whole-file move");
+    fs.writeFileSync(map, mapText);
+    fs.writeFileSync(dest, whole.replace("unit", "integration"));
+    ok(check(previous)?.keys.includes(fileKey), "even one changed instruction defeats whole-file credit");
+    fs.writeFileSync(dest, whole.replace("Read for", "Read only for"));
+    ok(check(previous)?.keys.includes(fileKey), "a changed reading instruction defeats a mapped move");
+    for (const reference of ["[the tests](./test.md)", "`../test.md`", "the file `test.md`", "the parent folder", "`local/test.md`"]) {
+      const local = whole.replace("the unit suite", reference);
+      fs.rmSync(dest);
+      write("a.md", local);
+      const before = record(day, tmp);
+      fs.rmSync(path.join(tasks, "a.md"));
+      fs.writeFileSync(dest, local);
+      ok(check(before)?.keys.includes(fileKey), "a folder change leaves a relative reference due: " + reference);
+    }
+    fs.rmSync(dest);
 
     const nested = "- **For maintainers only.** Follow the checks.\n  " + rule;
     write("a.md", nested);

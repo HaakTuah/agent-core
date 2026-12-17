@@ -27,14 +27,15 @@ import { markdownSource } from "./markdown.mjs";
 import { installed, load, notInstalled } from "./packages.mjs";
 import { auditsFolder } from "./slots.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
-import { whenOf } from "./reading.mjs";
-import { fingerprint, ROOT, rules, takenRules } from "./rules.mjs";
+import { MODULES } from "./reading.mjs";
+import { movedMap } from "./moved.mjs";
+import { fingerprint, ROOT, ruleKey, rules, takenRules } from "./rules.mjs";
 import { guard, saysMend } from "./mend.mjs";
 import { own } from "./own-mend.mjs";
 
 export const RECORD = "checks/core-reading.json";
 const DAY = /^\d{4}-\d\d-\d\d$/u, MARK = /^[0-9a-f]{12}$/u;
-const MOVE_MARK = /^[0-9a-f]{64}$/u;
+const MOVE_MARK = /^[A-Za-z0-9_-]{43}$/u;
 const markOf = r => fingerprint(`${r.key}\n${r.text}`);
 const calendarDay = day => typeof day === "string" && DAY.test(day) && Number.isFinite(Date.parse(day))
   && new Date(day).toISOString().slice(0, 10) === day;
@@ -44,89 +45,67 @@ function readMoves(entries) {
   const moves = new Map(), origins = new Set();
   if (!Array.isArray(entries)) return moves;
   for (const pair of entries) {
-    if (!Array.isArray(pair) || (pair.length !== 2 && pair.length !== 3)) return new Map();
-    const [origin, ...hashes] = pair;
-    if (typeof origin !== "string" || !MARK.test(origin) || origins.has(origin)) return new Map();
+    if (typeof pair !== "string") return new Map();
+    const [origin, move, extra] = pair.split(":");
+    if (!MARK.test(origin) || !MOVE_MARK.test(move) || extra !== undefined || origins.has(origin) || moves.has(move)) return new Map();
     origins.add(origin);
-    for (const move of hashes) {
-      if (typeof move !== "string" || !MOVE_MARK.test(move) || moves.has(move)) return new Map();
-      moves.set(move, origin);
-    }
+    moves.set(move, origin);
   }
   return moves;
 }
 
-// The record's text read: { day, marks, moves }, false where it is unreadable, null where there is none.
+// The record's text read: { day, marks, moves, files }, false where it is unreadable, null where there is none.
 export function recordOf(text) {
   if (text === null || text === undefined) return null;
   let r;
   try { r = JSON.parse(text); } catch { return false; }
   const ok = calendarDay(r?.day) && Array.isArray(r.read) && r.read.every(m => typeof m === "string" && MARK.test(m));
-  return ok ? { day: r.day, marks: new Set(r.read), moves: readMoves(r.moves) } : false;
+  if (!ok) return false;
+  const files = new Set(Array.isArray(r.files) ? r.files : []);
+  if (files.size !== r.files?.length || [...files].some(f => typeof f !== "string" || !MOVE_MARK.test(f))) files.clear();
+  return { day: r.day, marks: new Set(r.read), moves: readMoves(r.moves), files };
 }
 
-// A reference to the surrounding document or a Markdown link or reference can change what the text means when moved.
-const fileReference = /\b(?:above|below|here|herein|preceding|following|this (?:file|module|page|section|document|chapter))\b|\[[^[\]\n]*\](?!\(https?:\/\/)/iu;
+// The target of a local reference may change after a move. Treat brackets as possible
+// Markdown links even across lines, without trying to resolve them in a different file.
+const fileReference = /\[|\b(?:above|below|here|herein|previous|preceding|following|this (?:file|module|page|section|document|chapter)|(?:points?|rules?|steps?|sections?|items?|paragraphs?) #?\d+)\b/iu;
 
-// A split can retitle a task. Accept that only when the surviving source names the destination
-// by its title and path, and the destination points back. The old title and source path are
-// bound into the mark. Only a reader list with explicit routes and an optional task pointer
-// qualifies, never arbitrary prose starting with "Read".
-const conditional = /\b(?:if|unless|except|only|never|excluding)\b/iu;
-function taskRoute(r) {
-  if (!r.file.startsWith("tasks/")) return null;
-  const [title, ...rest] = r.placement[0].split("\n");
-  if (!title.startsWith("# ") || rest.some(line => line.startsWith("#"))) return null;
-  const [read, ...prose] = rest.join(" ").split(". ");
-  if (!/^Read (?:by [^.:]+: |for )the (?:kinds?|paths?) `/u.test(read) || conditional.test(read)) return null;
-  const route = whenOf(read);
-  if (!route || !(route.kinds.length || route.paths.length) || !/`\.?$/u.test(read)) return null;
-  // Keep other prose, including an extra restriction in the opening paragraph. A pointer
-  // must occupy its own sentence, ending in a task path.
-  const refs = [];
-  const context = prose.filter(sentence => {
-    if (!sentence.startsWith("What ") || conditional.test(sentence)) return true;
-    const links = sentence.split("; ").map(part => /^[^.`]+[(:] ?`(tasks\/[a-z0-9-]+\.md)`\)?\.?$/u.exec(part));
-    if (links.some(link => !link)) return true;
-    refs.push(...links.map(link => link[1]));
-    return false;
-  });
-  return { file: r.file, title: title.slice(2), refs, context };
+// Even identical text can refer to something else in a different folder. Treat links,
+// bare file names and paths outside the core's established root folders as ambiguous.
+const folderReference = /\[|\\|\.\/|\b(?:href|src|relative|sibling|directory|folder)\b|(?:^|[^\w./-])[\w-]+\.[a-z]+\b/iu;
+const rooted = /^(?:core|core-changes|floor|kinds|roles|scripts|setup|tasks|tests|tools)\//u;
+function portable(text) {
+  if (!text || folderReference.test(text)) return false;
+  return !text.split(/[^\w./-]+/u).some(word => word.includes("/") && !rooted.test(word));
 }
 
-function splitSource(all, route) {
-  const sources = [];
-  for (const from of route.refs) {
-    const source = all.find(r => r.file === from);
-    if (from === route.file || !source?.placement) continue;
-    const [title, ...text] = source.placement[0].split("\n");
-    if (!title.startsWith("# ")) continue;
-    const pointer = ": `" + route.file + "`";
-    const names = text.join(" ").replace(/\.$/u, "").split(/[.;] /u).filter(p => p.endsWith(pointer));
-    if (names.length === 1 && names[0].slice(0, -pointer.length).toLowerCase() === route.title.toLowerCase()) {
-      sources.push([from, title.slice(2)]);
-    }
-  }
-  return sources.length === 1 ? sources[0] : null;
-}
-
-const digest = fields => createHash("sha256").update(JSON.stringify(fields)).digest("hex");
-function moveMarks(all, recording = false) {
+const digest = fields => createHash("sha256").update(JSON.stringify(fields)).digest("base64url");
+function evidence(all) {
   const counts = new Map();
   const texts = all.map(r => fingerprint(r.text));
   for (const text of texts) counts.set(text, (counts.get(text) ?? 0) + 1);
-  const moves = new Map();
+  const moves = new Map(), files = new Map();
   for (const [i, r] of all.entries()) {
-    if (counts.get(texts[i]) !== 1 || !r.placement || fileReference.test([r.text, ...r.placement].join("\n"))) continue;
-    const marks = [digest([path.posix.dirname(r.file), r.text, r.placement])];
-    const route = taskRoute(r);
-    if (route) {
-      const source = recording ? [r.file, route.title] : splitSource(all, route);
-      if (source) marks.push(digest([source, route.context, r.text, r.placement.slice(1)]));
-    }
-    moves.set(r, marks);
+    if (counts.get(texts[i]) !== 1) { files.set(r.file, null); continue; }
+    const folder = path.posix.dirname(r.file);
+    if (!files.has(r.file) && MODULES.includes(folder)) files.set(r.file, portable(r.document) ? r.document : null);
+    if (!r.placement || fileReference.test([r.text, ...r.placement].join(" ").replace(/\s+/gu, " "))) continue;
+    moves.set(r, digest([folder, r.text, r.placement]));
   }
-  return moves;
+  return { moves, files: new Map([...files].filter(([, text]) => text)) };
+}
+
+// An explicit, unsplit move between module folders can preserve the entire document,
+// including local points. Its basename determines the manifest's exclusions.
+function originals(files, record, root) {
+  const from = new Map();
+  if (!record.files.size) return from;
+  for (const [old, { to, apart, also }] of Object.entries(movedMap(root))) {
+    if (!files.has(to) || apart.length || also.length || !MODULES.includes(path.posix.dirname(old))) continue;
+    if (path.posix.basename(old) !== path.posix.basename(to)) continue;
+    if (record.files.has(digest([old, files.get(to)]))) from.set(to, from.has(to) ? null : old);
+  }
+  return from;
 }
 
 const readingRules = (root = ROOT) => rules(root, { withPlacement: true });
@@ -138,16 +117,20 @@ export function due(manifest, text, root = ROOT) {
   const record = recordOf(text);
   if (record === null) return { whole: true, why: `no reading of the project against the core is recorded (\`${RECORD}\`)` };
   if (record === false) return { whole: true, why: `\`${RECORD}\` cannot be read as JSON with a "day" (YYYY-MM-DD) and a list "read" of marks` };
-  const keys = uncovered(readingRules(root), manifest, record);
+  const keys = uncovered(readingRules(root), manifest, record, root);
   return keys.length ? { day: record.day, keys } : null;
 }
 
-function uncovered(all, manifest, record) {
+function uncovered(all, manifest, record, root) {
   const taken = takenRules(all, manifest);
   if (!record) return taken.map(r => r.key);
-  const moves = record.moves.size ? moveMarks(all) : new Map();
-  return taken.filter(r => !record.marks.has(markOf(r))
-    && !moves.get(r)?.some(mark => record.marks.has(record.moves.get(mark)))).map(r => r.key);
+  const { moves, files } = evidence(all);
+  const from = originals(files, record, root);
+  return taken.filter(r => {
+    if (record.marks.has(markOf(r)) || record.marks.has(record.moves.get(moves.get(r)))) return false;
+    const old = from.get(r.file);
+    return !old || !record.marks.has(markOf({ key: ruleKey(old, r.lead), text: r.text }));
+  }).map(r => r.key);
 }
 
 // What is due, in words a session acts on with no rule file open; null where nothing is. `copy`, the copy's path.
@@ -166,8 +149,10 @@ export function record(day = today(), root = ROOT) {
 const today = () => new Date().toISOString().slice(0, 10);
 function snapshot(day, all) {
   const marks = [...new Set(all.map(markOf))].sort();
-  const moves = [...moveMarks(all, true)].map(([r, hashes]) => [markOf(r), ...hashes]).sort();
-  return `${JSON.stringify({ day, read: marks, moves }, null, 2)}\n`;
+  const { moves: rules, files: documents } = evidence(all);
+  const moves = [...rules].map(([r, hash]) => markOf(r) + ":" + hash).sort();
+  const files = [...documents].map(entry => digest(entry)).sort();
+  return `${JSON.stringify({ day, read: marks, moves, files }, null, 2)}\n`;
 }
 
 // The path of `file` under `cwd`, where neither it nor a folder on its way is a link and, where it stands, it is a plain
@@ -250,20 +235,20 @@ export function writeRecord(cwd, contents) {
 }
 
 // What the command prints, run in `cwd` with `args`; it writes the record with --recorded.
-export async function main(args, cwd = process.cwd(), day = today()) {
+export async function main(args, cwd = process.cwd(), day = today(), root = ROOT) {
   const read = f => { const at = plain(f, cwd); return fs.existsSync(at) ? readOwn(at, { root: cwd, bound: READ_MOST, linked: false }) : null; };
   const manifest = read("core-manifest.md");
   if (manifest === null) return "No core-manifest.md here: the core's own repository takes no copy, so it is read against nothing (#259 is its reading); run this from a project's root.";
   if (args[0] === "--recorded") {
     // Use the same copy for the keys checked and the marks written.
-    const all = readingRules(), keys = uncovered(all, manifest, recordOf(read(RECORD)));
+    const all = readingRules(root), keys = uncovered(all, manifest, recordOf(read(RECORD)), root);
     if (!keys.length) return "No reading is due. The record is unchanged.";
     await checkReport(cwd, manifest, day, keys);
     writeRecord(cwd, snapshot(day, all));
     return `${RECORD}: the reading of today is recorded, marking every rule of the copy.`;
   }
-  if (args[0] === "--rules") return takenRules(rules(), manifest).map(r => r.key).join("\n");
-  return said(due(manifest, read(RECORD)), copyOf(cwd)) ?? "No reading of the project against the core is due: every rule it takes is covered by one.";
+  if (args[0] === "--rules") return takenRules(rules(root), manifest).map(r => r.key).join("\n");
+  return said(due(manifest, read(RECORD), root), copyOf(cwd)) ?? "No reading of the project against the core is due: every rule it takes is covered by one.";
 }
 
 if (guard(import.meta.url)) {

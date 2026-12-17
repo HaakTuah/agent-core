@@ -125,7 +125,11 @@ function placeOf(file, lines, b) {
 // those lines, and the rest read apart, after the own text's rules; a rule whose named rule stands nowhere in the own
 // text, the rule it was moved out of hidden too, is read apart with that rest.
 export function rulesWithHidden(file, own, hidden, options) {
-  if (hidden === null) return own === null ? [] : rulesOf(file, own, options);
+  if (hidden === null) {
+    const found = own === null ? [] : rulesOf(file, own, options);
+    if (options?.withPlacement) for (const r of found) r.document = own;
+    return found;
+  }
   if (own === null) return rulesOf(file, hidden);
   const lines = linesOf(own), { back: left, rest } = marked(file, linesOf(hidden));
   // (one placed may be the rule another names, so each pass places what it can, until a pass places nothing)
