@@ -46,6 +46,7 @@ import { privateOf } from "./host-private.mjs";
 import { OWN as OWN_HOLDERS } from "./holders-own.mjs";
 import { call as callOf, configs, plain, project } from "./steps.mjs";
 import { ownPaths, shapeBaseline } from "./kit-paths.mjs";
+import { issueForms } from "./issue-forms.mjs";
 import { BLOCKS, SKILLS, partIn, partOf, whole } from "./core-owned.mjs";
 import { coreFiles, skillAt } from "./kit-skills.mjs";
 import { readOwn } from "./own-read.mjs";
@@ -208,7 +209,7 @@ export function differences(p, kit, older = []) {
   // (a check's config that a workflow names only when it runs is compared nowhere: said, so no comparison goes missing
   // unsaid)
   const out = configs(p).unread.map(why => plain(why, p.root));
-  for (const [to, want] of kit) {
+  for (const [to, want] of issueForms(p, kit, older).compare) {
     const declared = p.differences.some(l => l.includes(`"${to}"`));
     if (SKIPPED.has(to) || (declared && !BLOCKS.includes(to))) continue;
     const text = p.read(to);

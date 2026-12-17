@@ -48,6 +48,7 @@ import { everyInstall, guardedStep } from "./packages.mjs";
 import { MODULES } from "./reading.mjs";
 import { plainEnv, untar } from "./releases.mjs";
 import { started } from "./started.mjs";
+import { issueForms, reportForms } from "./issue-forms.mjs";
 import { converged } from "./core-owned.mjs";
 import { privateOf } from "./host-private.mjs";
 import { guardProcess, guardedEnv } from "./revision.mjs";
@@ -311,12 +312,14 @@ function init(argv) {
   const read = name => { try { return raw(["show", `${pin}:${TEMPLATES}/${name}`], ROOT); } catch { return fail(`${pin} holds no ${TEMPLATES}/${name}: take a commit of the core that has the starter kit`); } };
   // (each tool's file for a module read on need, from the core's own files at the pin; #1116, point 1)
   const listAt = folder => { try { return git(["ls-tree", "--name-only", `${pin}:${folder}`], ROOT).split("\n").filter(n => n.endsWith(".md")).map(n => `${folder}/${n}`); } catch { return []; } };
-  const out = files(o, pin, moduleNames, read, { list: listAt, read: f => raw(["show", `${pin}:${f}`], ROOT) });
+  const kit = files(o, pin, moduleNames, read, { list: listAt, read: f => raw(["show", `${pin}:${f}`], ROOT) });
+  const forms = issueForms({ root: here, files: held }, kit), out = forms.write;
   const kinds = KINDS_HEADER.exec(out.find(([to]) => to === "core-manifest.md")?.[1]);
   if (kinds) console.log(`${kinds[0]}${o.writers ? "" : " No host writer count given (--writers), so teams is not inferred."}`);
-  refuseTaken(here, out);
+  refuseTaken(here, kit);
   const empty = unheld(here);
   sayLeft(o, pin, out, writeKit(o, here, pin, out));
+  reportForms(forms);
   if (!o.noVerdict) verdict(here, empty);
 }
 

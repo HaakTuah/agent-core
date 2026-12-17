@@ -57,6 +57,7 @@ import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
 import { TOOL_FOLDERS, toolSigns } from "./manifest-reads.mjs";
+import { issueForms, kitForm, reportForms } from "./issue-forms.mjs";
 import { shown } from "./step-checks.mjs";
 guardProcess();
 
@@ -93,7 +94,11 @@ const outside = to => { try { inside(to, "the path"); return false; } catch { re
 // copies, description, signature and NuGet calls that the one job folds.
 export function plan(p, kit, older = [], { first = false, exists = f => fs.existsSync(path.join(p.root, f)), leads = g => (g.startsWith(copyAt(p)) ? leadsFrom(g.slice(copyAt(p).length)).map(t => `${copyAt(p)}${t}`) : []) } = {}) {
   const write = [], left = [], stubs = new Map();
-  for (const [to, want] of kit) {
+  const forms = issueForms(p, kit, older);
+  for (const to of forms.project.filter(kitForm)) {
+    if (!p.differences.some(l => l.includes(`"${to}"`))) left.push({ to, why: "is not the core's. The project keeps its own issue forms" });
+  }
+  for (const [to, want] of forms.write) {
     if (p.differences.some(l => l.includes(`"${to}"`))) continue;
     if (!first && !whole(to) && !BLOCKS.includes(to)) continue;
     if (outside(to)) { left.push({ to, why: "lies outside the project, where the manifest places it: never written" }); continue; }
@@ -107,7 +112,7 @@ export function plan(p, kit, older = [], { first = false, exists = f => fs.exist
     if (r.text !== undefined) write.push({ to, text: r.text });
     if (r.left) left.push({ to, why: r.left });
   }
-  return { write, remove: [...dropping(p, kit, older, write, left), ...gone(p, kit, older, linked), ...unused(p, kit, older, left)], left };
+  return { write, forms, remove: [...dropping(p, kit, older, write, left), ...gone(p, kit, older, linked), ...unused(p, kit, older, left)], left };
 }
 
 // The text of an existing plain file considered for removal, or null where it is missing or unreadable.
@@ -226,12 +231,13 @@ function run(argv) {
   const { kit, before } = kits(p, older, k);
   const out = kit.map(([to]) => to).filter(outside);
   if (out.length) { for (const to of out) console.error(own`FAIL ${to}, where core-manifest.md places a file the kit writes, lies outside the project. Mend: name a path inside the project in that row; the process wrote nothing.`); process.exitCode = 1; return; }
-  const { write, remove, left } = plan(p, kit, before, { first: argv.includes("--first") });
+  const { write, remove, left, forms } = plan(p, kit, before, { first: argv.includes("--first") });
   const writing = argv.includes("--write");
   if (writing) applied(root, write, remove);
   console.log(write.length ? `The core's files and parts ${writing ? "written" : "to write (--write writes them)"} (\`core/scripts/converge.mjs\`): ${write.map(w => w.to).join(", ")}.` : "The core's files and parts are as the core writes them (`core/scripts/converge.mjs`): nothing to write.");
   if (remove.length) console.log(`The core's files its kit no longer writes for this project, ${writing ? "taken out" : "to take out (--write takes them out)"}: ${remove.map(r => r.to).join(", ")}.`);
   if (left.length) console.log(`Left as the project's, each a difference the manifest's "Differences" declares on the owner's word or a task the project's agents take:\n${left.map(l => `- ${l.to} ${l.why}`).join("\n")}`);
+  reportForms(forms);
   const tools = toolsRead(p, [...remove, ...left]);
   if (tools.length) console.log(`What the process read of each tool whose own parts the kit writes only where the project uses it (\`core/scripts/manifest-reads.mjs\`, \`toolSigns\`):\n${tools.join("\n")}`);
 }

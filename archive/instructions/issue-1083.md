@@ -11,3 +11,4 @@ The index, and how an item is written: `archive/instructions.md`.
      reason: a release asked 63 things of each project, 19 of them workflow changes each with two security reviews,
      built by hand from the notes, and a project of another owner held 25 differences from what the kit writes for a
      new one. It stands behind "One process takes the core in" in `AGENTS.md` and floor rule 8's pure sync.
+     Changed by: #2371.

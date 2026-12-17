@@ -36,6 +36,10 @@ taken by the sync, run from the same clone (the core's `core-changes/projects.md
 is staged and not committed, so the first PR shows it whole. The templates and the copy are both read from the commit
 the clone stands on, never from an edit not yet committed there.
 
+If the project has its own Markdown or YAML issue templates under `.github/ISSUE_TEMPLATE/`, the kit
+and sync leave that folder alone. A picker config alone does not count. The sync step checks the
+[headings on the project's forms](sync-notes/920-the-project-s-own-issue-forms.md).
+
 Replace `release-N` with the newest release tag. This keeps the script, templates and copy at the same
 release. The core owner's own projects follow `main` by default and can omit `--branch release-N`.
 See [what a project follows](reference-adoption.md#what-a-project-follows) for overrides.

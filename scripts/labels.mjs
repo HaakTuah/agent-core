@@ -48,6 +48,7 @@ import { KINDS, LABEL, kindOf } from "./outcomes.mjs";
 import { readPages } from "./gh-pages.mjs";
 import { broughtBy } from "./review-record.mjs";
 import { sinceIncluding, timeOf } from "./moment.mjs";
+import { TEMPLATE_MOST } from "./issue-forms.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { ownerOf } from "./releases.mjs";
 import { VERDICT, byAgent, verdict } from "./stand-in-record.mjs";
@@ -94,7 +95,7 @@ const heading = l => {
 const headings = body => lines(body).map(heading).filter(Boolean);
 export const strayViews = body => headings(body).filter(h => /\bviews?\b/i.test(h) && h !== LIST.headings.view);
 // A heading as the template check compares it: its case, its spaces and a colon at its end left aside.
-const norm = h => h.toLowerCase().replace(/\s+/g, " ").replace(/:$/, "").trim();
+export const norm = h => h.toLowerCase().replace(/\s+/g, " ").replace(/:$/, "").trim();
 // The kinds of issue whose template's headings and assignee are read (roles/shared/inbox.md, "Issues are the way in").
 export const TEMPLATED = ["enhancement", "bug"];
 
@@ -105,7 +106,7 @@ export const TEMPLATED = ["enhancement", "bug"];
 // why (no plain file, longer than TEMPLATE_MOST, front matter not closed or no YAML it reads, labels neither a text nor a list of names, the YAML package not
 // installed), which the check names so that no template's issues go unasked in silence. A folder that is not there
 // gives none, so no heading is asked.
-export const TEMPLATE_MOST = 64 * 1024;
+export { TEMPLATE_MOST };
 export function templatesIn(dir = ".github/ISSUE_TEMPLATE") {
   const labels = new Map(), prompts = new Map(), unread = [];
   let entries = [];
@@ -142,6 +143,10 @@ function templateOf(dir, d) {
   if (!d.isFile()) return { why: "no plain file" };
   const at = `${dir}/${d.name}`, text = ownText(at, { root: dir, bound: TEMPLATE_MOST, linked: false });
   if (text === null) return { why: (fs.statSync(at, { throwIfNoEntry: false })?.size ?? 0) > TEMPLATE_MOST ? `longer than ${TEMPLATE_MOST} bytes` : "it could not be read" };
+  return markdownTemplate(text);
+}
+
+export function markdownTemplate(text) {
   const all = text.replace(/^\uFEFF/, "").split(/\r?\n/);
   const body = (labels, from) => { const text = all.slice(from).join("\n"); return { labels, headings: headings(seen(text)).map(norm), replay: under(text, LIST.headings.replay) }; };
   if (all[0]?.trimEnd() !== "---") return body([], 0);
@@ -157,7 +162,7 @@ function templateOf(dir, d) {
 
 // The label names a template's front matter, as YAML read it, gives (templateOf), in lower case: none where it has no
 // key labels or a bare one, a text split at commas or a list of texts; null where they are in neither form.
-function labelsOf(read) {
+export function labelsOf(read) {
   const given = read && typeof read === "object" && !Array.isArray(read) && Object.hasOwn(read, "labels") ? read.labels ?? [] : [];
   const list = typeof given === "string" ? given.split(",") : given;
   if (!Array.isArray(list) || list.some(n => typeof n !== "string")) return null;
