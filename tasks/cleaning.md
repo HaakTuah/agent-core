@@ -86,8 +86,9 @@ Issue numbers refer to agent-core.
     13. Which interfaces, layers or generics have a single use outside a declared boundary, and which behaviours are
        spread over a chain of classes ("No layer without a second use", "Calls go one way through a hierarchy")?
   - **A limit on its own proposals:** beyond the auditor's, it proposes one too where a finding costs work today.
-  - The tests are audited by the same reader. Where the project names a *mutation tool*, the session that takes the
-    audit's task runs it on the whole codebase, outside the suite and on a machine where the project's tests may run
+  - The audit includes the tests, read by the same reader. The one condition that changes it is that the project
+    names a *mutation tool*. Then the session that takes the audit's task also runs that tool on the whole codebase,
+    outside the suite and on a machine where the project's tests may run
     (floor rule 18), with `core/scripts/strength.mjs --whole`, which writes the tests' strength baseline in the same
     pull request, one that changes no code or test; the reader reads its number beside the last one's
     (`tasks/test-strength.md`, #253). That session runs `core/scripts/test-record.mjs` too, with a whole run's report
@@ -100,9 +101,10 @@ Issue numbers refer to agent-core.
   whose dose it is to change. Reason: what was measured was fixed and what was judged had no standard, so two audits
   could not be compared; checks piled on make code harder to change; a description a change missed stays untrue until
   someone happens to read it; and code written before "A job a maintained package does is done by it"
-  (`tasks/code-shape.md`) was asked by nothing whether something maintained does its job. Held by the
-  scheduled look, whose issue for an audit says this brief, and by the reviews of the pull request that holds the
-  report, which read that each question is answered on the scale.
+  (`tasks/code-shape.md`) was asked by nothing whether something maintained does its job. Held in part by
+  `core/scripts/shape.mjs`, which checks a new audit record for its dated report and, where it can identify the
+  scores, checks each question against the scale, by the scheduled look, which gives this brief in the audit issue,
+  and by the reviewers, who read each answer and its evidence.
 - **A sweep's scope is read, not listed**. By default an issue names what it covers. The one condition that
   changes it: an issue asks something of every or all of a kind (an inventory, an audit, a sorting, a check of each
   file), a *sweep*. The trigger is such an issue written: whoever writes it names the source a script counts that kind

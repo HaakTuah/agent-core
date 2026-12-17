@@ -65,7 +65,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      `scripts/shape-files.mjs`, a link or what lies under one as no file, and each file of code by its reader through
      `scripts/shape-readers.mjs`: `scripts/code-shape.mjs`, `scripts/shape-csharp.mjs` and `scripts/shape-python.mjs`,
      and on the parser `scripts/javascript-functions.mjs`, `scripts/csharp-tree.mjs` and `scripts/python-tree.mjs`,
-     none of it run), the strength check's extra trials in the core (`scripts/strength.mjs` with
+     none of it run, and on a new audit its dated report through `scripts/audit-record.mjs`,
+     as text only), the strength check's extra trials in the core (`scripts/strength.mjs` with
      `scripts/strength-cases.mjs` and `scripts/strength-branches.mjs`, which read changed JavaScript and workflow
      lines, changing a workflow only for the two named tests that read it as text and still match the base),
      and the rule
@@ -86,7 +87,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      (`scripts/tree-walk.mjs`), while of JavaScript and TypeScript it gives the parser nothing, reading their imports
      without it; and of each file of code the shape check reads, those limits of its readers, with 500,000 characters
      of JavaScript or TypeScript, past which the parser tells none of its functions, and 64 MB of the file, past which it
-     fails with its mend, and none in count, since every file its config names is read; of the extra trials, 1,048,576
+     fails with its mend, and none in count, since every file its config names is read; one new audit report of
+     at most 1,048,576 bytes through no link; of the extra trials, 1,048,576
      bytes per regular file through no link, 262,144 characters per workflow, the shape check's JavaScript limits
      (500,000 characters, 2 s to parse, 250,000 nodes), past any of which that file is left out, 15 s shared across
      trials with at most 3 s per test invocation and 100 locations shown; and of all the files a pull request changes together, 4,000,000 characters and 1.5 s of reading, of any
@@ -103,7 +105,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      of two that change one file (`scripts/look-order.mjs`, which reads too the description of each open pull request of the repository's own branches, for the three issues it names at most, and the name of the branch each merges into, quoted and made plain too and never read, run or followed, and the default branch's, which it compares) takes as names alone, quoted and made plain and never read, run or followed, 256 MB of an
      answer, and a list of 3,000 files or more, which GitHub may cut, not read, the reading said unread; hostile tests: a file for each reader, `tests/hostile-pr-changes-pure-sync-test.mjs`, `tests/hostile-pr-changes-comment-only-test.mjs`, `tests/hostile-pr-changes-select-test.mjs`, `tests/hostile-pr-changes-copy-tree-test.mjs`, `tests/hostile-pr-changes-manifest-differences-test.mjs`, `tests/hostile-pr-changes-read-total-test.mjs`, `tests/hostile-pr-changes-reading-test.mjs` and `tests/hostile-pr-changes-shape-test.mjs`, for the
      shape check's readers' own limits (a file past the largest, a tree past its nodes, a grammar past its time, a file that never closes)
-     `tests/code-shape-functions-test.mjs`, `tests/shape-readers-csharp-test.mjs` and `tests/shape-readers-python-test.mjs`, for the
+     `tests/code-shape-functions-test.mjs`, `tests/shape-readers-csharp-test.mjs` and `tests/shape-readers-python-test.mjs`,
+     for the audit report `tests/dose-test.mjs` and `tests/audit-record-test.mjs`, for the
      rules file and the config `tests/select-test.mjs`, for C# `tests/select-csharp-held-test.mjs`,
      `tests/select-csharp-msbuild-test.mjs`, `tests/select-csharp-unsure-test.mjs` and, timed,
      `tests/select-csharp-slow-test.mjs`, for the entries' numbers, `tests/pr-description-entries-test.mjs`, and for the look's reader

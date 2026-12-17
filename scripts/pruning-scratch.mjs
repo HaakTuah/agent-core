@@ -21,4 +21,5 @@ export const p = [
     merged: 40, picked: { "tasks/a.md": 2, "tasks/b.md": 5 }, bugs: { "scripts/c.mjs": [7], [testOf("scripts/a.mjs")]: [8, 9] }, rounds: { [loud.key]: 3 }, prevented: { [own.key]: 1 },
     checks: { ".github/workflows/own.yml#C": { seconds: 4 }, ".github/workflows/tests.yml#A and B": { seconds: 9 } } },
 ];
-export const cases = [{ name: "c-case", holds: [passed.key] }, { name: "d-case", holds: [still.key] }, { name: "e-case", holds: [unreached.key] }];
+// The move, removal and age fixtures have independent staged evidence. Silence alone cannot decide them.
+export const cases = [{ name: "c-case", inPart: [], holds: [passed.key, quiet.key, agents.key, young.key, unknown.key] }, { name: "d-case", holds: [still.key] }, { name: "e-case", holds: [unreached.key] }];

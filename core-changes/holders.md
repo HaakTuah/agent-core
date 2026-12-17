@@ -142,22 +142,27 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   --due --model <its id>`), the session that takes the report runs each staged case with the rules it holds taken out
   (`scripts/pruning.mjs --set`, then `--read` only for a run qualified under "Proven by the staged cases, tool by tool").
   It records counts (`--record`) in a separate PR and posts the `node scripts/pruning.mjs` list on the report.
-  The list answers three questions of each rule of the floor, the modules, `AGENTS.md`
-  and `core-changes/`, each from a record, never a guess: does it change what
-  happens (its staged case fails without it, a step for its check failed on a pull request in any counted span since the core's
-  start, or an issue marked `correction` names it on a line `Rule:` as one that would have prevented it, a record that
-  can say yes but never alone a no); does it reach the session when its case comes up (read at a
-  start, picked for the task by `scripts/reading.mjs`, said by a hook at the action, or by a check's failure that names
-  the mend), a rule that reaches no one at its moment changing nothing; and what it costs where it lives (the bytes read
-  at a role's start, those read on need times how often its file was picked, its check's run time, the bugs filed
-  against its check, script or test since the last pruning, and the review rounds its findings caused).
+  The list answers three questions from records for every floor, module, `AGENTS.md` and `core-changes/` rule.
+
+  Does it change what happens? A case failing without it, a failed step for its check on a core PR in
+  any counted span or a `correction` naming it as preventive on a `Rule:` line counts for yes.
+  A no needs whole coverage and every case passing without it. Silence alone needs proof the check
+  enforced the whole requirement or prohibition on core PRs. Step names and timings cannot show that.
+  An exemption can work without a failure.
+
+  Does it reach the session when needed? At a start, via `scripts/reading.mjs` for the task, a hook
+  at the action or a failed check naming the mend. A rule reaching no one then changes nothing.
+
+  What does it cost? Bytes at a role's start or on need times file picks, check runtime, bugs filed
+  against the check, script or test since the last pruning and review rounds its findings caused.
+
   A rule that changes what happens and reaches the session stays however rarely it fires. Make a costly one cheaper
   by moving it from a start to reading on need or making its text a check or hook that says the mend. List a rule
   read on need whose check costs with its numbers and weigh the check as "The checks are watched for what they cost" says.
   A rule that changes nothing goes in two steps. From a start it moves to reading on need. From there it goes only
   where nothing changed after its move, archived with reason and last numbers, free to return. Leave a rule unjudged
   below twenty merged pull requests since it joined ("too early") or if its record cannot answer the first question,
-  as with a rule held by no check or staged case and named by no correction.
+  naming each gap. Keep rules whose move or removal depends on missing evidence.
   Judge guards against rare and severe harm (the floor and rules whose number says so) by staged case alone.
   Within those limits, weigh keeping, changing and removing a rule or check on the same evidence in the note.
   Separate intervention from the intended benefit. Use available staged outcomes with and without the rule

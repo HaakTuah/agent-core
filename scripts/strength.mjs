@@ -38,6 +38,8 @@
 // This file is where the check runs on a project: its rows, config and code, the tool, the command line. What a
 // report holds is strength-report.mjs, and the verdict on a run, with the baseline's kinds, strength-verdict.mjs.
 // In the core alone, the change is tried also by strength-cases.mjs (#1968), reported apart from that verdict.
+import { baselineOf, toolOf, ROW } from "./audit-record.mjs";
+export { baselineOf, toolOf };
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -48,7 +50,7 @@ import { asText, logged, loggedAlone, parseBounded, withoutMark } from "./guards
 import { ownParts } from "./own-mend.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { pathIn } from "./reading.mjs";
-import { notLinked, outsideCopy, parseBaseline, parseConfig, rowToken, where } from "./shape.mjs";
+import { notLinked, outsideCopy, parseBaseline, parseConfig, where } from "./shape.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess, REVISION, SAFE as GIT_SAFE } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -65,7 +67,6 @@ const BASELINE = 64 * MIB;
 const SAFE = [...GIT_SAFE, "-c", "core.quotePath=false"];
 const git = (args, cwd) => gitExec([...SAFE, ...args], { cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
 const tolerant = read => { try { return read(); } catch { return null; } };
-const ROW = "*mutation tool*";
 
 // A file of the project's, read and written through no link (shape.mjs, notLinked): its path, or a refusal.
 export const unlinked = file => { try { return notLinked(file); } catch (e) { const { what, mend } = ownParts(e.message); return refuse(what, mend ?? "make it a plain file of the project's own"); } };
@@ -79,17 +80,6 @@ export function rulesHere(root = ".") {
   }
   return { text: "", home: "core/" };
 }
-
-// The row that names the mutation tool: { command } (its words), { none } (the reason given), or null where there is
-// no row. The command is the row's first text in backticks.
-export function toolOf(rules) {
-  const token = rowToken(rules, ROW);
-  if (!token?.said) return null;
-  return token.said === "none" ? { none: token.reason } : { command: token.said.split(/\s+/u) };
-}
-
-// Where the baseline stands: beside the shape check's.
-export const baselineOf = config => path.posix.join(path.posix.dirname(config.baseline), "strength-baseline.json");
 
 // A file's name from the diff's "+++ " header (the text after it): its quotes and escapes undone (git-path.mjs), the
 // "b/" before the name gone.

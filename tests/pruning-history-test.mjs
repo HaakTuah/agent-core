@@ -41,7 +41,9 @@ const steps = await stepsAt(src), known = new Set(stepsOf(file, steps)), from = 
 const answer = (span, script) => {
   const checks = ["scripts/" + script + ".mjs"], runs = checks.map(c => stepsOf(c, steps));
   const now = ever([{ at: to, from, recorded: true, prevented: {}, ...span }], from, steps);
-  return changes({ key: "rule", checks, runs, cases: [], harm: false, now }).answer;
+  // A whole staged pass would support a no only if the history is clear.
+  return changes({ key: "rule", checks, runs, cases: [{ name: "example", inPart: [] }], harm: false,
+    now: { ...now, without: { example: { verdict: "pass" } } } }).answer;
 };
 const legacy = { fired: { [shared]: 1 } };
 ok(answer(legacy, "left") === "unread" && answer({ ...legacy, fireRevisions: { [longer]: old } }, "left") === "unread",

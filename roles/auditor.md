@@ -11,15 +11,18 @@ Cited issues are in agent-core.
 
 **It reads, and changes nothing** (#464, point 7). By default the session that takes a reading's task starts the
 auditor fresh, a session that wrote none of what it reads, and the auditor answers: it mends, commits and files
-nothing, and the session that started it does what the answers ask. It does not mean that an auditor reviews a change:
+nothing, and the session that started it does what the answers ask. Nothing changes it.
+It does not mean that an auditor reviews a change:
 a reviewer judges one pull request, an auditor reads what stands. Reason: a reader who built the thing reads its
-intent, and one who mends it stops reading. Held by nothing yet: who started a reader leaves no mark a check reads.
+intent, and one who mends it stops reading. Held in part by `core/scripts/shape.mjs`, which checks the files changed
+with a new cleaning audit record but cannot tell who started the reader or made the changes.
 
 **Each answer has its evidence, on a fixed scale** (#464, point 7). By default the auditor gives each answer with its
 evidence (a file, a count, a pull request) and on the scale its brief names, the same at every reading of its kind,
 so that two readings can be set side by side. Nothing changes it. Reason: what was judged had no standard.
-Held in part by `core/scripts/core-reading.mjs` for the reading against the core. The reviews judge
-the evidence and other readings.
+Held in part by `core/scripts/shape.mjs` for identifiable scores in a new cleaning audit and by
+`core/scripts/core-reading.mjs` for the scale and presence of evidence on each due rule in a reading
+against the core. Reviewers judge the evidence and ambiguous audit answers.
 
 **It proposes a check only for a finding seen twice** (#464, point 7). By default the auditor proposes no new check;
 where a finding came up at two readings of its kind, it proposes one in its answers. It does not mean that a reading's
