@@ -15,10 +15,17 @@ export const LETTERS = ["U", "V", "W", "X", "Y", "Z"];
 /** A seeded rank of `what`: the same seed and text give the same rank, so a choice made by sorting on it is repeatable. */
 export const rank = (seed, what) => crypto.createHash("sha256").update(`${seed}\0${what}`).digest("hex");
 
+// Locale collation can treat sequences such as "aa" as one letter.
+function ordinal(a, b) {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
 /** The letters of a blind packet for one pull request or queue line (`id`): { letter: label }, the labels ("merged",
  *  for a replay alone, and the setups) in an order shuffled from the seed. */
 export function lettersFor(seed, id, labels) {
-  const order = [...labels].sort((a, b) => rank(seed, `${id}:${a}`).localeCompare(rank(seed, `${id}:${b}`)));
+  const order = [...labels].sort((a, b) => ordinal(rank(seed, `${id}:${a}`), rank(seed, `${id}:${b}`)) || ordinal(a, b));
   return Object.fromEntries(order.map((label, i) => [LETTERS[i], label]));
 }
 
