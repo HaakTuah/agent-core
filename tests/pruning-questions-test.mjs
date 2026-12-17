@@ -50,6 +50,14 @@ const late = changes({ ...base, checks: ["scripts/b.mjs"], runs: [["w#B"]], now:
 ok(late.answer === "unread" && late.why[0] === "step failures before 2026-09-01T00:00:00Z were not counted, or the core's start could not be read from git"
   && changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]], now: { ...now, whole: false } }).answer === "yes",
   "a check that never fired in spans that do not reach back to the core's start is not judged; one that fired in them is", show(late));
+const uncertain = changes({ ...quiet, partial: true, now: { ...now, unreadFires: ["w"] } });
+ok(uncertain.answer === "unread" && show(uncertain.why) === show([
+  "the workflow history cannot identify every failed step for scripts/b.mjs", "its checks hold it only in part",
+]), "uncertain workflow history does not hide known partial coverage", show(uncertain));
+const unmatched = changes({ ...quiet, partial: true, runs: [[]] });
+ok(unmatched.answer === "unread" && show(unmatched.why) === show([
+  "the workflow lookup found no direct step match for scripts/b.mjs", "its checks hold it only in part",
+]), "an unmatched check may run indirectly and its partial coverage still matters", show(unmatched));
 const p = [{ at: "2026-07-01" }, { at: "2026-09-01", from: "2026-07-01T00:00:00Z", recorded: true, fired: { "w#A": 1 }, prevented: { k: 1 } },
   { at: "2026-11-01", from: "2026-09-01T00:00:00Z", recorded: true, fired: { "w#A": 2, "w#B": 1 }, prevented: {} }, { at: "2026-12-01", without: { a: { verdict: "pass" } } }];
 const seen = ever(p, "2026-07-01");

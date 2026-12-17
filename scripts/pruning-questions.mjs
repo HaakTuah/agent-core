@@ -103,9 +103,9 @@ function yesFrom(cases, steps = [], corrections = []) {
   return { answer: "yes", why: [...cases, ...steps, ...corrections], sources };
 }
 
-// Does it change what happens: { answer: "yes" | "no" | "unread", why: [...], sources? }. `checks`, the rule's checks; `runs`, for
-// each the steps that run it; `cases`, the staged cases that hold it; `harm`, whether it guards against rare and severe
-// harm; `now`, ever()'s counts.
+// Does it change what happens: { answer: "yes" | "no" | "unread", why: [...], sources? }. `checks`, the rule's checks;
+// `partial`, whether all hold it in part; `runs`, the matching steps for each; `cases`, the staged cases that hold it;
+// `harm`, whether it guards against rare and severe harm; `now`, ever()'s counts.
 export function changes({ key, checks, partial, runs, cases, harm, now }) {
   const { yes, no } = byCases(cases, now), unrun = caseGaps(key, cases, now);
   if (harm) return yes.length ? yesFrom(yes) : unrun.length ? { answer: "unread", why: unrun } : no.length ? { answer: "no", why: no }
@@ -115,10 +115,11 @@ export function changes({ key, checks, partial, runs, cases, harm, now }) {
   if (yes.length || failures.length || corrections.length) return yesFrom(yes, failures, corrections);
   if (!checks.length && !cases.length) return { answer: "unread", why: ["no check or staged case holds it, and a correction, its one record left, says only yes: it is judged once a check or staged case holds it"] };
   const unread = [...unrun, ...unreadOf(checks, runs, now)];
-  if (unread.length) return { answer: "unread", why: unread };
-  if (!cases.length) return { answer: "unread", why: [partial
-    ? "its checks hold it only in part"
-    : "the record does not prove a check ran on a core pull request to enforce a requirement or prohibition. An exemption can work without a failure"] };
+  if (unread.length || !cases.length) {
+    if (checks.length && partial) unread.push("its checks hold it only in part");
+    if (!unread.length) unread.push("the record does not prove a check ran on a core pull request to enforce a requirement or prohibition. An exemption can work without a failure");
+    return { answer: "unread", why: unread };
+  }
   if (steps.length) no.push(`no recorded step failure from ${now.from} to ${now.to ?? now.at} (${steps.join("; ")})`);
   return { answer: "no", why: [...no, "no correction names it"] };
 }
@@ -153,15 +154,14 @@ function caseGaps(key, cases, now) {
   return [`its staged cases (${cases.map(c => c.name).join(", ")}) passed without it but hold it ${scope}`];
 }
 
-// Why the record cannot say a rule changes nothing: a check run by no step, or spans that do not reach back to the
-// core's start or whose failed steps or corrections were not counted.
+// Why the record cannot say a rule changes nothing: unmatched checks or gaps in the failure or correction counts.
 function unreadOf(checks, runs, now) {
   const gaps = now.unreadFires ?? [];
   const uncertain = checks.filter((c, i) => runs[i]?.some(id => uncertainStep(id, gaps)));
-  const idle = checks.filter((c, i) => !runs[i]?.length);
+  const unmatched = checks.filter((c, i) => !runs[i]?.length);
   return [
     ...(uncertain.length ? [`the workflow history cannot identify every failed step for ${uncertain.join(", ")}`] : []),
-    ...(idle.length ? [`its check is run by no step of a workflow (${idle.join(", ")})`] : []),
+    ...(unmatched.length ? [`the workflow lookup found no direct step match for ${unmatched.join(", ")}`] : []),
     ...(checks.length && !now.fired ? ["the span's failed steps were not counted"] : []),
     ...(checks.length && now.fired && !now.whole ? [`step failures before ${now.from ?? "the first span"} were not counted, or the core's start could not be read from git`] : []),
     ...(now.prevented ? [] : ["the span's corrections that name a rule were not counted"]),

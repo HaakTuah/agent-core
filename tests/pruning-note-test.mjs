@@ -85,6 +85,22 @@ for (const full of [true, false]) {
   assert.match(report, /core pull request.*exemption/u);
   assert.match(report, /Loud.*cheaper/u);
 }
+
+// Both renderings keep the rule's coverage gap beside its independent workflow gap.
+const security = R("tasks/reviews.md", "Security"), look = ".github/workflows/look.yml";
+const withGaps = { ...silence, all: [...silence.all, security],
+  steps: { ...silence.steps, ".github/workflows/security-review.yml": [{ name: "Review", run: "node scripts/security-review.mjs" }] },
+  named: { ...silence.named, [security.key]: ["check: scripts/security-review.mjs, in part", "check: scripts/review-assessment.mjs, in part"] },
+  record: { prunings: [{ ...p.at(-1), unreadFires: [look] }] } };
+const gapsFull = list({ ...withGaps, full: true }).join("\n"), gapsShort = list(withGaps).join("\n");
+for (const [rule, why] of [
+  [agents, "the workflow history cannot identify every failed step for scripts/look.mjs"],
+  [security, "the workflow lookup found no direct step match for scripts/review-assessment.mjs"],
+]) {
+  const gaps = `${why}; its checks hold it only in part`;
+  assert.ok(gapsFull.includes(`${rule.key} (${gaps})`), `full report: ${rule.key}`);
+  assert.ok(gapsShort.includes(`- Not judged (1) because ${gaps}.\n  - ${rule.key}\n`), `short report: ${rule.key}`);
+}
 // Two checks on one failed step. A separate correction names only one rule.
 const shared = R("tasks/b.md", "Shared");
 const same = { ...input, all: [...input.all, shared],

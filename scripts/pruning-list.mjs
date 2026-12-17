@@ -26,8 +26,8 @@ export function without(keys, all, read) {
   return { texts, missing };
 }
 
-// The steps that run the check `by` (a holder's script, or a workflow, all of whose steps do), each "<workflow>#<its
-// name>", from `steps` ({ workflow: [{ name, run }] }).
+// The steps that directly match the check `by` by script text or workflow path, each "<workflow>#<its name>", from
+// `steps` ({ workflow: [{ name, run }] }).
 export const stepsOf = (by, steps) => Object.entries(steps).flatMap(([w, list]) => list.filter(st => (by.startsWith(".github/workflows/") ? w === by : String(st.run ?? "").includes(by))).map(st => `${w}#${st.name}`));
 
 // The checks a rule's holders name (the "holder" of an entry of scripts/holders/), each a script or workflow, or GitHub's setting.
