@@ -1,6 +1,7 @@
 // Existing PR records can describe requests and review activity (#534). They carry no turn telemetry.
 import assert from "node:assert/strict";
 import { report } from "../scripts/outcomes-read.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
 import { correctionEvidence, descriptionRequests, requestedOf, reviewWork } from "../scripts/usage-attempts.mjs";
 
 const request = "Requested `gpt-test-1` at high.";
@@ -107,7 +108,12 @@ const gh = route => {
   if (route.includes("/check-runs?")) return JSON.stringify(checkReply);
   return "[]";
 };
-const monthly = report({ repo: "o/r", month: "2026-10", gh }).join("\n");
+const project = {
+  repo: "o/r", month: "2026-10", manifest: "| *owner's account* | `o` |\n", root: scratchDir("usage-attempts-"), gh,
+};
+const monthlyReport = () => report(project).join("\n");
+const monthly = monthlyReport();
+assert.match(monthly, /the code's size: not read \(the shape check is not taken here\)/u);
 assert.match(monthly, /Builder requests read from merged descriptions — 1 of 3 — other model at high \(1\)/u);
 assert.match(monthly, /Merged descriptions with a single explicit helper request — 1 of 3 — Sol at medium \(1\)/u);
 assert.match(monthly, /In 3 of 3 merges sampled, 9 original review posts read and 3 unread/u);
@@ -118,19 +124,19 @@ assert.match(monthly, /Effective model and effort, total worker and retry counts
 assert.doesNotMatch(monthly, /gpt-test-[12]/u);
 assert.equal(routes.length, 16);
 checkReply = { total_count: 1, check_runs: [{ ...timedFailure, completed_at: date(7) }] };
-const late = report({ repo: "o/r", month: "2026-10", gh }).join("\n");
+const late = monthlyReport();
 assert.match(late, /0 after a recorded check failure, 1 multi-parent commits\. Preceding check lookups with unknown results — 0\./u);
 assert.match(late, /commits after a pull request was ready, by cause: .*a failed check 1/u);
 for (const check of [{ completed_at: null }, { completed_at: date(6) }, { head_sha: first }]) {
   checkReply = { total_count: 1, check_runs: [{ ...timedFailure, ...check }] };
-  const unknown = report({ repo: "o/r", month: "2026-10", gh }).join("\n");
+  const unknown = monthlyReport();
   assert.match(unknown, /0 after a recorded check failure, 1 multi-parent commits\. Preceding check lookups with unknown results — 1\./u);
 }
 checkReply = { total_count: 2, check_runs: [{ conclusion: "success" }] };
-const incomplete = report({ repo: "o/r", month: "2026-10", gh }).join("\n");
+const incomplete = monthlyReport();
 assert.match(incomplete, /0 after a recorded check failure, 1 multi-parent commits\. Preceding check lookups with unknown results — 1\./u);
 checkReply = { total_count: 0, check_runs: [] };
-const noChecks = report({ repo: "o/r", month: "2026-10", gh }).join("\n");
+const noChecks = monthlyReport();
 assert.match(noChecks, /0 after a recorded check failure, 1 multi-parent commits\. Preceding check lookups with unknown results — 0\./u);
 assert.equal(routes.length, 7 * 16);
 console.log("ok   PR assignment and review evidence stays within the monthly report's existing reads");
