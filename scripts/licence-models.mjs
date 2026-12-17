@@ -25,7 +25,7 @@ export const WEIGHTS = new RegExp(`\\.(${EXTENSIONS})$`, "iu");
 // A literal fetch argument keeps the bar in its URL. A literal split call gives separate addresses.
 // For other quoted uses, keep each plausible weights address because its later use is unknown.
 const CUT = /\bhttps?:\/\/[^\s"'`<>()[\]{}|;]+/giu, WHOLE = /\bhttps?:\/\/[^\s"'`<>();]+/giu;
-const JOINED = /\|(?=https?:\/\/)/iu, BOUNDARIES = /[{}]|\|(?=https?:\/\/)/giu;
+const BOUNDARIES = /[{}]|\|(?=https?:\/\/)/giu;
 const TRAILING = new Set(".,:!?&]}|");
 const SPACE = /\s/u, AFTER_SPACE = /\s*/uy, QUOTES = new Set("'\"`");
 const SPLIT_CALL = /\s*\.\s*split\s*\(\s*(['"`])\|\1\s*\)/uy;
@@ -84,15 +84,17 @@ function bareCandidates(address) {
   }
   return cut;
 }
-// Walk each match once. Protect inner bars as part of their enclosing URL, then resume at the next outer bar.
-function* bareJoined(address) {
+// A quoted value may be split later, even after a query containing another URL.
+// Keep the whole spelling too, then walk the outer boundaries once.
+function* joinedCandidates(address, quoted) {
+  if (quoted) yield address;
   let depth = 0, from = 0, nested = false;
   for (const { 0: mark, index } of address.matchAll(BOUNDARIES)) {
     if (mark === "{") { depth++; continue; }
     if (mark === "}") { depth = Math.max(0, depth - 1); continue; }
     if (depth > 0) { nested = true; continue; }
     const piece = address.slice(from, index);
-    if (EMBEDDED.test(piece)) { yield trimmed(address.slice(from)); return; }
+    if (!quoted && EMBEDDED.test(piece)) { yield trimmed(address.slice(from)); return; }
     yield* nested ? [trimmed(piece)] : bareCandidates(piece);
     from = index + 1;
     nested = false;
@@ -101,13 +103,14 @@ function* bareJoined(address) {
   yield* nested ? [trimmed(piece)] : bareCandidates(piece);
 }
 function candidates(text, address, at) {
-  if (!JOINED.test(address)) return bareCandidates(address);
   const quote = quotedAt(text, at, at + address.length);
-  if (quote === null) return bareJoined(address);
-  SPLIT_CALL.lastIndex = quote.end;
-  if (SPLIT_CALL.test(text)) return address.split("|");
-  if (fetchArgument(text, quote)) return [address];
-  return [address, ...bareJoined(address)];
+  if (quote && fetchArgument(text, quote)) return [address];
+  if (!address.includes("|")) return bareCandidates(address);
+  if (quote) {
+    SPLIT_CALL.lastIndex = quote.end;
+    if (SPLIT_CALL.test(text)) return address.split("|").filter(part => /^https?:\/\//iu.test(part));
+  }
+  return joinedCandidates(address, quote !== null);
 }
 /** Each address of a model's weights the text `text` writes out, whole, its query and fragment with it, so an entry
  *  names the address the product fetches: one whose path, before its query, ends in one of those forms. */
