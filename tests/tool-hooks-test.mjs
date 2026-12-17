@@ -2136,6 +2136,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // (a PATH entry whose `$` or `~` the shell keeps as written, a folder of the working folder's)
     "PATH='$HOME/bin':$PATH git commit -m x", "PATH=\\~/bin:$PATH git commit -m x", "PATH=\"~/bin\":$PATH git commit -m x", "export PATH='$X':$PATH; git commit -m x",
     // (`env` wherever a command runs it)
+    "'tools/bin\\env' PATH=. git commit -m x", "'tools\\bin/env' PATH=. git commit -m x",
     "xargs env PATH=. grep x commit", "find . -exec env PATH=. grep x commit {} +"]
     .filter(c => !/under another's name/u.test(commitOf(c)?.named ?? ""));
   const alike = ["f() { echo hi; }; f", "git commit -m \"fix f() thing\"", "a=() && git commit -m x", "diff <(ls) b && git commit -m x", "echo $(ls) && git commit -m x",
@@ -2147,6 +2148,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // (a variable no shell here reads, and a library's folder given whole)
     "ENV=test npm test && git commit -am x", "LD_LIBRARY_PATH=/usr/local/lib cargo test && git commit -am x",
     // (`env` as a word a command only takes, and a home's own folder by `~`)
+    "'tools/env/' PATH=. git commit -m x", "'tools/env\\' PATH=. git commit -m x",
     "echo env PATH=. && git commit -m x", "git commit -m env --trailer PATH=.", "PATH=~/bin:$PATH git commit -m x",
     // (a word printf prints, not a name its `-v` reads into)
     "printf '%s\n' PAGER && git commit -m x", "printf -v x %s PATH && git commit -m x"]
@@ -2812,7 +2814,12 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   let reads = 0;
   RegExp.prototype.exec = function (text) { if (this.source.startsWith("^\\d*(?:<<<")) reads++; return exec.call(this, text); };
   const counted = lone.map(c => { reads = 0; const named = commitOf(c)?.named ?? null; return [named, reads, c.split(" ").length]; });
+  // Count the redirection checks made by all readers together. Rebuilding each part's command heads
+  // for every reader cost at least five checks per word on the longer inputs (#2898).
+  const prefixes = ["git status", "env FOO=bar git status", "2> log ".repeat(8) + "git status", "sh >&2 2> sh ".repeat(8)]
+    .map(c => { reads = 0; const result = commitOf(c); return [result, reads, c.trim().split(" ").length]; });
   RegExp.prototype.exec = exec;
+  ok(prefixes.every(([result, n, words]) => result === null && n <= 4 * words), "command heads behind wrappers and redirections are read once across checks", JSON.stringify(prefixes));
   ok(counted.every(([named, n, words]) => named === null && n <= 2 * words), "many shells each a lone redirection's target, at the longest the hook reads, are read with each word read about once", JSON.stringify(counted));
   // (many here-documents a `cat` gives a commit's message in a substitution, one among many others in parts of their
   // own, or one before many opened sixteen to a line, the most bash lets a line open, or all in one line, as dash runs
