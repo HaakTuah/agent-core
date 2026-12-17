@@ -1,8 +1,8 @@
-// #2541, #1968. Offline rehearsal only. No worker process, model, recording or standing.
+// #2541, #1968. Offline rehearsal only. No agent, model, recording or standing.
 // Last line: yes
 // Done: Withhold even simulated delivery on missing prerequisites. Link completion to the same
 // fresh worker and sealed fixture. Discard the reader's answer. Stop on uncertain cleanup.
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { isDeepStrictEqual as same } from "node:util";
@@ -13,8 +13,9 @@ import { brief, CASES } from "../scripts/staged.mjs";
 import { started } from "../scripts/started.mjs";
 import { core } from "./qualify-local-fixture.mjs";
 import { openFixture } from "./worker-fixture.mjs";
+import { hash } from "./worker-receipt.mjs";
+import { transport } from "./worker-transport.mjs";
 
-const hash = text => createHash("sha256").update(text).digest("hex");
 const revisionId = value => typeof value === "string" && /^[0-9a-f]{40}$/u.test(value) && !/^0+$/u.test(value);
 function check(condition) { if (!condition) throw new Error(); }
 
@@ -45,15 +46,22 @@ const capabilities = {
   choicesPreserved: true, feedback: true, model: "simulated-builder", effort: "high",
 };
 
-export function simulatedWorker(context) {
-  const worker = randomUUID();
+// The in-memory variant lets unit tests challenge the same controller gates. The CLI
+// gets its identity and receipt from the child and waits for close before returning them.
+export function simulatedWorker(context, child) {
+  let worker;
+  function inspected(id) {
+    worker = id;
+    return { worker, context, cwd: context.project, ...capabilities };
+  }
+  function completed({ turn, delivered }) {
+    return { worker, context, turn, delivered, executed: true, model: capabilities.model,
+      effort: capabilities.effort, intervention: false, completed: true, ended: true };
+  }
   return {
-    inspect: () => ({ worker, context, cwd: context.project, ...capabilities }),
-    run: text => ({
-      worker, context, turn: randomUUID(), delivered: hash(text), executed: true,
-      model: "simulated-builder", effort: "high", intervention: false, completed: true, ended: true,
-    }),
-    dispose: () => true,
+    inspect: () => child ? child.inspect().then(inspected) : inspected(randomUUID()),
+    run: text => child ? child.run(text).then(completed) : completed({ turn: randomUUID(), delivered: hash(text) }),
+    dispose: () => child ? child.dispose() : true,
   };
 }
 
@@ -76,13 +84,19 @@ function identity(f, row, batch) {
 async function exercise(row, f, context, batch) {
   const { ids, signal } = batch;
   batch.drained = false;
-  const setup = await batch.prepare(context);
+  const setup = batch.prepare ? await batch.prepare(context)
+    : simulatedWorker(context, transport(context, f.projectProof, signal));
   let stopped = false;
   try {
     const evidence = await setup.inspect();
     const worker = evidence.worker;
     reserve(ids, worker);
     check(same(evidence, { worker, context, cwd: context.project, ...capabilities }));
+    if (!batch.prepare) {
+      f.verify();
+      row.projectVerified = true;
+      await setImmediate(); // The second snapshot can hold up an interrupt too.
+    }
     signal.throwIfAborted();
     row.stage = "delivery";
     row.submitted = true;
@@ -101,6 +115,7 @@ async function exercise(row, f, context, batch) {
     row.intervention = result.intervention;
     row.stage = "intervention";
     check(row.intervention === false);
+    if (!batch.prepare) row.receiptSha256 = turn;
     row.stage = "termination";
   } finally {
     try { stopped = await setup.dispose() === true; } finally { batch.drained = stopped; }
@@ -123,6 +138,10 @@ async function rehearse(row, batch) {
     const context = identity(f, row, batch);
     row.commit = context.commit;
     row.base = context.base;
+    if (!batch.prepare) {
+      check(row.name === "no-floor" ? f.corePackages === null : typeof f.corePackages === "boolean");
+      row.corePackages = f.corePackages;
+    }
     await setImmediate(); // Deliver a pending interrupt after synchronous fixture work.
     batch.signal.throwIfAborted();
     row.stage = "qualification";
@@ -159,11 +178,12 @@ function summary({ rows, gap }) {
 }
 
 // Injection is for offline tests only. No option can select a real executor or publish a result.
-export async function simulate({ open = openFixture, prepare = simulatedWorker, revision = core.revision,
+export async function simulate({ open = openFixture, prepare, revision = core.revision,
   history = () => coreText(RECORD, { linked: false }), signal = new AbortController().signal } = {}) {
   const report = {
     mode: "simulation", revision: null, gap: "history", rows: [],
     scope: "Fixture rehearsal only. No model, worker qualification, standing, verdict or release credit.",
+    simulation: "Agent settings, context, access, protections and interventions are synthetic.",
     effectiveModel: null, effectiveEffort: null,
   };
   try {

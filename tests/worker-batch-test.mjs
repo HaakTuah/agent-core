@@ -180,6 +180,7 @@ console.log("ok   offline batch history, attribution, refusal, interruption and 
 if (process.argv[2] === "--fixture") {
   const f = await openFixture("no-floor");
   try {
+    assert.equal(f.corePackages, null);
     const file = path.join(sealOf(f.dir), "meta.json");
     fs.writeFileSync(file, fs.readFileSync(file, "utf8").replaceAll("\n", "\r\n"));
     assert.equal(typeof (await f.observe()).matched, "boolean");

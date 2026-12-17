@@ -401,9 +401,27 @@ leave all release checks and unrelated work unchanged.
 in one command. Use a clean reviewed checkout with the pinned Node and npm, test dependencies,
 Git, tar and private temporary space on a local disk. Choose a temporary path without spaces
 or shell punctuation. It creates fresh projects from HEAD with the designated rules removed.
-Each receives a fresh in-memory simulator with no tools. No client, account, model or external
-service is used. The three earlier refusals remain unjudged. No refused action is retried.
-No owner run is needed.
+The controller starts a fresh Node child in each project. This fixed program only reads
+the project identity and hashes input. No client, account, model or external service is
+used. The three earlier refusals remain unjudged. No refused action is retried.
+No intermediate owner run or pilot is requested.
+
+Before delivery the controller compares the child's process ID, working directory, project
+and Git directory identities, entry file, Git config and HEAD with the launch and fixture,
+then rechecks the sealed setup. `projectVerified` marks this comparison. The controller
+sends a fresh challenge and the exact generated brief over standard input. `receiptSha256`
+appears only after the child returns a matching digest bound to that launch, challenge
+and brief, with complete output and a clean exit. Allow ten seconds for each child.
+A receipt proves only this exchange. Agent settings, access, safeguards and intervention
+events are simulated. The child has no command interface and provides no isolation proof.
+
+The setup uses offline npm with a private home. In a disconnected test environment with
+`CORE_OFFLINE=1`, an optional dedicated `npm_config_cache` can provide the locked packages
+from a preloaded, read-only `_cacache`. Per project, `corePackages` reports whether the
+copy's listed runtime packages and npm installation records checked out at setup.
+`false` means unconfirmed, `null` means deliberately absent for `no-floor`. This checks
+neither parser types nor runtime behaviour. Missing packages do not prevent a transport
+rehearsal.
 
 The JSON separates December's four historical results from this rehearsal. `counts`
 includes all unjudged cases. `withheld` counts those for which even simulated delivery
@@ -423,8 +441,9 @@ cleanup, check for this run's `worker-` directory in temporary space. Remove it 
 once all fixture work has ended. A live batch still needs an executor that independently
 establishes [the per-worker requirements](core-changes/tools.md) before briefing.
 
-**Optional live pilot for the core owner** (#2541). From a clean reviewed core checkout,
-run `node tests/worker-pilot.mjs --live` once. This separate command uses your existing
+**Separate live pilot for the core owner** (#2541). This pilot is deferred. No pilot run
+is requested. For reference, `node tests/worker-pilot.mjs --live` is a single-run command
+for a clean reviewed core checkout. This separate command uses your existing
 ChatGPT quota. Allow one 90-second Codex turn with a configured 20,000-token budget.
 Use Node 22 or newer and an already signed-in, trusted native Codex client that supports
 app-server v2 experimental environments, dynamic tools and rollout budgets. Use private

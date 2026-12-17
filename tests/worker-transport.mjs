@@ -1,0 +1,76 @@
+// #2541. One trusted Node child, one bounded exchange, no inherited options or client.
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual as same } from "node:util";
+import { MIB } from "../scripts/own-read.mjs";
+import { readAppServer } from "../scripts/qualify-local-codex.mjs";
+import { hash, receipt, uuid } from "./worker-receipt.mjs";
+
+const file = fileURLToPath(new URL("./worker-receipt.mjs", import.meta.url));
+function check(ok) { if (!ok) throw new Error(); }
+
+export function transport(context, project, signal, launch = spawn, timeout = setTimeout) {
+  const { attempt } = context;
+  const child = launch(process.execPath, [file], {
+    cwd: context.project, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
+    env: { SystemRoot: process.env.SystemRoot, NODE_V8_COVERAGE: undefined },
+  });
+  const ready = Promise.withResolvers(), closed = Promise.withResolvers();
+  let stopped = false, ended = false, hello, expected, result, grace;
+  function stop() {
+    if (ended || stopped) return;
+    stopped = true;
+    ready.resolve(null);
+    // A failed kill is not proof of termination. Retain the fixture on missing close.
+    grace = timeout(() => closed.resolve(false), 2000);
+    child.stdin.destroy();
+    try { child.kill("SIGKILL"); } catch { /* still wait for close */ }
+  }
+  const timer = timeout(stop, 10000);
+  signal.addEventListener("abort", stop, { once: true });
+  for (const stream of [child, child.stdin, child.stdout, child.stderr]) stream.on("error", stop);
+  child.stderr.on("data", stop);
+
+  function receive(message) {
+    if (!hello) {
+      const { worker } = message;
+      check(child.pid > 0 && uuid(worker));
+      hello = { version: 1, pid: child.pid, worker, project };
+      check(same(message, hello));
+      ready.resolve(worker);
+    } else {
+      check(expected && !result && same(message, expected));
+      result = message;
+    }
+  }
+  const output = readAppServer(child.stdout, 2, receive, () => stopped, stop);
+  child.on("close", (code, reason) => {
+    ended = true;
+    clearTimeout(timer);
+    clearTimeout(grace);
+    signal.removeEventListener("abort", stop);
+    ready.resolve(null);
+    closed.resolve(!stopped && code === 0 && !reason && output.ended && output.complete() && child.stderr.readableEnded);
+  });
+
+  async function inspect() {
+    const worker = await ready.promise;
+    check(worker && !ended && !stopped);
+    return worker;
+  }
+  async function run(brief) {
+    check(hello && !expected && !ended && !stopped && !signal.aborted);
+    check(uuid(attempt) && typeof brief === "string" && brief && Buffer.byteLength(brief) + 36 <= MIB);
+    const delivered = hash(brief);
+    expected = { delivered, turn: receipt(hello, attempt, delivered) };
+    child.stdin.end(attempt + brief);
+    check(await closed.promise && result && child.stdin.writableFinished);
+    return result;
+  }
+  async function dispose() {
+    stop();
+    await closed.promise;
+    return ended;
+  }
+  return { inspect, run, dispose };
+}
