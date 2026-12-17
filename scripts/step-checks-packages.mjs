@@ -76,7 +76,7 @@ export function fetchesHeld(p) {
 // Each address of a model's weights a file the scan reads writes out that the scan would fail or report, as its own
 // reader says (licence-scan.mjs's addressFaults; #485).
 function addressAsks(p, config, read) {
-  return read.files.flatMap(f => addressFaults(read.entries, config.audit, f, textOf(p, f), servedIn(config.scan, f)).map(a => shown(a.said)));
+  return read.files.flatMap(f => addressFaults(read.entries, config.audit, f, p.read(f), servedIn(config.scan, f)).map(a => shown(a.said)));
 }
 
 // The files of a model's weights the scan reads that no entry of kind "model", nor the owner's own, covers, each such
