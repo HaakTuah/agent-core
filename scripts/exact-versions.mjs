@@ -16,7 +16,7 @@
 import { join, posix, resolve } from "node:path";
 import { inProject, logged, loggedCause, noSignInWhole, parseBounded, quotedAlone } from "./guards.mjs";
 import { guard } from "./mend.mjs";
-import { lockVersionWrong } from "./npm-lock.mjs";
+import { EDGE_KINDS, npmEntries, patchProblem } from "./npm-lock.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
@@ -108,6 +108,39 @@ function kindProblems(file, kind, deps, lockfile, packages, key) {
   return problems;
 }
 
+// Like overrides, a root repair is the project's own choice. Check even unused selectors for
+// ranges. Check applied names against the nearest installation below, leaving upstream ranges alone.
+function extensionProblems(file, extensions, problems) {
+  const map = v => v && typeof v === "object" && !Array.isArray(v);
+  const invalid = () => problems.push(ownMend`${file}: invalid packageExtensions. Mend: use an object of selectors, each naming dependency maps`);
+  if (!map(extensions)) return invalid();
+  for (const [selector, fields] of Object.entries(extensions)) {
+    if (!map(fields)) return invalid();
+    for (const [kind, deps] of Object.entries(fields)) {
+      if (!map(deps)) return invalid();
+      if (kind === "peerDependenciesMeta") continue;
+      if (!EDGE_KINDS.includes(kind)) return invalid();
+      for (const [name, spec] of Object.entries(deps)) if (!exact(spec))
+        problems.push(ownMend`${file}: packageExtensions ${show(selector)} ${kind} ${show(name)} is not one exact version. Mend: give it one exact version and regenerate the lock file with npm 12`);
+    }
+  }
+}
+
+function appliedProblems(packages, lockfile, problems) {
+  for (const [key, entry] of Object.entries(packages)) {
+    if (!entry?.packageExtensionsApplied && !entry?.npmExtensionApplied) continue;
+    for (const kind of EDGE_KINDS) {
+      const names = new Set([...(entry.packageExtensionsApplied?.[kind] ?? []), ...(entry.npmExtensionApplied?.[kind] ?? [])]);
+      for (const name of names) {
+        if (!Object.hasOwn(entry[kind] ?? {}, name)) continue; // transformManifest removed it
+        const file = `${lockfile} ${show(key)} manifest extension`;
+        const installedEntry = installed(packages, key, name);
+        problems.push(...dependencyProblems({ file, kind, name, spec: entry[kind][name], entry: installedEntry, lockfile }));
+      }
+    }
+  }
+}
+
 // The problems of one package of the project's own that the lock file knows.
 function packageProblems(lockfile, root, packages, key, read) {
   if (!inside(key)) return [ownMend`${lockfile}: the package ${show(key)} is no folder of the project's. Mend: make it a folder inside the project, or take it out of the project's workspaces, then write the lock file anew with npm: its install, given --package-lock-only`];
@@ -115,6 +148,8 @@ function packageProblems(lockfile, root, packages, key, read) {
   let list;
   try { list = parseBounded(read(file)); } catch (e) { return [ownMend`${file}: cannot be read as JSON (${loggedCause(e.message)}). Mend: correct it to JSON`]; }
   const problems = [];
+  if (key === "" && list?.patchedDependencies !== undefined) problems.push(patchProblem(file));
+  if (key === "" && list?.packageExtensions !== undefined) extensionProblems(file, list.packageExtensions, problems);
   if (key === "" && list?.overrides !== undefined) overrides(list.overrides, list, file, "", problems);
   for (const kind of KINDS) for (const problem of kindProblems(file, kind, list?.[kind], lockfile, packages, key)) problems.push(problem); // (one at a time: a spread of a long list overflows the stack)
   return problems;
@@ -122,14 +157,11 @@ function packageProblems(lockfile, root, packages, key, read) {
 
 export function check(lockfile, read) {
   const problems = [];
-  let lock;
-  try { lock = parseBounded(read(lockfile)); } catch (e) { return [ownMend`${lockfile}: cannot be read as JSON (${loggedCause(e.message)}). Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`]; }
-  const wrong = lockVersionWrong(lock, lockfile);
-  if (wrong) return [wrong];
-  const packages = lock?.packages;
-  if (packages === null || typeof packages !== "object" || Array.isArray(packages)) return [ownMend`${lockfile}: holds no "packages" (lockfileVersion 2 or later is needed). Mend: write the lock file anew with npm 7 or later, never by hand: its install, given --package-lock-only`];
+  let packages;
+  try { packages = npmEntries(lockfile, () => read(lockfile)); } catch (e) { return [e.message]; }
   const root = posix.dirname(lockfile);
   if (!Object.hasOwn(packages, "")) problems.push(ownMend`${lockfile}: holds no entry for the project's own root (""), whose list would go unread. Mend: write the lock file anew with npm: its install, given --package-lock-only`);
+  appliedProblems(packages, lockfile, problems);
   for (const key of Object.keys(packages).filter(own)) for (const problem of packageProblems(lockfile, root, packages, key, read)) problems.push(problem);
   return problems;
 }

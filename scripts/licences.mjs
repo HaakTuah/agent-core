@@ -58,7 +58,7 @@ import { projectAt } from "./core-path.mjs";
 import { CORE_ROOT, ownText as ownFile, readOwn } from "./own-read.mjs";
 import { readWithHidden } from "./hidden.mjs";
 import { guard } from "./mend.mjs";
-import { lockVersionWrong } from "./npm-lock.mjs";
+import { npmEntries, patchProblem } from "./npm-lock.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -555,21 +555,21 @@ function lockfilePackages(root, lockPath, ships, text = (f) => ownText(root, f))
   const base = posix.dirname(lockPath) === "." ? "" : posix.dirname(lockPath);
   const read = (p) => {
     const f = posix.join(base, p), t = text(f);
-    try { return parseBounded(t); } catch (e) { throw new Error(ownMend`${f} cannot be read as JSON (${e.message}). Mend: ${posix.basename(p) === "package.json" ? "correct it to JSON, then write" : "write"} the lock file anew with npm, never by hand: its install, given --package-lock-only`); }
+    try { return parseBounded(t); } catch (e) { throw new Error(ownMend`${f} cannot be read as JSON (${e.message}). Mend: correct it to JSON, then write the lock file anew with npm, never by hand: its install, given --package-lock-only`); }
   };
-  const lock = read(posix.basename(lockPath)), wrong = lockVersionWrong(lock, lockPath);
-  if (wrong) throw new Error(wrong);
-  if (!lock.packages || typeof lock.packages !== "object" || Array.isArray(lock.packages)) throw new Error(ownMend`${lockPath} has no "packages" (npm's lockfile version 2 or 3). Mend: write it anew with npm, version 7 or later: its install, given --package-lock-only`);
-  const odd = Object.entries(lock.packages).find(([path, entry]) => !lockPathOk(path) || !entry || typeof entry !== "object" || Array.isArray(entry));
+  const packages = npmEntries(lockPath, () => text(lockPath));
+  const odd = Object.entries(packages).find(([path, entry]) => !lockPathOk(path) || !entry || typeof entry !== "object" || Array.isArray(entry));
   if (odd) throw new Error(ownMend`${lockPath} holds an entry at ${quotedAlone(odd[0]).slice(0, 200)} that is not written as npm writes one. Mend: write it anew with npm, never by hand: its install, given --package-lock-only`);
-  const workspaces = workspacesIn(read("package.json"), posix.join(base, "package.json"));
-  const shipped = ships ? shippedPaths(lock.packages, workspaces, (dir) => read(posix.join(dir, "package.json"))) : new Set();
-  const own = new Set([...workspaces, ...Object.values(lock.packages).filter((e) => e.link).map((e) => e.resolved)]);
-  return lockRead(lock.packages, workspaces)
+  const manifest = read("package.json");
+  if (manifest?.patchedDependencies !== undefined) throw new Error(patchProblem(lockPath));
+  const workspaces = workspacesIn(manifest, posix.join(base, "package.json"));
+  const shipped = ships ? shippedPaths(packages, workspaces, (dir) => read(posix.join(dir, "package.json"))) : new Set();
+  const own = new Set([...workspaces, ...Object.values(packages).filter((e) => e.link).map((e) => e.resolved)]);
+  return lockRead(packages, workspaces)
     .map(({ path, entry: target }) => {
-      const entry = lock.packages[path];
+      const entry = packages[path];
       const name = lockName(path);
-      const known = knownAs(lock.packages, path, own);
+      const known = knownAs(packages, path, own);
       return { name, version: target.version, license: target.license, resolved: entry.resolved, knownName: known?.name, knownVersion: known?.version, shipped: shipped.has(path), lockPath };
     });
 }

@@ -145,10 +145,16 @@ function printed(call, file) {
 }
 const parser = await load();
 const files = fs.readdirSync(path.join(root, "scripts"), { recursive: true }).map(f => `scripts/${String(f).replaceAll("\\", "/")}`).filter(f => f.endsWith(".mjs")).sort();
-const found = [], calls = { raw: 0 };
+// #2473: direct reads of "packages". Also NuGet, workspaces, shape and core installs.
+function readsPackages(n) {
+  if (n.type === "shorthand_property_identifier_pattern") return n.text === "packages";
+  const field = { member_expression: "property", subscript_expression: "index", pair_pattern: "key" }[n.type];
+  return field && /^(?:packages|["'`]packages["'`])$/u.test(n.childForFieldName(field)?.text);
+}
+const found = [], calls = { raw: 0 }, reads = Object.create(null);
 for (const file of files) {
   const src = fs.readFileSync(path.join(root, file), "utf8");
-  if (!src.includes("JSON.parse")) continue;
+  if (!src.includes("JSON.parse") && !src.includes("packages")) continue;
   // (with the limits the core reads any JavaScript in: a file past them is not read, and fails here)
   const tree = src.length > LARGEST.javascript ? null : parseWithin(parser.parse, "javascript", src, budgetOf(src));
   if (!tree) { found.push(`${file}: too large, or too slow, for the parser to read within the limits of scripts/tree-walk.mjs, so its calls of JSON.parse are not read. Mend: split it into scripts of their own`); continue; }
@@ -156,6 +162,10 @@ for (const file of files) {
   while (stack.length) {
     const n = stack.pop();
     stack.push(...n.children);
+    if (readsPackages(n)) {
+      const key = file.slice(8, -4);
+      reads[key] = (reads[key] ?? 0) + 1;
+    }
     if (n.type !== "call_expression" || n.childForFieldName("function")?.text !== "JSON.parse") continue;
     calls.raw++;
     const why = printed(n, file);
@@ -163,6 +173,10 @@ for (const file of files) {
   }
   tree.delete();
 }
+const other = { __proto__: null, "code-shape": 1, fresh: 1, held: 2, install: 1, "kit-files": 9, lookup: 1, "nuget-fetch": 1, nuget: 3,
+  packages: 6, "read-nothing": 1, "shape-survey": 5, "steps-kit": 2, "week-wait": 2, "workflow-install": 3 };
+const extra = Object.keys(reads).filter(k => k !== "npm-lock" && reads[k] > (other[k] ?? 0));
+ok(!extra.length, "only scripts/npm-lock.mjs reads a project's packages", extra);
 ok(files.length > 100 && calls.raw > 50, `the scripts are read: ${files.length} files, ${calls.raw} calls of JSON.parse`, files.length);
 ok(found.length === 0, "no JSON.parse of scripts/ has its error printed: each stands in a try whose catch reads only its kind, or is parseBounded", found.join("\n"));
 // (the reader's own rule, read on texts made for it: each way an error leaves is found, and each catch that reads only

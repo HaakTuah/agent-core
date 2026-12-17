@@ -66,7 +66,7 @@ import { cdnScripts, has, named } from "./licence-cdn.mjs";
 import { MODEL, NEWEST, WEIGHTS, addressesOf, coversWeights, digestFaults, fetchedForUsers, weightsAddresses } from "./licence-models.mjs";
 import { executable } from "./licence-pages.mjs";
 import { copyAmong, underCopy } from "./core-path.mjs";
-import { lockVersionWrong } from "./npm-lock.mjs";
+import { npmEntries } from "./npm-lock.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -119,9 +119,13 @@ function linesIn(json, f, byHand, fail) {
   return [];
 }
 
-/** The packages the npm lock file of `text` names; none where it is of a version no reader here knows (npm-lock.mjs),
- *  which the licence check fails for at the head before it scans. */
-const lockNames = (text) => { const lock = parseBounded(text); return lockVersionWrong(lock, "") ? {} : lock.packages ?? {}; };
+// An omission predates the change only if every base lock file can establish it. Cache the
+// comparison across pages. A missing, unreadable or unsupported file proves no omission.
+function baseNames(c) {
+  const files = c.baseLockfiles.length ? c.baseLockfiles : c.lockfiles;
+  try { return named(files.map(f => npmEntries(f, () => atBase(c, f)))); }
+  catch { return null; }
+}
 
 /** The failures of the scan of the project at `root`, against its audit's `entries` (read from `auditPath`). */
 export function scan(settings, root, entries, auditPath, lockfiles = [], base = null, baseAudit = auditPath, baseLockfiles = [], baseSettings = null) {
@@ -137,7 +141,7 @@ export function scan(settings, root, entries, auditPath, lockfiles = [], base = 
 
   for (const key of ["served", "tools", "skip"]) for (const p of settings[key] ?? []) if (p !== "" && !tracked.some((f) => holds(p, f))) fail(ownMend`the config's "scan.${key}": ${p} names no tracked file. Mend: correct the path, a folder ending in "/", or take it out`);
   for (const e of entries) entryFaults(c, e);
-  c.locks = lockfiles.map((l) => ({ dir: posix.dirname(l) === "." ? "" : `${posix.dirname(l)}/`, packages: lockNames(readOwn(join(root, l), { root, bound: FILE_MAX })) }));
+  c.locks = lockfiles.map((l) => ({ dir: posix.dirname(l) === "." ? "" : `${posix.dirname(l)}/`, entries: npmEntries(l, () => readOwn(join(root, l), { root, bound: FILE_MAX })) }));
   for (const f of files) scanned(c, f);
   return { failures, reports, scanned: files.length };
 }
@@ -308,13 +312,13 @@ function fetchesRead(c, f, text) {
 /** The scripts the page `f`, holding `text`, loads from a content network that no lock file names at that exact version
  *  (#701), each a failure, but reported where the base held the same one so, as `pinned` holds a download. */
 function cdnNamed(c, f, text) {
-  c.named ??= named(c.locks.map((l) => l.packages)); // (once for the scan)
+  c.named ??= named(c.locks.map((l) => l.entries)); // (once for the scan)
   const locks = c.named;
   const missing = cdnScripts(text).filter((p) => !has(locks, p));
   if (!missing.length) return;
   const was = c.base ? atBase(c, f) : null;
-  const before = was === null ? null : named((c.baseLockfiles?.length ? c.baseLockfiles : c.lockfiles).map((l) => { try { return lockNames(atBase(c, l) ?? "{}"); } catch { return {}; } }));
-  const old = was === null ? [] : cdnScripts(was).filter((p) => !has(before, p));
+  if (was !== null && c.before === undefined) c.before = baseNames(c);
+  const old = was === null || !c.before ? [] : cdnScripts(was).filter((p) => !has(c.before, p));
   for (const p of missing) {
     const said = `${f}: it loads ${p.name}@${p.version} from a content network, and no lock file names it at that version, so nothing watches it for a vulnerability and no update proposal reaches it (floor rule 15)`;
     if (!c.base) c.reports.push(`${said}; there is no base to read it against, so it passes`);
@@ -528,6 +532,6 @@ function scanJson(c, f, text) {
   if (json === undefined) return;
   for (const line of linesIn(json, f, (g) => byHand(c, g), c.fail)) fetches(c, String(line), f, line.literal === true);
   const deps = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].some((k) => Object.keys(json?.[k] ?? {}).length);
-  if (posix.basename(f) === "package.json" && deps && !c.locks.some(({ dir, packages }) => f.startsWith(dir) && packages[posix.dirname(f.slice(dir.length)).replace(/^\.$/u, "")]))
+  if (posix.basename(f) === "package.json" && deps && !c.locks.some(({ dir, entries }) => f.startsWith(dir) && entries[posix.dirname(f.slice(dir.length)).replace(/^\.$/u, "")]))
     c.fail(ownMend`${f} has dependencies no lockfile the config names installs, so nothing checks their licences. Mend: write its lockfile with npm, by its install given --package-lock-only, and name it in the config's "lockfiles"`);
 }
