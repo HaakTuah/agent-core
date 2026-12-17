@@ -485,7 +485,7 @@ export function scanPathsFault(scan) {
 
 // (each written as git lists it: "site/" for a folder, never "./site/" or "site//", which would match nothing)
 function scanPathOk(key, p) {
-  return typeof p === "string" && (p === "" ? key === "served" : posix.normalize(p) === p && p !== "." && !p.startsWith("/") && !p.startsWith("../"));
+  return typeof p === "string" && (p === "" ? key === "served" : posix.normalize(p) === p && p !== "." && p !== ".." && !p.startsWith("/") && !p.startsWith("../"));
 }
 
 /** The config's paths, each held to the project: one rooted, or with a ".." that leads above the project's root, is
