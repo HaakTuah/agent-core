@@ -2,7 +2,7 @@
 // folder given that holds a replay.json, what was merged set against the rebuild, the work it did twice, its reviews
 // and the blind verdicts on it, and, with --blind, the packets a blind judge reads; a queue line's build (replay.mjs's
 // --line) the same, with no merge to set it against. The revised mode omits the merged change, host measures,
-// prices and first-trial decision. It reports individual observations and assignment gaps only. Per replay it reads
+// prices and first-trial decision. It reports repeat differences, assignment gaps and observations. Per replay it reads
 //   paths and lines  `git diff --numstat` of the merged change (base to merge, in the core's clone) and of the rebuild
 //                    (the copy's start, its setup's list committed on the base, to `replay/<pr>`, or a line's
 //                    `line/<issues>`, in its copy), OWN_FILES left out, so the setup's own change is never the
@@ -201,24 +201,40 @@ export function print(rows, unread, staged = {}, guessed = { named: 0, right: 0 
 const assignments = line => ["R", "A2"].filter(setup => line[setup])
   .map(setup => ({ setup, gaps: assignmentGaps(line[setup], line.A) }));
 
+// Keep ranks ordinal and missing counts distinct from zero. The folder reader already
+// checks the common base, wave, merge and brief digest and reproduces each setup's start.
+function repeatDifferences({ A2, A }) {
+  const difference = key => {
+    if (!Number.isFinite(A2[key]) || !Number.isFinite(A[key])) return "-";
+    const delta = A2[key] - A[key];
+    return delta > 0 ? `+${delta}` : fmt(delta);
+  };
+  return `A2 minus A: twice ${difference("twice")}, blocking ${difference("blocking")}, fix blocking ${difference("fixBlocking")}. Blind rank (A2/A): ${fmt(A2.rank)}/${fmt(A.rank)}`;
+}
+
 function revisedReport(rows, staged) {
   const out = ["Revised setups. Descriptive observations only. No decision on feasibility or adoption.",
     "Tool, model and effort are recorded assignments. Effective settings, PR attribution and other controls are unverified.",
     "A dash means unknown. Snapshot counts cover one session only. Rule bytes estimate reading. Neither demonstrates subscription savings."];
+  const pairs = [];
   const table = [["line", "setup", "assigned tool/model", "effort", "added", "removed", "twice", "blocking", "fix blocking", "blind rank", "rule bytes", "later fault"]];
   for (const [id, line] of Object.entries(linesOf(rows))) {
-    out.push(`${id} wave ${line.A.wave}, base ${line.A.base}`);
+    pairs.push(`${id} wave ${line.A.wave}, base ${line.A.base}`);
     for (const { setup, gaps } of assignments(line)) {
-      out.push(`${id} ${setup} against A: ${gaps.length ? `unmatched (${gaps.join(", ")})` : "recorded labels match"}`);
+      if (!line.A.briefMatches || !line[setup].briefMatches) gaps.push("brief");
+      if (setup === "A2" && line.A.start !== line.A2.start) gaps.push("start");
+      const label = `${id} ${setup} against A: ${gaps.length ? `unmatched (${gaps.join(", ")})` : "recorded labels match"}`;
+      if (setup === "A2") out.push(gaps.length ? label : `${label}. ${repeatDifferences(line)}`);
+      else pairs.push(label);
     }
     for (const r of Object.values(line)) {
       table.push([id, r.setup, `${r.tool}/${r.model}`, effortOf(r), ...[r.added, r.removed, r.twice, r.blocking, r.fixBlocking, r.rank, r.read].map(fmt),
         String(r.repeats ?? r.followUp ?? "-")]);
-      if (r.snapshot) out.push(`${id} ${r.setup} session only: ${r.snapshot.line ?? "shared snapshot, usage unknown"}`);
+      if (r.snapshot) pairs.push(`${id} ${r.setup} session only: ${r.snapshot.line ?? "shared snapshot, usage unknown"}`);
     }
   }
-  for (const [name, verdicts] of Object.entries(staged)) out.push(`Staged ${name}: ${JSON.stringify(verdicts)}`);
-  return [...out, grid(table)].join("\n");
+  for (const [name, verdicts] of Object.entries(staged)) pairs.push(`Staged ${name}: ${JSON.stringify(verdicts)}`);
+  return [...out, ...pairs, grid(table)].join("\n");
 }
 
 // --- what reads git, gh and the files ---
@@ -514,7 +530,7 @@ export function readFolder(folder, source, host, runsOf = checkRun, check = null
       const pull = waves ? null : confirmedPull(host, record, pulls);
       const answers = new Map(), trial = results && { ...results, snapshots, answers };
       const { mergedLines, ...row } = readReplay(dir, record, source, runsOf, check, trial, { tip, original: mergedOf.get(record.pr)?.lines });
-      if (waves) Object.assign(row, { wave: record.wave });
+      if (waves) Object.assign(row, { wave: record.wave, briefMatches: briefMatches(dir, record) });
       checkReuse(row, answers, owners);
       rows.push(row);
       if (mergedLines) mergedOf.set(record.pr, { lines: { ...mergedLines, base: record.base }, pull, merged: record.merged });
@@ -553,12 +569,16 @@ function checkRevised(byId, count) {
   }
 }
 
+function briefMatches(dir, record) {
+  const bytes = ownText(path.join(dir, "brief.md"), { root: dir, bytes: true, linked: false, single: true });
+  return bytes !== null && sha256(bytes) === record.brief;
+}
+
 // recordFrom supplies fields in fixed order, independent of the input JSON, and
 // omits the creation timestamp so a fresh retry of the same assignment still matches.
 function assignmentDigest(byId) {
   const records = [...byId.values()].flat().map(({ record, dir }) => {
-    const bytes = ownText(path.join(dir, "brief.md"), { root: dir, bytes: true, linked: false, single: true });
-    if (!bytes || sha256(bytes) !== record.brief) throw new Error("brief.md is unreadable or differs from its setup record");
+    if (!briefMatches(dir, record)) throw new Error("brief.md is unreadable or differs from its setup record");
     return JSON.stringify(record);
   });
   return sha256(JSON.stringify(records.sort()));

@@ -93,6 +93,8 @@ ok(refused(report(...both, "--freeze", "--blind")) && refused(report(...both, ..
   && refused(report(...both, "--blind", ...checked, ...checked)) && untouched(), "refuse misplaced, missing and duplicate freeze options");
 // Keep R's line at its known start. A missing branch must never stand in for this empty submission.
 const queue = path.join(folder, "R-line-12");
+write(copyFile("A2-line-12", "result"), "initial\n");
+commit(path.join(folder, "A2-line-12"), "failed head");
 for (const [name, color] of [["A-line-12", "red"], ["A2-line-12", "blue"], ["R-13", "green"], ["A-13", "gold"]]) {
   write(copyFile(name, "result"), `${color}\n`);
   commit(path.join(folder, name), "work");
@@ -224,9 +226,24 @@ const results = path.join(tmp, "results");
 json(path.join(results, "staged.json"), verdicts);
 json(path.join(results, "faults.json"), faults);
 const noise = copyFile("A2-line-12"), different = copyFile("R-13");
+for (const [name, round, count] of [["A", "", 3], ["A2", "", 1], ["A2", "fix/", 0]]) {
+  write(copyFile(`${name}-line-12`, `reviews/${round}code.md`), `Code review: abc1234\n\nBlocking findings: ${count}.\n`);
+}
+const observed = report(...both, "--check", 'node -e "process.exit(1)"');
+const rankPair = `${ranks.get("A2-line-12")}/${ranks.get("A-line-12")}`;
+const comparison = observed.out.indexOf("line-12 A2 against A: recorded labels match");
+ok(observed.status === 0 && comparison >= 0 && comparison < observed.out.indexOf("13 R against A")
+  && observed.out.includes(`A2 minus A: twice +1, blocking -2, fix blocking -. Blind rank (A2/A): ${rankPair}`)
+  && !observed.out.includes("13 A2"), "show repeat variation before any R pair, keeping missing rounds and absent repeats unknown", observed.out);
+write(copyFile("A2-line-12", "brief.md"), "changed");
+const altered = report(...both);
+ok(altered.status === 0 && altered.out.includes("line-12 A2 against A: unmatched (brief)") && !altered.out.includes("A2 minus A"),
+  "a changed repeat brief with unchanged labels and digest cannot support a comparison", altered.out);
+write(copyFile("A2-line-12", "brief.md"), fs.readFileSync(copyFile("A-line-12", "brief.md")));
 json(noise, { ...read(noise), model: "other", effort: undefined });
 json(different, { ...read(different), effort: "low" });
 const counted = report(...both, "--results", results);
+ok(!counted.out.includes("A2 minus A"), "no differences across unmatched repeat assignments");
 ok(counted.status === 0 && counted.out.includes("line-12 R against A: recorded labels match")
   && counted.out.includes("13 R against A: unmatched (effort)") && counted.out.includes("line-12 A2 against A: unmatched (model, effort)")
   && counted.out.includes("unverified") && counted.out.includes("Staged test:") && counted.out.includes("false"),
