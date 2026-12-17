@@ -234,6 +234,32 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      and up to 200 UTF-16 units of declared wait text. Unavailable fields stay unknown and a multi-page read flags
      possible omissions. This mode reads the base branch name. It makes no per-pull-request reads.
      hostile tests: `tests/hostile-github-test.mjs`, for the inventory `tests/stalled-input-test.mjs` and `tests/stalled-test.mjs`, for the look's read of the repository `tests/look-order-test.mjs`, for lane starts `tests/new-lane-test.mjs`, for the wait from ready to merge `tests/merge-wait-test.mjs`, for the busy records `tests/busy-records-test.mjs`, and for the last `tests/queue-only-test.mjs`.
+   - the account login, the repositories it owns or works in as a collaborator, named repositories, their ownership
+     and access answers, and code search hits: read by `scripts/state-report.mjs --projects`. A fork is the account's
+     own only if it also owns the parent and source. Only its own public projects are named. Code search supplies
+     candidates whose manifests must still allow sharing. limits: 256 MiB per gh answer, up to 500 listing pages
+     requesting 100 rows apiece, one code search answer with no separate hit cap, and no script deadline. Discovery
+     metadata parsed by `parseBounded` allows 200 nesting levels. Code search uses plain JSON parsing.
+     hostile tests: `tests/state-report-test.mjs`, `tests/cited-test.mjs`.
+   - a candidate's `core-manifest.md`: read by `scripts/state-report.mjs --projects` from GitHub's contents answer.
+     It requires a single line pinning this core and, for a candidate reached only by sharing, a single unambiguous
+     sharing row that says `yes`. The path in the pin is parsed as text. Only a 404 counts as an absent manifest.
+     limits: one 256 MiB gh answer per candidate, JSON nested at most 200 levels, at most 1,048,576 UTF-16 code
+     units of decoded manifest, a 40-digit lowercase hexadecimal pin and no script deadline.
+     hostile tests: `tests/state-report-test.mjs`, `tests/cited-test.mjs`.
+   - each project's newest GitHub issue labelled `by:look`: read by `scripts/state-report.mjs --projects`. It uses
+     the greatest `State report, YYYY-MM` title from the project's owner or GitHub Actions, excluding pull requests.
+     limits: 256 MiB per gh answer, JSON nested at most 200 levels, up to 500 pages requesting 100 rows apiece,
+     a 21-character title and no script deadline. hostile tests: `tests/state-report-test.mjs`.
+   - the selected report's counts, waits, rule citations and public outcomes: read by `scripts/state-report.mjs`
+     through `countsFrom`, `citedFrom` and `outcomesFrom`. Output is rebuilt from recognised forms and the core's
+     own rule names. The pin is shown only for the account's own public project and outcomes only for public projects.
+     limits: within the issue answer above, no separate body, line count or time cap. Count fields use up to
+     9 decimal digits, share percentages up to 3, and pins 40 lowercase hexadecimal digits. Waits use up to
+     6 integer digits and 1 fractional digit for the wait, 9 digits for billed minutes and 3 for sample size.
+     Citation lines allow 4,096 UTF-16 code units, 7 digits for text and frequency counts and 5 for rule counts.
+     Outcome labels and values allow 120 and 300 characters respectively.
+     hostile tests: `tests/state-report-test.mjs`, `tests/cited-test.mjs`, `tests/outcomes-test.mjs`.
    - the repository's open pull requests, each one's number, its head's commit and its head's and base's repositories,
      a fork's among them: read by the check that a head comes from a branch of the repository itself
      (`scripts/own-head.mjs`, for `scripts/pure-sync.mjs`, `scripts/pure-revert.mjs` and `scripts/attached.mjs`), which compares the repositories
