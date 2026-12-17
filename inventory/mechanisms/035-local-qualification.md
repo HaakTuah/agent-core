@@ -1,10 +1,12 @@
 - `scripts/qualify-local.mjs`, `scripts/qualify-local-codex.mjs`, `tests/qualify-local-fixture.mjs`,
+  `tests/worker-reads.mjs`, `tests/worker-reads-test.mjs`,
   `tests/agent-tools-work.mjs`, `tests/worker-pilot.mjs`, `tests/worker-pilot-test.mjs`,
   `tests/worker-batch.mjs`, `tests/worker-fixture.mjs`, `tests/worker-batch-test.mjs`,
   `tests/worker-transport.mjs`, `tests/worker-receipt.mjs`, `tests/worker-transport-test.mjs`:
   check the kit and optional discovery. The core entry adds Windows fixtures. A separate live pilot
   checks a synthetic model request, one fixed controller action and the receipt in a single ephemeral
   thread. *Runs:* local qualification and the live pilot run on the owner's computer by request.
+  The controller checks the sealed local origin and pinned stand-ins before simulated delivery.
   The pilot is deferred. The suite simulates the pilot and pruning batch offline and checks
   delivery to a fixed Node child. The batch rehearsal checks package availability, project
   identity, per-child receipts, clean exits and sealed fixtures without a model or verdicts.
