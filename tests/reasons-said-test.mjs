@@ -52,6 +52,9 @@ ok(got.length === 1 && got[0].items.join() === "#50,#51,#56,#61,#62,#63",
   JSON.stringify(got));
 ok(got[0]?.what.includes("reasons.mjs") && got[0].what.includes(HEADING) && /owner's account filed it, edit the issue/.test(got[0].what) && /ask its filer/.test(got[0].what),
   "its mend names the heading, the script that prints the reasons, and who adds them");
+const projectRule = { number: 64, user: other, body: "Does `core/setup/rules/moves.md` apply to this project?", created_at: late };
+ok(reasonsUnsaid({ issues: [projectRule], owner, since })[0]?.items.join() === "#64",
+  "a project's issue naming a file in setup/rules/ is reported when it omits the rule's reasons");
 ok(reasonsUnsaid({ issues: filed.slice(2, 5), owner, since }).length === 0 && reasonsUnsaid({ issues: null, owner, since }).length === 0 && reasonsUnsaid({ issues: [null, 7, "x"], owner, since }).length === 0,
   "nothing to mend, or a list holding what is no issue: nothing reported, nothing thrown");
 

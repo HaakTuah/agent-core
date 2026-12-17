@@ -50,6 +50,8 @@ ok(kindOfPull("Fixes #9", new Set([9]), stat([[3, 1, "scripts/x.mjs"]])) === "bu
 ok(kindOfPull("Fixes #9", new Set(), stat([[3, 1, "roles/builder.md"], [9, 0, "scripts/x.mjs"]])) === "rule" && kindOfPull("", new Set(), stat([[1, 0, "AGENTS.md"]])) === "rule"
   && kindOfPull("", new Set(), stat([[3, 1, "scripts/x.mjs"], ["-", "-", "img.png"]])) === "script" && kindOfPull("Trial kind: neither", new Set(), stat([[9, 0, "tests/a-test.mjs"]])) === "script",
   "else a change to a rule file is a rule's, and anything else a script's");
+ok(kindOfPull("", new Set(), stat([[1, 1, "setup/rules/updates.md"]])) === "rule",
+  "a pull request changing a file in setup/rules/ is picked as a rule change");
 const pulls = Array.from({ length: 40 }, (_, i) => ({ number: 100 + i, kind: ["bug fix", "tests", "rule", "script"][i % 4] }));
 const one = chosen(pulls, 3, "s"), again = chosen([...pulls].reverse(), 3, "s"), other = chosen(pulls, 3, "t");
 ok([...one.values()].every(ps => ps.length === 3) && same([...one.keys()], ["bug fix", "tests", "rule", "script"]) && [...one].every(([k, ps]) => ps.every(p => p.kind === k)),
