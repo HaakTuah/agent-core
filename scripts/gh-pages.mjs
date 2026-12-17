@@ -1,6 +1,8 @@
 // GitHub's lists, one page at a time (cloud gh cannot follow pages itself). For a projected read (#2574), keep
 // project(row) unless null, and refuse an incomplete list. Count the host's rows before dropping any of them.
 import { spawnSync } from "node:child_process";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export function ghCall(args, options = {}) {
   const result = spawnSync("gh", ["api", ...args], { encoding: "utf8", maxBuffer: 1 << 28, ...options });
