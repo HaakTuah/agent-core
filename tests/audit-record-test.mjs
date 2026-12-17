@@ -20,6 +20,21 @@ ok(mended(report([]).fail) && /by hand/.test(report(["All thirteen ratings are z
 ok(/by hand/.test(report(["1. 4 paths", "2. 6 systems", "Our ratings follow in prose."]).note)
   && /by hand/.test(report([...rows, "Q1: 3"]).note),
   "incidental numbered prose and conflicting answers stay with the reviewer");
+const accepted = lines => !Object.keys(report(lines)).length;
+ok(refused(rows.with(5, "Q6: 2 files. Score: 4.")) && accepted(rows.with(5, "Q6: 6 files. Score: 3."))
+  && accepted(rows.with(5, "Q6: Score: 2. 6 files.")), "the label gives the score, whichever side the evidence is on");
+ok(refused(rows.with(5, "Q6: 2 files.")) && accepted(rows.with(5, "Q6: 6 files.\nScore: 2"))
+  && /by hand/.test(report(["Q1: 2 files.", "Q2: 6 systems."]).note),
+  "a count alone supplies no score and leaves room for a score on the next line");
+ok(accepted(rows.with(5, "Q6: 2 — a | b")) && accepted(rows.with(5, "Q6: 2 | two owners"))
+  && accepted(rows.with(5, "Q6: 2 — `a | b`")), "a bar in the evidence does not make a table");
+const table = score => ["| Question | Score | Evidence |", "|---|---|---|", ...rows.map((_, i) => `| ${i + 1} | ${i === 5 ? score : 2} | 6 files |`)];
+ok(["2/4", "2 / 4", "2 /4", "2/ 4"].every(s => refused(table(s)) && refused(rows.with(5, `Q6: Score: ${s}`)))
+  && accepted(table("2 / 3")) && accepted(rows.with(5, "Q6: 2 / 3 — evidence")),
+  "a table and a numbered answer read the whole scale with or without spaces");
+const conflict = report([...rows.slice(0, -1).with(4, "Q5: 4"), "Q6: 3"]);
+ok(/by hand/.test(conflict.note) && /question\(s\) 5, 13\./u.test(conflict.fail) && mended(conflict.fail),
+  "a conflict on question 6 stays for review but neither covers a missing 13 nor excuses a 4 on question 5");
 const held = { day: "2026-11-14", read: 2, listed: 1 };
 const base = { baseline: JSON.stringify({ audited: held, listed: {} }) };
 const audit = (record, project) => auditRecord({}, base, JSON.stringify(record), () => {

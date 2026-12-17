@@ -86,6 +86,11 @@ ok(auditIsDue({ manifest, at: now, root: dir }).body === null, "after which no a
   const check = () => run(shape, [], "HEAD");
   const fails = pattern => { const result = check(); return result.status === 1 && mended(result.out) && pattern.test(result.out); };
   ok(fails(/no new report/), "an audit record needs a new report in the same change");
+  const source = file.replace(/\.md$/u, ".go");
+  put(source, 'package example\nconst report = "two owners"\n');
+  git("add", source);
+  ok(fails(/no new report/), "dated source in a language the shape check does not parse cannot stand in for the report");
+  fs.unlinkSync(path.join(dir, source));
   put(file, scores.slice(0, -1).join("\n"));
   git("add", file);
   ok(fails(/question\(s\) 13\./), "a report omitting the last question fails with its number and mend");

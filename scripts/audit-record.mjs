@@ -14,7 +14,7 @@ import { leftOut, rowToken } from "./reading.mjs";
 import { configSlotCell } from "./manifest-rows.mjs";
 import { slotDefinitions } from "./slots.mjs";
 import { git, notLinked, tolerant } from "./shape-files.mjs";
-import { isCode } from "./shape-readers.mjs";
+import { SCRIPT } from "./power.mjs";
 
 const aDay = v => typeof v === "string" && /^\d{4}-\d\d-\d\d$/u.test(v) && Number.isFinite(Date.parse(`${v}T00:00:00Z`));
 const aCount = v => Number.isInteger(v) && v >= 0;
@@ -48,11 +48,11 @@ function scores(text) {
   let column = -1, pending = null;
   for (const raw of text.split("\n")) {
     const line = raw.replace(/[*`]/gu, "").trim();
-    if (line.includes("|")) {
-      const cells = line.replace(/^\||\|$/gu, "").split("|").map(s => s.trim());
-      if (/^(?:#|q|question)$/iu.test(cells[0])) column = cells.findIndex(c => /^score\b/iu.test(c));
+    const cells = line.includes("|") ? line.replace(/^\||\|$/gu, "").split("|").map(s => s.trim()) : [];
+    if (/^(?:#|q|question)$/iu.test(cells[0])) column = cells.findIndex(c => /^score\b/iu.test(c));
+    if (cells.length && column > 0) {
       const q = number.exec(cells[0]);
-      if (q && column > 0) record(given, q[2], cells[column] ?? "");
+      if (q) record(given, q[2], cells[column] ?? "");
       pending = null;
       continue;
     }
@@ -61,10 +61,11 @@ function scores(text) {
     const q = number.exec(body);
     if (q) pending = q[2];
     const tail = q ? body.slice(q[0].length).trimStart().replace(/^[.:)–—]\s*/u, "") : body;
-    const direct = q?.[1] && /^[-+]?\d/u.test(tail);
+    // Q6: 2 — evidence gives a score. Q6: 2 files may give one later, after a label.
+    const direct = q?.[1] && /^[-+]?\d+\s*(?:$|[.,;:–—)|/-])/u.test(tail);
     const label = /\bscore\b\s*[:=]\s*(.*)/iu.exec(tail);
     if (pending && (label || direct)) {
-      record(given, pending, direct ? tail : label[1]);
+      record(given, pending, label?.[1] ?? tail);
       pending = null;
     }
   }
@@ -72,18 +73,19 @@ function scores(text) {
 }
 
 function record(given, id, text) {
-  const score = /^([0-3])(?:\/3)?(?=$|\s|[,;:–—)]|\.(?!\d))/u.exec(text)?.[1] ?? "";
+  const rating = text.replace(/^(\d)\s*\/\s*/u, "$1/");
+  const score = /^([0-3])(?:\/3)?(?=$|\s|[,;:–—)|]|\.(?!\d))/u.exec(rating)?.[1] ?? "";
   given.set(id, given.has(id) && given.get(id) !== score ? null : score);
 }
 
 export function answers(text, file) {
   const visible = seen(text), ids = questions(), given = scores(visible);
-  if (!ids.length || (!given.size && visible.trim()) || ids.some(id => given.get(id) === null)) {
-    return { note: `${file}: review the audit answers by hand. The questions or scores could not be identified unambiguously` };
-  }
-  const missing = ids.filter(id => !given.get(id));
-  if (missing.length) return { fail: own`FAIL: ${file} lacks a score on the scale for audit question(s) ${missing.join(", ")}. Mend: give each question a score of 0, 1, 2 or 3, for example Q1: 2, alongside its evidence` };
-  return {};
+  const review = { note: `${file}: review the audit answers by hand. The questions or scores could not be identified unambiguously` };
+  if (!ids.length || (!given.size && visible.trim())) return review;
+  const result = ids.some(id => given.get(id) === null) ? review : {};
+  const missing = ids.filter(id => !given.has(id) || given.get(id) === "");
+  if (missing.length) return { ...result, fail: own`FAIL: ${file} lacks a score on the scale for audit question(s) ${missing.join(", ")}. Mend: give each question a score of 0, 1, 2 or 3, for example Q1: 2, alongside its evidence` };
+  return result;
 }
 
 function folder(manifest, rules) {
@@ -106,7 +108,8 @@ function report(config, base, day, manifest, rules) {
   });
   if (others.length > 1) return { fail: own`FAIL: the audit changes other files. Mend: move all changes except the new report, the audit record and any whole run's strength baseline into another pull request` };
   const { file, status, after } = others[0] ?? {};
-  if (status !== "A" || after !== "100644" || !file.startsWith(dir) || !path.posix.basename(file).includes(day) || isCode(file)) {
+  // A script or source file by name, even in a language the shape check cannot parse, is no report.
+  if (status !== "A" || after !== "100644" || !file.startsWith(dir) || !path.posix.basename(file).includes(day) || SCRIPT.test(file)) {
     return { fail: own`FAIL: the audit of ${day} has no new report under ${dir || "."}. Mend: add a report named by its day there and move any other changes to a separate pull request` };
   }
   const text = ownText(notLinked(file), { linked: false });
