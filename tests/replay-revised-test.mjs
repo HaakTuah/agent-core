@@ -282,10 +282,16 @@ git(source, "mv", reader, "renamed");
 const overlap = commit(source, "rename the reader");
 git(source, "update-ref", MAIN_REF, overlap);
 const answers = read(host.ghData);
-for (const [number, sha] of [[14, allowed], [15, overlap]]) {
-  answers[`/pulls/${number}[?]`] = { ...answers["/pulls/13[?]"], number, merge_commit_sha: sha };
+const invalid = [[16, allowed.slice(0, 12)], [17, [allowed]], [18, "HEAD^"], [19, null], [20, allowed, 14], [21, allowed, "21"]];
+for (const [pr, sha, number = pr] of [[14, allowed], [15, overlap], ...invalid]) {
+  answers[`/pulls/${pr}[?]`] = { ...answers["/pulls/13[?]"], number, merge_commit_sha: sha };
 }
 json(host.ghData, answers);
+for (const [number] of invalid) {
+  const result = build("R", "--setup", String(number), "--revised", shared.start);
+  ok(refused(result) && result.out.includes("whole merge commit") && !fs.existsSync(path.join(folder, `R-${number}`)),
+    `reject #${number}'s invalid host identity or merge before making a copy`, result.out);
+}
 for (const name of ["A", "R", "A2"]) {
   const result = build(name, "--setup", "15", "--revised", shared.start);
   ok(refused(result) && result.out.includes("readers' patch overlaps") && !fs.existsSync(path.join(folder, `${name}-15`)),

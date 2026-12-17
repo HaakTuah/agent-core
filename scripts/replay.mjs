@@ -51,7 +51,7 @@
 // it alone; a folder that stands already is refused. A rebuild is never merged or pushed anywhere but its scratch copy.
 // Git, gh and Node's own modules.
 // Last line: yes
-// Done: refuse invalid queue lines, missing or mismatched issues, issues filed by other accounts and saved briefs with a different heading.
+// Done: refuse invalid queue lines, missing or mismatched issues, issues filed by other accounts, saved briefs with a different heading and replay setup without the requested pull number and a full merge SHA.
 //
 //   --revised <start> selects the further trial on --setup, --line, --staged or --read. Use a full main SHA.
 //   Fetch both recorded setup commits first. Give --name A, R or A2. Repeat --revised only on --read,
@@ -431,8 +431,11 @@ function setupOptions(args) {
 
 // (what the host gives of the pull request, its issue and the owner's notes before the pull request opened)
 function fromHost(repo, pr) {
-  const [pull] = pages(`repos/${repo}/pulls/${pr}?`, "{title, body, created_at, merged_at, merge_commit_sha} | @json");
+  const [pull] = pages(`repos/${repo}/pulls/${pr}?`, "{number, title, body, created_at, merged_at, merge_commit_sha} | @json");
   if (!pull?.merged_at) fail(own`#${pr} is no merged pull request. Mend: give one --pick printed`);
+  if (pull.number !== pr || typeof pull.merge_commit_sha !== "string" || !SHA.test(pull.merge_commit_sha)) {
+    fail(own`the host did not return #${pr} with its whole merge commit name. Mend: verify the pull number and the merge SHA (40 lowercase hex characters) on the recorded host before retrying`);
+  }
   const number = issueOf(pull.title, pull.body);
   if (!number) fail(own`#${pr} names no issue to rebuild from. Mend: give one --pick printed`);
   return { pull, ...issueFromHost(repo, number, pull.created_at), point: pointOf(pull.title, pull.body, number) };

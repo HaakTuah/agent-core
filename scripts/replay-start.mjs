@@ -5,7 +5,7 @@
 // the same record, so the reader of the results holds a record's start to its setup whatever the copy's own refs say
 // (#2091, "A record's start is held to its setup and its copy"). It needs git.
 // Last line: yes
-// Done: refuse a setup list unless the record and every patch and operations file it names are blobs at one commit of main.
+// Done: refuse setup lists whose record and files are not blobs at one commit of main, and new replays if the shared reader patch overlaps the merged change or the path comparison fails.
 //
 //   import { MAIN_REF, SETUPS_FILE, applySetup, listsOnMain, remadeStart, setupsOnMain } from "./replay-start.mjs";
 import fs from "node:fs";

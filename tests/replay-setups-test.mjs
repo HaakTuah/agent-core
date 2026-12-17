@@ -560,7 +560,7 @@ ok(cli("--line", "12", "--at", "main", "--notes-before", "2026-12-05T00:00:00Z",
 {
   const { env, ghData } = ghStandIn(scratchEnv(source, tmp), tmp, source);
   fs.writeFileSync(ghData, JSON.stringify({
-    "/pulls/13[?]": { title: "A change (#12)", body: "", created_at: "2026-12-04T00:00:00Z", merged_at: "2026-12-05T00:00:00Z", merge_commit_sha: later },
+    "/pulls/13[?]": { number: 13, title: "A change (#12)", body: "", created_at: "2026-12-04T00:00:00Z", merged_at: "2026-12-05T00:00:00Z", merge_commit_sha: later },
     "/issues/12[?]": { number: 12, title: "A queue line", body: "Do the thing.\r\n", login: "some-one", labels: [] },
     "/issues/12/comments[?]": { login: "some-one", at: "2026-12-05T00:00:00Z", body: "Too late" },
   }));
