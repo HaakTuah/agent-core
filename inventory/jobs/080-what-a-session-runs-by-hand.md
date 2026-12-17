@@ -31,6 +31,10 @@
   pull requests but cannot see starts without PRs, intended combined deliveries or future reviewer availability.
   Keep `scripts/new-lane.mjs` to compare overlapping review, CI and merge times with capacity. For the replays (#1121), RepoAgentBench, a Python harness with its own task format and verdicts, dropped on fact: the replays read the core's own pick, posted review lines and checks done twice. For the records a project splits (#860), the host's CLI lists a merged pull request's files (`gh pr list --json files`) but pairs none within a week, so the reader takes the core's own few lines on the host's record. *Bugs:* 2, 1, 0, 0, 0, 2 and 2. **Keep** the rest. The libraries of the parts above are
   named on their parts' lines, and weighed with them.
+- **Contract tests** (`scripts/contract-runs.mjs`, `scripts/contract-report.mjs`, `tests/contract-runs-test.mjs`). *Runs:* on demand for a
+  changed entrance across repositories or processes. *Else:* use Node's test events and Common Test Report Format
+  (CTRF). GitHub checks give job outcomes. The audit's JUnit reader keeps fragments and aggregates by file.
+  **Keep** the comparison of the two single-case results to the current test, entrance, version and run.
 - **Observed CI time** (`scripts/ci-observations.mjs`, `tests/ci-observations-test.mjs`). *Runs:* on demand in a
   session with a GitHub Actions jobs export. *Else:* `gh api` provides the paginated jobs with their documented
   attempt, status, conclusion and timestamps. `gh run view --json jobs` displays job details for one run or attempt.
