@@ -434,7 +434,24 @@ and the exact generated brief over standard input. `receiptSha256`
 appears only after the child returns a matching digest bound to that launch, challenge
 and brief, with complete output and a clean exit. Allow ten seconds for each child.
 A receipt proves only this exchange. Agent settings, access, safeguards and intervention
-events are simulated. The child has no command interface and provides no isolation proof.
+events are simulated. The child has no command interface. The ordinary run leaves
+isolation unverified.
+
+On Linux, `node tests/worker-batch.mjs --simulate --isolate` also checks this fixed
+reader's confinement. It requires private scratch under `/tmp`, `/usr/bin/bwrap` with
+`--json-status-fd`, namespace support and readable procfs for the child. Only the case
+is mounted from scratch, read-only. Node, system libraries and the fixed reader files
+are mounted separately. The reader checks an empty temporary home, its environment
+and write denial on the case, project, local origin and stand-in directory.
+
+Before delivery the controller matches the launcher's private status pipe to the
+reader's PID, Node executable, working directory and private mount, PID, IPC and
+network namespaces. It checks the visible root and path to the case, zero effective
+capabilities and a loopback-only interface list. The reader's network namespace
+also enters the receipt. `childIsolation` becomes `verified` only after the exchange
+and confirmed exit. Missing isolation evidence stops the batch without falling back.
+This tests a fixed read-only process. No client, writable agent tools, model access,
+descendant monitoring or live isolation is qualified.
 
 The controller separately checks an in-memory simulation of the experimental app-server
 protocol. Before delivery it compares `project/read`, `thread/start`, `thread/started` and

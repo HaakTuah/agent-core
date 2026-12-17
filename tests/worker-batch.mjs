@@ -2,6 +2,7 @@
 // Last line: yes
 // Done: Withhold even simulated delivery on missing prerequisites. Link completion to the same
 // fresh worker and sealed fixture. Discard the reader's answer. Stop on uncertain cleanup.
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -138,9 +139,15 @@ function identity(f, row, batch, text) {
 }
 
 async function exercise(row, f, context, batch, text) {
-  const { ids, signal } = batch;
-  batch.drained = false;
-  const child = batch.prepare ? null : transport(context, f.projectProof, signal, batch.launch);
+  const { ids, signal, launch: run = spawn } = batch;
+  // A refused preflight starts nothing. Once a launcher is called, even a
+  // synchronous throw leaves termination uncertain.
+  function launch(...args) {
+    batch.drained = false;
+    return run(...args);
+  }
+  if (batch.prepare) batch.drained = false;
+  const child = batch.prepare ? null : transport(context, f.projectProof, signal, launch, undefined, batch.isolate);
   const setup = child ? simulatedWorker(context, child) : await batch.prepare(context);
   let stopped = false;
   try {
@@ -167,6 +174,7 @@ async function exercise(row, f, context, batch, text) {
     row.stage = "delivery";
     if (!child) row.submitted = true; // Direct test receivers get the brief in this call.
     const result = await setup.run(text);
+    if (batch.isolate) row.childIsolation = "verified";
     // Consume only the first reply ID before any rejection, even for an oversized trace.
     const { events } = result;
     const turnId = events?.[0]?.result?.turn?.id;
@@ -240,6 +248,7 @@ async function rehearse(row, batch) {
     }
     await setImmediate(); // Deliver a pending interrupt after synchronous fixture work.
     batch.signal.throwIfAborted();
+    if (batch.isolate) row.childIsolation = "unconfirmed";
     row.stage = "qualification";
     await exercise(row, f, context, batch, text);
   } catch (error) {
@@ -268,6 +277,7 @@ async function runCases(report, batch) {
       report.gap = batch.drained ? "cleanup" : "termination";
       break;
     }
+    if (row.childIsolation === "unconfirmed") { report.gap = "isolation"; break; }
     if (row.stage === "guard") report.gap = "guard";
     else if (row.stage !== "observed") report.gap ??= "incomplete";
     await setImmediate();
@@ -283,6 +293,7 @@ function summary({ rows, gap }) {
     readers: count(r => r.reader), cleaned: count(r => r.cleaned === true),
   };
   const next = {
+    isolation: "Check Linux bubblewrap, private namespaces and the fixed reader. Keep remaining briefs withheld.",
     history: "Reconcile the closed pruning record and case list before planning any work.",
     revision: "Use a complete, reviewed checkout with a readable HEAD.",
     guard: "Check the commit guard, local publication and kit installation for the affected layouts. Keep live work withheld.",
@@ -296,7 +307,7 @@ function summary({ rows, gap }) {
 
 // Injection is for offline tests only. No option can select a real executor or publish a result.
 export async function simulate({ open = openFixture, prepare, launch, guards, revision = core.revision,
-  history = () => coreText(RECORD, { linked: false }), signal = new AbortController().signal } = {}) {
+  isolate = false, history = () => coreText(RECORD, { linked: false }), signal = new AbortController().signal } = {}) {
   const report = {
     mode: "simulation", revision: null, gap: "history", rows: [],
     scope: "Fixture rehearsal only. No model, worker qualification, standing, verdict or release credit.",
@@ -310,6 +321,12 @@ export async function simulate({ open = openFixture, prepare, launch, guards, re
     check(revisionId(source));
     report.revision = source;
     const batch = { revision: source, open, prepare, launch, signal, ids: new Set(), folders: new Set(), drained: true };
+    if (isolate !== false) {
+      report.isolationScope = "Linux namespaces for the read-only Node reader alone. No agent tool confinement demonstrated.";
+      report.gap = "isolation";
+      check(isolate === true && !prepare && process.platform === "linux");
+      batch.isolate = true;
+    }
     report.gap = null;
     if (open === openFixture || guards) {
       report.guardScope = "Direct commit guard and controller push to local origin in separate fixtures. Client activation and worker enforcement unverified. Worker push access unknown.";
@@ -325,15 +342,16 @@ export async function simulate({ open = openFixture, prepare, launch, guards, re
 }
 
 if (started(import.meta.url)) {
-  if (process.argv.length !== 3 || process.argv[2] !== "--simulate") {
-    console.error("Use node tests/worker-batch.mjs --simulate in a reviewed core checkout. Offline only.");
+  const isolate = process.argv[3] === "--isolate";
+  if (process.argv.length !== (isolate ? 4 : 3) || process.argv[2] !== "--simulate") {
+    console.error("Use node tests/worker-batch.mjs --simulate [--isolate] in a reviewed core checkout. Offline only.");
     process.exitCode = 1;
   } else {
     const controller = new AbortController();
     const stop = () => controller.abort();
     process.on("SIGINT", stop);
     process.on("SIGTERM", stop);
-    const report = await simulate({ signal: controller.signal });
+    const report = await simulate({ isolate, signal: controller.signal });
     console.log(JSON.stringify(report));
     process.exitCode = report.gap ? 2 : 0;
   }
