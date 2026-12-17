@@ -56,6 +56,72 @@ For the part each check plays, see [what each check leaves out](../README.md#wha
   workflow after its own tool, which holds what that tool found against a baseline in the shape check's form, which
   only shrinks (the *screen checks*; `kinds/screens.md`, "What holds it"). The core runs it nowhere by itself.
 
+## Speed budget
+
+Off until the project chooses a fixed run. Use the existing build or test harness.
+In the manifest's *speed budget* row, point to `checks/speed.json` and give the command,
+the device classes and why these workloads reflect what users wait for. For a quick run on
+a steady runner, add that command to an existing unprivileged check. For a long run or an
+unsteady runner follow "A long measurement runs outside the session" in `tasks/tests.md`.
+
+For example, if the initial download includes the whole compressed catalogue, count its bytes.
+After building and testing the production bundle, a project's `measure.mjs` could read it like this.
+
+```js
+import { statSync } from "node:fs";
+const size = statSync("dist/catalog.json.gz").size;
+if (!size) throw new Error("empty catalogue");
+console.log(JSON.stringify({
+  download: { kind: "count", machine: process.platform + "-" + process.arch,
+    conditions: "release gzip", work: "first visit full catalog v2", unit: "bytes", samples: [size] }
+}));
+```
+
+Collect once on the PR base and commit that JSON as `checks/speed.json`. On each change,
+use the actual PR base in the checkout and a fresh report. In Bash, for example,
+
+```bash
+node measure.mjs > speed-run.json &&
+  SPEED_BASE=origin/main node core/scripts/speed-budget.mjs < speed-run.json
+```
+
+Check the build still delivers the same content. Bytes say little about rendering time.
+For variable costs use `"kind": "measure"`. For example, the same report could include a
+separate entry measured with a timer around rendering the full catalogue. This example
+shows **budget** values. The harness sends the same fields with the new samples and
+without `noise`, `target`, `mode` or `grown`.
+
+```json
+{
+  "render": {
+    "kind": "measure", "machine": "phone class A", "conditions": "release warm cache",
+    "work": "render full catalog v2", "unit": "ms", "samples": [95, 102, 98, 100, 97],
+    "noise": 4, "target": 100
+  }
+}
+```
+
+- Express costs where lower is better. The target defaults to the baseline high.
+  The target is for reporting. An existing miss alone never fails. Use stable integer
+  counts only where they track a real cost. Otherwise repeat the same work on the
+  same device class under the same conditions. Calibrate the number of repeats and
+  additional noise in the same units with unchanged builds and known slowdowns.
+  Two samples are the minimum for a range. There is no universal sufficient count.
+- The check compares all observations. A regression needs the new minimum to exceed
+  the old maximum plus noise. The reverse indicates a lower cost. Overlap or a varying
+  count is uncertain. Investigate separately before drawing conclusions. The checker
+  compares labels and samples. Review the harness, actual conditions, costs shifted
+  elsewhere and unchanged behaviour. Never trim the work or the tests for a better number.
+- New costs and entries without a mode report only. Set `"mode": "binds"` per cost
+  only after establishing reliability and that a session can mend a regression.
+  Incomplete, invalid and mismatched inputs fail as setup errors. Include every cost
+  and at least the baseline number of samples. The format limits are in rule 5 of
+  the core's SECURITY.md.
+- To lower a baseline commit the new samples after confirming the gain. Keep the same
+  definitions and coverage. For an unavoidable increase, record a fresh short reason
+  under that entry's `grown`, with the amount and reason in the PR and independent
+  confirmation that no other way was found (`tasks/code-shape.md`, "Never worse").
+
 ## Tests and their cost
 
 - **The tests' strength:** `strength.mjs`, a step of the project's own job that runs its tests, with
