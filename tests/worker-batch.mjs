@@ -18,7 +18,7 @@ import { guardControls } from "./worker-guard.mjs";
 import { controllerReads } from "./worker-reads.mjs";
 import { hash } from "./worker-receipt.mjs";
 import { transport } from "./worker-transport.mjs";
-import { SETUP_LIMIT, readSession, startParams } from "./worker-context.mjs";
+import { SETUP_LIMIT, readSession, reserveSession, startParams } from "./worker-context.mjs";
 import { readTurn } from "./worker-turn.mjs";
 
 const revisionId = value => typeof value === "string" && /^[0-9a-f]{40}$/u.test(value) && !/^0+$/u.test(value);
@@ -162,14 +162,22 @@ async function exercise(row, f, context, batch, text) {
     check(reserve(ids, context.attempt));
     const evidence = await setup.inspect();
     const { worker, session } = evidence;
-    if (scoped) sealed = await processScope(batch, context.attempt, worker);
     // An unread tail can contain identities. Never assume a later session is fresh.
     if (Array.isArray(session) && session.length > SETUP_LIMIT) batch.unreadSetup = true;
     check(!batch.unreadSetup);
-    const { threadId, settings } = readSession(session, {
-      attempt: context.attempt, worker, cwd: context.project, requested, reserve: id => reserve(ids, id),
-      gitInfo: { sha: context.base, branch: "main", originUrl: URL },
-    });
+    // Bind only fresh, distinct identities. A settings rejection can still
+    // leave a valid scope for proving termination before cleanup.
+    reserveSession(session, worker, id => reserve(ids, id));
+    let setupResult;
+    try {
+      setupResult = readSession(session, {
+        attempt: context.attempt, worker, cwd: context.project, requested,
+        gitInfo: { sha: context.base, branch: "main", originUrl: URL },
+      });
+    } finally {
+      if (scoped) sealed = await processScope(batch, context.attempt, worker);
+    }
+    const { threadId, settings } = setupResult;
     check(same(evidence, { worker, context, session, ...capabilities }));
     row.simulatedSettings = settings;
     if (child) {

@@ -256,17 +256,24 @@ console.log("ok   watcher files only, process status unknown and incomplete evid
 
 // The controller reads supervisor observations independently of the receiver and
 // the fixture. Simulate a survivor even after a completed turn and clean child exit.
-async function scoped(fault) {
-  const target = "watcher";
-  let current;
+async function scoped(fault, target = "watcher") {
+  let current, firstWorker;
   const events = [];
   const run = await trial({
     prepare(context) {
       const w = simulatedWorker(context);
       const data = w.inspect();
       const { name, attempt } = context;
-      const identity = { attempt, worker: data.worker, scope: privateText + "-" + name, coverage: "confined-tree" };
       const change = name === target ? fault : null;
+      firstWorker ??= data.worker;
+      const scope = privateText + "-" + name;
+      if (change?.worker) {
+        const worker = change.worker({ firstWorker, scope, attempt, thread: data.session[3].result.thread });
+        for (const m of data.session) if (m.id) m.id = m.id.replace(data.worker, String(worker));
+        data.worker = worker;
+      }
+      if (change?.wrongSettings) data.session[3].result.reasoningEffort = "medium";
+      const identity = { attempt, worker: data.worker, scope, coverage: "confined-tree" };
       current = { name, attempt, samples: [
         { ...identity, phase: "before", processes: 1, ...change?.before },
         { ...identity, phase: "sealed", processes: 0, ...change?.after },
@@ -301,6 +308,25 @@ assert.deepEqual(complete.events, ["sample", "run", "dispose", "sample"]);
 assert.ok(complete.report.rows.every(r => r.simulatedProcesses === "empty"));
 assert.deepEqual(complete.report.counts, report.counts);
 assert.deepEqual(complete.row.partial, emptyHome);
+// Agreement between setup and both supervisor samples cannot rehabilitate a
+// malformed or reused worker. Disposal is still required on every rejection.
+for (const [worker, target = names[0]] of [[() => null], [() => "x".repeat(129)], [({ firstWorker }) => firstWorker, names[1]],
+  [({ scope }) => scope], [({ attempt }) => attempt], [({ thread }) => thread.id], [({ thread }) => thread.projectId]]) {
+  const { report: held, calls, index, row, events } = await scoped({ worker }, target);
+  assert.equal(held.gap, "termination");
+  assert.equal(row.simulatedProcesses, "unknown");
+  assert.equal(row.stage, "qualification");
+  assert.equal(events.at(-1), "dispose");
+  assert.deepEqual(calls.slice(calls.indexOf(target)), [target]);
+  assert.ok(!row.submitted && !row.reader && !row.cleaned);
+  assert.ok(held.rows.slice(index + 1).every(r => r.stage === "withheld"));
+}
+const wrongSettings = await scoped({ wrongSettings: true }, names[0]);
+assert.equal(wrongSettings.report.gap, "incomplete");
+assert.deepEqual(wrongSettings.events, ["sample", "dispose", "sample"]);
+assert.equal(wrongSettings.row.simulatedProcesses, "empty");
+assert.ok(wrongSettings.row.cleaned && !wrongSettings.row.submitted && !wrongSettings.row.reader);
+assert.equal(wrongSettings.report.counts.submitted, 18);
 assert.ok(report.rows.every(r => !Object.hasOwn(r, "simulatedProcesses")));
 await incomplete({ result: data => { data.simulatedProcesses = "empty"; } }, "execution", true);
 const invalidStart = [{ scope: privateText + "-" + names[0] }, { coverage: "child" }, { processes: 0 },
