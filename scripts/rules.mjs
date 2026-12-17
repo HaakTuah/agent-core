@@ -11,7 +11,7 @@
 //   import { rules, ruleKey } from "./rules.mjs";
 import crypto from "node:crypto";
 import path from "node:path";
-import { HERE, leftOut, opening, regular } from "./reading.mjs";
+import { HERE, leftOut, regular } from "./reading.mjs";
 import { HIDDEN, UNDER, filesWithHidden, mirrored } from "./hidden.mjs";
 import { fileURLToPath } from "node:url";
 import { guardProcess } from "./revision.mjs";
@@ -33,46 +33,10 @@ export const leadOf = bold => bold.replace(/\s+/gu, " ").trim().replace(/(?<![.:
 
 export const ruleKey = (file, lead) => `${file}: ${lead}`;
 
-// Read a whole section as the scope of each of its rules. A rule can depend on any
-// of its peers. The text before the first section, including paragraph boundaries,
-// qualifies every section. Without clear sections compare the entire document.
-function placements(lines) {
-  const sections = [];
-  for (const [i, line] of lines.entries()) {
-    if (/^ *(?:```|~~~)/u.test(line)) return () => null;
-    if (/^##[ \t]+/u.test(line)) sections.push(i);
-  }
-  const whole = [lines.join("\n")];
-  if (!sections.length) return () => whole;
-  // The paragraph the reading script uses can extend across a heading.
-  const intro = lines.slice(0, sections[0]).join("\n"), routing = opening(whole[0]);
-  const scopes = sections.map((start, i) => [routing, intro, lines.slice(start, sections[i + 1]).join("\n")]);
-  let current = -1;
-  return i => {
-    while (sections[current + 1] <= i) current++;
-    return scopes[current] ?? whole;
-  };
-}
-
-function ruleEnd(lines, i, depth) {
-  let end = i + 1;
-  for (; end < lines.length; end++) {
-    const l = lines[end];
-    if (/^#/u.test(l)) break;
-    // (a paragraph's rule runs to the next paragraph that opens one; an item's, to the next line not indented under it)
-    if (depth < 0) { if (/^\*\*/u.test(l)) break; continue; }
-    const next = l.trim() ? l : lines.slice(end + 1).find(x => x.trim());
-    if (next === undefined || /^ */u.exec(next)[0].length <= depth) break;
-  }
-  return end;
-}
-
-// The rules of one file's text: [{ file, lead, key, text }], in the order they stand. With placement, also
-// give the introductory text and the complete section containing each rule.
-export function rulesOf(file, text, { withPlacement = false } = {}) {
+// The rules of one file's text: [{ file, lead, key, text }], in the order they stand.
+export function rulesOf(file, text) {
   const lines = String(text).replace(/\r\n/gu, "\n").split("\n");
   const out = [];
-  const scope = withPlacement ? placements(lines) : null;
   let fence = false;
   for (let i = 0; i < lines.length; i++) {
     if (/^ *```/u.test(lines[i])) fence = !fence;
@@ -83,11 +47,17 @@ export function rulesOf(file, text, { withPlacement = false } = {}) {
     const depth = listed ? m[1].length : -1;
     // (a bold word inside a paragraph's running text opens nothing: only one at a line's start, after its marker)
     if (!listed && m[1].length) continue;
-    const end = ruleEnd(lines, i, depth);
+    let end = i + 1;
+    for (; end < lines.length; end++) {
+      const l = lines[end];
+      if (/^#/u.test(l)) break;
+      // (a paragraph's rule runs to the next paragraph that opens one; an item's, to the next line not indented under it)
+      if (depth < 0) { if (/^\*\*/u.test(l)) break; continue; }
+      const next = l.trim() ? l : lines.slice(end + 1).find(x => x.trim());
+      if (next === undefined || /^ */u.exec(next)[0].length <= depth) break;
+    }
     const lead = leadOf(m[2]);
-    const rule = { file, lead, key: ruleKey(file, lead), text: lines.slice(i, end).join("\n").trimEnd() };
-    if (scope) rule.placement = scope(i);
-    out.push(rule);
+    out.push({ file, lead, key: ruleKey(file, lead), text: lines.slice(i, end).join("\n").trimEnd() });
   }
   return out;
 }
@@ -125,13 +95,8 @@ function placeOf(file, lines, b) {
 // line names at the line of that rule's text it names, as it stood before it was moved, those of one rule in the order of
 // those lines, and the rest read apart, after the own text's rules; a rule whose named rule stands nowhere in the own
 // text, the rule it was moved out of hidden too, is read apart with that rest.
-export function rulesWithHidden(file, own, hidden, options) {
-  if (hidden === null) {
-    const found = own === null ? [] : rulesOf(file, own, options);
-    if (options?.withPlacement) for (const r of found) r.document = own;
-    return found;
-  }
-  if (own === null) return rulesOf(file, hidden);
+export function rulesWithHidden(file, own, hidden) {
+  if (own === null || hidden === null) return [own, hidden].filter(t => t !== null).flatMap(t => rulesOf(file, t));
   const lines = linesOf(own), { back: left, rest } = marked(file, linesOf(hidden));
   // (one placed may be the rule another names, so each pass places what it can, until a pass places nothing)
   for (let placed = true; left.length && placed;) {
@@ -142,16 +107,22 @@ export function rulesWithHidden(file, own, hidden, options) {
       lines.splice(at, 0, ...left[i].text); left.splice(i, 1); placed = true;
     }
   }
-  return [...rulesOf(file, lines.join("\n"), options), ...rulesOf(file, [...rest, ...left.flatMap(b => b.text)].join("\n"))];
+  return [...rulesOf(file, lines.join("\n")), ...rulesOf(file, [...rest, ...left.flatMap(b => b.text)].join("\n"))];
 }
 
 // Every rule of the floor and the modules under `root` (the core's own, by default); with `agents`, the core's own
 // rules as well, those of its AGENTS.md and of HERE, which a staged case may hold. Each file's rules are read from its
-// own text, then from the hidden place's part of it (rulesWithHidden).
-export function rules(root = ROOT, { agents = false, withPlacement = false } = {}) {
+// own text, then from the hidden place's part of it (rulesWithHidden). With documents, give the complete source
+// for move comparisons only where no part of the file is hidden.
+export function rules(root = ROOT, { agents = false, documents = false } = {}) {
   const out = [];
   // (only real folders and files are read, a link at any depth read as nothing, as reading.mjs reads them; #848)
-  const read = file => out.push(...rulesWithHidden(file, regular(root, file), regular(root, `${HIDDEN}/${file}`), { withPlacement }));
+  const read = file => {
+    const own = regular(root, file), hidden = regular(root, `${HIDDEN}/${file}`);
+    const found = rulesWithHidden(file, own, hidden);
+    if (documents && hidden === null) for (const r of found) r.document = own;
+    out.push(...found);
+  };
   if (agents) read("AGENTS.md");
   for (const folder of agents ? [HERE, ...FOLDERS] : FOLDERS) for (const f of filesWithHidden(root, folder)) read(`${folder}/${f}`);
   return out;

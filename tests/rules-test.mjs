@@ -307,6 +307,31 @@ const commits = {
       await incomplete(before, instruction);
     }
 
+    write("a.md", logs.replace("Store", "Keep"));
+    write("b.md", separate);
+    fs.writeFileSync(saved, read);
+    await main(["--recorded"], tmp, day, tmp);
+    ok(fs.readFileSync(saved, "utf8") === record(day, tmp),
+      "answering the changed logging rule alone records the independent split at its new key");
+
+    const selection = "## Test selection\n\n- **Pick a suite.** Run the unit suite.\n\n";
+    for (const title of ['"Test selection"', "'Test selection'", "‘Test selection’", "“Pick a suite”", "pick a suite", '"Pick"']) {
+      const target = title.toLowerCase().includes("pick") ? selection.replace("Test selection", "Defaults") : selection;
+      const coverage = "## Coverage\n\n- **Use a test.** Run the suite under " + title + " with coverage enabled.\n";
+      write("a.md", header + target + coverage);
+      write("b.md", header + target.replace("unit", "integration"));
+      const before = record(day, tmp);
+      write("a.md", header + target);
+      write("b.md", header + target.replace("unit", "integration") + coverage);
+      ok(moved(before), "a different local target leaves the move due: " + title);
+      await incomplete(before, title);
+      write("b.md", header + coverage);
+      ok(moved(before), "the move cannot leave its named target behind: " + title);
+    }
+    write("a.md", logs);
+    write("b.md", header + selection + sectionHeader + rule);
+    ok(moved(read), "an extraction cannot acquire another section even without a direct reference");
+
     const opening = old.trimEnd() + "\nAlso read for the path `docs/`.\n\n";
     const separated = opening.replace("\nAlso", "\n\nAlso");
     write("a.md", opening + rule);

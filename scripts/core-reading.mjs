@@ -27,7 +27,7 @@ import { markdownSource } from "./markdown.mjs";
 import { installed, load, notInstalled } from "./packages.mjs";
 import { auditsFolder } from "./slots.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
-import { MODULES, real } from "./reading.mjs";
+import { MODULES, opening, real } from "./reading.mjs";
 import { movedMap } from "./moved.mjs";
 import { fingerprint, ROOT, ruleKey, rules, takenRules } from "./rules.mjs";
 import { guard, saysMend } from "./mend.mjs";
@@ -40,8 +40,8 @@ const markOf = r => fingerprint(`${r.key}\n${r.text}`);
 const calendarDay = day => typeof day === "string" && DAY.test(day) && Number.isFinite(Date.parse(day))
   && new Date(day).toISOString().slice(0, 10) === day;
 
-// One mark per complete section, with the old file for checking the individual
-// reading marks. A repeated section mark cannot identify its source.
+// One mark per possible destination file, with the old path for checking the
+// individual reading marks. A repeated move mark cannot identify its source.
 function readMoves(entries) {
   const moves = new Map();
   if (!Array.isArray(entries)) return moves;
@@ -91,31 +91,42 @@ function modulesOnly(root, folder) {
 }
 
 const digest = fields => createHash("sha256").update(JSON.stringify(fields)).digest("base64url");
-function sectionMark(folder, scope) {
-  if (!scope || scope.some(text => fileReference.test(text))) return null;
-  if (scope.length > 1 && scope.some(text => crossReference.test(text))) return null;
-  return digest([folder, scope]);
+// A split may produce a standalone document with the same opening and one complete
+// section. An outside heading or lead can be cited even by a prefix (pointers.mjs).
+// Treat every line start and bold start outside the section as a possible title.
+const words = text => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+function extractions(text) {
+  const [intro, ...sections] = text.split(/(?=^##[ \t])/mu);
+  if (sections.length < 2 || intro.includes("**")) return [];
+  const starts = sections.map(section => section.split(/\n|\*\*/u).map(part => words(part)[0]).filter(Boolean));
+  const candidates = [], routing = opening(text);
+  for (const [i, section] of sections.entries()) {
+    const standalone = intro + section;
+    if (!section.includes("**") || crossReference.test(standalone) || opening(standalone) !== routing) continue;
+    const used = new Set(words(standalone));
+    if (!starts.some((names, j) => j !== i && names.some(name => used.has(name)))) candidates.push(standalone);
+  }
+  return candidates;
 }
 
+const moveMark = (file, text) => digest([path.posix.dirname(file), text]);
 function evidence(all, root) {
-  const counts = new Map();
-  const texts = all.map(r => fingerprint(r.text));
-  for (const text of texts) counts.set(text, (counts.get(text) ?? 0) + 1);
-  const moves = new Map(), files = new Map(), folders = new Map();
-  for (const [i, r] of all.entries()) {
-    if (counts.get(texts[i]) !== 1) {
-      files.set(r.file, null);
-      moves.set(r.placement, null);
-      continue;
-    }
-    const folder = path.posix.dirname(r.file);
-    if (r.document && !files.has(r.file) && MODULES.includes(folder)) {
-      if (!folders.has(folder)) folders.set(folder, modulesOnly(root, folder));
-      files.set(r.file, folders.get(folder) && portable(r.document) ? r.document : null);
-    }
-    if (!moves.has(r.placement)) moves.set(r.placement, sectionMark(folder, r.placement));
+  const counts = new Map(), documents = new Map();
+  for (const r of all) {
+    documents.set(r.file, r.document);
+    counts.set(r.text, (counts.get(r.text) ?? 0) + 1);
   }
-  return { moves, files: new Map([...files].filter(([, text]) => text)) };
+  for (const r of all) if (counts.get(r.text) !== 1) documents.delete(r.file);
+  const moves = new Map(), files = new Map(), folders = new Map();
+  for (const [file, text] of documents) {
+    if (!text) continue;
+    if (!fileReference.test(text) && !/^ *(?:```|~~~)/mu.test(text)) moves.set(file, text);
+    const folder = path.posix.dirname(file);
+    if (!MODULES.includes(folder)) continue;
+    if (!folders.has(folder)) folders.set(folder, modulesOnly(root, folder));
+    if (folders.get(folder) && portable(text)) files.set(file, text);
+  }
+  return { moves, files };
 }
 
 // An explicit, unsplit move between module folders can preserve the entire document,
@@ -131,7 +142,7 @@ function originals(files, record, root) {
   return from;
 }
 
-const readingRules = (root = ROOT) => rules(root, { withPlacement: true });
+const readingRules = (root = ROOT) => rules(root, { documents: true });
 
 // What is due in a project whose manifest's text is `manifest` and whose record's text is `text` (null where it has
 // none), against the rules of the copy at `root`: null where nothing is; { whole, why } for a whole reading; else
@@ -149,10 +160,13 @@ function uncovered(all, manifest, record, root) {
   if (!record) return taken.map(r => r.key);
   const { moves, files } = evidence(all, root);
   const from = originals(files, record, root);
+  for (const [file, text] of moves) {
+    const origin = record.moves.get(moveMark(file, text));
+    if (origin && path.posix.dirname(origin) === path.posix.dirname(file)) from.set(file, origin);
+  }
   return taken.filter(r => {
     if (record.marks.has(markOf(r))) return false;
-    const origin = record.moves.get(moves.get(r.placement));
-    const old = from.get(r.file) ?? (origin && path.posix.dirname(origin) === path.posix.dirname(r.file) ? origin : null);
+    const old = from.get(r.file);
     return !old || !record.marks.has(markOf({ key: ruleKey(old, r.lead), text: r.text }));
   }).map(r => r.key);
 }
@@ -173,9 +187,9 @@ export function record(day = today(), root = ROOT) {
 const today = () => new Date().toISOString().slice(0, 10);
 function snapshot(day, all, root) {
   const marks = [...new Set(all.map(markOf))].sort();
-  const { moves: scopes, files: documents } = evidence(all, root);
-  const origins = new Map(all.map(r => [r.placement, r.file]));
-  const moves = [...scopes].filter(([, hash]) => hash).map(([scope, hash]) => origins.get(scope) + ":" + hash).sort();
+  const { moves: sources, files: documents } = evidence(all, root);
+  const moves = [...sources].flatMap(([file, text]) =>
+    [text, ...extractions(text)].map(candidate => file + ":" + moveMark(file, candidate))).sort();
   const files = [...documents].map(entry => digest(entry)).sort();
   return `${JSON.stringify({ day, read: marks, moves, files }, null, 2)}\n`;
 }
