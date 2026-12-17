@@ -1,9 +1,8 @@
 // Usage from the stdout of a single, fresh `codex exec --json` process the launcher owns.
 import { once } from "node:events";
-import { MIB } from "./own-read.mjs";
-import { SESSION, codexExecLine, usageJson } from "./usage.mjs";
+import { SESSION, USAGE_BYTES, codexExecEvent, codexExecLine } from "./usage.mjs";
 
-export const EXEC_LIMITS = Object.freeze({ bytes: 8 * MIB, line: MIB, events: 8192 });
+export const EXEC_LIMITS = Object.freeze({ bytes: 8 << 20, line: USAGE_BYTES, events: 8192 });
 const itemEvents = new Set(["item.started", "item.updated", "item.completed"]);
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -33,7 +32,7 @@ function next(event, stage) {
 }
 
 function eventOf(bytes) {
-  try { return usageJson(utf8.decode(bytes)); } catch { return null; }
+  try { return codexExecEvent(utf8.decode(bytes)); } catch { return null; }
 }
 
 async function read(stdout) {

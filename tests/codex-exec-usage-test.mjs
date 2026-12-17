@@ -66,6 +66,12 @@ ok(await refuses([null, {}, [], { ...usage, cached_input_tokens: 16 }, { ...usag
   { ...usage, model: "private" }, { ...usage, reasoning_output_tokens: 8 },
   ...["<script>", "/private/input", null, -1, 1.5, Number.MAX_SAFE_INTEGER + 1].map(input_tokens => ({ ...usage, input_tokens }))]
   .map(complete)), "wrong types, unsupported fields, markup, paths and out-of-range counters produce no line");
+const wireCount = (field, value) => before + row(end).replace(new RegExp(`"${field}":\\d+`, "u"), `"${field}":${value}`);
+ok(await refuses([wireCount("input_tokens", "1e-324"), wireCount("output_tokens", "1.00000000000000000001"),
+  wireCount("cached_input_tokens", "6.0"), wireCount("cache_write_input_tokens", "-0"),
+  wireCount("reasoning_output_tokens", "3e0")]), "only nonnegative integer wire counters count, before JavaScript rounding");
+ok(await report(before + row(item).replace('"text":', '"input_tokens":1e-324,"text":') + row(end)) === want,
+  "numeric wire checks apply to turn usage without restricting item data");
 ok(await refuses(["", before, row(end), row(thread) + row(end), stream(start, thread, end), success.slice(0, -1),
   before + '{"type":"turn.completed","usage":', stream({ ...thread, thread_id: "/private/id" }, start, end),
   stream({ ...thread, thread_id: id.repeat(2) }, start, end), stream(thread, start, "<private>", end)]),
@@ -75,9 +81,11 @@ ok(await refuses([success + success, before + stream(thread, start, end), before
   before + stream({ type: "unexpected" }, end), before + row(end).replace('"usage":{', '"usage":{},"usage":{'),
   before + row(end).replace('"type":"turn.completed"', '"type":"turn.failed","t\\u0079pe":"turn.completed"')]),
   "retries within a stream, conflicting evidence, unknown events and duplicate JSON keys refuse the whole attempt");
-ok(await refuses([before + stream({ ...item, item: { ...item.item, text: JSON.parse("[".repeat(201) + "0" + "]".repeat(201)) } }, end),
+const nested = depth => before + stream({ ...item, item: { ...item.item,
+  text: JSON.parse("[".repeat(depth) + "0" + "]".repeat(depth)) } }, end);
+ok(await report(nested(198)) === want && await refuses([nested(199),
   Buffer.concat([Buffer.from(before), Buffer.from([255]), Buffer.from(row(end))])]),
-  "deep JSON and broken UTF-8 are refused even in otherwise ignored event content");
+  "depth above 200 and broken UTF-8 are refused even in otherwise ignored event content");
 ok(await report(success, { code: 1 }) === "" && await report(success, { code: null, signal: "SIGTERM" }) === "" &&
   await report(success, { error: true }) === "" && await codexExecUsage({}) === "" && await codexExecUsage() === "",
   "even a complete stream needs a successful child close with a piped stdout");

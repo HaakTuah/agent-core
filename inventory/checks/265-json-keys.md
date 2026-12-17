@@ -1,4 +1,4 @@
-- `scripts/json-keys.mjs`: fails a key that stands twice in one object of a JSON file git tracks, which `JSON.parse`
+- `scripts/json-keys.mjs` with `scripts/json-keys-read.mjs`: fails a key that stands twice in one object of a JSON file git tracks, which `JSON.parse`
   keeps the last of (#1367); its cases are in `tests/parse-errors-test.mjs`. *Runs:* any session and the runners.
   *Else:* ESLint's `json/no-duplicate-keys` (`@eslint/json`), and Biome's `noDuplicateObjectKeys`, which reads JSON,
   Biome being a candidate of the general linter the inventory marks **try** (`inventory/lacks/010-…`): each dropped on

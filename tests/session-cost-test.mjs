@@ -38,6 +38,10 @@ ok(records(tmp, session).length === 2 && line(cost(records(tmp, session))) === l
 ok(records(tmp, "../../etc").length === 0 && records(tmp, undefined).length === 0 && records(path.join(tmp, "nowhere"), session).length === 0, "a session id of another shape, none, or no folder: no record");
 
 const script = fileURLToPath(new URL("../scripts/session-cost.mjs", import.meta.url));
+const launcher = fileURLToPath(new URL("./codex-exec-launcher.mjs", import.meta.url));
+const launched = spawnSync(process.execPath, [launcher], { encoding: "utf8", env: { PATH: process.env.PATH } });
+ok(launched.status === 0 && launched.stdout.includes("launcher and child settings survive") && !launched.stderr,
+  "a fresh launcher can import the collector and start successful and failed children with its settings intact", launched.stderr);
 const nowhere = scratchDir("session-cost-cwd-");
 const run = (env, ...args) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8", cwd: env.cwd ?? nowhere, env: { PATH: process.env.PATH, GIT_CEILING_DIRECTORIES: path.dirname(nowhere), ...env } });
 const at = { CLAUDE_CONFIG_DIR: tmp, CLAUDE_CODE_SESSION_ID: session };

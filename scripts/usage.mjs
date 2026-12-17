@@ -2,9 +2,7 @@
 // session-cost.mjs --usage. Use the id the launcher intended independently of the response. Each
 // report replaces the last. A file selection alone cannot identify the session or prove completeness.
 // Only the normalised token counts and source are public. Group settings stay with the launcher.
-import { MIB } from "./own-read.mjs";
-import { parseBounded } from "./guards.mjs";
-import { duplicateKeys } from "./json-keys.mjs";
+import { uniqueJson } from "./json-keys-read.mjs";
 
 const sources = new Map([
   ["codex-thread", "Codex thread"],
@@ -17,6 +15,10 @@ const fields = ["input", "read", "written", "output", "reasoning", "total"];
 const execSource = "codex-exec";
 const execHeading = "Observed tokens (Codex exec turn):";
 const execFields = ["input", "read", "uncached", "written", "output", "reasoning", "total"];
+const execCounterFields = ["input_tokens", "cached_input_tokens", "cache_write_input_tokens", "output_tokens",
+  "reasoning_output_tokens"];
+export const USAGE_BYTES = 1 << 20;
+const USAGE_DEPTH = 200;
 export const SESSION = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u;
 const count = n => Number.isSafeInteger(n) && n >= 0;
 const known = n => n !== null;
@@ -172,10 +174,22 @@ const render = (source, counts, title = heading(source)) => title + " " +
     " " + (counts[k] ?? "unknown")).join(", ") + ".";
 
 export function usageJson(text) {
-  if (typeof text !== "string" || Buffer.byteLength(text) > MIB) return null;
+  if (typeof text !== "string" || Buffer.byteLength(text) > USAGE_BYTES) return null;
+  return uniqueJson(text, USAGE_DEPTH);
+}
+
+// Codex serializes integer counters. Check their wire form before JS rounding can turn a
+// fraction or underflow into a valid-looking count. Only a bounded completion needs the reviver.
+export function codexExecEvent(text) {
+  const event = usageJson(text);
+  if (event?.type !== "turn.completed") return event;
+  const invalid = new WeakSet();
   try {
-    const parsed = parseBounded(text);
-    return duplicateKeys(text).length ? null : parsed;
+    const parsed = JSON.parse(text, function (key, value, context) {
+      if (execCounterFields.includes(key) && typeof value === "number" && !/^\d+$/u.test(context.source)) invalid.add(this);
+      return value;
+    });
+    return invalid.has(parsed.usage) ? null : event;
   } catch { return null; }
 }
 
@@ -191,8 +205,7 @@ function execCounts(counts) {
 // The exec stream supplies turn counters, with no settings or expenditure. Cache writes,
 // when supplied, are already part of the input left after cache reads.
 export function codexExecLine(usage) {
-  if (!only(usage, ["input_tokens", "cached_input_tokens", "cache_write_input_tokens", "output_tokens",
-    "reasoning_output_tokens"]) || !Object.values(usage).every(count)) return "";
+  if (!only(usage, execCounterFields) || !Object.values(usage).every(count)) return "";
   const { input_tokens: input, cached_input_tokens: read = null, cache_write_input_tokens: written = null,
     output_tokens: output, reasoning_output_tokens: reasoning = null } = usage;
   if (!count(input) || !count(output)) return "";
