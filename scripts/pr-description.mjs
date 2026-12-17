@@ -96,7 +96,7 @@ import { asText, logged, opener, parseBounded, reportRules } from "./guards.mjs"
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
-import { isFile, markOf, own as ownMend } from "./own-mend.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 // (what each line's check holds, exported from here as before they were split)
@@ -351,7 +351,7 @@ if (guard(import.meta.url)) {
   }
   for (const mend of mends) console.log(asText(`FAIL ${mend}`));
   process.exitCode = absent.length || mends.length ? 1 : 0;
-  if (process.exitCode && markOf() && !isFile(2) && keys.length === mends.length) {
+  if (process.exitCode && keys.length === mends.length) {
     const copy = corePath();
     for (const part of absent) {
       if (!copy && part === HOLDS) keys.push(holds);

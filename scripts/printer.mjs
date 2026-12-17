@@ -146,7 +146,9 @@ function main(argv) {
   // (a mark of its own for the program, never one it could be told; the one this printer was given, if any, for what it
   // passes on; for a program that runs code the core did not write, none at all, so every opener it writes is text)
   const mark = outside ? "" : randomBytes(16).toString("hex"), given = markOf();
-  const child = spawn(cmd, args, { env: outside ? withoutMark() : { ...process.env, [MARK]: mark }, stdio: ["inherit", out, err, "ignore"], shell: false });
+  // This printer alone decides whether to give rules, even below an unmarked program.
+  const env = outside ? withoutMark() : { ...process.env, [MARK]: mark };
+  const child = spawn(cmd, args, { env: { ...env, CORE_LOCAL_RULES: "off" }, stdio: ["inherit", out, err, "ignore"], shell: false });
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => child.kill(signal));
   let unstarted = false;
   child.on("error", e => {

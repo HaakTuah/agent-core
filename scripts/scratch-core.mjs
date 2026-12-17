@@ -23,6 +23,10 @@ import { parseBounded } from "./guards.mjs";
 import { coreText, ownText, readOwn } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
+// Negative fixtures read the check's own failure and status. Only tests of local rule delivery
+// request the additional output (the stop hook requests it itself).
+process.env.CORE_LOCAL_RULES = "off";
+
 /** The core's root, where these scripts stand. */
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 

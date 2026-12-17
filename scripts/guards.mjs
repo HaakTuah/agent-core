@@ -119,10 +119,15 @@ export const withoutMark = (env = process.env) => { const { [MARK]: _mark, ...re
 /** The opener of one of the core's own workflow commands ("::warning::" and its like), behind this process's mark. */
 export const opener = kind => `${markOf()}::${kind}::`;
 
+// The local guard receives the same report directly. Conflicting reports give the full set.
+export let localReport;
+
 /** Once per failed run, give the printer the check's own rule keys. An empty list means no rule fired.
  *  Where any firing is unknown, leave the report out so the printer gives the check's full set. */
 export function reportRules(keys) {
-  if (markOf() && !isFile(2)) console.error(opener("rules") + JSON.stringify([...new Set(keys)]));
+  const report = JSON.stringify([...new Set(keys)]);
+  if (!markOf()) localReport = localReport === undefined ? report : null;
+  else if (!isFile(2)) console.error(opener("rules") + report);
 }
 
 /** Text with the user and password of every address in it cut out, up to the last "@" before the address's path
