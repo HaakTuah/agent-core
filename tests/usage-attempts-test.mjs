@@ -2,10 +2,17 @@
 import assert from "node:assert/strict";
 import { report } from "../scripts/outcomes-read.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { correctionEvidence, descriptionRequests, requestedOf, reviewWork } from "../scripts/usage-attempts.mjs";
+import { correctionEvidence, descriptionRequestGroups, descriptionRequests, requestedOf, reviewWork } from "../scripts/usage-attempts.mjs";
 
 const request = "Requested `gpt-test-1` at high.";
 const builderRequest = `Codex builder. ${request}`;
+const multiRequest = [
+  "Builder: Codex, requested gpt-test-1 at high. Guidance by sample-writer.",
+  "Builder: Codex, requested Astra at high. Implementation by sample-helper.",
+  "Builder: Codex, requested Astra at high. Implementation by sample-helper.",
+  "Helper: Codex, requested Sol at medium.",
+  "Helper: Claude Code, requested Sonnet at high.",
+].join("\n");
 assert.equal(requestedOf(`Part of #10. Codex builder. ${request} Effective model, effort and usage unknown.`), "gpt-test-1 at high");
 assert.equal(requestedOf(`<!-- template -->\r\n${builderRequest}\r\n\r\nChanges here.`), "gpt-test-1 at high");
 assert.equal(requestedOf("Codex builder. Requested Sol at medium."), "Sol at medium");
@@ -39,6 +46,27 @@ assert.equal(descriptionRequests("Helper: Codex requested Sol at medium. Helper:
 assert.equal(descriptionRequests("Helper: Codex, requested Sol at medium.\n\nHelper: Claude, requested Opus at high.").helperRequested, null);
 assert.equal(requestedOf(`${builderRequest}\n\n> Builder: Codex, requested Astra at high.\n\n\`\`\`\nBuilder: Codex, requested Astra at high.\n\`\`\``), "gpt-test-1 at high");
 assert.equal(requestedOf(`${builderRequest}\n\nRequested Astra at high.`), "gpt-test-1 at high");
+assert.deepEqual(descriptionRequests(multiRequest), { requested: null, helperRequested: null });
+assert.deepEqual(descriptionRequestGroups(`<!-- template -->\r\n${multiRequest.replaceAll("\n", "\r\n")}`), {
+  builder: ["gpt-test-1 at high", "Astra at high"], helper: ["Sol at medium", "Sonnet at high"],
+});
+assert.deepEqual(descriptionRequestGroups(`${builderRequest} Helper: Codex, requested Sol at medium.`), {
+  builder: ["gpt-test-1 at high"], helper: ["Sol at medium"],
+});
+const sol = "Builder: Codex, requested Sol at medium.";
+const astra = "Builder: Codex, requested Astra at high.";
+for (const body of [null, { body: multiRequest }, `${multiRequest}${" ".repeat(65_536)}`, `${sol}\n${sol}`,
+  "Writers: sample-writer sample-helper\nRequested settings were Sol at medium and Astra at high.",
+  `${sol} ${astra}`, `${sol}\n\n${astra}`, `${sol}\n${astra}\n\nBuilder: Codex, requested Opus at high.`,
+  `${sol}\n${astra} Requested Opus at high.`, `${sol}\n${astra}\nBuilder: Codex, requested /tmp/gpt at high.`,
+  `${sol}\n${astra}\nBuilder: Codex, requested Opus at 9007199254740992.`,
+  `> ${sol}\n> ${astra}`, `> An example:\n${sol}\n${astra}`, `\`\`\`\n${sol}\n${astra}\n\`\`\``,
+  `<!--\n${sol}\n${astra}\n-->`, `Example declarations:\n${sol}\n${astra}`]) {
+  assert.deepEqual(descriptionRequestGroups(body), { builder: [], helper: [] });
+}
+assert.deepEqual(descriptionRequestGroups(`${sol}\n${astra}\n\n> Builder: Codex, requested Opus at high.`), {
+  builder: ["Sol at medium", "Astra at high"], helper: [],
+});
 
 const date = day => `2026-10-${String(day).padStart(2, "0")}T00:00:00Z`;
 const [first, updated, last, base, newBase, lost] = ["a", "b", "c", "d", "e", "f"].map(c => c.repeat(40));
@@ -98,7 +126,7 @@ let checkReply = { total_count: 1, check_runs: [timedFailure] };
 const gh = route => {
   routes.push(route);
   if (route.includes("/pulls?state=all")) return JSON.stringify([
-    pull(1, `${builderRequest} Helper: Codex requested Sol at medium.`), pull(2, builderRequest, "foreign/r"),
+    pull(1, multiRequest), pull(2, builderRequest, "foreign/r"),
     pull(3, builderRequest), pull(3, "Codex builder. Requested gpt-test-2 at medium."),
   ]);
   if (route.includes("/issues?state=all")) return JSON.stringify(route.endsWith("&page=1") ? [sameIssue, disputedIssue,
@@ -115,14 +143,14 @@ const project = {
 const monthlyReport = () => report(project).join("\n");
 const monthly = monthlyReport();
 assert.match(monthly, /the code's size: not read \(the shape check is not taken here\)/u);
-assert.match(monthly, /Builder requests read from merged descriptions — 1 of 3 — other model at high \(1\)/u);
-assert.match(monthly, /Merged descriptions with a single explicit helper request — 1 of 3 — Sol at medium \(1\)/u);
+assert.match(monthly, /Builder request declarations — 2 across 1 of 3 merged descriptions — Astra at high \(1\), other model at high \(1\)/u);
+assert.match(monthly, /Helper request declarations — 2 across 1 of 3 merged descriptions — Sol at medium \(1\), Sonnet at high \(1\)/u);
 assert.match(monthly, /In 3 of 3 merges sampled, 9 original review posts read and 3 unread/u);
 assert.match(monthly, /2 on a changed base or base merge, 1 on a changed work head, 1 with a head change/u);
 assert.match(monthly, /Linked post-merge correction records through the period — 1\. Correction threads with invalid IDs or conflicting versions among the records read — 1\./u);
 assert.match(monthly, /Sampled commits after ready — 0 associated with a finding, 1 after a recorded check failure, 1 multi-parent commits\. Preceding check lookups with unknown results — 0\./u);
 assert.match(monthly, /Effective model and effort, total worker and retry counts, and usage remain unknown here/u);
-assert.doesNotMatch(monthly, /gpt-test-[12]/u);
+assert.doesNotMatch(monthly, /gpt-test-[12]|sample-(?:writer|helper)/u);
 assert.equal(routes.length, 16);
 checkReply = { total_count: 1, check_runs: [{ ...timedFailure, completed_at: date(7) }] };
 const late = monthlyReport();

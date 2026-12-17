@@ -20,6 +20,7 @@ const roleOf = (name, role) => `${name}: (?:${TOOL}[.,]? )?|${TOOL} ${role}(?: \
 const BUILDER = `${roleOf("Builder", "builder")}|Built by ${TOOL}\\. `;
 const HELPER = roleOf("Helper", "helper");
 const MARKER = new RegExp(`\`+[^\`]*\`+|(?:^|(?<=\\. ))(?:(?<builder>${BUILDER})|(?<helper>${HELPER}))?[Rr]equested `, "gu");
+const ROLE_LINE = /^(?:Builder|Helper): /u;
 // An explicit field can hold a private label. Only display public naming families with controlled parts.
 const PUBLIC_MODEL = /^(?:Astra|Sol|Luna|Opus|Sonnet|Haiku|Gemini|gpt-\d{1,2}(?:\.\d{1,2})?(?:-(?:astra|sol|luna|codex|mini|nano|pro))?|claude-(?:opus|sonnet|haiku)-\d{1,2}(?:-\d{1,2})?|gemini-\d{1,2}(?:\.\d{1,2})?-(?:pro|flash|flash-lite)|o[134](?:-mini|-pro)?)$/u;
 const ROLES = ["code", "security", "design"];
@@ -40,27 +41,44 @@ function requestFields(body, reviewer = false) {
   const raw = body.split(/\r?\n/u), visible = seen(body).split("\n");
   const start = visible.findIndex(l => l.trim());
   const end = visible.findIndex((line, i) => i > start && !line.trim());
+  let labelledOpening = true;
   return visible.flatMap((line, i) => {
+    if (i >= start && (!ROLE_LINE.test(line) || line !== raw[i])) labelledOpening = false;
     if (!/[Rr]equested /u.test(line) || line !== raw[i] || /^[\s>]/u.test(line) || /[<>]/u.test(line)) return [];
     if (reviewer ? !REVIEWER.test(line) : line.startsWith("Reviewer:")) return [];
     const text = line.replace(REVIEWER, ""), markers = [...text.matchAll(MARKER)].filter(m => !m[0].startsWith("`"));
     const opening = end === -1 || i < end;
     return markers.flatMap(m => {
       const role = Object.keys(m.groups).find(key => m.groups[key]);
-      return reviewer || opening || role ? [{ role, opening, setting: settingAt(text, m) }] : [];
+      return reviewer || opening || role ? [{ role, opening, labelled: labelledOpening && m.index === 0, setting: settingAt(text, m) }] : [];
     });
   });
 }
 
-function descriptionRequest(fields, role) {
-  const named = fields.filter(f => f.role === role);
-  if (named.length !== 1 || !named[0].opening || fields.some(f => !f.role && f.setting !== named[0].setting)) return null;
+function descriptionRequest(named, unassigned) {
+  if (named.length !== 1 || !named[0].opening || unassigned.some(f => f.setting !== named[0].setting)) return null;
   return named[0].setting;
 }
 
 export function descriptionRequests(body) {
-  const fields = requestFields(body);
-  return { requested: descriptionRequest(fields, "builder"), helperRequested: descriptionRequest(fields, "helper") };
+  const byRole = Map.groupBy(requestFields(body), f => f.role), unassigned = byRole.get(undefined) ?? [];
+  return { requested: descriptionRequest(byRole.get("builder") ?? [], unassigned),
+    helperRequested: descriptionRequest(byRole.get("helper") ?? [], unassigned) };
+}
+
+function requestGroup(named, unassigned) {
+  const single = descriptionRequest(named, unassigned);
+  if (single) return [single];
+  // Multiple declarations require separate, labelled lines at the start. A setting is counted once per role.
+  const settings = new Set(named.map(f => f.setting));
+  if (settings.size < 2 || settings.has(null) || unassigned.length || named.some(f => !f.labelled)) return [];
+  return [...settings];
+}
+
+export function descriptionRequestGroups(body) {
+  const byRole = Map.groupBy(requestFields(body), f => f.role), unassigned = byRole.get(undefined) ?? [];
+  return { builder: requestGroup(byRole.get("builder") ?? [], unassigned),
+    helper: requestGroup(byRole.get("helper") ?? [], unassigned) };
 }
 
 export function requestedOf(body, reviewer = false) {
@@ -166,12 +184,17 @@ function publicSetting(request) {
   return EFFORTS.includes(effort) ? `${PUBLIC_MODEL.test(model) ? model : "other model"} at ${effort}` : null;
 }
 
-function requestsLine(requests, total) {
+function requestSettings(requests) {
   const shown = requests.map(publicSetting).filter(Boolean);
   const counts = [...Map.groupBy(shown, value => value)].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
   const names = counts.slice(0, 4).map(([key, values]) => `${key} (${values.length})`);
   if (counts.length > names.length) names.push(`${counts.length - names.length} more settings`);
-  return `${shown.length} of ${total}${names.length ? ` — ${names.join(", ")}` : ""}`;
+  return names.length ? ` — ${names.join(", ")}` : "";
+}
+
+function declarationsLine(merges, role, label) {
+  const groups = merges.map(p => p.requestGroups[role]).filter(g => g.length), requests = groups.flat();
+  return `  - ${label} request declarations — ${requests.length} across ${groups.length} of ${merges.length} merged descriptions${requestSettings(requests)}.`;
 }
 
 export function attemptLines(data, { from, to }) {
@@ -183,11 +206,12 @@ export function attemptLines(data, { from, to }) {
   const correctionRead = data.correctionEvidence;
   const corrected = correctionRead.records.filter(c => c.kind && timeOf(c.at) > when.get(c.pull) && timeOf(c.at) < to);
   const bySample = key => samples.reduce((n, p) => n + p[key], 0);
+  const reviewRequests = reviews.flatMap(r => r.requests);
   return [
     "- **Work visible in pull request records**",
-    `  - Builder requests read from merged descriptions — ${requestsLine(merges.map(p => p.requested).filter(Boolean), merges.length)}. Remaining requests are unknown.`,
-    `  - Merged descriptions with a single explicit helper request — ${requestsLine(merges.map(p => p.helperRequested).filter(Boolean), merges.length)}.`,
-    `  - In ${samples.length} of ${merges.length} merges sampled, ${sum("posts")} original review posts read and ${sum("unread")} unread. Posts declaring a review request — ${requestsLine(reviews.flatMap(r => r.requests), sum("posts"))}.`,
+    declarationsLine(merges, "builder", "Builder"),
+    declarationsLine(merges, "helper", "Helper"),
+    `  - In ${samples.length} of ${merges.length} merges sampled, ${sum("posts")} original review posts read and ${sum("unread")} unread. Posts declaring a review request — ${reviewRequests.length} of ${sum("posts")}${requestSettings(reviewRequests)}.`,
     `  - Declared reader aliases, counted per merge — ${sum("aliases")}. Posts with no readable alias — ${sum("unaliased")}. Repeat posts by the same alias on the same head and base — ${sum("repeated")}.`,
     `  - Follow-up readings by the same alias — ${sum("base")} on a changed base or base merge, ${sum("changed")} on a changed work head, ${sum("unresolved")} with a head change the commit list could not classify.`,
     `  - Posts declaring blockers — ${sum("blockers")}. Posts declaring other findings — ${sum("other")}. Posts missing a finding count — ${sum("unknownFindings")}.`,
