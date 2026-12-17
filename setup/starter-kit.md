@@ -24,6 +24,9 @@ Give `--game` for a game. Pass `--writers <n>` where the host gives the session 
 as for the sync. The kit reads a screen's files itself and prints the `Kinds:` line it writes in
 [the manifest](../README.md#the-manifests-format). The other options are in the script's header.
 
+For a product with users, the kit includes an optional [data map check](reference-checks.md#data-map).
+Use the example there to connect a project's own tests. The kit creates no declarations or observations.
+
 For a private repository without GitHub's paid code security, pass `--private` if the kit cannot read
 the repository's visibility. The private setup groups checks that need no secret in one job and omits
 calls to CodeQL and the core's licence workflow. See
