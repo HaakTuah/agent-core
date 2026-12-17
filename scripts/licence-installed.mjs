@@ -1,3 +1,5 @@
+// Last line: yes
+// Done: Refuse patches, packages installed but absent from the lock, and licence or version discrepancies for the entries checked below.
 // Is each package's licence, as the lock file names it, what the package itself says (floor rule 10)? The licence
 // check (licences.mjs, beside this file) reads every package's licence from the lock file, as npm wrote it there from
 // the package's own package.json; npm checks a package's bytes against the lock file and never those fields, so a
@@ -22,7 +24,7 @@ import { join } from "node:path";
 import { DEEPEST, leadsOut, parseBounded, quotedAlone } from "./guards.mjs";
 import { lockInstalled, lockPathOk, lockRead, workspacesIn } from "./licences.mjs";
 import { guard } from "./mend.mjs";
-import { npmEntries, patchProblem } from "./npm-lock.mjs";
+import { hasPatches, npmEntries, patchProblem } from "./npm-lock.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
@@ -134,7 +136,7 @@ export function check(dir, system = thisSystem()) {
   if (odd.length) return { failures: odd.map(([path]) => ownMend`${name}: an entry at ${shown(path)} that is not written as npm writes one. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`), summary: `${name} not read; ${odd.length} failing (floor rule 10)` };
   let pkg = {};
   try { pkg = JSON.parse(readOwn(join(dir, "package.json"), { root: dir })); } catch { /* (none: the install read none, and no workspace stands) */ }
-  if (pkg?.patchedDependencies !== undefined) throw new Error(patchProblem(name));
+  if (hasPatches(pkg)) throw new Error(patchProblem(name));
   const context = { dir, name, lock, failures };
   const { read, absent } = readBack(context, leftOut(lock, system), pkg);
   for (const folder of Object.keys(lock).filter((path) => !lockInstalled(path))) unnamed(context, folder === "" ? "node_modules" : `${folder}/node_modules`);

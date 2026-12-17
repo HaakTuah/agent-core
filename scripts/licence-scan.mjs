@@ -123,7 +123,7 @@ function linesIn(json, f, byHand, fail) {
 // comparison across pages. A missing, unreadable or unsupported file proves no omission.
 function baseNames(c) {
   const files = c.baseLockfiles.length ? c.baseLockfiles : c.lockfiles;
-  try { return named(files.map(f => npmEntries(f, () => atBase(c, f)))); }
+  try { return named(files.map(f => npmEntries(f, () => atBase(c, f))), { evidence: true }); }
   catch { return null; }
 }
 

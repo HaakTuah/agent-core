@@ -58,7 +58,7 @@ import { projectAt } from "./core-path.mjs";
 import { CORE_ROOT, ownText as ownFile, readOwn } from "./own-read.mjs";
 import { readWithHidden } from "./hidden.mjs";
 import { guard } from "./mend.mjs";
-import { npmEntries, patchProblem } from "./npm-lock.mjs";
+import { hasPatches, npmEntries, patchProblem } from "./npm-lock.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -561,7 +561,7 @@ function lockfilePackages(root, lockPath, ships, text = (f) => ownText(root, f))
   const odd = Object.entries(packages).find(([path, entry]) => !lockPathOk(path) || !entry || typeof entry !== "object" || Array.isArray(entry));
   if (odd) throw new Error(ownMend`${lockPath} holds an entry at ${quotedAlone(odd[0]).slice(0, 200)} that is not written as npm writes one. Mend: write it anew with npm, never by hand: its install, given --package-lock-only`);
   const manifest = read("package.json");
-  if (manifest?.patchedDependencies !== undefined) throw new Error(patchProblem(lockPath));
+  if (hasPatches(manifest)) throw new Error(patchProblem(lockPath));
   const workspaces = workspacesIn(manifest, posix.join(base, "package.json"));
   const shipped = ships ? shippedPaths(packages, workspaces, (dir) => read(posix.join(dir, "package.json"))) : new Set();
   const own = new Set([...workspaces, ...Object.values(packages).filter((e) => e.link).map((e) => e.resolved)]);

@@ -84,6 +84,17 @@ for (const [why, data] of [["unknown", '{"lockfileVersion":5,"packages":{"":{}}}
   f = run(PAGE, both(PAGE, baseLock, other), true);
   ok(stands(f, "mossgrip@1.2.3").length === 1 && mended(asOutput(f)) && !f.reports?.some(m => m.includes("mossgrip")), `a second base lock file ${why} proves no omission`, JSON.stringify(f));
 }
+for (const [version, entry] of [[3, null], [4, { version: 123 }], [3, {}], [4, { name: [], version: "1.2.3" }]]) {
+  const broken = json("package-lock.json", j => { j.lockfileVersion = version; j.packages["node_modules/mossgrip"] = entry; });
+  f = run(PAGE, both(PAGE, broken));
+  ok(stands(f, "mossgrip@1.2.3").length === 1 && !f.reports?.some(m => m.includes("mossgrip")), `unreadable version ${version} entry ${JSON.stringify(entry)} proves no omission`, JSON.stringify(f));
+}
+const local = json("package-lock.json", j => {
+  j.packages["node_modules/sprig"] = { link: true, resolved: "packages/sprig" };
+  j.packages["packages/sprig"] = { name: "sprig" };
+});
+f = run(PAGE, both(PAGE, local));
+ok(!f.length && f.reports.some(m => m.includes("mossgrip")), "a workspace link and versionless local packages still establish an omission");
 const fourth = json("package-lock.json", j => { j.lockfileVersion = 4; });
 f = run(PAGE, both(PAGE, fourth));
 ok(!f.length && f.reports.some(m => m.includes("mossgrip@1.2.3")), "a version 4 base can establish an existing omission");

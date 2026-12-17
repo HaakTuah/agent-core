@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Last line: yes
+// Done: Reject new unpinned requests by the project, wrong installed versions for those requests and patched locks.
 // The exact-versions check (floor rule 7: "every package, tool and script at one exact version, never a range"), for a
 // project whose packages come from npm. For each lock file the licence check's config names ("lockfiles"), it takes
 // every package of the project's own that the lock file knows (the root and its workspaces) and holds each dependency
@@ -12,11 +14,14 @@
 // to a dependency the root lists at one, and each said outright where its key picks among versions. What it does not
 // hold: a lock file out of step with its lists, which `npm ci` refuses.
 //
+// The root's manifest extensions, even unused ones, must pin their requests. An applied request
+// must also match the version installed, including the target of a workspace link.
+//
 // Usage, from the project's root:  node core/scripts/exact-versions.mjs <the licence check's config>
 import { join, posix, resolve } from "node:path";
 import { inProject, logged, loggedCause, noSignInWhole, parseBounded, quotedAlone } from "./guards.mjs";
 import { guard } from "./mend.mjs";
-import { EDGE_KINDS, npmEntries, patchProblem } from "./npm-lock.mjs";
+import { EDGE_KINDS, hasPatches, npmEntries, patchProblem } from "./npm-lock.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
@@ -121,9 +126,18 @@ function extensionProblems(file, extensions, problems) {
       if (kind === "peerDependenciesMeta") continue;
       if (!EDGE_KINDS.includes(kind)) return invalid();
       for (const [name, spec] of Object.entries(deps)) if (!exact(spec))
-        problems.push(ownMend`${file}: packageExtensions ${show(selector)} ${kind} ${show(name)} is not one exact version. Mend: give it one exact version and regenerate the lock file with npm 12`);
+        problems.push(ownMend`${file}: packageExtensions ${show(selector)} ${kind} ${show(name)}: ${show(spec)} is not one exact version. Mend: give it one exact version and regenerate the lock file with npm 12`);
     }
   }
+}
+
+// npm stores a link's version on its target. A broken link is a mismatch even for an optional edge.
+function extensionTarget(packages, key, name) {
+  const entry = installed(packages, key, name);
+  if (!entry?.link) return entry;
+  if (!ownLink(entry, packages) || !entry.resolved) return null;
+  const target = packages[entry.resolved];
+  return target?.link ? null : target;
 }
 
 function appliedProblems(packages, lockfile, problems) {
@@ -134,7 +148,7 @@ function appliedProblems(packages, lockfile, problems) {
       for (const name of names) {
         if (!Object.hasOwn(entry[kind] ?? {}, name)) continue; // transformManifest removed it
         const file = `${lockfile} ${show(key)} manifest extension`;
-        const installedEntry = installed(packages, key, name);
+        const installedEntry = extensionTarget(packages, key, name);
         problems.push(...dependencyProblems({ file, kind, name, spec: entry[kind][name], entry: installedEntry, lockfile }));
       }
     }
@@ -148,7 +162,7 @@ function packageProblems(lockfile, root, packages, key, read) {
   let list;
   try { list = parseBounded(read(file)); } catch (e) { return [ownMend`${file}: cannot be read as JSON (${loggedCause(e.message)}). Mend: correct it to JSON`]; }
   const problems = [];
-  if (key === "" && list?.patchedDependencies !== undefined) problems.push(patchProblem(file));
+  if (key === "" && hasPatches(list)) problems.push(patchProblem(file));
   if (key === "" && list?.packageExtensions !== undefined) extensionProblems(file, list.packageExtensions, problems);
   if (key === "" && list?.overrides !== undefined) overrides(list.overrides, list, file, "", problems);
   for (const kind of KINDS) for (const problem of kindProblems(file, kind, list?.[kind], lockfile, packages, key)) problems.push(problem); // (one at a time: a spread of a long list overflows the stack)
