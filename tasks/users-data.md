@@ -32,9 +32,8 @@ Cited issues are in agent-core.
   personal data: its builder writes the map's line and a test that deleting does delete. It does not mean a consent
   banner: the design that needs none is the better one; nor the logs of the host the product is served from, which no
   agent runs: the map names them, with how long the host keeps them. Reason: data a product does not hold cannot leak.
-  Held in part by `scripts/data-map.mjs` where the project runs it. For each kind under `kept` it checks reported
-  presence before deletion and absence after (`setup/data-deletion.md`). Coverage, need, retention and access still
-  take a reading.
+  Held in part by `scripts/data-map.mjs` for each kind under `kept`. The optional check compares reported presence
+  before deletion with absence after (`setup/data-deletion.md`). Coverage, need, retention and access still take a reading.
 - **On a user's device, only what the product needs.** By default the product stores on a user's device only what it
   needs to do what the user asked, each key or file on the map. The one condition that changes it: anything else is
   stored only once the user has said yes to it, asked first. The trigger is a change that stores something new on the
