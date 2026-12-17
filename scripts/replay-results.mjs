@@ -66,7 +66,7 @@ export function pricesFrom(text) {
   return prices;
 }
 
-// Session tallies deliberately skip damaged rows and zero-fill missing counters. A comparison needs
+// The Claude context reader skips damaged rows and zero-fills missing counters. A replay comparison needs
 // all four counters in each supplied file. Only rows within a file have an established order.
 const metadata = new Set(["user", "system", "progress", "summary", "file-history-snapshot", "queue-operation",
   "attachment", "permission-mode", "last-prompt", "custom-title", "agent-name", "ai-title", "pr-link"]);

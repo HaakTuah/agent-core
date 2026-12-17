@@ -120,6 +120,19 @@ ok(r.status === 0 && r.stdout === "" && bad.status === 2 && /Mend: give that mar
 const helperPath = path.join(helpers, "agent-3.jsonl");
 const readHelper = mark => run({ CLAUDE_CONFIG_DIR: helped, CLAUDE_CODE_SESSION_ID: session }, "--helper", mark);
 const quiet = result => result.status === 0 && !result.stdout && !result.stderr;
+const reviewerPath = path.join(helpers, "agent-1.jsonl"), reviewMark = "review-2481-c4ddc68";
+for (const opening of [
+  brief(reviewMark).replace('"type":"user"', '"type":"user","type":"user"'),
+  brief(reviewMark).replace('"isSidechain":true', '"isSidechain":true,"isSidechain":false'),
+]) {
+  const ambiguous = [opening, helper].join("\n");
+  for (const [first, last] of [[reviewer, ambiguous], [ambiguous, reviewer]]) {
+    fs.writeFileSync(reviewerPath, first);
+    fs.writeFileSync(helperPath, last);
+    ok(quiet(readHelper(reviewMark)), "a competing opening with duplicate keys leaves helper selection ambiguous in either file order");
+  }
+}
+fs.writeFileSync(reviewerPath, reviewer);
 const punctuatedMark = "review-1234.v1";
 for (const longer of [`pre-${punctuatedMark}`, `${punctuatedMark}-next`, `${punctuatedMark}.next`, `${punctuatedMark}_next`]) {
   fs.writeFileSync(helperPath, [brief(longer), answer("r2", "claude-opus-9", usage(7, 0, 0, 12))].join("\n"));
@@ -140,6 +153,15 @@ fs.writeFileSync(helperPath, [brief(punctuatedMark), complete, noModel].join("\n
 ok(readHelper(punctuatedMark).stdout === observed.stdout, "a later snapshot can omit the same answer's already observed model");
 ok(line(cost([noModel])) === "Session so far: 1 answers; tokens in 0, cache written 0, cache read 0, out 13.",
   "complete usage with no observed model reports counts without a model label");
+const initial = answer("r2", "claude-opus-9", usage(0, 0, 0, 0));
+const later = answer("r2", "claude-opus-9", usage(0, 0, 0, 900));
+fs.writeFileSync(helperPath, [brief(punctuatedMark), initial, '{"type":"progress"}', later].join("\n"));
+ok(readHelper(punctuatedMark).stdout.endsWith("out 900.\n"), "a metadata row without usage leaves a classified output update readable");
+for (const unclassified of [later.replace('"type":"assistant",', ""), later.replace('"type":"assistant"', '"type":"progress"'),
+  JSON.stringify({ usage: usage(0, 0, 0, 900) })]) {
+  fs.writeFileSync(helperPath, [brief(punctuatedMark), initial, unclassified].join("\n"));
+  ok(quiet(readHelper(punctuatedMark)), "a usage-bearing row with no assistant type cannot leave a plausible subtotal");
+}
 for (const [defect, ...rows] of [
   ["an absent count", answer("r3", "claude-opus-9", usage(0, undefined, 0, 1))],
   ["an absent usage object", answer("r3", "claude-opus-9")],

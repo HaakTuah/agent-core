@@ -42,8 +42,9 @@ const familyOf = model => {
 
 // Undefined skips an entry. Null means the counters of a candidate answer cannot be read.
 function answerOf(entry, mainOnly, complete) {
-  if (mainOnly && entry?.isSidechain === true || complete && entry?.type !== "assistant") return;
+  if (mainOnly && entry?.isSidechain === true) return;
   const message = entry?.message, usage = message?.usage, id = message?.id;
+  if (complete && entry?.type !== "assistant") return usage === undefined && entry?.usage === undefined ? undefined : null;
   if (typeof id === "string" && id.startsWith("#")) return;
   if (typeof id !== "string" || !usage || typeof usage !== "object") return null;
   const model = typeof message.model === "string" ? message.model : "";
@@ -97,11 +98,13 @@ export function cost(records) {
   if (!counts) return null;
   const sum = Object.fromEntries(FIELDS.map((f) => [f, 0]));
   const families = new Set();
+  let allUsageAttributed = true;
   for (const c of counts.values()) {
     FIELDS.forEach((f, i) => { sum[f] += c[i]; });
     if (c[4]) families.add(c[4]);
+    else if (c.slice(0, FIELDS.length).some(Boolean)) allUsageAttributed = false;
   }
-  return Object.values(sum).every(tokenCount) ? { answers: counts.size, sum, families: [...families].sort() } : null;
+  return Object.values(sum).every(tokenCount) ? { answers: counts.size, sum, families: allUsageAttributed ? [...families].sort() : [] } : null;
 }
 
 const n = (value) => value.toLocaleString("en-US");
@@ -216,34 +219,39 @@ export function ownRecord(home, session) {
   return "";
 }
 
-/** A helper's brief: its record's first entry where that is the helper's own opening message, else "" (a session's own
- *  record opens otherwise). */
+/** A helper's brief from its opening message, or "" for other openings. Duplicate keys leave the opening ambiguous. */
 export function briefOf(text) {
   const opening = String(text).split("\n", 1)[0];
   let first;
   try { first = JSON.parse(opening); } catch { return ""; }
-  if (first?.isSidechain !== true || first.type !== "user" || duplicateKeys(opening).length) return "";
+  if (duplicateKeys(opening).length) return null;
+  if (first?.isSidechain !== true || first.type !== "user") return "";
   const said = first.message?.content;
   return typeof said === "string" ? said : Array.isArray(said) ? said.map((part) => (typeof part?.text === "string" ? part.text : "")).join("\n") : "";
 }
 
-/** The record of the one helper of a session whose brief holds `mark`, or "" where none or more do, or the mark is of
- *  another shape: a reviewer started as a helper prints its own cost with it (#2463). Only the brief is read, so a
- *  helper that met the mark later in its work, and the session's own record, never match. */
 export const MARK_SHAPE = /^[A-Za-z0-9][\w.-]{5,79}$/u;
 // A bare token may end a sentence. Quote a mark ending in a literal period to keep it.
 const BRIEF_TOKENS = /(["'`])([\w.-]+)\1|[\w.-]+/gu;
-function holdsMark(text, mark) {
-  for (const [token, , quoted] of briefOf(text).matchAll(BRIEF_TOKENS)) {
+function holdsMark(brief, mark) {
+  for (const [token, , quoted] of brief.matchAll(BRIEF_TOKENS)) {
     if ((quoted ?? token.replace(/\.$/u, "")) === mark) return true;
   }
   return false;
 }
 
+/** Select one helper by the whole mark in its opening brief (#2463). An ambiguous opening cannot establish uniqueness. */
 export function helperRecord(home, session, mark) {
   if (!MARK_SHAPE.test(mark ?? "")) return "";
-  const found = records(home, session).filter(text => holdsMark(text, mark));
-  return found.length === 1 ? found[0] : "";
+  let found = "";
+  for (const text of records(home, session)) {
+    const brief = briefOf(text);
+    if (brief === null) return "";
+    if (!holdsMark(brief, mark)) continue;
+    if (found) return "";
+    found = text;
+  }
+  return found;
 }
 
 if (started(import.meta.url)) {
