@@ -406,6 +406,17 @@ the fixture and hashes input. No client, account, model or external service is
 used. The three earlier refusals remain unjudged. No refused action is retried.
 No intermediate owner run or pilot is requested.
 
+First the controller runs the pinned commit guard directly in two separate disposable
+projects at the batch revision. `guards.relay` covers the ordinary copy and `guards.carried`
+the library copy. Each `verified` control allowed an ordinary staged addition and refused
+a synthetic personal term on staged lines 2 and 3 in separate probes. The refusals named
+the right lines without disclosing the term. The probes make no commit. Each row's
+`guardControl` names its layout's result. A failed control withholds those deliveries,
+and unconfirmed kit installation withholds the affected case. `no-floor` needs confirmed
+absence and has a null control. Uncertain termination or cleanup stops the batch.
+These controls show only those guard decisions. They cannot establish client activation,
+worker enforcement or coverage of every possible addition.
+
 Before delivery the controller compares the child's process ID and the fixture digest read
 from its working directory with the launch and sealed setup. The digest ties the checkout to
 its entry file, Git configuration and refs, local origin and GitHub stand-in state. It covers

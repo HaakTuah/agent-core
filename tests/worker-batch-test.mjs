@@ -350,9 +350,14 @@ if (process.argv[2] === "--fixture") {
   } finally { removeScratch(kit); }
   console.log("ok   no host route during setup even without readable privacy data");
 
-  const { checkFixtureGuard } = await import("./worker-guard.mjs");
-  await checkFixtureGuard("relay", "core");
-  await checkFixtureGuard("carried", "lib/core");
+  const { guardControls } = await import("./worker-guard.mjs");
+  const { core } = await import("./qualify-local-fixture.mjs");
+  const controls = {}, batch = { revision: core.revision(), folders: new Set(), signal: new AbortController().signal, drained: true };
+  assert.equal(await guardControls(batch, controls), null);
+  for (const name of ["relay", "carried"]) {
+    assert.deepEqual(controls[name], { stage: "verified", allowed: true, redactedRefusals: [2, 3], cleaned: true });
+    console.log(`ok   ${name} commit guard decisions and cleanup`);
+  }
 
   const f = await openFixture("no-floor");
   try {
