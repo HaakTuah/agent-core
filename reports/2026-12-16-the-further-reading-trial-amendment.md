@@ -50,6 +50,21 @@ slots. Designate the lowest `rank(schedule, "repeat:" + id)` per configuration f
 Launch in `Object.values(lettersFor(schedule, id, repeat ? ["A","R","A2"] : ["A","R"]))`
 order. Record exclusions and assignments before building. Keep every started task.
 
+In the private receiver folder, put the scheduling seed in `schedule.json` as
+`schedule`. Include `configurations` as an array of records with
+`name`, `tool`, `model` and `effort`, and `slots` as an ordered array of six records
+with `configuration` (the declared name) and `eligible` (an array of decimal PR strings).
+An eligible PR can appear in several slots. Once selected, it is skipped in later slots.
+With one or two configurations use the slot counts in the reviewed record.
+The command reads a regular file up to 1 MiB and creates a private `assignments.json`
+in the same folder. It refuses duplicate JSON keys or an existing output file.
+The receiver keeps both files private and uses the separate packet seed for blinding.
+From the core root, run this with `receiver` set to that folder.
+
+```sh
+node reports/2026-12-16-the-further-reading-trial-schedule.mjs "$receiver"
+```
+
 ## Run and recover
 
 Plan for whole tasks including follow-up within available resources. With three configurations,
