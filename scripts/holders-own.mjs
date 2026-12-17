@@ -4,7 +4,8 @@
 // files its sessions read, as the project's own files name them (floor rule 3's, the files an agent tool takes its
 // instructions from, what its SECURITY.md adds, and the files its AGENTS.md and CLAUDE.md pull in by an "@" line, none
 // of the core's copy, where its manifest places it), against its list OWN, which names for each its check, test,
-// simulation or script, "audit", "describes" or "none". It fails nothing there, a wrong entry of the list included: the
+// simulation or script, "audit", "describes" or "none". Explicit paths in Held sentences are compared
+// with listed entries. It fails nothing there, a wrong entry of the list included: the
 // project's monthly state report lists each rule with no holder, those read at a session's start first, and its sessions
 // work them down as tasks.
 //
@@ -13,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { copyAside, underCopy } from "./core-path.mjs";
 import { inProject, leadsOut, oneLine, parseBounded } from "./guards.mjs";
-import { counts, holderOf } from "./holder-form.mjs";
+import { counts, holderOf, partialWrong } from "./holder-form.mjs";
 import { FLOOR, linksIn, ruleFiles, toolFiles } from "./rule-files.mjs";
 import { rulesOf } from "./rules.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
@@ -71,6 +72,7 @@ export function ownHolders(root = process.cwd()) {
       else if (typeof h === "string") wrong.push(h); else by.get(key).push(h);
     }
   }
+  wrong.push(...partialWrong(all, key => by.get(key), { paths: OWN_PATHS, file: OWN, span, named }));
   return { rules: all, by, wrong, start, list: text !== null, about: answersOf(text, by, wrong) };
 }
 

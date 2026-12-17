@@ -45,10 +45,9 @@ Issue numbers refer to agent-core.
   that guesses is written, nor that a rule that stands and no change touches is
   rewritten for it outside a pruning's proposal. Reason: under the core's release 7 plan, a rule a check holds
   needs no advance reading and is kept even unread, while one held by reading costs every session that reads it.
-  Held, for the pruning, by `scripts/pruning.mjs`, whose test reads that the list gives each rule
-  with no holder its checkable form or the reason it has none, or says it has neither yet, and whose `--record` refuses
-  to end a pruning while a case, a move or a removal has neither; for the reason, in the core's own repository, by the
-  description check (`scripts/pr-form.mjs`). For each added or changed rule held by no staged case or check
+  Held in part by `scripts/pruning.mjs`, `tests/pruning-unheld-test.mjs` and `scripts/pr-form.mjs`
+  for the pruning's refusal to record a case, move or removal without a checkable form or reason, the list's
+  report of each and the core's description check. For each added or changed rule held by no staged case or check
   (a script, test, workflow or setup path or a setting `scripts/holder-form.mjs` lists, #1708), it requires
   `noCheck` or a line `Reading only: <its lead>: <why>` under "What holds it". No check can tell whether a form
   exists without guessing.

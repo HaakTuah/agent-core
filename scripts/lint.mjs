@@ -1,8 +1,8 @@
 // The general linter's check on the core's own scripts (#589; inventory/lacks/010-…): oxlint, a tool that only runs, from
 // its own lock file in tests/lint/ (installed by `install.mjs lint`, never with an install script; floor rules 7 and 15),
-// run as its own program on the files the config names, with the rules of the config's own oxlintrc (the defaults, a
-// rule off only with its reason written there). What it finds is counted by file and rule, and the core's glue decides
-// (#534, point 10):
+// run as its own program on the files the config names. The core's oxlintrc uses Oxlint's defaults, with documented
+// exceptions and explicit rules for eval, the Function constructor and string timers (floor topic 6, #556). What it
+// finds is counted by file and rule, and the core's glue decides (#534, point 10):
 // - never worse: a count above the baseline's, or a rule in a file the baseline does not list, fails, naming each
 //   finding and the mend, unless it moved with a file: a rule's counts in files the baseline does not hold it in pass
 //   where its counts fall by as much in others (a move or a split, #1755); a rule's total below the baseline's passes, saying that the baseline stands above what is left
@@ -19,6 +19,11 @@
 // - a run that read nothing (the tool not installed, a result that is no oxlint report, no file read) says so and why, and
 //   fails in the core, whose jobs name what they install; in a copy, which holds no tests/ and no linter, it says the
 //   linter did not run and passes, since "nothing locks a project" (core-changes/projects.md).
+//
+// Last line: yes
+// Done: for the core's configured script paths, refuse findings above the lint baseline, a missing or invalid
+// baseline in check mode, growth over a supplied base's baseline, suppression directives, unread files, and lint
+// runs with no usable report, no files read, or a file count that differs from the check's own walk.
 //
 //   node scripts/lint.mjs .github/lint.json [--write]
 //

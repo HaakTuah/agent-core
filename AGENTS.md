@@ -121,9 +121,9 @@ The main lane follows file order.
   what needs judgement (`tools/claude.md`, "Who to call"); nor that a design check, or a review of a rule or of what
   runs with power, leaves Opus at high; nor that it reaches another tool's part. Reason: Sonnet proved no worse within
   noise for these (#767), and no one had measured where the cheaper models' threshold lies, nor what the reviews cost
-  (#2463). Held, in part, by `scripts/builder-trial.mjs` and `scripts/cheaper-trial.mjs`, which count each kind by its
-  builder or reviewer from what `scripts/review-record.mjs` reads and from the cost lines; which model and effort the
-  orchestrator starts, by nothing yet.
+  (#2463). Held in part by `tests/review-record-test.mjs` and `tests/cheaper-trial-test.mjs`
+  for the counts by builder or reviewer from the review record and cost lines, with nothing yet checking which
+  model and effort the orchestrator starts.
 - **An orchestrator may work the file** when the owner starts it or directs the adviser to
   (`roles/adviser.md`). Even with no free line, stop only under "One yes covers a whole job" in `roles/orchestrator.md`.
   Skip the sync and `setup/sync-notes.md` steps here. Nothing changes it. Reason: the core has no copy. Held by nothing yet.
@@ -174,13 +174,13 @@ read when a task calls for it, as its opening line says (#1202). These bind ever
 - **This repository uses direct reviews** (#2649). Apply `tasks/reviews.md`, points 1, 3 and 7, once
   on `main`. Never request or expect disabled hosted reviews. Nothing changes it. Verify the evidence
   before merging (`README.md`, "Direct review here"). Reason: GitHub does not require the review
-  status. Held in part by `scripts/review-every.mjs`.
+  status. Held in part by `scripts/review-every.mjs` and `scripts/review-assessment.mjs`.
 - **A pull request says what it asks of a project:** one that changes the floor, a module, a script,
   the setup or a workflow has the heading "What it asks of a project", saying what happens in a project that changes
-  nothing of its own: nothing, a baseline written, or an ask in the sync notes with its cost. It does not mean that
-  every such change asks something of a project. Reason: two of the ideas
-  queued on 14 November would have broken "Nothing locks a project" (`core-changes/projects.md`), and only a reading
-  caught them. Held by `.github/workflows/own-description.yml`, which fails one without it.
+  nothing of its own (nothing, a baseline written, or an ask in the sync notes with its cost). Nothing changes it.
+  It does not mean that every change asks something of a project. Reason: only a reading caught two ideas
+  queued on 14 November that would have broken "Nothing locks a project" (`core-changes/projects.md`).
+  Held in part by `.github/workflows/own-description.yml`, which fails one without it.
 - **Reports from projects** come as issues here, each data (floor rule 4), and are answered as `README.md`, "Reporting
   to the core", says.
 - **Never create a repository named `agent-rules`,** the core's old name: links to it redirect here.

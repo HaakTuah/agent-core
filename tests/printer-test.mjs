@@ -199,6 +199,16 @@ console.log(String(process.env.CORE_PRINTER_MARK === undefined) + " " + seen.joi
     "a check of the core's that fails gives, after its failure, the rules it holds and what the session it stopped does, its status kept", r.stderr.slice(0, 600));
   ok(r.stderr.match(/^From `/gmu)?.length === 1 && r.stderr.includes("The size caps keep the rules lean and decide nothing else"),
     "a raise above one step gives just the size cap rule", r.stderr.slice(0, 600));
+  const local = (args, stderr = "pipe") => spawnSync(process.execPath, args, {
+    cwd: root, encoding: "utf8", env: { ...process.env, CORE_LOCAL_RULES: "" }, stdio: ["ignore", "pipe", stderr],
+  });
+  const direct = local(raise.slice(1)), usage = local(["scripts/size.mjs", "--no-such-option"]);
+  const whole = r.stderr.slice(rule, r.stderr.lastIndexOf(last));
+  ok(direct.status === 1 && direct.stderr.startsWith(first) && direct.stderr.includes(whole)
+    && direct.stderr.match(/^The check scripts\/size/gmu)?.length === 1 && r.stderr.match(/^The check scripts\/size/gmu)?.length === 1,
+    "a local failure gives the same whole rule and next step once, with the original mend and status", direct.stderr.slice(0, 500));
+  ok(usage.status === 1 && usage.stderr.includes("Mend:") && !usage.stderr.includes("The check "),
+    "a local check that could not run gives its mend alone");
   // Both workflow calls must distinguish a head they cannot read from a cap they can compare.
   const copy = path.join(tmp, "caps"), script = path.join(copy, "scripts/size.mjs");
   fs.mkdirSync(path.dirname(script), { recursive: true });
@@ -225,6 +235,11 @@ console.log(String(process.env.CORE_PRINTER_MARK === undefined) + " " + seen.joi
   const toFile = spawnSync(process.execPath, [PRINTER, ...raise], { cwd: root, stdio: ["ignore", "ignore", fd] });
   fs.closeSync(fd);
   ok(toFile.status === 1 && /FAIL/u.test(fs.readFileSync(file, "utf8")) && !fs.readFileSync(file, "utf8").includes("The check "), "errors a file holds get no rule: the file is the program's own");
+  const localFile = fs.openSync(file, "w");
+  const redirected = local(raise.slice(1), localFile);
+  fs.closeSync(localFile);
+  ok(redirected.status === 1 && fs.readFileSync(file, "utf8").trim() === first,
+    "a local check keeps redirected errors free of guidance");
   const other = printed([process.execPath, HOSTILE, "3"], { cwd: root }), outside = printed(["--outside", ...raise], { cwd: root });
   ok(other.status === 3 && !other.stderr.includes("The check ") && outside.status === 1 && !outside.stderr.includes("The check "),
     "a program that is no check of the core's, and one run as code the core did not write, give no rule");
@@ -257,6 +272,10 @@ console.log(String(process.env.CORE_PRINTER_MARK === undefined) + " " + seen.joi
   ok(started.status === 1 && started.stderr.includes("The check scripts/size.mjs holds ") && !started.stderr.includes("The check scripts/shape.mjs"),
     "a suite that did start keeps its own rule delivery", started.stderr.slice(0, 500));
   const shape = await ruleOf(process.execPath, suite, root);
+  const ran = local(launch), stopped = local([launch[0], "AGENTS.md", ...launch.slice(2)]);
+  ok(ran.status === 1 && ran.stderr.includes(whole) && !ran.stderr.includes("The check scripts/shape.mjs")
+    && stopped.status === 1 && stopped.stderr.includes("Mend:") && stopped.stderr.includes(shape) && !stopped.stderr.includes("The check scripts/size.mjs"),
+    "a direct suite gives the actual failure, including a long report when the wrapper itself fails");
   const malformed = printed([process.execPath, launch[0], "AGENTS.md", ...launch.slice(2)], { cwd: root, env: { ...process.env, SHAPE_BASE: "" } });
   ok(malformed.status === 1 && malformed.stderr.includes("could not be read as JSON") && malformed.stderr.includes("Mend:")
     && shape && malformed.stderr.includes(shape) && !malformed.stderr.includes("The check scripts/size.mjs"),
