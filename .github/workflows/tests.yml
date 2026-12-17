@@ -420,6 +420,9 @@ jobs:
         env:
           LINT_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
         run: node scripts/printer.mjs node scripts/lint.mjs .github/lint.json
+      - name: Oxlint reports the floor's text-as-code forms (once, on Linux)
+        if: ${{ !cancelled() && steps.lint.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
+        run: node tests/lint/check-rules.mjs
       # (the core's type check, TypeScript's compiler with Node's types, and Pyright, which a project's Python is checked
       # by, tools that only run: installed from their own lock file in .packages/types/ as the linter is, its signatures checked, then the check run, whose baseline only shrinks
       # against the base fetched above; #1110)
