@@ -96,8 +96,8 @@ function contentOf(message, cwd) {
   return { present, readable, toolOnly };
 }
 
-function recordAnswer({ id, model, usage }, answers) {
-  if (!isObject(usage) || typeof model !== "string") return false;
+function recordAnswer({ id, model, usage }, answers, invalid) {
+  if (!isObject(usage) || typeof model !== "string" || invalid?.get(usage)?.size) return false;
   const tokens = FIELDS.map(f => usage[f]);
   if (!tokens.every(n => Number.isSafeInteger(n) && n >= 0)) return false;
   if (model === "<synthetic>" && tokens.every(n => n === 0)) return true;
@@ -125,7 +125,7 @@ function transcript(text, answers, observed) {
     readable &&= parts.readable;
     if (parts.toolOnly) continue;
     if (observed && message.model !== "<synthetic>" && !observed.has(message.id)) observed.set(message.id, null);
-    if (parsed.invalid?.get(message.usage)?.size || !recordAnswer(message, answers)) complete = false;
+    if (!recordAnswer(message, answers, parsed.invalid)) complete = false;
   }
   return complete && answers.size ? { readable: content && readable } : null;
 }
