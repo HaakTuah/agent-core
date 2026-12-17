@@ -5,7 +5,7 @@ Read by a session of the tool `codex`, and by whoever hands Codex a task or a re
 For direct sessions follow project preferences and map tier and effort from `tasks/roles.md`.
 Where Pace adopts the provisional work preferences, apply them among eligible choices.
 Meet every duty's qualifications, tier and effort. Start a fresh session per independent reading.
-Even on regular reviews, revision and fallback reviewers need the strongest tier at high.
+Even on regular reviews, apply the revision and fallback reviewer requirements in `tasks/roles.md`.
 
 | Tier | Family | Effort | Work preference |
 | --- | --- | --- | --- |
