@@ -4,8 +4,8 @@ Read by the session that takes a reading of a project against the core and by it
 names it, and by whoever changes the record of the readings: the path `checks/core-reading.json`. What it files is
 taken at the dose, and its report stands with the audits' (`tasks/cleaning.md`).
 
-A mark follows a unique rule moved word for word when the record and copy show the same scope, including
-a declared move of an intact module with no uncertain paths. Older marks cover only the original keys.
+A unique rule can keep its mark when its whole section moves with the same opening and no uncertain references,
+or when an intact module moves as declared with no uncertain paths. Older marks cover only the original keys.
 
 - **A project is read against the core once, then for what each release changes**. By default a project is
   read against the core whole once, from when it takes the core, and after that, at each sync that brings rules

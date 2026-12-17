@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { RECORD, due, main, record, said } from "../scripts/core-reading.mjs";
+import { whenOf } from "../scripts/reading.mjs";
 import { fixtureReport } from "../scripts/stages/770-a-project-read-against-the-core.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { ROOT, rulesAt, rulesWithHidden, takenRules, rules } from "../scripts/rules.mjs";
@@ -183,14 +184,18 @@ const commits = {
   try {
     fs.mkdirSync(tasks);
     const header = "# Checks\n\nRead for the kind `test`.\n\n";
-    write("a.md", header + stay + rule);
+    const logs = header + "## Logging\n\n" + stay;
+    const sectionHeader = "## Running tests\n\n";
+    const together = logs + "\n" + sectionHeader + rule;
+    const separate = header + sectionHeader + rule;
+    write("a.md", together);
     const read = record("2026-11-20", tmp);
     const { day, read: marks } = JSON.parse(read);
     const legacy = JSON.stringify({ day, read: marks });
     ok(check(legacy) === null, "a legacy reading still covers unchanged rules at their recorded keys");
 
-    write("a.md", stay);
-    write("b.md", header + rule);
+    write("a.md", logs);
+    write("b.md", separate);
     ok(check(read) === null, "a split keeps the mark on a unique word-for-word move through a module's routing header");
     ok(check(legacy)?.keys?.join() === key, "without move evidence only the moved rule is due in a legacy reading");
 
@@ -201,28 +206,28 @@ const commits = {
     ambiguous.moves.push(ambiguous.moves[0]);
     ok(check(JSON.stringify(ambiguous))?.keys?.join() === key, "ambiguous move evidence leaves exact marks usable");
 
-    write("ignored.md", header + rule);
+    write("ignored.md", separate);
     ok(moved(read), "a destination duplicate defeats move matching even in a module the project leaves out");
     fs.rmSync(path.join(tasks, "ignored.md"));
 
-    write("a.md", header + stay + rule);
+    write("a.md", together);
     ok(check(read)?.keys?.join() === key, "a copy is due and the original keeps its exact mark");
     write("b.md", "");
-    write("ignored.md", header + rule);
+    write("ignored.md", separate);
     const duplicated = record(day, tmp);
-    write("a.md", stay);
-    write("b.md", header + rule);
+    write("a.md", logs);
+    write("b.md", separate);
     fs.rmSync(path.join(tasks, "ignored.md"));
     ok(moved(duplicated), "a single destination cannot inherit a mark from duplicated source rules");
 
     for (const [why, changed] of [
-      ["a changed module title", header.replace("Checks", "Private projects") + rule],
-      ["a conditional opening", header.replace("Read for", "Read only for") + rule],
-      ["a restriction in the opening", header.trimEnd() + "\nApply only to games.\n\n" + rule],
-      ["a changed rule body", header + rule.replace("before", "after")],
-      ["a new heading scopes the rule", header + "## For private projects\n\n" + rule],
-      ["new introductory prose scopes the rule", header + "These rules apply to games only.\n\n" + rule],
-      ["the rule becomes an item of a different rule", header + "- **For maintainers only.** Follow the checks.\n  " + rule],
+      ["a changed module title", separate.replace("Checks", "Private projects")],
+      ["a conditional opening", separate.replace("Read for", "Read only for")],
+      ["a restriction in the opening", separate.replace("Read for", "Apply only to games. Read for")],
+      ["a changed rule body", separate.replace("before", "after")],
+      ["a new heading scopes the rule", separate.replace("Running tests", "For private projects")],
+      ["new introductory prose scopes the rule", header + "These rules apply to games only.\n\n" + sectionHeader + rule],
+      ["the rule becomes an item of a different rule", header + sectionHeader + "- **For maintainers only.** Follow the checks.\n  " + rule],
     ]) {
       write("b.md", changed);
       ok(moved(read), `${why} leaves the moved rule due`);
@@ -278,6 +283,52 @@ const commits = {
     ok(check(inOrder)?.keys?.join() === "tasks/b.md: Verify coverage",
       "an unchanged reference to point 1 can name a different suite after a move");
 
+    const incomplete = async (before, why) => {
+      fs.writeFileSync(saved, before);
+      write("a.md", fs.readFileSync(path.join(tasks, "a.md"), "utf8") + stay);
+      let error = "";
+      try { await main(["--recorded"], tmp, day, tmp); } catch (e) { error = e.message; }
+      ok(error.includes(key) && fs.readFileSync(saved, "utf8") === before,
+        why + " cannot be recorded by answering only the unrelated new rule", error);
+    };
+    for (const [instruction, after] of [
+      ["Run the suite named by the next rule.", false],
+      ["Repeat the first rule with coverage enabled.", true],
+      ["Use the suite selected in the neighboring instruction.", true],
+    ]) {
+      const dependent = "- **Use a test.** " + instruction + "\n";
+      const withSuite = which => header + (after ? which + dependent : dependent + which);
+      write("a.md", withSuite(suite));
+      write("b.md", header + other);
+      const before = record(day, tmp);
+      write("a.md", header + suite);
+      write("b.md", withSuite(other));
+      ok(moved(before), "a changed neighboring suite leaves the move due: " + instruction);
+      await incomplete(before, instruction);
+    }
+
+    const opening = old.trimEnd() + "\nAlso read for the path `docs/`.\n\n";
+    const separated = opening.replace("\nAlso", "\n\nAlso");
+    write("a.md", opening + rule);
+    write("b.md", "");
+    const routed = record(day, tmp);
+    write("a.md", "");
+    write("b.md", separated + rule);
+    ok(whenOf(opening).paths.includes("docs/") && !whenOf(separated).paths.length && moved(routed),
+      "a blank line ending the opening removes a real path trigger and leaves the move due");
+    await incomplete(routed, "an opening that dropped a path");
+
+    const unbroken = old.trimEnd() + "\n";
+    const withDocs = unbroken + "## Logs\nAlso read for the path `docs/`.\n\n" + stay;
+    const afterDocs = unbroken + sectionHeader + rule;
+    write("a.md", withDocs + "\n" + sectionHeader + rule);
+    write("b.md", "");
+    const routeInSection = record(day, tmp);
+    write("a.md", withDocs);
+    write("b.md", afterDocs);
+    ok(whenOf(withDocs).paths.includes("docs/") && !whenOf(afterDocs).paths.length && moved(routeInSection),
+      "moving a complete section still checks the actual opening if it crosses a heading");
+
     const wrapped = rule.replace("the suite", "[the test\n  suite](#suite)");
     const section = "\n## Suite\n\nRun the unit suite.\n";
     write("a.md", header + wrapped + section);
@@ -324,6 +375,33 @@ const commits = {
       fs.writeFileSync(dest, local);
       ok(check(before)?.keys.includes(fileKey), "a folder change leaves a relative reference due: " + reference);
     }
+    fs.rmSync(dest);
+    const make = header + "- **Verify coverage.** Run the suite specified by the `Makefile` beside this file.\n";
+    const sourceFile = path.join(tasks, "Makefile"), destinationFile = path.join(kinds, "Makefile");
+    fs.writeFileSync(sourceFile, "unit");
+    write("a.md", make);
+    const beforeMove = record(day, tmp);
+    fs.rmSync(sourceFile);
+    fs.rmSync(path.join(tasks, "a.md"));
+    fs.writeFileSync(dest, make);
+    ok(check(beforeMove)?.keys.includes(fileKey), "the old extensionless sibling cannot be forgotten after the move");
+    fs.writeFileSync(destinationFile, "integration");
+    ok(check(beforeMove)?.keys.includes(fileKey), "a declared move can change which Makefile supplies the suite");
+    fs.rmSync(destinationFile);
+    fs.rmSync(dest);
+    const plain = whole.replace("the unit suite", "the suite specified by the build recipe");
+    write("a.md", plain);
+    const withoutSibling = record(day, tmp);
+    fs.writeFileSync(sourceFile, "unit");
+    const withSibling = record(day, tmp);
+    fs.rmSync(path.join(tasks, "a.md"));
+    fs.rmSync(sourceFile);
+    fs.writeFileSync(dest, plain);
+    ok(check(withoutSibling) === null && check(withSibling)?.keys.includes(fileKey),
+      "presence of an extensionless source file disqualifies the original scope, even after it disappears");
+    fs.writeFileSync(destinationFile, "integration");
+    ok(check(withoutSibling)?.keys.includes(fileKey), "an extra file in the destination disqualifies the new scope");
+    fs.rmSync(destinationFile);
     fs.rmSync(dest);
 
     const nested = "- **For maintainers only.** Follow the checks.\n  " + rule;

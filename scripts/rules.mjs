@@ -11,7 +11,7 @@
 //   import { rules, ruleKey } from "./rules.mjs";
 import crypto from "node:crypto";
 import path from "node:path";
-import { HERE, leftOut, regular } from "./reading.mjs";
+import { HERE, leftOut, opening, regular } from "./reading.mjs";
 import { HIDDEN, UNDER, filesWithHidden, mirrored } from "./hidden.mjs";
 import { fileURLToPath } from "node:url";
 import { guardProcess } from "./revision.mjs";
@@ -33,15 +33,25 @@ export const leadOf = bold => bold.replace(/\s+/gu, " ").trim().replace(/(?<![.:
 
 export const ruleKey = (file, lead) => `${file}: ${lead}`;
 
-// Keep the enclosing headings and the prose outside rules. A module title or even its opening
-// reading instruction can narrow the scope of an otherwise identical rule.
-function placement(lines, start, end, headings) {
-  for (const line of lines.slice(start, end)) {
-    const level = /^(#{1,6})[ \t]+/u.exec(line)?.[1].length;
-    if (level) { headings.length = level; headings[level] = [line]; }
-    else if (line.trim()) headings.at(-1).push(line);
+// Read a whole section as the scope of each of its rules. A rule can depend on any
+// of its peers. The text before the first section, including paragraph boundaries,
+// qualifies every section. Without clear sections compare the entire document.
+function placements(lines) {
+  const sections = [];
+  for (const [i, line] of lines.entries()) {
+    if (/^ *(?:```|~~~)/u.test(line)) return () => null;
+    if (/^##[ \t]+/u.test(line)) sections.push(i);
   }
-  return headings.flat().join("\n");
+  const whole = [lines.join("\n")];
+  if (!sections.length) return () => whole;
+  // The paragraph the reading script uses can extend across a heading.
+  const intro = lines.slice(0, sections[0]).join("\n"), routing = opening(whole[0]);
+  const scopes = sections.map((start, i) => [routing, intro, lines.slice(start, sections[i + 1]).join("\n")]);
+  let current = -1;
+  return i => {
+    while (sections[current + 1] <= i) current++;
+    return scopes[current] ?? whole;
+  };
 }
 
 function ruleEnd(lines, i, depth) {
@@ -58,12 +68,12 @@ function ruleEnd(lines, i, depth) {
 }
 
 // The rules of one file's text: [{ file, lead, key, text }], in the order they stand. With placement, also
-// give the enclosing prose and headings, and the enclosing rule's text for its nested items.
+// give the introductory text and the complete section containing each rule.
 export function rulesOf(file, text, { withPlacement = false } = {}) {
   const lines = String(text).replace(/\r\n/gu, "\n").split("\n");
   const out = [];
-  const headings = [[]];
-  let fence = false, coveredThrough = 0, enclosing = null;
+  const scope = withPlacement ? placements(lines) : null;
+  let fence = false;
   for (let i = 0; i < lines.length; i++) {
     if (/^ *```/u.test(lines[i])) fence = !fence;
     if (fence) continue;
@@ -76,16 +86,7 @@ export function rulesOf(file, text, { withPlacement = false } = {}) {
     const end = ruleEnd(lines, i, depth);
     const lead = leadOf(m[2]);
     const rule = { file, lead, key: ruleKey(file, lead), text: lines.slice(i, end).join("\n").trimEnd() };
-    if (withPlacement) {
-      if (i >= coveredThrough) {
-        const outside = placement(lines, coveredThrough, i, headings);
-        rule.placement = depth > 0 ? null : [outside];
-        enclosing = rule;
-      } else {
-        rule.placement = enclosing.placement === null ? null : [...enclosing.placement, enclosing.text];
-      }
-      coveredThrough = Math.max(coveredThrough, end);
-    }
+    if (scope) rule.placement = scope(i);
     out.push(rule);
   }
   return out;

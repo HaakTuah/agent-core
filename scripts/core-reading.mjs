@@ -27,7 +27,7 @@ import { markdownSource } from "./markdown.mjs";
 import { installed, load, notInstalled } from "./packages.mjs";
 import { auditsFolder } from "./slots.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
-import { MODULES } from "./reading.mjs";
+import { MODULES, real } from "./reading.mjs";
 import { movedMap } from "./moved.mjs";
 import { fingerprint, ROOT, ruleKey, rules, takenRules } from "./rules.mjs";
 import { guard, saysMend } from "./mend.mjs";
@@ -40,15 +40,15 @@ const markOf = r => fingerprint(`${r.key}\n${r.text}`);
 const calendarDay = day => typeof day === "string" && DAY.test(day) && Number.isFinite(Date.parse(day))
   && new Date(day).toISOString().slice(0, 10) === day;
 
-// Supplemental evidence is usable only where each original mark and each move mark names one entry.
+// One mark per complete section, with the old file for checking the individual
+// reading marks. A repeated section mark cannot identify its source.
 function readMoves(entries) {
-  const moves = new Map(), origins = new Set();
+  const moves = new Map();
   if (!Array.isArray(entries)) return moves;
   for (const pair of entries) {
     if (typeof pair !== "string") return new Map();
     const [origin, move, extra] = pair.split(":");
-    if (!MARK.test(origin) || !MOVE_MARK.test(move) || extra !== undefined || origins.has(origin) || moves.has(move)) return new Map();
-    origins.add(origin);
+    if (!/^[\w./-]+\.md$/u.test(origin) || !MOVE_MARK.test(move) || extra !== undefined || moves.has(move)) return new Map();
     moves.set(move, origin);
   }
   return moves;
@@ -66,31 +66,54 @@ export function recordOf(text) {
   return { day: r.day, marks: new Set(r.read), moves: readMoves(r.moves), files };
 }
 
-// The target of a local reference may change after a move. Treat brackets as possible
-// Markdown links even across lines, without trying to resolve them in a different file.
-const fileReference = /\[|\b(?:above|below|here|herein|previous|preceding|following|this (?:file|module|page|section|document|chapter)|(?:points?|rules?|steps?|sections?|items?|paragraphs?) #?\d+)\b/iu;
+// A document link can change with the file name. A section referring to other
+// rules or instructions may depend on text outside the part that moved.
+const fileReference = /\[|\b(?:above|below|here|herein|previous|preceding|following|this (?:file|module|page|section|document|chapter))\b/iu;
+const crossReference = /\b(?:rules?|instructions?|points?|steps?|sections?|items?|paragraphs?)\b/iu;
 
 // Even identical text can refer to something else in a different folder. Treat links,
 // bare file names and paths outside the core's established root folders as ambiguous.
 const folderReference = /\[|\\|\.\/|\b(?:href|src|relative|sibling|directory|folder)\b|(?:^|[^\w./-])[\w-]+\.[a-z]+\b/iu;
 const rooted = /^(?:core|core-changes|floor|kinds|roles|scripts|setup|tasks|tests|tools)\//u;
 function portable(text) {
-  if (!text || folderReference.test(text)) return false;
+  if (!text || folderReference.test(text) || /\b(?:this|same)\s+(?:module|file)\b/iu.test(text)) return false;
   return !text.split(/[^\w./-]+/u).some(word => word.includes("/") && !rooted.test(word));
 }
 
+// Check each candidate's own directory when that copy is read, including the
+// original directory at recording time. Never open any of its siblings.
+function modulesOnly(root, folder) {
+  if (real(root, folder) !== "folder") return false;
+  try {
+    return fs.readdirSync(path.join(root, folder), { withFileTypes: true }).every(entry =>
+      entry.isFile() && entry.name.endsWith(".md") || entry.isDirectory() && MODULES.includes(folder + "/" + entry.name));
+  } catch { return false; }
+}
+
 const digest = fields => createHash("sha256").update(JSON.stringify(fields)).digest("base64url");
-function evidence(all) {
+function sectionMark(folder, scope) {
+  if (!scope || scope.some(text => fileReference.test(text))) return null;
+  if (scope.length > 1 && scope.some(text => crossReference.test(text))) return null;
+  return digest([folder, scope]);
+}
+
+function evidence(all, root) {
   const counts = new Map();
   const texts = all.map(r => fingerprint(r.text));
   for (const text of texts) counts.set(text, (counts.get(text) ?? 0) + 1);
-  const moves = new Map(), files = new Map();
+  const moves = new Map(), files = new Map(), folders = new Map();
   for (const [i, r] of all.entries()) {
-    if (counts.get(texts[i]) !== 1) { files.set(r.file, null); continue; }
+    if (counts.get(texts[i]) !== 1) {
+      files.set(r.file, null);
+      moves.set(r.placement, null);
+      continue;
+    }
     const folder = path.posix.dirname(r.file);
-    if (!files.has(r.file) && MODULES.includes(folder)) files.set(r.file, portable(r.document) ? r.document : null);
-    if (!r.placement || fileReference.test([r.text, ...r.placement].join(" ").replace(/\s+/gu, " "))) continue;
-    moves.set(r, digest([folder, r.text, r.placement]));
+    if (r.document && !files.has(r.file) && MODULES.includes(folder)) {
+      if (!folders.has(folder)) folders.set(folder, modulesOnly(root, folder));
+      files.set(r.file, folders.get(folder) && portable(r.document) ? r.document : null);
+    }
+    if (!moves.has(r.placement)) moves.set(r.placement, sectionMark(folder, r.placement));
   }
   return { moves, files: new Map([...files].filter(([, text]) => text)) };
 }
@@ -124,11 +147,12 @@ export function due(manifest, text, root = ROOT) {
 function uncovered(all, manifest, record, root) {
   const taken = takenRules(all, manifest);
   if (!record) return taken.map(r => r.key);
-  const { moves, files } = evidence(all);
+  const { moves, files } = evidence(all, root);
   const from = originals(files, record, root);
   return taken.filter(r => {
-    if (record.marks.has(markOf(r)) || record.marks.has(record.moves.get(moves.get(r)))) return false;
-    const old = from.get(r.file);
+    if (record.marks.has(markOf(r))) return false;
+    const origin = record.moves.get(moves.get(r.placement));
+    const old = from.get(r.file) ?? (origin && path.posix.dirname(origin) === path.posix.dirname(r.file) ? origin : null);
     return !old || !record.marks.has(markOf({ key: ruleKey(old, r.lead), text: r.text }));
   }).map(r => r.key);
 }
@@ -143,14 +167,15 @@ export function said(d, copy = "core/") {
 
 // The reading recorded: every rule of the copy as it stands, marked, with the day.
 export function record(day = today(), root = ROOT) {
-  return snapshot(day, readingRules(root));
+  return snapshot(day, readingRules(root), root);
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
-function snapshot(day, all) {
+function snapshot(day, all, root) {
   const marks = [...new Set(all.map(markOf))].sort();
-  const { moves: rules, files: documents } = evidence(all);
-  const moves = [...rules].map(([r, hash]) => markOf(r) + ":" + hash).sort();
+  const { moves: scopes, files: documents } = evidence(all, root);
+  const origins = new Map(all.map(r => [r.placement, r.file]));
+  const moves = [...scopes].filter(([, hash]) => hash).map(([scope, hash]) => origins.get(scope) + ":" + hash).sort();
   const files = [...documents].map(entry => digest(entry)).sort();
   return `${JSON.stringify({ day, read: marks, moves, files }, null, 2)}\n`;
 }
@@ -244,7 +269,7 @@ export async function main(args, cwd = process.cwd(), day = today(), root = ROOT
     const all = readingRules(root), keys = uncovered(all, manifest, recordOf(read(RECORD)), root);
     if (!keys.length) return "No reading is due. The record is unchanged.";
     await checkReport(cwd, manifest, day, keys);
-    writeRecord(cwd, snapshot(day, all));
+    writeRecord(cwd, snapshot(day, all, root));
     return `${RECORD}: the reading of today is recorded, marking every rule of the copy.`;
   }
   if (args[0] === "--rules") return takenRules(rules(root), manifest).map(r => r.key).join("\n");
