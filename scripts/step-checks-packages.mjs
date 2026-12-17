@@ -5,8 +5,9 @@
 import { copyAt } from "./workflow-calls.mjs";
 import { licenceConfig } from "./check-configs.mjs";
 import { releaseAge, WAIT } from "./licences.mjs";
-import { addressFaults, audits, codeOf, covers, pinFault, pinRead, servedIn, unauditedIn } from "./licence-scan.mjs";
+import { addressFaults, audits, codeOf, covers, pinFault, pinRead, servedIn, trackedDigests, unauditedIn } from "./licence-scan.mjs";
 import { MODEL, WEIGHTS, coversWeights, modelFaults } from "./licence-models.mjs";
+import { trackedIn } from "./licence-locks.mjs";
 import { npmPackages, offRegistry } from "./lookup.mjs";
 import { shown } from "./step-checks.mjs";
 
@@ -85,7 +86,15 @@ export function weightsHeld(p) {
   const config = jsonAt(p, licenceConfig(p)), read = config && scanOf(p, config);
   if (!read) return null;
   const models = read.entries.filter(coversWeights);
-  const asks = [...read.files.filter(f => WEIGHTS.test(f) && !read.entries.some(e => coversWeights(e) && covers(e, f))).map(f => `\`${shown(f)}\` holds a model's weights that no entry of "kind": "${MODEL}", nor the owner's own, covers`),
+  // project() lists untracked files too. Only tracked files have an index blob to compare.
+  let tracked;
+  const asks = [...read.files.filter(f => WEIGHTS.test(f)).flatMap(f => {
+    const covering = models.filter(e => covers(e, f));
+    if (!covering.length) return [`\`${shown(f)}\` holds a model's weights that no entry of "kind": "${MODEL}", nor the owner's own, covers`];
+    tracked ??= new Set(trackedIn(p.root) ?? read.files);
+    if (!tracked.has(f)) return [];
+    return trackedDigests(p.root, config.audit, f, covering).map(fault => shown(fault.message));
+  }),
     ...models.flatMap(e => modelFaults(config.audit, e).map(m => shown(m))), ...addressAsks(p, config, read)];
   return asks.length ? `Each of a model's weights is named in \`${shown(config.audit)}\` by an entry of "kind": "${MODEL}" with its "version", "publisher" and "digest" (the weights' SHA-256), in "files" where the project tracks them, "fetched": true where the product fetches them when it runs ("fetched": false where only a tool, a test or a benchmark does), with the "address" a file writes out for them, at the publisher's revision, or, for weights the owner made, by the owner's own entry, "kind": "own", with the "address" and "digest" of those fetched; write or mend each in a pull request of its own: ${asks.slice(0, 20).join("; ")}${asks.length > 20 ? `; and ${asks.length - 20} more, which the licence check prints` : ""}.` : null;
 }

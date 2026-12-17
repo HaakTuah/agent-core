@@ -44,7 +44,7 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inProject, leadsOut, logged, noSignInWhole, opener, parseBounded, quotedAlone } from "./guards.mjs";
-import { blobAt, scan } from "./licence-scan.mjs";
+import { blobAt, scan, unchangedAt } from "./licence-scan.mjs";
 import { stoodAt, trackedIn, unnamedLocks } from "./licence-locks.mjs";
 import { acceptedList, yesFaults } from "./licence-yes.mjs";
 import { modelFaults, runsForUsers } from "./licence-models.mjs";
@@ -724,13 +724,6 @@ function heldInAudit(root, base, audit) {
     return stood.get(e);
   };
   return held;
-}
-
-// (whether the index holds each of `paths`, a file or a folder, as the commit `base` did: weights replaced under an
-// entry that stood are new weights, which what stood does not cover; read literally, so no path is a pattern)
-function unchangedAt(root, base, paths) {
-  if (!paths.length) return true;
-  try { gitExec(["--literal-pathspecs", "diff", "--cached", "--quiet", base, "--", ...paths], { cwd: root, stdio: "ignore" }); return true; } catch { return false; }
 }
 
 /** One entry of the audit, held to its shape, its list or the owner's yes, and, where it ships, its notice. */
