@@ -5,15 +5,22 @@
 //     [--complete 4,7] [--parked 9,10] [--blocked] [--late]
 //     [--exempt open-pr|faster-merge|others-wait --pr N | --exempt bug --urgent issue-number]
 //
-// Give the builder median or an estimate to ready. For each stage you can forecast, give the candidate's
-// window first, then one per known commitment in any order, in minutes from now (start-end). Here a review
-// frees at minute 30, CI is done (0-0), and the earlier merge clears at 40. Count all active work across
-// bases for review and CI, only default-branch work for a serial merge turn. Cover repeated use with one
-// interval. Merge bookings cannot overlap. Each unplaced turn needs one uninterrupted gap.
+// Add ordinary independent candidates in priority order for one decision, e.g.
+//   --next 35,35-55,40-60,60-70 --next '50,?,?,?'   (minutes to ready,review,CI,merge; ? if unknown).
+// Use the same capacities and time origin throughout. Only the first can have a blocker or exemption.
+// Read each verdict in order. Exit 1 if any hold. Refresh on changed evidence or a start not made.
+// Include only candidates with available builders. The forecast charges each start to later candidates.
+// Give each lane's credible estimate from start to ready. The draft median covers only opening to ready.
+// Give each known stage window of the first candidate followed by one per known commitment in any
+// order, in minutes from now (start-end). Above, review frees at minute 30, CI is done (0-0) and the
+// earlier merge clears at 40. Count all active work across bases for review and CI, only default-branch
+// work for a serial merge turn. Cover repeated use with one interval. Merge bookings cannot overlap.
+// Each unplaced turn needs one uninterrupted gap.
 // Omitted commitments count conservatively. Merge after known checks and reviews finish.
-// Give --reviews and --ci as simultaneous slots for windows, otherwise the number each stage can serve
-// through readiness and the next turn. Allow for outside users. In a shared worker pool, deduct competing
-// non-review assignments still occupying slots at review. Count each commitment once. Keep CI separate.
+// Give --reviews and --ci as simultaneous slots if using windows for that stage anywhere in the call,
+// otherwise the number it can serve through readiness and the next turn. Allow for outside users.
+// In a shared worker pool, deduct competing non-review assignments still occupying slots at review.
+// Count each commitment once. Keep CI separate.
 // Only for a chosen combined delivery, give its PR on the left of = and its component drafts on the
 // right. Use full current head SHAs in this repository. Each PR must target the default branch and appear
 // once. The plan replaces only the components' separate merge turns. It proves no inclusion or checks.
@@ -40,6 +47,7 @@ import { own as ownMend } from "./own-mend.mjs";
 const usage = "run node core/scripts/new-lane.mjs --repo owner/name with the options in its header";
 const string = /** @type {const} */ ({ type: "string", multiple: false }), flag = /** @type {const} */ ({ type: "boolean" });
 const options = { repo: string, lane: string, reviews: string, ci: string, building: string,
+  next: /** @type {const} */ ({ ...string, multiple: true }),
   "review-window": string, "ci-window": string, "merge-window": string,
   integrations: string, complete: string, parked: string, blocked: flag, late: flag, exempt: string, pr: string, urgent: string };
 
@@ -60,17 +68,22 @@ function request(argv) {
   let parsed;
   try { parsed = parseArgs({ args: argv, options, tokens: true }); }
   catch { refuse("invalid or missing lane option", usage); }
-  const { values: v, tokens } = parsed;
-  if (tokens.length !== Object.keys(v).length) refuse("repeated lane option", usage);
+  const { next = [], ...v } = parsed.values;
+  if (parsed.tokens.length !== Object.keys(v).length + next.length) refuse("repeated lane option", usage);
   if (!aRepository(v.repo ?? "")) refuse("no repository was named", usage);
-  if (v.lane !== undefined && !(/^\d{1,5}(?:\.\d+)?$/u.test(v.lane) && Number(v.lane) > 0))
-    refuse("--lane needs a number of minutes above 0", usage);
   const number = key => v[key] === undefined ? undefined : count(v[key], key);
-  return { ...v, lane: Number(v.lane) || null, building: number("building") ?? 0,
+  return { ...v, next, lane: minutes(v.lane), building: number("building") ?? 0,
     reviews: number("reviews"), ci: number("ci"), pr: number("pr"), urgent: number("urgent"),
     reviewWindow: windows(v["review-window"], "review"), ciWindow: windows(v["ci-window"], "CI"),
     mergeWindow: windows(v["merge-window"], "merge"),
     complete: numbers(v.complete, "complete"), parked: numbers(v.parked, "parked") };
+}
+
+function minutes(value) {
+  if (value === undefined) return null;
+  if (!/^\d{1,5}(?:\.\d+)?$/u.test(value) || !(Number(value) > 0))
+    refuse("--lane needs a number of minutes above 0", usage);
+  return Number(value);
 }
 
 // No partial inventory, even when a changing page repeats a PR or the last permitted page fills.
@@ -207,10 +220,10 @@ function timing(v, work, m) {
   return { arrival, ahead, text: `${wait}, ${duration}${v.mergeWindow ? `. ${work.merge.text}` : ""}` };
 }
 
-function verdict(v, open, gh) {
+function verdict(v, open, history) {
   if (v.blocked) return { start: false, line: "hold: candidate blocked." };
   if (v.exempt === "open-pr") return { start: true, line: `start: continue active work (open-pr #${v.pr}).` };
-  const m = measure({ repo: v.repo, gh, timingOnly: true });
+  const m = history();
   const work = workload(v, open, m.branch);
   const time = timing(v, work, m);
   const reason = decision(v, work, time.ahead, time.arrival);
@@ -220,18 +233,42 @@ function verdict(v, open, gh) {
   return { start: !reason, line: `${result}${priority}. ${evidence}.` };
 }
 
+function nextCandidate(value, first) {
+  const fields = value.split(",").map(field => field === "?" ? undefined : field);
+  if (fields.length !== 4) refuse("--next needs minutes,review,CI,merge", usage);
+  const [lane, review, ci, merge] = fields;
+  return { ...first, blocked: false, exempt: undefined, urgent: undefined, pr: undefined,
+    lane: minutes(lane), reviewWindow: windows(review, "review"), ciWindow: windows(ci, "CI"),
+    mergeWindow: windows(merge, "merge") };
+}
+
+const stages = ["reviewWindow", "ciWindow", "mergeWindow"];
 export function main(argv, { gh = ghApi, say = console.log } = {}) {
   const v = request(argv);
   checkPriority(v);
-  if (v.mergeWindow && v.mergeWindow.start < earliestMerge(v, v.lane))
+  const candidates = [v, ...v.next.map(value => nextCandidate(value, v))];
+  for (const c of candidates) if (c.mergeWindow && c.mergeWindow.start < earliestMerge(c, c.lane))
     refuse("merge window starts before the candidate is ready or its review or CI ends", usage);
   const open = inventory(v.repo, gh);
   for (const n of v.complete) if (!open.get(n)?.draft || v.parked.has(n)) refuse("only active drafts can be complete", usage);
   for (const n of v.parked) if (!open.has(n)) refuse("only open pull requests can be parked", usage);
   if (v.pr && !open.has(v.pr)) refuse("--pr needs an open pull request", usage);
-  const result = verdict(v, open, gh);
-  say(result.line);
-  return result.start ? 0 : 1;
+
+  let sample, building = v.building;
+  const history = () => (sample ??= measure({ repo: v.repo, gh, timingOnly: true }));
+  const jobs = Object.fromEntries(stages.map(key => [key, v[key]?.jobs ?? []]));
+  const results = candidates.map(c => {
+    for (const key of stages) if (c[key]) c[key].jobs = jobs[key];
+    const result = verdict({ ...c, building }, open, history);
+    if (result.start && c.exempt !== "open-pr") {
+      building++;
+      for (const key of stages) if (c[key]) jobs[key].push({ start: c[key].start, end: c[key].end });
+      jobs.mergeWindow.sort((a, b) => a.start - b.start);
+    }
+    return result;
+  });
+  for (const result of results) say(result.line);
+  return results.every(result => result.start) ? 0 : 1;
 }
 
 if (started(import.meta.url)) {
