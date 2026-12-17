@@ -377,6 +377,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      runner details are ignored. limits: 64 MiB across all the pages, 200 JSON nesting levels, no network requests. hostile tests:
      `tests/ci-observations-test.mjs`, `tests/hostile-github-test.mjs` (command line), and `tests/own-read-test.mjs`
      (shared input bound).
+   - the caller's selected workflow run IDs and the corresponding GitHub Actions jobs responses
+     (`scripts/ci-observations.mjs --runs`). The repository and numeric run IDs form fixed REST jobs routes for read-only
+     `gh` calls. A job must match the requested run ID. Job names, commands, paths, runner details and raw errors are
+     excluded from the report. limits: 140 characters for `owner/name`, 20 run ID arguments, 16 digits and a positive
+     safe integer for each run ID and the PR label, 5 pages of up to 100 jobs and 4 MiB per page per run, 200 JSON
+     nesting levels, 30 seconds shared across the requests. hostile tests: `tests/ci-observations-test.mjs`.
    - a project's build, package and workflow files: read by the licence, exact-versions, NuGet, workflow and agent-tools
      checks and the reader of where the tests run (`scripts/licences.mjs`, `scripts/exact-versions.mjs`,
      `scripts/nuget.mjs`, `scripts/workflows.mjs`, `scripts/agent-tools.mjs`, `scripts/runners.mjs`), the reader of a
