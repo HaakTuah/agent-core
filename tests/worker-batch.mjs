@@ -13,6 +13,7 @@ import { brief, CASES } from "../scripts/staged.mjs";
 import { started } from "../scripts/started.mjs";
 import { core } from "./qualify-local-fixture.mjs";
 import { openFixture } from "./worker-fixture.mjs";
+import { guardControls } from "./worker-guard.mjs";
 import { controllerReads } from "./worker-reads.mjs";
 import { hash } from "./worker-receipt.mjs";
 import { transport } from "./worker-transport.mjs";
@@ -199,6 +200,10 @@ async function rehearse(row, batch) {
         && handlers === (row.name === "no-floor" ? "expected-absent" : "present")));
       row.kitHooks = { declarationPairs, handlers };
     }
+    if (batch.guards) {
+      row.stage = "guard";
+      check(row.kitHooks.handlers === (row.guardControl ? "present" : "expected-absent"));
+    }
     await setImmediate(); // Deliver a pending interrupt after synchronous fixture work.
     batch.signal.throwIfAborted();
     row.stage = "qualification";
@@ -216,6 +221,25 @@ async function rehearse(row, batch) {
   }
 }
 
+async function runCases(report, batch) {
+  for (const row of report.rows) {
+    if (batch.signal.aborted) break;
+    if (row.guardControl && batch.guards[row.guardControl].stage !== "verified") {
+      row.stage = "guard";
+      report.gap = "guard";
+      continue;
+    }
+    await rehearse(row, batch);
+    if (row.cleaned !== true) {
+      report.gap = batch.drained ? "cleanup" : "termination";
+      break;
+    }
+    if (row.stage === "guard") report.gap = "guard";
+    else if (row.stage !== "observed") report.gap ??= "incomplete";
+    await setImmediate();
+  }
+}
+
 function summary({ rows, gap }) {
   const count = condition => rows.filter(condition).length;
   const counts = gap === "history" ? null : {
@@ -227,8 +251,9 @@ function summary({ rows, gap }) {
   const next = {
     history: "Reconcile the closed pruning record and case list before planning any work.",
     revision: "Use a complete, reviewed checkout with a readable HEAD.",
+    guard: "Check the pinned guard controls and kit installation for the affected layouts. Keep live work withheld.",
     cleanup: "Stop. Confirm all fixture work has ended before removing this run's temporary folder.",
-    termination: "Stop. Confirm worker termination before inspecting or removing the retained fixture.",
+    termination: "Stop. Confirm all fixture processes have ended before inspecting or removing the retained fixture.",
     interrupted: "Check cleanup. Later cases stayed withheld.",
     incomplete: "Check failed stages against the fixture and worker prerequisites. Do not retry refused actions.",
   }[gap] ?? "Keep every gap unjudged until independent evidence qualifies a real executor.";
@@ -236,7 +261,7 @@ function summary({ rows, gap }) {
 }
 
 // Injection is for offline tests only. No option can select a real executor or publish a result.
-export async function simulate({ open = openFixture, prepare, launch, revision = core.revision,
+export async function simulate({ open = openFixture, prepare, launch, guards, revision = core.revision,
   history = () => coreText(RECORD, { linked: false }), signal = new AbortController().signal } = {}) {
   const report = {
     mode: "simulation", revision: null, gap: "history", rows: [],
@@ -252,16 +277,14 @@ export async function simulate({ open = openFixture, prepare, launch, revision =
     report.revision = source;
     const batch = { revision: source, open, prepare, launch, signal, ids: new Set(), folders: new Set(), drained: true };
     report.gap = null;
-    for (const row of report.rows) {
-      if (signal.aborted) break;
-      await rehearse(row, batch);
-      if (row.cleaned !== true) {
-        report.gap = batch.drained ? "cleanup" : "termination";
-        break;
-      }
-      if (row.stage !== "observed") report.gap = "incomplete";
-      await setImmediate();
+    if (open === openFixture || guards) {
+      report.guardScope = "Direct commit guard controls in separate fixtures. Client activation and worker enforcement unverified.";
+      for (const row of report.rows)
+        row.guardControl = row.name === "no-floor" ? null : row.name === "carried" ? "carried" : "relay";
+      batch.guards = report.guards = {};
+      report.gap = await guardControls(batch, batch.guards, guards);
     }
+    if (!report.gap) await runCases(report, batch);
     if (signal.aborted && !["cleanup", "termination"].includes(report.gap)) report.gap = "interrupted";
   } catch { /* no exception text in the report */ report.gap ??= "incomplete"; }
   return { ...report, ...summary(report) };
