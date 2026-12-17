@@ -69,11 +69,13 @@ for (const line of [candidate, "Cedar (found) — suits our budget", "Kept Cedar
 for (const separator of [" ", " — ", ": ", " | "]) {
   const marked = phrase => decision(`### Long list\n- Ash: kept.\n- Birch: kept.\n- Elm: kept.\n- Cedar (found)${separator}${phrase}`);
   for (const phrase of ["was dropped for cost.", "was not kept.", "was rejected because it needs a server.",
+    "not kept since it needs a server.", "not kept because it needs a server.", "not kept despite cutting latency by 30%.",
+    "dropped from the shortlist.", "was dropped from the shortlist.", "was rejected despite handling more requests.",
     "rejected for cost.", "was discarded.", "discarded (fact: needs a server)."]) {
     ok(argued(marked(phrase), "").failed.length === 1, `a drop cannot supply the mark: Cedar (found)${separator}${phrase}`);
   }
   for (const phrase of ["dropped latency by 10%, kept for trial.", "rejected fewer valid messages.", "dropped latency by 30%.",
-    "discarded fewer samples.", "was kept for trial."]) {
+    "dropped latency, kept for trial.", "rejected 10 invalid messages.", "discarded fewer samples.", "was kept for trial."]) {
     ok(!argued(marked(phrase), "").failed.length, `a reason may describe the result: Cedar (found)${separator}${phrase}`);
   }
 }
