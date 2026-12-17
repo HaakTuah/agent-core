@@ -3,7 +3,7 @@
 // scratch project and the core's parser for the strength cases (its packages: node scripts/install.mjs parser).
 //
 //   node tests/state-report-test.mjs
-import { before, body, copies, countsFrom, reportOf, rowOf, shape, share, SHARES, shownAs } from "../scripts/state-report.mjs";
+import { before, body, copies, countsFrom, projects, reportOf, rowOf, shape, share, SHARES, shownAs } from "../scripts/state-report.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import fs from "node:fs";
 import path from "node:path";
@@ -73,12 +73,53 @@ ok([`${yes}\n| *shares its counts* | \`no\` |`, `${yes}\n${yes}`, `${yes}\n| *sh
   "a repeated or ambiguous sharing row gives no permission");
 // what the core's report carries of a project: numbers and fixed words alone, from its look's own report
 const sha = "b".repeat(40);
+const pinned = `# Core manifest\n\nCore: ${CORE} at ${sha}, copied whole under core/ (never edited here).\n\n`;
+const contents = manifest => JSON.stringify({ content: Buffer.from(manifest).toString("base64") });
+{
+  const listed = "user/repos?affiliation=owner,collaborator&per_page=100&page=1";
+  const repo = (full_name, owner, fork = false) => ({ full_name, owner: { login: owner }, fork, private: false, archived: false });
+  const fork = repo("o/fork", "o", true), worked = repo("x/worked", "x"), hit = repo("y/search-only", "y");
+  const run = (list, search, whole) => {
+    const calls = [], rows = [], log = console.log;
+    console.log = line => rows.push(line);
+    try {
+      projects([], (route, method, endpoint) => {
+        calls.push(endpoint === "search/code" ? endpoint : route);
+        if (route === "user") return "o\n";
+        if (route === listed) return JSON.stringify(list);
+        if (route === "repos/o/fork") return JSON.stringify(whole);
+        if (endpoint === "search/code") return search;
+        if (route.endsWith("/contents/core-manifest.md")) return contents(pinned);
+        if (route.includes("/issues?")) return "[]";
+        throw new Error("unexpected fixture route");
+      });
+      return { calls, rows, unread: false };
+    } catch {
+      return { calls, rows, unread: true };
+    } finally {
+      console.log = log;
+    }
+  };
+  const list = [repo("o/owned", "o"), fork, worked];
+  const whole = { ...fork, parent: { owner: { login: "x" } }, source: { owner: { login: "x" } } };
+  const found = run(list, JSON.stringify({ items: [{ repository: hit }] }), whole);
+  const shown = found.rows.join("\n");
+  ok(!found.unread && shown.includes("`o/owned`") && !shown.includes("o/fork") && !shown.includes("x/worked")
+    && !shown.includes("y/search-only") && shown.match(/a project of another owner/g)?.length === 2
+    && found.calls.includes("repos/y/search-only/contents/core-manifest.md") && !found.calls.some(r => r.startsWith("repos/y/search-only/issues?")),
+    "discovery keeps collaborator and outside-fork names out, and a code search hit without sharing consent supplies no counts");
+  const unread = [run({ items: list }, "{}", whole), run([null], "{}", whole), run(list, "{}", { ...whole, source: null })];
+  ok(unread.every(result => result.unread && result.rows.length === 0 && !result.calls.includes("search/code")),
+    "a malformed owned or collaborator list, or missing fork provenance, stops discovery before report reads");
+  const searchDown = run([list[0]], "<html>unavailable</html>");
+  ok(!searchDown.unread && searchDown.rows.join("\n").includes("`o/owned`") && searchDown.rows[0].includes("code search gave no answer"),
+    "malformed code search leaves projects already reached and reports that sharing discovery was unread");
+}
 {
   let reads = 0;
   const shared = rows => {
-    const manifest = `# Core manifest\n\nCore: ${CORE} at ${sha}, copied whole under core/ (never edited here).\n\n${rows}`;
     const gh = route => {
-      if (route.endsWith("core-manifest.md")) return JSON.stringify({ content: Buffer.from(manifest).toString("base64") });
+      if (route.endsWith("core-manifest.md")) return contents(pinned + rows);
       reads++;
       return "[]";
     };
@@ -86,6 +127,9 @@ const sha = "b".repeat(40);
   };
   ok(shared(`## Slots\n| *shares its counts* | \`no\` |\n${yes}`) === null && shared(`## Slots\n~~~\n${yes}\n~~~`) === null && reads === 0,
     "a conflict or a fenced example in a pinned project never starts a report read");
+  const overLimit = (yes + "\n").padEnd((1 << 20) - pinned.length + 1, " ");
+  ok(shared(overLimit) === null && reads === 0,
+    "a manifest past the decoded limit cannot grant a report read");
   ok(shared(`| Slot | Here |\n| --- | --- |\n${yes}`) !== null && reads === 1, "one indented yes in a table without a heading permits the report read");
   const slots = "## Slots\n\nProject settings.\n\nSlot | Here\n--- | ---\n| *report* | its look |\n";
   ok(shared(`## Slots\n| Slot | Here |\n| --- | --- |\n| *report* | its look |\n\n| Example | Value |\n| --- | --- |\n${yes}`) === null && reads === 1,
@@ -122,10 +166,41 @@ ok(heldBody(held).includes("- rules held by a check: the project's own 3 of 10, 
   "a project's report says how many of its own rules and of the core's a check holds there, and the core's report carries the numbers alone", heldBody(held));
 ok(countsFrom(theirs, true).startsWith(`copy ${sha} 3 commits behind`) && countsFrom("- steps not done: 2.", true) === null && countsFrom(`**Counts for the core**\n- merged in 2026-10: not read (the token here may not read pull requests).\n- copy: not read.\n`, false) === "merged in 2026-10: not read; copy not read",
   "the commit is kept only for a project named; counts outside the heading are none; what was not read says so");
+const received = [
+  "**Counts for the core**",
+  "- steps not done: 1000000.",
+  "- copy: ../outside, 3 commits behind the core's main.",
+  "- what a push waits on: 1234567.0 min, the median of the last 4 merged pull requests' checks, outside its limit.",
+  "- what a push waits on: 12.3 min, the median of the last 4 merged pull requests' checks, <b>private detail</b>.",
+  "- billed minutes a pull request: 1000000000, the median of the last 4 merged pull requests' last push, outside its limit.",
+  "- billed minutes a pull request: 999999999, the median of the last 4 merged pull requests' last push, ../outside.",
+  "**The rules each role cites**",
+  "- Read: the descriptions of 1 pull requests merged in 2026-10 and 1 comments written in it ".padEnd(4097, "x"),
+  "- reviewer: no text.",
+].join("\n");
+ok(countsFrom(received, false, new Set()) === "a push waits 12.3 min (median of 4); billed minutes a pull request: 999999999 (median of 4); reviewer no text",
+  "the report rebuilds accepted waits and citations, omitting long numeric fields, long citation lines and outside text");
 ok(shownAs("o/game", true, false) === "`o/game`" && shownAs("o/work", true, true) === "a private project of the owner's" && shownAs("x/y", false, false) === "a project of another owner",
   "only the owner's own public project is named");
 const reps = [{ title: "State report, 2026-11", user: { login: "intruder" }, body: "a" }, { title: "State report, 2026-10", user: { login: "github-actions[bot]" }, body: "b" }, { title: "State report, 2026-09", user: { login: "TheOwner" }, body: "c" }, { title: "State report, 2026-12", user: { login: "github-actions[bot]" }, body: "d", pull_request: {} }];
 ok(reportOf(reps, "theowner")?.body === "b" && reportOf([reps[0]], "theowner") === null, "a project's report is its look's own, by GitHub's job or its owner's account, the newest; another account's is never read");
+{
+  const route = "repos/o/r/issues?state=all&labels=by%3Alook&per_page=100&page=1";
+  const read = answer => rowOf(r => {
+    if (r === "repos/o/r/contents/core-manifest.md") return contents(pinned);
+    if (r === route) return JSON.stringify(answer);
+    throw new Error("unexpected fixture route");
+  }, "o", "o/r", { own: true, owner: "o", private: false, archived: false });
+  ok(read({ items: reps }).includes("counts could not be read") && read([null]).includes("counts could not be read")
+    && read([]).includes("has no state report yet"),
+    "an unread labelled issue list is distinct from a valid empty list");
+  const body = "**Counts for the core**\n- steps not done: 2.";
+  const look = (title, login, body) => ({ title, user: { login }, body });
+  ok(read([look("State report, 2026-09", "github-actions[bot]", body), look("State report, 9999-01", "intruder", "unsafe"),
+    look("State report, 2026-12 <b>extra</b>", "o", "unsafe"), look("State report, 2026-11", "O", body)])
+    .endsWith("from its report of 2026-11: steps not done: 2."),
+    "only the newest exact title from a permitted author supplies the report body");
+}
 const dir = scratchDir("look-test-");
 fs.mkdirSync(path.join(dir, "checks"));
 fs.writeFileSync(path.join(dir, "checks/copies.json"), JSON.stringify({ baseline: "checks/copies-baseline.json" }));
