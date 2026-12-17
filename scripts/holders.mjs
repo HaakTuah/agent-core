@@ -39,8 +39,8 @@
 //   node core/scripts/holders.mjs --own --write  the same, after writing OWN: each rule it does not name added as "none"
 import fs from "node:fs";
 import path from "node:path";
-import { inStep, items, KEY, LAST_NUMBERED } from "./archive.mjs";
-import { FILE, HOOKS, baseOf, counts, entryFile, hook, holderOf, noCheckWrong, own, partialWrong, readEntries } from "./holder-form.mjs";
+import { inStep, items } from "./archive.mjs";
+import { FILE, HOOKS, archiveKey, baseOf, counts, entryFile, hook, holderOf, noCheckWrong, own, partialWrong, readEntries } from "./holder-form.mjs";
 import { OWN, ownHolders, ownMain, ownReport, writeOwn } from "./holders-own.mjs";
 import { NUMBER } from "./outcomes.mjs";
 import { didNotRun, installed } from "./packages.mjs";
@@ -81,9 +81,6 @@ export function ruleFilesOf(root) {
   return out;
 }
 
-// A key in the archive's form, as the schema reads it: a number up to the last numbered item, or "#N" or "#N.P".
-const inForm = n => (Number.isInteger(n) && n >= 1 && n <= LAST_NUMBERED) || (typeof n === "string" && KEY.test(n));
-
 // What is wrong with the items behind the rules, each a line with its mend.
 function behindWrong(root, behind) {
   const wrong = [], files = ruleFilesOf(root), keys = new Set([...rules(root, { agents: true }).map(r => r.key), ...files]);
@@ -91,7 +88,7 @@ function behindWrong(root, behind) {
   for (const [key, list] of Object.entries(behind)) {
     if (!keys.has(key)) { wrong.push(ownMend`${FILE}/${entryFile(key)} ("behind") names "${key}", which is no rule, nor rule file, as they stand. Mend: write the key as the rule's file and bold lead now read, or the file alone for its text outside any rule, or take it out where the rule has gone`); continue; }
     if (!Array.isArray(list)) continue; // (the schema says it is no list, and a key in no form)
-    for (const n of list.filter(n => inForm(n) && !reasons.has(n))) wrong.push(ownMend`${FILE}/${entryFile(key)} ("behind"): core archive ${n} is no item of the archive. Mend: name an item that stands in archive/instructions/, or add the item first, keyed by its issue (archive/instructions.md)`);
+    for (const n of list.filter(n => archiveKey(n) && !reasons.has(n))) wrong.push(ownMend`${FILE}/${entryFile(key)} ("behind"): core archive ${n} is no item of the archive. Mend: name an item that stands in archive/instructions/, or add the item first, keyed by its issue (archive/instructions.md)`);
   }
   // (each file's own path and its hidden part's, wherever anything stands there, a link among them)
   const stands = p => { try { return Boolean(fs.lstatSync(path.join(root, p))); } catch { return false; } };

@@ -59,6 +59,39 @@ ok(JSON.stringify(movedRead?.changed.map(c => c.rule).sort()) === JSON.stringify
 const broken = entriesChanged(".", fake(base, { ...head, [at("renum.json")]: "{ not json" }));
 ok(!broken.changed.some(c => c.rule === "AGENTS.md: Renum"), "an entry that cannot be read as JSON is read as holding no number (holders.mjs names it)");
 
+// A new rule can borrow the old one's lead and number (#1532).
+const shifted = "core-changes/y.md: Shifted";
+const shift = (before, after = before) => entriesChanged(".", fake(
+  { [at("a.json")]: JSON.stringify({ rule: "AGENTS.md: Shifted", number: F, ...before }) },
+  { [at("a2.json")]: JSON.stringify({ rule: shifted, number: F, ...after }) },
+));
+const held = { holder: ["audit, in part", "check: scripts/holders.mjs, in part"], behind: [1, "#744.2"] };
+const unheld = { behind: ["#744"] }, explained = { ...unheld, noCheck: "Only a reader can judge." };
+ok([held, unheld, explained].every(fields => shift(fields)?.changed.length === 0),
+  "a move keeps its holders and archive keys, including a rule with no holder and one with a reason");
+for (const [what, before, after] of [
+  ["a different holder", held, { ...held, holder: ["audit, in part"] }],
+  ["a removed holder", { ...unheld, holder: "audit" }, unheld],
+  ["a different archive key", held, { ...held, behind: [1, "#744.3"] }],
+  ["a malformed old rule", { ...held, rule: ["AGENTS.md: Shifted"] }, held],
+  ["a changed reason", explained, { ...explained, noCheck: "Only a reviewer knows." }],
+  ["a missing reason", explained, unheld],
+  ["a new number", held, { ...held, number: C }],
+]) {
+  const result = shift(before, after), number = after.number ?? F;
+  const mend = entriesMend(holds("None"), result.changed, result.standing);
+  ok(result.changed.length === 1 && mend?.includes(`"${shifted}" gets the number "${number}"`) && mended(`FAIL ${mend}`)
+    && entriesMend(holds(`Number: ${number}`), result.changed, result.standing) === null,
+    `a reused lead with ${what} needs its own Number line`, mend);
+}
+ok([{}, { holder: "audit" }, { behind: [] }, { behind: [0] }, { behind: [263] }, { behind: ["1"] }, { behind: "#744" },
+  { ...held, holder: [] }, { ...held, holder: ["audit", null] }, { ...held, holder: "missing" },
+  { ...unheld, noCheck: 1 }].every(fields => shift(fields)?.changed.length === 1),
+  "identically missing or malformed evidence does not establish a move");
+const split = entriesChanged(".", fake({ [at("a.json")]: entry("AGENTS.md: Shifted", F) },
+  { [at("a2.json")]: entry(shifted, F), [at("a3.json")]: entry("tasks/x.md: Shifted", F) }));
+ok(split?.changed.length === 2, "a single removed entry cannot excuse two new rules with its lead");
+
 // ---- what a pull request could make of it (SECURITY.md, rule 5) ----
 let asked = "";
 const odd = entriesChanged(".", fake(base, { ...head, [at("link.json")]: ["120000", "blob"], [at("sub.json")]: ["160000", "commit"] }, { "cat-file": (a, input) => { asked = input; return fake(base, head)(a, input); } }));

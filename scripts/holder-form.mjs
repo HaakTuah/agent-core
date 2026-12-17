@@ -2,6 +2,7 @@
 // core's own list, and holders-own.mjs, which reads a project's, both read a holder and its counts by.
 import fs from "node:fs";
 import path from "node:path";
+import { KEY, LAST_NUMBERED } from "./archive.mjs";
 import { inProject, parseBounded, seen } from "./guards.mjs";
 import { HELD_BY, ownTextAt } from "./rules.mjs";
 import { real } from "./reading.mjs";
@@ -42,6 +43,9 @@ export function readEntries(root, label, fields, shape) {
   return { entries, faults };
 }
 const FORM = /^(?:(check): (.+?)|(audit)|(describes))(, in part)?$/u;
+export const holderInForm = value => typeof value === "string" && FORM.test(value);
+// A key in the archive's form, as the schema reads it: a number up to the last numbered item, or "#N" or "#N.P".
+export const archiveKey = n => (Number.isInteger(n) && n >= 1 && n <= LAST_NUMBERED) || (typeof n === "string" && KEY.test(n));
 // The hooks a check may name: what a tool runs by itself in a session, which a session of another tool never runs.
 export const HOOKS = new Set(["scripts/work-saved.sh", "scripts/helper-call.mjs", "scripts/merge-report.mjs", "scripts/tool-hooks.mjs", "setup/template/claude-settings.json.tmpl"]);
 export const hook = x => x.kind === "check" && HOOKS.has(x.by);
