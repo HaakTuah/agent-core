@@ -57,7 +57,11 @@
 //   Fetch both recorded setup commits first. Give --name A, R or A2. Repeat --revised only on --read,
 //   once for each wave in the folder. Omit it for the first trial. Record format in replay-start.mjs.
 //   Revised --read accepts --results without --prices. It gives descriptive observations only. Its blind packets
-//   exclude the merged answer. These tools alone do not freeze or redact issue text or verify trial isolation.
+//   exclude the merged answer. For feasibility, the receiver checks one folder per task against the intended
+//   assignments (including A2) before work. Keep the printed digest outside the copies and away from participants.
+//   node scripts/replay.mjs --read <folder> --revised <start> --freeze
+//   node scripts/replay.mjs --read <folder> --revised <start> --blind --seed S --frozen <digest>
+//   These tools alone do not freeze or redact issue text or verify trial isolation.
 //
 //   node scripts/replay.mjs --pick [--count N] [--since YYYY-MM-DD] [--before <commit>] [--seed S]
 //   node scripts/replay.mjs --setup <pr> --name <A to D, or A2> --tool <tool> --model <model family> [--effort <e>] --dir <folder> [--brief <file>]
@@ -535,7 +539,19 @@ function staged(args) {
     `Set each case from it: node ${path.join(dest, "scripts", "staged.mjs")} --set <case> <a new folder under the system's temporary folder> --at ${commit}`].join("\n"));
 }
 
+function checkFreeze(args) {
+  const flags = args.filter(a => /^--(?:freeze|frozen)(?:=|$)/u.test(a));
+  if (!flags.length) return;
+  const mode = args.includes("--read") && args.includes("--revised")
+    && !["--setup", "--line", "--staged", "--pick"].some(flag => args.includes(flag));
+  const valid = args.includes("--blind")
+    ? flags[0] === "--frozen" && /^[0-9a-f]{64}$/u.test(value(args, "--frozen"))
+    : flags[0] === "--freeze" && !["--results", "--prices", "--check", "--seed"].some(flag => args.includes(flag));
+  if (!mode || flags.length !== 1 || !valid) fail(own`invalid freeze options. Mend: use --read with --revised and either --freeze before work or --blind --frozen <receiver's SHA-256> at submission`);
+}
+
 function main(args) {
+  checkFreeze(args);
   if (args.includes("--revised") && ["--lists", "--ops", "--pick", "--write-brief"].some(flag => args.includes(flag))) {
     fail(own`--revised selects setup records on main only. Mend: use it with --setup, --line, --staged or --read without a list or --write-brief`);
   }
@@ -554,7 +570,7 @@ function read(args) {
   if (args.includes("--check") && !(check?.trim() && COMMAND.test(check))) fail(own`--check takes a command on one line. Mend: give the command that runs the checks, quoted, after --check, or leave it out for the quick check each replay's base names`);
   const given = flag => args.includes(flag) ? value(args, flag) ?? "" : null;
   return readMode(value(args, "--read"), { blind: args.includes("--blind"), seed, check, source: rootOrFail(), host: repo ? hostReader(repo, pages, runsReader(repo, pages)) : null,
-    waves: revisedWaves(args, true), results: given("--results"), prices: given("--prices") }, fail);
+    waves: revisedWaves(args, true), freeze: args.includes("--freeze"), frozen: given("--frozen"), results: given("--results"), prices: given("--prices") }, fail);
 }
 
 if (started(import.meta.url)) main(process.argv.slice(2));
