@@ -4,7 +4,7 @@
 // separate opt-in operations. They have no equivalent in a selected session aggregate.
 //
 //   node core/scripts/session-cost.mjs
-//        current launcher report or explicitly enabled offline reader (current-usage.mjs)
+//        current native thread report from the launcher (current-usage.mjs)
 //   node core/scripts/session-cost.mjs --usage
 //        one selected report on stdin (usage.mjs)
 //   node core/scripts/session-cost.mjs --helper <mark>

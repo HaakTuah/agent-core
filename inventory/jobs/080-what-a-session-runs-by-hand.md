@@ -26,11 +26,13 @@
   Keep the historical reader and the separate Claude context, marked helper and replay paths.
   Codex App Server v2 gives cumulative usage or thread estimates independently of limits. The
   ccusage selected Codex session reported 4,400 tokens across repeated events and an archived copy.
-  The ordinary command took all three totals from that native executable in network isolation.
-  Use one launcher-supplied Codex report or explicitly enabled offline ccusage for a matching
-  current session ([pickup](../../setup/reference-checks.md#pull-requests-and-outcomes)).
-  No rollout parser, pricing table or
-  install needed. The separate @ccusage/codex 19.0.0 package is a deprecation stub.
+  Changing IDs inside both providers' records left those figures unchanged. Removing one
+  helper cache counter still gave 1,100 reads and a subtotal of 8,650. A matching selection
+  and positive counts prove neither identity nor completeness. Keep ccusage execution outside
+  the core. Use its selected reports only as unverified subtotals via explicit input. Reserve
+  [automatic pickup](../../setup/reference-checks.md#pull-requests-and-outcomes) for native
+  thread reports. No rollout parser, pricing table or install needed. The separate
+  @ccusage/codex 19.0.0 package is a deprecation stub.
   Else for the labels, the host's CLI (`gh label create --force`), which writes a
   list of labels, dropped on fact: `labels.mjs` writes none and reads the issues' labels and openers, which no tool
   found does; for the state report, pruning, the records and the order of a pull request's checks and reviews (#397),

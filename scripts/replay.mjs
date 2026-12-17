@@ -78,7 +78,7 @@ import { changedOf, kindOf } from "./builder-trial.mjs";
 import { runsReader } from "./review-checks.mjs";
 import { TRIAL } from "./release-trial.mjs";
 import { pages } from "./stand-in-record.mjs";
-import { liesOutside, underGit } from "./guards.mjs";
+import { liesOutside } from "./guards.mjs";
 import { started } from "./started.mjs";
 import { own } from "./own-mend.mjs";
 import { gitExec, gitSync } from "./git-entry.mjs";
@@ -90,7 +90,6 @@ import { COMMAND } from "./replay-run.mjs";
 import { MAIN_REF, SETUPS_FILE, applySetup, listsOnMain, setupsOnMain, wavesOnMain } from "./replay-start.mjs";
 import { ownText } from "./own-read.mjs";
 guardProcess();
-export { underGit };
 
 export const KINDS = ["bug fix", "tests", "rule", "script"];
 /** The rule files of the core, whose change makes a line a rule's. */
@@ -145,6 +144,14 @@ export function chosen(pulls, count, seed) {
     .sort((a, b) => rank(seed, String(a.number)).localeCompare(rank(seed, String(b.number)))).slice(0, count)]));
 }
 
+
+/** Whether `dir` lies inside a git repository by its own folders: a `.git` in it or in a folder above it. */
+export function underGit(dir) {
+  for (let at = path.resolve(dir); ; at = path.dirname(at)) {
+    if (fs.existsSync(path.join(at, ".git"))) return true;
+    if (path.dirname(at) === at) return false;
+  }
+}
 
 /** Whether `dir` lies inside a git repository, as its folders (by its letters and by the real place of the nearest
  *  folder of it that stands) or git tell, or inside `root` (liesOutside). Outside only where git, run there and

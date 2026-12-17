@@ -1,35 +1,20 @@
-// #534: only an explicitly configured launcher can supply usage for the one current session.
-// Exercise the process contract without installing ccusage or touching any real session.
-import fs from "node:fs";
-import path from "node:path";
+// #534: a launcher can supply native thread usage. A ccusage file selection cannot
+// establish the identity or completeness of the underlying records.
 import { currentUsage } from "../scripts/current-usage.mjs";
-import { observationLine } from "../scripts/usage.mjs";
-import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+import { observation, observationLine, observedLine, usageLine } from "../scripts/usage.mjs";
+import { readings, priced } from "../scripts/core-cost.mjs";
+import { costMend, NO_COST } from "../scripts/pr-cost.mjs";
+import { measurements } from "../scripts/replay-results.mjs";
+import { tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
-const home = fs.realpathSync(scratchDir("usage-source-"));
-const codex = path.join(home, ".codex"), claude = path.join(home, ".claude");
-const tool = path.join(home, "tools"), checkout = path.join(home, "project");
-for (const dir of [tool, codex, claude, checkout, path.join(checkout, ".git")]) fs.mkdirSync(dir);
-const name = process.platform === "win32" ? "ccusage.exe" : "ccusage";
-const file = path.join(tool, name), local = path.join(checkout, name);
-const alias = path.join(home, name);
-for (const at of [file, local]) fs.writeFileSync(at, "");
-fs.linkSync(local, alias);
 const id = "12345678-1234-1234-1234-123456789abc", other = id.replace("abc", "def");
-const base = { HOME: home, AGENT_CORE_CCUSAGE: file, PATH: checkout, PRIVATE: "private" };
-const env = { ...base, CODEX_THREAD_ID: id };
 const native = (source, snapshot) => JSON.stringify({ expectedId: id, source, snapshot });
 const total = { inputTokens: 11, outputTokens: 2, totalTokens: 13, cachedInputTokens: 5, reasoningOutputTokens: 1 };
 const notice = native("codex-thread", { threadId: id, turnId: "private", tokenUsage: { total } });
 const threadUsage = { threadId: id, groups: [{ totalTokens: 13, model: "private", reasoningEffort: "high" }] };
 const estimate = native("codex-account", { threadUsage });
-const calls = [];
-const record = result => (at, args, options) => {
-  calls.push({ at, args, options });
-  return args[0] === "--version" ? "ccusage 20.1.3\n" : result;
-};
-const read = (text, settings = {}) => currentUsage({ ...env, AGENT_CORE_USAGE: text, ...settings }, record(""));
+const read = (text, settings = {}) => currentUsage({ CODEX_THREAD_ID: id, AGENT_CORE_USAGE: text, ...settings });
 const observed = read(estimate);
 ok(observed?.groups[0].model === "private" && observed.groups[0].effort === "high" &&
   observationLine(observed) === "Observed tokens (Codex thread estimate): input unknown, read unknown, written unknown, output unknown, reasoning unknown, total 13.",
@@ -39,38 +24,48 @@ ok(read(notice)?.counts.reasoning === 1 && read(notice.padEnd(1 << 20))?.counts.
     notice.replace('"total":', '"total":{},"total":'), notice.replace('"private"', '"../file"'),
     notice.replace('"private"', '"<tag>"'), notice.replace('"totalTokens":13', '"totalTokens":-1'),
     native("codex-account", { threadUsage, summary: {} }), native("codex-account", { threadUsage, dailyUsageBuckets: [] })]
-    .every(text => read(text) === null) && !read(notice, { CODEX_THREAD_ID: undefined, CLAUDE_CODE_SESSION_ID: id }) && !calls.length,
+    .every(text => read(text) === null) && !read(notice, { CODEX_THREAD_ID: undefined, CLAUDE_CODE_SESSION_ID: id }),
 "only matching scoped reports within the byte bound, without fallback to a second source");
+ok([{ CODEX_THREAD_ID: undefined }, { CODEX_THREAD_ID: "../file" }, { CODEX_THREAD_ID: other },
+  { CLAUDE_CODE_SESSION_ID: id }].every(change => read(notice, change) === null) &&
+  !read(undefined, { AGENT_CORE_CCUSAGE: "/tools/ccusage" }),
+"no matching thread, no supplied report or ambiguous provider gives no observation");
 
-for (const change of [{ AGENT_CORE_CCUSAGE: undefined }, { CODEX_THREAD_ID: undefined }, { CODEX_THREAD_ID: "../file" },
-  { CODEX_THREAD_ID: "--help" }, { CLAUDE_CODE_SESSION_ID: id }, { CODEX_HOME: checkout }, { CODEX_HOME: "other" },
-  { AGENT_CORE_CCUSAGE: alias }, { AGENT_CORE_CCUSAGE: name }, { AGENT_CORE_CCUSAGE: local }, { AGENT_CORE_CCUSAGE: tool }]) {
-  currentUsage({ ...env, ...change }, record(""));
-}
-ok(!calls.length, "no PATH search, checkout data or executable, ambiguous provider, malformed or missing id");
-const model = { inputTokens: 6, cacheReadTokens: 5, cacheCreationTokens: 0, outputTokens: 2 };
-const counts = { ...model, reasoningOutputTokens: 1, totalTokens: 13 };
+// ccusage 20.1.3 returned the same selected report for the intended files after the
+// IDs inside them changed. One absent helper read became zero in a positive subtotal.
+const model = { inputTokens: 6000, cacheReadTokens: 1100, cacheCreationTokens: 950, outputTokens: 600 };
+const partial = native("ccusage-claude", { sessionId: id, totalTokens: 8650,
+  modelBreakdowns: [{ ...model, modelName: "sample" }],
+  entries: [{ model: "sample", inputTokens: 3000, cacheReadTokens: 1100, cacheCreationTokens: 550, outputTokens: 300 },
+    { model: "sample", inputTokens: 3000, cacheReadTokens: 0, cacheCreationTokens: 400, outputTokens: 300 }] });
+const counts = { inputTokens: 3000, cacheReadTokens: 1100, cacheCreationTokens: 0, outputTokens: 300,
+  reasoningOutputTokens: 75, totalTokens: 4400 };
 const directory = "2026/12/15", sessionFile = "rollout-2026-12-15T01-02-03-" + id;
-const report = JSON.stringify({ directory, sessionFile, sessionId: directory + "/" + sessionFile,
+const codex = native("ccusage-codex", { directory, sessionFile, sessionId: directory + "/" + sessionFile,
   ...counts, models: { sample: { ...counts, isFallback: false } } });
-const selected = currentUsage(env, record(report));
-const chosen = currentUsage({ ...base, CLAUDE_CODE_SESSION_ID: id, CLAUDE_CONFIG_DIR: claude }, record(JSON.stringify({
-  sessionId: id, totalTokens: 15, modelBreakdowns: [{ ...model, modelName: "sample", cacheCreationTokens: 2 }] })));
-ok(selected?.counts.total === 13 && selected.counts.written === null && chosen?.counts.total === 15 &&
-  calls.length === 4 && calls[0].args.join() === "--version" && calls[2].args.join() === "--version" &&
-  calls[1].args.join(" ") === "codex session --id " + id + " --json --offline --no-cost" &&
-  calls[3].args.join(" ") === "claude session --id " + id + " --json --offline --no-cost",
-"each provider receives just the selected session request after the version check");
-ok(calls.length === 4 && calls.every(({ at, options: settings }, i) => {
-  const { cwd, env, stdio, maxBuffer, timeout, killSignal, shell } = settings;
-  return at === file && cwd === tool && env.HOME === tool && env.CCUSAGE_TELEMETRY_DISABLED === "1" &&
-    env.CODEX_HOME === (i === 1 ? codex : undefined) && env.CLAUDE_CONFIG_DIR === (i === 3 ? claude : undefined) &&
-    !env.PRIVATE && !env.PATH && !shell && stdio.join() === "ignore,pipe,ignore" &&
-    maxBuffer === 1 << 20 && timeout === 5000 && killSignal === "SIGKILL";
-}), "only the provider directory, isolated home and telemetry switch, no stdin, bounded request and private errors");
-ok(!currentUsage(env, () => { throw new Error("private"); }) &&
-  !currentUsage(env, (_, args) => args[0] === "--version" ? "ccusage 20.2.0" : report) &&
-  [report.padEnd((1 << 20) + 1), report.replaceAll(id, other), report.replace('"models":', '"models":{},"models":'), "{}", ""]
-    .every(result => currentUsage(env, record(result)) === null),
-"tool errors, version drift, wrong session, duplicate keys and missing data yield no observation");
+for (const [text, provider, subtotal] of [[partial, "Claude", 8650], [codex, "Codex", 4400]]) {
+  const found = observation(JSON.parse(text)), line = usageLine(text);
+  ok(!read(text) && !read(text, { CODEX_THREAD_ID: undefined, CLAUDE_CODE_SESSION_ID: id }) &&
+    found && !found.groups && !found.counts && found.selection?.counts.total === subtotal &&
+    line.startsWith("Selected tokens (ccusage " + provider + ", session and completeness unverified): ") &&
+    line.endsWith("subtotal " + subtotal + ".") && !line.includes(id) && !line.includes("sample") &&
+    !usageLine(text.replace(id, other)) && !usageLine(text.replace('"totalTokens":', '"totalTokens":1,"totalTokens":')),
+  provider + " selections are explicit, private groups and subtotals stay separate from session measurements");
+  const old = line.replace(/^Selected tokens \(.+?\):/u, "Observed tokens (ccusage " + provider + " session):").replace("subtotal", "total");
+  const seen = new Set(), rows = readings([[1, "a/b", line], [2, "a/b", old]], "a/b", 1);
+  const replay = measurements([text], new Map(), provider);
+  ok(!observedLine(line) && !observedLine(old) && !costMend(line) && !costMend(old) &&
+    costMend(line + "\n" + NO_COST) && costMend(line + "\n" + usageLine(notice)) &&
+    costMend(line.replace("unverified", "verified")) && !replay.snapshot && replay.cost === null &&
+    !priced(rows, seen).size && !seen.size && rows.length === 2 && rows.every(r => !r.observed && !r.reading),
+  provider + " selections including historical reports supply no session coverage, replay or price");
+}
+const emptyCounts = { ...model, inputTokens: 0, outputTokens: 0 };
+const missing = native("ccusage-claude", { sessionId: id, totalTokens: 2050,
+  modelBreakdowns: [{ ...emptyCounts, modelName: "sample" }] });
+const fragment = usageLine(missing);
+ok(fragment.endsWith("input unknown, read 1100, written 950, output unknown, reasoning unknown, subtotal unknown.") &&
+  costMend(fragment) === null && costMend(fragment.replace("output unknown", "output 0")) &&
+  costMend(fragment.replace("subtotal unknown", "subtotal 2050")),
+"an absent fresh or output counter cannot give a selected zero or computed subtotal");
 done("current usage");
