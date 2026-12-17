@@ -85,6 +85,7 @@ owner's to accept: floor rule 18):
   it works in, and pulls in no file those name, so it opens each itself (`tools/other-builders.md`); it needs no
   entry file.
 - Handed a task: the brief as its first message, or `codex exec "<the brief>"`.
+  Launchers can [collect usage from a fresh CLI turn](../setup/reference-codex-exec-usage.md).
 - Its skills: `.agents/skills` in each folder from the one it works in up to the repository's root, each skill's name
   and description offered ahead of the work and its file opened when a task matches (its page on skills,
   learn.chatgpt.com, read on 30 November 2026), which is where the kit's skills stand (`tasks/tools.md`, "Each tool

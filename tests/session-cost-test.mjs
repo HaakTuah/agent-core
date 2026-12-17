@@ -46,6 +46,10 @@ ok(records(tmp, session).length === 2 && line(cost(records(tmp, session))) === l
 ok(records(tmp, "../../etc").length === 0 && records(tmp, undefined).length === 0 && records(path.join(tmp, "nowhere"), session).length === 0, "a session id of another shape, none, or no folder: no record");
 
 const script = fileURLToPath(new URL("../scripts/session-cost.mjs", import.meta.url));
+const launcher = fileURLToPath(new URL("./codex-exec-launcher.mjs", import.meta.url));
+const launched = spawnSync(process.execPath, [launcher], { encoding: "utf8", env: { PATH: process.env.PATH } });
+ok(launched.status === 0 && launched.stdout.includes("launcher and child settings survive") && !launched.stderr,
+  "a fresh launcher can import the collector and start successful and failed children with its settings intact", launched.stderr);
 const nowhere = scratchDir("session-cost-cwd-");
 const run = (env, ...args) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8", cwd: env.cwd ?? nowhere, env: { PATH: process.env.PATH, GIT_CEILING_DIRECTORIES: path.dirname(nowhere), ...env } });
 const at = { CLAUDE_CONFIG_DIR: tmp, CLAUDE_CODE_SESSION_ID: session };
@@ -80,6 +84,9 @@ ok(r.status === 0 && r.stdout === "" && r.stderr === "", "with no record it prin
       cacheCreationTokens: 300, outputTokens: 200 }] } });
   const current = { CODEX_THREAD_ID: session, AGENT_CORE_USAGE: raw };
   const report = run(current);
+  const rounded = raw.replace('"totalTokens":600', '"totalTokens":600.000000000000000001');
+  ok([read(rounded), run({ ...current, AGENT_CORE_USAGE: rounded })].every(r => r.status === 0 && !r.stdout && !r.stderr),
+    "rounded wire counters stay silent in the explicit and implicit CLI");
   ok(report.status === 0 && !report.stderr && report.stdout && report.stdout === read(raw).stdout &&
     !run({ ...current, CODEX_THREAD_ID: other }).stdout && !run(current, "--helper", "helper-test").stdout &&
     !run(current, "--context").stdout && !run(current, "--usage").stdout,
