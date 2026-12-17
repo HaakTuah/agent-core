@@ -46,6 +46,20 @@ for (const [ext, text, name] of direct) {
   const file = "src/data." + ext, hit = ids(survey({ [file]: text }, settings));
   ok(hit.length === 1 && hit[0].startsWith("input: ") && hit[0].includes(name), `direct ${ext} call to ${name}`, hit);
 }
+const siblings = survey({ "src/io.mjs": `
+  import fs from "node:fs";
+  import {readFile as load} from "fs/promises";
+  import * as model from "ai";
+  fs.readFile(path, callback); fs.readFileSync(path);
+  fs.read(fd, data, callback); fs.readSync(fd, data);
+  fs.readv(fd, buffers, callback); fs.readvSync(fd, buffers);
+  await fs.promises.readFile(path); await load(path);
+  await model.generateText(options); await model.generateObject(options);
+` }, settings);
+const qualified = ["fs.readFile", "fs.readFileSync", "fs.read", "fs.readSync", "fs.readv", "fs.readvSync",
+  "fs.promises.readFile", "fs/promises.readFile", "ai.generateText", "ai.generateObject"];
+ok(same(ids(siblings), qualified.map(api => `input: src/io.mjs -> ${api} (entrance src/index.ts)`).sort()),
+  "each JavaScript read retains its own qualified baseline key, including both promises paths", ids(siblings));
 const good = {
   "src/index.ts": source + read, "src/items/api.ts": source + read, "src/misc/load.ts": source + read,
   "src/load.test.ts": source + read, "elsewhere.ts": source + read,

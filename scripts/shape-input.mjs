@@ -1,11 +1,12 @@
 // Direct reads for tasks/code-shape.md (#1852). Called on the shape reader's bounded tree, never on
 // tokens or source lines. These are API names, not arbitrary objects' methods. Keep the list small:
 // a request alone may only send data, and opening a file may be for writing.
-const FILES = ["readFile", "readFileSync", "read", "readSync", "readv", "readvSync"];
-const MODULES = new Map([
-  ["fs", [...FILES, "promises.readFile"]], ["fs/promises", ["readFile"]],
-  ["ai", ["generateText", "generateObject"]],
-]);
+// Keep the qualified names used in findings. Bare method names are ambiguous, and
+// the same method on a different module need not read anything.
+const MODULES = Map.groupBy([
+  "fs.readFile", "fs.readFileSync", "fs.read", "fs.readSync", "fs.readv", "fs.readvSync",
+  "fs.promises.readFile", "fs/promises.readFile", "ai.generateText", "ai.generateObject",
+], name => name.split(".", 1)[0]);
 const DISK = ["ReadAllText", "ReadAllBytes", "ReadAllLines", "ReadLines"].flatMap(n => [n, n + "Async"]);
 const TERMINAL = ["Read", "ReadLine", "ReadKey"];
 const field = (node, name) => node?.childForFieldName(name);
@@ -17,8 +18,8 @@ const call = { javascript: "call_expression", python: "call", csharp: "invocatio
 // Only plain, static imports. The binding's position distinguishes it from a parameter or a
 // declaration of the same name. Report the API's name even for an alias.
 function jsImports(node, bind) {
-  const mod = short(field(node, "source")).slice(1, -1).replace(/^node:fs(?=\/|$)/u, "fs");
-  const api = MODULES.get(mod);
+  const mod = short(field(node, "source")).slice(1, -1).replace(/^node:(?=fs(?:\/|$))/u, "");
+  const api = MODULES.get(mod)?.map(name => name.slice(mod.length + 1));
   if (!api || node.children.some(n => n.type === "type")) return;
   for (const part of node.namedChildren.find(n => n.type === "import_clause")?.namedChildren ?? []) {
     if (part.type === "identifier" && mod !== "ai") bind(part, mod, api);
