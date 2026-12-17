@@ -1,6 +1,7 @@
 // The number of each rule the part "What holds it" names (split from pr-description.mjs, #888; "Every rule says what holds it" in the core's core-changes/holders.md; #303). pr-description.mjs,
 // beside this file, says what the check asks as a whole, runs this one and exports what it holds.
 import { parseBounded } from "./guards.mjs";
+import { archiveKey, holderInForm, reason } from "./holder-form.mjs";
 import { NUMBER } from "./outcomes.mjs";
 import { isPart } from "./milestones.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -64,11 +65,27 @@ export function entriesMend(body, changed, standing, odd = []) {
 // together, past which git stops and the change is said unread, failing nothing.
 export const ENTRIES_MAX = 1 << 24;
 const LIST = "scripts/holders/";
-// An entry's rule and number, the number null where it holds none or its text is no JSON (holders.mjs names that).
-function entryOf(text) {
-  try { const e = parseBounded(text); return { rule: String(e?.rule), number: typeof e?.number === "string" && e.number ? e.number : null }; } catch { return { rule: "", number: null }; }
+
+// A reused lead alone cannot identify a move (#1532). Require the same archive keys and declarations.
+// Older rules can have neither holder nor noCheck. A malformed declaration is never an omission.
+function evidence({ holder, noCheck, behind }) {
+  if (!Array.isArray(behind) || !behind.length || !behind.every(archiveKey)) return null;
+  if (holder !== undefined) {
+    const list = Array.isArray(holder) ? holder : [holder];
+    if (!list.length || !list.every(holderInForm)) return null;
+  }
+  if (noCheck !== undefined && !reason(noCheck)) return null;
+  return JSON.stringify([holder, noCheck, behind]);
 }
-// The entries of the tree at `rev`, { entries: [{ path, rule, number }], odd: [paths] }, two calls of git whatever
+// An entry's rule, number and evidence for a move. No number where the text is no JSON (holders.mjs names that).
+function entryOf(text) {
+  let e;
+  try { e = parseBounded(text); } catch { e = null; }
+  const rule = typeof e?.rule === "string" ? e.rule : "", at = rule.indexOf(": ");
+  const lead = at > 0 ? rule.slice(at + 2).trim() : "";
+  return { rule, lead, number: typeof e?.number === "string" && e.number ? e.number : null, evidence: lead ? evidence(e) : null };
+}
+// The entries of the tree at `rev`, { entries: [{ path, rule, lead, number, evidence }], odd: [paths] }, two calls of git whatever
 // their count: the tree's list, and the text of every regular file of it in one batch; a link or a submodule named as
 // an entry is odd, never read; null where git fails, stops at ENTRIES_MAX or answers out of its form.
 function entriesAt(rev, git) {
@@ -99,19 +116,27 @@ function entriesIn(out, files) {
   return entries;
 }
 
+function uniqueLeads(entries) {
+  const leads = new Map();
+  for (const e of entries) leads.set(e.lead, leads.has(e.lead) ? null : e);
+  return leads;
+}
+
 // The entries' numbers as the pull request in the checkout at `dir` leaves them, the merge commit against its first
 // parent, the base: { changed, standing, odd } as entriesMend() takes them, each entry of the head compared with the
 // base's of the same path, or else of the same rule (a rename with its number kept is no change), or else of the same
-// lead, the rule's name after its file, where one entry of the base alone has it and no entry of the head holds that
-// entry's rule (a rule moved to another file with its number kept is no change, #1202); four calls of git, whatever
+// lead, the rule's name after its file, where it is unique on both sides and the evidence matches
+// (a rule moved to another file with its number kept is no change, #1202); four calls of git, whatever
 // the entries' count; null where the change cannot be read.
 export function entriesChanged(dir, git = (args, input) => gitSync(args, { cwd: dir, input, maxBuffer: ENTRIES_MAX })) {
   const head = entriesAt("HEAD", git), base = head && entriesAt("HEAD^1", git);
   if (!base) return null;
   const byPath = new Map(base.entries.map(e => [e.path, e])), byRule = new Map(base.entries.map(e => [e.rule, e]));
-  const leadOf = rule => rule.slice(rule.indexOf(": ") + 1).trim(), kept = new Set(head.entries.map(e => e.rule)), byLead = new Map();
-  for (const e of base.entries) byLead.set(leadOf(e.rule), byLead.has(leadOf(e.rule)) ? null : e);
-  const moved = e => { const from = byLead.get(leadOf(e.rule)); return from && !kept.has(from.rule) ? from : undefined; };
+  const before = uniqueLeads(base.entries), after = uniqueLeads(head.entries);
+  const moved = e => {
+    const from = before.get(e.lead);
+    return after.get(e.lead) && e.evidence && e.evidence === from?.evidence ? from : undefined;
+  };
   const numbered = head.entries.filter(e => e.number);
   const changed = numbered.filter(e => e.number !== (byPath.get(e.path) ?? byRule.get(e.rule) ?? moved(e))?.number).map(({ rule, number }) => ({ rule, number }));
   return { changed, standing: new Set(numbered.map(e => e.number)), odd: head.odd };
