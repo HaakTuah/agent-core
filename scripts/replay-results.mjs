@@ -16,8 +16,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { MIB, ownText } from "./own-read.mjs";
-import { claudeFamilyOf, FAMILIES, FIELDS } from "./session-cost.mjs";
-import { parseBounded } from "./guards.mjs";
+import { claudeFamilyOf, FAMILIES, FIELDS, parseTranscriptRow } from "./session-cost.mjs";
+import { parseBounded, tooDeep } from "./guards.mjs";
 import { duplicateKeys } from "./json-keys.mjs";
 import { usageLine } from "./usage.mjs";
 import { ID, setupNames, WORD } from "./replay-record.mjs";
@@ -79,10 +79,12 @@ function validUse({ name, input }, cwd) {
 }
 
 function entryOf(row) {
-  let entry;
-  try { entry = parseBounded(row); } catch { return null; }
-  if (!isObject(entry) || duplicateKeys(row).length || "usage" in entry) return null;
-  return entry;
+  try {
+    const { value: entry, invalid } = parseTranscriptRow(row);
+    if (!isObject(entry) || tooDeep(entry) || duplicateKeys(row).length || "usage" in entry ||
+        invalid?.get(entry.message?.usage)?.size) return null;
+    return entry;
+  } catch { return null; }
 }
 
 function contentOf(message, cwd) {

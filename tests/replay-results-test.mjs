@@ -139,6 +139,10 @@ ok(near(costOf([[paid, synthetic, paid].join("\n"), paid], prices), 29.2) && cos
   "a build's cost prices each answer once at its model family's prices, a helper's on another model at its own, and is not read where a family that used tokens has none");
 ok(near(costOf([usage("versioned", 1e6, "CLAUDE-3-5-SoNnEt-20241022")], prices), 17.52),
   "replay still prices a supported Claude model with a version prefix");
+
+const rounded = paid.replace('"input_tokens":1000000', '"input_tokens":1000000.00000000001');
+ok(costOf([rounded], prices) === null && costOf([paid, rounded], prices) === null && near(costOf([paid], prices), 29.2),
+  "a fractional JSON counter cannot price a replay alone or after a valid transcript");
 const invalid = ["", "  ", "{}", "null", "{", '{"type":"response_item"}', '{"type":"assistant","message":{}}',
   paid.replace('"input_tokens":1000000,', ""), paid.replace("1000000", "-1"), paid.replace("1000000", '"1"'),
   paid.replace("1000000", "1.5"), paid.replace("1000000", "9007199254740992"), paid.replace("1000000", '0,"input_tokens":1'),
