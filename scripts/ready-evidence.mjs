@@ -1,0 +1,168 @@
+// Read one GitHub Actions gate at the decision to start verification (#2697). Never writes to GitHub.
+// The builder supplies its independent references and any hold. This cannot judge scope, evidence outside
+// this run, trust in the workflow itself, or what the host or a project requires before readiness or merge.
+//   node core/scripts/ready-evidence.mjs --repo OWNER/NAME --pr N --head SHA --base SHA --authority "..." --local "..."
+//        [--hold "reason"] [--workflow file.yml --gate "job name" --marker "exact draft error"]
+import { parseArgs } from "node:util";
+import { CORE, CORE_ID } from "./core-address.mjs";
+import { aCommit, aRepository, loggedAlone } from "./guards.mjs";
+import { ghAsk } from "./owner-settings.mjs";
+import { started } from "./started.mjs";
+import { coreText } from "./own-read.mjs";
+import { FULL, WORKFLOW, pullLists } from "./tests-parts.mjs";
+
+const MARKER = "a draft is not tested here (#733, point 2), so this check stands failed on its head. Mend: run the suites the change reaches in your own working copy, then mark the pull request ready, which starts this run again";
+const EXIT = "Process completed with exit code 1.";
+const positive = n => Number.isSafeInteger(n) && n > 0;
+const label = value => typeof value === "string" && value.length <= 512 && value.trim() && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value);
+const usage = "Give --repo OWNER/NAME --pr N --head SHA --base SHA --authority reference --local results [--hold reason] [--workflow file.yml --gate name --marker exact-error].";
+
+function inputs(args) {
+  const text = /** @type {const} */ ({ type: "string", multiple: false });
+  const options = { repo: text, pr: text, head: text, base: text, authority: text, local: text, hold: text, workflow: text, gate: text, marker: text };
+  const { values, tokens } = parseArgs({ args, options, tokens: true });
+  if (tokens.length !== Object.keys(values).length || !Object.values(values).every(label)) return null;
+  const { repo, pr, head, base, authority, local } = values;
+  if (!aRepository(repo) || !aCommit(head) || !aCommit(base) || !authority || !local) return null;
+  if (!positive(Number(pr)) || String(Number(pr)) !== pr) return null;
+  const core = repo.toLowerCase() === CORE.toLowerCase();
+  const filename = WORKFLOW.split("/").at(-1);
+  const policy = { workflow: filename, gate: FULL, marker: MARKER, ...values };
+  if (!/^[\w-][\w.-]*\.ya?ml$/u.test(policy.workflow) || policy.marker === EXIT) return null;
+  if (core && (policy.gate !== FULL || policy.marker !== MARKER || policy.workflow !== filename)) return null;
+  return { ...policy, core, number: Number(pr) };
+}
+
+function page(answer, key) {
+  const rows = answer?.[key];
+  if (!Array.isArray(rows) || !rows.length || rows.length > 100 || rows.length !== answer.total_count) return null;
+  const ids = rows.map(row => row?.id);
+  return ids.every(positive) && new Set(ids).size === ids.length ? rows : null;
+}
+
+const same = (pull, request) => pull?.number === request.number && pull.head?.sha === request.head && pull.base?.sha === request.base;
+function current(pull, request) {
+  const repo = pull?.base?.repo;
+  return same(pull, request) && pull.state === "open" && typeof pull.draft === "boolean"
+    && positive(repo?.id) && repo.full_name === request.repo && pull.head.repo?.id === repo.id
+    && (!request.core || repo.id === CORE_ID);
+}
+
+// A new ready_for_review run can coexist with a red draft check on the same head. Use workflow run numbers,
+// not the check with the latest start time (a rerun can start later), and don't fall back to an older run.
+function newest(api, request, id) {
+  const { head, workflow, repo } = request;
+  const runs = page(api(`actions/workflows/${workflow}/runs?event=pull_request&head_sha=${head}&per_page=100`), "workflow_runs");
+  if (!runs || new Set(runs.map(r => r.run_number)).size !== runs.length) return null;
+  if (!runs.every(r => positive(r.run_number) && r.path === `.github/workflows/${workflow}` && r.head_sha === head
+    && r.event === "pull_request" && r.repository?.id === id && r.repository.full_name === repo && r.head_repository?.id === id)) return null;
+  const latest = runs.reduce((a, b) => a.run_number > b.run_number ? a : b);
+  const pulls = latest.pull_requests;
+  return positive(latest.run_attempt) && positive(latest.check_suite_id) && Array.isArray(pulls)
+    && pulls.length === 1 && same(pulls[0], request) ? latest : null;
+}
+
+function matches(job, check, run) {
+  return job.run_id === run.id && job.run_attempt === run.run_attempt && job.head_sha === run.head_sha
+    && job.status === "completed" && label(job.name) && check?.name === job.name
+    && check.app?.id === 15368 && check.app.slug === "github-actions" && check.head_sha === job.head_sha
+    && check.status === job.status && check.conclusion === job.conclusion;
+}
+
+function marked(api, gate, marker) {
+  if (gate.output?.annotations_count !== 2) return false;
+  const notes = api(`check-runs/${gate.id}/annotations?per_page=100`);
+  return Array.isArray(notes) && notes.length === 2 && notes.every(n => n?.annotation_level === "failure")
+    && notes.some(n => n.message === marker) && notes.some(n => n.message === EXIT);
+}
+
+// The core's auxiliary jobs do not verify the change. Skipped matrix jobs have unexpanded names.
+// A project's different layout needs no core job names and must still supply positive gate evidence.
+function coverage(jobs, core, draft) {
+  if (!core) return jobs.length > 0;
+  const names = jobs.map(j => j.name);
+  if (draft) return names.length === 2 && names.some(n => n.startsWith("suites (")) && names.some(n => n.includes("'upgrade'") && n.includes("'staged'"));
+  const matrix = pullLists(coreText(WORKFLOW));
+  if (!matrix) return false;
+  const expected = [
+    ...matrix.suites.map(m => `suites (${m.os}, ${m.parts})`),
+    ...matrix.upgrade.map(m => `${m.part === "staged" ? "staged" : "upgrade"} (${m.os}, ${m.part})`),
+  ];
+  return names.length === expected.length && expected.every(name => names.includes(name));
+}
+
+const failed = job => ["failure", "startup_failure", "timed_out"].includes(job.conclusion);
+function outcome(api, request, draft, run, gate, peers) {
+  if (gate.conclusion !== run.conclusion) return "unresolved";
+  const suites = request.core ? peers.filter(j => !["moved", "pick"].includes(j.name)) : peers;
+  if (run.conclusion === "success") {
+    return gate.output?.annotations_count === 0 && coverage(suites, request.core, false) && suites.every(j => j.conclusion === "success")
+      && peers.every(j => ["success", "skipped"].includes(j.conclusion)) ? "success" : "unresolved";
+  }
+  if (run.conclusion !== "failure") return failed(run) ? "failure" : "unresolved";
+  if (peers.some(j => j.conclusion === "success")) return "failure";
+  if (!draft || !coverage(suites, request.core, true) || !peers.every(j => j.conclusion === "skipped")) return "unresolved";
+  return marked(api, gate, request.marker) ? "unexecuted" : "unresolved";
+}
+
+function gateResult(api, request, draft, run, lines) {
+  const jobs = page(api(`actions/runs/${run.id}/jobs?filter=latest&per_page=100`), "jobs");
+  const checks = page(api(`commits/${request.head}/check-runs?filter=latest&per_page=100`), "check_runs");
+  if (!jobs || !checks) return "unresolved";
+  const suite = new Map(checks.filter(c => c.check_suite?.id === run.check_suite_id).map(c => [c.id, c]));
+  // A failed suite is actionable before its gate starts, and survives cancellation of the whole run.
+  const failures = jobs.filter(j => j.name !== request.gate && failed(j) && matches(j, suite.get(j.id), run));
+  if (failures.length) {
+    lines.push(`Failed jobs: ${failures.map(j => j.id).join(", ")}.`);
+    return "failure";
+  }
+  if (run.status !== "completed" || suite.size !== jobs.length || !jobs.every(j => matches(j, suite.get(j.id), run))) return "unresolved";
+  const gates = jobs.filter(j => j.name === request.gate);
+  if (gates.length !== 1) return "unresolved";
+  const gate = suite.get(gates[0].id), peers = jobs.filter(j => j.id !== gate.id);
+  lines.push(`Gate ${loggedAlone(request.gate)} job ${gate.id}. Other jobs ${peers.length}, skipped ${peers.filter(j => j.conclusion === "skipped").length}.`);
+  const others = checks.filter(c => !suite.has(c.id) && failed(c));
+  if (others.length) lines.push(`Check current applicability of other red checks, including earlier runs: ${others.map(c => c.id).join(", ")}.`);
+  return outcome(api, request, draft, run, gate, peers);
+}
+
+function inspect(api, request, lines) {
+  const route = `pulls/${request.number}`, pull = api(route);
+  if (!current(pull, request)) return "unresolved";
+  const id = pull.base.repo.id, run = newest(api, request, id);
+  lines.push(`PR is ${pull.draft ? "draft" : "ready"}. Workflow ${request.workflow}.`);
+  if (!run) return "unresolved";
+  lines.push(`Run ${run.id}, attempt ${run.run_attempt}. Confirm the base actually tested where relevant.`);
+  if (run.status !== "completed") lines.push("Run unfinished. Check again for the final result.");
+  const state = gateResult(api, request, pull.draft, run, lines);
+  const after = api(route);
+  return current(after, request) && after.draft === pull.draft && after.base.repo.id === id ? state : "unresolved";
+}
+
+const advice = {
+  unexecuted: "Red draft gate confirmed by its exact annotation. Suites did not run. Readiness starts CI once applicable prerequisites hold.",
+  failure: "Verification failed. Investigate the failed jobs and repair or record the blocker.",
+  success: "This gate and its verification jobs passed.",
+  unresolved: "Evidence missing, stale, unfinished or inconsistent. Inspect the current PR, run, jobs and annotations directly.",
+};
+
+export function readyEvidence(args, api) {
+  let request;
+  try { request = inputs(args); } catch { /* never print an argument parser's raw input */ }
+  if (!request) return { state: "unresolved", lines: ["unresolved: Invalid inputs. " + usage] };
+  const { repo, number, head, base, authority, local, hold } = request;
+  const lines = [`${repo}#${number} head ${head} base ${base}`,
+    `Builder cites ${loggedAlone(authority)}. Local evidence reported: ${loggedAlone(local)}.`];
+  let state = "unresolved";
+  try { state = inspect(api ?? (route => ghAsk(`repos/${repo}/${route}`).body), request, lines); }
+  catch { /* a host error cannot attest a gate */ }
+  lines.push(`${state}: ${advice[state]}`);
+  lines.push(hold ? `Hold: ${loggedAlone(hold)}. Do not take the held action.` : "No hold reported by builder.");
+  lines.push("Evidence only. Verify scope, local results, workflow trust, all holds and current revision before acting. All merge checks, reviews and approvals still apply.");
+  return { state, lines };
+}
+
+if (started(import.meta.url)) {
+  const { lines } = readyEvidence(process.argv.slice(2));
+  console.log(lines.join("\n"));
+}

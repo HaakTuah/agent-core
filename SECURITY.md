@@ -240,6 +240,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      by the host's number for each alone, says a pull request's number only where it is a number and no name the answer
      gives, and shows nothing where a field is missing or of another shape; limits: 64 MB of an answer, the pages none
      of their own, the 64 MB bounding them all, 60 s; hostile tests: `tests/pure-sync-test.mjs`.
+   - GitHub pull request, workflow run, job, check run and annotation responses for the optional
+     `scripts/ready-evidence.mjs` reader. limits: 16 MiB and 30 s per response, up to six reads,
+     one page each of up to 100 runs, jobs and checks, two draft annotations, positive safe identifiers,
+     40-digit commit hashes and job names and builder inputs of up to 512 characters each.
+     hostile tests: `tests/ready-evidence-test.mjs`.
    - GitHub's answers on a branch's open pull requests into the default branch, the list and one pull request's state,
      base, head commit and whether it merges, a fork's among them: read by the personal-terms check's step "What the
      push brings" (`.github/workflows/personal-terms.yml`, through curl and jq), to tell whether a pull request's own run

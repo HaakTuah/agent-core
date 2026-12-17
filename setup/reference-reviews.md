@@ -2,6 +2,39 @@
 
 See [workflow calls](reference-workflows.md) for scheduling and packages.
 
+## Draft checks
+
+At readiness use [review point 10](../tasks/reviews.md). Check the authorisation at its source
+and the current PR, holds and requirements. Give the evidence with the action, including any
+platform permission request. Use existing records and safe references. For example, an approved
+fix covers starting its checks within the agreed scope. A hold on readiness still applies.
+
+The optional reader below uses `gh api` to inspect one GitHub Actions gate. Use the reviewed
+workflow's filename, job name and exact draft error message, with the full expected commit IDs.
+In agent-core omit `core/` and the last line to use its fixed `tests.yml` gate.
+
+```sh
+node core/scripts/ready-evidence.mjs --repo OWNER/NAME --pr NUMBER --head HEAD_SHA --base BASE_SHA \
+  --authority 'Issue and decision covering this action' --local 'Affected checks, results and gaps' \
+  --workflow verify.yml --gate 'tests' --marker 'Draft, verification starts at readiness'
+```
+
+Add `--hold 'reason'` for an unmet prerequisite, uncertain authority or other hold.
+The reader repeats the supplied references. It cannot validate them or authorise an action.
+Check all other applicable results separately. Use equivalent direct evidence on other hosts,
+for other workflow designs or where the reader lacks access.
+
+- **Unexecuted** applies when the trusted workflow and current run show the draft alone
+  prevented testing. For this reader the gate must have its exact draft and exit annotations
+  and the other jobs must be skipped. A red gate alone proves none of this. Some projects
+  schedule no test job until readiness. Verify that trigger in the workflow.
+- **Failure** requires investigation and repair or a recorded blocker. A draft marker cannot
+  excuse a failed suite. **Unresolved** evidence (missing, stale, cancelled, pending or
+  inconsistent) proves no success. Resolve gaps for the step that needs the evidence.
+- After marking ready, check for a new run even on the same head. **Success** for one gate
+  covers only its verified work. Recheck changes to either commit and all merge requirements
+  under point 12. Never use the reader's exit code as a check result.
+
 ## Review statuses
 
 - **The security-review check** runs through the project's `security-review.yml` with the
