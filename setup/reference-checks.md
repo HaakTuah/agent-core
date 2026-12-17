@@ -108,8 +108,9 @@ without `noise`, `target`, `mode` or `grown`.
   additional noise in the same units with unchanged builds and known slowdowns.
   Two samples are the minimum for a range. There is no universal sufficient count.
 - The check compares all observations. A regression needs the new minimum to exceed
-  the old maximum plus noise. The reverse indicates a lower cost. Overlap or a varying
-  count is uncertain. Investigate separately before drawing conclusions. The checker
+  the old maximum plus noise. The reverse indicates a lower cost. Decimal differences
+  within floating-point rounding error stay uncertain. Stable counts compare exactly.
+  Overlap or a varying count is uncertain. Investigate separately before drawing conclusions. The checker
   compares labels and samples. Review the harness, actual conditions, costs shifted
   elsewhere and unchanged behaviour. Never trim the work or the tests for a better number.
 - New costs and entries without a mode report only. Set `"mode": "binds"` per cost

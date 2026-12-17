@@ -73,14 +73,27 @@ function changes(base, current) {
   return notices;
 }
 
+// Allow for rounding each decimal endpoint, the noise and the sum. Each contributes
+// at most half a spacing at this scale. Stable integer counts compare exactly.
+function beyond(low, high, budget) {
+  if (budget.kind === "count") return low > high;
+  const boundary = high + budget.noise;
+  const spacing = Math.max(Number.MIN_VALUE, Number.EPSILON * Math.max(low, boundary));
+  return low - boundary > 2 * spacing;
+}
+
 // A conservative separation test, not a confidence estimate. Keep every
 // observation. Even one outlier can leave a difference unresolved.
 function outcome(before, now) {
   if (before.kind === "count" && now.low !== now.high) return "uncertain (unstable count)";
-  if (now.low > before.high + noise(before)) return "regression";
-  if (before.low > now.high + noise(before)) return "lower";
+  if (beyond(now.low, before.high, before)) return "regression";
+  if (beyond(before.low, now.high, before)) return "lower";
   return before.kind === "count" ? "unchanged" : "uncertain (ranges or noise overlap)";
 }
+
+// Subtract only exact integer endpoints. A rounded subtraction can overstate a lower bound.
+const rise = (high, low) => Number.isSafeInteger(high) && Number.isSafeInteger(low)
+  ? `by at least ${low - high}` : `from at most ${high} to at least ${low}`;
 
 export function compareSpeed(previous, budget, measurements) {
   const base = previous === null ? new Map() : read(previous, `base ${file}`, true);
@@ -95,7 +108,7 @@ export function compareSpeed(previous, budget, measurements) {
     const result = outcome(row, now);
     const binds = row.mode === "binds" && base.has(id);
     notes.push(`${id} ${row.unit}: ${range(row)} to ${range(now)}, noise ${noise(row)}, target ${target(row)}. ${result} (${binds ? "binds" : "reports"})`);
-    if (result === "regression" && binds) failures.push(own`FAIL: ${id} rose by at least ${now.low - row.high} ${row.unit}. Mend: restore performance without changing the work or its correctness, then rerun. If unavoidable, record the amount and reason in the PR and follow the reviewed baseline exception in ${file}.`);
+    if (result === "regression" && binds) failures.push(own`FAIL: ${id} rose ${rise(row.high, now.low)} ${row.unit}. Mend: restore performance without changing the work or its correctness, then rerun. If unavoidable, record the amount and reason in the PR and follow the reviewed baseline exception in ${file}.`);
   }
   if (run.size !== current.size) throw new Error(own`FAIL: extra speed report entries. Mend: match the names in ${file} exactly or add the missing baselines there.`);
   return { notes, failures };

@@ -43,6 +43,38 @@ test("range, noise boundary, an outlier, insufficient repeats and counts that va
   refused(() => compare(load([16, 16])));
 });
 
+const bound = (samples, fresh, noise = 0.1) => {
+  const budget = { load: { ...time, samples, noise, mode: "binds" } };
+  return compare({ load: { ...time, samples: fresh } }, budget, budget);
+};
+
+test("touching decimal ranges are uncertain in either direction, with no binding failure", () => {
+  const a = [10.19, 10.2], b = [10.3, 10.4];
+  for (const result of [bound(a, b), bound(b, a)]) {
+    assert.deepEqual(result.failures, []);
+    assert.match(result.notes[0], /uncertain/u);
+  }
+});
+
+test("real separations close to a decimal boundary and at small scales remain visible", () => {
+  const a = [10.19, 10.2], b = [10.300000000001, 10.4];
+  assert.match(bound(a, b).failures[0], /from at most 10.2 to at least 10.300000000001 ms/u);
+  assert.match(bound(b, a).notes[0], /lower/u);
+  assert.match(bound([0, 0], [1e-20, 1e-20], 0).notes[0], /regression/u);
+});
+
+test("adjacent safe integer counts stay exact at the largest supported size", () => {
+  const high = Number.MAX_SAFE_INTEGER;
+  const sample = n => ({ ...count, samples: [n] });
+  const run = (old, n) => {
+    const budget = { download: { ...sample(old), mode: "binds" } };
+    return compare({ download: sample(n) }, budget, budget);
+  };
+  assert.match(run(high - 1, high).failures[0], /rose by at least 1 bytes/u);
+  assert.match(run(high, high - 1).notes[0], /lower/u);
+  assert.match(run(high, high).notes[0], /unchanged/u);
+});
+
 test("same work, class, conditions, units, kind and complete set or no comparison", () => {
   for (const changed of [{ machine: "other" }, { conditions: "warm" }, { work: "empty" }, { unit: "s" }, { kind: "count" }]) {
     refused(() => compare({ ...report, load: { ...time, ...changed } }));
