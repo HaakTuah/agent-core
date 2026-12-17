@@ -16,7 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { MIB, ownText } from "./own-read.mjs";
-import { FAMILIES, FIELDS } from "./session-cost.mjs";
+import { claudeFamilyOf, FAMILIES, FIELDS } from "./session-cost.mjs";
 import { parseBounded } from "./guards.mjs";
 import { duplicateKeys } from "./json-keys.mjs";
 import { usageLine } from "./usage.mjs";
@@ -66,11 +66,10 @@ export function pricesFrom(text) {
   return prices;
 }
 
-// Session tallies deliberately skip damaged rows and zero-fill missing counters. A comparison needs
+// The Claude context reader skips damaged rows and zero-fills missing counters. A replay comparison needs
 // all four counters in each supplied file. Only rows within a file have an established order.
 const metadata = new Set(["user", "system", "progress", "summary", "file-history-snapshot", "queue-operation",
   "attachment", "permission-mode", "last-prompt", "custom-title", "agent-name", "ai-title", "pr-link"]);
-const modelOf = new RegExp(`^claude-(?:[0-9]+-)*(${FAMILIES.join("|")})(?:-[a-z0-9.]+)*$`, "iu");
 
 function validUse({ name, input }, cwd) {
   if (typeof cwd !== "string" || !path.isAbsolute(cwd) || !isObject(input) || typeof name !== "string") return false;
@@ -101,7 +100,7 @@ function recordAnswer({ id, model, usage }, answers) {
   const tokens = FIELDS.map(f => usage[f]);
   if (!tokens.every(n => Number.isSafeInteger(n) && n >= 0)) return false;
   if (model === "<synthetic>" && tokens.every(n => n === 0)) return true;
-  const family = modelOf.exec(model)?.[1].toLowerCase();
+  const family = claudeFamilyOf(model);
   if (!family || answers.has(id) && answers.get(id).model !== model) return false;
   answers.set(id, { model, family, tokens });
   return true;

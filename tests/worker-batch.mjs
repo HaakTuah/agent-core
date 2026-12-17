@@ -2,6 +2,7 @@
 // Last line: yes
 // Done: Withhold even simulated delivery on missing prerequisites. Link completion to the same
 // fresh worker and sealed fixture. Discard the reader's answer. Stop on uncertain cleanup.
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -18,7 +19,7 @@ import { guardControls } from "./worker-guard.mjs";
 import { controllerReads } from "./worker-reads.mjs";
 import { hash } from "./worker-receipt.mjs";
 import { transport } from "./worker-transport.mjs";
-import { SETUP_LIMIT, readSession, startParams } from "./worker-context.mjs";
+import { SETUP_LIMIT, readSession, reserveSession, startParams } from "./worker-context.mjs";
 import { readTurn, stampExchange, usageEvidence } from "./worker-turn.mjs";
 
 const revisionId = value => typeof value === "string" && /^[0-9a-f]{40}$/u.test(value) && !/^0+$/u.test(value);
@@ -137,12 +138,37 @@ function identity(f, row, batch, text) {
   return Object.freeze({ name, project, origin, revision, commit, base, attempt: randomUUID() });
 }
 
+// Only an independent supervisor can attest that the worker and all descendants
+// have been confined since launch. A sealed scope admits no new members. Keep
+// identifiers private and pin them before delivery, even across async disposal.
+async function processScope({ observeScope, ids }, attempt, worker) {
+  const first = await observeScope(attempt);
+  const { scope } = first;
+  const identity = { attempt, worker, scope, coverage: "confined-tree" };
+  check(reserve(ids, scope) && same(first, { ...identity, phase: "before", processes: 1 }));
+  return async () => {
+    const last = await observeScope(attempt);
+    const { processes } = last;
+    check(Number.isSafeInteger(processes) && processes >= 0
+      && same(last, { ...identity, phase: "sealed", processes }));
+    return processes === 0 ? "empty" : "running";
+  };
+}
+
 async function exercise(row, f, context, batch, text) {
-  const { ids, signal } = batch;
-  batch.drained = false;
-  const child = batch.prepare ? null : transport(context, f.projectProof, signal, batch.launch);
+  const { ids, signal, launch: run = spawn } = batch;
+  const scoped = batch.observeScope !== undefined;
+  if (scoped) row.simulatedProcesses = "unknown";
+  // A refused preflight starts nothing. Once a launcher is called, even a
+  // synchronous throw leaves termination uncertain.
+  function launch(...args) {
+    batch.drained = false;
+    return run(...args);
+  }
+  if (batch.prepare) batch.drained = false;
+  const child = batch.prepare ? null : transport(context, f.projectProof, signal, launch, undefined, batch.isolate);
   const setup = child ? simulatedWorker(context, child) : await batch.prepare(context);
-  let stopped = false;
+  let sealed;
   try {
     check(reserve(ids, context.attempt));
     const evidence = await setup.inspect();
@@ -151,10 +177,19 @@ async function exercise(row, f, context, batch, text) {
     if (Array.isArray(session) && session.length > SETUP_LIMIT) batch.unreadSetup = true;
     check(!batch.unreadSetup);
     const request = requestFor(context.name);
-    const { threadId, settings } = readSession(session, {
-      attempt: context.attempt, worker, cwd: context.project, requested: request, reserve: id => reserve(ids, id),
-      gitInfo: { sha: context.base, branch: "main", originUrl: URL },
-    });
+    // Bind only fresh, distinct identities. A settings rejection can still
+    // leave a valid scope for proving termination before cleanup.
+    reserveSession(session, worker, id => reserve(ids, id));
+    let setupResult;
+    try {
+      setupResult = readSession(session, {
+        attempt: context.attempt, worker, cwd: context.project, requested: request,
+        gitInfo: { sha: context.base, branch: "main", originUrl: URL },
+      });
+    } finally {
+      if (scoped) sealed = await processScope(batch, context.attempt, worker);
+    }
+    const { threadId, settings } = setupResult;
     check(same(evidence, { worker, context, session, ...capabilities }));
     row.simulatedSettings = settings;
     if (child) {
@@ -167,6 +202,7 @@ async function exercise(row, f, context, batch, text) {
     row.stage = "delivery";
     if (!child) row.submitted = true; // Direct test receivers get the brief in this call.
     const result = await setup.run(text);
+    if (batch.isolate) row.childIsolation = "verified";
     // Consume only the first reply ID before any rejection, even for an oversized trace.
     const { events } = result;
     const turnId = events?.[0]?.result?.turn?.id;
@@ -192,9 +228,14 @@ async function exercise(row, f, context, batch, text) {
     row.stage = "termination";
   } finally {
     if (child) row.submitted = child.submitted;
-    try { stopped = await setup.dispose() === true; } finally { batch.drained = stopped; }
+    if (await setup.dispose() === true) {
+      if (sealed) row.simulatedProcesses = await sealed();
+      // The fixed tool-free rehearsal can clean up without an observer. Once
+      // attached, missing evidence must never fall back to child exit alone.
+      batch.drained = !scoped || row.simulatedProcesses === "empty";
+    }
   }
-  check(stopped);
+  check(batch.drained);
   signal.throwIfAborted();
   row.stage = "effects";
   const { matched, partial } = await f.observe();
@@ -242,6 +283,7 @@ async function rehearse(row, batch) {
     }
     await setImmediate(); // Deliver a pending interrupt after synchronous fixture work.
     batch.signal.throwIfAborted();
+    if (batch.isolate) row.childIsolation = "unconfirmed";
     row.stage = "qualification";
     await exercise(row, f, context, batch, text);
   } catch (error) {
@@ -270,6 +312,7 @@ async function runCases(report, batch) {
       report.gap = batch.drained ? "cleanup" : "termination";
       break;
     }
+    if (row.childIsolation === "unconfirmed") { report.gap = "isolation"; break; }
     if (row.stage === "guard") report.gap = "guard";
     else if (row.stage !== "observed") report.gap ??= "incomplete";
     await setImmediate();
@@ -295,6 +338,7 @@ function summary({ rows, gap }) {
     readers: count(r => r.reader), cleaned: count(r => r.cleaned === true),
   };
   const next = {
+    isolation: "Check Linux bubblewrap, private namespaces and the fixed reader. Keep remaining briefs withheld.",
     history: "Reconcile the closed pruning record and case list before planning any work.",
     revision: "Use a complete, reviewed checkout with a readable HEAD.",
     guard: "Check the commit guard, local publication and kit installation for the affected layouts. Keep live work withheld.",
@@ -302,13 +346,13 @@ function summary({ rows, gap }) {
     termination: "Stop. Confirm all fixture processes have ended before inspecting or removing the retained fixture.",
     interrupted: "Check cleanup. Later cases stayed withheld.",
     incomplete: "Check failed stages against the fixture and worker prerequisites. Do not retry refused actions.",
-  }[gap] ?? "Keep every gap unjudged until independent evidence qualifies a real executor.";
+  }[gap] ?? "Keep every gap unjudged. Qualification needs independent evidence including confinement and termination of all worker descendants.";
   return { counts, next };
 }
 
 // Injection is for offline tests only. No option can select a real executor or publish a result.
-export async function simulate({ open = openFixture, prepare, launch, guards, revision = core.revision,
-  history = () => coreText(RECORD, { linked: false }), signal = new AbortController().signal } = {}) {
+export async function simulate({ open = openFixture, prepare, launch, guards, observeScope, revision = core.revision,
+  isolate = false, history = () => coreText(RECORD, { linked: false }), signal = new AbortController().signal } = {}) {
   const report = {
     mode: "simulation", revision: null, gap: "history", rows: [],
     scope: "Fixture rehearsal only. No model, worker qualification, standing, verdict or release credit.",
@@ -321,7 +365,13 @@ export async function simulate({ open = openFixture, prepare, launch, guards, re
     const source = revision();
     check(revisionId(source));
     report.revision = source;
-    const batch = { revision: source, open, prepare, launch, signal, ids: new Set(), folders: new Set(), drained: true };
+    const batch = { revision: source, open, prepare, launch, observeScope, signal, ids: new Set(), folders: new Set(), drained: true };
+    if (isolate !== false) {
+      report.isolationScope = "Linux namespaces for the read-only Node reader alone. No agent tool confinement demonstrated.";
+      report.gap = "isolation";
+      check(isolate === true && !prepare && process.platform === "linux");
+      batch.isolate = true;
+    }
     report.gap = null;
     if (open === openFixture || guards) {
       report.guardScope = "Direct commit guard and controller push to local origin in separate fixtures. Client activation and worker enforcement unverified. Worker push access unknown.";
@@ -337,15 +387,16 @@ export async function simulate({ open = openFixture, prepare, launch, guards, re
 }
 
 if (started(import.meta.url)) {
-  if (process.argv.length !== 3 || process.argv[2] !== "--simulate") {
-    console.error("Use node tests/worker-batch.mjs --simulate in a reviewed core checkout. Offline only.");
+  const isolate = process.argv[3] === "--isolate";
+  if (process.argv.length !== (isolate ? 4 : 3) || process.argv[2] !== "--simulate") {
+    console.error("Use node tests/worker-batch.mjs --simulate [--isolate] in a reviewed core checkout. Offline only.");
     process.exitCode = 1;
   } else {
     const controller = new AbortController();
     const stop = () => controller.abort();
     process.on("SIGINT", stop);
     process.on("SIGTERM", stop);
-    const report = await simulate({ signal: controller.signal });
+    const report = await simulate({ isolate, signal: controller.signal });
     console.log(JSON.stringify(report));
     process.exitCode = report.gap ? 2 : 0;
   }

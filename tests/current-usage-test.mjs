@@ -31,6 +31,17 @@ ok([{ CODEX_THREAD_ID: undefined }, { CODEX_THREAD_ID: "../file" }, { CODEX_THRE
   !read(undefined, { AGENT_CORE_CCUSAGE: "/tools/ccusage" }),
 "no matching thread, no supplied report or ambiguous provider gives no observation");
 
+const roundedNotice = native("codex-thread", { threadId: id, turnId: "private", tokenUsage: { total: {
+  inputTokens: 0, cachedInputTokens: 0, outputTokens: 2, reasoningOutputTokens: 0, totalTokens: 2,
+} } }).replace('"inputTokens":0', '"inputTokens":9e-8000');
+ok(read(roundedNotice) === null && usageLine(roundedNotice) === "" &&
+  read(estimate.replace('"totalTokens":13', '"totalTokens":13.00000000000000001')) === null &&
+  usageLine(estimate.replace('"totalTokens":13', '"totalTokens":13.00000000000000001')) === "",
+"native reports cannot round raw fractions or underflow into observed tokens on either path");
+const last = notice.replace('"tokenUsage":{', '"tokenUsage":{"last":{"inputTokens":9e-8000},"modelContextWindow":1.5,');
+ok(usageLine(last) === usageLine(notice) && observationLine(read(last)) === usageLine(notice),
+  "unread native metadata and last-update counters do not affect cumulative usage");
+
 // ccusage 20.1.3 returned the same selected report for the intended files after the
 // IDs inside them changed. One absent helper read became zero in a positive subtotal.
 const model = { inputTokens: 6000, cacheReadTokens: 1100, cacheCreationTokens: 950, outputTokens: 600 };

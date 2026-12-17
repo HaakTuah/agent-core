@@ -12,6 +12,7 @@ import { reading } from "../scripts/core-cost.mjs";
 import { WANTED, builderOf, effortOf, familiesOf } from "../scripts/builder-trial.mjs";
 import { combinedPost } from "../scripts/review-assessment.mjs";
 import { pricesFrom } from "../scripts/replay-results.mjs";
+import { cost as helperCost, line as helperLine } from "../scripts/session-cost.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -93,6 +94,22 @@ const two = [by(OWNER, `Code review: of ${A}.\nReviewer: Sonnet at high.\nNo blo
 const isolated = reviewsOf([two[0], two[1], ...two.slice(4)], OWNER);
 ok(isolated.group === "Sonnet at high" && same(isolated.cost, { answers: 10, input: 1, written: 2, read: 3, out: 4, into: 6, families: "Sonnet" }),
   "one review session on one head gives an estimate, excluding design checks and other accounts");
+const helperAnswer = (id, model, input) => JSON.stringify({ type: "assistant", message: { id, model, usage: {
+  input_tokens: input, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0,
+} } });
+const reviewWithUnknownFamily = input => {
+  const observed = [helperAnswer("known", "claude-sonnet-9", 1e6), helperAnswer("unknown", "claude-opusx", input)].join("\n");
+  const body = `Code review: of ${A}.\nReviewer: Sonnet at high.\n${helperLine(helperCost([observed]))}`;
+  return reviewsOf([by(OWNER, body)], OWNER).cost;
+};
+const partlyAttributed = reviewWithUnknownFamily(2e6), knownContribution = reviewWithUnknownFamily(0);
+const sonnetOnly = pricesFrom("sonnet:3,4,0.3,15");
+ok(partlyAttributed?.input === 3e6 && partlyAttributed.families === "" &&
+  dollarsOf(partlyAttributed, partlyAttributed.families, sonnetOnly) === null,
+  "a review retains the helper's mixed token count without pricing an unknown contribution at the declared reviewer family");
+ok(knownContribution?.input === 1e6 && knownContribution.families === "Sonnet" &&
+  dollarsOf(knownContribution, knownContribution.families, sonnetOnly) === 3,
+  "an unnamed answer with observed zero counters leaves the known contribution priceable");
 const both = reviewsOf(two, OWNER);
 ok(both.group === "Sonnet at high" && both.cost === null && reviewsOf(two.slice(2, 4), OWNER).cost === null,
   "neither a new head nor multiple readings on a single head establish disjoint costs");

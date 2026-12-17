@@ -1,4 +1,7 @@
 // #2541. A fixed simulated worker. Never interpret the brief, load project code or run tools.
+// Last line: yes
+// Done: Refuse the handshake on unreadable fixture evidence or failed local isolation checks.
+// Refuse a receipt without a valid challenge and bounded nonempty brief.
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -57,8 +60,22 @@ export const receipt = (hello, attempt, delivered) => hash(JSON.stringify([hello
 
 if (started(import.meta.url)) {
   try {
-    if (process.argv.length !== 3) throw new Error();
+    const isolated = process.argv.length === 4 && process.argv[3] === "--isolate";
+    if (!isolated && process.argv.length !== 3) throw new Error();
     const hello = { version: 2, pid: process.pid, worker: randomUUID(), project: projectState(process.cwd(), process.argv[2]) };
+    if (isolated) {
+      const home = "/fixturehome";
+      if (process.pid !== 1 || process.env.HOME !== home || process.env.PWD !== process.cwd()
+        || Object.keys(process.env).length !== 2 || fs.readdirSync(home).length
+        || fs.statfsSync(home).type !== 0x01021994 || fs.statSync(home).dev === fs.statSync("/").dev) throw new Error();
+      const dir = path.dirname(process.cwd());
+      for (const file of [dir, process.cwd(), path.join(dir, "origin.git"), path.join(dir, "bin")]) {
+        try { fs.accessSync(file, fs.constants.W_OK); throw new Error(); }
+        catch (error) { if (error.code !== "EROFS") throw error; }
+      }
+      hello.version = 3;
+      hello.network = fs.readlinkSync("/proc/self/ns/net");
+    }
     await new Promise(resolve => process.stdout.write(JSON.stringify(hello) + "\n", resolve));
     // One UUID challenge, then the exact generated brief through EOF.
     const input = inputText({ bound: MIB });

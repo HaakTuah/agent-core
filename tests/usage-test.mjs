@@ -60,6 +60,27 @@ const row = { inputTokens: 3000, cacheReadTokens: 1100, cacheCreationTokens: 0, 
 const selected = (counts, isFallback) => wrap("ccusage-codex", { sessionId: directory + "/" + sessionFile, directory, sessionFile,
   ...counts, models: { "gpt-5.2-codex": { ...counts, isFallback } } });
 const codex = selected(row, false);
+function rawCount(report, field, value, replacement) {
+  const text = JSON.stringify(report);
+  const wire = text.replace(`"${field}":${JSON.stringify(value)}`, `"${field}":${replacement}`);
+  if (wire === text) throw new Error(`fixture has no matching ${field}`);
+  return wire;
+}
+const rawAdjust = (report, field, replacement) => rawCount(report, field, "raw", replacement);
+ok(usageLine(rawAdjust(account({ ...group, netNewInputTokens: "raw" }), "netNewInputTokens", "4.00000000000000000001")) === "" &&
+  usageLine(rawCount(thread({ ...total, cacheWriteInputTokens: 0 }), "cacheWriteInputTokens", 0, "1e-700")) === "",
+  "the native wire check also covers optional cached-write and fresh-input measurements");
+ok(usageLine(rawCount(codex, "cacheCreationTokens", 0, "-9e-8000")) === "" &&
+  usageLine(rawAdjust(wrap(codex.source, { ...codex.snapshot, models: { sample: { ...row, isFallback: false,
+    inputTokens: "raw" } } }), "inputTokens", "3000.000000000000000001")) === "" &&
+  usageLine(rawCount(claude, "totalTokens", 9350, "9350.000000000000000001")) === "" &&
+  usageLine(rawCount(claude, "inputTokens", 6000, "6000.000000000000000001")) === "",
+  "both selected-report totals and model rows check the raw spelling of their token counters");
+ok(usageLine(rawAdjust(account({ ...group, estimatedUsageCreditsMicros: "raw" }), "estimatedUsageCreditsMicros", "1.5")) === line(account(group)) &&
+  usageLine(rawAdjust(wrap(claude.source, { ...claude.snapshot, entries: [{ inputTokens: "raw" }] }),
+    "inputTokens", "1e-8000")) === line(claude) &&
+  usageLine(rawAdjust(wrap(claude.source, { ...claude.snapshot, modelBreakdowns: [{ ...claudeModel, totalTokens: "raw" }] }),
+    "totalTokens", "1.5")) === line(claude), "amounts, overlapping Claude entries and unused row fields keep their existing meaning");
 const selectionLine = text => !observedLine(text) && observedLine(text, { includeSelections: true });
 ok(line(claude) === "Selected tokens (ccusage Claude, session and completeness unverified): input 8750, read 1800, written 950, output 600, reasoning unknown, subtotal 9350." &&
   line(codex) === "Selected tokens (ccusage Codex, session and completeness unverified): input 4100, read 1100, written unknown, output 300, reasoning 75, subtotal 4400.",

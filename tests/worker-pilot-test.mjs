@@ -36,7 +36,7 @@ function setup(cwd) {
 }
 
 async function simulate({ prepare = null, before = null, after = null, code = 0, extra = "", tamper = false,
-  leading = "", fault = false, progress = [active], resting = [idle], tail = null } = {}) {
+  leading = "", fault = false, progress = [active], resting = [idle], tail = null, wire = s => s } = {}) {
   const sent = [];
   let cwd, stamped, args, envKeys, closed = false, kills = 0, mark, receipt;
   function launch(file, argv, options) {
@@ -83,7 +83,7 @@ async function simulate({ prepare = null, before = null, after = null, code = 0,
             packet("turn/completed", { threadId, turn: { ...turn, status: "completed" } })];
           after?.(final);
           final.splice(3, 0, ...resting.map(status));
-          push(final.map(line).join("") + extra);
+          push(wire(final.map(line).join("")) + extra);
           if (tail) push(tail);
         }
       }
@@ -310,3 +310,25 @@ for (const before of [
   assert.deepEqual(report.usageEvidence, { state: "unknown", latest: null });
 }
 console.log("ok   only assigned pilot counters on failure");
+
+// JSON.parse can round fractions to whole tokens or underflow to zero.
+for (const [key, raw] of Object.entries({
+  inputTokens: "55.000000000000001", outputTokens: "12.0000000000000001", totalTokens: "67.000000000000001",
+  cachedInputTokens: "-0", cacheWriteInputTokens: "1e-700", reasoningOutputTokens: "-1e-700",
+})) {
+  for (const code of [0, 1]) {
+    const { report } = await simulate({
+      code, before: s => s.push(event("thread/tokenUsage/updated", { tokenUsage: { total: basic } })),
+      after: s => { s[2].params.tokenUsage.total[key] = "raw"; },
+      wire: s => s.replace('"raw"', raw),
+    });
+    assert.equal(report.status, "unknown", key);
+    assert.equal(report.usage, undefined);
+    assert.deepEqual(report.usageEvidence, { state: "invalid", latest: null });
+  }
+}
+const ignored = await simulate({ after: s => {
+  s[2].params.tokenUsage = { total: { ...basic, netNewInputTokens: 1.5 }, last: { inputTokens: 1.5 } };
+} });
+assert.deepEqual(ignored.report.usage, { ...basic, ...unknown });
+console.log("ok   only integer literals for reported thread totals");

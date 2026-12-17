@@ -1,0 +1,198 @@
+// Observable work from the PR records already read for the outcomes report (#534, #2649).
+// A description or review can declare a request. Neither supplies runtime settings or a session ID.
+import { isDeepStrictEqual } from "node:util";
+import { seen } from "./guards.mjs";
+import { timeOf } from "./moment.mjs";
+import { corrections, LABEL, same } from "./outcomes.mjs";
+import { combinedDeclaration } from "./review-assessment.mjs";
+import { blockingOf, otherOf, postedKind } from "./review-comments.mjs";
+import { roundHeads } from "./review-rounds.mjs";
+import { SHA } from "./review-stands.mjs";
+import { asPosted } from "./review-writers.mjs";
+
+const MAX_BODY = 65_536;
+const MODEL = "[A-Za-z][A-Za-z0-9]*(?:[._-][A-Za-z0-9]+)*";
+const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+const ASSIGNMENT = new RegExp(`^(?:\`(${MODEL})\`|(${MODEL})) at (${EFFORTS.join("|")})(?:\\.(?= |$)|,(?= [Ee]ffective (?:model|effort)\\b))`, "u");
+const TOOL = "[A-Z][A-Za-z0-9-]{0,23}(?: [A-Z][A-Za-z0-9-]{0,23}){0,2}";
+const REVIEWER = new RegExp(`^Reviewer: (?:${TOOL},? )?(?=[Rr]equested )`, "u");
+const roleOf = (name, role) => `${name}: (?:${TOOL}[.,]? )?|${TOOL} ${role}(?: \`[A-Za-z0-9_-]{1,40}\`)?[.,]? |From a ${role} session, on #[1-9]\\d{0,8} \\((?:${TOOL},? )?`;
+const BUILDER = `${roleOf("Builder", "builder")}|Built by ${TOOL}\\. `;
+const HELPER = roleOf("Helper", "helper");
+const MARKER = new RegExp(`\`+[^\`]*\`+|(?:^|(?<=\\. ))(?:(?<builder>${BUILDER})|(?<helper>${HELPER}))?[Rr]equested `, "gu");
+// An explicit field can hold a private label. Only display public naming families with controlled parts.
+const PUBLIC_MODEL = /^(?:Astra|Sol|Luna|Opus|Sonnet|Haiku|Gemini|gpt-\d{1,2}(?:\.\d{1,2})?(?:-(?:astra|sol|luna|codex|mini|nano|pro))?|claude-(?:opus|sonnet|haiku)-\d{1,2}(?:-\d{1,2})?|gemini-\d{1,2}(?:\.\d{1,2})?-(?:pro|flash|flash-lite)|o[134](?:-mini|-pro)?)$/u;
+const ROLES = ["code", "security", "design"];
+
+const smallText = body => typeof body === "string" && body.length <= MAX_BODY;
+const itemId = id => Number.isSafeInteger(id) && id > 0;
+
+function settingAt(line, marker) {
+  const found = ASSIGNMENT.exec(line.slice(marker.index + marker[0].length));
+  if (!found) return null;
+  const [, quoted, bare, effort] = found, model = quoted ?? bare;
+  return model.length <= 80 && (quoted || /[A-Z0-9._-]/u.test(bare)) ? `${model} at ${effort}` : null;
+}
+
+// Only the opening can supply a role assignment. Later attributed fields can make it ambiguous.
+function requestFields(body, reviewer = false) {
+  if (!smallText(body) || !/[Rr]equested /u.test(body)) return [];
+  const raw = body.split(/\r?\n/u), visible = seen(body).split("\n");
+  const start = visible.findIndex(l => l.trim());
+  const end = visible.findIndex((line, i) => i > start && !line.trim());
+  return visible.flatMap((line, i) => {
+    if (!/[Rr]equested /u.test(line) || line !== raw[i] || /^[\s>]/u.test(line) || /[<>]/u.test(line)) return [];
+    if (reviewer ? !REVIEWER.test(line) : line.startsWith("Reviewer:")) return [];
+    const text = line.replace(REVIEWER, ""), markers = [...text.matchAll(MARKER)].filter(m => !m[0].startsWith("`"));
+    const opening = end === -1 || i < end;
+    return markers.flatMap(m => {
+      const role = Object.keys(m.groups).find(key => m.groups[key]);
+      return reviewer || opening || role ? [{ role, opening, setting: settingAt(text, m) }] : [];
+    });
+  });
+}
+
+function descriptionRequest(fields, role) {
+  const named = fields.filter(f => f.role === role);
+  if (named.length !== 1 || !named[0].opening || fields.some(f => !f.role && f.setting !== named[0].setting)) return null;
+  return named[0].setting;
+}
+
+export function descriptionRequests(body) {
+  const fields = requestFields(body);
+  return { requested: descriptionRequest(fields, "builder"), helperRequested: descriptionRequest(fields, "helper") };
+}
+
+export function requestedOf(body, reviewer = false) {
+  if (!reviewer) return descriptionRequests(body).requested;
+  const fields = requestFields(body, true), values = new Set(fields.map(f => f.setting));
+  return values.size === 1 && fields.every(f => !f.role) ? fields[0].setting : null;
+}
+
+const sameVersion = ([first, ...rest]) => rest.every(row => isDeepStrictEqual(first, row));
+const correctionIssue = issue => !issue.pull_request && (issue.labels ?? []).some(label => (label?.name ?? label) === LABEL);
+
+// An uncertain note can change the issue's fallback link, so its whole thread stays unknown.
+export function correctionEvidence(issues, comments, owner) {
+  const byIssue = Map.groupBy(comments.filter(comment => same(comment.login, owner)), comment => comment.issue);
+  const threads = [], notes = [];
+  let invalidOrConflicting = 0;
+  for (const [number, versions] of Map.groupBy(issues, issue => issue.number)) {
+    if (!versions.some(correctionIssue)) continue;
+    const noteVersions = [...Map.groupBy(byIssue.get(number) ?? [], comment => comment.id).values()];
+    if (!itemId(number) || !sameVersion(versions) || noteVersions.some(rows => !itemId(rows[0].id) || !sameVersion(rows))) {
+      invalidOrConflicting++;
+      continue;
+    }
+    threads.push(versions[0]);
+    notes.push(...noteVersions.map(rows => rows[0]));
+  }
+  return { records: corrections(threads, notes, owner), invalidOrConflicting };
+}
+
+function originalPosts(comments, owner, cutoff) {
+  const rows = Map.groupBy(comments.filter(c => c && same(c.user?.login, owner)), c => itemId(c.id) ? c.id : c);
+  const posts = [];
+  let unread = 0;
+  for (const entries of rows.values()) {
+    const original = entries.find(c => smallText(c.body) && ROLES.includes(postedKind(c.body)) && (timeOf(c.created_at) ?? -Infinity) < cutoff);
+    if (!original) continue;
+    if (timeOf(original.created_at) === null || !itemId(original.id) || !asPosted(original) || entries.some(c => !isDeepStrictEqual(original, c))) { unread++; continue; }
+    posts.push(original);
+  }
+  return { posts: posts.sort((a, b) => timeOf(a.created_at) - timeOf(b.created_at) || a.id - b.id), unread };
+}
+
+function commitsByHead(commits) {
+  // The list endpoint can stop at 250 commits and the PR listing gives no total.
+  if (commits.length >= 250) return new Map();
+  const valid = commits.every(c => typeof c?.sha === "string" && SHA.test(c.sha) && Array.isArray(c.parents)
+    && c.parents.every(p => typeof p?.sha === "string" && SHA.test(p.sha)));
+  if (!valid || new Set(commits.map(c => c.sha)).size !== commits.length) return new Map();
+  return new Map(commits.map(c => [c.sha, c]));
+}
+
+function workHeads(readings, commits) {
+  return new Map(roundHeads(readings.map(r => ({ sha: r.head })), [...commits.values()])
+    .flatMap(round => round.events.map(r => [r.sha, round.sha])));
+}
+
+function baseUpdate(before, next, heads, commits) {
+  if (next.head === before.head) return true;
+  if (!heads.has(next.head)) return false;
+  if (heads.get(next.head) === heads.get(before.head)) return true;
+  // The old head can have disappeared from the list. Use an explicit merge of the declared base into that head.
+  const parents = commits.get(next.head).parents;
+  return parents.length === 2 && parents[0].sha === before.head && parents[1].sha === next.base && !commits.has(next.base);
+}
+
+function revisionChanges(readings, commits) {
+  const groups = Map.groupBy(readings, r => r.reader), byHead = commitsByHead(commits), heads = workHeads(readings, byHead);
+  const result = { aliases: groups.size, repeated: 0, base: 0, changed: 0, unresolved: 0 };
+  for (const entries of groups.values()) {
+    const revisions = new Map();
+    for (const r of entries) {
+      const key = `${r.head}/${r.base}`;
+      if (revisions.has(key)) result.repeated++;
+      else revisions.set(key, r);
+    }
+    let before;
+    for (const r of revisions.values()) {
+      if (before) {
+        if (baseUpdate(before, r, heads, byHead)) result.base++;
+        else if (heads.has(r.head) && heads.has(before.head)) result.changed++;
+        else result.unresolved++;
+      }
+      before = r;
+    }
+  }
+  return result;
+}
+
+// A post can be a repost, a recheck by an existing reader, or an older reading with no alias.
+// Questions of acceptance and independence still belong to the review and its gates.
+export function reviewWork(comments, owner, cutoff, commits = []) {
+  const { posts, unread } = originalPosts(comments, owner, cutoff);
+  const readings = posts.map(c => combinedDeclaration(c.body)).filter(Boolean);
+  return { posts: posts.length, unread, unaliased: posts.length - readings.length, ...revisionChanges(readings, commits),
+    requests: posts.map(c => requestedOf(c.body, true)).filter(Boolean),
+    blockers: posts.filter(c => blockingOf(c.body) > 0).length,
+    other: posts.filter(c => otherOf(c.body) > 0).length,
+    unknownFindings: posts.filter(c => blockingOf(c.body) === null || otherOf(c.body) === null).length };
+}
+
+function publicSetting(request) {
+  const [model, effort] = request.split(" at ");
+  return EFFORTS.includes(effort) ? `${PUBLIC_MODEL.test(model) ? model : "other model"} at ${effort}` : null;
+}
+
+function requestsLine(requests, total) {
+  const shown = requests.map(publicSetting).filter(Boolean);
+  const counts = [...Map.groupBy(shown, value => value)].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+  const names = counts.slice(0, 4).map(([key, values]) => `${key} (${values.length})`);
+  if (counts.length > names.length) names.push(`${counts.length - names.length} more settings`);
+  return `${shown.length} of ${total}${names.length ? ` — ${names.join(", ")}` : ""}`;
+}
+
+export function attemptLines(data, { from, to }) {
+  const merges = data.merged.filter(p => (timeOf(p.when) ?? -Infinity) >= from && timeOf(p.when) < to);
+  const when = new Map(merges.map(p => [p.number, timeOf(p.when)]));
+  const samples = data.sample.filter(p => when.has(p.number) && p.reviewWork);
+  const reviews = samples.map(p => p.reviewWork), sum = key => reviews.reduce((n, r) => n + r[key], 0);
+  const after = Map.groupBy(samples.flatMap(p => p.after), value => value);
+  const correctionRead = data.correctionEvidence;
+  const corrected = correctionRead.records.filter(c => c.kind && timeOf(c.at) > when.get(c.pull) && timeOf(c.at) < to);
+  const bySample = key => samples.reduce((n, p) => n + p[key], 0);
+  return [
+    "- **Work visible in pull request records**",
+    `  - Builder requests read from merged descriptions — ${requestsLine(merges.map(p => p.requested).filter(Boolean), merges.length)}. Remaining requests are unknown.`,
+    `  - Merged descriptions with a single explicit helper request — ${requestsLine(merges.map(p => p.helperRequested).filter(Boolean), merges.length)}.`,
+    `  - In ${samples.length} of ${merges.length} merges sampled, ${sum("posts")} original review posts read and ${sum("unread")} unread. Posts declaring a review request — ${requestsLine(reviews.flatMap(r => r.requests), sum("posts"))}.`,
+    `  - Declared reader aliases, counted per merge — ${sum("aliases")}. Posts with no readable alias — ${sum("unaliased")}. Repeat posts by the same alias on the same head and base — ${sum("repeated")}.`,
+    `  - Follow-up readings by the same alias — ${sum("base")} on a changed base or base merge, ${sum("changed")} on a changed work head, ${sum("unresolved")} with a head change the commit list could not classify.`,
+    `  - Posts declaring blockers — ${sum("blockers")}. Posts declaring other findings — ${sum("other")}. Posts missing a finding count — ${sum("unknownFindings")}.`,
+    `  - Linked post-merge correction records through the period — ${corrected.length}. Correction threads with invalid IDs or conflicting versions among the records read — ${correctionRead.invalidOrConflicting}.`,
+    `  - Sampled commits after ready — ${after.get("finding")?.length ?? 0} associated with a finding, ${bySample("precedingFailures")} after a recorded check failure, ${after.get("base")?.length ?? 0} multi-parent commits. Preceding check lookups with unknown results — ${bySample("checksUnread")}.`,
+    "  - These are observations from host records. Effective model and effort, total worker and retry counts, and usage remain unknown here.",
+  ];
+}

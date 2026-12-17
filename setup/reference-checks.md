@@ -275,7 +275,12 @@ without `noise`, `target`, `mode` or `grown`.
     omits settings, identifiers and amounts. Historical PR shares and Claude's separate
     `--context` and `--helper` modes still work. A native observation supplies no answer count,
     allocation or price. `core-cost.mjs --cost` calls it “scoped only”.
+  - A launcher that owns a fresh Codex CLI invocation can collect its [turn usage from stdout](reference-codex-exec-usage.md).
 - **The outcomes:** `outcomes.mjs` and `outcomes-read.mjs`, which the monthly state report leads with: the five
   outcomes the owner named, each by its direct measure or said to have none yet, then what the work cost, read
   through gh from the pull requests, issues and the label `correction` (`roles/shared/inbox.md`, "A correction is
   marked"; `tasks/cleaning.md`), and after them the share of the blind sample approved (`blind-sample.mjs`; [the blind sample](../README.md#what-the-core-is-for)). The look's job runs them with the permissions it has; they add no job.
+  Optional examples in the PR description's opening are `Builder: Codex, requested Sol at high.` and
+  `Helper: Codex, requested Sol at medium.` An original review post can use `Reviewer: Codex, requested Astra at high.`
+  The report groups other model names by effort and shows recorded review activity and linked corrections.
+  These records leave actual settings, session and retry counts, and usage unknown. The report uses its existing reads.

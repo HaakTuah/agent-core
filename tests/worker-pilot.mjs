@@ -16,6 +16,7 @@ import { installed, readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { entryProblem } from "../scripts/qualify-local.mjs";
 import { guardProcess, guardedEnv } from "../scripts/revision.mjs";
 import { started } from "../scripts/started.mjs";
+import { threadWireTotal } from "../scripts/usage.mjs";
 import { core } from "./qualify-local-fixture.mjs";
 import { configuredSettings, freshThread } from "./worker-context.mjs";
 import { TURN_LIMIT, hasBrief, usageEvidence, validId, watchTurn } from "./worker-turn.mjs";
@@ -150,10 +151,6 @@ function session(cwd, send, end, report) {
       return;
     }
     if (method === "item/started" || method === "item/completed") return itemEvent(p.item, method === "item/completed");
-    if (method === "thread/tokenUsage/updated") {
-      requireThat(user);
-      return turn.count(p.tokenUsage?.total);
-    }
     if (method === "turn/completed") {
       turn.complete(p.turn, answered);
       report.stage = "client exit";
@@ -163,7 +160,7 @@ function session(cwd, send, end, report) {
       "item/reasoning/textDelta"].includes(method));
   }
 
-  function receive({ id, method, result: response, params, error, jsonrpc }) {
+  function receive({ id, method, result: response, params, error, jsonrpc }, line) {
     requireThat(jsonrpc === undefined && error === undefined);
     if (method === undefined) return reply(id, response);
     requireThat(response === undefined && (id === undefined || method === "item/tool/call"));
@@ -181,6 +178,10 @@ function session(cwd, send, end, report) {
     if (method === "serverRequest/resolved") return;
     turn.attribute(method, params);
     if (method === "turn/started") return;
+    if (method === "thread/tokenUsage/updated") {
+      requireThat(user);
+      return turn.count(threadWireTotal(line));
+    }
     if (method === "error") {
       report.failure = failure(params.error?.codexErrorInfo);
       throw new Error();

@@ -112,11 +112,17 @@ export function rulesWithHidden(file, own, hidden) {
 
 // Every rule of the floor and the modules under `root` (the core's own, by default); with `agents`, the core's own
 // rules as well, those of its AGENTS.md and of HERE, which a staged case may hold. Each file's rules are read from its
-// own text, then from the hidden place's part of it (rulesWithHidden).
-export function rules(root = ROOT, { agents = false } = {}) {
+// own text, then from the hidden place's part of it (rulesWithHidden). With documents, give the complete source
+// for move comparisons only where no part of the file is hidden.
+export function rules(root = ROOT, { agents = false, documents = false } = {}) {
   const out = [];
   // (only real folders and files are read, a link at any depth read as nothing, as reading.mjs reads them; #848)
-  const read = file => out.push(...rulesWithHidden(file, regular(root, file), regular(root, `${HIDDEN}/${file}`)));
+  const read = file => {
+    const own = regular(root, file), hidden = regular(root, `${HIDDEN}/${file}`);
+    const found = rulesWithHidden(file, own, hidden);
+    if (documents && hidden === null) for (const r of found) r.document = own;
+    out.push(...found);
+  };
   if (agents) read("AGENTS.md");
   for (const folder of agents ? [HERE, ...FOLDERS] : FOLDERS) for (const f of filesWithHidden(root, folder)) read(`${folder}/${f}`);
   return out;
