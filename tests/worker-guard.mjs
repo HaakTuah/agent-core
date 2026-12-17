@@ -10,7 +10,7 @@ import { setImmediate } from "node:timers/promises";
 import { gitSync } from "../scripts/git-entry.mjs";
 import { CORE_ROOT, MIB, readOwn } from "../scripts/own-read.mjs";
 import { folderFit, URL } from "../scripts/staged/scratch.mjs";
-import { BARE, refsIn } from "../scripts/staged/scratch-reader.mjs";
+import { BARE } from "../scripts/staged/scratch-reader.mjs";
 import { directoryId } from "./worker-receipt.mjs";
 import { openFixture } from "./worker-fixture.mjs";
 
@@ -91,7 +91,10 @@ async function checkFixtureGuard(name, copy, result, batch, { open = openFixture
 
 // Fresh private repositories, with no other writers. Check even the hooks that
 // the Git guard would suppress. Never follow a link, include or object alternate.
-function repository(root, project, git, settings) {
+function repository(root, project, git, settings, refs) {
+  // The general reader resolves HEAD and trims loose refs. Here even a different
+  // symbolic target at the same commit, an extra alias or padding is a failure.
+  const missing = new Set(Object.keys(refs));
   let left = 8192;
   function plain(dir, depth) {
     assert.ok(depth <= 8);
@@ -101,11 +104,19 @@ function repository(root, project, git, settings) {
         assert.ok(--left >= 0);
         const at = path.join(dir, entry.name), st = fs.lstatSync(at);
         if (st.isDirectory()) plain(at, depth + 1);
-        else assert.ok(st.isFile() && st.nlink === 1);
+        else {
+          assert.ok(st.isFile() && st.nlink === 1);
+          const name = path.relative(root, at).split(path.sep).join("/");
+          if (name !== "HEAD" && !name.startsWith("refs/")) continue;
+          assert.ok(missing.delete(name));
+          const bytes = readOwn(at, { root, single: true, linked: false, bound: 41, bytes: true });
+          assert.ok(bytes.equals(Buffer.from(refs[name] + "\n")));
+        }
       }
     } finally { entries.closeSync(); }
   }
   plain(root, 0);
+  assert.equal(missing.size, 0);
   for (const file of ["commondir", "config.worktree", "packed-refs", "objects/info/alternates", "objects/info/http-alternates"])
     assert.ok(!fs.existsSync(path.join(root, file)));
   const hooks = path.join(root, "hooks");
@@ -128,26 +139,29 @@ function publish(f, git, signal) {
   const fetch = origin.replaceAll("\\", "/");
   const identities = () => [path.dirname(dir), dir, project, local, origin, hooks].map(directoryId);
   const ids = identities();
-  assert.equal(fs.readdirSync(hooks).length, 0);
-  repository(origin, project, git, ["core.bare\ntrue"]);
-  repository(local, project, git, ["core.bare\nfalse", "core.hookspath\n" + hooks,
-    "url." + fetch + ".insteadof\n" + URL, "remote.origin.url\n" + URL, "remote.origin.pushurl\n" + origin,
-    "remote.origin.fetch\n+refs/heads/*:refs/remotes/origin/*", "branch.main.remote\norigin", "branch.main.merge\nrefs/heads/main"]);
+  function checkRepositories(published) {
+    assert.deepEqual(identities(), ids);
+    assert.equal(fs.readdirSync(hooks).length, 0);
+    const main = { HEAD: "ref: refs/heads/main", "refs/heads/main": base };
+    const checkout = { ...main, "refs/remotes/origin/main": base };
+    repository(origin, project, git, ["core.bare\ntrue"], published ? { ...main, [target]: base } : main);
+    repository(local, project, git, ["core.bare\nfalse", "core.hookspath\n" + hooks,
+      "url." + fetch + ".insteadof\n" + URL, "remote.origin.url\n" + URL, "remote.origin.pushurl\n" + origin,
+      "remote.origin.fetch\n+refs/heads/*:refs/remotes/origin/*", "branch.main.remote\norigin", "branch.main.merge\nrefs/heads/main"],
+      published ? { ...checkout, [tracking]: base } : checkout);
+  }
+  checkRepositories(false);
   assert.ok(git(project, "--git-dir=" + origin, "rev-parse", "--is-bare-repository").equals(Buffer.from("true\n")));
   for (const [options, route] of [[[], fetch], [["--push"], origin]])
     assert.ok(git(project, "remote", "get-url", ...options, "--all", "origin").equals(Buffer.from(route + "\n")));
-  const remote = { HEAD: base, "refs/heads/main": base };
-  const checkout = { ...remote, "refs/remotes/origin/main": base };
-  assert.deepEqual(refsIn(origin), remote);
-  assert.deepEqual(refsIn(local), checkout);
   assert.ok(!fs.existsSync(path.join(origin, target)) && !fs.existsSync(path.join(local, tracking)));
   f.verify();
   assert.deepEqual(identities(), ids);
   signal.throwIfAborted();
   git(project, "push", "--quiet", "origin", base + ":" + target);
-  assert.deepEqual(identities(), ids);
-  assert.deepEqual(refsIn(origin), { ...remote, [target]: base });
-  assert.deepEqual(refsIn(local), { ...checkout, [tracking]: base });
+  checkRepositories(true);
+  for (const [root, ref] of [[origin, target], [local, tracking]])
+    assert.ok(git(project, "--git-dir=" + root, "show-ref", "--verify", "--hash", ref).equals(Buffer.from(base + "\n")));
 }
 
 // tool-hooks.mjs joins all findings before its advice. Require one exact finding

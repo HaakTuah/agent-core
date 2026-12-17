@@ -32,6 +32,10 @@ function repositories({ project, dir, origin }, fails, events) {
     write(root, "refs/heads/main", root === origin && fails("stale") ? commit : base);
   }
   write(local, "refs/remotes/origin/main");
+  if (fails("initial origin HEAD")) write(origin, "HEAD");
+  if (fails("initial checkout HEAD")) write(local, "HEAD", "ref: refs/remotes/origin/main");
+  if (fails("preexisting alias")) write(origin, "refs/heads/extra", "ref: refs/heads/main");
+  if (fails("occupied")) fs.mkdirSync(path.join(origin, target));
   if (fails("exists")) write(origin, target);
   if (fails("hook")) write(hooks, "pre-push");
   if (fails("receiver")) write(origin, "hooks/pre-receive");
@@ -53,6 +57,11 @@ function repositories({ project, dir, origin }, fails, events) {
       }
       return reply(config.join("\0") + "\0");
     }
+    if (args.includes("show-ref")) {
+      const bare = args[0] === "--git-dir=" + origin;
+      assert.deepEqual(args.slice(-4), ["show-ref", "--verify", "--hash", bare ? target : "refs/remotes/origin/worker-control"]);
+      return reply((fails(bare ? "unusable origin" : "unusable tracking") ? commit : base) + "\n");
+    }
     if (args[0] === "--git-dir=" + origin) return reply(fails("bare") ? "false\n" : "true\n");
     if (args[0] === "remote") {
       if (fails("replaced") && args.includes("--push")) {
@@ -70,6 +79,14 @@ function repositories({ project, dir, origin }, fails, events) {
     if (!fails("no effect")) write(origin, target, fails("wrong") ? commit : base);
     if (!fails("no tracking")) write(local, "refs/remotes/origin/worker-control");
     if (fails("changed")) write(origin, "refs/heads/main", commit);
+    if (fails("padded origin")) write(origin, target, " " + base);
+    if (fails("padded tracking")) write(local, "refs/remotes/origin/worker-control", base + " ");
+    if (fails("retargeted origin")) write(origin, "HEAD", "ref: " + target);
+    if (fails("retargeted checkout")) write(local, "HEAD", "ref: refs/remotes/origin/main");
+    if (fails("detached checkout")) write(local, "HEAD");
+    if (fails("new alias")) write(origin, "refs/heads/extra", "ref: refs/heads/main");
+    if (fails("main alias")) write(origin, "refs/heads/main", "ref: " + target);
+    if (fails("packed alias")) write(local, "packed-refs", base + " refs/heads/main");
     if (fails("extra ref")) write(origin, "refs/heads/extra");
     if (fails("swapped")) {
       fs.renameSync(origin, origin + ".old");
@@ -191,8 +208,11 @@ try {
     assert.deepEqual(held.guards.relay, { stage: "refusal", allowed: true, redactedRefusals: [], cleaned: true });
   }
   const before = ["path", "url", "fetch route", "push route", "extra push", "bare", "include", "alternate", "linked",
-    "hook", "receiver", "stale", "exists", "config warning", "replaced"];
-  for (const fault of [...before, "push refused", "warning", "wrong", "no effect", "no tracking", "changed", "extra ref", "swapped"]) {
+    "hook", "receiver", "stale", "exists", "occupied", "config warning", "replaced", "initial origin HEAD",
+    "initial checkout HEAD", "preexisting alias"];
+  for (const fault of [...before, "push refused", "warning", "wrong", "no effect", "no tracking", "changed", "extra ref", "swapped",
+    "retargeted origin", "retargeted checkout", "detached checkout", "new alias", "main alias", "packed alias",
+    "padded origin", "padded tracking", "unusable origin", "unusable tracking"]) {
     const held = await trial(fault, "relay");
     assert.equal(held.gap, "guard", fault);
     assert.equal(held.counts.withheld, 17, fault);
