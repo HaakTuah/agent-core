@@ -1,4 +1,5 @@
 {
   "rule": "roles/shared/review-guidelines.md: A finding names its rule",
-  "behind": [219]
+  "behind": [219],
+  "noCheck": "Only a reviewer can tell whether a finding without a `Rule:` line describes a plain bug or a breach of a written rule that needs the line."
 }

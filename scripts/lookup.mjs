@@ -43,7 +43,7 @@ import { reach } from "./reach.mjs";
 import { copyAside, projectAt } from "./core-path.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { asShown, guard, saysMend } from "./mend.mjs";
-import { lockVersionWrong } from "./npm-lock.mjs";
+import { EDGE_KINDS as KINDS, NPM_NAME, npmEntries } from "./npm-lock.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -56,9 +56,6 @@ const NPM = "https://registry.npmjs.org/";
 const registryOf = (nuget) => `${nuget ? "NuGet" : "the npm"} registry`;
 const NUGET = "https://api.nuget.org/v3/registration5-gz-semver2/";
 const NUGET_PAGES = 100;
-// (a name as npm's registry gives one, an old one in capitals too: at most a scope and a name, nothing an address reads)
-const NPM_NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/iu;
-const KINDS = ["dependencies", "optionalDependencies", "peerDependencies"];
 // (any sign-in cut out before the text is cut short, so an "@" past the cut still ends it: floor rule 1)
 export const said = (value) => asShown(noSignInWhole(String(value)).slice(0, 200));
 const day = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -73,9 +70,7 @@ function parsed(text, lockPath) {
 
 /** The packages of an npm lock file's text that npm's registry gives: each { name, version, path, direct, brings }. */
 export function npmPackages(text, lockPath) {
-  const lock = parsed(text, lockPath), packages = lock?.packages, wrong = lockVersionWrong(lock, lockPath);
-  if (wrong) throw new Error(wrong);
-  if (!packages || typeof packages !== "object" || Array.isArray(packages)) throw new Error(ownMend`${lockPath} holds no "packages". Mend: write it anew with npm, version 7 or later: its install, given --package-lock-only`);
+  const packages = npmEntries(lockPath, () => text);
   const own = new Set(Object.keys(packages).filter((p) => !lockInstalled(p)));
   // (what the project's own packages ask for, their development dependencies too, it names itself; what an installed
   // package asks for, its development dependencies left out, it brings)

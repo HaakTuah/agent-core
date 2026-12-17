@@ -1,18 +1,20 @@
 // A launcher can call observation() directly, or pass one { source, expectedId, snapshot } to
 // session-cost.mjs --usage. Use the id the launcher intended independently of the response. Each
-// source is an alternative snapshot of one session. Replace it on refresh, never sum observations.
+// report replaces the last. A file selection alone cannot identify the session or prove completeness.
 // Only the normalised token counts and source are public. Group settings stay with the launcher.
+import { MIB } from "./own-read.mjs";
 import { parseBounded } from "./guards.mjs";
 import { duplicateKeys } from "./json-keys.mjs";
 
 const sources = new Map([
   ["codex-thread", "Codex thread"],
   ["codex-account", "Codex thread estimate"],
-  ["ccusage-codex", "ccusage Codex session"],
-  ["ccusage-claude", "ccusage Claude session"],
+  ["ccusage-codex", "ccusage Codex"],
+  ["ccusage-claude", "ccusage Claude"],
 ]);
+const fromFiles = source => source.startsWith("ccusage-");
 const fields = ["input", "read", "written", "output", "reasoning", "total"];
-const id = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u;
+export const SESSION = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u;
 const count = n => Number.isSafeInteger(n) && n >= 0;
 export { count as tokenCount };
 const known = n => n !== null;
@@ -105,8 +107,12 @@ function selected(s, expected, claude) {
 function measured(group, claude) {
   const read = group.read || null, written = group.written || null;
   const complete = known(read) && known(written);
-  if (claude) return { ...group, read, written, input: complete ? group.input : null, total: complete ? group.total : null };
-  return { ...group, read, written, reasoning: group.reasoning || null, fresh: complete ? group.fresh : null,
+  if (claude) {
+    const input = complete && group.fresh ? group.input : null;
+    return { ...group, read, written, fresh: group.fresh || null, output: group.output || null,
+      input, total: input && group.output ? group.total : null };
+  }
+  return { ...group, read, written, reasoning: group.reasoning || null, fresh: complete && group.fresh ? group.fresh : null,
     input: group.input || null, output: group.output || null };
 }
 
@@ -122,12 +128,12 @@ function combine(groups) {
 export function observation(envelope) {
   if (!only(envelope, ["source", "expectedId", "snapshot"])) return null;
   const { source, expectedId, snapshot } = envelope;
-  if (!sources.has(source) || typeof expectedId !== "string" || !id.test(expectedId) || !object(snapshot)) return null;
+  if (!sources.has(source) || typeof expectedId !== "string" || !SESSION.test(expectedId) || !object(snapshot)) return null;
   const groups = groupsOf(source, expectedId, snapshot);
   if (!groups.length || groups.some(g => !g || !valid(g))) return null;
   const counts = combine(groups);
   if (!counts) return null;
-  if (!source.startsWith("ccusage-")) return { source, groups, counts };
+  if (!fromFiles(source)) return { source, groups, counts };
   return selectedObservation(source, snapshot, groups, counts);
 }
 
@@ -139,51 +145,68 @@ function selectedObservation(source, snapshot, groups, counts) {
   if (source === "ccusage-claude" && counts.total !== snapshot.totalTokens) return null;
   const reported = groups.map(g => measured(g, source === "ccusage-claude"));
   const measuredCounts = combine(reported);
-  return measuredCounts && { source, groups: reported, counts: measuredCounts };
+  // Even positive sums can hide omitted rows or counters within a model. No top-level
+  // groups or counts for callers that need measurements of the intended session.
+  return measuredCounts && { source, selection: { groups: reported, counts: measuredCounts } };
 }
 
-export const PREFIX = "Observed tokens (";
-const heading = source => PREFIX + sources.get(source) + "):";
-// The prefix alone also opens ordinary prose. Reserve a known heading or the report's field list.
-const headings = [...sources.keys()].map(heading);
-export const snapshotLine = line => line.startsWith(PREFIX) &&
-  (headings.some(title => line.startsWith(title)) || line.includes("): input "));
-const render = (source, counts) => heading(source) + " " +
-  fields.map(k => k + " " + (counts[k] ?? "unknown")).join(", ") + ".";
+const observed = "Observed tokens (", selectedPrefix = "Selected tokens (";
+const historical = source => observed + sources.get(source) + (fromFiles(source) ? " session" : "") + "):";
+const heading = source => fromFiles(source) ?
+  selectedPrefix + sources.get(source) + ", session and completeness unverified):" : historical(source);
+const headings = new Map();
+for (const source of sources.keys()) {
+  headings.set(heading(source), source);
+  headings.set(historical(source), source);
+}
 
-export function usageLine(text) {
+// Reserve known headings and malformed lists, leaving ordinary prose alone.
+export const snapshotLine = line => (line.startsWith(observed) || line.startsWith(selectedPrefix)) &&
+  ([...headings.keys()].some(title => line.startsWith(title)) || line.includes("): input "));
+const render = (source, counts, title = heading(source)) => title + " " +
+  fields.map(k => (k === "total" && title.startsWith(selectedPrefix) ? "subtotal" : k) +
+    " " + (counts[k] ?? "unknown")).join(", ") + ".";
+
+export function usageJson(text) {
+  if (typeof text !== "string" || Buffer.byteLength(text) > MIB) return null;
   try {
     const parsed = parseBounded(text);
-    if (duplicateKeys(text).length) return "";
-    const found = observation(parsed);
-    return found ? render(found.source, found.counts) : "";
-  } catch { return ""; }
+    return duplicateKeys(text).length ? null : parsed;
+  } catch { return null; }
 }
 
-function reportedCounts(source, counts) {
+export const observationLine = found => found ? render(found.source, (found.selection ?? found).counts) : "";
+export const usageLine = text => observationLine(observation(usageJson(text)));
+
+function claudeCounts({ input, read, written, output, total }, legacy) {
+  const cached = known(read) && known(written);
+  if (legacy) return known(output) && known(input) === cached && known(total) === cached;
+  return output !== 0 && (!known(input) || cached && input > read + written) &&
+    known(total) === (known(input) && known(output));
+}
+
+function reportedCounts(source, counts, legacy) {
   const { input, read, written, output, reasoning, total } = counts;
   if (source === "codex-account") return written === null && reasoning === null;
   if (source === "codex-thread") return [input, read, output, reasoning, total].every(count);
   if (read === 0 || written === 0) return false;
-  if (source === "ccusage-claude") {
-    const complete = known(read) && known(written);
-    return reasoning === null && known(output) && known(input) === complete && known(total) === complete;
-  }
+  if (source === "ccusage-claude") return reasoning === null && claudeCounts(counts, legacy);
   return known(total) && ![input, output, reasoning, total].includes(0) &&
     (known(input) || [read, written].every(v => !known(v))) && (known(output) || !known(reasoning));
 }
 
-// A public report has no id or answer count. Count its presence once, never as a PR allocation.
-export function observedLine(line) {
-  if (!line.startsWith(PREFIX) || line.length > 256) return false;
+// Description checks also accept explicitly qualified selections and their historical
+// spelling. Neither can establish coverage of the intended session.
+export function observedLine(line, { includeSelections = false } = {}) {
+  if (line.length > 256) return false;
   const [title, list] = line.slice(0, -1).split("): ");
-  const source = [...sources].find(([, name]) => title === PREFIX + name)?.[0];
-  if (!source || !list) return false;
+  const key = title + "):", source = headings.get(key);
+  if (!source || !list || !includeSelections && fromFiles(source)) return false;
   const parts = list.split(", ");
   const counts = Object.fromEntries(fields.map((k, i) => {
     const value = parts[i]?.split(" ")[1];
     return [k, value === "unknown" ? null : Number(value)];
   }));
-  if (!valid(counts) || render(source, counts) !== line) return false;
-  return reportedCounts(source, counts);
+  if (!valid(counts) || render(source, counts, key) !== line) return false;
+  return reportedCounts(source, counts, key === historical(source));
 }

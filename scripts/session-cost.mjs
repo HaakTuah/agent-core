@@ -3,8 +3,10 @@
 // No private tally is read, written or removed. Claude context and marked helper readings remain
 // separate opt-in operations. They have no equivalent in a selected session aggregate.
 //
+//   node core/scripts/session-cost.mjs
+//        current native thread report from the launcher (current-usage.mjs)
 //   node core/scripts/session-cost.mjs --usage
-//        one selected report on stdin (usage.mjs). No arguments keeps the old missing-line path.
+//        one selected report on stdin (usage.mjs)
 //   node core/scripts/session-cost.mjs --helper <mark>
 //        a helper's own line, from the one record whose brief holds the whole mark (a reviewer's: #2463), with
 //        complete and consistent counts; no tally kept
@@ -20,7 +22,8 @@ import os from "node:os";
 import path from "node:path";
 import { MIB, inputText, ownText } from "./own-read.mjs";
 import { duplicateKeys } from "./json-keys.mjs";
-import { tokenCount, usageLine } from "./usage.mjs";
+import { currentUsage } from "./current-usage.mjs";
+import { SESSION, observationLine, tokenCount, usageLine } from "./usage.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -30,7 +33,6 @@ guardProcess();
 export const FIELDS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"];
 export const FAMILIES = ["fable", "mythos", "opus", "sonnet", "haiku"];
 
-const SESSION = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const NAMES = FAMILIES.map((name) => name[0].toUpperCase() + name.slice(1));
 const familyOf = model => {
   const lower = model.toLowerCase();
@@ -245,9 +247,14 @@ export function helperRecord(home, session, mark) {
 
 if (started(import.meta.url)) {
   try {
-    const home = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude");
+    // The explicit context reader can start git. It never needs a launcher snapshot.
+    if (process.argv.length !== 2) delete process.env.AGENT_CORE_USAGE;
+    const home = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude");
     const at = process.argv.indexOf("--condenses"), given = process.argv[at + 1] ?? "", helper = process.argv.indexOf("--helper");
-    if (process.argv.includes("--usage")) {
+    if (process.argv.length === 2) {
+      const out = observationLine(currentUsage());
+      if (out) console.log(out);
+    } else if (process.argv.includes("--usage")) {
       const out = process.argv.length === 3 && usageLine(inputText({ bound: MIB }));
       if (out) console.log(out);
     } else if (helper >= 0) {
@@ -256,7 +263,7 @@ if (started(import.meta.url)) {
         console.error(ownMend`FAIL: --helper needs the mark its brief gave it after it, 6 to 80 letters, digits, dots, dashes or underscores. Mend: give that mark, as review-2481-c4ddc68`);
         process.exitCode = 2;
       } else {
-        const out = line(cost([helperRecord(home, process.env.CLAUDE_CODE_SESSION_ID, mark)]));
+        const out = line(cost([helperRecord(home(), process.env.CLAUDE_CODE_SESSION_ID, mark)]));
         if (out) console.log(out);
       }
     } else if (at >= 0 && !process.argv.includes("--context")) {
@@ -270,7 +277,7 @@ if (started(import.meta.url)) {
         console.error(ownMend`FAIL: --condenses ${given} leaves too little room for the hand-over mark, which sits ${n(MARGIN)} below it and may not fall under ${n(MIN_MARK)}. Mend: give where the session's tool shows it condenses, at ${n(MIN_MARK + MARGIN)} or more, or leave --condenses out for the mark of ${n(MARK)}`);
         process.exitCode = 2;
       } else {
-        const now = context(ownRecord(home, process.env.CLAUDE_CODE_SESSION_ID));
+        const now = context(ownRecord(home(), process.env.CLAUDE_CODE_SESSION_ID));
         const shown = at >= 0 ? Number(given) : 0, viaVariable = variablePoint(process.env, shown), point = setPoint() || viaVariable;
         // (the settings' point is set aside where the session's tool shows it condenses past it: it does not condense there)
         if (now) console.log(contextLine(now, markOf(at >= 0 ? shown : undefined), shown > point && !viaVariable ? 0 : point));

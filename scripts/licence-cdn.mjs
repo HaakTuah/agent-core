@@ -1,8 +1,11 @@
+// Last line: yes
+// Done: Identify the exact script sources below and withhold an earlier omission when a base package identity is unreadable.
 // The scripts a page loads from a content network by an address that names an npm package at its exact version, for
 // the licence scan (licence-scan.mjs, beside this file): floor/topics/dependencies.md, "Code of another publisher is
 // named in a lock file" (#701). It reads only that form, and guesses nothing: a range, a tag, no version, a host not
 // listed here and a name a network gives that no registry names exactly (cdnjs's) are left to the review. Node's own
-// modules only (none).
+// modules only.
+import { NPM_NAME } from "./npm-lock.mjs";
 import { attribute, attributesOf, scriptStarts } from "./licence-pages.mjs";
 
 // (host, then what stands before the package's name in the path: jsDelivr serves other registries too, npm's under /npm/)
@@ -57,14 +60,26 @@ export function cdnScripts(text) {
   return [...found.values()];
 }
 
+// An earlier omission needs readable identities. Local packages can have no version, and
+// npm records a workspace link with just its target. Neither names a registry package here.
+function readable(entry, tail, packages) {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+  if (tail === null) return true;
+  if (entry.link !== undefined) return entry.link === true && typeof entry.resolved === "string" &&
+    entry.resolved !== "" && Object.hasOwn(packages, entry.resolved) && entry.version === undefined;
+  if (entry.name !== undefined && (typeof entry.name !== "string" || !NPM_NAME.test(entry.name))) return false;
+  return typeof entry.version === "string" && VERSION.test(entry.version);
+}
+
 /** The packages the lock files' `packages` (npm's form, each a map of "node_modules/<name>" to its entry) name, as a set
- *  of "name@version", built once: a nested entry names its own package, and an alias (an entry whose own "name" is
- *  another package's) names that other package, not the key's. */
-export function named(locks) {
+ *  of "name@version", built once. A nested entry names its own package. An alias never proves
+ *  its key's identity. When asked for evidence of a prior omission, return null on an unreadable entry. */
+export function named(locks, { evidence = false } = {}) {
   const set = new Set();
   for (const packages of locks) for (const [k, v] of Object.entries(packages ?? {})) {
     const at = k.lastIndexOf("node_modules/"); // (a key's own name follows its last, which starts the key or follows a "/")
     const tail = at >= 0 && (at === 0 || k[at - 1] === "/") ? k.slice(at + 13) : null;
+    if (evidence && !readable(v, tail, packages)) return null;
     if (tail !== null && typeof v?.version === "string" && (v.name === undefined || v.name === tail)) set.add(`${tail}@${v.version}`);
   }
   return set;
