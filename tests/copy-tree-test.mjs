@@ -61,7 +61,7 @@ write("words/items-001.md", "the owner's own words\n");
 const testSupport = ["tests/npm-lock-access.mjs", "tests/pure-sync-fixture.mjs",
   "tests/worker-reads.mjs", "tests/qualify-local-fixture.mjs", "tests/agent-tools-work.mjs",
   "tests/worker-pilot.mjs", "tests/worker-batch.mjs", "tests/worker-fixture.mjs",
-  "tests/worker-transport.mjs", "tests/worker-receipt.mjs", "tests/worker-guard.mjs"];
+  "tests/worker-transport.mjs", "tests/worker-receipt.mjs", "tests/worker-guard.mjs", "tests/worker-turn.mjs"];
 for (const file of testSupport) write(file, "core only\n");
 write("tests/one-test.mjs", "the core's own tests\n");
 write("core-changes/rules.md", "core only\n");

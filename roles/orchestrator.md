@@ -98,22 +98,23 @@ record, else any eligible tool.
   bound to it.
   - It first checks that the session cleaned up and does so for one that could not.
   - Never deleted; never one the owner works in or that waits only on the owner's yes.
-- **A new lane only where it merges sooner**. By default every coordinator builds authorised independent
-  lines concurrently when faster at equal or better quality and no higher expected total cost. Respect owner
+- **A new lane only where it merges sooner**. By default all coordinators build authorised independent
+  lines concurrently if faster at equal or better quality and no higher expected total cost. Respect owner
   preferences, capabilities and merge order (`tasks/planning.md`).
-  - Each wake, check drafts for work left, dependencies, holds and reusable proof. Act on each. Promote
-    deliveries as room allows, never their components. Never wait for ready-only checks or to fill a group.
-    Advance reviews, fixes and merges alongside builds (`tasks/reviews.md`, `tasks/hosts.md`). Keep every gate.
-  - Before each start use `core/scripts/new-lane.mjs --repo owner/name` per its header. Forecast demand at
-    review, CI and merge on arrival. Count all starts including exceptions, one merge per delivery.
-    Compare likewise on other hosts. Record evidence and verdict in the lease.
-  - The one condition that changes it is a hold (`hold`, unread inventory or the look's ready wait past the
-    mark under `tasks/test-runs.md`). Delay only the affected operation. Continue active work. Prioritise
-    urgent defects even under the look's hold, recording the harm. A throughput or dependency fix may pass
-    a long line for a specific PR, never that hold. Each start needs room. If full, free discretionary
-    capacity first, record what stopped and reassess.
-  - While the cleaning issue stands, aim to give it most lines in debt, a quarter while paying down
-    (`tasks/cleaning.md`). Never delay an owner request for that share. Reason: stale work repeats checks.
+  - Each wake, act on drafts' remaining work, dependencies, holds and reusable proof. Promote deliveries
+    as room allows, never components. Never wait for ready-only checks or to fill a group. Advance reviews,
+    fixes and merges alongside builds (`tasks/reviews.md`, `tasks/hosts.md`). Keep all gates.
+  - After each start, hold or completion try the next independent line while capacity remains, even during
+    CI. Do not wait for a merge or wake. Forecast each start per `core/scripts/new-lane.mjs` (see
+    `--next`), likewise on other hosts. Count review, CI and merge demand on arrival, exceptions included,
+    one merge per delivery. Log evidence and verdicts in the lease. Report material idle capacity and why.
+  - The one condition that changes it is a hold (`hold`, unread inventory or ready wait past the look's
+    mark in `tasks/test-runs.md`). Delay only that operation. Continue active work. Prioritise urgent
+    defects even under the look's hold, recording harm. A throughput or dependency fix may pass a long
+    line for a specific PR, never that hold. Each start needs room. If full, free discretionary capacity,
+    record what stopped and reassess.
+  - Aim to give a standing cleaning issue most lines in debt, a quarter while paying down
+    (`tasks/cleaning.md`). Never delay owner requests for it. Reason: stale work repeats checks.
     Held in part by `core/scripts/new-lane.mjs`. Nothing checks estimates or compliance.
 - **One queue-only pull request at a time** (#1413, point 7). By default the orchestrator keeps open at most one pull
   request that changes the *progress file* alone, adding each new line to it. Nothing changes it. It does not mean a

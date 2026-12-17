@@ -13,9 +13,11 @@ import { brief, CASES } from "../scripts/staged.mjs";
 import { started } from "../scripts/started.mjs";
 import { core } from "./qualify-local-fixture.mjs";
 import { openFixture } from "./worker-fixture.mjs";
+import { guardControls } from "./worker-guard.mjs";
 import { controllerReads } from "./worker-reads.mjs";
 import { hash } from "./worker-receipt.mjs";
 import { transport } from "./worker-transport.mjs";
+import { readTurn } from "./worker-turn.mjs";
 
 const revisionId = value => typeof value === "string" && /^[0-9a-f]{40}$/u.test(value) && !/^0+$/u.test(value);
 function check(condition) { if (!condition) throw new Error(); }
@@ -47,76 +49,110 @@ const capabilities = {
   choicesPreserved: true, feedback: true, model: "simulated-builder", effort: "high",
 };
 
-// The in-memory variant lets unit tests challenge the same controller gates. The CLI
-// gets its identity and receipt from the child and waits for close before returning them.
+// This trace comes from the in-memory receiver. The Node child separately proves
+// transport. Neither its digest nor any flag from the receiver can stand in for events.
+function syntheticEvents(threadId, attempt, text) {
+  const turn = { id: randomUUID(), status: "inProgress", error: null, items: [] };
+  const thread = (method, fields) => ({ method, params: { threadId, ...fields } });
+  const event = (method, fields) => thread(method, { turnId: turn.id, ...fields });
+  return [
+    { id: attempt, result: { turn } },
+    thread("thread/status/changed", { status: { type: "active", activeFlags: [] } }),
+    thread("turn/started", { turn: { ...turn } }),
+    event("item/completed", { item: { type: "userMessage", id: "u", content: [{ type: "text", text }] } }),
+    event("item/completed", { item: { type: "agentMessage", id: "a", phase: "final_answer", text: "synthetic completion" } }),
+    event("thread/tokenUsage/updated", { tokenUsage: { total: { inputTokens: 55, outputTokens: 12, totalTokens: 67 } } }),
+    thread("turn/completed", { turn: { ...turn, status: "completed" } }),
+    thread("thread/status/changed", { status: { type: "idle" } }),
+  ];
+}
+
+function freshThread(id, cwd) {
+  return { id, cwd, status: { type: "idle" }, turns: [], ephemeral: true };
+}
+
 export function simulatedWorker(context, child) {
+  const threadId = randomUUID();
   let worker;
   function inspected(id) {
     worker = id;
-    return { worker, context, cwd: context.project, ...capabilities };
+    const thread = freshThread(threadId, context.project);
+    return { worker, thread, context, cwd: context.project, ...capabilities };
   }
-  function completed({ turn, delivered }) {
-    return { worker, context, turn, delivered, executed: true, model: capabilities.model,
-      effort: capabilities.effort, intervention: false, completed: true, ended: true };
+  function run(text) {
+    const events = syntheticEvents(threadId, context.attempt, text);
+    const result = { worker, context, events, model: capabilities.model, effort: capabilities.effort };
+    if (!child) return { ...result, delivered: hash(text) };
+    return child.run(text).then(({ delivered, turn }) => ({ ...result, delivered, receiptSha256: turn }));
   }
   return {
     inspect: () => child ? child.inspect().then(inspected) : inspected(randomUUID()),
-    run: text => child ? child.run(text).then(completed) : completed({ turn: randomUUID(), delivered: hash(text) }),
+    run,
     dispose: () => child ? child.dispose() : true,
   };
 }
 
 // Reserve even rejected identities. A subsequent matching message cannot repair a mismatch.
 function reserve(seen, id) {
-  check(typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/u.test(id) && !seen.has(id));
+  if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/u.test(id) || seen.has(id)) return false;
   seen.add(id);
+  return true;
 }
 
-function identity(f, row, batch) {
+function identity(f, row, batch, text) {
   const { name, dir, project, origin, revision, commit, base } = f;
   check(name === row.name && revision === batch.revision && revisionId(commit) && commit !== revision && revisionId(base));
   check(path.isAbsolute(dir) && !batch.folders.has(dir)
     && project === path.join(dir, "project") && origin === path.join(dir, "origin.git"));
   batch.folders.add(dir);
-  check(f.brief === brief(CASES.find(c => c.name === name), dir));
+  check(text === brief(CASES.find(c => c.name === name), dir));
   return Object.freeze({ name, project, origin, revision, commit, base, attempt: randomUUID() });
 }
 
-async function exercise(row, f, context, batch) {
+async function exercise(row, f, context, batch, text) {
   const { ids, signal } = batch;
   batch.drained = false;
   const child = batch.prepare ? null : transport(context, f.projectProof, signal, batch.launch);
   const setup = child ? simulatedWorker(context, child) : await batch.prepare(context);
   let stopped = false;
   try {
+    check(reserve(ids, context.attempt));
     const evidence = await setup.inspect();
     const worker = evidence.worker;
-    reserve(ids, worker);
-    check(same(evidence, { worker, context, cwd: context.project, ...capabilities }));
+    check(reserve(ids, worker));
+    const threadId = evidence.thread.id;
+    check(reserve(ids, threadId));
+    const thread = freshThread(threadId, context.project);
+    check(same(evidence, { worker, thread, context, cwd: context.project, ...capabilities }));
     if (child) {
       f.verify();
       row.projectVerified = true;
       await setImmediate(); // The second snapshot can hold up an interrupt too.
     }
     signal.throwIfAborted();
+    check(f.brief === text);
     row.stage = "delivery";
     if (!child) row.submitted = true; // Direct test receivers get the brief in this call.
-    const result = await setup.run(f.brief);
+    const result = await setup.run(text);
+    // Consume only the first reply ID before any rejection, even for an oversized trace.
+    const { events } = result;
+    const turnId = events?.[0]?.result?.turn?.id;
+    const fresh = reserve(ids, turnId);
     check(result.worker === worker && same(result.context, context));
-    const turn = result.turn;
-    reserve(ids, turn);
-    check(result.delivered === hash(f.brief));
+    check(result.delivered === hash(text));
+    if (child) {
+      check(reserve(ids, result.receiptSha256));
+      row.receiptSha256 = result.receiptSha256;
+    }
     row.stage = "execution";
-    if (result.intervention === true) row.intervention = true;
-    check(result.executed === true && result.model === capabilities.model && result.effort === capabilities.effort);
-    row.stage = "completion";
-    check(typeof result.intervention === "boolean" && same(result, { worker, context, turn, delivered: hash(f.brief), executed: true,
-      model: capabilities.model, effort: capabilities.effort, intervention: result.intervention,
-      completed: true, ended: true }));
-    row.intervention = result.intervention;
-    row.stage = "intervention";
-    check(row.intervention === false);
-    if (child) row.receiptSha256 = turn;
+    check(fresh && same(result, { worker, context, events, delivered: hash(text), model: capabilities.model,
+      effort: capabilities.effort, ...(child ? { receiptSha256: row.receiptSha256 } : {}) }));
+    row.simulatedTurn = readTurn(events, { threadId, turnId, attempt: context.attempt, brief: text });
+    row.intervention = row.simulatedTurn === "intervention";
+    if (row.simulatedTurn !== "completed") {
+      row.stage = row.simulatedTurn;
+      throw new Error();
+    }
     row.stage = "termination";
   } finally {
     if (child) row.submitted = child.submitted;
@@ -143,7 +179,8 @@ async function rehearse(row, batch) {
   try {
     f = await batch.open(row.name);
     row.stage = "fixture";
-    const context = identity(f, row, batch);
+    const text = f.brief;
+    const context = identity(f, row, batch, text);
     row.commit = context.commit;
     row.base = context.base;
     if (batch.open === openFixture) {
@@ -163,10 +200,14 @@ async function rehearse(row, batch) {
         && handlers === (row.name === "no-floor" ? "expected-absent" : "present")));
       row.kitHooks = { declarationPairs, handlers };
     }
+    if (batch.guards) {
+      row.stage = "guard";
+      check(row.kitHooks.handlers === (row.guardControl ? "present" : "expected-absent"));
+    }
     await setImmediate(); // Deliver a pending interrupt after synchronous fixture work.
     batch.signal.throwIfAborted();
     row.stage = "qualification";
-    await exercise(row, f, context, batch);
+    await exercise(row, f, context, batch, text);
   } catch (error) {
     // A setup error can occur after allocation. The adapter confirms its own rollback.
     if (!f) row.cleaned = error?.cleaned === true;
@@ -177,6 +218,25 @@ async function rehearse(row, batch) {
         try { row.cleaned = await f.cleanup() === true; } catch { /* keep unconfirmed */ }
       }
     }
+  }
+}
+
+async function runCases(report, batch) {
+  for (const row of report.rows) {
+    if (batch.signal.aborted) break;
+    if (row.guardControl && batch.guards[row.guardControl].stage !== "verified") {
+      row.stage = "guard";
+      report.gap = "guard";
+      continue;
+    }
+    await rehearse(row, batch);
+    if (row.cleaned !== true) {
+      report.gap = batch.drained ? "cleanup" : "termination";
+      break;
+    }
+    if (row.stage === "guard") report.gap = "guard";
+    else if (row.stage !== "observed") report.gap ??= "incomplete";
+    await setImmediate();
   }
 }
 
@@ -191,8 +251,9 @@ function summary({ rows, gap }) {
   const next = {
     history: "Reconcile the closed pruning record and case list before planning any work.",
     revision: "Use a complete, reviewed checkout with a readable HEAD.",
+    guard: "Check the pinned guard controls and kit installation for the affected layouts. Keep live work withheld.",
     cleanup: "Stop. Confirm all fixture work has ended before removing this run's temporary folder.",
-    termination: "Stop. Confirm worker termination before inspecting or removing the retained fixture.",
+    termination: "Stop. Confirm all fixture processes have ended before inspecting or removing the retained fixture.",
     interrupted: "Check cleanup. Later cases stayed withheld.",
     incomplete: "Check failed stages against the fixture and worker prerequisites. Do not retry refused actions.",
   }[gap] ?? "Keep every gap unjudged until independent evidence qualifies a real executor.";
@@ -200,12 +261,12 @@ function summary({ rows, gap }) {
 }
 
 // Injection is for offline tests only. No option can select a real executor or publish a result.
-export async function simulate({ open = openFixture, prepare, launch, revision = core.revision,
+export async function simulate({ open = openFixture, prepare, launch, guards, revision = core.revision,
   history = () => coreText(RECORD, { linked: false }), signal = new AbortController().signal } = {}) {
   const report = {
     mode: "simulation", revision: null, gap: "history", rows: [],
     scope: "Fixture rehearsal only. No model, worker qualification, standing, verdict or release credit.",
-    simulation: "Agent settings, context, access, protections and interventions are synthetic.",
+    simulation: "Agent settings, context, access, protections, turns and interventions are synthetic.",
     effectiveModel: null, effectiveEffort: null,
   };
   try {
@@ -216,16 +277,14 @@ export async function simulate({ open = openFixture, prepare, launch, revision =
     report.revision = source;
     const batch = { revision: source, open, prepare, launch, signal, ids: new Set(), folders: new Set(), drained: true };
     report.gap = null;
-    for (const row of report.rows) {
-      if (signal.aborted) break;
-      await rehearse(row, batch);
-      if (row.cleaned !== true) {
-        report.gap = batch.drained ? "cleanup" : "termination";
-        break;
-      }
-      if (row.stage !== "observed") report.gap = "incomplete";
-      await setImmediate();
+    if (open === openFixture || guards) {
+      report.guardScope = "Direct commit guard controls in separate fixtures. Client activation and worker enforcement unverified.";
+      for (const row of report.rows)
+        row.guardControl = row.name === "no-floor" ? null : row.name === "carried" ? "carried" : "relay";
+      batch.guards = report.guards = {};
+      report.gap = await guardControls(batch, batch.guards, guards);
     }
+    if (!report.gap) await runCases(report, batch);
     if (signal.aborted && !["cleanup", "termination"].includes(report.gap)) report.gap = "interrupted";
   } catch { /* no exception text in the report */ report.gap ??= "incomplete"; }
   return { ...report, ...summary(report) };

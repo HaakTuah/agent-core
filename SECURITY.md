@@ -316,11 +316,17 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      1 MiB of app-server v2 output, 128 messages, 200 JSON levels and 256 characters
      per thread ID in 15 s. No network. hostile tests: `tests/qualify-local-test.mjs`,
      `tests/qualify-local-codex-test.mjs`.
-   - Codex app-server v2 messages in the optional synthetic model pilot (`tests/worker-pilot.mjs`).
+   - Codex app-server v2 messages in the optional synthetic model pilot
+     (`tests/worker-pilot.mjs`, `tests/worker-turn.mjs`).
      The controller accepts one matching stamp call and checks the returned receipt. It runs no worker command.
      It prints no credentials, messages, paths or session identifiers. Git HEAD uses the local fixture
      reader above. limits: 1 MiB across 512 messages, 200 JSON levels, 256 characters per ID,
      one turn with a configured 20,000-token budget in 90 s, one 49-byte file. hostile tests: `tests/worker-pilot-test.mjs`.
+   - simulated turn events in the offline batch (`tests/worker-batch.mjs`, `tests/worker-turn.mjs`).
+     The in-memory simulator supplies the events separately from the fixed child's delivery receipt.
+     No client, network or external transcript input. Raw events stay private. limits: 512 messages per
+     simulated turn, 128 characters per worker, thread or turn ID, 256 per item ID and 20,000 synthetic
+     tokens. hostile tests: `tests/worker-turn-test.mjs`, `tests/worker-batch-test.mjs`.
    - a GitHub Actions jobs export supplied on standard input (`scripts/ci-observations.mjs`). Numeric job, run and
      attempt IDs, commit hashes, final conclusions and timestamps supply observations. Job names, commands, paths and
      runner details are ignored. limits: 64 MiB across all the pages, 200 JSON nesting levels, no network requests. hostile tests:

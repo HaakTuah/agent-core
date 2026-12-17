@@ -86,6 +86,9 @@ const taking = (list, left = "`b.md` (no use here)") => `# Core manifest\n\nFloo
 const onlyA = taking("`how-to-work.md`, `tasks/a.md`");
 ok(!matters("tests/x-test.mjs", onlyA), "a test of the core's own scripts under tests/, which the copy leaves out, never matters (#527)");
 ok(!matters("scripts/x-test.mjs", onlyA) && !matters(".github/ISSUE_TEMPLATE/f.md", onlyA) && !matters("tasks/b.md", onlyA), "what never matters: a test of the core's own scripts, its own issue forms, a module the manifest leaves out by name");
+const projectRule = "setup/rules/moves.md";
+ok(!matters(projectRule, taking("`updates.md`", "`moves.md` (no move here)")) && matters(projectRule, taking("`moves.md`")),
+  "a project rule matters to a release when the project takes the module of the same name");
 ok(matters("tasks/c.md", onlyA) && matters("tasks/b.md", taking("`a.md`", "")) && matters("tasks/b.md", taking("every module but `game-design.md`", "`game-design.md` (no game)")), "a module the list forgot, named nowhere, still matters: in doubt it syncs");
 // (a list of bare names leaves out what "Not taken:" names, as one in backticks does, #2264)
 ok(!matters("kinds/game/game-design.md", "# Core manifest\n\nFloor: whole. Modules: how-to-work, inbox, claude.\nNot taken: `game-design.md` (no game).\n") && matters("tasks/choices.md", "# Core manifest\n\nFloor: whole. Modules: how-to-work, inbox, claude.\nNot taken: `game-design.md` (no game).\n"), "a bare list of modules leaves out what \"Not taken:\" names: a release's change to it matters not, to another it does");

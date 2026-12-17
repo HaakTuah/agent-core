@@ -1,16 +1,20 @@
 - `scripts/qualify-local.mjs`, `scripts/qualify-local-codex.mjs`, `tests/qualify-local-fixture.mjs`,
   `tests/worker-reads.mjs`, `tests/worker-reads-test.mjs`,
   `tests/agent-tools-work.mjs`, `tests/worker-pilot.mjs`, `tests/worker-pilot-test.mjs`,
+  `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`,
   `tests/worker-batch.mjs`, `tests/worker-fixture.mjs`, `tests/worker-batch-test.mjs`, `tests/worker-guard.mjs`,
+  `tests/worker-guard-test.mjs`,
   `tests/worker-transport.mjs`, `tests/worker-receipt.mjs`, `tests/worker-transport-test.mjs`:
   check the kit and optional discovery. The core entry adds Windows fixtures. A separate live pilot
   checks a synthetic model request, one fixed controller action and the receipt in a single ephemeral
   thread. *Runs:* local qualification and the live pilot run on the owner's computer by request.
   The controller checks the sealed local origin and pinned stand-ins before simulated delivery.
   The pilot is deferred. The suite simulates the pilot and pruning batch offline and checks
-  delivery to a fixed Node child. The batch rehearsal checks package availability, project
+  delivery to a fixed Node child. A separate synthetic trace checks assignment, activity,
+  usage, completion and idle for the same thread and turn. The batch also checks package availability, project
   identity, per-child receipts, clean exits and sealed fixtures without a model or verdicts.
-  Its optional fixture test runs the pinned commit guard on clean and refused staged additions.
+  The batch and optional fixture test run the pinned commit guard in separate copied and
+  carried projects. A failed control withholds simulated delivery for that layout.
   The large agent-file test also uses the
   observer on runners to count reads and Git requests. *Else:* Node's process API and the installed
   Codex app-server, kept. Neither knows the core's expected results. *Bugs:* none recorded for this
