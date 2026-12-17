@@ -12,7 +12,7 @@ import { atCopy } from "./core-path.mjs";
 import { TOOL_PARTS } from "./kit-tool-parts.mjs";
 import { own } from "./own-mend.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
-import { HERE, THERE, UNITS, whenOf } from "./reading.mjs";
+import { HERE, THERE, UNITS, opening, whenOf } from "./reading.mjs";
 
 // Each tool's form, by the folder it reads (its documentation, read on 30 November 2026: tools/<its part>.md):
 // Claude Code's skills; the shared skill format, which Codex, Copilot, Antigravity and Kiro's command line read; and
@@ -39,9 +39,8 @@ export const nameOf = file => `core-${file.replace(/\.md$/u, "").replaceAll(/[/.
 export const named = name => NAME.test(name) && name.length <= 64;
 
 // A module's description: what lets a session tell when to open it, listed at every start (#2265, point 1). It is the
-// first sentence of the module's opening (the lines after its title up to a blank line or its first point), with no
-// bracketed aside and none of the kinds and paths the reading script matches, cut at the end of its last sentence
-// within 1024 characters, the shared format's bound.
+// first sentence of the module's opening, with no bracketed aside and none of the kinds and paths the reading script
+// matches, cut at the end of its last sentence within 1024 characters, the shared format's bound.
 const LIST = "`[^`\\n]+`(?:(?:,? (?:and|or) |, )`[^`\\n]+`)*";
 const MATCHED = new RegExp(`(?:[:;,] )?(?:and )?the (?:kinds?|paths?) ${LIST}(?:, (?:which|whose) [^;.]*)?`, "gu");
 // A text with each bracketed aside taken out, a space before it with it, nested asides within it, in one pass; a bracket
@@ -57,13 +56,7 @@ function unbracketed(text) {
   return kept;
 }
 export function describedBy(text) {
-  const lines = String(text ?? "").replace(/\r\n/gu, "\n").split("\n");
-  let i = lines.findIndex(l => /^# /u.test(l)) + 1;
-  while (i < lines.length && !lines[i].trim()) i++;
-  const said = [];
-  for (; i < lines.length && lines[i].trim() && !/^\s*- /u.test(lines[i]); i++) said.push(lines[i].trim());
-  let whole = said.join(" ").replace(/\s+/gu, " ");
-  whole = unbracketed(whole);
+  let whole = unbracketed(opening(text).replace(/\s+/gu, " "));
   whole = whole.replace(MATCHED, "").split(/(?<=\.)\s+(?=[A-Z`*])/u)[0].replace(/\s+/gu, " ");
   let kept = whole.length;
   while (kept > 0 && " :;,.".includes(whole[kept - 1])) kept--;
