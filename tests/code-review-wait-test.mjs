@@ -341,6 +341,9 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
     "a review posted before the rule's day, or by an account the host does not let write, is not read");
   const tasks = [{ filename: "tasks/reviews.md", status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" }], core = { ...pull, created_at: at, base: { repo: { owner: { login: "someone" }, full_name: CORE } } };
   ok(is(had(ran, line, tasks, core), false, "no design check") && mended(`FAIL ${had(ran, line, tasks, core).why}`), "if a pull request of the core that changes tasks/ has no design check of its head, the status waits, saying its mend");
+  const projectRule = [{ ...tasks[0], filename: "setup/rules/updates.md" }];
+  ok(is(had(ran, line, projectRule, core), false, "no design check"),
+    "a core pull request changing a file in setup/rules/ waits for a design check");
   ok(is(had([...ran, now(`Design check: ${HEAD}\n${lines}`)], line, tasks, core), true, "a code review has run") && is(had([...ran, now(`Design check: ${OLD}\n${lines}`)], updated, tasks, core), true, "a code review has run"),
     "a design check naming the head, or a commit only updates from main follow, settles it");
   ok(is(had([...ran, now(`Design check: the change\n${lines}\nThe diff of ${HEAD}.`)], line, tasks, core), false, "no design check"),
