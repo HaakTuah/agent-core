@@ -14,6 +14,15 @@ export const idle = status => same(status, { type: "idle" });
 const starting = turn => turn.status === "inProgress" && turn.error == null;
 function check(ok) { if (!ok) throw new Error(); }
 
+// App-server may attach its emission time to notifications only. Compare the
+// whole envelope so the optional field cannot mask a different message.
+export function sameServerMessage(message, expected) {
+  if (!Object.hasOwn(message, "emittedAtMs")) return same(message, expected);
+  const { emittedAtMs } = message;
+  return typeof expected.method === "string" && expected.id === undefined
+    && Number.isSafeInteger(emittedAtMs) && emittedAtMs >= 0 && same(message, { ...expected, emittedAtMs });
+}
+
 export function turnRequest(id, threadId, text) {
   return { method: "turn/start", params: { threadId, environments: [], input: [{ type: "text", text }] }, id };
 }
@@ -163,13 +172,14 @@ export function readTurn(events, assignment, evidence = usageEvidence(true)) {
   const action = stamp ? stampExchange(assignment) : null;
   let user, answer, rested = false, step = 0;
   for (const message of messages) {
-    if (action && step < action.events.length && same(message, action.events[step])) {
+    const expected = action?.events[step];
+    if (expected && sameServerMessage(message, expected)) {
       check(user && !answer && watch.active);
       step++;
       continue;
     }
     const { method, params } = message;
-    check(params.threadId === threadId && same(message, { method, params }));
+    check(params.threadId === threadId && sameServerMessage(message, { method, params }));
     if (method === "thread/status/changed") {
       const { status } = params;
       if (status.type === "active" && Array.isArray(status.activeFlags)

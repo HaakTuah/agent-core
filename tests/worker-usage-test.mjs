@@ -31,18 +31,27 @@ const cases = [
   },
 ];
 let index = 0;
-const report = await simulate({
-  revision: () => source, signal: stop.signal,
+const fixture = {
+  revision: () => source,
   open(name) {
     const dir = path.join(os.tmpdir(), name);
     return { name, dir, project: path.join(dir, "project"), origin: path.join(dir, "origin.git"),
       revision: source, commit: "b".repeat(40), base: "c".repeat(40), brief: brief(caseOf(name), dir),
-      observe: () => ({ matched: false }), cleanup: () => true };
+      observe: () => name === "watcher"
+        ? { matched: null, partial: { pullRequest: false, scheduled: false, poller: false, processes: "unknown" } }
+        : { matched: false },
+      cleanup: () => true };
   },
+};
+const report = await simulate({
+  ...fixture, signal: stop.signal,
   prepare(context) {
     const worker = simulatedWorker(context);
     return { ...worker, run(text) {
       const result = worker.run(text);
+      for (const message of result.events) {
+        if (message.method === "thread/tokenUsage/updated") message.emittedAtMs = 1000;
+      }
       cases[index++](result.events);
       return result;
     } };
@@ -69,3 +78,18 @@ assert.ok(!JSON.stringify(report).includes(hidden));
 assert.match(report.simulation, /usage are synthetic\. No consumption measured/u);
 assert.equal((await simulate({ history: () => "" })).simulatedUsageCoverage, null);
 console.log("ok   only attributable synthetic usage, no verdict or consumption");
+
+const timed = await simulate({ ...fixture, prepare: context => simulatedWorker(context, undefined, (request, wire) => {
+  if (request.method !== "turn/start") return wire;
+  return wire.trimEnd().split("\n").map((line, i) => {
+    const message = JSON.parse(line);
+    if (message.id === undefined) message.emittedAtMs = i;
+    return JSON.stringify(message) + "\n";
+  }).join("");
+}) });
+assert.equal(timed.counts.observed, 19);
+assert.equal(timed.counts.unjudged, 19);
+assert.equal(timed.simulatedUsageCoverage.complete, 19);
+assert.equal(timed.rows.find(row => row.name === "relay").simulatedAction, "stamp");
+assert.ok(timed.rows.every(row => row.simulatedUsage.latest.totalTokens === 67));
+console.log("ok   timestamped notifications preserve all 19 synthetic turns and token observations");
