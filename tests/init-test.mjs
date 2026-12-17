@@ -719,10 +719,14 @@ ok(ve.status === 0 && /\nattached: yes\n/u.test(`${ve.out}\n`) && fs.existsSync(
 const vu = inCore(unchecked, script, "--owner", "x");
 const apart = out => /\nattached: yes\n(?:(?!In the way)[^])*?^The project's agents' to take, each a task of its own, in the way of nothing:\n- [^\n]*a project read against the core: A whole reading/mu.test(out);
 ok([[vk, kept], [vu, unchecked]].every(([v, dir]) => v.status === 0 && apart(v.out) && !fs.existsSync(path.join(dir, "checks", "core-reading.json"))), "in a repository that held a file of its own, in its folder or only in its commits, the reading is left to be made, and the verdict ends attached, naming it apart as the project's agents' work", `${vk.out.slice(-1500)}\n---\n${vu.out.slice(-1500)}`);
-// An index entry alone counts, even when trimming its name would leave nothing.
+// Git for Windows rejects an ASCII space as a path. An unquoted nonbreaking space still trims to nothing.
 const indexed = fresh("index-only");
+const indexName = "\u00a0";
 const blob = git(indexed, "hash-object", "-w", path.join(core, "README.md"));
-git(indexed, "update-index", "--add", "--cacheinfo", "100644", blob, " ");
+git(indexed, "config", "--local", "core.quotePath", "false");
+git(indexed, "update-index", "--add", "--cacheinfo", "100644", blob, indexName);
+ok(git(indexed, "ls-files", "--error-unmatch", "--", indexName) === "" && fs.readdirSync(indexed).join() === ".git",
+  "the index-only fixture is present in Git and disappears from its trimmed listing");
 const vi = inCore(indexed, script, "--owner", "x");
 ok(vi.status === 0 && apart(vi.out) && !fs.existsSync(path.join(indexed, "checks", "core-reading.json")),
   "a file only in the index leaves the reading due", vi.out.slice(-1500));
