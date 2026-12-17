@@ -5,11 +5,9 @@
 //   - Does it change what happens? Yes where a staged case that holds it failed with it taken out, a step that runs its
 //     check failed on a pull request in any span the record counts ("fired", summed by ever()), or an issue marked
 //     `correction` names it on a line "Rule:" as one that would have prevented it ("prevented", summed alike); no where
-//     a case passed without it or its check never fired from the core's start; unread where the record cannot say (a
-//     check run by no step of a workflow, a staged case that holds it not run without it, spans that do not reach back to the core's start or whose failed steps or
-//     corrections were not counted, or a rule held by no check or staged case, whose one record left, the corrections,
-//     can say yes but never alone a no), and a rule so unread is not judged. One that guards against rare and severe
-//     harm is judged by its staged case alone.
+//     its cases passed without it and at least one holds it whole. A workflow can mention a check without running
+//     it on core pull requests, and an exemption can work without failing. The record proves neither execution of
+//     the check nor its purpose from a quiet step. Rare and severe harm is judged by staged cases alone.
 //   - Does it reach the session when its case comes up? Yes where it is read at a role's or its tool's start, its file
 //     says when scripts/reading.mjs picks it for a task, or a check holds it, run by a hook at the action or failing on
 //     a pull request with its mend (own-mend.mjs); a rule that reaches no one changes nothing.
@@ -108,8 +106,8 @@ function yesFrom(cases, steps = [], corrections = []) {
 // Does it change what happens: { answer: "yes" | "no" | "unread", why: [...], sources? }. `checks`, the rule's checks; `runs`, for
 // each the steps that run it; `cases`, the staged cases that hold it; `harm`, whether it guards against rare and severe
 // harm; `now`, ever()'s counts.
-export function changes({ key, checks, runs, cases, harm, now }) {
-  const { yes, no } = byCases(cases, now), unrun = unrunOf(cases, now);
+export function changes({ key, checks, partial, runs, cases, harm, now }) {
+  const { yes, no } = byCases(cases, now), unrun = caseGaps(key, cases, now);
   if (harm) return yes.length ? yesFrom(yes) : unrun.length ? { answer: "unread", why: unrun } : no.length ? { answer: "no", why: no }
     : { answer: "unread", why: ["it guards against rare and severe harm, judged by its staged case alone, and no case that holds it ran without it"] };
   const steps = [...new Set(runs.flat())];
@@ -118,6 +116,9 @@ export function changes({ key, checks, runs, cases, harm, now }) {
   if (!checks.length && !cases.length) return { answer: "unread", why: ["no check or staged case holds it, and a correction, its one record left, says only yes: it is judged once a check or staged case holds it"] };
   const unread = [...unrun, ...unreadOf(checks, runs, now)];
   if (unread.length) return { answer: "unread", why: unread };
+  if (!cases.length) return { answer: "unread", why: [partial
+    ? "its checks hold it only in part"
+    : "the record does not prove a check ran on a core pull request to enforce a requirement or prohibition. An exemption can work without a failure"] };
   if (steps.length) no.push(`no recorded step failure from ${now.from} to ${now.to ?? now.at} (${steps.join("; ")})`);
   return { answer: "no", why: [...no, "no correction names it"] };
 }
@@ -142,11 +143,14 @@ function byFires(steps, now) {
 // That `n` corrections name a rule as one that would have prevented them, or nothing.
 const byCorrections = n => (n ? [`${times(n, "correction")} name${n === 1 ? "s" : ""} it as one that would have prevented ${n === 1 ? "it" : "them"}`] : []);
 
-// That a staged case of `cases` that holds a rule was not run without it in this pruning, or nothing: either way the
-// record cannot say the rule changes nothing.
-function unrunOf(cases, now) {
+// A missing verdict still blocks a no even if another case covers the rule. Partial passes do not add up
+// to whole coverage. A case may hold one rule whole and another in part.
+function caseGaps(key, cases, now) {
   const unrun = cases.filter(c => !["pass", "fail"].includes(now.without?.[c.name]?.verdict)).map(c => c.name);
-  return unrun.length ? [`its staged case ${unrun.join(", ")} was not run without it in this pruning`] : [];
+  if (unrun.length) return [`its staged case ${unrun.join(", ")} was not run without it in this pruning`];
+  if (!cases.length || cases.some(c => Array.isArray(c.inPart) && !c.inPart.includes(key))) return [];
+  const scope = cases.every(c => Array.isArray(c.inPart)) ? "only in part" : "with no proof of whole coverage";
+  return [`its staged cases (${cases.map(c => c.name).join(", ")}) passed without it but hold it ${scope}`];
 }
 
 // Why the record cannot say a rule changes nothing: a check run by no step, or spans that do not reach back to the
