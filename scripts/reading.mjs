@@ -68,13 +68,13 @@ const ticks = text => [...String(text).matchAll(/`([^`\n]+)`/gu)].map(m => m[1])
 const LIST = "((?:`[^`\\n]+`(?:,? (?:and |or )?)?)+)";
 const clause = (said, lead) => [...said.matchAll(new RegExp(`\\b${lead} ${LIST}`, "gu"))].flatMap(m => ticks(m[1]));
 
-// A file's opening paragraph: the first after its title.
+// A file's opening paragraph: the first after its title, ending at a blank line or the first point.
 export function opening(text) {
   const lines = String(text ?? "").replace(/\r\n/gu, "\n").split("\n");
   let i = lines.findIndex(l => /^# /u.test(l)) + 1;
   while (i < lines.length && !lines[i].trim()) i++;
   const para = [];
-  for (; i < lines.length && lines[i].trim(); i++) para.push(lines[i].trim());
+  for (; i < lines.length && lines[i].trim() && !/^\s*- /u.test(lines[i]); i++) para.push(lines[i].trim());
   return para.join(" ");
 }
 
