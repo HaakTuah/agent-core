@@ -40,8 +40,9 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   touches is the one exception: the audit of the core against itself (#259) brings it to the pattern instead. It does
   not mean a project's own rules are asked to take this pattern; they may be written the same way, and what holds them
   is listed as "A project's own rules name what holds them" (`setup/rules/holders.md`) says. Reason: in one evening three rules were read against
-  what the owner meant, each for want of an observable trigger or a reason. Held by `scripts/general.mjs` with its list
-  "phrases" (`scripts/general.json`), and by the review guidelines ("A rule file changed").
+  what the owner meant, each for want of an observable trigger or a reason. Held in part by `scripts/general.mjs`,
+  `scripts/pattern.mjs` and `scripts/holders.mjs` for the phrases in `scripts/general.json`, the marks of the
+  pattern and agreement on named checks, with reviewers judging the rest ("A rule file changed").
 - **Rules are written for any project.** The projects that take the core differ in what they build (a game, a program
   people rely on at work), where they are built (the cloud, the owner's own computer), who can read them (anyone, the
   owner alone) and how they release (every merge, a tagged build). A rule reads true in each, what differs is a slot,

@@ -8,14 +8,53 @@
 // the core and passing in a copy, which holds no linter; and a config that leaves the project fails.
 //
 //   node tests/lint-test.mjs
+//   node tests/lint-test.mjs --real   (after installing the pinned Oxlint)
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { above, check, counted, found, isCoreAt, lint, paid } from "../scripts/lint.mjs";
+import { above, check, counted, found, isCoreAt, lint, paid, run as runOxlint } from "../scripts/lint.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+
+// Exercise the real pinned linter and core config on benign floor topic 6 samples (#556).
+if (process.argv.includes("--real")) {
+  const config = JSON.parse(fs.readFileSync(path.join(root, ".github/lint.json"), "utf8"));
+  const sample = path.join(scratchDir("lint-rules-"), "sample.mjs");
+  const diagnosticsFor = source => {
+    fs.writeFileSync(sample, source);
+    const { report, none } = runOxlint(root, config, () => ({ files: [sample] }));
+    assert.ok(report, none);
+    assert.equal(report.number_of_files, 1);
+    return report.diagnostics.map(({ code, severity, labels }) => [labels[0].span.line, code, severity]).sort(([a], [b]) => a - b);
+  };
+
+  assert.deepEqual(diagnosticsFor(`eval("1 + 1");
+new Function("return 2")();
+Function("return 2")();
+setTimeout("1 + 1", 0);
+setInterval("1 + 1", 0);
+`), [
+    [1, "eslint(no-eval)", "error"],
+    [2, "eslint(no-new-func)", "error"],
+    [3, "eslint(no-new-func)", "error"],
+    [4, "eslint(no-implied-eval)", "error"],
+    [5, "eslint(no-implied-eval)", "error"],
+  ]);
+  assert.deepEqual(diagnosticsFor(`setTimeout(() => 2, 0);
+setInterval(Number, 0);
+export function schedule(clock, setTimeout) {
+  clock.setTimeout("day", 0);
+  setTimeout("day", 0);
+  clock.eval("day");
+}
+`), []);
+  console.log("Oxlint rejected five text-as-code forms and accepted five callback or local calls.");
+  process.exit(0);
+}
+
 let count = 0, failed = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
 

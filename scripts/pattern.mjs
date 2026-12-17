@@ -13,7 +13,7 @@
 //
 //   node scripts/pattern.mjs [--base <commit>]
 import { named } from "./holders.mjs";
-import { ROOT, rules, rulesAt } from "./rules.mjs";
+import { HELD_BY, ROOT, ownTextAt, rules, rulesAt } from "./rules.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -26,7 +26,7 @@ export const MARKS = [
     mend: "add a line 'Reason: …' in one sentence after what it does not mean" },
   // (the forms the rules use: "Held by", "Held by nothing yet", "Held, in part, by", "Held in part by", "Held here by",
   // and "Held, for <a part> / in <a place>, by")
-  { part: "no holder", lacks: t => !/\bHeld(?: here| in part|, in part,|, (?:for|in) [^,.]+,)? by\b/u.test(t),
+  { part: "no holder", lacks: t => !HELD_BY.test(t),
     mend: "end it with 'Held by' and the check, staged case or audit that holds it, or 'Held by nothing yet.'" },
   { part: "no condition", lacks: t => !/\bNothing changes it\b/u.test(t) && !conditions(t),
     mend: "say 'Nothing changes it.' after the default, or name its one condition ('The one condition that changes it: …')" },
@@ -41,11 +41,7 @@ export const lacking = text => { const t = String(text).replace(/\s+/gu, " "); r
 
 // Each rule with its own text: its text without the rules nested in it, which follow it in the same file.
 export function own(all) {
-  return all.map((r, i) => {
-    let text = r.text;
-    for (let j = i + 1; j < all.length && all[j].file === r.file && r.text.includes(all[j].text); j++) text = text.replace(all[j].text, "");
-    return { ...r, own: text };
-  });
+  return all.map((r, i) => ({ ...r, own: ownTextAt(all, i) }));
 }
 
 // What a change does to the rules: of the head's rules not marked "describes" alone, those it adds and those it words

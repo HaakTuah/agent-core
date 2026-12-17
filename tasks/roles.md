@@ -67,7 +67,8 @@ The one condition that changes it is no match, discovery or control. Use a permi
 fallback by job, even automatic.
 In PRs and comparisons keep tool and exact IDs. Separate requests and inheritance from verified
 model and effort (else unknown).
-Reason: fixed defaults age. Held in part by `scripts/general.mjs` and `scripts/tools-offer.mjs`.
+Reason: fixed defaults age. Held in part by `scripts/general.mjs`, `scripts/tools-offer.mjs`
+and `tests/tools-offer-test.mjs`.
 
 **Planning design** is asked at most once per task (its PR says when it was), when it needs a new or better plan.
 
