@@ -209,6 +209,10 @@ if (process.argv[2] === "--fixture") {
   } finally { removeScratch(kit); }
   console.log("ok   no host route during setup even without readable privacy data");
 
+  const { checkFixtureGuard } = await import("./worker-guard.mjs");
+  await checkFixtureGuard("relay", "core");
+  await checkFixtureGuard("carried", "lib/core");
+
   const f = await openFixture("no-floor");
   try {
     assert.equal(f.corePackages, null);
