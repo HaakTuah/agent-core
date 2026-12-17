@@ -76,6 +76,28 @@ said = batchOffPullRequests(project({ "ci.yml": both }, { system: "any", platfor
 ok(said.includes("one platform, windows") && said.includes("workflow_dispatch") && !said.includes("its job `win`"),
   "any leaves an explicit platform in force", said);
 
+// Step 680 must keep the same system when a project annotates a complete row in its Slots table.
+const fromTable = (row, platform, workflow = both) => batchOffPullRequests({
+  ...project({ "ci.yml": workflow }),
+  manifest: "## Slots\n\n| Slot | Here |\n| --- | --- |\n" + slot("users get", "releases") + slot("test platform", platform) + row + "\n",
+});
+const windows = slot("test system", "windows").trimEnd();
+const noted = windows + " <!-- native tests -->";
+said = fromTable(noted);
+ok(said?.includes("one platform, windows") && said.includes("its job `unit` (on linux)") && !said.includes("its job `win`"),
+  "a note after the closing pipe keeps Windows on pull requests", said);
+said = fromTable(noted, "linux");
+ok(said?.includes("one platform, linux") && said.includes("conflicts with *test system* (windows)") && !said.includes("workflow_dispatch"),
+  "a trailing note leaves a conflicting Linux override visible and withholds move instructions", said);
+said = fromTable(noted, undefined, flow(job("unit", "ubuntu-latest", "unit")));
+ok(said?.includes("pull request coverage on windows before moving any tests") && !said.includes("workflow_dispatch"),
+  "a trailing note cannot hide missing Windows coverage", said);
+for (const row of [`<!--\n${windows}\n-->`, windows.replace("windows", "win<!-- join -->dows")]) {
+  said = fromTable(row);
+  ok(said?.includes("one platform, linux") && said.includes("its job `win` (on windows)"),
+    "a hidden or comment-assembled system cannot override the runners", said);
+}
+
 said = batchOffPullRequests(project({ "ci.yml": flow(job("unit", "ubuntu-latest", "unit") + job("e2e", "ubuntu-latest", '"e2e"')) }, { slow: ["e2e"] }));
 ok(/its job `e2e` \(the slow `e2e`\)/u.test(said ?? "") && !/its job `unit`/u.test(said), "a job on the one platform that starts a suite the config names slow is named", said);
 ok(batchOffPullRequests(project({ "ci.yml": flow(job("e2e", "ubuntu-latest", "e2e")) })) === null, "a suite the config does not name slow, on the one platform, is not");
