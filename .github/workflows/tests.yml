@@ -61,7 +61,7 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.only != '' && f
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     branches: [main]
   schedule:
@@ -77,7 +77,7 @@ on:
 permissions:
   contents: read
 
-# (a pull request's run gives way to a newer one for the same pull request, whose head it no longer is, #388; a run on
+# (a pull request's run gives way to its next push or change of readiness, #388, #2697; a run on
 # main after a merge that has started finishes, and of the merges' runs waiting behind it only the newest is kept, so one
 # run covers every merge that landed meanwhile, #733, point 4, as #810 changed it; the hourly runs are one group that
 # waits rather than cancels, so a long one finishes and the next, on the same commit, skips itself where it passed; a
@@ -580,18 +580,19 @@ jobs:
 
   # (the one check the ruleset asks for by name: it passes only where the suites, the staged cases and the upgrade test
   # on Linux passed that the run started, on Windows too where it started them; a job that ran out of its time is
-  # cancelled, which no failing test is, so the gate says which it was. On a draft it runs and fails, since a check the
-  # ruleset requires passes where its job is skipped, and a draft's head is tested only once it is marked ready; on an
+  # cancelled, which no failing test is, so the gate says which it was. A skipped job can satisfy a required check.
+  # On a draft withhold the name "tests" even from the job id. This cannot erase a past success on the same head.
+  # Before merging, verify the run after the latest readiness (scripts/ready-evidence.mjs, #2697). On an
   # hourly run where main did not move it is skipped, which only ever follows a full run that passed, so a release reads
   # it as that pass. Where a run of main, the hour or a hand is cancelled whole, it stands aside, so the commit reads
-  # cancelled and never failed, #810; a pull request's always runs, since a skipped one would pass a run cancelled by
+  # cancelled and never failed, #810; a ready pull request's always runs, since a skipped one would pass a run cancelled by
   # hand or by merge-line.mjs --cancel. A start by hand that names parts names its gate apart, so its pass never stands for
   # the check the ruleset asks for, nor for the pass a push's selection reads on a merged head, #954; it passes where the
   # jobs picked passed, a group none of whose jobs was picked standing skipped)
-  tests:
-    name: ${{ github.event_name == 'workflow_dispatch' && inputs.only != '' && 'tests, only the parts named' || 'tests' }}
+  gate:
+    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'draft, tests expected' || github.event_name == 'workflow_dispatch' && inputs.only != '' && 'tests, only the parts named' || 'tests' }}
     needs: [moved, pick, suites, upgrade]
-    if: ${{ (github.event_name == 'pull_request' && always() || !cancelled()) && (github.event_name != 'schedule' || needs.moved.outputs.run == 'true') }}
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) && (github.event_name == 'pull_request' && always() || !cancelled()) && (github.event_name != 'schedule' || needs.moved.outputs.run == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -599,16 +600,10 @@ jobs:
         env:
           SUITES: ${{ needs.suites.result }}
           UPGRADE: ${{ needs.upgrade.result }}
-          DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'yes' || '' }}
           PICKED: ${{ github.event_name == 'workflow_dispatch' && inputs.only != '' && needs.pick.result || '' }}
           NO_SUITES: ${{ needs.pick.outputs.suites == '[]' && 'yes' || '' }}
           NO_UPGRADE: ${{ needs.pick.outputs.upgrade == '[]' && 'yes' || '' }}
         run: |
-          if [ -n "$DRAFT" ]; then
-            echo "::error::a draft is not tested here (#733, point 2), so this check stands failed on its head. Mend: run the" \
-              "suites the change reaches in your own working copy, then mark the pull request ready, which starts this run again"
-            exit 1
-          fi
           if [ -n "$PICKED" ] && [ "$PICKED" != success ]; then
             echo "::error::the parts this start by hand named were not picked ($PICKED), so no job ran. Mend: read the job pick," \
               "whose failure says its own mend, and start the run again naming parts it lists"

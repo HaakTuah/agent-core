@@ -10,6 +10,7 @@
 //   node tests/steps-batch-test.mjs
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { batchOffPullRequests } from "../scripts/step-checks-batch.mjs";
+import { testsWhenReady } from "../scripts/step-checks-ready.mjs";
 import { timed } from "../scripts/hostile.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 import { LONGEST } from "../scripts/yaml-keys.mjs";
@@ -31,6 +32,9 @@ const project = (files, { users = "releases", platform, slow } = {}) => ({
 const BATCH = /runs on a pull request a suite of another platform's/u;
 
 const both = flow(job("unit", "ubuntu-latest", "unit") + job("win", "windows-latest", "unit"));
+const advice = testsWhenReady(project({ "ci.yml": both.replace(", ready_for_review", "") }));
+ok(advice?.includes("ready_for_review") && advice.includes("withhold the required name") && advice.includes("skipped"),
+  "a missing ready trigger prompts withholding the required name on drafts and explains the skipped job risk (#2697)", advice);
 ok(batchOffPullRequests(project({ "ci.yml": both }, { users: null })) === null, "where no row says what users get, each merge goes live and nothing is reported");
 ok(batchOffPullRequests(project({ "ci.yml": both }, { users: "merges" })) === null, "where every merge goes live, the suites of every platform run on its pull request and nothing is reported");
 

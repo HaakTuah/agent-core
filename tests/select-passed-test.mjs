@@ -69,7 +69,7 @@ const server = http.createServer((req, res) => {
   res.setHeader("content-type", "application/json");
   res.end(JSON.stringify({ check_runs: ok2 ? [...before, { id: 9, name: "tests", status: "completed", conclusion: state, app: { slug: app }, started_at: "2026-11-19T10:00:00Z" }] : [] }));
 });
-// (`before`: an older run of the check on the same head, as a draft's gate leaves one; #733)
+// (`before`: an older run of the check on the same head, as the former draft gate left one, #733)
 let state = "success", app = "github-actions", before = [];
 await new Promise(done => server.listen(0, "127.0.0.1", done));
 const host = { GITHUB_API_URL: `http://127.0.0.1:${server.address().port}`, GITHUB_REPOSITORY: "moss/bark", GH_TOKEN: "pretend" };

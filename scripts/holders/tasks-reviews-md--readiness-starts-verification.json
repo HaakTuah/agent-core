@@ -1,7 +1,7 @@
 {
   "rule": "tasks/reviews.md: Readiness starts verification",
   "holder": "check: tests/ready-evidence-test.mjs, in part",
-  "behind": ["#2697.13"],
+  "behind": ["#2697.13", "#2697.14"],
   "moment": "task",
   "number": "findings; outcome: fast"
 }

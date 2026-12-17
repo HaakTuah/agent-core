@@ -1,4 +1,4 @@
-// #2697. The same PR head can have an intentional red draft gate, failed verification and a later pass.
+// #2697. The same PR head can have expected draft tests, failed verification and a later pass.
 import assert from "node:assert/strict";
 import { CORE, CORE_ID } from "../scripts/core-address.mjs";
 import { coreText } from "../scripts/own-read.mjs";
@@ -9,10 +9,12 @@ const head = "a".repeat(40), base = "b".repeat(40);
 const args = ["--repo", CORE, "--pr", "44", "--head", head, "--base", base, "--authority", "assigned issue #23", "--local", "unit and before-ready passed"];
 const message = "a draft is not tested here (#733, point 2), so this check stands failed on its head. Mend: run the suites the change reaches in your own working copy, then mark the pull request ready, which starts this run again";
 const workflow = coreText(".github/workflows/tests.yml");
-assert.ok(workflow.replaceAll(/" \\\n +"?/gu, " ").includes("::error::" + message), "the marker still matches the actual workflow");
 const annotations = [message, "Process completed with exit code 1."].map(message => ({ message, annotation_level: "failure" }));
 const repository = { id: CORE_ID, full_name: CORE };
-const pull = { number: 44, state: "open", draft: true, head: { sha: head, repo: repository }, base: { sha: base, repo: repository } };
+const at = s => `2026-01-01T00:00:${String(s).padStart(2, "0")}Z`;
+const event = (name, second) => ({ event: name, created_at: at(second) });
+const history = "issues/44/events?per_page=100";
+const pull = { number: 44, created_at: at(0), state: "open", draft: true, head: { sha: head, repo: repository }, base: { sha: base, repo: repository } };
 const page = (key, rows) => ({ total_count: rows.length, [key]: rows });
 
 const lists = pullLists(workflow);
@@ -23,7 +25,7 @@ const executed = [
 
 function sample(number, draft, failed = false) {
   const run = {
-    id: number, run_number: number, run_attempt: 1, path: ".github/workflows/tests.yml", event: "pull_request", check_suite_id: number + 10,
+    id: number, run_number: number, created_at: at(number * 10), run_attempt: 1, path: ".github/workflows/tests.yml", event: "pull_request", check_suite_id: number + 10,
     head_sha: head, repository, head_repository: repository, pull_requests: [pull], status: "completed", conclusion: draft || failed ? "failure" : "success",
   };
   const suites = draft ? ["suites (${{ matrix.os }})", "${{ 'staged' || 'upgrade' }}"] : executed;
@@ -41,6 +43,7 @@ function sample(number, draft, failed = false) {
 function fixture(draft = true, failed = false) {
   const older = sample(1, true), latest = sample(2, draft, failed);
   const routes = {
+    [history]: [event("ready_for_review", 12)],
     "pulls/44": { ...pull, draft },
     [`actions/workflows/tests.yml/runs?event=pull_request&head_sha=${head}&per_page=100`]: page("workflow_runs", [latest.run, older.run]),
     "actions/runs/2/jobs?filter=latest&per_page=100": page("jobs", latest.jobs),
@@ -50,11 +53,26 @@ function fixture(draft = true, failed = false) {
   return { ...latest, routes, read: (a = args) => readyEvidence(a, route => routes[route]) };
 }
 
+const expected = "draft, tests expected";
+function withheld() {
+  const f = fixture();
+  f.run.conclusion = "success";
+  f.jobs[0].name = f.checks[0].name = expected;
+  f.jobs[0].conclusion = f.checks[0].conclusion = "skipped";
+  f.checks[0].output.annotations_count = 0;
+  delete f.routes["check-runs/200/annotations?per_page=100"];
+  return f;
+}
+
+const pending = withheld().read();
+assert.equal(pending.state, "unexecuted", "only a distinct, skipped draft job leaves verification expected");
+assert.match(pending.lines.join("\n"), /draft, tests expected/u);
 const draft = fixture().read();
 assert.equal(draft.state, "unexecuted", draft.lines.join("\n"));
 assert.match(draft.lines.join("\n"), /assigned issue #23[\s\S]*unit and before-ready passed/u);
 assert.equal(fixture(false, true).read().state, "failure");
 assert.equal(fixture(false).read().state, "success");
+assert.match(fixture(false).read().lines.join("\n"), /Run created .*00:00:20Z .*00:00:12\.000Z/u);
 
 assert.match(draft.lines.join("\n"), /Run 2, attempt 1[\s\S]*job 200[\s\S]*did not run/u);
 assert.ok(draft.lines.includes(`${CORE}#44 head ${head} base ${base}`));
@@ -107,6 +125,68 @@ const annotationFault = readyEvidence(args, route => {
 });
 assert.equal(annotationFault.state, "unresolved");
 assert.doesNotMatch(annotationFault.lines.join("\n"), /sensitive/u);
+
+for (const change of [
+  f => { f.routes["pulls/44"].draft = false; },
+  f => { f.jobs[0].name = f.checks[0].name = "tests"; },
+  f => { f.jobs[1].name = f.checks[1].name = "tests"; },
+  f => { f.jobs[0].name = f.checks[0].name += " "; },
+  f => { f.run.conclusion = "cancelled"; },
+  f => { f.jobs[1].conclusion = f.checks[1].conclusion = "success"; },
+  f => { f.checks[0].output.annotations_count++; },
+]) {
+  const f = withheld();
+  change(f);
+  assert.equal(f.read().state, "unresolved", String(change));
+}
+const withheldFailure = withheld();
+withheldFailure.jobs[1].conclusion = withheldFailure.checks[1].conclusion = "failure";
+assert.equal(withheldFailure.read().state, "failure", "the expected marker cannot excuse an actual failure");
+
+function lifecycle(events) {
+  const f = fixture(false);
+  f.routes[history] = events;
+  return f.read().state;
+}
+assert.equal(lifecycle([]), "success", "opened ready, no later transition");
+assert.equal(lifecycle([event("closed", 5), event("reopened", 15)]), "success");
+const redraft = [event("ready_for_review", 12), event("convert_to_draft", 14)];
+assert.equal(lifecycle([...redraft, event("ready_for_review", 18)]), "success", "the newest run is after the second ready event");
+for (const historyCase of [
+  null, [null], [{}], [event("<b>", 14)], [event("../events", 14)], [event("a".repeat(65), 14)], [{ event: "ready_for_review", created_at: "2026-02-30T00:00:01Z" }],
+  Array(100).fill(event("assigned", 3)), redraft, [...redraft, event("ready_for_review", 20)],
+  [...redraft, event("ready_for_review", 21)], [event("closed", 12)],
+  [event("closed", 13), event("reopened", 22)], [event("base_ref_changed", 21)], [event("head_ref_force_pushed", 23)],
+]) assert.equal(lifecycle(historyCase), "unresolved", "missing, ambiguous or newer transitions invalidate an older result");
+for (const change of [
+  f => { f.routes["pulls/44"].draft = true; },
+  f => { delete f.run.created_at; },
+  f => { f.run.conclusion = "cancelled"; },
+  f => { f.run.status = "in_progress"; },
+  f => { f.jobs[0].conclusion = f.checks[0].conclusion = "skipped"; },
+  f => { f.jobs[1].conclusion = f.checks[1].conclusion = "skipped"; },
+  f => { f.jobs[1].conclusion = f.checks[1].conclusion = "cancelled"; },
+  f => { f.run.run_attempt++; },
+]) {
+  const f = fixture(false);
+  change(f);
+  assert.equal(f.read().state, "unresolved", String(change));
+}
+const rerun = fixture(false);
+rerun.run.run_started_at = at(25);
+rerun.run.run_attempt++;
+for (const job of rerun.jobs) job.run_attempt++;
+rerun.routes[history] = [...redraft, event("ready_for_review", 23)];
+assert.equal(rerun.read().state, "unresolved", "rerunning an old workflow run cannot refresh its trigger");
+for (const update of [{ run_attempt: 2 }, { id: 3, run_number: 3 }, { status: "queued", conclusion: null }]) {
+  const f = fixture(false);
+  let listsRead = 0;
+  const result = readyEvidence(args, path => {
+    if (path.startsWith("actions/workflows/") && listsRead++) return page("workflow_runs", [{ ...f.run, ...update }]);
+    return f.routes[path];
+  });
+  assert.equal(result.state, "unresolved", "a new run or attempt during inspection invalidates the earlier success");
+}
 
 const active = fixture(false, true);
 active.run.status = "in_progress";
@@ -162,6 +242,7 @@ for (const draftMode of [true, false]) {
   jobs[0].name = checks[0].name = "gate";
   jobs[1].name = checks[1].name = "compiler";
   const routes = {
+    [history]: [event("ready_for_review", 12)],
     "pulls/44": { ...pull, draft: draftMode, base: { sha: base, repo }, head: { sha: head, repo } },
     [`actions/workflows/verify.yml/runs?event=pull_request&head_sha=${head}&per_page=100`]: page("workflow_runs", [run]),
     "actions/runs/2/jobs?filter=latest&per_page=100": page("jobs", jobs.slice(0, 2)),
@@ -171,5 +252,14 @@ for (const draftMode of [true, false]) {
   const project = ["--repo", repo.full_name, ...args.slice(2), "--workflow", "verify.yml", "--gate", "gate", "--marker", "Draft only"];
   const report = readyEvidence(project, route => routes[route]);
   assert.equal(report.state, draftMode ? "unexecuted" : "success");
+  if (draftMode) {
+    run.conclusion = "skipped";
+    jobs[0].name = checks[0].name = "compiler expected";
+    jobs[0].conclusion = checks[0].conclusion = "skipped";
+    checks[0].output.annotations_count = 0;
+    assert.equal(readyEvidence(project, route => routes[route]).state, "unresolved");
+    assert.equal(readyEvidence([...project, "--expected", jobs[0].name], route => routes[route]).state, "unexecuted");
+  }
 }
+assert.ok(workflow.includes(expected), "the alternate name still matches the workflow");
 console.log("ok   draft, ready, failure, success, holds, project gate and incomplete evidence");

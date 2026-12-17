@@ -317,9 +317,12 @@ point 18). Each has its own purpose. A status can require a reading even on docs
       holds and reserved decisions. Once authorised and prerequisites met, mark ready without
       asking again or waiting for checks it starts. Confirm they start on that revision.
       - Fix applicable failures or record the blocker. The one condition that changes it is proof
-        from the trusted workflow and current run that draft status alone caused a failed gate.
-        Count the tests as unexecuted. Resolve doubt before relying on results. Only verified
-        success counts toward merge (point 12, floor rule 12).
+        from the trusted workflow and host that draft status alone withheld tests, even where
+        a gate reports failure. Count them as unexecuted. Absence alone proves nothing.
+      - Before merge require the latest eligible test run and required work to have passed on
+        the current revision after the last ready transition, even on an unchanged head. Verify
+        the PR, base, head and run. Resolve gaps. Keep auto-merge off wherever the host could
+        accept skipped, cancelled or stale evidence (point 12, floor rule 12).
       - Reason: waiting for draft tests can prevent their start. For one gate see the optional
         `core/scripts/ready-evidence.mjs` (`core/setup/reference-reviews.md`, "Draft checks").
         Held in part by `tests/ready-evidence-test.mjs` for classification alone.

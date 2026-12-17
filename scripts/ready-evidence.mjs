@@ -2,34 +2,36 @@
 // The builder supplies its independent references and any hold. This cannot judge scope, evidence outside
 // this run, trust in the workflow itself, or what the host or a project requires before readiness or merge.
 //   node core/scripts/ready-evidence.mjs --repo OWNER/NAME --pr N --head SHA --base SHA --authority "..." --local "..."
-//        [--hold "reason"] [--workflow file.yml --gate "job name" --marker "exact draft error"]
+//        [--hold "reason"] [--workflow file.yml --gate "job name" --expected "draft-only name"] [--marker "legacy draft error"]
 import { parseArgs } from "node:util";
 import { CORE, CORE_ID } from "./core-address.mjs";
 import { aCommit, aRepository, loggedAlone } from "./guards.mjs";
+import { readyIn } from "./merge-line-measure.mjs";
+import { timeOf } from "./moment.mjs";
 import { ghAsk } from "./owner-settings.mjs";
 import { started } from "./started.mjs";
 import { coreText } from "./own-read.mjs";
 import { FULL, WORKFLOW, pullLists } from "./tests-parts.mjs";
 
 const MARKER = "a draft is not tested here (#733, point 2), so this check stands failed on its head. Mend: run the suites the change reaches in your own working copy, then mark the pull request ready, which starts this run again";
+const defaults = { workflow: WORKFLOW.split("/").at(-1), gate: FULL, expected: "draft, tests expected", marker: MARKER };
 const EXIT = "Process completed with exit code 1.";
 const positive = n => Number.isSafeInteger(n) && n > 0;
 const label = value => typeof value === "string" && value.length <= 512 && value.trim() && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value);
-const usage = "Give --repo OWNER/NAME --pr N --head SHA --base SHA --authority reference --local results [--hold reason] [--workflow file.yml --gate name --marker exact-error].";
+const usage = "Give --repo OWNER/NAME --pr N --head SHA --base SHA --authority reference --local results [--hold reason] [--workflow file.yml --gate name --expected draft-name] [--marker legacy-error].";
 
 function inputs(args) {
   const text = /** @type {const} */ ({ type: "string", multiple: false });
-  const options = { repo: text, pr: text, head: text, base: text, authority: text, local: text, hold: text, workflow: text, gate: text, marker: text };
+  const options = { repo: text, pr: text, head: text, base: text, authority: text, local: text, hold: text, workflow: text, gate: text, expected: text, marker: text };
   const { values, tokens } = parseArgs({ args, options, tokens: true });
   if (tokens.length !== Object.keys(values).length || !Object.values(values).every(label)) return null;
   const { repo, pr, head, base, authority, local } = values;
   if (!aRepository(repo) || !aCommit(head) || !aCommit(base) || !authority || !local) return null;
   if (!positive(Number(pr)) || String(Number(pr)) !== pr) return null;
   const core = repo.toLowerCase() === CORE.toLowerCase();
-  const filename = WORKFLOW.split("/").at(-1);
-  const policy = { workflow: filename, gate: FULL, marker: MARKER, ...values };
+  const policy = { ...defaults, ...values };
   if (!/^[\w-][\w.-]*\.ya?ml$/u.test(policy.workflow) || policy.marker === EXIT) return null;
-  if (core && (policy.gate !== FULL || policy.marker !== MARKER || policy.workflow !== filename)) return null;
+  if (policy.expected === policy.gate || (core && Object.keys(defaults).some(k => defaults[k] !== policy[k]))) return null;
   return { ...policy, core, number: Number(pr) };
 }
 
@@ -92,17 +94,25 @@ function coverage(jobs, core, draft) {
 }
 
 const failed = job => ["failure", "startup_failure", "timed_out"].includes(job.conclusion);
-function outcome(api, request, draft, run, gate, peers) {
-  if (gate.conclusion !== run.conclusion) return "unresolved";
-  const suites = request.core ? peers.filter(j => !["moved", "pick"].includes(j.name)) : peers;
-  if (run.conclusion === "success") {
-    return gate.output?.annotations_count === 0 && coverage(suites, request.core, false) && suites.every(j => j.conclusion === "success")
-      && peers.every(j => ["success", "skipped"].includes(j.conclusion)) ? "success" : "unresolved";
+function draftResult(api, request, run, gate, peers, suites) {
+  if (!coverage(suites, request.core, true) || !peers.every(j => j.conclusion === "skipped")) return "unresolved";
+  if (gate.name === request.expected) {
+    return gate.conclusion === "skipped" && gate.output?.annotations_count === 0
+      && ["success", "skipped"].includes(run.conclusion) ? "unexecuted" : "unresolved";
   }
-  if (run.conclusion !== "failure") return failed(run) ? "failure" : "unresolved";
-  if (peers.some(j => j.conclusion === "success")) return "failure";
-  if (!draft || !coverage(suites, request.core, true) || !peers.every(j => j.conclusion === "skipped")) return "unresolved";
-  return marked(api, gate, request.marker) ? "unexecuted" : "unresolved";
+  // A project or an older run may still have the protected refusal. Never accept a skipped required check.
+  return gate.conclusion === "failure" && run.conclusion === "failure" && marked(api, gate, request.marker)
+    ? "unexecuted" : "unresolved";
+}
+
+function outcome(api, request, draft, run, gate, peers) {
+  const suites = request.core ? peers.filter(j => !["moved", "pick"].includes(j.name)) : peers;
+  if (gate.name === request.gate && failed(gate) && peers.some(j => j.conclusion === "success")) return "failure";
+  if (draft) return draftResult(api, request, run, gate, peers, suites);
+  if (gate.name !== request.gate || gate.conclusion !== run.conclusion) return "unresolved";
+  if (run.conclusion !== "success") return failed(run) && peers.some(j => j.conclusion !== "skipped") ? "failure" : "unresolved";
+  return gate.output?.annotations_count === 0 && coverage(suites, request.core, false) && suites.every(j => j.conclusion === "success")
+    && peers.every(j => ["success", "skipped"].includes(j.conclusion)) ? "success" : "unresolved";
 }
 
 function gateResult(api, request, draft, run, lines) {
@@ -117,13 +127,40 @@ function gateResult(api, request, draft, run, lines) {
     return "failure";
   }
   if (run.status !== "completed" || suite.size !== jobs.length || !jobs.every(j => matches(j, suite.get(j.id), run))) return "unresolved";
-  const gates = jobs.filter(j => j.name === request.gate);
+  const gates = jobs.filter(j => j.name === request.gate || j.name === request.expected);
   if (gates.length !== 1) return "unresolved";
   const gate = suite.get(gates[0].id), peers = jobs.filter(j => j.id !== gate.id);
-  lines.push(`Gate ${loggedAlone(request.gate)} job ${gate.id}. Other jobs ${peers.length}, skipped ${peers.filter(j => j.conclusion === "skipped").length}.`);
+  lines.push(`Gate ${loggedAlone(gate.name)} job ${gate.id}. Other jobs ${peers.length}, skipped ${peers.filter(j => j.conclusion === "skipped").length}.`);
   const others = checks.filter(c => !suite.has(c.id) && failed(c));
   if (others.length) lines.push(`Check current applicability of other red checks, including earlier runs: ${others.map(c => c.id).join(", ")}.`);
   return outcome(api, request, draft, run, gate, peers);
+}
+
+// REST issue events give the transitions. A rerun keeps the original creation time even if its
+// jobs start after a later conversion. Whole-second ties are insufficient to establish the order.
+function currentCycle(api, pull, run, lines) {
+  const events = api(`issues/${pull.number}/events?per_page=100`);
+  const opened = timeOf(pull.created_at), made = timeOf(run.created_at);
+  if (!Array.isArray(events) || events.length >= 100 || opened === null || made === null) return false;
+  for (const e of events) {
+    const at = timeOf(e?.created_at);
+    if (at === null || at < opened || typeof e.event !== "string" || !/^[a-z_]{1,64}$/u.test(e.event)) return false;
+  }
+  const last = (...names) => Math.max(-Infinity, ...events.filter(e => names.includes(e.event)).map(e => timeOf(e.created_at)));
+  const ready = readyIn(events) ?? opened, reopened = last("reopened"), closed = last("closed");
+  if (closed !== -Infinity && reopened <= closed) return false;
+  const since = Math.max(ready, reopened, last("base_ref_changed", "head_ref_force_pushed"));
+  if (ready <= last("convert_to_draft", "converted_to_draft") || made <= since) return false;
+  lines.push(`Run created ${run.created_at} after the latest applicable transition at ${new Date(since).toISOString()}.`);
+  return true;
+}
+
+// The PR can keep the same head and base when another run or a new attempt starts.
+function stillPassed(api, request, pull, run, lines) {
+  if (!currentCycle(api, pull, run, lines)) return false;
+  const latest = newest(api, request, pull.base.repo.id);
+  return ["id", "run_number", "run_attempt", "check_suite_id", "created_at", "status", "conclusion"]
+    .every(key => latest?.[key] === run[key]);
 }
 
 function inspect(api, request, lines) {
@@ -135,12 +172,16 @@ function inspect(api, request, lines) {
   lines.push(`Run ${run.id}, attempt ${run.run_attempt}. Confirm the base actually tested where relevant.`);
   if (run.status !== "completed") lines.push("Run unfinished. Check again for the final result.");
   const state = gateResult(api, request, pull.draft, run, lines);
+  if (state === "success" && !stillPassed(api, request, pull, run, lines)) {
+    lines.push("No confirmed pass for this readiness cycle. Check issue events and the latest workflow attempt.");
+    return "unresolved";
+  }
   const after = api(route);
   return current(after, request) && after.draft === pull.draft && after.base.repo.id === id ? state : "unresolved";
 }
 
 const advice = {
-  unexecuted: "Red draft gate confirmed by its exact annotation. Suites did not run. Readiness starts CI once applicable prerequisites hold.",
+  unexecuted: "Verification expected. Suites did not run. Readiness starts CI once applicable prerequisites hold.",
   failure: "Verification failed. Investigate the failed jobs and repair or record the blocker.",
   success: "This gate and its verification jobs passed.",
   unresolved: "Evidence missing, stale, unfinished or inconsistent. Inspect the current PR, run, jobs and annotations directly.",
