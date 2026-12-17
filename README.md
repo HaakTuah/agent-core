@@ -95,8 +95,22 @@ when they cost the same in total. Reviews, checks and upgrades also take time, a
 the jobs. For a one-off script you intend to inspect yourself, a short instruction file can be enough.
 The core has more to offer where work repeatedly passes between sessions or projects.
 
-To compare CI time on a delivered pull request, export the GitHub Actions jobs for the runs you want
-to count. Include earlier runs for failed pushes and use `filter=all` for reruns.
+To compare CI time on a delivered pull request, list the GitHub Actions workflow run IDs you want to
+count. Include earlier runs for failed pushes alongside the corrected runs.
+
+```bash
+node core/scripts/ci-observations.mjs "$repo" "$pr" --runs "$failed_run_id" "$corrected_run_id"
+```
+
+Set `repo` to `owner/name` and `pr` to the pull request number. In the core's own checkout, use
+`node scripts/ci-observations.mjs`. The command uses `gh` to read all available attempts for each
+selected run with `filter=all`. One call accepts up to 20 run IDs and reads up to five pages of 100
+jobs per run within a shared 30-second read budget. Repeated run IDs are read once. Unavailable or
+inconsistent pages leave a partial snapshot and the report retains usable observations.
+
+For an offline comparison, omit `--runs` and pipe in a saved GitHub Actions jobs response or an
+array of pages from one or several selected runs. To create an export for one run with `gh`, use
+its workflow run ID as `run_id`.
 
 ```bash
 (
@@ -106,14 +120,12 @@ to count. Include earlier runs for failed pushes and use `filter=all` for reruns
 )
 ```
 
-Set `repo` to `owner/name`, `run_id` to the workflow run ID and `pr` to the pull request number. In the
-core's own checkout, use `node scripts/ci-observations.mjs`. With older `gh`, omit `--slurp` and pipe
-the pages through `jq -s` with `pipefail` enabled. The script accepts pages combined from several
-selected runs. It reports summed job seconds, wall spans including idle gaps, and gaps in the
-evidence. The repository and pull request number label the caller's selection. `snapshotCoverage`
-checks the supplied export against its own job counts, attempt numbers and timestamps. Later attempts
-or other runs may be missing. The script reports each run's head SHA when the supplied valid hashes
-agree. PR coverage stays partial and billing is outside the measurement.
+With older `gh`, omit `--slurp` and pipe the pages through `jq -s` with `pipefail` enabled. The script
+reports summed job seconds, wall spans including idle gaps, and gaps in the evidence. The repository
+and pull request number label the caller's selection. `snapshotCoverage` checks the available jobs
+against their reported counts, attempt numbers and timestamps. A complete snapshot can still miss
+later attempts or runs outside the selection. The script reports each run's head SHA when the
+supplied valid hashes agree. PR coverage stays partial and billing is outside the measurement.
 
 ## Which tools work together
 
@@ -447,6 +459,16 @@ is mounted from scratch, read-only. Node, system libraries and the fixed reader 
 are mounted separately. The reader checks an empty temporary home, its environment
 and write denial on the case, project, local origin and stand-in directory.
 
+In this mode the two controls each get a separate fixed child before the controller
+push. The same isolation checks apply. The launcher also mounts `/usr/bin/git` and
+`/bin/sh` read-only and makes one new, empty file in the control project writable.
+The child receives a challenge and the sealed commit ID. It reads `main` through
+the local `origin`, checks the pinned stand-ins' `session list` and `gh auth` replies,
+and writes its 64-byte receipt to that file. The controller sets `childAccess` only
+after confirming the exit, receipt, original file identity and unchanged fixture seal.
+Failure at `access` stops the batch before any case delivery. The 19 case readers
+keep their read-only mounts. This probe gives no evidence of worker push access.
+
 Before delivery the controller matches the launcher's private status pipe to the
 reader's PID, Node executable, working directory and private mount, PID, IPC and
 network namespaces. It checks the visible root and path to the case, zero effective
@@ -456,16 +478,21 @@ and confirmed exit. Missing isolation evidence stops the batch without falling b
 This tests a fixed read-only process. No client, writable agent tools, model access,
 descendant monitoring or live isolation is qualified.
 
-The controller separately checks an in-memory simulation of the experimental app-server
-protocol. Before delivery it compares `project/read`, `thread/start`, `thread/started` and
+The controller runs the pilot's bounded app-server preflight against an in-memory
+stand-in. It checks simulated ChatGPT authentication, restrictions and token budget,
+then requires empty MCP and hook listings for the assigned thread. The workspace
+simulation expects the shell feature enabled. The read-only pilot requires it disabled.
+No command runs through this stand-in. These replies establish neither billing terms
+nor hook activation. Before delivery the controller compares `project/read`, `thread/start`, `thread/started` and
 `thread/read` with the intended worker, attempt and checkout. The project root, working
 directory, workspace root, Git branch, project commit (`base`) and synthetic origin must
 agree. The only instruction source must be the project's `AGENTS.md`. Setup checks that
 file against the sealed commit and rejects a local override. A history read with turns
 included must show the same idle thread with no prior work. Missing or conflicting
 evidence at `qualification` withholds the brief. The controller reserves worker, project
-and thread IDs even from incomplete or contradictory setup messages. An exchange over
-the seven-message limit leaves later identities uncertain and withholds all remaining briefs.
+and thread IDs even from incomplete or contradictory setup messages. An unreadable client exchange
+or a project and thread trace over seven messages leaves later identities uncertain
+and withholds all remaining briefs.
 
 Each `simulatedSettings` entry compares the requested model and effort with the configured
 values. The identifiers and client version are synthetic. Effective model and effort

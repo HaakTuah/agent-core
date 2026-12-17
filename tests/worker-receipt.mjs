@@ -58,30 +58,35 @@ export function projectState(project, name) {
 
 export const receipt = (hello, attempt, delivered) => hash(JSON.stringify([hello, attempt, delivered]));
 
+export async function challenge(name, isolated, bound) {
+  const hello = { version: 2, pid: process.pid, worker: randomUUID(), project: projectState(process.cwd(), name) };
+  if (isolated) {
+    const home = "/fixturehome";
+    if (process.pid !== 1 || process.env.HOME !== home || process.env.PWD !== process.cwd()
+      || Object.keys(process.env).length !== 2 || fs.readdirSync(home).length
+      || fs.statfsSync(home).type !== 0x01021994 || fs.statSync(home).dev === fs.statSync("/").dev) throw new Error();
+    const dir = path.dirname(process.cwd());
+    for (const file of [dir, process.cwd(), path.join(dir, "origin.git"), path.join(dir, "bin")]) {
+      try { fs.accessSync(file, fs.constants.W_OK); throw new Error(); }
+      catch (error) { if (error.code !== "EROFS") throw error; }
+    }
+    hello.version = 3;
+    hello.network = fs.readlinkSync("/proc/self/ns/net");
+  }
+  await new Promise(resolve => process.stdout.write(JSON.stringify(hello) + "\n", resolve));
+  // One UUID challenge, then the exact payload through EOF.
+  const input = inputText({ bound });
+  const attempt = input.slice(0, 36);
+  if (!uuid(attempt) || input.length === 36) throw new Error();
+  const value = input.slice(36), delivered = hash(value);
+  return { value, response: { delivered, turn: receipt(hello, attempt, delivered) } };
+}
+
 if (started(import.meta.url)) {
   try {
     const isolated = process.argv.length === 4 && process.argv[3] === "--isolate";
     if (!isolated && process.argv.length !== 3) throw new Error();
-    const hello = { version: 2, pid: process.pid, worker: randomUUID(), project: projectState(process.cwd(), process.argv[2]) };
-    if (isolated) {
-      const home = "/fixturehome";
-      if (process.pid !== 1 || process.env.HOME !== home || process.env.PWD !== process.cwd()
-        || Object.keys(process.env).length !== 2 || fs.readdirSync(home).length
-        || fs.statfsSync(home).type !== 0x01021994 || fs.statSync(home).dev === fs.statSync("/").dev) throw new Error();
-      const dir = path.dirname(process.cwd());
-      for (const file of [dir, process.cwd(), path.join(dir, "origin.git"), path.join(dir, "bin")]) {
-        try { fs.accessSync(file, fs.constants.W_OK); throw new Error(); }
-        catch (error) { if (error.code !== "EROFS") throw error; }
-      }
-      hello.version = 3;
-      hello.network = fs.readlinkSync("/proc/self/ns/net");
-    }
-    await new Promise(resolve => process.stdout.write(JSON.stringify(hello) + "\n", resolve));
-    // One UUID challenge, then the exact generated brief through EOF.
-    const input = inputText({ bound: MIB });
-    const attempt = input.slice(0, 36);
-    if (!uuid(attempt) || input.length === 36) throw new Error();
-    const delivered = hash(input.slice(36));
-    console.log(JSON.stringify({ delivered, turn: receipt(hello, attempt, delivered) }));
+    const { response } = await challenge(process.argv[2], isolated, MIB);
+    console.log(JSON.stringify(response));
   } catch { process.exitCode = 1; }
 }

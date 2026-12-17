@@ -28,7 +28,10 @@ export function shippedPaths(
 ): Set<string>;
 export function registryOverrides(npmrc: string): string[];
 export function scriptsOff(npmrc: string): boolean;
+export function releaseAge(npmrc: string): number | null;
+export const WAIT: 7;
 export function loadConfig(path: string, root?: string | null): LicenceConfig;
+export function scanPathsFault(scan: unknown): string | null;
 export function configAt(root: string, rev: string | null, path: string): Record<string, unknown> | null;
 export function actionLists(config: LicenceConfig): string[];
 export function check(

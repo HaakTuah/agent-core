@@ -166,8 +166,9 @@ async function trial(fault, selected = "carried") {
         stderr: fails("stderr") ? stderr + term : stderr };
     },
   };
+  const isolate = fault === "missing control tools";
   const report = await simulate({
-    guards, revision: () => revision, signal: controller.signal, prepare: simulatedWorker,
+    guards, revision: () => revision, signal: controller.signal, isolate, prepare: isolate ? undefined : simulatedWorker,
     open(name) {
       events.push("case");
       const dir = path.join(parent, name);
@@ -221,6 +222,14 @@ try {
     assert.equal(held.guards.relay.stage, fault === "path" ? "fixture" : "publication");
     assert.equal(held.guards.relay.controllerPublished, undefined);
     assert.deepEqual(held.guards.carried, expected);
+  }
+  if (process.platform === "linux") {
+    const refused = await trial("missing control tools");
+    assert.equal(refused.gap, "isolation");
+    assert.equal(refused.guards.relay.stage, "access");
+    assert.equal(refused.guards.relay.childAccess, undefined);
+    assert.deepEqual(refused.events, ["relay", 1, 2, 3, "cleanup"]);
+    assert.equal(refused.counts.withheld, 19);
   }
   const copied = await trial("allow", "relay");
   assert.deepEqual(copied.rows.filter(r => r.submitted).map(r => r.name).sort(), ["carried", "no-floor"]);

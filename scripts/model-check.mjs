@@ -1,3 +1,6 @@
+// Last line: yes
+// Done: stop before sending a request whose estimated tokens plus prior charges exceed the check's cap.
+// Charge each prior request at its bound if either usage count is missing, repeated or invalid.
 // The checks that ask a small model one narrow question (the core's core-changes/reviews.md, "A check that asks a small model is measured
 // before it binds"; #1119), each for a rule no script holds without guessing. A check is a file of model-checks/, beside
 // this one: the rule it holds, its question, its model and effort, its cap of tokens a run (floor rule 14, "A run with a
@@ -20,7 +23,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { gitSync } from "./git-entry.mjs";
 import { gitPath } from "./git-path.mjs";
-import { asText, parseBounded } from "./guards.mjs";
+import { asText, parseBounded, tooDeep } from "./guards.mjs";
+import { duplicateKeys } from "./json-keys-read.mjs";
+import { parseWireCounts } from "./usage.mjs";
 import { CORE_ROOT, coreText } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
 import { guard } from "./mend.mjs";
@@ -67,6 +72,17 @@ export const request = (check, lines) => ({
 });
 
 const count = n => (Number.isSafeInteger(n) && n >= 0 && n <= 10_000_000 ? n : null);
+const counters = new Set(["input_tokens", "output_tokens"]);
+
+// JSON decoding can round a fraction to an integer or keep only the last of repeated counts.
+// Discard ambiguous usage without losing a finished answer.
+function responseBody(text) {
+  const { value, invalid } = parseWireCounts(text, counters);
+  if (tooDeep(value)) return null;
+  if (isObject(value?.usage) && (invalid?.has(value.usage) ||
+    duplicateKeys(text).some(({ key }) => key === "usage" || counters.has(key)))) value.usage = null;
+  return value;
+}
 
 /** What an answer of the API says, read as data: { answer: "yes"|"no", tokens } or { unread: why, tokens }, tokens
  *  null where the answer gives no count it can be held to. */
@@ -118,7 +134,7 @@ export async function ask(body, key) {
       pieces.push(piece);
     }
     const text = Buffer.concat(pieces).toString("utf8");
-    try { return { status: r.status, body: parseBounded(text) }; } catch { return { status: r.status, body: null }; }
+    try { return { status: r.status, body: responseBody(text) }; } catch { return { status: r.status, body: null }; }
   } catch { return { status: null, body: null }; }
 }
 
