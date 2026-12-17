@@ -17,6 +17,16 @@ const execHeading = "Observed tokens (Codex exec turn):";
 const execFields = ["input", "read", "uncached", "written", "output", "reasoning", "total"];
 const execCounterFields = ["input_tokens", "cached_input_tokens", "cache_write_input_tokens", "output_tokens",
   "reasoning_output_tokens"];
+const nativeCounters = ["inputTokens", "cachedInputTokens", "outputTokens", "totalTokens"];
+const threadCounters = [...nativeCounters, "reasoningOutputTokens", "cacheWriteInputTokens"];
+const accountCounters = [...nativeCounters, "netNewInputTokens"];
+const threadShape = { counters: threadCounters, fields: threadCounters };
+const accountShape = { counters: accountCounters,
+  fields: [...accountCounters, "model", "reasoningEffort", "speed", "estimatedUsageCreditsMicros"] };
+const claudeModelCounters = ["inputTokens", "cacheCreationTokens", "cacheReadTokens", "outputTokens"];
+const codexSelectionCounters = [...claudeModelCounters, "reasoningOutputTokens", "totalTokens"];
+const claudeSelectionCounters = ["totalTokens"];
+const wireCounters = new Set([...execCounterFields, ...threadCounters, ...accountCounters, ...codexSelectionCounters]);
 export const USAGE_BYTES = 1 << 20;
 const USAGE_DEPTH = 200;
 export const SESSION = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u;
@@ -42,12 +52,9 @@ function valid(counts) {
 
 // App Server v2 ThreadTokenUsageUpdatedNotification.tokenUsage.total and
 // GetAccountTokenUsageResponse.threadUsage.groups. The account response can withhold any count.
-function codex(group, account) {
-  if (!only(group, account ?
-    ["inputTokens", "cachedInputTokens", "outputTokens", "totalTokens", "model", "reasoningEffort",
-      "speed", "netNewInputTokens", "estimatedUsageCreditsMicros"] :
-    ["inputTokens", "cachedInputTokens", "outputTokens", "totalTokens", "reasoningOutputTokens",
-      "cacheWriteInputTokens"])) return null;
+function codex(group, account, wire) {
+  const { fields, counters } = account ? accountShape : threadShape;
+  if (!only(group, fields) || !wire(group, counters)) return null;
   const { inputTokens: input = null, cachedInputTokens: read = null, outputTokens: output = null,
     totalTokens: total = null, model = null, reasoningEffort: effort = null, speed = null,
     netNewInputTokens: fresh = null } = group;
@@ -62,8 +69,9 @@ function codex(group, account) {
 
 // ccusage 20.1.3, one selected session (--id --json --offline --no-cost). Both providers give
 // uncached input. Claude's answer entries and Codex's models overlap the session aggregates.
-function ccusage(model, row, claude) {
-  if (!label(model) || !object(row) || claude && Object.hasOwn(row, "isFallback")) return null;
+function ccusage(model, row, claude, wire) {
+  if (!label(model) || !object(row) || claude && Object.hasOwn(row, "isFallback") ||
+      !wire(row, claude ? claudeModelCounters : codexSelectionCounters)) return null;
   const { inputTokens: fresh, cacheCreationTokens: written, cacheReadTokens: read, outputTokens: output } = row;
   if (![fresh, written, read, output].every(count) ||
       !claude && (![row.totalTokens, row.reasoningOutputTokens].every(count) || row.totalTokens === 0)) return null;
@@ -72,11 +80,11 @@ function ccusage(model, row, claude) {
     reasoning: claude ? null : row.reasoningOutputTokens, model, effort: null, speed: null };
 }
 
-function groupsOf(source, expected, s) {
+function groupsOf(source, expected, s, wire) {
   if (source === "codex-thread") {
     if (!only(s, ["threadId", "turnId", "tokenUsage"]) || s.threadId !== expected || !label(s.turnId) ||
         !only(s.tokenUsage, ["last", "total", "modelContextWindow"])) return [];
-    return [codex(s.tokenUsage?.total, false)];
+    return [codex(s.tokenUsage?.total, false, wire)];
   }
   if (source === "codex-account") {
     const thread = s.threadUsage;
@@ -84,25 +92,24 @@ function groupsOf(source, expected, s) {
         !only(thread, ["groups", "threadId", "estimatedUsageCreditsMicros", "estimatedUsageUsdMicros",
           "nativeUsageUsdMicros"]) || thread.threadId !== expected ||
         !Array.isArray(thread.groups)) return [];
-    return thread.groups.map(g => codex(g, true));
+    return thread.groups.map(g => codex(g, true, wire));
   }
-  return selected(s, expected, source === "ccusage-claude");
+  return selected(s, expected, source === "ccusage-claude", wire);
 }
 
 // The Codex selected report identifies a session by a dated rollout name. Check both identifiers.
-function selected(s, expected, claude) {
+function selected(s, expected, claude, wire) {
   if (claude) {
     if (!only(s, ["modelBreakdowns", "modelsUsed", "entries", "sessionId", "totalTokens"]) ||
         s.sessionId !== expected || !Array.isArray(s.modelBreakdowns)) return [];
-    return s.modelBreakdowns.map(g => ccusage(g?.modelName, g, true));
+    return s.modelBreakdowns.map(g => ccusage(g?.modelName, g, true, wire));
   }
-  if (!only(s, ["sessionId", "sessionFile", "directory", "lastActivity", "models", "cacheCreationTokens",
-    "cacheReadTokens", "inputTokens", "outputTokens", "reasoningOutputTokens", "totalTokens"]) ||
+  if (!only(s, ["sessionId", "sessionFile", "directory", "lastActivity", "models", ...codexSelectionCounters]) ||
       !object(s.models) || typeof s.sessionFile !== "string" ||
       /^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-(.*)$/u.exec(s.sessionFile)?.[1] !== expected ||
       typeof s.directory !== "string" ||
       !/^\d{4}\/\d\d\/\d\d$/u.test(s.directory) || s.sessionId !== s.directory + "/" + s.sessionFile) return [];
-  return Object.entries(s.models).map(([model, row]) => row?.isFallback === false ? ccusage(model, row, false) : null);
+  return Object.entries(s.models).map(([model, row]) => row?.isFallback === false ? ccusage(model, row, false, wire) : null);
 }
 
 // The selected reports use zero for absent cache counters. Codex also defaults reasoning
@@ -129,24 +136,27 @@ function combine(groups) {
   return valid(counts) ? counts : null;
 }
 
-export function observation(envelope) {
+function observationOf(envelope, wire) {
   if (!only(envelope, ["source", "expectedId", "snapshot"])) return null;
   const { source, expectedId, snapshot } = envelope;
   if (!sources.has(source) || typeof expectedId !== "string" || !SESSION.test(expectedId) || !object(snapshot)) return null;
-  const groups = groupsOf(source, expectedId, snapshot);
+  const groups = groupsOf(source, expectedId, snapshot, wire);
   if (!groups.length || groups.some(g => !g || !valid(g))) return null;
   const counts = combine(groups);
   if (!counts) return null;
   if (!fromFiles(source)) return { source, groups, counts };
-  return selectedObservation(source, snapshot, groups, counts);
+  return selectedObservation(source, snapshot, groups, counts, wire);
 }
 
-function selectedObservation(source, snapshot, groups, counts) {
+// A parsed object carries numeric values but has no original JSON spelling to verify.
+export const observation = envelope => observationOf(envelope, () => true);
+
+function selectedObservation(source, snapshot, groups, counts, wire) {
   if (source === "ccusage-codex") {
-    const check = ccusage("all", snapshot, false);
+    const check = ccusage("all", snapshot, false, wire);
     if (!check || !fields.every(k => counts[k] === check[k])) return null;
   }
-  if (source === "ccusage-claude" && counts.total !== snapshot.totalTokens) return null;
+  if (source === "ccusage-claude" && (!wire(snapshot, claudeSelectionCounters) || counts.total !== snapshot.totalTokens)) return null;
   const reported = groups.map(g => measured(g, source === "ccusage-claude"));
   const measuredCounts = combine(reported);
   // Even positive sums can hide omitted rows or counters within a model. No top-level
@@ -178,23 +188,34 @@ export function usageJson(text) {
   return uniqueJson(text, USAGE_DEPTH);
 }
 
-// Codex serializes integer counters. Check their wire form before JS rounding can turn a
-// fraction or underflow into a valid-looking count. Only a bounded completion needs the reviver.
-export function codexExecEvent(text) {
-  const event = usageJson(text);
-  if (event?.type !== "turn.completed") return event;
-  const invalid = new WeakSet();
+// After a bounded read, check the original spelling of used counters. Keep other JSON fields intact.
+function withWireCounts(text, use) {
+  const invalid = new WeakMap();
   try {
     const parsed = JSON.parse(text, function (key, value, context) {
-      if (execCounterFields.includes(key) && typeof value === "number" && !/^\d+$/u.test(context.source)) invalid.add(this);
+      if (wireCounters.has(key) && typeof value === "number" && !/^\d+$/u.test(context.source)) {
+        if (!invalid.has(this)) invalid.set(this, new Set());
+        invalid.get(this).add(key);
+      }
       return value;
     });
-    return invalid.has(parsed.usage) ? null : event;
+    return use(parsed, (row, fields) => fields.every(field => !invalid.get(row)?.has(field)));
   } catch { return null; }
 }
 
+export function codexExecEvent(text) {
+  const event = usageJson(text);
+  if (event?.type !== "turn.completed") return event;
+  return withWireCounts(text, (parsed, wire) => wire(parsed.usage, execCounterFields) ? parsed : null);
+}
+
+export function usageObservation(text, matches = () => true) {
+  const report = usageJson(text);
+  return sources.has(report?.source) && matches(report) ? withWireCounts(text, observationOf) : null;
+}
+
 export const observationLine = found => found ? render(found.source, (found.selection ?? found).counts) : "";
-export const usageLine = text => observationLine(observation(usageJson(text)));
+export const usageLine = text => observationLine(usageObservation(text));
 
 function execCounts(counts) {
   const { input, read, uncached, output, total } = counts;
