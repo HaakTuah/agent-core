@@ -19,7 +19,7 @@ import { started } from "../scripts/started.mjs";
 import { threadWireTotal } from "../scripts/usage.mjs";
 import { core } from "./qualify-local-fixture.mjs";
 import { ambient, budget, off, preflight } from "./worker-client.mjs";
-import { hasBrief, usageEvidence, validId, watchTurn } from "./worker-turn.mjs";
+import { usageEvidence, validId, watchTurn } from "./worker-turn.mjs";
 guardProcess();
 
 const windows = process.platform === "win32";
@@ -48,7 +48,7 @@ function fixture(cwd) {
 
 function session(cwd, send, end, report) {
   const job = fixture(cwd);
-  const turn = watchTurn(report.usageEvidence);
+  const turn = watchTurn(report.usageEvidence, job.brief);
   let threadId, requestId, user, callId, result, answered;
   const setup = preflight(cwd, send, report);
   function prepare(message) {
@@ -67,7 +67,7 @@ function session(cwd, send, end, report) {
     requireThat(validId(item.id));
     if (item.type === "reasoning") return;
     if (item.type === "userMessage") {
-      requireThat(!user && hasBrief(item, job.brief));
+      requireThat(!user);
       if (complete) { user = true; report.stage = "stamp request"; }
     } else if (item.type === "dynamicToolCall") {
       requireThat(user && job.matches(item));

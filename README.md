@@ -583,6 +583,8 @@ effective model and effort. Its `usage` is the latest cumulative token count on 
 fresh thread. Input includes cache reads and writes. Output includes reasoning.
 Missing breakdowns are `null`. On failure, `usageEvidence` uses the same states as
 the batch, with any counters kept as `incomplete` and no successful `usage` result.
+Turn snapshots can omit the user item. When present it must match the completed
+assignment's ID and exact text. A conflict leaves usage unknown even after an update.
 Keep the result for the core report. It establishes
 neither expenditure nor a share of work on a PR. Exit 1 means wrong invocation.
 Exit 2 means unknown. Check the reported stage and prerequisites. Keep existing protections

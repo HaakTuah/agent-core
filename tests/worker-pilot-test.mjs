@@ -340,3 +340,47 @@ const ignored = await simulate({ after: s => {
 } });
 assert.deepEqual(ignored.report.usage, { ...basic, ...unknown });
 console.log("ok   only integer literals for reported thread totals");
+
+// A turn can echo the assignment before or after the corresponding item events.
+async function disputed(options) {
+  const { report, stamped } = await simulate(options);
+  if (options.before) assert.equal(stamped, false);
+  assert.equal(report.status, "unknown");
+  assert.equal(report.usage, undefined);
+  assert.deepEqual(report.usageEvidence, { state: "unknown", latest: null });
+}
+const conflict = { type: "userMessage", id: "u", content: [{ type: "text", text: privateText }] };
+for (const code of [0, 1]) {
+  await disputed({ code, before: s => { s[0].result.turn = { ...s[0].result.turn, items: [conflict] }; } });
+  await disputed({ code, before: s => { s[1].params.turn.items = [conflict]; } });
+  await disputed({ code, after: s => { s[3].params.turn.items = [conflict]; } });
+}
+for (const status of ["failed", "interrupted"]) {
+  await disputed({ after: s => { Object.assign(s[3].params.turn, { status, items: [conflict] }); } });
+}
+for (const before of [
+  s => { s[0].result.turn.items = [{ ...s[2].params.item, id: "other" }]; },
+  s => { s[1].params.turn.items = [s[2].params.item, s[2].params.item]; },
+  s => s.splice(2, 0, event("item/started", { item: { ...s[2].params.item, id: "other" } })),
+]) await disputed({ before });
+for (const items of [undefined, null, {}, [null], [{ type: "reasoning", id: "u" }]])
+  await disputed({ after: s => { s[3].params.turn.items = items; } });
+await disputed({ after: s => s.splice(3, 0, event("item/completed", { item: conflict })) });
+await disputed({ before: s => {
+  s[1].params.turn.items = [s[2].params.item];
+  s.splice(2, 1);
+} });
+let echo;
+const consistent = await simulate({
+  before(s) {
+    echo = structuredClone(s[2].params.item);
+    echo.content[0].text_elements = [];
+    s[0].result.turn.items = [echo];
+    s[1].params.turn.items = [echo];
+    s.splice(2, 0, event("item/started", { item: echo }));
+  },
+  after(s) { s[3].params.turn.items = [echo, s[0].params.item, s[1].params.item]; },
+});
+assert.equal(consistent.report.status, "observed");
+assert.deepEqual(consistent.report.usage, ok.report.usage);
+console.log("ok   one assignment across pilot snapshots and item events, including interrupted turns");
