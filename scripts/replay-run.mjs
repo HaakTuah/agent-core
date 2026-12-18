@@ -29,7 +29,9 @@ export const KEPT = ["PATH", "LANG", "LC_ALL", "TZ", "SYSTEMROOT", "COMSPEC", "P
 /** A command given to the reading: one line, no control character, bounded. */
 export const COMMAND = /^[^\p{Cc}]{1,1000}$/u;
 
-const git = (dir, args) => gitExec(args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
+// Use the same objects as the reader for the base command, detached checkout and Git inside the check.
+const originalObjects = env => ({ ...env, GIT_NO_REPLACE_OBJECTS: "1" });
+const git = (dir, args) => gitExec(args, { cwd: dir, env: originalObjects(process.env), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
 
 /** The quick check an AGENTS.md names (the text in backticks after "the *quick check*:"), or null. */
 export const quickCheckOf = text => /the \*quick check\*: `([^`]+)`/u.exec(String(text ?? ""))?.[1] ?? null;
@@ -120,11 +122,11 @@ export function checkRun(dir, sha, command) {
   let problem, unprepared;
   let conclusion = "failure";
   try {
-    addWorktree(copies, dir, at, sha);
+    addWorktree(copies, dir, at, sha, originalObjects(process.env));
     fs.mkdirSync(home);
     recordScratch(made, home);
     installIn(at, home);
-    const r = spawnSync(command, { cwd: at, shell: true, stdio: "ignore", timeout: RUN_LIMIT, env: runEnv(home) });
+    const r = spawnSync(command, { cwd: at, shell: true, stdio: "ignore", timeout: RUN_LIMIT, env: originalObjects(runEnv(home)) });
     if (!r.error && r.status === 0) conclusion = "success";
   } catch (e) { if (e instanceof Unprepared) unprepared = e; } finally {
     if (copies.length) problem = removeWorktree(copies[0]);

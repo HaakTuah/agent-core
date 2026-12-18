@@ -38,7 +38,7 @@ import path from "node:path";
 import { grid } from "./core-cost.mjs";
 import { timeOf } from "./moment.mjs";
 import { originalOf } from "./replay-attribution.mjs";
-import { checksOn } from "./review-checks.mjs";
+import { checksOn, failedOn } from "./review-checks.mjs";
 import { SHA } from "./review-stands.mjs";
 import { blockingOf, otherOf, postedKind, scoreOf } from "./review-comments.mjs";
 import { leadsOut, parseBounded } from "./guards.mjs";
@@ -212,13 +212,28 @@ function differencesFromA(row, A) {
   return `${row.setup} minus A: twice ${difference("twice")}, blocking ${difference("blocking")}, fix blocking ${difference("fixBlocking")}. Blind rank (${row.setup}/A): ${fmt(row.rank)}/${fmt(A.rank)}`;
 }
 
+function revisedRow(id, r) {
+  const first = r.firstGreen ?? (r.green === 0 ? "none" : "-");
+  return [id, r.setup, `${r.tool}/${r.model}`, effortOf(r), ...[r.added, r.removed, r.checked, r.twice, r.green].map(fmt),
+    first, ...[r.blocking, r.fixBlocking, r.rank, r.read].map(fmt), String(r.repeats ?? r.followUp ?? "-")];
+}
+
+function revisedEvidence(lines, id, row) {
+  const build = `${id} ${row.setup}`;
+  for (const { sha, outcome } of row.replayed) lines.push(`${build} replay ${sha} ${outcome}`);
+  if (row.snapshot) lines.push(`${build} session only: ${row.snapshot.line ?? "shared snapshot, usage unknown"}`);
+}
+
 function revisedReport(rows, staged) {
   const out = ["Revised setups. Descriptive observations only. No decision on feasibility or adoption.",
     "Tool, model and effort are recorded assignments. Effective settings, PR attribution and other controls are unverified.",
-    "Twice counts heads that failed checks and were then changed. Blind ranks show places, with 1 best.",
+    "Checked counts replayed heads before the tip. Twice counts those that failed, green those that passed every run.",
+    "Receiver only. Match replay lines to the exact reviewed build and commit. Unobserved revisions remain unknown.",
+    "First green identifies the first pass in replay order. Later commits alone show neither defects nor rework.",
+    "Blocking findings are shown separately for initial and fix reviews. Blind ranks show places, with 1 best.",
     "A dash means unknown. Snapshot counts cover one session only. Rule bytes estimate reading. Neither demonstrates subscription savings."];
   const pairs = [];
-  const table = [["line", "setup", "assigned tool/model", "effort", "added", "removed", "twice", "blocking", "fix blocking", "blind rank", "rule bytes", "later fault"]];
+  const table = [["line", "setup", "assigned tool/model", "effort", "added", "removed", "checked", "twice", "green", "first green", "blocking", "fix blocking", "blind rank", "rule bytes", "later fault"]];
   for (const [id, line] of Object.entries(linesOf(rows))) {
     pairs.push(`${id} wave ${line.A.wave}, base ${line.A.base}`);
     for (const { setup, gaps } of assignments(line)) {
@@ -229,9 +244,8 @@ function revisedReport(rows, staged) {
       section.push(gaps.length ? label : `${label}. ${differencesFromA(line[setup], line.A)}`);
     }
     for (const r of Object.values(line)) {
-      table.push([id, r.setup, `${r.tool}/${r.model}`, effortOf(r), ...[r.added, r.removed, r.twice, r.blocking, r.fixBlocking, r.rank, r.read].map(fmt),
-        String(r.repeats ?? r.followUp ?? "-")]);
-      if (r.snapshot) pairs.push(`${id} ${r.setup} session only: ${r.snapshot.line ?? "shared snapshot, usage unknown"}`);
+      table.push(revisedRow(id, r));
+      revisedEvidence(pairs, id, r);
     }
   }
   for (const [name, verdicts] of Object.entries(staged)) pairs.push(`Staged ${name}: ${JSON.stringify(verdicts)}`);
@@ -320,6 +334,22 @@ export const commitsOf = (dir, base, tip) => git(dir, ["rev-list", "--reverse", 
 const reviewFiles = (dir, round = "reviews") => { const at = path.join(dir, round);
   return fs.existsSync(at) ? fs.readdirSync(at).filter(f => f.endsWith(".md")).sort().map(name => ({ name, body: readOwn(path.join(at, name), { root: dir }) })) : []; };
 
+// The first pass need not be the submission that went to review.
+// A skipped or inconclusive run can escape the failure count without proving success.
+function replayChecks(commits, runsOf, revised) {
+  if (!revised) return { twice: checksOn(commits, runsOf)?.failed ?? null };
+  const replayed = [];
+  const checks = checksOn(commits, sha => {
+    const runs = runsOf(sha);
+    const passed = runs?.length && runs.every(run => run?.conclusion === "success");
+    replayed.push({ sha, outcome: passed ? "green" : runs && failedOn(runs) ? "failed" : "unknown" });
+    return runs;
+  });
+  if (!checks) return { replayed, twice: null, checked: null, green: null, firstGreen: null };
+  const green = replayed.filter(r => r.outcome === "green");
+  return { replayed, twice: checks.failed, checked: checks.heads, green: green.length, firstGreen: green[0]?.sha ?? null };
+}
+
 /** One replay as its row: what it changed against what was merged (and the merged change's lines, `mergedLines`), the
  *  work it did twice and its reviews; a queue line's build, with no merge, the same but the overlap. The merged change
  *  is read in `source`, the core's clone, since the replay's copy holds nothing after its base. `runsOf(dir, sha,
@@ -331,12 +361,13 @@ export function readReplay(dir, record, source, runsOf = checkRun, check = null,
   const merged = original ?? (record.merged && !record.wave ? numstatOf(git(source, [...diff, record.base, record.merged])) : null);
   const rebuilt = tip ? numstatOf(git(dir, [...diff, record.start, tip, "--", ".", ...EXCLUDED])) : null;
   const command = tip ? commandFor(source, record.base, check) : null;
-  const checks = command ? checksOn(commitsOf(dir, record.start, tip), sha => runsOf(dir, sha, command)) : null;
+  const commits = command ? commitsOf(dir, record.start, tip) : null;
+  const checks = replayChecks(commits, sha => runsOf(dir, sha, command), record.wave);
   const fix = reviewsOf(reviewFiles(dir, path.join("reviews", "fix")));
   return { id: idOf(record), pr: record.pr, line: record.line, setup: record.setup, tool: record.tool, model: record.model, effort: record.effort ?? null,
     base: record.base, merged: record.merged, start: record.start, tip, paths: rebuilt?.paths ?? null,
     ...(rebuilt && merged ? pathCounts(merged.paths, rebuilt.paths) : { overlap: null }), added: rebuilt?.added ?? null, removed: rebuilt?.removed ?? null,
-    twice: checks?.failed ?? null, mergedLines: merged, ...reviewsOf(reviewFiles(dir)), fixBlocking: fix.blocking, fixOther: fix.other, fixScore: fix.score,
+    ...checks, mergedLines: merged, ...reviewsOf(reviewFiles(dir)), fixBlocking: fix.blocking, fixOther: fix.other, fixScore: fix.score,
     ...measuredIn(dir, record, results) };
 }
 
