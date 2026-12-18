@@ -14,6 +14,7 @@ import { folderFit, URL } from "../scripts/staged/scratch.mjs";
 import { BARE } from "../scripts/staged/scratch-reader.mjs";
 import { directoryId } from "./worker-receipt.mjs";
 import { childRefs, guardDecision, guardHome, marker, probe } from "./worker-access.mjs";
+import { checkCommit, delivery } from "./worker-object.mjs";
 import { privateProject } from "./worker-envelope.mjs";
 import { pinStandIns } from "./worker-reads.mjs";
 import { transport } from "./worker-transport.mjs";
@@ -165,6 +166,7 @@ async function publish(f, git, batch, result) {
     result.childRedactedRefusal = probe.childLine;
     result.childAccess = true;
     result.childPublished = true;
+    result.childCommitVerified = true;
     result.stage = "publication";
     signal.throwIfAborted();
   }
@@ -174,8 +176,31 @@ async function publish(f, git, batch, result) {
     assert.ok(git(project, "--git-dir=" + root, "show-ref", "--verify", "--hash", ref).equals(Buffer.from(base + "\n")));
 }
 
-// A challenge and sealed main, never a case brief. Only the new marker file
-// and an empty branch directory are writable in this disposable fixture.
+// Duplicate the base objects without hard links. Keep configuration and main
+// read-only and never let the sender write to the original object store.
+function prepareReceiver({ dir, origin, project, base }) {
+  const root = path.join(dir, "worker.git"), refs = path.join(root, delivery), objects = path.join(root, "objects");
+  fs.mkdirSync(root, { mode: 0o700 });
+  fs.mkdirSync(refs, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(root, "HEAD"), "ref: refs/heads/main\n");
+  fs.writeFileSync(path.join(root, "refs/heads/main"), base + "\n");
+  fs.writeFileSync(path.join(root, "config"), "[core]\nrepositoryformatversion = 0\nbare = true\n");
+  fs.cpSync(path.join(origin, "objects"), objects, { recursive: true });
+  const ids = [root, refs, objects].map(directoryId);
+  return (turn, git) => {
+    assert.deepEqual([root, refs, objects].map(directoryId), ids);
+    const ref = delivery + "/" + turn;
+    const commit = readOwn(path.join(root, ref), { root, linked: false, single: true, bound: 41 }).trimEnd();
+    assert.match(commit, /^[a-f0-9]{40}$/u);
+    repository(root, project, git, ["core.bare\ntrue"],
+      { HEAD: "ref: refs/heads/main", "refs/heads/main": base, [ref]: commit });
+    const read = (...args) => git(project, "--git-dir=" + root, ...args);
+    assert.ok(read("show-ref", "--verify", "--hash", ref).equals(Buffer.from(commit + "\n")));
+    checkCommit(read, probe.file, base, turn, commit);
+  };
+}
+
+// A challenge and sealed main, never a case brief.
 export async function childAccess(f, batch, git) {
   const { project, name, base, origin } = f;
   batch.signal.throwIfAborted();
@@ -189,6 +214,7 @@ export async function childAccess(f, batch, git) {
   directoryId(path.dirname(refs));
   fs.writeFileSync(file, "", { mode: 0o600, flag: "wx" });
   fs.mkdirSync(refs, { mode: 0o700 });
+  const verifyReceiver = prepareReceiver(f);
   const id = directoryId(refs);
   const before = fs.lstatSync(file, { bigint: true });
   const child = transport({ project, name, attempt: randomUUID() }, f.projectProof, batch.signal, (...args) => {
@@ -212,6 +238,7 @@ export async function childAccess(f, batch, git) {
   assert.ok(readOwn(at, { root: origin, single: true, linked: false, bound: 41, bytes: true }).equals(expected));
   for (const name of [ref, "refs/heads/main"])
     assert.ok(git(project, "--git-dir=" + origin, "show-ref", "--verify", "--hash", name).equals(expected));
+  verifyReceiver(turn, git);
   // Restore the original seal before the distinct controller push. An extra
   // entry stops the control: never recursively remove an unexpected ref here.
   fs.unlinkSync(at);

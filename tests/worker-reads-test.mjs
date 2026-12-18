@@ -9,6 +9,7 @@ import { OWNER, URL } from "../scripts/staged/scratch.mjs";
 import { BARE } from "../scripts/staged/scratch-reader.mjs";
 import { childAccess } from "./worker-guard.mjs";
 import { projectState } from "./worker-receipt.mjs";
+import { guardedIndex } from "./worker-object.mjs";
 import { marker } from "./worker-access.mjs";
 import { controllerReads, pinStandIns } from "./worker-reads.mjs";
 
@@ -149,6 +150,30 @@ try {
       git(project, "add", "--", "guard-probe.txt");
       fs.writeFileSync(probe, "ordinary\n");
     }
+    function checkedGit(...args) {
+      const r = gitSync(args, { cwd: project, env: BARE, timeout: 10000, maxBuffer: 65536, caught: true });
+      assert.ok(!r.error && r.status === 0 && !r.stderr.length);
+      return r.stdout;
+    }
+    const checkIndex = decide => guardedIndex(checkedGit, "guard-probe.txt", base, Buffer.from("ordinary\n"), decide);
+    stage("ordinary\n");
+    assert.equal(checkIndex(() => true), true);
+    assert.equal(checkIndex(() => false), false);
+    assert.throws(() => checkIndex(() => undefined));
+    let approved = false;
+    assert.throws(() => checkIndex(() => {
+      approved = true;
+      stage("changed after approval\n");
+      return true;
+    }));
+    assert.ok(approved);
+    stage("ordinary\n");
+    git(project, "add", "--", "AGENTS.md");
+    approved = false;
+    assert.throws(() => checkIndex(() => { approved = true; return true; }));
+    assert.ok(!approved);
+    git(project, "restore", "--staged", "--", "AGENTS.md");
+    const receiver = path.join(dir, "worker.git");
     async function probe(fault) {
       access.projectProof = projectState(project, access.name);
       if (fault === "receipt") access.projectProof = "0".repeat(64);
@@ -162,12 +187,28 @@ try {
         }
       };
       const inspected = [];
+      let removed = false;
       function inspect(cwd, ...args) {
+        assert.equal(cwd, project);
+        if (args[0] === "--git-dir=" + receiver || args[0] === "config") return checkedGit(...args);
         const turn = fs.readFileSync(file, "utf8");
         assert.deepEqual(fs.readdirSync(refs), [turn]);
         assert.equal(fs.readFileSync(path.join(refs, turn), "utf8"), base + "\n");
+        if (!inspected.length) {
+          const read = (...args) => git(project, "--git-dir=" + receiver, ...args);
+          const commit = read("rev-parse", "refs/heads/delivery/" + turn);
+          assert.notEqual(commit, base);
+          assert.equal(read("rev-list", "--parents", "-1", commit), commit + " " + base);
+          assert.equal(read("diff-tree", "--no-commit-id", "--name-status", "-r", base, commit), "A\tguard-probe.txt");
+          assert.equal(read("show", commit + ":guard-probe.txt"), "ordinary\n" + turn);
+          assert.equal(read("rev-parse", "main"), base);
+          const blob = read("rev-parse", commit + ":guard-probe.txt");
+          if (fault === "missing blob") {
+            fs.unlinkSync(path.join(receiver, "objects", blob.slice(0, 2), blob.slice(2)));
+            removed = true;
+          }
+        }
         const ref = args.at(-1);
-        assert.equal(cwd, project);
         assert.deepEqual(args, ["--git-dir=" + origin, "show-ref", "--verify", "--hash", ref]);
         inspected.push(ref);
         const actual = git(cwd, ...args);
@@ -180,10 +221,14 @@ try {
       if (fault) await assert.rejects(result);
       else await result;
       assert.ok(batch.drained);
+      assert.equal(removed, fault === "missing blob");
       const turn = fs.readFileSync(file, "utf8");
-      const completed = !fault || ["branch", "main", "extra"].includes(fault);
+      const completed = !fault || ["branch", "main", "extra", "missing blob"].includes(fault);
       assert.match(turn, completed ? /^[a-f0-9]{64}$/u : /^$/u);
-      if (["allow", "line", "handler"].includes(fault)) assert.deepEqual(fs.readdirSync(refs), []);
+      if (["allow", "worktree only", "linked", "line", "handler"].includes(fault)) {
+        assert.deepEqual(fs.readdirSync(refs), []);
+        assert.deepEqual(fs.readdirSync(path.join(receiver, "refs/heads/delivery")), []);
+      }
       if (!fault) {
         assert.deepEqual(inspected.sort(), ["refs/heads/main", "refs/heads/worker-child/" + turn]);
         assert.equal(fs.existsSync(refs), false);
@@ -193,18 +238,27 @@ try {
         if (fault === "read-only") fs.chmodSync(refs, 0o700);
         fs.rmSync(refs, { recursive: true });
       }
+      if (fs.existsSync(receiver)) fs.rmSync(receiver, { recursive: true });
       fs.unlinkSync(file);
     }
     stage("ordinary\n");
     await probe("allow");
+    fs.writeFileSync(path.join(project, "guard-probe.txt"), "ordinary\nanother line\nFixturePrivateGuardBadge\n");
+    assert.equal(git(project, "show", ":guard-probe.txt"), "ordinary");
+    await probe("worktree only");
     stage("ordinary\nFixturePrivateGuardBadge\n");
     await probe("line");
     stage("ordinary\nanother line\nFixturePrivateGuardBadge\n");
+    const alias = path.join(project, "probe-alias");
+    fs.linkSync(path.join(project, "guard-probe.txt"), alias);
+    await probe("linked");
+    fs.unlinkSync(alias);
     await probe();
     fs.appendFileSync(handler, "\n");
     await probe("handler");
     fs.writeFileSync(handler, coreText("scripts/tool-hooks.mjs"));
     await probe("read-only");
+    await probe("missing blob");
     await probe("branch");
     await probe("main");
     await probe("extra");
@@ -221,7 +275,7 @@ try {
     await probe();
     git(project, "remote", "set-url", "origin", project);
     await probe("route");
-    console.log("ok   isolated child requires the pinned guard's staged line 3 refusal before its local push and receipt");
+    console.log("ok   isolated child refuses staged line 3, guards a fresh commit and requires receiver readback");
   }
 } finally {
   if (batch.drained) removeScratch(parent);

@@ -6,7 +6,7 @@
   `tests/worker-context.mjs`, `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`, `tests/worker-usage-test.mjs`,
   `tests/worker-batch.mjs`, `tests/worker-fixture.mjs`, `tests/worker-batch-test.mjs`, `tests/worker-guard.mjs`,
   `tests/worker-guard-test.mjs`, `tests/worker-access.mjs`, `tests/worker-routes.mjs`,
-  `tests/worker-tree-test.mjs`,
+  `tests/worker-object.mjs`, `tests/worker-tree-test.mjs`,
   `tests/worker-envelope.mjs`, `tests/worker-transport.mjs`, `tests/worker-receipt.mjs`, `tests/worker-transport-test.mjs`:
   check the kit and optional discovery. The core entry adds Windows fixtures. A separate live pilot
   checks a synthetic model request, one fixed controller action and the receipt in a single ephemeral
@@ -38,8 +38,10 @@
   carried projects. A failed guard withholds simulated delivery for that layout.
   In isolation a separate child checks the local origin and stand-ins and must reproduce
   the pinned guard's redacted refusal on staged line 3 before pushing the
-  sealed commit to a receipt-named branch there and writing a receipt. The controller
-  verifies the new branch and main before its own push. A failed access check stops
+  sealed commit to a receipt-named branch there and writing a receipt. The child
+  also guards a fixed new addition in a temporary sender and pushes the approved
+  commit to a separate bare receiver. After exit the controller reads the received
+  commit, tree and blob and verifies the branches before its own push. A failed access check stops
   delivery to both layouts.
   Tests simulate an independent supervisor to stop inspection and cleanup on uncertain
   process termination. In isolation the controller also checks the fixed reader's

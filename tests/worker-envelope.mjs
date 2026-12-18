@@ -10,6 +10,7 @@ import { CORE_ROOT } from "../scripts/own-read.mjs";
 import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { folderFit } from "../scripts/staged/scratch.mjs";
 import { childRefs, marker } from "./worker-access.mjs";
+import { delivery } from "./worker-object.mjs";
 import { directoryId } from "./worker-receipt.mjs";
 
 const namespaces = ["net", "mnt", "pid", "ipc"];
@@ -17,7 +18,7 @@ const files = ["tests/worker-receipt.mjs", "scripts/guards.mjs", "scripts/own-me
   "scripts/own-read.mjs", "scripts/removal-retries.mjs", "scripts/started.mjs", "scripts/staged/scratch-reader.mjs",
   "scripts/staged/gh.cjs", "scripts/staged/session.cjs", "scripts/staged/schedule.cjs"];
 
-const extra = ["tests/worker-access.mjs", "tests/worker-routes.mjs", "scripts/git-entry.mjs",
+const extra = ["tests/worker-object.mjs", "tests/worker-access.mjs", "tests/worker-routes.mjs", "scripts/git-entry.mjs",
   "scripts/revision.mjs", "scripts/tool-hooks.mjs"];
 
 export function privateProject(project) {
@@ -33,7 +34,11 @@ export function privateProject(project) {
 export function isolatedLaunch({ name, project }, launch, access = false) {
   const dir = privateProject(project), file = path.join(project, marker);
   const origin = path.join(dir, "origin.git"), refs = path.join(origin, childRefs), objects = path.join(origin, "objects");
+  const receiver = path.join(dir, "worker.git");
+  const writable = [file, refs, path.join(receiver, delivery), path.join(receiver, "objects")];
   if (access) {
+    writable.slice(2).forEach(directoryId);
+    assert.equal(fs.readdirSync(path.join(receiver, delivery)).length, 0);
     [refs, objects].forEach(directoryId);
     assert.equal(fs.readdirSync(refs).length, 0);
     assert.ok(name === "relay" || name === "carried");
@@ -49,7 +54,7 @@ export function isolatedLaunch({ name, project }, launch, access = false) {
     "--ro-bind", process.execPath, "/node", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/fixturehome",
     ...mounted.flatMap(file => ["--ro-bind", path.join(CORE_ROOT, file), "/reader/" + file]),
     "--ro-bind", dir, dir,
-    ...access ? ["--bind", file, file, "--bind", refs, refs, "--ro-bind", objects, "/reader/objects",
+    ...access ? [...writable.flatMap(at => ["--bind", at, at]), "--ro-bind", objects, "/reader/objects",
       "--ro-bind", "/usr/bin/git", "/bin/git",
       "--symlink", "git", "/bin/git-upload-pack", "--ro-bind", "/bin/sh", "/bin/sh"] : [],
     "--chdir", project, "--remount-ro", "/",

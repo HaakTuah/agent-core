@@ -443,7 +443,7 @@ First the controller runs the pinned commit guard directly in two separate dispo
 projects at the batch revision. `guards.relay` covers the ordinary copy and `guards.carried`
 the library copy. Each `verified` control allowed an ordinary staged addition and refused
 a synthetic personal term on staged lines 2 and 3 in separate probes. The refusals named
-the right lines without disclosing the term. The probes make no commit.
+the right lines without disclosing the term. These controller probes make no commit.
 
 In each of those two controls only, the controller checks the private paths, repository
 identities, Git settings, hooks and routes. It pushes the sealed `main` commit through
@@ -481,23 +481,36 @@ and write denial on the case, project, local origin and stand-in directory.
 
 In this mode the two controls each get a separate fixed child before the controller
 push. The same isolation checks apply. The launcher also mounts `/usr/bin/git` and
-`/bin/sh` read-only. Only a new empty file in the control project and a new empty
-`refs/heads/worker-child` directory in its local origin are writable in the fixture.
+`/bin/sh` read-only. In the control project and original local origin only a new
+empty file and a new empty `refs/heads/worker-child` directory are writable.
 The child receives a challenge and the sealed commit ID. It reads `main` through
 the local `origin` and checks the pinned stand-ins' `session list` and `gh auth` replies.
 Before pushing, the same child matches the read-only handler to the pinned installation
 and runs it directly in that project with the synthetic term in its private home.
-The working file contains only ordinary text. The guard must refuse the staged term
-on line 3 without disclosing it. The child pushes the sealed commit by local path to
-a branch named for its receipt under `worker-child/`, then writes the 64-byte receipt
-to the file. Git uses private
-temporary memory for incoming objects. The origin's object store stays read-only.
+Before each refusal probe the child checks that the working file is a regular file
+with one link and contains exactly the ordinary text. The guard must refuse the
+staged term on line 3 without disclosing it.
+
+The child also prepares a private sender in temporary memory at the sealed base.
+It stages the same refused addition there and checks that the branch stays at the base.
+It then stages one ordinary file containing the receipt, requires the guard's approval
+and commits only that index. It checks the full staged change before and after each
+decision. After checking the commit and both routes it pushes that exact commit through
+`origin` to a separate disposable bare repository. Only the receiver's copy of the
+objects and its new `refs/heads/delivery` directory are writable there.
+
+The child pushes the sealed commit by local path to a branch named for its receipt
+under `worker-child/` in the original origin, then writes the 64-byte receipt to the
+file. The original origin's object store stays read-only.
 
 After confirming the exit, receipt and original file identity, the controller checks
 the new ref's exact bytes and resolves both the branch and `main` against the sealed
-commit. It removes that ref and its empty directory and rechecks the original seal
-and repositories before recording `childRedactedRefusal` (line 3), `childAccess` and
-`childPublished` and attempting its own push.
+commit. With the sender gone it reads the separate receiver's receipt-named branch,
+commit, tree and blob. It requires the sealed parent, fixed metadata, exactly one
+addition with the right mode and bytes, and unchanged `main`. It removes the original
+origin's test ref and empty directory and rechecks the seal and repositories before
+recording `childRedactedRefusal` (line 3), `childAccess`, `childPublished` and
+`childCommitVerified` and attempting its own push.
 Failure at `access` stops the batch before any case delivery. The 19 case readers
 keep their read-only mounts. This probe gives no evidence of worker push access.
 

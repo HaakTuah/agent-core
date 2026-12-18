@@ -8,6 +8,7 @@ import path from "node:path";
 import { CORE_ROOT, coreText, readOwn } from "../scripts/own-read.mjs";
 import { github } from "../scripts/staged/scratch-reader.mjs";
 import { started } from "../scripts/started.mjs";
+import { deliver, message } from "./worker-object.mjs";
 import { challenge, reply } from "./worker-receipt.mjs";
 
 export const marker = "worker-access.txt";
@@ -33,9 +34,9 @@ function refusal(stderr) {
 }
 
 export function guardDecision({ project, name }, at, env, line, launch = spawnSync) {
-  // The commit request is only data for the verified handler. The test never runs it.
+  // The request is data. Only an approved private sender runs the matching fixed Git arguments.
   const input = JSON.stringify({ session_id: "fixture", cwd: project, hook_event_name: "PreToolUse",
-    tool_name: "Bash", tool_input: { command: "git commit -m 'Synthetic guard probe'" } });
+    tool_name: "Bash", tool_input: { command: `git commit -m '${message}'` } });
   const r = launch(process.execPath, [at, "commit"], { cwd: project, env, input,
     timeout: 30000, killSignal: "SIGKILL", maxBuffer: 65536, encoding: "utf8" });
   assert.ok(!r.error && r.signal === null && r.status === (line ? 2 : 0),
@@ -44,17 +45,27 @@ export function guardDecision({ project, name }, at, env, line, launch = spawnSy
     `${name}: guard disclosed a fixture term`);
   assert.ok(r.stdout === "" && (line ? refusal(r.stderr) === `${probe.file}:${line} holds a personal term` : r.stderr === ""),
     `${name}: unexpected guard feedback for staged input ${line || "without a term"}`);
+  return r.status === 0;
 }
 
 // Use the reader's read-only mount, matched to the pinned installation.
 // The controller left the last addition staged and the working file clean.
-function stagedRefusal(project, name) {
+function guardedDelivery(project, name, dir, base, turn) {
   const handler = "scripts/tool-hooks.mjs";
   const file = path.join(project, name === "carried" ? "lib/core" : "core", handler);
   const options = { linked: false, single: true, bytes: true };
   assert.ok(readOwn(file, { root: project, ...options }).equals(coreText(handler, options)));
   const env = guardHome("/fixturehome", { PATH: "/bin" });
-  guardDecision({ project, name }, path.join(CORE_ROOT, handler), env, probe.childLine);
+  const decide = (project, env, line) => {
+    // A working-file finding could otherwise look like the expected staged refusal.
+    if (line) {
+      const clean = Buffer.from("ordinary\n");
+      assert.ok(readOwn(path.join(project, probe.file), { root: project, ...options, bound: clean.length }).equals(clean));
+    }
+    return guardDecision({ project, name }, path.join(CORE_ROOT, handler), env, line);
+  };
+  decide(project, env, probe.childLine);
+  return deliver({ dir, base, turn, env, probe, decide });
 }
 
 if (started(import.meta.url)) try {
@@ -66,7 +77,7 @@ if (started(import.meta.url)) try {
   const { readRoutes } = await import("./worker-routes.mjs");
   const origin = path.join(dir, "origin.git");
   readRoutes({ project, dir, name, base, origin }, {}, github(dir).owner, undefined, { PATH: "/bin" });
-  stagedRefusal(project, name);
+  await guardedDelivery(project, name, dir, base, response.turn);
   // Even an existing commit needs a receive quarantine. Keep that on private
   // tmpfs, reading existing objects through the launcher's read-only mount.
   // This disposable receiver needs no maintenance. Git can detach it and
