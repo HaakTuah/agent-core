@@ -1,5 +1,7 @@
 // Receiver-side calculation for "Freeze the six assignments" in the amendment beside this file.
-import { writeFileSync } from "node:fs";
+// Last line: yes
+// Done: Withhold the assignment digest unless the copies match the pinned schedule, PR, brief and verified start.
+import { realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { liesOutside, parseBounded } from "../scripts/guards.mjs";
 import { duplicateKeys } from "../scripts/json-keys.mjs";
@@ -87,8 +89,15 @@ export function scheduleFromJson(text) {
   return reviewedInput(text).assignments;
 }
 
+// As at replay setup, do not fold a parent component across a possible directory link.
+function freezeRoot(dir) {
+  if (!dir || dir.split(/[\\/]/u).includes("..")) throw new Error("Use a folder without parent components.");
+  return realpathSync.native(dir);
+}
+
 // Recompute from the reviewed bytes. Neither assignments.json nor the copies choose the expected task.
-function freezeTask(root, pin, pr, brief, folder, start) {
+function freezeTask(receiver, pin, pr, brief, taskFolder, start) {
+  const root = freezeRoot(receiver), folder = freezeRoot(taskFolder);
   if (!liesOutside(folder, root) || !liesOutside(root, folder)) throw new Error("Separate the receiver and copies.");
   const bytes = readOwn(path.join(root, "schedule.json"), { root, linked: false, single: true, bytes: true });
   if (sha256(bytes) !== pin) throw new Error("Schedule changed.");
@@ -110,18 +119,18 @@ function freezeTask(root, pin, pr, brief, folder, start) {
 if (started(import.meta.url)) {
   const [dir, mode, ...args] = process.argv.slice(2);
   try {
-    const root = path.resolve(dir);
     if (mode === "--freeze" && args.length === 5) {
-      console.log(freezeTask(root, ...args));
+      console.log(freezeTask(dir, ...args));
     } else {
       if (mode !== undefined) throw new Error("Provide the receiver's folder.");
+      const root = path.resolve(dir);
       const text = readOwn(path.join(root, "schedule.json"), { root, linked: false });
       const assignments = scheduleFromJson(text);
       writeFileSync(path.join(root, "assignments.json"), JSON.stringify(assignments, null, 2) + "\n", { flag: "wx", mode: 0o600 });
     }
   } catch {
     console.error(mode === undefined ? "Schedule refused. Check the receiver's inputs and use a folder without assignments.json."
-      : "Freeze refused. Mend: check separate folders, reviewed schedule and brief hashes, PR, assignments and revised start before work.");
+      : "Freeze refused. Mend: check separate folders without '..', reviewed schedule and brief hashes, PR, assignments and revised start before work.");
     process.exitCode = 1;
   }
 }

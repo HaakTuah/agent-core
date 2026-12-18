@@ -104,6 +104,16 @@ ok(read(copyFile("A2-line-12")).start === start && read(copyFile("A-line-12")).w
   const draw = run(source, script, receiver);
   ok(draw.status === 0 && matches(pair) && run(source, script, receiver).status === 1,
     "a scheduled pair gives exactly the reader's digest and the draw stays exclusive");
+  // Two directories can contain the same setup names without holding the same records.
+  const elsewhere = path.join(tmp, "other-task"), link = path.join(task, "link");
+  for (const name of ["child", "A-13", "R-13"]) fs.mkdirSync(path.join(elsewhere, name), { recursive: true });
+  fs.symlinkSync(path.join(elsewhere, "child"), link, "junction");
+  const freezeAt = (dir, copies) => run(source, script, dir, "--freeze", sha256(pair), "13", a.brief, copies, next.start);
+  const parentOf = dir => dir + path.sep + "..";
+  ok(refused(freezeAt(receiver, parentOf(link))), "do not freeze records from a different task with matching names");
+  const alias = path.join(receiver, "link");
+  fs.symlinkSync(path.join(elsewhere, "child"), alias, "junction");
+  ok(refused(freezeAt(parentOf(alias), task)), "the receiver must use the supplied schedule folder");
   const rejects = (...args) => {
     const result = freeze(...args);
     return refused(result) && !result.out.includes("synthetic") && !/[a-f0-9]{64}/u.test(result.out);

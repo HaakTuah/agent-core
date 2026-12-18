@@ -85,7 +85,8 @@ arm during the block.
   Disclose a generation or access change as a break. Never pool mismatched pairs.
 - Before work the independent receiver checks each task against the reviewed requirements,
   brief and environment. At the verified starts run this once per task folder from the
-  core root. Take the schedule and original brief hashes (lowercase SHA-256), decimal PR
+  core root. Use separate receiver and task paths without `..` components, as at setup.
+  Take the schedule and original brief hashes (lowercase SHA-256), decimal PR
   and wave start from the independent record, never from the copies.
 
   ```sh
