@@ -52,7 +52,8 @@ for (const request of requests) {
       break;
     }
     case "thread/start":
-      Object.assign(replies[0].result, { approvalPolicy: "on-request", sandbox: read, instructionSources: [project + "/AGENTS.md"] });
+      Object.assign(replies[0].result, { approvalPolicy: "on-request", activePermissionProfile: null,
+        sandbox: read, instructionSources: [project + "/AGENTS.md"] });
       Object.assign(replies[0].result.thread, { gitInfo: null, source: "vscode", path: null,
         originator: "fixture_qualification", agentRole: null, agentNickname: null, threadSource: null });
       break;
@@ -117,8 +118,25 @@ for (const value of [null, [], "<tag>", "../private", -1, "x".repeat(MIB + 1)])
 reject(1, m => ({ ...m, result: { status: "ready" } }));
 reject(10, m => ({ ...m, result: { status: "ready", error: "private" } }));
 for (const change of [{ cwd: "/else" }, { instructionSources: ["override"] }, { approvalsReviewer: "auto_review" },
+  { model: "other" }, { reasoningEffort: null },
   { sandbox: { ...read, networkAccess: true } }, { runtimeWorkspaceRoots: [] }])
   reject(8, m => ({ ...m, result: { ...m.result, ...change } }));
+for (const activePermissionProfile of [{ id: ":workspace", extends: null }, { id: "custom" }, {}, "readOnly", false])
+  reject(8, m => { m.result.activePermissionProfile = activePermissionProfile; return m; });
+reject(8, m => { delete m.result.activePermissionProfile; return m; });
+for (const field of ["model", "reasoningEffort"]) {
+  reject(8, m => { delete m.result[field]; delete m.result.thread[field]; return m; });
+  for (const value of ["", 7, false])
+    reject(8, m => { m.result[field] = m.result.thread[field] = value; return m; });
+}
+reject(8, m => { m.result.model = m.result.thread.model = null; return m; });
+for (const effort of [null, "future-effort"]) {
+  const inputs = structuredClone(messages);
+  inputs[8].result.reasoningEffort = inputs[8].result.thread.reasoningEffort = inputs[9].params.thread.reasoningEffort = effort;
+  let result;
+  inputs.slice(1).forEach(startReplay(value => { result = value; }));
+  assert.deepEqual(result, done);
+}
 for (const change of [{ projectId: "else" }, { cwd: "/else" }, { turns: [{}] }, { historyMode: "other" },
   { source: "<tag>" }, { cliVersion: "../private" }, { environments: [] }, { sessionId: "else" }])
   for (const index of [8, 9]) reject(index, m => {

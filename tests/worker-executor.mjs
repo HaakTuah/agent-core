@@ -24,6 +24,7 @@ const project = "/tmp/project";
 const home = "/fixturehome";
 const gitInfo = { sha: "463323ddc995b527d6d1a5bdadf28979dc927f10", branch: "main", originUrl: "file:///tmp/origin.git" };
 const instructions = project + "/AGENTS.md";
+const nonempty = value => typeof value === "string" && value.length > 0;
 function check(ok) { if (!ok) throw new Error(); }
 
 // Run only as the isolated supervisor, before either native process exists.
@@ -129,6 +130,9 @@ export function executorProtocol(attempt, send, finish) {
         return;
       case 6:
         thread = r.thread;
+        // This direct start reports no profile provenance. No named profile has been verified here.
+        check(r.activePermissionProfile === null);
+        check(nonempty(r.model) && (r.reasoningEffort === null || nonempty(r.reasoningEffort)));
         check(r.cwd === project && same(r.runtimeWorkspaceRoots, [project]) && r.approvalsReviewer === "user"
           && r.approvalPolicy === "on-request" && same(r.sandbox, { type: "readOnly", networkAccess: false })
           && same(r.instructionSources, [instructions]) && thread.projectId === projectId
