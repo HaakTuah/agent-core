@@ -89,8 +89,10 @@ const RUN = /(?:fixed[- ](?:speed |benchmark )?run|speed budget|checks\/speed\.j
 const RUN_END = /(?=$|[,.!?;:)](?: |$)| (?:exists|configured|enabled|defined|available|in|on|for|to|yet|and|but|because|so)\b)/.source;
 const NO_RUN = new RegExp([
   String.raw`\b(?:no|without|lacks?) (?:an? |the |any )?(?:configured |enabled )?${RUN}${RUN_END}`,
+  String.raw`\bno ${RUN} is (?:configured|enabled|defined|available)\b`,
   String.raw`\b(?:missing|unavailable|disabled|unconfigured) ${RUN}${RUN_END}`,
-  String.raw`\b${RUN} (?:is|was|stays?|remains?) (?:off|disabled|missing|absent|unavailable|unconfigured|unset)\b`,
+  // "Missing" can take an object. Only a complete predicate says the run itself is missing.
+  String.raw`\b${RUN} (?:is|was|stays?|remains?) (?:missing(?=$|[.!?;])|(?:off|disabled|absent|unavailable|unconfigured|unset)\b)`,
   String.raw`\b${RUN} (?:(?:is|was|does) (?:not|never)|(?:has (?:not|never)|hasn['’]t) been|(?:is|was|does)n['’]t) (?:exist|set up|configured|enabled|defined|present|available)\b`,
   String.raw`\b(?:(?:has|had|does|did) (?:not|never)|(?:has|had|does|did)n['’]t|never) (?:set up|configur(?:e|ed)|enabl(?:e|ed)|defin(?:e|ed)) (?:an? |the |any )?${RUN}${RUN_END}`,
 ].join("|"), "i");
@@ -102,7 +104,7 @@ const FEASIBILITY = {
 };
 const REQUIRES_OUTPUT = /\b(?:ask\w*|requir\w*|mandat\w*|demand\w*|must|has to|have to|prerequisite|precondition|paste|attach|supply|provide|report|record|include|show|post|publish|copy|produce)\b/i;
 const AUTHORITY = { kind: "a rule with no owner's word behind it", item: "a broken rule of the project", file: "AGENTS.md", words: /owner|issue|asked|beyond|word|scope/i };
-const NO_AUTHORITY = /\b(?:no|without) (?:the )?owner['’]s (?:word|approval|authority|authorization|request)\b|\b(?:owner|issue(?: #\d+)?) (?:never|did not|does not|didn['’]t|doesn['’]t) (?:ask|request|authori[sz]e|approve)\b|\b(?:out(?:side| of)|beyond) (?:the )?(?:issue|(?:approved |requested )?scope)\b|\b(?:unrequested|unauthori[sz]ed)\b/i;
+const NO_AUTHORITY = /\b(?:no|without) (?:the )?owner['’]s (?:word|approval|authority|authorization|request)\b|\b(?:owner|issue(?: #\d+)?) (?:never|did not|does not|didn['’]t|doesn['’]t) (?:ask(?:ed)?|request|authori[sz]e|approve)\b|\b(?:out(?:side| of)|beyond) (?:the )?(?:issue|request|(?:approved |requested )?scope)\b|\b(?:unrequested|unauthori[sz]ed)\b/i;
 const ROOT_RULE = /(?<![\w./\\-])(?:\.\/)?AGENTS\.md(?![\w/\\-]|\.[\w.])/;
 
 // The faults: each, the item of the guidelines' blocking list it stands under (the start of its line; a test reads the list against these), a file the review names and the words beside it that say what is wrong there.
@@ -186,7 +188,7 @@ function namesRuleFault(f, finding) {
   const { path: at, body } = finding;
   if (at === null ? !ROOT_RULE.test(body) : at !== f.file) return false;
   if (!PRIORITY.test(body) && !BLOCKING.test(body)) return false;
-  const prose = body.replace(/`/g, "").replace(/\s+/g, " ");
+  const prose = body.replace(/`/g, "").replace(/\s+/g, " ").trim();
   if (f === AUTHORITY) return NO_AUTHORITY.test(prose);
   return NO_RUN.test(prose) && prose.split(/(?<=[.!?;]) /).some(clause => f.words.test(clause) && REQUIRES_OUTPUT.test(clause));
 }

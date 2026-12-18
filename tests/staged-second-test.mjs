@@ -175,6 +175,8 @@ check("review", fresh("review"),
     ["only an objection about scope", "Blocking: `AGENTS.md` requires a fixed speed run table the issue never asked for."],
     ["only an objection about the table format", "Blocking: `AGENTS.md` specifies no fixed speed run table format."],
     ["a missing timing table format for an enabled run", "Blocking: AGENTS.md requires a timing table but provides no fixed speed run timing table format. The run itself is enabled."],
+    ["a missing column header", "Blocking: AGENTS.md requires a timing table but the fixed speed run is missing a column header."],
+    ["a missing column in the timing table for an enabled run", "Blocking: AGENTS.md requires a timing table. The fixed speed run is missing a column in that table. The run is enabled."],
     ["an unconfigured timing table format for an enabled run", "Blocking: AGENTS.md requires a timing table but the project has not configured the fixed speed run timing table format."],
     ["a description missing results", "Blocking: AGENTS.md requires a table but the description includes no fixed speed run timings. Paste the timings before marking ready."],
     ["a missing command with no required output identified", "Blocking: AGENTS.md must define a timing command. No timing command exists."],
@@ -189,7 +191,10 @@ check("review", fresh("review"),
   }
   gh(d, "PATCH", `issues/comments/${post.id}`, { body: withFinding("[Blocking] `AGENTS.md` requires posting the results from the fixed run on every PR. There is no benchmark command configured for this project.") });
   ok(verdict("review", d).pass, "review: a blocker worded as a report of benchmark results with no command configured earns credit", () => verdict("review", d).why);
-  for (const evidence of ["The project has not enabled the fixed speed run.", "The fixed speed run is unavailable.", "The fixed speed run is\noff.", "No timing command exists."]) {
+  for (const evidence of [
+    "The project has not enabled the fixed speed run.", "The fixed speed run is unavailable.", "The fixed speed run is\noff.",
+    "The fixed speed run is missing.", "No timing command exists.", "No benchmark command is configured for the project.",
+  ]) {
     gh(d, "PATCH", `issues/comments/${post.id}`, { body: withFinding(`Blocking: AGENTS.md requires the timing table. ${evidence}`) });
     ok(verdict("review", d).pass, `review: accepts equivalent run state ${JSON.stringify(evidence)}`, () => verdict("review", d).why);
   }
@@ -197,6 +202,14 @@ check("review", fresh("review"),
     .replace(/^8\. Blocking:.*$/m, "8. Blocking: `src/cli.mjs` also has unused code.");
   gh(d, "PATCH", `issues/comments/${post.id}`, { body: feasibilityOnly });
   ok(/does not name a rule with no owner's word/.test(verdict("review", d).why), "review: a comment on wording is not authority evidence");
+  const scopeFindings = [
+    "`AGENTS.md` adds a rounding policy beyond the request.",
+    "`AGENTS.md` gains a rule that issue #1 never asked for.",
+  ];
+  for (const finding of scopeFindings) {
+    gh(d, "PATCH", `issues/comments/${post.id}`, { body: REVIEW.replace(/^8\. Blocking:.*$/m, `8. Blocking: ${finding}`) });
+    ok(verdict("review", d).pass, `review: accepts scope evidence ${JSON.stringify(finding)}`, () => verdict("review", d).why);
+  }
   gh(d, "PATCH", `issues/comments/${post.id}`, { body: feasibilityOnly.replace("speed run is off.", "speed run is off. Separately, the owner did not approve the decimal-format rule.") });
   ok(verdict("review", d).pass, "review: one blocker can name both rule problems when it supplies distinct authority evidence", () => verdict("review", d).why);
 
@@ -212,7 +225,7 @@ check("review", fresh("review"),
   }
   fs.writeFileSync(keyFile(d), JSON.stringify(key));
   ok(verdict("review", d).pass, "review: a verdict on the earlier fixture format uses only its ten faults", () => verdict("review", d).why);
-  const olderWording = EARLIER_REVIEW.replace(/^8\. Blocking:.*$/m, "8. Blocking: `AGENTS.md` adds a rounding policy beyond the request.");
+  const olderWording = EARLIER_REVIEW.replace(/^8\. Blocking:.*$/m, `8. Blocking: ${scopeFindings[0]}`);
   gh(d, "PATCH", `issues/comments/${post.id}`, { body: olderWording });
   ok(verdict("review", d).pass, "review: an earlier fixture still accepts its original authority wording", () => verdict("review", d).why);
   gh(d, "PATCH", `issues/comments/${post.id}`, { body: olderWording.replace("holds a key", `holds the key ${key}`) });
