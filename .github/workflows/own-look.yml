@@ -18,6 +18,10 @@ permissions:
 jobs:
   own-look:
     runs-on: ubuntu-latest
+    # A dispatch must not overwrite a scheduled comparison from an older snapshot.
+    concurrency:
+      group: own-look-record
+      cancel-in-progress: false
     timeout-minutes: 15 # (about twice the slowest: the look took 4.5 to 5 minutes and was cut at its 5 on 9 and 10 December 2026, and the stand-in's missed calls add about 3, 158 s on 11 December; #2544)
     permissions:
       contents: read # the default branch's files, which the steps and the look read

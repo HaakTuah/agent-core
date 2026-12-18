@@ -370,7 +370,10 @@ for (const file of fs.readdirSync(wfDir).filter(f => f.endsWith(".yml") && !APAR
   }
 }
 ok(!loose.length, `each job a pull request starts gives way to a newer run for the same pull request, and only then${loose.length ? `: not ${loose.join(", ")}` : ""}`);
-const groups = Object.fromEntries(["codeql.yml", "signatures.yml", "nuget.yml", "security-review.yml"].map(f => [f, parseYaml(fs.readFileSync(path.join(wfDir, f), "utf8"))]));
+const groups = Object.fromEntries(["codeql.yml", "signatures.yml", "nuget.yml", "security-review.yml", "own-look.yml"].map(f => [f, parseYaml(fs.readFileSync(path.join(wfDir, f), "utf8"))]));
+const weekly = groups["own-look.yml"].jobs["own-look"].concurrency;
+ok(weekly?.group === "own-look-record" && weekly["cancel-in-progress"] === false,
+  "scheduled and dispatched looks share a writer without cancelling an active comparison");
 ok(Object.values(groups["codeql.yml"].jobs)[0].concurrency.group.includes("${{ matrix.language }}") && groups["signatures.yml"].jobs.signatures.concurrency.group.includes("${{ inputs.directory }}") && groups["nuget.yml"].jobs.nuget.concurrency.group.includes("${{ inputs.config }}"),
   "and jobs of one run that differ (a matrix, a call for each lock folder or config) are groups of their own, so none cancels another");
 ok(groups["security-review.yml"].jobs.report.concurrency["cancel-in-progress"] === false, "while the security-review check's runs go one at a time, never cancelled");
