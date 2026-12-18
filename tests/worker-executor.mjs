@@ -1,9 +1,9 @@
 // #2541. One offline controller and executor in separate disposable roots.
 // Last line: yes
 // Done: Require the private executor's own cwd, one direct start at a
-// sealed read-only checkout, base configuration and a ready connection. No credential, turn or command.
+// sealed read-only checkout, base configuration and a ready connection. No sign-in, turn or command.
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { hash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
@@ -68,7 +68,7 @@ export function executorProtocol(attempt, send, finish, gitInfo, copy) {
   const [{ environmentId }] = selection.environments;
   const clientInfo = { name: clientName, version: "0.1" };
   const notices = new Set();
-  let waiting, bind, projectId, thread;
+  let waiting = 0, bind, projectId, thread;
   function ask(id, method, params = { environmentId }) {
     waiting = id;
     send({ id, method, params });
@@ -79,8 +79,17 @@ export function executorProtocol(attempt, send, finish, gitInfo, copy) {
     bind = null;
     ask(6, "thread/start", { ...selection, projectId, ephemeral: true, historyMode: "legacy", sandbox: "read-only", approvalPolicy: "on-request" });
   }
-  ask(1, "initialize", { clientInfo, capabilities: { experimentalApi: true } });
-  return message => {
+  // Only the digest goes on the command line. Deliver the capability once over private stdin.
+  const authBearerToken = randomBytes(32).toString("hex");
+  const args = ["exec-server", "--listen", endpoint, "--ws-auth", "capability-token",
+    "--ws-token-sha256", hash("sha256", authBearerToken)];
+  return { args, begin };
+  function begin() {
+    check(waiting === 0);
+    ask(1, "initialize", { clientInfo, capabilities: { experimentalApi: true } });
+    return receive;
+  }
+  function receive(message) {
     const { id, result: r } = message;
     if (bind) return bind(message);
     if (message.method && waiting >= 2 && waiting <= 4) return startupNotice(message, notices);
@@ -94,7 +103,7 @@ export function executorProtocol(attempt, send, finish, gitInfo, copy) {
       case 1:
         check(r.platformOs === "linux" && r.codexHome === home);
         send({ method: "initialized", params: {} });
-        return ask(2, "environment/add", { environmentId, execServerUrl: endpoint, connectTimeoutMs: 2000 });
+        return ask(2, "environment/add", { environmentId, execServerUrl: endpoint, authBearerToken, connectTimeoutMs: 2000 });
       case 2:
         check(same(r, {}));
         return ask(3, "environment/info");
@@ -133,7 +142,7 @@ export function executorProtocol(attempt, send, finish, gitInfo, copy) {
           threadGit: thread.gitInfo === null ? "unreported" : "matched" });
       default: throw new Error();
     }
-  };
+  }
 }
 
 const isolated = ["--json-status-fd", "3", "--unshare-pid", "--as-pid-1", "--unshare-ipc",
@@ -221,7 +230,8 @@ export function reviewedProject(root, copy) {
 
 async function runPair(network, gitInfo, copy) {
   reviewedProject(project, copy);
-  const executor = service(["exec-server", "--listen", endpoint]);
+  const { args, begin } = executorProtocol(randomUUID(), send, finish, gitInfo, copy);
+  const executor = service(args);
   await listenerReady(executor.child.stdout, fail);
   check(await executor.scope.ready);
   const worker = executor.scope.verify(network);
@@ -244,8 +254,7 @@ async function runPair(network, gitInfo, copy) {
     stdin.end();
     result = observed;
   }
-  const receive = executorProtocol(randomUUID(), send, finish, gitInfo, copy);
-  const output = readAppServer(stdout, 17, receive, () => false, fail);
+  const output = readAppServer(stdout, 17, begin(), () => false, fail);
   check(await app.closed && result && stdin.writableFinished && output.ended && output.complete());
   const peer = executor.scope.verify(network, "beforeExit");
   return { ...result, controller: app.scope.processes, launched: executor.child.pid, worker: peer["child-pid"] };
