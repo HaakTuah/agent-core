@@ -109,6 +109,13 @@ for (const change of [
   r => { r.sandbox.networkAccess = true; }, r => { r.instructionSources = []; },
 ]) await withheld(modify("thread/start", change));
 await withheld(modify("thread/read", r => { r.thread.turns = [{}]; }));
+for (const method of ["mcpServerStatus/list", "hooks/list"]) {
+  await withheld(modify(method, r => { r.threadId = "other"; }), method);
+  const listed = await batch((name, data, request) => modify(method, r => {
+    r.threadId = request.params.threadId;
+  })(name, data));
+  assert.equal(listed.report.counts.observed, 19);
+}
 for (const change of [r => { r.nextCursor = "more"; }, r => { r.data = [{}]; }])
   await withheld(modify("mcpServerStatus/list", change), "mcpServerStatus/list");
 for (const change of [
@@ -185,6 +192,8 @@ assert.ok(detailed.report.rows.every(r => r.simulatedUsage.latest.cacheWriteInpu
 console.log("ok   failed turns, exact wire counters and missing optional details");
 
 for (const interrupt of [
+  data => data.replace('{"id":', '{"params":{"threadId":"other","turnId":"other"},"id":'),
+  data => data.replace('"result":{', '"result":{"threadId":"other",'),
   () => undefined, () => { throw new Error(privateText); }, () => "", () => Buffer.of(0xff),
   data => data.slice(data.indexOf("\n") + 1),
   data => data.replace(/"threadId":"[^"]+"/u, '"threadId":"other"'),
