@@ -95,22 +95,39 @@ when they cost the same in total. Reviews, checks and upgrades also take time, a
 the jobs. For a one-off script you intend to inspect yourself, a short instruction file can be enough.
 The core has more to offer where work repeatedly passes between sessions or projects.
 
-To compare CI time on a delivered pull request, list the GitHub Actions workflow run IDs you want to
-count. Include earlier runs for failed pushes alongside the corrected runs.
+To compare CI time on a pull request, collect the GitHub Actions runs the host associates with it.
+
+```bash
+node core/scripts/ci-observations.mjs "$repo" "$pr" --pr
+```
+
+Set `repo` to `owner/name` and `pr` to the pull request number. In the core's own checkout, use
+`node scripts/ci-observations.mjs`. The command uses `gh` to find `pull_request` workflow runs on
+the PR's head branch. It requires one explicit association with the target PR and matching head
+and base repository IDs. GitHub can return empty associations, including for a merged PR. Runs
+with empty associations and matching event, branch and repository IDs appear in
+`discovery.unassignedRuns` with their run IDs and available historical head SHAs. These could also
+come from a reused branch, so check them before passing them to `--runs`. The report attributes
+job observations only to runs with verified PR associations. The `discovery` counts also show
+excluded runs, unreadable or inconsistent pages, and collection limits reached. Each selected run
+reports its own head SHA, status, conclusion and latest attempt as returned by the host. This
+retains earlier revisions when the PR's current head has changed.
+
+To choose the runs yourself, include earlier failed or skipped runs alongside the corrected runs.
 
 ```bash
 node core/scripts/ci-observations.mjs "$repo" "$pr" --runs "$failed_run_id" "$corrected_run_id"
 ```
 
-Set `repo` to `owner/name` and `pr` to the pull request number. In the core's own checkout, use
-`node scripts/ci-observations.mjs`. The command uses `gh` to read all available attempts for each
-selected run with `filter=all`. One call accepts up to 20 run IDs and reads up to five pages of 100
-jobs per run within a shared 30-second read budget. Repeated run IDs are read once. Unavailable or
-inconsistent pages leave a partial snapshot and the report retains usable observations.
+Both modes read all available attempts for each selected run with `filter=all`. The automatic
+selection reads up to five pages of 100 workflow runs and keeps up to 100 verified runs in descending
+run ID order. `--runs` accepts up to 20 run IDs. Repeated IDs are read once. Both modes share a
+30-second budget across their requests and read up to five pages of 100 jobs per run. Unavailable
+or inconsistent pages leave a partial snapshot and the report retains usable observations.
 
-For an offline comparison, omit `--runs` and pipe in a saved GitHub Actions jobs response or an
-array of pages from one or several selected runs. To create an export for one run with `gh`, use
-its workflow run ID as `run_id`.
+For an offline comparison, pipe in a saved GitHub Actions jobs response or an array of pages from
+one or several selected runs using only the two positional arguments. To create an export for one
+run with `gh`, use its workflow run ID as `run_id`.
 
 ```bash
 (
@@ -121,11 +138,12 @@ its workflow run ID as `run_id`.
 ```
 
 With older `gh`, omit `--slurp` and pipe the pages through `jq -s` with `pipefail` enabled. The script
-reports summed job seconds, wall spans including idle gaps, and gaps in the evidence. The repository
-and pull request number label the caller's selection. `snapshotCoverage` checks the available jobs
+reports summed job seconds, wall spans including idle gaps, and gaps in the evidence. For explicit
+run IDs and saved exports the PR number labels the caller's selection, and the script reports each
+run's head SHA when the supplied valid hashes agree. `snapshotCoverage` checks the available jobs
 against their reported counts, attempt numbers and timestamps. A complete snapshot can still miss
-later attempts or runs outside the selection. The script reports each run's head SHA when the
-supplied valid hashes agree. PR coverage stays partial and billing is outside the measurement.
+later attempts or runs outside the selection. PR coverage stays partial and billing is outside the
+measurement.
 
 ## Which tools work together
 

@@ -395,6 +395,15 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      excluded from the report. limits: 140 characters for `owner/name`, 20 run ID arguments, 16 digits and a positive
      safe integer for each run ID and the PR label, 5 pages of up to 100 jobs and 4 MiB per page per run, 200 JSON
      nesting levels, 30 seconds shared across the requests. hostile tests: `tests/ci-observations-test.mjs`.
+   - the pull request and GitHub Actions run list that select jobs in `scripts/ci-observations.mjs --pr`. Read-only
+     `gh` calls use fixed REST routes, a positive PR number and an encoded Git branch name checked before use. Jobs
+     are read for a run only when GitHub associates it with exactly the target PR and the base and head repository
+     IDs agree. For an otherwise matching run with an empty association, its ID and validated head SHA are reported
+     as unassigned.
+     Raw responses, errors, branch names and workflow names are excluded from the report. limits: 140
+     characters for `owner/name`, 16 digits and a positive safe integer for the PR number, 255 UTF-8 bytes for the
+     branch, 5 pages of up to 100 runs, 100 selected runs and 5 pages of up to 100 jobs per run, 4 MiB per response,
+     200 JSON nesting levels, 30 seconds shared across all requests. hostile tests: `tests/ci-observations-test.mjs`.
    - a project's build, package and workflow files: read by the licence, exact-versions, NuGet, workflow and agent-tools
      checks and the reader of where the tests run (`scripts/licences.mjs`, `scripts/exact-versions.mjs`,
      `scripts/nuget.mjs`, `scripts/workflows.mjs`, `scripts/agent-tools.mjs`, `scripts/runners.mjs`), the reader of a

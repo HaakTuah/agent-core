@@ -18,24 +18,111 @@ export const MODEL = "model";
 // Lite, Core ML, PyTorch, Keras, Caffe); one in another form is a binary file, which the scan holds to an entry already.
 const EXTENSIONS = "onnx|ort|gguf|ggml|safetensors|tflite|mlmodel|pt|pth|ckpt|keras|caffemodel";
 export const WEIGHTS = new RegExp(`\\.(${EXTENSIONS})$`, "iu");
-// An address written out in a file, as a fetch names it: http(s) in any case, up to a blank, a quote, an angle or round
-// bracket or a semicolon, taken greedily in one pass, so a text of any shape is read in time linear in its length (each
-// match ends where the next search starts; nothing is tried twice). It is read twice: CUT ends it at a brace, a square
-// bracket or a bar too, as a pipe, a Markdown link or a flow map ends it; WHOLE reads a placeholder's braces, square
-// brackets and bars with it ("${REV}", "{rev}"), and is taken where CUT reads no weights from the same start. Its last
-// marks of a sentence or a command, or a closing bracket or bar after it, are left off in code, from its end, so no
-// pattern reads a run of them again from each of its starts.
-const CUT = /\bhttps?:\/\/[^\s"'`<>()[\]{}|;]+/giu, WHOLE = /\bhttps?:\/\/[^\s"'`<>();]+/giu, TRAILING = new Set(".,:!?&]}|");
-const trimmed = (a) => { let n = a.length; while (n > 0 && TRAILING.has(a[n - 1])) n--; return a.slice(0, n); };
+// An address written out in a file starts with http(s) in any case. Both patterns end at a blank, quote, angle or
+// round bracket or semicolon. CUT also ends at braces, square brackets and bars, as in Markdown links, flow maps
+// and shell pipes. WHOLE keeps those characters where CUT reads no weights from the same start, as for "${REV}".
+// A bar before another address marks a boundary in bare text outside braces and embedded query addresses.
+// A literal fetch argument keeps the bar in its URL. A literal split call gives separate addresses.
+// For other quoted uses, keep each plausible weights address because its later use is unknown.
+const CUT = /\bhttps?:\/\/[^\s"'`<>()[\]{}|;]+/giu, TOKEN_CHAR = /[^\s"'`<>();]/u;
+const WHOLE = new RegExp(`\\bhttps?://${TOKEN_CHAR.source}+`, "giu");
+const BOUNDARIES = /[{}]|\|(?=https?:\/\/)/giu, LIST_BOUNDARIES = /[{}|]/gu;
+const TRAILING = new Set(".,:!?&]}|");
+const SPACE = /\s/u, AFTER_SPACE = /\s*/uy, QUOTES = new Set("'\"`");
+const SPLIT_CALL = /\s*\.\s*split\s*\(\s*(['"`])\|\1\s*\)/uy;
+const FETCH_NAME = /(?:^|[^\p{ID_Continue}$])fetch$/u;
+const EMBEDDED = /^[^?#]*[?#][^|]*https?:\/\//iu;
+const PLACEHOLDER = /^\{[^{}\s"'`<>()[\]|;]+\}/u;
+
+// A surrounding brace can close after a placeholder's own matched brace. Keep the latter when stripping punctuation.
+function balancedBraceEnd(address) {
+  let depth = 0, end = 0;
+  for (let i = 0; i < address.length; i++) {
+    if (address[i] === "{") depth++;
+    if (address[i] === "}" && depth > 0) { depth--; end = i + 1; }
+  }
+  return end;
+}
+function trimmed(address) {
+  let end = address.length;
+  while (end > 0 && TRAILING.has(address[end - 1])) end--;
+  if (address.indexOf("}", end) !== -1) end = Math.max(end, balancedBraceEnd(address));
+  return address.slice(0, end);
+}
 const WEIGHTS_PATH = new RegExp(`\\.(?:${EXTENSIONS})$`, "iu");
 const isWeights = (a) => WEIGHTS_PATH.test(a.split(/[?#]/u, 1)[0]);
+
+function beforeSpace(text, start) {
+  while (start > 0 && SPACE.test(text[start - 1])) start--;
+  return start;
+}
+function afterSpace(text, end) {
+  AFTER_SPACE.lastIndex = end;
+  AFTER_SPACE.test(text);
+  return AFTER_SPACE.lastIndex;
+}
+function quotedAt(text, start, end) {
+  const after = afterSpace(text, end), quote = text[after];
+  if (!QUOTES.has(quote)) return null;
+  // WHOLE consumes the rest of this token. Its one prefix can hold relative list items.
+  while (start > 0 && TOKEN_CHAR.test(text[start - 1])) start--;
+  const open = beforeSpace(text, start) - 1;
+  return text[open] === quote ? { start: open, end: after + 1, value: text.slice(start, end) } : null;
+}
+function fetchArgument(text, quote) {
+  const open = beforeSpace(text, quote.start) - 1;
+  if (text[open] !== "(") return false;
+  const nameEnd = beforeSpace(text, open);
+  return FETCH_NAME.test(text.slice(Math.max(0, nameEnd - 6), nameEnd)) && /[),]/u.test(text[afterSpace(text, quote.end)]);
+}
+function bareCandidates(address) {
+  const first = address.match(CUT) ?? [];
+  const cut = first.map(trimmed), whole = trimmed(address);
+  if (!isWeights(cut[0] ?? "")) return [...cut, whole];
+  // CUT can stop within the URL's query, at the opening brace of a placeholder.
+  const prefix = first[0];
+  if (address.startsWith(prefix) && isWeights(whole) && address[prefix.length] === "{" && PLACEHOLDER.test(address.slice(prefix.length))) {
+    return [whole, ...cut.slice(1)];
+  }
+  return cut;
+}
+// A quoted value may be split later at any outer bar, even beside a relative item.
+// Keep its whole spelling too. Only bare text needs punctuation trimming.
+function* joinedCandidates(address, quoted) {
+  if (quoted) yield address;
+  let depth = 0, from = 0, nested = false;
+  const parts = piece => quoted ? [piece] : nested ? [trimmed(piece)] : bareCandidates(piece);
+  for (const { 0: mark, index } of address.matchAll(quoted ? LIST_BOUNDARIES : BOUNDARIES)) {
+    if (mark === "{") { depth++; continue; }
+    if (mark === "}") { depth = Math.max(0, depth - 1); continue; }
+    if (depth > 0) { nested = true; continue; }
+    const piece = address.slice(from, index);
+    if (!quoted && EMBEDDED.test(piece)) { yield trimmed(address.slice(from)); return; }
+    yield* parts(piece);
+    from = index + 1;
+    nested = false;
+  }
+  yield* parts(address.slice(from));
+}
+function candidates(text, address, at) {
+  const quote = quotedAt(text, at, at + address.length);
+  if (quote) {
+    if (fetchArgument(text, quote)) return [quote.value];
+    SPLIT_CALL.lastIndex = quote.end;
+    if (SPLIT_CALL.test(text)) return quote.value.split("|");
+    if (quote.value.includes("|")) return joinedCandidates(quote.value, true);
+  }
+  return address.includes("|") ? joinedCandidates(address, false) : bareCandidates(address);
+}
 /** Each address of a model's weights the text `text` writes out, whole, its query and fragment with it, so an entry
  *  names the address the product fetches: one whose path, before its query, ends in one of those forms. */
-// (each CUT address lies within one WHOLE match, so reading each WHOLE match for its CUT ones keeps the text's order)
-export const weightsAddresses = (text) => [...new Set((String(text).match(WHOLE) ?? []).flatMap((m) => {
-  const cut = (m.match(CUT) ?? []).map(trimmed);
-  return isWeights(cut[0] ?? "") ? cut : [...cut, trimmed(m)];
-}).filter(isWeights))];
+export function weightsAddresses(text) {
+  const source = String(text), addresses = new Set();
+  for (const { 0: address, index } of source.matchAll(WHOLE)) {
+    for (const found of candidates(source, address, index)) if (/^https?:\/\//iu.test(found) && isWeights(found)) addresses.add(found);
+  }
+  return [...addresses];
+}
 // An address that takes weights at the newest of a branch or a release, never one version: Hugging Face's resolve/main
 // and the like, GitHub's raw files at a branch, by its name or by refs/heads/, and its latest release.
 export const NEWEST = /\/(?:resolve|raw|blob)\/(?:main|master|head)\/|^https?:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/(?:main|master|head)\/|\/refs\/heads\/|\/releases\/latest\//iu;
