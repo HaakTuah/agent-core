@@ -10,7 +10,7 @@
 // "Name models by family alone"; core archive 81), which its entry's "why" says in place of the words' own reason.
 // A word may also name folders ("added") whose dated records it reads only where a change adds a line, against the
 // commit --base names: there the owner is never "he" or "his" in new text, while older records stay as they were
-// (core archive 201). Binary evidence and lines quoting the owner's own words with ">" are left out. Without
+// (core archive 201). A line quoted with ">", the owner's own words, is not read. Without
 // --base those folders are not read, and it says so.
 // The config's second list, "phrases", is the phrases a rule may not use ("A rule is written to one pattern" in
 // AGENTS.md; core archive 214), nor a brief (tasks/helpers.md, "A brief is written as a rule is"; core archive 229).
@@ -22,7 +22,6 @@
 // This repository only, run by size.yml with the base. Reads only; git and Node's own modules.
 //
 //   node scripts/general.mjs scripts/general.json [--base <commit>]
-import { isUtf8 } from "node:buffer";
 import fs from "node:fs";
 import path from "node:path";
 import { OWNER } from "./core-address.mjs";
@@ -71,66 +70,23 @@ const files = config.paths
   .sort();
 if (!files.length) badInput(own`FAIL no file of the floor or the modules was read (${config.paths.join(", ")}), so the check would pass anything. Mend: run it from the core's root, or name in the config's "paths" the folders that hold them`);
 
-const DIFF_MAX = 1 << 28;
-
-function committedBlob(id) {
-  if (/^0+$/u.test(id)) return Buffer.alloc(0);
-  try { return gitExec(["cat-file", "blob", id], { maxBuffer: DIFF_MAX }); }
-  catch (error) {
-    // A small edit to an oversized blob can still fit in the diff. Keep checking its hunks.
-    if (error.code === "ENOBUFS") return null;
-    throw error;
-  }
-}
-
-// Git's NUL test alone would let one byte hide an otherwise valid UTF-8 record.
-const binary = bytes => bytes.subarray(0, 8000).includes(0) && !isUtf8(bytes);
-const blobLines = bytes => bytes.length ? bytes.toString("utf8").replace(/\n$/u, "").split("\n") : [];
-
-function recordReplacement(patch) {
-  const index = /\nindex ([a-f0-9]+)\.\.([a-f0-9]+)(?: ([0-7]{6}))?(?:\n|$)/u.exec(patch);
-  const gitlink = /\n(?:new|deleted) file mode 160000\n/u.test(patch) || index?.[3] === "160000";
-  if (!index || gitlink) return null;
-  const before = committedBlob(index[1]), after = committedBlob(index[2]);
-  if (!before || !after) return null;
-  const wasBinary = binary(before), isBinary = binary(after);
-  if (!wasBinary && !isBinary) return null;
-  // A binary side contributes no lines, even when bytes happen to match a line in a text replacement.
-  return { removed: wasBinary ? [] : blobLines(before), added: isBinary ? [] : blobLines(after) };
-}
-const diffPath = name => gitPath(name).replace(/^b\//, "");
-
-// A hunk's own header counts its added and removed lines, so no added line is taken for a file header.
-function collectHunks(patch, added, remove) {
+// The lines a change adds under the given files and folders, against the base: each line a hunk of git's own diff
+// adds, counted by the hunk's own header (so no added line is taken for a file's), by its file and line number; one the
+// same diff takes away elsewhere word for word is left out, a record moved and not written anew (each line taken away
+// excuses one line added, so a second copy of a moved line is read as new).
+function addedLines(where) {
+  const diff = gitExec(["-c", "core.quotePath=false", "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--text", "--no-color", "-U0", "--end-of-options", baseRev, "HEAD", "--", ...where], { encoding: "utf8", maxBuffer: 1 << 28 });
+  const added = [], removed = new Map();
   let file = "", line = 0, plus = 0, minus = 0;
-  for (const l of patch.split("\n")) {
+  for (const l of diff.split("\n")) {
     if (plus || minus) {
       if (l.startsWith("+") && plus) { added.push({ file, line: line++, text: l.slice(1) }); plus--; }
-      else if (l.startsWith("-") && minus) { remove(l.slice(1)); minus--; }
+      else if (l.startsWith("-") && minus) { removed.set(l.slice(1), (removed.get(l.slice(1)) ?? 0) + 1); minus--; }
       continue;
     }
     const hunk = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(l);
     if (hunk) { minus = hunk[1] === undefined ? 1 : Number(hunk[1]); line = Number(hunk[2]); plus = hunk[3] === undefined ? 1 : Number(hunk[3]); continue; }
-    if (l.startsWith("+++ ")) file = diffPath(l.slice(4));
-  }
-}
-
-// Each line taken away excuses one word-for-word copy added elsewhere in the diff.
-function addedLines(where, { records = false } = {}) {
-  // Force the diff even when a pull request sets -diff.
-  const diff = gitExec(["-c", "core.quotePath=false", "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--text", "--no-color", ...(records ? ["--full-index"] : []), "-U0", "--end-of-options", baseRev, "HEAD", "--", ...where], { encoding: "utf8", maxBuffer: DIFF_MAX });
-  const added = [], removed = new Map();
-  const remove = text => removed.set(text, (removed.get(text) ?? 0) + 1);
-  const patches = records ? diff.split(/\n(?=diff --git )/u) : [diff];
-  for (const patch of patches) {
-    const replacement = records ? recordReplacement(patch) : null;
-    if (!replacement) { collectHunks(patch, added, remove); continue; }
-    replacement.removed.forEach(remove);
-    const header = /\n\+\+\+ ([^\n]*)/u.exec(patch);
-    if (header) {
-      const file = diffPath(header[1]);
-      replacement.added.forEach((text, i) => added.push({ file, line: i + 1, text }));
-    }
+    if (l.startsWith("+++ ")) file = gitPath(l.slice(4)).replace(/^b\//, "");
   }
   return added.filter(a => { if (!removed.get(a.text)) return true; removed.set(a.text, removed.get(a.text) - 1); return false; });
 }
@@ -150,7 +106,7 @@ console.log(`${files.length} files of the floor and the modules read for ${words
 for (const w of config.words.filter(w => w.added?.length)) {
   if (!baseRev) { console.log(`no --base given: the lines added under ${w.added.join(", ")} were not read`); continue; }
   const re = new RegExp(w.pattern, "iu");
-  const added = addedLines(w.added, { records: true });
+  const added = addedLines(w.added);
   for (const a of added) {
     const hit = quoted(a.text) ? null : a.text.match(re);
     if (hit) { found++; console.log(asText(own`FAIL ${a.file}:${a.line}: "${hit[0]}" in a line this change adds. Mend: say ${w.say}`)); }
