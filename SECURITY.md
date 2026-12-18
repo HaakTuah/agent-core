@@ -445,6 +445,15 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      per CLI plus 2 seconds for launch and teardown, 1 MiB of program output in total,
      2 MiB launcher output bound and 2 status records within 1,024 characters.
      hostile tests: `tests/worker-program-test.mjs`.
+   - offline local discovery (`tests/worker-transport.mjs`, `tests/worker-scope.mjs`).
+     Client limits: 512 messages and 1 MiB inbound, 90 seconds plus 2 for shutdown.
+     Only the fixed adviser-remark plan
+     reads project settings. Require 1 read-only project, 5 enabled untrusted hooks,
+     no MCP servers, 1 matching idle thread and no later output. No tools or turns.
+     Pin the private runtime, client and reaper. Allow 60 waits of 50 ms for startup
+     helpers within the exchange, then only the reaper for up to 20 waits of 25 ms
+     after close. Require an empty namespace and recheck the fixture.
+     hostile tests: `tests/worker-local-test.mjs`.
    - offline native executor check (`tests/worker-executor.mjs`, `tests/worker-scope.mjs`).
      Only a fixed loopback endpoint in a new network namespace. Require an exact listener
      announcement, disabled remote control, pilot restrictions and configured 20,000-token

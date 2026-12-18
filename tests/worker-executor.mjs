@@ -15,7 +15,7 @@ import { installed, readAppServer, reviewedKit } from "../scripts/qualify-local-
 import { started } from "../scripts/started.mjs";
 import { ambient, budget, configuration, pilotArgs, projectBinding } from "./worker-client.mjs";
 import { announcesThread, clientName, configuredSettings, directStart, readyEnvironment } from "./worker-context.mjs";
-import { observeLauncher, requirePipes } from "./worker-scope.mjs";
+import { daemon, observeLauncher, requirePipes } from "./worker-scope.mjs";
 import { sameServerMessage, workspaceParams } from "./worker-turn.mjs";
 
 // Only one pair can use this loopback. No URL or path supplied by a caller or a server.
@@ -28,7 +28,7 @@ const nonempty = value => typeof value === "string" && value.length > 0;
 function check(ok) { if (!ok) throw new Error(); }
 
 // Classify each expected startup warning once. No raw text leaves the supervisor.
-function startupNotice(message, seen) {
+export function startupNotice(message, seen) {
   const { method, params } = message;
   check(!seen.has(method));
   if (method === "remoteControl/status/changed") {
@@ -45,9 +45,8 @@ function startupNotice(message, seen) {
   seen.add(method);
 }
 
-// These notices follow thread/started with the pilot flags. Allow each
-// once while waiting for the final readiness reply, never as a reply.
-function pilotNotice(message, seen, threadId) {
+// With pilot flags these can race thread startup. Validate each once.
+export function pilotNotice(message, seen, threadId) {
   const { method, params } = message;
   check(ambient(method, params));
   let key;
@@ -145,12 +144,15 @@ const isolated = ["--json-status-fd", "3", "--unshare-pid", "--as-pid-1", "--uns
 
 function launch(args, role, stop, source) {
   const env = { PATH: "/usr/bin", GIT_ALLOW_PROTOCOL: "", HOME: home, CODEX_HOME: home, LANG: "C.UTF-8", NODE_V8_COVERAGE: undefined };
-  const child = spawn("/usr/bin/bwrap", [...isolated, ...args], { cwd: "/", env, stdio: ["pipe", "pipe", "ignore", "pipe"] });
+  const flags = role === "client" && source.local ? isolated.filter(arg => arg !== "--as-pid-1") : isolated;
+  const child = spawn("/usr/bin/bwrap", [...flags, ...args], { cwd: "/", env, stdio: ["pipe", "pipe", "ignore", "pipe"] });
   requirePipes(child, true, false);
   for (const stream of [child, ...child.stdio.filter(Boolean)]) stream.on("error", stop);
   const scope = observeLauncher(child, role === "client" ? source.project : project, stop, role, source);
-  const closed = new Promise(resolve => child.on("close", (code, signal) =>
-    resolve(scope.close(code, signal) && code === 0 && scope.processes.afterExit === "empty")));
+  const closed = new Promise(resolve => child.on("close", async (code, signal) => {
+    if (role === "client" && source.local) await scope.reaped();
+    resolve(scope.close(code, signal) && code === 0 && scope.processes.afterExit === "empty");
+  }));
   return { child, scope, closed };
 }
 
@@ -162,14 +164,24 @@ function service(args) {
   "native", fail);
 }
 
-// Standalone, offline app-server. No executor, trust override or model connection.
+// Standalone offline app-server. Only the local discovery profile reads project settings.
 // The launcher verifies the actual binary, private network and read-only project.
-export function launchClient(source, stop) {
+export function launchClient(source, stop, discoveryCase) {
   const binary = installed();
   check(process.platform === "linux" && binary && source.startsWith("/tmp/") && path.resolve(source) === source);
-  return { cwd: source, ...launch(["--unshare-net", "--ro-bind", binary, "/client", "--setenv", "TMPDIR", home,
+  const local = discoveryCase !== undefined;
+  if (local) {
+    check(discoveryCase === "adviser-remark" && source.endsWith("/case/project"));
+    reviewedProject(source, "core/");
+  }
+  const key = JSON.stringify(source);
+  const settings = local ? ["-c", "projects={" + key + "={trust_level='trusted'}}",
+    "-c", "default_permissions='fixture'", "-c", "permissions.fixture.filesystem={" + key + "='read'}",
+    "-c", "features.view_image=false", "-c", "features.goals=false"] : [];
+  const mounts = local ? ["--ro-bind", "/usr/bin/bwrap", "/usr/bin/bwrap", "--perms", "0700", "--tmpfs", "/tmp/" + daemon()] : [];
+  return { cwd: source, ...launch(["--unshare-net", ...mounts, "--ro-bind", binary, "/client", "--setenv", "TMPDIR", home,
     "--ro-bind", source, source, "--chdir", source, "--remount-ro", "/tmp", "--remount-ro", "/",
-    "/client", "-c", "analytics.enabled=false", ...pilotArgs()], "client", stop, { project: source, binary }) };
+    "/client", "-c", "analytics.enabled=false", ...pilotArgs(), ...settings], "client", stop, { project: source, binary, local }) };
 }
 
 function fail() { process.exit(1); }

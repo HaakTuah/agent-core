@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 
 const privateNamespaces = ["mnt", "pid", "ipc"];
@@ -33,15 +34,46 @@ function sameFile(a, b) {
   assert.ok(actual.dev === expected.dev && actual.ino === expected.ino);
 }
 
-// Every ancestor from the private /tmp down exposes just the bound path.
-function onlyPath(root, dir) {
-  assert.ok(dir.startsWith("/tmp/"));
-  for (; dir !== "/tmp"; dir = path.dirname(dir))
-    assert.deepEqual(fs.readdirSync(root + path.dirname(dir)), [path.basename(dir)]);
+export const daemon = () => "codex-daemon-" + process.getuid();
+
+// Only discovery has a second mount under private /tmp. Pin that tmpfs
+// across samples and distinguish the helper from the bundled fallback.
+function localMounts(proc, root, source) {
+  const bwrap = "/usr/bin/bwrap", runtime = root + "/tmp/" + daemon();
+  // The native app leaves orphaned helpers. Bubblewrap reaps them as
+  // namespace PID 1. Its only client is the direct child at PID 2.
+  sameFile(bwrap, proc + "/exe");
+  const client = root + "/proc/2";
+  const status = fs.readFileSync(client + "/status", "utf8").split("\n");
+  assert.ok(status.includes("PPid:\t1") && status.includes("NSpid:\t2") && status.includes("CapEff:\t0000000000000000"));
+  for (const key of namespaces) assert.equal(fs.readlinkSync(client + "/ns/" + key), fs.readlinkSync(proc + "/ns/" + key));
+  assert.equal(fs.readlinkSync(client + "/cwd"), source.project);
+  sameFile(source.project, client + "/cwd");
+  sameFile(root, client + "/root");
+  sameFile(source.binary, client + "/exe");
+  sameFile(bwrap, root + bwrap);
+  assert.deepEqual(fs.readdirSync(root + "/usr/bin"), ["bwrap"]);
+  const mounts = fs.readFileSync(proc + "/mountinfo", "utf8").split("\n").map(line => line.split(" "));
+  for (const dir of ["/tmp", bwrap])
+    assert.deepEqual(mounts.filter(row => row[4] === dir).map(row => row[5].split(",")[0]), ["ro"]);
+  const st = fs.lstatSync(runtime);
+  assert.ok(st.isDirectory() && st.uid === process.getuid() && (st.mode & 0o7777) === 0o700);
+  assert.equal(fs.statfsSync(runtime).type, 0x01021994);
+  assert.equal(new Set([st.dev, fs.statSync(root + "/tmp").dev, fs.statSync(root + "/fixturehome").dev]).size, 3);
+  source.runtime ??= [st.dev, st.ino];
+  assert.deepEqual([st.dev, st.ino], source.runtime);
 }
 
-// Read only the one process named on bubblewrap's private status pipe, while
-// the child is running. Its PID within the new namespace is 1.
+function onlyPath(root, dir, local = false) {
+  assert.ok(dir.startsWith("/tmp/"));
+  for (; dir !== "/tmp"; dir = path.dirname(dir)) {
+    const parent = path.dirname(dir), entries = [path.basename(dir)];
+    if (local && parent === "/tmp") entries.push(daemon());
+    assert.deepEqual(fs.readdirSync(root + parent).sort(), entries.sort());
+  }
+}
+
+// Check the PID 1 named on bubblewrap's private status pipe.
 function verify(launcher, start, project, network, role, source) {
   const native = role === "native", client = role === "client";
   const pid = start["child-pid"];
@@ -58,7 +90,7 @@ function verify(launcher, start, project, network, role, source) {
   }
   if (!client) assert.equal(fs.readlinkSync(proc + "/ns/net"), network);
   assert.equal(fs.readlinkSync(proc + "/cwd"), project);
-  sameFile(client ? source.binary : native ? "/client" : process.execPath, proc + "/exe");
+  if (!client || !source.local) sameFile(client ? source.binary : native ? "/client" : process.execPath, proc + "/exe");
   const interfaces = fs.readFileSync(proc + "/net/dev", "utf8").trimEnd().split("\n").slice(2);
   assert.equal(interfaces.length, 1);
   assert.match(interfaces[0], /^\s*lo:/u);
@@ -66,9 +98,10 @@ function verify(launcher, start, project, network, role, source) {
   if (native || client || role === "supervisor") {
     if (client) {
       assert.equal(fs.statfsSync(root + "/fixturehome").type, 0x01021994);
+      if (source.local) localMounts(proc, root, source);
+      onlyPath(root, project, source.local);
       source = source.project;
       assert.equal(project, source);
-      onlyPath(root, project);
     }
     const extra = native || client ? [] : ["node", "reader"];
     assert.deepEqual(fs.readdirSync(root).sort(), ["client", "dev", "fixturehome", "lib", "lib64", ...extra, "proc", "tmp", "usr"].sort());
@@ -88,7 +121,7 @@ function verify(launcher, start, project, network, role, source) {
 // Keep the same private procfs open across namespace teardown. A numeric
 // directory here is a process, including detached or reparented descendants.
 // Never enumerate the controller's procfs or follow a recycled reader PID.
-function pinTree(start) {
+function pinTree(start, reaper) {
   const fd = fs.openSync("/proc/" + start["child-pid"] + "/root/proc", fs.constants.O_DIRECTORY);
   try {
     const dir = "/proc/self/fd/" + fd;
@@ -98,13 +131,16 @@ function pinTree(start) {
     return {
       sample(ended, expected) {
         const members = fs.readdirSync(dir).filter(name => /^\d+$/u.test(name));
+        if (ended && reaper && members.length === 1 && members[0] === "1") return "reaping";
         if (ended) return members.length ? "remaining" : "empty";
         if (expected) {
           assert.deepEqual(members.sort(), ["1", ...expected.map(String)].sort());
           return "executor";
         }
         assert.ok(members.includes("1"));
-        return members.length === 1 ? "alone" : "others";
+        if (!reaper) return members.length === 1 ? "alone" : "others";
+        assert.ok(members.includes("2"));
+        return members.length === 2 ? "client" : "others";
       },
       release() { fs.closeSync(fd); },
     };
@@ -115,7 +151,7 @@ function pinTree(start) {
 }
 
 export function observeLauncher(child, project, stop, role = false, source = project) {
-  const ready = Promise.withResolvers();
+  const ready = Promise.withResolvers(), reaper = role === "client" && source.local;
   const processes = { before: "unknown", beforeExit: "unknown", afterExit: "unknown" };
   let start, exit, tree, invalid = false;
   function fail() { invalid = true; stop(); }
@@ -141,11 +177,28 @@ export function observeLauncher(child, project, stop, role = false, source = pro
       processes[phase] = "unknown";
       assert.ok(!invalid && !output.ended && exit === undefined);
       verify(child.pid, start, project, network, role, source);
-      tree ??= pinTree(start);
+      tree ??= pinTree(start, reaper);
       if (expected) assert.ok(role === "supervisor" && phase === "beforeExit");
       processes[phase] = tree.sample(false, expected);
-      assert.equal(processes[phase], expected ? "executor" : "alone");
+      assert.equal(processes[phase], expected ? "executor" : reaper ? "client" : "alone");
       if (role === "native") return { ...start };
+    },
+    alone() {
+      assert.ok(reaper && !invalid && !output.ended && exit === undefined);
+      return tree.sample(false) === "client";
+    },
+    // The launcher can report the client exit just before PID 1 itself
+    // disappears. Keep the descriptor pinned. No other survivor is expected.
+    async reaped() {
+      if (!tree || !reaper) return;
+      try {
+        for (let left = 20; ; left--) {
+          const state = tree.sample(true);
+          if (state === "empty") return;
+          assert.ok(left && state === "reaping");
+          await delay(25);
+        }
+      } catch { invalid = true; }
     },
     close(code, signal, failedStart) {
       ready.resolve(false);
