@@ -1,0 +1,29 @@
+from playwright.sync_api import sync_playwright
+from pathlib import Path
+import time,sys,re
+with sync_playwright() as p:
+    b=p.chromium.launch(headless=True,executable_path='/usr/bin/chromium',chromium_sandbox=True)
+    print('Chromium', b.version,flush=True)
+    cfg={'viewport': {'width':760,'height':640},'offline': True, 'service_workers':'block'}
+    c=b.new_context(**cfg)
+    if 'trace' in sys.argv:c.tracing.start(screenshots=True,snapshots=True)
+    page=c.new_page();page.on('pageerror', lambda e:print('error',e,flush=True))
+    page.set_content(Path('pulse.html').read_text())
+    start=time.monotonic()
+    def perform(x):
+        if x in ['Practice','Sprint','Left','Centre','Right']:page.get_by_role('button',name=x).click(timeout=2000)
+        if x=='finish':page.locator('output',has_text=re.compile(r'^(Caught!|Missed)$')).wait_for(state='visible',timeout=20000)
+        page.screenshot(path='shot.png')
+        print(round(time.monotonic()-start,3),x,page.locator('output').inner_text(),page.locator('#log').inner_text(),flush=True)
+    if 'trace' in sys.argv:
+        for x in ['Start','Sprint','Left','finish','Sprint','Centre','finish']:
+            perform(x)
+            if x in ['Left','Centre']:page.wait_for_timeout(820)
+        c.tracing.stop(path='trace.zip')
+    else:
+        perform('Start')
+        for line in sys.stdin:
+            x=line.strip()
+            if x=='end':break
+            perform(x)
+    c.close();b.close()

@@ -1,0 +1,35 @@
+"""Disposable, offline test of a fast feedback loop. No game state or external devices."""
+from playwright.sync_api import sync_playwright
+from pathlib import Path
+import base64,io
+from PIL import Image
+with sync_playwright() as p:
+    b=p.chromium.launch(headless=True,executable_path='/usr/bin/chromium',chromium_sandbox=True)
+    print('Chromium', b.version,flush=True)
+    c=b.new_context(viewport={'width':760,'height':640},offline=True,service_workers='block')
+    page=c.new_page()
+    page.on('pageerror', lambda e:print('error',e,flush=True))
+    # Record only the synthetic canvas and a copy of this game's own oscillator bus.
+    record="""if (!window.rec) {
+      window.audioCopy=ac.createMediaStreamDestination();
+      const stream=c.captureStream(30);
+      stream.addTrack(audioCopy.stream.getAudioTracks()[0]);
+      window.parts=[];window.rec=new MediaRecorder(stream,{mimeType:"video/webm;codecs=vp8,opus"});
+      rec.ondataavailable=e=>parts.push(e.data);rec.start();
+    }"""
+    text=Path('pulse.html').read_text().replace('ac.resume();','ac.resume();'+record).replace('osc.start();','gain.connect(audioCopy);osc.start();')
+    page.set_content(text)
+    for trial in range(4):
+        page.get_by_role('button',name='Sprint').click()
+        if trial:
+            screen=Image.open(io.BytesIO(page.screenshot())).convert("RGB")
+            lanes=['Left','Centre','Right']
+            count=[sum(screen.getpixel((x,y))==(255,201,100) for y in range(247,410)) for x in (180,380,580)]
+            assert sum(n>0 for n in count)==1,count
+            choice=lanes[count.index(max(count))]
+            page.get_by_role('button',name=choice,exact=True).click()
+        page.wait_for_timeout(1050)
+        print(trial,page.locator('#log').inner_text().splitlines()[0],flush=True)
+    clip=page.evaluate("""()=>new Promise(resolve=>{rec.onstop=()=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.readAsDataURL(new Blob(parts,{type:'video/webm'}))};rec.stop()})""")
+    Path('canvas.webm').write_bytes(base64.b64decode(clip.split(',')[1]))
+    c.close();b.close()
