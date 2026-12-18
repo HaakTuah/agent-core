@@ -16,7 +16,7 @@
   thread. *Runs:* local qualification and the live pilot run on the owner's computer by request.
   The controller checks the sealed local origin, entry file and pinned stand-ins.
   The controller and fixed reader compare kit files and expected absence before delivery.
-  The offline stand-in answers the pilot’s preflight for authentication, configuration, budget and
+  The offline stand-in answers the shared preflight for authentication, configuration, budget and
   integrations with simulated workspace settings and no tool activation. Before delivery
   the simulation shares the native check for one direct ephemeral start. It binds
   the project, thread, simulated settings and turn to one synthetic executor and fixture
@@ -25,7 +25,7 @@
   Both keep effective execution settings unknown.
   They retain attributable counters on interruption and invalidate contradictory updates.
   Batch coverage counts rows with synthetic evidence only.
-  The pilot is deferred. The suite simulates the pilot and pruning batch offline and checks
+  The suite simulates the pilot and pruning batch offline and checks
   delivery to a fixed Node child. The stand-in answers the shared `turn/start` request.
   A second fixed Node process runs the stand-in. Its stdin and stdout carry bounded JSON through
   preflight and the turn. Unit tests also use in-memory streams to inject faults.
@@ -58,12 +58,12 @@
   controller's calls and verify them again after exit. The fixed inspector
   exits before a separate native client starts. Bind requests and the final read to
   that client's verified lifetime. Neither initialization nor cleanup proves task delivery.
-  Local discovery checks a read-only thread on that same sealed checkout.
+  Local discovery shares the pilot's extra restrictions and checks a read-only thread on that same sealed checkout.
   Require a private runtime and verified reaper exit. Report missing identity
   separately. Hook discovery gives no execution evidence.
   A separate offline Linux mode runs a native app-server and exec-server in distinct
   private roots with isolated loopback. It checks the same read-only sealed project,
-  repository and instruction source, one direct start, pilot configuration, executor
+  repository and instruction source, one direct start, base configuration, executor
   cwd and readiness, and any reported Git identity. The isolated app-server trusts
   only the fixture path for its process after checking the sole reviewed hooks file.
   Require five enabled untrusted hooks on that thread matching the fixture layout.

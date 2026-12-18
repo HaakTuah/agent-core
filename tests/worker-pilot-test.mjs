@@ -20,7 +20,7 @@ const line = obj => JSON.stringify(obj) + "\n";
 
 function setup(cwd) {
   const features = { apps: false, multi_agent: false, multi_agent_v2: false, shell_tool: false,
-    memory_tool: false, web_search_request: false, plugins: false,
+    memory_tool: false, web_search_request: false, plugins: false, view_image: false, goals: false,
     image_generation: false, computer_use: false, browser_use: false, js_repl: false, code_mode: false, memories: false,
     rollout_budget: { enabled: true,
       limit_tokens: 20000, enforce_limit: true, prefill_token_weight: 1, sampling_token_weight: 1,
@@ -30,7 +30,7 @@ function setup(cwd) {
     sandbox: { type: "readOnly", networkAccess: false }, approvalPolicy: "never", instructionSources: [], runtimeWorkspaceRoots: [] };
   return [reply(1, { platformOs: process.platform === "win32" ? "windows" : "linux" }),
     reply(2, { account: { type: "chatgpt", email: privateText }, requiresOpenaiAuth: true }),
-    reply(3, { config: { features, shell_environment_policy: { inherit: "none" },
+    reply(3, { config: { features, agents: { enabled: false }, shell_environment_policy: { inherit: "none" },
       web_search: "disabled", chatgpt_base_url: "https://chatgpt.com/backend-api/" } }), reply(4, start),
     packet("thread/started", { thread: { ...thread } }), reply(5, { data: [], nextCursor: null }),
     reply(6, { data: [{ cwd, errors: [], warnings: [], hooks: [] }] })];
@@ -144,6 +144,17 @@ assert.ok(!ok.envKeys.some(k => /KEY|TOKEN|AUTH/u.test(k)));
 assert.ok(ok.args.includes("stdio://") && ok.args.includes("features.shell_tool=false"));
 assert.ok(ok.args.includes('shell_environment_policy.inherit="none"') && ok.args.includes('web_search="disabled"'));
 assert.ok(ok.args.some(a => a.includes("limit_tokens=20000") && a.includes("enforce_limit=true")));
+for (const setting of ["agents.enabled", "features.view_image", "features.goals"]) {
+  const [section, key] = setting.split(".");
+  for (const value of [undefined, true, 0]) {
+    const refused = await simulate({ prepare: s => { s[2].result.config[section][key] = value; } });
+    assert.equal(refused.report.status, "unknown", setting);
+    assert.equal(refused.report.submitted, false);
+    assert.deepEqual(refused.sent.map(m => m.method), ["initialize", "initialized", "account/read", "config/read"]);
+  }
+  assert.deepEqual(ok.args.filter(arg => arg.startsWith(setting + "=")), [setting + "=false"]);
+  assert.equal(ok.args[ok.args.indexOf(setting + "=false") - 1], "-c");
+}
 
 // One fresh thread. A repeated cumulative update, its last sample and its subtotals all overlap.
 const basic = { inputTokens: 55, outputTokens: 12, totalTokens: 67 };

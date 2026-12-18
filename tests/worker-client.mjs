@@ -19,11 +19,22 @@ const clientInfo = { name: clientName, title: "Fixture qualification", version: 
 const empty = a => same(a, []);
 function check(ok) { if (!ok) throw new Error(); }
 
-export function pilotArgs() {
+export function baseArgs() {
   const limit = Object.entries(budget).map(([key, value]) => key + "=" + (key.endsWith("_weight") ? "1.0" : JSON.stringify(value))).join(",");
   return ["app-server", "--listen", "stdio://", "-c", "features.rollout_budget={" + limit + "}",
     "-c", 'web_search="disabled"', "-c", 'shell_environment_policy.inherit="none"',
     ...["shell_tool", ...off].flatMap(name => ["-c", "features." + name + "=false"])];
+}
+
+// Pilot and adviser-remark discovery only. The multi_agent flags alone can leave delegation available.
+const restricted = [["features", "view_image"], ["features", "goals"], ["agents", "enabled"]];
+export function restrictedArgs(...settings) {
+  return [...baseArgs(), ...settings, ...restricted.flatMap(([section, key]) => ["-c", section + "." + key + "=false"])];
+}
+
+export function restrictedConfiguration(c) {
+  configuration(c, false);
+  check(restricted.every(([section, key]) => c[section]?.[key] === false));
 }
 
 export function configuration(c, workspace) {
@@ -132,8 +143,8 @@ export function preflight(cwd, send, report, workspace = null) {
         check(r.account?.type === "chatgpt" && r.requiresOpenaiAuth === true);
         return ask("config/read", { includeLayers: false, cwd });
       case "config/read":
-        configuration(r.config, !!workspace);
         if (workspace) {
+          configuration(r.config, true);
           waiting = null;
           binding = projectBinding(cwd, workspace.attempt + "-" + workspace.worker, send, (projectId, lookup, found) => {
             binding = null;
@@ -142,6 +153,7 @@ export function preflight(cwd, send, report, workspace = null) {
           });
           return;
         }
+        restrictedConfiguration(r.config);
         return ask("thread/start", { cwd, ephemeral: true, runtimeWorkspaceRoots: [cwd], selectedCapabilityRoots: [],
           approvalPolicy: "never", sandbox: "read-only", modelProvider: "openai", dynamicTools: [tool], environments: [] });
       case "thread/start":

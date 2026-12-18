@@ -9,7 +9,7 @@ import { hookDefinitions } from "../scripts/codex-hook-observations.mjs";
 import { MIB } from "../scripts/own-read.mjs";
 import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { isolatedLaunch, observeLauncher } from "./worker-envelope.mjs";
-import { configuration, projectBinding } from "./worker-client.mjs";
+import { projectBinding, restrictedConfiguration } from "./worker-client.mjs";
 import { announcesThread, clientName, directStart } from "./worker-context.mjs";
 import { launchClient, pilotNotice, reviewedProject, startupNotice } from "./worker-executor.mjs";
 import { requirePipes } from "./worker-scope.mjs";
@@ -93,15 +93,14 @@ export function discover({ send, release, cwd, attempt }) {
         model = routineModel(r);
         return ask(1, "config/read", { cwd, includeLayers: false });
       case 1:
-        configuration(r.config, false);
+        restrictedConfiguration(r.config);
         check(r.config.model == null || r.config.model === model);
         // thread/start reports the profile name and sandbox, but not its read roots.
         check(r.config.default_permissions === "fixture" && same(r.config.permissions, { fixture: {
           description: null, extends: null, workspace_roots: null, network: null, credentials: null,
           filesystem: { glob_scan_max_depth: null, [cwd]: "read" },
         } }));
-        check(same(r.config.projects, { [cwd]: { trust_level: "trusted" } })
-          && r.config.features.view_image === false && r.config.features.goals === false && r.config.agents?.enabled === false);
+        check(same(r.config.projects, { [cwd]: { trust_level: "trusted" } }));
         binding = projectBinding(cwd, attempt, send, start);
         return;
       case 2:

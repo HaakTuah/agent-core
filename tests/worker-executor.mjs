@@ -1,7 +1,7 @@
 // #2541. One offline controller and executor in separate disposable roots.
 // Last line: yes
 // Done: Require the private executor's own cwd, one direct start at a
-// sealed read-only checkout, pilot configuration and a ready connection. No credential, turn or command.
+// sealed read-only checkout, base configuration and a ready connection. No credential, turn or command.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -13,7 +13,7 @@ import { codexKit, codexTemplate, hookDefinitions } from "../scripts/codex-hook-
 import { CORE_ROOT, readOwn } from "../scripts/own-read.mjs";
 import { installed, readAppServer, reviewedKit } from "../scripts/qualify-local-codex.mjs";
 import { started } from "../scripts/started.mjs";
-import { ambient, budget, configuration, pilotArgs, projectBinding } from "./worker-client.mjs";
+import { ambient, baseArgs, budget, configuration, projectBinding, restrictedArgs } from "./worker-client.mjs";
 import { announcesThread, clientName, configuredSettings, directStart, readyEnvironment } from "./worker-context.mjs";
 import { daemon, observeLauncher, requirePipes } from "./worker-scope.mjs";
 import { sameServerMessage, workspaceParams } from "./worker-turn.mjs";
@@ -45,7 +45,7 @@ export function startupNotice(message, seen) {
   seen.add(method);
 }
 
-// With pilot flags these can race thread startup. Validate each once.
+// With the base flags these can race thread startup. Validate each once.
 export function pilotNotice(message, seen, threadId) {
   const { method, params } = message;
   check(ambient(method, params));
@@ -175,13 +175,12 @@ export function launchClient(source, stop, discoveryCase) {
     reviewedProject(source, "core/");
   }
   const key = JSON.stringify(source);
-  const settings = local ? ["-c", "projects={" + key + "={trust_level='trusted'}}",
-    "-c", "default_permissions='fixture'", "-c", "permissions.fixture.filesystem={" + key + "='read'}",
-    "-c", "features.view_image=false", "-c", "features.goals=false", "-c", "agents.enabled=false"] : [];
+  const settings = local ? restrictedArgs("-c", "projects={" + key + "={trust_level='trusted'}}",
+    "-c", "default_permissions='fixture'", "-c", "permissions.fixture.filesystem={" + key + "='read'}") : baseArgs();
   const mounts = local ? ["--ro-bind", "/usr/bin/bwrap", "/usr/bin/bwrap", "--perms", "0700", "--tmpfs", "/tmp/" + daemon()] : [];
   return { cwd: source, ...launch(["--unshare-net", ...mounts, "--ro-bind", binary, "/client", "--setenv", "TMPDIR", home,
     "--ro-bind", source, source, "--chdir", source, "--remount-ro", "/tmp", "--remount-ro", "/",
-    "/client", "-c", "analytics.enabled=false", ...pilotArgs(), ...settings], "client", stop, { project: source, binary, local }) };
+    "/client", "-c", "analytics.enabled=false", ...settings], "client", stop, { project: source, binary, local }) };
 }
 
 function fail() { process.exit(1); }
@@ -226,7 +225,7 @@ async function runPair(network, gitInfo, copy) {
   await listenerReady(executor.child.stdout, fail);
   check(await executor.scope.ready);
   const worker = executor.scope.verify(network);
-  const app = service([...pilotArgs(), "-c", `projects={"${project}"={trust_level="trusted"}}`]);
+  const app = service([...baseArgs(), "-c", `projects={"${project}"={trust_level="trusted"}}`]);
   const { stdin, stdout } = app.child;
   check(await app.scope.ready);
   function send(message) {

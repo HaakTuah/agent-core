@@ -382,7 +382,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      can act. Each handler checks its own inputs. No live launcher for fixture turns.
      The optional synthetic model pilot (`tests/worker-pilot.mjs`, `tests/worker-client.mjs`,
      `tests/worker-context.mjs`) accepts one matching stamp call and checks the returned receipt.
-     It runs no worker command. Git HEAD uses the local fixture reader above.
+     It runs no worker command. Only the pilot and offline adviser-remark discovery
+     require the base restrictions plus explicit false values for delegation, image
+     viewing and goals before thread creation. Git HEAD uses the local fixture reader above.
      Keep credentials, messages, paths and session identifiers private, including requests,
      replies and final text. limits: 1 MiB across 512 messages, 200 JSON levels, 256 characters
      per ID and 20,000 tokens in one turn. The pilot configures that token budget and allows
@@ -393,7 +395,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      through the fork channel, with no brief. Its stdin and stdout carry preflight
      (`tests/worker-client.mjs`) and `turn/start` responses with project, thread and turn events
      (`tests/worker-context.mjs`, `tests/worker-turn.mjs`) separately from the fixed child's delivery receipt.
-     No client, network or external transcript input. Raw events stay private. Any stderr,
+     The simulated workspace reports the shell tool enabled. No client, network or
+     external transcript input. Raw events stay private. Any stderr,
      failed exit or missing proof of closure prevents success. limits: 1 MiB of setup
      on the fork channel, 2 seconds to confirm termination after stopping, at most 1 synthetic
      stamp exchange with a 64-character mark and a 64-character receipt. Each phase allows
@@ -465,8 +468,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      hostile tests: `tests/worker-program-test.mjs`.
    - offline native executor check (`tests/worker-executor.mjs`, `tests/worker-scope.mjs`).
      Only a fixed loopback endpoint in a new network namespace. Require an exact listener
-     announcement, disabled remote control, pilot restrictions and configured 20,000-token
-     budget via config/read, one direct ephemeral start, ready status and empty final scope.
+     announcement and disabled remote control. Verify the base restrictions including
+     disabled shell tool, disabled web search and a 20,000-token budget via config/read.
+     Require one direct ephemeral start, ready status and empty final scope.
      Bind both native processes to the same read-only project, repository and instruction
      source from 1 sealed fixture (`tests/worker-fixture.mjs`). Require installed handlers
      for relay and carried or confirmed absence for no-floor. Recheck the seal and
