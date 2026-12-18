@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ghStandIn, root, scratchEnv, scratchRepositories, tally } from "../scripts/scratch-core.mjs";
 import { MAIN_REF, applySetup, wavesOnMain } from "../scripts/replay-start.mjs";
-import { blindIn, readMode, replaysIn } from "../scripts/replay-read.mjs";
+import { blindIn, readMode, readReplay, replaysIn } from "../scripts/replay-read.mjs";
 import { cloneReplay, namedSetup } from "../scripts/replay.mjs";
 import { recordFrom, keyFrom, sha256 } from "../scripts/replay-record.mjs";
 import { faultsFrom, stagedFrom } from "../scripts/replay-results.mjs";
@@ -148,9 +148,10 @@ ok(refused(report(...both, "--freeze", "--blind")) && refused(report(...both, ..
   && refused(report(...both, "--blind", ...checked, ...checked)) && untouched(), "refuse misplaced, missing and duplicate freeze options");
 // Keep R's line at its known start. A missing branch must never stand in for this empty submission.
 const queue = path.join(folder, "R-line-12");
+const initial = {};
 for (const name of ["A2-line-12", "A-13"]) {
   write(copyFile(name, "result"), "initial\n");
-  commit(path.join(folder, name), "failed head");
+  initial[name] = commit(path.join(folder, name), "failed head");
 }
 for (const [name, color] of [["A-line-12", "red"], ["A2-line-12", "blue"], ["R-13", "green"], ["A-13", "gold"]]) {
   write(copyFile(name, "result"), `${color}\n`);
@@ -305,11 +306,27 @@ const ranksOf = id => `Blind rank (R/A): ${ranks.get(`R-${id}`)}/${ranks.get(`A-
 ok(observed.out.includes(`13 R against A: recorded labels match. R minus A: twice -1, blocking +3, fix blocking -2. ${ranksOf("13")}`)
   && observed.out.includes(`line-12 R against A: recorded labels match. R minus A: twice 0, blocking -, fix blocking -. ${ranksOf("line-12")}`)
   && comparison < observed.out.indexOf("R minus A"), "compare each revised start against its own current assignment after repeats", observed.out);
+// Match the same heads to independent observations without counting a second run or checking the tip.
+const evidenceOf = (report, name) => {
+  const rows = report.out.split("\n").map(row => row.trim().split(/\s{2,}/u));
+  const build = rows.find(([id, setup]) => `${setup}-${id}` === name);
+  const keys = rows.find(row => row[0] === "line");
+  const row = Object.fromEntries(keys?.map((key, i) => [key, build?.[i]]) ?? []);
+  return [row.checked, row.twice, row.green, row["first green"], row.blocking, row["fix blocking"]].join(" ");
+};
+const passed = report(...both, "--check", "node -v");
+ok(passed.status === 0 && evidenceOf(passed, "A-13") === `1 0 1 ${initial["A-13"]} 2 2`
+  && evidenceOf(passed, "A2-line-12") === `1 0 1 ${initial["A2-line-12"]} 1 0`
+  && evidenceOf(passed, "A-line-12") === "0 0 0 none 3 -"
+  && evidenceOf(observed, "A-13") === "1 1 0 none 2 2",
+  "show green and failed non-tip heads separately from first and fix findings, including no prior head", passed.out);
 // Give the judge only the common brief, never the receiver's instructions or keys.
 const guide = issued.out.split("For the judge:\n")[1] ?? "";
 ok(["same requirements", "valid alternatives", "reproduce", "separately", "recognise", "one Rank:"].every(term => guide.includes(term))
   && !/blind-key|merged|setup|revised|\b(?:A2?|R)\b|Guess /u.test(guide) && !guide.includes(folder),
   "the judge gets outcome and recognition guidance without treatment clues", guide);
+ok(["specification", "independently", "regressions", "deletions", "checks", "supplied tests", "unknown"].every(term => guide.includes(term)),
+  "judge each requirement and check beyond supplied tests, including lost behaviour and missing evidence", guide);
 const pairVerdict = path.join(packets, "13/verdict.md"), repeatVerdict = path.join(packets, "line-12/verdict.md");
 const savedPair = fs.readFileSync(pairVerdict), savedRepeat = fs.readFileSync(repeatVerdict);
 write(pairVerdict, "Rank: U, V\r\nCorrection after checking the requirement:\r\n **Rank:** V, U\r\n");
@@ -372,6 +389,7 @@ ok(counted.status === 0 && counted.out.includes("line-12 R against A: recorded l
   && counted.out.includes("13 R against A: unmatched (effort)") && counted.out.includes("line-12 A2 against A: unmatched (model, effort)")
   && counted.out.includes("unverified") && counted.out.includes("Staged test:") && counted.out.includes("false"),
 "report each pair's labels separately and retain observations on unmatched assignments", counted.out.slice(-1200));
+ok(evidenceOf(counted, "A-13") === "- - - - 2 2", "a missing command leaves check results unknown despite known review counts");
 const table = counted.out.split("\n").map(row => row.trim().split(/\s{2,}/u));
 const rankColumn = table.find(row => row[0] === "line")?.indexOf("blind rank");
 for (const [name, rank] of ranks) {
@@ -441,4 +459,22 @@ for (const name of ["A", "R", "A2"]) {
 const kept = build("R", "--setup", "14", "--revised", shared.start);
 ok(kept.status === 0 && fs.readFileSync(copyFile("R-14", reader), "utf8") === "shared\n"
   && fs.existsSync(copyFile("R-14", "hidden/kept.md")), "a disjoint reader patch allows R's own rule move", kept.out);
+// Two non-tip commits. Stop at unread evidence and never infer green from a lack of failures.
+const dir = path.join(folder, "A-13"), head = initial["A-13"], second = git(dir, "rev-parse", "HEAD");
+write(copyFile("A-13", "result"), "third\n");
+commit(dir, "follow-up");
+const success = { conclusion: "success" };
+function countsMatch(results, twice, green, firstGreen) {
+  const calls = [];
+  const row = readReplay(dir, current, source, (_, sha) => {
+    calls.push(sha);
+    return results[calls.length - 1];
+  }, "check");
+  return calls.join() === [head, second].join() && row.twice === twice && row.green === green && row.firstGreen === firstGreen;
+}
+ok(countsMatch([[success, success], [success]], 0, 2, head)
+  && countsMatch([[success, { conclusion: "failure" }], [success]], 1, 1, second)
+  && countsMatch([[{ conclusion: "skipped" }], []], 0, 0, null)
+  && countsMatch([[success], null], null, null, null),
+  "read each head once, count only complete passes, keep the first and withhold partial totals");
 done("the revised reading trial's setups");

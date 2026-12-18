@@ -36,7 +36,10 @@ export const VERDICT_FORM = ["Rank: <every letter, best first, a comma between, 
 /** Copy only this brief with the common requirements, evidence and anonymous diffs. */
 export const REVISED_BRIEF = [
   "Use only the supplied evidence. Judge outcomes against the same requirements. Accept valid alternatives.",
-  "In verdict.md explain each result, any gaps or defects and whether it is ready to merge.",
+  "Derive expected behaviour independently from the specification. Flag gaps or contradictions.",
+  "Trace each change, including deletions, for regressions and cases beyond the supplied tests.",
+  "Then assess what the checks actually verify, what could pass wrongly or fail unfairly and what needs judgment.",
+  "In verdict.md cite evidence for each result, defects, what remains unknown and whether it is ready to merge.",
   "Write exactly one Rank: line. After a space list each letter once, best first, with commas between places and = for ties.",
   "Say separately how to reproduce unexpected findings outside the fixed criteria.",
   "Note if you think you recognise the task or a change's source, and why.",

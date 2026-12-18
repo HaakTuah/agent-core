@@ -28,6 +28,10 @@ and its predecessors. Retain the other safeguards. Release 10 and the first tria
    and observability. Planned bytes alone cannot show actual reading. Improve coverage
    and recheck. Require a material change to delivery of applicable rules per task.
    Layout alone cannot qualify.
+   For [Release 11](https://github.com/HaakTuah/agent-core/issues/2649#issuecomment-7843260360),
+   compare upfront instructions with validated checks and on-demand guidance. Independently
+   derive expected behaviour from the frozen requirements. Trace each check against violations
+   and valid alternatives on the matched starts. Record evidence, gaps and calls left to judgment.
 4. Prove isolation separately from #2541. Test the actual launcher's access boundaries,
    independent observation, packet separation and recovery offline. Keep the December plan's
    isolated scratch copies, restricted tools, independent receiver, protected-file limits
@@ -114,7 +118,8 @@ arm during the block.
   the separate packet seed and `--frozen <digest>` from that task’s receiver record.
   Inspect packets for leaks before delivery. Keep keys, setup clues, costs and other
   judgments out. Give each strong independent reader only one anonymous submission
-  and the common requirements and evidence needed to check it. Correct blockers and
+  and the common requirements and evidence needed to check it. Apply the same independent
+  assessment as the judge below before considering check results. Correct blockers and
   recheck afresh under the same controls. Preserve all required independent roles.
   Give a fresh blinded judge the final packet per task, including A2, with the same
   requirements and evidence and only the “For the judge” brief from the output.
@@ -137,10 +142,20 @@ regressions. Keep the December plan's separate staged measures including repeate
 verified execution. Report observed reading, uncertainty and confounders. Attribute only
 the combined changes under control. With assignment evidence alone, report its effect only.
 
+After judgments are sealed, use the revised `--read` observations to investigate work
+after a pass. Match the first green head to independent review and fix evidence by
+revision and requirement. Distinguish ordinary continuation, confirmed rework and
+defects missed despite a pass. Verify any claim of reliance against the builder's record.
+A replayed command cannot establish what the builder saw. Keep inconclusive links unknown
+and count each finding and each cost once across rounds.
+
 Use observed total native tokens for comparable complete builder work including failed
 attempts and fixes where available. Separate cache, reviewers, judges, CI and elapsed time.
 Keep missing observations unknown. Bytes, starts, calls and price estimates cannot show
-subscription savings.
+subscription savings. Compare full context including lookup and failure guidance, execution,
+review, fixes, escaped defects over matched follow-up and maintenance of checks and guidance.
+Carry evidence of shifted work, misleading results and remaining uncertainty by requirement
+into Release 12's rule review.
 
 For a larger study take results, resources, expected information and updated power to the
 owner under proposal points 5–6. The confirmatory thresholds and minimums apply there alone.
