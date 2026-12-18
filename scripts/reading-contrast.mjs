@@ -7,8 +7,8 @@
 // Predeclare applicable rule keys (or unique leads for moves) independently of what
 // either builder would be told. Compare only these rules. Totals count each required
 // file once in UTF-8 with LF. Rule sizes can overlap (nested items, references), so never
-// sum them to estimate volume. "start" includes the tool part required at every
-// start by AGENTS.md, even when reading.mjs lists it with the task modules.
+// sum them to estimate volume. AGENTS.md requires the shared and individual tool
+// parts at every start, even when reading.mjs lists them with the task modules.
 // "onDemand" is the whole rule by lookup, also the rule body if printed on failure.
 // No measure here establishes observation or materiality. Deltas are R minus A.
 import path from "node:path";
@@ -27,18 +27,19 @@ import { fingerprint, rulesOf } from "./rules.mjs";
 function planned(root, { tool, kinds = [], paths, named = [] }) {
   const source = library(root, ""), lib = taken(source, outSet());
   if (source.links.length || real(root, MANIFEST)) return { missing: "plain core files" };
-  const parts = Object.keys(lib.modules).filter(file => lib.modules[file]?.tools.includes(tool));
-  if (!parts.length) return { missing: "tool" };
+  if (!Object.values(lib.modules).some(m => m?.tools.includes(tool))) return { missing: "tool" };
   const known = kindsOf(lib);
   if (kinds.some(k => !known.has(k))) return { missing: "task kind" };
   if (named.some(f => ![lib.roles, lib.modules, FLOOR_WHEN].some(group => Object.hasOwn(group, f)))) return { missing: "named file" };
   const read = file => regular(root, file), within = budget();
   const isTest = testsByPath(paths, testSpecs(null, read), specs => matchTestPaths(root, paths, specs));
-  const got = reading(lib, { role: "builder", tools: [tool], kinds, paths, named, within, isTest });
-  if (got.error || within.over) return { missing: "builder reading" };
+  const builder = { role: "builder", tools: [tool] };
+  const toolOnly = reading(lib, builder);
+  const got = reading(lib, { ...builder, kinds, paths, named, within, isTest });
+  if (toolOnly.error || got.error || within.over) return { missing: "builder reading" };
   const entry = ENTRY_FILES[tool];
   const imports = tool === "claude" ? importedBy(read, entry) : [];
-  const start = new Set(["AGENTS.md", ...(entry ? [entry] : []), ...imports, ...got.start, ...parts]);
+  const start = new Set(["AGENTS.md", ...(entry ? [entry] : []), ...imports, ...got.start, ...toolOnly.task.map(c => c.file)]);
   const files = [], visible = new Map();
   for (const file of new Set([...start, ...got.task.map(c => c.file)])) {
     const text = read(file);

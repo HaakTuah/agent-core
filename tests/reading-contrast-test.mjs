@@ -40,6 +40,24 @@ test("a rule moving from the required tool part to a task-only module changes it
   assert.equal(result.observed, null);
 });
 
+test("moving a rule between the shared and individual tool parts preserves startup timing", () => {
+  const shared = "tools/other-builders.md", part = "tools/codex.md", rule = "**Shared.** Plan work.";
+  const core = location => setup({
+    [shared]: "# Shared\n\nRead by a session of every tool but `claude`.\n\n" + (location === shared ? rule : ""),
+    [part]: "# Tool\n\nRead by a session of the tool `codex`.\n\n" + (location === part ? rule : ""),
+    "tools/claude.md": "# Tool\n\nRead by the tool `claude`.", "CLAUDE.md": "# Entry",
+  }, { [location + ": Shared"]: holder });
+  const A = core(shared), R = core(part);
+  const compare = tool => contrast(A, R, { tool, applicable: ["Shared"] });
+  const result = compare("codex");
+  assert.equal(result.contrast, "format-only");
+  assert.deepEqual(result.planned.delta, { start: 0, task: 0 });
+  assert.equal(result.planned.A.rules[0].advance, "start");
+  assert.equal(result.planned.R.rules[0].advance, "start");
+  assert.equal(compare("claude").planned.A.rules[0].advance, null);
+  assert.equal(compare("absent").planned.A.missing, "tool");
+});
+
 test("imports and the selected tool part count once, even with another tool named for the task", () => {
   const part = "tools/claude.md", other = "tools/codex.md";
   const core = setup({ [part]: "# Tool\n\nRead by the tool `claude` at the start.", "CLAUDE.md": `@${part}\n@${module}\n` });
