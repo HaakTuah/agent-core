@@ -18,7 +18,7 @@ import { guardProcess, guardedEnv } from "../scripts/revision.mjs";
 import { started } from "../scripts/started.mjs";
 import { threadWireTotal } from "../scripts/usage.mjs";
 import { core } from "./qualify-local-fixture.mjs";
-import { ambient, preflight, stampArgs } from "./worker-client.mjs";
+import { ambient, preflight, restrictedArgs } from "./worker-client.mjs";
 import { TURN_MESSAGES, turnRequest, usageEvidence, validId, watchTurn } from "./worker-turn.mjs";
 guardProcess();
 
@@ -186,7 +186,7 @@ function controller(launch, client, cwd) {
     Object.assign(env, { APPDATA, LOCALAPPDATA, SystemRoot, TEMP, TMP, USERPROFILE,
       PATH: path.join(SystemRoot, "System32"), NoDefaultCurrentDirectoryInExePath: "1" });
   }
-  return launch(client, stampArgs(), { cwd, env, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
+  return launch(client, restrictedArgs(), { cwd, env, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
 }
 
 export async function pilot({ launch, client, revision, temp }) {

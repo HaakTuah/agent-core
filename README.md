@@ -526,7 +526,7 @@ agent process monitoring or live isolation is qualified.
 A second fixed Node process runs the simulated app-server from the core checkout,
 outside the fixture reader's isolation. It receives only the synthetic setup through
 a private launch channel. It has no command interface and loads no project code.
-The controller runs the pilot's bounded preflight over stdin and stdout.
+The controller runs the bounded workspace preflight over stdin and stdout.
 It checks simulated ChatGPT authentication, restrictions and token budget,
 then requires empty MCP and hook listings for the assigned thread. The workspace
 simulation expects the shell feature enabled. The read-only pilot requires it disabled.
@@ -728,7 +728,8 @@ would see remain unknown. Git metadata must match when reported.
 
 Only the reviewed kit `hooks.json` may appear in `.codex`. The app-server alone
 gets a process-only project trust setting for the disposable path. No hook hash is
-trusted. `config/read` must match that single project, pilot restrictions and budget.
+trusted. `config/read` must match that single project and the base restrictions,
+including a disabled shell tool, disabled web search and an enforced 20,000-token budget.
 On Codex 0.172.0-alpha.2 the default run reported disabled project configuration
 and no hooks. With the setting, `hooks/list` on the same thread as the project
 start reported all five commands enabled and untrusted, now required.
@@ -758,8 +759,9 @@ alone no call reached the controller. With the companion beside it the exact cal
 arrived and the next request included the receipt. The exchange was scripted without a model.
 No wrapper, setup, login, trust change, background service or automatic rerun.
 
-Before starting a thread the controller requires the client to report `agents.enabled`,
-`features.view_image` and `features.goals` all explicitly `false` under per-process overrides.
+Only this pilot and the offline `adviser-remark` discovery test add three per-process
+overrides to the base restrictions. Before starting a thread both require `config/read`
+to report `agents.enabled`, `features.view_image` and `features.goals` explicitly `false`.
 The networked client opens a fresh ephemeral thread without an execution environment.
 It must report an idle thread, read-only access, no tool network, no instructions, hooks or MCP servers,
 and the required restrictions before the command sends a generated challenge. Only

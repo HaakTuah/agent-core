@@ -55,6 +55,8 @@ import { discover, localDiscovery, projectOnRead, routineModel, transport } from
     assert.deepEqual(sent, allowed ? ["model/list", "config/read", "project/create"] : ["model/list", "config/read"]);
   }
   read({}, true);
+  read({ agents: {} });
+  for (const key of ["view_image", "goals"]) read({ features: { ...settings.features, [key]: true } });
   read({ default_permissions: null });
   read({ default_permissions: "other" });
   read({ permissions: null });
