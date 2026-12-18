@@ -1,18 +1,51 @@
 # Antigravity's part
 
-Read by a session of the tool `antigravity`, and by whoever hands it a task or a review. Taken from its
-documentation's pages on rules (antigravity.google, read on 15 November 2026), skills (read on 30 November 2026), and
-hooks and condensing (read on 5 December 2026).
+Read by a session of the tool `antigravity`, and by whoever hands it a task or a review. The following
+[CLI reference](https://antigravity.google/docs/cli/reference/) and linked Google pages were
+read on 18 December 2026. They describe options. Access, enforcement and results here remain unverified.
 
-Its reviews by each way:
-- *Side by side:* none, with no command line of its known.
-- *Through a plug-in:* nothing of the kind is documented.
-- *On the host:* none.
+- **Handed a task:** give the brief first in a fresh local App, editor or `agy` conversation
+  in the project. For a [headless](https://antigravity.google/docs/cli/headless/) turn on an
+  already authorised CLI, `agy -p "$brief" --model "$slug"` writes the answer to stdout.
+  Check stderr and actual effects. A denied action can still give exit zero.
+- *Side by side:* the same fresh start with the direct review brief, no changes. Verify
+  access to the revision and post the returned judgment as in `tasks/reviews.md`, point 7.
+- *Through a plug-in:* no review route established.
+- *On the host:* no review app established. A cloud conversation can take a direct brief.
+- *Cloud:* [Remote Agents](https://antigravity.google/docs/remote-agents/) run on Google's
+  infrastructure, unlike Remote Control of a local machine. Use an authorised remote project
+  in the web app or App, or interactive `agy --remote-agent --project="$project"` (CLI 1.4.12+).
+  Requires an eligible Google account (Pro, Ultra or enabled work plan). No remote print mode.
+  Verify the selected project (a miss can open the default), attached repository, revision,
+  setup scripts and separate remote permissions before entrusting work. Turbo is the documented
+  remote default. Local restrictions and tools do not travel. Remote rules include repository
+  `AGENTS.md`, GEMINI.md and shared skills. Check required readings explicitly.
+- *Starts a session:* a separate local CLI invocation takes a fresh brief as above.
+  Survival after its starter ends and autonomous first-level cloud launch are unstated
+  ([Headless mode](https://antigravity.google/docs/cli/headless/) and Remote Agents, read on 18 December 2026).
+- *Helpers:* [Subagents](https://antigravity.google/docs/subagents/) describes `invoke_subagent`
+  with a fresh context and a role and prompt. For edits select an isolated worktree
+  (`branch`) where supported. Check actual tool scope and status (CLI `/agents`).
+  Custom tiers `inherit`, `flash` and `pro` establish no exact model or effort.
+  Remote subagents lack direct messaging. A helper gives no independent successor.
+- *Reads a page for another session:* no verified web-read-only helper. The browser can
+  interact with pages. Apply `tasks/ways.md` (Subagents, read on 18 December 2026).
 
-With none of these, a project asks in its editor, a new conversation given the review's brief, as `tasks/tools.md`,
-"Each tool's part", says of a tool with no review app.
+Provisional Gemini choices for direct work (`tasks/roles.md`), from
+[Models](https://antigravity.google/docs/models/), [Plans](https://antigravity.google/docs/plans/)
+and [Pricing](https://antigravity.google/pricing/), read on 18 December 2026:
 
-- **What it reads:** `AGENTS.md`, GEMINI.md and the rules under .agents/rules (or the older .agent/rules), in the
+strongest, Neon at high for hard work and independent judgment, also scarce top where suitable.
+strongest, Carbon at high as another deep reasoning option where eligible.
+Middle, Hydrogen at high for routine implementation or medium for routine support.
+Light, Hydrogen at low for search. Free and Plus list Hydrogen with weekly limits.
+Check free capacity first. Neon and Carbon need eligible access, which varies even across
+Pro trials. Check quota and overages within existing authority. Use `agy models` for the
+current slug and supported effort, or check the interactive picker. Recheck selection after
+fallback. Orchestrator mode divides a turn between planner and executor in one conversation.
+It supplies neither the project's lease nor independent review.
+
+- **What it reads:** locally (Rules, antigravity.google, read on 15 November 2026), `AGENTS.md`, GEMINI.md and the rules under .agents/rules (or the older .agent/rules), in the
   folder it works in and each folder above it up to the repository's root, never one below. In a rule,
   `@[<name>](<path from the rule's folder>)` pulls a file in, and `trigger: always_on` loads the rule on every turn.
   Where the project uses it (`tasks/tools.md`, "A tool's own parts follow its use"), the starter kit
@@ -22,12 +55,12 @@ With none of these, a project asks in its editor, a new conversation given the r
   (its page on skills, antigravity.google, read on 30 November 2026 and 1 December 2026), the shared folder of
   the kit's skills (`tasks/tools.md`); a rule of `trigger: model_decision` for a module would put its path and
   description in the prompt a second time, so none is written.
-- **Handed a task:** in its editor, the brief as a new conversation's first message; the core knows no command line of
-  its.
-- **Hooks:** in .agents/hooks.json, at a conversation's start, before and after a tool and a model call, and at a
-  stop (its page "Hooks", read on 5 December 2026); the starter kit writes none yet (core #681).
-- *Reads a page for another session:* not yet, its documentation on helpers unread: a read its adviser is asked for
-  goes to the owner, as `tasks/ways.md` says where a part names no helper.
+- **Hooks:** [Hooks](https://antigravity.google/docs/hooks/) describes workspace
+  `.agents/hooks.json` and CLI `/hooks`. The kit supplies none (#681). A PreToolUse denial
+  requires exit zero with valid JSON. Workspace hook execution errors fail open.
+  [Permissions](https://antigravity.google/docs/permissions/) distinguishes terminal sandboxing
+  from file access. Auto can allow outside reads and some outside writes. Verify confinement
+  separately for native file tools before relying on it (#2384).
 - *Condenses at:* not stated: it condenses older turns into a checkpoint as a conversation nears the model's context
   limit, and its pages name no setting for that point. No hook is told of a condense: its start hook runs once, before
   a conversation's first model call, and the input of the one before each model call names none, so none gives the

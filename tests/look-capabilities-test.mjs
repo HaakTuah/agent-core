@@ -106,6 +106,7 @@ ok(same.reads === 1 && noSources(same.task), "a differently cased origin is due 
 ok(same.task.what.includes("Skydive") && same.task.what.includes("access gaps") &&
    same.task.unassigned && plan(same.publish().next.body, close(start)) === "reopen",
   "the weekly access check remains visible without a publication or a new issue");
+ok(same.task.what.includes("tools-offer.mjs --gaps"), "an unchanged week still points to dated limits and unfinished offers");
 const partialRun = await run("08", { codex: c }, close(start));
 const { next: partial, report } = partialRun.publish();
 ok(report.includes("Unread: skydive") && report.includes("RSS 2.0") && shown(partial).includes("No current reading for skydive") &&

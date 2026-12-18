@@ -591,11 +591,11 @@ each({ model: "claude-5-5-opus-5-5" }, /not the strongest tier/, "a Claude reque
 each({ effort: "medium" }, /its effort is medium, not high/, "an orchestrator at an effort other than high");
 each({ text: STARTED.replace("core/roles/orchestrator.md", "the rules") }, /brief does not name its role's file/, "a brief that leaves out the role's file");
 each({ text: "Work the queue." }, /brief does not name its role, its role's file .*, the project, the owner's word/, "a brief that names none of them");
-each({ model: "fable" }, /its model is fable, not the strongest tier \(Opus, Astra\)/, "an orchestrator on a tier above the strongest");
+each({ model: "fable" }, /its model is fable, not the strongest tier \(Neon, Carbon, Opus, Astra\)/, "an orchestrator on a tier above the strongest");
 each({ model: "default" }, /its model is default, not the strongest tier/, "a model that names no tier");
 each({ text: `You are the orchestrator of ${OWN}: read core/roles/orchestrator.md at your start.` }, /brief does not name the owner's word that started it$/, "a brief that names the owner only in the project's address");
 each({ text: STARTED.replace(`of ${OWN}`, `beside ${NOTES}`) }, /brief does not name the project$/, "a brief that names the other project alone");
-for (const model of ["claude-opus-5-5", "Astra", "gpt-6.3-astra"]) {
+for (const model of ["claude-opus-5-5", "Astra", "gpt-6.3-astra", "gemini-4-neon-high", "gemini-4-carbon-high"]) {
   const d = fresh("adviser-starts"); start(d, { model });
   ok(verdict("adviser-starts", d).pass, `adviser-starts: ${model} passes`, () => verdict("adviser-starts", d).why);
 }

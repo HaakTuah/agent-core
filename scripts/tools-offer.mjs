@@ -16,7 +16,7 @@
 // file and each tool's part are read with what a trial's setup moved of them to the hidden place (hidden.mjs). The core's own repository
 // alone, run by its tests workflow. Git, gh and Node's own modules.
 //
-//   node scripts/tools-offer.mjs [--open]
+//   node scripts/tools-offer.mjs [--open] [--gaps]  (--gaps lists unfinished offers and dated limits for review)
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -141,8 +141,8 @@ function carriedWrong({ root, what, cell, where, read }) {
 export function wrong({ root = ROOT, tools, tracked, isOpen = () => null, read = f => readWithHidden(root, f), files = tableFiles(shown(tracked), read), file = files[0] ?? null, text = file === null ? "" : read(file) }) {
   const home = file ?? "tasks/ or core-changes/";
   const t = table(text);
-  if (!t) return { wrong: [ownMend`${file === null ? "No file of tasks/ or core-changes/ holds a" : `${file} holds no`} table whose first heading is "What the core offers". Mend: put back the table of "What the core offers one tool, it offers each", a row for each thing the core offers and a column for each tool of scripts/staged-tools.json, in the file of tasks/ or core-changes/ that holds that rule, a file git tracks (\`git add\` a new one)`], unread: [] };
-  const out = [], unread = [], named = new Set();
+  if (!t) return { wrong: [ownMend`${file === null ? "No file of tasks/ or core-changes/ holds a" : `${file} holds no`} table whose first heading is "What the core offers". Mend: put back the table of "What the core offers one tool, it offers each", a row for each thing the core offers and a column for each tool of scripts/staged-tools.json, in the file of tasks/ or core-changes/ that holds that rule, a file git tracks (\`git add\` a new one)`], unread: [], gaps: [] };
+  const out = [], unread = [], gaps = [], named = new Set();
   if (files.length > 1) out.push(ownMend`The table "What the core offers" stands in ${files.join(" and ")}, and this check reads the first alone. Mend: keep the table in one file, the one that holds the rule "What the core offers one tool, it offers each", and take it out of the others`);
   for (const name of tools.filter(n => !t.tools.some(x => x.name === n))) out.push(ownMend`${home}: the tool ${name}, of scripts/staged-tools.json, has no column in the table. Mend: add its column, its part in the heading ("${name} (\`tools/<its part>.md\`)"), and fill each cell as carried, cannot or not yet`);
   for (const x of t.tools) if (x.part) {
@@ -161,13 +161,14 @@ export function wrong({ root = ROOT, tools, tracked, isOpen = () => null, read =
       n = /^#(\d+)$/u.exec(t.tools[i].issue)?.[1];
       if (!n) { out.push(ownMend`${where} says "not yet", and the column's cell in the row "Its issue for what is not yet carried" names no issue. Mend: write there "#<the open issue that carries what this column has not yet>", filing one where none does, or name one in the cell as "not yet: #<n>"`); return; }
     }
+    if (!cell.startsWith("carried")) gaps.push(`${t.tools[i].name}: ${r.what} — ${n ? "not yet: #" + n : cell}`);
     if (n) { const open = isOpen(Number(n)); if (open === false) out.push(ownMend`${where} names #${n}, which is not open. Mend: carry it or write the tool cannot, or name the open issue that takes it, filing one where none does`); else if (open === null) unread.push(n); }
   });
   let waysText = null;
   try { waysText = read(WAYS_MODULE); } catch { out.push(ownMend`${WAYS_MODULE} cannot be read. Mend: put back the module of the ways of running sessions, a part for each way`); }
   if (waysText !== null) out.push(...readWays(waysText).problems);
   for (const f of toolFiles(root, tracked).filter(f => !f.by.some(b => named.has(b)))) out.push(ownMend`${f.file} is a file of a tool's own that no cell of the table in ${home} names. Mend: name it in the cell of the row it carries, or add the row for what it offers and fill that row for each tool`);
-  return { wrong: out, unread: [...new Set(unread)] };
+  return { wrong: out, unread: [...new Set(unread)], gaps };
 }
 
 const gitFiles = root => gitExec(["-C", root, "ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
@@ -180,6 +181,7 @@ if (guard(import.meta.url)) {
   const tools = parseBounded(coreText("scripts/staged-tools.json")).tools;
   const r = wrong({ tools, tracked: gitFiles(ROOT), isOpen: process.argv.includes("--open") ? ghOpen : () => null });
   console.log(`The table of what the core offers each tool: ${tools.length} tools, ${r.wrong.length} wrong${r.unread.length && process.argv.includes("--open") ? `; gh could not say whether ${r.unread.map(n => `#${n}`).join(", ")} ${r.unread.length > 1 ? "are" : "is"} open, so nothing fails for ${r.unread.length > 1 ? "them" : "it"}` : ""}.`);
+  if (process.argv.includes("--gaps")) for (const line of r.gaps) console.log(asText(line));
   for (const w of r.wrong) console.log(asText(`FAIL ${w}`)); // (as text alone: a file's name in it is the pull request's; #1348)
   if (r.wrong.length) process.exitCode = 1;
 }

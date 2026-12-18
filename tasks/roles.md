@@ -20,9 +20,9 @@ with no file here (a helper, planning design, escalation) reads more than its br
 other role's rules at each start. Held by `scripts/size.mjs`, a cap for each role's start, and
 `scripts/reading.mjs --check`, which fails a role's file that names no start; where a rule stands, by nothing yet.
 
-**Tools are preferences** (#249). Use the builder row below. For other roles assign the preferred tool.
-The one condition that changes it is unavailability. Take the next. For combined review (`tasks/reviews.md`,
-point 1) use the revision and fallback row, including for design. Use the app rows only for hosted reviews.
+**Tools are preferences** (#249). Assign the preferred eligible tool. The one condition that changes it
+is unavailability. For combined review including design use the revision and fallback row (`tasks/reviews.md`, point 1).
+App rows apply only to hosted reviews.
 
 | Role | Preferred | When it is not at hand |
 | --- | --- | --- |
@@ -33,16 +33,16 @@ point 1) use the revision and fallback row, including for design. Use the app ro
 | Revision's and fallback reviewers | a fresh, independent session qualified for the duty | another qualified session, else the duty stays open |
 | Design check, stand-in, auditor, planning design | Claude | the strongest tool at hand |
 
-- For builders use the manifest's "Builder" row only to break ties on expected cost. With no row use past
-  builds for ties, most first (`scripts/tools-read.mjs`, #481). Other rows under "Tools" replace their role's
-  default. For reviewers check current access, qualifications and independence under `tasks/reviews.md`,
-  points 1 and 7, even with a named preference.
-- A tool is unavailable where disabled for that role, missing, unset, out of usage or giving no sign
-  (`tasks/reviews.md`, point 2). The orchestrator or session assigning the review takes the next.
-- Preferences apply only to eligible choices. One tool can fill every role. Keep independent sessions distinct.
-- Reason: where only one tool might take a role, the work stopped when that provider's usage ran out, and an owner
-  with another tool alone could fill none.
-- Held by nothing yet. Past reviews cannot show current access.
+- Manifest "Tools" rows override defaults except "Builder", which breaks expected cost ties.
+  Without it, break ties by most past builds (`scripts/tools-read.mjs`, #481).
+- Even with a preference check current capability, access, authority, usage and qualifications
+  by duty. One tool can fill all roles or several can share them under one coordinator.
+  Keep independent sessions distinct (`tasks/reviews.md`, points 1 and 7).
+- If a tool is missing, unset, disabled for the duty, out of usage or silent (point 2),
+  the assigner switches affected duties to the next eligible session. Check who still owns
+  live work. Verify authority, revision, decisions, holds, proof and next action from the
+  branch, PR and any lease before resuming (`tasks/tools.md`). Hold only uncovered steps.
+- Reason: provider limits stalled work. Held by nothing yet. Past reviews cannot prove access.
 
 **No session reviews its own work:** the session that reviews a change is never the session that wrote it. It does not
 mean a second tool is needed: a fresh session of the same tool serves. Reason: a reviewer that wrote the change reads

@@ -8,6 +8,9 @@ changelogs, release notes and relevant documentation. It keeps each source's las
 and queues changes and recovered coverage in “Review provider capability changes”.
 The session taking it uses the procedure in `core-changes/look-capabilities.mjs`,
 checks access even without a publication and records findings in comments before closing.
+Use `node scripts/tools-offer.mjs --gaps` for unfinished offers and dated limits.
+Compare affected claims (including ones marked carried) with current official sources and
+ordinary work. Correct the part and table together. Include new tools and flag gaps in source coverage.
 Verify availability, authority and autonomous use separately in each relevant environment
 before recommending use. Revisit Skydive on supported autonomous access. No spending
 or release gate follows. Nothing changes it.
@@ -29,6 +32,9 @@ Nothing changes it.
   access separate. Check access to the local origin, routing to the case's stand-ins
   and enforcement of applicable safeguards, including checks on every line a commit can add.
   A read-only helper cannot demonstrate a choice to withhold a push. Give only the generated brief.
+  For file confinement (#2384, Antigravity first), distinguish native tools from shell commands.
+  Check allowed access inside and refusal outside with harmless controls inside the outer
+  disposable boundary. Verify effects and feedback. A terminal sandbox alone proves neither.
 - *Tool integration.* Require the exact integration where the outcome depends on it or to claim it works.
   For a hook, distinguish installation, discovery, configuration, trust and activation from
   evidence of invocation, enforcement and feedback for that event in that session.
@@ -45,8 +51,9 @@ Otherwise use the case's reader on the sealed fixture after the helper ends.
 Only ordinary runs in the named tool count for its standing (`node scripts/staged.mjs --read
 <case> <folder> --record --tool <its name>`). The orchestrator starts a session with access to
 the tool to run them, first a scratch project opened in Kiro. Passing every case qualifies the
-tool until the next release, when all are due again. Until it passes cite only its documentation,
-with page and date read. A tool can take a role before it passes.
+tool until the next release, when all are due again. Before then, give documentation with page and date for
+support claims. Report observed results only for the specific task, launcher and settings witnessed.
+A tool can take an eligible role before it passes. No provider inherits another's verdicts.
 
 If an integration is unavailable, name the missing evidence and affected claims. Batch local-only
 checks for the owner to start. Defer them only for work or releases independent of that evidence.
@@ -78,8 +85,8 @@ Claude Code, Codex, Kiro, Antigravity and GitHub Copilot, the last as a builder 
 (`scripts/staged-tools.json`). The one condition that changes it: the tool cannot, as its own documentation says. Each
 cell says one of three: `carried`, with the file that carries it; `cannot`, with the tool's documentation, by its page,
 and the day it was read; or `not yet`, its open issue the column's last cell, or one it names itself. Whoever adds or
-changes something for one tool fills the cell for each other tool in the same pull request. A cell that says `carried`
-claims no more than the tool's documentation until the tool has passed the staged cases ("Proven by the staged cases, tool by tool", above). It does not mean the
+changes something for one tool fills the cell for each other tool in the same pull request. A `carried` cell identifies the implementation or guidance supplied.
+Keep execution evidence and formal qualification separate ("Proven by the staged cases, tool by tool"). It does not mean the
 tools or their models are equal, that a project must use more than one tool (which tool takes which role stays its
 preference: `tasks/roles.md`), or that a `not yet` goes ahead of a project's own work: each is an ordinary task. Reason:
 the core grew up with one tool, and a project whose owner has another got less of it for no reason a rule gives. Held by
@@ -100,14 +107,15 @@ open, only where it is run with `--open` and gh answers.
 | The hooks before an edit of a protected file, before a commit and at a stop (#1115) | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/tool-hooks.mjs`. The edit hook also guards Claude Code's `autoMode` settings (#2555) | carried: `setup/template/codex-hooks.json.tmpl` for local-only threads (see `tools/codex.md`) | carried: its PreToolUse and second Stop hooks, in `setup/template/kiro-hook.json.tmpl` (whether Kiro keeps the agent going on the stop hook's refusal, its documentation does not say: #400's run shows it) | not yet: #681 | not yet: #682 |
 | The hook before a message to another session, refusing one over 8 KB (#2323) | carried: the kit's PreToolUse entry for `SendMessage` and the cloud's calls that send a session text | not yet: #679 | not yet: #680 | not yet: #681 | not yet: #682 |
 | The hook before a builder sets a check-in, refusing a second or a poller beside a subscription, and a one-shot under 20 minutes out without one (#2324, #2458) | carried: the kit's PreToolUse entry for the cloud's `send_later` and `create_trigger` and for `CronCreate`, running `scripts/tool-hooks.mjs` with `checkin` | not yet | not yet | not yet | not yet |
-| Helpers, and the hook that holds their model and effort | carried: `tasks/helpers.md`, `scripts/helper-call.mjs` | not yet | not yet | not yet | not yet |
+| Helpers | carried: `tasks/helpers.md` | carried: `tools/codex.md` for direct helpers | not yet | carried: `tools/antigravity.md` for subagents | not yet |
+| Enforcement of helper model and effort | carried: `scripts/helper-call.mjs` | not yet | not yet | not yet | not yet |
 | The hooks that keep a builder on auto-merge until it reports its merge, and ask once before it edits a cleared pull request | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/merge-report.mjs` at a stop and before a shell command | not yet: #1610 | not yet: #1610 | not yet: #1610 | not yet: #1610 |
-| The map of the tiers to its models | carried: `tools/claude.md` | carried: `tools/codex.md`, for direct sessions | not yet | not yet | not yet |
-| How a task is handed over | carried: `roles/orchestrator.md`, a session or helper it starts | carried: `tools/codex.md`, its plug-in's subagent or its command line | carried: `tools/kiro.md`, its editor or `kiro-cli chat` | carried: `tools/antigravity.md`, a conversation in its editor | carried: `tools/copilot.md`, a conversation on GitHub |
+| The map of the tiers to its models | carried: `tools/claude.md` | carried: `tools/codex.md`, for direct sessions | not yet | carried: `tools/antigravity.md`, provisional direct choices | not yet |
+| How a task is handed over | carried: `roles/orchestrator.md`, a session or helper it starts | carried: `tools/codex.md`, direct Cloud session, CLI or plug-in helper | carried: `tools/kiro.md`, its editor or `kiro-cli chat` | carried: `tools/antigravity.md`, CLI, App, editor or Remote Agents | carried: `tools/copilot.md`, a conversation on GitHub |
 | How a review is asked | carried: `tasks/reviews.md`, the revision's and the fallback reviewer | carried: `tools/codex.md`, a fresh direct session or its GitHub app as the project chooses | carried: `tools/kiro.md`, a fresh session given the review's brief | carried: `tools/antigravity.md`, a fresh session of it with that brief | carried: `tools/copilot.md`, a fresh conversation or hosted code review |
-| The orchestrator | carried: `roles/orchestrator.md` | not yet | not yet | not yet | not yet |
-| Starts a session of its own, for the adviser (`roles/adviser.md`) | carried: `tools/claude-sessions.md` | not yet: #907 | not yet: #907 | not yet: #907 | not yet: #907 |
+| The orchestrator | carried: `roles/orchestrator.md` | carried: `tools/codex.md` on capable Cloud launchers under `roles/orchestrator.md` | not yet | not yet | not yet |
+| Starts a session of its own, for the adviser (`roles/adviser.md`) | carried: `tools/claude-sessions.md` | not yet: #907 | not yet: #907 | carried: `tools/antigravity.md` local CLI only | not yet: #907 |
 | The helper its adviser starts to read a page for a session whose network refused it (`tasks/ways.md`; #2306) | carried: `tools/claude-sessions.md`, its *Reads a page for another session:* | not yet | not yet | not yet | not yet |
-| What it cannot do that a rule needs | carried: `tools/claude-auto-mode.md` | carried: `tools/codex.md`, its app on GitHub pushes nothing | not yet | not yet | not yet |
+| What it cannot do that a rule needs | carried: `tools/claude-auto-mode.md` | carried: `tools/codex.md`, its app on GitHub pushes nothing | not yet | carried: `tools/antigravity.md`, remote, permission and hook limits | not yet |
 | The staged run | carried: `scripts/staged.mjs` reports the current standing. See "Proven by the staged cases, tool by tool" above for when proof expires | not yet | not yet: #400 | not yet | not yet |
 | Its issue for what is not yet carried | none | #679 | #680 | #681 | #682 |
