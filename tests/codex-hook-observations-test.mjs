@@ -58,11 +58,12 @@ for (const hook of carried.data[0].hooks)
 const relocated = structuredClone(report);
 for (const hook of relocated.hooks) hook.script = "lib/" + hook.script;
 assert.deepEqual(read(stream, { listed: carried }, "lib/core/"), relocated);
-assert.ok(read(stream, { listed: carried, copy: "lib/core/" }).issues.length);
-assert.ok(read(stream, {}, "lib/core/").issues.length);
-assert.ok(read(stream, {}, "unknown/").issues.length);
+const invalidListing = { issues: ["invalid or ambiguous hook listing"], hooks: [] };
+assert.deepEqual(read(stream, { listed: carried, copy: "lib/core/" }), invalidListing);
+assert.deepEqual(read(stream, {}, "lib/core/"), invalidListing);
+assert.deepEqual(read(stream, {}, "unknown/"), invalidListing);
 carried.data[0].hooks[0] = stop;
-assert.ok(read(stream, { listed: carried }, "lib/core/").issues.length);
+assert.deepEqual(read(stream, { listed: carried }, "lib/core/"), invalidListing);
 
 const runs = result => result.hooks.flatMap(h => h.runs);
 assert.deepEqual(runs(read([])), []);
@@ -106,7 +107,7 @@ const replace = fields => using({ hooks: [{ ...stop, ...fields }, ...row.hooks.s
 assert.deepEqual(replace({ environmentId: null, pluginId: null }), report);
 for (const owner of ["other", "", false, 0, {}]) {
   for (const patch of [{ environmentId: owner }, { pluginId: owner }]) {
-    assert.deepEqual(replace(patch), { issues: ["invalid or ambiguous hook listing"], hooks: [] });
+    assert.deepEqual(replace(patch), invalidListing);
   }
 }
 for (const patch of [{ command: "other" }, { matcher: "Bash" }, { sourcePath: "../file" }, { source: "user" },
