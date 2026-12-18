@@ -20,9 +20,13 @@ read on 18 December 2026. They describe options. Access, enforcement and results
   setup scripts and separate remote permissions before entrusting work. Turbo is the documented
   remote default. Local restrictions and tools do not travel. Remote rules include repository
   `AGENTS.md`, GEMINI.md and shared skills. Check required readings explicitly.
-- *Starts a session:* a separate local CLI invocation takes a fresh brief as above.
-  Survival after its starter ends and autonomous first-level cloud launch are unstated
-  ([Headless mode](https://antigravity.google/docs/cli/headless/) and Remote Agents, read on 18 December 2026).
+- *Starts a session:* the local CLI takes a fresh brief. Survival after its starter ends is unstated.
+  Recurring [automations](https://antigravity.google/docs/commands/automation/) persist across sessions.
+  Each Web cloud run starts a fresh conversation. Local App runs can reuse one. New automations
+  start paused and need authorisation and activation. Unattended runs deny actions requiring approval.
+  [`/schedule`](https://antigravity.google/docs/commands/schedule/) wakes the same conversation,
+  even for a one-shot timer. Autonomous one-shot launch of a first-level successor remains unverified
+  (Headless mode, Remote Agents and both command pages, read on 18 December 2026).
 - *Helpers:* [Subagents](https://antigravity.google/docs/subagents/) describes `invoke_subagent`
   with a fresh context and a role and prompt. For edits select an isolated worktree
   (`branch`) where supported. Check actual tool scope and status (CLI `/agents`).
