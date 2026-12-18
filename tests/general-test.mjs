@@ -54,6 +54,8 @@ const pronoun = "Asked, he said yes.\n";
 const binaryReport = Buffer.concat([Buffer.from([0, 255, 10]), Buffer.from(pronoun)]);
 r = words({}, { "reports/recording": binaryReport });
 ok(r.status === 0 && r.out.includes("0 lines added under archive, reports"), "binary evidence contributes no prose lines, even when its bytes include a complete line of text", r.out);
+r = words({ "reports/recording": Buffer.from([0, 255, 10]) }, { "reports/recording": binaryReport });
+ok(r.status === 0 && r.out.includes("0 lines added under archive, reports"), "a hunk without binary bytes is still part of binary evidence when the committed blob has them", r.out);
 r = words({}, { ".gitattributes": "*.webm binary\n", "reports/recording.webm": `First line\0\n${pronoun}` });
 ok(r.status === 1 && r.out.includes("reports/recording.webm:2:"), "adding a NUL, a media extension and a binary attribute leaves UTF-8 wording checked", r.out);
 r = words({ "reports/recording": binaryReport }, { "reports/recording": pronoun, "archive/new.md": pronoun });

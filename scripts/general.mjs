@@ -71,56 +71,65 @@ const files = config.paths
   .sort();
 if (!files.length) badInput(own`FAIL no file of the floor or the modules was read (${config.paths.join(", ")}), so the check would pass anything. Mend: run it from the core's root, or name in the config's "paths" the folders that hold them`);
 
-// The lines a change adds under the given files and folders, against the base: each line a hunk of git's own diff
-// adds, counted by the hunk's own header (so no added line is taken for a file's), by its file and line number; one the
-// same diff takes away elsewhere word for word is left out, a record moved and not written anew (each line taken away
-// excuses one line added, so a second copy of a moved line is read as new).
-function addedLines(where, { records = false } = {}) {
-  // Force the diff even when a pull request sets -diff. For dated records, consult the committed bytes at each
-  // side. With Git's NUL test alone, an otherwise valid UTF-8 record could be hidden by one byte.
-  const maxBuffer = 1 << 28;
-  const diff = gitExec(["-c", "core.quotePath=false", "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--text", "--no-color", ...(records ? ["--full-index"] : []), "-U0", "--end-of-options", baseRev, "HEAD", "--", ...where], { encoding: "utf8", maxBuffer });
-  const blob = id => {
-    if (/^0+$/u.test(id)) return Buffer.alloc(0);
-    try { return gitExec(["cat-file", "blob", id], { maxBuffer }); }
-    catch (error) {
-      // A small edit to an oversized blob can still fit in the diff. Keep checking its hunks.
-      if (error.code === "ENOBUFS") return null;
-      throw error;
-    }
-  };
-  const binary = bytes => bytes.subarray(0, 8000).includes(0) && !isUtf8(bytes);
-  const lines = bytes => bytes.length ? bytes.toString("utf8").replace(/\n$/u, "").split("\n") : [];
-  const added = [], removed = new Map();
-  const remove = text => removed.set(text, (removed.get(text) ?? 0) + 1);
+const DIFF_MAX = 1 << 28;
+
+function committedBlob(id) {
+  if (/^0+$/u.test(id)) return Buffer.alloc(0);
+  try { return gitExec(["cat-file", "blob", id], { maxBuffer: DIFF_MAX }); }
+  catch (error) {
+    // A small edit to an oversized blob can still fit in the diff. Keep checking its hunks.
+    if (error.code === "ENOBUFS") return null;
+    throw error;
+  }
+}
+
+// Git's NUL test alone would let one byte hide an otherwise valid UTF-8 record.
+const binary = bytes => bytes.subarray(0, 8000).includes(0) && !isUtf8(bytes);
+const blobLines = bytes => bytes.length ? bytes.toString("utf8").replace(/\n$/u, "").split("\n") : [];
+
+function recordReplacement(patch) {
+  const index = /\nindex ([a-f0-9]+)\.\.([a-f0-9]+)(?: ([0-7]{6}))?(?:\n|$)/u.exec(patch);
+  const gitlink = /\n(?:new|deleted) file mode 160000\n/u.test(patch) || index?.[3] === "160000";
+  if (!index || gitlink) return null;
+  const before = committedBlob(index[1]), after = committedBlob(index[2]);
+  if (!before || !after) return null;
+  const wasBinary = binary(before), isBinary = binary(after);
+  if (!wasBinary && !isBinary) return null;
+  // A binary side contributes no lines, even when bytes happen to match a line in a text replacement.
+  return { removed: wasBinary ? [] : blobLines(before), added: isBinary ? [] : blobLines(after) };
+}
+const diffPath = name => gitPath(name).replace(/^b\//, "");
+
+// A hunk's own header counts its added and removed lines, so no added line is taken for a file header.
+function collectHunks(patch, added, remove) {
   let file = "", line = 0, plus = 0, minus = 0;
-  let gitlink = false, replacement = null;
-  for (const l of diff.split("\n")) {
+  for (const l of patch.split("\n")) {
     if (plus || minus) {
-      if (l.startsWith("+") && plus) { if (replacement === null) added.push({ file, line: line++, text: l.slice(1) }); plus--; }
-      else if (l.startsWith("-") && minus) { if (replacement === null) remove(l.slice(1)); minus--; }
+      if (l.startsWith("+") && plus) { added.push({ file, line: line++, text: l.slice(1) }); plus--; }
+      else if (l.startsWith("-") && minus) { remove(l.slice(1)); minus--; }
       continue;
-    }
-    if (records) {
-      if (l.startsWith("diff --git ")) { gitlink = false; replacement = null; }
-      if (/^(?:new|deleted) file mode 160000$/u.test(l)) gitlink = true;
-      const index = /^index ([a-f0-9]+)\.\.([a-f0-9]+)(?: ([0-7]{6}))?$/u.exec(l);
-      if (index && !gitlink && index[3] !== "160000") {
-        const oldBytes = blob(index[1]), newBytes = blob(index[2]);
-        if (!oldBytes || !newBytes) continue;
-        const oldBinary = binary(oldBytes), newBinary = binary(newBytes);
-        // A binary side contributes no lines, even when bytes happen to match a line in a text replacement.
-        if (oldBinary || newBinary) {
-          if (!oldBinary) lines(oldBytes).forEach(remove);
-          replacement = newBinary ? [] : lines(newBytes);
-        }
-      }
     }
     const hunk = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(l);
     if (hunk) { minus = hunk[1] === undefined ? 1 : Number(hunk[1]); line = Number(hunk[2]); plus = hunk[3] === undefined ? 1 : Number(hunk[3]); continue; }
-    if (l.startsWith("+++ ")) {
-      file = gitPath(l.slice(4)).replace(/^b\//, "");
-      replacement?.forEach((text, i) => added.push({ file, line: i + 1, text }));
+    if (l.startsWith("+++ ")) file = diffPath(l.slice(4));
+  }
+}
+
+// Each line taken away excuses one word-for-word copy added elsewhere in the diff.
+function addedLines(where, { records = false } = {}) {
+  // Force the diff even when a pull request sets -diff.
+  const diff = gitExec(["-c", "core.quotePath=false", "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--text", "--no-color", ...(records ? ["--full-index"] : []), "-U0", "--end-of-options", baseRev, "HEAD", "--", ...where], { encoding: "utf8", maxBuffer: DIFF_MAX });
+  const added = [], removed = new Map();
+  const remove = text => removed.set(text, (removed.get(text) ?? 0) + 1);
+  const patches = records ? diff.split(/\n(?=diff --git )/u) : [diff];
+  for (const patch of patches) {
+    const replacement = records ? recordReplacement(patch) : null;
+    if (!replacement) { collectHunks(patch, added, remove); continue; }
+    replacement.removed.forEach(remove);
+    const header = /\n\+\+\+ ([^\n]*)/u.exec(patch);
+    if (header) {
+      const file = diffPath(header[1]);
+      replacement.added.forEach((text, i) => added.push({ file, line: i + 1, text }));
     }
   }
   return added.filter(a => { if (!removed.get(a.text)) return true; removed.set(a.text, removed.get(a.text) - 1); return false; });
