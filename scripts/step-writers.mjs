@@ -240,8 +240,8 @@ export function writeMoved(p, busy) {
     const text = p.read(f) ?? "", c = partCut(f, text);
     if (!c) continue;
     const split = splitReferences(f, text, copy, moves, cache);
-    const own = t => movedIn(f === marks ? marksMoved(t) : split(t), map, oldPath, c[1]?.split("\n").map(l => l.replace(/\r$/u, "")), f);
-    let next = c.length === 3 ? `${own(c[0])}${c[1]}${own(c[2])}` : own(text);
+    const own = (t, last) => movedIn(f === marks ? marksMoved(t) : split(t, last), map, oldPath, c[1]?.split("\n").map(l => l.replace(/\r$/u, "")), f);
+    let next = c.length === 3 ? `${own(c[0])}${c[1]}${own(c[2], true)}` : own(text);
     if (oldPath && readsOldAlone(p, f, copy)) next = next.split(atCopy(MOVED_GLOB, copy)).join(atCopy(`${MOVED_GLOB}, ${MOVED_GLOBS}`, copy));
     if (next !== text) writes.push([f, next]);
   }

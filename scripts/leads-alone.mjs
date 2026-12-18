@@ -52,9 +52,10 @@ function citation(line, copy, moves, cache) {
   if (group.length !== 2 || !ref?.file.startsWith(copy) || !title) return line;
   const key = ref.file.slice(copy.length);
   if (!Object.hasOwn(moves, key) || !splitMove(moves[key])) return line;
-  const [a, b] = group, head = line.slice(0, a.start).trim(), glue = line.slice(a.end, b.start).trim();
-  // The bullet takes the leading spaces. A caption starts at its first word, or its last space if blank.
-  if (!/^(?:[-*+]\s*)?(?:See|Read|\w[\w ]*:| :)?$/iu.test(head) || /\b(?:all|full|whole|entire)\b/iu.test(head)) return line;
+  const [a, b] = group, head = line.slice(0, a.start).trimEnd(), glue = line.slice(a.end, b.start).trim();
+  // A list can inherit a whole reading from its introduction, as can an arbitrary caption.
+  // Keep to direct citations and the old roles citation ("Who builds:" in stage 450).
+  if (!/^(?:See|Read|Who builds:)?$/iu.test(head) || glue === "(" && !/^See$/iu.test(head)) return line;
   if (!(a.file ? [",", "("] : ["in", "of"]).includes(glue)) return line;
   const tail = line.slice(b.end).trim();
   if (!(glue === "(" ? /^\)[.!?]?$/u : /^[.!?]?$/u).test(tail)) return line;
@@ -69,7 +70,8 @@ export function splitReferences(file, text, copy, moves, cache) {
   if (text.length > MIB) return t => t;
   const old = Object.keys(moves).filter(k => splitMove(moves[k]) && text.includes(copy + k));
   if (!old.length || Buffer.byteLength(text) > MIB) return t => t;
-  const imports = new Map(), lines = new Set(), raw = text.split("\n"), visible = live(text).split("\n");
+  const imports = new Map(), lines = new Set(), visible = live(text).split("\n");
+  if (visible.length !== text.split("\n").length) return t => t;
   for (const entry of MARKDOWN.test(file) ? ENTRY : []) {
     // Only live imports count. A target in a fenced example or an HTML comment is no substitute.
     const pulled = entry.pulls(text);
@@ -77,16 +79,15 @@ export function splitReferences(file, text, copy, moves, cache) {
     const name = f => entry === ENTRY[0] ? path.posix.relative(path.posix.dirname(file), copy + f) : copy + f;
     for (const k of old) {
       if (moves[k].apart.length) continue;
-      const before = name(k), line = entry.line(before);
-      // Count the very lines the writer can replace. A fenced example can differ from a live
-      // import by only two spaces. Leave both alone where either might be the example.
-      if (!pulled.includes(before)) continue;
-      const same = raw.filter(t => t.trimEnd() === line);
-      if (same.length !== visible.filter(t => t.trimEnd() === line).length) continue;
-      imports.set(line, leadsFrom(k, moves).map(f => entry.line(name(f))));
+      const before = name(k);
+      if (pulled.includes(before)) imports.set(entry.line(before), leadsFrom(k, moves).map(f => entry.line(name(f))));
     }
   }
-  return part => part.split("\n").flatMap((line, i, all) => {
+  // Use positions in the whole file even when the project owns only its beginning and end.
+  // An identical line elsewhere might be inside a comment or a fenced example.
+  return (part, last = false) => part.split("\n").flatMap((line, i, all) => {
+    const at = last ? visible.length - all.length + i : i;
+    if (line.replace(/\r$/u, "") !== visible[at]) return [line];
     const targets = imports.get(line.trimEnd());
     if (!targets) {
       // A neighbouring line can qualify the reading where the sentence wraps.

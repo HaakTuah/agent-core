@@ -73,6 +73,12 @@ ok(wordsKept(imports, expected) && !wordsKept(imports, { ...expected, "AGENTS.md
   "a writer that imports only the primary file has lost part of the reading");
 const sample = "\n~~~\n@core/tasks/test-writing.md\n~~~\n";
 const reads = text => ({ "AGENTS.md": text });
+const longFence = "~~~~\n~~~\n@core/tasks/test-writing.md\n~~~~\n";
+put("AGENTS.md", `@${oldTests}\n${longFence}`);
+writeMoved(project(dir), new Set());
+ok(read("AGENTS.md") === expected["AGENTS.md"] + longFence
+  && !wordsKept(reads(`@${oldTests}\n${longFence}`), reads("@core/tasks/tests.md\n@core/tasks/test-runs.md\n" + longFence)),
+  "a shorter fence inside an example cannot supply any of a live import's reading", read("AGENTS.md"));
 const aliases = { "AGENTS.md": "@./core/tasks/test-writing.md\n", ".kiro/steering/own.md": "#[[file:./core/tasks/test-writing.md]]\n",
   ".agents/rules/own.md": "@[writing](../.././core/tasks/test-writing.md)\n" };
 for (const [f, line] of Object.entries(aliases)) put(f, line + imports[f]);
@@ -83,6 +89,16 @@ ok(!wordsKept(reads(imports["AGENTS.md"] + sample), reads(expected["AGENTS.md"].
   && Object.keys(expected).every(f => !wordsKept({ [f]: imports[f] }, { [f]: expected[f].replaceAll("test-writing.md", "bugs.md") })),
   "a fenced example and a different destination both fail the proof of a whole reading");
 const example = `~~~\n@${oldTests}\n~~~\n`, mixed = `${example}@./${destinations[2]}\n@${oldTests}  \n`;
+const commented = `${example}@${oldTests} <!-- required -->\n`, quoted = '~~~\n\nSee `core/modules/roles.md`, "The builders".\n~~~\n';
+put("AGENTS.md", commented + quoted);
+writeMoved(project(dir), new Set());
+ok(read("AGENTS.md") === commented + quoted && !wordsKept(reads(commented), reads(commented.replace(`@${oldTests}\n`, expected["AGENTS.md"]))),
+  "a live import with a comment never lends its place to a fenced import, and a title inside a fence stays an example", read("AGENTS.md"));
+const builders = 'Who builds: `core/modules/roles.md`, "The builders".\n';
+put("AGENTS.md", example + agents + `\n@${oldTests}\n\n${builders}`);
+writeMoved(project(dir), new Set());
+ok(read("AGENTS.md") === example + agents + "\n" + expected["AGENTS.md"] + "\n" + builders.replace("modules/roles.md", "roles/orchestrator.md"),
+  "the example before the core's part and the live import and roles citation after it are read at their own positions", read("AGENTS.md"));
 put("AGENTS.md", mixed);
 writeMoved(project(dir), new Set());
 ok(read("AGENTS.md").startsWith(example + "@./core/tasks/test-writing.md\n") && !read("AGENTS.md").includes("@core/tasks/test-writing.md")
@@ -93,6 +109,9 @@ writeMoved(project(dir), new Set());
 ok(read("AGENTS.md") === "@core/tasks/test-runs.md\n@core/tasks/test-writing.md\n" + sample + agents.replace("@core/floor/security.md", "@core/tasks/tests.md"),
   "the core's part supplies one destination, a fenced example supplies none", read("AGENTS.md"));
 const unsure = [
+  'Read these modules in full:', '', '- `core/modules/tests.md` ("Tests")', '',
+  'Read every section: `core/modules/roles.md` ("The builders").',
+  'Files to read completely: `core/modules/roles.md` ("The builders").',
   "Read `core/modules/tests.md` when needed.", 'See `core/modules/tests.md`, "A test".',
   'See `core/modules/tests.md`, "Each test is measured" and "A new test says what it guards".',
   'Read `core/modules/tests.md` ("Tests") in full.', 'Read all of `core/modules/roles.md` ("The builders" is especially important).',
