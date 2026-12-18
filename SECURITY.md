@@ -72,6 +72,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - what a pull request changes, its files' paths and content and its commits, a fork's among them: read by the
      proofs of a pure sync, of a pure revert and of a change of comments alone (`scripts/pure-sync.mjs`,
      `scripts/pure-revert.mjs`, `scripts/comment-only.mjs`),
+     the words check (`scripts/general.mjs`, a forced text diff for rules and dated records, including the
+     changed records' context to distinguish binary evidence on either side from words),
      the licence check for standing model pins (`scripts/licences.mjs`, the raw NUL-separated Git diff
      from the base to the index, with both sides of candidate documentation read by object ID),
      the selection of tests (`scripts/select.mjs`, its limits and `git show` reads also in `scripts/select-reach.mjs` and `scripts/select-copy.mjs`, and its reader of the folders a file lists `scripts/select-folders.mjs`, and for C# the files of C# and MSBuild git holds beside those the config reads and MSBuild's `<Using>` items, `scripts/select-csharp-project.mjs`), the tree a copy must be (`scripts/copy-tree.mjs`) and the lines
@@ -100,7 +102,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      file gives that is absolute or holds a ".." segment as no file; and the config of agreed floor moves,
      `.github/read-total.json`, read bounded, any shape but lists of `floor/topics/` paths as naming none); limits: 64 MB of git's answer (256 MB for the
      comments proof, the selection, the extra trials and the total read, 16 MB for the manifest and for the entries of `scripts/holders/`, a tree's list or all their text, past which it is
-     reported unread), 64 MiB for the model diff and 1 MiB per regular documentation blob,
+     reported unread), 256 MiB and 5 s per words check diff, failing if unread, binary records identified
+     by a NUL in the first 8000 bytes and invalid UTF-8, 64 MiB for the model diff and 1 MiB per regular documentation blob,
      unreadable or oversized evidence giving no standing, and
      none in count, since every changed path is read, save the total read's 1 MB of a file's text, past which its size
      alone is counted, and 8 MB of all their text, 200 rule files (the only files of the core's own folder a project's
@@ -131,7 +134,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      answer, and a list of 3,000 files or more, which GitHub may cut, not read, the reading said unread; hostile tests: a file for each reader, `tests/hostile-pr-changes-pure-sync-test.mjs`, `tests/hostile-pr-changes-comment-only-test.mjs`, `tests/hostile-pr-changes-select-test.mjs`, `tests/hostile-pr-changes-copy-tree-test.mjs`, `tests/hostile-pr-changes-manifest-differences-test.mjs`, `tests/hostile-pr-changes-read-total-test.mjs`, `tests/hostile-pr-changes-reading-test.mjs` and `tests/hostile-pr-changes-shape-test.mjs`, for the
      shape check's readers' own limits (a file past the largest, a tree past its nodes, a grammar past its time, a file that never closes)
      `tests/code-shape-functions-test.mjs`, `tests/shape-readers-csharp-test.mjs` and `tests/shape-readers-python-test.mjs`,
-     for standing model pins `tests/licence-weight-digests-test.mjs`, for changed systems `tests/system-coverage-test.mjs`,
+     for the words check `tests/general-test.mjs`, for standing model pins `tests/licence-weight-digests-test.mjs`, for changed systems `tests/system-coverage-test.mjs`,
      for the audit report `tests/dose-test.mjs` and `tests/audit-record-test.mjs`, for the
      rules file and the config `tests/select-test.mjs`, for C# `tests/select-csharp-held-test.mjs`,
      `tests/select-csharp-msbuild-test.mjs`, `tests/select-csharp-unsure-test.mjs` and, timed,
