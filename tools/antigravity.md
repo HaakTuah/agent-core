@@ -59,9 +59,9 @@ It supplies neither the project's lease nor independent review.
   (its page on skills, antigravity.google, read on 30 November 2026 and 1 December 2026), the shared folder of
   the kit's skills (`tasks/tools.md`); a rule of `trigger: model_decision` for a module would put its path and
   description in the prompt a second time, so none is written.
-- **Hooks:** [Hooks](https://antigravity.google/docs/hooks/) describes workspace
-  `.agents/hooks.json` and CLI `/hooks`. The kit supplies none (#681). A PreToolUse denial
-  requires exit zero with valid JSON. Workspace hook execution errors fail open.
+- **Hooks:** [Antigravity](https://antigravity.google/docs/hooks/) looks for .agents/hooks.json
+  at the workspace root. The kit supplies no such file (#681). The CLI lists hooks with `/hooks`.
+  A PreToolUse denial requires exit zero with valid JSON. Workspace hook execution errors fail open.
   [Permissions](https://antigravity.google/docs/permissions/) distinguishes terminal sandboxing
   from file access. Auto can allow outside reads and some outside writes. Verify confinement
   separately for native file tools before relying on it (#2384).
