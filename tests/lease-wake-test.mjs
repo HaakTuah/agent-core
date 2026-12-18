@@ -111,6 +111,47 @@ for (const value of ["../file", "0", "<i>", at(-1), due + "\nExpected wake: " + 
 const long = [expected, ...Array.from({ length: PER_PAGE }, (_, i) => note("a remark", i + 1))];
 const later = look(long, 3000);
 assert.equal(later.what, missed.what);
+assert.ok(run(long, 3000, []).includes(due));
+
+// Confirm consistent ownership through a complete hand-over, including equal host times across pages.
+const tied = [...Array.from({ length: PER_PAGE - 1 }, () => note("remark", -1)),
+  { ...old, id: 10 }, { ...note(hand.body), id: 11 }];
+const reversed = [...tied.slice(0, -2), tied.at(-1), tied.at(-2)];
+unknown(look(reversed, 181));
+run(reversed, 1, wake("first"), 1);
+assert.match(look(tied, 181).what, /next/u);
+assert.match(run(tied, 1, wake("first"), 2), /^Stop:/u);
+run(tied, 0, wake("next"));
+quiet(look(tied, 181));
+assert.match(run(tied, 1, []), /Held by next/u);
+
+// An unknown advisory check cannot undo independent evidence of conflicting holders.
+const earlier = note(leaseText({ session: "earlier", tool: "codex", builders: 0 }), -2);
+for (const partial of [look([earlier, expected], 96, null), look([earlier, note(expected.body.replace(due, "invalid"))], 96)]) {
+  assert.match(partial.what, /renewed by two sessions/u);
+  assert.doesNotMatch(partial.what, /expected a wake at/u);
+  assert.equal(partial.unread, null);
+}
+
+// No fresh authority from incomplete history or contradictory fields.
+for (const args of [[], wake("another"), ["--hand-over", "another"]]) {
+  const f = fixture([], 5, [], 1);
+  assert.equal(main(args, f), 1);
+  assert.deepEqual(f.writes, []);
+  assert.deepEqual(f.lines, []);
+}
+const incomplete = note("Lease: first\nTool: codex");
+const mixed = note("Lease: x\nLease: y\nHand-over: another", 2);
+for (const invalid of [incomplete, mixed, note(old.body + "\nBuilders: 1")]) {
+  run([invalid], 5, wake("another"), 1);
+  unknown(look([invalid], 10));
+}
+for (const body of [mixed.body, old.body.replace("first", "another") + "\nHand-over: x\nHand-over: y"]) {
+  const active = [old, note(body, 2)];
+  run(active, 5, wake("another"), 2);
+  run(active, 6, wake("first"));
+}
+// The same finding is kept over successive looks.
 const ctx = { owner, repo, at: at(96), carrier: "scheduled job", say() {} };
 const writes = [];
 const keep = (finding, kept) => keepIssues(ctx, kept, { number: 9 }, [finding], {}, (method, route, payload) => {

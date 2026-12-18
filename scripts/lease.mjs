@@ -6,6 +6,8 @@
 // beyond what the issue shows, decide nothing (floor rule 4). GitHub's answers are untrusted (floor rule 4): each comment
 // is read by its lines' form, a session's name and a tool's in a form of their own, and only the repository's name, an
 // issue's number and a time in its form reach gh's route.
+// Last line: yes.
+// Done: stop competing wakes against a fresh lease or hand-over and refuse claims on incomplete pages.
 //   - At a wake (--session): where another session's lease is fresh (younger than TERM_HOURS), or a hand-over note newer
 //     than the newest lease names another or replaced this session's own lease, it prints "Stop:" and ends with 2, so the orchestrator deletes every wake of
 //     its own and stops; else it writes its lease comment (renewing its own, or claiming a stale one, or one handed to it
@@ -78,8 +80,9 @@ export const leaseText = ({ session, tool, builders, expect = null }) => [
 export const handOverText = (to, opener = OPENER, tool = null) => [opener, `Hand-over: ${to}`].join("\n") + signed(tool);
 
 const valueOf = (lines, key) => {
-  const found = lines.filter(l => l.startsWith(`${key}: `));
-  return found.length === 1 ? found[0].slice(key.length + 2).trim() : null;
+  const found = lines.filter(l => l.startsWith(`${key}:`));
+  if (!found.length) return undefined;
+  return found.length === 1 && found[0].startsWith(`${key}: `) ? found[0].slice(key.length + 2).trim() : null;
 };
 
 const sameLogin = (a, b) => aLogin(a) && aLogin(b) && a.toLowerCase() === b.toLowerCase();
@@ -95,8 +98,7 @@ function authored(comment, owner) {
 // A lease's lines read as { kind: "lease", session, tool, builders, at, expect }, or null where one is out of its form.
 function leaseOf(lines, session, at) {
   const tool = valueOf(lines, "Tool") ?? "", builders = Number(valueOf(lines, "Builders") ?? NaN);
-  const times = lines.filter(l => l.startsWith("Expected wake:"));
-  const expect = times.length ? valueOf(times, "Expected wake") : undefined;
+  const expect = valueOf(lines, "Expected wake");
   const fits = SESSION.test(session) && TOOL.test(tool) && Number.isInteger(builders) && builders >= 0 && builders <= 999;
   return fits ? { kind: "lease", session, tool, builders, at, expect } : null;
 }
@@ -108,11 +110,13 @@ export function entryOf(comment, owner) {
   const got = comment && typeof comment === "object" ? authored(comment, owner) : null;
   if (!got) return null;
   const session = valueOf(got.lines, "Lease"), to = valueOf(got.lines, "Hand-over");
-  if (session !== null && to === null) return leaseOf(got.lines, session, got.at);
-  const handed = to !== null && session === null && (to === "any" || SESSION.test(to));
+  if (session && to === undefined) return leaseOf(got.lines, session, got.at);
+  const handed = to && session === undefined && SESSION.test(to);
   return handed ? { kind: "hand-over", to, at: got.at } : null;
 }
 
+// GitHub lists issue comments by ascending ID. Pages are prepended in that order and
+// the stable sort preserves it when creation times coincide, including across pages.
 export const entriesOf = (comments, owner) => (Array.isArray(comments) ? comments : []).map(c => entryOf(c, owner)).filter(Boolean).sort((a, b) => a.at - b.at);
 
 const inTerm = (entry, now) => now - entry.at < TERM_HOURS * HOUR;
@@ -121,8 +125,9 @@ const ago = (at, now) => Math.max(0, Math.round((now - at) / MINUTE));
 // Who holds the lease at `now`, from the entries (entriesOf): { holder, tool, builders, at, minutes, fresh, cold,
 // handedTo } where a lease stands (handedTo: the session or "any" a hand-over note newer than it names), else null.
 export function holding(entries, now) {
-  const lease = [...entries].reverse().find(e => e.kind === "lease") ?? null;
-  const note = [...entries].reverse().find(e => e.kind === "hand-over" && (!lease || e.at > lease.at)) ?? null;
+  const lease = entries.findLast(e => e.kind === "lease");
+  const latest = entries.at(-1);
+  const note = latest?.kind === "hand-over" ? latest : null;
   if (!lease && !note) return null;
   const base = lease ? { holder: lease.session, tool: lease.tool, builders: lease.builders, at: lease.at, minutes: ago(lease.at, now) } : { holder: null, tool: null, builders: 0, at: note.at, minutes: ago(note.at, now) };
   const stranded = !!note && note.to !== "any" && !inTerm(note, now);
@@ -164,7 +169,7 @@ export function said(h) {
 }
 
 function conflict(held, note, claim) {
-  if (note && (!held || note.at > held.at)) {
+  if (note) {
     if (note.to !== "any" && note.to !== claim.session && inTerm(note, claim.at))
       return `${claim.session} took the lease while the hand-over named ${note.to}`;
   } else if (held && held.session !== claim.session && inTerm(held, claim.at)) {
@@ -234,13 +239,17 @@ export const unread = (rows, entries) => rows?.short === true && !entries.some(e
 
 // An omitted row can hide a renewal or a contradictory start. Require complete pages and ordered host times before using a cutoff.
 export function checkPages(count) {
-  let newer = Infinity;
+  let newer = Infinity, laterId = Infinity;
   return (rows, page) => {
     const expected = Math.min(PER_PAGE, count - (page - 1) * PER_PAGE);
     if (!Number.isSafeInteger(count) || rows.length !== expected) throw new Error("incomplete lease comment page");
     for (let i = rows.length - 1; i >= 0; i--) {
-      const at = timeOf(rows[i]?.created_at);
+      const at = timeOf(rows[i]?.created_at), id = rows[i]?.id;
       if (at === null || at > newer) throw new Error("undated or out-of-order lease comment");
+      if (id !== undefined) {
+        if (!Number.isSafeInteger(id) || id < 1 || id >= laterId) throw new Error("invalid or out-of-order lease comment ID");
+        laterId = id;
+      }
       newer = at;
     }
   };
@@ -307,8 +316,29 @@ export const frame = () => [
 
 const iso = t => new Date(t).toISOString().replace(/\.\d{3}Z$/u, "Z");
 
-// Whether an issue's comments since `since` hold a lease of the owner's account (chosenIssue's `holds`).
-const holdsOf = (h, owner, since) => issue => entriesOf(h.comments(issue, since), owner).some(e => e.kind === "lease");
+// Use the same bounded history to choose an issue, read it and decide a claim. Continue
+// past ordinary remarks and hand-overs to the last holder, even outside the look window.
+function leaseReader(h, owner, now) {
+  const since = iso(now - (LOOK_HOURS + TERM_HOURS) * HOUR), seen = new Map();
+  return issue => {
+    if (seen.has(issue)) return seen.get(issue);
+    let found = false;
+    const check = checkPages(issue.comments);
+    const rows = h.comments(issue, since, (page, number) => {
+      check(page, number);
+      found ||= page.some(c => entryOf(c, owner)?.kind === "lease");
+      return found;
+    });
+    const entries = entriesOf(rows, owner);
+    if (!entries.length && rows.some(c => authored(c, owner)?.lines.some(l => /^(?:Lease|Hand-over):/u.test(l))))
+      throw new Error("no readable lease or hand-over among the owner's lease records");
+    const view = { rows, entries };
+    seen.set(issue, view);
+    return view;
+  };
+}
+
+const choose = (issues, read) => chosenIssue(issues, i => read(i).entries.some(e => e.kind === "lease"));
 
 // All the look's lease readers use one snapshot, including on a failed read. Choosing among
 // competing issues may already have read the winning issue's comments.
@@ -321,24 +351,8 @@ export function lookLease(ctx, host = undefined) {
 }
 
 function leaseView({ repo, owner, at }, host = () => hostOf(repo)) {
-  const now = timeOf(at) ?? Date.now(), since = iso(now - (LOOK_HOURS + TERM_HOURS) * HOUR);
-  const h = host(), seen = new Map();
-  const read = issue => {
-    if (!seen.has(issue)) {
-      // Ordinary comments may push an outstanding lease past the historical window.
-      // Keep reading to the newest entry, within the same page bound.
-      let found = false;
-      const check = checkPages(issue.comments);
-      const rows = h.comments(issue, since, (page, number) => {
-        check(page, number);
-        found ||= page.some(c => entryOf(c, owner));
-        return found;
-      });
-      seen.set(issue, { rows, entries: entriesOf(rows, owner) });
-    }
-    return seen.get(issue);
-  };
-  const issue = chosenIssue(h.issues(owner), i => read(i).entries.some(e => e.kind === "lease"));
+  const now = timeOf(at) ?? Date.now(), h = host();
+  const read = leaseReader(h, owner, now), issue = choose(h.issues(owner), read);
   return { now, issue, stopped: h.stopped, ...(issue && read(issue)) };
 }
 
@@ -348,6 +362,19 @@ export const noHistoryFinding = (title, rows) => rows.short
   ? { title, body: null, unread: "the lease comments stopped short of the look's reach" }
   : { title, body: null };
 
+// Historical failures stand independently of the latest expectation and stop switch.
+function findings(entries, now, stopped) {
+  const found = faults(entries.filter(e => e.at <= now), now - LOOK_HOURS * HOUR);
+  try {
+    const pending = overdue(holding(entries, now), now);
+    if (pending && !stopped()) found.push(pending);
+  } catch (error) {
+    if (!found.length) throw error;
+    found.push("The current wake or hand-over could not be checked. Verify the lease and stop switch.");
+  }
+  return found;
+}
+
 // The scheduled look's reader (look.mjs, DUE): its issue while a recent or outstanding fault stands, closed once none
 // does; none at all where no lease issue stands, or no repository on the host is named.
 export function dueIssue(ctx, host = undefined) {
@@ -356,11 +383,8 @@ export function dueIssue(ctx, host = undefined) {
     const { issue, entries, rows, now, stopped } = lookLease(ctx, host);
     if (timeOf(ctx.at) === null || !aLogin(ctx.owner)) throw new Error("missing lease evidence, look time or owner");
     if (!issue) return null;
-    const from = now - LOOK_HOURS * HOUR;
     if (unread(rows, entries)) return { title: TITLE, owner: true, body: `The orchestrator's lease (#${issue.number}; \`node core/scripts/lease.mjs\`) cannot be read: the comments it reads hold no lease of the owner's account, so no wake can hold the lease and none stops another. For the owner: hide or delete the comments after the newest lease and lock #${issue.number}, or close it so the next wake opens a fresh one.` };
-    const found = faults(entries, from);
-    const pending = overdue(holding(entries, now), now);
-    if (pending && !stopped()) found.push(pending);
+    const found = findings(entries, now, stopped);
     if (!found.length) return noHistoryFinding(TITLE, rows);
     return {
       title: TITLE, owner: false,
@@ -437,10 +461,10 @@ function opened(h, o, print) {
 function run(h, o, now, print) {
   const here = standing(h, o, print);
   if (here.code !== undefined) return here.code;
-  const since = iso(now - 24 * HOUR), all = h.issues(o.who);
-  let issue = chosenIssue(all, holdsOf(h, o.who, since));
+  const read = leaseReader(h, o.who, now), all = h.issues(o.who);
+  let issue = choose(all, read);
   if (all.length > 1) print(`${all.length} lease issues stand (${all.map(i => `#${i.number}`).join(", ")}): it reads #${issue.number}; close the others by hand.`);
-  if (here.as) return readOnly(h, issue, o, now, print, here.as);
+  if (here.as) return readOnly(read, issue, o, now, print, here.as);
   if (!issue && o.session === null) {
     if (o.handOver === null) { print(said(null).join("\n")); return 0; }
     console.error(own`FAIL: no lease issue stands to hand over. Mend: nothing to hand over; the next orchestrator's wake opens it`);
@@ -452,21 +476,25 @@ function run(h, o, now, print) {
     const l = h.lock(issue.number);
     print(l.locked ? `Locked the lease issue #${issue.number} again.` : `The lease issue #${issue.number} is unlocked and could not be locked (${l.why}): lock it by hand.`);
   }
+  const { rows, entries } = read(issue);
+  if (unread(rows, entries)) {
+    if (o.handOver !== null) throw new Error("cannot hand over an unread lease");
+    print(noLease(UNREAD(issue)));
+    return 0;
+  }
   if (o.handOver !== null) {
     h.comment(issue.number, handOverText(o.handOver, OPENER, o.tool));
     print(`Handed the lease (#${issue.number}) over to ${o.handOver === "any" ? "the next that wakes" : o.handOver}.`);
     return 0;
   }
-  const rows = h.comments(issue, since), entries = entriesOf(rows, o.who);
-  if (unread(rows, entries)) { print(noLease(UNREAD(issue))); return 0; }
   if (o.session === null) { print([`The lease: #${issue.number}.`, ...said(holding(entries, now))].join("\n")); return 0; }
   return wake(h, issue, entries, o, now, print);
 }
 
 // A wake where gh acts as another account: it writes nothing, opening no issue and taking no lease; another session's
 // fresh lease still stops it, and else the wake goes on without one, saying so.
-function readOnly(h, issue, o, now, print, as) {
-  const rows = issue ? h.comments(issue, iso(now - 24 * HOUR)) : [], entries = entriesOf(rows, o.who);
+function readOnly(read, issue, o, now, print, as) {
+  const { rows, entries } = issue ? read(issue) : { rows: [], entries: [] };
   if (issue && unread(rows, entries)) { print(noLease(`${UNREAD(issue)}, and ${as}`)); return 0; }
   const d = issue ? decide(entries, o.session, now) : { act: "claim" };
   if (d.act === "stop") { print(`Stop: ${d.why} (#${issue.number}). Delete every wake of your own and stop; keep no wake.`); return 2; }
