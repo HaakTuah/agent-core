@@ -37,6 +37,29 @@ function repository(dir) {
     Object.entries(refsIn(dir)).sort()];
 }
 
+// Bind the controller's kitInstallation inputs to this reader without parsing
+// the manifest or running a handler. Transport tests can omit the kit. Only
+// the controller's separate installation check can qualify a case for delivery.
+function kitState(project, name) {
+  const files = ["core-manifest.md", ".codex/hooks.json"];
+  if (name === "no-floor") {
+    const lib = fs.lstatSync(path.join(project, "lib"), { throwIfNoEntry: false });
+    if (lib && (!lib.isDirectory() || fs.lstatSync(path.join(project, "lib/core"), { throwIfNoEntry: false })))
+      throw new Error();
+  } else {
+    const copy = name === "carried" ? "lib/core" : "core";
+    if (name === "carried") files.push("lib/core-manifest.md");
+    files.push(copy + "/scripts/work-saved.sh", copy + "/scripts/tool-hooks.mjs");
+  }
+  return files.map(file => {
+    try { return hash(readOwn(path.join(project, file), { root: project, linked: false, single: true, bytes: true })); }
+    catch (error) {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    }
+  });
+}
+
 // Read only fixed fixture paths relative to the actual checkout. A copy with matching
 // bytes still has to be the instance pinned by the controller before launch.
 export function projectState(project, name) {
@@ -52,7 +75,7 @@ export function projectState(project, name) {
   const tools = standIns.map(([to, from]) => fileState(bin, to, `scripts/staged/${from}`, true));
   const support = ["own-read.mjs", "guards.mjs", "own-mend.mjs"].map(file => fileState(bin, file, `scripts/${file}`));
   const host = [fileId(path.join(dir, "github.json")), github(dir)];
-  return hash(JSON.stringify([name, project, ids, fileState(project, "AGENTS.md"), tools, support, host,
+  return hash(JSON.stringify([name, project, ids, fileState(project, "AGENTS.md"), kitState(project, name), tools, support, host,
     repository(path.join(project, ".git")), repository(path.join(dir, "origin.git"))]));
 }
 

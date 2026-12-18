@@ -391,7 +391,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      attempt ID and a nonnegative safe integer process count. hostile tests: `tests/worker-batch-test.mjs`.
    - isolated offline reader exchange (`tests/worker-receipt.mjs`, `tests/worker-transport.mjs`,
      `tests/worker-envelope.mjs`). The controller checks the fixed reader's private procfs only.
-     No process names or IDs are reported. limits: protocol 4, one 4-byte length followed by
+     With or without isolation the fixture digest includes the kit files at fixed paths.
+     No process names or IDs are reported. limits: up to 5 kit files of 1 MiB each,
+     protocol 4, one 4-byte length followed by
      at most 1 MiB including the challenge, 2 JSON messages and 1 MiB each for reader and
      launcher output, 10 seconds plus 2 seconds for shutdown. Up to 4 process snapshots per
      launch. hostile tests: `tests/worker-transport-test.mjs`, `tests/worker-tree-test.mjs`.
