@@ -104,24 +104,34 @@ Each point gives its reason; what holds it is named there, from "What holds it" 
 16. **Intent before the screen.** Before building a screen or changing what it is for, its builder writes three lines
     in the pull request: what the screen is for, its primary action, and what it leaves out. Reason: a screen built
     without a stated aim takes its aim from its tool. Held by the critique, which sets its answers beside them.
-17. **The builder looks before it asks.** Before marking the pull request ready, its builder takes a picture of every
-    screen the change touches, in every state that screen names and at each of the *screen sizes*, and again with
-    reduced motion on, with the picture script the *screen checks* name, or, where they name none, with the tool it has
-    and the same list. The list is the script's, never the builder's own choice of what to look at. At each size it also
-    walks one whole task from start to finish, never one screen alone. It reads the pictures, mends what it sees, and
-    says in the pull request what it saw and mended. It does not mean a picture of a screen the change does not touch,
-    nor that a pull request waits where its session cannot render the screen at all (a desktop window of another
-    platform): it says so and why, and files an issue for the tool, labelled `needs-owner` where only the owner can
-    provide it, and the critique reads what there is. Reason: a builder that reads only the diff sends the owner
-    mistakes it could see for itself. Held by the pictures, a missing one failing where that check is on, and the
-    critique, which has the pictures or finds them missing.
+17. **The builder looks before it asks.** Before marking the pull request ready, the builder takes pictures
+    of each changed screen in every named state at each of the *screen sizes*, and again with reduced motion on.
+    Use the picture script the *screen checks* name or, if none, an available tool with the same list.
+    Never substitute your own list. At each size walk a whole task from start to finish.
+
+    On each affected interface, including gameplay, judge what a person can understand and do.
+    Read the pictures. Where evidence is missing, weigh better observation against more reasoning.
+    Choose permitted methods by the faults they can reveal, privacy and total cost including upkeep.
+    For instance, test the controls directly in a browser or on the computer, or trace input to response.
+    Stills show layout. Closely spaced frames or video can reveal a flash between samples.
+    Audio can reveal a late cue. Check what the tool actually saw or heard.
+    Mend what you find and repeat the affected steps to verify the result. Report observations,
+    fixes and gaps in the pull request. This requires no extra recording or service.
+
+    The one condition that changes it is inability to render a screen at all (a window on another
+    platform). Say why in the pull request, file a tool issue (`needs-owner` where only the owner can
+    provide it) and proceed with the critique on what is available.
+    Reason: the diff alone hides mistakes users see.
+    Held by the pictures, a missing one failing where that check is on, and the critique, which has
+    the pictures or finds them missing.
 
 ## What the review does
 
 18. **A critique by fixed questions,** on every pull request that changes a screen, by a fresh session that wrote none
-    of it, at the design check's model and effort (`tools/claude.md`), given the pictures of point 17, the walk by
-    the Tab key and the list of words where those checks are on, and the *direction*, and nothing from the builder: not
-    its three lines, its description or its account of what it mended.
+    of it, at the design check's tier and effort (`tasks/roles.md`). Give it the pictures of point 17,
+    the walk by the Tab key and the list of words where those checks are on, and the *direction*.
+    Where needed to judge behaviour, it may also inspect neutral evidence such as a focused trace
+    or short clip. Withhold all builder commentary, including the three lines, description and account of fixes.
     - Is it plain within three seconds what this screen is for?
     - Which is the primary action? Blurred, is it still plainly first?
     - After each action, can the user tell what happened?
@@ -140,8 +150,9 @@ Each point gives its reason; what holds it is named there, from "What holds it" 
     It posts its answers on the pull request. Its answers to the first two are then set beside the builder's three
     lines (point 16), and a difference is a finding; an answer that shows a point above broken is one too, judged as
     `roles/shared/review-guidelines.md` says ("A screen changed"). It does not mean the critic judges by its own taste: it
-    judges by the direction. Reason: a reviewer told what the builder meant sees what was meant, not what is there.
-    Held by the review guidelines' line, which blocks a screen's pull request that has no critique.
+    judges by the direction. Nothing changes it. Reason: knowing the builder's intent biases the reading.
+    Held by the review guidelines, which block a screen's pull request with no critique, and in part
+    by `tests/reading-check-test.mjs` for the shared assignment in a copy.
 
 ## What holds it
 

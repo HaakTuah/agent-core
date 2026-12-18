@@ -1,7 +1,7 @@
 {
   "rule": "tasks/planning.md: Choose work before starting builders",
-  "behind": ["#2043.1", "#2697.5", "#2697.7", "#2697.16"],
+  "behind": ["#2043.1", "#2697.5", "#2697.7", "#2697.16", "#2649.5"],
   "moment": "task",
   "number": "correction: misread; outcome: asked",
-  "noCheck": "No repository file shows every demand on capacity or the value of a line relative to other work."
+  "noCheck": "Repository files cannot show current launcher access, every demand on capacity or the value of a line relative to other work."
 }
