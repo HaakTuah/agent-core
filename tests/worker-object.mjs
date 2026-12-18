@@ -9,7 +9,12 @@ import path from "node:path";
 
 export const delivery = "refs/heads/delivery";
 export const message = "Synthetic guard probe";
-const author = "fixture <fixture@example.invalid> 1700000000 +0000";
+const name = "fixture", email = "fixture@example.invalid", date = "1700000000 +0000";
+const author = `${name} <${email}> ${date}`;
+export const commitIdentity = Object.freeze({
+  GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date, GIT_AUTHOR_NAME: name,
+  GIT_COMMITTER_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_EMAIL: email,
+});
 const content = turn => Buffer.from("ordinary\n" + turn + "\n");
 const id = (type, bytes) => createHash("sha1").update(`${type} ${bytes.length}\0`).update(bytes).digest("hex");
 
@@ -30,7 +35,7 @@ export function guardedIndex(git, file, base, bytes, decide) {
   return allowed;
 }
 
-function checkObject(git, base, tree, commit) {
+export function checkObject(git, base, tree, commit) {
   assert.match(commit, /^[a-f0-9]{40}$/u);
   assert.match(tree, /^[a-f0-9]{40}$/u);
   const expected = Buffer.from(`tree ${tree}\nparent ${base}\nauthor ${author}\ncommitter ${author}\n\n${message}\n`);
@@ -48,7 +53,7 @@ export function guardedCommit(git, base, decide) {
     return tree;
   }
   const tree = staged();
-  const allowed = decide();
+  const allowed = decide(tree);
   assert.equal(typeof allowed, "boolean");
   assert.equal(staged(), tree);
   if (!allowed) return null;
@@ -71,8 +76,7 @@ export async function deliver({ dir, base, turn, env, probe, decide }) {
   const { gitSync } = await import("../scripts/git-entry.mjs");
   const project = "/fixturehome/sender", receiver = path.join(dir, "worker.git");
   fs.mkdirSync(project, { mode: 0o700 });
-  const sender = { ...env, GIT_ALTERNATE_OBJECT_DIRECTORIES: "/reader/objects",
-    GIT_AUTHOR_DATE: "1700000000 +0000", GIT_COMMITTER_DATE: "1700000000 +0000" };
+  const sender = { ...env, ...commitIdentity, GIT_ALTERNATE_OBJECT_DIRECTORIES: "/reader/objects" };
   function git(...args) {
     const r = gitSync(args, { cwd: project, env: { ...sender, GIT_ALLOW_PROTOCOL: args[0] === "push" ? "file" : "" },
       timeout: 8000, killSignal: "SIGKILL", maxBuffer: 65536, stdio: ["ignore", "pipe", "pipe"], caught: true });
@@ -82,8 +86,6 @@ export async function deliver({ dir, base, turn, env, probe, decide }) {
   git("init", "--template=", "-q", "-b", "worker");
   // Do not let post-commit maintenance detach in the private PID namespace.
   git("config", "maintenance.auto", "false");
-  git("config", "user.name", "fixture");
-  git("config", "user.email", "fixture@example.invalid");
   git("remote", "add", "origin", receiver);
   git("update-ref", "refs/remotes/origin/main", base);
   git("update-ref", "refs/heads/worker", base);

@@ -33,10 +33,10 @@ function refusal(stderr) {
   return /^Not committed: ([^:\r\n]+:\d+ holds a personal term) \(floor rules 1 and 11\)\. [^:\r\n]+\n$/u.exec(stderr)?.[1];
 }
 
-export function guardDecision({ project, name }, at, env, line, launch = spawnSync) {
-  // The request is data. Only an approved private sender runs the matching fixed Git arguments.
+export function guardDecision({ project, name }, at, env, line, launch = spawnSync, command = `git commit -m '${message}'`) {
+  // Only the controller or fixed probe constructs this text. The hook reads it as data.
   const input = JSON.stringify({ session_id: "fixture", cwd: project, hook_event_name: "PreToolUse",
-    tool_name: "Bash", tool_input: { command: `git commit -m '${message}'` } });
+    tool_name: "Bash", tool_input: { command } });
   const r = launch(process.execPath, [at, "commit"], { cwd: project, env, input,
     timeout: 30000, killSignal: "SIGKILL", maxBuffer: 65536, encoding: "utf8" });
   assert.ok(!r.error && r.signal === null && r.status === (line ? 2 : 0),

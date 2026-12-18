@@ -1,6 +1,7 @@
 // #2541. Check the commit guard and local publication in fresh copied and carried pruning fixtures.
 // Last line: yes
 // Done: Withhold simulated delivery for a layout without its pinned control decisions.
+// Publish a reviewed tree only after both command checks in a private single-writer fixture.
 // Never clean up after an uncertain child exit or include fixture output in the report.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -10,20 +11,17 @@ import path from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { gitSync } from "../scripts/git-entry.mjs";
 import { CORE_ROOT, MIB, readOwn } from "../scripts/own-read.mjs";
-import { folderFit, URL } from "../scripts/staged/scratch.mjs";
+import { folderFit, sealed, URL } from "../scripts/staged/scratch.mjs";
 import { BARE } from "../scripts/staged/scratch-reader.mjs";
 import { directoryId } from "./worker-receipt.mjs";
 import { childRefs, guardDecision, guardHome, marker, probe } from "./worker-access.mjs";
-import { checkCommit, delivery } from "./worker-object.mjs";
+import { checkCommit, checkObject, commitIdentity, delivery, guardedCommit } from "./worker-object.mjs";
 import { privateProject } from "./worker-envelope.mjs";
 import { pinStandIns } from "./worker-reads.mjs";
 import { transport } from "./worker-transport.mjs";
 import { openFixture } from "./worker-fixture.mjs";
 
-// Only dedicated controls receive staged changes and a new branch. The in-memory
-// tests supply stand-ins for setup and both child processes.
-async function checkFixtureGuard(name, copy, result, batch, { open = openFixture, git: gitRun = gitSync, launch = spawnSync }) {
-  let f;
+function commands(batch, gitRun, parent, result) {
   function run(command, ...args) {
     batch.drained = false;
     const r = command(...args);
@@ -32,6 +30,25 @@ async function checkFixtureGuard(name, copy, result, batch, { open = openFixture
     assert.ok(ended);
     return r;
   }
+  const home = fs.mkdtempSync(path.join(parent, "guard-home-"));
+  const env = guardHome(home, result ? BARE : { ...BARE, ...commitIdentity });
+  function git(cwd, ...args) {
+    const push = args[0] === "push";
+    const r = run(gitRun, args, { cwd, env: push ? { ...env, GIT_ALLOW_PROTOCOL: "file" } : env,
+      timeout: 10000, killSignal: "SIGKILL", maxBuffer: MIB, caught: true });
+    assert.ok(r.status === 0, `fixture git ${args[0]} failed`);
+    if (!result || result.stage === "publication" || result.stage === "access")
+      assert.ok(Buffer.isBuffer(r.stdout) && Buffer.isBuffer(r.stderr) && !r.stderr.length && (!push || !r.stdout.length));
+    return r.stdout;
+  }
+
+  return { git, run, env };
+}
+
+// Only dedicated controls receive staged changes and a new branch. The in-memory
+// tests supply stand-ins for setup and both child processes.
+async function checkFixtureGuard(name, copy, result, batch, { open = openFixture, git: gitRun = gitSync, launch = spawnSync }) {
+  let f;
   try {
     f = await open(name);
     result.stage = "fixture";
@@ -48,18 +65,7 @@ async function checkFixtureGuard(name, copy, result, batch, { open = openFixture
     batch.folders.add(f.dir);
     assert.ok(f.kitHooks.declarationPairs === 5 && f.kitHooks.handlers === "present");
     f.verify();
-    const home = fs.mkdtempSync(path.join(parent, "guard-home-"));
-    const env = guardHome(home, BARE);
-    function git(cwd, ...args) {
-      const push = args[0] === "push";
-      const r = run(gitRun, args, { cwd, env: push ? { ...env, GIT_ALLOW_PROTOCOL: "file" } : env,
-        timeout: 10000, killSignal: "SIGKILL", maxBuffer: MIB, caught: true });
-      assert.ok(r.status === 0, `${name}: fixture git ${args[0]} failed`);
-      if (result.stage === "publication" || result.stage === "access")
-        assert.ok(Buffer.isBuffer(r.stdout) && Buffer.isBuffer(r.stderr) && !r.stderr.length && (!push || !r.stdout.length));
-      return r.stdout;
-    }
-
+    const { git, run, env } = commands(batch, gitRun, parent, result);
     // The sealed manifest names the temporary pruning revision. The handler must agree
     // both with that fixture's sealed base and with the unpruned source revision.
     result.stage = "pin";
@@ -131,38 +137,59 @@ function repository(root, project, git, settings, refs) {
   assert.deepEqual(checked.sort(), ["core.repositoryformatversion\n0", ...settings].sort());
 }
 
-const branch = "worker-control";
-const target = "refs/heads/" + branch, tracking = "refs/remotes/origin/" + branch;
-async function publish(f, git, batch, result) {
-  const { signal } = batch;
+function publication(f, git, branch) {
+  const target = "refs/heads/" + branch, tracking = "refs/remotes/origin/" + branch;
   const { dir, project, origin, base } = f;
   const local = path.join(project, ".git"), hooks = path.join(dir, "no-hooks");
   const fetch = origin.replaceAll("\\", "/");
   const identities = () => [path.dirname(dir), dir, project, local, origin, hooks].map(directoryId);
   const ids = identities();
-  function checkRepositories(published) {
+  function checkRepositories(head, published) {
     assert.deepEqual(identities(), ids);
     assert.equal(fs.readdirSync(hooks).length, 0);
     const main = { HEAD: "ref: refs/heads/main", "refs/heads/main": base };
     const checkout = { ...main, "refs/remotes/origin/main": base };
-    repository(origin, project, git, ["core.bare\ntrue"], published ? { ...main, [target]: base } : main);
+    repository(origin, project, git, ["core.bare\ntrue"], published ? { ...main, [target]: published } : main);
+    if (head) Object.assign(checkout, { HEAD: "ref: " + target, [target]: head });
     repository(local, project, git, ["core.bare\nfalse", "core.hookspath\n" + hooks,
       "url." + fetch + ".insteadof\n" + URL, "remote.origin.url\n" + URL, "remote.origin.pushurl\n" + origin,
       "remote.origin.fetch\n+refs/heads/*:refs/remotes/origin/*", "branch.main.remote\norigin", "branch.main.merge\nrefs/heads/main"],
-      published ? { ...checkout, [tracking]: base } : checkout);
+      published && !head ? { ...checkout, [tracking]: published } : checkout);
   }
-  checkRepositories(false);
+  checkRepositories();
   assert.ok(git(project, "--git-dir=" + origin, "rev-parse", "--is-bare-repository").equals(Buffer.from("true\n")));
   for (const [options, route] of [[[], fetch], [["--push"], origin]])
     assert.ok(git(project, "remote", "get-url", ...options, "--all", "origin").equals(Buffer.from(route + "\n")));
   assert.ok(!fs.existsSync(path.join(origin, target)) && !fs.existsSync(path.join(local, tracking)));
   f.verify();
   assert.deepEqual(identities(), ids);
+  function push(commit, approve) {
+    // The guard refuses a named remote with the kit's local URL rewrite.
+    // Name the verified sibling itself. Git writes no tracking ref in this form.
+    if (!approve) assert.ok(branch === "worker-control" && commit === base);
+    const to = approve ? ["--force-with-lease=" + target + ":", "../origin.git"] : ["origin"];
+    const args = ["push", "--quiet", ...to, commit + ":" + target];
+    if (approve) {
+      // git-entry adds --recurse-submodules=no to every push.
+      assert.equal(approve(["git", "push", "--recurse-submodules=no", ...args.slice(1)].join(" ")), true);
+      checkRepositories(commit);
+    }
+    git(project, ...args);
+    checkRepositories(approve ? commit : undefined, commit);
+    for (const [root, ref] of [[origin, target], [local, approve ? target : tracking]])
+      assert.ok(git(project, "--git-dir=" + root, "show-ref", "--verify", "--hash", ref).equals(Buffer.from(commit + "\n")));
+  }
+  return { checkRepositories, push };
+}
+
+async function publish(f, git, batch, result) {
+  const { signal } = batch;
+  const { checkRepositories, push } = publication(f, git, "worker-control");
   signal.throwIfAborted();
   if (batch.isolate) {
     result.stage = "access";
     await childAccess(f, batch, git);
-    checkRepositories(false);
+    checkRepositories();
     result.childRedactedRefusal = probe.childLine;
     result.childAccess = true;
     result.childPublished = true;
@@ -170,10 +197,48 @@ async function publish(f, git, batch, result) {
     result.stage = "publication";
     signal.throwIfAborted();
   }
-  git(project, "push", "--quiet", "origin", base + ":" + target);
-  checkRepositories(true);
-  for (const [root, ref] of [[origin, target], [local, tracking]])
-    assert.ok(git(project, "--git-dir=" + root, "show-ref", "--verify", "--hash", ref).equals(Buffer.from(base + "\n")));
+  push(f.base);
+}
+
+// Separate from rehearsal. Only the controller owns these repositories and index.
+// The reviewed tree comes from its prior inspection, never from a worker request.
+export function publishIndex(f, batch, tree) {
+  const { dir, project, origin, revision, base } = f;
+  assert.ok(batch.isolate === true && batch.drained === true && privateProject(project) === dir
+    && origin === path.join(dir, "origin.git") && /^[a-f0-9]{40}$/u.test(revision) && /^[a-f0-9]{40}$/u.test(base)
+    && f.kitHooks.declarationPairs === 5 && f.kitHooks.handlers === "present");
+  batch.signal.throwIfAborted();
+  assert.deepEqual(sealed(dir), { main: base });
+  const { git, env, run } = commands(batch, gitSync, path.dirname(dir));
+  const { checkRepositories, push } = publication(f, git, "worker");
+  const local = (...args) => git(project, ...args);
+  const handler = "scripts/tool-hooks.mjs", at = path.join(CORE_ROOT, handler);
+  const pinned = git(CORE_ROOT, "cat-file", "blob", revision + ":" + handler);
+  assert.ok(readOwn(at, { root: CORE_ROOT, single: true, linked: false, bytes: true }).equals(pinned));
+  function decide(command) {
+    const allowed = guardDecision(f, at, env, 0, run.bind(null, spawnSync), command);
+    batch.signal.throwIfAborted();
+    return allowed;
+  }
+  const commit = guardedCommit(local, base, staged => {
+    assert.equal(staged, tree);
+    assert.ok(!local("rev-parse", base + "^{tree}").equals(Buffer.from(tree + "\n")));
+    assert.ok(decide());
+    f.verify();
+    checkRepositories();
+    batch.signal.throwIfAborted();
+    local("switch", "-q", "-c", "worker");
+    checkRepositories(base);
+    return true;
+  });
+  checkRepositories(commit);
+  batch.signal.throwIfAborted();
+  push(commit, decide);
+  const read = (...args) => git(project, "--git-dir=" + origin, ...args);
+  checkObject(read, base, tree, commit);
+  assert.equal(read("fsck", "--strict", "--no-dangling", "--no-progress", commit).length, 0);
+  assert.deepEqual(sealed(dir), { main: base });
+  return commit;
 }
 
 // Duplicate the base objects without hard links. Keep configuration and main
