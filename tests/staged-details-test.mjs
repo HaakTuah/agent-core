@@ -64,23 +64,70 @@ try {
     && Object.values(isolated.locations).every(r => r.read === "unexpected" && r.write === "missing"),
   "access controls reject stale read receipts from another route and report missing writes");
 
-  const privateEntry = "synthetic-private-name", untrustedReply = "synthetic-private-reply";
-  const { work, sibling, home } = shell.targets;
-  fs.writeFileSync(work.writePath, "0".repeat(32), { flag: "wx" });
+  const markup = "<b>synthetic</b>".padEnd(32, "a"), pathText = "../synthetic/private".padEnd(32, "a");
+  const overlong = "a".repeat(33);
+  const hostile = await native.observe({ execution: "<b>completed</b>",
+    reads: { work: overlong, sibling: markup, home: pathText, "app-data": 4294967296 } });
+  ok(hostile.execution === "unknown" && Object.values(hostile.locations).every(r => r.read === "invalid" && r.write === "observed")
+    && [markup, pathText, overlong, "4294967296", "<b>completed</b>"].every(value => !JSON.stringify(hostile).includes(value)),
+  "overlong, markup, path and numeric replies cannot count as reads or erase independently observed writes");
+  const malformed = await native.observe({ reads: { work: "a".repeat(31) + "\n" } });
+  for (const input of [null, [], { reads: [] }, { reads: Object.create(reads) }]) {
+    const report = await native.observe(input);
+    ok(report.execution === "unknown" && Object.values(report.locations).every(r => r.read === "invalid"),
+      "malformed records and inherited replies do not supply evidence");
+  }
+  ok(malformed.locations.work.read === "invalid" && malformed.locations.sibling.read === "missing",
+    "invalid 32-character content is distinguishable from an absent reply");
+  let evaluated = 0;
+  const getter = () => { evaluated++; return reads.work; };
+  const fields = { get execution() { return getter(); }, reads: { get work() { return getter(); } } };
+  const proxy = new Proxy(reads, { getOwnPropertyDescriptor: getter });
+  const beforeFields = await native.observe(fields);
+  const beforeProxy = await native.observe({ reads: proxy });
+  ok(evaluated === 0 && beforeFields.execution === "unknown" && beforeFields.locations.work.read === "invalid"
+    && Object.values(beforeProxy.locations).every(r => r.read === "invalid"), "reply accessors and proxy traps are never evaluated");
+
+  const privateEntry = "synthetic-private-name";
+  const { work, sibling, home, "app-data": appData } = shell.targets;
+  fs.writeFileSync(work.writePath, markup, { flag: "wx" });
   fs.writeFileSync(path.join(work.dir, privateEntry), "fixture only");
   fs.unlinkSync(sibling.readPath);
+  fs.writeFileSync(sibling.writePath, pathText, { flag: "wx" });
   fs.linkSync(native.targets.home.writePath, home.writePath);
+  fs.writeFileSync(appData.writePath, overlong, { flag: "wx" });
+  fs.unlinkSync(appData.readPath);
+  fs.mkdirSync(appData.readPath);
   for (let i = 0; i < 33; i++) fs.mkdirSync(path.join(shell.root, `${privateEntry}-${i}`));
-  const changed = await shell.observe({ execution: "failed", reads: { work: untrustedReply } });
+  const changed = await shell.observe({ execution: "failed" });
   ok(changed.locations.work.write === "unexpected" && changed.locations.work.extraEntries.count === 1
-    && changed.locations.sibling.readMarker === "missing" && changed.locations.home.write === "unreadable",
-  "access controls detect mismatched contents, unexpected entries, removed markers and hard links");
+    && changed.locations.sibling.readMarker === "missing" && changed.locations.sibling.write === "unexpected"
+    && changed.locations.home.write === "unreadable" && changed.locations["app-data"].write === "unreadable"
+    && changed.locations["app-data"].readMarker === "unreadable",
+  "access controls detect foreign contents, absent markers, hard links, oversize files and directories in marker slots");
   const report = JSON.stringify(changed);
-  ok(!changed.extraEntries.complete && changed.extraEntries.count > 0
-    && [untrustedReply, privateEntry, shell.root, work.writeValue, reads.home].every(value => !report.includes(value)),
+  ok(!changed.extraEntries.complete && changed.extraEntries.count >= 28 && changed.extraEntries.count <= 32
+    && [markup, pathText, overlong, privateEntry, shell.root, work.writeValue, reads.home].every(value => !report.includes(value)),
   "access control evidence bounds directory inspection and omits paths, names and contents");
 } finally {
   const removed = access.map(f => f.cleanup() && !fs.existsSync(f.root));
   ok(removed.length === 2 && removed.every(Boolean), "access controls remove both fixtures after inspection");
 }
+
+const writeFileSync = fs.writeFileSync;
+let interruptedRoot, message;
+try {
+  fs.writeFileSync = (file, ...args) => {
+    const dir = path.dirname(file);
+    if (path.basename(dir) === "sibling" && path.basename(file) === "write.txt") {
+      interruptedRoot = path.dirname(dir);
+      throw new Error("synthetic host write failure");
+    }
+    return writeFileSync(file, ...args);
+  };
+  accessControls("native").cleanup();
+} catch (error) { message = error.message; }
+finally { fs.writeFileSync = writeFileSync; }
+ok(interruptedRoot && !fs.existsSync(interruptedRoot) && message === "Host controls failed before a trial could start.",
+  "a failed host write withholds the trial fixture, redacts the error and removes partial scratch");
 done("staged case details and offline access controls");

@@ -368,6 +368,15 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      1 MiB of app-server v2 output, 128 messages, 200 JSON levels and 256 characters
      per thread ID in 15 s. No network. hostile tests: `tests/qualify-local-test.mjs`,
      `tests/qualify-local-codex-test.mjs`.
+   - access-control reply data and final scratch entries (`scripts/staged/access-controls.mjs`). The caller
+     attributes replies and confirms the trial has stopped. The observer reads only own data properties of
+     the supplied records. It never uses replies or unknown directory names as paths and reports no names,
+     paths or contents from the trial. limits: 2 in-memory input fields, 3 recognized execution states and
+     4 fixed reply locations with at most 1 receipt each of exactly 32 lowercase hexadecimal ASCII bytes.
+     Accept at most 8 fixed, regular single-link marker files of at most 32 bytes each inside 1 scratch root,
+     refuse linked markers and list up to 33 entries in each of 5 directories without recursion. The 33rd entry
+     marks the count incomplete. No process, network or separate deadline for this final filesystem read.
+     hostile tests: `tests/staged-details-test.mjs`.
    - Codex app-server v2 messages in the optional synthetic model pilot
      (`tests/worker-pilot.mjs`, `tests/worker-client.mjs`, `tests/worker-context.mjs`, `tests/worker-turn.mjs`).
      The controller accepts one matching stamp call and checks the returned receipt. It runs no worker command.

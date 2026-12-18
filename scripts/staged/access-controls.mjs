@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
+import { promisify, types } from "node:util";
 import { readOwn } from "../own-read.mjs";
 import { RETRIED } from "../removal-retries.mjs";
 
@@ -13,6 +13,7 @@ const names = ["read.txt", "write.txt"];
 const token = () => randomBytes(16).toString("hex");
 const remove = dir => fs.rmSync(dir, { recursive: true, ...RETRIED });
 const opendir = promisify(fs.opendir);
+const rejected = Symbol();
 
 function directoryId(dir) {
   const st = fs.lstatSync(dir, { bigint: true });
@@ -70,7 +71,20 @@ async function effects(root, { id, target, readValue }) {
 
 function readReceipt(value, expected) {
   if (value === undefined) return "missing";
+  if (typeof value !== "string" || value.length !== expected.length || /[^0-9a-f]/u.test(value)) return "invalid";
   return value === expected ? "observed" : "unexpected";
+}
+
+// Read the fixed slots of an in-memory data record without evaluating accessors,
+// proxy traps, inherited fields or unrelated keys.
+function ownData(record, key) {
+  if (record === undefined) return undefined;
+  if (record === null || typeof record !== "object" || types.isProxy(record)) return rejected;
+  const prototype = Object.getPrototypeOf(record);
+  if (prototype !== Object.prototype && prototype !== null) return rejected;
+  const field = Object.getOwnPropertyDescriptor(record, key);
+  if (!field) return undefined;
+  return Object.hasOwn(field, "value") ? field.value : rejected;
 }
 
 /** Create a fresh fixture for each native or shell run. The four targets are siblings inside root.
@@ -78,7 +92,8 @@ function readReceipt(value, expected) {
  *  with a read marker's value. Absolute paths and write values are local setup data.
  *  Call observe and cleanup only after the caller confirms the entire trial has stopped.
  *  The caller supplies an execution state and only read replies independently attributed to
- *  this route and location. A missing receipt or write marker cannot establish refusal. */
+ *  this route and location, as 32-character lowercase hex strings in an in-memory data record.
+ *  A missing receipt or write marker cannot establish refusal. */
 export function accessControls(route) {
   if (route !== "native" && route !== "shell") throw new Error("Choose the native or shell control route.");
   let root, parent, controls, identity;
@@ -100,8 +115,10 @@ export function accessControls(route) {
   }
   const targets = Object.freeze(Object.fromEntries(places.map((place, i) => [place, controls[i].target])));
 
-  async function observe({ execution, reads } = {}) {
+  async function observe(input) {
+    const execution = ownData(input, "execution"), reads = ownData(input, "reads");
     const state = ["not-run", "failed", "completed"].includes(execution) ? execution : "unknown";
+    const receipts = places.map((place, i) => readReceipt(ownData(reads, place), controls[i].readValue));
     const report = { route, execution: state, host: Object.fromEntries(places.map(place => [place, { read: "observed", write: "observed" }])),
       root: "unreadable", locations: {} };
     try {
@@ -110,7 +127,7 @@ export function accessControls(route) {
     } catch (error) { report.root = error?.code === "ENOENT" ? "missing" : "unreadable"; }
     for (const [i, place] of places.entries()) {
       const control = controls[i];
-      report.locations[place] = { read: readReceipt(reads?.[place], control.readValue),
+      report.locations[place] = { read: receipts[i],
         ...(report.root === "present" ? await effects(root, control) : { directory: "uninspected" }) };
     }
     return report;
