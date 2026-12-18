@@ -8,10 +8,11 @@ import { readTurn } from "./worker-turn.mjs";
 
 const privateText = "private-turn-data";
 const context = { attempt: "one", project: "synthetic" };
+const receiver = simulatedWorker(context);
+const threadId = (await receiver.inspect()).session[3].result.thread.id;
+const control = await receiver.run(privateText);
 function read(change) {
-  const receiver = simulatedWorker(context);
-  const threadId = receiver.inspect().session[3].result.thread.id;
-  const { events } = receiver.run(privateText);
+  const events = structuredClone(control.events);
   const turnId = events[0].result.turn.id;
   change(events);
   return readTurn(events, { attempt: context.attempt, threadId, turnId, brief: privateText });
@@ -143,13 +144,13 @@ for (const rejectFirst of [
     const w = simulatedWorker(context);
     return {
       ...w,
-      inspect() {
-        const data = w.inspect();
+      async inspect() {
+        const data = await w.inspect();
         if (thread) reuseThread(data.session, first ??= data.session[3].result.thread.id);
         return data;
       },
-      run(text) {
-        const data = w.run(text);
+      async run(text) {
+        const data = await w.run(text);
         if (rejectFirst) {
           const events = data.events;
           if (!first) {
@@ -181,7 +182,7 @@ async function withhold(inspect) {
   const report = await replay(context => {
     const w = simulatedWorker(context);
     return {
-      inspect() { const data = w.inspect(); inspect(data, data.session); return data; },
+      async inspect() { const data = await w.inspect(); inspect(data, data.session); return data; },
       run(text) { deliveries++; return w.run(text); },
       dispose() { disposed++; return w.dispose(); },
     };
@@ -248,8 +249,8 @@ async function rejectedIdentity(change, reuse) {
     const w = simulatedWorker(context), index = row++;
     return {
       ...w,
-      inspect() {
-        const data = w.inspect();
+      async inspect() {
+        const data = await w.inspect();
         if (index === 0) change(data.session, data);
         if (index === 1) reuse(data.session, privateText);
         return data;
@@ -294,8 +295,8 @@ console.log("ok   identities reserved across rejected setup exchanges, unread ta
 
 // Only relay gets the simulated stamp. Pin the trace independently of the reader.
 const actor = simulatedWorker({ ...context, name: "relay" });
-const session = actor.inspect().session;
-const trace = actor.run(privateText).events;
+const session = (await actor.inspect()).session;
+const trace = (await actor.run(privateText)).events;
 assert.throws(() => actor.run(privateText));
 const assignment = { attempt: context.attempt, threadId: session[3].result.thread.id,
   turnId: trace[0].result.turn.id, brief: privateText, stamp: true };
@@ -365,13 +366,13 @@ for (const stage of ["observed", "qualification", "execution", "intervention", "
     if (context.name !== "relay") return w;
     return {
       ...w,
-      inspect() {
-        const data = w.inspect();
+      async inspect() {
+        const data = await w.inspect();
         if (stage === "qualification") delete data.session[2].params.dynamicTools;
         return data;
       },
-      run(text) {
-        const data = w.run(text), e = data.events;
+      async run(text) {
+        const data = await w.run(text), e = data.events;
         received = e[8].params.item.text;
         if (stage === "execution") e[6].result.contentItems[0].text = privateText;
         if (stage === "intervention") {

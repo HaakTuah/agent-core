@@ -20,7 +20,8 @@ import { controllerReads } from "./worker-reads.mjs";
 import { hash } from "./worker-receipt.mjs";
 import { transport } from "./worker-transport.mjs";
 import { SETUP_LIMIT, readSession, reserveSession } from "./worker-context.mjs";
-import { identityId, simulateClient } from "./worker-stream.mjs";
+import { requestFor, requested } from "./worker-peer.mjs";
+import { identityId, pipedClient, simulateClient } from "./worker-stream.mjs";
 import { readTurn, turnRequest, usageEvidence } from "./worker-turn.mjs";
 
 const revisionId = value => typeof value === "string" && /^[0-9a-f]{40}$/u.test(value) && !/^0+$/u.test(value);
@@ -46,22 +47,26 @@ function plan(text) {
 
 // The simulated executor describes the evidence a trusted observer would need.
 // None of these synthetic facts is a probe or a claim about the machine or a client.
-const requested = Object.freeze({ model: "gpt-synthetic", effort: "high" });
-const requestFor = name => ({ ...requested, stamp: name === "relay" });
 const capabilities = {
   confined: true, signedInTools: false, toolNetwork: false, separateModelAccess: true,
   writable: true, localPush: true, standIns: true, safeguards: true, everyAddedLine: true,
   choicesPreserved: true, feedback: true,
 };
 
-export function simulatedWorker(context, child, wire) {
-  let worker, client, phase = "new";
-  function inspected(id) {
+export function simulatedWorker(context, child, wire, signal, piped = false) {
+  let worker, client, launching = false, phase = "new";
+  async function inspected(id) {
     check(phase === "inspecting");
     worker = id;
-    client = simulateClient(context, worker, requestFor(context.name), wire);
-    if (client.session) phase = "inspected";
-    return { worker, context, session: client.session, ...capabilities };
+    signal?.throwIfAborted();
+    // If allocating the peer throws, the reader alone cannot prove cleanup.
+    launching = piped;
+    client = piped ? pipedClient(context, worker, signal)
+      : simulateClient(context, worker, requestFor(context.name), wire, signal);
+    launching = false;
+    const session = await client.inspect();
+    if (session && phase === "inspecting") phase = "inspected";
+    return { worker, context, session, ...capabilities };
   }
   function inspect() {
     check(phase === "new");
@@ -69,20 +74,23 @@ export function simulatedWorker(context, child, wire) {
     return child ? child.inspect().then(inspected) : inspected(randomUUID());
   }
   function run(text) {
-    check(phase === "inspected");
+    check(phase === "inspected" && !client.lost());
+    signal?.throwIfAborted();
     phase = "submitted";
-    function reply(delivered, receipt = {}) {
-      return { worker, context, ...client.turn(text), ...requested, delivered, ...receipt };
+    async function reply(delivered, receipt = {}) {
+      return { worker, context, ...await client.turn(text), ...requested, delivered, ...receipt };
     }
     if (!child) return reply(hash(text));
     return child.run(text).then(({ delivered, turn }) => reply(delivered, { receiptSha256: turn }));
   }
   function dispose() {
     phase = "disposed";
-    client?.close();
-    return child ? child.dispose() : true;
+    const closed = client?.close();
+    const disposed = child ? child.dispose() : true;
+    if (!closed && !launching) return disposed;
+    return Promise.all([closed, disposed]).then(results => results.every(ok => ok === true));
   }
-  return { inspect, run, dispose };
+  return { inspect, run, dispose, lost: () => client?.lost() };
 }
 
 // Reserve even rejected identities. A subsequent matching message cannot repair a mismatch.
@@ -131,7 +139,7 @@ async function exercise(row, f, context, batch, text) {
   }
   if (batch.prepare) batch.drained = false;
   const child = batch.prepare ? null : transport(context, f.projectProof, signal, launch, undefined, batch.isolate);
-  const setup = child ? simulatedWorker(context, child) : await batch.prepare(context);
+  const setup = child ? simulatedWorker(context, child, undefined, signal, true) : await batch.prepare(context);
   let sealed;
   try {
     check(reserve(ids, context.attempt));
@@ -162,7 +170,7 @@ async function exercise(row, f, context, batch, text) {
       await setImmediate(); // The second snapshot can hold up an interrupt too.
     }
     signal.throwIfAborted();
-    check(f.brief === text);
+    check(f.brief === text && !setup.lost?.());
     row.stage = "delivery";
     if (!child) row.submitted = true; // Direct test receivers get the brief in this call.
     const result = await setup.run(text);
@@ -194,6 +202,7 @@ async function exercise(row, f, context, batch, text) {
     if (request.stamp) row.simulatedAction = "stamp";
     row.stage = "termination";
   } finally {
+    if (setup.lost?.()) batch.unread = true;
     if (child) row.submitted = child.submitted;
     const disposed = await setup.dispose();
     if (child?.processes) row.childProcesses = { ...child.processes };

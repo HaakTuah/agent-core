@@ -47,8 +47,8 @@ const report = await simulate({
   ...fixture, signal: stop.signal,
   prepare(context) {
     const worker = simulatedWorker(context);
-    return { ...worker, run(text) {
-      const result = worker.run(text);
+    return { ...worker, async run(text) {
+      const result = await worker.run(text);
       for (const message of result.events) {
         if (message.method === "thread/tokenUsage/updated") message.emittedAtMs = 1000;
       }

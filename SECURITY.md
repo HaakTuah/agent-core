@@ -359,16 +359,21 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      reader above. limits: 1 MiB across 512 messages, 200 JSON levels, 256 characters per ID,
      one turn with a configured 20,000-token budget in 90 s, one 49-byte file. hostile tests: `tests/worker-pilot-test.mjs`.
    - simulated setup and turn events in the offline batch
-     (`tests/worker-batch.mjs`, `tests/worker-stream.mjs`). One in-memory stream carries preflight
+     (`tests/worker-batch.mjs`, `tests/worker-stream.mjs`). A fixed Node peer
+     (`tests/worker-peer.mjs`) receives one private setup message from the controller
+     through the fork channel, with no brief. Its stdin and stdout carry preflight
      (`tests/worker-client.mjs`) and `turn/start` responses with project, thread and turn events
      (`tests/worker-context.mjs`, `tests/worker-turn.mjs`) separately from the fixed child's delivery receipt.
-     No client, network or external transcript input. Raw events stay private. limits: at most 1 synthetic
-     stamp exchange with a 64-character mark and a 64-character receipt, 1 MiB across 9 app-server
-     v2 preflight replies and notifications, 200 JSON levels, 7 project and thread trace messages,
-     1 project root and 1 instruction source, 1 MiB across 512 incoming messages per simulated turn,
+     No client, network or external transcript input. Raw events stay private. Any stderr,
+     failed exit or missing proof of closure prevents success. limits: 1 MiB of setup
+     on the fork channel, 2 seconds to confirm termination after stopping, at most 1 synthetic
+     stamp exchange with a 64-character mark and a 64-character receipt. Each phase allows
+     10 seconds and 1 MiB per direction. App-server v2 preflight takes 9 messages each way,
+     7 project and thread trace messages, 1 project root and 1 instruction source. Other limits:
+     200 JSON levels, 512 incoming and 2 outgoing messages per simulated turn,
      512 turn trace messages including any outgoing stamp reply, 128 characters per
      worker, project, thread or turn ID, 256 per item ID and 20,000 synthetic
-     tokens. hostile tests: `tests/worker-client-test.mjs`, `tests/worker-turn-test.mjs`, `tests/worker-batch-test.mjs`.
+     tokens. hostile tests: `tests/worker-pipes-test.mjs`, `tests/worker-client-test.mjs`, `tests/worker-turn-test.mjs`, `tests/worker-batch-test.mjs`.
    - synthetic supervisor observations in offline tests (`tests/worker-batch.mjs`).
      No process list or external input. Only the simulated status leaves the controller.
      limits: 2 in-memory samples per attempt, 128 characters per scope or worker ID, a 36-character

@@ -13,6 +13,24 @@ import { hash, receipt, uuid } from "./worker-receipt.mjs";
 const file = fileURLToPath(new URL("./worker-receipt.mjs", import.meta.url));
 function check(ok) { if (!ok) throw new Error(); }
 
+// Node can return a child without pipes before emitting the launch error.
+// Reject before arming callbacks that need a complete exchange. The caller
+// keeps the fixture because a thrown launch cannot confirm termination.
+export function requirePipes(child, isolate = false) {
+  const pipes = [child.stdin, child.stdout, child.stderr];
+  if (isolate) pipes.push(child.stdio?.[3]);
+  if (pipes.every(Boolean)) return;
+  child.on("error", () => {});
+  for (const pipe of pipes) {
+    pipe?.on("error", () => {});
+    pipe?.destroy();
+  }
+  if (child.pid > 0) {
+    try { child.kill("SIGKILL"); } catch { /* still unconfirmed */ }
+  }
+  throw new Error();
+}
+
 export function transport(context, project, signal, launch = spawn, timeout = setTimeout, isolate = false) {
   const { attempt } = context;
   const access = isolate === "access";
@@ -20,6 +38,7 @@ export function transport(context, project, signal, launch = spawn, timeout = se
     cwd: context.project, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
     env: { SystemRoot: process.env.SystemRoot, NODE_V8_COVERAGE: undefined },
   });
+  requirePipes(child, isolate);
   const ready = Promise.withResolvers(), closed = Promise.withResolvers();
   let submitted = false, drained = false;
   let stopped = false, ended = false, hello, expected, result, grace;
