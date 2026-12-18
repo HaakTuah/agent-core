@@ -35,19 +35,33 @@ read on 18 December 2026. They describe options. Access, enforcement and results
 - *Reads a page for another session:* no verified web-read-only helper. The browser can
   interact with pages. Apply `tasks/ways.md` (Subagents, read on 18 December 2026).
 
-Provisional Gemini choices for direct work (`tasks/roles.md`), from
-[Models](https://antigravity.google/docs/models/), [Plans](https://antigravity.google/docs/plans/)
-and [Pricing](https://antigravity.google/pricing/), read on 18 December 2026:
+Provisional Gemini preferences for direct work on 18 December 2026 (`tasks/roles.md`):
 
-strongest, Neon at high for hard work and independent judgment, also scarce top where suitable.
-strongest, Carbon at high as another deep reasoning option where eligible.
-Middle, Hydrogen at high for routine implementation or medium for routine support.
-Light, Hydrogen at low for search. Free and Plus list Hydrogen with weekly limits.
-Check free capacity first. Neon and Carbon need eligible access, which varies even across
-Pro trials. Check quota and overages within existing authority. Use `agy models` for the
-current slug and supported effort, or check the interactive picker. Recheck selection after
-fallback. Orchestrator mode divides a turn between planner and executor in one conversation.
-It supplies neither the project's lease nor independent review.
+strongest, Neon at high for development, orchestration, hard work and independent judgment,
+also scarce top where suitable. For difficult work consider Neon Extra as the routine
+ceiling where permitted.
+strongest, Carbon at high where it shows a task advantage or a qualified fallback is needed.
+Middle, Hydrogen at high for straightforward implementation or medium for routine support.
+Light, Hydrogen at low for search. Compare Hydrogen with Neon on simpler work, including
+higher Hydrogen effort where permitted. Keep exact high requirements, including adviser
+starts of orchestrators.
+
+Recheck the mixed benchmark results (core #2649, comment 7841347852)
+against ordinary work. Subscription savings remain unverified.
+
+Check free capacity first. [Plans](https://antigravity.google/docs/plans/) and
+[Pricing](https://antigravity.google/pricing/) list Hydrogen with weekly limits on Free
+and Plus. Neon and Carbon access varies even across Pro trials. Check quota and overages
+within existing authority. [Usage](https://antigravity.google/docs/cli/commands/usage/)
+(`agy usage --json`, CLI 1.5.22+ on subscription) reports group limits. Before 1.5.28 counts
+can be missing. Leave gaps, multipliers and per-model use unknown without attributable evidence.
+
+Check [Models](https://antigravity.google/docs/models/) against `agy models` or the picker
+for current slugs and efforts. Recheck selection after fallback. Extra on supported Neon
+and Hydrogen maps to [CLI effort](https://antigravity.google/docs/cli/commands/effort/)
+`--effort xhigh` for a direct invocation. Orchestrator mode uses its own planner and
+executor settings in one conversation. It supplies neither the project's lease nor
+independent review.
 
 - **What it reads:** locally (Rules, antigravity.google, read on 15 November 2026), `AGENTS.md`, GEMINI.md and the rules under .agents/rules (or the older .agent/rules), in the
   folder it works in and each folder above it up to the repository's root, never one below. In a rule,

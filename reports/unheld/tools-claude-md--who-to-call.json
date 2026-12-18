@@ -1,6 +1,5 @@
 {
   "rule": "tools/claude.md: Who to call",
-  "mark": "goes",
-  "why": "the table above says it, and the tool picks helpers by its own judgement",
-  "noForm": "The cost line from scripts/session-cost.mjs is a session observation. It leaves the pull request's share unallocated and does not identify its builder. Even a recorded historical share can include answers from helpers. A description check using either source would guess which family built the pull request. Which work needed judgement, its routing, the helper's rank and the use of a fresh eye stay a reading. A new reporting requirement would go to the owner (#1118, point 2)."
+  "mark": "move",
+  "why": "The handoff and fallback apply when deciding whether to call a helper or escalate. Keep the Claude defaults available at that decision."
 }

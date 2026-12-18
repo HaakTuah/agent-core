@@ -12,13 +12,12 @@ scarce top, Fable (xhigh for final escalation if at high).
 - **Name models by family alone** for core defaults. The one condition that changes it:
   exact project pins, launch requests or records (`tasks/roles.md`).
   Reason: IDs retire. Held in part by `scripts/general.mjs`.
-- **Fable's usage runs out first:** it takes only what needs judgement; where it is unavailable, its call goes to Opus
-  at high.
-- **Who to call:**
-  - a helper for judgement only when it ranks above you (by tier, then effort; yours: your system prompt and
-    `$CLAUDE_EFFORT`, unset: medium), else do it yourself;
-  - a fresh eye (reviewer, stand-in, auditor) and a helper for cost (search, routine parts) whatever your level;
-  - a Sonnet builder hands what needs judgement to Opus at high, and its PR's first line says Sonnet built it.
+- **Who to call:** Check your model (system prompt) and effort (`$CLAUDE_EFFORT`, unset medium).
+  Keep discretionary judgement if qualified. The one condition that changes it is evidence
+  a qualified helper fits better (`tasks/roles.md`). Sonnet builders pass judgement to Opus
+  at high and name Sonnet on PR line one. Fable takes judgement only, Opus at high if unavailable.
+  Any level may use fresh eyes (review, stand-in, audit) or cheaper help (search, routine parts).
+  Reason: rank proves no gain. Held by nothing yet.
 - **Who builds** follows "The builders" in `roles/orchestrator.md`.
 - Asked for a review (`tasks/reviews.md`, point 1): *Side by side:* a fresh session per independent reading, briefed; *Through a plug-in:*
   none known; *On the host:* none the core sets up.
