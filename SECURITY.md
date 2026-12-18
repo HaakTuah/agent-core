@@ -72,6 +72,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - what a pull request changes, its files' paths and content and its commits, a fork's among them: read by the
      proofs of a pure sync, of a pure revert and of a change of comments alone (`scripts/pure-sync.mjs`,
      `scripts/pure-revert.mjs`, `scripts/comment-only.mjs`),
+     the words check (`scripts/general.mjs`, a forced text diff for rules and dated records, including the
+     changed records' context to distinguish binary evidence on either side from words),
      the licence check for standing model pins (`scripts/licences.mjs`, the raw NUL-separated Git diff
      from the base to the index, with both sides of candidate documentation read by object ID),
      the selection of tests (`scripts/select.mjs`, its limits and `git show` reads also in `scripts/select-reach.mjs` and `scripts/select-copy.mjs`, and its reader of the folders a file lists `scripts/select-folders.mjs`, and for C# the files of C# and MSBuild git holds beside those the config reads and MSBuild's `<Using>` items, `scripts/select-csharp-project.mjs`), the tree a copy must be (`scripts/copy-tree.mjs`) and the lines
@@ -100,7 +102,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      file gives that is absolute or holds a ".." segment as no file; and the config of agreed floor moves,
      `.github/read-total.json`, read bounded, any shape but lists of `floor/topics/` paths as naming none); limits: 64 MB of git's answer (256 MB for the
      comments proof, the selection, the extra trials and the total read, 16 MB for the manifest and for the entries of `scripts/holders/`, a tree's list or all their text, past which it is
-     reported unread), 64 MiB for the model diff and 1 MiB per regular documentation blob,
+     reported unread), 256 MiB and 5 s per words check diff, failing if unread, binary records identified
+     by a NUL in the first 8000 bytes and invalid UTF-8, 64 MiB for the model diff and 1 MiB per regular documentation blob,
      unreadable or oversized evidence giving no standing, and
      none in count, since every changed path is read, save the total read's 1 MB of a file's text, past which its size
      alone is counted, and 8 MB of all their text, 200 rule files (the only files of the core's own folder a project's
@@ -131,7 +134,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      answer, and a list of 3,000 files or more, which GitHub may cut, not read, the reading said unread; hostile tests: a file for each reader, `tests/hostile-pr-changes-pure-sync-test.mjs`, `tests/hostile-pr-changes-comment-only-test.mjs`, `tests/hostile-pr-changes-select-test.mjs`, `tests/hostile-pr-changes-copy-tree-test.mjs`, `tests/hostile-pr-changes-manifest-differences-test.mjs`, `tests/hostile-pr-changes-read-total-test.mjs`, `tests/hostile-pr-changes-reading-test.mjs` and `tests/hostile-pr-changes-shape-test.mjs`, for the
      shape check's readers' own limits (a file past the largest, a tree past its nodes, a grammar past its time, a file that never closes)
      `tests/code-shape-functions-test.mjs`, `tests/shape-readers-csharp-test.mjs` and `tests/shape-readers-python-test.mjs`,
-     for standing model pins `tests/licence-weight-digests-test.mjs`, for changed systems `tests/system-coverage-test.mjs`,
+     for the words check `tests/general-test.mjs`, for standing model pins `tests/licence-weight-digests-test.mjs`, for changed systems `tests/system-coverage-test.mjs`,
      for the audit report `tests/dose-test.mjs` and `tests/audit-record-test.mjs`, for the
      rules file and the config `tests/select-test.mjs`, for C# `tests/select-csharp-held-test.mjs`,
      `tests/select-csharp-msbuild-test.mjs`, `tests/select-csharp-unsure-test.mjs` and, timed,
@@ -179,7 +182,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      of an answer (16 MB for the inbox's own), 500 pages of 100 (a full 500th page leaves the comment history
      unread for the two records, missed ideas and `scripts/pruning-read.mjs`), for the take-out 1,048,576 characters of a text, past
      which it is left unread, and the first 100 edits of its history, and for the lease 16 MB of an answer, 10 pages of
-     30 comments from the newest, 4,000 characters of a comment's body, past which each is unread, and 60 s a call;
+     30 comments from the newest, 4,000 characters of a comment's body, past which each is unread, and 60 s a call.
+     For a pending wake or claim, `scripts/lease-wake.mjs` reads a UTC second (20 characters) on the lease
+     or the hand-over's host time and checks one matching-refs answer for the exact stop branch under those limits;
      `scripts/lease-builder-starts.mjs` reads those same bounded comments once for a `new-lane.mjs` sample, with one
      open lease with a valid owner-account login among the first 100 issues in its query. It checks page counts and
      host comment times before using the history. It takes only a matching positive safe PR
@@ -198,7 +203,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      non-merge commits outside the base. It prints only positive safe pull request numbers.
      Missing history or an incomplete list cannot close the issue;
      hostile tests: `tests/hostile-issues-test.mjs`, for the reasons `tests/reasons-said-test.mjs`, for the take-out `tests/issue-terms-test.mjs`, for the lease
-     `tests/lease-test.mjs` and `tests/lease-builder-starts-test.mjs`, for the commits `tests/built-itself-test.mjs` and `tests/queue-only-look-test.mjs`, for the ideas missed
+     `tests/lease-test.mjs`, `tests/lease-wake-test.mjs` and `tests/lease-builder-starts-test.mjs`, for the commits `tests/built-itself-test.mjs` and `tests/queue-only-look-test.mjs`, for the ideas missed
      `tests/stand-in-missed-test.mjs`, for comment pages `tests/comment-pages-test.mjs`, and for the bugs' age `tests/bug-age-test.mjs`.
    - the open Dependabot alerts' fields (never an advisory's text), the open pull requests' titles, branches, descriptions
      and authors, and the titles and authors of every issue, whatever its label, never a pull request's: read by the daily reading of the alerts (`scripts/alerts.mjs`),
@@ -379,8 +384,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      failed exit or missing proof of closure prevents success. limits: 1 MiB of setup
      on the fork channel, 2 seconds to confirm termination after stopping, at most 1 synthetic
      stamp exchange with a 64-character mark and a 64-character receipt. Each phase allows
-     10 seconds and 1 MiB per direction. App-server v2 preflight takes 10 messages each way,
-     9 project, thread and executor status trace messages, 1 project root and 1 instruction source. Other limits:
+     10 seconds and 1 MiB per direction. App-server v2 preflight takes 11 outgoing and 12 incoming
+     messages, including 1 creation and 1 matching notification before the retained
+     9 project, thread and executor status trace messages. Require 1 project root and 1 instruction source. Other limits:
      200 JSON levels, 512 incoming and 2 outgoing messages per simulated turn,
      512 turn trace messages including any outgoing stamp reply, 128 characters per
      worker, project, thread or turn ID, 256 per item ID and 20,000 synthetic
@@ -402,6 +408,23 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      8192 directory entries across 8 levels below the root.
      hostile tests: `tests/worker-transport-test.mjs`, `tests/worker-tree-test.mjs`,
      `tests/worker-reads-test.mjs`, `tests/worker-guard-test.mjs`.
+   - offline native executor check (`tests/worker-executor.mjs`, `tests/worker-scope.mjs`).
+     Only a fixed loopback endpoint in a new network namespace. Require an exact listener
+     announcement, disabled remote control, pilot restrictions and configured 20,000-token
+     budget via config/read, one direct ephemeral start, ready status and empty final scope.
+     Bind both native processes to the same read-only project, repository and instruction
+     source from 1 sealed copied layout (`tests/worker-fixture.mjs`). Recheck the seal
+     and clean checkout after exit and confirm cleanup. Refuse conflicting Git metadata.
+     Permit only 1 reviewed kit hooks.json in .codex (1 MiB maximum). Only the isolated
+     app-server process trusts this fixture path. Require matching config/read and
+     1 hooks/list row with 5 enabled untrusted kit commands on that thread. No hook
+     execution or model context inferred. No briefing, server URL, session identifier
+     or error text in reports. limits: app-server v2, 17
+     inbound JSON messages, 11 outbound messages, 1 MiB inbound, 21 listener bytes, 2 JSON
+     messages and 1 MiB per supervisor or launcher output, 3 process snapshots per launch
+     plus 1 before the pair, 25 seconds for the pair, 120 seconds for setup, 4096 bytes
+     and 5 seconds per Git status.
+     hostile tests: `tests/worker-executor-test.mjs`, `tests/worker-transport-test.mjs`.
    - a GitHub Actions jobs export supplied on standard input (`scripts/ci-observations.mjs`). Numeric job, run and
      attempt IDs, commit hashes, final conclusions and timestamps supply observations. Job names, commands, paths and
      runner details are ignored. limits: 64 MiB across all the pages, 200 JSON nesting levels, no network requests. hostile tests:

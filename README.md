@@ -531,7 +531,13 @@ It checks simulated ChatGPT authentication, restrictions and token budget,
 then requires empty MCP and hook listings for the assigned thread. The workspace
 simulation expects the shell feature enabled. The read-only pilot requires it disabled.
 No command runs through this stand-in. These replies establish neither billing terms
-nor hook activation. Before delivery the controller compares `project/read`, `thread/start`, `thread/started` and
+nor hook activation.
+
+For each attempt the controller sends `project/create` for the sealed checkout alone,
+with an idempotency key tied to that attempt and worker. The peer supplies the project
+ID. The creation reply and `project/changed` announcement must agree before lookup.
+Only an unchanged `project/read` lets the controller request a thread with that ID.
+Before delivery the controller compares `project/read`, `thread/start`, `thread/started` and
 `thread/read` with the intended worker, attempt and checkout. The project root, working
 directory, workspace root, Git branch, project commit (`base`) and synthetic origin must
 agree. The controller selects one synthetic executor for the attempt. Both starts and
@@ -539,7 +545,11 @@ all three thread reports must name that executor and give the fixture checkout a
 working directory and only runtime workspace root. The only instruction source
 must be the project's `AGENTS.md`. Setup checks that file against the sealed commit
 and rejects a local override. A history read with turns included must show the same
-idle thread with no prior work.
+idle thread with no prior work. Empty turns in metadata alone cannot prove that.
+Codex CLI 0.172.0-alpha.2 in a disconnected, disposable test returned the checked
+project ID at ephemeral thread start and in the announcement. Its metadata read
+returned a null project ID. Across separate ephemeral sessions the client refused
+history retrieval and turn listing. The simulation still requires full history.
 
 Preflight ends with `environment/status` for the selected executor. This probe does
 not start or recover a connection. The controller checks the request and matching
@@ -561,7 +571,7 @@ After delivery to the fixture reader the controller sends `turn/start` to the st
 on those same pipes, with the attempt ID, assigned thread, explicit environment and
 only the generated brief. The separate read-only pilot disables environments on both
 starts. Each phase allows 10 seconds and up to 1 MiB per direction.
-Both sides must finish all ten setup messages on a line boundary before delivery.
+Setup must finish on a line boundary after 11 outgoing and 12 incoming messages.
 Unsolicited bytes during qualification withhold the brief. The turn trace allows
 512 messages, including the controller's reply on `relay`. A lost turn identity,
 conflicting thread or turn ID, or unreadable stream withholds subsequent briefs.
@@ -671,6 +681,46 @@ uncertain termination or cleanup stop further setups. After a hard stop or uncon
 cleanup, check for this run's `worker-` directory in temporary space. Remove it only
 once all fixture work has ended. A live batch still needs an executor that independently
 establishes [the per-worker requirements](core-changes/tools.md) before briefing.
+
+**Offline executor check for core developers** (#2541).
+`node tests/worker-batch.mjs --executor` checks one disposable native pair separately
+from the simulation. Use a reviewed core checkout, offline kit dependencies, native
+Codex on the system path, Git and private scratch under `/tmp` on Linux with nested
+bubblewrap and readable procfs. Allow 120 seconds for setup and 25 for the pair,
+plus verification and cleanup. No intermediate owner run is requested.
+
+Setup uses the sealed `relay` layout only. The launcher checks the clean checkout
+on `main` and keeps the generated brief private. Only the project crosses into the
+supervisor's isolated loopback environment. Both services have separate mount,
+PID and IPC namespaces and initially empty private homes. At each boundary the
+launcher matches the read-only working directory, `.git`, `AGENTS.md`, `.codex` and
+its hooks file by device and inode. It checks both services before `environment/add`.
+The executor's `environment/info` must match the checkout. Remote control must be
+disabled and the executor ready before project creation and ready again after start.
+
+Given a trusted launcher and client, the exclusive stdio exchange through EOF
+establishes one direct ephemeral start in fresh state. Project creation, lookup,
+thread response and announcement must agree on the selected project. The thread
+must name the selected executor and sole workspace root. The only instruction
+source reported must be its `AGENTS.md`. Which service read it and what a model
+would see remain unknown. Git metadata must match when reported.
+`threadGit: "unreported"` leaves only the independent checkout evidence.
+
+Only the reviewed kit `hooks.json` may appear in `.codex`. The app-server alone
+gets a process-only project trust setting for the disposable path. No hook hash is
+trusted. `config/read` must match that single project, pilot restrictions and budget.
+On Codex 0.172.0-alpha.2 the default run reported disabled project configuration
+and no hooks. With the setting, `hooks/list` on the same thread as the project
+start reported all five commands enabled and untrusted, now required.
+The bubblewrap sandboxing warning remained. The thread source can differ from
+the simulation's. No sign-in, briefing, tool action or model turn. No proof of
+hook execution, tool confinement, effective settings or history. The simulation's
+history gate and all qualification and release holds stand.
+
+The controller must exit cleanly on EOF with its process tree empty. The listener
+ends by namespace teardown. The parent checks membership before teardown and
+requires the pinned tree empty afterward. Success requires an unchanged seal,
+clean checkout and confirmed cleanup. On uncertain exit retain scratch as above.
 
 **Separate live pilot for the core owner** (#2541). This pilot is deferred. No pilot run
 is requested. For reference, `node tests/worker-pilot.mjs --live` is a single-run command

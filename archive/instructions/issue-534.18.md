@@ -13,3 +13,4 @@ The index, and how an item is written: `archive/instructions.md`.
      "Each test is measured" and "A test keeps its place by one of three". Propose case review
      from observed overlap. A citation or failure alone cannot establish protection.
      Changes: 238.
+     Changed by: #534.19.

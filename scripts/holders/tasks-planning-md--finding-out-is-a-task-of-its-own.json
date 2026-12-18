@@ -1,7 +1,7 @@
 {
   "rule": "tasks/planning.md: Finding out is a task of its own",
   "holder": "check: tests/reading-project-test.mjs, in part",
-  "behind": [243, "#2697.10", "#2697.16"],
+  "behind": [243, "#2697.10", "#2697.16", "#534.19"],
   "moment": "task",
   "number": "findings; outcome: robust"
 }

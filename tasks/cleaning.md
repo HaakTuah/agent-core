@@ -71,6 +71,7 @@ Issue numbers refer to agent-core.
        domain `platform` run, and what does that cost beside the cheapest place they could run (#457)?
     8. What does a reader see that no check does? Apply "Keep it lean" to existing work,
        including dependencies, abstractions, workflows, documentation, rules and these audits.
+       Apply "Weigh upkeep and access" (`tasks/choices.md`) to trial tools, checks and evidence.
        Compare what each adds with execution, upkeep, changes elsewhere, coordination and delay.
        Check actual use outside tests and whether upkeep ran and helped. Look for simpler ways
        to keep behaviour and protection. Prioritise by cost and risk, never by a removal target.

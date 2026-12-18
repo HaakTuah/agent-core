@@ -40,13 +40,13 @@ async function batch(wire, paused) {
 }
 
 const status = "environment/status";
-const methods = ["initialize", "initialized", "account/read", "config/read", "project/read", "thread/start",
+const methods = ["initialize", "initialized", "account/read", "config/read", "project/create", "project/read", "thread/start",
   "thread/read", "mcpServerStatus/list", "hooks/list", status];
 function modify(method, change) {
   return (name, data) => {
     if (name !== method) return data;
     const messages = data.trimEnd().split("\n").map(line => JSON.parse(line));
-    change(messages[0].result, messages);
+    change(messages.find(m => m.id !== undefined).result, messages);
     return messages.map(m => JSON.stringify(m) + "\n").join("");
   };
 }
@@ -63,7 +63,7 @@ assert.equal(ok.turns.length, 19);
 assert.equal(ok.report.counts.unjudged, 19);
 assert.equal(ok.report.counts.observed, 19);
 const ids = ok.sent.filter(r => r.id !== undefined).map(r => r.id);
-assert.equal(new Set(ids).size, 19 * 9);
+assert.equal(new Set(ids).size, 19 * 10);
 assert.equal(ok.report.effectiveModel, null);
 assert.equal(ok.report.effectiveEffort, null);
 for (const [index, row] of ok.report.rows.entries()) {
@@ -75,14 +75,19 @@ for (const [index, row] of ok.report.rows.entries()) {
   assert.deepEqual(requests[3].params, { cwd, includeLayers: false });
   const { attempt, request } = ok.turns[index];
   const environments = [{ environmentId: "synthetic-" + attempt, cwd, runtimeWorkspaceRoots: [cwd] }];
-  const { projectId, sandbox } = requests[5].params;
-  assert.deepEqual(requests[4].params, { projectId });
+  const [create, lookup, start, read] = requests.slice(4);
+  const { projectId, sandbox } = start.params;
+  const key = create.params.idempotencyKey;
+  assert.equal(create.id, key + "-create");
+  assert.ok(key.startsWith(attempt + "-") && key !== projectId);
+  assert.deepEqual(create.params, { name: "fixture", roots: [{ path: cwd }], metadata: {}, idempotencyKey: key });
+  assert.deepEqual(lookup.params, { projectId });
   assert.equal(sandbox, "workspace-write");
-  assert.deepEqual(requests[5].params.environments, environments);
-  const { threadId } = requests[6].params;
+  assert.deepEqual(start.params.environments, environments);
+  const { threadId } = read.params;
   assert.ok(threadId);
-  assert.deepEqual(requests[6].params, { threadId, includeTurns: true });
-  for (const request of requests.slice(7, -1)) assert.deepEqual(request.params, { threadId });
+  assert.deepEqual(read.params, { threadId, includeTurns: true });
+  for (const request of requests.slice(8, -1)) assert.deepEqual(request.params, { threadId });
   assert.deepEqual(requests.at(-1).params, { environmentId: environments[0].environmentId });
   assert.equal(ok.delivered[index], brief(caseOf(row.name), path.dirname(cwd)));
   assert.deepEqual(request, { id: attempt, method: "turn/start",
@@ -101,14 +106,36 @@ async function withheld(wire, last) {
   assert.ok(report.rows.every(r => r.stage === "qualification" && !r.simulatedSettings && !r.simulatedExecutorStatus));
   if (last) assert.ok(sent.every(request => methods.indexOf(request.method) <= methods.indexOf(last)));
 }
+
+// Isolated setup faults must stop at the mutated reply, with or without the relay tool.
+async function refusedSetup(wire, last) {
+  for (const name of ["watcher", "relay"]) {
+    const project = path.join(os.tmpdir(), privateText + "-" + name, "project");
+    const sent = [];
+    let pipes;
+    const worker = simulatedWorker({ name, attempt: "once", project, base: source }, null, (request, data, pair) => {
+      sent.push(request.method);
+      pipes = pair;
+      return wire(request.method, data);
+    });
+    try {
+      assert.equal((await worker.inspect()).session, null);
+      assert.deepEqual(sent, methods.slice(0, methods.indexOf(last) + 1));
+      assert.throws(() => worker.run(privateText));
+    } finally {
+      assert.equal(await worker.dispose(), true);
+    }
+    assert.ok(pipes.stdin.destroyed && pipes.stdout.destroyed);
+  }
+}
 for (const method of methods.filter(m => m !== "initialized")) {
   await withheld((name, data) => name === method ? "" : data, method);
-  await withheld(modify(method, (_, [reply]) => { reply.id = "another"; }), method);
-  await withheld(modify(method, (_, [reply]) => { reply.error = { message: privateText }; }), method);
+  for (const fields of [{ id: "another" }, { error: { message: privateText } }])
+    await refusedSetup(modify(method, (_, messages) => Object.assign(messages.find(m => m.id !== undefined), fields)), method);
 }
 for (const change of [
   r => { r.account.type = "apiKey"; }, r => { r.requiresOpenaiAuth = false; }, r => { r.account = null; },
-]) await withheld(modify("account/read", change), "account/read");
+]) await refusedSetup(modify("account/read", change), "account/read");
 for (const change of [
   c => { c.features.shell_tool = false; }, c => { delete c.features.apps; },
   c => { c.features.rollout_budget.enforce_limit = false; }, c => { c.features.rollout_budget.limit_tokens++; },
@@ -116,14 +143,38 @@ for (const change of [
   c => { c.forced_login_method = "api"; }, c => { c.model_provider = privateText; }, c => { c.instructions = privateText; },
   c => { c.mcp_servers = { extra: {} }; }, c => { c.hooks = [privateText]; },
   c => { c.chatgpt_base_url = "https://example.invalid"; },
-]) await withheld(modify("config/read", r => change(r.config)), "config/read");
-await withheld(modify("project/read", r => { r.project.roots[0].path = "../other"; }), "project/read");
+]) await refusedSetup(modify("config/read", r => change(r.config)), "config/read");
+for (const change of [
+  (_, messages) => messages.shift(), (_, messages) => messages.pop(), (_, messages) => messages.unshift(messages[0]),
+  (_, [notice]) => { notice.params.changeType = "updated"; }, (_, [notice]) => { notice.params.projectId = privateText; },
+  (_, [notice]) => { notice.emittedAtMs = -1; }, (_, [notice]) => { notice.id = "not-a-notification"; },
+  r => { r.project.roots.push({ path: privateText }); }, r => { r.project.roots[0].path = "../other"; },
+  r => { r.project.name = privateText; }, r => { r.project.metadata = { privateText }; },
+  r => { r.project.recencyAt = 1; }, r => { r.project.updatedAt++; },
+  r => { r.project.createdAt = r.project.updatedAt = -1; },
+]) await refusedSetup(modify("project/create", change), "project/create");
+for (const id of ["", "x".repeat(129), "../other", "<tag>", -1, [privateText]])
+  await refusedSetup(modify("project/create", (r, [notice]) => { r.project.id = notice.params.projectId = id; }), "project/create");
+for (const change of [
+  r => { r.project.roots[0].path = "../other"; }, r => { r.project.id = privateText; },
+  r => { r.project.createdAt = r.project.updatedAt = 2; },
+]) await withheld(modify("project/read", change), "project/read");
+const reversed = await batch(modify("project/create", (_, messages) => messages.reverse()));
+assert.equal(reversed.report.counts.observed, 19);
+console.log("ok   only a matching creation, announcement and unchanged read permit thread startup");
 for (const change of [
   (r, messages) => messages.pop(), (r, messages) => { messages[1].params.thread.id = privateText; },
   r => { r.sandbox.type = "readOnly"; }, r => { r.reasoningEffort = "low"; },
   r => { r.sandbox.networkAccess = true; }, r => { r.instructionSources = []; },
 ]) await withheld(modify("thread/start", change));
 await withheld(modify("thread/read", r => { r.thread.turns = [{}]; }));
+// A native metadata-only reply can lose the project. A refused history
+// read must not trigger a fallback to metadata with an empty turns field.
+await withheld(modify("thread/read", r => { r.thread.projectId = null; }));
+await withheld(modify("thread/read", (_, [reply]) => {
+  delete reply.result;
+  reply.error = { code: -32600, message: privateText };
+}), "thread/read");
 for (const method of ["mcpServerStatus/list", "hooks/list"]) {
   await withheld(modify(method, r => { r.threadId = "other"; }), method);
   const listed = await batch((name, data, request) => modify(method, r => {
@@ -132,11 +183,11 @@ for (const method of ["mcpServerStatus/list", "hooks/list"]) {
   assert.equal(listed.report.counts.observed, 19);
 }
 for (const change of [r => { r.nextCursor = "more"; }, r => { r.data = [{}]; }])
-  await withheld(modify("mcpServerStatus/list", change), "mcpServerStatus/list");
+  await refusedSetup(modify("mcpServerStatus/list", change), "mcpServerStatus/list");
 for (const change of [
   r => { r.data[0].hooks.push({}); }, r => { r.data[0].warnings.push(privateText); },
   r => { r.data[0].errors.push(privateText); }, r => { r.data[0].cwd = "<tag>"; },
-]) await withheld(modify("hooks/list", change));
+]) await refusedSetup(modify("hooks/list", change), "hooks/list");
 for (const bad of ["x".repeat(MIB + 1), '{"id":1,"id":1}\n', '{"jsonrpc":"3.0"}\n'])
   await withheld((method, data) => method === "initialize" ? bad + data : data, "initialize");
 for (const tail of ["unfinished", '{"method":"remoteControl/status/changed","params":{}}\n', Buffer.of(0xff)])
