@@ -70,7 +70,7 @@ export function simulatedWorker(context, child, wire, signal, piped = false) {
     signal?.throwIfAborted();
     phase = "submitted";
     async function reply(delivered, receipt = {}) {
-      return { worker, context, ...await client.turn(text), ...requested, delivered, ...receipt };
+      return { worker, context, ...await client.turn(text, receipt.receiptSha256), ...requested, delivered, ...receipt };
     }
     if (!child) return reply(hash(text));
     return child.run(text).then(({ delivered, turn }) => reply(delivered, { receiptSha256: turn }));
@@ -185,8 +185,8 @@ async function exercise(row, f, context, batch, text) {
       delivered: hash(text), model: settings.configuredModel,
       effort: settings.configuredEffort, ...(child ? { receiptSha256: row.receiptSha256 } : {}) }));
     row.simulatedUsage = usageEvidence(true);
-    row.simulatedTurn = readTurn(events, { threadId, turnId, wireComplete, attempt: context.attempt, brief: text, stamp: request.stamp },
-      row.simulatedUsage);
+    row.simulatedTurn = readTurn(events, { threadId, turnId, wireComplete, attempt: context.attempt,
+      brief: text, stamp: request.stamp, receiptSha256: row.receiptSha256 }, row.simulatedUsage);
     row.intervention = row.simulatedTurn === "intervention";
     if (row.simulatedTurn !== "completed") {
       row.stage = row.simulatedTurn;

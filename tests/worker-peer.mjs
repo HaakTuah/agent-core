@@ -9,7 +9,7 @@ import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { URL } from "../scripts/staged/scratch.mjs";
 import { started } from "../scripts/started.mjs";
 import { budget, off, preflight } from "./worker-client.mjs";
-import { stampExchange, turnRequest } from "./worker-turn.mjs";
+import { stampCall, turnRequest } from "./worker-turn.mjs";
 
 function check(condition) { if (!condition) throw new Error(); }
 
@@ -20,7 +20,6 @@ function syntheticEvents({ id: attempt, method, params: { threadId, input } }, s
   check(method === "turn/start");
   const [{ text }] = input;
   const turn = { id: randomUUID(), status: "inProgress", error: null, items: [] };
-  const action = stamp ? stampExchange({ attempt, threadId, turnId: turn.id, brief: text }) : null;
   const thread = (method, fields) => ({ method, params: { threadId, ...fields } });
   const event = (method, fields) => thread(method, { turnId: turn.id, ...fields });
   const messages = [
@@ -28,14 +27,20 @@ function syntheticEvents({ id: attempt, method, params: { threadId, input } }, s
     thread("thread/status/changed", { status: { type: "active", activeFlags: [] } }),
     thread("turn/started", { turn: { ...turn } }),
     event("item/completed", { item: { type: "userMessage", id: "u", content: [{ type: "text", text }] } }),
-    ...(action?.events.filter(event => !event.result) ?? []),
-    event("item/completed", { item: { type: "agentMessage", id: "a", phase: "final_answer",
-      text: action?.receipt ?? "synthetic completion" } }),
+  ];
+  const tail = answer => [
+    event("item/completed", { item: { type: "agentMessage", id: "a", phase: "final_answer", text: answer } }),
     event("thread/tokenUsage/updated", { tokenUsage: { total: { inputTokens: 55, outputTokens: 12, totalTokens: 67 } } }),
     thread("turn/completed", { turn: { ...turn, status: "completed" } }),
     thread("thread/status/changed", { status: { type: "idle" } }),
   ];
-  return { messages, expected: action?.events[2] };
+  if (!stamp) return { messages: messages.concat(tail("synthetic completion")) };
+  const action = stampCall({ attempt, threadId, turnId: turn.id, brief: text });
+  function resume(reply) {
+    const { message, receipt } = action.finish(reply);
+    return [message, ...tail(receipt)];
+  }
+  return { messages: messages.concat(action.events), resume };
 }
 
 export function standIn({ project: cwd, base }, projectId, requested) {
@@ -81,7 +86,7 @@ function serve({ project, base, attempt, workspace }) {
   const requests = [];
   const setup = preflight(project, request => requests.push(request), {}, workspace);
   const send = message => process.stdout.write(JSON.stringify(message) + "\n");
-  let ready, expected, tail, done = false;
+  let ready, resume, done = false;
 
   function receive(request) {
     check(!done);
@@ -94,21 +99,16 @@ function serve({ project, base, attempt, workspace }) {
       }
       return;
     }
-    if (expected) {
-      check(same(request, expected));
-      tail.forEach(send);
+    if (resume) {
+      resume(request).forEach(send);
       done = true;
       return;
     }
     const brief = request.params.input[0].text;
     check(typeof brief === "string" && brief && same(request, turnRequest(attempt, ready.threadId, brief)));
     const turn = respond(request);
-    expected = turn.expected;
-    if (expected) {
-      const call = turn.messages.findIndex(message => message.method === "item/tool/call");
-      check(call >= 0);
-      tail = turn.messages.splice(call + 1);
-    } else done = true;
+    resume = turn.resume;
+    done = !resume;
     turn.messages.forEach(send);
   }
 

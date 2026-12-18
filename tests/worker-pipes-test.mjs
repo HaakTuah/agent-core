@@ -11,6 +11,7 @@ import { URL } from "../scripts/staged/scratch.mjs";
 import { simulatedWorker } from "./worker-batch.mjs";
 import { readSession } from "./worker-context.mjs";
 import { requestFor } from "./worker-peer.mjs";
+import { hash } from "./worker-receipt.mjs";
 import { transport } from "./worker-transport.mjs";
 import { readTurn } from "./worker-turn.mjs";
 
@@ -61,10 +62,10 @@ const launches = channel("child_process");
 console.log("ok   failed launches withhold assignment and leave cleanup unconfirmed despite late errors");
 
 // Observe the fixed launch without giving the runner a launcher or program option.
-async function attempt(name, test, drained = true) {
+async function attempt(name, test, drained = true, reader = null) {
   const context = { name, attempt: randomUUID(), project, base };
   const controller = new AbortController();
-  const worker = simulatedWorker(context, null, null, controller.signal, true);
+  const worker = simulatedWorker(context, reader, null, controller.signal, true);
   const children = [];
   const record = event => children.push(event.process);
   launches.subscribe(record);
@@ -98,6 +99,88 @@ for (const name of ["stop", "relay"]) {
   });
 }
 console.log("ok   private preflight and one large turn on the same pipes, including relay and clean exit");
+
+// The reader's validated result stays in the controller. Only its binding to
+// the assigned call should reach the peer, after the call.
+const receiptSha256 = hash("reader");
+let stale;
+await attempt("relay", async (worker, peer, assignment) => {
+  const { events, wireComplete } = await worker.run(brief);
+  const turn = { ...assignment, turnId: events[0].result.turn.id, wireComplete };
+  const call = events[5].params.callId;
+  stale = events[6].result.contentItems[0].text;
+  assert.notEqual(stale, hash(call));
+  assert.ok(!JSON.stringify(events).includes(receiptSha256));
+  assert.equal(readTurn(events, { ...turn, receiptSha256 }), "completed");
+  assert.throws(() => readTurn(events, turn));
+  assert.throws(() => readTurn(events, { ...turn, receiptSha256: hash("other") }));
+}, true, {
+  async inspect() { return randomUUID(); },
+  async run(text) { return { delivered: hash(text), turn: receiptSha256 }; },
+  dispose() { return true; },
+});
+
+function alterReply(peer, change) {
+  const write = peer.stdin.write.bind(peer.stdin);
+  peer.stdin.write = (data, callback) => {
+    const message = JSON.parse(data);
+    if (!message.result) return write(data, callback);
+    if (change(message) === false) return callback();
+    return write(JSON.stringify(message) + "\n", callback);
+  };
+}
+
+// Substitute a well-formed older receipt on stdin only. The actual peer must
+// echo the substitution twice, and the controller must reject that trace.
+await attempt("relay", async (worker, peer, assignment) => {
+  alterReply(peer, message => { message.result.contentItems[0].text = stale; });
+  const { events, wireComplete } = await worker.run(brief);
+  assert.equal(wireComplete, true);
+  assert.notEqual(events[6].result.contentItems[0].text, stale);
+  assert.equal(events[7].params.item.contentItems[0].text, stale);
+  assert.equal(events[8].params.item.text, stale);
+  const turn = { ...assignment, turnId: events[0].result.turn.id, wireComplete };
+  assert.throws(() => readTurn(events, turn));
+  events[6].result.contentItems[0].text = stale;
+  assert.throws(() => readTurn(events, turn));
+});
+console.log("ok   the peer learns feedback on stdin and a stale echo cannot confirm the action");
+
+// An acknowledged write can still leave the peer without a reply. Even
+// harmless whitespace from the peer before that write is premature output.
+for (const fault of ["drop", "premature", "id", "a".repeat(65), "<tag>", "../path", -1, [stale]]) {
+  await attempt("relay", async (worker, peer) => {
+    alterReply(peer, message => {
+      if (fault === "drop") return false;
+      if (fault === "premature") peer.stdout.emit("data", Buffer.from(" "));
+      else if (fault === "id") message.id += "x";
+      else message.result.contentItems[0].text = fault;
+    });
+    const { events, wireComplete } = await worker.run(privateText);
+    assert.ok(events.some(event => event.method === "item/tool/call"));
+    assert.equal(wireComplete, false);
+    assert.ok(!events.some(event => event.method === "turn/completed"));
+  });
+}
+console.log("ok   lost or malformed feedback and premature output withhold completion");
+
+// Corrupt just the user event in memory, preserving the genuine call ID.
+// Inspect the reverse direction before the transcript gets judged.
+{
+  let replies = 0;
+  const worker = simulatedWorker({ name: "relay", attempt: randomUUID(), project, base }, null, (request, data, { stdin }) => {
+    if (request.method !== "turn/start") return data;
+    stdin.on("data", () => replies++);
+    return data.replace(privateText, "other");
+  });
+  await worker.inspect();
+  const { events, wireComplete } = await worker.run(privateText);
+  assert.equal(events.at(-1).method, "item/tool/call");
+  assert.equal(wireComplete, false);
+  assert.equal(replies, 0);
+  assert.equal(await worker.dispose(), true);
+}
+console.log("ok   a correlated call cannot get feedback before the exact assignment");
 
 // Damage only the bytes sent to the peer. Its output must stop before action
 // completion, even though the controller recorded its own correct reply.

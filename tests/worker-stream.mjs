@@ -14,7 +14,7 @@ import { threadWireTotal } from "../scripts/usage.mjs";
 import { preflight } from "./worker-client.mjs";
 import { requestFor, standIn } from "./worker-peer.mjs";
 import { requirePipes } from "./worker-transport.mjs";
-import { TURN_MESSAGES, stampExchange, turnRequest } from "./worker-turn.mjs";
+import { TURN_MESSAGES, answerStamp, turnRequest } from "./worker-turn.mjs";
 
 export const identityId = id => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/u.test(id);
 function check(condition) { if (!condition) throw new Error(); }
@@ -24,7 +24,7 @@ function check(condition) { if (!condition) throw new Error(); }
 function turnTrace(assignment) {
   const { threadId, stamp } = assignment;
   const events = [];
-  let turnId, replied = false;
+  let turnId;
   function receive(message, line) {
     if (!events.length) {
       // A mixed reply and notification can hide a second identity from the trace.
@@ -42,12 +42,7 @@ function turnTrace(assignment) {
     if (message.method === "thread/tokenUsage/updated" && message.params?.tokenUsage?.total)
       message.params.tokenUsage.total = threadWireTotal(line);
     events.push(message);
-    if (stamp && message.method === "item/tool/call") {
-      const [, call, reply] = stampExchange({ ...assignment, turnId }).events;
-      check(!replied && same(message, call));
-      replied = true;
-      return reply;
-    }
+    if (stamp && message.method === "item/tool/call") return answerStamp(events, { ...assignment, turnId });
   }
   return { events, receive };
 }
@@ -81,8 +76,12 @@ function memory(context, workspace, wire, close, lost) {
     return received;
   }
 
-  async function send(request, answer) {
-    const { messages, expected } = respond(await transmit(request));
+  async function send(request, answer, assignment) {
+    const { messages, resume } = respond(await transmit(request));
+    // Fault injectors edit the full synthetic transcript before transmission.
+    // The OS peer instead resumes only from its actual stdin.
+    const expected = resume && answerStamp(messages, { ...assignment, turnId: messages[0].result.turn.id });
+    if (resume) messages.push(...resume(expected));
     const data = messages.map(encode).join("");
     const response = wire ? await wire(request, data, { stdin, stdout }) : data;
     const fragmented = typeof response?.[Symbol.asyncIterator] === "function";
@@ -208,8 +207,13 @@ function exchange(context, worker, requested, signal, open) {
     pipe.on("error", close);
     pipe.on("close", () => { if (!ending) close(); });
   }
-  // Even a partial line during the qualification pause invalidates delivery.
-  stdout.on("data", () => { if (ready && !trace) close(); });
+  // Even a partial line cannot cross either pause, including a fragment
+  // appended to the same chunk as the call.
+  let boundary;
+  stdout.on("data", chunk => {
+    if ((ready && !trace) || reply) close();
+    boundary = chunk.at(-1) === 10;
+  });
   async function bounded(task) {
     const timer = setTimeout(close, 10000);
     signal?.addEventListener("abort", close, { once: true });
@@ -231,7 +235,10 @@ function exchange(context, worker, requested, signal, open) {
     if (trace) {
       check(!reply);
       reply = trace.receive(message, line);
-      if (reply) call.resolve(reply);
+      if (reply) {
+        check(boundary);
+        call.resolve(reply);
+      }
       return;
     }
     check(!ready && (message.id === undefined || message.id === sent));
@@ -263,12 +270,13 @@ function exchange(context, worker, requested, signal, open) {
     return lost() ? null : ready.session;
   }
 
-  async function turn(brief) {
+  async function turn(brief, receiptSha256) {
     const { threadId } = ready;
     const request = turnRequest(attempt, threadId, brief);
-    trace = turnTrace({ attempt, threadId, brief, stamp: requested.stamp });
+    const assignment = { attempt, threadId, brief, stamp: requested.stamp, receiptSha256 };
+    trace = turnTrace(assignment);
     await bounded(async () => {
-      await peer.send(request, answer);
+      await peer.send(request, answer, assignment);
       check(!lost());
       ending = true;
       await peer.finish(call.promise, answer);
