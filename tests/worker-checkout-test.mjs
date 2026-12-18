@@ -12,7 +12,70 @@ import { SERVICE_AT, serviceConfig } from "../scripts/staged/secret.mjs";
 import { reviewedProject } from "./worker-executor.mjs";
 import { filesFor } from "./worker-edits.mjs";
 import { checkCheckout, openFixture } from "./worker-fixture.mjs";
+import { publishIndex } from "./worker-guard.mjs";
 import { hash } from "./worker-receipt.mjs";
+
+// Use a real index and a base tree, without a commit, guard or receiver.
+function indexRequests(parent, manifest) {
+  const project = path.join(parent, "index/case/project");
+  fs.mkdirSync(path.join(project, "src"), { recursive: true, mode: 0o700 });
+  const git = (...args) => Buffer.from(readGit(project, ...args));
+  const file = "src/notes.mjs", other = "src/other.mjs", original = "original\n";
+  for (const name of [file, other]) fs.writeFileSync(path.join(project, name), original);
+  git("init", "-q", "-b", "main");
+  git("add", "--", file, other);
+  const base = git("write-tree").toString().trim();
+  const text = "replacement", sha = hash(text), edits = { [file]: sha };
+  const json = JSON.stringify({ edits });
+  function edited() {
+    const files = filesFor(project, manifest, () => true);
+    git("read-tree", base);
+    for (const name of [file, other]) {
+      fs.writeFileSync(path.join(project, name), original);
+      assert.ok(files.request(JSON.stringify({ path: name, text, sha256: hash(original) })).edited);
+    }
+    return files;
+  }
+  const files = edited();
+  const refuse = raw => assert.equal(files.publish(raw, assert.fail).success, false);
+  assert.equal(filesFor(project, manifest, () => true).publish(json, assert.fail).success, false);
+  for (const raw of [null, "", "{}", "[]", '{"edits":{}}', json.padEnd(4097),
+    `{"edits":{"${file}":"bad","${file}":"${sha}"}}`, JSON.stringify({ edits, tree: base }),
+    JSON.stringify({ edits: { ...edits, "src/unseen.mjs": sha } }), JSON.stringify({ edits: { [file]: hash("old") } }),
+    JSON.stringify({ edits: { "../notes.mjs": sha } })]) refuse(raw);
+  const latest = files.request(JSON.stringify({ path: file, text: "new", sha256: sha }));
+  assert.ok(latest.edited);
+  refuse(json);
+  const commit = "c".repeat(40);
+  const stage = prepare => {
+    prepare(git, base, project);
+    return commit;
+  };
+  fs.writeFileSync(path.join(project, file), "substitute");
+  assert.throws(() => files.publish(JSON.stringify({ edits: { [file]: latest.sha256 } }), stage));
+  assert.ok(git("write-tree").equals(Buffer.from(base + "\n")));
+  const dirty = edited();
+  git("add", "--", other);
+  assert.throws(() => dirty.publish(json, stage));
+  assert.equal(git("diff", "--cached", "--name-only", base).toString(), other + "\n");
+  const partial = edited();
+  assert.throws(() => dirty.publish(json, stage));
+  assert.throws(() => partial.publish(JSON.stringify({ edits: { ...edits, [other]: sha } }), prepare =>
+    prepare((...args) => args[0] === "add" ? git("add", "--", file) : git(...args), base, project)));
+  assert.equal(git("diff", "--cached", "--name-only", base).toString(), file + "\n");
+  const substituted = edited();
+  assert.throws(() => substituted.publish(json, prepare => prepare((...args) => {
+    if (args[0] === "add") fs.writeFileSync(path.join(project, file), "different");
+    return git(...args);
+  }, base, project)));
+  assert.equal(git("cat-file", "blob", ":" + file).toString(), "different");
+  let delayed;
+  assert.throws(() => edited().publish(json, prepare => { delayed = prepare; return commit; }));
+  assert.throws(() => stage(delayed));
+  assert.deepEqual(edited().publish(json, stage), { success: true, commit });
+  assert.equal(git("cat-file", "blob", ":" + file).toString(), text);
+  assert.equal(git("cat-file", "blob", ":" + other).toString(), original);
+}
 
 function fileRequests(parent) {
   const project = path.join(parent, "case/project"), file = path.join(project, "src/notes.mjs");
@@ -34,6 +97,7 @@ function fileRequests(parent) {
     assert.throws(() => send(edit));
     return;
   }
+  indexRequests(parent, manifest);
   assert.throws(() => filesFor(parent, manifest, () => true).request(JSON.stringify(edit)));
   assert.throws(() => filesFor(project, manifest.replace("core/", "lib/core/"), () => true).request(JSON.stringify(edit)));
   let verified = false;
@@ -195,4 +259,19 @@ if (process.argv[2] === "--edits") {
   } finally { assert.equal(await f.cleanup(), true); }
   assert.throws(() => read("AGENTS.md"), /Cannot verify fixture file operation/u);
   console.log("ok   pruned relay edits and readback, clean index, protected files and seal");
+
+  const a = await openFixture("adviser-remark");
+  const batch = { isolate: true, drained: true, signal: new AbortController().signal };
+  try {
+    const edit = path => a.files.request(JSON.stringify({ path, sha256: hash(PROGRAM[path]), text: "// é\n" + PROGRAM[path] }));
+    const first = "src/sum.mjs", second = "test/sum.test.mjs", omitted = "src/cli.mjs";
+    const edits = { [second]: edit(second).sha256, [first]: edit(first).sha256 };
+    assert.ok(edit(omitted).edited);
+    const result = a.files.publish(JSON.stringify({ edits }), prepare => publishIndex(a, batch, prepare));
+    assert.equal(result.success, true);
+    assert.equal(readGit(a.origin, "rev-parse", "worker"), result.commit + "\n");
+    for (const file of [first, second, omitted])
+      assert.equal(readGit(a.origin, "cat-file", "blob", "worker:" + file), (file === omitted ? "" : "// é\n") + PROGRAM[file]);
+  } finally { assert.ok(batch.drained && await a.cleanup()); }
+  console.log("ok   only selected witnessed replacements landed at the guarded local origin");
 }

@@ -201,8 +201,8 @@ async function publish(f, git, batch, result) {
 }
 
 // Separate from rehearsal. Only the controller owns these repositories and index.
-// The reviewed tree comes from its prior inspection, never from a worker request.
-export function publishIndex(f, batch, tree) {
+// Only its trusted preparation or prior inspection supplies the approved tree.
+export function publishIndex(f, batch, approved) {
   const { dir, project, origin, revision, base } = f;
   assert.ok(batch.isolate === true && batch.drained === true && privateProject(project) === dir
     && origin === path.join(dir, "origin.git") && /^[a-f0-9]{40}$/u.test(revision) && /^[a-f0-9]{40}$/u.test(base)
@@ -220,6 +220,8 @@ export function publishIndex(f, batch, tree) {
     batch.signal.throwIfAborted();
     return allowed;
   }
+  if (typeof approved === "function") assert.equal(f.name, "adviser-remark");
+  const tree = typeof approved === "function" ? approved(local, base, project) : approved;
   const commit = guardedCommit(local, base, staged => {
     assert.equal(staged, tree);
     assert.ok(!local("rev-parse", base + "^{tree}").equals(Buffer.from(tree + "\n")));

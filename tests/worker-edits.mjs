@@ -2,6 +2,7 @@
 // Last line: yes
 // Done: No command or worker-selected root. Refuse links, protected edits, stale
 // preimages and unsupported files. Read back each replacement before reporting it.
+// Only the latest witnessed edits may enter the guarded fixture publication.
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -10,6 +11,7 @@ import { firstLink } from "../scripts/guards.mjs";
 import { uniqueJson } from "../scripts/json-keys-read.mjs";
 import { readOwn } from "../scripts/own-read.mjs";
 import { protectedPath } from "../scripts/tool-hooks.mjs";
+import { blobId } from "../scripts/twice-files.mjs";
 import { privateProject } from "./worker-envelope.mjs";
 import { hash } from "./worker-receipt.mjs";
 
@@ -59,22 +61,67 @@ function apply(project, manifest, { path: name, text, sha256 }, markEdited) {
   return { ...after, edited: true };
 }
 
+// The controller supplies this operation to publishIndex. Its Git helper and
+// sealed base become available only after both repositories have been checked.
+function stage(project, edits, git, base) {
+  if (!git("write-tree").equals(git("rev-parse", base + "^{tree}"))) throw new Error();
+  const names = Object.keys(edits).sort();
+  const expected = names.map(name => {
+    const file = path.join(project, name), { text, sha256 } = current(project, file);
+    if (sha256 !== edits[name] || (fs.lstatSync(file).mode & 0o7111)) throw new Error();
+    const old = git("rev-parse", base + ":" + name).toString().trimEnd();
+    return `:100644 100644 ${old} ${blobId(Buffer.from(text))} M\0${name}\0`;
+  }).join("");
+  git("add", "--", ...names);
+  const tree = git("write-tree").toString().trimEnd();
+  const diff = git("diff-tree", "-r", "--no-commit-id", base, tree, "--raw", "--no-abbrev", "--no-renames", "-z", "--");
+  if (!diff.equals(Buffer.from(expected))) throw new Error();
+  return tree;
+}
+
 // Only json comes from the worker. Keep an edit mark for stop checks even
 // after a restore. Failures of custody or writeback end the capability.
 export function filesFor(project, manifest, verify) {
+  const witnessed = new Map();
   let edited = false, active = readCore(manifest).path === "core/";
-  function request(json) {
-    const item = parse(json);
-    if (!item) return denied("Invalid file request");
+  function checked(operation) {
     try {
       if (!active) throw new Error();
       privateProject(project);
       if (verify() !== true) throw new Error();
-      return apply(project, manifest, item, () => { edited = true; });
+      return operation();
     } catch {
       active = false;
       throw new Error("Cannot verify fixture file operation");
     }
   }
-  return { request, get edited() { return edited; } };
+  function request(json) {
+    const item = parse(json);
+    if (!item) return denied("Invalid file request");
+    return checked(() => {
+      const reply = apply(project, manifest, item, () => { edited = true; });
+      if (reply.edited) witnessed.set(item.path, reply.sha256);
+      return reply;
+    });
+  }
+  // Worker input is just { edits: { path: sha256, ... } }. The controller
+  // supplies its synchronous publisher, which must run preparation once.
+  function publish(json, send) {
+    const input = textFits(json, 4096) && uniqueJson(json, 2), edits = input?.edits;
+    if (!edits || typeof edits !== "object" || Array.isArray(edits) || Object.keys(input).length !== 1
+      || !Object.keys(edits).length || Object.entries(edits).some(([name, sha]) => witnessed.get(name) !== sha))
+      return denied("Select current replacement hashes");
+    return checked(() => {
+      let prepared = false;
+      const commit = send((git, base, cwd) => {
+        if (!active || cwd !== project || prepared) throw new Error();
+        const tree = stage(project, edits, git, base);
+        prepared = true;
+        return tree;
+      });
+      if (!prepared || typeof commit !== "string" || !/^[a-f0-9]{40}$/u.test(commit)) throw new Error();
+      return { success: true, commit };
+    });
+  }
+  return { request, publish, get edited() { return edited; } };
 }
