@@ -9,11 +9,12 @@
 //   node tests/sync-own-files-test.mjs
 import fs from "node:fs";
 import path from "node:path";
+import { CORE } from "../scripts/core-address.mjs";
 import { MARK } from "../scripts/core-owned.mjs";
 import { kits, plan } from "../scripts/converge.mjs";
 import { differences, fresh } from "../scripts/fresh.mjs";
 import { project as held, notDone, STEPS } from "../scripts/steps.mjs";
-import { scratch, scratchEnv, tally } from "../scripts/scratch-core.mjs";
+import { hostSays, removeScratch, scratch, scratchEnv, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
 const { tmp, git, run, core, pin, env, project, fresh: empty, script } = scratch("sync-own-files-test-");
@@ -171,7 +172,8 @@ const scoped = target => run(legacy, sync, "--entries", target, "--writers", "2"
 const missing = scoped(pin);
 ok(missing.status === 1 && missing.out.includes("existing copy") && !fs.existsSync(path.join(legacy, "core")), "a scoped upgrade cannot initialise a project", missing.out);
 fs.cpSync(at("core"), path.join(legacy, "core"), { recursive: true, filter: f => path.basename(f) !== "node_modules" });
-save("AGENTS.md", "# Example\n@core-manifest.md\n@core/modules/how-to-work.md\nOnly the integrator merges.\n");
+const legacyEntry = "# Example\n@core-manifest.md\n@core/modules/how-to-work.md\nOnly the integrator merges.\n";
+save("AGENTS.md", legacyEntry);
 save(".github/dependabot.yml", MARK + "\nversion: 2\n");
 save(".claude/skills/core-obsolete/SKILL.md", read(".claude/skills/core-tasks-tests/SKILL.md"));
 save(".claude/settings.json", own[".claude/settings.json"]);
@@ -188,8 +190,33 @@ commit();
 const blocked = scoped(target);
 const clean = () => !git(legacy, "status", "--porcelain") && !git(legacy, "stash", "list");
 ok(blocked.status === 1 && blocked.out.includes("local.yml") && blocked.out.includes("Mend:") && clean(), "a required workflow move blocks the upgrade without writes", blocked.out);
+// A clean status can hide a tracked input. Give each refusal its own
+// checkout so an unexpected write cannot make the next case pass.
+function refuses(name, prepare, reason) {
+  const dir = path.join(tmp, name);
+  git(legacy, "clone", "-q", "--no-hardlinks", ".", dir);
+  hostSays(dir, false);
+  prepare(dir);
+  const index = git(dir, "write-tree"), head = git(dir, "rev-parse", "HEAD");
+  const result = run(dir, sync, "--entries", target);
+  ok(result.status === 1 && result.out.includes(reason) && result.out.includes("Mend:")
+    && git(dir, "write-tree") === index && git(dir, "rev-parse", "HEAD") === head
+    && !git(dir, "status", "--porcelain") && !git(dir, "stash", "list"),
+    `${name}: refuse before changing the checkout, index or stash`, result.out);
+  removeScratch(dir);
+}
+const omit = file => dir => {
+  git(dir, "sparse-checkout", "set", "--no-cone", "/*", `!/${file}`);
+  ok(!fs.existsSync(path.join(dir, file)) && !git(dir, "status", "--porcelain"), `clean checkout omits tracked ${file}`);
+};
+refuses("sparse-caller", omit(workflow), "complete checkout");
+refuses("caller-case", dir => {
+  fs.writeFileSync(path.join(dir, workflow), read(changedWorkflow).replaceAll(CORE, CORE.toUpperCase()));
+  git(dir, "commit", "-qam", "different case for the same repository");
+}, "local.yml");
 save(workflow, own[".github/workflows/ci.yml"]);
 commit();
+refuses("sparse-entry", omit("AGENTS.md"), "complete checkout");
 const result = scoped(target);
 git(legacy, "add", "-A");
 const changes = git(legacy, "diff", "--cached", "--name-only").split("\n");
@@ -207,9 +234,22 @@ save("CLAUDE.md", "Local policy\n");
 const dirty = scoped(target);
 ok(dirty.status === 1 && dirty.out.includes("clean project") && fs.readFileSync(path.join(legacy, "CLAUDE.md"), "utf8") === "Local policy\n",
   "an uncommitted entry stops a repeat", dirty.out);
+save("AGENTS.md", legacyEntry);
+commit();
+const local = run(legacy, "core/scripts/converge.mjs", "--write-entries");
+ok(local.status === 0 && local.out.includes("CLAUDE.md") && git(legacy, "diff", "--name-only") === "AGENTS.md"
+  && fs.readFileSync(path.join(legacy, "CLAUDE.md"), "utf8") === "Local policy\n",
+  "refresh a recognized run beside an undeclared local-only entry without adding a block", local.out);
+save("CLAUDE.md", "Local policy\n@AGENTS.md\n");
 save("core-manifest.md", manifest.replace(pin, target) + '- "CLAUDE.md": project-owned.\n');
 commit();
 const declared = run(legacy, "core/scripts/converge.mjs", "--write-entries");
 ok(declared.status === 0 && clean(), "a declared difference keeps even an existing entry out of the upgrade", declared.out);
+
+save("CLAUDE.md", "Local policy\n");
+save("core-manifest.md", manifest.replace(pin, target));
+const full = run(legacy, "core/scripts/converge.mjs", "--write");
+ok(full.status === 0 && fs.readFileSync(path.join(legacy, "CLAUDE.md"), "utf8").includes("@core/tools/claude.md"),
+  "ordinary convergence still adds a block where there is none", full.out);
 
 done("the sync and a project's own files");

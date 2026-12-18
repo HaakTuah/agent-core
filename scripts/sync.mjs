@@ -15,6 +15,9 @@
 // account holds the repository (releases.mjs, hostAccount) and Node's own modules only; the core's address:
 // core-address.mjs, beside this file. Where the line says a library carries the core, it syncs nothing: the library's
 // own repository does (kinds/repositories.md).
+// Last line: yes
+// Done: stop --entries before local writes on an incomplete or dirty checkout, unsafe entry,
+// unverified copy or writer, unreadable workflow or required call change.
 //
 //   node core/scripts/sync.mjs              to the newest of what the project follows: the core's main at its newest
 //                                           commit whose checks all passed (greenMain), or its newest
@@ -167,7 +170,11 @@ export function moveCalls(pin, tmp, own, onMain = mainCalls, write = true) {
   const moved = [], unread = [];
   for (const p of own.listed.filter(f => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f))) {
     const file = p.slice(".github/workflows/".length), src = own.read(p, true);
-    if (src === null) { unread.push(p); continue; }
+    // The host and the project's reader also recognize other spellings of
+    // the address. An entries-only proposal must not silently miss such a call.
+    if (src === null || (!write && src.replace(callsOf(), "").toLowerCase().includes(`${CORE}/.github/workflows/`.toLowerCase()))) {
+      unread.push(p); continue;
+    }
     const main = onMain(p), paths = dependencies(src);
     const out = src.replace(callsOf(),
       (call, name, sha) => {
@@ -264,6 +271,18 @@ function reportOf(at, dir, script, args) {
   else if (r.status !== 0 && !said) console.log(`${at}scripts/${script} failed: run it again by itself to see why`);
 }
 
+// A clean status can hide skipped or assumed-unchanged files. Require the
+// ordinary tracked state (H) and the same paths the project reader saw.
+function completeCheckout(listed) {
+  const inventory = gitSync(["ls-files", "-v", "-z", "--cached"], { encoding: "utf8", maxBuffer: 1 << 28 });
+  if (inventory.status !== 0) return false;
+  const remaining = new Set(listed);
+  for (const row of inventory.stdout.split("\0")) {
+    if (row && (!row.startsWith("H ") || !remaining.delete(row.slice(2)))) return false;
+  }
+  return remaining.size === 0;
+}
+
 // Do not leave a caller pinned to a workflow that has changed, or run an
 // older kit writer which cannot limit its writes to existing entry blocks.
 function checkEntries({ dir, old, pin, own, manifest }, tmp) {
@@ -271,18 +290,19 @@ function checkEntries({ dir, old, pin, own, manifest }, tmp) {
     if (ownText(file, { linked: false, single: true, bound: READ_MOST }) === null) fail(ownMend`--entries cannot update ${file} safely. Mend: use a regular file with no links within the size limit`);
   }
   if (!past(old, pin, tmp)) fail(ownMend`--entries needs an upgrade. Mend: choose the current pin or a later commit on its line`);
-  const status = gitSync(["status", "--porcelain"]), repo = gitDirOf(".");
+  const status = gitSync(["--no-optional-locks", "status", "--porcelain"]), repo = gitDirOf(".");
   if (status.status !== 0 || status.stdout.length || !coreIsFolder("HEAD", repo, dir)
       || entries(`HEAD:${dir}`, repo) !== entries(copyTree(old, tmp), tmp)) {
     fail(ownMend`--entries needs a clean project with its exact pinned copy. Mend: use a clean clone and verify the copy against the manifest's pin`);
   }
+  if (!completeCheckout(own.listed)) fail(ownMend`--entries needs a complete checkout. Mend: use a full clean clone with every tracked file present and checked by Git`);
   let writer;
   try { writer = git(["show", `${pin}:scripts/converge.mjs`], tmp); } catch { /* no writer at an old pin */ }
   if (writer !== coreText("scripts/converge.mjs").replaceAll("\r\n", "\n").trim()) {
     fail(ownMend`the target's kit writer differs. Mend: run --entries from a checkout of that pin supporting it`);
   }
   const { moved, unread } = moveCalls(pin, tmp, own, mainCalls, false);
-  if (moved.length || unread.length) fail(ownMend`--entries cannot resolve workflow calls (${[...moved, ...unread].join(", ")}). Mend: check unread workflows and reconcile required pins with the ordinary sync under review`);
+  if (moved.length || unread.length) fail(ownMend`--entries cannot resolve workflow calls (${[...moved, ...unread].join(", ")}). Mend: check unread workflows, use the core's exact address and full SHA, and reconcile required pins with the ordinary sync under review`);
 }
 
 function sync(tmp) {
