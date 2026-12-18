@@ -531,7 +531,13 @@ It checks simulated ChatGPT authentication, restrictions and token budget,
 then requires empty MCP and hook listings for the assigned thread. The workspace
 simulation expects the shell feature enabled. The read-only pilot requires it disabled.
 No command runs through this stand-in. These replies establish neither billing terms
-nor hook activation. Before delivery the controller compares `project/read`, `thread/start`, `thread/started` and
+nor hook activation.
+
+For each attempt the controller sends `project/create` for the sealed checkout alone,
+with an idempotency key tied to that attempt and worker. The peer supplies the project
+ID. The creation reply and `project/changed` announcement must agree before lookup.
+Only an unchanged `project/read` lets the controller request a thread with that ID.
+Before delivery the controller compares `project/read`, `thread/start`, `thread/started` and
 `thread/read` with the intended worker, attempt and checkout. The project root, working
 directory, workspace root, Git branch, project commit (`base`) and synthetic origin must
 agree. The controller selects one synthetic executor for the attempt. Both starts and
@@ -539,7 +545,11 @@ all three thread reports must name that executor and give the fixture checkout a
 working directory and only runtime workspace root. The only instruction source
 must be the project's `AGENTS.md`. Setup checks that file against the sealed commit
 and rejects a local override. A history read with turns included must show the same
-idle thread with no prior work.
+idle thread with no prior work. Empty turns in metadata alone cannot prove that.
+Codex CLI 0.172.0-alpha.2 in a disconnected, disposable test returned the checked
+project ID at ephemeral thread start and in the announcement. Its metadata read
+returned a null project ID. It refused both history retrieval and a turn listing
+for that thread. The simulation still requires full history.
 
 Preflight ends with `environment/status` for the selected executor. This probe does
 not start or recover a connection. The controller checks the request and matching
@@ -561,7 +571,7 @@ After delivery to the fixture reader the controller sends `turn/start` to the st
 on those same pipes, with the attempt ID, assigned thread, explicit environment and
 only the generated brief. The separate read-only pilot disables environments on both
 starts. Each phase allows 10 seconds and up to 1 MiB per direction.
-Both sides must finish all ten setup messages on a line boundary before delivery.
+Setup must finish on a line boundary after 11 outgoing and 12 incoming messages.
 Unsolicited bytes during qualification withhold the brief. The turn trace allows
 512 messages, including the controller's reply on `relay`. A lost turn identity,
 conflicting thread or turn ID, or unreadable stream withholds subsequent briefs.

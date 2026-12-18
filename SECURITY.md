@@ -379,8 +379,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      failed exit or missing proof of closure prevents success. limits: 1 MiB of setup
      on the fork channel, 2 seconds to confirm termination after stopping, at most 1 synthetic
      stamp exchange with a 64-character mark and a 64-character receipt. Each phase allows
-     10 seconds and 1 MiB per direction. App-server v2 preflight takes 10 messages each way,
-     9 project, thread and executor status trace messages, 1 project root and 1 instruction source. Other limits:
+     10 seconds and 1 MiB per direction. App-server v2 preflight takes 11 outgoing and 12 incoming
+     messages, including 1 creation and 1 matching notification before the retained
+     9 project, thread and executor status trace messages. Require 1 project root and 1 instruction source. Other limits:
      200 JSON levels, 512 incoming and 2 outgoing messages per simulated turn,
      512 turn trace messages including any outgoing stamp reply, 128 characters per
      worker, project, thread or turn ID, 256 per item ID and 20,000 synthetic
