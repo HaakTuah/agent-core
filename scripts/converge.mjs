@@ -26,6 +26,7 @@
 //   node core/scripts/converge.mjs [--older <dir>]          what it would write, and what it leaves as the project's
 //   node core/scripts/converge.mjs --write [--older <dir>]  writes it, and takes out (<dir>: a folder of earlier kits, each a folder
 //                                                           holding setup/template/, as sync.mjs gives fresh.mjs)
+//   ... --write-entries                                     sync proposal: only existing rule files, report the rest
 //   ... --first                                             at the first copy (sync.mjs): the project's own files too
 // Its key-merge mode (#1095, point 5), `merged` below, adds to each check's config that stands the kit's keys it lacks,
 // keeping every value of the project's; a config being the project's own, the steps' writers run it after a sync
@@ -230,9 +231,20 @@ function run(argv) {
   const { kit, before } = kits(p, older, k);
   const out = kit.map(([to]) => to).filter(outside);
   if (out.length) { for (const to of out) console.error(own`FAIL ${to}, where core-manifest.md places a file the kit writes, lies outside the project. Mend: name a path inside the project in that row; the process wrote nothing.`); process.exitCode = 1; return; }
-  const { write, remove, left, forms } = plan(p, kit, before, { first: argv.includes("--first") });
-  const writing = argv.includes("--write");
-  if (writing) applied(root, write, remove);
+  const proposal = plan(p, kit, before, { first: argv.includes("--first") });
+  const scope = argv.includes("--write-entries");
+  if (scope) {
+    const entries = proposal.write.filter(({ to }) => BLOCKS.includes(to) && p.files.includes(to));
+    applied(root, entries, []);
+    console.log(`Existing entry blocks written: ${entries.map(w => w.to).join(", ") || "none"}. Remaining kit changes below need separate review.`);
+    proposal.write = proposal.write.filter(w => !entries.includes(w));
+  }
+  const writing = !scope && argv.includes("--write");
+  if (writing) applied(root, proposal.write, proposal.remove);
+  report(p, proposal, writing);
+}
+
+function report(p, { write, remove, left, forms }, writing) {
   console.log(write.length ? `The core's files and parts ${writing ? "written" : "to write (--write writes them)"} (\`core/scripts/converge.mjs\`): ${write.map(w => w.to).join(", ")}.` : "The core's files and parts are as the core writes them (`core/scripts/converge.mjs`): nothing to write.");
   if (remove.length) console.log(`The core's files its kit no longer writes for this project, ${writing ? "taken out" : "to take out (--write takes them out)"}: ${remove.map(r => r.to).join(", ")}.`);
   if (left.length) console.log(`Left as the project's, each a difference the manifest's "Differences" declares on the owner's word or a task the project's agents take:\n${left.map(l => `- ${l.to} ${l.why}`).join("\n")}`);

@@ -23,6 +23,26 @@ Read the [sync notes](sync-notes.md) the script names, inspect what changed and 
 for the separate steps. See [the release policy](#what-a-project-follows) before updating a copy
 older than release-1. If a library carries the copy, update it there (point 8).
 
+### Preparing an upgrade separately from integrations
+
+For an existing installation, including one before release-1, use a clean disposable clone
+on a branch and a separate trusted checkout of the target allowed by the release policy.
+From the project root, run `node <target checkout>/scripts/sync.mjs --entries <full SHA>`
+with that checkout's SHA. Use a target that supports this option. Keep the flag first.
+Append `--writers <n>` when the host's count is known.
+
+This prepares the pinned copy, the manifest pin and the core's blocks in existing
+`AGENTS.md` and `CLAUDE.md`. It respects declared differences. An unreadable workflow
+or a required call change stops it before writes. Reconcile pins under review.
+Keep the reports with the proposal. Inspect ambiguous imports and unresolved pointers.
+The kit lists deferred additions, updates and removals. Step writers make no stash here.
+Review those tasks separately and keep stronger local choices. Ordinary sync still applies the
+full kit. All checks and reviews below still apply. A successful run alone proves neither
+attachment nor eligibility for a review exception.
+
+Repeat on the committed result with the same command. For a failed or unwanted proposal,
+discard the disposable clone. The original checkout stays at its previous tree.
+
 ## How a project takes the core
 
 1. **An exact copy under `core/`** (or the folder the manifest's `Core:` line names, or carried by a library of the

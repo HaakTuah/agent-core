@@ -13,10 +13,10 @@ import { MARK } from "../scripts/core-owned.mjs";
 import { kits, plan } from "../scripts/converge.mjs";
 import { differences, fresh } from "../scripts/fresh.mjs";
 import { project as held, notDone, STEPS } from "../scripts/steps.mjs";
-import { scratch, tally } from "../scripts/scratch-core.mjs";
+import { scratch, scratchEnv, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
-const { tmp, git, run, project, fresh: empty, script } = scratch("sync-own-files-test-");
+const { tmp, git, run, core, pin, env, project, fresh: empty, script } = scratch("sync-own-files-test-");
 const p = project("a-dotnet-project", "--owner", "the-owner", "--nuget", ".");
 const at = f => path.join(p.dir, f), has = f => fs.existsSync(at(f));
 const read = f => fs.readFileSync(at(f), "utf8");
@@ -151,5 +151,65 @@ for (const text of ["", "labels: [bug, 7]\nbody: []", "labels: bug\nbody: [", "l
 }
 fs.writeFileSync(file(yaml), form + "  - type: markdown\n    attributes:\n      value: '## How to make it happen <script>../../bad'\n");
 ok(/how to make it happen/iu.test(ask(dir)) && !ask(dir).includes("bad"), "static help does not supply an answer heading or enter the report");
+
+// #2265, point 4. Only a full update would add workflows, change this
+// marked config or remove this obsolete skill. A required pin move must stop
+// an entries-only run before even the copy changes.
+const isolated = scratchEnv(core, tmp);
+for (const key of Object.keys(env)) if (!(key in isolated) && !/^npm_config_(offline|cache)$/iu.test(key)) delete env[key];
+Object.assign(env, isolated);
+const legacy = empty("legacy");
+const save = (file, text) => {
+  const to = path.join(legacy, file);
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.writeFileSync(to, text);
+};
+const manifest = read("core-manifest.md");
+save("core-manifest.md", manifest);
+const sync = path.join(core, "scripts", "sync.mjs");
+const scoped = target => run(legacy, sync, "--entries", target, "--writers", "2");
+const missing = scoped(pin);
+ok(missing.status === 1 && missing.out.includes("existing copy") && !fs.existsSync(path.join(legacy, "core")), "a scoped upgrade cannot initialise a project", missing.out);
+fs.cpSync(at("core"), path.join(legacy, "core"), { recursive: true, filter: f => path.basename(f) !== "node_modules" });
+save("AGENTS.md", "# Example\n@core-manifest.md\n@core/modules/how-to-work.md\nOnly the integrator merges.\n");
+save(".github/dependabot.yml", MARK + "\nversion: 2\n");
+save(".claude/skills/core-obsolete/SKILL.md", read(".claude/skills/core-tasks-tests/SKILL.md"));
+save(".claude/settings.json", own[".claude/settings.json"]);
+const workflow = ".github/workflows/local.yml";
+save(workflow, own[".github/workflows/ci.yml"]);
+const commit = () => { git(legacy, "add", "-A"); git(legacy, "commit", "-qm", "legacy fixture"); };
+commit();
+const changedWorkflow = ".github/workflows/core.yml";
+fs.appendFileSync(path.join(core, changedWorkflow), "# New revision\n");
+git(core, "commit", "-qam", "change a reusable workflow");
+const target = git(core, "rev-parse", "HEAD");
+save(workflow, read(changedWorkflow));
+commit();
+const blocked = scoped(target);
+const clean = () => !git(legacy, "status", "--porcelain") && !git(legacy, "stash", "list");
+ok(blocked.status === 1 && blocked.out.includes("local.yml") && blocked.out.includes("Mend:") && clean(), "a required workflow move blocks the upgrade without writes", blocked.out);
+save(workflow, own[".github/workflows/ci.yml"]);
+commit();
+const result = scoped(target);
+git(legacy, "add", "-A");
+const changes = git(legacy, "diff", "--cached", "--name-only").split("\n");
+ok(result.status === 0 && changes.join() === ["AGENTS.md", "core-manifest.md", "core/" + changedWorkflow].join()
+  && fs.readFileSync(path.join(legacy, "core-manifest.md"), "utf8") === manifest.replace(pin, target)
+  && /@core\/roles\/shared\/how-to-work\.md[\s\S]*Only the integrator merges\./u.test(fs.readFileSync(path.join(legacy, "AGENTS.md"), "utf8")),
+  "only the pin, copy and existing import block change, in place", () => changes.join() + result.out.slice(0, 900));
+ok(result.out.includes("Steps not done") && result.out.includes("attached:") && result.out.includes("core-obsolete") && result.out.includes("CLAUDE.md"),
+  "the upgrade reports missing obligations and deferred additions and removals", () => result.out.slice(0, 900));
+if (changes[0]) commit();
+const repeated = scoped(target);
+ok(repeated.status === 0 && repeated.out.includes("already at") && clean(), "a repeat at the same pin leaves no changes or stash", () => repeated.out.slice(0, 900));
+
+save("CLAUDE.md", "Local policy\n");
+const dirty = scoped(target);
+ok(dirty.status === 1 && dirty.out.includes("clean project") && fs.readFileSync(path.join(legacy, "CLAUDE.md"), "utf8") === "Local policy\n",
+  "an uncommitted entry stops a repeat", dirty.out);
+save("core-manifest.md", manifest.replace(pin, target) + '- "CLAUDE.md": project-owned.\n');
+commit();
+const declared = run(legacy, "core/scripts/converge.mjs", "--write-entries");
+ok(declared.status === 0 && clean(), "a declared difference keeps even an existing entry out of the upgrade", declared.out);
 
 done("the sync and a project's own files");
