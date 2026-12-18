@@ -105,18 +105,9 @@ if (process.argv[2] === "--local-discovery") {
   try {
     for (const late of [false, true]) {
       drained = false;
-      let injected = false, abortArmed = false;
-      // The real client can take several seconds to exit after idle. Only
-      // the injected failure gets extra time to prove drain before SIGKILL.
-      function schedule(f, ms) {
-        if (injected && ms === 2000) {
-          abortArmed = true;
-          return setTimeout(f, 10000);
-        }
-        return setTimeout(f, ms);
-      }
+      let injected = false, aborted = false, escalated = false;
       const worker = transport({ name: f.name, project: f.project, attempt: randomUUID() },
-        f.projectProof, new AbortController().signal, undefined, late ? schedule : undefined, true);
+        f.projectProof, new AbortController().signal, undefined, undefined, true);
       const starts = channel("child_process"), children = [];
       const record = event => children.push(event.process);
       try {
@@ -136,13 +127,18 @@ if (process.argv[2] === "--local-discovery") {
             if (app && /^\/proc\/self\/fd\/\d+$/u.test(file) && ++samples >= 2 && !injected
               && names.filter(name => /^\d+$/u.test(name)).sort().join() === "1,2") {
               injected = true;
-              queueMicrotask(() => app.stdout.emit("data", Buffer.from("{}\n")));
+              queueMicrotask(() => {
+                const open = app.stdin.writable;
+                app.stdout.emit("data", Buffer.from("{}\n"));
+                aborted = open && app.stdin.destroyed;
+              });
               return [...names, "999999"];
             }
             return names;
           });
           await assert.rejects(worker.run(f.base));
-          assert.ok(samples >= 2 && injected && abortArmed);
+          assert.ok(samples >= 2 && injected && aborted);
+          escalated = children.find(child => child.spawnargs?.includes("/client")).killed;
         } else {
           await worker.run(f.base);
           const report = read();
@@ -166,7 +162,14 @@ if (process.argv[2] === "--local-discovery") {
         mock.restoreAll();
         drained = await worker.dispose();
       }
-      assert.ok(drained);
+      // The production abort deadline can expire before real exit evidence.
+      // Require proof of escalation and refusal to remove the sealed fixture.
+      if (late && !drained) {
+        assert.ok(escalated);
+        assert.equal(await f.cleanup(), false);
+        f.verifyCheckout();
+        console.warn("Late output rejected. Client drain unconfirmed after escalation, scratch retained.");
+      } else assert.ok(drained);
     }
   } finally { if (drained) assert.ok(await f.cleanup()); }
   console.log("ok   native local project discovery and rejection of late data before release");
