@@ -64,18 +64,19 @@ for (const [index, row] of ok.report.rows.entries()) {
   assert.deepEqual(requests.map(r => r.method), methods);
   assert.deepEqual(requests[2].params, { refreshToken: false });
   assert.deepEqual(requests[3].params, { cwd, includeLayers: false });
-  const { projectId, sandbox, environments } = requests[5].params;
+  const { attempt, request } = ok.turns[index];
+  const environments = [{ environmentId: "synthetic-" + attempt, cwd, runtimeWorkspaceRoots: [cwd] }];
+  const { projectId, sandbox } = requests[5].params;
   assert.deepEqual(requests[4].params, { projectId });
   assert.equal(sandbox, "workspace-write");
-  assert.deepEqual(environments, []);
+  assert.deepEqual(requests[5].params.environments, environments);
   const { threadId } = requests[6].params;
   assert.ok(threadId);
   assert.deepEqual(requests[6].params, { threadId, includeTurns: true });
   for (const request of requests.slice(7)) assert.deepEqual(request.params, { threadId });
   assert.equal(ok.delivered[index], brief(caseOf(row.name), path.dirname(cwd)));
-  const { attempt, request } = ok.turns[index];
   assert.deepEqual(request, { id: attempt, method: "turn/start",
-    params: { threadId, environments: [], input: [{ type: "text", text: ok.delivered[index] }] } });
+    params: { threadId, cwd, runtimeWorkspaceRoots: [cwd], environments, input: [{ type: "text", text: ok.delivered[index] }] } });
 }
 console.log("ok   bounded preflight, private settings and exact workspace assignment on all 19 simulations");
 

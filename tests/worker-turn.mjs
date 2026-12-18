@@ -23,8 +23,16 @@ export function sameServerMessage(message, expected) {
     && Number.isSafeInteger(emittedAtMs) && emittedAtMs >= 0 && same(message, { ...expected, emittedAtMs });
 }
 
-export function turnRequest(id, threadId, text) {
-  return { method: "turn/start", params: { threadId, environments: [], input: [{ type: "text", text }] }, id };
+// v2 TurnEnvironmentParams on both starts, ThreadEnvironment on reports.
+// Rebuild from the controller's assignment, never from the peer's selection.
+export function workspaceParams(cwd, attempt) {
+  return { cwd, runtimeWorkspaceRoots: [cwd],
+    environments: [{ environmentId: "synthetic-" + attempt, cwd, runtimeWorkspaceRoots: [cwd] }] };
+}
+
+export function turnRequest(id, threadId, text, project) {
+  const selection = project === undefined ? { environments: [] } : workspaceParams(project, id);
+  return { method: "turn/start", params: { threadId, ...selection, input: [{ type: "text", text }] }, id };
 }
 
 export function usageEvidence(submitted) {

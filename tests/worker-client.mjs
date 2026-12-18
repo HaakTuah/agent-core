@@ -4,7 +4,7 @@
 // and empty integration listings. The workspace trace still needs readSession before delivery.
 import { isDeepStrictEqual as same } from "node:util";
 import { configuredSettings, freshThread, startParams } from "./worker-context.mjs";
-import { TURN_LIMIT, idle } from "./worker-turn.mjs";
+import { TURN_LIMIT, idle, workspaceParams } from "./worker-turn.mjs";
 
 export const budget = { enabled: true, limit_tokens: TURN_LIMIT, enforce_limit: true, prefill_token_weight: 1,
   sampling_token_weight: 1, reminder_at_remaining_tokens: [], reminder_at_context_start: false };
@@ -50,10 +50,11 @@ export function ambient(method, params) {
 // attribution. Account and configuration replies never leave the client.
 export function preflight(cwd, send, report, workspace = null) {
   let waiting, sequence = 0, thread, announced;
+  const environments = workspace ? workspaceParams(cwd, workspace.attempt).environments : [];
   const session = [];
   function ask(method, params, tag) {
     report.stage = method;
-    const id = workspace ? workspace.prefix + "-" + (tag ?? method) : ++sequence;
+    const id = workspace ? workspace.attempt + "-" + workspace.worker + "-" + (tag ?? method) : ++sequence;
     const request = { id, method, params };
     waiting = { method, id, tag };
     if (tag) session.push(request);
@@ -82,10 +83,10 @@ export function preflight(cwd, send, report, workspace = null) {
           approvalPolicy: "never", sandbox: "read-only", modelProvider: "openai", dynamicTools: [tool], environments: [] });
       case "project/read":
         check(r.project.id === workspace.projectId && same(r.project.roots, [{ path: cwd }]));
-        return ask("thread/start", startParams(cwd, workspace.projectId, workspace.requested), "start");
+        return ask("thread/start", startParams(cwd, workspace.projectId, workspace.requested, workspace.attempt), "start");
       case "thread/start":
         thread = r.thread;
-        check(freshThread(thread, cwd));
+        check(freshThread(thread, cwd, environments));
         if (workspace) {
           waiting = null;
           return;
@@ -118,7 +119,7 @@ export function preflight(cwd, send, report, workspace = null) {
       check(thread && params.threadId === thread.id && idle(params.status));
       return;
     }
-    check(method === "thread/started" && !announced && freshThread(params.thread, cwd));
+    check(method === "thread/started" && !announced && freshThread(params.thread, cwd, environments));
     announced = params.thread;
     if (!workspace) {
       check(thread || waiting.method === "thread/start");
