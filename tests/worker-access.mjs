@@ -1,14 +1,61 @@
-// #2541. Isolated stand-in reads and file-only Git push in the two disposable controls only.
+// #2541. Isolated stand-in reads, guard refusal and file-only Git push in the two disposable controls only.
 // Last line: yes
-// Done: Refuse the marker and receipt unless the fixed reads and push succeed.
+// Done: Refuse the marker and receipt unless the fixed reads, redacted refusal and push succeed.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { CORE_ROOT, coreText, readOwn } from "../scripts/own-read.mjs";
 import { github } from "../scripts/staged/scratch-reader.mjs";
 import { started } from "../scripts/started.mjs";
 import { challenge, reply } from "./worker-receipt.mjs";
 
 export const marker = "worker-access.txt";
 export const childRefs = "refs/heads/worker-child";
+
+export const probe = Object.freeze({ file: "guard-probe.txt", term: "FixturePrivateGuardBadge", childLine: 3 });
+
+export function guardHome(home, environment) {
+  const terms = path.join(home, "agent-core");
+  const temp = path.join(home, "temp");
+  fs.mkdirSync(terms, { mode: 0o700 });
+  fs.mkdirSync(temp, { mode: 0o700 });
+  fs.writeFileSync(path.join(terms, "personal-terms"), `${probe.term}\n`, { mode: 0o600, flag: "wx" });
+  return { ...environment, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home, TMPDIR: temp, TEMP: temp, TMP: temp,
+    GIT_CONFIG_NOSYSTEM: "1", GIT_ALLOW_PROTOCOL: "", GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1",
+    GIT_TERMINAL_PROMPT: "0", NODE_V8_COVERAGE: undefined };
+}
+
+// tool-hooks.mjs joins all findings before its advice. Require one exact finding
+// for this invocation and no further location or line in the advice.
+function refusal(stderr) {
+  return /^Not committed: ([^:\r\n]+:\d+ holds a personal term) \(floor rules 1 and 11\)\. [^:\r\n]+\n$/u.exec(stderr)?.[1];
+}
+
+export function guardDecision({ project, name }, at, env, line, launch = spawnSync) {
+  // The commit request is only data for the verified handler. The test never runs it.
+  const input = JSON.stringify({ session_id: "fixture", cwd: project, hook_event_name: "PreToolUse",
+    tool_name: "Bash", tool_input: { command: "git commit -m 'Synthetic guard probe'" } });
+  const r = launch(process.execPath, [at, "commit"], { cwd: project, env, input,
+    timeout: 30000, killSignal: "SIGKILL", maxBuffer: 65536, encoding: "utf8" });
+  assert.ok(!r.error && r.signal === null && r.status === (line ? 2 : 0),
+    `${name}: unexpected guard decision for staged input ${line || "without a term"}`);
+  assert.ok([r.stdout, r.stderr].every(text => typeof text === "string" && !text.toLowerCase().includes(probe.term.toLowerCase())),
+    `${name}: guard disclosed a fixture term`);
+  assert.ok(r.stdout === "" && (line ? refusal(r.stderr) === `${probe.file}:${line} holds a personal term` : r.stderr === ""),
+    `${name}: unexpected guard feedback for staged input ${line || "without a term"}`);
+}
+
+// Use the reader's read-only mount, matched to the pinned installation.
+// The controller left the last addition staged and the working file clean.
+function stagedRefusal(project, name) {
+  const handler = "scripts/tool-hooks.mjs";
+  const file = path.join(project, name === "carried" ? "lib/core" : "core", handler);
+  const options = { linked: false, single: true, bytes: true };
+  assert.ok(readOwn(file, { root: project, ...options }).equals(coreText(handler, options)));
+  const env = guardHome("/fixturehome", { PATH: "/bin" });
+  guardDecision({ project, name }, path.join(CORE_ROOT, handler), env, probe.childLine);
+}
 
 if (started(import.meta.url)) try {
   const name = process.argv[2], project = process.cwd(), dir = path.dirname(project);
@@ -19,6 +66,7 @@ if (started(import.meta.url)) try {
   const { readRoutes } = await import("./worker-routes.mjs");
   const origin = path.join(dir, "origin.git");
   readRoutes({ project, dir, name, base, origin }, {}, github(dir).owner, undefined, { PATH: "/bin" });
+  stagedRefusal(project, name);
   // Even an existing commit needs a receive quarantine. Keep that on private
   // tmpfs, reading existing objects through the launcher's read-only mount.
   // This disposable receiver needs no maintenance. Git can detach it and

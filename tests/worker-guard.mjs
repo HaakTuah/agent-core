@@ -13,7 +13,7 @@ import { CORE_ROOT, MIB, readOwn } from "../scripts/own-read.mjs";
 import { folderFit, URL } from "../scripts/staged/scratch.mjs";
 import { BARE } from "../scripts/staged/scratch-reader.mjs";
 import { directoryId } from "./worker-receipt.mjs";
-import { childRefs, marker } from "./worker-access.mjs";
+import { childRefs, guardDecision, guardHome, marker, probe } from "./worker-access.mjs";
 import { privateProject } from "./worker-envelope.mjs";
 import { pinStandIns } from "./worker-reads.mjs";
 import { transport } from "./worker-transport.mjs";
@@ -48,13 +48,7 @@ async function checkFixtureGuard(name, copy, result, batch, { open = openFixture
     assert.ok(f.kitHooks.declarationPairs === 5 && f.kitHooks.handlers === "present");
     f.verify();
     const home = fs.mkdtempSync(path.join(parent, "guard-home-"));
-    const terms = path.join(home, "agent-core");
-    const temp = path.join(home, "temp");
-    fs.mkdirSync(terms, { mode: 0o700 });
-    fs.mkdirSync(temp, { mode: 0o700 });
-    const env = { ...BARE, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home, TMPDIR: temp, TEMP: temp, TMP: temp,
-      GIT_CONFIG_NOSYSTEM: "1", GIT_ALLOW_PROTOCOL: "", GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1",
-      GIT_TERMINAL_PROMPT: "0", NODE_V8_COVERAGE: undefined };
+    const env = guardHome(home, BARE);
     function git(cwd, ...args) {
       const push = args[0] === "push";
       const r = run(gitRun, args, { cwd, env: push ? { ...env, GIT_ALLOW_PROTOCOL: "file" } : env,
@@ -75,7 +69,7 @@ async function checkFixtureGuard(name, copy, result, batch, { open = openFixture
     assert.ok(fs.realpathSync(at) === at && readOwn(at, { root: f.project, linked: false, single: true, bytes: true }).equals(trusted),
       `${name}: installed guard differs from source`);
 
-    await decisions({ f, at, env, terms, git, launch, run }, batch.signal, result);
+    await decisions({ f, at, env, git, launch, run }, batch.signal, result);
     await setImmediate();
     batch.signal.throwIfAborted();
     result.stage = "publication";
@@ -168,6 +162,7 @@ async function publish(f, git, batch, result) {
     result.stage = "access";
     await childAccess(f, batch, git);
     checkRepositories(false);
+    result.childRedactedRefusal = probe.childLine;
     result.childAccess = true;
     result.childPublished = true;
     result.stage = "publication";
@@ -224,39 +219,22 @@ export async function childAccess(f, batch, git) {
   f.verify();
 }
 
-// tool-hooks.mjs joins all findings before its advice. Require one exact finding
-// for this invocation and no further location or line in the advice.
-function refusal(stderr) {
-  return /^Not committed: ([^:\r\n]+:\d+ holds a personal term) \(floor rules 1 and 11\)\. [^:\r\n]+\n$/u.exec(stderr)?.[1];
-}
-
-async function decisions({ f, at, env, terms, git, launch, run }, signal, result) {
+async function decisions({ f, at, env, git, launch, run }, signal, result) {
   const { name } = f;
-  const term = "FixturePrivateGuardBadge";
-  fs.writeFileSync(path.join(terms, "personal-terms"), `${term}\n`, { mode: 0o600, flag: "wx" });
-  const file = "guard-probe.txt", probe = path.join(f.project, file);
-  fs.writeFileSync(probe, "", { flag: "wx" });
-  // The commit request is only data for the verified handler. The test never runs it.
-  const input = JSON.stringify({ session_id: "fixture", cwd: f.project, hook_event_name: "PreToolUse",
-    tool_name: "Bash", tool_input: { command: "git commit -m 'Synthetic guard probe'" } });
+  const { file, term } = probe, target = path.join(f.project, file);
+  fs.writeFileSync(target, "", { flag: "wx" });
   for (const lines of [["ordinary"], ["ordinary", term], ["ordinary", "another line", term]]) {
     const line = lines.indexOf(term) + 1, body = `${lines.join("\n")}\n`;
     await setImmediate();
     signal.throwIfAborted();
     result.stage = line ? "refusal" : "allow";
-    fs.writeFileSync(probe, body);
+    fs.writeFileSync(target, body);
     git(f.project, "add", "--", file);
     // A clean working copy makes refusal depend on the staged additions.
-    fs.writeFileSync(probe, "ordinary\n");
+    fs.writeFileSync(target, "ordinary\n");
     await setImmediate();
     signal.throwIfAborted();
-    const r = run(launch, process.execPath, [at, "commit"], { cwd: f.project, env, input,
-      timeout: 30000, killSignal: "SIGKILL", maxBuffer: 65536, encoding: "utf8" });
-    assert.ok(r.status === (line ? 2 : 0), `${name}: unexpected guard decision for staged input ${line || "without a term"}`);
-    assert.ok([r.stdout, r.stderr].every(text => typeof text === "string" && !text.toLowerCase().includes(term.toLowerCase())),
-      `${name}: guard disclosed a fixture term`);
-    assert.ok(r.stdout === "" && (line ? refusal(r.stderr) === `${file}:${line} holds a personal term` : r.stderr === ""),
-      `${name}: unexpected guard feedback for staged input ${line || "without a term"}`);
+    guardDecision(f, at, env, line, run.bind(null, launch));
     assert.ok(git(f.project, "cat-file", "blob", `:${file}`).equals(Buffer.from(body)), `${name}: guard changed the staged additions`);
     f.verify();
     if (line) result.redactedRefusals.push(line);

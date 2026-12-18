@@ -34,8 +34,9 @@
   reader's project, namespaces and visible paths with its launch. It gives no agent tool evidence.
   The batch and optional fixture test run the pinned commit guard in separate copied and
   carried projects. A failed guard withholds simulated delivery for that layout.
-  In isolation a separate child checks the local origin and stand-ins, pushes the
-  sealed commit to a receipt-named branch there and writes a receipt. The controller
+  In isolation a separate child checks the local origin and stand-ins and must reproduce
+  the pinned guard's redacted refusal on staged line 3 before pushing the
+  sealed commit to a receipt-named branch there and writing a receipt. The controller
   verifies the new branch and main before its own push. A failed access check stops
   delivery to both layouts.
   Tests simulate an independent supervisor to stop inspection and cleanup on uncertain
