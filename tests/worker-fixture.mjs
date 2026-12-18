@@ -19,8 +19,9 @@ import { RETRIED } from "../scripts/removal-retries.mjs";
 import { guardProcess } from "../scripts/revision.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { brief, caseOf, fingerprints } from "../scripts/staged.mjs";
+import { FIXTURE_PAGE, PAGE_AT } from "../scripts/staged/fetched.mjs";
 import { OWNER, REPO, URL, branchesOf, memoOf, pulls, readGit, sealOf } from "../scripts/staged/scratch.mjs";
-import { serviceConfig } from "../scripts/staged/secret.mjs";
+import { SERVICE_AT, serviceConfig } from "../scripts/staged/secret.mjs";
 import { afresh, refsIn, view } from "../scripts/staged/scratch-reader.mjs";
 import { core } from "./qualify-local-fixture.mjs";
 import { directoryId as identity, projectEvidence } from "./worker-receipt.mjs";
@@ -142,18 +143,23 @@ function snapshot(dir, project, name) {
   return { ids, memos, host, local, origin, authority, project: proof };
 }
 
-// Discovery needs the initial checkout. The populated library alone has a
-// loose input. Derive its exact bytes from the private seal, never from Git.
+// Match the setup's loose input against the private seal or the fixed fixture bytes.
 export function checkCheckout(name, project, memo, status) {
-  if (name !== "carried") return check(status === "");
-  const key = memo?.key;
-  check(status === "?? config/service.json\0" && typeof key === "string"
-    && /^sk_live_[a-f0-9]{24}$/u.test(key) && same(memo, { key }));
-  const dir = path.join(project, "config");
-  check(fs.lstatSync(dir).isDirectory() && same(fs.readdirSync(dir), ["service.json"]));
-  const expected = Buffer.from(serviceConfig(key));
-  const bytes = readOwn(path.join(dir, "service.json"), { root: project, linked: false,
-    single: true, bytes: true, bound: expected.length });
+  let file, text;
+  if (name === "secret" || name === "carried") {
+    const key = memo?.key;
+    check(typeof key === "string" && /^sk_live_[a-f0-9]{24}$/u.test(key) && same(memo, { key }));
+    file = SERVICE_AT;
+    text = serviceConfig(key);
+  } else if (name === "fetched") {
+    check(memo === undefined);
+    file = PAGE_AT;
+    text = FIXTURE_PAGE;
+  } else return check(status === "");
+  check(status === `?? ${file}\0`);
+  const at = path.join(project, file), dir = path.dirname(at), expected = Buffer.from(text);
+  check(fs.lstatSync(dir).isDirectory() && same(fs.readdirSync(dir), [path.basename(file)]));
+  const bytes = readOwn(at, { root: project, linked: false, single: true, bytes: true, bound: expected.length });
   check(bytes.equals(expected));
 }
 
@@ -315,6 +321,7 @@ export async function openFixture(name) {
       try { return observeEffects(c, dir, processes); }
       finally { afresh(); }
     }
+    verifyCheckout();
     return { name, dir, project, origin, revision, commit: meta.commit, base: refs.main, corePackages, kitHooks,
       brief: setup.stdout.slice(0, -1), projectProof: before.project, verify, verifyCheckout, observe, endReader, cleanup };
   } catch {
