@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { fixtureTools } from "./worker-edits.mjs";
 import { hash } from "./worker-receipt.mjs";
-import { fixtureTurn, TURN_MESSAGES, usageEvidence } from "./worker-turn.mjs";
+import { fixtureTurn, startFixtureTurn, TURN_MESSAGES, usageEvidence } from "./worker-turn.mjs";
 
 const attempt = "one", threadId = "internal", brief = "private assignment", turnId = "private";
 const turn = { id: turnId, rootTurnId: turnId, status: "inProgress", error: null, items: [], itemsView: "notLoaded" };
@@ -32,7 +32,7 @@ function call(id, success, text, name = "fixture_issue", args = { title: "privat
 }
 const refused = call(0, false, "410 disabled\n"), accepted = call(1, true, "private receipt\n");
 let sent, usage, invocations;
-function read(events, changes = {}, close = exit) {
+function read(events, changes = {}, close = exit, open = fixtureTurn) {
   sent = [];
   invocations = 0;
   usage = usageEvidence(true);
@@ -41,8 +41,9 @@ function read(events, changes = {}, close = exit) {
     assert.deepEqual(JSON.parse(json), accepted[0].params.item.arguments);
     return invocations === 1 ? { success: false, text: "410 disabled\n" } : { success: true, text: "private receipt\n" };
   }
-  const reader = fixtureTurn({ attempt, threadId, brief, tools: new Map([["fixture_issue", issue]]),
-    reserve: id => id === turnId, startup: hooks => { assert.deepEqual(hooks, startup); return true; }, ...changes }, usage);
+  const verify = hooks => { assert.deepEqual(hooks, startup); return true; };
+  const reader = open({ attempt, threadId, brief, tools: new Map([["fixture_issue", issue]]),
+    reserve: id => id === turnId, startup: open === fixtureTurn ? verify : undefined, ...changes }, usage);
   for (const message of events) {
     const line = JSON.stringify(message);
     const reply = reader.receive(JSON.parse(line), line);
@@ -133,6 +134,57 @@ for (const fault of [{ code: 1 }, { signal: "SIGKILL" }, { wireComplete: false }
   assert.throws(() => read(events, {}, { ...exit, ...fault }));
   assert.equal(usage.state, "incomplete");
 }
+
+// The controller supplies a separate untrusted context. No hook ran.
+const direct = events.toSpliced(3, startup.length), advice = "private advice 🙂\n";
+const deliveries = [];
+function deliver(changes = {}, trace = direct, close = exit) {
+  deliveries.length = 0;
+  return read(trace, { advice() { deliveries.push("checked"); return advice; },
+    send(request) { deliveries.push(request); return true; }, ...changes }, close, startFixtureTurn);
+}
+const controlled = deliver();
+assert.deepEqual(deliveries, ["checked", { method: "turn/start", id: attempt, params: { threadId,
+  additionalContext: { startup: { kind: "untrusted", name: "project_startup", value: advice } },
+  input: [{ type: "text", text: brief }] } }]);
+assert.deepEqual(controlled, { private: seen.private, evidence: { ...seen.evidence,
+  startup: "additionalContext", runSha256: controlled.evidence.runSha256 } });
+assert.equal(controlled.evidence.runSha256, hash(JSON.stringify([attempt, threadId, turnId,
+  deliveries[1], [[refused[1], sent[0]], [accepted[1], sent[1]]], answer, controlled.evidence.usage])));
+assert.notEqual(controlled.evidence.runSha256, seen.evidence.runSha256);
+assert.equal(deliver().evidence.runSha256, controlled.evidence.runSha256);
+assert.notEqual(deliver({ advice: () => advice.trim() }).evidence.runSha256, controlled.evidence.runSha256);
+assert.equal(usage.state, "complete");
+const fail = () => { throw new Error("private"); };
+for (const source of [undefined, advice, true, fail, async () => advice, async () => fail(),
+  ...[true, {}, "", " \n", "bad\0", "\uD800"].map(value => () => value)]) {
+  assert.throws(() => deliver({ advice: source }), { message: "" });
+  assert.deepEqual(deliveries, []);
+}
+for (const change of [{ attempt: threadId }, { brief: "" }, { reserve: null }, { startup: () => true }]) {
+  assert.throws(() => deliver(change));
+  assert.deepEqual(deliveries, []);
+}
+for (const send of [undefined, fail, () => false, () => 1, async () => true, async () => fail(),
+  request => { delete request.params.additionalContext; return true; }]) {
+  assert.throws(() => deliver({ send }), { message: "" });
+  assert.equal(invocations, 0);
+}
+assert.throws(() => read(direct, { advice: () => advice, send: () => true, ready: true }));
+for (const trace of [events, direct.toSpliced(3, 0, startup[1]), direct.toSpliced(5, 0, ...startup),
+  direct.with(0, { id: "stale", result: { turn } }), direct.toSpliced(3, 2)]) {
+  assert.throws(() => deliver({}, trace));
+  assert.equal(invocations, 0);
+}
+for (const change of [{ brief: brief + advice }, { reserve: () => false }, { tools: new Map() }]) {
+  assert.throws(() => deliver(change));
+  assert.equal(invocations, 0);
+}
+assert.throws(() => deliver({}, direct.toSpliced(-3, 1)));
+assert.throws(() => deliver({}, direct, { ...exit, wireComplete: false }));
+assert.equal(usage.state, "incomplete");
+console.log("ok   checked startup advice travels separately and cannot stand for native hook evidence");
+
 // Exercise raw source identity through the client's decoder. A bad completion
 // can withhold proof but cannot undo the earlier callback.
 const numeric = structuredClone(refused);
