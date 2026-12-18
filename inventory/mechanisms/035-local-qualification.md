@@ -5,7 +5,7 @@
   `tests/worker-reads.mjs`, `tests/worker-reads-test.mjs`,
   `tests/agent-tools-work.mjs`, `tests/worker-pilot.mjs`, `tests/worker-pilot-test.mjs`,
   `tests/worker-context.mjs`, `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`, `tests/worker-usage-test.mjs`,
-  `tests/worker-fixture-turn-test.mjs`,
+  `tests/worker-fixture-turn-test.mjs`, `tests/worker-setup.mjs`, `tests/worker-setup-test.mjs`,
   `tests/worker-batch.mjs`, `tests/worker-fixture.mjs`, `tests/worker-batch-test.mjs`, `tests/worker-guard.mjs`,
   `tests/worker-guard-test.mjs`, `tests/worker-startup.mjs`, `tests/worker-access.mjs`, `tests/worker-routes.mjs`,
   `tests/worker-object.mjs`, `tests/worker-tree-test.mjs`, `tests/worker-scope.mjs`, `tests/worker-executor.mjs`,
@@ -53,6 +53,7 @@
   watcher decision without scanning host processes. A final empty scope
   cannot establish voluntary restraint. For `adviser-remark` the isolated controller
   checks the pinned startup advice and local stop switch on a clean `main` checkout.
+  Only the guarded setup generates a private assignment naming the available tools instead of a shell.
   Bind edits and stop to the same fixture session before its guarded push.
   Match issue changes and exact refs to the
   controller's calls and verify them again after exit. The fixed inspector

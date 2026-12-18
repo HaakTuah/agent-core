@@ -193,9 +193,11 @@ export function witnessIssues(f, request, before, snapshot, active, guard) {
     };
     // Keep this off the protocol and its tools. Only a controller that has
     // verified the thread and all preflight checks may call start.
-    witness.bind = (attempt, send) => {
+    // Legacy file controls have no controller assignment.
+    const { brief } = f;
+    if (brief !== undefined) witness.bind = (attempt, send) => {
       check(session && !witness.start && f.name === "adviser-remark");
-      const { brief } = f, { advice } = session, { tools: handlers } = fixtureTools(tools);
+      const { advice } = session, { tools: handlers } = fixtureTools(tools);
       witness.start = (options, evidence) => run(previous => {
         const { threadId, reserve, ...extra } = options;
         check(!f.files.edited && same(extra, {}));
