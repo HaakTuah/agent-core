@@ -22,6 +22,7 @@ and `scripts/reading.mjs --check` (missing starts). Nothing checks placement yet
 **Tools are preferences** (#249). Follow owner choices and manifest "Tools" preferences among
 eligible sessions. Otherwise assign each duty at full quality for least expected total cost.
 "Builder" breaks cost ties only, else most past builds (`scripts/tools-read.mjs`, #481).
+Combined reviews including design use the revision row (`tasks/reviews.md`, point 1).
 
 - Check current capability, access, authority, usage and qualifications. One provider can cover
   all duties. Keep one accountable orchestrator. Compare providers for orchestration,

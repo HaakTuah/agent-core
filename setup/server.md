@@ -8,8 +8,9 @@ once.
 1. **A Linux server of the owner's own,** holding only the projects and what their agents need.
 2. **Login by the owner's SSH key only:** password and root login off, no other port open; the system's automatic
    security updates on.
-3. **An account for the agents** (such as `agents`), not in the `sudo` group: its one `sudo` rule is the test box's
-   (point 7). Use this account and point 6's where applicable, never the owner's own.
+3. **An account for the agents** (such as `agents`) for the launcher and at most one tool.
+   Keep every agent account out of the `sudo` group. Its only `sudo` rule runs the test box
+   (point 7). Never use the owner's account.
 4. **Its tools,** each installed as a program of its own, outside npm. Install Git, the chosen
    providers' clients and the tool that runs them side by side (`tasks/ways.md`). Before choosing
    a launcher, verify terms, plan eligibility, sign-in and automation permissions for that use,
@@ -19,20 +20,21 @@ once.
 5. **Its sign-ins, each with a spending limit.** Use each provider's own client and sign-in.
    Keep a fine-grained GitHub token for the project repositories only, with Contents, Pull requests
    and Issues set to read and write and nothing else, in Git's credential store or `gh`'s login.
-6. **Codex, if used here,** keeps its separate system account with the same instructions,
-   `node`, `npm` and `npx` wrappers and box rule as the agents' account. After testing,
+6. **Each additional tool, and always Codex if used,** gets its own system account.
+   Keep each tool's sign-in in its account alone. Give each the same instructions,
+   `node`, `npm` and `npx` wrappers and box rule as the agents' account. After testing Codex,
    document its command line or plug-in, authorised sign-in method and effort here (core archive 122).
 7. **The projects cloned** under the account using them, one folder each, and **the test box,** where every command that runs a
    project's code or packages runs (the agents' instructions below list them, where the agents read them); only Git,
    `gh` and the core's sync script, which uses Node's own modules and Git alone, run outside it (floor rule 18).
    It is rootless Podman (or Docker) under a user of its own (such as `box`), which holds no sign-in
-   and cannot read any agent's account, Codex's included, so even a way out of the container finds none. The agents'
+   and cannot read any agent's account, so even a way out of the container finds none. Each agent
    account hands it a copy of the clone without `.git`, through one `sudo` rule that runs the box's wrapper as that user
    and nothing else; the wrapper runs the command in a fresh container, with network only for installing packages,
    returns its output and removes the container. Nothing else comes back from the box, except, for a command that adds
    or updates a package, the project's package list and lock file, which the agent checks before committing; so no file
-   the box wrote can run on the host. Packages live only in the box, and the clone on the host holds none. On the
-   agents' account, `node`, `npm` and `npx` are wrappers that run them in the box, save the one command `node
+   the box wrote can run on the host. Packages live only in the box, and the clone on the host holds none. On each
+   agent account, `node`, `npm` and `npx` are wrappers that run them in the box, save the one command `node
    core/scripts/sync.mjs` (with a full SHA at most, and `NODE_OPTIONS` cleared), so no project script or package runs on
    the host by mistake and the instructions are not the only guard. Written and tested when the machine is set up.
 8. **The agents' instructions** (below) copied to where each tool reads its own at the start of every session there:
