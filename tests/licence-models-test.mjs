@@ -11,8 +11,6 @@ import path from "node:path";
 import { asOutput, done, entry, json, ok, run, write } from "../scripts/licence-scan-stage.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { weightsAddresses } from "../scripts/licence-models.mjs";
-import { scan } from "../scripts/licence-scan.mjs";
-import { gitExec } from "../scripts/git-entry.mjs";
 import { quick } from "../scripts/hostile.mjs";
 
 const DIGEST = "8ae759550a2e69d85937685b3cfbed78b5b18c2fecd8babd81f8a51856f3b015", WEIGHTS = "site/models/moss.gguf";
@@ -48,17 +46,20 @@ for (const [what, change, why] of [
 ]) { const f = run(change); ok(f.some((m) => why.test(m)) && mended(asOutput(f)), `fails on ${what}, each failure saying its mend`, f.join("\n") || "(it passed)"); }
 
 // (a tracked file of weights, against a base: added uncovered it fails; held so at the base it is reported)
-const asData = (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ name: "Moss small", kind: "data", licence: "Apache-2.0", ships: true, files: [WEIGHTS], notice: "Moss small." })(dir); };
+const asData = (file = WEIGHTS) => (dir) => {
+  write(file, "GGUF\u0000\u0001moss")(dir);
+  entry({ name: "Moss small", kind: "data", licence: "Apache-2.0", ships: true, files: [file], notice: "Moss small." })(dir);
+};
 {
-  const f = run(asData, nothing);
+  const f = run(asData(), nothing);
   ok(f.some((m) => /moss\.gguf holds a model's weights, and no entry of "kind": "model"/u.test(m)) && mended(asOutput(f)), "fails on weights a pull request adds that no entry of kind model covers, saying its mend", f.join("\n") || "(it passed)");
 }
 {
-  const f = run(nothing, asData);
+  const f = run(nothing, asData());
   ok(f.length === 0 && f.reports.some((r) => /moss\.gguf holds a model's weights.*stood so at the pull request's base/u.test(r)), "reports weights that stood so at the base, and passes", f.join("\n") || f.reports.join("\n"));
 }
 {
-  const f = run(asData);
+  const f = run(asData());
   ok(f.length === 0 && f.reports.some((r) => /no base to read it against/u.test(r)), "reports them where there is no base, and passes", f.join("\n") || f.reports.join("\n"));
 }
 {
@@ -71,25 +72,15 @@ const asData = (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ n
 }
 {
   // (weights changed in place are new weights: the base's file stood for the old ones only)
-  const f = run(write(WEIGHTS, "GGUF\u0000\u0002moss, retrained"), asData);
+  const f = run(write(WEIGHTS, "GGUF\u0000\u0002moss, retrained"), asData());
   ok(f.some((m) => /moss\.gguf holds a model's weights, and no entry of "kind": "model"/u.test(m)) && mended(asOutput(f)), "fails on weights changed in place at a path the base held without an entry of kind model, saying its mend", f.join("\n") || "(it passed)");
 }
-{
-  // Only the Git index and base need the colon path, which a Windows checkout cannot represent as a filename.
+if (process.platform === "win32") console.log("not run: standing uncovered weights at 0:moss.gguf: Git for Windows rejects the colon in that index path");
+else {
   const file = "0:moss.gguf";
-  let result;
-  const f = run(dir => {
-    const git = (args, input) => gitExec(args, { cwd: dir, input, encoding: "utf8" }).trim();
-    const blob = git(["hash-object", "-w", "--stdin"], "moss weights\n");
-    git(["-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", "100644", blob, file]);
-    const base = git(["write-tree"]);
-    result = scan({}, dir, [{ name: file, kind: "data" }], "audit.json", [], base);
-    git(["update-index", "--force-remove", "--", file]);
-  }, nothing);
-  const uncovered = m => m.startsWith(`${file} holds a model's weights`);
-  const failures = result?.failures ?? [], reports = result?.reports ?? [];
-  ok(!f.length && reports.some(m => uncovered(m) && m.includes("stood so at the pull request's base")) && !failures.some(uncovered),
-    "reports standing uncovered weights whose filename begins with a stage number and colon", [...f, ...failures, ...reports].join("\n"));
+  const f = run(nothing, asData(file));
+  ok(f.length === 0 && f.reports.some(m => m.startsWith(`${file} holds a model's weights`) && m.includes("stood so at the pull request's base")),
+    "reports standing uncovered weights whose filename begins with a stage number and colon", f.join("\n") || f.reports.join("\n"));
 }
 {
   // (weights the owner made carry the owner's terms alone, as rule 10 keeps the owner's own work)
