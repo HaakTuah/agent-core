@@ -414,6 +414,43 @@ ok(refused(report(...both)), "a filename cannot make a record without a setup co
 json(replayFile, replay);
 ok(refused(report(...one, ...one)) && refused(report("--revised", "../elsewhere")) && refused(report(...one, "--lists", tmp))
   && refused(build("R", ...line)) && refused(build("C", ...line, ...one)), "reject duplicate starts, paths, outside lists and incompatible names");
+// Two non-tip commits. Stop at unread evidence and never infer green from a lack of failures.
+const dir = path.join(folder, "A-13"), head = initial["A-13"], second = git(dir, "rev-parse", "HEAD");
+write(copyFile("A-13", "result"), "third\n");
+const reviewed = commit(dir, "follow-up");
+const success = { conclusion: "success" };
+function countsMatch(results, twice, green, firstGreen, outcomes) {
+  const calls = [];
+  const row = readReplay(dir, current, source, (_, sha) => {
+    calls.push(sha);
+    return results[calls.length - 1];
+  }, "check");
+  return calls.join() === [head, second].join() && row.twice === twice && row.green === green && row.firstGreen === firstGreen
+    && row.replayed?.map(r => r.outcome).join() === outcomes;
+}
+ok(countsMatch([[success, success], [success]], 0, 2, head, "green,green")
+  && countsMatch([[success, { conclusion: "failure" }], [success]], 1, 1, second, "failed,green")
+  && countsMatch([[{ conclusion: "skipped" }], []], 0, 0, null, "unknown,unknown")
+  && countsMatch([[success], null], null, null, null, "green,unknown"),
+  "read each head once, count only complete passes, keep the first and withhold partial totals");
+// A replacement on a reviewed commit must stay invisible, like one on the start in replay-setups-test.
+// These runs have identical counts and first pass. Both the checkout and Git must see the reviewed content.
+write(copyFile("A-13", "result"), "fix\n");
+const tip = commit(dir, "fix");
+git(dir, "replace", reviewed, second);
+const byContent = value => report(...both, "--check",
+  `git show HEAD:result | node -e "const read = f => require('fs').readFileSync(f, 'utf8').trim(), file = read('result'); process.exit(read(0) === file && ['initial','${value}'].includes(file) ? 0 : 1)"`);
+const atReview = byContent("third"), beforeReview = byContent("gold");
+git(dir, "replace", "-d", reviewed);
+ok([atReview, beforeReview].every(r => r.status === 0 && evidenceOf(r, "A-13") === `3 1 2 ${head} 2 2`),
+  "the checkout and check both use original content despite a replacement on the reviewed head", atReview.out);
+const recorded = (r, sha, result) => r.out.includes(`13 A replay ${sha} ${result}`);
+ok(recorded(atReview, reviewed, "green") && recorded(atReview, second, "failed")
+  && recorded(beforeReview, reviewed, "failed") && recorded(beforeReview, second, "green")
+  && [atReview, beforeReview].every(r => recorded(r, head, "green") && !r.out.includes(tip))
+  && !guide.includes(head) && !counted.out.includes(head),
+  "match exact observed revisions privately even when the totals and first green agree", beforeReview.out);
+
 const problem = () => { try { wavesOnMain(source, [start]); return ""; } catch (e) { return e.message; } };
 function badRecord(changes) {
   json(recordFile(start), { ...first, ...changes });
@@ -459,22 +496,4 @@ for (const name of ["A", "R", "A2"]) {
 const kept = build("R", "--setup", "14", "--revised", shared.start);
 ok(kept.status === 0 && fs.readFileSync(copyFile("R-14", reader), "utf8") === "shared\n"
   && fs.existsSync(copyFile("R-14", "hidden/kept.md")), "a disjoint reader patch allows R's own rule move", kept.out);
-// Two non-tip commits. Stop at unread evidence and never infer green from a lack of failures.
-const dir = path.join(folder, "A-13"), head = initial["A-13"], second = git(dir, "rev-parse", "HEAD");
-write(copyFile("A-13", "result"), "third\n");
-commit(dir, "follow-up");
-const success = { conclusion: "success" };
-function countsMatch(results, twice, green, firstGreen) {
-  const calls = [];
-  const row = readReplay(dir, current, source, (_, sha) => {
-    calls.push(sha);
-    return results[calls.length - 1];
-  }, "check");
-  return calls.join() === [head, second].join() && row.twice === twice && row.green === green && row.firstGreen === firstGreen;
-}
-ok(countsMatch([[success, success], [success]], 0, 2, head)
-  && countsMatch([[success, { conclusion: "failure" }], [success]], 1, 1, second)
-  && countsMatch([[{ conclusion: "skipped" }], []], 0, 0, null)
-  && countsMatch([[success], null], null, null, null),
-  "read each head once, count only complete passes, keep the first and withhold partial totals");
 done("the revised reading trial's setups");

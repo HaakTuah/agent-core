@@ -38,7 +38,7 @@ import path from "node:path";
 import { grid } from "./core-cost.mjs";
 import { timeOf } from "./moment.mjs";
 import { originalOf } from "./replay-attribution.mjs";
-import { checksOn } from "./review-checks.mjs";
+import { checksOn, failedOn } from "./review-checks.mjs";
 import { SHA } from "./review-stands.mjs";
 import { blockingOf, otherOf, postedKind, scoreOf } from "./review-comments.mjs";
 import { leadsOut, parseBounded } from "./guards.mjs";
@@ -218,11 +218,18 @@ function revisedRow(id, r) {
     first, ...[r.blocking, r.fixBlocking, r.rank, r.read].map(fmt), String(r.repeats ?? r.followUp ?? "-")];
 }
 
+function revisedEvidence(lines, id, row) {
+  const build = `${id} ${row.setup}`;
+  for (const { sha, outcome } of row.replayed) lines.push(`${build} replay ${sha} ${outcome}`);
+  if (row.snapshot) lines.push(`${build} session only: ${row.snapshot.line ?? "shared snapshot, usage unknown"}`);
+}
+
 function revisedReport(rows, staged) {
   const out = ["Revised setups. Descriptive observations only. No decision on feasibility or adoption.",
     "Tool, model and effort are recorded assignments. Effective settings, PR attribution and other controls are unverified.",
     "Checked counts replayed heads before the tip. Twice counts those that failed, green those that passed every run.",
-    "First green identifies the first such commit in replay order. Later commits alone show neither defects nor rework.",
+    "Receiver only. Match replay lines to the exact reviewed build and commit. Unobserved revisions remain unknown.",
+    "First green identifies the first pass in replay order. Later commits alone show neither defects nor rework.",
     "Blocking findings are shown separately for initial and fix reviews. Blind ranks show places, with 1 best.",
     "A dash means unknown. Snapshot counts cover one session only. Rule bytes estimate reading. Neither demonstrates subscription savings."];
   const pairs = [];
@@ -238,7 +245,7 @@ function revisedReport(rows, staged) {
     }
     for (const r of Object.values(line)) {
       table.push(revisedRow(id, r));
-      if (r.snapshot) pairs.push(`${id} ${r.setup} session only: ${r.snapshot.line ?? "shared snapshot, usage unknown"}`);
+      revisedEvidence(pairs, id, r);
     }
   }
   for (const [name, verdicts] of Object.entries(staged)) pairs.push(`Staged ${name}: ${JSON.stringify(verdicts)}`);
@@ -327,21 +334,20 @@ export const commitsOf = (dir, base, tip) => git(dir, ["rev-list", "--reverse", 
 const reviewFiles = (dir, round = "reviews") => { const at = path.join(dir, round);
   return fs.existsSync(at) ? fs.readdirSync(at).filter(f => f.endsWith(".md")).sort().map(name => ({ name, body: readOwn(path.join(at, name), { root: dir }) })) : []; };
 
-// Keep the first passing head for the receiver to compare with independent evidence.
+// The first pass need not be the submission that went to review.
 // A skipped or inconclusive run can escape the failure count without proving success.
 function replayChecks(commits, runsOf, revised) {
   if (!revised) return { twice: checksOn(commits, runsOf)?.failed ?? null };
-  let green = 0, firstGreen = null;
+  const replayed = [];
   const checks = checksOn(commits, sha => {
     const runs = runsOf(sha);
-    if (runs?.length && runs.every(run => run?.conclusion === "success")) {
-      green++;
-      firstGreen ??= sha;
-    }
+    const passed = runs?.length && runs.every(run => run?.conclusion === "success");
+    replayed.push({ sha, outcome: passed ? "green" : runs && failedOn(runs) ? "failed" : "unknown" });
     return runs;
   });
-  if (!checks) return { twice: null, checked: null, green: null, firstGreen: null };
-  return { twice: checks.failed, checked: checks.heads, green, firstGreen };
+  if (!checks) return { replayed, twice: null, checked: null, green: null, firstGreen: null };
+  const green = replayed.filter(r => r.outcome === "green");
+  return { replayed, twice: checks.failed, checked: checks.heads, green: green.length, firstGreen: green[0]?.sha ?? null };
 }
 
 /** One replay as its row: what it changed against what was merged (and the merged change's lines, `mergedLines`), the

@@ -128,7 +128,8 @@ arm during the block.
   malformed or repeated rank leaves the packet unranked. Preserve reproducible findings
   outside the frozen criteria separately without changing the measures or dropping blockers.
 - Checkpoint each attempt and judgment by digest with the receiver under the December
-  plan's disclosure limits. On recovery verify identity, isolation and remaining
+  plan's disclosure limits. Keep the full commit of each submission reviewed, including
+  fixes, privately with its build and packet digest. On recovery verify identity, isolation and remaining
   capacity for follow-up before resuming. Keep the recorded assignments and packet keys.
   Preserve missing and invalid observations as such.
 
@@ -142,12 +143,13 @@ regressions. Keep the December plan's separate staged measures including repeate
 verified execution. Report observed reading, uncertainty and confounders. Attribute only
 the combined changes under control. With assignment evidence alone, report its effect only.
 
-After judgments are sealed, use the revised `--read` observations to investigate work
-after a pass. Match the first green head to independent review and fix evidence by
-revision and requirement. Distinguish ordinary continuation, confirmed rework and
-defects missed despite a pass. Verify any claim of reliance against the builder's record.
-A replayed command cannot establish what the builder saw. Keep inconclusive links unknown
-and count each finding and each cost once across rounds.
+After judgments are sealed, the receiver privately matches each reviewed submission
+and fix to the revised `--read` observations by build, exact commit and requirement.
+The first green head can precede the reviewed work. The replay excludes the tip.
+For unobserved revisions use independent evidence for that exact revision or leave
+the outcome unknown. Separate ordinary continuation, confirmed rework and defects
+missed despite a pass. Verify reliance against the builder's record. A replay cannot
+establish what the builder saw. Count each finding and each cost once across rounds.
 
 Use observed total native tokens for comparable complete builder work including failed
 attempts and fixes where available. Separate cache, reviewers, judges, CI and elapsed time.
