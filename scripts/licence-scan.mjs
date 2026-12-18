@@ -85,7 +85,7 @@ const ASSET = new RegExp(
     "webm|mp4|mov|ogv|glb|gltf|fbx|blend|stl|wasm|pdf|csv|tsv|geojson|topojson|parquet|sqlite|db)$",
   "iu",
 );
-const PROSE_FILE = /\.(md|markdown|txt|rst|adoc)$/iu;
+export const PROSE_FILE = /\.(md|markdown|txt|rst|adoc)$/iu;
 const NOTICE = /\/\*!|@license|SPDX-License-Identifier|Copyright\s+(\(c\)|©|\d{4})|Permission is hereby granted|Licensed under the/iu;
 const EXACT = /^((?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*)@(\d+\.\d+\.\d+)$/iu;
 export const LOCKFILE = /(^|\/)(package-lock|npm-shrinkwrap)\.json$/iu;

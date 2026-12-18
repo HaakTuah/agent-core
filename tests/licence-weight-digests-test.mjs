@@ -45,10 +45,16 @@ const gitIn = dir => (args, input) => gitExec(args, { cwd: dir, input, encoding:
   const fails = f => pins(f) && mended(asOutput(f)) && !f.reports.length;
   const prose = run(write(notes, "Updated notes"), base(), true);
   ok(!prose.length && pins(prose.reports), "editing a nested README beside binary weights leaves all three standing reports", asOutput(prose));
+  for (const doc of ["CHANGELOG.md", "MODEL_CARD.md", "guide/README.adoc", "guide/Usage.RST", "README.txt"]) {
+    const added = run(write(path + doc, "Revised citations for this model.\n"), base(), true);
+    ok(!added.length && pins(added.reports), `adding ${doc} beside binary weights leaves all three standing reports`, asOutput(added));
+  }
   const explicit = run(write(notes, "Updated notes"), base("Fern notes", [path, notes]), true);
   ok(fails(explicit), "even a text README explicitly named by a model requires the pins", asOutput(explicit));
   for (const [what, name, content, before] of [
     ["changed binary weights", data, weights(2)], ["new extensionless data", path + "new", "1.5 -1.25 2"],
+    ["numeric text", path + "weights.txt", "1.5 -1.25 2"], ["a vocabulary", path + "tokens.txt", "fern\nreed\n"],
+    ["binary data in Markdown", path + "MODEL_CARD.md", weights(2)],
     ["a NUL in a README", notes, Buffer.from([0])], ["a binary replaced by prose", notes, "Fern", weights(1)],
     ["a non-UTF-8 README", notes, Buffer.from([255])], ["a README over 1 MiB", notes, "x".repeat((1 << 20) + 1)],
     ["a Git LFS pointer", notes, `version https://git-lfs.github.com/spec/v1\noid sha256:${hash(bytes)}\nsize ${bytes.length}\n`],
@@ -57,10 +63,13 @@ const gitIn = dir => (args, input) => gitExec(args, { cwd: dir, input, encoding:
     ok(fails(f), `${what} under a model folder requires all three pins`, asOutput(f));
   }
   // Git can hold a link or a non-UTF-8 path even when the checkout cannot represent it.
-  let linked, failed;
+  let executable, linked, failed;
   const f = run(dir => {
     const git = gitIn(dir), id = git(["rev-parse", `:0:${data}`]);
     const compare = () => check(loadConfig(join(dir, "licences.json")), dir, "HEAD").failures;
+    git(["update-index", "--add", "--cacheinfo", "100755", git(["rev-parse", `:0:${notes}`]), path + "guide.markdown"]);
+    executable = compare();
+    git(["read-tree", "HEAD"]);
     git(["update-index", "--cacheinfo", "120000", git(["rev-parse", `:0:${notes}`]), notes]);
     linked = compare();
     git(["read-tree", "HEAD"]);
@@ -68,6 +77,7 @@ const gitIn = dir => (args, input) => gitExec(args, { cwd: dir, input, encoding:
     failed = compare();
     git(["read-tree", "HEAD"]);
   }, base());
+  ok(executable && pins(executable) && mended(asOutput(executable)), "executable Markdown under a model folder requires all three pins", asOutput(executable ?? f));
   ok(linked && pins(linked) && mended(asOutput(linked)), "a staged README link is no proof of documentation even when its blob is unchanged", asOutput(linked ?? f));
   ok(failed && pins(failed) && mended(asOutput(failed)) && !f.length && pins(f.reports), "an undecodable Git listing removes standing even for an otherwise unchanged model", asOutput(failed ?? f));
   // Scale the actual Git buffer down to one byte below this fixture's output.

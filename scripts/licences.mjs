@@ -49,7 +49,7 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inProject, leadsOut, logged, noSignInWhole, opener, parseBounded, quotedAlone } from "./guards.mjs";
-import { blobAt, covers, licenceJsonAt, scan } from "./licence-scan.mjs";
+import { PROSE_FILE, blobAt, covers, licenceJsonAt, scan } from "./licence-scan.mjs";
 import { stoodAt, trackedIn, unnamedLocks } from "./licence-locks.mjs";
 import { acceptedList, yesFaults } from "./licence-yes.mjs";
 import { modelFaults, runsForUsers } from "./licence-models.mjs";
@@ -722,10 +722,11 @@ function auditEntries(root, audit) {
   return entries;
 }
 
-// A model folder can include documentation. Check both sides: even a README can replace a
-// binary, point at external content or be a link. Unrecognised payloads still require pins.
-function readmeChange(root, { file, before, after, from, to, status }, run) {
-  if (!/^README(?:\.(?:md|markdown|rst|txt))?$/iu.test(posix.basename(file))) return false;
+// The scanner's prose formats include plain text, which can also hold weights or a vocabulary.
+// For plain text require a README name. Check both sides in case prose replaces binary data.
+function documentationChange(root, { file, before, after, from, to, status }, run) {
+  const markup = PROSE_FILE.test(file) && !/\.txt$/iu.test(file);
+  if (!markup && !/^README(?:\.txt)?$/iu.test(posix.basename(file))) return false;
   const text = (mode, id) => {
     if (mode !== "100644") return false;
     const blob = run(["--no-replace-objects", "cat-file", "blob", id], { cwd: root, maxBuffer: 1 << 20, stdio: ["ignore", "pipe", "ignore"] });
@@ -749,7 +750,7 @@ export function modelChanges(root, base, run = gitExec) {
       const { file } = change;
       if (!covers(e, file)) return false;
       if (e.name === file || e.files.includes(file)) return true;
-      if (!docs.has(file)) docs.set(file, readmeChange(root, change, run));
+      if (!docs.has(file)) docs.set(file, documentationChange(root, change, run));
       return !docs.get(file);
     });
   } catch { return () => true; }
