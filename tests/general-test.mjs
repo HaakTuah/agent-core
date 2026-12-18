@@ -54,8 +54,9 @@ ok(r.status === 1 && r.out.includes("reports/2026-11-13-x.md:3"), "so does one i
 const prose = "Asked, he said yes.\n";
 const prefix = Buffer.from([0, 255, 10]);
 const media = Buffer.concat([prefix, Buffer.from(prose)]);
-r = words({ "reports/clip": prefix, "archive/note": prose }, {
-  ".gitattributes": "reports/* diff\n", "reports/new": media, "reports/clip": media,
+const clip = Buffer.concat([prefix, Buffer.alloc(4, 10)]); // Header beyond three lines of context.
+r = words({ "reports/clip": clip, "archive/note": prose }, {
+  ".gitattributes": "reports/* diff\n", "reports/new": media, "reports/clip": Buffer.concat([clip, Buffer.from(prose)]),
   "archive/note": media, "reports/moved": prose, "archive/empty": "",
   "reports/edge": Buffer.concat([Buffer.alloc(7999, 120), media])
 });
@@ -74,6 +75,26 @@ r = words({ "reports/é a.webm": `One.\0\n${prose}Old.\n` }, {
 ok(r.status === 1 && r.out.includes("FAIL reports/é a.webm:4:") && !r.out.includes("reports/é a.webm:2:")
   && r.out.includes("FAIL archive/plain:2:") && r.out.includes("FAIL archive/past:2:"),
   "an attribute, media suffix and NUL in UTF-8 leave new prose checked by line, as do invalid bytes without a NUL in the first 8000 bytes", r.out);
+// Keep gitCall's elapsed time at zero. A partial diff can look useful even with status zero.
+const cwd = path.join(tmp, `repo-${n}`);
+fs.writeFileSync(path.join(cwd, "cut.mjs"), `
+  import child from "node:child_process";
+  import { syncBuiltinESMExports } from "node:module";
+  Date.now = () => 0;
+  const run = child.spawnSync;
+  child.spawnSync = (cmd, args, opts) => {
+    if (cmd !== "git" || !args.includes("diff")) return run(cmd, args, opts);
+    if (opts.maxBuffer !== 256 * 1024 * 1024 || opts.timeout !== 5000) throw Error("wrong Git limits");
+    return { status: 0, error: { code: process.env.CUT }, stdout: "+++ b/reports/cut\\n@@ -0,0 +1 @@\\n+Then she did.\\n" };
+  };
+  syncBuiltinESMExports();
+`);
+for (const CUT of ["ENOBUFS", "ETIMEDOUT"]) {
+  const cut = spawnSync(process.execPath, ["--import", "./cut.mjs", script, "general.json", "--base", "HEAD^1"],
+    { cwd, env: { ...env, CUT }, encoding: "utf8" });
+  ok(cut.status === 1 && cut.stdout.includes("Git could not give the changes")
+    && !/reports\/cut|lines added under/u.test(cut.stdout) && mended(cut.stdout), `${CUT} refuses partial output at the declared Git limits`, cut.stdout + cut.stderr);
+}
 r = words({}, {}, true, { ...config, words: [{ ...config.words[1], added: [":(invalid)"] }] });
 ok(r.status === 1 && r.out.includes("Git could not give the changes") && mended(r.out),
   "a failed Git diff refuses the change with a mend", r.out);
