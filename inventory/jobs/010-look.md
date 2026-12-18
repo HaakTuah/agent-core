@@ -1,5 +1,5 @@
 - `scripts/look.mjs`, `scripts/look-kinds.mjs`, `scripts/look-pulls.mjs`, `scripts/look-checks.mjs`, `scripts/look-keep.mjs`, `scripts/look-host.mjs`,
-  `core-changes/capability-sources.mjs`, `core-changes/look-capabilities.mjs`, `tests/capability-sources.mjs`, `tests/look-capabilities-test.mjs`,
+  `core-changes/capability-sources.mjs`, `core-changes/look-capabilities.mjs`, `tests/look-capabilities-test.mjs`,
   `scripts/look-order.mjs`, `.github/workflows/look.yml`, `.github/workflows/own-look.yml`, `scripts/moment.mjs`, `scripts/pull-pages.mjs`,
   `scripts/stalled.mjs`, `tests/stalled-input-test.mjs`, `scripts/blind-sample.mjs`, `scripts/merge-wait.mjs`, `scripts/bug-age.mjs`, `scripts/review-sessions.mjs`, `scripts/stand-in-missed.mjs`: the scheduled look, once a day, keeps in issues what has stopped,
   what is due and what is overdue, the weekly comparison of provider changes in the core alone, the monthly state report and the month's blind sample. *Runs:* the runners on a
