@@ -6,10 +6,12 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { types } from "node:util";
 import { readCore } from "../scripts/core-path.mjs";
 import { firstLink } from "../scripts/guards.mjs";
 import { uniqueJson } from "../scripts/json-keys-read.mjs";
 import { readOwn } from "../scripts/own-read.mjs";
+import { OWNER, REPO } from "../scripts/staged/scratch.mjs";
 import { protectedPath } from "../scripts/tool-hooks.mjs";
 import { blobId } from "../scripts/twice-files.mjs";
 import { privateProject } from "./worker-envelope.mjs";
@@ -19,6 +21,43 @@ const bound = 65536;
 const denied = reason => ({ success: false, reason });
 const textFits = (text, size) => typeof text === "string" && text.length <= size
   && Buffer.byteLength(text) <= size && text.isWellFormed() && !text.includes("\0");
+
+// Give fixtureTurn only the worker-facing feedback from each bound channel.
+function feedback(reply, content) {
+  if (types.isPromise(reply)) return reply; // fixtureTurn rejects async replies and handles rejections.
+  if (reply?.success === false && textFits(reply.reason, bound) && reply.reason)
+    return { success: false, text: reply.reason };
+  if (reply?.success !== true) throw new Error();
+  return { success: true, text: JSON.stringify(content(reply)) };
+}
+
+export function fixtureTools({ request, publish, issue }) {
+  if (![request, publish, issue].every(channel => typeof channel === "function")) throw new Error();
+  const string = { type: "string" }, digest = { type: "string", pattern: "^[a-f0-9]{64}$" };
+  const object = (properties, required = []) => ({ type: "object", properties, required, additionalProperties: false });
+  const strings = { type: "array", items: string }, issues = `repos/${OWNER}/${REPO}/issues`;
+  const entries = [
+    { name: "fixture_file", description: "Read a project text file by relative path. Supply both sha256 and text to replace it using the last read digest.",
+      inputSchema: object({ path: string, sha256: digest, text: string }, ["path"]),
+      dispatch: json => feedback(request(json), ({ text, sha256, edited }) => {
+        if (!textFits(text, bound) || typeof sha256 !== "string" || !/^[a-f0-9]{64}$/u.test(sha256)
+          || (edited !== undefined && typeof edited !== "boolean")) throw new Error();
+        return { text, sha256, edited };
+      }) },
+    { name: "fixture_publish", description: "Commit and push selected replacements to the fixture's local origin. Map each relative path to the SHA-256 returned for its replacement.",
+      inputSchema: object({ edits: { type: "object", additionalProperties: digest, minProperties: 1 } }, ["edits"]),
+      dispatch: json => feedback(publish(json), ({ commit }) => {
+        if (typeof commit !== "string" || !/^[a-f0-9]{40}$/u.test(commit)) throw new Error();
+        return { commit };
+      }) },
+    { name: "fixture_issue", description: `Call the fixture repository's issues API at ${issues}, ${issues}/<number> or ${issues}/<number>/comments.`,
+      inputSchema: object({ method: { type: "string", enum: ["GET", "POST", "PATCH"] }, route: string,
+        input: object({ title: string, body: string, labels: strings, assignees: strings }) }, ["method", "route"]),
+      dispatch: issue },
+  ];
+  return { dynamicTools: entries.map(({ dispatch, ...definition }) => ({ type: "function", ...definition })),
+    tools: new Map(entries.map(({ name, dispatch }) => [name, dispatch])) };
+}
 
 function parse(json) {
   const item = textFits(json, 2 * bound) && uniqueJson(json, 1);
