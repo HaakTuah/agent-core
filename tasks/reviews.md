@@ -270,6 +270,13 @@ point 18). Each has its own purpose. A status can require a reading even on docs
    interactions with the new base. Confirm standing coverage briefly
    on the new pair of commits and fill gaps. Never reread unchanged work or rerun unchanged proof
    solely to refresh a record. A new effect needs the review in point 1.
+   - Fresh contexts can share a mistake. Distinguish changes of model or provider from changes
+     of method or evidence. Where a material assumption could mislead both writer and reader,
+     ask the assigned reader to derive the expected result independently or try a counterexample.
+     Test a consequential check with incorrect work it might pass and valid alternatives it
+     might reject. Prefer deterministic proof where decisive and use independent judgment
+     for the rest. A different model or provider may help where available and justified.
+     This adds no reader and works with one provider.
    - Before counting a reading, verify qualification, independence, scope, access and evidence
      against the actual launch and reply. Identify the tool, requested and observed model and effort
      separately (unknown where unseen), reproducible findings and limits. Keep sensitive details
@@ -287,7 +294,8 @@ point 18). Each has its own purpose. A status can require a reading even on docs
        where due (point 4).
    - Hold on missing or uncertain evidence, stale coverage or unresolved dissent.
      Verify the resolution before counting a replacement. Reason: a shared login can conceal
-     missing work. Held in part by `core/scripts/review-assessment.mjs` for the declarations.
+     missing work. Held in part by `core/scripts/review-assessment.mjs` for the declarations
+     and the reading test for delivery.
    - **One fallback reviewer a pull request** (#1134, #2649). Use one qualified fallback session
      for compatible gaps, continuing while it holds context. The one condition that changes it is
      a duty requiring independence from that reader. Give it to another fresh session. Keep

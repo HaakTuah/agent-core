@@ -78,11 +78,13 @@ for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
     handoff.includes(`"${principle}"`),
     `${prefix || "core itself"}: the guard against optimising a proxy reaches reviewers, builders and onward briefs`);
   for (const [kind, file, guard] of [["test", "tasks/test-writing.md", "runner variation"],
-    ["speed", "tasks/keeps-working.md", "costs shifted"]]) {
-    ok(["builder", "reviewer"].every(role =>
+    ["speed", "tasks/keeps-working.md", "costs shifted"],
+    ["experiment", planning, "scoring key"], ["planning", planning, "ordinary work"],
+    ["review", "tasks/reviews.md", "counterexample"]]) {
+    ok(readers.every(role =>
       reading(available, { role, kinds: [kind] }).task.some(t => t.file === file)) &&
       fs.readFileSync(path.join(dir, prefix, file), "utf8").includes(guard),
-      `${prefix || "core itself"}: ${kind} work and review reach the rule on ${guard}`);
+      `${prefix || "core itself"}: each role gets ${file} with “${guard}” for ${kind} tasks`);
   }
   ok(handoff.includes('"The work never waits"') && text.includes("**The work never waits"),
     `${prefix || "core itself"}: even a delegate without startup readings gets the limits of authority`);

@@ -1,8 +1,10 @@
 {
   "rule": "tasks/reviews.md: The fallback reviewer's brief",
   "behind": [
-    "#2649"
+    "#2649",
+    "#2697.16"
   ],
+  "moment": "task",
   "number": "findings; outcome: robust; rare harm",
-  "holder": "check: scripts/review-assessment.mjs, in part"
+  "holder": ["check: scripts/review-assessment.mjs, in part", "check: tests/reading-project-test.mjs, in part"]
 }
