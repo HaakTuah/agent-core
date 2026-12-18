@@ -52,7 +52,8 @@ import { inProject, leadsOut, logged, noSignInWhole, opener, parseBounded, quote
 import { blobAt, covers, licenceJsonAt, scan } from "./licence-scan.mjs";
 import { stoodAt, trackedIn, unnamedLocks } from "./licence-locks.mjs";
 import { acceptedList, yesFaults } from "./licence-yes.mjs";
-import { WEIGHTS, modelFaults, runsForUsers } from "./licence-models.mjs";
+import { modelFaults, runsForUsers } from "./licence-models.mjs";
+import { rawOf } from "./nit-fix.mjs";
 import { shapeFaults } from "./schemas.mjs";
 import { projectAt } from "./core-path.mjs";
 import { CORE_ROOT, ownText as ownFile, readOwn } from "./own-read.mjs";
@@ -721,18 +722,37 @@ function auditEntries(root, audit) {
   return entries;
 }
 
-// Compare literal Git names, never audit text as pathspecs. A rename changes both names.
-function changedFiles(root, base) {
+// A model folder can include documentation. Check both sides: even a README can replace a
+// binary, point at external content or be a link. Unrecognised payloads still require pins.
+function readmeChange(root, { file, before, after, from, to, status }, run) {
+  if (!/^README(?:\.(?:md|markdown|rst|txt))?$/iu.test(posix.basename(file))) return false;
+  const text = (mode, id) => {
+    if (mode !== "100644") return false;
+    const blob = run(["--no-replace-objects", "cat-file", "blob", id], { cwd: root, maxBuffer: 1 << 20, stdio: ["ignore", "pipe", "ignore"] });
+    const value = new TextDecoder("utf-8", { fatal: true }).decode(blob);
+    return !/(?![\t\n\r])\p{Cc}|^oid sha256:/mu.test(value);
+  };
   try {
-    const names = gitExec(["--no-replace-objects", "diff", "--cached", "--name-only", "--no-renames", "--relative", "--ignore-submodules=none", "-z", "--end-of-options", base, "--"],
-      { cwd: root, maxBuffer: 64 << 20, stdio: ["ignore", "pipe", "ignore"] });
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(names).split("\0").filter(Boolean);
-  } catch { return null; }
+    return (status === "A" || text(before, from)) && (status === "D" || text(after, to));
+  } catch { return false; }
 }
 
-// An exact file can be weights even without a recognised suffix. A folder can also hold unrelated files.
-function changesModel(e, file) {
-  return e.name === file || (Array.isArray(e.files) && e.files.includes(file)) || (WEIGHTS.test(file) && covers(e, file));
+// Compare literal Git names, never audit text as pathspecs. A rename changes both names.
+export function modelChanges(root, base, run = gitExec) {
+  try {
+    const listing = run(["--no-replace-objects", "diff", "--cached", "--raw", "--no-abbrev", "--no-renames", "--relative", "--ignore-submodules=none", "-z", "--end-of-options", base, "--"],
+      { cwd: root, maxBuffer: 64 << 20, stdio: ["ignore", "pipe", "ignore"] });
+    const changes = rawOf(new TextDecoder("utf-8", { fatal: true }).decode(listing));
+    if (changes.some(c => c.status === "?" || !c.file)) return () => true;
+    const docs = new Map();
+    return e => changes.some(change => {
+      const { file } = change;
+      if (!covers(e, file)) return false;
+      if (e.name === file || e.files.includes(file)) return true;
+      if (!docs.has(file)) docs.set(file, readmeChange(root, change, run));
+      return !docs.get(file);
+    });
+  } catch { return () => true; }
 }
 
 // (an entry held at the base as it stands: the same name, version and licence; and, as `stood`, one the base held
@@ -751,8 +771,8 @@ function heldInAudit(root, base, baseAudit, audit) {
       whole = new Set(Array.isArray(entries) ? entries.map(b => JSON.stringify(b)) : []);
     }
     if (!whole.has(JSON.stringify(e))) return false;
-    if (changed === undefined) changed = changedFiles(root, base);
-    stood.set(e, changed !== null && !changed.some(file => changesModel(e, file)));
+    changed ??= modelChanges(root, base);
+    stood.set(e, !changed(e));
     return stood.get(e);
   };
   return held;
