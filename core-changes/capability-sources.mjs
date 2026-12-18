@@ -25,7 +25,10 @@ function content(name, text) {
         typeof release.body === "string" && release.body.trim()) return JSON.stringify([release.tag_name, release.body]);
   } else if (name === "codex" || name === "kiro") {
     const first = text.indexOf("<item>");
-    if (first > 0 && text.includes("<rss ") && text.includes("</item>", first) && text.endsWith("</rss>"))
+    // Accept the two publishers' RSS 2.0 profiles only. A changed envelope needs a fresh look.
+    const root = text.replace(/^<\?xml version="1\.0" encoding="UTF-8"\?>\s*/u, "").split(">", 1)[0];
+    if (/^<rss version="2\.0"(?: xmlns:[a-z]+="[^"<>]+")*$/u.test(root) &&
+        first > 0 && text.includes("</item>", first) && text.endsWith("</rss>"))
       return text.slice(first);
   } else {
     const at = text.indexOf("# " + headings[name] + "\n");

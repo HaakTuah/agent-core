@@ -14,6 +14,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - the core's weekly capability sources (`core-changes/capability-sources.mjs`). Fixed public
      addresses, no credentials or redirects, 4.5 s per request. Decoded limits: 8 MiB for the
      combined changelog feed, 3 MiB for each long Markdown changelog and 1 MiB otherwise.
+     Only RSS 2.0 feeds supply item digests. Unknown versions leave an observation gap.
      Only a digest survives. The scheduled look's own issue record (`core-changes/look-capabilities.mjs`):
      65,536 characters, fixed source names, SHA-256 digests and UTC dates through today.
      Hostile tests: `tests/look-capabilities-test.mjs`.

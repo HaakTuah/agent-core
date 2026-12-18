@@ -1,6 +1,6 @@
 {
   "baseline": ".github/shape-baseline.json",
-  "code": ["scripts"],
+  "code": ["scripts", "core-changes"],
   "tests": ["tests/*-test.mjs"],
   "processes": ["scripts/check-runs.mjs"],
   "select": {
@@ -9,7 +9,7 @@
   },
   "wait": 1200,
   "systems": {
-    "tools": { "domain": "tools", "paths": ["scripts/", "tests/"] }
+    "tools": { "domain": "tools", "paths": ["scripts/", "tests/", "core-changes/"] }
   },
   "suites": {
     "suites-kit-core-licences": { "linux": 240 },

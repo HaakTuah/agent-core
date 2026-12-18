@@ -49,7 +49,7 @@ export const updating = (issue, body, requeue = null) => {
   return { body, ...(labels ? { labels } : {}) };
 };
 
-function write(method, route, payload) {
+function send(method, route, payload) {
   const r = spawnSync("gh", ["api", "-X", method, route, "--input", "-"], { input: JSON.stringify(payload), encoding: "utf8", maxBuffer: 1 << 24 });
   if (r.status !== 0) throw new Error(`GitHub refused ${method} ${route.replace(/^repos\/[^/]+\/[^/]+\//, "")}`);
   return r.stdout ? parseBounded(r.stdout) : {};
@@ -57,7 +57,7 @@ function write(method, route, payload) {
 
 // The state label of an issue the look keeps and still holds open, kept to what its reader says of the owner: what
 // was done, as lines for the look's summary.
-function relabel({ repo, issue, finding, dry }) {
+function relabel({ repo, issue, finding, dry }, write) {
   if (typeof finding.owner !== "boolean" || !issue || finding.what === null || finding.unread) return [];
   const labels = relabelled(issue.labels, finding.owner);
   if (!labels) return [];
@@ -134,31 +134,34 @@ export function toFolder(ctx, reach, findings, { reportTitle, reportFile, monthl
 }
 
 // Closes an issue the look keeps, with a comment that says why.
-function closeIssue(repo, number, why) {
+function closeIssue(repo, number, why, write) {
   write("POST", `repos/${repo}/issues/${number}/comments`, { body: `From the scheduled look: ${why}\n\n${SIGNED}` });
   write("PATCH", `repos/${repo}/issues/${number}`, { state: "closed", state_reason: "completed" });
 }
 
 // What is done with one kind's issue (plan()), said in `did` and, save with --dry, written.
-function act({ repo, owner, dry }, did, title, body, issue, unread, { closes = true, labels = LABELS, requeue = null } = {}) {
+function act({ repo, owner, dry }, write, did, title, body, issue, unread, { closes = true, labels = LABELS, requeue = null } = {}) {
   const step = plan(body, issue, unread);
   const shown = step === "close" && !closes ? "nothing" : step;
   did.push(`${title}: ${unread ? `not read (${unread})` : shown}${issue ? ` (#${issue.number})` : ""}`);
   if (dry || shown === "nothing") return;
   try {
     // (an owner GitHub will not let be assigned here leaves the issue unassigned, never unopened)
-    if (shown === "open") try { write("POST", `repos/${repo}/issues`, { title, body, labels, assignees: owner ? [owner] : [] }); } catch { write("POST", `repos/${repo}/issues`, { title, body, labels }); }
+    if (shown === "open") try { write("POST", `repos/${repo}/issues`, { title, body, labels, assignees: owner ? [owner] : [] }); }
+    catch (e) {
+      if (!owner) throw e;
+      write("POST", `repos/${repo}/issues`, { title, body, labels });
+    }
     else if (shown === "update") write("PATCH", `repos/${repo}/issues/${issue.number}`, updating(issue, body, requeue));
     else if (shown === "reopen") write("PATCH", `repos/${repo}/issues/${issue.number}`, reopening(issue, body, labels.includes(OWNERS)));
-    else if (shown === "close") closeIssue(repo, issue.number, "nothing of this stands today, so this closes; it opens again if it comes back.");
+    else if (shown === "close") closeIssue(repo, issue.number, "nothing of this stands today, so this closes; it opens again if it comes back.", write);
   } catch (e) { did.push(`  ${e.message}`); }
 }
 
 // The record, written last: a closed issue of its own. With the last run, when the look last looked the packages up
 // (`looked`) and last read the host (`hostRead`), which steps 600 and 820 read (step-checks-host.mjs).
-// The core alone also keeps its weekly comparisons here (look-capabilities.mjs).
-export const recordBody = ({ at, carrier, looked = null, hostRead = null, capabilities = "" }) => `The scheduled look's own record (\`core/scripts/look.mjs\`): when it last ran, so that the next run says where one was missed. Nothing to do here; it stays closed.\n\nLast run: ${at} (${carrier}).\n${looked ? `Packages looked up: ${looked}.\n` : ""}${hostRead ? `Host read: ${hostRead}.\n` : ""}${capabilities}`;
-function writeRecord(ctx, record, did) {
+export const recordBody = ({ at, carrier, looked = null, hostRead = null }) => `The scheduled look's own record (\`core/scripts/look.mjs\`): when it last ran, so that the next run says where one was missed. Nothing to do here; it stays closed.\n\nLast run: ${at} (${carrier}).\n${looked ? `Packages looked up: ${looked}.\n` : ""}${hostRead ? `Host read: ${hostRead}.\n` : ""}`;
+function writeRecord(ctx, record, did, write) {
   const { repo, dry } = ctx;
   const body = recordBody(ctx);
   if (!dry) {
@@ -171,16 +174,16 @@ function writeRecord(ctx, record, did) {
 
 // Where issues can be read and written: each kind's issue opened, updated, reopened or closed, the state report
 // opened, the record written, and what was done said.
-export function keepIssues(ctx, kept, record, findings, { reportTitle, monthly }) {
+export function keepIssues(ctx, kept, record, findings, { reportTitle, monthly }, write = send) {
   const { repo, dry, carrier, at, say } = ctx;
   const did = [];
   // (an older twin of an issue it keeps, left by two runs at once, is closed: never a second issue for the same thing)
   for (const t of kept.twins ?? []) {
     did.push(`a second issue of the same thing: closed (#${t.number})`);
-    if (!dry) try { closeIssue(repo, t.number, "another issue of the look's holds this same thing, so this one closes."); } catch (e) { did.push(`  ${e.message}`); }
+    if (!dry) try { closeIssue(repo, t.number, "another issue of the look's holds this same thing, so this one closes.", write); } catch (e) { did.push(`  ${e.message}`); }
   }
-  for (const f of findings) { act(f.unassigned ? { ...ctx, owner: null } : ctx, did, f.title, f.what === null ? null : text(f.what, carrier), kept.get(f.title) ?? null, f.unread, { closes: f.title !== TITLES.missed, labels: labelsFor(f.owner), requeue: f.requeue }); did.push(...relabel({ repo, issue: kept.get(f.title), finding: f, dry })); }
-  if (monthly) act(ctx, did, reportTitle, text(monthly, carrier), null, null);
-  writeRecord(ctx, record, did);
+  for (const f of findings) { act(f.unassigned ? { ...ctx, owner: null } : ctx, write, did, f.title, f.what === null ? null : text(f.what, carrier), kept.get(f.title) ?? null, f.unread, { closes: f.title !== TITLES.missed, labels: labelsFor(f.owner), requeue: f.requeue }); did.push(...relabel({ repo, issue: kept.get(f.title), finding: f, dry }, write)); }
+  if (monthly) act(ctx, write, did, reportTitle, text(monthly, carrier), null, null);
+  writeRecord(ctx, record, did, write);
   say(`The scheduled look in ${repo}, ${at}${dry ? " (dry: nothing written)" : ""}:\n${did.map(d => `- ${d}`).join("\n")}`);
 }

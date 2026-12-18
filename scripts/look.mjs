@@ -261,10 +261,11 @@ function monthlyOf({ repo, owner, manifest, at, scripts, pulls }, reach, kept, s
 }
 
 // Neither the provider list nor its weekly comparison travels to a project.
-export async function capabilities(ctx, kept, record, load = () => import("../core-changes/capability-sources.mjs")) {
-  if (ctx.repo !== CORE || ctx.manifest !== null || !coreItself()) return [];
+export async function capabilities(ctx, kept, load = () => import("../core-changes/capability-sources.mjs")) {
+  if (ctx.repo?.toLowerCase() !== CORE.toLowerCase() || ctx.manifest !== null || !coreItself()) return [];
+  if (!ctx.job && !ctx.dry) return [];
   const { compareWeek } = await import("../core-changes/look-capabilities.mjs");
-  return compareWeek(ctx, kept, record, await load());
+  return compareWeek(ctx, kept, await load());
 }
 
 async function main(args) {
@@ -299,7 +300,7 @@ async function main(args) {
 
   // what is done with each
   if (!reach.yes) { toFolder(ctx, reach, findings, report); return 0; }
-  findings.push(...await capabilities(ctx, kept, record));
+  findings.push(...await capabilities(ctx, kept));
   keepIssues(ctx, kept, record, findings, report);
   return 0;
 }
