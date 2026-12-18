@@ -53,7 +53,12 @@ const read = { type: "readOnly", networkAccess: false };
 const disabled = { method: "remoteControl/status/changed", params: {
   installationId: "fixture", serverName: "test", environmentId: null, status: "disabled",
 } };
-const warning = { method: "configWarning", params: { summary: "Could not use bubblewrap for sandboxing", details: null } };
+const warning = { method: "configWarning", params: {
+  summary: "Codex could not find bubblewrap on PATH. Install bubblewrap with your OS package manager. "
+    + "See the sandbox prerequisites: https://developers.openai.com/codex/concepts/sandboxing#prerequisites. "
+    + "Codex will use the bundled bubblewrap in the meantime.",
+  details: null,
+} };
 const kit = [];
 for (const [event, groups] of Object.entries(JSON.parse(codexTemplate).hooks))
   for (const group of groups) for (const { command, timeout } of group.hooks)
@@ -124,7 +129,9 @@ function startReplay(finish, notice = disabled, send = () => {}) {
   messages.slice(1).forEach(quiet);
   assert.deepEqual(observed, { ...done, sandboxWarning: "unknown" });
   assert.throws(() => startReplay(assert.fail, warning)(warning));
-  for (const summary of ["<tag>", "../private", "Hooks disabled for this project", "unknown"])
+  for (const summary of ["<tag>", "../private", "Hooks disabled for this project", "unknown",
+    "Project configuration disabled because bubblewrap could not provide sandboxing.",
+    warning.params.summary + " Project configuration disabled."])
     assert.throws(() => startReplay(assert.fail, { ...warning, params: { summary, details: null } }));
 }
 

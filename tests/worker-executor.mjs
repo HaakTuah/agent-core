@@ -37,10 +37,11 @@ function startupNotice(message, seen) {
     check(typeof installationId === "string" && typeof serverName === "string"
       && sameServerMessage(message, { method, params: { installationId, serverName, status: "disabled", environmentId: null } }));
   } else {
-    const { summary } = params;
-    check(method === "configWarning" && typeof summary === "string"
-      && sameServerMessage(message, { method, params: { summary, details: null } }));
-    check(["could not", "bubblewrap", "sandboxing"].every(word => summary.toLowerCase().includes(word)));
+    // Only the observed fallback notice. A broader match could hide disabled project settings.
+    const summary = "Codex could not find bubblewrap on PATH. Install bubblewrap with your OS package manager. "
+      + "See the sandbox prerequisites: https://developers.openai.com/codex/concepts/sandboxing#prerequisites. "
+      + "Codex will use the bundled bubblewrap in the meantime.";
+    check(sameServerMessage(message, { method: "configWarning", params: { summary, details: null } }));
   }
   seen.add(method);
 }
