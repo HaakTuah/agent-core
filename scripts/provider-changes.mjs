@@ -5,6 +5,8 @@ import { gitSync } from "./git-entry.mjs";
 import { MIB } from "./own-read.mjs";
 import { inBare, past } from "./releases.mjs";
 import { table } from "./tools-offer.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const OFFER = "core-changes/tools.md";
 const PART = /^tools\/[a-z0-9][a-z0-9-]{0,63}\.md$/u;
