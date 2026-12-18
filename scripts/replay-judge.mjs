@@ -58,10 +58,11 @@ function rankOf(text, letters) {
   return out;
 }
 
-// Count declarations before parsing so a malformed correction cannot leave an earlier ranking in force.
+// Count a leading Rank label even after list numbers or punctuation. Only a plain or
+// balanced bold label can award places. A mention inside an explanation is not a label.
 function soleRank(lines) {
-  const declarations = lines.filter(line => /^\s*(?:\*\*)?Rank(?:\*\*)?\s*:/iu.test(line));
-  return declarations.length === 1 ? RANK.exec(declarations[0]) : null;
+  const declarations = lines.filter(line => /^\P{L}*Rank[\s*_`~]*:/iu.test(line));
+  return declarations.length === 1 ? /^\s*(?:Rank:|\*\*Rank:\*\*)[ \t]+(\S.*)$/u.exec(declarations[0]) : null;
 }
 
 /** The judge's verdict for the packet whose key has the letters `letters`: { rank, guesses }, `rank` { letter: place }

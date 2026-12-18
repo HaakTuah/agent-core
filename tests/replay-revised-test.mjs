@@ -324,6 +324,20 @@ const ambiguous = report(...both);
 ok(ambiguous.status === 0 && ambiguous.out.includes("13 R against A: recorded labels match. R minus A: twice -, blocking +3, fix blocking -2. Blind rank (R/A): -/-")
   && ambiguous.out.includes("Blind rank (A2/A): 1/1") && ambiguous.out.includes("Blind rank (R/A): 3/1") && !ambiguous.out.includes("Unexpected finding"),
   "contradictory verdict leaves only that packet unranked, keeping other measures and explained ties", ambiguous.out);
+write(pairVerdict, "Rank: U, V\nCorrection after checking the requirement:\n- **Rank:** V, U\n");
+const corrected = report(...both);
+ok(corrected.status === 0 && corrected.out.includes("blocking +3, fix blocking -2. Blind rank (R/A): -/-")
+  && corrected.out.includes("Blind rank (R/A): 3/1"), "a list correction also withholds only the disputed packet's places", corrected.out);
+for (const label of ["1. Rank:", "*Rank:*", "> **Rank:**", "- **Rank:**", "**Rank:", "Rank:**"]) {
+  const line = `${label} V, U`;
+  write(pairVerdict, line);
+  ok(blindIn(folder, true)["13"]?.rank === null, `unsupported declaration ${label} earns no rank on its own`);
+  write(pairVerdict, `${line}\nRank: U, V`);
+  ok(blindIn(folder, true)["13"]?.rank === null, `count ${label} when checking for conflicting declarations`);
+}
+write(pairVerdict, "Rank: U = V\n- Reason for this rank: green and gold both satisfy the requirement.\n");
+const explained = blindIn(folder, true)["13"]?.rank;
+ok(explained?.U === 1 && explained.V === 1, "a list explaining a rank leaves the tie intact");
 for (const bad of ["Rank:", "Rank: V, U", "Rank:U, V", "**Rank:** X, Y", "**Rank**: U, V", "rank : U, V"]) {
   write(pairVerdict, `${bad}\nRank: V, U\n`);
   ok(blindIn(folder, true)["13"]?.rank === null, `a second ranking cannot rescue or repeat ${bad}`);
