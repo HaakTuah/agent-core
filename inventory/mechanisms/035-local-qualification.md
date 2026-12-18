@@ -23,8 +23,9 @@
   A second fixed Node process runs the stand-in. Its stdin and stdout carry bounded JSON through
   preflight and the turn. Unit tests also use in-memory streams to inject faults.
   Both processes must close before fixture cleanup.
-  The controller checks assignment, activity, usage, completion and idle on that thread. For relay it checks a simulated
-  stamp request, response and receipt echo without executing a tool.
+  The controller checks assignment, activity, usage, completion and idle on that thread.
+  For relay it binds a private stamp reply to the call and reader receipt and checks the
+  stand-in's echo in the action and final answer. No tool runs.
   The batch also checks package availability, project
   identity, per-child receipts, clean exits and sealed fixtures without a model or verdicts.
   On Linux the optional isolation check uses bubblewrap and procfs to compare the fixed

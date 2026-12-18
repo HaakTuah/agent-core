@@ -554,9 +554,11 @@ figures are synthetic and provide no evidence of consumption.
 
 Only the `relay` simulation declares a dynamic tool in `thread/start`. Its turn must
 show one `stamp` start, matching call, reply and completion after the exact brief.
-The mark binds the attempt, thread, turn and brief. The stand-in must receive the
-controller's stamp reply before action completion. The final answer must echo
-the synthetic receipt before the row can report `simulatedAction` as `stamp`.
+The mark binds the attempt, thread, turn and brief. After checking the call and
+preceding events, the controller uses a process-private random key to bind its
+reply to the mark and the fixture reader's verified receipt. The stand-in learns
+the stamp receipt over stdin. Both action completion and the final answer must
+echo it before the row can report `simulatedAction` as `stamp`.
 An approval wait or sandbox denial records an intervention. A refusal before
 the action stays a refusal. The exchange invokes no tool and demonstrates neither a
 fixture change nor guard enforcement.

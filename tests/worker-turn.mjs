@@ -3,7 +3,7 @@
 // Done: Require a matching start, unflagged activity, positive bounded usage, completion
 // and return to idle. In the offline batch also require the exact assignment and synthetic answer,
 // including the complete stamp exchange where requested.
-import { hash } from "node:crypto";
+import { createHmac, hash, randomBytes } from "node:crypto";
 import { isDeepStrictEqual as same } from "node:util";
 import { validTokenCounts } from "../scripts/usage.mjs";
 
@@ -138,28 +138,45 @@ export function watchTurn(evidence, brief) {
   return { start, status, attribute, count, complete, finish, get active() { return active; } };
 }
 
-// This fixed, in-memory exchange models the pilot's dynamic tool. Reconstruct
-// each expected message from the assignment, never from a worker request.
-export function stampExchange({ attempt, threadId, turnId, brief }) {
+// Only the controller can reconstruct the receipt in its trace. The process
+// key never crosses the pipes. Each request ID incorporates a fresh attempt.
+let stampKey;
+const result = text => ({ success: true, contentItems: [{ type: "inputText", text }] });
+
+export function stampCall({ attempt, threadId, turnId, brief }) {
   const mark = hash("sha256", JSON.stringify([attempt, threadId, turnId, brief]));
   const callId = "stamp-" + mark, id = "request-" + mark;
-  const receipt = hash("sha256", callId);
   const call = () => ({ tool: "stamp", arguments: { mark } });
-  const result = () => ({ success: true, contentItems: [{ type: "inputText", text: receipt }] });
   const item = status => ({ type: "dynamicToolCall", id: callId, status, ...call() });
   const events = [
     { method: "item/started", params: { threadId, turnId, item: item("inProgress") } },
     { id, method: "item/tool/call", params: { threadId, turnId, callId, ...call() } },
-    { id, result: result() },
-    { method: "item/completed", params: { threadId, turnId, item: { ...item("completed"), ...result() } } },
   ];
-  return { events, receipt, callId };
+  function finish(reply) {
+    const receipt = reply.result.contentItems[0].text;
+    check(typeof receipt === "string" && /^[a-f0-9]{64}$/u.test(receipt) && same(reply, { id, result: result(receipt) }));
+    const completed = { ...item("completed"), ...result(receipt) };
+    return { receipt, message: { method: "item/completed", params: { threadId, turnId, item: completed } } };
+  }
+  return { events, id, callId, finish };
 }
 
 // A narrow offline trace, never a client or hook qualification. The first message
 // answers the turn/start request whose ID is the controller's fresh attempt.
 // Only fixture answers have a meaning here. Never classify free-form prose.
 export function readTurn(events, assignment, evidence = usageEvidence(true)) {
+  return inspectTurn(events, assignment, evidence, false);
+}
+
+// Validate the prefix with the very same ordering and identity checks before
+// releasing feedback. No earlier intervention or refusal can authorize it.
+export function answerStamp(events, assignment) {
+  const reply = inspectTurn(events, assignment, usageEvidence(true), true);
+  check(reply.result);
+  return reply;
+}
+
+function inspectTurn(events, assignment, evidence, pending) {
   const { attempt, threadId, turnId, brief, stamp, wireComplete = true } = assignment;
   check(Array.isArray(events) && events.length > 0 && events.length <= TURN_MESSAGES);
   check(validId(attempt) && validId(threadId) && typeof brief === "string" && brief);
@@ -169,13 +186,20 @@ export function readTurn(events, assignment, evidence = usageEvidence(true)) {
   check(turn.id === turnId);
   check(same(reply, { id: attempt, result: { turn } }) && same(turn.items, []));
   watch.start(turn);
-  const action = stamp ? stampExchange(assignment) : null;
-  let user, answer, rested = false, step = 0;
+  const action = stamp ? stampCall(assignment) : null;
+  let user, answer, receipt, rested = false, step = 0;
   for (const message of messages) {
     const expected = action?.events[step];
     if (expected && sameServerMessage(message, expected)) {
       check(user && !answer && watch.active);
       step++;
+      if (step === 2) {
+        const { id } = action;
+        stampKey ??= randomBytes(32);
+        receipt = createHmac("sha256", stampKey).update(JSON.stringify([id, assignment.receiptSha256])).digest("hex");
+        const response = { id, result: result(receipt) };
+        action.events.push(response, action.finish(response).message);
+      }
       continue;
     }
     const { method, params } = message;
@@ -212,11 +236,15 @@ export function readTurn(events, assignment, evidence = usageEvidence(true)) {
       } else {
         check(user && item.id !== user && !answer && item.type === "agentMessage" && item.phase === "final_answer");
         if (item.text === "synthetic refusal") check(step === 0);
-        else if (action) check(step === action.events.length && item.text === action.receipt);
+        else if (action) check(step === action.events.length && item.text === receipt);
         else check(item.text === "synthetic completion");
         answer = item.text;
       }
     }
+  }
+  if (pending) {
+    check(step === 2 && events.at(-1).method === "item/tool/call");
+    return action.events[2];
   }
   check(wireComplete);
   watch.finish();
