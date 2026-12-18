@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ghStandIn, root, scratchEnv, scratchRepositories, tally } from "../scripts/scratch-core.mjs";
 import { MAIN_REF, applySetup, wavesOnMain } from "../scripts/replay-start.mjs";
-import { readMode, replaysIn } from "../scripts/replay-read.mjs";
+import { blindIn, readMode, replaysIn } from "../scripts/replay-read.mjs";
 import { cloneReplay, namedSetup } from "../scripts/replay.mjs";
 import { recordFrom, keyFrom, sha256 } from "../scripts/replay-record.mjs";
 import { faultsFrom, stagedFrom } from "../scripts/replay-results.mjs";
@@ -305,6 +305,51 @@ const ranksOf = id => `Blind rank (R/A): ${ranks.get(`R-${id}`)}/${ranks.get(`A-
 ok(observed.out.includes(`13 R against A: recorded labels match. R minus A: twice -1, blocking +3, fix blocking -2. ${ranksOf("13")}`)
   && observed.out.includes(`line-12 R against A: recorded labels match. R minus A: twice 0, blocking -, fix blocking -. ${ranksOf("line-12")}`)
   && comparison < observed.out.indexOf("R minus A"), "compare each revised start against its own current assignment after repeats", observed.out);
+// Give the judge only the common brief, never the receiver's instructions or keys.
+const guide = issued.out.split("For the judge:\n")[1] ?? "";
+ok(["same requirements", "valid alternatives", "reproduce", "separately", "recognise", "one Rank:"].every(term => guide.includes(term))
+  && !/blind-key|merged|setup|revised|\b(?:A2?|R)\b|Guess /u.test(guide) && !guide.includes(folder),
+  "the judge gets outcome and recognition guidance without treatment clues", guide);
+const pairVerdict = path.join(packets, "13/verdict.md"), repeatVerdict = path.join(packets, "line-12/verdict.md");
+const savedPair = fs.readFileSync(pairVerdict), savedRepeat = fs.readFileSync(repeatVerdict);
+write(pairVerdict, "Rank: U, V\r\nCorrection after checking the requirement:\r\n **Rank:** V, U\r\n");
+const repeatKey = read(path.join(keys, "line-12.json"));
+const letter = setup => Object.keys(repeatKey).find(l => repeatKey[l] === setup);
+write(repeatVerdict, [
+  "Red and blue both supply a colour. The third diff leaves the result missing.",
+  `**Rank:** ${letter("A")} = ${letter("A2")}, ${letter("R")}`,
+  "Unexpected finding: replay the empty input.",
+].join("\r\n"));
+const ambiguous = report(...both);
+ok(ambiguous.status === 0 && ambiguous.out.includes("13 R against A: recorded labels match. R minus A: twice -, blocking +3, fix blocking -2. Blind rank (R/A): -/-")
+  && ambiguous.out.includes("Blind rank (A2/A): 1/1") && ambiguous.out.includes("Blind rank (R/A): 3/1") && !ambiguous.out.includes("Unexpected finding"),
+  "contradictory verdict leaves only that packet unranked, keeping other measures and explained ties", ambiguous.out);
+write(pairVerdict, "Rank: U, V\nCorrection after checking the requirement:\n- **Rank:** V, U\n");
+const corrected = report(...both);
+ok(corrected.status === 0 && corrected.out.includes("blocking +3, fix blocking -2. Blind rank (R/A): -/-")
+  && corrected.out.includes("Blind rank (R/A): 3/1"), "a list correction also withholds only the disputed packet's places", corrected.out);
+for (const label of ["1. Rank:", "*Rank:*", "> **Rank:**", "- **Rank:**", "**Rank:", "Rank:**"]) {
+  const line = `${label} V, U`;
+  write(pairVerdict, line);
+  ok(blindIn(folder, true)["13"]?.rank === null, `unsupported declaration ${label} earns no rank on its own`);
+  write(pairVerdict, `${line}\nRank: U, V`);
+  ok(blindIn(folder, true)["13"]?.rank === null, `count ${label} when checking for conflicting declarations`);
+}
+write(pairVerdict, "Rank: U = V\n- Reason for this rank: green and gold both satisfy the requirement.\n");
+const explained = blindIn(folder, true)["13"]?.rank;
+ok(explained?.U === 1 && explained.V === 1, "a list explaining a rank leaves the tie intact");
+for (const bad of ["Rank:", "Rank: V, U", "Rank:U, V", "**Rank:** X, Y", "**Rank**: U, V", "rank : U, V"]) {
+  write(pairVerdict, `${bad}\nRank: V, U\n`);
+  ok(blindIn(folder, true)["13"]?.rank === null, `a second ranking cannot rescue or repeat ${bad}`);
+}
+for (const bad of ["", "Rank: U", "Rank: U, U", "Rank: U, ../V", "Rank: U, <b>", "Rank: U, 4"]) {
+  write(pairVerdict, bad);
+  ok(blindIn(folder, true)["13"]?.rank === null, `no credit for an invalid or incomplete ranking '${bad}'`);
+}
+write(pairVerdict, "Rank: V, U\n" + " ".repeat(1 << 20));
+ok(!blindIn(folder, true)["13"], "a verdict over one MiB cannot contribute even a valid first line");
+write(pairVerdict, savedPair);
+write(repeatVerdict, savedRepeat);
 write(copyFile("A2-line-12", "brief.md"), "changed");
 write(copyFile("R-line-12", "brief.md"), "changed");
 fs.unlinkSync(briefs[0]);

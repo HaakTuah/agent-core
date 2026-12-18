@@ -116,8 +116,12 @@ arm during the block.
   judgments out. Give each strong independent reader only one anonymous submission
   and the common requirements and evidence needed to check it. Correct blockers and
   recheck afresh under the same controls. Preserve all required independent roles.
-  A fresh blinded judge ranks the final packet per task, including A2, against the
-  requirements. Allow ties. Record suspected unblinding. Never include a historical solution.
+  Give a fresh blinded judge the final packet per task, including A2, with the same
+  requirements and evidence and only the “For the judge” brief from the output.
+  It replaces the earlier judge brief. Never include a historical solution. Allow ties.
+  Keep the full verdict, including suspected unblinding or task recognition. A missing,
+  malformed or repeated rank leaves the packet unranked. Preserve reproducible findings
+  outside the frozen criteria separately without changing the measures or dropping blockers.
 - Checkpoint each attempt and judgment by digest with the receiver under the December
   plan's disclosure limits. On recovery verify identity, isolation and remaining
   capacity for follow-up before resuming. Keep the recorded assignments and packet keys.
