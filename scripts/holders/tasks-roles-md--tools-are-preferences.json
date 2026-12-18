@@ -5,8 +5,10 @@
     248,
     "#2649",
     "#2697.2",
-    "#2649.10"
+    "#2649.10",
+    "#2384"
   ],
+  "moment": "start",
   "number": "correction: does not work; outcome: asked",
-  "noCheck": "Prior use cannot prove a tool was available for this role when the session was started."
+  "noCheck": "Prior use cannot prove availability for a duty. A version change alone cannot show which past decisions it affects or whether two setups expose comparable risks."
 }

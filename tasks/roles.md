@@ -19,29 +19,30 @@ Sessions without a file here (helper, planning design, escalation) read only wha
 Reason: roles read each other's rules at every start. Held by `scripts/size.mjs` (start caps)
 and `scripts/reading.mjs --check` (missing starts). Nothing checks placement yet.
 
-**Tools are preferences** (#249). Assign the preferred eligible tool. The one condition that changes it
-is unavailability. For combined review including design use the revision and fallback row (`tasks/reviews.md`, point 1).
-App rows apply only to hosted reviews.
+**Tools are preferences** (#249). Assign the preferred eligible tool. The one condition that
+changes it is unavailability. Apps serve hosted reviews only. Combined reviews including design
+use the revision row (`tasks/reviews.md`, point 1).
 
-| Role | Preferred | When it is not at hand |
+| Role | Preferred | Fallback |
 | --- | --- | --- |
-| Adviser, orchestrator, the session that syncs the core | Claude | any tool the owner has |
-| Builder | as "The builders" says (`roles/orchestrator.md`) | the next tool there |
-| Code reviewer | a tool that cannot build here (Codex's app, then Copilot's), then a builder of a tool other than the builder's | the fallback reviewer |
-| Security reviewer | Codex's app, which starts by itself (floor rule 8) | the fallback reviewer |
-| Revision's and fallback reviewers | a fresh, independent session qualified for the duty | another qualified session, else the duty stays open |
+| Adviser, orchestrator, core sync | Claude | any tool the owner has |
+| Builder | "The builders" (`roles/orchestrator.md`) | next there |
+| Code reviewer | tool unable to build here (Codex's app, then Copilot's), then a builder with a tool other than the writer's | fallback reviewer |
+| Security reviewer | Codex's automatic app (floor rule 8) | fallback reviewer |
+| Revision's and fallback reviewers | fresh, independent qualified session | another qualified session, else duty stays open |
 | Design check, stand-in, auditor, planning design | Claude | the strongest tool at hand |
 
 - Manifest "Tools" rows override defaults except "Builder", which breaks expected cost ties.
   Without it, break ties by most past builds (`scripts/tools-read.mjs`, #481).
-- Even with a preference check current capability, access, authority, usage and qualifications
-  by duty. One tool can fill all roles or several can share them under one coordinator.
-  Keep independent sessions distinct (`tasks/reviews.md`, points 1 and 7).
-- If a tool is missing, unset, disabled for the duty, out of usage or silent (point 2),
-  the assigner switches affected duties to the next eligible session. Check who still owns
-  live work. Verify authority, revision, decisions, holds, proof and next action from the
-  branch, PR and any lease before resuming (`tasks/tools.md`). Hold only uncovered steps.
-- Reason: provider limits stalled work. Held by nothing yet. Past reviews cannot prove access.
+- Check current capability, access, authority, usage and qualifications per duty.
+  One coordinator can use several tools. Keep independent sessions distinct (`tasks/reviews.md`, points 1 and 7).
+- Apply equal risk criteria to incumbents and alternatives. On upgrade reassess affected
+  rejections including owner decisions under "Each tool's part" (`tasks/tools.md`).
+  Only owners reverse their bans. A use ban alone allows reassessment.
+- If missing, unset, disabled, out of usage or silent (point 2), switch affected duties to
+  the next eligible session. Check live ownership. Before resuming verify authority, revision,
+  decisions, holds, proof and next step from branch, PR and any lease. Hold only uncovered steps.
+- Reason: provider limits stalled work. Past reviews cannot prove access. Held by nothing yet.
 
 **No session reviews its own work:** the session that reviews a change is never the session that wrote it. It does not
 mean a second tool is needed: a fresh session of the same tool serves. Reason: a reviewer that wrote the change reads

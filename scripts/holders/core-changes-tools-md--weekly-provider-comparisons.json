@@ -1,7 +1,7 @@
 {
   "rule": "core-changes/tools.md: Weekly provider comparisons",
   "holder": "check: tests/look-capabilities-test.mjs, in part",
-  "behind": ["#2649.8", "#2649.10"],
+  "behind": ["#2649.8", "#2649.10", "#2384"],
   "number": "findings; outcome: robust",
   "moment": "task"
 }

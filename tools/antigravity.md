@@ -17,13 +17,15 @@ read on 18 December 2026. They describe options. Access, enforcement and results
   in the web app or App, or interactive `agy --remote-agent --project="$project"` (CLI 1.4.12+).
   Requires an eligible Google account (Pro, Ultra or enabled work plan). No remote print mode.
   Verify the selected project (a miss can open the default), attached repository, revision,
-  setup scripts and separate remote permissions before entrusting work. Turbo is the documented
-  remote default. Local restrictions and tools do not travel. Remote rules include repository
-  `AGENTS.md`, GEMINI.md and shared skills. Check required readings explicitly.
+  setup and separate grants. Repository install commands and background terminals can run
+  before project setup. Remote rules include persistent user settings, repository `AGENTS.md`,
+  GEMINI.md and shared skills. Check actual readings. Local protections do not travel.
+  Remote defaults to Turbo. Compare Request Review and scoped grants in isolation. No remote Auto.
 - *Starts a session:* the local CLI takes a fresh brief. Survival after its starter ends is unstated.
   Recurring [automations](https://antigravity.google/docs/commands/automation/) persist across sessions.
   Each Web cloud run starts a fresh conversation. Local App runs can reuse one. New automations
   start paused and need authorisation and activation. Unattended runs deny actions requiring approval.
+  Flash Lite, Flash and Pro labels alone cannot qualify a model or effort.
   [`/schedule`](https://antigravity.google/docs/commands/schedule/) wakes the same conversation,
   even for a one-shot timer. Autonomous one-shot launch of a first-level successor remains unverified
   (Headless mode, Remote Agents and both command pages, read on 18 December 2026).
@@ -31,7 +33,10 @@ read on 18 December 2026. They describe options. Access, enforcement and results
   with a fresh context and a role and prompt. For edits select an isolated worktree
   (`branch`) where supported. Check actual tool scope and status (CLI `/agents`).
   Custom tiers `inherit`, `flash` and `pro` establish no exact model or effort.
-  Remote subagents lack direct messaging. A helper gives no independent successor.
+  Remote subagents lack direct user messaging. A helper gives no independent successor.
+  Before sole cloud use (`tasks/tools.md`), test independent dispatch and recovery after an
+  interrupted write. A surviving browser disconnect proves neither. Review Changes can push
+  interactively. Plugin PR creation alone proves no unattended review, merge or release access.
 - *Reads a page for another session:* no verified web-read-only helper. The browser can
   interact with pages. Apply `tasks/ways.md` (Subagents, read on 18 December 2026).
 
@@ -77,8 +82,10 @@ independent review.
   at the workspace root. The kit supplies no such file (#681). The CLI lists hooks with `/hooks`.
   A PreToolUse denial requires exit zero with valid JSON. Workspace hook execution errors fail open.
   [Permissions](https://antigravity.google/docs/permissions/) distinguishes terminal sandboxing
-  from file access. Auto can allow outside reads and some outside writes. Verify confinement
-  separately for native file tools before relying on it (#2384).
+  from file access. Auto can allow outside reads and some outside writes. Request Review can
+  include temporary folders. Check native reads and writes separately on disposable inputs,
+  versions before and after, and actual effects. At CLI 1.5.21 a refusal could return success
+  (#2384). Current local and cloud boundaries remain unverified.
 - *Condenses at:* not stated: it condenses older turns into a checkpoint as a conversation nears the model's context
   limit, and its pages name no setting for that point. No hook is told of a condense: its start hook runs once, before
   a conversation's first model call, and the input of the one before each model call names none, so none gives the

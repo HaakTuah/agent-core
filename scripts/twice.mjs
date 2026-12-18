@@ -25,6 +25,7 @@
 //   node core/scripts/twice.mjs --all                   every finding for the auditor, past the first MOST too
 //   ... --since <sha> [--fetched <dir>]                 with the copy's pin before the sync, the core fetched (into the
 //                                                       bare repository <dir> where the sync gives it), for the earlier copies
+// Updates also report which provider parts changed, including a retry before the new pin is committed.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -35,6 +36,7 @@ import { MANIFEST, readCore } from "./core-path.mjs";
 import { ownFiles } from "./own-files.mjs";
 import { ownText } from "./own-read.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
+import { providerChanges } from "./provider-changes.mjs";
 import { fetchCore, inBare, releasesIn } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { SKIP, filesFound, linked, listTree, safetyOf, textFiles } from "./twice-files.mjs";
@@ -117,7 +119,7 @@ export function projectOf(root, { fetched = null, since = null } = {}) {
   const markdown = outside.filter(f => /\.md$/iu.test(f) && !whole(f) && !SKIP.test(f) && !linked({ root }, f));
   const coreMarkdown = copyFiles.filter(f => /\.md$/iu.test(f) && !/^(?:setup\/template|archive|reports|words|inventory|choices)\//u.test(f));
   const readCopy = f => ownText(path.join(copyDir, f), { root: copyDir });
-  const p = { root, own, copy, copyDir, copyFiles, copySet, copyFolders, outside, markdown, coreMarkdown, readCopy, bare: fetched, earlier: [], moved: new Map(), safety: safetyOf(own) };
+  const p = { root, own, copy, pin: line.pin, copyDir, copyFiles, copySet, copyFolders, outside, markdown, coreMarkdown, readCopy, bare: fetched, earlier: [], moved: new Map(), safety: safetyOf(own) };
   if (fetched && line.pin) history(p, line.pin, since);
   return p;
 }
@@ -203,6 +205,10 @@ if (started(import.meta.url)) {
     const p = projectOf(process.cwd(), { fetched, since });
     if (!p) console.log("No copy of the core stands here (the core's own repository, or no manifest's \"Core:\" line names a copy that stands): nothing is read.");
     else {
+      if (fetched && !tmp) {
+        const providers = providerChanges({ old: since, pin: p.pin, copy: p.copy }, fetched);
+        if (providers) console.log(providers);
+      }
       const found = findings(p);
       console.log(report(found, p.copy, process.argv.includes("--fix") ? fix(p, found) : null, process.argv.includes("--all"), p.earlier.length ? since : null));
     }
