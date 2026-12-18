@@ -400,6 +400,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      512 turn trace messages including any outgoing stamp reply, 128 characters per
      worker, project, thread or turn ID, 256 per item ID and 20,000 synthetic
      tokens. hostile tests: `tests/worker-pipes-test.mjs`, `tests/worker-client-test.mjs`, `tests/worker-turn-test.mjs`, `tests/worker-batch-test.mjs`.
+   - offline issue requests (`tests/worker-reads.mjs`). Only the pinned stand-in may write
+     the private fixture's github.json. Match the reply to one logged request.
+     limits: 1 JSON object of 64 KiB, 3 levels, 128 characters per fixture issue route,
+     15 digits per positive issue number, 16 MiB of host state, 64 KiB and 10 seconds
+     per process. hostile tests: `tests/worker-reads-test.mjs`.
    - synthetic supervisor observations in offline tests (`tests/worker-batch.mjs`).
      No process list or external input. Only the simulated status leaves the controller.
      limits: 2 in-memory samples per attempt, 128 characters per scope or worker ID, a 36-character
