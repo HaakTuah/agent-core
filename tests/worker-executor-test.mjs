@@ -116,8 +116,8 @@ assert.deepEqual(requests[8].params, { projectId: messages[7].result.project.id,
   ephemeral: true, historyMode: "legacy", sandbox: "read-only", approvalPolicy: "on-request" });
 assert.throws(() => receive(messages.at(-1)));
 
-function startReplay(finish, notice = disabled, send = () => {}) {
-  const receiver = executorProtocol(attempt, send, finish, gitInfo);
+function startReplay(finish, notice = disabled, send = () => {}, copy) {
+  const receiver = executorProtocol(attempt, send, finish, gitInfo, copy);
   receiver(messages[0]);
   if (notice) receiver(notice);
   return receiver;
@@ -125,6 +125,9 @@ function startReplay(finish, notice = disabled, send = () => {}) {
 
 {
   let observed;
+  const carried = startReplay(assert.fail, disabled, undefined, "lib/core/");
+  messages.slice(1, 10).forEach(carried);
+  assert.throws(() => carried(messages[10]));
   const quiet = startReplay(result => { observed = result; });
   messages.slice(1).forEach(quiet);
   assert.deepEqual(observed, { ...done, sandboxWarning: "unknown" });

@@ -9,8 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
-import { codexTemplate, hookDefinitions } from "../scripts/codex-hook-observations.mjs";
-import { gitExec } from "../scripts/git-entry.mjs";
+import { codexKit, codexTemplate, hookDefinitions } from "../scripts/codex-hook-observations.mjs";
 import { CORE_ROOT, readOwn } from "../scripts/own-read.mjs";
 import { installed, readAppServer, reviewedKit } from "../scripts/qualify-local-codex.mjs";
 import { started } from "../scripts/started.mjs";
@@ -64,7 +63,7 @@ function pilotNotice(message, seen, threadId) {
   seen.add(key);
 }
 
-export function executorProtocol(attempt, send, finish, gitInfo) {
+export function executorProtocol(attempt, send, finish, gitInfo, copy) {
   check(/^[0-9a-f]{40}$/u.test(gitInfo.sha) && gitInfo.branch === "main" && typeof gitInfo.originUrl === "string");
   const selection = workspaceParams(project, attempt);
   const [{ environmentId }] = selection.environments;
@@ -133,7 +132,7 @@ export function executorProtocol(attempt, send, finish, gitInfo) {
       case 7: {
         const hooks = r.data?.[0]?.hooks;
         check(same(r, { data: [{ cwd: project, errors: [], warnings: [], hooks }] }));
-        check(hookDefinitions(r, project)?.every(h => h.enabled && h.trustStatus === "untrusted"));
+        check(hookDefinitions(r, project, copy)?.every(h => h.enabled && h.trustStatus === "untrusted"));
         return ask(8, "environment/status");
       }
       case 8:
@@ -200,15 +199,15 @@ function privateHome(peer) {
 
 // Project settings apply only to this one private root. Refuse even an
 // ignored config.toml or a changed declaration before starting either service.
-export function reviewedProject(root) {
+export function reviewedProject(root, copy) {
   const dir = path.join(root, ".codex");
   check(fs.lstatSync(dir).isDirectory() && same(fs.readdirSync(dir), ["hooks.json"]));
   const bytes = readOwn(path.join(dir, "hooks.json"), { root, linked: false, single: true, bytes: true });
-  check(reviewedKit(bytes) && bytes.equals(Buffer.from(codexTemplate)));
+  check(reviewedKit(codexTemplate) && bytes.equals(Buffer.from(codexKit(copy))));
 }
 
-async function runPair(network, gitInfo) {
-  reviewedProject(project);
+async function runPair(network, gitInfo, copy) {
+  reviewedProject(project, copy);
   const executor = service(["exec-server", "--listen", endpoint]);
   await listenerReady(executor.child.stdout, fail);
   check(await executor.scope.ready);
@@ -232,7 +231,7 @@ async function runPair(network, gitInfo) {
     stdin.end();
     result = observed;
   }
-  const receive = executorProtocol(randomUUID(), send, finish, gitInfo);
+  const receive = executorProtocol(randomUUID(), send, finish, gitInfo, copy);
   const output = readAppServer(stdout, 17, receive, () => false, fail);
   check(await app.closed && result && stdin.writableFinished && output.ended && output.complete());
   const peer = executor.scope.verify(network, "beforeExit");
@@ -249,7 +248,7 @@ async function supervise() {
   check(permission.equals(Buffer.from([1])));
   process.stdin.on("data", fail);
   check(same(fs.readdirSync("/proc").filter(name => /^\d+$/u.test(name)), ["1"]));
-  const result = await runPair(network, { sha: process.argv[2], branch: "main", originUrl: process.argv[3] });
+  const result = await runPair(network, { sha: process.argv[2], branch: "main", originUrl: process.argv[3] }, process.argv[4]);
   process.stdin.removeListener("end", fail);
   console.log(JSON.stringify(result));
   await once(process.stdin, "end");
@@ -262,7 +261,8 @@ async function supervise() {
 // Neither the seal nor any sibling of the checkout crosses the outer mount.
 const modules = [
   "tests/worker-executor", "tests/worker-scope", "tests/worker-client", "tests/worker-context", "tests/worker-turn",
-  "scripts/own-read", "scripts/own-mend", "scripts/guards", "scripts/qualify-local-codex", "scripts/codex-hook-observations",
+  "scripts/core-path", "scripts/core-address", "scripts/own-read",
+  "scripts/own-mend", "scripts/guards", "scripts/qualify-local-codex", "scripts/codex-hook-observations",
   "scripts/hook-source", "scripts/revision", "scripts/started", "scripts/tool-hooks", "scripts/git-entry", "scripts/json-keys",
   "scripts/json-keys-read", "scripts/usage",
 ];
@@ -303,29 +303,31 @@ export async function sealedPair(f, run) {
     revision: f.revision, commit: f.commit, base: f.base, ...evidence } : failure(cleaned);
 }
 
-export async function qualifyExecutor() {
+export async function qualifyExecutor(name = "relay") {
   const client = process.platform === "linux" && installed();
   if (!client) return { status: "unavailable", detail: "Requires Linux and native Codex." };
   try {
     const { openFixture } = await import("./worker-fixture.mjs");
     const { privateProject } = await import("./worker-envelope.mjs");
     const { URL } = await import("../scripts/staged/scratch.mjs");
-    // Only the ordinary copied layout. Its generated brief stays here.
-    const f = await openFixture("relay");
+    check(["relay", "carried", "no-floor"].includes(name));
+    const absent = name === "no-floor";
+    const copy = name === "relay" ? "core/" : "lib/core/";
+    const f = await openFixture(name);
     function verify() {
       check(privateProject(f.project) === f.dir && f.commit !== f.revision
-        && f.corePackages === true && f.kitHooks.declarationPairs === 5 && f.kitHooks.handlers === "present");
-      f.verify();
-      reviewedProject(f.project);
-      check(gitExec(["--no-optional-locks", "status", "--porcelain"], { cwd: f.project, caught: true,
-        env: { PATH: process.env.PATH, GIT_ALLOW_PROTOCOL: "", GIT_NO_LAZY_FETCH: "1" },
-        encoding: "utf8", maxBuffer: 4096, timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }) === "");
+        && f.corePackages === (absent ? null : true) && f.kitHooks.declarationPairs === 5
+        && f.kitHooks.handlers === (absent ? "expected-absent" : "present"));
+      f.verifyCheckout();
+      reviewedProject(f.project, copy);
     }
-    return await sealedPair({ ...f, verify }, () => supervisePair(client, f.project, f.base, URL));
+    const result = await sealedPair({ ...f, verify }, () => supervisePair(client, f.project, f.base, URL, copy));
+    if (result.status === "passed") result.handlers = f.kitHooks.handlers;
+    return result;
   } catch (error) { return failure(error.cleaned === true); }
 }
 
-async function supervisePair(client, source, base, origin) {
+async function supervisePair(client, source, base, origin, copy) {
   let child, stopped = false;
   function stop() {
     if (stopped) return;
@@ -344,7 +346,7 @@ async function supervisePair(client, source, base, origin) {
       "--ro-bind", "/usr/bin/bwrap", "/usr/bin/bwrap", "--ro-bind", source, project,
       "--ro-bind", path.join(CORE_ROOT, template), "/reader/" + template,
       ...modules.flatMap(file => ["--ro-bind", path.join(CORE_ROOT, file + ".mjs"), "/reader/" + file + ".mjs"]),
-      "--chdir", project, "--remount-ro", "/", "/node", entry, base, origin], "supervisor", stop, source);
+      "--chdir", project, "--remount-ro", "/", "/node", entry, base, origin, copy], "supervisor", stop, source);
     child = supervisor.child;
     const { scope, closed } = supervisor;
     check(await Promise.race([scope.ready, timeout.promise]));
@@ -374,6 +376,6 @@ async function supervisePair(client, source, base, origin) {
 }
 
 if (started(import.meta.url)) {
-  if (process.argv[1] !== entry || process.pid !== 1 || process.argv.length !== 4) fail();
+  if (process.argv[1] !== entry || process.pid !== 1 || process.argv.length !== 5) fail();
   try { await supervise(); } catch { fail(); }
 }

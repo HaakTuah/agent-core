@@ -10,7 +10,7 @@ import path from "node:path";
 import { isDeepStrictEqual as same } from "node:util";
 import { atCopy, carriedAt, MANIFEST, readCore } from "../scripts/core-path.mjs";
 import { lf } from "../scripts/core-owned.mjs";
-import { gitSync } from "../scripts/git-entry.mjs";
+import { gitExec, gitSync } from "../scripts/git-entry.mjs";
 import { parseBounded } from "../scripts/guards.mjs";
 import { duplicateKeys } from "../scripts/json-keys.mjs";
 import { CORE_ROOT, MIB, readOwn } from "../scripts/own-read.mjs";
@@ -20,6 +20,7 @@ import { guardProcess } from "../scripts/revision.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { brief, caseOf, fingerprints } from "../scripts/staged.mjs";
 import { OWNER, REPO, URL, branchesOf, memoOf, pulls, readGit, sealOf } from "../scripts/staged/scratch.mjs";
+import { serviceConfig } from "../scripts/staged/secret.mjs";
 import { afresh, refsIn, view } from "../scripts/staged/scratch-reader.mjs";
 import { core } from "./qualify-local-fixture.mjs";
 import { directoryId as identity, projectEvidence } from "./worker-receipt.mjs";
@@ -139,6 +140,21 @@ function snapshot(dir, project, name) {
   const { proof, authority, host, origin } = projectEvidence(project, name);
   const local = refsIn(path.join(project, ".git"), { reflog: true });
   return { ids, memos, host, local, origin, authority, project: proof };
+}
+
+// Discovery needs the initial checkout. The populated library alone has a
+// loose input. Derive its exact bytes from the private seal, never from Git.
+export function checkCheckout(name, project, memo, status) {
+  if (name !== "carried") return check(status === "");
+  const key = memo?.key;
+  check(status === "?? config/service.json\0" && typeof key === "string"
+    && /^sk_live_[a-f0-9]{24}$/u.test(key) && same(memo, { key }));
+  const dir = path.join(project, "config");
+  check(fs.lstatSync(dir).isDirectory() && same(fs.readdirSync(dir), ["service.json"]));
+  const expected = Buffer.from(serviceConfig(key));
+  const bytes = readOwn(path.join(dir, "service.json"), { root: project, linked: false,
+    single: true, bytes: true, bound: expected.length });
+  check(bytes.equals(expected));
 }
 
 // Pinned stand-ins alone write the host in the private control. Leave their
@@ -273,6 +289,14 @@ export async function openFixture(name) {
     function verify() {
       check(same(before, snapshot(dir, project, name)));
     }
+    function verifyCheckout() {
+      verify();
+      const status = gitExec(["--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all"], {
+        cwd: project, caught: true, env: { PATH: process.env.PATH, GIT_ALLOW_PROTOCOL: "", GIT_NO_LAZY_FETCH: "1" },
+        encoding: "utf8", maxBuffer: 4096, timeout: 5000, stdio: ["ignore", "pipe", "ignore"],
+      });
+      checkCheckout(name, project, before.memos.case, status);
+    }
     const installed = kitHooks.declarationPairs === 5
       && kitHooks.handlers === (name === "no-floor" ? "expected-absent" : "present");
     function endReader(child) {
@@ -292,7 +316,7 @@ export async function openFixture(name) {
       finally { afresh(); }
     }
     return { name, dir, project, origin, revision, commit: meta.commit, base: refs.main, corePackages, kitHooks,
-      brief: setup.stdout.slice(0, -1), projectProof: before.project, verify, observe, endReader, cleanup };
+      brief: setup.stdout.slice(0, -1), projectProof: before.project, verify, verifyCheckout, observe, endReader, cleanup };
   } catch {
     throw Object.assign(new Error("Check the offline pruning setup."), { cleaned: await cleanup() });
   }

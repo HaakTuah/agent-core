@@ -7,7 +7,7 @@
   `tests/worker-batch.mjs`, `tests/worker-fixture.mjs`, `tests/worker-batch-test.mjs`, `tests/worker-guard.mjs`,
   `tests/worker-guard-test.mjs`, `tests/worker-access.mjs`, `tests/worker-routes.mjs`,
   `tests/worker-object.mjs`, `tests/worker-tree-test.mjs`, `tests/worker-scope.mjs`, `tests/worker-executor.mjs`,
-  `tests/worker-executor-test.mjs`,
+  `tests/worker-executor-test.mjs`, `tests/worker-checkout-test.mjs`,
   `tests/worker-envelope.mjs`, `tests/worker-transport.mjs`, `tests/worker-receipt.mjs`, `tests/worker-transport-test.mjs`:
   check the kit and optional discovery. The core entry adds Windows fixtures. A separate live pilot
   checks a synthetic model request, one fixed controller action and the receipt in a single ephemeral
@@ -55,7 +55,9 @@
   repository and instruction source, one direct start, pilot configuration, executor
   cwd and readiness, and any reported Git identity. The isolated app-server trusts
   only the fixture path for its process after checking the sole reviewed hooks file.
-  Require five enabled untrusted hooks on that thread. Report sandbox warnings.
+  Require five enabled untrusted hooks on that thread matching the fixture layout.
+  Distinguish present and deliberately absent handlers. Only the populated library
+  fixture permits a loose input, checked against its seal. Report sandbox warnings.
   No briefing, tool action or hook execution proof.
   Setup allows 120 seconds and the pair 25. The listener ends with the namespace.
   Success requires empty scopes, a seal and checkout recheck and cleanup.

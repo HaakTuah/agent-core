@@ -689,8 +689,15 @@ Codex on the system path, Git and private scratch under `/tmp` on Linux with nes
 bubblewrap and readable procfs. Allow 120 seconds for setup and 25 for the pair,
 plus verification and cleanup. No intermediate owner run is requested.
 
-Setup uses the sealed `relay` layout only. The launcher checks the clean checkout
-on `main` and keeps the generated brief private. Only the project crosses into the
+The command uses one sealed `relay` checkout. To check the relocated kit under
+`lib/core/`, core tests can call `qualifyExecutor` in `tests/worker-executor.mjs`
+with `"carried"` for a populated copy or `"no-floor"` for a missing library.
+The latter requires confirmed absence and reports `handlers: "expected-absent"`.
+A matching listing there cannot establish that the handlers are available.
+
+The launcher checks the initial checkout on `main` and keeps the generated brief
+private. Git status must be clean except for the populated fixture's one
+untracked input, which must match the seal exactly. Only the project crosses into the
 supervisor's isolated loopback environment. Both services have separate mount,
 PID and IPC namespaces and initially empty private homes. At each boundary the
 launcher matches the read-only working directory, `.git`, `AGENTS.md`, `.codex` and
@@ -720,7 +727,7 @@ history gate and all qualification and release holds stand.
 The controller must exit cleanly on EOF with its process tree empty. The listener
 ends by namespace teardown. The parent checks membership before teardown and
 requires the pinned tree empty afterward. Success requires an unchanged seal,
-clean checkout and confirmed cleanup. On uncertain exit retain scratch as above.
+initial checkout and confirmed cleanup. On uncertain exit retain scratch as above.
 
 **Separate live pilot for the core owner** (#2541). This pilot is deferred. No pilot run
 is requested. For reference, `node tests/worker-pilot.mjs --live` is a single-run command
