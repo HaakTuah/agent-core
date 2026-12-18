@@ -516,7 +516,10 @@ No command runs through this stand-in. These replies establish neither billing t
 nor hook activation. Before delivery the controller compares `project/read`, `thread/start`, `thread/started` and
 `thread/read` with the intended worker, attempt and checkout. The project root, working
 directory, workspace root, Git branch, project commit (`base`) and synthetic origin must
-agree. The only instruction source must be the project's `AGENTS.md`. Setup checks that
+agree. The controller selects one synthetic executor for the attempt. Both starts and
+all three thread reports must name that executor and give the fixture checkout as its
+working directory and only runtime workspace root. Selection supplies no evidence of
+connection or authority. The only instruction source must be the project's `AGENTS.md`. Setup checks that
 file against the sealed commit and rejects a local override. A history read with turns
 included must show the same idle thread with no prior work. Missing or conflicting
 evidence at `qualification` withholds the brief. The controller reserves worker, project
@@ -530,9 +533,10 @@ remain unknown. The simulated workspace-write configuration with network disable
 does not establish tool confinement, separate model access or actual ability to push.
 No live client has been qualified by these exchanges.
 
-After delivery to the fixture reader the controller sends the pilot's `turn/start`
-request to the stand-in on those same pipes, with the attempt ID, assigned thread,
-no environments and only the generated brief. Each phase allows 10 seconds and up to 1 MiB per direction.
+After delivery to the fixture reader the controller sends `turn/start` to the stand-in
+on those same pipes, with the attempt ID, assigned thread, explicit environment and
+only the generated brief. The separate read-only pilot disables environments on both
+starts. Each phase allows 10 seconds and up to 1 MiB per direction.
 Both sides must finish all nine setup messages on a line boundary before delivery.
 Unsolicited bytes during qualification withhold the brief. The turn trace allows
 512 messages, including the controller's reply on `relay`. A lost turn identity,

@@ -4,13 +4,13 @@
 // at the sealed checkout before simulated delivery. Never infer execution settings.
 import path from "node:path";
 import { isDeepStrictEqual as same } from "node:util";
-import { idle, sameServerMessage, validId } from "./worker-turn.mjs";
+import { idle, sameServerMessage, validId, workspaceParams } from "./worker-turn.mjs";
 
 function check(ok) { if (!ok) throw new Error(); }
 
-export function freshThread(t, cwd) {
+export function freshThread(t, cwd, environments) {
   return validId(t.id) && idle(t.status) && t.cwd === cwd && t.ephemeral === true && same(t.turns, [])
-    && same(t.environments, []) && t.modelProvider === "openai";
+    && same(t.environments, environments) && t.modelProvider === "openai";
 }
 
 export function configuredSettings(r) {
@@ -23,10 +23,10 @@ export function configuredSettings(r) {
 
 // Keep the outgoing parameters in the trace. A response alone cannot tell us
 // which overrides were sent or whether an empty history was requested.
-export function startParams(cwd, projectId, { model, effort, stamp }) {
+export function startParams(cwd, projectId, { model, effort, stamp }, attempt) {
   return {
-    projectId, cwd, ephemeral: true, historyMode: "legacy", runtimeWorkspaceRoots: [cwd],
-    environments: [], selectedCapabilityRoots: [], modelProvider: "openai", model, allowProviderModelFallback: false,
+    projectId, ...workspaceParams(cwd, attempt), ephemeral: true, historyMode: "legacy",
+    selectedCapabilityRoots: [], modelProvider: "openai", model, allowProviderModelFallback: false,
     ...(stamp ? { dynamicTools: [{ type: "function", name: "stamp", description: "Return a synthetic receipt.",
       inputSchema: { type: "object", properties: { mark: { type: "string" } }, required: ["mark"], additionalProperties: false } }] } : {}),
     approvalPolicy: "never", sandbox: "workspace-write", config: {
@@ -36,8 +36,8 @@ export function startParams(cwd, projectId, { model, effort, stamp }) {
   };
 }
 
-function checkThread(thread, cwd, gitInfo, projectId, settings) {
-  check(freshThread(thread, cwd) && thread.projectId === projectId && same(thread.gitInfo, gitInfo));
+function checkThread(thread, { cwd, environments, projectId }, gitInfo, settings) {
+  check(freshThread(thread, cwd, environments) && thread.projectId === projectId && same(thread.gitInfo, gitInfo));
   check(thread.sessionId === thread.id && thread.source === "appServer" && thread.canAcceptDirectInput === true
     && thread.forkedFromId === null && thread.parentThreadId === null && thread.attachedToThreadId === null
     && thread.historyMode === "legacy" && thread.preview === "");
@@ -90,10 +90,11 @@ export function readSession(messages, { attempt, worker, cwd, gitInfo, requested
   check(typeof project.id === "string" && same(project.roots, [{ path: cwd }]));
   check(same(lookup, { id: prefix + "-project", method: "project/read", params: { projectId: project.id } }));
   check(same(found, { id: lookup.id, result: { project } }));
-  check(same(start, { id: prefix + "-start", method: "thread/start", params: startParams(cwd, project.id, requested) }));
+  const params = startParams(cwd, project.id, requested, attempt);
+  check(same(start, { id: prefix + "-start", method: "thread/start", params }));
   check(same(reply, { id: start.id, result: r }));
   const settings = checkStart(r, cwd, requested);
-  checkThread(thread, cwd, gitInfo, project.id, settings);
+  checkThread(thread, params, gitInfo, settings);
   check(sameServerMessage(announcement, { method: "thread/started", params: { thread } }));
   check(same(read, { id: prefix + "-history", method: "thread/read", params: { threadId: thread.id, includeTurns: true } }));
   check(same(history, { id: read.id, result: { thread } }));

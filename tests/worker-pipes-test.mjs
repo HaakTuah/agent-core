@@ -100,6 +100,19 @@ for (const name of ["stop", "relay"]) {
 }
 console.log("ok   private preflight and one large turn on the same pipes, including relay and clean exit");
 
+// Switch the executor on stdin alone, leaving the controller's record intact.
+await attempt("stop", async (worker, peer) => {
+  const write = peer.stdin.write.bind(peer.stdin);
+  peer.stdin.write = (data, callback) => {
+    const request = JSON.parse(data);
+    request.params.environments[0].environmentId = "other";
+    return write(JSON.stringify(request) + "\n", callback);
+  };
+  const { events, wireComplete } = await worker.run(privateText);
+  assert.equal(wireComplete, false);
+  assert.deepEqual(events, []);
+});
+
 // The reader's validated result stays in the controller. Only its binding to
 // the assigned call should reach the peer, after the call.
 const receiptSha256 = hash("reader");
@@ -199,7 +212,7 @@ await attempt("relay", async (worker, peer) => {
   assert.equal(wireComplete, false);
   assert.ok(!events.some(event => event.params?.item?.type === "dynamicToolCall" && event.method === "item/completed"));
 });
-console.log("ok   the peer requires the exact controller reply before completing the action");
+console.log("ok   the peer rejects an unsuccessful stamp reply before completing the action");
 
 for (const interrupt of [
   peer => peer.stdout.emit("data", Buffer.from("{")),

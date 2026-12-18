@@ -1,7 +1,8 @@
 // #2541, #1968. Fixed offline peer for the simulated app-server v2 exchange.
 // Last line: yes
-// Done: Accept the controller's preflight and one assignment on stdin. Wait for
-// the exact stamp reply before reporting completion. No fixture reads or tools.
+// Done: Accept the controller's preflight and one assignment on stdin. For stamp,
+// require a successful reply with the matching ID and 64 lowercase hex digits.
+// Echo the receipt for the controller to verify. No fixture reads or tools.
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { isDeepStrictEqual as same } from "node:util";
@@ -9,7 +10,7 @@ import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { URL } from "../scripts/staged/scratch.mjs";
 import { started } from "../scripts/started.mjs";
 import { budget, off, preflight } from "./worker-client.mjs";
-import { stampCall, turnRequest } from "./worker-turn.mjs";
+import { stampCall, turnRequest, workspaceParams } from "./worker-turn.mjs";
 
 function check(condition) { if (!condition) throw new Error(); }
 
@@ -43,13 +44,14 @@ function syntheticEvents({ id: attempt, method, params: { threadId, input } }, s
   return { messages: messages.concat(action.events), resume };
 }
 
-export function standIn({ project: cwd, base }, projectId, requested) {
+export function standIn({ project: cwd, base, attempt }, projectId, requested) {
   const threadId = randomUUID();
   const project = { id: projectId, roots: [{ path: cwd }], name: "fixture", metadata: {}, createdAt: 1, updatedAt: 1 };
   const model = { model: requested.model, reasoningEffort: requested.effort, modelProvider: "openai" };
   const thread = {
     id: threadId, sessionId: threadId, cwd, projectId, ...model, cliVersion: "0.0.0",
-    gitInfo: { sha: base, branch: "main", originUrl: URL }, status: { type: "idle" }, turns: [], environments: [],
+    gitInfo: { sha: base, branch: "main", originUrl: URL }, status: { type: "idle" }, turns: [],
+    environments: workspaceParams(cwd, attempt).environments,
     ephemeral: true, historyMode: "legacy", canAcceptDirectInput: true, source: "appServer",
     forkedFromId: null, parentThreadId: null, attachedToThreadId: null, preview: "", createdAt: 1, updatedAt: 1,
   };
@@ -81,8 +83,9 @@ export function standIn({ project: cwd, base }, projectId, requested) {
 
 // Bootstrap only from the controller's private fork channel. Replay the same
 // preflight to check the exact requests independently of OS write boundaries.
-function serve({ project, base, attempt, workspace }) {
-  const respond = standIn({ project, base }, workspace.projectId, workspace.requested);
+function serve({ project, base, workspace }) {
+  const { attempt, projectId, requested } = workspace;
+  const respond = standIn({ project, base, attempt }, projectId, requested);
   const requests = [];
   const setup = preflight(project, request => requests.push(request), {}, workspace);
   const send = message => process.stdout.write(JSON.stringify(message) + "\n");
@@ -105,7 +108,7 @@ function serve({ project, base, attempt, workspace }) {
       return;
     }
     const brief = request.params.input[0].text;
-    check(typeof brief === "string" && brief && same(request, turnRequest(attempt, ready.threadId, brief)));
+    check(typeof brief === "string" && brief && same(request, turnRequest(attempt, ready.threadId, brief, project)));
     const turn = respond(request);
     resume = turn.resume;
     done = !resume;

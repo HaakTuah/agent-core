@@ -181,7 +181,7 @@ async function exercise(row, f, context, batch, text) {
     }
     row.stage = "execution";
     check(fresh && typeof wireComplete === "boolean" && same(result, { worker, context, events, wireComplete,
-      request: turnRequest(context.attempt, threadId, text),
+      request: turnRequest(context.attempt, threadId, text, context.project),
       delivered: hash(text), model: settings.configuredModel,
       effort: settings.configuredEffort, ...(child ? { receiptSha256: row.receiptSha256 } : {}) }));
     row.simulatedUsage = usageEvidence(true);

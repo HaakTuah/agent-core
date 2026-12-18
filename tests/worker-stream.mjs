@@ -122,7 +122,7 @@ function memory(context, workspace, wire, close, lost) {
 
 // Only this reviewed peer can run. Never pass a caller's executable, flags,
 // environment, directory or transcript. Keep the brief out of bootstrap.
-function pipes({ project, base, attempt }, workspace, close, lost) {
+function pipes({ project, base }, workspace, close, lost) {
   const child = fork(new URL("./worker-peer.mjs", import.meta.url), [], {
     execArgv: [], silent: true, windowsHide: true, cwd: import.meta.dirname,
     env: guardedEnv({ SystemRoot: process.env.SystemRoot, NODE_V8_COVERAGE: undefined }),
@@ -159,7 +159,7 @@ function pipes({ project, base, attempt }, workspace, close, lost) {
     if (wait) await wake.promise;
   }
   function start() {
-    const bootstrap = { project, base, attempt, workspace };
+    const bootstrap = { project, base, workspace };
     check(Buffer.byteLength(encode(bootstrap)) <= MIB);
     child.send(bootstrap, error => { if (error) close(); });
   }
@@ -187,7 +187,7 @@ export function pipedClient(context, worker, signal) {
 
 function exchange(context, worker, requested, signal, open) {
   const { attempt, project } = context;
-  const workspace = { prefix: attempt + "-" + worker, projectId: randomUUID(), requested };
+  const workspace = { attempt, worker, projectId: randomUUID(), requested };
   const stopped = Promise.withResolvers(), call = Promise.withResolvers();
   let failed = false, ending = false, ready, trace, sent, reply;
   const peer = open(context, workspace, close, lost);
@@ -272,7 +272,7 @@ function exchange(context, worker, requested, signal, open) {
 
   async function turn(brief, receiptSha256) {
     const { threadId } = ready;
-    const request = turnRequest(attempt, threadId, brief);
+    const request = turnRequest(attempt, threadId, brief, project);
     const assignment = { attempt, threadId, brief, stamp: requested.stamp, receiptSha256 };
     trace = turnTrace(assignment);
     await bounded(async () => {

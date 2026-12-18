@@ -203,6 +203,30 @@ for (const change of [
   t => { t.cliVersion = "x".repeat(129); }, t => { t.modelProvider = privateText; },
 ]) await withhold((_, session) => threads(session).forEach(change));
 
+// Neither the outgoing trace nor three agreeing reports choose the executor.
+// Check each against the controller's attempt and sealed project. A successful
+// turn on another selection cannot earn a reader or relay action either.
+for (const change of [
+  p => { delete p.environments; }, p => { p.environments = []; },
+  p => { p.environments.push(p.environments[0]); },
+  p => { p.environments[0].environmentId = "default"; },
+  p => { p.environments[0].cwd = "../other"; },
+  p => { delete p.environments[0].runtimeWorkspaceRoots; },
+  p => { p.environments[0].runtimeWorkspaceRoots.push(privateText); },
+]) {
+  await withhold((_, s) => change(s[2].params));
+  await withhold((_, s) => threads(s).forEach(change));
+  const report = await replay(context => {
+    const worker = simulatedWorker(context);
+    return { ...worker, async run(text) {
+      const result = await worker.run(text);
+      change(result.request.params);
+      return result;
+    } };
+  });
+  assert.ok(report.rows.every(r => r.submitted && r.stage === "execution" && !r.reader && !r.simulatedAction));
+}
+
 for (const inspect of [
   e => { delete e.session; }, e => { e.worker = "x".repeat(129); }, e => { e.worker = privateText; },
   (e, s) => reuseThread(s, e.worker), (_, s) => reuseThread(s, "x".repeat(129)),
@@ -213,6 +237,9 @@ for (const inspect of [
   (_, s) => { s[2].params.developerInstructions = privateText; }, (_, s) => { s[2].params.model = "gpt-other"; },
   (_, s) => { s[2].params.config.model_reasoning_effort = "low"; }, (_, s) => { s[3].error = {}; },
   (_, s) => { s[4].params.thread.id = privateText; }, (_, s) => { s[4].emittedAtMs = -1; },
+  (_, s) => { s[4].params.thread.environments = []; },
+  (_, s) => { s[6].result.thread.environments[0].environmentId = privateText; },
+  (_, s) => { for (const p of [s[2].params, ...threads(s)]) p.environments[0].environmentId = privateText; },
   (_, s) => { s[5].params.includeTurns = false; }, (_, s) => { s[5].params.threadId = privateText; },
   (_, s) => { s[6].result.thread.turns.push({}); }, (_, s) => { s[6].result.thread.model = "gpt-other"; },
   (_, s) => { [s[2], s[5]] = [s[5], s[2]]; }, (_, s) => s.push({ method: "thread/settings/updated" }),

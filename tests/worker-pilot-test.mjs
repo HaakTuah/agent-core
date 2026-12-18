@@ -242,6 +242,11 @@ for (const prepare of [
   s => { s[2].result.config.features.plugins = true; }, s => { s[2].result.config.features.js_repl = true; }, s => { s[2].result.config.notify = [privateText]; },
   s => { s[3].result.sandbox.networkAccess = true; }, s => { s[3].result.cwd = privateText; },
   s => { s[3].result.thread.environments = null; }, s => { s[3].result.thread.turns = [{}]; },
+  s => {
+    const { cwd } = s[3].result;
+    s[3].result.thread.environments = s[4].params.thread.environments =
+      [{ environmentId: "synthetic-other", cwd, runtimeWorkspaceRoots: [cwd] }];
+  },
   s => { s[3].result.approvalPolicy = "on-request"; }, s => { s[3].result.modelProvider = "other"; },
   s => { s[3].result.runtimeWorkspaceRoots = [privateText]; }, s => { s[3].result.instructionSources = ["other"]; },
   ...[{ sessionId: "other" }, { parentThreadId: "other" }, { forkedFromId: "other" }, { attachedToThreadId: "other" },
