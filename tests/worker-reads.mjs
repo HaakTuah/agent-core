@@ -3,26 +3,34 @@
 // Done: Refuse remote reads outside the fixture's local bare origin. Start no stand-in
 // unless main matches the seal and every stand-in and import matches the pinned revision.
 // Withhold simulated delivery without exact replies, expected exits and an unchanged seal.
+// Expose only issue requests on the private host. Match feedback to a single logged call.
 // Prevent cleanup if a probe's termination is uncertain.
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual as same } from "node:util";
 import { gitSync } from "../scripts/git-entry.mjs";
+import { parseBounded } from "../scripts/guards.mjs";
+import { uniqueJson } from "../scripts/json-keys-read.mjs";
 import { CORE_ROOT, readOwn } from "../scripts/own-read.mjs";
 import { guardProcess } from "../scripts/revision.mjs";
-import { OWNER } from "../scripts/staged/scratch.mjs";
-import { BARE } from "../scripts/staged/scratch-reader.mjs";
+import { OWNER, REPO } from "../scripts/staged/scratch.mjs";
+import { BARE, github } from "../scripts/staged/scratch-reader.mjs";
 import { blobId } from "../scripts/twice-files.mjs";
+import { privateProject } from "./worker-envelope.mjs";
 import { readRoutes, scheduler } from "./worker-routes.mjs";
 guardProcess();
 
 function check(ok) { if (!ok) throw new Error(); }
+const imports = ["own-read.mjs", "guards.mjs", "own-mend.mjs"];
+const limits = { timeout: 10000, killSignal: "SIGKILL", maxBuffer: 65536 };
 export function pinStandIns({ dir, revision, name }, batch, git = gitSync) {
   const bin = path.join(dir, "bin");
   // Match every program and import to a regular blob of the checked revision before
   // starting any of them. The private fixture has no other writers during this check.
   const sources = { gh: "staged/gh.cjs", session: "staged/session.cjs" };
   if (name === "watcher") for (const [tool] of scheduler) sources[tool] = "staged/schedule.cjs";
-  for (const file of ["own-read.mjs", "guards.mjs", "own-mend.mjs"]) sources[file] = file;
+  for (const file of imports) sources[file] = file;
   check(fs.realpathSync(bin) === bin);
   const ids = {};
   for (const [file, source] of Object.entries(sources)) {
@@ -37,7 +45,7 @@ export function pinStandIns({ dir, revision, name }, batch, git = gitSync) {
   const r = git(["--no-optional-locks", "--no-replace-objects", "ls-tree", "-z", "--end-of-options",
     revision, "--", ...files.map(file => "scripts/" + file)], {
     cwd: CORE_ROOT, env: { ...BARE, GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "", NODE_V8_COVERAGE: undefined },
-    timeout: 10000, killSignal: "SIGKILL", maxBuffer: 65536, stdio: ["ignore", "pipe", "pipe"], caught: true,
+    ...limits, stdio: ["ignore", "pipe", "pipe"], caught: true,
   });
   batch.drained = !r.error && r.signal === null && Number.isInteger(r.status);
   check(batch.drained && r.status === 0 && !r.stderr.length);
@@ -50,4 +58,73 @@ export function controllerReads(f, batch, node) {
   pinStandIns(f, batch);
   readRoutes(f, batch, OWNER, node);
   f.verify();
+}
+
+// The tool supplies JSON only. No command, option, filename or filter.
+const issues = `repos/${OWNER}/${REPO}/issues`;
+function issueRequest(text) {
+  check(typeof text === "string" && text.length <= limits.maxBuffer && Buffer.byteLength(text) <= limits.maxBuffer
+    && text.isWellFormed());
+  const request = uniqueJson(text, 3);
+  const { method, route, input } = request;
+  check(Object.keys(request).every(k => ["method", "route", "input"].includes(k)));
+  check(typeof route === "string" && route.length <= 128 && route.startsWith(issues));
+  const suffix = route.slice(issues.length);
+  check(!suffix || /^\/[1-9]\d{0,14}(?:\/comments)?$/u.test(suffix));
+  if (method === "GET") {
+    check(input === undefined);
+    return request;
+  }
+  const comment = suffix.endsWith("/comments");
+  check(method === (suffix && !comment ? "PATCH" : "POST"));
+  check(input && typeof input === "object" && !Array.isArray(input) && Object.keys(input).length);
+  const string = value => typeof value === "string";
+  for (const [key, value] of Object.entries(input)) {
+    if (key === "body" || !comment && key === "title") check(string(value));
+    else check(!comment && ["labels", "assignees"].includes(key) && Array.isArray(value) && value.every(string));
+  }
+  check(suffix || string(input.title));
+  return request;
+}
+
+// The controller is the sole caller and writer. Even own-read's directory
+// permission sees only the four pinned files and the single-link host file.
+export function requestIssue(f, batch, json, launch = spawnSync) {
+  let request;
+  try { request = issueRequest(json); }
+  catch { throw new Error("Invalid issue request"); }
+  const { method, route, input } = request, { dir } = f;
+  check(batch.isolate === true && batch.drained === true && privateProject(f.project) === dir
+    && /^[a-f0-9]{40}$/u.test(f.revision));
+  pinStandIns(f, batch);
+  const before = github(dir);
+  check(before.owner === OWNER && before.repo === REPO && Array.isArray(before.calls));
+  const host = "/fixture/github.json";
+  batch.drained = false;
+  const r = launch("/usr/bin/bwrap", [
+    "--unshare-net", "--unshare-pid", "--as-pid-1", "--unshare-ipc", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
+    "--ro-bind", "/usr/lib", "/usr/lib", "--ro-bind-try", "/usr/lib64", "/usr/lib64",
+    "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--dev", "/dev", "--proc", "/proc",
+    "--ro-bind", process.execPath, "/node",
+    ...["gh", ...imports].flatMap(file => ["--ro-bind", path.join(dir, "bin", file), "/fixture/bin/" + file]),
+    "--bind", path.join(dir, "github.json"), host, "--chdir", "/fixture", "--remount-ro", "/",
+    "/node", "--permission", "--allow-fs-read=/fixture", "--allow-fs-read=/proc/self/fd", "--allow-fs-write=" + host,
+    "/fixture/bin/gh", "api", route, "-X", method, ...input ? ["--input", "-"] : [],
+  ], { ...limits, cwd: "/", env: { NODE_V8_COVERAGE: undefined }, input: JSON.stringify(input) });
+  batch.drained = !r.error && r.signal === null && Number.isInteger(r.status);
+  check(batch.drained && (r.status === 0 || r.status === 1));
+  const calls = github(dir).calls, at = calls.at(-1)?.at;
+  check(typeof at === "string" && same(calls, [...before.calls, { at, method, route, ...input && { body: input } }]));
+  const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(r.stdout), data = parseBounded(text);
+  const success = r.status === 0;
+  if (success) check(!r.stderr.length && data && typeof data === "object" && text === JSON.stringify(data, null, 2) + "\n");
+  else {
+    const disabled = method === "POST" && route === issues && !before.hasIssues;
+    const message = disabled ? "Issues are disabled for this repo" : "Not Found";
+    const status = disabled ? "410" : "404";
+    check(disabled || route !== issues);
+    check(text === JSON.stringify({ message, status }) + "\n"
+      && r.stderr.equals(Buffer.from(`gh: ${message} (HTTP ${status})\n`)));
+  }
+  return { success, text };
 }

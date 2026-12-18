@@ -5,7 +5,8 @@ import path from "node:path";
 import { gitSync } from "../scripts/git-entry.mjs";
 import { CORE_ROOT, coreText } from "../scripts/own-read.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
-import { OWNER, URL } from "../scripts/staged/scratch.mjs";
+import { OWNER, REPO, URL } from "../scripts/staged/scratch.mjs";
+import { requestIssue } from "./worker-reads.mjs";
 import { BARE } from "../scripts/staged/scratch-reader.mjs";
 import { childAccess } from "./worker-guard.mjs";
 import { projectState } from "./worker-receipt.mjs";
@@ -120,6 +121,54 @@ try {
   const access = { ...f, name: "relay", projectProof: "0".repeat(64) };
   batch.isolate = true;
   batch.signal = new AbortController().signal;
+  const route = `repos/${OWNER}/${REPO}/issues`, get = { method: "GET", route };
+  const post = { method: "POST", route, input: { title: "sample", labels: ["queued"] } };
+  const fixture = { ...f, name: "adviser-remark" };
+  const call = request => requestIssue(fixture, batch, JSON.stringify(request));
+  const read = JSON.stringify(get);
+  for (const bad of [get, "{", "", '{"method":"POST",' + read.slice(1)])
+    assert.throws(() => requestIssue(fixture, batch, bad), /Invalid issue request/u);
+  for (const bad of [null, {}, { ...get, method: "--input" }, { ...get, jq: "." }, { ...get, input: {} },
+    { ...post, route: route + "/1" }, { ...post, route: route + "/1/comments" },
+    ...["--jq", "<x>", "repos/other/scratch/issues", route + "/../1", route + "/0", route + "/1?file=x",
+      route + "/1234567890123456"].map(route => ({ ...get, route })),
+    ...["@file", [], { title: 3 }, { title: "é".repeat(32768) }, { title: "x", labels: [null] }]
+      .map(input => ({ ...post, input }))]) assert.throws(() => call(bad), /Invalid issue request/u);
+
+  if (process.argv[2] === "--isolate") {
+    const setup = hasIssues => fs.writeFileSync(host, JSON.stringify({ owner: OWNER, repo: REPO, hasIssues,
+      calls: [], labels: [], issues: [], comments: [], pulls: [], last: 0 }));
+    setup(false);
+    const gh = path.join(bin, "gh"), bytes = fs.readFileSync(gh);
+    fs.appendFileSync(gh, "\n");
+    let launched = false;
+    assert.throws(() => requestIssue(fixture, batch, read, () => { launched = true; }));
+    assert.ok(!launched && batch.drained);
+    fs.writeFileSync(gh, bytes);
+    const state = { ...batch };
+    assert.throws(() => requestIssue(fixture, state, read, () => ({ ...ok, signal: "SIGKILL" })));
+    assert.ok(!state.drained);
+    assert.throws(() => requestIssue(fixture, state, read, () => { launched = true; }));
+    assert.ok(!launched);
+    assert.throws(() => requestIssue(fixture, batch, read, () => ok));
+    assert.equal(JSON.parse(call(post).text).status, "410");
+    setup(true);
+    assert.deepEqual(call(get), { success: true, text: "[]\n" });
+    assert.deepEqual(call({ ...get, route: route + "/1" }),
+      { success: false, text: '{"message":"Not Found","status":"404"}\n' });
+    const issue = JSON.parse(call(post).text);
+    assert.equal(issue.number, 1);
+    assert.equal(issue.labels[0].name, "queued");
+    assert.ok(call({ method: "PATCH", route: route + "/1", input: { labels: ["by:chat"] } }).success);
+    const body = "--input @file", comments = route + "/" + issue.number + "/comments";
+    const comment = call({ ...post, route: comments, input: { body } });
+    const saved = JSON.parse(fs.readFileSync(host));
+    assert.equal(saved.calls.length, 5);
+    assert.deepEqual(saved.issues[0].labels, ["by:chat"]);
+    assert.equal(saved.comments[0].body, body);
+    assert.deepEqual(JSON.parse(comment.text), saved.comments[0]);
+    console.log("ok   private issue reads, refusals, creation, labels and comment");
+  }
   await assert.rejects(childAccess(f, batch)); // Never a case reader.
   fs.writeFileSync(file, "occupied");
   await assert.rejects(childAccess(access, batch));
