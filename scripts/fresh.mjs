@@ -243,7 +243,7 @@ export function mendOf(d) {
   if (!BLOCKS.includes(file)) return null;
   const declared = d.includes(": declared in the manifest's \"Differences\""), apart = d.includes("the core's part cannot be told apart");
   const run = `run the copy's \`scripts/converge.mjs --write\` from the project's root, which writes ${/: missing /.test(d) ? "the file as the starter kit writes it" : "the core's part between its marks as the starter kit writes it and keeps every line outside them"} (${WRITES}); never declare the file in ${MANIFEST}'s "Differences" for it, which stops the sync writing that part`;
-  return [apart && "keep one pair of the core's marks, the opening mark first and the closing mark after it, both on their own lines outside examples, or one run of the kit's imports where unmarked (including moved imports). Close any open fence or comment, repair malformed comments and start multiline comments on their own lines. Use unindented fences outside lists for HTML examples or uncertain list continuations",
+  return [apart && "keep one pair of the core's marks, the opening mark first and the closing mark after it, both on their own lines outside examples, or one run of the kit's imports where unmarked (including moved imports). Close any open fence or comment, repair malformed comments and start multiline comments on their own lines. Check raw HTML blocks, including wrappers. Use unindented fences outside lists for HTML examples or uncertain list continuations",
     declared && `take the declaration of ${file} out of ${MANIFEST}'s "Differences", the project's own words outside the core's part staying its own`, run].filter(Boolean).join(", then ");
 }
 

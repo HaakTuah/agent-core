@@ -2,7 +2,7 @@
 // marks that say a file or a part of one is the core's, the kinds of file, and, of one file, what the process makes of
 // what stands. No file is read or written here. Node's own modules only.
 import path from "node:path";
-import { codeSpans, openingFence } from "./guards.mjs";
+import { codeSpans, htmlEnd, openingFence } from "./guards.mjs";
 
 // The first line of each workflow and Dependabot config the kit writes, which says the file is the core's, and the two
 // lines that hold the core's part of a rule file of the project's own (AGENTS.md, CLAUDE.md), as their templates write them.
@@ -83,9 +83,10 @@ function itemIndent(line) {
   return { indent: " ".repeat(marker.length + (uncertain || gap.length > 4 ? 1 : gap.length)), uncertain };
 }
 
-// An HTML example can contain the exact marks of an entry. Do not infer authority from its contents.
+// A raw HTML block can wrap an example containing the exact marks of an entry. Refuse at the
+// outer boundary, before a nested tag, indentation or blank line can hide the start of the example.
 function uncertainBoundary(line, item) {
-  if (/^ {0,3}<(?:pre|code|script|style|textarea)(?=[ \t/>]|$)/iu.test(line)) return true;
+  if (htmlEnd(line)) return true;
   return item?.uncertain && line.startsWith(item.indent) && (openingFence(line) || line.includes("<!--"));
 }
 

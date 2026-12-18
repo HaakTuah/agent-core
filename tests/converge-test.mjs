@@ -164,8 +164,8 @@ try {
       onlyLive(`${rule} before ${fence}`, `# Claude\n\n${rule}\n\n  ${fence}md\n${run}  ${fence}\n\nLocal instruction.\n`, "");
     }
     const marked = `${BEGIN}\n${run}${END}\n`, fenced = `* * *\n\n  ~~~md\n${marked}  ~~~\n\n`;
-    const hold = (example, reason) => {
-      const text = example + run, result = converged("CLAUDE.md", text, want, [], undefined, stub);
+    const hold = (example, reason, live = run) => {
+      const text = example + live, result = converged("CLAUDE.md", text, want, [], undefined, stub);
       const [difference] = compare(text);
       ok(result.text === undefined && result.left && difference && mendOf(difference).includes(reason),
         `  ${reason}: leave the example and live imports untouched and ask for repair`, result.text);
@@ -180,7 +180,20 @@ try {
       }
       hold(`<pre><code>\n${content}</code></pre>\n\n`, "HTML");
       hold(`<CODE>\n${content}</CODE>\n\n`, "HTML");
+      for (const [wrapper, tag, close] of [
+        ["<div>", "<pre><code>", "</code></pre></div>"],
+        ['<div class="highlight">', "<pre>", "</pre></div>"],
+        ["<details><summary>Example</summary>", "<PRE>", "</PRE></details>"],
+      ]) for (const join of ["", "\n", "\n    ", "\n\t"]) {
+        const example = `${wrapper}${join}${tag}\n${content}${close}\n\n`;
+        hold(example, "HTML", `Before.\n${run}${content === run ? "@docs/own.md\n" : ""}After.\n`);
+      }
     }
+    const raw = "<div><pre><code>";
+    onlyLive("HTML shown in inline code", `Type \`${raw}\`.\n\n`, "After.\n");
+    onlyLive("an autolink at the start of a line", "<https://example.org/>\n\n", "After.\n");
+    onlyLive("HTML shown in a comment", `<!--\n${raw}\n-->\n\n`, "After.\n");
+    onlyLive("HTML shown in a fenced example", `~~~html\n${raw}\n${run}~~~\n\n`, "After.\n");
     onlyLive("lists without ambiguous fences", "*\tExample\n\nProse\n2. Example\n\n", "After.\n");
     onlyLive("an unindented example after a list", "*\tExample\n\n" + sample, "After.\n");
     const heldExample = converged("CLAUDE.md", fenced + run, want, [], undefined, stub);
