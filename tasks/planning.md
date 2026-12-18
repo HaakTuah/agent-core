@@ -73,8 +73,11 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
 - **Choose work before starting builders** (#2043, point 1). On each wake the orchestrator, or at its
   start a builder without one, runs `node core/scripts/queue.mjs`. Advance authorised work concurrently
   when it finishes sooner at equal or better quality and no higher expected total cost for the same
-  result. Estimate from available evidence, including repeated context, verification, coordination,
-  conflicts and rework. A higher hourly rate alone says nothing about total cost. Where concurrency
+  result. Estimate from available evidence. As work finishes, check what extra workers, reviews,
+  reasoning effort, coordination, automation or rules actually add. Look for diminishing returns
+  in useful work completed, quality and time saved against total cost, including repeated context,
+  coordination, conflicts, verification, rework, maintenance and owner attention. Keep required safeguards.
+  A higher hourly rate alone says nothing about total cost. Where concurrency
   costs more, weigh time saved against that cost under the owner's preferences. No benchmark is required.
   - Before allocating workers, use the current launcher's controls, documentation and ordinary
     assignments to establish available capacity. Distinguish observed behaviour, supported settings
@@ -147,15 +150,21 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
   such task. No separate document is needed.
   - Before any experiment, try deterministic analysis. Match effort to the question and
     consequences. Before running, state the question, material conditions, measures, stopping
-    point and decision criteria. Keep exploration economical.
+    point and decision criteria. Keep exploration economical. Where recognising a staged task,
+    familiar fixture or scoring key could change behaviour, use realistic past work, unseen
+    equivalents or independent outcome assessment as warranted within the approved design.
   - For a controlled comparison, run each alternative and its control independently from
     matched starts. Vary only what is being tested. History can supply problems and supporting
     evidence but cannot stand in for a current control.
   - Report what actually ran and changed, measurements, negative results, missing observations
     and remaining confounders. Distinguish success, failure and inconclusive results from an
     infeasible trial, invalid execution (such as testing the wrong implementation) or limits
-    of measurement. Claim only what the design and sample can show. Finding no difference in a
-    small trial alone does not establish equivalence.
+    of measurement. Verify findings outside the scoring key and weigh valid ones separately
+    without revising frozen scores. Claim only what the design and sample can show. Finding no
+    difference in a small trial alone does not establish equivalence.
+  - To judge whether gains carry over, use subsequent ordinary work where available. For
+    materially different projects, check the outcomes they value under their own conditions
+    and choices. Leave transfer unproved where only the trial or the core shows a gain.
   - Reason: from 11 to 15 November 2026 the longest tenth of pull requests in two projects
     accounted for about four fifths of all open hours. Each combined measuring and building.
     Uncontrolled differences can mislead. Held in part by the reading test for delivery.
