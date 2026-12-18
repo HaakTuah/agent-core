@@ -585,6 +585,12 @@ function assignmentDigest(byId) {
   return sha256(JSON.stringify(records.sort()));
 }
 
+/** Freeze the same revised copies the receiver compared with its schedule, without rereading replay.json. */
+export function freezeAssignments(copies, source, waves) {
+  if (!waves) throw new Error("select the revised starts before freezing");
+  return assignmentDigest(packetBuilds(copies, source, null, waves, true));
+}
+
 // Claim both exclusively so concurrent or repeated revised runs cannot replace even partial evidence.
 function reserveRevised(folder) {
   const roots = ["blind", "blind-key"].map(name => inside(folder, path.join(folder, name)));
@@ -679,7 +685,7 @@ export function readMode(folder, { blind, seed, source, host, check, freeze = fa
   if (!copies.length) fail(own`no replay found in the folder given (a folder in it holding a replay.json). Mend: make one with --setup or --line and this --dir, or give the folder they stand in`);
   if (freeze) {
     if (!waves || blind) return fail(own`invalid freeze mode. Mend: use --freeze with --revised before work, without --blind`);
-    try { return console.log(assignmentDigest(packetBuilds(copies, source, null, waves, true))); }
+    try { return console.log(freezeAssignments(copies, source, waves)); }
     catch { return fail(own`cannot freeze the revised assignments. Mend: check each A, R and designated A2 record, matching labels, brief.md and branch at the verified start before building`); }
   }
   const trial = trialFrom(folder, { results, prices, waves }, fail);

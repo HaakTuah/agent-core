@@ -80,6 +80,61 @@ for (const [name, args] of [["A", line.concat(one)], ["A2", line.concat(one)], [
 }
 ok(read(copyFile("A2-line-12")).start === start && read(copyFile("A-line-12")).wave === start
   && read(copyFile("R-13")).wave === next.start && read(copyFile("R-13")).base !== next.start, "A2 repeats A and a replay applies the wave list at its own base");
+
+// A pair can agree internally and still differ from the receiver's reviewed schedule.
+{
+  const task = path.join(tmp, "task"), receiver = path.join(tmp, "receiver");
+  const script = path.join(root, "reports/2026-12-16-the-further-reading-trial-schedule.mjs");
+  for (const name of ["A-13", "R-13"]) fs.cpSync(path.join(folder, name), path.join(task, name), { recursive: true });
+  const a = read(copyFile("A-13"));
+  const slots = ["13", "14", "15", "16", "17", "18"].map(id => ({ configuration: id === "18" ? "two" : "one", eligible: [id] }));
+  const plan = (schedule, changes) => JSON.stringify({ schedule, slots,
+    configurations: [{ name: "two", tool: "c", model: "n", effort: "low" },
+      { name: "one", tool: "c", model: "m", effort: "high", ...changes }] });
+  const pair = plan("synthetic"), repeat = plan("test");
+  const freeze = (text, pr = "13", brief = a.brief, pin = sha256(text), dir = receiver) => {
+    write(path.join(dir, "schedule.json"), text);
+    return run(source, script, dir, "--freeze", pin, pr, brief, task, next.start);
+  };
+  const matches = text => {
+    const expected = cli("--read", task, "--revised", next.start, "--freeze"), got = freeze(text);
+    return expected.status === 0 && got.status === 0 && expected.out === got.out;
+  };
+  write(path.join(receiver, "schedule.json"), pair);
+  const draw = run(source, script, receiver);
+  ok(draw.status === 0 && matches(pair) && run(source, script, receiver).status === 1,
+    "a scheduled pair gives exactly the reader's digest and the draw stays exclusive");
+  // Two directories can contain the same setup names without holding the same records.
+  const elsewhere = path.join(tmp, "other-task"), link = path.join(task, "link");
+  for (const name of ["child", "A-13", "R-13"]) fs.mkdirSync(path.join(elsewhere, name), { recursive: true });
+  fs.symlinkSync(path.join(elsewhere, "child"), link, "junction");
+  const freezeAt = (dir, copies) => run(source, script, dir, "--freeze", sha256(pair), "13", a.brief, copies, next.start);
+  const parentOf = dir => dir + path.sep + "..";
+  ok(refused(freezeAt(receiver, parentOf(link))), "do not freeze records from a different task with matching names");
+  const alias = path.join(receiver, "link");
+  fs.symlinkSync(path.join(elsewhere, "child"), alias, "junction");
+  ok(refused(freezeAt(parentOf(alias), task)), "the receiver must use the supplied schedule folder");
+  const rejects = (...args) => {
+    const result = freeze(...args);
+    return refused(result) && !result.out.includes("synthetic") && !/[a-f0-9]{64}/u.test(result.out);
+  };
+  ok(rejects(pair, "14") && rejects(pair, "19") && rejects(repeat), "refuse a different task, an unscheduled task and missing designated A2");
+  for (const field of ["tool", "model", "effort"]) {
+    ok(rejects(plan("synthetic", { [field]: "other" })), `refuse agreement on the wrong scheduled ${field}`);
+  }
+  ok(rejects(pair, "13", sha256("other")) && rejects(pair, "13", a.brief, sha256(repeat))
+    && rejects(pair, "13", a.brief, sha256(pair), path.join(task, "nested")),
+    "require the independent brief and schedule digests and separate receiver folder");
+  ok(rejects(pair.replace('"slots":', '"slots":[],"slots":')) && rejects(pair.padEnd((1 << 20) + 1)),
+    "even pinned schedules cannot repeat a key or exceed the receiver's input bound");
+  const noise = path.join(task, "A2-13");
+  fs.cpSync(path.join(folder, "A-13"), noise, { recursive: true });
+  json(path.join(noise, "replay.json"), { ...a, setup: "A2" });
+  ok(matches(repeat) && rejects(pair), "freeze A2 exactly where designated");
+  write(path.join(noise, "brief.md"), "changed");
+  ok(rejects(repeat) && !fs.existsSync(path.join(task, "blind")), "check the actual repeat brief before returning a digest");
+}
+
 // The receiver checks the expected set before work. Keep the digest outside the copies.
 const packets = path.join(folder, "blind"), keys = path.join(folder, "blind-key");
 const untouched = () => !fs.existsSync(packets) && !fs.existsSync(keys);

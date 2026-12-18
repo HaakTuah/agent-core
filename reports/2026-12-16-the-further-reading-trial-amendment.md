@@ -58,7 +58,9 @@ An eligible PR can appear in several slots. Once selected, it is skipped in late
 With one or two configurations use the slot counts in the reviewed record.
 The command reads a regular file up to 1 MiB and creates a private `assignments.json`
 in the same folder. It refuses duplicate JSON keys or an existing output file.
-The receiver keeps both files private and uses the separate packet seed for blinding.
+The receiver keeps both files private outside the replay folders. Record the SHA-256 of
+the exact reviewed `schedule.json` bytes independently before setup. Use the separate
+packet seed for blinding.
 From the core root, run this with `receiver` set to that folder.
 
 ```sh
@@ -81,13 +83,23 @@ arm during the block.
   environment, obligations, retries, corrections, completion and resources. Give each build
   its own fresh context. Retry a no-commit build once fresh. Preserve both attempts.
   Disclose a generation or access change as a break. Never pool mismatched pairs.
-- Before work the independent receiver checks each task folder against the reviewed
-  assignments, including whether A2 belongs, and verifies the brief against the frozen
-  original. At the verified starts run
-  `node scripts/replay.mjs --read <folder> --revised <start> --freeze` per task.
-  Keep its SHA-256 with the receiver outside the copies. Reuse it on retry and recovery,
-  never derive it from submissions. It binds the setup records the reader uses and checks
-  the brief bytes. It cannot establish delivery, execution or isolation.
+- Before work the independent receiver checks each task against the reviewed requirements,
+  brief and environment. At the verified starts run this once per task folder from the
+  core root. Use separate receiver and task paths without `..` components, as at setup.
+  Take the schedule and original brief hashes (lowercase SHA-256), decimal PR
+  and wave start from the independent record, never from the copies.
+
+  ```sh
+  node reports/2026-12-16-the-further-reading-trial-schedule.mjs "$receiver" \
+    --freeze "$schedule_sha" "$pr" "$brief_sha" "$folder" "$start"
+  ```
+
+  The command recomputes the draw from the pinned schedule and checks this PR's exact
+  setups including A2 where designated, tool, model, effort and brief against the same
+  records the replay reader freezes. Keep the printed assignment SHA-256 with the receiver
+  outside the copies. Reuse it on retry and recovery. The replay reader's standalone
+  `--freeze` cannot check the schedule. Neither command establishes launch order,
+  delivery, execution or isolation.
 - Before creating packets, the independent receiver checks every expected submission,
   including repeats, against the frozen assignment. Record last place outside the paired
   report, with findings unknown, only when independent launcher records show both matched

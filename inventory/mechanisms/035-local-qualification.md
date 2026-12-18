@@ -1,5 +1,5 @@
 - `scripts/qualify-local.mjs`, `scripts/qualify-local-codex.mjs`, `tests/qualify-local-fixture.mjs`,
-  `tests/worker-client.mjs`, `tests/worker-client-test.mjs`,
+  `tests/worker-stream.mjs`, `tests/worker-client.mjs`, `tests/worker-client-test.mjs`,
   `tests/worker-reads.mjs`, `tests/worker-reads-test.mjs`,
   `tests/agent-tools-work.mjs`, `tests/worker-pilot.mjs`, `tests/worker-pilot-test.mjs`,
   `tests/worker-context.mjs`, `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`, `tests/worker-usage-test.mjs`,
@@ -19,8 +19,8 @@
   Batch coverage counts rows with synthetic evidence only.
   The pilot is deferred. The suite simulates the pilot and pruning batch offline and checks
   delivery to a fixed Node child. The stand-in answers the shared `turn/start` request.
-  The bounded JSON reader feeds a separate synthetic trace to checks of assignment, activity,
-  usage, completion and idle for the same thread and turn. For relay it checks a simulated
+  One bounded JSON stream spans preflight and the turn, with a separate budget for each.
+  The controller checks assignment, activity, usage, completion and idle on that thread. For relay it checks a simulated
   stamp request, response and receipt echo without executing a tool.
   The batch also checks package availability, project
   identity, per-child receipts, clean exits and sealed fixtures without a model or verdicts.
