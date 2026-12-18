@@ -20,7 +20,8 @@ import { generalManifest } from "../scripts/stage-helpers.mjs";
 import path from "node:path";
 import { BEGIN, END, converged, partIn, stubOf } from "../scripts/core-owned.mjs";
 import { kits, merged, plan } from "../scripts/converge.mjs";
-import { kind } from "../scripts/fresh.mjs";
+import { differences, kind, mendOf } from "../scripts/fresh.mjs";
+import { markdownReader } from "../scripts/markdown.mjs";
 import { privateOf } from "../scripts/host-private.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { requiredOf } from "../scripts/schemas.mjs";
@@ -130,10 +131,127 @@ try {
       "  an import an earlier kit wrote whose path is gone is taken out with it, and run again nothing changes", JSON.stringify(gone));
     ok(kept.text?.includes("@core/modules/claude.md\n@docs/own.md\n") && kept.text.split("@AGENTS.md").length === 2, "  and one whose path is there is the project's, kept", JSON.stringify(kept));
     ok(!Object.keys(converged("CLAUDE.md", `${want}~~~\n\`\`\`\n@AGENTS.md\n~~~\n`, want, [earlier], () => false)).length, "  and a line of a fenced example is no import: kept");
-    ok(!Object.keys(converged("CLAUDE.md", `~~~\n${want}@core/modules/claude.md\n~~~\n`, want, [earlier], () => false)).length, "  so is one round the part");
+    const enclosed = converged("CLAUDE.md", `~~~\n${want}@core/modules/claude.md\n~~~\n`, want, [earlier], () => false);
+    ok(enclosed.text === undefined && /cannot be told apart/.test(enclosed.left), "  a fence round the part keeps the whole example and reports the hidden marks");
     // (an import of a moved stub whose every target the part imports counts as replaced, wherever it came from; one
     // whose target the part does not import, kept: #1272, point 2)
     const stub = f => ({ "core/modules/claude.md": ["core/tools/claude.md"], "core/modules/x.md": ["core/tools/x.md"] })[f] ?? null;
+    const run = earlier.slice(5), block = want.slice(5);
+    const ambiguous = converged("CLAUDE.md", `${run}Local instruction.\n@AGENTS.md\n`, want, [], undefined, stub);
+    ok(ambiguous.text === undefined && /cannot be told apart/.test(ambiguous.left), "  a moved run and a current one are ambiguous, so neither is touched");
+    const project = held(p.dir);
+    const compare = text => differences({ ...project, read: f => f === "CLAUDE.md" ? text : project.read(f) }, [["CLAUDE.md", want]]);
+    const [apart] = compare(`${run}Local instruction.\n@AGENTS.md\n`);
+    ok(/cannot be told apart/.test(apart) && /one run/.test(mendOf(apart)), "  the fresh comparison asks to resolve the ambiguous runs before writing", apart);
+    const md = await markdownReader(), sample = "```md\n" + run + "```\n";
+    const onlyLive = (label, before, after) => {
+      const text = before + run + after, expected = before + block + after;
+      const write = input => converged("CLAUDE.md", input, want, [], undefined, stub);
+      const result = write(text), paragraphs = md(text).blocks.filter(b => b.text.includes("@core/modules/claude.md"));
+      ok(paragraphs.length === 1 && result.text === expected && !Object.keys(write(expected)).length && !compare(expected).length,
+        `  ${label}: the single live paragraph changes in place, with no second write`, result.text);
+    };
+    for (const [label, opening, closing] of [
+      ["inline code", "To start a comment, type `<!--`.", "End with `-->`."],
+      ["nested backticks", "``literal ` <!--``", "``-->``"],
+      ["indented code", "    <!--", "    -->"],
+      ["quoted code", "> ```\n> <!--\n> ```", "> ```\n> -->\n> ```"],
+    ]) {
+      onlyLive(label, opening + "\n\n", "\nAfter.\n\n" + closing + "\n");
+      onlyLive(label + " then an example", `${opening}\n\n~~~\n<!-- Notes -->\n${run}~~~\n\n`, "After.\n");
+    }
+    for (const rule of ["* * *", "- - -"]) for (const fence of ["```", "~~~"]) {
+      onlyLive(`${rule} before ${fence}`, `# Claude\n\n${rule}\n\n  ${fence}md\n${run}  ${fence}\n\nLocal instruction.\n`, "");
+    }
+    const marked = `${BEGIN}\n${run}${END}\n`, fenced = `* * *\n\n  ~~~md\n${marked}  ~~~\n\n`;
+    const hold = (example, reason, live = run) => {
+      const text = example + live, result = converged("CLAUDE.md", text, want, [], undefined, stub);
+      const [difference] = compare(text);
+      ok(result.text === undefined && result.left && difference && mendOf(difference).includes(reason),
+        `  ${reason}: leave the example and live imports untouched and ask for repair`, result.text);
+    };
+    for (const content of [run, marked]) {
+      for (const [lead, space] of [["*\tExample", "  "], ["1.\tExample", "   "], ["Prose\n2. Example", "   "], ["Prose\n3) Example", "   "]]) {
+        for (const fence of ["~~~", "```"]) {
+          const example = `${lead}\n\n${space}${fence}md\n${content}${space}${fence}\n\n`;
+          ok(md(example).codes.length === 1, `  ${lead.split("\n").at(-1)} before ${fence} leaves a code block`);
+          hold(example, "list");
+        }
+      }
+      hold(`<pre><code>\n${content}</code></pre>\n\n`, "HTML");
+      hold(`<CODE>\n${content}</CODE>\n\n`, "HTML");
+      for (const [wrapper, tag, close] of [
+        ["<div>", "<pre><code>", "</code></pre></div>"],
+        ['<div class="highlight">', "<pre>", "</pre></div>"],
+        ["<details><summary>Example</summary>", "<PRE>", "</PRE></details>"],
+      ]) for (const join of ["", "\n", "\n    ", "\n\t"]) {
+        const example = `${wrapper}${join}${tag}\n${content}${close}\n\n`;
+        hold(example, "HTML", `Before.\n${run}${content === run ? "@docs/own.md\n" : ""}After.\n`);
+      }
+    }
+    const raw = "<div><pre><code>";
+    onlyLive("HTML shown in inline code", `Type \`${raw}\`.\n\n`, "After.\n");
+    onlyLive("an autolink at the start of a line", "<https://example.org/>\n\n", "After.\n");
+    onlyLive("HTML shown in a comment", `<!--\n${raw}\n-->\n\n`, "After.\n");
+    onlyLive("HTML shown in a fenced example", `~~~html\n${raw}\n${run}~~~\n\n`, "After.\n");
+    onlyLive("lists without ambiguous fences", "*\tExample\n\nProse\n2. Example\n\n", "After.\n");
+    onlyLive("an unindented example after a list", "*\tExample\n\n" + sample, "After.\n");
+    const heldExample = converged("CLAUDE.md", fenced + run, want, [], undefined, stub);
+    ok(heldExample.text === undefined && heldExample.left && /outside examples/.test(mendOf(compare(fenced + run)[0])),
+      "  marks inside an example never authorize replacing it or taking out the live run", heldExample.text);
+    ok(converged("CLAUDE.md", sample + marked, want, [], undefined, stub).text === sample + block,
+      "  a live marked part after an example still updates in place");
+    ok(partIn(marked + END, new Set()) === "many", "  an extra closing mark also makes the part ambiguous");
+    for (const start of ["Type <!--.", "Type \\<!--."]) {
+      const text = `${start}\n\n~~~\n-->\n${run}~~~\n\n${run}After.\n`, result = converged("CLAUDE.md", text, want, [], undefined, stub);
+      ok(result.text === undefined && result.left && /own line/.test(mendOf(compare(text)[0])),
+        "  an unresolved inline opener cannot hide a later fence or place the part in an example", result.text);
+    }
+    for (const prefix of ["- ```md\n  example\n  ```", "1. ~~~\n   example\n   ~~~", "```inline```", "<!--\n```\n-->"]) {
+      for (const first of [false, true]) {
+        const fixture = live => `${prefix}\n\n${first ? sample : live}\nLocal instruction.\n\n${first ? live : sample}`;
+        const text = fixture(run), result = converged("CLAUDE.md", text, want, [], undefined, stub);
+        const code = md(text).codes.flatMap(({ i, n }) => text.split("\n").slice(i, i + n));
+        ok(code.filter(l => l === "@AGENTS.md").length === 1 && result.text === fixture(block)
+          && !Object.keys(converged("CLAUDE.md", result.text, want, [earlier], undefined, stub)).length && !compare(result.text).length,
+          `  ${prefix.split("\n")[0]} before the ${first ? "example" : "live run"}: only the live run changes, once`, result.text);
+      }
+    }
+    const current = block.slice(BEGIN.length + 1, -END.length - 1), commented = "<!--\n```\n-->\n";
+    ok(converged("CLAUDE.md", commented + current + "Local instruction.\n", want).text === commented + block + "Local instruction.\n",
+      "  a fence in an HTML comment cannot hide the current kit's run");
+    const hidden = "<!--\n" + run + "-->\n";
+    ok(converged("CLAUDE.md", hidden + current, want, [], undefined, stub).text === hidden + block, "  the old import in a comment stays inside that comment");
+    for (const malformed of ["<!-- comment --!>", "<!-->", "<!--->"]) {
+      const text = `${malformed}\n${run}Local instruction.\n-->\n`;
+      for (const entry of [text, block + text]) {
+        const result = converged("CLAUDE.md", entry, want, [earlier], undefined, stub);
+        const [difference] = compare(entry);
+        ok(result.text === undefined && result.left && difference && /malformed/.test(mendOf(difference)),
+          `  ${malformed} leaves ${entry === text ? "an unmarked" : "a marked"} entry untouched and asks for repair`, result.text);
+      }
+    }
+    const literal = "~~~\n<!-- comment --!>\n~~~\n<!---->\n";
+    ok(converged("CLAUDE.md", literal + run, want, [earlier]).text === literal + block,
+      "  a fenced literal and a valid empty comment leave the live run clear");
+    const afterList = part => `- Item\n\n${part}\n  ~~~md\n${run}  ~~~\n`;
+    ok(converged("CLAUDE.md", afterList(run), want, [], undefined, stub).text === afterList(block)
+      && !Object.keys(converged("CLAUDE.md", afterList(block), want, [], undefined, stub)).length,
+      "  a list ends at the part, so later indented fences still protect the example on both passes");
+    for (const open of ["<!--", "```md", "~~~"]) {
+      const text = `${open}\n${run}`, result = converged("CLAUDE.md", text, want, [], undefined, stub);
+      ok(result.text === undefined && result.left && /clos/i.test(mendOf(compare(text)[0])), `  no part appended inside unclosed ${open}`, result.text);
+    }
+    const example = `~~~~md\n@AGENTS.md\n~~~\n${run}~~~~\n`;
+    ok(converged("CLAUDE.md", example, want, [], undefined, stub).text === `${example}\n${block}`, "  fenced imports alone give no place to write the part");
+    const mixed = `${run}@core/modules/x.md\n@docs/own.md\nLocal instruction.\n`;
+    const reads = [];
+    const keptMixed = converged("CLAUDE.md", mixed, want, [], undefined, f => { reads.push(f); return stub(f); });
+    ok(keptMixed.text === `@core/modules/x.md\n@docs/own.md\nLocal instruction.\n\n${block}` && reads.length === 3 && new Set(reads).size === 3,
+      "  a mixed run keeps local and unreplaced imports, looking each up only once", JSON.stringify({ keptMixed, reads }));
+    const alternative = "@core/previous.md\n";
+    ok(converged("CLAUDE.md", run + alternative, want, [alternative], () => true, stub).text === `${alternative}\n${block}`,
+      "  a live earlier import next to a moved path stays where it stood");
     const stubbed = converged("CLAUDE.md", `# C\n\n@core/modules/claude.md\n@core/modules/x.md\n\n${want.slice(5)}`, want, [], () => true, stub);
     ok(stubbed.text === `# C\n\n@core/modules/x.md\n\n${want.slice(5)}` && /held @core\/modules\/claude\.md outside/.test(stubbed.left ?? ""),
       "  an import of a moved stub whose target the part imports is taken out and named, one whose target it does not, kept (#1272, point 2)", JSON.stringify(stubbed));
@@ -146,6 +264,22 @@ try {
   }
   ok(partIn("@a.md\n\n@b.md\n", new Set(["@a.md", "@b.md"])) === "many" && partIn(`${BEGIN}\n${BEGIN}\n${END}\n`, new Set()) === "many", "  where it cannot tell which run of imports is the core's, it says so, and takes none");
   git(p.dir, "checkout", "-q", "--", ".");
+  // (#2265: the map still identifies the original position even without the earlier kit.)
+  const entries = kits(held(p.dir), null).kit;
+  for (const [to, run, eol] of [
+    ["AGENTS.md", "@core-manifest.md\n@core/floor/security.md\n@core/modules/how-to-work.md\n@core/modules/inbox.md\n@core/modules/work-flow.md\n@core/modules/git.md", "\n"],
+    ["CLAUDE.md", "@AGENTS.md\n@core/modules/claude.md", "\r\n"],
+  ]) {
+    const want = entries.find(([file]) => file === to)[1], block = want.slice(want.indexOf(BEGIN), want.indexOf(END) + END.length);
+    const local = imports => `Before.\n${imports}\nAfter.\n\n\`\`\`md\n${run}\n\`\`\``.replaceAll("\n", eol);
+    write(p.dir, to, local(run));
+    const result = plan(held(p.dir), [[to, want]]);
+    const next = result.write.find(w => w.to === to)?.text;
+    ok(next === local(block), `  ${to}: the new part replaces a moved run in place, keeping local order and examples`, next);
+    write(p.dir, to, next ?? local(run));
+    ok(!plan(held(p.dir), [[to, want]]).write.length, `  ${to}: nothing else to write on a second pass`);
+    git(p.dir, "checkout", "-q", "--", to);
+  }
   // (the trial's case on the core's own stub: CLAUDE.md that imports core/modules/claude.md above the part, which pulls
   // in what the part's core/tools/claude.md is, loses it; core/modules/git.md, whose target CLAUDE.md's part does not
   // import, stays: #1272, point 2)

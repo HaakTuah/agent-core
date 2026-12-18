@@ -1,7 +1,8 @@
 // What the core owns of a project's files, and how the one process takes each (#1083; converge.mjs, init.mjs): the
 // marks that say a file or a part of one is the core's, the kinds of file, and, of one file, what the process makes of
-// what stands. No file is read or written here. Node's own path module alone.
+// what stands. No file is read or written here. Node's own modules only.
 import path from "node:path";
+import { codeSpans, htmlEnd, openingFence } from "./guards.mjs";
 
 // The first line of each workflow and Dependabot config the kit writes, which says the file is the core's, and the two
 // lines that hold the core's part of a rule file of the project's own (AGENTS.md, CLAUDE.md), as their templates write them.
@@ -37,32 +38,107 @@ export const blockOf = t => { const b = lf(t).indexOf(BEGIN), e = lf(t).indexOf(
 const imports = l => /^@\S+$/u.test(l);
 // The core's part of a rule file's text as fresh.mjs compares it: between its marks, or, before there were marks, its
 // import lines.
-export const partOf = t => blockOf(t) ?? lf(t).split("\n").filter(imports).join("\n");
+export const partOf = t => blockOf(t) ?? lf(t).split("\n").filter(liveImports()).join("\n");
 
 // Where the core's marks stand in a rule file's text: { at, end } for one pair, opening first; "many" where either stands
 // more than once or apart; null where neither stands.
 export function marksIn(text) {
   const b = text.indexOf(BEGIN), e = text.indexOf(END);
-  if (b >= 0 && e > b && text.indexOf(BEGIN, b + 1) < 0) return { at: b, end: e + END.length };
+  if (b >= 0 && e > b && text.indexOf(BEGIN, b + 1) < 0 && text.indexOf(END, e + 1) < 0) return { at: b, end: e + END.length };
   return b >= 0 || e >= 0 ? "many" : null;
+}
+
+// HTML and Markdown readers can disagree on abrupt or malformed comment endings. Null means that even
+// a later ordinary close cannot tell us which imports were live, so leave the file for repair.
+function commentAfter(line, open) {
+  if (!open && !line.includes("<!--")) return false;
+  const spans = codeSpans(line);
+  let next = 0, end = 0, block = open;
+  for (const { 0: token, index } of line.matchAll(/<!--(?:-?>)?|--!?>/gu)) {
+    // Whichever opened first wins. Backticks inside a comment cannot hide its close.
+    while (next < spans.length && spans[next].at < index) {
+      const span = spans[next++];
+      if (!open && span.at >= end) end = span.end;
+    }
+    if (index < end) continue;
+    if (token === "<!--") {
+      if (open) return null;
+      block = /^ {0,3}$/u.test(line.slice(0, index));
+      open = true;
+    } else if (token === "-->") open = false;
+    else if (open || token.startsWith("<")) return null;
+  }
+  // Only a block comment may safely hide later fences. An unresolved inline opener may be literal prose.
+  return open && !block ? null : open;
+}
+
+// A thematic break takes precedence over a list. A tab's width depends on its column, and an empty
+// or noninitial ordered marker cannot interrupt a paragraph. In doubt use the least possible indentation
+// and decline to hide a possible top-level fence or comment on a continuation.
+function itemIndent(line) {
+  const item = /^( {0,3}([-*+]|\d{1,9}[.)]))([ \t]+|$)/u.exec(line);
+  if (!item || /^(?:\*{3,}|-{3,})$/u.test(line.replace(/[ \t]/gu, ""))) return null;
+  const [prefix, marker, bullet, gap] = item;
+  const uncertain = gap.includes("\t") || prefix === line || !/^(?:[-*+]|1[.)])$/u.test(bullet);
+  return { indent: " ".repeat(marker.length + (uncertain || gap.length > 4 ? 1 : gap.length)), uncertain };
+}
+
+// A raw HTML block can wrap an example containing the exact marks of an entry. Refuse at the
+// outer boundary, before a nested tag, indentation or blank line can hide the start of the example.
+function uncertainBoundary(line, item) {
+  if (htmlEnd(line)) return true;
+  return item?.uncertain && line.startsWith(item.indent) && (openingFence(line) || line.includes("<!--"));
+}
+
+// Imports start in column one. An indented continuation of a list item cannot contain one, and its fences
+// belong to the item. Keep the same reader across both sides of a part, even before packages are installed.
+function liveImports() {
+  let fence = null, comment = false, item = null;
+  const live = line => {
+    if (comment === null) return false;
+    if (fence) {
+      const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/u.exec(line)?.[1];
+      if (close && close[0] === fence[0] && close.length >= fence.length) fence = null;
+      return false;
+    }
+    if (!comment) {
+      if (uncertainBoundary(line, item)) { comment = null; return false; }
+      if (item && (!line.trim() || line.startsWith(item.indent))) return false;
+      item = itemIndent(line);
+      if (item || /^(?: {4}| {0,3}[\t>])/u.test(line)) return false;
+      fence = openingFence(line);
+      if (fence) return false;
+    }
+    const hidden = comment;
+    comment = commentAfter(line, comment);
+    return !hidden && comment === false && imports(line);
+  };
+  live.open = () => comment || !!fence;
+  live.uncertain = () => comment === null;
+  return live;
 }
 
 // Where the core's part stands in a rule file's text: { at, end } (end past its last line, its line end kept outside),
 // null where it has none, or "many" where it cannot be told which run of import lines it is. `kitLines` are the lines
-// every kit's part holds.
-export function partIn(text, kitLines) {
+// the known kits hold. Without the old kit, take a run only if cleanup would already remove every line (#2265).
+export function partIn(text, kitLines, replaced = () => false) {
   const marks = marksIn(text);
-  if (marks !== null) return marks;
-  const lines = text.split("\n"), runs = [];
-  let offset = 0, run = null;
+  if (marks === "many") return marks;
+  const lines = text.split("\n"), runs = [], live = liveImports();
+  let offset = 0, run = null, visible = 0;
   lines.forEach((l, i) => {
     const bare = l.replace(/\r$/u, "");
-    if (imports(bare)) { run ??= { at: offset, lines: [] }; run.lines.push(bare); run.end = offset + bare.length; } else if (run) { runs.push(run); run = null; }
+    if (!live.open() && [BEGIN, END].includes(bare)) visible++;
+    if (live(bare) && !marks) { run ??= { at: offset, lines: [] }; run.lines.push(bare); run.end = offset + bare.length; } else if (run) { runs.push(run); run = null; }
     offset += l.length + (i < lines.length - 1 ? 1 : 0);
   });
+  // Even a marked block can trigger cleanup of imports outside it.
+  if (live.uncertain()) return "many";
+  if (marks) return visible === 2 ? marks : "many";
   if (run) runs.push(run);
-  const core = runs.filter(r => r.lines.every(l => kitLines.has(l)));
-  return core.length === 1 ? core[0] : core.length ? "many" : null;
+  const core = runs.filter(r => r.lines.every(l => kitLines.has(l)) || r.lines.every(replaced));
+  // Appending at EOF would put the only copy inside a comment or a code sample.
+  return core.length === 1 ? core[0] : core.length || live.open() ? "many" : null;
 }
 
 // What a path the core's rules left leads to (moved.mjs, `leadsFrom`), as imports in a rule file of the folder `from`
@@ -100,6 +176,24 @@ export const FOLDED = { ".github/workflows/copies.yml": "copies", ".github/workf
 // project's and stays.
 export const dropped = (to, now, older) => whole(to) && ((marked(to) && /^# The core's file:/u.test(now)) || (SKILLS.test(to) && endsMarked(now)) || older.some(t => plainOf(t) === plainOf(now)));
 
+const kitImports = t => partOf(t).split("\n").filter(imports);
+
+// The comparison and the writer must agree when the project first needs to disambiguate its entry file.
+export function locatePart(now, want, older, there, stub) {
+  const kitLines = new Set([want, ...older].flatMap(kitImports)), partLines = new Set(kitImports(want));
+  const seen = new Map();
+  const replaced = line => {
+    if (partLines.has(line)) return true;
+    if (!seen.has(line)) {
+      const file = line.slice(1), missing = kitLines.has(line) && !there(file);
+      const to = missing ? null : stub(file);
+      seen.set(line, missing || (!!to?.length && to.every(t => partLines.has(`@${t}`))));
+    }
+    return seen.get(line);
+  };
+  return { at: partIn(now, kitLines, replaced), replaced };
+}
+
 // A rule file of the project's own after the process: its core's part written where it stands, or at its end. Outside
 // the part, an import line the part holds is taken out, so none stands twice, and so is one an earlier kit wrote whose
 // path (`there`, from the rule file's folder) is not there, an import of an earlier layout that the part replaces, as
@@ -109,25 +203,25 @@ export const dropped = (to, now, older) => whole(to) && ((marked(to) && /^# The 
 function partConverged(now, want, older, there, stub) {
   const part = blockOf(want);
   if (part === null) return {};
-  const lines = t => (blockOf(t) ?? t).split("\n").map(l => l.replace(/\r$/u, "")).filter(imports);
-  const kitLines = new Set([want, ...older].flatMap(lines)), partLines = new Set(lines(want));
-  const at = partIn(now, kitLines), stubs = new Map();
-  const replaced = l => { if (!stubs.has(l)) { const to = imports(l) ? stub(l.slice(1)) : null; stubs.set(l, !!to?.length && to.every(t => partLines.has(`@${t}`))); } return stubs.get(l); };
-  if (at === "many") return { left: "its part of the core cannot be told apart (the core's marks stand more than once or apart, or more than one run of import lines is the kit's): left as it is" };
+  const { at, replaced } = locatePart(now, want, older, there, stub);
+  if (at === "many") return { left: "its part of the core cannot be told apart (check marks, competing import runs, list indentation, HTML examples and unclosed fences or comments): left as it is" };
   const eol = now.includes("\r\n") ? "\r\n" : "\n", block = part.replaceAll("\n", eol), gone = [];
-  // (a line inside a fenced block is an example, never an import: kept; a fence open before the part stays open after it)
-  let fence = null;
+  const live = liveImports();
   const outside = t => t.split("\n").filter(l => {
-    const bare = l.replace(/\r$/u, ""), mark = (fence === null ? /^ {0,3}(`{3,}|~{3,})/u : /^ {0,3}(`{3,}|~{3,}) *$/u).exec(bare)?.[1];
-    if (mark && (fence === null || (mark[0] === fence[0] && mark.length >= fence.length))) { fence = fence === null ? mark : null; return true; }
-    const out = fence === null && (partLines.has(bare) || (kitLines.has(bare) && !there(bare.slice(1))) || replaced(bare)); if (out) gone.push(bare); return !out; }).join("\n");
-  const rest = at === null ? outside(now) : null;
-  const text = at === null ? `${rest}${rest.endsWith("\n") || rest === "" ? "" : eol}${eol}${block}${eol}` : `${outside(now.slice(0, at.at))}${block}${outside(now.slice(at.end))}`;
+    const bare = l.replace(/\r$/u, "");
+    if (!live(bare) || !replaced(bare)) return true;
+    gone.push(bare);
+    return false;
+  }).join("\n");
+  const rest = outside(at === null ? now : now.slice(0, at.at));
+  // The block at column one ends a preceding list, even though cleanup skips the block itself.
+  if (at !== null) live(BEGIN);
+  const text = at === null ? `${rest}${rest.endsWith("\n") || rest === "" ? "" : eol}${eol}${block}${eol}` : `${rest}${block}${outside(now.slice(at.end))}`;
   if (text === now) return {};
   const said = gone.length ? `held ${gone.join(", ")} outside the core's part, which holds ${gone.length > 1 ? "what replaces each" : "what replaces it"}: taken out, so check that none was the project's on purpose` : "";
   // (a run of imports from before the marks that no kit wrote as it stands, one the project took an import out of or
   // reordered, is written as the kit writes it all the same, and named, so the change to its rule file is seen)
-  const runOf = t => lines(t).join("\n");
+  const runOf = t => kitImports(t).join("\n");
   if (at?.lines && ![want, ...older].some(t => runOf(t) === at.lines.join("\n"))) return { text, left: ["held a run of the kit's imports that no kit writes as it stood (one taken out or moved): the core's part is written over it as this kit writes it, so check that no import the project took out on purpose came back", said].filter(Boolean).join("; it also ") };
   return said ? { text, left: said } : { text };
 }

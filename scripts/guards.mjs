@@ -507,7 +507,27 @@ export function aBranch(ref) {
   return ref.split("/").every(part => part && !part.startsWith(".") && !part.endsWith(".lock"));
 }
 
-function openingFence(line) {
+// The runs of backticks of a line, each { at, n, end }: where a code span it opens ends, after the next run of the same
+// length, or, where none follows, the end of the run itself, which is then only text. Read once, from the line's end.
+export function codeSpans(raw) {
+  const runs = [...raw.matchAll(/`+/gu)].map(m => ({ at: m.index, n: m[0].length, end: 0 })), after = new Map();
+  for (const run of runs.toReversed()) { run.end = (after.get(run.n) ?? run.at) + run.n; after.set(run.n, run.at); }
+  return runs;
+}
+
+// For a possible raw HTML block (comments handled separately), the pattern that ends it, or null
+// if the line starts no such block. Shared by the manifest and entry readers before package installation.
+export function htmlEnd(line) {
+  const block = /^ {0,3}<(pre|script|style|textarea)(?=[ \t/>]|$)/iu.exec(line);
+  if (block) return new RegExp(`</${block[1]}>`, "iu");
+  if (/^ {0,3}<\?/u.test(line)) return /\?>/u;
+  if (/^ {0,3}<!\[CDATA\[/u.test(line)) return /\]\]>/u;
+  if (/^ {0,3}<![A-Z]/iu.test(line)) return />/u;
+  if (/^ {0,3}<\/?[A-Z][\w-]*(?=[ \t/>]|$)/iu.test(line)) return /^[ \t]*$/u;
+  return null;
+}
+
+export function openingFence(line) {
   const open = /^ {0,3}(`{3,}|~{3,})/u.exec(line);
   if (open?.[1][0] === "`" && line.slice(open[0].length).includes("`")) return null;
   return open?.[1] ?? null;

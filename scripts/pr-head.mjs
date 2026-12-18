@@ -23,6 +23,7 @@
 //
 //   import { headMends, headOf, keysAt } from "./pr-head.mjs";
 import { items } from "./archive.mjs";
+import { codeSpans } from "./guards.mjs";
 import { realFiles, regular, shown } from "./reading.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
@@ -70,7 +71,7 @@ export function linesOf(body, keep = null) {
 // length or is only text. A "<!--" opens a comment where it opens the line, or where a "-->" closes it on this line or
 // a later one of its paragraph (`closes`); elsewhere it is only text, which shows.
 function marked(raw, state, closes) {
-  const runs = spans(raw), code = [], lead = /^ {0,3}(?=<!--)/u.exec(raw)?.[0].length ?? -1, last = raw.lastIndexOf("-->");
+  const runs = codeSpans(raw), code = [], lead = /^ {0,3}(?=<!--)/u.exec(raw)?.[0].length ?? -1, last = raw.lastIndexOf("-->");
   let line = "", bare = "", r = 0, at = 0, opener = -1;
   while (at < raw.length) {
     if (state.comment) { const end = raw.indexOf("-->", at); if (end < 0) break; state.comment = false; line += " "; bare += " "; at = end + 3; continue; }
@@ -88,14 +89,6 @@ function marked(raw, state, closes) {
     }
   }
   return { line, bare, code };
-}
-
-// The runs of backticks of a line, each { at, n, end }: where a code span it opens ends, after the next run of the same
-// length, or, where none follows, the end of the run itself, which is then only text. Read once, from the line's end.
-function spans(raw) {
-  const runs = [...raw.matchAll(/`+/gu)].map(m => ({ at: m.index, n: m[0].length })), after = new Map();
-  for (const run of runs.toReversed()) { run.end = (after.get(run.n) ?? run.at) + run.n; after.set(run.n, run.at); }
-  return runs;
 }
 
 // A line with each range of it ([from, to]) put as one blank or the given mark. A range inside another goes with it.

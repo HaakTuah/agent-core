@@ -1,5 +1,5 @@
 // The manifest's rows (#2359). Up to three spaces leave a table row; a tab or four start code.
-import { seen } from "./guards.mjs";
+import { htmlEnd, seen } from "./guards.mjs";
 
 const ROW = /^ {0,3}(?:\|[ \t]*)?\*([^*|]+)\*[ \t]*\|(.*)$/u;
 const SLOTS = { heading: /^ {0,3}##[ \t]+Slots(?:[ \t]+#+)?[ \t]*$/u, headers: ["Slot", "Here"] };
@@ -10,16 +10,6 @@ const PREAMBLE = /^(?:# Core manifest$|Core: |Paths: |Floor: )/u;
 const LIST = /^ {0,3}(?:[-+*]|\d{1,9}[.)])([ \t]+|$)/u;
 const BLANK = /^[ \t]*$/u;
 const BLANK_MARK = "\0";
-
-function htmlEnd(line) {
-  const block = /^ {0,3}<(pre|script|style|textarea)(?=[ \t/>]|$)/iu.exec(line);
-  if (block) return new RegExp(`</${block[1]}>`, "iu");
-  if (/^ {0,3}<\?/u.test(line)) return /\?>/u;
-  if (/^ {0,3}<!\[CDATA\[/u.test(line)) return /\]\]>/u;
-  if (/^ {0,3}<![A-Z]/iu.test(line)) return />/u;
-  if (/^ {0,3}<\/?[A-Z][\w-]*(?=[ \t/>]|$)/iu.test(line)) return /^[ \t]*$/u;
-  return null;
-}
 
 function listIndent(marker) {
   const gap = marker[1].length;
