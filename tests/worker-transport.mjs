@@ -154,10 +154,11 @@ async function exchange(source, attempt, binding, signal, timeout) {
     return !stopped && !settling && !released && !signal.aborted && !output.ended
       && child.exitCode === null && child.signalCode === null && child.stdin.writable;
   }
-  function send(message) {
+  function write(message) {
     check(connected());
-    child.stdin.write(JSON.stringify(message) + "\n");
+    return child.stdin.write(JSON.stringify(message) + "\n");
   }
+  function send(message) { write(message); }
   function verify(phase) {
     try { scope.verify(undefined, phase); }
     catch (error) { stop(); throw error; }
@@ -199,6 +200,7 @@ async function exchange(source, attempt, binding, signal, timeout) {
       send({ method: "initialized", params: {} });
       // An ordinary factory must not receive the private collector as its receiver.
       const { protocol, witnessed } = effects;
+      if (!local) witnessed?.bind?.(attempt, write);
       session = protocol({ ...witnessed?.tools, release, send, cwd, attempt, initialized: result });
       check(typeof session.receive === "function" && typeof session.finish === "function");
       return;

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { fixtureTools } from "./worker-edits.mjs";
+import { witnessIssues } from "./worker-reads.mjs";
 import { hash } from "./worker-receipt.mjs";
 import { fixtureTurn, startFixtureTurn, TURN_MESSAGES, usageEvidence } from "./worker-turn.mjs";
 
@@ -268,4 +269,60 @@ assert.deepEqual(sent.map(({ result }) => result), [
 ]);
 assert.deepEqual(dispatched, [badFileArgs, badPublishArgs].map(args => JSON.stringify(args)));
 console.log("ok   fixture tools preserve exact file, publication and issue feedback");
+
+// Only the private witness owns startup. Simulate the receiver and pinned
+// session here, including a file call through its own channel.
+for (const fault of ["", "missing", "changed", "prior", "edited", "inactive", "abort", "uncertain", "substitute", "reuse"]) {
+  let active = true, calls = 0, stops = 0;
+  const writes = [], before = {};
+  const f = { name: "adviser-remark", files: {}, brief, verifyCheckout() {
+    if (fault === "abort") active = false;
+    if (fault === "changed") throw new Error();
+  } };
+  const w = witnessIssues(f, assert.fail, before, () => ({}), () => active, {
+    sessionFiles: () => ({ advice: fault === "missing" ? undefined : advice,
+      request(json) {
+        calls++;
+        assert.deepEqual(JSON.parse(json), input);
+        return { success: true, text: original, sha256 };
+      }, stop() { stops++; return true; } }),
+  });
+  const send = message => { writes.push(message); return fault !== "uncertain"; };
+  assert.deepEqual(Object.keys(w.tools).sort(), ["issue", "publish", "request"]);
+  assert.throws(() => w.bind(attempt, send));
+  w.setup(new AbortController().signal);
+  w.bind(attempt, send);
+  assert.throws(() => w.bind("other", assert.fail));
+  f.brief = "substitute";
+  if (fault === "prior") w.tools.request(JSON.stringify(input));
+  if (fault === "inactive") active = false;
+  if (fault === "edited") f.files.edited = true;
+  const launch = () => w.start({ threadId, reserve: id => id === turnId,
+    ...fault === "substitute" && { advice: "unrelated", brief: "other", send } });
+  if (fault === "reuse") launch();
+  else if (fault) assert.throws(launch);
+  else {
+    const reader = launch();
+    assert.deepEqual(writes, [{ method: "turn/start", id: attempt, params: { threadId,
+      input: [{ type: "text", text: brief }],
+      additionalContext: { startup: { kind: "untrusted", name: "project_startup", value: advice } } } }]);
+    for (const m of [...start.toSpliced(3, 2), ...call(7, ...expected[0]), ...end])
+      reader.receive(m, JSON.stringify(m));
+    w.stop();
+    active = false;
+    const { evidence } = reader.finish(exit);
+    assert.equal(evidence.startup, "additionalContext");
+    assert.equal(evidence.calls, 1);
+    assert.equal(stops, 1);
+    w.verify({});
+    assert.throws(() => w.tools.request(JSON.stringify(input)));
+  }
+  active = true; // Even a new receive cannot resume this start.
+  assert.throws(launch);
+  assert.throws(() => w.verify({}));
+  assert.equal(writes.length, Number(!fault || fault === "uncertain" || fault === "reuse"));
+  assert.equal(calls, Number(!fault || fault === "prior"));
+}
+console.log("ok   one private startup on the active file session before any operation");
+
 console.log("ok   scripted fixture turn requires assignment, verified startup, exact feedback, final, usage, idle and exit");

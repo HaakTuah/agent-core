@@ -18,6 +18,8 @@ import { guardProcess } from "../scripts/revision.mjs";
 import { OWNER, REPO } from "../scripts/staged/scratch.mjs";
 import { BARE, github } from "../scripts/staged/scratch-reader.mjs";
 import { blobId } from "../scripts/twice-files.mjs";
+import { fixtureTools } from "./worker-edits.mjs";
+import { startFixtureTurn } from "./worker-turn.mjs";
 import { privateProject } from "./worker-envelope.mjs";
 import { readRoutes, scheduler } from "./worker-routes.mjs";
 guardProcess();
@@ -133,17 +135,21 @@ export function requestIssue(f, batch, json, launch = spawnSync) {
 // One private writer. Each operation consumes the previous evidence before
 // starting, so even a caught failure or a later restoration prevents the read.
 export function witnessIssues(f, request, before, snapshot, active, guard) {
-  let expected = before, refs, session, drained = true;
+  let expected = before, refs, session, used = false, drained = true;
   const signal = { throwIfAborted() { check(active()); } };
   const guardBatch = { isolate: true, drained: true };
   function verify(current) {
     check(drained && same(current, expected));
     refs?.();
   }
-  function run(operation) {
-    check(active() && expected && drained && guardBatch.drained);
+  function run(operation, start = false) {
+    // Inactive tool probes have no effect. Even an early start burns the attempt.
+    if (!start) check(active());
     const previous = expected;
     expected = null;
+    check(previous && drained && guardBatch.drained);
+    if (start) check(!used && active());
+    used = true;
     const verify = () => check(same(snapshot(), previous));
     verify();
     refs?.();
@@ -184,6 +190,21 @@ export function witnessIssues(f, request, before, snapshot, active, guard) {
       guardBatch.signal = initialSignal;
       session = guard.sessionFiles(f, guardBatch);
       guardBatch.signal = signal;
+    };
+    // Keep this off the protocol and its tools. Only a controller that has
+    // verified the thread and all preflight checks may call start.
+    witness.bind = (attempt, send) => {
+      check(session && !witness.start && f.name === "adviser-remark");
+      const { brief } = f, { advice } = session, { tools: handlers } = fixtureTools(tools);
+      witness.start = (options, evidence) => run(previous => {
+        const { threadId, reserve, ...extra } = options;
+        check(!f.files.edited && same(extra, {}));
+        f.verifyCheckout();
+        signal.throwIfAborted();
+        const reply = startFixtureTurn({ attempt, threadId, reserve, send, tools: handlers,
+          brief, advice: () => advice }, evidence);
+        return { reply, next: previous };
+      }, true);
     };
     tools.request = json => run(previous => ({ reply: session.request(json), next: previous }));
     tools.publish = publish;

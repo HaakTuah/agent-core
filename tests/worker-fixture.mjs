@@ -288,6 +288,7 @@ export async function openFixture(name) {
     // A killed launcher cannot vouch for its descendants. Stop the batch and retain scratch.
     drained = !setup.signal && setup.status !== null;
     check(setup.status === 0 && !setup.error && setup.stdout === brief(c, dir) + "\n" && core.revision() === revision);
+    const assignment = setup.stdout.slice(0, -1);
     const before = snapshot(dir, project, name);
     const { meta, refs } = before.memos;
     const corePackages = projectSetup(c, project, origin, meta);
@@ -326,7 +327,7 @@ export async function openFixture(name) {
       if (requestIssue !== undefined || controller !== undefined)
         check(name !== "watcher" && typeof requestIssue === "function" && controller);
       const witnessed = requestIssue && witnessIssues({ name, dir, project, origin, revision, base: refs.main, kitHooks,
-        verify, verifyCheckout, files: enableFiles && files },
+        verify, verifyCheckout, brief: assignment, files: enableFiles && files },
         requestIssue, before, () => {
           const next = snapshot(dir, project, name);
           checkAuthority(before, next);
@@ -359,7 +360,7 @@ export async function openFixture(name) {
     });
     return { name, dir, project, origin, revision, commit: meta.commit, base: refs.main, corePackages, kitHooks,
       files,
-      brief: setup.stdout.slice(0, -1), projectProof: before.project, verify, verifyCheckout, observe, endReader, cleanup };
+      brief: assignment, projectProof: before.project, verify, verifyCheckout, observe, endReader, cleanup };
   } catch {
     throw Object.assign(new Error("Check the offline pruning setup."), { cleaned: await cleanup() });
   }
