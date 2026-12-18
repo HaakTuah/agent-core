@@ -396,7 +396,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      protocol 4, one 4-byte length followed by
      at most 1 MiB including the challenge, 2 JSON messages and 1 MiB each for reader and
      launcher output, 10 seconds plus 2 seconds for shutdown. Up to 4 process snapshots per
-     launch. hostile tests: `tests/worker-transport-test.mjs`, `tests/worker-tree-test.mjs`.
+     launch. In each isolated control, `tests/worker-object.mjs` checks 1 new commit
+     with 1 addition. Sender Git calls allow 64 KiB and 8 seconds each. Receiver
+     readback allows 1 MiB and 10 seconds per Git call, 41 bytes per ref and
+     8192 directory entries across 8 levels below the root.
+     hostile tests: `tests/worker-transport-test.mjs`, `tests/worker-tree-test.mjs`,
+     `tests/worker-reads-test.mjs`, `tests/worker-guard-test.mjs`.
    - a GitHub Actions jobs export supplied on standard input (`scripts/ci-observations.mjs`). Numeric job, run and
      attempt IDs, commit hashes, final conclusions and timestamps supply observations. Job names, commands, paths and
      runner details are ignored. limits: 64 MiB across all the pages, 200 JSON nesting levels, no network requests. hostile tests:

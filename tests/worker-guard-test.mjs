@@ -230,6 +230,7 @@ try {
     assert.equal(refused.guards.relay.childRedactedRefusal, undefined);
     assert.equal(refused.guards.relay.childAccess, undefined);
     assert.equal(refused.guards.relay.childPublished, undefined);
+    assert.equal(refused.guards.relay.childCommitVerified, undefined);
     assert.equal(refused.guards.relay.controllerPublished, undefined);
     assert.deepEqual(refused.events, ["relay", 1, 2, 3, "cleanup"]);
     assert.equal(refused.counts.withheld, 19);
