@@ -4,7 +4,6 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { mock } from "node:test";
-import { setImmediate } from "node:timers/promises";
 import { MIB } from "../scripts/own-read.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { brief, caseOf } from "../scripts/staged.mjs";
@@ -73,7 +72,7 @@ if (process.argv[2] === "--issues") {
           try {
             // Cross a real event loop boundary after the receipt. The child
             // must still be waiting for EOF when the operation is delivered.
-            await setImmediate();
+            assert.deepEqual(await fs.promises.readFile(host), initial);
             assert.equal(status.drained, false);
             assert.equal(child.processes.beforeExit, "unknown");
             assert.equal(await f.cleanup(), false);
@@ -119,7 +118,7 @@ if (process.argv[2] === "--issues") {
           assert.equal(await child.dispose(), false);
           assert.equal(await f.cleanup(), false);
           release.resolve();
-          await setImmediate();
+          assert.equal(JSON.parse(await fs.promises.readFile(host)).calls.length, JSON.parse(initial).calls.length + 1);
         }
         assert.ok(invoked && finished, mode);
         assert.throws(read);
