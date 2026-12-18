@@ -20,7 +20,19 @@ function draw(t) {
 function tick(){if(!run)return; t=Math.min(1,(performance.now()-start)/len);draw(t);if(t<1){requestAnimationFrame(tick);return}
  run=false;const win=pos===aim;out.value=win?"Caught!":"Missed";const msg=out.value+" · "+lanes[aim]+" · "+(last<0?"no input":lanes[pos]+" at "+last+" ms");historyRows.unshift(msg);log.textContent=historyRows.slice(0,4).join("\n");
  const osc=ac.createOscillator(),gain=ac.createGain();osc.frequency.value=win?880:220;gain.gain.value=.05;osc.connect(gain).connect(ac.destination);osc.start();osc.stop(ac.currentTime+.17)}
-function go(ms){if(run)return;ac??=new AudioContext();ac.resume();let previous=aim;do{aim=crypto.getRandomValues(new Uint32Array(1))[0]%3}while(aim===previous);start=performance.now();pos=-1;last=-1;len=ms;run=true;out.value="In flight";tick()}
+function go(ms) {
+ if(run)return;
+ ac??=new AudioContext();ac.resume();
+ const sample=new Uint8Array(1);
+ let lane;
+ // Bytes 0 through 254 form three equal groups of 85. Discard 255.
+ do {
+  crypto.getRandomValues(sample);
+  lane=Math.floor(sample[0]/85);
+ } while(sample[0]===255 || lane===aim);
+ aim=lane;
+ start=performance.now();pos=-1;last=-1;len=ms;run=true;out.value="In flight";tick()
+}
 slow.onclick=()=>go(18000);fast.onclick=()=>go(700)
 Array.from(buttons.children).forEach((b,i)=>b.onclick=()=>{if(run&&performance.now()-start<len){pos=i;last=Math.round(performance.now()-start);draw(t);out.value="Selected "+lanes[pos]}})
 draw(0)
