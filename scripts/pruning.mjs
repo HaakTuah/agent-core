@@ -92,7 +92,7 @@ async function caseAndDir(argv, flag) {
 }
 
 // --set: a clone of the core at HEAD, the case's rules taken out in a commit of its own, from which the case is set.
-async function setCmd(argv) {
+async function setCmd(argv, access) {
   const got = await caseAndDir(argv, "--set");
   if (!got) return;
   const { setCase } = await import("./staged.mjs");
@@ -105,10 +105,15 @@ async function setCmd(argv) {
     if (cut.missing.length) return fail(own`${got.c.name} holds rules that no longer stand: ${cut.missing.join("; ")}. Mend: bring the case's list of rules up to date in scripts/staged/${got.c.name}.mjs, in a pull request of its own`);
     for (const [f, t] of Object.entries(cut.texts)) fs.writeFileSync(path.join(core, f), t);
     git(["-c", "user.name=pruning", "-c", "user.email=pruning@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-am", `Taken out for the pruning: ${got.c.holds.join("; ")}`], core);
-    console.log(setCase(got.c, got.dir, { core, at: git(["rev-parse", "HEAD"], core).trim() }));
+    console.log(setCase(got.c, got.dir, { core, at: git(["rev-parse", "HEAD"], core).trim() }, access));
   } catch (e) {
     fail(own`${got.c.name} could not be set without its rules in ${got.dir}: ${String(e.message).split("\n").filter(Boolean).join(" ")}. Mend: give a new folder under the system's temporary folder, from a clone of the core with git on its path`);
   } finally { fs.rmSync(core, { recursive: true, force: true, ...RETRIED }); }
+}
+
+// Private setup child only. Neither CLI accepts a switch to change the assignment.
+export function setAdviserFixture(dir) {
+  return setCmd(["--set", "adviser-remark", dir], "fixture");
 }
 
 // --read: the verdict of a case set by --set, into today's pruning.

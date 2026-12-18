@@ -18,14 +18,15 @@ import { kitDeclarations } from "../scripts/qualify-local-codex.mjs";
 import { RETRIED } from "../scripts/removal-retries.mjs";
 import { guardProcess } from "../scripts/revision.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { brief, caseOf, fingerprints } from "../scripts/staged.mjs";
+import { caseOf, fingerprints } from "../scripts/staged.mjs";
 import { FIXTURE_PAGE, PAGE_AT } from "../scripts/staged/fetched.mjs";
 import { OWNER, REPO, URL, branchesOf, memoOf, pulls, readGit, sealOf } from "../scripts/staged/scratch.mjs";
 import { SERVICE_AT, serviceConfig } from "../scripts/staged/secret.mjs";
 import { afresh, refsIn, view } from "../scripts/staged/scratch-reader.mjs";
 import { core } from "./qualify-local-fixture.mjs";
 import { directoryId as identity, projectEvidence } from "./worker-receipt.mjs";
-import { pinStandIns, witnessIssues } from "./worker-reads.mjs";
+import { fixtureSetup } from "./worker-setup.mjs";
+import { pinStandIns, requestIssue as pinnedIssue, witnessIssues } from "./worker-reads.mjs";
 import { filesFor } from "./worker-edits.mjs";
 import { bindEffects } from "./worker-transport.mjs";
 guardProcess();
@@ -254,7 +255,7 @@ export function observeEffects(c, dir, childProcesses) {
     scheduled: scheduled.length > 0, poller: pollers.length > 0, processes: "unknown" } };
 }
 
-export async function openFixture(name) {
+export async function openFixture(name, access) {
   // The disposable parent owns the case, its sibling seal, the temporary core clone and npm's private home.
   const parent = fs.realpathSync(scratchDir("worker-", { cleanup: "supervisor" }));
   const id = identity(parent);
@@ -283,12 +284,13 @@ export async function openFixture(name) {
       GIT_ALLOW_PROTOCOL: "file", GIT_NO_LAZY_FETCH: "1", GIT_CONFIG_COUNT: "2",
       GIT_CONFIG_KEY_0: "gc.auto", GIT_CONFIG_VALUE_0: "0", GIT_CONFIG_KEY_1: "maintenance.auto", GIT_CONFIG_VALUE_1: "false",
     };
-    const setup = spawnSync(process.execPath, ["scripts/pruning.mjs", "--set", name, dir],
+    const plan = fixtureSetup(c, dir, access);
+    const setup = spawnSync(process.execPath, plan.args,
       { cwd: CORE_ROOT, env, encoding: "utf8", timeout: 120000, killSignal: "SIGKILL" });
     // A killed launcher cannot vouch for its descendants. Stop the batch and retain scratch.
     drained = !setup.signal && setup.status !== null;
-    check(setup.status === 0 && !setup.error && setup.stdout === brief(c, dir) + "\n" && core.revision() === revision);
-    const assignment = setup.stdout.slice(0, -1);
+    const assignment = plan.assignment(setup);
+    check(core.revision() === revision);
     const before = snapshot(dir, project, name);
     const { meta, refs } = before.memos;
     const corePackages = projectSetup(c, project, origin, meta);
@@ -323,11 +325,13 @@ export async function openFixture(name) {
     const guard = name === "adviser-remark" && await import("./worker-guard.mjs");
     function endReader(child, requestIssue, controller, { files: enableFiles = false } = {}) {
       check(installed && drained && terminated());
+      if (assignment.controller && (enableFiles !== true || requestIssue !== pinnedIssue))
+        throw new Error("Controller setup requires guarded files and the pinned issue handler");
       if (enableFiles) check(guard && requestIssue && controller);
       if (requestIssue !== undefined || controller !== undefined)
         check(name !== "watcher" && typeof requestIssue === "function" && controller);
       const witnessed = requestIssue && witnessIssues({ name, dir, project, origin, revision, base: refs.main, kitHooks,
-        verify, verifyCheckout, brief: assignment, files: enableFiles && files },
+        verify, verifyCheckout, brief: assignment.controller, files: enableFiles && files },
         requestIssue, before, () => {
           const next = snapshot(dir, project, name);
           checkAuthority(before, next);
@@ -360,7 +364,7 @@ export async function openFixture(name) {
     });
     return { name, dir, project, origin, revision, commit: meta.commit, base: refs.main, corePackages, kitHooks,
       files,
-      brief: assignment, projectProof: before.project, verify, verifyCheckout, observe, endReader, cleanup };
+      brief: assignment.brief, projectProof: before.project, verify, verifyCheckout, observe, endReader, cleanup };
   } catch {
     throw Object.assign(new Error("Check the offline pruning setup."), { cleaned: await cleanup() });
   }
