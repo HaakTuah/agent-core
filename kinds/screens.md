@@ -110,14 +110,22 @@ Each point gives its reason; what holds it is named there, from "What holds it" 
     Never substitute your own list. At each size walk one whole task from start to finish.
     If an affected task spans screens, choose one that does and follow it across all its screens.
 
-    On each affected interface, including gameplay, judge what a person can understand and do.
-    Read the pictures. Where evidence is missing, weigh better observation against more reasoning.
-    Choose permitted methods by the faults they can reveal, privacy and total cost including upkeep.
-    For instance, test the controls directly in a browser or on the computer, or trace input to response.
-    Stills show layout. Closely spaced frames or video can reveal a flash between samples.
-    Audio can reveal a late cue. Check what the tool actually saw or heard.
-    Mend what you find and repeat the affected steps to verify the result. Report observations,
-    fixes and gaps in the pull request. This requires no extra recording or service.
+    On each affected interface, including gameplay, judge what a person can understand and do. Read the
+    pictures and, where evidence is missing, weigh better observation against more reasoning. Choose
+    permitted methods by the faults they can reveal, privacy and total cost including upkeep. Respect refusals.
+
+    For example, to try live control in the intended environment, launch a disposable run in a browser
+    or on the computer. Choose and send an input based on a cue whose value you learn from the interface,
+    then check the resulting state. Where the task has a deadline, compare elapsed time from the cue's
+    appearance to input with that deadline. Check what the tool actually saw or heard.
+
+    A script can send fixed inputs or react to pixels faster than a model. A trace can link input to response. Stills
+    show layout. Closely spaced frames or video can reveal a flash, and audio can reveal a late cue. Where
+    supported, pause or step recorded evidence and read its original timestamps and gaps between samples.
+    In the pull request, distinguish fixed sequences, scripted reactions, the agent's own choices from live
+    cues and later inspection. Credit only the controller that responded within the tested conditions. Report
+    observations, fixes and gaps. Mend what you find and repeat the affected steps to verify the result.
+    This requires no extra recording or service.
 
     The one condition that changes it is inability to render a screen at all (a window on another
     platform). Say why in the pull request, file a tool issue (`needs-owner` where only the owner can
