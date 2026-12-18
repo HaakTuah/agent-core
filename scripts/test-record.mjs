@@ -246,12 +246,14 @@ export function table(rows) {
   const time = rs => {
     if (!rs.some(r => r.seconds !== null)) return "time unknown";
     const seconds = sum(rs);
-    return `${Math.round(seconds)} s of it${total ? ` (${Math.round(100 * seconds / total)}%)` : ""}`;
+    return `${Math.round(seconds)} s${total ? ` (${Math.round(100 * seconds / total)}%)` : ""}`;
   };
   const clocked = rows.filter(r => r.clock), spawning = rows.filter(r => r.process);
   const cases = k => rows.reduce((n, r) => n + r.cases[k], 0);
   const measured = timed.length ? `Observed medians total ${Math.round(total)} s. Shares use only those medians.` : "Total and shares unknown.";
-  lines.push("", `${timed.length} of ${rows.length} files timed. ${measured} Across all files, their cases ${cases("passed")} passed, ${cases("failed")} failed, ${cases("notRun")} not run. ${screened.length} open a screen, ${time(screened)}. ${clocked.length} reach a real clock, ${time(clocked)}; ${spawning.length} start another process, ${time(spawning)}.`);
+  const matched = files => `${files.length} ${files.length === 1 ? "file" : "files"}, ${time(files)}`;
+  lines.push("", `${timed.length} of ${rows.length} files timed. ${measured} Across all files, their cases ${cases("passed")} passed, ${cases("failed")} failed, ${cases("notRun")} not run.`,
+    `Shares cover whole files and may overlap. Screen imports matched ${matched(screened)}. Clock names or imports matched ${matched(clocked)}. Process names or imports matched ${matched(spawning)}.`);
   lines.push("Compare individual cases and cost. Verify claims, references and failure causes. A dash means unknown. Keep project proof.");
   if (flaky.length) lines.push(`Mixed results, investigate: ${flaky.map(r => `${label(r)} (${r.flaky})`).join(", ")}.`);
   if (proposed.length) lines.push(`Proposed for case review (shared catches only): ${proposed.map(label).join(", ")}.`);

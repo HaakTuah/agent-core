@@ -19,7 +19,7 @@ Cited issues are in agent-core.
   the check came are listed in its baseline and worked down at the dose; a new one fails, and its builder tests the
   thing beneath the screen, or lists the test with its reason under "grown". It does not mean that a project has no
   tests of its screens: they guard what only a screen shows. Reason: a desktop program's suite opened its window
-  for test after test, each paying for a screen it did not test. Held by the shape check.
+  for test after test, each paying for a screen it did not test. Held in part by the shape check.
 - **A test reaches a real clock or another process only where it guards it** (#457). By default a test runs beneath
   the clock and the process: the time is handed in, and the code a process would run is called from the test itself.
   The one condition that changes it: where the clock or the process is itself what the test guards (a command's own
@@ -30,7 +30,7 @@ Cited issues are in agent-core.
   above; a new one fails, and its builder hands the time in or calls the code itself, or gives the test's reason under
   "grown". It does not mean that such tests go, since they guard what only a running program shows, nor that what a
   test's helpers reach is counted. Reason: in one project's suite (#426), the few tests that started another process,
-  or reached a real clock, took most of its time. Held by the shape check.
+  or reached a real clock, took most of its time. Held in part by the shape check.
 - **A test asserts no time measured on a real clock.** To assert a duration after a clock read,
   sleep or timed wait, the test writer supplies the time (`tasks/code-shape.md`). A test may wait
   for a program it starts. Keep resource limits, including timeouts against hangs.

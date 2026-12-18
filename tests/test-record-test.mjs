@@ -120,14 +120,14 @@ const said = table(rows).join("\n");
 const labels = fromJunit({ xml: '<testcase classname="one&#124;two&#96;&#10;three"/>' });
 const shown = table(record({ tests: [], runs: labels, alone: new Map([[labels[0].test, 0]]), named: tests, proof: tests, screens: tests }));
 ok(shown.join(" ").includes("0 of 1 files timed") && shown.join(" ").includes("Total and shares unknown") && shown[2].startsWith("| `one\\|two\\u0060\\nthree` | 1 | 1 | 0 |") && shown.at(-1).endsWith("`one|two\\u0060\\nthree`."), "XML labels stay in one cell and one code span in the summary", shown.join("\n"));
-ok(said.includes("| `test/b-test.mjs` |") && /Mixed results, investigate: `test\/b-test\.mjs` \(1\)/.test(said) && /Proposed for case review.*`test\/b-test\.mjs`/.test(said) && /1 open a screen, 3 s of it/.test(said)
-  && /1 reach a real clock, 4 s of it \(\d+%\); 2 start another process, 7 s of it \(\d+%\)/.test(said) && row("test/a-test.mjs").clock && row("test/d-test.mjs").process && !row("test/d-test.mjs").clock,
-  "mixed results, case review and time shares (#457)", said);
+ok(said.includes("| `test/b-test.mjs` |") && /Mixed results, investigate: `test\/b-test\.mjs` \(1\)/.test(said) && /Proposed for case review.*`test\/b-test\.mjs`/.test(said) && /Shares cover whole files and may overlap\. Screen imports matched 1 file, 3 s/.test(said)
+  && /Clock names or imports matched 1 file, 4 s \(\d+%\)\. Process names or imports matched 2 files, 7 s \(\d+%\)/.test(said) && row("test/a-test.mjs").clock && row("test/d-test.mjs").process && !row("test/d-test.mjs").clock,
+  "mixed results, case review and whole-file shares for overlapping matches (#457)", said);
 ok(said.includes("| `test/b-test.mjs` | 2 | 1 | 1 | 1 |") && said.includes("| `test/e-test.mjs` | 0 | 0 | 0 | 1 |") && /their cases 5 passed, 4 failed, 3 not run\./.test(said),
   "case totals and non-runs (#457)", said);
 
 const short = (test, seconds, clock) => ({ test, runs: 1, seconds, real: 0, last: null, flaky: 0, cases: { passed: 1, failed: 0, notRun: 0 }, alone: null, screen: false, clock, process: false, verdict: "kept: x" });
-ok(/1 reach a real clock, 1 s of it \(60%\)/.test(table([short("a", 0.6, true), short("b", 0.4, false)]).join("\n")), "a share is taken from the times as they stand, rounded only as it is shown", table([short("a", 0.6, true), short("b", 0.4, false)]).join("\n"));
+ok(/Clock names or imports matched 1 file, 1 s \(60%\)/.test(table([short("a", 0.6, true), short("b", 0.4, false)]).join("\n")), "a share is taken from the times as they stand, rounded only as it is shown", table([short("a", 0.6, true), short("b", 0.4, false)]).join("\n"));
 
 // CLI
 const dir = scratchDir("test-record-test-");
@@ -162,9 +162,9 @@ put(b, "import 'playwright';\n");
 unknown(probe([{ ...pair, status: false }], report.testFiles), "invalid status");
 unknown(probe([pair, { status: "Survived", killedBy: { 0: "1" } }], report.testFiles), "malformed survivor");
 r = probe([{ killedBy: [a] }, { killedBy: [a, b] }], undefined, "--junit", "reports");
-ok(r.status === 0 && r.out.includes("2 of 3 files timed") && /\| `test\/a-test\.mjs` \| 2 \| 1 \| 1 \| 0 \| 2 \| 1 \(2\.xml\) \| 0 \| 1 \|  \| yes \| yes \|/.test(r.out) && /\| `test\/e2e-test\.mjs` \| 2 \| 2 \| 0 \| 1 \| 8 \| 0 \| 0 \| 0 \| yes \|  \|  \| proposed/.test(r.out) && /1 open a screen, 8 s of it/.test(r.out)
+ok(r.status === 0 && r.out.includes("2 of 3 files timed") && /\| `test\/a-test\.mjs` \| 2 \| 1 \| 1 \| 0 \| 2 \| 1 \(2\.xml\) \| 0 \| 1 \|  \| yes \| yes \|/.test(r.out) && /\| `test\/e2e-test\.mjs` \| 2 \| 2 \| 0 \| 1 \| 8 \| 0 \| 0 \| 0 \| yes \|  \|  \| proposed/.test(r.out) && /Screen imports matched 1 file, 8 s/.test(r.out)
   && /their cases 3 passed, 1 failed, 1 not run\./.test(r.out)
-  && /1 reach a real clock, 2 s of it \(20%\); 1 start another process, 2 s of it \(20%\)/.test(r.out) && /\| `test\/b-test\.mjs` \| 0 .*\| - \| .*not weighed, opening claim/.test(r.out) && !/kept|removal/.test(r.out),
+  && /Clock names or imports matched 1 file, 2 s \(20%\)\. Process names or imports matched 1 file, 2 s \(20%\)/.test(r.out) && /\| `test\/b-test\.mjs` \| 0 .*\| - \| .*not weighed, opening claim/.test(r.out) && !/kept|removal/.test(r.out),
   "CLI distinguishes an unmeasured claim, sole and shared catches", r.out);
 put("large/run.xml", '<testcase file="too-long"/>');
 fs.truncateSync(path.join(dir, "large/run.xml"), 64 * (1 << 20) + 1);
