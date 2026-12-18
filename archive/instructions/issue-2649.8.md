@@ -6,3 +6,4 @@ The index, and how an item is written: `archive/instructions.md`.
          can make earlier choices obsolete but cannot establish local access. The owner asked
          for one weekly comparison in the core with findings kept for successors and renewed
          evaluation when autonomous use becomes possible. Behind `core-changes/tools.md`.
+         Changed by: #2384.

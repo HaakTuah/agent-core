@@ -190,21 +190,44 @@ Held in part by `scripts/lease.mjs` and its tests. The daily look reports compet
 hour-plus gaps while builders ran, expected wakes over five minutes late and named hand-overs
 unclaimed after the term. It can miss an unrecorded wake or an outdated hand-off.
 
-**Each tool's part** (#397). By default each tool the core is used with has a part under `tools/`, which the heading of
-the tool's column in the core's own table of what it offers each tool names, and whoever adds or changes what the core
-says of a tool writes it there: how the tool is handed a task; how it is asked for a review by each way, in the order of `tasks/reviews.md`, point 1, a label in italics
-for each (*Side by side:*, *Through a plug-in:*, *On the host:*), what comes back and whether it takes a brief, or
-"none" (or "not yet", where the core has not read one); what it cannot do that a rule needs; its own folders, which
-floor rule 3 protects by name; and its map of the tiers (`tasks/roles.md`, "The rules name tiers, never a model"), where
-it has one. A missing *Starts a session:* line leaves the tool's capability unstated in that part (#907).
-The fallback in `roles/adviser.md` applies where the tool cannot start a session of its own.
-Claude Code's line stands in `tools/claude-sessions.md`.
-For direct reviews, including where the tool has no app, give each fresh session its brief and tell it
-to change nothing (`tasks/reviews.md`, point 7). In combined mode post one `Code review:` per independent
-reading. Keep separate verdicts where `tasks/reviews.md`, point 3, requires them. The one condition that changes
-it: a project whose tool has no part names in its manifest's "Tools" table how it is reached, and files the part
-with the core (`README.md`, "Reporting to the core"). It
-does not mean a part repeats the project's own way of asking, which stands in `tasks/reviews.md` alone, nor that it says
-more of a tool than the tool's documentation. Reason: a project with only that tool otherwise had no word on how to
-reach it. Held, in part, by `scripts/tools-offer.mjs`, which fails a part with a way's label left out or the labels out
-of order.
+**Each tool's part** (#397). Each tool has a part under `tools/` named by its column
+in the core's table. Whoever changes it keeps support claims within the documentation.
+
+- Give task and review instructions in order (`tasks/reviews.md`, point 1), under
+  italic labels *Side by side:*, *Through a plug-in:* and *On the host:*. Give the
+  response and whether it takes a brief, or "none" ("not yet" if unread).
+- Give limits, protected folders (floor rule 3) and tier map if any (`tasks/roles.md`).
+  Without *Starts a session:* the capability is unstated (#907). Claude Code's line
+  is in `tools/claude-sessions.md`. Where the tool cannot start one, use the fallback
+  in `roles/adviser.md`.
+
+The one condition that changes it is a project using a tool without a part. Give access
+instructions under "Tools" in its manifest and file the part with the core (`README.md`,
+"Reporting to the core"). Keep project review procedure in `tasks/reviews.md`.
+For direct review even without an app, brief each fresh session to change nothing
+(point 7). In combined mode post one `Code review:` per independent reading.
+Keep separate verdicts where point 3 requires.
+
+On selection or upgrade (#2384), the assigner or upgrader checks affected decisions at
+source. Revisit their reasons and scope in proportion to changed evidence and risk.
+Keep the history and valid proof. Honour bans on investigation and use separately.
+Never trial a prohibited use. Present materially better options once under "Owner decisions".
+
+- Compare like duties across providers. Measure actual permissions, isolation and data
+  exposure in each environment for native tools and commands separately. Investigate
+  similar incumbent gaps and justify differences. Limit failures to the affected scope.
+  Examine tighter permissions, containers, dedicated machines, provider cloud,
+  narrower duties and split execution with verified boundaries.
+- Weigh useful work saved against quality, supervision, risk and total cost including
+  unused subscription capacity (`tasks/roles.md`). Separate dated documentation, observed
+  behaviour and qualification. Before proposing a purchase, finish available permitted
+  checks and preparation. Give limits, minimum plan, remaining live trials and what
+  would justify adoption. Assessment authorises no spending or activation.
+- A complete cloud replacement needs evidence across the lifecycle without local
+  machines, another provider or a continuously available owner. Verify isolated starts,
+  model routing, delegation, independent review, GitHub operations through merge,
+  unattended continuation, succession and recovery. Compare completed work per plan
+  allowance. Partial coverage can still help. No new release gate follows.
+
+Reason: a project's only tool can have limits that vary by setup.
+Held in part by `scripts/tools-offer.mjs` for review labels and order.

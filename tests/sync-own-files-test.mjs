@@ -239,6 +239,8 @@ ok(result.status === 0 && changes.join() === ["AGENTS.md", "core-manifest.md", "
   "only the pin, copy and existing import block change, in place", () => changes.join() + result.out.slice(0, 900));
 ok(result.out.includes("Steps not done") && result.out.includes("attached:") && result.out.includes("core-obsolete") && result.out.includes("CLAUDE.md"),
   "the upgrade reports missing obligations and deferred additions and removals", () => result.out.slice(0, 900));
+const providerNotice = out => out.split("\n").find(line => line.startsWith("Provider parts changed in this upgrade"));
+ok(!providerNotice(result.out), "an unrelated workflow upgrade gives no provider reassessment notice");
 if (changes[0]) commit();
 const repeated = scoped(target);
 ok(repeated.status === 0 && repeated.out.includes("already at") && clean(), "a repeat at the same pin leaves no changes or stash", () => repeated.out.slice(0, 900));
@@ -264,5 +266,33 @@ save("core-manifest.md", manifest.replace(pin, target));
 const full = run(legacy, "core/scripts/converge.mjs", "--write");
 ok(full.status === 0 && fs.readFileSync(path.join(legacy, "CLAUDE.md"), "utf8").includes("@core/tools/claude.md"),
   "ordinary convergence still adds a block where there is none", full.out);
+
+const providers = path.join(tmp, "provider-upgrade");
+git(legacy, "clone", "-q", "--no-hardlinks", ".", providers);
+hostSays(providers, false);
+const evidence = "<fixture> proof for an isolated mode </fixture>";
+fs.appendFileSync(path.join(core, "tools/kiro.md"), `\n${evidence}\n`);
+fs.appendFileSync(path.join(core, "tools/codex.md"), "\n  \n");
+fs.appendFileSync(path.join(core, "tools/other-builders.md"), "\nUnrelated builder text.\n");
+git(core, "commit", "-qam", "change provider evidence and unrelated text");
+const providerPin = git(core, "rev-parse", "HEAD");
+const upgrade = run(providers, sync, "--entries", providerPin);
+const notice = providerNotice(upgrade.out);
+ok(upgrade.status === 0 && notice?.includes("`core/tools/kiro.md`") && notice.includes("`core/tasks/roles.md`")
+  && notice.includes("including rejections") && notice.includes("Owner prohibitions still apply")
+  && !/codex\.md|other-builders\.md/u.test(notice) && !upgrade.out.includes(evidence),
+  "a scoped upgrade reports the affected provider part and preserves the project's authority",
+  () => `exit ${upgrade.status}\n${notice ?? "missing provider notice"}\nevidence printed: ${upgrade.out.includes(evidence)}`);
+const oldReader = () => run(providers, "core/scripts/twice.mjs", "--fetched", path.join(core, ".git"), "--since", target);
+const fromOldReader = oldReader();
+ok(fromOldReader.status === 0 && notice && providerNotice(fromOldReader.out) === notice,
+  "the new copy gives the same notice when an older sync reader calls its report", () => fromOldReader.out.slice(-800));
+git(providers, "add", "-A");
+git(providers, "commit", "-qm", "provider upgrade");
+const repeatedProvider = run(providers, sync, "--entries", providerPin);
+const repeatedOldReader = oldReader();
+ok(repeatedProvider.status === 0 && repeatedProvider.out.includes("already at")
+  && !providerNotice(repeatedProvider.out) && repeatedOldReader.status === 0 && !providerNotice(repeatedOldReader.out),
+  "both readers stay quiet at the unchanged pin", () => repeatedProvider.out.slice(-2600));
 
 done("the sync and a project's own files");

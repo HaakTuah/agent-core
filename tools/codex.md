@@ -102,9 +102,10 @@ owner's to accept: floor rule 18):
   Cloud orchestration excludes local hooks even on a connected computer. It supports only
   Global MCP hooks in eligible managed workspaces. A PreToolUse error can let a call through
   (developers.openai.com/codex/hooks/, "Hooks with cloud orchestration", read on 16 December 2026).
-  Installation, folder trust and discovery cannot tell you whether a hook ran. By default Codex
-  skips untrusted non-managed hooks even when listed as enabled. An eligible hook may never match.
-  Execution stays unknown without evidence for that hook and event in that session.
+  Enabled hooks can be skipped (untrusted or unmatched). Verify each event, effect and feedback
+  in the executing workspace. In a split Linux fixture (0.172.0-alpha.2, core #2541), instructions
+  came from the executor, startup advice and a pre-edit mark from the controller. Same paths,
+  different checkouts. The edit needed approval and never ran.
   Ordinary work continues under existing safeguards and holds (`tasks/tools.md`).
   Trust settings stay with the owner.
   On Windows the kit's `commandWindows` uses `C:\Windows\System32\cmd.exe`, sets

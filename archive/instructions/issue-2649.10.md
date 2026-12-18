@@ -8,3 +8,4 @@ The index, and how an item is written: `archive/instructions.md`.
           and another tool's results cannot prove them. Revisit limits in the weekly comparison.
           Behind role assignment in `tasks/roles.md`, the tool table and staged evidence in
           `core-changes/tools.md`. Antigravity is the first application.
+          Changed by: #2384.

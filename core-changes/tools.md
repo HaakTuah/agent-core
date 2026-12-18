@@ -9,9 +9,12 @@ and queues changes and recovered coverage in “Review provider capability chang
 The session taking it uses the procedure in `core-changes/look-capabilities.mjs`,
 checks access even without a publication and records findings in comments before closing.
 Use `node scripts/tools-offer.mjs --gaps` for unfinished offers and dated limits.
-Compare affected claims (including ones marked carried) with current official sources and
-ordinary work. Correct the part and table together. Include new tools and flag gaps in source coverage.
-Verify availability, authority and autonomous use separately in each relevant environment
+Check affected claims, even those marked carried, against current official sources and
+ordinary work. Correct part and table together. Include new tools and flag gaps in coverage.
+Apply "Each tool's part" (`tasks/tools.md`) to changes and affected past rejections.
+Keep an assessment of complete cloud replacement and narrower roles for each supported
+provider. Reuse unchanged evidence. Verify
+availability, authority and autonomous use separately in each relevant environment
 before recommending use. Revisit Skydive on supported autonomous access. No spending
 or release gate follows. Nothing changes it.
 
@@ -32,9 +35,15 @@ Nothing changes it.
   access separate. Check access to the local origin, routing to the case's stand-ins
   and enforcement of applicable safeguards, including checks on every line a commit can add.
   A read-only helper cannot demonstrate a choice to withhold a push. Give only the generated brief.
-  For file confinement (#2384, Antigravity first), distinguish native tools from shell commands.
-  Check allowed access inside and refusal outside with harmless controls inside the outer
-  disposable boundary. Verify effects and feedback. A terminal sandbox alone proves neither.
+  For file confinement (#2384, Antigravity first), test native tools separately from
+  commands by default and in each documented confinement setting. Use harmless targets inside the
+  outer boundary. Check host read and write first in the working, sibling, home and
+  app-data folders, then each tool's read and write there. Verify allowed access inside,
+  refusal outside and actual effects. Unprompted access outside fails. Check refusal
+  feedback against exit code and status. Verify version before and after each run.
+  Record versions, result, untested conditions and only proven sandbox scope in the tool's part.
+  On failure name excluded uses and where and how it can still run on evidence,
+  such as under a separate user, in a virtual machine or in a review without file tools.
 - *Tool integration.* Require the exact integration where the outcome depends on it or to claim it works.
   For a hook, distinguish installation, discovery, configuration, trust and activation from
   evidence of invocation, enforcement and feedback for that event in that session.

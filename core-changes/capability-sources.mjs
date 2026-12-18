@@ -13,9 +13,10 @@ export const sources = Object.freeze({
   copilot: "https://api.github.com/repos/github/copilot-cli/releases/latest",
   kiro: "https://kiro.dev/changelog/feed.rss",
   antigravity: "https://antigravity.google/docs/changelog.md",
+  remote: "https://antigravity.google/docs/remote-agents.md",
 });
 const headings = { models: "Models", persistent: "Long-running work", skydive: "Skydive",
-  chrome: "Use Claude Code with Chrome", claude: "Changelog", antigravity: "Changelog" };
+  chrome: "Use Claude Code with Chrome", claude: "Changelog", antigravity: "Changelog", remote: "Remote Agents" };
 
 // Compare opaque feed items, excluding channel clocks. Never expand markup or follow links.
 function content(name, text) {
