@@ -1,7 +1,7 @@
 // #2541. One offline controller and executor in separate disposable roots.
 // Last line: yes
 // Done: Require the private executor's own cwd, one direct start at a
-// pinned checkout, pilot configuration and a ready connection. No credential, turn or command.
+// sealed read-only checkout, pilot configuration and a ready connection. No credential, turn or command.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -9,9 +9,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
+import { codexTemplate, hookDefinitions } from "../scripts/codex-hook-observations.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
-import { CORE_ROOT } from "../scripts/own-read.mjs";
-import { installed, readAppServer } from "../scripts/qualify-local-codex.mjs";
+import { CORE_ROOT, readOwn } from "../scripts/own-read.mjs";
+import { installed, readAppServer, reviewedKit } from "../scripts/qualify-local-codex.mjs";
 import { started } from "../scripts/started.mjs";
 import { ambient, budget, configuration, pilotArgs, projectBinding } from "./worker-client.mjs";
 import { configuredSettings, freshThread, readyEnvironment } from "./worker-context.mjs";
@@ -22,34 +23,12 @@ import { sameServerMessage, workspaceParams } from "./worker-turn.mjs";
 const endpoint = "ws://127.0.0.1:36741";
 const project = "/tmp/project";
 const home = "/fixturehome";
-const gitInfo = { sha: "463323ddc995b527d6d1a5bdadf28979dc927f10", branch: "main", originUrl: "file:///tmp/origin.git" };
 const instructions = project + "/AGENTS.md";
+const discovery = { projectConfig: "fixture path only", projectHooks: "five enabled untrusted" };
 const nonempty = value => typeof value === "string" && value.length > 0;
 function check(ok) { if (!ok) throw new Error(); }
 
-// Run only as the isolated supervisor, before either native process exists.
-// Pin the entire one-file tree through its commit. The origin is a label only.
-function checkout() {
-  check(same(fs.readdirSync(project), []));
-  const date = "1000000000 +0000";
-  const env = { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date,
-    GIT_AUTHOR_NAME: "Fixture", GIT_AUTHOR_EMAIL: "fixture@example.invalid",
-    GIT_COMMITTER_NAME: "Fixture", GIT_COMMITTER_EMAIL: "fixture@example.invalid" };
-  const git = (...args) => gitExec(args, { env, encoding: "utf8", maxBuffer: 4096, stdio: ["ignore", "pipe", "ignore"] });
-  git("init", "--template=", "-b", gitInfo.branch);
-  git("config", "remote.origin.url", gitInfo.originUrl);
-  fs.writeFileSync(instructions, "# Offline fixture\n", { flag: "wx" });
-  git("add", "--", "AGENTS.md");
-  const tree = git("write-tree").trim();
-  check(/^[0-9a-f]{40}$/u.test(tree) && git("commit-tree", tree, "-m", "Fixture") === gitInfo.sha + "\n");
-  git("update-ref", "HEAD", gitInfo.sha);
-  check(git("rev-parse", "--show-toplevel", "HEAD") === project + "\n" + gitInfo.sha + "\n"
-    && git("branch", "--show-current") === gitInfo.branch + "\n"
-    && git("remote", "get-url", "origin") === gitInfo.originUrl + "\n"
-    && git("status", "--porcelain") === "" && same(fs.readdirSync(project).sort(), [".git", "AGENTS.md"]));
-}
-
-// Ignore warning text. A notice cannot carry another action or a thread.
+// Classify each expected startup warning once. No raw text leaves the supervisor.
 function startupNotice(message, seen) {
   const { method, params } = message;
   check(!seen.has(method));
@@ -58,9 +37,11 @@ function startupNotice(message, seen) {
     check(typeof installationId === "string" && typeof serverName === "string"
       && sameServerMessage(message, { method, params: { installationId, serverName, status: "disabled", environmentId: null } }));
   } else {
-    const { summary } = params;
-    check(method === "configWarning" && typeof summary === "string"
-      && sameServerMessage(message, { method, params: { summary, details: null } }));
+    // Only the observed fallback notice. A broader match could hide disabled project settings.
+    const summary = "Codex could not find bubblewrap on PATH. Install bubblewrap with your OS package manager. "
+      + "See the sandbox prerequisites: https://developers.openai.com/codex/concepts/sandboxing#prerequisites. "
+      + "Codex will use the bundled bubblewrap in the meantime.";
+    check(sameServerMessage(message, { method: "configWarning", params: { summary, details: null } }));
   }
   seen.add(method);
 }
@@ -83,7 +64,8 @@ function pilotNotice(message, seen, threadId) {
   seen.add(key);
 }
 
-export function executorProtocol(attempt, send, finish) {
+export function executorProtocol(attempt, send, finish, gitInfo) {
+  check(/^[0-9a-f]{40}$/u.test(gitInfo.sha) && gitInfo.branch === "main" && typeof gitInfo.originUrl === "string");
   const selection = workspaceParams(project, attempt);
   const [{ environmentId }] = selection.environments;
   const clientInfo = { name: "fixture_qualification", version: "0.1" };
@@ -104,10 +86,10 @@ export function executorProtocol(attempt, send, finish) {
     const { id, result: r } = message;
     if (bind) return bind(message);
     if (message.method && waiting >= 2 && waiting <= 4) return startupNotice(message, notices);
-    if (message.method && waiting === 7) return pilotNotice(message, notices, thread.id);
+    if (message.method && (waiting === 7 || waiting === 8)) return pilotNotice(message, notices, thread.id);
     if (thread && waiting === null) {
       check(sameServerMessage(message, { method: "thread/started", params: { thread } }));
-      return ask(7, "environment/status");
+      return ask(7, "hooks/list", { threadId: thread.id });
     }
     check(waiting && id === waiting && r && same(message, { id, result: r }));
     switch (id) {
@@ -126,6 +108,7 @@ export function executorProtocol(attempt, send, finish) {
         return ask(5, "config/read", { includeLayers: false, cwd: project });
       case 5:
         configuration(r.config, false);
+        check(same(r.config.projects, { [project]: { trust_level: "trusted" } }));
         bind = projectBinding(project, attempt, send, start);
         return;
       case 6:
@@ -147,10 +130,17 @@ export function executorProtocol(attempt, send, finish) {
           && ["appServer", "vscode"].includes(thread.source) && configuredSettings(r).clientVersion);
         waiting = null;
         return;
-      case 7:
+      case 7: {
+        const hooks = r.data?.[0]?.hooks;
+        check(same(r, { data: [{ cwd: project, errors: [], warnings: [], hooks }] }));
+        check(hookDefinitions(r, project)?.every(h => h.enabled && h.trustStatus === "untrusted"));
+        return ask(8, "environment/status");
+      }
+      case 8:
         check(readyEnvironment(r));
         waiting = undefined;
-        return finish({ clientVersion: thread.cliVersion, threadSource: thread.source,
+        return finish({ ...discovery, clientVersion: thread.cliVersion, threadSource: thread.source,
+          sandboxWarning: notices.has("configWarning") ? "bubblewrap" : "unknown",
           threadGit: thread.gitInfo === null ? "unreported" : "matched" });
       default: throw new Error();
     }
@@ -163,11 +153,11 @@ const isolated = ["--json-status-fd", "3", "--unshare-pid", "--as-pid-1", "--uns
   "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
   "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", home];
 
-function launch(args, role, stop) {
+function launch(args, role, stop, source) {
   const env = { PATH: "/usr/bin", GIT_ALLOW_PROTOCOL: "", HOME: home, CODEX_HOME: home, LANG: "C.UTF-8", NODE_V8_COVERAGE: undefined };
   const child = spawn("/usr/bin/bwrap", [...isolated, ...args], { cwd: "/", env, stdio: ["pipe", "pipe", "ignore", "pipe"] });
   for (const stream of [child, ...child.stdio.filter(Boolean)]) stream.on("error", stop);
-  const scope = observeLauncher(child, project, stop, role);
+  const scope = observeLauncher(child, project, stop, role, source);
   const closed = new Promise(resolve => child.on("close", (code, signal) =>
     resolve(scope.close(code, signal) && code === 0 && scope.processes.afterExit === "empty")));
   return { child, scope, closed };
@@ -208,12 +198,22 @@ function privateHome(peer) {
   return fs.statSync(dir).dev;
 }
 
-async function runPair(network) {
+// Project settings apply only to this one private root. Refuse even an
+// ignored config.toml or a changed declaration before starting either service.
+export function reviewedProject(root) {
+  const dir = path.join(root, ".codex");
+  check(fs.lstatSync(dir).isDirectory() && same(fs.readdirSync(dir), ["hooks.json"]));
+  const bytes = readOwn(path.join(dir, "hooks.json"), { root, linked: false, single: true, bytes: true });
+  check(reviewedKit(bytes) && bytes.equals(Buffer.from(codexTemplate)));
+}
+
+async function runPair(network, gitInfo) {
+  reviewedProject(project);
   const executor = service(["exec-server", "--listen", endpoint]);
   await listenerReady(executor.child.stdout, fail);
   check(await executor.scope.ready);
   const worker = executor.scope.verify(network);
-  const app = service(pilotArgs());
+  const app = service([...pilotArgs(), "-c", `projects={"${project}"={trust_level="trusted"}}`]);
   const { stdin, stdout } = app.child;
   check(await app.scope.ready);
   function send(message) {
@@ -232,8 +232,8 @@ async function runPair(network) {
     stdin.end();
     result = observed;
   }
-  const receive = executorProtocol(randomUUID(), send, finish);
-  const output = readAppServer(stdout, 16, receive, () => false, fail);
+  const receive = executorProtocol(randomUUID(), send, finish, gitInfo);
+  const output = readAppServer(stdout, 17, receive, () => false, fail);
   check(await app.closed && result && stdin.writableFinished && output.ended && output.complete());
   const peer = executor.scope.verify(network, "beforeExit");
   return { ...result, controller: app.scope.processes, launched: executor.child.pid, worker: peer["child-pid"] };
@@ -248,9 +248,8 @@ async function supervise() {
   const [permission] = await once(process.stdin, "data");
   check(permission.equals(Buffer.from([1])));
   process.stdin.on("data", fail);
-  checkout();
   check(same(fs.readdirSync("/proc").filter(name => /^\d+$/u.test(name)), ["1"]));
-  const result = await runPair(network);
+  const result = await runPair(network, { sha: process.argv[2], branch: "main", originUrl: process.argv[3] });
   process.stdin.removeListener("end", fail);
   console.log(JSON.stringify(result));
   await once(process.stdin, "end");
@@ -259,8 +258,8 @@ async function supervise() {
   process.exit(0);
 }
 
-// Only the supervisor sees Node, Git, bubblewrap and the fixed reader modules.
-// The pinned checkout is created inside its tmpfs and mounted read-only in both services.
+// Only the supervisor sees Node, bubblewrap and the fixed reader modules.
+// Neither the seal nor any sibling of the checkout crosses the outer mount.
 const modules = [
   "tests/worker-executor", "tests/worker-scope", "tests/worker-client", "tests/worker-context", "tests/worker-turn",
   "scripts/own-read", "scripts/own-mend", "scripts/guards", "scripts/qualify-local-codex", "scripts/codex-hook-observations",
@@ -268,21 +267,65 @@ const modules = [
   "scripts/json-keys-read", "scripts/usage",
 ];
 const entry = "/reader/tests/worker-executor.mjs";
+const template = "setup/template/codex-hooks.json.tmpl";
 
 export function executorEvidence(message) {
-  const { launched, worker, clientVersion, threadSource, threadGit } = message;
+  const { launched, worker, clientVersion, threadSource, threadGit, sandboxWarning } = message;
+  check(["bubblewrap", "unknown"].includes(sandboxWarning));
   check(["matched", "unreported"].includes(threadGit));
   check(configuredSettings({ thread: { cliVersion: clientVersion } }).clientVersion
     && ["appServer", "vscode"].includes(threadSource));
   check(launched !== worker && [launched, worker].every(pid => Number.isSafeInteger(pid) && pid > 1 && pid <= 4194304));
-  check(same(message, { controller: drained, launched, worker, clientVersion, threadSource, threadGit }));
-  return { clientVersion, threadSource, threadGit, controller: drained, executor: "namespace teardown" };
+  const evidence = { ...discovery, clientVersion, threadSource, threadGit, sandboxWarning, controller: drained };
+  check(same(message, { ...evidence, launched, worker }));
+  return { ...evidence, executor: "namespace teardown" };
+}
+
+const failure = cleaned => ({ status: "failed", cleaned, detail: "Check offline kit setup, nested bubblewrap, procfs, Git and Codex v2." });
+
+// Never drop the setup on an unconfirmed exit. Recheck its seal and
+// repository only after the supervisor's pinned process tree is empty.
+export async function sealedPair(f, run) {
+  let safe = true, evidence, cleaned = false;
+  try {
+    f.verify();
+    safe = false;
+    const result = await run();
+    safe = result.drained === true;
+    check(safe && result.evidence);
+    f.verify();
+    evidence = result.evidence;
+  } catch { /* No partial observations. */ }
+  if (safe) {
+    try { cleaned = await f.cleanup(); } catch { /* Retain on doubt. */ }
+  }
+  return evidence && cleaned ? { status: "passed", projectVerified: true, checkout: "sealed", cleaned, briefing: "withheld",
+    revision: f.revision, commit: f.commit, base: f.base, ...evidence } : failure(cleaned);
 }
 
 export async function qualifyExecutor() {
   const client = process.platform === "linux" && installed();
   if (!client) return { status: "unavailable", detail: "Requires Linux and native Codex." };
-  const failure = { status: "failed", detail: "Check nested bubblewrap, procfs, Git and Codex v2. Pair or exit unconfirmed." };
+  try {
+    const { openFixture } = await import("./worker-fixture.mjs");
+    const { privateProject } = await import("./worker-envelope.mjs");
+    const { URL } = await import("../scripts/staged/scratch.mjs");
+    // Only the ordinary copied layout. Its generated brief stays here.
+    const f = await openFixture("relay");
+    function verify() {
+      check(privateProject(f.project) === f.dir && f.commit !== f.revision
+        && f.corePackages === true && f.kitHooks.declarationPairs === 5 && f.kitHooks.handlers === "present");
+      f.verify();
+      reviewedProject(f.project);
+      check(gitExec(["--no-optional-locks", "status", "--porcelain"], { cwd: f.project, caught: true,
+        env: { PATH: process.env.PATH, GIT_ALLOW_PROTOCOL: "", GIT_NO_LAZY_FETCH: "1" },
+        encoding: "utf8", maxBuffer: 4096, timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }) === "");
+    }
+    return await sealedPair({ ...f, verify }, () => supervisePair(client, f.project, f.base, URL));
+  } catch (error) { return failure(error.cleaned === true); }
+}
+
+async function supervisePair(client, source, base, origin) {
   let child, stopped = false;
   function stop() {
     if (stopped) return;
@@ -298,12 +341,13 @@ export async function qualifyExecutor() {
   }, 25000);
   try {
     const supervisor = launch(["--unshare-net", "--ro-bind", client, "/client", "--ro-bind", process.execPath, "/node",
-      "--ro-bind", "/usr/bin/bwrap", "/usr/bin/bwrap", "--ro-bind", "/usr/bin/git", "/usr/bin/git",
+      "--ro-bind", "/usr/bin/bwrap", "/usr/bin/bwrap", "--ro-bind", source, project,
+      "--ro-bind", path.join(CORE_ROOT, template), "/reader/" + template,
       ...modules.flatMap(file => ["--ro-bind", path.join(CORE_ROOT, file + ".mjs"), "/reader/" + file + ".mjs"]),
-      "--dir", project, "--chdir", project, "--remount-ro", "/", "/node", entry], "supervisor", stop);
+      "--chdir", project, "--remount-ro", "/", "/node", entry, base, origin], "supervisor", stop, source);
     child = supervisor.child;
     const { scope, closed } = supervisor;
-    if (!await Promise.race([scope.ready, timeout.promise])) return failure;
+    check(await Promise.race([scope.ready, timeout.promise]));
     let network, result;
     const receive = message => {
       if (!network) {
@@ -318,16 +362,18 @@ export async function qualifyExecutor() {
       }
     };
     const output = readAppServer(child.stdout, 2, receive, () => stopped, stop);
-    if (await Promise.race([closed, timeout.promise]) && !stopped && result && output.ended && output.complete() && child.stdin.writableFinished)
-      return { status: "passed", executorStatus: "ready", projectVerified: true, checkout: "pinned", instructionSource: "matched",
+    const ok = await Promise.race([closed, timeout.promise]);
+    const drained = scope.processes.afterExit === "empty";
+    if (ok && !stopped && result && output.ended && output.complete() && child.stdin.writableFinished)
+      return { drained, evidence: { executorStatus: "ready", instructionSource: "matched",
         pilotConfigRead: { shellTool: false, tokenLimit: budget.limit_tokens, enforceLimit: true },
-        initiation: "single direct start in fresh private state", ...result, supervisor: scope.processes };
-  } catch { stop(); }
+        initiation: "single direct start in fresh private state", ...result, supervisor: scope.processes } };
+    return { drained };
+  } catch { stop(); return {}; }
   finally { clearTimeout(timer); }
-  return failure;
 }
 
 if (started(import.meta.url)) {
-  if (process.argv[1] !== entry || process.pid !== 1 || process.argv.length !== 2) fail();
+  if (process.argv[1] !== entry || process.pid !== 1 || process.argv.length !== 4) fail();
   try { await supervise(); } catch { fail(); }
 }

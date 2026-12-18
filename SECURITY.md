@@ -408,12 +408,19 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - offline native executor check (`tests/worker-executor.mjs`, `tests/worker-scope.mjs`).
      Only a fixed loopback endpoint in a new network namespace. Require an exact listener
      announcement, disabled remote control, pilot restrictions and configured 20,000-token
-     budget via config/read, one direct ephemeral start, matching project,
-     checkout and instruction source, ready status and empty final scope. Refuse conflicting
-     Git metadata. No server URL, identifier or error text in reports. limits: app-server v2, 16
-     inbound JSON messages, 10 outbound messages, 1 MiB inbound, 21 listener bytes, 2 JSON
+     budget via config/read, one direct ephemeral start, ready status and empty final scope.
+     Bind both native processes to the same read-only project, repository and instruction
+     source from 1 sealed copied layout (`tests/worker-fixture.mjs`). Recheck the seal
+     and clean checkout after exit and confirm cleanup. Refuse conflicting Git metadata.
+     Permit only 1 reviewed kit hooks.json in .codex (1 MiB maximum). Only the isolated
+     app-server process trusts this fixture path. Require matching config/read and
+     1 hooks/list row with 5 enabled untrusted kit commands on that thread. No hook
+     execution or model context inferred. No briefing, server URL, session identifier
+     or error text in reports. limits: app-server v2, 17
+     inbound JSON messages, 11 outbound messages, 1 MiB inbound, 21 listener bytes, 2 JSON
      messages and 1 MiB per supervisor or launcher output, 3 process snapshots per launch
-     plus 1 after fixture setup, 4096 bytes per Git result in the fixture, 25 seconds.
+     plus 1 before the pair, 25 seconds for the pair, 120 seconds for setup, 4096 bytes
+     and 5 seconds per Git status.
      hostile tests: `tests/worker-executor-test.mjs`, `tests/worker-transport-test.mjs`.
    - a GitHub Actions jobs export supplied on standard input (`scripts/ci-observations.mjs`). Numeric job, run and
      attempt IDs, commit hashes, final conclusions and timestamps supply observations. Job names, commands, paths and
