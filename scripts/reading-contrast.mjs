@@ -10,7 +10,7 @@
 // sum them to estimate volume. AGENTS.md requires the shared and individual tool
 // parts at every start, even when reading.mjs lists them with the task modules.
 // "onDemand" is the whole rule by lookup, also the rule body if printed on failure.
-// No measure here establishes observation or materiality. Deltas are R minus A.
+// contrast() measures plans only. Deltas are R minus A.
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { MANIFEST } from "./core-path.mjs";
@@ -23,6 +23,8 @@ import { sha256 } from "./replay-record.mjs";
 import { context, find, ofCheck, whole } from "./rule.mjs";
 import { ENTRY_FILES } from "./rule-files.mjs";
 import { fingerprint, rulesOf } from "./rules.mjs";
+
+const lf = text => text.replaceAll("\r\n", "\n");
 
 function planned(root, { tool, kinds = [], paths, named = [] }) {
   const source = library(root, ""), lib = taken(source, outSet());
@@ -45,7 +47,7 @@ function planned(root, { tool, kinds = [], paths, named = [] }) {
     const text = read(file);
     if (text === null) return { missing: file };
     const when = start.has(file) ? "start" : "task";
-    files.push({ file, when, bytes: counted(Buffer.from(text)) });
+    files.push({ file, when, bytes: counted(Buffer.from(text)), sha256: sha256(lf(text)) });
     for (const rule of rulesOf(file, text)) visible.set(rule.key, { when, text: rule.text });
   }
   const bytes = when => files.reduce((n, f) => n + (f.when === when ? f.bytes : 0), 0);
@@ -70,7 +72,7 @@ function checksOf(root, rule, registry) {
     const { by, part } = holder;
     const local = PATHS.test(by), code = local ? regular(root, by) : null;
     if (local && code === null) return null;
-    checks.push({ by, sha256: code === null ? null : sha256(code.replaceAll("\r\n", "\n")), coverage: part ? "partial" : "whole",
+    checks.push({ by, sha256: code === null ? null : sha256(lf(code)), coverage: part ? "partial" : "whole",
       onFailure: onFailure(holder, rule, registry) });
   }
   return checks;
@@ -129,4 +131,27 @@ export function contrast(a, r, task) {
   const result = ["unknown", "changed", "format-only", "unchanged"].find(c => rows.some(row => row.change === c));
   const delta = A.bytes && R.bytes ? { start: R.bytes.start - A.bytes.start, task: R.bytes.task - A.bytes.task } : null;
   return { planned: { A, R, delta }, observed: null, rows, contrast: result };
+}
+
+// Compare one trusted planned side and its checkout with supplied plain text segments.
+// A match is a complete, line-bounded occurrence in one segment (LF, allowing a
+// missing final newline). Both outcomes describe only the supplied text. Source,
+// delivery and reading require separate evidence, even for identical occurrences.
+export function inputEvidence(root, plan, segments) {
+  if (!Array.isArray(plan?.files)) return { missing: "planned files" };
+  const supplied = Array.isArray(segments) && [...segments].every(text => typeof text === "string")
+    ? segments.filter(text => text.trim()).map(text => `\n${lf(text)}\n`) : [];
+  const files = plan.files.map(({ file, sha256: expected }) => {
+    const unknown = reason => ({ file, presence: "unknown", reason });
+    if (!supplied.length) return unknown("input text");
+    if (!expected) return unknown("planned fingerprint");
+    const current = regular(root, file);
+    if (current === null) return unknown("unreadable file");
+    const text = lf(current);
+    if (sha256(text) !== expected) return unknown("stale file");
+    if (!text.trim()) return unknown("empty file text");
+    const whole = `\n${text}${text.endsWith("\n") ? "" : "\n"}`;
+    return { file, presence: supplied.some(segment => segment.includes(whole)) ? "matched" : "no-match" };
+  });
+  return { files };
 }

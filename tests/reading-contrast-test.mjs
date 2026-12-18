@@ -1,9 +1,12 @@
 // #692. A rule can leave required reading without leaving the lookup or failure message.
 import assert from "node:assert/strict";
+import { unlinkSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { projectIn } from "../scripts/holders-scratch.mjs";
-import { contrast } from "../scripts/reading-contrast.mjs";
+import { contrast, inputEvidence } from "../scripts/reading-contrast.mjs";
+import { sha256 } from "../scripts/replay-record.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 const start = "floor/security.md", module = "tasks/example.md";
@@ -33,7 +36,7 @@ test("a rule moving from the required tool part to a task-only module changes it
   assert.equal(result.contrast, "changed");
   assert.deepEqual(result.planned.delta, { start: -bytes, task: bytes });
   assert.deepEqual(result.planned.A.files.filter(f => f.file === part),
-    [{ file: part, when: "start", bytes: Buffer.byteLength(intro) + bytes }]);
+    [{ file: part, when: "start", bytes: Buffer.byteLength(intro) + bytes, sha256: sha256(intro + rule) }]);
   assert.equal(result.planned.A.rules[0].advance, "start");
   assert.equal(result.planned.R.rules[0].advance, "task");
   assert.equal(result.rows[0].onDemandDelta, 0);
@@ -153,4 +156,46 @@ test("an unreadable selection, lost rule, ambiguous lead or missing check stays 
     assert.equal(contrast(a, bad, task).contrast, "unknown");
   for (const bad of [{ applicable: [] }, { tool: "absent" }, { kinds: ["missing"] }, { named: ["tasks/missing.md"] }])
     assert.equal(contrast(a, a, { ...task, ...bad }).contrast, "unknown");
+});
+
+test("complete text in one segment yields one row per planned file even when repeated", () => {
+  const duplicate = "tasks/example-copy.md", body = opening + note, entry = "# Core\n\nEntry text.";
+  const core = setup({ "AGENTS.md": entry.replaceAll("\n", "\r\n") + "\r\n", [duplicate]: body });
+  const result = contrast(core, core, task);
+  const plan = JSON.parse(JSON.stringify(result.planned.A));
+  const segments = [`Before\r\n${body.replaceAll("\n", "\r\n")}\r\nAfter`, body, entry];
+  const evidence = inputEvidence(core, plan, segments);
+  const matches = evidence.files.filter(f => f.presence === "matched");
+  assert.deepEqual(matches.map(f => f.file).sort(), ["AGENTS.md", duplicate, module]);
+  assert.deepEqual(evidence.files, plan.files.map(({ file }) => ({
+    file, presence: matches.some(f => f.file === file) ? "matched" : "no-match",
+  })));
+  assert.equal(result.observed, null);
+});
+
+test("references, inline excerpts and adjacent fragments do not establish a complete match", () => {
+  const body = opening + note, { planned: { A } } = contrast(a, a, task);
+  const fragments = [`@${module}\n${module}\n${note}\n${note}`, `Quoted ${body}`, `${body} continued`, opening, note];
+  const evidence = inputEvidence(a, A, fragments);
+  assert.deepEqual(evidence.files.find(f => f.file === module), { file: module, presence: "no-match" });
+});
+
+test("missing input, stale content and unreadable files leave text evidence unknown", () => {
+  const core = setup(), body = opening + note, { planned: { A } } = contrast(core, core, task);
+  const entry = segments => inputEvidence(core, A, segments).files.find(f => f.file === module);
+  for (const segments of [undefined, [], ["", " \n"], body, [body, 0], Array(1)]) {
+    assert.deepEqual(entry(segments), { file: module, presence: "unknown", reason: "input text" });
+  }
+  assert.deepEqual(inputEvidence(core, { missing: "tool" }, [body]), { missing: "planned files" });
+  assert.deepEqual(inputEvidence(core, { files: [{ file: module }] }, [body]).files,
+    [{ file: module, presence: "unknown", reason: "planned fingerprint" }]);
+  const blank = setup({ "AGENTS.md": "\n" }), { planned: { A: blankPlan } } = contrast(blank, blank, task);
+  assert.deepEqual(inputEvidence(blank, blankPlan, [body]).files.find(f => f.file === "AGENTS.md"),
+    { file: "AGENTS.md", presence: "unknown", reason: "empty file text" });
+  const file = path.join(core, module), changed = body.replace("Keep", "Omit");
+  assert.equal(Buffer.byteLength(changed), Buffer.byteLength(body));
+  writeFileSync(file, changed);
+  assert.deepEqual(entry([body, changed]), { file: module, presence: "unknown", reason: "stale file" });
+  unlinkSync(file);
+  assert.deepEqual(entry([body]), { file: module, presence: "unknown", reason: "unreadable file" });
 });
