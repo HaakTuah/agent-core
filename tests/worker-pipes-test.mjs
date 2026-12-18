@@ -2,20 +2,63 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import { mock } from "node:test";
 import { MIB } from "../scripts/own-read.mjs";
 import { URL } from "../scripts/staged/scratch.mjs";
 import { simulatedWorker } from "./worker-batch.mjs";
 import { readSession } from "./worker-context.mjs";
 import { requestFor } from "./worker-peer.mjs";
+import { transport } from "./worker-transport.mjs";
 import { readTurn } from "./worker-turn.mjs";
 
 const privateText = "fixture-private";
 const brief = "Synthetic €\r\n" + privateText.repeat(20000);
 const project = path.resolve(privateText);
 const base = "c".repeat(40);
+const launches = channel("child_process");
+
+// A failed spawn can return no pipes and report its error after disposal.
+// Stub only this peer at construction without exhausting OS resources.
+{
+  const context = { name: "stop", attempt: randomUUID(), project, base };
+  let failed, disposed = false, submitted = false;
+  function failLaunch(event) {
+    failed = event.process;
+    failed.spawn = mock.fn();
+  }
+  launches.subscribe(failLaunch);
+  try {
+    const reader = {
+      async inspect() { return randomUUID(); },
+      async run() { submitted = true; },
+      async dispose() { disposed = true; return true; },
+    };
+    const worker = simulatedWorker(context, reader, null, undefined, true);
+    await assert.rejects(worker.inspect);
+    assert.equal(failed.spawn.mock.callCount(), 1);
+    assert.throws(() => worker.run(brief));
+    assert.equal(submitted, false);
+    assert.equal(await worker.dispose(), false);
+    assert.equal(disposed, true);
+    failed.emit("error", new Error(privateText));
+  } finally {
+    launches.unsubscribe(failLaunch);
+  }
+
+  // The fixture reader can also be missing stdin when its error arrives.
+  const partial = Object.assign(new EventEmitter(), {
+    pid: 123, stdout: new PassThrough(), stderr: new PassThrough(), kill: mock.fn(),
+  });
+  assert.throws(() => transport(context, base, new AbortController().signal, () => partial));
+  partial.emit("error", new Error(privateText));
+  partial.stdout.emit("error", new Error(privateText));
+  assert.ok(partial.stdout.destroyed && partial.stderr.destroyed);
+  assert.deepEqual(partial.kill.mock.calls[0].arguments, ["SIGKILL"]);
+}
+console.log("ok   failed launches withhold assignment and leave cleanup unconfirmed despite late errors");
 
 // Observe the fixed launch without giving the runner a launcher or program option.
 async function attempt(name, test, drained = true) {
@@ -24,7 +67,6 @@ async function attempt(name, test, drained = true) {
   const worker = simulatedWorker(context, null, null, controller.signal, true);
   const children = [];
   const record = event => children.push(event.process);
-  const launches = channel("child_process");
   launches.subscribe(record);
   try {
     const evidence = await worker.inspect();

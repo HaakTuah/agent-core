@@ -13,6 +13,7 @@ import { guardedEnv } from "../scripts/revision.mjs";
 import { threadWireTotal } from "../scripts/usage.mjs";
 import { preflight } from "./worker-client.mjs";
 import { requestFor, standIn } from "./worker-peer.mjs";
+import { requirePipes } from "./worker-transport.mjs";
 import { TURN_MESSAGES, stampExchange, turnRequest } from "./worker-turn.mjs";
 
 export const identityId = id => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/u.test(id);
@@ -127,6 +128,7 @@ function pipes({ project, base, attempt }, workspace, close, lost) {
     execArgv: [], silent: true, windowsHide: true, cwd: import.meta.dirname,
     env: guardedEnv({ SystemRoot: process.env.SystemRoot, NODE_V8_COVERAGE: undefined }),
   });
+  requirePipes(child);
   const { stdin, stdout, stderr } = child;
   const closed = Promise.withResolvers();
   let exited = false, grace, wake, bytes = 0;
