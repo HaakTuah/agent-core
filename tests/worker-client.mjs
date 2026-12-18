@@ -26,6 +26,12 @@ export function pilotArgs() {
     ...["shell_tool", ...off].flatMap(name => ["-c", "features." + name + "=false"])];
 }
 
+// The multi_agent feature flags alone can leave delegation available.
+const stampOff = [["agents", "enabled"], ["features", "view_image"], ["features", "goals"]];
+export function stampArgs() {
+  return [...pilotArgs(), ...stampOff.flatMap(([section, key]) => ["-c", section + "." + key + "=false"])];
+}
+
 export function configuration(c, workspace) {
   check(c.web_search === "disabled" && same(c.features?.rollout_budget, budget)
     && c.features.shell_tool === workspace && off.every(name => c.features[name] === false));
@@ -142,6 +148,7 @@ export function preflight(cwd, send, report, workspace = null) {
           });
           return;
         }
+        check(stampOff.every(([section, key]) => r.config[section]?.[key] === false));
         return ask("thread/start", { cwd, ephemeral: true, runtimeWorkspaceRoots: [cwd], selectedCapabilityRoots: [],
           approvalPolicy: "never", sandbox: "read-only", modelProvider: "openai", dynamicTools: [tool], environments: [] });
       case "thread/start":
