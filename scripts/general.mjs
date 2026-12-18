@@ -10,7 +10,7 @@
 // "Name models by family alone"; core archive 81), which its entry's "why" says in place of the words' own reason.
 // A word may also name folders ("added") whose dated records it reads only where a change adds a line, against the
 // commit --base names: there the owner is never "he" or "his" in new text, while older records stay as they were
-// (core archive 201). A line quoted with ">", the owner's own words, is not read. Without
+// (core archive 201). Binary evidence and lines quoting the owner's own words with ">" are left out. Without
 // --base those folders are not read, and it says so.
 // The config's second list, "phrases", is the phrases a rule may not use ("A rule is written to one pattern" in
 // AGENTS.md; core archive 214), nor a brief (tasks/helpers.md, "A brief is written as a rule is"; core archive 229).
@@ -22,6 +22,7 @@
 // This repository only, run by size.yml with the base. Reads only; git and Node's own modules.
 //
 //   node scripts/general.mjs scripts/general.json [--base <commit>]
+import { isUtf8 } from "node:buffer";
 import fs from "node:fs";
 import path from "node:path";
 import { OWNER } from "./core-address.mjs";
@@ -74,19 +75,53 @@ if (!files.length) badInput(own`FAIL no file of the floor or the modules was rea
 // adds, counted by the hunk's own header (so no added line is taken for a file's), by its file and line number; one the
 // same diff takes away elsewhere word for word is left out, a record moved and not written anew (each line taken away
 // excuses one line added, so a second copy of a moved line is read as new).
-function addedLines(where) {
-  const diff = gitExec(["-c", "core.quotePath=false", "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--text", "--no-color", "-U0", "--end-of-options", baseRev, "HEAD", "--", ...where], { encoding: "utf8", maxBuffer: 1 << 28 });
+function addedLines(where, { records = false } = {}) {
+  // Force the diff even when a pull request sets -diff. For dated records, consult the committed bytes at each
+  // side. With Git's NUL test alone, an otherwise valid UTF-8 record could be hidden by one byte.
+  const maxBuffer = 1 << 28;
+  const diff = gitExec(["-c", "core.quotePath=false", "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--text", "--no-color", ...(records ? ["--full-index"] : []), "-U0", "--end-of-options", baseRev, "HEAD", "--", ...where], { encoding: "utf8", maxBuffer });
+  const blob = id => {
+    if (/^0+$/u.test(id)) return Buffer.alloc(0);
+    try { return gitExec(["cat-file", "blob", id], { maxBuffer }); }
+    catch (error) {
+      // A small edit to an oversized blob can still fit in the diff. Keep checking its hunks.
+      if (error.code === "ENOBUFS") return null;
+      throw error;
+    }
+  };
+  const binary = bytes => bytes.subarray(0, 8000).includes(0) && !isUtf8(bytes);
+  const lines = bytes => bytes.length ? bytes.toString("utf8").replace(/\n$/u, "").split("\n") : [];
   const added = [], removed = new Map();
+  const remove = text => removed.set(text, (removed.get(text) ?? 0) + 1);
   let file = "", line = 0, plus = 0, minus = 0;
+  let gitlink = false, replacement = null;
   for (const l of diff.split("\n")) {
     if (plus || minus) {
-      if (l.startsWith("+") && plus) { added.push({ file, line: line++, text: l.slice(1) }); plus--; }
-      else if (l.startsWith("-") && minus) { removed.set(l.slice(1), (removed.get(l.slice(1)) ?? 0) + 1); minus--; }
+      if (l.startsWith("+") && plus) { if (replacement === null) added.push({ file, line: line++, text: l.slice(1) }); plus--; }
+      else if (l.startsWith("-") && minus) { if (replacement === null) remove(l.slice(1)); minus--; }
       continue;
+    }
+    if (records) {
+      if (l.startsWith("diff --git ")) { gitlink = false; replacement = null; }
+      if (/^(?:new|deleted) file mode 160000$/u.test(l)) gitlink = true;
+      const index = /^index ([a-f0-9]+)\.\.([a-f0-9]+)(?: ([0-7]{6}))?$/u.exec(l);
+      if (index && !gitlink && index[3] !== "160000") {
+        const oldBytes = blob(index[1]), newBytes = blob(index[2]);
+        if (!oldBytes || !newBytes) continue;
+        const oldBinary = binary(oldBytes), newBinary = binary(newBytes);
+        // A binary side contributes no lines, even when bytes happen to match a line in a text replacement.
+        if (oldBinary || newBinary) {
+          if (!oldBinary) lines(oldBytes).forEach(remove);
+          replacement = newBinary ? [] : lines(newBytes);
+        }
+      }
     }
     const hunk = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(l);
     if (hunk) { minus = hunk[1] === undefined ? 1 : Number(hunk[1]); line = Number(hunk[2]); plus = hunk[3] === undefined ? 1 : Number(hunk[3]); continue; }
-    if (l.startsWith("+++ ")) file = gitPath(l.slice(4)).replace(/^b\//, "");
+    if (l.startsWith("+++ ")) {
+      file = gitPath(l.slice(4)).replace(/^b\//, "");
+      replacement?.forEach((text, i) => added.push({ file, line: i + 1, text }));
+    }
   }
   return added.filter(a => { if (!removed.get(a.text)) return true; removed.set(a.text, removed.get(a.text) - 1); return false; });
 }
@@ -106,7 +141,7 @@ console.log(`${files.length} files of the floor and the modules read for ${words
 for (const w of config.words.filter(w => w.added?.length)) {
   if (!baseRev) { console.log(`no --base given: the lines added under ${w.added.join(", ")} were not read`); continue; }
   const re = new RegExp(w.pattern, "iu");
-  const added = addedLines(w.added);
+  const added = addedLines(w.added, { records: true });
   for (const a of added) {
     const hit = quoted(a.text) ? null : a.text.match(re);
     if (hit) { found++; console.log(asText(own`FAIL ${a.file}:${a.line}: "${hit[0]}" in a line this change adds. Mend: say ${w.say}`)); }

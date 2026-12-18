@@ -50,6 +50,17 @@ r = words({ "archive/items.md": OLD }, { "archive/items.md": `${OLD}\n2. **2 Nov
 ok(r.status === 1 && r.out.includes("archive/items.md:5:") && !r.out.includes("archive/items.md:1:") && mended(r.out), "a pronoun for the owner in a line a change adds to the archive fails, by its line; the older line in the same file does not", r.out);
 r = words({}, { "reports/2026-11-13-x.md": "# A report\n\nThe owner read it, and his answer was yes.\n" });
 ok(r.status === 1 && r.out.includes("reports/2026-11-13-x.md:3"), "so does one in a new report", r.out);
+const pronoun = "Asked, he said yes.\n";
+const binaryReport = Buffer.concat([Buffer.from([0, 255, 10]), Buffer.from(pronoun)]);
+r = words({}, { "reports/recording": binaryReport });
+ok(r.status === 0 && r.out.includes("0 lines added under archive, reports"), "binary evidence contributes no prose lines, even when its bytes include a complete line of text", r.out);
+r = words({}, { ".gitattributes": "*.webm binary\n", "reports/recording.webm": `First line\0\n${pronoun}` });
+ok(r.status === 1 && r.out.includes("reports/recording.webm:2:"), "adding a NUL, a media extension and a binary attribute leaves UTF-8 wording checked", r.out);
+r = words({ "reports/recording": binaryReport }, { "reports/recording": pronoun, "archive/new.md": pronoun });
+ok(r.status === 1 && ["reports/recording:1:", "archive/new.md:1:"].every(f => r.out.includes(`FAIL ${f}`)),
+  "binary bytes cannot hide a line in a text replacement or excuse a word-for-word move into another file", r.out);
+r = words({ "reports/recording": pronoun }, { "reports/recording": binaryReport, "archive/moved.md": pronoun });
+ok(r.status === 0, "a text record actually moved aside when binary evidence takes its place keeps its move credit", r.out);
 // (a file's name the change chooses is printed as text alone, no workflow command read in it; #1348; Windows holds no
 // ":" in a name)
 if (process.platform !== "win32") {
