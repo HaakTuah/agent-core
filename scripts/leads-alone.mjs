@@ -53,7 +53,8 @@ function citation(line, copy, moves, cache) {
   const key = ref.file.slice(copy.length);
   if (!Object.hasOwn(moves, key) || !splitMove(moves[key])) return line;
   const [a, b] = group, head = line.slice(0, a.start).trim(), glue = line.slice(a.end, b.start).trim();
-  if (!/^(?:[-*+]\s*)?(?:See|Read|[\w ]+:)?$/iu.test(head) || /\b(?:all|full|whole|entire)\b/iu.test(head)) return line;
+  // The bullet takes the leading spaces. A caption starts at its first word, or its last space if blank.
+  if (!/^(?:[-*+]\s*)?(?:See|Read|\w[\w ]*:| :)?$/iu.test(head) || /\b(?:all|full|whole|entire)\b/iu.test(head)) return line;
   if (!(a.file ? [",", "("] : ["in", "of"]).includes(glue)) return line;
   const tail = line.slice(b.end).trim();
   if (!(glue === "(" ? /^\)[.!?]?$/u : /^[.!?]?$/u).test(tail)) return line;
