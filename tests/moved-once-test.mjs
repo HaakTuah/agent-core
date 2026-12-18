@@ -57,10 +57,12 @@ const titles = [
 ];
 put("notes/split.md", titles.join("\n"));
 put("notes/reference.txt", 'See `core/modules/roles.md`, "The builders".\n');
-const agents = read("AGENTS.md"), imports = { "AGENTS.md": `@${oldTests}\n@${oldTests}\n`, ".kiro/steering/own.md": `#[[file:${oldTests}]]\n` };
+const agents = read("AGENTS.md"), imports = { "AGENTS.md": `@${oldTests}\n@${oldTests}\n`, ".kiro/steering/own.md": `#[[file:${oldTests}]]\n`,
+  ".agents/rules/own.md": `@[tests.md](../../${oldTests})\n` };
 for (const [file, text] of Object.entries(imports)) put(file, text);
 writeMoved(project(dir), new Set());
-const expected = { "AGENTS.md": destinations.map(f => `@${f}\n`).join(""), ".kiro/steering/own.md": destinations.map(f => `#[[file:${f}]]\n`).join("") };
+const expected = { "AGENTS.md": destinations.map(f => `@${f}\n`).join(""), ".kiro/steering/own.md": destinations.map(f => `#[[file:${f}]]\n`).join(""),
+  ".agents/rules/own.md": destinations.map(f => `@[${path.basename(f)}](../../${f})\n`).join("") };
 const cited = [...destinations].reverse().map((f, i) => titles[i].replace(oldTests, f));
 ok(read("notes/split.md") === [...cited, 'See "The builders" in `core/roles/orchestrator.md`.', ""].join("\n")
   && read("notes/reference.txt") === 'See `core/roles/orchestrator.md`, "The builders".\n',
@@ -70,6 +72,22 @@ ok(Object.keys(expected).every(f => read(f) === expected[f]) && !movedPaths(proj
 ok(wordsKept(imports, expected) && !wordsKept(imports, { ...expected, "AGENTS.md": "@core/tasks/tests.md\n" }),
   "a writer that imports only the primary file has lost part of the reading");
 const sample = "\n~~~\n@core/tasks/test-writing.md\n~~~\n";
+const reads = text => ({ "AGENTS.md": text });
+const aliases = { "AGENTS.md": "@./core/tasks/test-writing.md\n", ".kiro/steering/own.md": "#[[file:./core/tasks/test-writing.md]]\n",
+  ".agents/rules/own.md": "@[writing](../.././core/tasks/test-writing.md)\n" };
+for (const [f, line] of Object.entries(aliases)) put(f, line + imports[f]);
+writeMoved(project(dir), new Set());
+ok(Object.entries(aliases).every(([f, line]) => read(f) === line + expected[f].split("\n").slice(0, 2).join("\n") + "\n"
+  && wordsKept({ [f]: line + imports[f] }, { [f]: read(f) })), "a destination already imported by another spelling is kept once in every entry format");
+ok(!wordsKept(reads(imports["AGENTS.md"] + sample), reads(expected["AGENTS.md"].replace("@core/tasks/test-writing.md\n", "") + sample))
+  && Object.keys(expected).every(f => !wordsKept({ [f]: imports[f] }, { [f]: expected[f].replaceAll("test-writing.md", "bugs.md") })),
+  "a fenced example and a different destination both fail the proof of a whole reading");
+const example = `~~~\n@${oldTests}\n~~~\n`, mixed = `${example}@./${destinations[2]}\n@${oldTests}  \n`;
+put("AGENTS.md", mixed);
+writeMoved(project(dir), new Set());
+ok(read("AGENTS.md").startsWith(example + "@./core/tasks/test-writing.md\n") && !read("AGENTS.md").includes("@core/tasks/test-writing.md")
+  && wordsKept(reads(mixed), reads(read("AGENTS.md"))) && !wordsKept(reads(mixed), reads(mixed.replace(`@${oldTests}\n`, expected["AGENTS.md"]))),
+  "a fenced import stays an example, and a live relative path already supplies its destination", read("AGENTS.md"));
 put("AGENTS.md", `@${oldTests}\n${sample}` + agents.replace("@core/floor/security.md", "@core/tasks/tests.md"));
 writeMoved(project(dir), new Set());
 ok(read("AGENTS.md") === "@core/tasks/test-runs.md\n@core/tasks/test-writing.md\n" + sample + agents.replace("@core/floor/security.md", "@core/tasks/tests.md"),
@@ -77,9 +95,14 @@ ok(read("AGENTS.md") === "@core/tasks/test-runs.md\n@core/tasks/test-writing.md\
 const unsure = [
   "Read `core/modules/tests.md` when needed.", 'See `core/modules/tests.md`, "A test".',
   'See `core/modules/tests.md`, "Each test is measured" and "A new test says what it guards".',
+  'Read `core/modules/tests.md` ("Tests") in full.', 'Read all of `core/modules/roles.md` ("The builders" is especially important).',
+  'See `core/modules/tests.md`, "Each test is measured" and "A test that guards only what a release brings runs where the release is made".',
+  'See `core/modules/tests.md`, "Each test is measured", point 999.', '- `core/modules/tests.md`', '', '("Each test is measured").',
+  'Read all of', '`core/modules/tests.md`, "Each test is measured".', 'See `core/modules/tests.md`, "Each test is measured"', 'and "A new test says what it guards".',
   'See `core/modules/tests.md`, "Unknown title".', "@core/modules/roles.md", "#[[file:core/modules/tests.md:1-2]]", "",
 ].join("\n");
 put("AGENTS.md", agents + unsure);
+ok(!wordsKept(reads(unsure), reads(unsure.replace(oldTests, destinations[0]))), "an ambiguous split loses meaning if narrowed to just one file");
 const marks = read("checks/sizes.json");
 put("checks/sizes.json", JSON.stringify({ ...JSON.parse(marks), read: { [oldTests]: 111, [destinations[0]]: 222 } }));
 writeMoved(project(dir), new Set());
@@ -93,6 +116,14 @@ put("checks/sizes.json", JSON.stringify({ ...JSON.parse(marks), read: { ...JSON.
 ok(startCounted(project(dir))?.includes(destinations[0]), "the start's check cannot count a split mark towards a specific import");
 put("AGENTS.md", agents);
 put("checks/sizes.json", marks);
+const custom = scratchDir("moved-copy-"), full = 'Read `vendor/rules/modules/tests.md` in full.\n';
+gitSync(["init", "-q"], { cwd: custom });
+fs.writeFileSync(path.join(custom, "core-manifest.md"), read("core-manifest.md").replace("copied whole under core/", "copied whole under vendor/rules/"));
+fs.writeFileSync(path.join(custom, "AGENTS.md"), full);
+gitSync(["add", "-A"], { cwd: custom });
+writeMoved(project(custom), new Set());
+ok(movedPaths(project(custom))?.includes("AGENTS.md") && fs.readFileSync(path.join(custom, "AGENTS.md"), "utf8") === full,
+  "a whole reading left under the copy named by the manifest still needs its mend");
 put("notes/folder.md", "The files of `core/modules/` and of \"core/modules\" hold rules; `core/modules/*.md` is a glob.\n");
 gitSync(["add", "-A"], { cwd: dir });
 ok(movedPaths(project(dir))?.includes("`core/modules`, the folder, is gone") && movedPaths(project(dir)).includes("`notes/folder.md`"), "the folder named alone, which no one path replaces, is named in the mend and left as it stands", movedPaths(project(dir)) ?? "");

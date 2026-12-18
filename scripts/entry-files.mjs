@@ -149,7 +149,7 @@ const loadsBy = (text, key, loads, mend) => {
   return loads(value) ? null : ownMend`its front matter's ${key} is ${value === undefined ? "not set" : JSON.stringify(value)}. Mend: ${mend}`;
 };
 // A file's text without its fenced blocks and HTML comments, which pull in nothing.
-const live = text => String(text).replace(/<!--[\s\S]*?(?:-->|$)/gu, "").replace(/^[ \t]*(```|~~~)[^\n\r\u2028\u2029]*(?:\r\n|[\n\r\u2028\u2029])[\s\S]*?(?:^[ \t]*\1[ \t]*$|(?![\s\S]))/gmu, "");
+export const live = text => String(text).replace(/<!--[\s\S]*?(?:-->|$)/gu, "").replace(/^[ \t]*(```|~~~)[^\n\r\u2028\u2029]*(?:\r\n|[\n\r\u2028\u2029])[\s\S]*?(?:^[ \t]*\1[ \t]*$|(?![\s\S]))/gmu, "");
 
 // Each entry file: its tool, the paths it pulls in (each from the root), the line that pulls in one, and why its tool
 // would not load it at every session's start, with the mend (null where it would).

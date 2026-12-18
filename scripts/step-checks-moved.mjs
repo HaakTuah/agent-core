@@ -90,7 +90,8 @@ const SEP = String.raw`(?:/|\\{1,2})`;
 function namedStill(p, map) {
   // (a path spelled with "\\", as a Windows project writes one, is the same path, and so is one inside a string with each
   // backslash doubled, as C#, JSON or Python write it; #2265, point 4)
-  const found = new Map(), old = new RegExp(`core${SEP}(${Object.keys(map).map(f => f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replaceAll("/", SEP)).join("|")})(?![\\w/\\\\-])`, "gu");
+  const pattern = f => f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replaceAll("/", SEP);
+  const found = new Map(), old = new RegExp(`${pattern(copyAt(p))}(${Object.keys(map).map(pattern).join("|")})(?![\\w/\\\\-])`, "gu");
   for (const f of namers(p)) for (const m of ownText(f, p.read(f) ?? "").matchAll(old)) { const key = m[1].replace(/\\{1,2}/gu, "/"); found.set(key, [...new Set([...(found.get(key) ?? []), f])]); }
   return found;
 }

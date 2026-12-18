@@ -13,7 +13,7 @@ import { installed } from "./packages.mjs";
 import { withHidden } from "./hidden.mjs";
 import { HERE } from "./step-checks.mjs";
 import { leadsFrom, splitMove } from "./moved.mjs";
-import { ENTRY } from "./entry-files.mjs";
+import { ENTRY, live } from "./entry-files.mjs";
 
 const MARKDOWN = /\.(?:md|mdc|markdown)$/iu;
 const CITES = /["“”]|\b(?:rules?|points?|sections?|steps?|parts?)\s+\d|^['’]s\b/iu;
@@ -45,6 +45,22 @@ function titled(move, title, cache) {
   return found.length === 1 ? found[0] : null;
 }
 
+// A title alone can settle a citation. The pointer reader can skip a long second title, join separate
+// paragraphs or find a title in instructions to read the whole file. Match the rest of the line too.
+function citation(line, copy, moves, cache) {
+  const group = pointersIn(line)[0] ?? [], ref = group.find(a => a.file), title = group.find(a => a.title);
+  if (group.length !== 2 || !ref?.file.startsWith(copy) || !title) return line;
+  const key = ref.file.slice(copy.length);
+  if (!Object.hasOwn(moves, key) || !splitMove(moves[key])) return line;
+  const [a, b] = group, head = line.slice(0, a.start).trim(), glue = line.slice(a.end, b.start).trim();
+  if (!/^(?:[-*+]\s*)?(?:See|Read|[\w ]+:)?$/iu.test(head) || /\b(?:all|full|whole|entire)\b/iu.test(head)) return line;
+  if (!(a.file ? [",", "("] : ["in", "of"]).includes(glue)) return line;
+  const tail = line.slice(b.end).trim();
+  if (!(glue === "(" ? /^\)[.!?]?$/u : /^[.!?]?$/u).test(tail)) return line;
+  const to = titled(moves[key], title.title, cache);
+  return to ? line.slice(0, ref.start + 1) + copy + to + line.slice(ref.end - 1) : line;
+}
+
 // Only a stand-alone whole-file import takes in every part. A line range, link, script argument or
 // bare path needs a choice. Never turn a single rule standing apart into a whole new role's reading.
 export function splitReferences(file, text, copy, moves, cache) {
@@ -52,42 +68,33 @@ export function splitReferences(file, text, copy, moves, cache) {
   if (text.length > MIB) return t => t;
   const old = Object.keys(moves).filter(k => splitMove(moves[k]) && text.includes(copy + k));
   if (!old.length || Buffer.byteLength(text) > MIB) return t => t;
-  const imports = new Map(), lines = new Set();
+  const imports = new Map(), lines = new Set(), raw = text.split("\n"), visible = live(text).split("\n");
   for (const entry of MARKDOWN.test(file) ? ENTRY : []) {
     // Only live imports count. A target in a fenced example or an HTML comment is no substitute.
     const pulled = entry.pulls(text);
-    for (const target of pulled) lines.add(entry.line(target));
+    for (const target of pulled) lines.add(entry.line(path.posix.normalize(target)));
     const name = f => entry === ENTRY[0] ? path.posix.relative(path.posix.dirname(file), copy + f) : copy + f;
     for (const k of old) {
       if (moves[k].apart.length) continue;
       const before = name(k), line = entry.line(before);
-      const count = pulled.filter(p => p === before).length;
-      // If an example and a live import have the same spelling, leave both to the mend.
-      if (count && text.split("\n").filter(t => t === line).length === count)
-        imports.set(line, leadsFrom(k, moves).map(f => entry.line(name(f))));
+      // Count the very lines the writer can replace. A fenced example can differ from a live
+      // import by only two spaces. Leave both alone where either might be the example.
+      if (!pulled.includes(before)) continue;
+      const same = raw.filter(t => t.trimEnd() === line);
+      if (same.length !== visible.filter(t => t.trimEnd() === line).length) continue;
+      imports.set(line, leadsFrom(k, moves).map(f => entry.line(name(f))));
     }
   }
-  return part => {
-    const pieces = [];
-    let at = 0;
-    for (const group of pointersIn(part)) {
-      const ref = group.find(a => a.file), titles = group.filter(a => a.title);
-      if (!ref || titles.length !== 1 || !ref.file.startsWith(copy)) continue;
-      if (group.some((a, i) => a.points && group[i - 1] !== titles[0])) continue;
-      const k = ref.file.slice(copy.length);
-      if (!old.includes(k)) continue;
-      const to = titled(moves[k], titles[0].title, cache);
-      if (!to) continue;
-      pieces.push(part.slice(at, ref.start + 1), copy + to);
-      at = ref.end - 1;
+  return part => part.split("\n").flatMap((line, i, all) => {
+    const targets = imports.get(line.trimEnd());
+    if (!targets) {
+      // A neighbouring line can qualify the reading where the sentence wraps.
+      const ends = s => !s?.trim() || /[.!?]$/u.test(s.trimEnd());
+      if (!ends(all[i - 1]) || !ends(line) && all[i + 1]?.trim()) return [line];
+      return [citation(line, copy, moves, cache)];
     }
-    pieces.push(part.slice(at));
-    return pieces.join("").split("\n").flatMap(line => {
-      const targets = imports.get(line);
-      if (!targets) return [line];
-      const add = targets.filter(t => !lines.has(t));
-      for (const t of add) lines.add(t);
-      return add;
-    }).join("\n");
-  };
+    const add = targets.filter(t => !lines.has(t));
+    for (const t of add) lines.add(t);
+    return add;
+  }).join("\n");
 }
