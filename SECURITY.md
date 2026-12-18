@@ -383,6 +383,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      It prints no credentials, messages, paths or session identifiers. Git HEAD uses the local fixture
      reader above. limits: 1 MiB across 512 messages, 200 JSON levels, 256 characters per ID,
      one turn with a configured 20,000-token budget in 90 s, one 49-byte file. hostile tests: `tests/worker-pilot-test.mjs`.
+   - fixture turn input (`tests/worker-turn.mjs`). The controller must bound app-server input,
+     verify startup and reserve the turn before any registered local handler can act.
+     Each handler checks its own inputs. Keep requests, replies and final text private.
+     No live launcher. limits: 1 MiB across 512 messages, 200 JSON levels, 256 characters
+     per ID and 20,000 tokens. hostile tests: `tests/worker-fixture-turn-test.mjs`.
    - simulated setup and turn events in the offline batch
      (`tests/worker-batch.mjs`, `tests/worker-stream.mjs`). A fixed Node peer
      (`tests/worker-peer.mjs`) receives one private setup message from the controller
