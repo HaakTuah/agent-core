@@ -742,17 +742,24 @@ ends by namespace teardown. The parent checks membership before teardown and
 requires the pinned tree empty afterward. Success requires an unchanged seal,
 initial checkout and confirmed cleanup. On uncertain exit retain scratch as above.
 
-**Separate live pilot for the core owner** (#2541). This pilot is deferred. No pilot run
-is requested. For reference, `node tests/worker-pilot.mjs --live` is a single-run command
-for a clean reviewed core checkout. This separate command uses your existing
-ChatGPT quota. Allow one 90-second Codex turn with a configured 20,000-token budget.
+**Separate live pilot for the core owner** (#2541). One synthetic local turn is under
+consideration. No run is requested yet. Only the owner starts it from a clean reviewed
+core checkout. The command `node tests/worker-pilot.mjs --live` uses existing ChatGPT
+quota, with a 90-second timeout and a configured 20,000-token budget.
 Use Node 22 or newer and an already signed-in, trusted native Codex client that supports
 app-server v2 experimental environments, dynamic tools and rollout budgets. Use private
 local temporary space. On Linux the command looks for the native client as for Discovery.
 On Windows it looks under the usual global npm installation in AppData (x64 or Arm64).
-For another location append the absolute path of the trusted native `codex` or `codex.exe`.
+For another location append the absolute path of the trusted installation's native
+`codex` or `codex.exe`. Keep the executable with its matching `codex-code-mode-host`
+on builds that require it. In an offline test with Codex 0.172.0-alpha.2, the built-in
+`gpt-6.2-sol` catalog exposed `stamp` through `functions.exec`. With the executable
+alone no call reached the controller. With the companion beside it the exact call
+arrived and the next request included the receipt. The exchange was scripted without a model.
 No wrapper, setup, login, trust change, background service or automatic rerun.
 
+Before starting a thread the controller requires the client to report `agents.enabled`,
+`features.view_image` and `features.goals` all explicitly `false` under per-process overrides.
 The networked client opens a fresh ephemeral thread without an execution environment.
 It must report an idle thread, read-only access, no tool network, no instructions, hooks or MCP servers,
 and the required restrictions before the command sends a generated challenge. Only
@@ -775,7 +782,8 @@ folder after the client stops.
 
 Success would show only a model directing that single action. It gives no evidence of
 shell isolation, ordinary project access, hooks, Git or a staged case. Windows support
-and a live round trip still need confirmation. Projects have nothing to run.
+and a live round trip still need confirmation. This pilot grants no additional access
+and authorises no wider run. Projects have nothing to run.
 
 - The core beyond a project, in Claude Code (#1116, point 2), optional and never required: this repository is a Claude
   Code plugin and its own marketplace (`.claude-plugin/`), carrying the core's hooks and its skills of the modules read
