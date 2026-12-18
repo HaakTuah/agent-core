@@ -2,5 +2,5 @@
   "tool": "tests/lint",
   "oxlintrc": ".github/oxlintrc.json",
   "baseline": ".github/lint-baseline.json",
-  "paths": ["scripts"]
+  "paths": ["scripts", "core-changes"]
 }

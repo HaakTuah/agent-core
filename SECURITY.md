@@ -11,6 +11,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    shape and refuse where it fails, as floor topic 5 asks, its hostile tests trying each case. Each answers in 5 s at
    most, as its hostile tests time it (`scripts/hostile.mjs`), and each JSON it parses is nested 200 deep at most
    (`scripts/guards.mjs`); its limits name what it reads beyond that.
+   - the core's weekly capability sources (`core-changes/capability-sources.mjs`). Fixed public
+     addresses, no credentials or redirects, 4.5 s per request. Decoded limits: 8 MiB for the
+     combined changelog feed, 3 MiB for each long Markdown changelog and 1 MiB otherwise.
+     Only a digest survives. The scheduled look's own issue record (`core-changes/look-capabilities.mjs`):
+     65,536 characters, fixed source names, SHA-256 digests and UTC dates through today.
+     Hostile tests: `tests/look-capabilities-test.mjs`, including `tests/capability-sources.mjs`.
    - the project's data map and observation report (`scripts/data-map.mjs`). Limits: 1 MiB per regular
      file, a report path of 256 characters, a run ID of 128, names of 256 and needs of 512. All entries
      within the byte limit, first 10 missing positions shown. Hostile tests: `tests/data-map-test.mjs`.

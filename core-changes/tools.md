@@ -3,6 +3,25 @@
 Read in the core by the sessions that read `tasks/tools.md`, with it: the kinds `tool`, `hand-off` and
 `orchestrator`; the paths `.agents/`, `.claude/`, `.claude-plugin/`, `.codex/`, `.kiro/` and `CLAUDE.md`.
 
+**Weekly provider comparisons** (#2649). The core's scheduled look checks official changelogs,
+release notes and relevant documentation weekly. It keeps each source's latest successful
+reading and queues changes or recovered coverage together for review. An unread source
+leaves prior evidence standing. Nothing changes it.
+
+Weekly, the same issue asks for an access check even with unchanged publications.
+The session taking “Review provider capability changes” checks supported tools in each
+relevant environment it can reach against outstanding access gaps, including Skydive
+until autonomous use is supported. Keep the first observation and changes in comments.
+Reassess when access changes. Compare only affected publication intervals against prior
+findings. Before closing, comment there with sources, dates, material
+additions, changes or retirements, remaining gaps and the next action, even if none.
+In either review, verify actual availability, authority and autonomous operation separately
+before recommending use. Compare human understanding and maintenance too.
+No spending or release gate follows.
+
+Reason: a useful option can become available between sessions. Held in part by
+`tests/look-capabilities-test.mjs` for timing, retention and recovery. Judgment remains with the reader.
+
 **Proven by the staged cases, tool by tool** (#249, #2541). For each case, including pruning
 (`core-changes/holders.md`), whoever runs it checks what the outcome depends on.
 Nothing changes it.

@@ -52,6 +52,7 @@
 //   - The orchestrator's lease (lease.mjs; #1106), where one stands: renewed by two sessions, or its holder's wakes more
 //     than an hour apart while builders ran; and a commit of its holder's session that changes more than the progress
 //     file (built-itself.mjs; #1118), or several open pull requests of that file alone (queue-only-look.mjs).
+//   - Weekly in the core alone, provider capability changes for review (look-capabilities.mjs; #2649).
 //   - Once a month, the state report (state-report.mjs, beside this file), opened once and not touched again; and, in a
 //     project, the packages it holds that have gone stale (held.mjs, beside this file, run as a process of its own, since
 //     it asks the registries over the network): no release within the year, gone from their registry, or their
@@ -89,6 +90,7 @@ import { ownerOf } from "./releases.mjs";
 import { READ_MOST, ownFiles } from "./own-files.mjs";
 import { started } from "./started.mjs";
 import { due as capPassed } from "./size.mjs";
+import { CORE } from "./core-address.mjs";
 import { splitAsked } from "./look-split.mjs";
 import { dueIssue as trialDue } from "./release-due.mjs";
 import { dueIssue as queueOnly } from "./queue-only-look.mjs";
@@ -258,7 +260,14 @@ function monthlyOf({ repo, owner, manifest, at, scripts, pulls }, reach, kept, s
   return { reportTitle, reportFile, monthly };
 }
 
-function main(args) {
+// Neither the provider list nor its weekly comparison travels to a project.
+export async function capabilities(ctx, kept, record, load = () => import("../core-changes/capability-sources.mjs")) {
+  if (ctx.repo !== CORE || ctx.manifest !== null || !coreItself()) return [];
+  const { compareWeek } = await import("../core-changes/look-capabilities.mjs");
+  return compareWeek(ctx, kept, record, await load());
+}
+
+async function main(args) {
   const options = optionsOf(args);
   if (!options) return 1;
   const below = gitSync(["rev-parse", "--show-prefix"], { encoding: "utf8" });
@@ -290,8 +299,9 @@ function main(args) {
 
   // what is done with each
   if (!reach.yes) { toFolder(ctx, reach, findings, report); return 0; }
+  findings.push(...await capabilities(ctx, kept, record));
   keepIssues(ctx, kept, record, findings, report);
   return 0;
 }
 
-if (started(import.meta.url)) process.exitCode = main(process.argv.slice(2));
+if (started(import.meta.url)) process.exitCode = await main(process.argv.slice(2));
