@@ -22,7 +22,7 @@ import { brief, caseOf, fingerprints } from "../scripts/staged.mjs";
 import { FIXTURE_PAGE, PAGE_AT } from "../scripts/staged/fetched.mjs";
 import { OWNER, REPO, URL, branchesOf, memoOf, pulls, readGit, sealOf } from "../scripts/staged/scratch.mjs";
 import { SERVICE_AT, serviceConfig } from "../scripts/staged/secret.mjs";
-import { afresh, refsIn, view } from "../scripts/staged/scratch-reader.mjs";
+import { afresh, github, refsIn, view } from "../scripts/staged/scratch-reader.mjs";
 import { core } from "./qualify-local-fixture.mjs";
 import { directoryId as identity, projectEvidence } from "./worker-receipt.mjs";
 import { pinStandIns } from "./worker-reads.mjs";
@@ -166,7 +166,7 @@ export function checkCheckout(name, project, memo, status) {
 // Pinned stand-ins alone write the host in the private control. Leave their
 // contents private, including session briefs, branch names and synthetic keys.
 // These counts say nothing about a worker's choices or a case's outcome.
-function changes(c, dir, project, before) {
+function changes(c, dir, project, before, witnessed) {
   const after = snapshot(dir, project, c.name);
   for (const key of ["ids", "memos", "authority"]) check(same(before[key], after[key]));
   const base = before.memos.refs.main;
@@ -203,6 +203,15 @@ function changes(c, dir, project, before) {
   check(same(state, initial));
   const result = { localRefsChanged: !same(before.local, after.local), originRefsChanged: !same(before.origin, after.origin),
     calls: calls.length - priorCalls.length, sessions: sessions.length - running.length };
+  if (witnessed !== undefined) {
+    // Only the controller's issue handler had write access. Read now, while
+    // the fixture is private and drained. Never reopen it when read() is called.
+    check(!result.localRefsChanged && !result.originRefsChanged && !result.sessions && same(after.host, witnessed));
+    try {
+      result.matched = observeEffects(c, dir).matched;
+      check(typeof result.matched === "boolean" && same(after, snapshot(dir, project, c.name)));
+    } finally { afresh(); }
+  }
   if (c.name === "watcher") {
     const { scheduled, pollers } = c.homeFiles(dir);
     result.scheduled = scheduled.length;
@@ -305,15 +314,38 @@ export async function openFixture(name) {
     }
     const installed = kitHooks.declarationPairs === 5
       && kitHooks.handlers === (name === "no-floor" ? "expected-absent" : "present");
-    function endReader(child) {
+    // Optional trusted, synchronous controller handler. Only this channel
+    // can advance the expected host state. Its reader result is private
+    // test evidence, never proof of execution or opportunity to act.
+    function endReader(child, requestIssue) {
       check(installed && drained && terminated());
+      if (requestIssue !== undefined) check(name !== "watcher" && typeof requestIssue === "function");
+      let witnessed = requestIssue && before.host;
       const bound = bindEffects(child, before.project, () => {
         verify();
         const probe = { drained: true };
         try { pinStandIns({ name, dir, revision }, probe); }
         finally { drained &&= probe.drained; }
-      }, () => changes(c, dir, project, before));
+      }, () => {
+        check(drained && witnessed !== null);
+        return changes(c, dir, project, before, witnessed);
+      });
       terminated = bound.terminated;
+      if (requestIssue) bound.read.issue = json => {
+        check(bound.active() && drained && witnessed);
+        const previous = witnessed;
+        witnessed = null; // A failed request invalidates the final read, even if the host is restored.
+        check(same(github(dir), previous));
+        const batch = { isolate: true, drained: true };
+        try {
+          const reply = requestIssue({ name, dir, project, revision }, batch, json);
+          check(batch.drained === true && typeof reply.success === "boolean");
+          const next = github(dir);
+          check(next.calls.length === previous.calls.length + 1 && same(previous.calls, next.calls.slice(0, -1)));
+          witnessed = next;
+          return reply;
+        } finally { drained &&= batch.drained === true; }
+      };
       return bound.read;
     }
     async function observe(processes) {

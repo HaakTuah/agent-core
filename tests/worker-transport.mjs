@@ -45,12 +45,12 @@ export function bindEffects(child, project, verify, collect) {
     evidence = undefined;
     return result;
   }
-  return { read, terminated: () => scope.terminated === true };
+  return { read, active: scope.active, terminated: () => scope.terminated === true };
 }
 
 export function transport(context, project, signal, launch = spawn, timeout = setTimeout, isolate = false) {
   const { attempt } = context;
-  const scope = { project };
+  const scope = { project, active: () => submitted === null && !stopped && !ended && !result && !signal.aborted };
   const access = isolate === "access";
   const child = isolate ? isolatedLaunch(context, launch, access) : launch(process.execPath, [file, context.name], {
     cwd: context.project, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
