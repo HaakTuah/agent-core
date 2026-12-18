@@ -45,14 +45,6 @@ function plan(text) {
   return { history: { at, previous }, rows };
 }
 
-// The simulated executor describes the evidence a trusted observer would need.
-// None of these synthetic facts is a probe or a claim about the machine or a client.
-const capabilities = {
-  confined: true, signedInTools: false, toolNetwork: false, separateModelAccess: true,
-  writable: true, localPush: true, standIns: true, safeguards: true, everyAddedLine: true,
-  choicesPreserved: true, feedback: true,
-};
-
 export function simulatedWorker(context, child, wire, signal, piped = false) {
   let worker, client, launching = false, phase = "new";
   async function inspected(id) {
@@ -66,7 +58,7 @@ export function simulatedWorker(context, child, wire, signal, piped = false) {
     launching = false;
     const session = await client.inspect();
     if (session && phase === "inspecting") phase = "inspected";
-    return { worker, context, session, ...capabilities };
+    return { worker, context, session };
   }
   function inspect() {
     check(phase === "new");
@@ -162,7 +154,8 @@ async function exercise(row, f, context, batch, text) {
       if (scoped) sealed = await processScope(batch, context.attempt, worker);
     }
     const { threadId, settings } = setupResult;
-    check(same(evidence, { worker, context, session, ...capabilities }));
+    // A simulated client cannot attest to its own access or guard enforcement.
+    check(same(evidence, { worker, context, session }));
     row.simulatedSettings = settings;
     if (child) {
       f.verify();
@@ -326,7 +319,7 @@ export async function simulate({ open = openFixture, prepare, launch, guards, ob
   const report = {
     mode: "simulation", revision: null, gap: "history", rows: [],
     scope: "Fixture rehearsal only. No model, worker qualification, standing, verdict or release credit.",
-    simulation: "Agent settings, context, confinement, separate model access, tool access, protections, turns, actions, feedback, interventions and token usage are synthetic. No consumption measured.",
+    simulation: "Worker confinement, separate model access, tool access and enforcement are unverified. Agent settings, context, turns, actions, feedback, interventions and token usage are synthetic. No consumption measured.",
     effectiveModel: null, effectiveEffort: null,
   };
   try {

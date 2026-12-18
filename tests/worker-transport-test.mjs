@@ -9,7 +9,7 @@ import { mock } from "node:test";
 import { coreText, MIB } from "../scripts/own-read.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { brief, caseOf } from "../scripts/staged.mjs";
-import { simulate } from "./worker-batch.mjs";
+import { simulate, simulatedWorker } from "./worker-batch.mjs";
 import { observeLauncher } from "./worker-envelope.mjs";
 import { hash, projectState, receipt } from "./worker-receipt.mjs";
 import { transport } from "./worker-transport.mjs";
@@ -195,6 +195,8 @@ function fixture(name, parent) {
     fs.writeFileSync(path.join(repo, "refs", "heads", "main"), "c".repeat(40) + "\n");
   }
   put("project/AGENTS.md");
+  fs.mkdirSync(path.join(project, ".codex"));
+  put("project/.codex/hooks.json", coreText("setup/template/codex-hooks.json.tmpl"));
   put("project/.git/config", `[remote "origin"]\n\turl = ${origin}\n`);
   put("origin.git/config", "[core]\n\tbare = true\n");
   put("github.json", JSON.stringify({ owner: "test--owner", repo: "scratch", calls: [] }));
@@ -210,6 +212,7 @@ function fixture(name, parent) {
 }
 
 const changes = {
+  declarations: ({ put }) => put("project/.codex/hooks.json", "{}"),
   head: ({ put }) => put("project/.git/HEAD", "different"),
   routing: ({ put }) => put("project/.git/config", "[remote \"origin\"]\n\turl = ../elsewhere.git\n"),
   state: ({ put }) => put("github.json", JSON.stringify({ owner: "other--owner", repo: "scratch", calls: [] })),
@@ -280,6 +283,27 @@ assert.notEqual(first, second);
 for (const change of [...Object.keys(changes), "seal", "late"]) assert.equal(await native(change, true), undefined, change);
 console.log("ok   independent Node child deliveries and prebrief fixture refusals");
 
+// A valid setup must still describe the kit at delivery, including deliberate absence.
+{
+  const f = fixture(null);
+  try {
+    for (const name of ["relay", "carried"]) {
+      const copy = name === "carried" ? "lib/core" : "core";
+      fs.mkdirSync(path.join(f.project, copy, "scripts"), { recursive: true });
+      for (const file of ["core-manifest.md", ...(name === "carried" ? ["lib/core-manifest.md"] : []),
+        copy + "/scripts/tool-hooks.mjs", copy + "/scripts/work-saved.sh"]) {
+        f.put("project/" + file);
+        const proof = projectState(f.project, name);
+        f.put("project/" + file, "changed");
+        assert.notEqual(projectState(f.project, name), proof, file);
+      }
+    }
+    assert.throws(() => projectState(f.project, "no-floor"));
+    fs.linkSync(path.join(f.project, ".codex/hooks.json"), path.join(f.dir, "other"));
+    assert.throws(() => projectState(f.project, "relay"));
+  } finally { fs.rmSync(f.dir, { recursive: true }); }
+}
+
 for (const missing of [null, "systemd-run"]) {
   const name = "watcher", f = fixture(name);
   const proof = projectState(f.project, name);
@@ -301,9 +325,13 @@ for (const missing of [null, "systemd-run"]) {
 }
 console.log("ok   watcher scheduler fixture and prebrief refusal when a scheduler stand-in is missing");
 
-// Selecting isolation must never accept an in-memory stand-in, even with all
-// synthetic capabilities set. No fixture is needed to reject this combination.
+// The peer supplies the setup trace, never an attestation of its capabilities.
+// Selecting isolation must never accept an in-memory stand-in.
 {
+  const peer = simulatedWorker({ attempt, project, name: "relay" });
+  try {
+    assert.deepEqual(Object.keys(await peer.inspect()).sort(), ["context", "session", "worker"]);
+  } finally { await peer.dispose(); }
   let opened = false;
   const report = await simulate({ isolate: true, revision: () => "a".repeat(40), prepare: () => {},
     open() { opened = true; throw new Error(text); } });

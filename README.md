@@ -459,16 +459,18 @@ enforcement or coverage of every possible addition.
 
 Before delivery the controller compares the child's process ID and the fixture digest read
 from its working directory with the launch and sealed setup. The digest ties the checkout to
-its entry file, Git configuration and refs, local origin and GitHub stand-in state. It covers
-the expected paths, identities and pinned bytes of the stand-ins and their supporting files.
+its entry file, Git configuration and refs, local origin and GitHub stand-in state.
+It also covers the working manifests, hook declarations and handler bytes checked at
+setup. For `no-floor` the library copy must remain absent. The stand-ins and their
+supporting files must match the expected paths, identities and pinned bytes.
 For `watcher` it also covers the five scheduler stand-ins and scratch home identity. The controller
 rechecks the seal, marks the comparison with `projectVerified`, then sends a fresh challenge
 and the exact generated brief over standard input. `receiptSha256`
 appears only after the child returns a matching digest bound to that launch, challenge
 and brief, with complete output and a clean exit. Allow ten seconds for each child.
-A receipt proves only this exchange. Agent settings, access, safeguards and intervention
-events are simulated. The child has no command interface. The ordinary run leaves
-isolation unverified.
+A receipt proves only this exchange. Agent settings and intervention events are
+simulated. Worker access and enforcement remain unknown. The child has no command
+interface. The ordinary run leaves isolation unverified.
 
 On Linux, `node tests/worker-batch.mjs --simulate --isolate` also checks this fixed
 reader's confinement. It requires private scratch under `/tmp`, `/usr/bin/bwrap` with
