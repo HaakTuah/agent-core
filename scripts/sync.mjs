@@ -12,9 +12,13 @@
 // brings one the old copy's list did not hold, and at the first copy all of them (owner-settings.mjs; #1085), and at its end the one line that says whether the
 // project then holds the core whole and wired (attached.mjs, beside this file; #1081), for the sync PR's description, having written what the core owns, from the new copy's kit, by the one process that writes it for a new project too (converge.mjs, beside this file; #1083): they report and fail nothing (core-changes/projects.md of the core, "Nothing locks a project"). It commits and pushes nothing: the session that runs it reviews the diff and opens the PR,
 // which, a pure sync, its merger checks with `scripts/pure-sync.mjs` (floor rule 8). Git, tar, gh where it asks whose
-// account holds the repository (releases.mjs, hostAccount) and Node's own modules only; the core's address:
+// account holds the repository (releases.mjs, hostAccount), Node's own modules and, for --entries with workflows,
+// the target checkout's locked YAML reader. The core's address:
 // core-address.mjs, beside this file. Where the line says a library carries the core, it syncs nothing: the library's
 // own repository does (kinds/repositories.md).
+// Last line: yes
+// Done: stop --entries before local writes on an incomplete or dirty checkout, unsafe entry,
+// unverified copy or writer, unreadable workflow or required call change.
 //
 //   node core/scripts/sync.mjs              to the newest of what the project follows: the core's main at its newest
 //                                           commit whose checks all passed (greenMain), or its newest
@@ -23,6 +27,10 @@
 //   node core/scripts/sync.mjs <full SHA>   to that commit of the core's main, whatever the project follows; at the
 //                                           pin the copy stands at, it moves nothing and does all else a sync does,
 //                                           what it asks since the pin before and every report (samePin; #1246)
+//
+//   node <target clone>/scripts/sync.mjs --entries <full SHA>
+//      On a clean existing installation prepare just the copy, manifest pin and existing entry blocks.
+//      Report remaining changes without running the steps' writers. See setup/reference-adoption.md.
 //
 // The first copy: a project with its manifest written and no copy yet runs this file from a clone of the core's main
 // (`node <the clone>/scripts/sync.mjs`, a full SHA after it for another commit), and the copy is written at the commit its
@@ -34,12 +42,16 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { RETRIED } from "./removal-retries.mjs";
 import { CORE } from "./core-address.mjs";
-import { copyTree, recordModes } from "./copy-tree.mjs";
+import { copyTree, coreIsFolder, entries, recordModes } from "./copy-tree.mjs";
+import { BLOCKS } from "./core-owned.mjs";
+import { CORE_ROOT, coreText, ownText } from "./own-read.mjs";
+import { liesOutside } from "./guards.mjs";
+import { parseYaml } from "./parse-yaml.mjs";
 import { readCore } from "./core-path.mjs";
 import { READ_MOST, ownFiles } from "./own-files.mjs";
-import { everyInstall, guardedStep } from "./packages.mjs";
+import { everyInstall, guardedStep, installed } from "./packages.mjs";
 import { started } from "./started.mjs";
-import { NOTES, asksLeft, fetchCore, followsOf, greenMain, hostSaid, inBare, jumped, newestRelease, past, pinsBefore, plainEnv, releasesIn, staysAt, untar } from "./releases.mjs";
+import { NOTES, asksLeft, fetchCore, followsOf, gitDirOf, greenMain, hostSaid, inBare, jumped, newestRelease, past, pinsBefore, plainEnv, releasesIn, staysAt, untar } from "./releases.mjs";
 import { FOLDER } from "./sync-notes.mjs";
 import { writersGiven } from "./step-checks-modules.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
@@ -54,6 +66,7 @@ lookOnlyOnPath();
 
 // (the core's main and its releases, fetched into a bare repository of its own, which every call names outright, with
 // git's own variables that point elsewhere left out: releases.mjs)
+const entriesOnly = process.argv.slice(2).includes("--entries");
 const git = (args, tmp) => inBare(tmp, args).trim();
 class Failure extends Error {}
 const fail = msg => { throw new Failure(msg); };
@@ -92,10 +105,22 @@ export const writersAsked = (argv = process.argv) => {
   const n = writersGiven(argv);
   return n === null ? [] : ["--writers", String(n)];
 };
+
+// Keep the flag first so a reader predating this option refuses it as a bad SHA.
+function entryTarget(first) {
+  const [flag, pin, ...rest] = process.argv.slice(2);
+  const valid = !rest.length || (rest.length === 2 && rest[0] === "--writers" && writersAsked().length);
+  if (first || flag !== "--entries" || !valid || !/^[0-9a-f]{40}$/.test(pin)) {
+    fail(ownMend`--entries needs an existing copy and a full SHA. Mend: use the target checkout's scripts/sync.mjs --entries <full SHA> [--writers <n>] for an upgrade, or the starter kit for a first copy`);
+  }
+  return { pin, release: "" };
+}
+
 // The commit the copy moves to and the release it is, if one (" (release-N)", or ""): the SHA given, the pin the
 // manifest names for the first copy, or the newest of what the project follows; null, said, where there is nothing to
 // sync.
 function targetOf({ manifest, text, old, first, at }, tmp) {
+  if (entriesOnly) return entryTarget(first);
   const given = process.argv.slice(2), w = given.indexOf("--writers");
   const arg = (w < 0 ? given : given.filter((_, i) => i !== w && i !== w + 1))[0];
   if (arg && !/^[0-9a-f]{40}$/.test(arg)) fail(ownMend`the commit given is no full SHA. Mend: give the core's commit as its 40 hex characters (git rev-parse <it>), or give none to take what the manifest follows`);
@@ -128,6 +153,28 @@ function releaseToTake({ text, old, at }, tmp) {
 // A call to a core workflow at a full SHA, its workflow's file name and its pin captured (a fresh one for each use: it is global).
 const callsOf = () => new RegExp(`${CORE}/\\.github/workflows/([A-Za-z0-9._-]+\\.ya?ml)@([0-9a-f]{40})`, "g");
 
+const workflowFile = f => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f);
+
+// The host reads decoded uses, but the sync rewrites literal addresses and
+// core.yml checks them outside comments. Require both readings to agree on
+// all calls before trusting the comparison, even for quoted or escaped YAML.
+function checkedCalls(src) {
+  let yaml;
+  try { yaml = parseYaml(src, { strict: true }); } catch { return null; }
+  const prefix = `${CORE}/.github/workflows/`.toLowerCase();
+  const text = src.replace(/#.*$/gmu, "");
+  if (text.replace(callsOf(), "").toLowerCase().includes(prefix)) return null;
+  const decoded = [];
+  for (const job of Object.values(yaml.jobs ?? {})) {
+    const uses = job?.uses;
+    if (uses === undefined) continue;
+    if (typeof uses !== "string") return null;
+    if (uses.trim().toLowerCase().startsWith(prefix)) decoded.push(uses);
+  }
+  const literal = text.match(callsOf()) ?? [];
+  return JSON.stringify(decoded.sort()) === JSON.stringify(literal.sort()) ? text : null;
+}
+
 // Where one workflow calls both the queue proof and its consumer, their contract
 // requires the same pin (#750). A standalone call has no such dependency.
 const reviewCalls = ["queue-only.yml", "security-review.yml"];
@@ -144,10 +191,11 @@ function dependencies(src) {
 // main's pin, and one whose workflow changed since main's goes to `pin`, whatever the branch holds (#1361, point 24).
 // A workflow is read as the steps read it (`own`: own-files.mjs): one that is no regular file of the project's own, a
 // link that leads out among them, is left as it is, named, and never written through.
-export function moveCalls(pin, tmp, own, onMain = mainCalls) {
+export function moveCalls(pin, tmp, own, onMain = mainCalls, write = true) {
   const moved = [], unread = [];
-  for (const p of own.listed.filter(f => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f))) {
-    const file = p.slice(".github/workflows/".length), src = own.read(p, true);
+  for (const p of own.listed.filter(workflowFile)) {
+    const file = p.slice(".github/workflows/".length), raw = own.read(p, true);
+    const src = write || raw === null ? raw : checkedCalls(raw);
     if (src === null) { unread.push(p); continue; }
     const main = onMain(p), paths = dependencies(src);
     const out = src.replace(callsOf(),
@@ -160,7 +208,7 @@ export function moveCalls(pin, tmp, own, onMain = mainCalls) {
         moved.push(`${file}: ${name} ${sha.slice(0, 7)} -> ${to.slice(0, 7)}${to === pin ? "" : ", as main holds it, its workflow the same there and at the new pin"}`);
         return `${CORE}/.github/workflows/${name}@${to}`;
       });
-    if (out !== src) fs.writeFileSync(p, out);
+    if (write && out !== src) fs.writeFileSync(p, out);
   }
   return { moved, unread };
 }
@@ -226,7 +274,10 @@ function kitsOf(pins, tmp) {
 // labels and openers lack, as the new copy reads them, and then whether the core is attached (#1081); for the sync PR's description. (A copy from before these scripts has neither: nothing is said of them.)
 function report(at, dir, kits, old) {
   console.log("For the sync PR's description (each a task, none in this PR; nothing waits on them):");
-  for (const [script, ...args] of REPORTS(kits, old, writersAsked())) reportOf(at, dir, script, args);
+  if (entriesOnly) console.log("The steps' writers did not run. Review outstanding steps and integrations separately. All required checks and reviews still apply.");
+  for (const [script, ...args] of REPORTS(kits, old, writersAsked())) {
+    if (!entriesOnly || !args.includes("--write")) reportOf(at, dir, script, args);
+  }
 }
 
 // What one script of the new copy prints for the sync PR's description; nothing where the copy has no such script.
@@ -240,6 +291,43 @@ function reportOf(at, dir, script, args) {
   if (text) console.log(text);
   if (r.error?.code === "ETIMEDOUT") console.log(`${at}scripts/${script} was stopped after ten minutes: run it again by itself`);
   else if (r.status !== 0 && !said) console.log(`${at}scripts/${script} failed: run it again by itself to see why`);
+}
+
+// A clean status can hide skipped or assumed-unchanged files. Require the
+// ordinary tracked state (H) and the same paths the project reader saw.
+function completeCheckout(listed) {
+  const inventory = gitSync(["ls-files", "-v", "-z", "--cached"], { encoding: "utf8", maxBuffer: 1 << 28 });
+  if (inventory.status !== 0) return false;
+  const remaining = new Set(listed);
+  for (const row of inventory.stdout.split("\0")) {
+    if (row && (!row.startsWith("H ") || !remaining.delete(row.slice(2)))) return false;
+  }
+  return remaining.size === 0;
+}
+
+// Do not leave a caller pinned to a workflow that has changed, or run an
+// older kit writer which cannot limit its writes to existing entry blocks.
+function checkEntries({ dir, old, pin, own, manifest }, tmp) {
+  for (const file of [manifest, ...BLOCKS.filter(f => own.listed.includes(f))]) {
+    if (ownText(file, { linked: false, single: true, bound: READ_MOST }) === null) fail(ownMend`--entries cannot update ${file} safely. Mend: use a regular file with no links within the size limit`);
+  }
+  if (!past(old, pin, tmp)) fail(ownMend`--entries needs an upgrade. Mend: choose the current pin or a later commit on its line`);
+  const status = gitSync(["--no-optional-locks", "status", "--porcelain"]), repo = gitDirOf(".");
+  if (status.status !== 0 || status.stdout.length || !coreIsFolder("HEAD", repo, dir)
+      || entries(`HEAD:${dir}`, repo) !== entries(copyTree(old, tmp), tmp)) {
+    fail(ownMend`--entries needs a clean project with its exact pinned copy. Mend: use a clean clone and verify the copy against the manifest's pin`);
+  }
+  if (!completeCheckout(own.listed)) fail(ownMend`--entries needs a complete checkout. Mend: use a full clean clone with every tracked file present and checked by Git`);
+  let writer;
+  try { writer = git(["show", `${pin}:scripts/converge.mjs`], tmp); } catch { /* no writer at an old pin */ }
+  if (writer !== coreText("scripts/converge.mjs").replaceAll("\r\n", "\n").trim()) {
+    fail(ownMend`the target's kit writer differs. Mend: run --entries from a checkout of that pin supporting it`);
+  }
+  if (own.listed.some(workflowFile) && (!liesOutside(".", CORE_ROOT) || !installed("yaml"))) {
+    fail(ownMend`--entries needs the target checkout's YAML reader. Mend: in the separate trusted target checkout, run ${guardedStep("scripts/install.mjs")}, then use that checkout's scripts/sync.mjs from the project root`);
+  }
+  const { moved, unread } = moveCalls(pin, tmp, own, mainCalls, false);
+  if (moved.length || unread.length) fail(ownMend`--entries cannot resolve workflow calls (${[...moved, ...unread].join(", ")}). Mend: check unread workflows, use the core's exact address and full SHA, and reconcile required pins with the ordinary sync under review`);
 }
 
 function sync(tmp) {
@@ -259,6 +347,7 @@ function sync(tmp) {
   if (!target) return;
   const { pin, release } = target;
   if (!past(pin, "refs/heads/main", tmp)) fail(ownMend`${pin} is not a commit of the core's main. Mend: give a commit the core's main holds (git log origin/main in a clone of the core), or give none to take what the manifest follows`);
+  if (entriesOnly) checkEntries({ dir, old, pin, own, manifest }, tmp);
   if (pin === old && !first) { samePin({ at, dir, pin, manifest }, tmp); return; }
 
   fs.rmSync(dir, { recursive: true, force: true, ...RETRIED });
@@ -268,7 +357,7 @@ function sync(tmp) {
   recordModes(dir, pin, tmp);
   install(dir);
 
-  const { moved, unread } = moveCalls(pin, tmp, own);
+  const { moved, unread } = entriesOnly ? { moved: [], unread: [] } : moveCalls(pin, tmp, own);
   if (first) { console.log(`${at} written at ${pin.slice(0, 7)}, the first copy; ${manifest} names it.`); converge(dir, null, true); reportOf(at, dir, "owner-settings.mjs", ["--report"]); return; }
   sayMoved({ at, old, pin, release, manifest, moved, unread }, tmp);
   const kits = kitsOf([old, ...pinsBefore(manifest, pin, tmp)], tmp);
@@ -301,11 +390,12 @@ function samePin({ at, dir, pin, manifest }, tmp) {
 function converge(dir, kits, first = false) {
   const script = path.join(dir, "scripts", "converge.mjs");
   if (!fs.existsSync(script)) return;
-  const r = spawnSync(process.execPath, [script, "--write", ...(kits ? ["--older", kits] : []), ...(first ? ["--first"] : [])], { encoding: "utf8", timeout: 600000, maxBuffer: 1 << 26 });
+  const r = spawnSync(process.execPath, [script, entriesOnly ? "--write-entries" : "--write", ...(kits ? ["--older", kits] : []), ...(first ? ["--first"] : [])], { encoding: "utf8", timeout: 600000, maxBuffer: 1 << 26 });
   const said = `${r.stdout ?? ""}${String(r.stderr ?? "").split("\n").filter(l => l.startsWith("FAIL")).join("\n")}`.trim();
   console.log(said || `${dir}/scripts/converge.mjs failed: run it again by itself to see why`);
   if (r.status !== 0) {
-    console.log(ownMend`FAIL the core's files and parts were not written: the one process refused, as it says above, though ${dir}/ moved. Mend: make the mend it names, then run \`node ${dir}/scripts/sync.mjs <the manifest's pin>\` again, which at the same pin moves nothing and writes them, and commit what it writes in this pull request.`);
+    if (entriesOnly) console.log(ownMend`FAIL the entry update failed after the copy was prepared. Mend: resolve the refusal above and retry --entries from a clean clone`);
+    else console.log(ownMend`FAIL the core's files and parts were not written: the one process refused, as it says above, though ${dir}/ moved. Mend: make the mend it names, then run \`node ${dir}/scripts/sync.mjs <the manifest's pin>\` again, which at the same pin moves nothing and writes them, and commit what it writes in this pull request.`);
     process.exitCode = 1;
   }
 }

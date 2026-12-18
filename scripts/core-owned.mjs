@@ -221,9 +221,10 @@ function partConverged(now, want, older, there, stub) {
   const said = gone.length ? `held ${gone.join(", ")} outside the core's part, which holds ${gone.length > 1 ? "what replaces each" : "what replaces it"}: taken out, so check that none was the project's on purpose` : "";
   // (a run of imports from before the marks that no kit wrote as it stands, one the project took an import out of or
   // reordered, is written as the kit writes it all the same, and named, so the change to its rule file is seen)
+  const result = { text, existingPart: at !== null };
   const runOf = t => kitImports(t).join("\n");
-  if (at?.lines && ![want, ...older].some(t => runOf(t) === at.lines.join("\n"))) return { text, left: ["held a run of the kit's imports that no kit writes as it stood (one taken out or moved): the core's part is written over it as this kit writes it, so check that no import the project took out on purpose came back", said].filter(Boolean).join("; it also ") };
-  return said ? { text, left: said } : { text };
+  if (at?.lines && ![want, ...older].some(t => runOf(t) === at.lines.join("\n"))) return { ...result, left: ["held a run of the kit's imports that no kit writes as it stood (one taken out or moved): the core's part is written over it as this kit writes it, so check that no import the project took out on purpose came back", said].filter(Boolean).join("; it also ") };
+  return said ? { ...result, left: said } : result;
 }
 
 // A check's config after the key-merge mode (#1095, point 5): the kit's keys the project's config lacks added, at any
