@@ -151,7 +151,8 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
   such task. No separate document is needed.
   - Before any experiment, try deterministic analysis. Match effort to the question and
     consequences. Before running, state the question, material conditions, measures, stopping
-    point and decision criteria. Keep exploration economical. Where recognising a staged task,
+    point and decision criteria. Keep exploration economical. For tools and evidence,
+    apply "Weigh upkeep and access" (`tasks/choices.md`). Where recognising a staged task,
     familiar fixture or scoring key could change behaviour, use realistic past work, unseen
     equivalents or independent outcome assessment as warranted within the approved design.
   - For a controlled comparison, run each alternative and its control independently from

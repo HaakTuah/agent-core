@@ -6,17 +6,33 @@ A move off what a project stands on: `tasks/moves.md`.
 
 Issue numbers refer to agent-core.
 
-- **Weigh upkeep and access.** Before adopting, keeping or replacing any implementation
-  or dependency, the session compares the work and access needed to develop, validate, maintain, troubleshoot and
-  eventually replace each option. Include accounts, eligibility, subscriptions, hardware,
-  skills, changes to external formats and what needs live verification. Judge the effect
-  of losing access or a feature by user needs and commitments. Parity alone settles nothing.
+- **Weigh upkeep and access.** In development, review and maintenance, compare options
+  before adopting, keeping or replacing an implementation or dependency. Weigh work and
+  access to develop, validate, maintain, troubleshoot and replace it, including accounts,
+  eligibility, subscriptions, hardware, skills, changes to external formats and what needs
+  live verification. Judge the effect of losing access or a feature by user needs and
+  commitments. Parity alone settles nothing.
   - Prefer maintained upstream solutions, documented interfaces and independently reproducible
     checks with representative synthetic fixtures that run offline. Where live compatibility
     is uncertain, distinguish what passed from assumptions. Claim only what was verified,
     state limits, keep unaffected functions usable and preserve safeguards.
-  - Respect project choices and manifest differences. No new record or audit follows.
-    Nothing changes it. Reason: even free tools can require continuing access to maintain.
+  - For experiments and checks, seek the shortest path to a valid result. Tackle what
+    prevents the run first. Compare what more tooling would settle with its delay and
+    upkeep. Reuse, combine or retire temporary tools as gains dwindle. Judge progress by
+    results. Keep controls, protections and release objectives.
+  - Keep routine evidence temporary. Check that lasting decisions stand without chat,
+    temporary workspaces or expiring files. Preserve or link enough in the existing
+    record for others to understand and reproduce significant findings, including
+    source revision, inputs, method, conditions, measurements, provenance and conclusions.
+    Keep small reusable examples and scripts in the repository where worthwhile.
+    Prefer regeneration for repeatable results. Preserve irreplaceable originals.
+    For significant recordings, audio, traces or other large evidence, link from that
+    record to durable storage with a digest or equivalent integrity check. Respect
+    confidentiality, licences, storage costs and permissions to store and publish.
+    Flag gaps and limit claims accordingly.
+    Retire superseded material where justified without losing required proof.
+  - Respect project choices and manifest differences. No new record, audit or gate follows.
+    Nothing changes it. Reason: even free tools can need ongoing access while evidence expires.
     Held in part by the project reading test. Reviews judge the trade-offs.
 
 ## Choices that are hard to undo
