@@ -183,7 +183,7 @@ function changed(want, had) {
 const POINTERS = { "AGENTS.md": "roles/shared/review-guidelines.md", "SECURITY.md": "floor/security.md" };
 
 // What converge.mjs leaves as it is, and fresh.mjs says so: a rule file whose core's part cannot be told apart.
-const APART = "the core's part cannot be told apart (its marks stand more than once or apart or are misplaced, more than one run of imports matches, a fence is unclosed, or a comment boundary is unclear)";
+const APART = "the core's part cannot be told apart (its marks stand more than once or apart, more than one run of imports matches, or an example or comment boundary is unclear)";
 
 // Both entry files live at the root. The pure-sync proof supplies its own lookups from the pinned tree.
 export function entryPaths(p, exists = f => fs.existsSync(path.join(p.root, f)), leads = null) {
@@ -243,7 +243,7 @@ export function mendOf(d) {
   if (!BLOCKS.includes(file)) return null;
   const declared = d.includes(": declared in the manifest's \"Differences\""), apart = d.includes("the core's part cannot be told apart");
   const run = `run the copy's \`scripts/converge.mjs --write\` from the project's root, which writes ${/: missing /.test(d) ? "the file as the starter kit writes it" : "the core's part between its marks as the starter kit writes it and keeps every line outside them"} (${WRITES}); never declare the file in ${MANIFEST}'s "Differences" for it, which stops the sync writing that part`;
-  return [apart && "keep one pair of the core's marks, the opening mark first and the closing mark after it, both on their own lines outside examples, or one run of the kit's imports where unmarked (including moved imports). Close any open fence or comment, repair malformed comments and start multiline comments on their own lines",
+  return [apart && "keep one pair of the core's marks, the opening mark first and the closing mark after it, both on their own lines outside examples, or one run of the kit's imports where unmarked (including moved imports). Close any open fence or comment, repair malformed comments and start multiline comments on their own lines. Use unindented fences outside lists for HTML examples or uncertain list continuations",
     declared && `take the declaration of ${file} out of ${MANIFEST}'s "Differences", the project's own words outside the core's part staying its own`, run].filter(Boolean).join(", then ");
 }
 

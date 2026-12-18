@@ -164,6 +164,25 @@ try {
       onlyLive(`${rule} before ${fence}`, `# Claude\n\n${rule}\n\n  ${fence}md\n${run}  ${fence}\n\nLocal instruction.\n`, "");
     }
     const marked = `${BEGIN}\n${run}${END}\n`, fenced = `* * *\n\n  ~~~md\n${marked}  ~~~\n\n`;
+    const hold = (example, reason) => {
+      const text = example + run, result = converged("CLAUDE.md", text, want, [], undefined, stub);
+      const [difference] = compare(text);
+      ok(result.text === undefined && result.left && difference && mendOf(difference).includes(reason),
+        `  ${reason}: leave the example and live imports untouched and ask for repair`, result.text);
+    };
+    for (const content of [run, marked]) {
+      for (const [lead, space] of [["*\tExample", "  "], ["1.\tExample", "   "], ["Prose\n2. Example", "   "], ["Prose\n3) Example", "   "]]) {
+        for (const fence of ["~~~", "```"]) {
+          const example = `${lead}\n\n${space}${fence}md\n${content}${space}${fence}\n\n`;
+          ok(md(example).codes.length === 1, `  ${lead.split("\n").at(-1)} before ${fence} leaves a code block`);
+          hold(example, "list");
+        }
+      }
+      hold(`<pre><code>\n${content}</code></pre>\n\n`, "HTML");
+      hold(`<CODE>\n${content}</CODE>\n\n`, "HTML");
+    }
+    onlyLive("lists without ambiguous fences", "*\tExample\n\nProse\n2. Example\n\n", "After.\n");
+    onlyLive("an unindented example after a list", "*\tExample\n\n" + sample, "After.\n");
     const heldExample = converged("CLAUDE.md", fenced + run, want, [], undefined, stub);
     ok(heldExample.text === undefined && heldExample.left && /outside examples/.test(mendOf(compare(fenced + run)[0])),
       "  marks inside an example never authorize replacing it or taking out the live run", heldExample.text);

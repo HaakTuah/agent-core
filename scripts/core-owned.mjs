@@ -72,17 +72,27 @@ function commentAfter(line, open) {
   return open && !block ? null : open;
 }
 
-// A thematic break takes precedence over a list, so an indented fence below it still starts a block.
+// A thematic break takes precedence over a list. A tab's width depends on its column, and an empty
+// or noninitial ordered marker cannot interrupt a paragraph. In doubt use the least possible indentation
+// and decline to hide a possible top-level fence or comment on a continuation.
 function itemIndent(line) {
-  const item = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]{1,4}(?![ \t])|[ \t])/u.exec(line);
-  if (!item || /^(?:\*{3,}|-{3,})$/u.test(line.replace(/[ \t]/gu, ""))) return "";
-  return " ".repeat(item[0].length);
+  const item = /^( {0,3}([-*+]|\d{1,9}[.)]))([ \t]+|$)/u.exec(line);
+  if (!item || /^(?:\*{3,}|-{3,})$/u.test(line.replace(/[ \t]/gu, ""))) return null;
+  const [prefix, marker, bullet, gap] = item;
+  const uncertain = gap.includes("\t") || prefix === line || !/^(?:[-*+]|1[.)])$/u.test(bullet);
+  return { indent: " ".repeat(marker.length + (uncertain || gap.length > 4 ? 1 : gap.length)), uncertain };
+}
+
+// An HTML example can contain the exact marks of an entry. Do not infer authority from its contents.
+function uncertainBoundary(line, item) {
+  if (/^ {0,3}<(?:pre|code|script|style|textarea)(?=[ \t/>]|$)/iu.test(line)) return true;
+  return item?.uncertain && line.startsWith(item.indent) && (openingFence(line) || line.includes("<!--"));
 }
 
 // Imports start in column one. An indented continuation of a list item cannot contain one, and its fences
 // belong to the item. Keep the same reader across both sides of a part, even before packages are installed.
 function liveImports() {
-  let fence = null, comment = false, indent = "";
+  let fence = null, comment = false, item = null;
   const live = line => {
     if (comment === null) return false;
     if (fence) {
@@ -90,10 +100,11 @@ function liveImports() {
       if (close && close[0] === fence[0] && close.length >= fence.length) fence = null;
       return false;
     }
-    if (indent && (!line.trim() || line.startsWith(indent))) return false;
     if (!comment) {
-      indent = itemIndent(line);
-      if (indent || /^(?: {4}| {0,3}[\t>])/u.test(line)) return false;
+      if (uncertainBoundary(line, item)) { comment = null; return false; }
+      if (item && (!line.trim() || line.startsWith(item.indent))) return false;
+      item = itemIndent(line);
+      if (item || /^(?: {4}| {0,3}[\t>])/u.test(line)) return false;
       fence = openingFence(line);
       if (fence) return false;
     }
@@ -192,7 +203,7 @@ function partConverged(now, want, older, there, stub) {
   const part = blockOf(want);
   if (part === null) return {};
   const { at, replaced } = locatePart(now, want, older, there, stub);
-  if (at === "many") return { left: "its part of the core cannot be told apart (check marks, competing import runs, unclosed fences and unclear comment boundaries): left as it is" };
+  if (at === "many") return { left: "its part of the core cannot be told apart (check marks, competing import runs, list indentation, HTML examples and unclosed fences or comments): left as it is" };
   const eol = now.includes("\r\n") ? "\r\n" : "\n", block = part.replaceAll("\n", eol), gone = [];
   const live = liveImports();
   const outside = t => t.split("\n").filter(l => {
