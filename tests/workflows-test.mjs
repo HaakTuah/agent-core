@@ -627,6 +627,9 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     JSON.stringify({ shell: tests.jobs.suites.defaults?.run?.shell, changedTiming: timing.filter(s => !clockScript(s)).map(s => s.id), unlisted: online.filter(r => !(r in ONLINE)), missing: Object.keys(ONLINE).filter(r => !online.includes(r)) }));
   ok(timing.length === 2 && timing.every(s => !clockScript({ ...s, run: `${s.run}\ntrue\n` })),
     "adding even a silent command to either timing step makes its script ineligible for the bash exception (#770, #1954)");
+  const setups = ["suites", "upgrade"].map(job => tests.jobs[job].steps.filter(s => s.uses?.startsWith("actions/setup-node@")));
+  ok(setups.every(steps => steps.length === 1 && steps[0]["timeout-minutes"] === 5 && !steps[0]["continue-on-error"]),
+    "Node setup in the suites and upgrade matrices has a five-minute step limit and fails the job if setup fails (#3025)", JSON.stringify(setups));
   // (each test file a pull request adds or changes is run on its base in a step of its own, on pull requests, offline as
   // the tests run, in one job alone, with a limit of its own past the runs' budget of 300 s, before the suites' time mark
   // starts; #1109)

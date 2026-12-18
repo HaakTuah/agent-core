@@ -243,6 +243,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 2 # the merge a pull request's run checks out, and its parents, for the selection and comparisons
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        timeout-minutes: 5 # (a stalled download used the whole job's limit, #3025)
         with:
           node-version-file: ${{ matrix.node }}
       - name: The core's packages, installed from its lock files for the suites, the parser's among them (#654, #719)
@@ -551,6 +552,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # the history and the release tags: the last two releases, for the upgrade test
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        timeout-minutes: 5
         with:
           node-version-file: .node-version
       - name: The core's packages, installed from its lock files for the upgrade test, the parser's among them (#654, #719)
@@ -631,7 +633,7 @@ jobs:
             exit 1
           fi
           if [ "$SUITES" != success ] || [ "$UPGRADE" != success ]; then
-            echo "::error::a suite, the upgrade test or a staged case failed. Mend: read the failing job above, whose" \
-              "failing line says its own mend, and fix that in this pull request"
+            echo "::error::a suite, upgrade or staged job did not succeed. Mend: read the first failing step in the job log." \
+              "If Node setup hit a transient download error, re-run the job once. Fix the cause of a test failure in this pull request."
             exit 1
           fi
