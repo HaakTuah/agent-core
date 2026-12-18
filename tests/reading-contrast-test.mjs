@@ -23,6 +23,32 @@ function setup(files = {}, holds = { [key]: holder }) {
 }
 const a = setup(), hidden = setup({ [module]: opening, ["hidden/" + module]: note });
 
+test("a rule moving from the required tool part to a task-only module changes its timing", () => {
+  const part = "tools/codex.md", extra = "tools/extra.md";
+  const intro = "# Tool\n\nRead by the tool `codex`.\n\n", rule = "**Before work.** Check café text.";
+  const A = setup({ [part]: intro + rule, [extra]: opening }, { [part + ": Before work"]: holder });
+  const R = setup({ [part]: intro, [extra]: opening + rule }, { [extra + ": Before work"]: holder });
+  const result = contrast(A, R, { ...task, named: [part], applicable: ["Before work"] });
+  const bytes = Buffer.byteLength(rule);
+  assert.equal(result.contrast, "changed");
+  assert.deepEqual(result.planned.delta, { start: -bytes, task: bytes });
+  assert.deepEqual(result.planned.A.files.filter(f => f.file === part),
+    [{ file: part, when: "start", bytes: Buffer.byteLength(intro) + bytes }]);
+  assert.equal(result.planned.A.rules[0].advance, "start");
+  assert.equal(result.planned.R.rules[0].advance, "task");
+  assert.equal(result.rows[0].onDemandDelta, 0);
+  assert.equal(result.observed, null);
+});
+
+test("imports and the selected tool part count once, even with another tool named for the task", () => {
+  const part = "tools/claude.md", other = "tools/codex.md";
+  const core = setup({ [part]: "# Tool\n\nRead by the tool `claude` at the start.", "CLAUDE.md": `@${part}\n@${module}\n` });
+  const { planned: { A } } = contrast(core, core, { ...task, tool: "claude", named: [other] });
+  assert.deepEqual(A.files.filter(f => f.file === part).map(f => f.when), ["start"]);
+  assert.deepEqual(A.files.filter(f => f.file === other).map(f => f.when), ["task"]);
+  assert.equal(A.rules[0].advance, "start");
+});
+
 test("required once, lookup still available, failure conditional, no observed reads", () => {
   const { planned: { A, R, delta }, rows, observed } = contrast(a, hidden,
     { ...task, paths: ["src/new"], named: [module], applicable: [...task.applicable, "Always"] });
