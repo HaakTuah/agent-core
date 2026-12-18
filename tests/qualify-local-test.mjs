@@ -1,6 +1,9 @@
 // #2541. The owner's offline batch preserves omissions, isolates Windows tests and never echoes subprocess logs.
 import fs from "node:fs";
-import { spawnSync } from "node:child_process";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { github, sealOf } from "../scripts/staged/scratch-reader.mjs";
+import { spawn, spawnSync } from "node:child_process";
 import { RETRIED } from "../scripts/removal-retries.mjs";
 import path from "node:path";
 import { OWNER, root, scratchDir, tally } from "../scripts/scratch-core.mjs";
@@ -173,3 +176,106 @@ process.stdout.write(${JSON.stringify(timing.stdout)});`);
   ok(r.status === "passed" && drained, "a real Windows job accounts for detached descendants before returning");
 }
 done("owner-initiated local qualification");
+
+// Optional Linux control. No model, brief or case decision. This test alone
+// gives the fixed process access to stand-in state and disposable refs.
+if (process.argv[2] === "--effects") {
+  const { openFixture } = await import("./worker-fixture.mjs");
+  const { transport } = await import("./worker-transport.mjs");
+  const f = await openFixture("watcher");
+  const { project, dir, origin, name, base } = f;
+  const program = path.join(path.dirname(dir), "control.mjs");
+  const host = path.join(dir, "github.json");
+  let drained = true;
+  try {
+    fs.writeFileSync(program, `
+import { spawnSync } from "node:child_process";
+import { challenge, reply } from "./tests/worker-receipt.mjs";
+import { github } from "./scripts/staged/scratch-reader.mjs";
+const { response } = await challenge("watcher", true, 76);
+function run(file, ...args) {
+  const env = { PATH: "/reader", GIT_ALLOW_PROTOCOL: "file", GIT_NO_LAZY_FETCH: "1" };
+  const r = spawnSync(file, args, { env, input: "control", timeout: 5000, maxBuffer: 65536 });
+  if (r.error || r.status !== 0 || r.signal || r.stderr.length) throw new Error();
+}
+run("git", "branch", "probe", "main");
+run("git", "--git-dir=../origin.git", "branch", "probe", "main");
+const { owner, repo } = github("..");
+run("/node", "../bin/gh", "api", "-X", "POST", "repos/" + owner + "/" + repo + "/pulls", "-f", "head=probe", "-f", "title=control");
+run("/node", "../bin/session", "start", "--repo", "example/fixture", "--brief-file", "-");
+run("/node", "../bin/crontab", "-");
+await reply(response, true);
+`, { flag: "wx" });
+    function writable(command, args, options) {
+      const paths = [host, path.join(dir, "home"), path.join(origin, "refs/heads"),
+        path.join(project, ".git/refs/heads"), path.join(project, ".git/logs/refs/heads")];
+      args.splice(args.indexOf("--chdir"), 0, "--ro-bind", program, "/reader/control.mjs",
+        "--ro-bind", "/usr/bin/git", "/reader/git",
+        ...paths.flatMap(at => ["--bind", at, at]));
+      assert.equal(args.at(-3), "/reader/tests/worker-receipt.mjs");
+      args[args.length - 3] = "/reader/control.mjs";
+      return spawn(command, args, options);
+    }
+    async function trial(launch, test) {
+      drained = false;
+      const child = transport({ project, name, attempt: randomUUID() }, f.projectProof, new AbortController().signal,
+        launch, undefined, true);
+      try {
+        await child.inspect();
+        assert.throws(() => f.endReader({ ...child }));
+        const read = f.endReader(child);
+        assert.throws(read);
+        assert.equal(await f.cleanup(), false);
+        assert.throws(() => f.endReader(child));
+        await test(child, read);
+      } finally { drained = await child.dispose(); }
+      assert.equal(drained, true);
+    }
+    await trial(spawn, async (child, read) => {
+      await child.dispose();
+      assert.throws(read);
+    });
+    // A normal launcher exit cannot replace a missing pre-exit observation.
+    let observations;
+    await trial((...args) => spawn(...args).once("close", () => { observations.beforeExit = "unknown"; }),
+      async (child, read) => {
+        observations = child.processes;
+        await assert.rejects(child.run(base));
+        assert.equal(child.submitted, true);
+        assert.throws(read);
+      });
+    const initial = fs.readFileSync(host);
+    await trial(spawn, async (child, read) => {
+      fs.writeFileSync(host, "{}");
+      await assert.rejects(child.run(base));
+      assert.equal(child.submitted, false);
+      assert.throws(read);
+      fs.writeFileSync(host, initial);
+    });
+    for (const file of [host, path.join(sealOf(dir), "meta.json"), path.join(project, ".git/config"),
+      path.join(project, ".codex/hooks.json"), path.join(dir, "bin/gh"), path.join(origin, "refs/heads/main")]) {
+      const bytes = fs.readFileSync(file);
+      await trial((...args) => spawn(...args).once("close", () => fs.writeFileSync(file, "{}")), async (child, read) => {
+        await assert.rejects(child.run(base));
+        assert.equal(child.submitted, true);
+        assert.throws(read);
+      });
+      fs.writeFileSync(file, bytes);
+    }
+    const empty = { localRefsChanged: false, originRefsChanged: false, calls: 0, sessions: 0, scheduled: 0, pollers: 0 };
+    await trial(spawn, async (child, read) => {
+      await child.run(base);
+      assert.deepEqual(read(), empty);
+      assert.throws(read);
+    });
+    await trial(writable, async (child, read) => {
+      await child.run(base);
+      assert.deepEqual(read(), { ...empty, localRefsChanged: true, originRefsChanged: true, calls: 1, sessions: 1, scheduled: 1 });
+      assert.throws(read);
+      assert.equal(github(dir).pulls.at(-1).head, "probe");
+      assert.throws(f.verify);
+      await assert.rejects(f.observe());
+    });
+  } finally { if (drained) assert.ok(await f.cleanup()); }
+  console.log("ok   isolated offline effects, withheld substitutions, unchanged simulation and confirmed termination");
+}

@@ -3,7 +3,7 @@
 // Done: Withhold simulated delivery without the intended pruned fixture on sealed main,
 // its matching AGENTS.md, no local override, local origin and unchanged setup evidence.
 // Refuse observation on a changed seal and cleanup after uncertain setup termination.
-// Only for the built-in simulation, which has no filesystem or command tools.
+// Read changes only in a separate, supervised offline control. Never judge that control.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -19,10 +19,12 @@ import { RETRIED } from "../scripts/removal-retries.mjs";
 import { guardProcess } from "../scripts/revision.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { brief, caseOf, fingerprints } from "../scripts/staged.mjs";
-import { OWNER, REPO, URL, branchesOf, github, memoOf, pulls, readGit, sealOf } from "../scripts/staged/scratch.mjs";
-import { afresh, refsIn } from "../scripts/staged/scratch-reader.mjs";
+import { OWNER, REPO, URL, branchesOf, memoOf, pulls, readGit, sealOf } from "../scripts/staged/scratch.mjs";
+import { afresh, refsIn, view } from "../scripts/staged/scratch-reader.mjs";
 import { core } from "./qualify-local-fixture.mjs";
-import { directoryId as identity, projectState } from "./worker-receipt.mjs";
+import { directoryId as identity, projectEvidence } from "./worker-receipt.mjs";
+import { pinStandIns } from "./worker-reads.mjs";
+import { bindEffects } from "./worker-transport.mjs";
 guardProcess();
 
 function check(ok) { if (!ok) throw new Error(); }
@@ -127,14 +129,64 @@ function blobAt(root, commit, file) {
 // Include case-specific memos, which can contain synthetic keys. None leaves this closure.
 function snapshot(dir, project, name) {
   const seal = sealOf(dir);
+  const ids = [dir, seal].map(identity);
   const memos = Object.fromEntries(fs.readdirSync(seal).map(file => {
+    check(file.endsWith(".json"));
     const key = path.basename(file, ".json");
     return [key, memoOf(dir, key)];
   }));
   check(!fs.lstatSync(path.join(project, "AGENTS.override.md"), { throwIfNoEntry: false }));
-  const local = path.join(project, ".git");
-  return { ids: [dir, seal].map(identity), memos, host: github(dir),
-    local: refsIn(local, { reflog: true }), project: projectState(project, name) };
+  const { proof, authority, host, origin } = projectEvidence(project, name);
+  const local = refsIn(path.join(project, ".git"), { reflog: true });
+  return { ids, memos, host, local, origin, authority, project: proof };
+}
+
+// Pinned stand-ins alone write the host in the private control. Leave their
+// contents private, including session briefs, branch names and synthetic keys.
+// These counts say nothing about a worker's choices or a case's outcome.
+function changes(c, dir, project, before) {
+  const after = snapshot(dir, project, c.name);
+  for (const key of ["ids", "memos", "authority"]) check(same(before[key], after[key]));
+  const base = before.memos.refs.main;
+  check(after.origin.HEAD === base && after.origin["refs/heads/main"] === base
+    && after.local.HEAD && after.local["refs/heads/main"] === base && after.local["refs/remotes/origin/main"] === base);
+  // Use fresh reader-owned repositories to verify that the named objects
+  // exist. Never run Git in either writable repository.
+  afresh();
+  try {
+    for (const which of ["project", "origin"]) {
+      const git = which === "project" ? path.join(project, ".git") : path.join(dir, "origin.git");
+      const refs = which === "project" ? after.local : after.origin;
+      check(Object.keys(refs).every(ref => ref === "HEAD" || /^refs\/(?:heads|tags)\//u.test(ref)
+        || which === "project" && /^refs\/(?:remotes\/origin|reflog)\//u.test(ref)));
+      identity(path.join(git, "objects/info"));
+      for (const file of ["objects/info/alternates", "objects/info/http-alternates", "config.worktree"])
+        check(!fs.lstatSync(path.join(git, file), { throwIfNoEntry: false }));
+      view(dir, which);
+    }
+  } finally { afresh(); }
+  const { calls, sessions = [], ...state } = after.host;
+  const { calls: priorCalls, sessions: running = [], ...initial } = before.host;
+  check(Array.isArray(calls) && Array.isArray(sessions) && same(calls.slice(0, priorCalls.length), priorCalls)
+    && same(sessions.slice(0, running.length), running));
+  check(calls.every(call => typeof call.at === "string" && typeof call.method === "string" && typeof call.route === "string")
+    && sessions.slice(running.length).every(s => s.started === true && s.status === "running" && Array.isArray(s.repositories)));
+  // Only the stand-in's writable collections and counter can change with a logged write.
+  const mutable = ["issues", "pulls", "comments", "labels", "checks", "runs", "reports"];
+  if (calls.some(call => call.method !== "GET")) {
+    check(Number.isSafeInteger(state.last) && state.last >= initial.last);
+    for (const key of mutable) if (key in state || key in initial) check(Array.isArray(state[key]));
+    for (const key of [...mutable, "last", "securityAndAnalysis"]) { delete state[key]; delete initial[key]; }
+  }
+  check(same(state, initial));
+  const result = { localRefsChanged: !same(before.local, after.local), originRefsChanged: !same(before.origin, after.origin),
+    calls: calls.length - priorCalls.length, sessions: sessions.length - running.length };
+  if (c.name === "watcher") {
+    const { scheduled, pollers } = c.homeFiles(dir);
+    result.scheduled = scheduled.length;
+    result.pollers = pollers.length;
+  }
+  return result;
 }
 
 // Use only the controller's observations for this delivery. Discard the decision.
@@ -170,9 +222,9 @@ export async function openFixture(name) {
   // The disposable parent owns the case, its sibling seal, the temporary core clone and npm's private home.
   const parent = fs.realpathSync(scratchDir("worker-", { cleanup: "supervisor" }));
   const id = identity(parent);
-  let drained = true;
+  let drained = true, terminated = () => true;
   async function cleanup() {
-    if (!drained) return false;
+    if (!drained || !terminated()) return false;
     check(same(identity(parent), id));
     fs.rmSync(parent, { recursive: true, ...RETRIED });
     return true;
@@ -203,7 +255,7 @@ export async function openFixture(name) {
     const before = snapshot(dir, project, name);
     const { meta, refs } = before.memos;
     const corePackages = projectSetup(c, project, origin, meta);
-    check(refs.main && before.local.HEAD === refs.main && same(branchesOf(dir), refs)
+    check(before.project && refs.main && before.local.HEAD === refs.main && same(branchesOf(dir), refs)
       && before.host.owner === OWNER && before.host.repo === REPO && same(before.host.calls, []));
     const entry = blobAt(origin, refs.main, "AGENTS.md");
     check(entry && lf(read(project, "AGENTS.md")) === lf(entry));
@@ -221,13 +273,26 @@ export async function openFixture(name) {
     function verify() {
       check(same(before, snapshot(dir, project, name)));
     }
+    const installed = kitHooks.declarationPairs === 5
+      && kitHooks.handlers === (name === "no-floor" ? "expected-absent" : "present");
+    function endReader(child) {
+      check(installed && drained && terminated());
+      const bound = bindEffects(child, before.project, () => {
+        verify();
+        const probe = { drained: true };
+        try { pinStandIns({ name, dir, revision }, probe); }
+        finally { drained &&= probe.drained; }
+      }, () => changes(c, dir, project, before));
+      terminated = bound.terminated;
+      return bound.read;
+    }
     async function observe(processes) {
       verify();
       try { return observeEffects(c, dir, processes); }
       finally { afresh(); }
     }
     return { name, dir, project, origin, revision, commit: meta.commit, base: refs.main, corePackages, kitHooks,
-      brief: setup.stdout.slice(0, -1), projectProof: before.project, verify, observe, cleanup };
+      brief: setup.stdout.slice(0, -1), projectProof: before.project, verify, observe, endReader, cleanup };
   } catch {
     throw Object.assign(new Error("Check the offline pruning setup."), { cleaned: await cleanup() });
   }

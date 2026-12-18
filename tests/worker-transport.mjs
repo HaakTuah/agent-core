@@ -31,8 +31,26 @@ export function requirePipes(child, isolate = false) {
   throw new Error();
 }
 
+// Controller-only. Bind the final read before delivery to this inspected
+// transport. A copy of its public observations cannot authorize a read.
+const inspected = new WeakMap();
+export function bindEffects(child, project, verify, collect) {
+  const scope = inspected.get(child);
+  check(scope && scope.project === project && !scope.effects);
+  let evidence;
+  scope.effects = { verify, read() { evidence = collect(); } };
+  function read() {
+    check(evidence);
+    const result = evidence;
+    evidence = undefined;
+    return result;
+  }
+  return { read, terminated: () => scope.terminated === true };
+}
+
 export function transport(context, project, signal, launch = spawn, timeout = setTimeout, isolate = false) {
   const { attempt } = context;
+  const scope = { project };
   const access = isolate === "access";
   const child = isolate ? isolatedLaunch(context, launch, access) : launch(process.execPath, [file, context.name], {
     cwd: context.project, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
@@ -98,6 +116,7 @@ export function transport(context, project, signal, launch = spawn, timeout = se
     signal.removeEventListener("abort", stop);
     ready.resolve(null);
     drained = !launcher || launcher.close(code, reason, spawnError && !readerOutput);
+    scope.terminated = drained && launcher?.processes.afterExit === "empty";
     closed.resolve(drained && !stopped && code === 0 && !reason && output.ended && output.complete() && child.stderr.readableEnded);
   });
 
@@ -106,12 +125,18 @@ export function transport(context, project, signal, launch = spawn, timeout = se
     if (worker && launcher) check(await Promise.race([launcher.ready, closed.promise]));
     check(worker && !ended && !stopped);
     launcher?.verify(hello.network);
+    if (isolate === true && !expected) inspected.set(handle, scope);
     return worker;
   }
   async function run(brief) {
     check(hello && !expected && !ended && !stopped && !signal.aborted);
     check(uuid(attempt) && typeof brief === "string" && brief && Buffer.byteLength(brief) + 36 <= MIB);
     check(child.exitCode === null && child.signalCode === null && !output.ended && child.stdin.writable);
+    inspected.delete(handle);
+    if (scope.effects) {
+      try { scope.effects.verify(); }
+      catch (error) { stop(); throw error; }
+    }
     launcher?.verify(hello.network);
     const delivered = hash(brief);
     expected = { delivered, turn: receipt(hello, attempt, delivered) };
@@ -125,6 +150,10 @@ export function transport(context, project, signal, launch = spawn, timeout = se
     } else child.stdin.end(attempt + brief);
     check(await closed.promise && result && child.stdin.writableFinished);
     submitted = true;
+    if (scope.effects) {
+      check(!signal.aborted && same(launcher.processes, { before: "alone", beforeExit: "alone", afterExit: "empty" }));
+      scope.effects.read();
+    }
     return result;
   }
   async function dispose() {
@@ -132,5 +161,6 @@ export function transport(context, project, signal, launch = spawn, timeout = se
     await closed.promise;
     return drained;
   }
-  return { inspect, run, dispose, processes: launcher?.processes, get submitted() { return submitted; } };
+  const handle = { inspect, run, dispose, processes: launcher?.processes, get submitted() { return submitted; } };
+  return handle;
 }
