@@ -34,23 +34,24 @@ export function requirePipes(child, isolate = false) {
 // Controller-only. Bind the final read before delivery to this inspected
 // transport. A copy of its public observations cannot authorize a read.
 const inspected = new WeakMap();
-export function bindEffects(child, project, verify, collect) {
+export function bindEffects(child, project, verify, collect, control) {
   const scope = inspected.get(child);
   check(scope && scope.project === project && !scope.effects);
   let evidence;
-  scope.effects = { verify, read() { evidence = collect(); } };
+  scope.effects = { verify, control, read() { evidence = collect(); } };
   function read() {
     check(evidence);
     const result = evidence;
     evidence = undefined;
     return result;
   }
-  return { read, terminated: () => scope.terminated === true };
+  return { read, active: scope.active, terminated: () => scope.terminated === true && !scope.pending };
 }
 
 export function transport(context, project, signal, launch = spawn, timeout = setTimeout, isolate = false) {
   const { attempt } = context;
-  const scope = { project };
+  let controller;
+  const scope = { project, pending: false, active: () => controller?.drained === false && connected() };
   const access = isolate === "access";
   const child = isolate ? isolatedLaunch(context, launch, access) : launch(process.execPath, [file, context.name], {
     cwd: context.project, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
@@ -89,6 +90,29 @@ export function transport(context, project, signal, launch = spawn, timeout = se
     child.stdout.once("data", () => { readerOutput = true; });
   }
   const launcher = isolate ? observeLauncher(child, context.project, stop, access) : null;
+  function connected() {
+    return !ended && !stopped && !signal.aborted && child.exitCode === null && child.signalCode === null
+      && !output.ended && child.stdin.writable;
+  }
+  // PID 1 waits for EOF after its matching receipt. Keep the original deadline
+  // running through the bound controller and sample before permitting exit.
+  async function finish() {
+    const effects = scope.effects;
+    if (effects?.control) {
+      effects.verify();
+      check(connected());
+      scope.pending = true;
+      controller = { drained: false };
+      try { await effects.control(controller); }
+      finally {
+        scope.pending = controller.drained !== true;
+        controller = undefined;
+      }
+      check(!scope.pending && connected());
+    }
+    launcher.verify(hello.network, "beforeExit");
+    child.stdin.end();
+  }
   function receive(message) {
     if (!hello) {
       const { worker } = message;
@@ -99,13 +123,8 @@ export function transport(context, project, signal, launch = spawn, timeout = se
       ready.resolve(worker);
     } else {
       check(expected && !result && same(message, expected));
-      if (launcher) {
-        // PID 1 is waiting for EOF. Its exit can force surviving processes
-        // to stop, so inspect the namespace while they are still observable.
-        launcher.verify(hello.network, "beforeExit");
-        child.stdin.end();
-      }
       result = message;
+      if (launcher) finish().catch(stop);
     }
   }
   const output = readAppServer(child.stdout, 2, receive, () => stopped, stop);
@@ -129,9 +148,8 @@ export function transport(context, project, signal, launch = spawn, timeout = se
     return worker;
   }
   async function run(brief) {
-    check(hello && !expected && !ended && !stopped && !signal.aborted);
+    check(hello && !expected && connected());
     check(uuid(attempt) && typeof brief === "string" && brief && Buffer.byteLength(brief) + 36 <= MIB);
-    check(child.exitCode === null && child.signalCode === null && !output.ended && child.stdin.writable);
     inspected.delete(handle);
     if (scope.effects) {
       try { scope.effects.verify(); }
@@ -159,7 +177,7 @@ export function transport(context, project, signal, launch = spawn, timeout = se
   async function dispose() {
     stop();
     await closed.promise;
-    return drained;
+    return drained && !scope.pending;
   }
   const handle = { inspect, run, dispose, processes: launcher?.processes, get submitted() { return submitted; } };
   return handle;
