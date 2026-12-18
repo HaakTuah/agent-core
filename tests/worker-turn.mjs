@@ -1,11 +1,12 @@
 // #2541. Common app-server turn checks. Callers bind the stream to one worker and thread.
 // Last line: yes
 // Done: Require a matching start, unflagged activity, positive bounded usage, completion
-// and return to idle. In the offline batch also require the exact assignment and synthetic answer,
-// including the complete stamp exchange where requested.
+// and return to idle. Require the exact assignment and synthetic answer (including any stamp)
+// in the offline batch. For fixtures require verified startup and assignment before dispatch,
+// exact registered calls and feedback, usage through the final answer and clean exit.
 import { createHmac, hash, randomBytes } from "node:crypto";
-import { isDeepStrictEqual as same } from "node:util";
-import { validTokenCounts } from "../scripts/usage.mjs";
+import { isDeepStrictEqual as same, types } from "node:util";
+import { threadWireTotal, validTokenCounts } from "../scripts/usage.mjs";
 
 export const TURN_LIMIT = 20000;
 export const TURN_MESSAGES = 512;
@@ -258,4 +259,155 @@ function inspectTurn(events, assignment, evidence, pending) {
   watch.finish();
   evidence.state = "complete";
   return answer === "synthetic refusal" ? "refused" : "completed";
+}
+
+// One direct app-server v2 fixture turn. The controller owns preflight, ID
+// reservation, pinned SessionStart verification, bounded readAppServer input
+// and clean shutdown. A scripted peer tests this protocol only, never behaviour.
+// Only the caller's registered tools can act. Each validates its own argument
+// schema and returns the exact host feedback synchronously or throws.
+export function fixtureTurn({ attempt, threadId, brief, tools, startup, reserve }, evidence = usageEvidence(true)) {
+  check(validId(attempt) && validId(threadId) && attempt !== threadId && typeof brief === "string" && brief);
+  const watch = watchTurn(evidence, brief);
+  const ids = new Set([attempt, threadId]), exchanges = [], actions = new Map(tools);
+  let turnId, hook, ready, user, current, reply, delta, final, outputAtAnswer, closed;
+  function synchronous(value) {
+    if (!types.isPromise(value)) return value;
+    value.catch(() => {}); // Keep any private rejection out of the process log.
+    throw new Error();
+  }
+  function begin(message) {
+    const { turn } = message.result;
+    check(same(message, { id: attempt, result: { turn } }) && same(turn.items, []));
+    watch.start(turn);
+    turnId = turn.id;
+    check(turn.rootTurnId === turnId && !ids.has(turnId) && synchronous(reserve(turnId)) === true);
+    ids.add(turnId);
+  }
+  function call(message) {
+    const { id } = message;
+    check(watch.active && current?.type === "dynamicToolCall" && !reply && !ids.has(id)
+      && (validId(id) || (Number.isSafeInteger(id) && id >= 0)));
+    const { tool, arguments: args } = current;
+    check(same(message, { id, method: "item/tool/call", params: { threadId, turnId, callId: current.id,
+      namespace: null, tool, arguments: args } }));
+    ids.add(id);
+    const dispatch = actions.get(tool);
+    const { success, text } = synchronous(dispatch(JSON.stringify(args)));
+    check(typeof success === "boolean" && typeof text === "string" && text.length);
+    reply = { id, result: { success, contentItems: [{ type: "inputText", text }] } };
+    exchanges.push([message, reply]);
+    return structuredClone(reply);
+  }
+  function item(value, complete) {
+    const { type, id } = value;
+    check(ready && !final && (type === "userMessage" ? !user : user));
+    if (!complete) {
+      check(!current && !ids.has(id));
+      ids.add(id);
+      current = value;
+      delta = "";
+    } else check(current?.id === id && current.type === type);
+    if (type === "userMessage") {
+      check(value.clientId == null && same(value.content, [{ type: "text", text: brief, text_elements: [] }]));
+      if (complete) user = true;
+    } else if (type === "dynamicToolCall") {
+      const { tool, arguments: args, success, contentItems, status } = value;
+      check(value.namespace === null && validId(tool) && actions.has(tool)
+        && args && typeof args === "object" && !Array.isArray(args));
+      if (!complete) check(status === "inProgress" && success === null && contentItems === null);
+      else {
+        check(reply && tool === current.tool && same(args, current.arguments)
+          && same({ success, contentItems }, reply.result) && status === (success ? "completed" : "failed"));
+        reply = null;
+      }
+    } else if (type === "agentMessage") {
+      check(value.moderation == null && value.questions == null && value.delivery == null
+        && [null, "commentary", "final_answer"].includes(value.phase) && value.text === delta);
+      if (complete) {
+        check(delta.trim() && (current.phase === null || current.phase === value.phase));
+        if (value.phase !== "commentary") {
+          final = value;
+          outputAtAnswer = evidence.latest?.outputTokens ?? 0;
+        }
+      }
+    } else check(type === "reasoning");
+    if (complete) current = null;
+  }
+  function processMessage(message, line) {
+    if (!turnId) return begin(message);
+    const { method, params } = message;
+    if (method !== "item/tool/call") check(sameServerMessage(message, { method, params }));
+    if (method === "account/rateLimits/updated") {
+      check(params.rateLimits && same(params, { rateLimits: params.rateLimits }));
+      return;
+    }
+    check(params.threadId === threadId);
+    if (method === "thread/status/changed") {
+      check(same(params, { threadId, status: params.status }));
+      check(idle(params.status) ? watch.active : !watch.active);
+      return watch.status(params.status, true, final);
+    }
+    watch.attribute(method, params);
+    if (method === "turn/started" || method === "turn/completed") {
+      const { turn } = params;
+      check(turn.rootTurnId === turnId && same(params, { threadId, turn }));
+      if (method === "turn/started") return check(same(turn.items, []));
+      // A null phase alone says nothing. Require the exact completed summary.
+      check(final && turn.itemsView === "summary" && same(turn.items, [final]));
+      // A prior tool response's total, even repeated, cannot cover the final output.
+      return watch.complete(turn, evidence.latest?.outputTokens > outputAtAnswer);
+    }
+    check(watch.active && params.turn === undefined);
+    if (!ready) {
+      if (!hook) {
+        check(method === "hook/started");
+        hook = message;
+      } else {
+        check(method === "hook/completed" && synchronous(startup([hook, message])) === true);
+        ready = true;
+      }
+      return;
+    }
+    if (method === "thread/tokenUsage/updated") {
+      check(user && same(JSON.parse(line), message));
+      return watch.count(threadWireTotal(line));
+    }
+    // Accept only canonical safe integers in tool messages. Check their
+    // source on all three legs, including nested arguments.
+    if (method === "item/tool/call" || params.item?.type === "dynamicToolCall") {
+      check(same(message, JSON.parse(line, (_, value, context) => {
+        if (typeof value === "number") check(Number.isSafeInteger(value) && String(value) === context.source);
+        return value;
+      })));
+    }
+    if (method === "item/tool/call") return call(message);
+    if (method === "item/started" || method === "item/completed") return item(params.item, method === "item/completed");
+    check(current && current.id === params.itemId);
+    if (method === "item/agentMessage/delta") {
+      check(current.type === "agentMessage" && typeof params.delta === "string");
+      delta += params.delta;
+    } else check(current.type === "reasoning" && ["item/reasoning/summaryTextDelta", "item/reasoning/summaryPartAdded",
+      "item/reasoning/textDelta"].includes(method));
+  }
+  function receive(message, line) {
+    check(!closed);
+    closed = true;
+    try {
+      const response = processMessage(message, line);
+      closed = false;
+      return response;
+    } catch { throw new Error(); } // Neither resume nor expose private callback errors.
+  }
+  function finish({ code, signal, wireComplete }) {
+    check(!closed);
+    closed = true;
+    check(code === 0 && signal === null && wireComplete === true);
+    const { usage } = watch.finish();
+    const runSha256 = hash("sha256", JSON.stringify([attempt, threadId, turnId, brief, exchanges, final, usage]));
+    const refusals = exchanges.filter(([, response]) => !response.result.success).length;
+    evidence.state = "complete";
+    return { private: { turnId, final: final.text }, evidence: { calls: exchanges.length, refusals, usage, runSha256 } };
+  }
+  return { receive, finish };
 }

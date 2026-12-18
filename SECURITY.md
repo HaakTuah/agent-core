@@ -377,12 +377,16 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      refuse linked markers and list up to 33 entries in each of 5 directories without recursion. The 33rd entry
      marks the count incomplete. No process, network or separate deadline for this final filesystem read.
      hostile tests: `tests/staged-details-test.mjs`.
-   - Codex app-server v2 messages in the optional synthetic model pilot
-     (`tests/worker-pilot.mjs`, `tests/worker-client.mjs`, `tests/worker-context.mjs`, `tests/worker-turn.mjs`).
-     The controller accepts one matching stamp call and checks the returned receipt. It runs no worker command.
-     It prints no credentials, messages, paths or session identifiers. Git HEAD uses the local fixture
-     reader above. limits: 1 MiB across 512 messages, 200 JSON levels, 256 characters per ID,
-     one turn with a configured 20,000-token budget in 90 s, one 49-byte file. hostile tests: `tests/worker-pilot-test.mjs`.
+   - Codex app-server v2 messages (`tests/worker-turn.mjs`). For a fixture turn the controller
+     must bound input, verify startup and reserve the turn before any registered local handler
+     can act. Each handler checks its own inputs. No live launcher for fixture turns.
+     The optional synthetic model pilot (`tests/worker-pilot.mjs`, `tests/worker-client.mjs`,
+     `tests/worker-context.mjs`) accepts one matching stamp call and checks the returned receipt.
+     It runs no worker command. Git HEAD uses the local fixture reader above.
+     Keep credentials, messages, paths and session identifiers private, including requests,
+     replies and final text. limits: 1 MiB across 512 messages, 200 JSON levels, 256 characters
+     per ID and 20,000 tokens in one turn. The pilot configures that token budget and allows
+     90 s and one 49-byte file. hostile tests: `tests/worker-fixture-turn-test.mjs`, `tests/worker-pilot-test.mjs`.
    - simulated setup and turn events in the offline batch
      (`tests/worker-batch.mjs`, `tests/worker-stream.mjs`). A fixed Node peer
      (`tests/worker-peer.mjs`) receives one private setup message from the controller
