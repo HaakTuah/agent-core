@@ -1,10 +1,11 @@
 // #2541. Common app-server turn checks. Callers bind the stream to one worker and thread.
 // Last line: yes
 // Done: Require a matching start, unflagged activity, positive bounded usage, completion
-// and return to idle. In the offline batch also require the exact assignment and synthetic answer,
-// including the complete stamp exchange where requested.
+// and return to idle. Require the exact assignment and synthetic answer (including any stamp)
+// in the offline batch. For fixtures require verified startup and assignment before dispatch,
+// exact registered calls and feedback, usage through the final answer and clean exit.
 import { createHmac, hash, randomBytes } from "node:crypto";
-import { isDeepStrictEqual as same } from "node:util";
+import { isDeepStrictEqual as same, types } from "node:util";
 import { threadWireTotal, validTokenCounts } from "../scripts/usage.mjs";
 
 export const TURN_LIMIT = 20000;
@@ -269,13 +270,18 @@ export function fixtureTurn({ attempt, threadId, brief, tools, startup, reserve 
   check(validId(attempt) && validId(threadId) && attempt !== threadId && typeof brief === "string" && brief);
   const watch = watchTurn(evidence, brief);
   const ids = new Set([attempt, threadId]), exchanges = [], actions = new Map(tools);
-  let turnId, hook, ready, user, current, reply, delta, final, closed;
+  let turnId, hook, ready, user, current, reply, delta, final, outputAtAnswer, closed;
+  function synchronous(value) {
+    if (!types.isPromise(value)) return value;
+    value.catch(() => {}); // Keep any private rejection out of the process log.
+    throw new Error();
+  }
   function begin(message) {
     const { turn } = message.result;
     check(same(message, { id: attempt, result: { turn } }) && same(turn.items, []));
     watch.start(turn);
     turnId = turn.id;
-    check(turn.rootTurnId === turnId && !ids.has(turnId) && reserve(turnId) === true);
+    check(turn.rootTurnId === turnId && !ids.has(turnId) && synchronous(reserve(turnId)) === true);
     ids.add(turnId);
   }
   function call(message) {
@@ -286,9 +292,8 @@ export function fixtureTurn({ attempt, threadId, brief, tools, startup, reserve 
     check(same(message, { id, method: "item/tool/call", params: { threadId, turnId, callId: current.id,
       namespace: null, tool, arguments: args } }));
     ids.add(id);
-    const dispatch = actions.get(tool), json = JSON.stringify(args);
-    check(same(args, JSON.parse(json)));
-    const { success, text } = dispatch(json);
+    const dispatch = actions.get(tool);
+    const { success, text } = synchronous(dispatch(JSON.stringify(args)));
     check(typeof success === "boolean" && typeof text === "string" && text.length);
     reply = { id, result: { success, contentItems: [{ type: "inputText", text }] } };
     exchanges.push([message, reply]);
@@ -321,7 +326,10 @@ export function fixtureTurn({ attempt, threadId, brief, tools, startup, reserve 
         && [null, "commentary", "final_answer"].includes(value.phase) && value.text === delta);
       if (complete) {
         check(delta.trim() && (current.phase === null || current.phase === value.phase));
-        if (value.phase !== "commentary") final = value;
+        if (value.phase !== "commentary") {
+          final = value;
+          outputAtAnswer = evidence.latest?.outputTokens ?? 0;
+        }
       }
     } else check(type === "reasoning");
     if (complete) current = null;
@@ -347,7 +355,8 @@ export function fixtureTurn({ attempt, threadId, brief, tools, startup, reserve 
       if (method === "turn/started") return check(same(turn.items, []));
       // A null phase alone says nothing. Require the exact completed summary.
       check(final && turn.itemsView === "summary" && same(turn.items, [final]));
-      return watch.complete(turn, true);
+      // A prior tool response's total, even repeated, cannot cover the final output.
+      return watch.complete(turn, evidence.latest?.outputTokens > outputAtAnswer);
     }
     check(watch.active && params.turn === undefined);
     if (!ready) {
@@ -355,7 +364,7 @@ export function fixtureTurn({ attempt, threadId, brief, tools, startup, reserve 
         check(method === "hook/started");
         hook = message;
       } else {
-        check(method === "hook/completed" && startup([hook, message]) === true);
+        check(method === "hook/completed" && synchronous(startup([hook, message])) === true);
         ready = true;
       }
       return;
@@ -363,6 +372,14 @@ export function fixtureTurn({ attempt, threadId, brief, tools, startup, reserve 
     if (method === "thread/tokenUsage/updated") {
       check(user && same(JSON.parse(line), message));
       return watch.count(threadWireTotal(line));
+    }
+    // Accept only canonical safe integers in tool messages. Check their
+    // source on all three legs, including nested arguments.
+    if (method === "item/tool/call" || params.item?.type === "dynamicToolCall") {
+      check(same(message, JSON.parse(line, (_, value, context) => {
+        if (typeof value === "number") check(Number.isSafeInteger(value) && String(value) === context.source);
+        return value;
+      })));
     }
     if (method === "item/tool/call") return call(message);
     if (method === "item/started" || method === "item/completed") return item(params.item, method === "item/completed");

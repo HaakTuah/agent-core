@@ -1,6 +1,8 @@
 // #2541. A scripted client trace exercises the controller only. No model, staged case or usage measurement.
 import assert from "node:assert/strict";
-import { fixtureTurn, usageEvidence } from "./worker-turn.mjs";
+import { EventEmitter } from "node:events";
+import { readAppServer } from "../scripts/qualify-local-codex.mjs";
+import { fixtureTurn, TURN_MESSAGES, usageEvidence } from "./worker-turn.mjs";
 
 const attempt = "one", threadId = "internal", brief = "private assignment", turnId = "private";
 const turn = { id: turnId, rootTurnId: turnId, status: "inProgress", error: null, items: [], itemsView: "notLoaded" };
@@ -70,6 +72,23 @@ for (const reply of [null, { success: true, text: "" }, { success: "true", text:
   assert.throws(() => read(events, { tools: new Map([["fixture_issue", () => reply]]) }));
 assert.throws(() => read(events.filter(m => m.method !== "thread/tokenUsage/updated")));
 assert.deepEqual(usage, { state: "unknown", latest: null });
+assert.throws(() => read(events, { tools: new Map([["fixture_issue", async () => { throw new Error("private"); }]]) }));
+// The scripted client reported a cumulative total after the tool, then another
+// after the completed answer. The first is still useful if the second is lost.
+const first = { inputTokens: 121, outputTokens: 12, totalTokens: 133 };
+const afterTool = event("thread/tokenUsage/updated", { tokenUsage: { total: first, last: first } });
+const afterAnswer = event("thread/tokenUsage/updated", { tokenUsage: {
+  total: { inputTokens: 243, outputTokens: 24, totalTokens: 267 },
+  last: { inputTokens: 122, outputTokens: 12, totalTokens: 134 },
+} });
+const both = [...start, ...refused, afterTool, ...end.toSpliced(3, 1, afterAnswer)];
+assert.equal(read(both).evidence.usage.totalTokens, 267);
+for (const partial of [both.toSpliced(-3, 1), both.with(-3, afterTool),
+  [...start, afterTool, ...refused, ...end.toSpliced(3, 1)]]) {
+  assert.throws(() => read(partial));
+  assert.deepEqual(usage, { state: "incomplete", latest: { ...first, cachedInputTokens: null,
+    cacheWriteInputTokens: null, reasoningOutputTokens: null } });
+}
 for (const changes of [{ attempt: "stale" }, { threadId: "other" }, { brief: brief + " " }, { reserve: () => false },
   { startup: () => false }, { tools: new Map() }]) {
   assert.throws(() => read(events, changes));
@@ -112,4 +131,34 @@ for (const fault of [{ code: 1 }, { signal: "SIGKILL" }, { wireComplete: false }
   assert.throws(() => read(events, {}, { ...exit, ...fault }));
   assert.equal(usage.state, "incomplete");
 }
+// Exercise raw source identity through the client's decoder. A bad completion
+// can withhold proof but cannot undo the earlier callback.
+const numeric = structuredClone(refused);
+for (const { params } of numeric) (params.item ?? params).arguments = { ids: [1] };
+function wire(index, from, to) {
+  let failed = false, calls = 0;
+  const reader = fixtureTurn({ attempt, threadId, brief, reserve: () => true, startup: () => true,
+    tools: new Map([["fixture_issue", json => {
+      calls++;
+      assert.deepEqual(JSON.parse(json), { ids: [1] });
+      return { success: false, text: "410 disabled\n" };
+    }]]) });
+  const stream = new EventEmitter();
+  const output = readAppServer(stream, TURN_MESSAGES, reader.receive, () => failed, () => { failed = true; });
+  const lines = numeric.map(m => JSON.stringify(m));
+  if (index !== undefined) lines[index] = lines[index].replace(from, to);
+  for (const line of [...start.map(m => JSON.stringify(m)), ...lines, ...end.map(m => JSON.stringify(m))])
+    stream.emit("data", Buffer.from(line + "\n"));
+  stream.emit("end");
+  assert.ok(output.ended && output.complete());
+  assert.equal(calls, index === undefined || index === 2 ? 1 : 0);
+  if (index === undefined) assert.equal(reader.finish(exit).evidence.calls, 1);
+  else {
+    assert.ok(failed);
+    assert.throws(() => reader.finish(exit));
+  }
+}
+wire();
+wire(1, '"id":0', '"id":1e-700');
+for (const i of [0, 1, 2]) wire(i, "[1]", "[1.00000000000000001]");
 console.log("ok   scripted fixture turn requires assignment, verified startup, exact feedback, final, usage, idle and exit");
