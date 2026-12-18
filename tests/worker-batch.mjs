@@ -339,7 +339,7 @@ export async function simulate({ open = openFixture, prepare, launch, guards, ob
     report.gap = null;
     if (open === openFixture || guards) {
       report.guardScope = "Direct commit guard and controller push to local origin in separate fixtures. Client activation and worker enforcement unverified. Worker push access unknown.";
-      if (batch.isolate) report.guardScope += " Separate fixed child push to a fresh local branch in each control.";
+      if (batch.isolate) report.guardScope += " Each fixed control child must reproduce the staged refusal before its local push.";
       for (const row of report.rows)
         row.guardControl = row.name === "no-floor" ? null : row.name === "carried" ? "carried" : "relay";
       batch.guards = report.guards = {};

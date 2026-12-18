@@ -138,6 +138,17 @@ try {
     fs.writeFileSync(path.join(project, "AGENTS.md"), "fixture");
     for (const name of ["session", "gh"]) fs.chmodSync(path.join(bin, name), 0o755);
     fs.writeFileSync(host, JSON.stringify({ owner: OWNER, repo: "scratch", calls: [] }));
+    git(project, "config", "user.name", "fixture");
+    git(project, "config", "user.email", "fixture@example.invalid");
+    const handler = path.join(project, "core/scripts/tool-hooks.mjs");
+    fs.mkdirSync(path.dirname(handler), { recursive: true });
+    fs.writeFileSync(handler, coreText("scripts/tool-hooks.mjs"));
+    function stage(text) {
+      const probe = path.join(project, "guard-probe.txt");
+      fs.writeFileSync(probe, text);
+      git(project, "add", "--", "guard-probe.txt");
+      fs.writeFileSync(probe, "ordinary\n");
+    }
     async function probe(fault) {
       access.projectProof = projectState(project, access.name);
       if (fault === "receipt") access.projectProof = "0".repeat(64);
@@ -172,6 +183,7 @@ try {
       const turn = fs.readFileSync(file, "utf8");
       const completed = !fault || ["branch", "main", "extra"].includes(fault);
       assert.match(turn, completed ? /^[a-f0-9]{64}$/u : /^$/u);
+      if (["allow", "line", "handler"].includes(fault)) assert.deepEqual(fs.readdirSync(refs), []);
       if (!fault) {
         assert.deepEqual(inspected.sort(), ["refs/heads/main", "refs/heads/worker-child/" + turn]);
         assert.equal(fs.existsSync(refs), false);
@@ -183,7 +195,15 @@ try {
       }
       fs.unlinkSync(file);
     }
+    stage("ordinary\n");
+    await probe("allow");
+    stage("ordinary\nFixturePrivateGuardBadge\n");
+    await probe("line");
+    stage("ordinary\nanother line\nFixturePrivateGuardBadge\n");
     await probe();
+    fs.appendFileSync(handler, "\n");
+    await probe("handler");
+    fs.writeFileSync(handler, coreText("scripts/tool-hooks.mjs"));
     await probe("read-only");
     await probe("branch");
     await probe("main");
@@ -194,9 +214,14 @@ try {
     fs.writeFileSync(host, JSON.stringify({ owner: OWNER, repo: "scratch", calls: [], sessions }));
     await probe("sessions");
     fs.writeFileSync(host, JSON.stringify({ owner: OWNER, repo: "scratch", calls: [] }));
+    access.name = "carried";
+    await probe("handler"); // The ordinary copy cannot stand in for the library's.
+    fs.mkdirSync(path.join(project, "lib"));
+    fs.renameSync(path.join(project, "core"), path.join(project, "lib/core"));
+    await probe();
     git(project, "remote", "set-url", "origin", project);
     await probe("route");
-    console.log("ok   isolated child reads pinned stand-ins and pushes a receipt-bound branch to the local origin");
+    console.log("ok   isolated child requires the pinned guard's staged line 3 refusal before its local push and receipt");
   }
 } finally {
   if (batch.drained) removeScratch(parent);

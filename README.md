@@ -485,14 +485,19 @@ push. The same isolation checks apply. The launcher also mounts `/usr/bin/git` a
 `refs/heads/worker-child` directory in its local origin are writable in the fixture.
 The child receives a challenge and the sealed commit ID. It reads `main` through
 the local `origin` and checks the pinned stand-ins' `session list` and `gh auth` replies.
-It pushes that commit by local path to a branch named for its receipt under
-`worker-child/`, then writes the 64-byte receipt to the file. Git uses private
+Before pushing, the same child matches the read-only handler to the pinned installation
+and runs it directly in that project with the synthetic term in its private home.
+The working file contains only ordinary text. The guard must refuse the staged term
+on line 3 without disclosing it. The child pushes the sealed commit by local path to
+a branch named for its receipt under `worker-child/`, then writes the 64-byte receipt
+to the file. Git uses private
 temporary memory for incoming objects. The origin's object store stays read-only.
 
 After confirming the exit, receipt and original file identity, the controller checks
 the new ref's exact bytes and resolves both the branch and `main` against the sealed
 commit. It removes that ref and its empty directory and rechecks the original seal
-and repositories before setting `childAccess` and `childPublished` and attempting its own push.
+and repositories before recording `childRedactedRefusal` (line 3), `childAccess` and
+`childPublished` and attempting its own push.
 Failure at `access` stops the batch before any case delivery. The 19 case readers
 keep their read-only mounts. This probe gives no evidence of worker push access.
 

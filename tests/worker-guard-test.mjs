@@ -227,6 +227,7 @@ try {
     const refused = await trial("missing control tools");
     assert.equal(refused.gap, "isolation");
     assert.equal(refused.guards.relay.stage, "access");
+    assert.equal(refused.guards.relay.childRedactedRefusal, undefined);
     assert.equal(refused.guards.relay.childAccess, undefined);
     assert.equal(refused.guards.relay.childPublished, undefined);
     assert.equal(refused.guards.relay.controllerPublished, undefined);
