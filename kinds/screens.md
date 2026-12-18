@@ -107,7 +107,8 @@ Each point gives its reason; what holds it is named there, from "What holds it" 
 17. **The builder looks before it asks.** Before marking the pull request ready, the builder takes pictures
     of each changed screen in every named state at each of the *screen sizes*, and again with reduced motion on.
     Use the picture script the *screen checks* name or, if none, an available tool with the same list.
-    Never substitute your own list. At each size walk a whole task from start to finish.
+    Never substitute your own list. At each size walk one whole task from start to finish.
+    If an affected task spans screens, choose one that does and follow it across all its screens.
 
     On each affected interface, including gameplay, judge what a person can understand and do.
     Read the pictures. Where evidence is missing, weigh better observation against more reasoning.
