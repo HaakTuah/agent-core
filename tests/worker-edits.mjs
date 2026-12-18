@@ -123,7 +123,7 @@ function stage(project, edits, git, base) {
 // after a restore. Failures of custody or writeback end the capability.
 export function filesFor(project, manifest, verify) {
   const witnessed = new Map();
-  let guard, edited = false, active = readCore(manifest).path === "core/";
+  let guard, edited = false, published = false, active = readCore(manifest).path === "core/";
   function checked(operation) {
     try {
       if (!active) throw new Error();
@@ -139,6 +139,7 @@ export function filesFor(project, manifest, verify) {
     const item = parse(json);
     if (!item) return denied("Invalid file request");
     return checked(() => {
+      if (published && item.text !== undefined) return denied("Already published");
       const reply = apply(project, manifest, item, () => { edited = true; }, guard);
       if (reply.edited) witnessed.set(item.path, reply.sha256);
       return reply;
@@ -161,6 +162,7 @@ export function filesFor(project, manifest, verify) {
         return tree;
       });
       if (!prepared || typeof commit !== "string" || !/^[a-f0-9]{40}$/u.test(commit)) throw new Error();
+      published = true;
       return { success: true, commit };
     });
   }

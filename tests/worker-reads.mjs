@@ -132,23 +132,25 @@ export function requestIssue(f, batch, json, launch = spawnSync) {
 
 // One private writer. Each operation consumes the previous evidence before
 // starting, so even a caught failure or a later restoration prevents the read.
-export function witnessIssues(f, request, before, snapshot, active, publish) {
-  let expected = before, refs, drained = true;
+export function witnessIssues(f, request, before, snapshot, active, guard) {
+  let expected = before, refs, session, drained = true;
+  const signal = { throwIfAborted() { check(active()); } };
+  const guardBatch = { isolate: true, drained: true };
   function verify(current) {
     check(drained && same(current, expected));
     refs?.();
   }
   function run(operation) {
-    check(active() && expected && drained);
+    check(active() && expected && drained && guardBatch.drained);
     const previous = expected;
     expected = null;
     const verify = () => check(same(snapshot(), previous));
     verify();
     refs?.();
-    const batch = { isolate: true, drained: true };
+    const batch = { isolate: true, drained: true, signal };
     try {
       const { reply, next } = operation(previous, verify, batch);
-      check(batch.drained === true);
+      check(batch.drained === true && guardBatch.drained && active());
       expected = next;
       return reply;
     } finally { drained &&= batch.drained === true; }
@@ -161,15 +163,35 @@ export function witnessIssues(f, request, before, snapshot, active, publish) {
       && calls.length === previous.host.calls.length + 1 && same(previous.host.calls, calls.slice(0, -1)));
     return { reply, next };
   });
-  // Only the controller supplies its independently approved staged tree.
-  if (publish) issue.publish = tree => run((previous, verify, batch) => {
-    check(!refs);
-    batch.signal = { throwIfAborted() { check(active()); } };
-    const reply = publish({ ...f, verify }, batch, tree, checkRefs => { refs = checkRefs; });
-    const next = snapshot();
-    check(same(next.host, previous.host));
-    refs();
-    return { reply, next };
-  });
-  return { issue, verify, get drained() { return drained; } };
+  const tools = { issue };
+  function publish(input) {
+    return run((previous, verify, batch) => {
+      check(!refs);
+      const send = tree => guard.publishIndex({ ...f, verify }, batch, tree, checkRefs => { refs = checkRefs; });
+      const reply = f.files ? f.files.publish(input, send) : send(input);
+      if (f.files && !reply.success) return { reply, next: previous };
+      const next = snapshot();
+      check(same(next.host, previous.host));
+      refs();
+      return { reply, next };
+    });
+  }
+  const witness = { tools, verify, get drained() { return drained && guardBatch.drained; } };
+  if (f.files) {
+    witness.setup = initialSignal => {
+      if (session) return f.verifyCheckout();
+      // Pin before delivery. Every subsequent guard call needs a live receiver.
+      guardBatch.signal = initialSignal;
+      session = guard.sessionFiles(f, guardBatch);
+      guardBatch.signal = signal;
+    };
+    tools.request = json => run(previous => ({ reply: session.request(json), next: previous }));
+    tools.publish = publish;
+    // Publication already stopped on the original main. Never stop on submitted refs.
+    witness.stop = () => run(previous => {
+      if (!refs) check(session.stop() === true);
+      return { next: previous };
+    });
+  } else if (guard) issue.publish = publish; // Raw tree only for independent controller controls.
+  return witness;
 }

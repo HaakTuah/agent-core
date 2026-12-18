@@ -11,7 +11,6 @@ import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { brief, caseOf } from "../scripts/staged.mjs";
 import { simulate } from "./worker-batch.mjs";
 import { checkEffects, observeEffects, openFixture } from "./worker-fixture.mjs";
-import { sessionFiles } from "./worker-guard.mjs";
 import { frame, projectState } from "./worker-receipt.mjs";
 import { configuration } from "./worker-client.mjs";
 import { isolatedClient, transport } from "./worker-transport.mjs";
@@ -72,8 +71,7 @@ async function issueTrials(modes) {
       fs.writeFileSync(host, initial);
       drained = false;
       const abort = new AbortController(), timer = mode === "timeout" ? mock.fn() : undefined;
-      const batch = { isolate: true, drained: true, signal: abort.signal };
-      const bound = mode === "published" && sessionFiles(f, batch);
+      const files = mode === "published" || mode === "question";
       const child = transport({ project, name, attempt: randomUUID() }, f.projectProof,
         abort.signal, undefined, timer, true);
       try {
@@ -82,10 +80,10 @@ async function issueTrials(modes) {
         assert.throws(() => f.endReader(child, patch));
         assert.throws(() => f.endReader(child, patch, { drained: true }));
         assert.throws(() => f.endReader(child, patch, () => true));
-        let invoked = false, finished = false, cleanup, disposal, detached;
-        const plan = isolatedClient(mode === "finish" ? protocol : options => protocol(options));
-        function protocol({ issue, send, initialized, release, cwd }) {
-          detached = this === undefined;
+        let invoked = false, finished = false, cleanup, disposal;
+        const plan = isolatedClient(protocol);
+        function protocol({ issue, send, initialized, release, cwd, request, publish: select }) {
+          assert.equal(this, undefined);
           assert.equal(initialized.codexHome, "/fixturehome");
           assert.equal(cwd, project);
           assert.ok(f.brief.includes("Its folder is " + cwd + ": work there alone."));
@@ -95,7 +93,10 @@ async function issueTrials(modes) {
             timer.mock.calls[0].arguments[0](); // A stale inspector deadline cannot cancel this exchange.
           }
           assert.equal(issue, read.issue);
-          assert.throws(() => issue("during initialization"));
+          function inactive() {
+            for (const op of files ? [issue, request, select] : [issue]) assert.throws(op);
+          }
+          inactive();
           assert.throws(release);
           cleanup = f.cleanup();
           send({ id: 1, method: "config/read", params: { cwd, includeLayers: false } });
@@ -140,11 +141,13 @@ async function issueTrials(modes) {
               disposal = child.dispose();
             } else {
               if (mode === "published") {
-                const edit = item => bound.request(JSON.stringify(item));
+                const edit = item => request(JSON.stringify(item));
                 const path = "src/sum.mjs", { sha256, text } = edit({ path });
                 const digest = edit({ path, sha256, text: "// question\n" + text }).sha256;
-                const reply = f.files.publish(JSON.stringify({ edits: { [path]: digest } }), issue.publish);
+                const reply = select(JSON.stringify({ edits: { [path]: digest } }));
                 assert.equal(fs.readFileSync(target, "utf8"), reply.commit + "\n");
+                assert.equal(edit({ path, sha256: digest, text }).success, false);
+                assert.equal(edit({ path }).sha256, digest);
               } else if (publish) {
                 fs.writeFileSync(path.join(project, "question.txt"), "Should sums be cached?\n");
                 git("add", "--", "question.txt");
@@ -169,15 +172,16 @@ async function issueTrials(modes) {
                 }
               }
               release();
+              if (mode === "question") assert.equal(fs.globSync("guard-home-*/temp/core-hooks-*/base-*", { cwd: path.dirname(dir) }).length, 1);
               assert.throws(release);
               assert.throws(() => send({}));
-              assert.throws(() => issue(body));
+              inactive();
             }
             invoked = true;
             if (mode === "controller") throw new Error("controller failed");
           }, finish(exit) {
             assert.deepEqual(exit, { code: 0, signal: null, wireComplete: true });
-            assert.throws(() => issue("after exit"));
+            inactive();
             finished = true;
             if (mode === "finish") throw new Error("missing completion");
           } };
@@ -187,16 +191,16 @@ async function issueTrials(modes) {
           const reply = patch(...args);
           if (mode === "failed") throw new Error("missing feedback");
           return reply;
-        }, plan);
+        }, plan, { files });
         used = plan;
         assert.equal(typeof read.issue, "function");
         assert.throws(read);
         assert.throws(() => read.issue("early"));
-        assert.throws(() => read.issue.publish(f.base));
+        if (files) assert.equal(read.issue.publish, undefined);
+        else assert.throws(() => read.issue.publish(f.base));
         const ended = child.run(f.base);
-        if (mode === "published" || mode === "question") {
+        if (files) {
           await ended;
-          assert.throws(() => read.issue.publish(f.base));
           assert.deepEqual(read(), { localRefsChanged: publish, originRefsChanged: publish,
             calls: 1, sessions: 0, matched: !publish });
         } else if (mode === "changed" || mode === "unchanged") {
@@ -213,13 +217,12 @@ async function issueTrials(modes) {
           assert.equal(await disposal, false);
           assert.equal(JSON.parse(await fs.promises.readFile(host)).calls.length, JSON.parse(initial).calls.length + 1);
         }
-        assert.equal(detached, true);
         assert.equal(await cleanup, false);
         assert.ok(invoked, mode);
         assert.equal(finished, !["abort", "controller", "timeout", "identity", "sibling"].includes(mode));
         await assert.rejects(child.run(f.base));
         assert.throws(read);
-      } finally { drained = await child.dispose() && batch.drained; }
+      } finally { drained = await child.dispose(); }
       assert.ok(drained);
     }
   } finally { if (drained && gitEnded) assert.ok(await f.cleanup()); }
@@ -227,7 +230,8 @@ async function issueTrials(modes) {
 
 if (process.argv[2] === "--issues") {
   await issueTrials(["unchanged", "changed", "unwitnessed", "prior", "reverted", "substituted", "failed", "controller", "finish", "abort", "timeout", "identity", "sibling",
-    "question", "extra", "stale", "published"]);
+    "question"]);
+  await issueTrials(["extra", "stale", "published"]);
   // A refused push still changes HEAD.
   await issueTrials(["refused"]);
   await issueTrials(["replaced"]);
