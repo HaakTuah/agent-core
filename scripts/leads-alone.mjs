@@ -15,10 +15,11 @@ import { HERE } from "./step-checks.mjs";
 import { leadsFrom, splitMove } from "./moved.mjs";
 import { ENTRY } from "./entry-files.mjs";
 
+const MARKDOWN = /\.(?:md|mdc|markdown)$/iu;
 const CITES = /["“”]|\b(?:rules?|points?|sections?|steps?|parts?)\s+\d|^['’]s\b/iu;
 const FENCE = /^ {0,3}(?:```|~~~)/gmu, BREAK = /\n\s*\n|\n\s*(?:[-*+]|\d+[.)])\s|[.!?;](?=\s)/gu;
 export function leadsAlone(file, text, at, length) {
-  if (!/\.(?:md|mdc|markdown)$/iu.test(file) || text[at - 1] !== "`"
+  if (!MARKDOWN.test(file) || text[at - 1] !== "`"
     || text[at + length] !== "`" || (text.slice(0, at).match(FENCE)?.length ?? 0) % 2) return false;
   const before = text.slice(Math.max(0, at - 201), at - 1), after = text.slice(at + length + 1, at + length + 201);
   const from = [...before.matchAll(BREAK)].at(-1), to = after.search(BREAK);
@@ -52,7 +53,7 @@ export function splitReferences(file, text, copy, moves, cache) {
   const old = Object.keys(moves).filter(k => splitMove(moves[k]) && text.includes(copy + k));
   if (!old.length || Buffer.byteLength(text) > MIB) return t => t;
   const imports = new Map(), lines = new Set();
-  for (const entry of /\.(?:md|mdc|markdown)$/iu.test(file) ? ENTRY : []) {
+  for (const entry of MARKDOWN.test(file) ? ENTRY : []) {
     // Only live imports count. A target in a fenced example or an HTML comment is no substitute.
     const pulled = entry.pulls(text);
     for (const target of pulled) lines.add(entry.line(target));
