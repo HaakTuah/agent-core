@@ -134,6 +134,19 @@ try {
     // (an import of a moved stub whose every target the part imports counts as replaced, wherever it came from; one
     // whose target the part does not import, kept: #1272, point 2)
     const stub = f => ({ "core/modules/claude.md": ["core/tools/claude.md"], "core/modules/x.md": ["core/tools/x.md"] })[f] ?? null;
+    const run = earlier.slice(5), block = want.slice(5);
+    const ambiguous = converged("CLAUDE.md", `${run}Local instruction.\n@AGENTS.md\n`, want, [], undefined, stub);
+    ok(ambiguous.text === undefined && /cannot be told apart/.test(ambiguous.left), "  a moved run and a current one are ambiguous, so neither is touched");
+    const example = `~~~~md\n@AGENTS.md\n~~~\n${run}~~~~\n`;
+    ok(converged("CLAUDE.md", example, want, [], undefined, stub).text === `${example}\n${block}`, "  fenced imports alone give no place to write the part");
+    const mixed = `${run}@core/modules/x.md\n@docs/own.md\nLocal instruction.\n`;
+    const reads = [];
+    const keptMixed = converged("CLAUDE.md", mixed, want, [], undefined, f => { reads.push(f); return stub(f); });
+    ok(keptMixed.text === `@core/modules/x.md\n@docs/own.md\nLocal instruction.\n\n${block}` && reads.length === 3 && new Set(reads).size === 3,
+      "  a mixed run keeps local and unreplaced imports, looking each up only once", JSON.stringify({ keptMixed, reads }));
+    const alternative = "@core/previous.md\n";
+    ok(converged("CLAUDE.md", run + alternative, want, [alternative], () => true, stub).text === `${alternative}\n${block}`,
+      "  a live earlier import next to a moved path stays where it stood");
     const stubbed = converged("CLAUDE.md", `# C\n\n@core/modules/claude.md\n@core/modules/x.md\n\n${want.slice(5)}`, want, [], () => true, stub);
     ok(stubbed.text === `# C\n\n@core/modules/x.md\n\n${want.slice(5)}` && /held @core\/modules\/claude\.md outside/.test(stubbed.left ?? ""),
       "  an import of a moved stub whose target the part imports is taken out and named, one whose target it does not, kept (#1272, point 2)", JSON.stringify(stubbed));
@@ -146,6 +159,22 @@ try {
   }
   ok(partIn("@a.md\n\n@b.md\n", new Set(["@a.md", "@b.md"])) === "many" && partIn(`${BEGIN}\n${BEGIN}\n${END}\n`, new Set()) === "many", "  where it cannot tell which run of imports is the core's, it says so, and takes none");
   git(p.dir, "checkout", "-q", "--", ".");
+  // (#2265: the map still identifies the original position even without the earlier kit.)
+  const entries = kits(held(p.dir), null).kit;
+  for (const [to, run, eol] of [
+    ["AGENTS.md", "@core-manifest.md\n@core/floor/security.md\n@core/modules/how-to-work.md\n@core/modules/inbox.md\n@core/modules/work-flow.md\n@core/modules/git.md", "\n"],
+    ["CLAUDE.md", "@AGENTS.md\n@core/modules/claude.md", "\r\n"],
+  ]) {
+    const want = entries.find(([file]) => file === to)[1], block = want.slice(want.indexOf(BEGIN), want.indexOf(END) + END.length);
+    const local = imports => `Before.\n${imports}\nAfter.\n\n\`\`\`md\n${run}\n\`\`\``.replaceAll("\n", eol);
+    write(p.dir, to, local(run));
+    const result = plan(held(p.dir), [[to, want]]);
+    const next = result.write.find(w => w.to === to)?.text;
+    ok(next === local(block), `  ${to}: the new part replaces a moved run in place, keeping local order and examples`, next);
+    write(p.dir, to, next ?? local(run));
+    ok(!plan(held(p.dir), [[to, want]]).write.length, `  ${to}: nothing else to write on a second pass`);
+    git(p.dir, "checkout", "-q", "--", to);
+  }
   // (the trial's case on the core's own stub: CLAUDE.md that imports core/modules/claude.md above the part, which pulls
   // in what the part's core/tools/claude.md is, loses it; core/modules/git.md, whose target CLAUDE.md's part does not
   // import, stays: #1272, point 2)

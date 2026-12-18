@@ -47,21 +47,31 @@ export function marksIn(text) {
   return b >= 0 || e >= 0 ? "many" : null;
 }
 
+// A fenced example neither locates the part nor loses imports to it. Keep the same reader across both sides of a part.
+function liveImports() {
+  let fence = null;
+  return line => {
+    const mark = (fence === null ? /^ {0,3}(`{3,}|~{3,})/u : /^ {0,3}(`{3,}|~{3,})[ \t]*$/u).exec(line)?.[1];
+    if (mark && (fence === null || (mark[0] === fence[0] && mark.length >= fence.length))) fence = fence === null ? mark : null;
+    return fence === null && imports(line);
+  };
+}
+
 // Where the core's part stands in a rule file's text: { at, end } (end past its last line, its line end kept outside),
 // null where it has none, or "many" where it cannot be told which run of import lines it is. `kitLines` are the lines
-// every kit's part holds.
-export function partIn(text, kitLines) {
+// the known kits hold. Without the old kit, take a run only if cleanup would already remove every line (#2265).
+export function partIn(text, kitLines, replaced = () => false) {
   const marks = marksIn(text);
   if (marks !== null) return marks;
-  const lines = text.split("\n"), runs = [];
+  const lines = text.split("\n"), runs = [], live = liveImports();
   let offset = 0, run = null;
   lines.forEach((l, i) => {
     const bare = l.replace(/\r$/u, "");
-    if (imports(bare)) { run ??= { at: offset, lines: [] }; run.lines.push(bare); run.end = offset + bare.length; } else if (run) { runs.push(run); run = null; }
+    if (live(bare)) { run ??= { at: offset, lines: [] }; run.lines.push(bare); run.end = offset + bare.length; } else if (run) { runs.push(run); run = null; }
     offset += l.length + (i < lines.length - 1 ? 1 : 0);
   });
   if (run) runs.push(run);
-  const core = runs.filter(r => r.lines.every(l => kitLines.has(l)));
+  const core = runs.filter(r => r.lines.every(l => kitLines.has(l)) || r.lines.every(replaced));
   return core.length === 1 ? core[0] : core.length ? "many" : null;
 }
 
@@ -111,16 +121,26 @@ function partConverged(now, want, older, there, stub) {
   if (part === null) return {};
   const lines = t => (blockOf(t) ?? t).split("\n").map(l => l.replace(/\r$/u, "")).filter(imports);
   const kitLines = new Set([want, ...older].flatMap(lines)), partLines = new Set(lines(want));
-  const at = partIn(now, kitLines), stubs = new Map();
-  const replaced = l => { if (!stubs.has(l)) { const to = imports(l) ? stub(l.slice(1)) : null; stubs.set(l, !!to?.length && to.every(t => partLines.has(`@${t}`))); } return stubs.get(l); };
+  const seen = new Map();
+  const replaced = line => {
+    if (partLines.has(line)) return true;
+    if (!seen.has(line)) {
+      const file = line.slice(1), missing = kitLines.has(line) && !there(file);
+      const to = missing ? null : stub(file);
+      seen.set(line, missing || (!!to?.length && to.every(t => partLines.has(`@${t}`))));
+    }
+    return seen.get(line);
+  };
+  const at = partIn(now, kitLines, replaced);
   if (at === "many") return { left: "its part of the core cannot be told apart (the core's marks stand more than once or apart, or more than one run of import lines is the kit's): left as it is" };
   const eol = now.includes("\r\n") ? "\r\n" : "\n", block = part.replaceAll("\n", eol), gone = [];
-  // (a line inside a fenced block is an example, never an import: kept; a fence open before the part stays open after it)
-  let fence = null;
+  const live = liveImports();
   const outside = t => t.split("\n").filter(l => {
-    const bare = l.replace(/\r$/u, ""), mark = (fence === null ? /^ {0,3}(`{3,}|~{3,})/u : /^ {0,3}(`{3,}|~{3,}) *$/u).exec(bare)?.[1];
-    if (mark && (fence === null || (mark[0] === fence[0] && mark.length >= fence.length))) { fence = fence === null ? mark : null; return true; }
-    const out = fence === null && (partLines.has(bare) || (kitLines.has(bare) && !there(bare.slice(1))) || replaced(bare)); if (out) gone.push(bare); return !out; }).join("\n");
+    const bare = l.replace(/\r$/u, "");
+    if (!live(bare) || !replaced(bare)) return true;
+    gone.push(bare);
+    return false;
+  }).join("\n");
   const rest = at === null ? outside(now) : null;
   const text = at === null ? `${rest}${rest.endsWith("\n") || rest === "" ? "" : eol}${eol}${block}${eol}` : `${outside(now.slice(0, at.at))}${block}${outside(now.slice(at.end))}`;
   if (text === now) return {};
