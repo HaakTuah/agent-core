@@ -69,7 +69,11 @@ Issue numbers refer to agent-core.
     6. Does any data have two owners?
     7. What ties the code to one platform, and is each tie needed? And where do the tests of the code outside the
        domain `platform` run, and what does that cost beside the cheapest place they could run (#457)?
-    8. What does a reader see that no check does?
+    8. What does a reader see that no check does? Apply "Keep it lean" to existing work,
+       including dependencies, abstractions, workflows, documentation, rules and these audits.
+       Compare what each adds with execution, upkeep, changes elsewhere, coordination and delay.
+       Check actual use outside tests and whether upkeep ran and helped. Look for simpler ways
+       to keep behaviour and protection. Prioritise by cost and risk, never by a removal target.
     9. Which of the project's *descriptions* (its README, its design notes, what it tells a user, the pointers in its
        rule files) no longer say what the code does, each by its document and line and the file or behaviour it no
        longer matches? Each it finds is a task of the cleaning lane, taken at the dose (#563).
@@ -86,14 +90,15 @@ Issue numbers refer to agent-core.
     13. Which interfaces, layers or generics have a single use outside a declared boundary, and which behaviours are
        spread over a chain of classes ("No layer without a second use", "Calls go one way through a hierarchy")?
   - **A limit on its own proposals:** beyond the auditor's, it proposes one too where a finding costs work today.
-  - The audit includes the tests, read by the same reader. The one condition that changes it is that the project
-    names a *mutation tool*. Then the session that takes the audit's task also runs that tool on the whole codebase,
+  - The same reader compares individual test cases (`tasks/tests.md`), even without mutation data.
+    The one condition that changes it is a project naming a *mutation tool*. Then the
+    session that takes the audit's task also runs that tool on the whole codebase,
     outside the suite and on a machine where the project's tests may run
     (floor rule 18), with `core/scripts/strength.mjs --whole`, which writes the tests' strength baseline in the same
     pull request, one that changes no code or test; the reader reads its number beside the last one's
     (`tasks/test-strength.md`, #253). That session runs `core/scripts/test-record.mjs` too, with a whole run's report
     that names every test that caught a fault (for tests run by Node, add `--every` to `stryker.mjs`), and
-    puts its table in the report; the reader decides on each test it proposes (`tasks/tests.md`).
+    puts its table in the report. The reader decides on each proposal.
 
   It does not mean that an audit made before these questions stood is made again: what it left unanswered is answered at the next. Nor does it mean that a dated record is brought up to date
   (`roles/shared/how-to-work.md`, "No description left untrue"), or that a job is added for the ninth. Nor does the

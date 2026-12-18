@@ -1,5 +1,8 @@
 {
   "rule": "tasks/test-runs.md: Each test is measured",
   "holder": "audit",
+  "behind": [238, "#534.18"],
+  "moment": "task",
+  "number": "findings; outcome: robust",
   "noCheck": "A project may have only suite totals. Its repository cannot show which per-test results the audit reader could get from the runner or whether a failure had a real cause."
 }

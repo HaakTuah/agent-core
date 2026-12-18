@@ -241,7 +241,7 @@ function setUp(scratch, { wanted, parts, project, every, report, prefix }) {
 const EMPTY = `${JSON.stringify({ schemaVersion: "1", thresholds: { high: 80, low: 60 }, files: {} })}\n`;
 const rerun = every => `check the working folder and process limits for the dispatcher and its tests, then rerun${every ? " --every before using the test record" : " the mutation command"}`;
 
-// test-record.mjs treats even one named catch as a measurement of the whole suite. Publish the names together,
+// The audit needs all catchers of each fault. Publish the names together,
 // only on completion. Use short ids since the same test may catch thousands of faults.
 export function attributed(result, plan, c = counted(result), left = []) {
   if (Object.keys(c).some(status => !["Killed", ...SURVIVED].includes(status))) return result;
