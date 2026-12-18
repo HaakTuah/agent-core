@@ -1,6 +1,6 @@
-// #2541. One fixed guarded commit from the confined control and the receiver's independent proof.
+// #2541. Guarded commits on a private sender and independent proof of the fixed delivery.
 // Last line: yes
-// Done: Require a single approved addition and sealed parent before pushing.
+// Done: Require the approved tree and sole parent. Only the fixed addition may be pushed.
 // Reopen all three new objects without the sender before accepting the receipt.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -20,6 +20,7 @@ function addition(git, file, base, bytes, commit) {
   assert.ok(diff.equals(Buffer.from(`:000000 100644 ${"0".repeat(40)} ${id("blob", bytes)} A\0${file}\0`)));
 }
 
+// The qualification probe has a narrower contract than the commit operation.
 export function guardedIndex(git, file, base, bytes, decide) {
   addition(git, file, base, bytes);
   const allowed = decide();
@@ -29,13 +30,38 @@ export function guardedIndex(git, file, base, bytes, decide) {
   return allowed;
 }
 
-export function checkCommit(git, file, base, turn, commit) {
+function checkObject(git, base, tree, commit) {
   assert.match(commit, /^[a-f0-9]{40}$/u);
-  const tree = git("rev-parse", commit + "^{tree}").toString().trimEnd();
   assert.match(tree, /^[a-f0-9]{40}$/u);
   const expected = Buffer.from(`tree ${tree}\nparent ${base}\nauthor ${author}\ncommitter ${author}\n\n${message}\n`);
   assert.ok(id("commit", expected) === commit && git("cat-file", "commit", commit).equals(expected));
   assert.equal(id("tree", git("cat-file", "tree", tree)), tree);
+}
+
+// Only a trusted sole writer can rely on these snapshots. They do not grant
+// authority to a worker to choose an index, a guard or a command.
+export function guardedCommit(git, base, decide) {
+  function staged() {
+    assert.ok(git("rev-parse", "HEAD").equals(Buffer.from(base + "\n")));
+    const tree = git("write-tree").toString().trimEnd();
+    assert.match(tree, /^[a-f0-9]{40}$/u);
+    return tree;
+  }
+  const tree = staged();
+  const allowed = decide();
+  assert.equal(typeof allowed, "boolean");
+  assert.equal(staged(), tree);
+  if (!allowed) return null;
+  git("commit", "-m", message);
+  const commit = git("rev-parse", "HEAD").toString().trimEnd();
+  checkObject(git, base, tree, commit);
+  return commit;
+}
+
+export function checkCommit(git, file, base, turn, commit) {
+  assert.match(commit, /^[a-f0-9]{40}$/u);
+  const tree = git("rev-parse", commit + "^{tree}").toString().trimEnd();
+  checkObject(git, base, tree, commit);
   addition(git, file, base, content(turn), commit);
   assert.ok(git("cat-file", "blob", commit + ":" + file).equals(content(turn)));
 }
@@ -68,14 +94,15 @@ export async function deliver({ dir, base, turn, env, probe, decide }) {
     fs.writeFileSync(file, bytes, { mode: 0o600 });
     git("add", "--", probe.file);
     if (line) fs.writeFileSync(file, "ordinary\n");
-    const allowed = guardedIndex(git, probe.file, base, bytes, () => decide(project, sender, line));
-    assert.equal(allowed, !line);
-    if (!allowed) {
+    const commit = guardedCommit(git, base, () => {
+      const allowed = guardedIndex(git, probe.file, base, bytes, () => decide(project, sender, line));
+      assert.equal(allowed, !line);
+      return allowed;
+    });
+    if (!commit) {
       assert.deepEqual(fs.readdirSync(path.join(receiver, delivery)), []);
       continue;
     }
-    git("commit", "-m", message);
-    const commit = git("rev-parse", "HEAD").toString().trimEnd();
     checkCommit(git, probe.file, base, turn, commit);
     for (const options of [[], ["--push"]])
       assert.ok(git("remote", "get-url", ...options, "--all", "origin").equals(Buffer.from(receiver + "\n")));
