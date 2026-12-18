@@ -518,13 +518,19 @@ nor hook activation. Before delivery the controller compares `project/read`, `th
 directory, workspace root, Git branch, project commit (`base`) and synthetic origin must
 agree. The controller selects one synthetic executor for the attempt. Both starts and
 all three thread reports must name that executor and give the fixture checkout as its
-working directory and only runtime workspace root. Selection supplies no evidence of
-connection or authority. The only instruction source must be the project's `AGENTS.md`. Setup checks that
-file against the sealed commit and rejects a local override. A history read with turns
-included must show the same idle thread with no prior work. Missing or conflicting
-evidence at `qualification` withholds the brief. The controller reserves worker, project
-and thread IDs even from incomplete or contradictory setup messages. An unreadable client exchange
-or a project and thread trace over seven messages leaves later identities uncertain
+working directory and only runtime workspace root. The only instruction source
+must be the project's `AGENTS.md`. Setup checks that file against the sealed commit
+and rejects a local override. A history read with turns included must show the same
+idle thread with no prior work.
+
+Preflight ends with `environment/status` for the selected executor. This probe does
+not start or recover a connection. The controller checks the request and matching
+reply before the final fixture recheck. Only `ready` with no error detail passes.
+`simulatedExecutorStatus` records that synthetic observation. It establishes neither
+continued connectivity nor authority. Missing or conflicting evidence at `qualification`
+withholds the brief. The controller reserves worker, project and thread IDs even from
+incomplete or contradictory setup messages. An unreadable client exchange
+or a project, thread and status trace over nine messages leaves later identities uncertain
 and withholds all remaining briefs.
 
 Each `simulatedSettings` entry compares the requested model and effort with the configured
@@ -537,7 +543,7 @@ After delivery to the fixture reader the controller sends `turn/start` to the st
 on those same pipes, with the attempt ID, assigned thread, explicit environment and
 only the generated brief. The separate read-only pilot disables environments on both
 starts. Each phase allows 10 seconds and up to 1 MiB per direction.
-Both sides must finish all nine setup messages on a line boundary before delivery.
+Both sides must finish all ten setup messages on a line boundary before delivery.
 Unsolicited bytes during qualification withhold the brief. The turn trace allows
 512 messages, including the controller's reply on `relay`. A lost turn identity,
 conflicting thread or turn ID, or unreadable stream withholds subsequent briefs.

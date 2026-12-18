@@ -56,7 +56,11 @@ function checkStart(r, cwd, requested) {
   return { requestedModel: requested.model, requestedEffort: requested.effort, ...settings };
 }
 
-export const SETUP_LIMIT = 7;
+export const SETUP_LIMIT = 9;
+
+export function readyEnvironment(result) {
+  return same(result, { status: "ready" }) || same(result, { status: "ready", error: null });
+}
 
 // A rejected exchange can still advertise valid IDs. Collect each role
 // across the stream before checking shape or order. Repetition within a role
@@ -83,7 +87,7 @@ export function reserveSession(messages, worker, reserve) {
 // response must resolve the assignment to the exact independently sealed root.
 // Start/announcement always have empty turns, so also read legacy history.
 export function readSession(messages, { attempt, worker, cwd, gitInfo, requested }) {
-  const [lookup, found, start, reply, announcement, read, history] = messages;
+  const [lookup, found, start, reply, announcement, read, history, probe, status] = messages;
   const project = found.result.project;
   const r = reply.result, thread = r.thread;
   const prefix = attempt + "-" + worker;
@@ -98,5 +102,9 @@ export function readSession(messages, { attempt, worker, cwd, gitInfo, requested
   check(sameServerMessage(announcement, { method: "thread/started", params: { thread } }));
   check(same(read, { id: prefix + "-history", method: "thread/read", params: { threadId: thread.id, includeTurns: true } }));
   check(same(history, { id: read.id, result: { thread } }));
-  return { threadId: thread.id, settings };
+  // The v2 response has no environment ID. Bind both ends of the non-recovering probe.
+  check(same(probe, { id: prefix + "-status", method: "environment/status",
+    params: { environmentId: params.environments[0].environmentId } }));
+  check(same(status, { id: probe.id, result: status.result }) && readyEnvironment(status.result));
+  return { threadId: thread.id, settings, executorStatus: status.result.status };
 }

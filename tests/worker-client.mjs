@@ -1,11 +1,12 @@
 // #2541. Codex app-server v2 preflight. No launcher or assignment here.
 // Last line: yes
 // Done: Require ChatGPT auth, restricted configuration and budget, one fresh thread,
-// and empty integration listings. The workspace trace still needs readSession before delivery.
+// empty listings and a ready workspace executor. Call readSession before workspace delivery.
 import { isDeepStrictEqual as same } from "node:util";
-import { configuredSettings, freshThread, startParams } from "./worker-context.mjs";
+import { configuredSettings, freshThread, readyEnvironment, startParams } from "./worker-context.mjs";
 import { TURN_LIMIT, idle, workspaceParams } from "./worker-turn.mjs";
 
+export const WORKSPACE_MESSAGES = 10; // Per direction during preflight.
 export const budget = { enabled: true, limit_tokens: TURN_LIMIT, enforce_limit: true, prefill_token_weight: 1,
   sampling_token_weight: 1, reminder_at_remaining_tokens: [], reminder_at_context_start: false };
 export const off = ["apps", "multi_agent", "multi_agent_v2", "memory_tool", "web_search_request", "plugins",
@@ -46,7 +47,7 @@ export function ambient(method, params) {
   return ["account/rateLimits/updated", "remoteControl/status/changed"].includes(method);
 }
 
-// One outstanding request. Keep only project and thread messages for workspace
+// One outstanding request. Keep only project, thread and readiness messages for workspace
 // attribution. Account and configuration replies never leave the client.
 export function preflight(cwd, send, report, workspace = null) {
   let waiting, sequence = 0, thread, announced;
@@ -67,6 +68,7 @@ export function preflight(cwd, send, report, workspace = null) {
     check(waiting && id === waiting.id && r && same(message, { id, result: r }));
     if (workspace && ["mcpServerStatus/list", "hooks/list"].includes(waiting.method))
       check(r.threadId === undefined || r.threadId === thread.id);
+    if (waiting.method === "environment/status") check(readyEnvironment(r));
     if (waiting.tag) session.push(message);
     switch (waiting.method) {
       case "initialize":
@@ -102,11 +104,14 @@ export function preflight(cwd, send, report, workspace = null) {
         const [group] = r.data;
         check(same(announced, thread) && Array.isArray(r.data) && r.data.length === 1 && group.cwd === cwd
           && empty(group.hooks) && empty(group.warnings) && empty(group.errors));
-        waiting = null;
-        return { threadId: thread.id, session, nextId: sequence + 1 };
+        if (workspace) return ask("environment/status", { environmentId: environments[0].environmentId }, "status");
+        break;
       }
+      case "environment/status": break;
       default: throw new Error();
     }
+    waiting = null;
+    return { threadId: thread.id, session, nextId: sequence + 1 };
   }
 
   return function receive(message) {

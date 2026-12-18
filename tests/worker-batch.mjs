@@ -157,6 +157,7 @@ async function exercise(row, f, context, batch, text) {
     // A simulated client cannot attest to its own access or guard enforcement.
     check(same(evidence, { worker, context, session }));
     row.simulatedSettings = settings;
+    row.simulatedExecutorStatus = setupResult.executorStatus;
     if (child) {
       f.verify();
       row.projectVerified = true;
