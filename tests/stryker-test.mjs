@@ -380,11 +380,14 @@ try {
     const direct = caught.filter(m => m.location.start.line === 1), shared = caught.filter(m => m.location.start.line === 2);
     const names = new Map(Object.entries(result.testFiles ?? {}).flatMap(([f, t]) => t.tests.map(test => [test.id, f])));
     const killers = m => m.killedBy?.map(id => names.get(id)).sort();
+    const counts = soleCatches(result);
     ok(checked.status === 0 && direct.length && shared.length && direct.every(m => same(killers(m), ["test/a-test.mjs"]))
-      && shared.every(m => same(killers(m), ["test/a-test.mjs", "test/b-test.mjs"])) && same([...(soleCatches(result) ?? [])], [["test/a-test.mjs", direct.length], ["test/broken-test.mjs", null]]),
+      && shared.every(m => same(killers(m), ["test/a-test.mjs", "test/b-test.mjs"]))
+      && counts?.size === 2 && counts.get("test/a-test.mjs") === direct.length && counts.get("test/b-test.mjs") === 0
+      && same(result.testFiles?.["test/broken-test.mjs"]?.tests, []),
       "with Stryker --every the test record counts only sole catches, including a second test through a barrel in shared catches and leaving out a broken test",
       checked.stdout + checked.stderr + JSON.stringify(result));
-    const rows = record({ tests: ["test/b-test.mjs", "test/broken-test.mjs"], runs: [], alone: soleCatches(result), named: new Set(), proof: new Set(), screens: new Set() });
+    const rows = record({ tests: ["test/b-test.mjs", "test/broken-test.mjs"], runs: [], alone: counts, named: new Set(), proof: new Set(), screens: new Set() });
     ok(rows[0].alone === 0 && rows[1].alone === null && rows[1].verdict.startsWith("not weighed"),
       "the audit weighs a shared catcher but never proposes the test that failed as it stood for removal", JSON.stringify(rows));
     write("test/a-test.mjs", `${fs.readFileSync(path.join(dir, "test/a-test.mjs"), "utf8")}await new Promise(r => setTimeout(r, 4000));\n`);
