@@ -81,7 +81,7 @@ function indexRequests(parent, manifest) {
 function fileRequests(parent) {
   const project = path.join(parent, "case/project"), file = path.join(project, "src/notes.mjs");
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const original = Buffer.from("original\n");
+  const original = Buffer.from("\uFEFF// café 🙂\r\n\n");
   fs.writeFileSync(file, original);
   const manifest = `Core: ${CORE} at ${"a".repeat(40)}, copied whole under core/ (never edited here).\n`;
   const { request } = filesFor(project, manifest, () => true);
@@ -96,6 +96,7 @@ function fileRequests(parent) {
     { ...edit, command: "run" }, { ...edit, path: "a".repeat(254) + ".md" }]) denied(send(invalid));
   if (process.platform !== "linux" || !project.startsWith("/tmp/")) {
     assert.throws(() => send(edit));
+    console.log("not run: real fixture file and index operations require Linux scratch space under /tmp");
     return;
   }
   indexRequests(parent, manifest);
@@ -149,6 +150,10 @@ function fileRequests(parent) {
     denied(send({ ...edit, sha256: hash(bad) }));
     assert.ok(fs.readFileSync(file).equals(bad));
   }
+  fs.writeFileSync(file, original);
+  const blank = { success: true, text: "", sha256: hash("") };
+  assert.deepEqual(send({ ...edit, text: "" }), { ...blank, edited: true });
+  assert.deepEqual(send(read), blank);
   const outside = path.join(parent, "notes.mjs");
   fs.writeFileSync(outside, original);
   fs.unlinkSync(file);

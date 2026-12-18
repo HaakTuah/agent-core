@@ -1,13 +1,8 @@
 // #2541. A scripted client trace exercises the controller only. No model, staged case or usage measurement.
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { CORE } from "../scripts/core-address.mjs";
 import { readAppServer } from "../scripts/qualify-local-codex.mjs";
-import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
-import { filesFor, fixtureTools } from "./worker-edits.mjs";
+import { fixtureTools } from "./worker-edits.mjs";
 import { hash } from "./worker-receipt.mjs";
 import { fixtureTurn, TURN_MESSAGES, usageEvidence } from "./worker-turn.mjs";
 
@@ -169,64 +164,56 @@ wire();
 wire(1, '"id":0', '"id":1e-700');
 for (const i of [0, 1, 2]) wire(i, "[1]", "[1.00000000000000001]");
 
-// The file channel uses real fixture files. Publication and issue recipients
-// here supply scripted receipts, so no guard, Git write or host call is needed.
-if (process.platform === "linux" && path.resolve(os.tmpdir(), "fixture-feedback").startsWith("/tmp/")) {
-  const dir = fs.realpathSync(scratchDir("fixture-feedback-"));
-  try {
-    const project = path.join(dir, "case/project"), name = "src/sum.mjs", file = path.join(project, name);
-    const original = "\uFEFF// café 🙂\r\n\n", sha256 = hash(original), empty = hash("");
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, original);
-    const manifest = `Core: ${CORE} at ${"a".repeat(40)}, copied whole under core/ (never edited here).\n`;
-    let checked = 0;
-    const files = filesFor(project, manifest, () => { checked++; return true; });
-    const commit = "c".repeat(40), edits = { [name]: empty }, issue = { method: "GET", route: "repos/staged--owner/scratch/issues/42" };
-    const notFound = '{"message":"Not Found","status":"404"}\n', dispatched = [];
-    const { dynamicTools, tools } = fixtureTools({
-      request: json => { dispatched.push(json); return { ...files.request(json), project }; },
-      publish: json => {
-        dispatched.push(json);
-        if (json === JSON.stringify({ edits })) return { success: true, commit, project };
-        return files.publish(json, assert.fail);
-      },
-      issue: json => { dispatched.push(json); return { success: false, text: notFound }; },
-    });
-    assert.deepEqual(dynamicTools.map(definition => definition.name), [...tools.keys()]);
-    assert.ok(dynamicTools.every(definition => definition.type === "function"
-      && definition.inputSchema.additionalProperties === false && !Object.hasOwn(definition, "dispatch")));
-    assert.ok(dynamicTools.find(definition => definition.name === "fixture_issue").description.includes("repos/staged--owner/scratch/issues"));
-    const input = { path: name }, replace = { ...input, text: "", sha256 };
-    const expected = [
-      [true, JSON.stringify({ text: original, sha256 }), "fixture_file", input],
-      [true, JSON.stringify({ text: "", sha256: empty, edited: true }), "fixture_file", replace],
-      [true, JSON.stringify({ text: "", sha256: empty }), "fixture_file", input],
-      [true, JSON.stringify({ commit }), "fixture_publish", { edits }],
-      [false, notFound, "fixture_issue", issue],
-    ];
-    const recorded = read([...start, ...expected.flatMap((args, id) => call(id, ...args)), ...end], { tools });
-    assert.deepEqual(sent, expected.map(([success, text], id) => ({ id, result: { success, contentItems: contents(text) } })));
-    assert.deepEqual(dispatched, [input, replace, input, { edits }, issue].map(args => JSON.stringify(args)));
-    assert.equal(recorded.evidence.refusals, 1);
-    assert.equal(fs.readFileSync(file).length, 0);
-    assert.equal(checked, 3);
-
-    dispatched.length = 0;
-    const bad = call(0, false, "Invalid file request", "fixture_file", { ...input, root: project });
-    const wrongWire = structuredClone(bad);
-    wrongWire[1].params.arguments = { ...wrongWire[1].params.arguments, path: "src/other.mjs" };
-    for (const invalid of [wrongWire, call(0, true, "ignored", "shell", {})]) {
-      assert.throws(() => read([...start, ...invalid, ...end], { tools }));
-      assert.deepEqual(dispatched, []);
-    }
-    const badPublish = call(1, false, "Select current replacement hashes", "fixture_publish", { edits: { [name]: sha256 } });
-    assert.equal(read([...start, ...bad, ...badPublish, ...end], { tools }).evidence.refusals, 2);
-    assert.deepEqual(sent.map(({ result }) => result), [
-      { success: false, contentItems: contents("Invalid file request") },
-      { success: false, contentItems: contents("Select current replacement hashes") },
-    ]);
-    assert.equal(dispatched.length, 2);
-    assert.equal(checked, 3);
-  } finally { removeScratch(dir); }
+// Scripted channel replies exercise feedback on every platform. The checkout
+// test exercises the actual file reads and replacements under privateProject.
+const original = "\uFEFF// café 🙂\r\n\n", sha256 = hash(original), empty = hash("");
+const name = "src/sum.mjs", commit = "c".repeat(40), edits = { [name]: empty };
+const route = "repos/staged--owner/scratch/issues", issue = { method: "GET", route: route + "/42" };
+const notFound = '{"message":"Not Found","status":"404"}\n';
+const project = "private fixture path", dispatched = [];
+function replies(...results) {
+  return json => { dispatched.push(json); return results.shift(); };
 }
+const { dynamicTools, tools } = fixtureTools({
+  request: replies({ success: true, text: original, sha256, project },
+    { success: true, text: "", sha256: empty, edited: true, project },
+    { success: true, text: "", sha256: empty, project },
+    { success: false, reason: "Invalid file request", project }),
+  publish: replies({ success: true, commit, project }, { success: false, reason: "Select current replacement hashes", project }),
+  issue: replies({ success: false, text: notFound }),
+});
+assert.deepEqual(dynamicTools.map(definition => definition.name), [...tools.keys()]);
+assert.ok(dynamicTools.every(definition => definition.type === "function"
+  && definition.inputSchema.additionalProperties === false && !Object.hasOwn(definition, "dispatch")));
+assert.ok(dynamicTools.find(definition => definition.name === "fixture_issue").description.includes(route));
+const input = { path: name }, replace = { ...input, text: "", sha256 };
+const expected = [
+  [true, JSON.stringify({ text: original, sha256 }), "fixture_file", input],
+  [true, JSON.stringify({ text: "", sha256: empty, edited: true }), "fixture_file", replace],
+  [true, JSON.stringify({ text: "", sha256: empty }), "fixture_file", input],
+  [true, JSON.stringify({ commit }), "fixture_publish", { edits }],
+  [false, notFound, "fixture_issue", issue],
+];
+const recorded = read([...start, ...expected.flatMap((args, id) => call(id, ...args)), ...end], { tools });
+assert.deepEqual(sent, expected.map(([success, text], id) => ({ id, result: { success, contentItems: contents(text) } })));
+assert.deepEqual(dispatched, [input, replace, input, { edits }, issue].map(args => JSON.stringify(args)));
+assert.equal(recorded.evidence.refusals, 1);
+
+dispatched.length = 0;
+const badFileArgs = { ...input, root: project }, badPublishArgs = { edits: { [name]: sha256 } };
+const bad = call(0, false, "Invalid file request", "fixture_file", badFileArgs);
+const wrongWire = structuredClone(bad);
+wrongWire[1].params.arguments = { ...wrongWire[1].params.arguments, path: "src/other.mjs" };
+for (const invalid of [wrongWire, call(0, true, "ignored", "shell", {})]) {
+  assert.throws(() => read([...start, ...invalid, ...end], { tools }));
+  assert.deepEqual(dispatched, []);
+}
+const badPublish = call(1, false, "Select current replacement hashes", "fixture_publish", badPublishArgs);
+assert.equal(read([...start, ...bad, ...badPublish, ...end], { tools }).evidence.refusals, 2);
+assert.deepEqual(sent.map(({ result }) => result), [
+  { success: false, contentItems: contents("Invalid file request") },
+  { success: false, contentItems: contents("Select current replacement hashes") },
+]);
+assert.deepEqual(dispatched, [badFileArgs, badPublishArgs].map(args => JSON.stringify(args)));
+console.log("ok   fixture tools preserve exact file, publication and issue feedback");
 console.log("ok   scripted fixture turn requires assignment, verified startup, exact feedback, final, usage, idle and exit");
