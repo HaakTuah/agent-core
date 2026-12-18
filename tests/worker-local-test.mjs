@@ -9,7 +9,7 @@ import { mock } from "node:test";
 import { openFixture } from "./worker-fixture.mjs";
 import { requested, standIn } from "./worker-peer.mjs";
 import { daemon, observeLauncher } from "./worker-scope.mjs";
-import { localDiscovery, projectOnRead, routineModel, transport } from "./worker-transport.mjs";
+import { discover, localDiscovery, projectOnRead, routineModel, transport } from "./worker-transport.mjs";
 
 {
   const reply = standIn({ project: "/project", attempt: randomUUID() }, requested);
@@ -35,6 +35,37 @@ import { localDiscovery, projectOnRead, routineModel, transport } from "./worker
     { supportedReasoningEfforts: [{ reasoningEffort: "medium" }] }])
     assert.throws(() => select({ ...entry, ...change }));
   console.log("ok   require one listed default Sol with high support");
+
+  const cwd = "/tmp/case/project", attempt = randomUUID();
+  const reply = standIn({ project: cwd, attempt }, requested);
+  const { config } = reply({ id: 1, method: "config/read" }).messages[0].result;
+  const filesystem = { glob_scan_max_depth: null, [cwd]: "read" };
+  const fixture = { description: null, extends: null, workspace_roots: null, filesystem, network: null, credentials: null };
+  const settings = { ...config, shell_environment_policy: { inherit: "none" },
+    features: { ...config.features, shell_tool: false, view_image: false, goals: false },
+    agents: { enabled: false }, projects: { [cwd]: { trust_level: "trusted" } },
+    default_permissions: "fixture", permissions: { fixture } };
+  function read(change, allowed = false) {
+    const sent = [];
+    const { receive } = discover({ cwd, attempt, send: request => sent.push(request.method) });
+    receive({ id: 0, result: { data: [entry], nextCursor: null } });
+    const deliver = () => receive({ id: 1, result: { config: { ...settings, ...change } } });
+    if (allowed) deliver();
+    else assert.throws(deliver, undefined, JSON.stringify(change));
+    assert.deepEqual(sent, allowed ? ["model/list", "config/read", "project/create"] : ["model/list", "config/read"]);
+  }
+  read({}, true);
+  read({ default_permissions: null });
+  read({ default_permissions: "other" });
+  read({ permissions: null });
+  read({ permissions: { fixture, other: fixture } });
+  for (const change of [
+    { extends: ":read-only" }, { workspace_roots: [cwd] }, { network: { enabled: true } }, { credentials: {} },
+    { filesystem: null }, { filesystem: { glob_scan_max_depth: null } }, { filesystem: { ...filesystem, glob_scan_max_depth: 1 } },
+    { filesystem: { ...filesystem, [cwd]: "write" } }, { filesystem: { ...filesystem, "/tmp": "read" } },
+    { filesystem: { ...filesystem, "/tmp/other": "write" } }, { filesystem: { glob_scan_max_depth: null, "/tmp": "read" } },
+  ]) read({ permissions: { fixture: { ...fixture, ...change } } });
+  console.log("ok   only the exact read-only project profile permits discovery to create a project");
 }
 
 if (process.platform === "linux") {
