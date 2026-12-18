@@ -106,14 +106,36 @@ async function withheld(wire, last) {
   assert.ok(report.rows.every(r => r.stage === "qualification" && !r.simulatedSettings && !r.simulatedExecutorStatus));
   if (last) assert.ok(sent.every(request => methods.indexOf(request.method) <= methods.indexOf(last)));
 }
+
+// Isolated setup faults must stop at the mutated reply, with or without the relay tool.
+async function refusedSetup(wire, last) {
+  for (const name of ["watcher", "relay"]) {
+    const project = path.join(os.tmpdir(), privateText + "-" + name, "project");
+    const sent = [];
+    let pipes;
+    const worker = simulatedWorker({ name, attempt: "once", project, base: source }, null, (request, data, pair) => {
+      sent.push(request.method);
+      pipes = pair;
+      return wire(request.method, data);
+    });
+    try {
+      assert.equal((await worker.inspect()).session, null);
+      assert.deepEqual(sent, methods.slice(0, methods.indexOf(last) + 1));
+      assert.throws(() => worker.run(privateText));
+    } finally {
+      assert.equal(await worker.dispose(), true);
+    }
+    assert.ok(pipes.stdin.destroyed && pipes.stdout.destroyed);
+  }
+}
 for (const method of methods.filter(m => m !== "initialized")) {
   await withheld((name, data) => name === method ? "" : data, method);
   for (const fields of [{ id: "another" }, { error: { message: privateText } }])
-    await withheld(modify(method, (_, messages) => Object.assign(messages.find(m => m.id !== undefined), fields)), method);
+    await refusedSetup(modify(method, (_, messages) => Object.assign(messages.find(m => m.id !== undefined), fields)), method);
 }
 for (const change of [
   r => { r.account.type = "apiKey"; }, r => { r.requiresOpenaiAuth = false; }, r => { r.account = null; },
-]) await withheld(modify("account/read", change), "account/read");
+]) await refusedSetup(modify("account/read", change), "account/read");
 for (const change of [
   c => { c.features.shell_tool = false; }, c => { delete c.features.apps; },
   c => { c.features.rollout_budget.enforce_limit = false; }, c => { c.features.rollout_budget.limit_tokens++; },
@@ -121,7 +143,7 @@ for (const change of [
   c => { c.forced_login_method = "api"; }, c => { c.model_provider = privateText; }, c => { c.instructions = privateText; },
   c => { c.mcp_servers = { extra: {} }; }, c => { c.hooks = [privateText]; },
   c => { c.chatgpt_base_url = "https://example.invalid"; },
-]) await withheld(modify("config/read", r => change(r.config)), "config/read");
+]) await refusedSetup(modify("config/read", r => change(r.config)), "config/read");
 for (const change of [
   (_, messages) => messages.shift(), (_, messages) => messages.pop(), (_, messages) => messages.unshift(messages[0]),
   (_, [notice]) => { notice.params.changeType = "updated"; }, (_, [notice]) => { notice.params.projectId = privateText; },
@@ -130,9 +152,9 @@ for (const change of [
   r => { r.project.name = privateText; }, r => { r.project.metadata = { privateText }; },
   r => { r.project.recencyAt = 1; }, r => { r.project.updatedAt++; },
   r => { r.project.createdAt = r.project.updatedAt = -1; },
-]) await withheld(modify("project/create", change), "project/create");
+]) await refusedSetup(modify("project/create", change), "project/create");
 for (const id of ["", "x".repeat(129), "../other", "<tag>", -1, [privateText]])
-  await withheld(modify("project/create", (r, [notice]) => { r.project.id = notice.params.projectId = id; }), "project/create");
+  await refusedSetup(modify("project/create", (r, [notice]) => { r.project.id = notice.params.projectId = id; }), "project/create");
 for (const change of [
   r => { r.project.roots[0].path = "../other"; }, r => { r.project.id = privateText; },
   r => { r.project.createdAt = r.project.updatedAt = 2; },
@@ -161,11 +183,11 @@ for (const method of ["mcpServerStatus/list", "hooks/list"]) {
   assert.equal(listed.report.counts.observed, 19);
 }
 for (const change of [r => { r.nextCursor = "more"; }, r => { r.data = [{}]; }])
-  await withheld(modify("mcpServerStatus/list", change), "mcpServerStatus/list");
+  await refusedSetup(modify("mcpServerStatus/list", change), "mcpServerStatus/list");
 for (const change of [
   r => { r.data[0].hooks.push({}); }, r => { r.data[0].warnings.push(privateText); },
   r => { r.data[0].errors.push(privateText); }, r => { r.data[0].cwd = "<tag>"; },
-]) await withheld(modify("hooks/list", change));
+]) await refusedSetup(modify("hooks/list", change), "hooks/list");
 for (const bad of ["x".repeat(MIB + 1), '{"id":1,"id":1}\n', '{"jsonrpc":"3.0"}\n'])
   await withheld((method, data) => method === "initialize" ? bad + data : data, "initialize");
 for (const tail of ["unfinished", '{"method":"remoteControl/status/changed","params":{}}\n', Buffer.of(0xff)])

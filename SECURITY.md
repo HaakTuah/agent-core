@@ -403,6 +403,16 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      8192 directory entries across 8 levels below the root.
      hostile tests: `tests/worker-transport-test.mjs`, `tests/worker-tree-test.mjs`,
      `tests/worker-reads-test.mjs`, `tests/worker-guard-test.mjs`.
+   - offline native executor check (`tests/worker-executor.mjs`, `tests/worker-scope.mjs`).
+     Only a fixed loopback endpoint in a new network namespace. Require an exact listener
+     announcement, disabled remote control, pilot restrictions and configured 20,000-token
+     budget via config/read, one direct ephemeral start, matching project,
+     checkout and instruction source, ready status and empty final scope. Refuse conflicting
+     Git metadata. No server URL, identifier or error text in reports. limits: app-server v2, 16
+     inbound JSON messages, 10 outbound messages, 1 MiB inbound, 21 listener bytes, 2 JSON
+     messages and 1 MiB per supervisor or launcher output, 3 process snapshots per launch
+     plus 1 after fixture setup, 4096 bytes per Git result in the fixture, 25 seconds.
+     hostile tests: `tests/worker-executor-test.mjs`, `tests/worker-transport-test.mjs`.
    - a GitHub Actions jobs export supplied on standard input (`scripts/ci-observations.mjs`). Numeric job, run and
      attempt IDs, commit hashes, final conclusions and timestamps supply observations. Job names, commands, paths and
      runner details are ignored. limits: 64 MiB across all the pages, 200 JSON nesting levels, no network requests. hostile tests:
