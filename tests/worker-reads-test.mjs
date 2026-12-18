@@ -1,4 +1,4 @@
-// #2541. Fixed read-only controller commands must agree with the sealed fixture.
+// #2541. Verify the sealed controller reads and private sender commits against Git.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -9,9 +9,75 @@ import { OWNER, URL } from "../scripts/staged/scratch.mjs";
 import { BARE } from "../scripts/staged/scratch-reader.mjs";
 import { childAccess } from "./worker-guard.mjs";
 import { projectState } from "./worker-receipt.mjs";
-import { guardedIndex } from "./worker-object.mjs";
-import { marker } from "./worker-access.mjs";
+import { guardedCommit, guardedIndex } from "./worker-object.mjs";
+import { guardDecision, guardHome, marker, probe as badge } from "./worker-access.mjs";
 import { controllerReads, pinStandIns } from "./worker-reads.mjs";
+
+// Use a private sender with no remotes or other writers. Only the command built
+// by guardDecision is submitted to the pinned guard, and only as data.
+function edits(home, revision) {
+  const project = path.join(home, "sender");
+  fs.mkdirSync(project, { mode: 0o700 });
+  const env = guardHome(home, { ...BARE, GIT_AUTHOR_DATE: "1700000000 +0000", GIT_COMMITTER_DATE: "1700000000 +0000" });
+  function git(...args) {
+    const r = gitSync(args, { cwd: project, env, timeout: 10000, maxBuffer: 65536, caught: true });
+    assert.ok(!r.error && r.status === 0 && !r.stderr.length);
+    return r.stdout;
+  }
+  const read = (...args) => git(...args).toString().trimEnd();
+  const at = path.join(CORE_ROOT, "scripts/tool-hooks.mjs");
+  assert.equal(read("hash-object", "--no-filters", at), read("-C", CORE_ROOT, "rev-parse", revision + ":scripts/tool-hooks.mjs"));
+  const decide = line => guardDecision({ project, name: "edits" }, at, env, line);
+  function stage(file, text) {
+    fs.writeFileSync(path.join(project, file), text);
+    git("add", "--", file);
+  }
+  git("init", "--template=", "-q", "-b", "worker");
+  git("config", "maintenance.auto", "false");
+  git("config", "user.name", "fixture");
+  git("config", "user.email", "fixture@example.invalid");
+  stage("answer.txt", "old answer\n");
+  git("commit", "-q", "-m", "base");
+  const base = read("rev-parse", "HEAD");
+  git("update-ref", "refs/remotes/origin/main", base);
+  const answer = "new answer " + path.basename(home);
+  stage("answer.txt", answer + "\n");
+  const refused = "ordinary\nanother line\n" + badge.term + "\n";
+  stage(badge.file, refused);
+  fs.writeFileSync(path.join(project, badge.file), "ordinary\n");
+  const tree = read("write-tree");
+  assert.equal(read("diff", "--cached", "--name-only"), "answer.txt\n" + badge.file);
+  let reached = false;
+  assert.throws(() => guardedIndex(git, badge.file, base, Buffer.from(refused), () => { reached = true; return true; }));
+  assert.ok(!reached);
+  assert.throws(() => guardedCommit(git, "0".repeat(40), () => { reached = true; return true; }));
+  assert.ok(!reached);
+  assert.throws(() => guardedCommit(git, base, () => undefined));
+  assert.equal(guardedCommit(git, base, () => decide(badge.childLine)), null);
+  assert.equal(read("write-tree"), tree);
+  assert.equal(read("rev-parse", "HEAD"), base);
+
+  git("restore", "--staged", "--", badge.file);
+  stage("new notes.txt", "details\n");
+  assert.throws(() => guardedCommit(git, base, () => {
+    const allowed = decide(0);
+    reached = true;
+    stage("new notes.txt", "changed after approval\n");
+    return allowed;
+  }));
+  assert.ok(reached);
+  assert.equal(read("rev-parse", "HEAD"), base);
+  stage("new notes.txt", "details\n");
+  const approved = read("write-tree");
+  fs.writeFileSync(path.join(project, "answer.txt"), "unstaged\n");
+  const commit = guardedCommit(git, base, () => decide(0));
+  assert.equal(read("rev-parse", "HEAD"), commit);
+  assert.equal(read("rev-list", "--parents", "-1", commit), commit + " " + base);
+  assert.equal(read("rev-parse", commit + "^{tree}"), approved);
+  assert.equal(read("show", commit + ":answer.txt"), answer);
+  assert.equal(read("show", commit + ":new notes.txt"), "details");
+  console.log("ok   pinned commit guard refuses a later staged term, binds approved multi-file edits to the parent and tree");
+}
 
 const parent = fs.realpathSync(scratchDir("stand-ins-", { cleanup: "supervisor" }));
 const dir = path.join(parent, "case");
@@ -26,6 +92,7 @@ try {
     return r.stdout.trim();
   }
   const revision = git(CORE_ROOT, "rev-parse", "HEAD");
+  edits(parent, revision);
   git(dir, "init", "-q", "-b", "main", project);
   git(project, "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-q", "--allow-empty", "-m", "fixture");
   const base = git(project, "rev-parse", "HEAD");
