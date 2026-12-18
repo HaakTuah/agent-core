@@ -10,7 +10,7 @@ import { alongside } from "../scripts/licences.mjs";
 import { namedBase, run } from "../scripts/lookup.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
-import { INVENTED_SUM, NOW, asked, get, tgz } from "../scripts/lookup-stage.mjs";
+import { INVENTED_SUM, NOW, asked, get, tgz } from "./lookup-stage.mjs";
 
 let failed = 0, r;
 const ok = (cond, what) => { if (!cond) { failed++; console.error(`FAIL ${what}`); } };

@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { RUNS, RUNS_TOO } from "../scripts/runs-by-itself.mjs";
-import { BASE, edit } from "../scripts/comment-only-stage.mjs";
+import { BASE, edit } from "./comment-only-stage.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;

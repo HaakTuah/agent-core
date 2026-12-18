@@ -6,7 +6,7 @@
 // tests/lookup-pypi-test.mjs
 import { lookUp, newPackages, YOUNG } from "../scripts/lookup.mjs";
 import { pep440, pypiFacts, pypiHashes, pypiPackages } from "../scripts/lookup-pypi.mjs";
-import { NOW, ago } from "../scripts/lookup-stage.mjs";
+import { NOW, ago } from "./lookup-stage.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { quick } from "../scripts/hostile.mjs";
 
