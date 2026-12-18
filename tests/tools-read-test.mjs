@@ -81,6 +81,12 @@ ok(/owner's explicit choice of tool or pace/.test(out) && /eligible builders/.te
   "the owner can choose an eligible builder, and only ties on cost use the project order or past builds by default", out);
 ok(/past reviews do not establish current access/iu.test(out) && !/counts as available/iu.test(out) && /one provider/i.test(out),
   "even a named bot and a recorded direct reviewer supply history alone, never current access", out);
+const decision = out.split("\n").at(-1);
+ok(decision === said("o/r", [], tally([])).split("\n").at(-1)
+  && /each duty.*least expected cost.*full quality/iu.test(decision)
+  && /supervision.*coordination.*rework/iu.test(decision)
+  && /one accountable orchestrator/iu.test(decision) && /never downgrade.*quota alone/iu.test(decision),
+  "past use leaves the same per-duty cost and quality decision as an empty history, with one coordinator and no quota downgrade", decision);
 ok(!said("o/r", [{ number: 1 }], { builders: [["x\n::error::y", 1]], reviewers: [] }).includes("\n::"), "a name read from the record never starts a line of the log");
 
 // page by page: closed pull requests updated lately but never merged fill the first page, and the merges stand after it

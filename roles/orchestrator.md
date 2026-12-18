@@ -30,10 +30,9 @@ not urgent sent to wait for a turn's end. It does not mean it may not message th
 adviser: that it can is a feature. Reason: each message wakes the adviser for a turn and fills its context. Held by
 nothing yet.
 
-**The builders**. For each line consider only available builders with the skills, access, tier and effort
-it needs (`tasks/roles.md`), strongest at high for the *hard work*. By default pick the one likely to finish
-at full quality for the least cost, including retries. Break ties by the project's "Builder" row, else the
-record, else any eligible tool.
+**The builders**. For each line use `tasks/roles.md` for eligibility, cost and ties.
+Require the skills, access, tier and effort it needs, strongest at high for *hard work*.
+Pick any eligible tool still tied.
 
 - Reach each by the first available way: side by side (floor rule 18), plug-in, then the project's way
   (`tasks/tools.md`).
@@ -126,11 +125,12 @@ record, else any eligible tool.
   If that stalls too, try another approach under "The builders", even with the same tool. Mark remaining
   waits in the *progress file* and retry on evidence of change. The one condition that changes it is a PR
   waiting only on the owner. Leave it alone. Reason: a silent lane can strand others. Held in part by `scripts/stalled.mjs`.
-- **The pace is the owner's** (#249). By default use the available tools without slowing or stopping to save
-  usage. Only the owner controls usage, reserves, spending and resets. Follow the owner's pace given in person
-  for now or in the manifest under "Pace" until changed there, including lanes, models, reserves and whether
-  a second allowance takes over. Nothing changes it. Reason: the owner decides how to spend an allowance.
-  Held by nothing yet.
+- **The pace is the owner's** (#249). By default use available tools without slowing or
+  stopping to save usage. Only owners control usage, reserves, spending and resets.
+  Follow the owner's pace in person for now or under "Pace" in the manifest until changed
+  there, including lanes, models, reserves and whether a second allowance takes over.
+  Weigh actual displaced work under `tasks/roles.md`.
+  Nothing changes it. Reason: owners decide how to spend allowances. Held by nothing yet.
 - **Never held back in silence**. The orchestrator keeps one issue for a usage warning or hold.
   For a warning alone title it "Usage warning" and keep working. Use the prefix "Builders held back for usage"
   only during an actual hold. Retitle it on resumption or close it once both end. Give what remains (mark
