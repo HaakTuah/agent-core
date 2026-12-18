@@ -537,19 +537,16 @@ For each attempt the controller sends `project/create` for the sealed checkout a
 with an idempotency key tied to that attempt and worker. The peer supplies the project
 ID. The creation reply and `project/changed` announcement must agree before lookup.
 Only an unchanged `project/read` lets the controller request a thread with that ID.
-Before delivery the controller compares `project/read`, `thread/start`, `thread/started` and
-`thread/read` with the intended worker, attempt and checkout. The project root, working
-directory, workspace root, Git branch, project commit (`base`) and synthetic origin must
-agree. The controller selects one synthetic executor for the attempt. Both starts and
-all three thread reports must name that executor and give the fixture checkout as its
-working directory and only runtime workspace root. The only instruction source
-must be the project's `AGENTS.md`. Setup checks that file against the sealed commit
-and rejects a local override. A history read with turns included must show the same
-idle thread with no prior work. Empty turns in metadata alone cannot prove that.
-Codex CLI 0.172.0-alpha.2 in a disconnected, disposable test returned the checked
-project ID at ephemeral thread start and in the announcement. Its metadata read
-returned a null project ID. Across separate ephemeral sessions the client refused
-history retrieval and turn listing. The simulation still requires full history.
+The controller establishes freshness through one ephemeral `thread/start` and a matching
+`thread/started` on the new peer's exclusive stream. It rejects resume, fork, attachment,
+prior turns and unexpected events. Both reports and the thread and turn requests must
+select the attempt's executor with the checkout as working directory and sole workspace
+root. Git branch, project commit (`base`) and synthetic origin must match the seal.
+Only the sealed `AGENTS.md` may supply instructions. A local override fails setup.
+
+Empty turns in metadata cannot prove an empty history. In disconnected tests Codex
+CLI 0.172.0-alpha.2 returned the project ID at start and announcement but lost it
+on metadata read. Separate ephemeral sessions refused history retrieval and turn listing.
 
 Preflight ends with `environment/status` for the selected executor. This probe does
 not start or recover a connection. The controller checks the request and matching
@@ -558,7 +555,7 @@ reply before the final fixture recheck. Only `ready` with no error detail passes
 continued connectivity nor authority. Missing or conflicting evidence at `qualification`
 withholds the brief. The controller reserves worker, project and thread IDs even from
 incomplete or contradictory setup messages. An unreadable client exchange
-or a project, thread and status trace over nine messages leaves later identities uncertain
+or a project, thread and status trace over seven messages leaves later identities uncertain
 and withholds all remaining briefs.
 
 Each `simulatedSettings` entry compares the requested model and effort with the configured
@@ -571,7 +568,7 @@ After delivery to the fixture reader the controller sends `turn/start` to the st
 on those same pipes, with the attempt ID, assigned thread, explicit environment and
 only the generated brief. The separate read-only pilot disables environments on both
 starts. Each phase allows 10 seconds and up to 1 MiB per direction.
-Setup must finish on a line boundary after 11 outgoing and 12 incoming messages.
+Setup must finish on a line boundary after 10 outgoing and 11 incoming messages.
 Unsolicited bytes during qualification withhold the brief. The turn trace allows
 512 messages, including the controller's reply on `relay`. A lost turn identity,
 conflicting thread or turn ID, or unreadable stream withholds subsequent briefs.
@@ -721,8 +718,8 @@ and no hooks. With the setting, `hooks/list` on the same thread as the project
 start reported all five commands enabled and untrusted, now required.
 The bubblewrap sandboxing warning remained. The thread source can differ from
 the simulation's. No sign-in, briefing, tool action or model turn. No proof of
-hook execution, tool confinement, effective settings or history. The simulation's
-history gate and all qualification and release holds stand.
+hook execution, tool confinement, effective settings or history. All qualification
+and release holds stand.
 
 The controller must exit cleanly on EOF with its process tree empty. The listener
 ends by namespace teardown. The parent checks membership before teardown and

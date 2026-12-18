@@ -53,6 +53,7 @@ export function standIn({ project: cwd, base, attempt }, requested) {
     gitInfo: { sha: base, branch: "main", originUrl: URL }, status: { type: "idle" }, turns: [],
     environments: workspaceParams(cwd, attempt).environments,
     ephemeral: true, historyMode: "legacy", canAcceptDirectInput: true, source: "appServer",
+    path: null, originator: "fixture_qualification", threadSource: null, agentNickname: null, agentRole: null,
     forkedFromId: null, parentThreadId: null, attachedToThreadId: null, preview: "", createdAt: 1, updatedAt: 1,
   };
   const start = {
@@ -67,7 +68,7 @@ export function standIn({ project: cwd, base, attempt }, requested) {
       userAgent: "fixture_qualification/0.0.0", codexHome: path.join(cwd, ".synthetic") },
     "account/read": { account: { type: "chatgpt", email: null, planType: "unknown" }, requiresOpenaiAuth: true },
     "config/read": { origins: {}, config: { web_search: "disabled", features: { ...features, shell_tool: true, rollout_budget: budget } } },
-    "project/create": { project }, "project/read": { project }, "thread/start": start, "thread/read": { thread },
+    "project/create": { project }, "project/read": { project }, "thread/start": start,
     "mcpServerStatus/list": { data: [], nextCursor: null },
     "hooks/list": { data: [{ cwd, errors: [], warnings: [], hooks: [] }] },
     "environment/status": { status: "ready" },

@@ -16,8 +16,8 @@
   The controller and fixed reader compare kit files and expected absence before delivery.
   The offline stand-in answers the pilot’s preflight for authentication, configuration, budget and
   integrations with simulated workspace settings and no tool activation. Before delivery
-  the simulation compares project and thread responses, settings and history to the fixture.
-  The batch binds both starts and thread reports to one synthetic executor and the fixture
+  the simulation shares the native check for one direct ephemeral start. It binds
+  the project, thread, simulated settings and turn to one synthetic executor and fixture
   root. Its final preflight probe requires a matching `ready` reply to `environment/status`
   without starting or recovering a connection. The pilot disables environments.
   Both keep effective execution settings unknown.
