@@ -70,8 +70,8 @@ export function splitReferences(file, text, copy, moves, cache) {
   if (text.length > MIB) return t => t;
   const old = Object.keys(moves).filter(k => splitMove(moves[k]) && text.includes(copy + k));
   if (!old.length || Buffer.byteLength(text) > MIB) return t => t;
-  const imports = new Map(), lines = new Set(), visible = live(text).split("\n");
-  if (visible.length !== text.split("\n").length) return t => t;
+  const imports = new Map(), lines = new Set(), visible = live(text, { writing: true })?.split("\n");
+  if (visible?.length !== text.split("\n").length) return t => t;
   for (const entry of MARKDOWN.test(file) ? ENTRY : []) {
     // Only live imports count. A target in a fenced example or an HTML comment is no substitute.
     const pulled = entry.pulls(text);

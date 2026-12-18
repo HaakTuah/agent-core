@@ -79,6 +79,23 @@ writeMoved(project(dir), new Set());
 ok(read("AGENTS.md") === expected["AGENTS.md"] + longFence
   && !wordsKept(reads(`@${oldTests}\n${longFence}`), reads("@core/tasks/tests.md\n@core/tasks/test-runs.md\n" + longFence)),
   "a shorter fence inside an example cannot supply any of a live import's reading", read("AGENTS.md"));
+// Kiro and Antigravity follow imports within a line. Identical indentation can mark a code block
+// or a paragraph inside a list. Only the latter can supply an existing destination.
+for (const file of [".kiro/steering/own.md", ".agents/rules/own.md"]) {
+  const [first, second, last] = expected[file].split("\n"), two = `${first}\n${second}\n`;
+  const examples = [
+    `1.  Example:\n\n    ~~~\n    ${last}\n    ~~~`, `> ~~~\n> ${last}\n> ~~~`,
+    `Example:\n\n    ${last}`, `~~~~\n~~~\n${last}\n~~~~`,
+  ];
+  for (const [i, context] of [...examples, `1.  Live:\n\n    ${last}`, `> ${last}`].entries()) {
+    const start = context + "\n\n", original = start + imports[file], example = i < examples.length;
+    put(file, original);
+    writeMoved(project(dir), new Set());
+    ok(read(file) === start + (example ? expected[file] : two)
+      && wordsKept({ [file]: original }, { [file]: start + two }) === !example && !movedPaths(project(dir)),
+      `${file}, context ${i + 1}: all destinations are live once when the step says done`, read(file));
+  }
+}
 const aliases = { "AGENTS.md": "@./core/tasks/test-writing.md\n", ".kiro/steering/own.md": "#[[file:./core/tasks/test-writing.md]]\n",
   ".agents/rules/own.md": "@[writing](../.././core/tasks/test-writing.md)\n" };
 for (const [f, line] of Object.entries(aliases)) put(f, line + imports[f]);

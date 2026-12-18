@@ -24,6 +24,7 @@ import path from "node:path";
 import { ownText } from "./own-read.mjs";
 import { ENTRY_FILES, FOLDERS, TOOL_FILES, followLinks, inSubmodule as heldBySubmodule, isFolderHere, isLinkHere, linkTextHere, placeAt, readAt } from "./rule-files.mjs";
 import { asText, leadsOut, seen } from "./guards.mjs";
+import { markdownNow } from "./markdown.mjs";
 import { guard } from "./mend.mjs";
 import { didNotRun, installed, notInstalled, unreached } from "./packages.mjs";
 import { fenced } from "./front-fence.mjs";
@@ -148,9 +149,21 @@ const loadsBy = (text, key, loads, mend) => {
   if (unsure) return ownMend`${UNSURE}${unsure}. Mend: ${own ?? `${line ? keyLine(key) : PLAIN}, and ${mend}`}`;
   return loads(value) ? null : ownMend`its front matter's ${key} is ${value === undefined ? "not set" : JSON.stringify(value)}. Mend: ${mend}`;
 };
-// Keep the original line numbers when leaving out fenced blocks and comments. A closing
-// fence must match the opening kind and be at least as long (guards.mjs, seen).
-export const live = text => seen(String(text).replace(/\r\n?|[\u2028\u2029]/gu, "\n"));
+// Keep source positions. The Markdown reader tells code from a paragraph at the same
+// indentation inside a list, and follows fences inside lists and quotes. Without that
+// reading the entry check still strips fences at any indent, but a writer must wait.
+export function live(text, { writing = false } = {}) {
+  const source = String(text).replace(/\r\n?|[\u2028\u2029]/gu, "\n");
+  if (!/ {4}|\t|```|~~~/u.test(source)) return seen(source);
+  if (source.length <= BOUND && installed("marked")) {
+    try {
+      const lines = source.split("\n");
+      for (const { i, n } of markdownNow(source).codes) lines.fill("", i, i + n);
+      return seen(lines.join("\n"));
+    } catch { /* a document past the Markdown reader's nesting limit */ }
+  }
+  return writing ? null : seen(source.replace(/^[ \t]+(?=```|~~~)/gmu, ""));
+}
 
 // Each entry file: its tool, the paths it pulls in (each from the root), the line that pulls in one, and why its tool
 // would not load it at every session's start, with the mend (null where it would).
