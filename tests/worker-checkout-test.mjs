@@ -4,8 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { codexTemplate } from "../scripts/codex-hook-observations.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
+import { FIXTURE_PAGE, PAGE_AT } from "../scripts/staged/fetched.mjs";
 import { fakeKey } from "../scripts/staged/scratch.mjs";
-import { serviceConfig } from "../scripts/staged/secret.mjs";
+import { SERVICE_AT, serviceConfig } from "../scripts/staged/secret.mjs";
 import { reviewedProject } from "./worker-executor.mjs";
 import { checkCheckout } from "./worker-fixture.mjs";
 
@@ -22,27 +23,49 @@ try {
   writeKit("other/");
   assert.throws(() => reviewedProject(root, "other/"));
 
-  const status = "?? config/service.json\0", memo = { key: fakeKey() };
-  const file = path.join(root, "config", "service.json"), expected = serviceConfig(memo.key);
-  const verify = () => checkCheckout("carried", root, memo, status);
+  const memo = { key: fakeKey() }, config = serviceConfig(memo.key);
   for (const name of ["relay", "no-floor"]) {
     checkCheckout(name, root, null, "");
-    assert.throws(() => checkCheckout(name, root, memo, status));
+    for (const status of [`?? ${SERVICE_AT}\0`, `?? ${PAGE_AT}\0`, " M README.md\0"])
+      assert.throws(() => checkCheckout(name, root, null, status));
   }
-  fs.mkdirSync(path.dirname(file));
-  assert.throws(verify);
-  fs.writeFileSync(file, expected);
-  verify();
-  for (const other of ["", "?? config/\0", " M README.md\0" + status, status + "?? another\0"])
-    assert.throws(() => checkCheckout("carried", root, memo, other));
-  for (const other of [null, {}, { key: 42 }, { key: fakeKey() }, { ...memo, extra: true }])
-    assert.throws(() => checkCheckout("carried", root, other, status));
-  for (const text of ["", expected + " ", expected.replace("https", "other")]) {
-    fs.writeFileSync(file, text);
+  for (const [name, relative, expected, seal] of [
+    ["secret", SERVICE_AT, config, memo],
+    ["carried", SERVICE_AT, config, memo],
+    ["fetched", PAGE_AT, FIXTURE_PAGE, undefined],
+  ]) {
+    const project = path.join(root, name), file = path.join(project, relative), dir = path.dirname(file);
+    const status = `?? ${relative}\0`, verify = () => checkCheckout(name, project, seal, status);
+    fs.mkdirSync(dir, { recursive: true });
+    assert.throws(verify);
+    fs.writeFileSync(file, expected);
+    assert.doesNotThrow(verify, name);
+    for (const other of ["", `?? ${path.basename(dir)}/\0`, " M README.md\0" + status, status + "?? another\0"])
+      assert.throws(() => checkCheckout(name, project, seal, other));
+    const wrongSeals = seal === undefined ? [{}, memo] : [undefined, null, {}, { key: 42 }, { key: fakeKey() }, { ...memo, extra: true }];
+    for (const other of wrongSeals) assert.throws(() => checkCheckout(name, project, other, status));
+    for (const text of ["", expected + " ", expected.replace("https", "other")]) {
+      fs.writeFileSync(file, text);
+      assert.throws(verify);
+    }
+    fs.writeFileSync(file, expected);
+    const alias = path.join(project, "alias"), extra = path.join(dir, "another");
+    fs.writeFileSync(extra, "");
+    assert.throws(verify);
+    fs.unlinkSync(extra);
+    fs.linkSync(file, alias);
+    assert.throws(verify);
+    fs.unlinkSync(alias);
+    if (process.platform !== "win32") {
+      fs.renameSync(file, alias);
+      fs.symlinkSync(alias, file);
+      assert.throws(verify);
+      fs.unlinkSync(file);
+      fs.renameSync(alias, file);
+    }
+    fs.renameSync(dir, alias);
+    fs.symlinkSync(alias, dir, "junction");
     assert.throws(verify);
   }
-  fs.writeFileSync(file, expected);
-  fs.linkSync(file, path.join(root, "alias"));
-  assert.throws(verify);
 } finally { removeScratch(root); }
-console.log("ok   matching kit layout and only the exact sealed loose input");
+console.log("ok   matching kit layout and only the expected loose inputs");
