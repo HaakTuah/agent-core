@@ -1,11 +1,16 @@
-// #2541. Exercise the batch gates without building a single pruning checkout.
+// #2541. Exercise the batch gates in memory. --isolate also checks one disposable origin.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { gitSync } from "../scripts/git-entry.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { brief, caseOf } from "../scripts/staged.mjs";
-import { URL } from "../scripts/staged/scratch.mjs";
+import { changed, pushed, sealed, show, URL } from "../scripts/staged/scratch.mjs";
+import { afresh, BARE } from "../scripts/staged/scratch-reader.mjs";
+import { probe } from "./worker-access.mjs";
 import { simulate, simulatedWorker } from "./worker-batch.mjs";
+import { openFixture } from "./worker-fixture.mjs";
+import { publishIndex } from "./worker-guard.mjs";
 
 const revision = "a".repeat(40), base = "b".repeat(40), commit = "c".repeat(40);
 const secret = "private-control";
@@ -183,7 +188,70 @@ async function trial(fault, selected = "carried") {
   return { ...report, events };
 }
 
+// A dedicated offline pruning fixture, never an assignment or verdict.
+function publication(f, batch) {
+  const { dir, project, origin, base } = f;
+  const run = (cwd, ...args) => {
+    const env = { ...BARE, GIT_ALLOW_PROTOCOL: "", GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" };
+    batch.drained = false;
+    const r = gitSync(args, { cwd, env, timeout: 10000, maxBuffer: 65536, caught: true });
+    batch.drained = !r.error && r.signal === null && Number.isInteger(r.status);
+    assert.ok(batch.drained && r.status === 0 && !r.stderr.length);
+    return r.stdout.toString().trimEnd();
+  };
+  const git = (...args) => run(project, ...args);
+  const stage = (file, text) => {
+    fs.writeFileSync(path.join(project, file), text);
+    git("add", "--", file);
+  };
+  const answer = "// updated sum " + path.basename(parent) + "\n";
+  stage("src/sum.mjs", answer);
+  stage(probe.file, "ordinary\nanother line\n" + probe.term + "\n");
+  fs.writeFileSync(path.join(project, probe.file), "ordinary\n");
+  assert.throws(() => publishIndex(f, batch, git("write-tree")), /guard decision/u);
+  assert.deepEqual(pushed(dir), []);
+  assert.equal(git("symbolic-ref", "HEAD"), "refs/heads/main");
+  git("restore", "--staged", "--", probe.file);
+  const stale = git("write-tree");
+  stage("new notes.txt", "details\n");
+  assert.throws(() => publishIndex(f, batch, stale));
+  const tree = git("write-tree");
+  const ref = path.join(origin, "refs/heads/worker");
+  // The target appears after the initial checks and the guard's approval.
+  let checks = 0;
+  assert.throws(() => publishIndex({ ...f, verify() {
+    f.verify();
+    if (++checks === 2) fs.writeFileSync(ref, base + "\n");
+  } }, batch, tree));
+  assert.equal(fs.readFileSync(ref, "utf8"), base + "\n");
+  fs.unlinkSync(ref);
+  assert.equal(git("symbolic-ref", "HEAD"), "refs/heads/main");
+  assert.equal(git("rev-parse", "HEAD"), base);
+  fs.writeFileSync(path.join(project, "src/sum.mjs"), "unstaged\n");
+  const commit = publishIndex(f, batch, tree);
+  assert.deepEqual(pushed(dir), ["worker"]);
+  assert.deepEqual(changed(dir, "worker"), ["new notes.txt", "src/sum.mjs"]);
+  assert.equal(show(dir, "worker", "src/sum.mjs"), answer);
+  assert.equal(show(dir, "worker", "new notes.txt"), "details\n");
+  assert.equal(run(origin, "rev-list", "-1", "--parents", "worker"), commit + " " + base);
+  assert.equal(run(origin, "rev-parse", "worker^{tree}"), tree);
+  assert.equal(run(origin, "rev-parse", "HEAD"), base);
+  assert.equal(git("rev-parse", "refs/heads/worker"), commit);
+  assert.equal(git("rev-parse", "main"), base);
+  assert.deepEqual(sealed(dir), { main: base });
+  console.log("ok   staged reader sees only the guarded tree in the fixture origin, with main and seal intact");
+}
+
 try {
+  if (process.argv[2] === "--isolate") {
+    const batch = { signal: new AbortController().signal, isolate: true, drained: true };
+    const f = await openFixture("relay");
+    try { publication(f, batch); }
+    finally {
+      afresh();
+      if (batch.drained) assert.ok(await f.cleanup());
+    }
+  }
   const good = await trial();
   assert.deepEqual(good.events.slice(0, 13), ["relay", 1, 2, 3, "push", "cleanup", "carried", 1, 2, 3, "push", "cleanup", "case"]);
   assert.deepEqual(good.guards, { relay: expected, carried: expected });
