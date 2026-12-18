@@ -314,22 +314,21 @@ export async function openFixture(name) {
     }
     const installed = kitHooks.declarationPairs === 5
       && kitHooks.handlers === (name === "no-floor" ? "expected-absent" : "present");
-    // The optional controller confirms drainage in its finally block. Only
-    // its synchronous handler may advance the host. No behaviour credit.
+    // Only a bound client's synchronous handler may advance the host.
     function endReader(child, requestIssue, controller) {
       check(installed && drained && terminated());
       if (requestIssue !== undefined || controller !== undefined)
-        check(name !== "watcher" && typeof requestIssue === "function" && typeof controller === "function");
+        check(name !== "watcher" && typeof requestIssue === "function" && controller);
       let witnessed = requestIssue && before.host;
       const bound = bindEffects(child, before.project, () => {
-        verify();
+        verifyCheckout();
         const probe = { drained: true };
         try { pinStandIns({ name, dir, revision }, probe); }
         finally { drained &&= probe.drained; }
       }, () => {
         check(drained && witnessed !== null);
         return changes(c, dir, project, before, witnessed);
-      }, controller && (status => controller(issue, status)));
+      }, controller, issue);
       terminated = bound.terminated;
       function issue(json) {
         check(bound.active() && drained && witnessed);

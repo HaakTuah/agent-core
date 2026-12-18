@@ -15,7 +15,7 @@ import { installed, readAppServer, reviewedKit } from "../scripts/qualify-local-
 import { started } from "../scripts/started.mjs";
 import { ambient, budget, configuration, pilotArgs, projectBinding } from "./worker-client.mjs";
 import { announcesThread, clientName, configuredSettings, directStart, readyEnvironment } from "./worker-context.mjs";
-import { observeLauncher } from "./worker-scope.mjs";
+import { observeLauncher, requirePipes } from "./worker-scope.mjs";
 import { sameServerMessage, workspaceParams } from "./worker-turn.mjs";
 
 // Only one pair can use this loopback. No URL or path supplied by a caller or a server.
@@ -146,6 +146,7 @@ const isolated = ["--json-status-fd", "3", "--unshare-pid", "--as-pid-1", "--uns
 function launch(args, role, stop, source) {
   const env = { PATH: "/usr/bin", GIT_ALLOW_PROTOCOL: "", HOME: home, CODEX_HOME: home, LANG: "C.UTF-8", NODE_V8_COVERAGE: undefined };
   const child = spawn("/usr/bin/bwrap", [...isolated, ...args], { cwd: "/", env, stdio: ["pipe", "pipe", "ignore", "pipe"] });
+  requirePipes(child, true, false);
   for (const stream of [child, ...child.stdio.filter(Boolean)]) stream.on("error", stop);
   const scope = observeLauncher(child, project, stop, role, source);
   const closed = new Promise(resolve => child.on("close", (code, signal) =>
@@ -159,6 +160,16 @@ function service(args) {
   return launch(["--ro-bind", "/client", "/client", "--ro-bind", project, project,
     "--chdir", project, "--remount-ro", "/", "/client", "-c", "analytics.enabled=false", ...args],
   "native", fail);
+}
+
+// Standalone, offline app-server. No executor, trust override or model connection.
+// The launcher verifies the actual binary, private network and read-only project.
+export function launchClient(source, stop) {
+  const binary = installed();
+  check(process.platform === "linux" && binary);
+  return { cwd: project, ...launch(["--unshare-net", "--ro-bind", binary, "/client",
+    "--ro-bind", source, project, "--chdir", project, "--remount-ro", "/",
+    "/client", "-c", "analytics.enabled=false", ...pilotArgs()], "client", stop, { project: source, binary }) };
 }
 
 function fail() { process.exit(1); }

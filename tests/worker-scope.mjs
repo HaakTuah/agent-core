@@ -9,6 +9,25 @@ import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 const privateNamespaces = ["mnt", "pid", "ipc"];
 const namespaces = ["net", ...privateNamespaces];
 
+// Node can return a child without pipes before emitting the launch error.
+// Reject before arming callbacks that need a complete exchange. The caller
+// keeps the fixture because a thrown launch cannot confirm termination.
+export function requirePipes(child, isolate = false, stderr = true) {
+  const pipes = [child.stdin, child.stdout];
+  if (stderr) pipes.push(child.stderr);
+  if (isolate) pipes.push(child.stdio?.[3]);
+  if (pipes.every(Boolean)) return;
+  child.on("error", () => {});
+  for (const pipe of pipes) {
+    pipe?.on("error", () => {});
+    pipe?.destroy();
+  }
+  if (child.pid > 0) {
+    try { child.kill("SIGKILL"); } catch { /* still unconfirmed */ }
+  }
+  throw new Error();
+}
+
 function sameFile(a, b) {
   const expected = fs.statSync(a, { bigint: true }), actual = fs.statSync(b, { bigint: true });
   assert.ok(actual.dev === expected.dev && actual.ino === expected.ino);
@@ -17,7 +36,7 @@ function sameFile(a, b) {
 // Read only the one process named on bubblewrap's private status pipe, while
 // the child is running. Its PID within the new namespace is 1.
 function verify(launcher, start, project, network, role, source) {
-  const native = role === "native";
+  const native = role === "native", client = role === "client";
   const pid = start["child-pid"];
   const proc = "/proc/" + pid;
   const status = fs.readFileSync(proc + "/status", "utf8").split("\n");
@@ -30,17 +49,21 @@ function verify(launcher, start, project, network, role, source) {
     assert.equal(link, key + ":[" + start[key + "-namespace"] + "]");
     assert.notEqual(link, own(key));
   }
-  assert.equal(fs.readlinkSync(proc + "/ns/net"), network);
+  if (!client) assert.equal(fs.readlinkSync(proc + "/ns/net"), network);
   assert.equal(fs.readlinkSync(proc + "/cwd"), project);
-  sameFile(native ? "/client" : process.execPath, proc + "/exe");
+  sameFile(client ? source.binary : native ? "/client" : process.execPath, proc + "/exe");
   const interfaces = fs.readFileSync(proc + "/net/dev", "utf8").trimEnd().split("\n").slice(2);
   assert.equal(interfaces.length, 1);
   assert.match(interfaces[0], /^\s*lo:/u);
   const root = proc + "/root";
-  if (native || role === "supervisor") {
-    const extra = native ? [] : ["node", "reader"];
+  if (native || client || role === "supervisor") {
+    if (client) {
+      assert.equal(fs.statfsSync(root + "/fixturehome").type, 0x01021994);
+      source = source.project;
+    }
+    const extra = native || client ? [] : ["node", "reader"];
     assert.deepEqual(fs.readdirSync(root).sort(), ["client", "dev", "fixturehome", "lib", "lib64", ...extra, "proc", "tmp", "usr"].sort());
-    if (!native) assert.deepEqual(fs.readdirSync(root + "/tmp"), [path.basename(project)]);
+    if (role === "supervisor") assert.deepEqual(fs.readdirSync(root + "/tmp"), [path.basename(project)]);
     // The outer mount is renamed. Follow the actual cwd across both
     // boundaries and require a read-only view of the same checkout.
     for (const file of ["", "/AGENTS.md", "/.git", "/.codex", "/.codex/hooks.json"]) {

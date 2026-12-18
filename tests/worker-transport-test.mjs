@@ -12,7 +12,7 @@ import { brief, caseOf } from "../scripts/staged.mjs";
 import { simulate, simulatedWorker } from "./worker-batch.mjs";
 import { observeLauncher } from "./worker-envelope.mjs";
 import { hash, projectState, receipt } from "./worker-receipt.mjs";
-import { transport } from "./worker-transport.mjs";
+import { isolatedClient, transport } from "./worker-transport.mjs";
 
 const attempt = randomUUID(), project = hash("intended project");
 const hello = { version: 2, pid: 1234, worker: randomUUID(), project };
@@ -20,6 +20,10 @@ const text = "private test data\r\n<path>/ç";
 const delivered = hash(text), response = { delivered, turn: receipt(hello, attempt, delivered) };
 const line = data => JSON.stringify(data) + "\n";
 const kitHooks = { declarationPairs: 5, handlers: "present" };
+
+// A public process claim cannot supply an isolated client session.
+for (const claim of [undefined, { drained: true }, { before: "alone", beforeExit: "alone", afterExit: "empty" }])
+  assert.throws(() => isolatedClient(claim));
 
 // Hold the pipes open or split them anywhere without measuring wall time.
 function streams() {
