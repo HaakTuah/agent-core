@@ -187,6 +187,11 @@ git(core, "commit", "-qam", "change a reusable workflow");
 const target = git(core, "rev-parse", "HEAD");
 save(workflow, read(changedWorkflow));
 commit();
+const unprepared = scoped(target);
+ok(unprepared.status === 1 && unprepared.out.includes("scripts/install.mjs") && !git(legacy, "status", "--porcelain"),
+  "a missing workflow reader stops the upgrade before writes", unprepared.out);
+const reader = run(core, "scripts/install.mjs");
+ok(reader.status === 0, "prepare the separate checkout's workflow reader", reader.out);
 const blocked = scoped(target);
 const clean = () => !git(legacy, "status", "--porcelain") && !git(legacy, "stash", "list");
 ok(blocked.status === 1 && blocked.out.includes("local.yml") && blocked.out.includes("Mend:") && clean(), "a required workflow move blocks the upgrade without writes", blocked.out);
@@ -214,7 +219,15 @@ refuses("caller-case", dir => {
   fs.writeFileSync(path.join(dir, workflow), read(changedWorkflow).replaceAll(CORE, CORE.toUpperCase()));
   git(dir, "commit", "-qam", "different case for the same repository");
 }, "local.yml");
-save(workflow, own[".github/workflows/ci.yml"]);
+const address = `${CORE}/${changedWorkflow}@`;
+const quoted = JSON.stringify(address + pin).replaceAll("/", "\\/");
+for (const [name, uses] of [["escaped-caller", quoted], ["conflicting-caller", `${quoted}\n    uses: ${address}${target}`]]) {
+  refuses(name, dir => {
+    fs.writeFileSync(path.join(dir, workflow), `on: push\njobs:\n  remote:\n    uses: ${uses}\n`);
+    git(dir, "commit", "-qam", name);
+  }, "local.yml");
+}
+save(workflow, own[".github/workflows/ci.yml"] + `  remote:\n    uses: "${address}${target}"\n  other:\n    uses: "example\\/other\\/.github\\/workflows\\/ci.yml@main"\n`);
 commit();
 refuses("sparse-entry", omit("AGENTS.md"), "complete checkout");
 const result = scoped(target);

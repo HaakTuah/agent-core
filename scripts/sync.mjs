@@ -12,7 +12,8 @@
 // brings one the old copy's list did not hold, and at the first copy all of them (owner-settings.mjs; #1085), and at its end the one line that says whether the
 // project then holds the core whole and wired (attached.mjs, beside this file; #1081), for the sync PR's description, having written what the core owns, from the new copy's kit, by the one process that writes it for a new project too (converge.mjs, beside this file; #1083): they report and fail nothing (core-changes/projects.md of the core, "Nothing locks a project"). It commits and pushes nothing: the session that runs it reviews the diff and opens the PR,
 // which, a pure sync, its merger checks with `scripts/pure-sync.mjs` (floor rule 8). Git, tar, gh where it asks whose
-// account holds the repository (releases.mjs, hostAccount) and Node's own modules only; the core's address:
+// account holds the repository (releases.mjs, hostAccount), Node's own modules and, for --entries with workflows,
+// the target checkout's locked YAML reader. The core's address:
 // core-address.mjs, beside this file. Where the line says a library carries the core, it syncs nothing: the library's
 // own repository does (kinds/repositories.md).
 // Last line: yes
@@ -43,10 +44,12 @@ import { RETRIED } from "./removal-retries.mjs";
 import { CORE } from "./core-address.mjs";
 import { copyTree, coreIsFolder, entries, recordModes } from "./copy-tree.mjs";
 import { BLOCKS } from "./core-owned.mjs";
-import { coreText, ownText } from "./own-read.mjs";
+import { CORE_ROOT, coreText, ownText } from "./own-read.mjs";
+import { liesOutside } from "./guards.mjs";
+import { parseYaml } from "./parse-yaml.mjs";
 import { readCore } from "./core-path.mjs";
 import { READ_MOST, ownFiles } from "./own-files.mjs";
-import { everyInstall, guardedStep } from "./packages.mjs";
+import { everyInstall, guardedStep, installed } from "./packages.mjs";
 import { started } from "./started.mjs";
 import { NOTES, asksLeft, fetchCore, followsOf, gitDirOf, greenMain, hostSaid, inBare, jumped, newestRelease, past, pinsBefore, plainEnv, releasesIn, staysAt, untar } from "./releases.mjs";
 import { FOLDER } from "./sync-notes.mjs";
@@ -150,6 +153,28 @@ function releaseToTake({ text, old, at }, tmp) {
 // A call to a core workflow at a full SHA, its workflow's file name and its pin captured (a fresh one for each use: it is global).
 const callsOf = () => new RegExp(`${CORE}/\\.github/workflows/([A-Za-z0-9._-]+\\.ya?ml)@([0-9a-f]{40})`, "g");
 
+const workflowFile = f => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f);
+
+// The host reads decoded uses, but the sync rewrites literal addresses and
+// core.yml checks them outside comments. Require both readings to agree on
+// all calls before trusting the comparison, even for quoted or escaped YAML.
+function checkedCalls(src) {
+  let yaml;
+  try { yaml = parseYaml(src, { strict: true }); } catch { return null; }
+  const prefix = `${CORE}/.github/workflows/`.toLowerCase();
+  const text = src.replace(/#.*$/gmu, "");
+  if (text.replace(callsOf(), "").toLowerCase().includes(prefix)) return null;
+  const decoded = [];
+  for (const job of Object.values(yaml.jobs ?? {})) {
+    const uses = job?.uses;
+    if (uses === undefined) continue;
+    if (typeof uses !== "string") return null;
+    if (uses.trim().toLowerCase().startsWith(prefix)) decoded.push(uses);
+  }
+  const literal = text.match(callsOf()) ?? [];
+  return JSON.stringify(decoded.sort()) === JSON.stringify(literal.sort()) ? text : null;
+}
+
 // Where one workflow calls both the queue proof and its consumer, their contract
 // requires the same pin (#750). A standalone call has no such dependency.
 const reviewCalls = ["queue-only.yml", "security-review.yml"];
@@ -168,13 +193,10 @@ function dependencies(src) {
 // link that leads out among them, is left as it is, named, and never written through.
 export function moveCalls(pin, tmp, own, onMain = mainCalls, write = true) {
   const moved = [], unread = [];
-  for (const p of own.listed.filter(f => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f))) {
-    const file = p.slice(".github/workflows/".length), src = own.read(p, true);
-    // The host and the project's reader also recognize other spellings of
-    // the address. An entries-only proposal must not silently miss such a call.
-    if (src === null || (!write && src.replace(callsOf(), "").toLowerCase().includes(`${CORE}/.github/workflows/`.toLowerCase()))) {
-      unread.push(p); continue;
-    }
+  for (const p of own.listed.filter(workflowFile)) {
+    const file = p.slice(".github/workflows/".length), raw = own.read(p, true);
+    const src = write || raw === null ? raw : checkedCalls(raw);
+    if (src === null) { unread.push(p); continue; }
     const main = onMain(p), paths = dependencies(src);
     const out = src.replace(callsOf(),
       (call, name, sha) => {
@@ -300,6 +322,9 @@ function checkEntries({ dir, old, pin, own, manifest }, tmp) {
   try { writer = git(["show", `${pin}:scripts/converge.mjs`], tmp); } catch { /* no writer at an old pin */ }
   if (writer !== coreText("scripts/converge.mjs").replaceAll("\r\n", "\n").trim()) {
     fail(ownMend`the target's kit writer differs. Mend: run --entries from a checkout of that pin supporting it`);
+  }
+  if (own.listed.some(workflowFile) && (!liesOutside(".", CORE_ROOT) || !installed("yaml"))) {
+    fail(ownMend`--entries needs the target checkout's YAML reader. Mend: in the separate trusted target checkout, run ${guardedStep("scripts/install.mjs")}, then use that checkout's scripts/sync.mjs from the project root`);
   }
   const { moved, unread } = moveCalls(pin, tmp, own, mainCalls, false);
   if (moved.length || unread.length) fail(ownMend`--entries cannot resolve workflow calls (${[...moved, ...unread].join(", ")}). Mend: check unread workflows, use the core's exact address and full SHA, and reconcile required pins with the ordinary sync under review`);
