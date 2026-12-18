@@ -420,13 +420,17 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      limits: 2 in-memory samples per attempt, 128 characters per scope or worker ID, a 36-character
      attempt ID and a nonnegative safe integer process count. hostile tests: `tests/worker-batch-test.mjs`.
    - isolated offline reader exchange (`tests/worker-receipt.mjs`, `tests/worker-transport.mjs`,
-     `tests/worker-envelope.mjs`). The controller checks the fixed reader's private procfs only.
+     `tests/worker-envelope.mjs`). Check each launch through its own private procfs.
      With or without isolation the fixture digest includes the kit files at fixed paths.
      No process names or IDs are reported. limits: up to 5 kit files of 1 MiB each,
      protocol 4, one 4-byte length followed by
      at most 1 MiB including the challenge, 2 JSON messages and 1 MiB each for reader and
-     launcher output, 10 seconds plus 2 seconds for shutdown. Up to 4 process snapshots per
-     launch. In each isolated control, `tests/worker-object.mjs` checks 1 new commit
+     launcher output, 10 seconds plus 2 seconds for shutdown and up to 4 process snapshots
+     for the reader. After its verified exit a single-use plan can launch 1 offline native
+     client on the same read-only checkout. Verify binary, namespaces, cwd and project at
+     initialization, each issue action and release. Require complete output and empty scope.
+     No account, external network or live turn. Client limits: 512 messages and 1 MiB inbound,
+     90 seconds plus 2 seconds for shutdown. In each isolated control, `tests/worker-object.mjs` checks 1 new commit
      with 1 addition. Sender Git calls allow 64 KiB and 8 seconds each. Receiver
      readback allows 1 MiB and 10 seconds per Git call, 41 bytes per ref and
      8192 directory entries across 8 levels below the root.

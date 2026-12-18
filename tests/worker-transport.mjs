@@ -1,4 +1,4 @@
-// #2541. One trusted Node child, one bounded exchange, no inherited options or client.
+// #2541. Fixed inspector, then optional independent offline client.
 // Last line: yes
 // Done: Withhold the brief without matching reader, fixture and requested isolation.
 // Refuse incomplete exchanges and prevent cleanup when termination is uncertain.
@@ -8,58 +8,136 @@ import { isDeepStrictEqual as same } from "node:util";
 import { MIB } from "../scripts/own-read.mjs";
 import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { isolatedLaunch, observeLauncher } from "./worker-envelope.mjs";
+import { clientName } from "./worker-context.mjs";
+import { launchClient } from "./worker-executor.mjs";
+import { requirePipes } from "./worker-scope.mjs";
+import { TURN_MESSAGES } from "./worker-turn.mjs";
 import { hash, receipt, uuid } from "./worker-receipt.mjs";
 
 const file = fileURLToPath(new URL("./worker-receipt.mjs", import.meta.url));
 function check(ok) { if (!ok) throw new Error(); }
 
-// Node can return a child without pipes before emitting the launch error.
-// Reject before arming callbacks that need a complete exchange. The caller
-// keeps the fixture because a thrown launch cannot confirm termination.
-export function requirePipes(child, isolate = false) {
-  const pipes = [child.stdin, child.stdout, child.stderr];
-  if (isolate) pipes.push(child.stdio?.[3]);
-  if (pipes.every(Boolean)) return;
-  child.on("error", () => {});
-  for (const pipe of pipes) {
-    pipe?.on("error", () => {});
-    pipe?.destroy();
+export { requirePipes };
+
+// A plan contains no process claims. Only this module can consume it and
+// supply a protocol with a live connection, once, after the inspector exits.
+const plans = new WeakMap();
+export function isolatedClient(protocol) {
+  check(typeof protocol === "function");
+  const plan = Object.freeze({});
+  plans.set(plan, protocol);
+  return plan;
+}
+
+async function exchange(source, attempt, binding, signal, timeout) {
+  const { effects } = binding;
+  const expired = Promise.withResolvers();
+  let stopped = false, released = false, receiving = false, session, grace;
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    child.stdin?.destroy();
+    grace = timeout(() => {
+      try { child.kill("SIGKILL"); } catch { /* retain on doubt */ }
+      expired.resolve(false);
+    }, 2000);
   }
-  if (child.pid > 0) {
-    try { child.kill("SIGKILL"); } catch { /* still unconfirmed */ }
+  const { child, scope, closed, cwd } = launchClient(source, stop);
+  const timer = timeout(stop, 90000);
+  binding.cancel = stop;
+  signal.addEventListener("abort", stop, { once: true });
+  function connected() {
+    return !stopped && !released && !signal.aborted && !output.ended
+      && child.exitCode === null && child.signalCode === null && child.stdin.writable;
   }
-  throw new Error();
+  function send(message) {
+    check(connected());
+    child.stdin.write(JSON.stringify(message) + "\n");
+  }
+  function verify(phase) {
+    try { scope.verify(undefined, phase); }
+    catch (error) { stop(); throw error; }
+  }
+  binding.active = () => {
+    if (!receiving || !connected()) return false;
+    verify();
+    return true;
+  };
+  function release() {
+    check(receiving && connected());
+    verify("beforeExit");
+    released = true;
+    child.stdin.end();
+  }
+  function receive(message, line) {
+    check(connected());
+    if (!session) {
+      const { result } = message;
+      check(same(message, { id: attempt, result }) && result.platformOs === "linux" && result.codexHome === "/fixturehome");
+      scope.verify();
+      effects.verify();
+      send({ method: "initialized", params: {} });
+      // An ordinary factory must not receive the private collector as its receiver.
+      const { protocol, issue } = effects;
+      session = protocol({ issue, release, send, cwd, attempt, initialized: result });
+      check(typeof session.receive === "function" && typeof session.finish === "function");
+      return;
+    }
+    receiving = true;
+    try { check(session.receive(message, line) === undefined); }
+    finally { receiving = false; }
+  }
+  const output = readAppServer(child.stdout, TURN_MESSAGES, receive, () => stopped, stop);
+  try {
+    try {
+      check(await Promise.race([scope.ready, expired.promise]));
+      send({ id: attempt, method: "initialize", params: {
+        clientInfo: { name: clientName, version: "0.1" }, capabilities: { experimentalApi: true },
+      } });
+    } catch { stop(); }
+    const ok = await Promise.race([closed, expired.promise]);
+    check(ok && !stopped && released && !signal.aborted && child.stdin.writableFinished && output.ended && output.complete());
+    const result = session.finish({ code: child.exitCode, signal: child.signalCode, wireComplete: true });
+    check(typeof result?.then !== "function");
+  } finally {
+    clearTimeout(timer);
+    clearTimeout(grace);
+    signal.removeEventListener("abort", stop);
+    binding.cancel = binding.active = undefined;
+    binding.pending = scope.processes.afterExit !== "empty";
+  }
 }
 
 // Controller-only. Bind the final read before delivery to this inspected
 // transport. A copy of its public observations cannot authorize a read.
 const inspected = new WeakMap();
-export function bindEffects(child, project, verify, collect, control) {
+export function bindEffects(child, source, proof, verify, collect, plan, issue) {
   const scope = inspected.get(child);
-  check(scope && scope.project === project && !scope.effects);
+  check(scope && scope.source === source && scope.proof === proof && !scope.effects);
+  const protocol = plans.get(plan);
+  if (plan !== undefined) check(protocol && plans.delete(plan));
   let evidence;
-  scope.effects = { verify, control, read() { evidence = collect(); } };
+  scope.effects = { verify, protocol, issue, read() { evidence = collect(); } };
   function read() {
     check(evidence);
     const result = evidence;
     evidence = undefined;
     return result;
   }
-  return { read, active: scope.active, terminated: () => scope.terminated === true && !scope.pending };
+  return { read, active: () => scope.active?.(), terminated: () => scope.terminated === true && !scope.pending };
 }
 
 export function transport(context, project, signal, launch = spawn, timeout = setTimeout, isolate = false) {
-  const { attempt } = context;
-  let controller;
-  const scope = { project, pending: false, active: () => controller?.drained === false && connected() };
+  const { attempt, name, project: source } = context;
+  const scope = { source, proof: project, pending: false };
   const access = isolate === "access";
-  const child = isolate ? isolatedLaunch(context, launch, access) : launch(process.execPath, [file, context.name], {
-    cwd: context.project, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
+  const child = isolate ? isolatedLaunch({ name, project: source }, launch, access) : launch(process.execPath, [file, name], {
+    cwd: source, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
     env: { SystemRoot: process.env.SystemRoot, NODE_V8_COVERAGE: undefined },
   });
   requirePipes(child, isolate);
   const ready = Promise.withResolvers(), closed = Promise.withResolvers();
-  let submitted = false, drained = false;
+  let submitted = false, drained = false, disposed = false;
   let stopped = false, ended = false, hello, expected, result, grace;
   function stop() {
     if (ended || stopped) return;
@@ -89,29 +167,10 @@ export function transport(context, project, signal, launch = spawn, timeout = se
     child.once("error", () => { spawnError = true; });
     child.stdout.once("data", () => { readerOutput = true; });
   }
-  const launcher = isolate ? observeLauncher(child, context.project, stop, access) : null;
+  const launcher = isolate ? observeLauncher(child, source, stop, access) : null;
   function connected() {
     return !ended && !stopped && !signal.aborted && child.exitCode === null && child.signalCode === null
       && !output.ended && child.stdin.writable;
-  }
-  // PID 1 waits for EOF after its matching receipt. Keep the original deadline
-  // running through the bound controller and sample before permitting exit.
-  async function finish() {
-    const effects = scope.effects;
-    if (effects?.control) {
-      effects.verify();
-      check(connected());
-      scope.pending = true;
-      controller = { drained: false };
-      try { await effects.control(controller); }
-      finally {
-        scope.pending = controller.drained !== true;
-        controller = undefined;
-      }
-      check(!scope.pending && connected());
-    }
-    launcher.verify(hello.network, "beforeExit");
-    child.stdin.end();
   }
   function receive(message) {
     if (!hello) {
@@ -124,7 +183,10 @@ export function transport(context, project, signal, launch = spawn, timeout = se
     } else {
       check(expected && !result && same(message, expected));
       result = message;
-      if (launcher) finish().catch(stop);
+      if (launcher) {
+        launcher.verify(hello.network, "beforeExit");
+        child.stdin.end();
+      }
     }
   }
   const output = readAppServer(child.stdout, 2, receive, () => stopped, stop);
@@ -166,15 +228,28 @@ export function transport(context, project, signal, launch = spawn, timeout = se
       frame.write(attempt + brief, 4);
       child.stdin.write(frame);
     } else child.stdin.end(attempt + brief);
-    check(await closed.promise && result && child.stdin.writableFinished);
+    scope.pending = !!scope.effects?.protocol;
+    const complete = await closed.promise;
+    scope.pending = false;
+    check(complete && result && child.stdin.writableFinished);
     submitted = true;
     if (scope.effects) {
       check(!signal.aborted && same(launcher.processes, { before: "alone", beforeExit: "alone", afterExit: "empty" }));
+      if (scope.effects.protocol) {
+        check(!disposed);
+        scope.effects.verify();
+        check(!disposed && !signal.aborted);
+        scope.pending = true;
+        await exchange(source, attempt, scope, signal, timeout);
+        check(!scope.pending && !disposed && !signal.aborted);
+      }
       scope.effects.read();
     }
     return result;
   }
   async function dispose() {
+    disposed = true;
+    scope.cancel?.();
     stop();
     await closed.promise;
     return drained && !scope.pending;

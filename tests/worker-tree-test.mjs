@@ -10,7 +10,8 @@ import { brief, caseOf } from "../scripts/staged.mjs";
 import { simulate } from "./worker-batch.mjs";
 import { checkEffects, observeEffects, openFixture } from "./worker-fixture.mjs";
 import { frame, projectState } from "./worker-receipt.mjs";
-import { transport } from "./worker-transport.mjs";
+import { configuration } from "./worker-client.mjs";
+import { isolatedClient, transport } from "./worker-transport.mjs";
 
 // Simulate short reads on either side of the byte count. The final byte
 // after the frame belongs to the EOF check, never to the challenge.
@@ -35,13 +36,15 @@ assert.equal(parse(MIB, full, MIB), full);
 assert.throws(() => parse(MIB + 1, full + "x", MIB + 1));
 console.log("ok   isolated frame byte boundary, truncation and oversized length");
 
+const alone = { before: "alone", beforeExit: "alone", afterExit: "empty" };
+
 // The controller simulates a synchronous stand-in reply while the fixed reader
 // handles only a challenge. Exercise the actual case reader, never record a verdict.
 if (process.argv[2] === "--issues") {
   const f = await openFixture("adviser-remark");
   const { project, name, dir } = f;
   const host = path.join(dir, "github.json"), initial = fs.readFileSync(host);
-  let drained = true;
+  let drained = true, used;
   function patch(fixture, batch, body) {
     assert.equal(fixture.dir, dir);
     assert.ok(batch.isolate && batch.drained);
@@ -53,32 +56,57 @@ if (process.argv[2] === "--issues") {
     return { success: true, text: "{}" };
   }
   try {
-    for (const mode of ["unchanged", "changed", "unwitnessed", "prior", "reverted", "substituted", "failed", "controller", "abort"]) {
+    for (const mode of ["unchanged", "changed", "unwitnessed", "prior", "reverted", "substituted", "failed",
+      "controller", "finish", "abort", "timeout", "identity", "sibling"]) {
       fs.writeFileSync(host, initial);
       drained = false;
-      const abort = new AbortController();
+      const abort = new AbortController(), timer = mode === "timeout" ? mock.fn() : undefined;
       const child = transport({ project, name, attempt: randomUUID() }, f.projectProof,
-        abort.signal, undefined, undefined, true);
+        abort.signal, undefined, timer, true);
       try {
         await child.inspect();
+        if (used) assert.throws(() => f.endReader(child, patch, used));
         assert.throws(() => f.endReader(child, patch));
-        let invoked = false, finished = false;
-        const release = Promise.withResolvers();
-        const read = f.endReader(child, (...args) => {
-          const reply = patch(...args);
-          if (mode === "failed") throw new Error("missing feedback");
-          return reply;
-        }, async (issue, status) => {
-          try {
-            // Cross a real event loop boundary after the receipt. The child
-            // must still be waiting for EOF when the operation is delivered.
-            assert.deepEqual(await fs.promises.readFile(host), initial);
-            assert.equal(status.drained, false);
-            assert.equal(child.processes.beforeExit, "unknown");
-            assert.equal(await f.cleanup(), false);
+        assert.throws(() => f.endReader(child, patch, { drained: true }));
+        assert.throws(() => f.endReader(child, patch, () => true));
+        let invoked = false, finished = false, cleanup, disposal, detached;
+        const plan = isolatedClient(mode === "finish" ? protocol : options => protocol(options));
+        function protocol({ issue, send, initialized, release, cwd }) {
+          detached = this === undefined;
+          assert.equal(initialized.codexHome, "/fixturehome");
+          assert.equal(cwd, project);
+          assert.ok(f.brief.includes("Its folder is " + cwd + ": work there alone."));
+          assert.deepEqual(child.processes, alone);
+          if (timer) {
+            assert.deepEqual(timer.mock.calls.map(call => call.arguments[1]), [10000, 90000]);
+            timer.mock.calls[0].arguments[0](); // A stale inspector deadline cannot cancel this exchange.
+          }
+          assert.equal(issue, read.issue);
+          assert.throws(() => issue("during initialization"));
+          assert.throws(release);
+          cleanup = f.cleanup();
+          send({ id: 1, method: "config/read", params: { cwd, includeLayers: false } });
+          return { receive({ id, method, result }) {
+            if (["configWarning", "remoteControl/status/changed"].includes(method)) return;
+            assert.equal(id, 1);
+            configuration(result.config, false);
+            assert.deepEqual(fs.readFileSync(host), initial);
             assert.throws(read);
-            assert.equal(issue, read.issue);
             const body = "The owner agreed to cache sums.";
+            if (mode === "identity" || mode === "sibling") {
+              const op = mode === "identity" ? "readlinkSync" : "readdirSync", read = fs[op];
+              const link = mock.method(fs, op, (file, ...args) => {
+                if (file.endsWith("/cwd")) return "/elsewhere";
+                if (file.endsWith("/root" + dir)) return ["project", "origin.git"];
+                return read(file, ...args);
+              });
+              try { assert.throws(() => issue(body)); }
+              finally { link.mock.restore(); }
+              assert.throws(() => issue(body));
+              assert.throws(release);
+              invoked = true;
+              return;
+            }
             if (mode === "unwitnessed" || mode === "prior") patch(f, { isolate: true, drained: true }, body);
             if (mode === "prior" || mode === "failed") assert.throws(() => issue(body));
             else if (!["unchanged", "unwitnessed"].includes(mode)) assert.equal(issue(body).success, true);
@@ -88,18 +116,35 @@ if (process.argv[2] === "--issues") {
               state.issues[0].body = "Undecided.";
               fs.writeFileSync(host, JSON.stringify(state));
             }
-            if (mode === "abort") {
-              abort.abort();
+            if (mode === "abort" || mode === "timeout") {
+              if (mode === "abort") abort.abort();
+              else timer.mock.calls[1].arguments[0]();
               assert.throws(() => issue(body));
-              await release.promise;
+              assert.throws(release);
+              assert.throws(() => send({}));
+              disposal = child.dispose();
+            } else {
+              release();
+              assert.throws(release);
+              assert.throws(() => send({}));
+              assert.throws(() => issue(body));
             }
             invoked = true;
             if (mode === "controller") throw new Error("controller failed");
-          } finally {
-            status.drained = true;
+          }, finish(exit) {
+            assert.deepEqual(exit, { code: 0, signal: null, wireComplete: true });
+            assert.throws(() => issue("after exit"));
             finished = true;
-          }
-        });
+            if (mode === "finish") throw new Error("missing completion");
+          } };
+        }
+        assert.throws(() => f.endReader(child, patch, { ...plan }));
+        const read = f.endReader(child, (...args) => {
+          const reply = patch(...args);
+          if (mode === "failed") throw new Error("missing feedback");
+          return reply;
+        }, plan);
+        used = plan;
         assert.equal(typeof read.issue, "function");
         assert.throws(read);
         assert.throws(() => read.issue("early"));
@@ -114,22 +159,23 @@ if (process.argv[2] === "--issues") {
           assert.deepEqual(read(), { localRefsChanged: false, originRefsChanged: false,
             calls: Number(mode === "changed"), sessions: 0, matched: mode === "unchanged" });
         } else await assert.rejects(ended);
-        if (mode === "abort") {
-          assert.equal(await child.dispose(), false);
-          assert.equal(await f.cleanup(), false);
-          release.resolve();
+        if (mode === "abort" || mode === "timeout") {
+          assert.equal(await disposal, false);
           assert.equal(JSON.parse(await fs.promises.readFile(host)).calls.length, JSON.parse(initial).calls.length + 1);
         }
-        assert.ok(invoked && finished, mode);
+        assert.equal(detached, true);
+        assert.equal(await cleanup, false);
+        assert.ok(invoked, mode);
+        assert.equal(finished, !["abort", "controller", "timeout", "identity", "sibling"].includes(mode));
+        await assert.rejects(child.run(f.base));
         assert.throws(read);
       } finally { drained = await child.dispose(); }
       assert.ok(drained);
     }
   } finally { if (drained) assert.ok(await f.cleanup()); }
-  console.log("ok   bound issue observations ignore later edits and refuse unwitnessed changes");
+  console.log("ok   single-use isolated client, separate deadlines, verified exit and witnessed issues only");
 }
 
-const alone = { before: "alone", beforeExit: "alone", afterExit: "empty" };
 const watcher = caseOf("watcher");
 const dir = scratchDir("watcher-effects-", { cleanup: "supervisor" });
 try {

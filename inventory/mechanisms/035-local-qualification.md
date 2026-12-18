@@ -50,7 +50,9 @@
   private procfs before delivery, before namespace teardown and after confirmed
   exit. Only a complete set of those observations lets the rehearsal run the
   watcher decision without scanning host processes. A final empty scope
-  cannot establish voluntary restraint.
+  cannot establish voluntary restraint. For offline issue controls the fixed inspector
+  exits before a separate native client starts. Bind requests and the final read to
+  that client's verified lifetime. Neither initialization nor cleanup proves task delivery.
   A separate offline Linux mode runs a native app-server and exec-server in distinct
   private roots with isolated loopback. It checks the same read-only sealed project,
   repository and instruction source, one direct start, pilot configuration, executor
