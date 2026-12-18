@@ -715,8 +715,9 @@ supervisor's isolated loopback environment. Both services have separate mount,
 PID and IPC namespaces and initially empty private homes. At each boundary the
 launcher matches the read-only working directory, `.git`, `AGENTS.md`, `.codex` and
 its hooks file by device and inode. It checks both services before `environment/add`
-supplies the app-server with a fresh capability over private stdin. Only its SHA-256
-digest goes to the executor. This authenticates the connecting client only.
+supplies the app-server with a fresh capability over private stdin. The executor's
+launch arguments contain only its SHA-256 digest. The capability authenticates
+the connecting client only.
 The executor's `environment/info` must match the checkout. Remote control must be
 disabled and the executor ready before project creation and ready again after start.
 
