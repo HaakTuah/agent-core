@@ -1,6 +1,6 @@
 {
   "rule": "tasks/test-writing.md: A test reaches a real clock or another process only where it guards it",
-  "holder": "check: scripts/shape.mjs",
+  "holder": "check: scripts/shape.mjs, in part",
   "behind": [260],
   "number": "check fires; outcome: fast"
 }

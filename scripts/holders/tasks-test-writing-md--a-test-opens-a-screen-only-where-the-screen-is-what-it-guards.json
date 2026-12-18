@@ -1,4 +1,4 @@
 {
   "rule": "tasks/test-writing.md: A test opens a screen only where the screen is what it guards",
-  "holder": "check: scripts/shape.mjs"
+  "holder": "check: scripts/shape.mjs, in part"
 }

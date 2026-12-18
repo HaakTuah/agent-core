@@ -19,6 +19,7 @@ const show = (id, n) => `${id.slice(id.indexOf(": ") + 2)}${n === true ? "" : `$
 const some = (ids, entries) => ids.slice(0, 20).map(id => `  ${show(id, entries.get(id) ?? true)}`).concat(ids.length > 20 ? [`  and ${ids.length - 20} more`] : []);
 
 // What a new breach of each kind is, and its mend, in words a session acts on with no rule file open.
+const matches = (n, what, total = "") => `${plural(n, "test file")}${total} ${n === 1 ? "matches" : "match"} a ${what} name or import`;
 const SAID = {
   function: (n, c) => [`${plural(n, "function passes", "functions pass")} a mark (${c.marks.lines} lines, ${c.marks.depth} blocks deep, ${c.marks.branches} branch points) that stood under it before, or ${n === 1 ? "grows" : "grow"} past what the baseline lists`,
     "split each by what it does into functions under the marks, its tests proving that it behaves as before"],
@@ -36,9 +37,9 @@ const SAID = {
     "test what it guards beneath the screen, through the system it uses, and take the import out; only where the screen, the window or the device itself is what the test guards, list the entry in the baseline with that reason under \"grown\", by its id, and in the pull request"],
   change: n => [`${plural(n, "comment line marks", "comment lines mark")} what changed, when or for which task, more than the file's comments did before (a change's heading such as "Changed:", what the code was, a change's date, the task that changed it)`,
     "move what changed, when and for which task to the commit's message or the pull request's description, and keep in the comment only why the code is so, or a pointer to the issue that gives the reason; where a mark of the config's (\"changes\") takes a comment that says why for a change's mark, take that mark out of the config in this pull request; where one of the core's marks takes such a comment, or a notice a licence asks for (Apache-2.0's, that a file was modified), list the entry under \"grown\" in the baseline with that reason, and report the pattern to the core (core/README.md, \"Reporting to the core\")"],
-  timed: n => [`${plural(n, "test reaches", "tests reach")} a real clock (a sleep, a timed wait, a read of the time), where no test of ${n === 1 ? "its" : "their"} file did before`,
+  timed: n => [`${matches(n, "clock")} (a sleep, a timed wait or a read of the time) outside the baseline`,
     "hand the time in, as the rules take it, and test beneath the clock; only where the clock itself is what the test guards, or the test runs under a fake clock it installs (which the check does not tell apart from the real one), list the entry in the baseline with that reason under \"grown\", by its id, and in the pull request"],
-  process: n => [`${plural(n, "test starts", "tests start")} another process, where no test of ${n === 1 ? "its" : "their"} file did before`,
+  process: n => [`${matches(n, "process")} outside the baseline`,
     "call the code the process would run from the test itself, beneath the process; only where starting it is what the test guards (a command's own line, its exit code, what it prints), list the entry in the baseline with that reason under \"grown\", by its id, and in the pull request"],
   "not run": n => [`${plural(n, "test skips", "tests skip")} a case or ${n === 1 ? "says" : "say"} "not run:", so ${n === 1 ? "it" : "they"} may not run, where no test of ${n === 1 ? "its" : "their"} file did before`,
     "make the test run, or fail where it cannot find what it needs (what tasks/test-writing.md, \"A test that did not run is counted as not run\", lists), never pass; only where it cannot run everywhere, list the entry in the baseline with that reason under \"grown\" (what it needs), by its id, and in the pull request"],
@@ -193,9 +194,9 @@ function notesOf(read) {
   const notes = [];
   if (read.nowhere) notes.push(`${plural(read.nowhere, "import leads", "imports lead")} nowhere the check can tell (no file, no package the project declares, no alias the config names): not held`);
   if (read.unnamed) notes.push(`${read.unnamed} of ${plural(read.files, "file")} lie in no system the config names: held to the marks and the cycles alone${read.systems ? ", and a new one fails" : ""}`);
-  if (read.screens) notes.push(`${plural(read.screens, "test file")} of ${read.tests} ${read.screens === 1 ? "opens" : "open"} a screen, a window or a device (tasks/test-writing.md): each is listed, and a new one fails`);
-  if (read.timed) notes.push(`${plural(read.timed, "test file")} of ${read.tests} ${read.timed === 1 ? "reaches" : "reach"} a real clock (tasks/test-writing.md): each is listed, and a new one fails`);
-  if (read.processes) notes.push(`${plural(read.processes, "test file")} of ${read.tests} ${read.processes === 1 ? "starts" : "start"} another process (tasks/test-writing.md): each is listed, and a new one fails`);
+  if (read.screens) notes.push(`${plural(read.screens, "test file")} of ${read.tests} ${read.screens === 1 ? "imports" : "import"} a configured screen module (tasks/test-writing.md). A new unlisted entry fails`);
+  if (read.timed) notes.push(`${matches(read.timed, "clock", ` of ${read.tests}`)} (tasks/test-writing.md). A new unlisted entry fails`);
+  if (read.processes) notes.push(`${matches(read.processes, "process", ` of ${read.tests}`)} (tasks/test-writing.md). A new unlisted entry fails`);
   if (read.skips) notes.push(`${plural(read.skips, "test file")} of ${read.tests} may not run, skipping a case or saying "not run:" (tasks/test-writing.md): each is listed, and a new one fails`);
   if (read.systems > read.noEntrance) notes.push(`Raw input: checked listed calls in ${plural(read.inputs, "file")} outside named entrances, skipped ${read.inputsMissed} unreadable. Review other calls and validation.`);
   if (read.noEntrance) notes.push(`${plural(read.noEntrance, "system names", "systems name")} no entrance: nothing holds raw input calls or what the others import from ${read.noEntrance === 1 ? "it" : "them"}`);
