@@ -158,6 +158,18 @@ try {
       "  a fence in an HTML comment cannot hide the current kit's run");
     const hidden = "<!--\n" + run + "-->\n";
     ok(converged("CLAUDE.md", hidden + current, want, [], undefined, stub).text === hidden + block, "  the old import in a comment stays inside that comment");
+    for (const malformed of ["<!-- comment --!>", "<!-->", "<!--->"]) {
+      const text = `${malformed}\n${run}Local instruction.\n-->\n`;
+      for (const entry of [text, block + text]) {
+        const result = converged("CLAUDE.md", entry, want, [earlier], undefined, stub);
+        const [difference] = compare(entry);
+        ok(result.text === undefined && result.left && difference && /malformed/.test(mendOf(difference)),
+          `  ${malformed} leaves ${entry === text ? "an unmarked" : "a marked"} entry untouched and asks for repair`, result.text);
+      }
+    }
+    const literal = "~~~\n<!-- comment --!>\n~~~\n<!---->\n";
+    ok(converged("CLAUDE.md", literal + run, want, [earlier]).text === literal + block,
+      "  a fenced literal and a valid empty comment leave the live run clear");
     const afterList = part => `- Item\n\n${part}\n  ~~~md\n${run}  ~~~\n`;
     ok(converged("CLAUDE.md", afterList(run), want, [], undefined, stub).text === afterList(block)
       && !Object.keys(converged("CLAUDE.md", afterList(block), want, [], undefined, stub)).length,
