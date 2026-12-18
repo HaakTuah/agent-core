@@ -3,7 +3,6 @@
 // Done: Pause after bounded preflight and require a fresh budget on the same
 // decoder for the assigned turn. Never accept a server-supplied stamp reply.
 import { fork } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { PassThrough } from "node:stream";
 import { finished } from "node:stream/promises";
 import { isDeepStrictEqual as same } from "node:util";
@@ -11,12 +10,12 @@ import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { MIB } from "../scripts/own-read.mjs";
 import { guardedEnv } from "../scripts/revision.mjs";
 import { threadWireTotal } from "../scripts/usage.mjs";
-import { WORKSPACE_MESSAGES, preflight } from "./worker-client.mjs";
+import { WORKSPACE_MESSAGES, WORKSPACE_REPLIES, identityId, preflight } from "./worker-client.mjs";
 import { requestFor, standIn } from "./worker-peer.mjs";
 import { requirePipes } from "./worker-transport.mjs";
 import { TURN_MESSAGES, answerStamp, turnRequest } from "./worker-turn.mjs";
 
-export const identityId = id => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/u.test(id);
+export { identityId };
 function check(condition) { if (!condition) throw new Error(); }
 
 // readTurn counts the controller's one reply too. A fully read but oversized
@@ -55,7 +54,7 @@ function write(pipe, bytes) {
 // In-process fault injection lets tests split a response anywhere, or withhold
 // its last bytes even after an apparently valid reply.
 function memory(context, workspace, wire, close, lost) {
-  const respond = standIn(context, workspace.projectId, workspace.requested);
+  const respond = standIn(context, workspace.requested);
   const stdin = new PassThrough(), stdout = new PassThrough();
   let sending = false, answering = false;
   stdin.on("data", () => { if (!sending) close(); });
@@ -187,7 +186,7 @@ export function pipedClient(context, worker, signal) {
 
 function exchange(context, worker, requested, signal, open) {
   const { attempt, project } = context;
-  const workspace = { attempt, worker, projectId: randomUUID(), requested };
+  const workspace = { attempt, worker, requested };
   const stopped = Promise.withResolvers(), call = Promise.withResolvers();
   let failed = false, ending = false, ready, trace, sent, reply;
   const peer = open(context, workspace, close, lost);
@@ -247,7 +246,7 @@ function exchange(context, worker, requested, signal, open) {
     ready = setup(message);
     if (ready || requests.length) peer.advance?.();
   }
-  const output = readAppServer(stdout, WORKSPACE_MESSAGES, receive, lost, close);
+  const output = readAppServer(stdout, WORKSPACE_REPLIES, receive, lost, close);
 
   function answer(received) {
     if (!received) return reply;

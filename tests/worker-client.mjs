@@ -4,9 +4,11 @@
 // empty listings and a ready workspace executor. Call readSession before workspace delivery.
 import { isDeepStrictEqual as same } from "node:util";
 import { configuredSettings, freshThread, readyEnvironment, startParams } from "./worker-context.mjs";
-import { TURN_LIMIT, idle, workspaceParams } from "./worker-turn.mjs";
+import { TURN_LIMIT, idle, sameServerMessage, workspaceParams } from "./worker-turn.mjs";
 
-export const WORKSPACE_MESSAGES = 10; // Per direction during preflight.
+export const WORKSPACE_MESSAGES = 11; // Requests, including initialized.
+export const WORKSPACE_REPLIES = WORKSPACE_MESSAGES + 1; // Two notifications, no initialized reply.
+export const identityId = id => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/u.test(id);
 export const budget = { enabled: true, limit_tokens: TURN_LIMIT, enforce_limit: true, prefill_token_weight: 1,
   sampling_token_weight: 1, reminder_at_remaining_tokens: [], reminder_at_context_start: false };
 export const off = ["apps", "multi_agent", "multi_agent_v2", "memory_tool", "web_search_request", "plugins",
@@ -47,10 +49,48 @@ export function ambient(method, params) {
   return ["account/rateLimits/updated", "remoteControl/status/changed"].includes(method);
 }
 
+// Only for an independently sealed disposable root and a fresh server.
+// Creation can be announced before its reply. Require both before lookup,
+// then use only the ID checked against the full, unchanged project record.
+export function projectBinding(cwd, prefix, send, ready) {
+  const create = prefix + "-create";
+  const params = { name: "fixture", roots: [{ path: cwd }], metadata: {}, idempotencyKey: prefix };
+  let created, announced, lookup, done = false;
+  send({ id: create, method: "project/create", params: structuredClone(params) });
+  return function receive(message) {
+    check(!done);
+    if (lookup) {
+      check(same(message, { id: lookup.id, result: { project: created } }));
+      done = true;
+      return ready(created.id, lookup, message);
+    }
+    if (message.method === "project/changed") {
+      const { projectId } = message.params;
+      check(!announced && identityId(projectId) && sameServerMessage(message, {
+        method: "project/changed", params: { projectId, changeType: "created" },
+      }));
+      announced = projectId;
+    } else {
+      const project = message.result.project;
+      const { id, createdAt, updatedAt } = project;
+      check(!created && identityId(id) && Number.isSafeInteger(createdAt) && createdAt >= 0 && updatedAt === createdAt);
+      check(same(message, { id: create, result: { project: {
+        id, createdAt, updatedAt, name: params.name, roots: params.roots, metadata: {}, recencyAt: null,
+      } } }));
+      created = project;
+    }
+    if (created && announced) {
+      check(created.id === announced);
+      lookup = { id: prefix + "-project", method: "project/read", params: { projectId: created.id } };
+      send(lookup);
+    }
+  };
+}
+
 // One outstanding request. Keep only project, thread and readiness messages for workspace
 // attribution. Account and configuration replies never leave the client.
 export function preflight(cwd, send, report, workspace = null) {
-  let waiting, sequence = 0, thread, announced;
+  let waiting, sequence = 0, thread, announced, binding;
   const environments = workspace ? workspaceParams(cwd, workspace.attempt).environments : [];
   const session = [];
   function ask(method, params, tag) {
@@ -80,12 +120,17 @@ export function preflight(cwd, send, report, workspace = null) {
         return ask("config/read", { includeLayers: false, cwd });
       case "config/read":
         configuration(r.config, !!workspace);
-        if (workspace) return ask("project/read", { projectId: workspace.projectId }, "project");
+        if (workspace) {
+          waiting = null;
+          binding = projectBinding(cwd, workspace.attempt + "-" + workspace.worker, send, (projectId, lookup, found) => {
+            binding = null;
+            session.push(lookup, found);
+            ask("thread/start", startParams(cwd, projectId, workspace.requested, workspace.attempt), "start");
+          });
+          return;
+        }
         return ask("thread/start", { cwd, ephemeral: true, runtimeWorkspaceRoots: [cwd], selectedCapabilityRoots: [],
           approvalPolicy: "never", sandbox: "read-only", modelProvider: "openai", dynamicTools: [tool], environments: [] });
-      case "project/read":
-        check(r.project.id === workspace.projectId && same(r.project.roots, [{ path: cwd }]));
-        return ask("thread/start", startParams(cwd, workspace.projectId, workspace.requested, workspace.attempt), "start");
       case "thread/start":
         thread = r.thread;
         check(freshThread(thread, cwd, environments));
@@ -117,6 +162,7 @@ export function preflight(cwd, send, report, workspace = null) {
   return function receive(message) {
     const { id, method, params, result, error, jsonrpc } = message;
     check(jsonrpc === undefined && error === undefined);
+    if (binding) return binding(message);
     if (method === undefined) return reply(message);
     check(id === undefined && result === undefined);
     if (ambient(method, params)) return;

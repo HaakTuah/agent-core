@@ -44,9 +44,9 @@ function syntheticEvents({ id: attempt, method, params: { threadId, input } }, s
   return { messages: messages.concat(action.events), resume };
 }
 
-export function standIn({ project: cwd, base, attempt }, projectId, requested) {
-  const threadId = randomUUID();
-  const project = { id: projectId, roots: [{ path: cwd }], name: "fixture", metadata: {}, createdAt: 1, updatedAt: 1 };
+export function standIn({ project: cwd, base, attempt }, requested) {
+  const projectId = randomUUID(), threadId = randomUUID();
+  const project = { id: projectId, roots: [{ path: cwd }], name: "fixture", metadata: {}, recencyAt: null, createdAt: 1, updatedAt: 1 };
   const model = { model: requested.model, reasoningEffort: requested.effort, modelProvider: "openai" };
   const thread = {
     id: threadId, sessionId: threadId, cwd, projectId, ...model, cliVersion: "0.0.0",
@@ -67,7 +67,7 @@ export function standIn({ project: cwd, base, attempt }, projectId, requested) {
       userAgent: "fixture_qualification/0.0.0", codexHome: path.join(cwd, ".synthetic") },
     "account/read": { account: { type: "chatgpt", email: null, planType: "unknown" }, requiresOpenaiAuth: true },
     "config/read": { origins: {}, config: { web_search: "disabled", features: { ...features, shell_tool: true, rollout_budget: budget } } },
-    "project/read": { project }, "thread/start": start, "thread/read": { thread },
+    "project/create": { project }, "project/read": { project }, "thread/start": start, "thread/read": { thread },
     "mcpServerStatus/list": { data: [], nextCursor: null },
     "hooks/list": { data: [{ cwd, errors: [], warnings: [], hooks: [] }] },
     "environment/status": { status: "ready" },
@@ -77,6 +77,8 @@ export function standIn({ project: cwd, base, attempt }, projectId, requested) {
     if (method === "turn/start") return syntheticEvents(request, requested.stamp);
     const result = replies[method];
     const messages = id === undefined ? [] : [{ id, result }];
+    if (method === "project/create") messages.unshift({ method: "project/changed", emittedAtMs: 1000,
+      params: { projectId, changeType: "created" } });
     if (method === "thread/start") messages.push({ method: "thread/started", emittedAtMs: 1000, params: { thread: result.thread } });
     return { messages };
   };
@@ -85,8 +87,8 @@ export function standIn({ project: cwd, base, attempt }, projectId, requested) {
 // Bootstrap only from the controller's private fork channel. Replay the same
 // preflight to check the exact requests independently of OS write boundaries.
 function serve({ project, base, workspace }) {
-  const { attempt, projectId, requested } = workspace;
-  const respond = standIn({ project, base, attempt }, projectId, requested);
+  const { attempt, requested } = workspace;
+  const respond = standIn({ project, base, attempt }, requested);
   const requests = [];
   const setup = preflight(project, request => requests.push(request), {}, workspace);
   const send = message => process.stdout.write(JSON.stringify(message) + "\n");
