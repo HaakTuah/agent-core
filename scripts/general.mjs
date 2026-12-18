@@ -10,7 +10,7 @@
 // "Name models by family alone"; core archive 81), which its entry's "why" says in place of the words' own reason.
 // A word may also name folders ("added") whose dated records it reads only where a change adds a line, against the
 // commit --base names: there the owner is never "he" or "his" in new text, while older records stay as they were
-// (core archive 201). A line quoted with ">", the owner's own words, is not read. Without
+// (core archive 201). Binary evidence and the owner's own words quoted with ">" are left out. Without
 // --base those folders are not read, and it says so.
 // The config's second list, "phrases", is the phrases a rule may not use ("A rule is written to one pattern" in
 // AGENTS.md; core archive 214), nor a brief (tasks/helpers.md, "A brief is written as a rule is"; core archive 229).
@@ -19,9 +19,13 @@
 // --base to any file there or under those folders, save a template of another kind (a workflow's) in a folder of
 // templates, a line moved word for word and one quoted with ">" aside. A phrase in code marks (`clean`) is named, not
 // used, and is not read. Without --base it only reports, and says so.
+// Last line: yes
+// Done: reject configured word violations in the floor and modules, and with a base, new violations
+// in dated text and newly used forbidden phrases in rules and briefs, with the exceptions above.
 // This repository only, run by size.yml with the base. Reads only; git and Node's own modules.
 //
 //   node scripts/general.mjs scripts/general.json [--base <commit>]
+import { isUtf8 } from "node:buffer";
 import fs from "node:fs";
 import path from "node:path";
 import { OWNER } from "./core-address.mjs";
@@ -30,7 +34,7 @@ import { guard } from "./mend.mjs";
 import { real, regular } from "./reading.mjs";
 import { ownText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
-import { gitExec } from "./git-entry.mjs";
+import { gitExec, gitSync } from "./git-entry.mjs";
 import { gitPath } from "./git-path.mjs";
 import { own } from "./own-mend.mjs";
 guardProcess();
@@ -70,25 +74,59 @@ const files = config.paths
   .sort();
 if (!files.length) badInput(own`FAIL no file of the floor or the modules was read (${config.paths.join(", ")}), so the check would pass anything. Mend: run it from the core's root, or name in the config's "paths" the folders that hold them`);
 
-// The lines a change adds under the given files and folders, against the base: each line a hunk of git's own diff
-// adds, counted by the hunk's own header (so no added line is taken for a file's), by its file and line number; one the
-// same diff takes away elsewhere word for word is left out, a record moved and not written anew (each line taken away
-// excuses one line added, so a second copy of a moved line is read as new).
-function addedLines(where) {
-  const diff = gitExec(["-c", "core.quotePath=false", "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--text", "--no-color", "-U0", "--end-of-options", baseRev, "HEAD", "--", ...where], { encoding: "utf8", maxBuffer: 1 << 28 });
-  const added = [], removed = new Map();
-  let file = "", line = 0, plus = 0, minus = 0;
-  for (const l of diff.split("\n")) {
-    if (plus || minus) {
-      if (l.startsWith("+") && plus) { added.push({ file, line: line++, text: l.slice(1) }); plus--; }
-      else if (l.startsWith("-") && minus) { removed.set(l.slice(1), (removed.get(l.slice(1)) ?? 0) + 1); minus--; }
-      continue;
-    }
-    const hunk = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(l);
-    if (hunk) { minus = hunk[1] === undefined ? 1 : Number(hunk[1]); line = Number(hunk[2]); plus = hunk[3] === undefined ? 1 : Number(hunk[3]); continue; }
-    if (l.startsWith("+++ ")) file = gitPath(l.slice(4)).replace(/^b\//, "");
+// Ask Git for every line of a changed record, including unchanged context: a binary header can be
+// far from the edit. Keep the bytes losslessly until both sides have been classified and moves matched.
+const DIFF_MAX = 1 << 28;
+const utf8 = raw => Buffer.from(raw, "latin1").toString("utf8");
+
+// Require both Git's binary signature (a NUL in the first 8000 bytes) and invalid UTF-8.
+// One stray NUL in prose or a decoding error alone must never excuse a word.
+function binary(rows, sign) {
+  let offset = 0, nul = false, invalid = false;
+  for (const row of rows) {
+    if (row[0] !== sign && row[0] !== " ") continue;
+    if (!nul && offset >= 8000) return false;
+    nul ||= row.slice(1, 8001 - offset).includes("\0");
+    invalid ||= !isUtf8(Buffer.from(row, "latin1"));
+    if (nul && invalid) return true;
+    offset += row.length; // the prefix counts one byte in place of the LF
   }
-  return added.filter(a => { if (!removed.get(a.text)) return true; removed.set(a.text, removed.get(a.text) - 1); return false; });
+  return false;
+}
+
+// Only a text side contributes lines. Context stays put between two texts, but counts as new
+// or removed when a text replaces binary evidence or vice versa. One removal excuses one copy.
+function collectRows(rows, file, { before, after }, added, removed) {
+  let line = 0;
+  for (const row of rows) {
+    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)/u.exec(row);
+    if (hunk) { line = Number(hunk[1]); continue; }
+    const sign = row[0], text = row.slice(1);
+    if (!before && (sign === "-" || (sign === " " && after))) removed.set(text, (removed.get(text) ?? 0) + 1);
+    if (!after && (sign === "+" || (sign === " " && before))) added.push({ file, line, text });
+    if (sign === "+" || sign === " ") line++;
+  }
+}
+
+function addedLines(where, records = false) {
+  const diff = gitSync(["-c", "core.quotePath=false", "diff", "--no-renames", "--no-ext-diff", "--no-textconv",
+    "--text", "--no-color", `-U${records ? DIFF_MAX : 0}`, "--end-of-options", baseRev, "HEAD", "--", ...where],
+    { encoding: "latin1", maxBuffer: DIFF_MAX, timeout: 5000 });
+  if (diff.error || diff.status !== 0) badInput(own`FAIL Git could not give the changes within 256 MiB and 5 seconds. Mend: verify the commits and split large changes into smaller pull requests`);
+  const added = [], removed = new Map();
+  for (const patch of diff.stdout.split(/\n(?=diff --git )/u)) {
+    const first = patch.indexOf("\n@@ ");
+    if (first < 0) continue; // no content change
+    const header = patch.slice(0, first).split("\n").at(-1);
+    const file = gitPath(utf8(header.slice(4))).replace(/^b\//u, "");
+    const rows = patch.slice(first + 1).split("\n");
+    const check = records && patch.includes("\0");
+    const before = check && binary(rows, "-"), after = check && binary(rows, "+");
+    if (before && after) continue;
+    collectRows(rows, file, { before, after }, added, removed);
+  }
+  return added.filter(a => { if (!removed.get(a.text)) return true; removed.set(a.text, removed.get(a.text) - 1); return false; })
+    .map(a => ({ ...a, text: utf8(a.text) }));
 }
 const quoted = text => /^\s*>/.test(text);
 
@@ -106,7 +144,7 @@ console.log(`${files.length} files of the floor and the modules read for ${words
 for (const w of config.words.filter(w => w.added?.length)) {
   if (!baseRev) { console.log(`no --base given: the lines added under ${w.added.join(", ")} were not read`); continue; }
   const re = new RegExp(w.pattern, "iu");
-  const added = addedLines(w.added);
+  const added = addedLines(w.added, true);
   for (const a of added) {
     const hit = quoted(a.text) ? null : a.text.match(re);
     if (hit) { found++; console.log(asText(own`FAIL ${a.file}:${a.line}: "${hit[0]}" in a line this change adds. Mend: say ${w.say}`)); }

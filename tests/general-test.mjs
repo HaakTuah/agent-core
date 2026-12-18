@@ -50,6 +50,33 @@ r = words({ "archive/items.md": OLD }, { "archive/items.md": `${OLD}\n2. **2 Nov
 ok(r.status === 1 && r.out.includes("archive/items.md:5:") && !r.out.includes("archive/items.md:1:") && mended(r.out), "a pronoun for the owner in a line a change adds to the archive fails, by its line; the older line in the same file does not", r.out);
 r = words({}, { "reports/2026-11-13-x.md": "# A report\n\nThe owner read it, and his answer was yes.\n" });
 ok(r.status === 1 && r.out.includes("reports/2026-11-13-x.md:3"), "so does one in a new report", r.out);
+// #2994: binary evidence adds no prose and excuses no moved lines.
+const prose = "Asked, he said yes.\n";
+const prefix = Buffer.from([0, 255, 10]);
+const media = Buffer.concat([prefix, Buffer.from(prose)]);
+r = words({ "reports/clip": prefix, "archive/note": prose }, {
+  ".gitattributes": "reports/* diff\n", "reports/new": media, "reports/clip": media,
+  "archive/note": media, "reports/moved": prose, "archive/empty": "",
+  "reports/edge": Buffer.concat([Buffer.alloc(7999, 120), media])
+});
+ok(r.status === 0 && r.out.includes("0 lines added under archive, reports"),
+  "new binary evidence, an edit below an unchanged binary header and a binary replacement contribute no lines, and the displaced text can move once", r.out);
+r = words({ "reports/clip": media, "archive/old": media }, {
+  "reports/clip": prose, "archive/old": null, "reports/copy": prose
+});
+ok(r.status === 1 && ["reports/clip:1:", "reports/copy:1:"].every(f => r.out.includes(`FAIL ${f}`)) && mended(r.out),
+  "text replacing binary evidence is all new, even a matching line, and deleting binary evidence excuses no copy", r.out);
+r = words({ "reports/é a.webm": `One.\0\n${prose}Old.\n` }, {
+  ".gitattributes": "*.webm binary\n", "reports/é a.webm": `One.\0\n${prose}New.\nThen she did.`,
+  "archive/plain": Buffer.concat([Buffer.from([255, 10]), Buffer.from(prose)]),
+  "archive/past": Buffer.concat([Buffer.alloc(8000, 120), media])
+});
+ok(r.status === 1 && r.out.includes("FAIL reports/é a.webm:4:") && !r.out.includes("reports/é a.webm:2:")
+  && r.out.includes("FAIL archive/plain:2:") && r.out.includes("FAIL archive/past:2:"),
+  "an attribute, media suffix and NUL in UTF-8 leave new prose checked by line, as do invalid bytes without a NUL in the first 8000 bytes", r.out);
+r = words({}, {}, true, { ...config, words: [{ ...config.words[1], added: [":(invalid)"] }] });
+ok(r.status === 1 && r.out.includes("Git could not give the changes") && mended(r.out),
+  "a failed Git diff refuses the change with a mend", r.out);
 // (a file's name the change chooses is printed as text alone, no workflow command read in it; #1348; Windows holds no
 // ":" in a name)
 if (process.platform !== "win32") {
