@@ -93,9 +93,6 @@ declare(lone, '"SECURITY.md": its own opening.');
 fs.writeFileSync(loneAt("SECURITY.md"), "# Our own\n");
 found = compareWithFresh(lone);
 ok(found.length === 0, "a declared SECURITY.md is not read for its pointer", found.join("\n"));
-// Restore the fixture before testing CLAUDE.md with and without its own declaration.
-fs.writeFileSync(loneAt("core-manifest.md"), manifestWas);
-fs.writeFileSync(loneAt("SECURITY.md"), securityWas);
 // (a file that is not there: one line saying so, with the one process that writes it; and marks doubled, with how to keep one pair)
 fs.rmSync(loneAt("CLAUDE.md"));
 found = compareWithFresh(lone);
@@ -111,6 +108,9 @@ ok(found.length === 1 && doubled.startsWith("CLAUDE.md: the core's part cannot b
 fs.writeFileSync(loneAt("CLAUDE.md"), "@AGENTS.md\n\nown words\n\n@core/tools/claude.md\n");
 found = compareWithFresh(lone);
 ok(found.length === 1 && found[0].startsWith("CLAUDE.md: the core's part cannot be told apart"), "no marks and two runs of the kit's imports are told apart the same way", found.join("\n"));
+// Keep the unrelated declaration through the cases above, then restore the fixture for CLAUDE.md's own declaration.
+fs.writeFileSync(loneAt("core-manifest.md"), manifestWas);
+fs.writeFileSync(loneAt("SECURITY.md"), securityWas);
 fs.writeFileSync(loneAt("CLAUDE.md"), `${mark}\n${mark}\n@AGENTS.md\n<!-- The core's part ends. -->\n`);
 declare(lone, '"CLAUDE.md": its own first lines.');
 found = compareWithFresh(lone);
