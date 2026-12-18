@@ -1,4 +1,6 @@
-// #2541. Select the access instructions before setup. Accept its exact output only.
+// #2541. Select the access instructions before setup.
+// Last line: yes
+// Done: Withhold the assignment on failed setup, altered output, or controller diagnostics or signal.
 import { brief } from "../scripts/staged.mjs";
 import { started } from "../scripts/started.mjs";
 

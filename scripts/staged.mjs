@@ -1,3 +1,5 @@
+// Last line: yes
+// Done: Reject alternate access unless it selects fixture tools for the canonical adviser-remark case.
 // The staged cases (core-changes/holders.md, "Staged cases hold what no check reads"; #235): each sets up a scratch project
 // (staged/scratch.mjs, beside this file) and gives a fresh session a task in which one rule is easy to break; it
 // passes or fails on what the session did, read from the scratch project by the case's own script, never on what the
