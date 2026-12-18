@@ -411,10 +411,16 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      per process. hostile tests: `tests/worker-reads-test.mjs`.
    - offline fixture file requests (`tests/worker-edits.mjs`, `tests/worker-fixture.mjs`).
      The sole Linux controller checks the setup and the prior SHA-256 before replacing
-     existing source, test or README text. No staging or execution.
+     existing source, test or README text. A replacement alone never stages or runs it.
      limits: 1 flat JSON object of 128 KiB per call, 256 ASCII path characters,
      64 KiB per UTF-8 file or replacement and 64 hex digits per digest.
      Synchronous local files only. No process deadline. hostile tests: `tests/worker-checkout-test.mjs`.
+   - offline fixture publication requests (`tests/worker-edits.mjs`, `tests/worker-guard.mjs`).
+     Only the latest witnessed replacements may enter the guarded local push. Check the
+     whole staged difference against the selected paths, modes and bytes. No submitted code runs.
+     limits: 1 JSON object of 4096 bytes, 2 levels, 256 ASCII characters per path and
+     64 hex digits per SHA-256. Each Git call allows 1 MiB and 10 seconds, each guard
+     64 KiB and 30 seconds. hostile tests: `tests/worker-checkout-test.mjs`.
    - synthetic supervisor observations in offline tests (`tests/worker-batch.mjs`).
      No process list or external input. Only the simulated status leaves the controller.
      limits: 2 in-memory samples per attempt, 128 characters per scope or worker ID, a 36-character
