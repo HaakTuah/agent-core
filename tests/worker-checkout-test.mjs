@@ -15,6 +15,14 @@ import { filesFor } from "./worker-edits.mjs";
 import { checkCheckout, openFixture } from "./worker-fixture.mjs";
 import { publishIndex, sessionFiles } from "./worker-guard.mjs";
 import { hash } from "./worker-receipt.mjs";
+import { cleanAdvice } from "./worker-startup.mjs";
+
+// Silence, a skipped reader, excess output or a failed local switch read must withhold delivery.
+const adviceLine = "test advice\n", startup = { status: 0, stderr: "", stdout: "read\n" + adviceLine };
+assert.equal(cleanAdvice(startup, adviceLine), adviceLine);
+for (const fault of [{ status: 1 }, { stderr: "warning" }, { stdout: "" }, { stdout: adviceLine },
+  { stdout: startup.stdout + "more" }, { stdout: "read\n" + adviceLine.trimEnd() }])
+  assert.throws(() => cleanAdvice({ ...startup, ...fault }, adviceLine));
 
 // Use a real index and a base tree, without a commit, guard or receiver.
 function indexRequests(parent, manifest) {
@@ -265,7 +273,11 @@ if (process.argv[2] === "--session") {
   const f = await openFixture("adviser-remark");
   const batch = { signal: new AbortController().signal, isolate: true, drained: true };
   try {
-    const { request, stop } = sessionFiles(f, batch);
+    for (const wrong of [{ name: "relay" }, { revision: "0".repeat(40) }, { base: "0".repeat(40) }])
+      assert.throws(() => sessionFiles({ ...f, ...wrong }, batch));
+    const { request, stop, advice } = sessionFiles(f, batch);
+    assert.ok(/^Before your first change, run the quick check \(the \*quick check\*[^\n]*\n$/u.test(advice));
+    f.verifyCheckout();
     const path = "src/sum.mjs", original = request(JSON.stringify({ path }));
     const write = (sha256, text) => request(JSON.stringify({ path, sha256, text }));
     assert.equal(write("0".repeat(64), "stale").success, false);

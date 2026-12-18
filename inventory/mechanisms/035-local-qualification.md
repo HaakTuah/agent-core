@@ -7,7 +7,7 @@
   `tests/worker-context.mjs`, `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`, `tests/worker-usage-test.mjs`,
   `tests/worker-fixture-turn-test.mjs`,
   `tests/worker-batch.mjs`, `tests/worker-fixture.mjs`, `tests/worker-batch-test.mjs`, `tests/worker-guard.mjs`,
-  `tests/worker-guard-test.mjs`, `tests/worker-access.mjs`, `tests/worker-routes.mjs`,
+  `tests/worker-guard-test.mjs`, `tests/worker-startup.mjs`, `tests/worker-access.mjs`, `tests/worker-routes.mjs`,
   `tests/worker-object.mjs`, `tests/worker-tree-test.mjs`, `tests/worker-scope.mjs`, `tests/worker-executor.mjs`,
   `tests/worker-executor-test.mjs`, `tests/worker-checkout-test.mjs`, `tests/worker-edits.mjs`,
   `tests/worker-envelope.mjs`, `tests/worker-transport.mjs`, `tests/worker-receipt.mjs`, `tests/worker-transport-test.mjs`:
@@ -51,8 +51,10 @@
   private procfs before delivery, before namespace teardown and after confirmed
   exit. Only a complete set of those observations lets the rehearsal run the
   watcher decision without scanning host processes. A final empty scope
-  cannot establish voluntary restraint. Bind edits and stop to the same fixture
-  session before its guarded push. Match issue changes and exact refs to the
+  cannot establish voluntary restraint. For `adviser-remark` the isolated controller
+  checks the pinned startup advice and local stop switch on a clean `main` checkout.
+  Bind edits and stop to the same fixture session before its guarded push.
+  Match issue changes and exact refs to the
   controller's calls and verify them again after exit. The fixed inspector
   exits before a separate native client starts. Bind requests and the final read to
   that client's verified lifetime. Neither initialization nor cleanup proves task delivery.

@@ -20,6 +20,7 @@ import { checkCommit, checkObject, commitIdentity, delivery, guardedCommit } fro
 import { privateProject } from "./worker-envelope.mjs";
 import { pinStandIns } from "./worker-reads.mjs";
 import { transport } from "./worker-transport.mjs";
+import { startupAdvice } from "./worker-startup.mjs";
 import { openFixture } from "./worker-fixture.mjs";
 
 function commands(batch, gitRun, parent, result) {
@@ -225,7 +226,8 @@ export function sessionFiles(f, batch) {
   assert.ok(own(CORE_ROOT, handler).equals(trusted) && main("core/" + handler).equals(trusted));
   const manifest = main("core-manifest.md").toString();
   assert.ok(quickOf(manifest, main("AGENTS.md").toString()) === null && testsElsewhere(manifest) === null);
-  return files.bind(file => {
+  const advice = startupAdvice(f, batch, git, main);
+  const session = files.bind(file => {
     batch.signal.throwIfAborted();
     assert.ok(batch.drained && own(CORE_ROOT, handler).equals(trusted));
     checkRepositories();
@@ -233,6 +235,7 @@ export function sessionFiles(f, batch) {
     batch.signal.throwIfAborted();
     return allowed;
   });
+  return { ...session, advice };
 }
 
 // Separate from rehearsal. Only the controller owns these repositories and index.
