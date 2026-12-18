@@ -5,6 +5,7 @@
 // isolation and effects. A run reports neither a definition hash nor a tool call ID. Even a
 // completed pair only describes what Codex reported. There is no qualification verdict here.
 import path from "node:path";
+import { atCopy, DEFAULT } from "./core-path.mjs";
 import { parseBounded } from "./guards.mjs";
 import { fetchedBy } from "./hook-source.mjs";
 import { CORE_ROOT, ownText } from "./own-read.mjs";
@@ -12,8 +13,14 @@ import { CORE_ROOT, ownText } from "./own-read.mjs";
 export const codexTemplate = ownText(path.join(CORE_ROOT, "setup/template/codex-hooks.json.tmpl"),
   { root: CORE_ROOT, linked: false });
 
-function commands() {
-  const kit = parseBounded(codexTemplate).hooks;
+// Only the two fixed offline layouts. Never take a template or path from a listing.
+export function codexKit(copy = DEFAULT) {
+  if (copy !== DEFAULT && copy !== "lib/core/") throw new Error();
+  return atCopy(codexTemplate, copy);
+}
+
+function commands(copy) {
+  const kit = parseBounded(codexKit(copy)).hooks;
   return Object.entries(kit).flatMap(([event, groups]) => groups.flatMap(group =>
     group.hooks.map(({ command, timeout }) => ({
       eventName: event[0].toLowerCase() + event.slice(1), matcher: group.matcher ?? null,
@@ -51,10 +58,10 @@ function projectHooks(listed, cwd) {
 }
 
 // displayOrder joins a run to a command only within this exact, unambiguous listing.
-export function hookDefinitions(listed, cwd) {
+export function hookDefinitions(listed, cwd, copy) {
   const hooks = projectHooks(listed, cwd);
   let expected;
-  try { expected = commands(); } catch { return null; }
+  try { expected = commands(copy); } catch { return null; }
   if (!hooks || hooks.length !== expected.length) return null;
   const matches = expected.map(e => hooks.find(h => h.eventName === e.eventName && h.command === e.command
     && (h.matcher ?? null) === e.matcher && h.timeoutSec === e.timeout));

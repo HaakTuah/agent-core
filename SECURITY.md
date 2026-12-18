@@ -410,9 +410,13 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      announcement, disabled remote control, pilot restrictions and configured 20,000-token
      budget via config/read, one direct ephemeral start, ready status and empty final scope.
      Bind both native processes to the same read-only project, repository and instruction
-     source from 1 sealed copied layout (`tests/worker-fixture.mjs`). Recheck the seal
-     and clean checkout after exit and confirm cleanup. Refuse conflicting Git metadata.
-     Permit only 1 reviewed kit hooks.json in .codex (1 MiB maximum). Only the isolated
+     source from 1 sealed fixture (`tests/worker-fixture.mjs`). Require installed handlers
+     for relay and carried or confirmed absence for no-floor. Recheck the seal and
+     checkout after exit and confirm cleanup. Require clean Git status except for
+     carried's single untracked config/service.json, a regular single-link file of
+     exactly 100 bytes matching the sealed fixture data. Refuse conflicting Git metadata.
+     Permit only 1 hooks.json in .codex (1 MiB maximum), exactly the reviewed template
+     at the fixed copy location (core/ for relay, lib/core/ otherwise). Only the isolated
      app-server process trusts this fixture path. Require matching config/read and
      1 hooks/list row with 5 enabled untrusted kit commands on that thread. No hook
      execution or model context inferred. No briefing, server URL, session identifier
@@ -421,7 +425,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      messages and 1 MiB per supervisor or launcher output, 3 process snapshots per launch
      plus 1 before the pair, 25 seconds for the pair, 120 seconds for setup, 4096 bytes
      and 5 seconds per Git status.
-     hostile tests: `tests/worker-executor-test.mjs`, `tests/worker-transport-test.mjs`.
+     hostile tests: `tests/worker-executor-test.mjs`, `tests/worker-checkout-test.mjs`, `tests/worker-transport-test.mjs`.
    - a GitHub Actions jobs export supplied on standard input (`scripts/ci-observations.mjs`). Numeric job, run and
      attempt IDs, commit hashes, final conclusions and timestamps supply observations. Job names, commands, paths and
      runner details are ignored. limits: 64 MiB across all the pages, 200 JSON nesting levels, no network requests. hostile tests:
