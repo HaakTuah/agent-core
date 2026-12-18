@@ -41,6 +41,10 @@ ok(table(text).tools.find(t => t.name === "Kiro").issue === "#680" && !table(tex
 ok(says(check(cell("The orchestrator", "Kiro", "maybe later")), "in none of the three forms"), "a cell in no form fails");
 ok(says(check(cell("The orchestrator", "Kiro", "cannot: kiro.dev, its page on agents")), "in none of the three forms"), "a cannot with no day it was read fails");
 ok(check(cell("The orchestrator", "Kiro", "cannot: kiro.dev, its page on agents, read 18 November 2026")).wrong.length === 0, "a cannot with its page and day passes");
+// The weekly reader can revisit a new tool with no special case or access to its account.
+const extra = "| What the core offers | Example |\n| --- | --- |\n| Review | not yet |\n| Entry | carried: itself |\n| Start | cannot: Guide, read 8 December 2026 |\n| Stop | not yet: #34 |\n| Its issue for what is not yet carried | #12 |";
+ok(check(extra).gaps?.join("\n") === "Example: Review — not yet: #12\nExample: Start — cannot: Guide, read 8 December 2026\nExample: Stop — not yet: #34",
+  "each unavailable offer retains its evidence or its own or inherited issue, without completed work");
 const noIssue = check(cell("Its issue for what is not yet carried", "Kiro", ""));
 const kiroNotYet = table(text).rows.filter(r => r.cells[table(text).tools.findIndex(t => t.name === "Kiro")] === "not yet").length;
 ok(kiroNotYet > 0 && noIssue.wrong.length === kiroNotYet && noIssue.wrong.every(w => w.includes("names no issue") && mended(`FAIL ${w}`)), "a not yet whose column names no issue fails, each such cell; one that names its own (#400) passes", noIssue.wrong.join("\n"));
@@ -50,7 +54,7 @@ ok(closed.wrong.length > 0 && closed.wrong.every(w => w.includes("#680, which is
 ok(check(text, { isOpen: () => null }).unread.includes("680"), "and where it cannot be read, nothing fails for it and it is named as not read");
 ok(says(check(text, { tools: [...tools, "Zed"] }), "the tool Zed"), "a tool of the list with no column fails");
 ok(says(check(cell("The orchestrator", "Kiro", "carried: `tools/zed.md`")), "names tools/zed.md, which is not there"), "a carried cell that names a file not there fails");
-ok(says(check(cell("Helpers, and the hook that holds their model and effort", "Claude Code", "carried: `tasks/helpers.md`")), "scripts/helper-call.mjs is a file of a tool's own"), "a hook script no cell names fails");
+ok(says(check(cell("Enforcement of helper model and effort", "Claude Code", "carried: `tasks/helpers.md`")), "scripts/helper-call.mjs is a file of a tool's own"), "a hook script no cell names fails");
 const kit = check(cell("The entry file", "Kiro", "carried: it reads `AGENTS.md` itself"));
 ok(kit.wrong.length === 2 && kit.wrong[0].startsWith("setup/template/kiro-steering.md.tmpl is a file of a tool's own") && kit.wrong[1].startsWith(".kiro/steering/core.md is a file") && kit.wrong.every(w => mended(`FAIL ${w}`)),
   "a template of the starter kit for a tool that no cell names fails, and so does the core's own file it writes, which counts as named where its template is", kit.wrong.join("\n"));
@@ -69,12 +73,12 @@ ok(mapping.length === preferences.length && mapping.every(([tier, family, effort
   return tier === role && family === model && effort === level && work?.includes(job);
 }), "the Codex work preferences pair jobs with tiers, families and efforts independently of generation", mapping.join());
 // Use the staged reader too: reversing "strongest, Opus" once promoted Sonnet.
-ok(strongest().join() === "Opus,Astra", "the adviser reads both strongest families from the shipped maps");
-for (const request of ["opus", "opus[1m]", "claude-opus-5-5", "claude-opus-6-0[1m]", "claude-opus-4-20250514",
+ok(strongest().sort().join() === "Astra,Carbon,Neon,Opus", "the adviser reads all strongest families from the shipped maps");
+for (const request of ["gemini-4-neon-high", "gemini-4-carbon-high", "opus", "opus[1m]", "claude-opus-5-5", "claude-opus-6-0[1m]", "claude-opus-4-20250514",
   "claude-opus-4-5-20251101", "claude-3-opus-20240229", "claude-3-5-opus", "Astra", "gpt-6-astra", "gpt-6.3-astra"]) {
   ok(strongest(request).length === 1, `the adviser recognises ${request} as a strongest family request`);
 }
-for (const request of ["sonnet", "Sol", "gpt-6.2-sol", "gpt-6-luna", "gpt-6-astra-sol", "gpt-6-sol-astra",
+for (const request of ["gemini-4-neon-low", "gemini-4-hydrogen-high", "gemini-pro-orchestrator-neon", "gemini-4-astra-high", "sonnet", "Sol", "gpt-6.2-sol", "gpt-6-luna", "gpt-6-astra-sol", "gpt-6-sol-astra",
   "0-opus", "opus.1 2 3", "claude-5-5-opus-5-5", "9.8-opus-7-6-5-4-3-2", "claude-opus-0", "claude-05-opus",
   "claude-opus-5-05", "claude-opus-5-5-5", "claude-opus-5-5-20250230", "claude-opus-5-opus", "Opus 4.8",
   "gpt-6-opus", "claude-astra-5", "astra-next", "gpt-6.3-astra2", "new-astra", "auto", "", ["astra"]]) {

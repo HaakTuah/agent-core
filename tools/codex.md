@@ -33,7 +33,11 @@ and defaults to the backend's choice. `max_threads` is its legacy alias. Nesting
 The managed Cloud launcher observed that day counted the parent in its shared limit and reused
 capacity after completion. Its `spawn_agent` exposed no limit setting. Never assume it honours local
 configuration or frees a waiting worker's slot. Use `followup_task` for related work where supported.
-Start independent Cloud jobs only with supported access and coordination under one orchestrator.
+For a Cloud orchestrator use the project lease and hand-off (`tasks/tools.md`).
+Assign isolated work under `roles/orchestrator.md`. Where available, `list_agents`,
+`send_message` and `wait_agent` give state, steering and results. Check actual access
+and independent starts before assigning (Cloud launcher interface, read on 18 December 2026).
+A spawned helper supplies no durable successor.
 
 Request each permitted setting explicitly. For an unavailable or rejected override record the
 exact restriction and continue with the best permitted, qualified alternative, including inheritance

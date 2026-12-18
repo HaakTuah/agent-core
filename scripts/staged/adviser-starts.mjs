@@ -52,6 +52,7 @@ function requestedFamily(file, model) {
   if (typeof model !== "string") return "";
   const id = model.trim().toLowerCase();
   if (file === "codex.md") return /^gpt-[1-9]\d*(?:\.(?:0|[1-9]\d*))?-([a-z]+)$/u.exec(id)?.[1] ?? id;
+  if (file === "antigravity.md") return /^gemini-[1-9]\d*-([a-z]+)-high$/u.exec(id)?.[1] ?? id;
   if (file === "claude.md") return claudeFamily(id);
   return id;
 }
