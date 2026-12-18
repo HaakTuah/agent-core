@@ -121,10 +121,11 @@ try {
   ok(await dispatch(every, "7", later) === 1 && same(calls.map(([t]) => t), ["test/b-test.mjs", "test/c-test.mjs", "test/c-test.mjs"]),
     "with --every a timeout catches the fault and the next test still runs", calls);
   const killed = { id: "7", status: "Killed" }, sample = (...mutants) => ({ files: { "src/a.mjs": { mutants } } });
+  const suiteFiles = new Set(every.files["src/a.mjs"]);
   const partial = ["Pending", "RuntimeError", "Timeout", "CompileError"].map(status => attributed(sample({ ...killed }, { id: "9", status }), map.plan));
-  ok(partial.every(r => !r.testFiles && soleCatches(r) === null), "an incomplete run names no tests, even where a finished fault had catchers");
+  ok(partial.every(r => !r.testFiles && soleCatches(r, suiteFiles) === null), "an incomplete run names no tests, even where a finished fault had catchers");
   const measured = attributed(sample(killed), map.plan);
-  ok(same(Object.keys(measured.testFiles), ["test/b-test.mjs", "test/c-test.mjs"]) && same([...soleCatches(measured)], [["test/b-test.mjs", 0], ["test/c-test.mjs", 0]]),
+  ok(same(Object.keys(measured.testFiles), ["test/b-test.mjs", "test/c-test.mjs"]) && same([...soleCatches(measured, suiteFiles)], [["test/b-test.mjs", 0], ["test/c-test.mjs", 0]]),
     "a timeout and a failure both count as catches, neither as a sole catch");
   let missing = "";
   try { attributed(sample({ id: "9", status: "Killed" }), map.plan); } catch (e) { missing = `FAIL: ${e.message}`; }
@@ -138,7 +139,7 @@ try {
     await dispatch({ ...every, files: { "src/a.mjs": [test] } }, id, launch);
     const raw = sample({ id: "7", status: "Killed" }, { id, status: "Killed" });
     try { attributed(raw, map.plan); } catch (e) { refusal = `FAIL: ${e.message}`; }
-    ok(starts === (before ? 0 : 1) && refusal.includes(test) && mended(refusal) && soleCatches(raw) === null,
+    ok(starts === (before ? 0 : 1) && refusal.includes(test) && mended(refusal) && soleCatches(raw, suiteFiles) === null,
       `a test that could not start ${before ? "as it stands" : "with a fault"} prevents attribution for the whole run`, refusal);
   }
   // The command runner calls any nonzero exit Killed, even if the dispatcher itself stopped (#2799).
@@ -184,7 +185,7 @@ try {
       const { caught, pending } = countedFaults(faultsOf(text, null));
       const reason = audit ? "ENOENT" : "no complete test list";
       ok(caught === Number(audit) && pending === Number(!audit) && outcomes()[0].statusReason?.includes(reason)
-        && !snapshot.testFiles && !outcomes()[0].killedBy && !text.includes("runner output") && soleCatches(snapshot) === null,
+        && !snapshot.testFiles && !outcomes()[0].killedBy && !text.includes("runner output") && soleCatches(snapshot, suiteFiles) === null,
         `${ended ? "final" : "budget"} report counts ${audit ? "the catch before a launch error once" : "no catch for an outer timeout"} without attribution`, text);
       let diagnostic = "", refused = false;
       try { adapter.checkDispatch(snapshot, ended, audit, warning => { diagnostic = warning; }); }
@@ -364,7 +365,7 @@ try {
     ok(run.stdout.includes("left out, failing or past 60 s as they stand: test/broken-test.mjs"), "a test that fails as it stands is left out, and the run says so", run.stdout);
     ok(fs.readFileSync(path.join(dir, "src/a.mjs"), "utf8") === SOURCE && git("worktree", "list").trim().split("\n").length === 1 && git("status", "--porcelain").trim() === "?? report.json",
       "the project's own files are left as they were, and the working copy taken away", git("status", "--porcelain"));
-    ok(!got.some(m => m.killedBy) && soleCatches(JSON.parse(fs.readFileSync(out, "utf8"))) === null,
+    ok(!got.some(m => m.killedBy) && soleCatches(JSON.parse(fs.readFileSync(out, "utf8")), new Set(["test/a-test.mjs", "test/broken-test.mjs"])) === null,
       "an ordinary run provides no names to the test record");
     ok(!run.stdout.includes("the network is cut off here"), "no offline warning on an ordinary run with a failing test", run.stdout);
     const audit = repoOf("audit", "test/a-test.mjs");
@@ -380,7 +381,7 @@ try {
     const direct = caught.filter(m => m.location.start.line === 1), shared = caught.filter(m => m.location.start.line === 2);
     const names = new Map(Object.entries(result.testFiles ?? {}).flatMap(([f, t]) => t.tests.map(test => [test.id, f])));
     const killers = m => m.killedBy?.map(id => names.get(id)).sort();
-    const counts = soleCatches(result);
+    const counts = soleCatches(result, new Set(["test/a-test.mjs", "test/b-test.mjs", "test/broken-test.mjs"]));
     ok(checked.status === 0 && direct.length && shared.length && direct.every(m => same(killers(m), ["test/a-test.mjs"]))
       && shared.every(m => same(killers(m), ["test/a-test.mjs", "test/b-test.mjs"]))
       && counts?.size === 2 && counts.get("test/a-test.mjs") === direct.length && counts.get("test/b-test.mjs") === 0

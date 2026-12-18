@@ -1,5 +1,4 @@
 // tasks/tests.md, #534. Separate claims and references from observed catches.
-// Workflow and JUnit inputs, mutation attribution, table and CLI refusals.
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -97,11 +96,14 @@ const printed = fromJunit({ "4.xml": '<testcase file="tests/xml-test.mjs" time="
 ok(same(printed.map(r => [r.cases, r.seconds]), [[{ passed: 1, failed: 0, notRun: 1 }, 1]]), "a case is read by its own elements: what it printed, <skipped/> or <failure/> in its output, counts for nothing", JSON.stringify(printed));
 
 const report = { files: { "src/a.mjs": { mutants: [{ killedBy: ["1"] }, { killedBy: ["1", "2"] }, { killedBy: ["2"] }, { killedBy: ["1", "1b"] }, { status: "Survived" }] } }, testFiles: { "test/a-test.mjs": { tests: [{ id: "1" }, { id: "1b" }] }, "test/b-test.mjs": { tests: [{ id: "2" }] } } };
-const caught = alone(report);
-ok(same([...caught], [["test/a-test.mjs", 2], ["test/b-test.mjs", 1]]) && alone({ files: { a: { mutants: [{ status: "Killed" }] } } }) === null, "what a test file alone catches is counted where faults name their tests, two cases of one file as that file, and is none where none does", JSON.stringify([...caught ?? []]));
+const caught = alone(report, tests);
+ok(same([...caught], [["test/a-test.mjs", 2], ["test/b-test.mjs", 1]]) && alone({ files: { a: { mutants: [{ status: "Killed" }] } } }, tests) === null, "two cases in one file give a sole catch, no attribution stays unknown", JSON.stringify([...caught ?? []]));
 
-const partial = mutants => alone({ ...report, files: { f: { mutants: [{ killedBy: ["1"] }, mutants] } } });
-ok(partial({ status: "Killed" }) === null && partial({ killedBy: ["?"] }) === null, "mixed incomplete attribution stays unknown");
+const mutation = (mutants, testFiles) => ({ files: { "src/a.mjs": { mutants } }, testFiles });
+const pair = { killedBy: ["1", "2"] };
+for (const m of [{ status: "Killed" }, { killedBy: ["?"] }, { ...pair, status: null }, { ...pair, status: "" },
+  { status: "Ignored", killedBy: null }, { status: "NoCoverage", killedBy: "1" }])
+  ok(alone(mutation([pair, m], report.testFiles), tests) === null, "incomplete attribution stays unknown", JSON.stringify(m));
 
 const rows = record({ tests, runs: [...runs, ...junit], alone: new Map([["test/a-test.mjs", 2], ["test/b-test.mjs", 0]]), named: new Set(["test/c-test.mjs"]), proof: new Set(), screens: new Set(["test/d-test.mjs"]), clocks: new Set(["test/a-test.mjs"]), processes: new Set(["test/a-test.mjs", "test/d-test.mjs"]) });
 const row = name => rows.find(r => r.test === name);
@@ -127,23 +129,39 @@ ok(said.includes("| `test/b-test.mjs` | 2 | 1 | 1 | 1 |") && said.includes("| `t
 const short = (test, seconds, clock) => ({ test, runs: 1, seconds, real: 0, last: null, flaky: 0, cases: { passed: 1, failed: 0, notRun: 0 }, alone: null, screen: false, clock, process: false, verdict: "kept: x" });
 ok(/1 reach a real clock, 1 s of it \(60%\)/.test(table([short("a", 0.6, true), short("b", 0.4, false)]).join("\n")), "a share is taken from the times as they stand, rounded only as it is shown", table([short("a", 0.6, true), short("b", 0.4, false)]).join("\n"));
 
-// ---- a whole run, on JUnit reports in a scratch folder ----
+// CLI
 const dir = scratchDir("test-record-test-");
 const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
 execFileSync("git", ["init", "-q"], { cwd: dir });
 put("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src", "test"], tests: ["test/"], screens: ["playwright"] }));
-put("src/a.mjs", "export const a = 1;\n"); put("test/a-test.mjs", "import '../src/a.mjs';\nimport { spawnSync } from 'node:child_process';\nconst t = Date.now();\n"); put("test/b-test.mjs", "// guards #12, the bug it caught\n"); put("test/e2e-test.mjs", "import 'playwright';\n");
+put("src/a.mjs", "export const a = 1;\n"); put("test/a-test.mjs", "import '../src/a.mjs';\nimport { spawnSync } from 'node:child_process';\nconst t = Date.now();\n");
 put("reports/1.xml", '<testcase classname="test/a-test.mjs" name="a" time="1"/><testcase classname="test/e2e-test.mjs" name="e" time="9"/>');
 put("reports/2.xml", '<testcase classname="test/a-test.mjs" name="a" time="3"><failure/></testcase><testcase classname="test/e2e-test.mjs" name="e" time="7"/><testcase classname="test/e2e-test.mjs" name="f"><skipped/></testcase>');
-put("mutation.json", JSON.stringify({ files: { "src/a.mjs": { mutants: [{ killedBy: ["test/a-test.mjs"] }, { killedBy: ["test/a-test.mjs", "test/e2e-test.mjs"] }] } } }));
 put("checks/broken.json", "{");
-// (a config that stands, outside the project: refused as outside, never read as none there)
 const away = scratchDir("test-record-away-");
 fs.writeFileSync(path.join(away, "shape.json"), fs.readFileSync(path.join(dir, "checks/shape.json")));
 const awayAt = path.relative(dir, path.join(away, "shape.json")).split(path.sep).join("/");
 const script = fileURLToPath(new URL("../scripts/test-record.mjs", import.meta.url));
 const run = args => { const r = spawnSync(process.execPath, [script, ...args], { cwd: dir, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
-let r = run(["checks/shape.json", "--junit", "reports", "--mutation", "mutation.json"]);
+const a = "test/a-test.mjs", b = "test/e2e-test.mjs";
+function probe(mutants, roster, ...args) {
+  put("mutation.json", JSON.stringify(mutation(mutants, roster)));
+  return run(["checks/shape.json", "--mutation", "mutation.json", ...args]);
+}
+ok(alone(mutation([{ status: "Timeout", killedBy: [a, path.resolve(a), "test\\a-test.mjs"] },
+  { status: "Survived", killedBy: [] }]), tests)?.get(a) === 1, "absolute and slash aliases agree");
+ok(alone(mutation([pair], report.testFiles), new Set([a])) === null, "unlisted test in roster");
+
+const aliases = { [a]: { tests: [{ id: "1" }] }, ["./" + a]: { tests: [{ id: "2" }] } };
+let r = probe([{ ...pair, status: "Killed" }], aliases);
+ok(r.status === 0 && r.out.includes("alone catches 1") && !r.out.includes("proposed"), "two names for one test file", r.out);
+const unknown = (r, why) => ok(r.status === 0 && r.out.includes("not weighed") && !/proposed|alone catches/.test(r.out), why, r.out);
+unknown(probe([{ killedBy: [a, "?"] }]), "unresolved direct catcher");
+put("test/b-test.mjs", "// guards #12, the bug it caught\n");
+put(b, "import 'playwright';\n");
+unknown(probe([{ ...pair, status: false }], report.testFiles), "invalid status");
+unknown(probe([pair, { status: "Survived", killedBy: { 0: "1" } }], report.testFiles), "malformed survivor");
+r = probe([{ killedBy: [a] }, { killedBy: [a, b] }], undefined, "--junit", "reports");
 ok(r.status === 0 && r.out.includes("2 of 3 files timed") && /\| `test\/a-test\.mjs` \| 2 \| 1 \| 1 \| 0 \| 2 \| 1 \(2\.xml\) \| 0 \| 1 \|  \| yes \| yes \|/.test(r.out) && /\| `test\/e2e-test\.mjs` \| 2 \| 2 \| 0 \| 1 \| 8 \| 0 \| 0 \| 0 \| yes \|  \|  \| proposed/.test(r.out) && /1 open a screen, 8 s of it/.test(r.out)
   && /their cases 3 passed, 1 failed, 1 not run\./.test(r.out)
   && /1 reach a real clock, 2 s of it \(20%\); 1 start another process, 2 s of it \(20%\)/.test(r.out) && /\| `test\/b-test\.mjs` \| 0 .*\| - \| .*not weighed, opening claim/.test(r.out) && !/kept|removal/.test(r.out),
@@ -159,26 +177,24 @@ for (const [args, what] of [[["checks/shape.json", "--junit", "nowhere"], "a fol
   r = run(args);
   ok(r.status === 1 && mended(r.out, { from: projectOf() }) && (args[0] !== awayAt || /lies outside the project/u.test(r.out)), `refused, with its mend: ${what}`, r.out);
 }
-// (a config named by an address that holds a sign-in: refused with its mend, the sign-in cut as shape.mjs cuts it, #1236)
 {
   const secret = ["made", "up", String(process.pid)].join("-"), at = `https://someone:${secret}@example.invalid/shape.json`;
   r = run([at]);
   ok(r.status === 1 && mended(r.out) && !r.out.includes(secret), "refused, with its mend: a config named by an address that holds a sign-in, the sign-in never printed", r.out);
 }
 
-// ---- the core's own repository read as the core, whatever core-manifest.md stands at its root (#1475; core-itself-test.mjs) ----
+// Core or copy (#1475)
 {
   const own = (name, files) => checkout(tmp, `${name}-own`, { ...OWN_SCRIPT, ...files }, { commit: true }), copy = (name, files) => checkout(tmp, `${name}-copy`, files, { commit: true });
   const read = d => { const r = spawnSync(process.execPath, [script], { cwd: d, encoding: "utf8" }); return `${r.stdout}${r.stderr}`; };
-  // the shape check's config, as AGENTS.md or the manifest names it
   const rows = { "core-manifest.md": `${copied("lib/")}\n| *shape check* | \`checks/other.json\` |\n`, "AGENTS.md": "the *shape check*: `scripts/shape.mjs` with `.github/shape.json`\n" };
   const a = read(own("rows", rows)), b = read(copy("rows", rows));
-  ok(/\.github\/shape\.json/u.test(a) && !/checks\/other\.json/u.test(a) && /checks\/other\.json/u.test(b), "the core's own repository's shape check is read from AGENTS.md, whatever manifest stands at its root, and a project's from its manifest", a + b);
+  ok(/\.github\/shape\.json/u.test(a) && !/checks\/other\.json/u.test(a) && /checks\/other\.json/u.test(b), "only a project takes the shape config from its manifest", a + b);
   // Only a project uses its manifest as a rule source.
   const files = { "core-manifest.md": `${copied("lib/")}\n| *shape check* | \`.github/shape.json\` |\nThe rule that tests/a-test.mjs guards.\n`, "AGENTS.md": "the *shape check*: `scripts/shape.mjs` with `.github/shape.json`\n",
     ".github/shape.json": JSON.stringify({ baseline: ".github/shape-baseline.json", code: ["src", "tests"], tests: ["tests/"] }), "src/a.mjs": "export const a = 1;\n", "tests/a-test.mjs": "import '../src/a.mjs';\n" };
   const guards = d => /not weighed, rule reference/u.test(read(d));
-  ok(!guards(own("guarding", files)) && guards(copy("guarding", files)), "a manifest at the core's own root is no rule file a test is said to guard, and a project's is");
+  ok(!guards(own("guarding", files)) && guards(copy("guarding", files)), "only a project counts its manifest reference");
 }
 
 console.log(`${count - failed} of ${count} passed`);

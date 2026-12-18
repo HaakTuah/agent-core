@@ -20,6 +20,8 @@ import { coreItself, rulesFile } from "./core-path.mjs";
 import { andHidden } from "./hidden.mjs";
 import { matcher } from "./select-matcher.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
+import { isObject } from "./shape-config.mjs";
+import { testsListed } from "./shape-files.mjs";
 import { CAUGHT, SURVIVED } from "./strength-report.mjs";
 import { started } from "./started.mjs";
 import { median } from "./wait.mjs";
@@ -163,38 +165,52 @@ export function fromJunit(reports) {
   return out;
 }
 
-// With no id table the project's report can name files directly.
-function testNames(roster) {
-  if (roster === undefined) return id => id;
+// Resolve report names against known test files. Never open a reported path.
+function testPath(name, tests) {
+  if (typeof name !== "string") return null;
+  const file = name.replaceAll("\\", "/");
+  if (file.split("/").includes("..") || file.endsWith("/") || file.endsWith("/.")) return null;
+  const relative = path.relative(".", file).split(path.sep).join("/");
+  return tests.has(relative) ? relative : null;
+}
+
+// Without an id table, the report can name test files directly.
+function testNames(roster, tests) {
+  if (roster === undefined) return name => testPath(name, tests);
+  if (!isObject(roster)) return null;
   const names = new Map();
-  for (const [file, f] of Object.entries(roster ?? {})) {
+  for (const [file, f] of Object.entries(roster)) {
     if (!Array.isArray(f?.tests)) return null;
+    const name = testPath(file, tests);
     for (const t of f.tests) {
-      if (!t?.id || names.has(t.id)) return null;
-      names.set(t.id, file);
+      if (typeof t?.id !== "string" || !t.id || names.has(t.id)) return null;
+      names.set(t.id, name);
     }
   }
   return id => names.get(id);
 }
 
 function catchers(m, lookup) {
-  if (SURVIVED.includes(m?.status) && !m.killedBy?.length) return new Set();
-  if (m?.status && !CAUGHT.includes(m.status)) return null;
-  if (!Array.isArray(m?.killedBy) || !m.killedBy.length) return null;
-  return new Set(m.killedBy.map(lookup));
+  if (!isObject(m)) return null;
+  const { status, killedBy = [] } = m;
+  if (!Array.isArray(killedBy)) return null;
+  if (SURVIVED.includes(status)) return killedBy.length ? null : new Set();
+  if (Object.hasOwn(m, "status") && !CAUGHT.includes(status)) return null;
+  return killedBy.length ? new Set(killedBy.map(lookup)) : null;
 }
 
 // Zero means shared catches only. A roster alone cannot show a file ran.
-export function alone(report) {
-  const lookup = testNames(report?.testFiles), counts = new Map();
+export function alone(report, tests) {
+  if (!isObject(report?.files) || !tests) return null;
+  const lookup = testNames(report.testFiles, tests), counts = new Map();
   if (!lookup) return null;
-  for (const f of Object.values(report?.files ?? {})) {
+  for (const f of Object.values(report.files)) {
     if (!Array.isArray(f?.mutants)) return null;
     for (const m of f.mutants) {
       const files = catchers(m, lookup);
       if (!files) return null;
       for (const file of files) {
-        if (!file || typeof file !== "string") return null;
+        if (!file) return null;
         counts.set(file, (counts.get(file) ?? 0) + Number(files.size === 1));
       }
     }
@@ -314,7 +330,8 @@ function main(argv) {
   const ids = [...survey(now.texts, config, now.tests).entries.keys()];
   const of = kind => new Set(ids.filter(id => id.startsWith(`${kind}: `)).map(id => id.slice(kind.length + 2, id.indexOf(" -> "))));
   const proof = matcher(config.select.proof);
-  const rows = record({ tests: now.tests, runs: runsOf(opts, now.tests), alone: alone(mutation), named: references(now.tests), claims: new Set([...now.tests].filter(t => saysWhatItGuards(now.texts[t] ?? ""))), proof: new Set([...now.tests].filter(proof)), screens: of("screen"), clocks: of("timed"), processes: of("process") });
+  const caught = mutation ? alone(mutation, new Set(testsListed(config))) : null;
+  const rows = record({ tests: now.tests, runs: runsOf(opts, now.tests), alone: caught, named: references(now.tests), claims: new Set([...now.tests].filter(t => saysWhatItGuards(now.texts[t] ?? ""))), proof: new Set([...now.tests].filter(proof)), screens: of("screen"), clocks: of("timed"), processes: of("process") });
   console.log(table(rows).join("\n"));
   return 0;
 }
