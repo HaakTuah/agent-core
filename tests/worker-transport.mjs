@@ -77,7 +77,9 @@ async function exchange(source, attempt, binding, signal, timeout) {
       scope.verify();
       effects.verify();
       send({ method: "initialized", params: {} });
-      session = effects.protocol({ issue: effects.issue, release, send, cwd, attempt, initialized: result });
+      // An ordinary factory must not receive the private collector as its receiver.
+      const { protocol, issue } = effects;
+      session = protocol({ issue, release, send, cwd, attempt, initialized: result });
       check(typeof session.receive === "function" && typeof session.finish === "function");
       return;
     }
@@ -109,9 +111,9 @@ async function exchange(source, attempt, binding, signal, timeout) {
 // Controller-only. Bind the final read before delivery to this inspected
 // transport. A copy of its public observations cannot authorize a read.
 const inspected = new WeakMap();
-export function bindEffects(child, project, verify, collect, plan, issue) {
+export function bindEffects(child, source, proof, verify, collect, plan, issue) {
   const scope = inspected.get(child);
-  check(scope && scope.project === project && !scope.effects);
+  check(scope && scope.source === source && scope.proof === proof && !scope.effects);
   const protocol = plans.get(plan);
   if (plan !== undefined) check(protocol && plans.delete(plan));
   let evidence;
@@ -127,7 +129,7 @@ export function bindEffects(child, project, verify, collect, plan, issue) {
 
 export function transport(context, project, signal, launch = spawn, timeout = setTimeout, isolate = false) {
   const { attempt, name, project: source } = context;
-  const scope = { project, pending: false };
+  const scope = { source, proof: project, pending: false };
   const access = isolate === "access";
   const child = isolate ? isolatedLaunch({ name, project: source }, launch, access) : launch(process.execPath, [file, name], {
     cwd: source, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],

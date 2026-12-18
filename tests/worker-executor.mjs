@@ -148,7 +148,7 @@ function launch(args, role, stop, source) {
   const child = spawn("/usr/bin/bwrap", [...isolated, ...args], { cwd: "/", env, stdio: ["pipe", "pipe", "ignore", "pipe"] });
   requirePipes(child, true, false);
   for (const stream of [child, ...child.stdio.filter(Boolean)]) stream.on("error", stop);
-  const scope = observeLauncher(child, project, stop, role, source);
+  const scope = observeLauncher(child, role === "client" ? source.project : project, stop, role, source);
   const closed = new Promise(resolve => child.on("close", (code, signal) =>
     resolve(scope.close(code, signal) && code === 0 && scope.processes.afterExit === "empty")));
   return { child, scope, closed };
@@ -166,9 +166,9 @@ function service(args) {
 // The launcher verifies the actual binary, private network and read-only project.
 export function launchClient(source, stop) {
   const binary = installed();
-  check(process.platform === "linux" && binary);
-  return { cwd: project, ...launch(["--unshare-net", "--ro-bind", binary, "/client",
-    "--ro-bind", source, project, "--chdir", project, "--remount-ro", "/",
+  check(process.platform === "linux" && binary && source.startsWith("/tmp/") && path.resolve(source) === source);
+  return { cwd: source, ...launch(["--unshare-net", "--ro-bind", binary, "/client", "--setenv", "TMPDIR", home,
+    "--ro-bind", source, source, "--chdir", source, "--remount-ro", "/tmp", "--remount-ro", "/",
     "/client", "-c", "analytics.enabled=false", ...pilotArgs()], "client", stop, { project: source, binary }) };
 }
 

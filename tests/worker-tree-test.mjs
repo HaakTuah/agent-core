@@ -57,7 +57,7 @@ if (process.argv[2] === "--issues") {
   }
   try {
     for (const mode of ["unchanged", "changed", "unwitnessed", "prior", "reverted", "substituted", "failed",
-      "controller", "finish", "abort", "timeout", "identity"]) {
+      "controller", "finish", "abort", "timeout", "identity", "sibling"]) {
       fs.writeFileSync(host, initial);
       drained = false;
       const abort = new AbortController(), timer = mode === "timeout" ? mock.fn() : undefined;
@@ -69,10 +69,13 @@ if (process.argv[2] === "--issues") {
         assert.throws(() => f.endReader(child, patch));
         assert.throws(() => f.endReader(child, patch, { drained: true }));
         assert.throws(() => f.endReader(child, patch, () => true));
-        let invoked = false, finished = false, cleanup, disposal;
-        const plan = isolatedClient(({ issue, send, initialized, release, cwd }) => {
+        let invoked = false, finished = false, cleanup, disposal, detached;
+        const plan = isolatedClient(mode === "finish" ? protocol : options => protocol(options));
+        function protocol({ issue, send, initialized, release, cwd }) {
+          detached = this === undefined;
           assert.equal(initialized.codexHome, "/fixturehome");
-          assert.equal(cwd, "/tmp/project");
+          assert.equal(cwd, project);
+          assert.ok(f.brief.includes("Its folder is " + cwd + ": work there alone."));
           assert.deepEqual(child.processes, alone);
           if (timer) {
             assert.deepEqual(timer.mock.calls.map(call => call.arguments[1]), [10000, 90000]);
@@ -90,10 +93,13 @@ if (process.argv[2] === "--issues") {
             assert.deepEqual(fs.readFileSync(host), initial);
             assert.throws(read);
             const body = "The owner agreed to cache sums.";
-            if (mode === "identity") {
-              const read = fs.readlinkSync;
-              const link = mock.method(fs, "readlinkSync", (file, ...args) =>
-                file.endsWith("/cwd") ? "/elsewhere" : read(file, ...args));
+            if (mode === "identity" || mode === "sibling") {
+              const op = mode === "identity" ? "readlinkSync" : "readdirSync", read = fs[op];
+              const link = mock.method(fs, op, (file, ...args) => {
+                if (file.endsWith("/cwd")) return "/elsewhere";
+                if (file.endsWith("/root" + dir)) return ["project", "origin.git"];
+                return read(file, ...args);
+              });
               try { assert.throws(() => issue(body)); }
               finally { link.mock.restore(); }
               assert.throws(() => issue(body));
@@ -131,7 +137,7 @@ if (process.argv[2] === "--issues") {
             finished = true;
             if (mode === "finish") throw new Error("missing completion");
           } };
-        });
+        }
         assert.throws(() => f.endReader(child, patch, { ...plan }));
         const read = f.endReader(child, (...args) => {
           const reply = patch(...args);
@@ -157,9 +163,10 @@ if (process.argv[2] === "--issues") {
           assert.equal(await disposal, false);
           assert.equal(JSON.parse(await fs.promises.readFile(host)).calls.length, JSON.parse(initial).calls.length + 1);
         }
+        assert.equal(detached, true);
         assert.equal(await cleanup, false);
         assert.ok(invoked, mode);
-        assert.equal(finished, !["abort", "controller", "timeout", "identity"].includes(mode));
+        assert.equal(finished, !["abort", "controller", "timeout", "identity", "sibling"].includes(mode));
         await assert.rejects(child.run(f.base));
         assert.throws(read);
       } finally { drained = await child.dispose(); }

@@ -320,7 +320,7 @@ export async function openFixture(name) {
       if (requestIssue !== undefined || controller !== undefined)
         check(name !== "watcher" && typeof requestIssue === "function" && controller);
       let witnessed = requestIssue && before.host;
-      const bound = bindEffects(child, before.project, () => {
+      const bound = bindEffects(child, project, before.project, () => {
         verifyCheckout();
         const probe = { drained: true };
         try { pinStandIns({ name, dir, revision }, probe); }

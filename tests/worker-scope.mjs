@@ -33,6 +33,13 @@ function sameFile(a, b) {
   assert.ok(actual.dev === expected.dev && actual.ino === expected.ino);
 }
 
+// Every ancestor from the private /tmp down exposes just the bound path.
+function onlyPath(root, dir) {
+  assert.ok(dir.startsWith("/tmp/"));
+  for (; dir !== "/tmp"; dir = path.dirname(dir))
+    assert.deepEqual(fs.readdirSync(root + path.dirname(dir)), [path.basename(dir)]);
+}
+
 // Read only the one process named on bubblewrap's private status pipe, while
 // the child is running. Its PID within the new namespace is 1.
 function verify(launcher, start, project, network, role, source) {
@@ -60,12 +67,13 @@ function verify(launcher, start, project, network, role, source) {
     if (client) {
       assert.equal(fs.statfsSync(root + "/fixturehome").type, 0x01021994);
       source = source.project;
+      assert.equal(project, source);
+      onlyPath(root, project);
     }
     const extra = native || client ? [] : ["node", "reader"];
     assert.deepEqual(fs.readdirSync(root).sort(), ["client", "dev", "fixturehome", "lib", "lib64", ...extra, "proc", "tmp", "usr"].sort());
     if (role === "supervisor") assert.deepEqual(fs.readdirSync(root + "/tmp"), [path.basename(project)]);
-    // The outer mount is renamed. Follow the actual cwd across both
-    // boundaries and require a read-only view of the same checkout.
+    // Follow the actual cwd even across the split executor's renamed mount.
     for (const file of ["", "/AGENTS.md", "/.git", "/.codex", "/.codex/hooks.json"]) {
       const at = proc + "/cwd" + file;
       sameFile(source + file, at);
@@ -74,9 +82,7 @@ function verify(launcher, start, project, network, role, source) {
     return;
   }
   assert.deepEqual(fs.readdirSync(root).sort(), [...role ? ["bin"] : [], "dev", "fixturehome", "lib", "lib64", "node", "proc", "reader", "tmp", "usr"]);
-  // Every ancestor from the private /tmp down exposes only the path to this case.
-  for (let dir = path.dirname(project); dir !== "/tmp"; dir = path.dirname(dir))
-    assert.deepEqual(fs.readdirSync(root + path.dirname(dir)), [path.basename(dir)]);
+  onlyPath(root, path.dirname(project));
 }
 
 // Keep the same private procfs open across namespace teardown. A numeric
