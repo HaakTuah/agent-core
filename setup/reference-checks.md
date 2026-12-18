@@ -184,7 +184,8 @@ without `noise`, `target`, `mode` or `grown`.
   The selector also runs `test-first.mjs` to
   try the pull request's new and changed tests on its base (`tasks/tests.md`,
   "A test is seen to fail first"). At the audit, `test-record.mjs` reads each test's
-  time, its failures and what it alone catches; each month the state report gives what a push waits on (`wait.mjs`)
+  time, failures and sole catches where known. Compare cases even within a file.
+  Opening claims and outside references are leads for review. Each month the state report gives what a push waits on (`wait.mjs`)
   beside its mark, and the minutes GitHub bills a
   pull request, the median of the last 30 merged, each job rounded up, which the core's report carries for each
   project it reads. The shape check counts the tests that open a screen, reach a real clock or start another process,

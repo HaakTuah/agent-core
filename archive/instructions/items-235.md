@@ -85,6 +85,7 @@ The index, and how an item is written: `archive/instructions.md`.
      rules, the line on it in "The smallest setup that tests the rule" in `modules/how-to-work.md`, the audit's record
      in `modules/cleaning.md`, `scripts/select.mjs`, `scripts/test-record.mjs`, the shape check's count of the tests
      that open a screen and the selection's lists in its config, and `scripts/mutate.mjs --every`.
+     Changed by: #534.18.
 
 239. **15 November 2026** (every project with checks on its pull requests, the core among them, chat, issue #321).
      Asked: the owner noted that reviews and tests feel like bottlenecks; of the Windows suites the owner asked whether

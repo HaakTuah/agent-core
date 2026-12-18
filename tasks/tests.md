@@ -38,15 +38,19 @@ check here reads is the *shape check*'s config.
   names; nor that it runs past its budget of 300 s. Reason: only a run shows "a test written first and seen to fail".
   Held in the core by `tests/test-first-test.mjs` with a new test that fails on the base, one that passes there and
   one the base cannot import, and by `tests/workflows-test.mjs`, which fails where its job runs none.
-- **A test keeps its place by one of three:** it alone catches a fault, it guards a rule the project states, or it has
-  failed for a real reason; the project's proof keeps its place too. The record reads a test as guarding a rule where
-  a rule file names its path, or its opening line names a rule file or an issue (`#n`). By default the audit's record
-  proposes each other test for removal or for merging with its neighbour, and the audit's reader decides, never by
-  coverage alone, each in a small pull request that leaves the tests' strength no worse. The trigger is the record's
-  table at an audit; a test whose faults no run has counted is never proposed. It does not mean that a test is taken out
-  because a script proposed it, nor that a pull request's own work removes tests beyond what its task forces. Reason: a
-  study of 5.5 million tests found every failure in about 63 thousand, and judging a test by coverage alone loses faults
-  (evidence in core #275). Held by the audit.
+- **A test keeps its place by one of three:** a fault only it catches, a stated rule it protects,
+  or a real defect it exposed. Always keep the project's proof. In changes and reviews compare
+  affected cases, including old ones. At audit also sample existing cases by cost and risk.
+  Check what would escape without each, against the behaviour needed today. Look for overlap,
+  unnecessary runs and failures caused by setup or changed internals alone. Prefer simpler
+  proof where it protects as well for less.
+  - The audit record proposes files with only shared catches for case review. Its reader
+    decides on each. Check claims, references and failures against assertions and outcomes.
+    A file's sole catch need not belong to just one case. Missing evidence stays unknown.
+  - Nothing changes it. Never cut on a score, silence or a proposal. Keep unrelated changes
+    separate. Merge or drop redundant cases in small PRs with strength no worse
+    (`tasks/test-strength.md`). Reason: one useful case can hide many copies.
+    Held in part by the audit and, for the evidence, by `tests/test-record-test.mjs` in the core.
 - **A time mark measures and never fails**. By default each suite a project names in the config's "suites" has a
   mark in seconds, set with room above what it takes today, and is started through the shape check (`--suite`), which
   measures it against its mark and says a job past it as a warning, never a failure; each system's tests can be started

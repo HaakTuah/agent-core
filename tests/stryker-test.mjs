@@ -124,7 +124,7 @@ try {
   const partial = ["Pending", "RuntimeError", "Timeout", "CompileError"].map(status => attributed(sample({ ...killed }, { id: "9", status }), map.plan));
   ok(partial.every(r => !r.testFiles && soleCatches(r) === null), "an incomplete run names no tests, even where a finished fault had catchers");
   const measured = attributed(sample(killed), map.plan);
-  ok(same(Object.keys(measured.testFiles), ["test/b-test.mjs", "test/c-test.mjs"]) && soleCatches(measured)?.size === 0,
+  ok(same(Object.keys(measured.testFiles), ["test/b-test.mjs", "test/c-test.mjs"]) && same([...soleCatches(measured)], [["test/b-test.mjs", 0], ["test/c-test.mjs", 0]]),
     "a timeout and a failure both count as catches, neither as a sole catch");
   let missing = "";
   try { attributed(sample({ id: "9", status: "Killed" }), map.plan); } catch (e) { missing = `FAIL: ${e.message}`; }

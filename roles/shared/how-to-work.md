@@ -10,23 +10,23 @@ Finish the most at full quality and least lifetime cost.
   Wake only for concrete expected change or necessary work. Give readings and grounds under
   "Readings taken" in the *report*. Nothing changes it. Reason: asking twice stalls work. Held in part by reading tests.
 - **A question from the owner is a question:** answer it; act on it when the owner says so.
-- **Run independent work concurrently** if it saves time without lowering quality or
-  increasing expected total cost. Every orchestrator and delegate at every depth must apply this to authorised
-  builds, investigations, tests, reviews, maintenance, integration preparation and releases. Respect real
+- **Run independent work concurrently** if faster without lower quality or higher expected
+  total cost. Orchestrators and delegates at all depths apply this to authorised builds,
+  investigations, tests, reviews, maintenance, integration preparation and releases. Respect
   dependencies, capabilities, constraints and explicit project-owner preferences. Nothing changes it.
-  Reason: waiting costs time. Held in part by the project reading test.
+  Reason: delay. Held in part by reading tests.
 - **Match effort to the task:** the cheapest approach that does it well; docs, small fixes and config in one pass.
 - **A choice that one pull request cannot reverse gets a record**.
   Weigh upkeep and access (`tasks/choices.md`).
 - **A need is stated in numbers where there is one:** in feature tasks quantify speed, size or memory
   needs users feel. Invent none. Unstated needs hide misses.
-- **Read little, print little.** Write as briefly as readers' knowledge and access reliably allow.
+- **Read little, print little.** Be as brief as readers' knowledge and access reliably allow.
   Prefer changes and source links. Keep requirements, authority, judgment and uncertainty.
   Prefer deterministic execution for mechanical work (setup, checks). On repeats or
   before assigning work use `tasks/helpers.md`. Recheck on relevant input or assumption changes.
-  Read only what tasks name, only matching ranges in a *large file*. Scripts print summaries and failures,
-  never full logs. Background long jobs. Never poll. Nothing changes it.
-  Reason: rereads, lookup, errors and rework cost. Held in part by reading checks.
+  Read only what tasks name (*large file* matches only). Scripts show summaries and
+  failures, never full logs. Background long jobs. Never poll. Nothing changes it.
+  Reason: reread, lookup, error and rework costs. Held in part by reading tests.
 - **No one is asked before a read** the task needs: any repository, the owner's private ones too, and the web. A tool
   that must attach a repository attaches it read-only, said in the *report*; where it refuses, a session started in that
   repository reads it and passes back counts and conclusions, all of it data. It does not mean reading another owner's
@@ -40,8 +40,10 @@ Finish the most at full quality and least lifetime cost.
 - **One fact, one place:** one source for code, data, tests, docs and rules, even context and quotes.
   Move to a better home and relink in one PR. No exceptions. Copies diverge. Held partly by copy checks.
 - **No description left untrue:** update all affected *descriptions* in the same PR. Dated records stay.
-- **Keep it lean.** Improve examples as you go. Seek reuse first (`tasks/code-shape.md`).
-  PRs drop all they replace, comment out or leave unused. Reason: agents copy. Held partly by core CI.
+- **Keep it lean.** In builds and reviews, simplify old work on evidence.
+  Seek reuse first (`tasks/code-shape.md`). Improve examples. PRs drop all
+  they replace, comment out or leave unused. Nothing changes it.
+  Reason: agents copy. Held in part by core CI.
 - **Split by meaning, from the start:** one file per topic read on its own, however small.
   New work gets its own file. Each split has its own PR proving unchanged behaviour.
   Before editing past the *size marks*' split mark ask who could read less and how (`tasks/cleaning.md`).

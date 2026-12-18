@@ -1,11 +1,5 @@
-// Tests what each test is worth (scripts/test-record.mjs): the steps of a workflow that start a test, the
-// runs read from GitHub's jobs and from JUnit reports, what a test alone catches from a mutation report that names
-// every test that caught a fault, a failure for no reason (failed and passed on one commit in one job) told from a real
-// one, the verdict of each test (kept by one of three, the proof kept too, proposed, or not weighed where its faults
-// were not counted), the table and what it asks; then a whole run on JUnit reports in a scratch folder, and each
-// refusal read for its mend (mend.mjs). Run by the core's tests workflow (.github/workflows/tests.yml).
-//
-//   node tests/test-record-test.mjs
+// tasks/tests.md, #534. Separate claims and references from observed catches.
+// Workflow and JUnit inputs, mutation attribution, table and CLI refusals.
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -106,26 +100,29 @@ const report = { files: { "src/a.mjs": { mutants: [{ killedBy: ["1"] }, { killed
 const caught = alone(report);
 ok(same([...caught], [["test/a-test.mjs", 2], ["test/b-test.mjs", 1]]) && alone({ files: { a: { mutants: [{ status: "Killed" }] } } }) === null, "what a test file alone catches is counted where faults name their tests, two cases of one file as that file, and is none where none does", JSON.stringify([...caught ?? []]));
 
-const rows = record({ tests, runs: [...runs, ...junit], alone: new Map([["test/a-test.mjs", 2]]), named: new Set(["test/c-test.mjs"]), proof: new Set(), screens: new Set(["test/d-test.mjs"]), clocks: new Set(["test/a-test.mjs"]), processes: new Set(["test/a-test.mjs", "test/d-test.mjs"]) });
+const partial = mutants => alone({ ...report, files: { f: { mutants: [{ killedBy: ["1"] }, mutants] } } });
+ok(partial({ status: "Killed" }) === null && partial({ killedBy: ["?"] }) === null, "mixed incomplete attribution stays unknown");
+
+const rows = record({ tests, runs: [...runs, ...junit], alone: new Map([["test/a-test.mjs", 2], ["test/b-test.mjs", 0]]), named: new Set(["test/c-test.mjs"]), proof: new Set(), screens: new Set(["test/d-test.mjs"]), clocks: new Set(["test/a-test.mjs"]), processes: new Set(["test/a-test.mjs", "test/d-test.mjs"]) });
 const row = name => rows.find(r => r.test === name);
-ok(row("test/a-test.mjs").runs === 3 && row("test/a-test.mjs").seconds === 4 && row("test/a-test.mjs").real === 1 && row("test/a-test.mjs").flaky === 0, "a test failing on one platform alone fails for a real reason", JSON.stringify(row("test/a-test.mjs")));
-ok(row("test/b-test.mjs").flaky === 1 && row("test/b-test.mjs").real === 0 && /^proposed/.test(row("test/b-test.mjs").verdict), "one that failed and passed on one commit in one job failed for no reason; caught nothing alone, no rule names it: proposed", JSON.stringify(row("test/b-test.mjs")));
+ok(row("test/a-test.mjs").runs === 3 && row("test/a-test.mjs").seconds === 4 && row("test/a-test.mjs").real === 1 && row("test/a-test.mjs").flaky === 0, "one platform failed without a matching pass", JSON.stringify(row("test/a-test.mjs")));
+ok(row("test/b-test.mjs").flaky === 1 && row("test/b-test.mjs").real === 0 && /^proposed/.test(row("test/b-test.mjs").verdict), "mixed results in the same job, shared catches only", JSON.stringify(row("test/b-test.mjs")));
 ok(saysWhatItGuards("// Tests tasks/test-writing.md, \"A new test says what it guards\"\nx();\n") && saysWhatItGuards("\n# guards #275, point 8\n") && !saysWhatItGuards("// tests the selection\n") && !saysWhatItGuards("x(); // modules/a.md\n"),
-  "a test guards a stated rule where its opening line, a comment, names a rule file or an issue");
-ok(/it guards a stated rule/.test(row("test/c-test.mjs").verdict) && /failed for a real reason/.test(row("test/d-test.mjs").verdict) && row("test/d-test.mjs").last === "2.xml" && row("test/d-test.mjs").screen && /alone catches 2/.test(row("test/a-test.mjs").verdict),
-  "a test is kept by what it alone catches, a rule that names it, or a real failure", JSON.stringify(rows));
+  "only an opening comment with a rule or issue makes a claim");
+ok(row("test/c-test.mjs").verdict === "not weighed, rule reference" && row("test/d-test.mjs").verdict === "not weighed, check failure" && row("test/d-test.mjs").last === "2.xml" && row("test/d-test.mjs").screen && /alone catches 2/.test(row("test/a-test.mjs").verdict),
+  "rule references and failures prove no catch", JSON.stringify(rows));
 const unweighed = record({ tests: new Set(["test/x-test.mjs"]), runs: [], alone: null, named: new Set(), proof: new Set(), screens: new Set() });
-const proved = record({ tests: new Set(["test/x-test.mjs"]), runs: [], alone: new Map(), named: new Set(), proof: new Set(["test/x-test.mjs"]), screens: new Set() });
+const proved = record({ tests: new Set(["test/x-test.mjs"]), runs: [], alone: new Map([["test/x-test.mjs", 0]]), named: new Set(), proof: new Set(["test/x-test.mjs"]), screens: new Set() });
 ok(/^not weighed/.test(unweighed[0].verdict) && /^kept: the project's proof/.test(proved[0].verdict), "where no fault was counted no test is proposed, and the project's proof is kept", JSON.stringify([unweighed, proved]));
 const said = table(rows).join("\n");
 const labels = fromJunit({ xml: '<testcase classname="one&#124;two&#96;&#10;three"/>' });
-const shown = table(record({ tests: [], runs: labels, alone: new Map(), named: tests, proof: tests, screens: tests }));
-ok(shown[2].startsWith("| `one\\|two\\u0060\\nthree` | 1 | 1 | 0 |") && shown.at(-1).endsWith("`one|two\\u0060\\nthree`."), "XML labels stay in one cell and one code span in the summary", shown.join("\n"));
-ok(said.includes("| `test/b-test.mjs` |") && /Failed for no reason, each to be mended or removed, never retried in silence: `test\/b-test\.mjs` \(1\)/.test(said) && /Proposed for removal or merging.*`test\/b-test\.mjs`/.test(said) && /1 open a screen, 3 s of it/.test(said)
+const shown = table(record({ tests: [], runs: labels, alone: new Map([[labels[0].test, 0]]), named: tests, proof: tests, screens: tests }));
+ok(shown.join(" ").includes("0 of 1 files timed") && shown.join(" ").includes("Total and shares unknown") && shown[2].startsWith("| `one\\|two\\u0060\\nthree` | 1 | 1 | 0 |") && shown.at(-1).endsWith("`one|two\\u0060\\nthree`."), "XML labels stay in one cell and one code span in the summary", shown.join("\n"));
+ok(said.includes("| `test/b-test.mjs` |") && /Mixed results, investigate: `test\/b-test\.mjs` \(1\)/.test(said) && /Proposed for case review.*`test\/b-test\.mjs`/.test(said) && /1 open a screen, 3 s of it/.test(said)
   && /1 reach a real clock, 4 s of it \(\d+%\); 2 start another process, 7 s of it \(\d+%\)/.test(said) && row("test/a-test.mjs").clock && row("test/d-test.mjs").process && !row("test/d-test.mjs").clock,
-  "the table names each test, what fails for no reason, what is proposed, and the share of the time the tests that open a screen, reach a real clock or start another process take (#457)", said);
+  "mixed results, case review and time shares (#457)", said);
 ok(said.includes("| `test/b-test.mjs` | 2 | 1 | 1 | 1 |") && said.includes("| `test/e-test.mjs` | 0 | 0 | 0 | 1 |") && /their cases 5 passed, 4 failed, 3 not run\./.test(said),
-  "the table gives each test's cases passed, failed and not run, and the three in all; a run of which no case ran is no run (#457, point 3)", said);
+  "case totals and non-runs (#457)", said);
 
 const short = (test, seconds, clock) => ({ test, runs: 1, seconds, real: 0, last: null, flaky: 0, cases: { passed: 1, failed: 0, notRun: 0 }, alone: null, screen: false, clock, process: false, verdict: "kept: x" });
 ok(/1 reach a real clock, 1 s of it \(60%\)/.test(table([short("a", 0.6, true), short("b", 0.4, false)]).join("\n")), "a share is taken from the times as they stand, rounded only as it is shown", table([short("a", 0.6, true), short("b", 0.4, false)]).join("\n"));
@@ -138,7 +135,7 @@ put("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json"
 put("src/a.mjs", "export const a = 1;\n"); put("test/a-test.mjs", "import '../src/a.mjs';\nimport { spawnSync } from 'node:child_process';\nconst t = Date.now();\n"); put("test/b-test.mjs", "// guards #12, the bug it caught\n"); put("test/e2e-test.mjs", "import 'playwright';\n");
 put("reports/1.xml", '<testcase classname="test/a-test.mjs" name="a" time="1"/><testcase classname="test/e2e-test.mjs" name="e" time="9"/>');
 put("reports/2.xml", '<testcase classname="test/a-test.mjs" name="a" time="3"><failure/></testcase><testcase classname="test/e2e-test.mjs" name="e" time="7"/><testcase classname="test/e2e-test.mjs" name="f"><skipped/></testcase>');
-put("mutation.json", JSON.stringify({ files: { "src/a.mjs": { mutants: [{ killedBy: ["test/a-test.mjs"] }] } } }));
+put("mutation.json", JSON.stringify({ files: { "src/a.mjs": { mutants: [{ killedBy: ["test/a-test.mjs"] }, { killedBy: ["test/a-test.mjs", "test/e2e-test.mjs"] }] } } }));
 put("checks/broken.json", "{");
 // (a config that stands, outside the project: refused as outside, never read as none there)
 const away = scratchDir("test-record-away-");
@@ -147,10 +144,10 @@ const awayAt = path.relative(dir, path.join(away, "shape.json")).split(path.sep)
 const script = fileURLToPath(new URL("../scripts/test-record.mjs", import.meta.url));
 const run = args => { const r = spawnSync(process.execPath, [script, ...args], { cwd: dir, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
 let r = run(["checks/shape.json", "--junit", "reports", "--mutation", "mutation.json"]);
-ok(r.status === 0 && /\| `test\/a-test\.mjs` \| 2 \| 1 \| 1 \| 0 \| 2 \| 1 \(2\.xml\) \| 0 \| 1 \|  \| yes \| yes \|/.test(r.out) && /\| `test\/e2e-test\.mjs` \| 2 \| 2 \| 0 \| 1 \| 8 \| 0 \| 0 \| 0 \| yes \|  \|  \| proposed/.test(r.out) && /1 open a screen, 8 s of it/.test(r.out)
+ok(r.status === 0 && r.out.includes("2 of 3 files timed") && /\| `test\/a-test\.mjs` \| 2 \| 1 \| 1 \| 0 \| 2 \| 1 \(2\.xml\) \| 0 \| 1 \|  \| yes \| yes \|/.test(r.out) && /\| `test\/e2e-test\.mjs` \| 2 \| 2 \| 0 \| 1 \| 8 \| 0 \| 0 \| 0 \| yes \|  \|  \| proposed/.test(r.out) && /1 open a screen, 8 s of it/.test(r.out)
   && /their cases 3 passed, 1 failed, 1 not run\./.test(r.out)
-  && /1 reach a real clock, 2 s of it \(20%\); 1 start another process, 2 s of it \(20%\)/.test(r.out) && /\| `test\/b-test\.mjs` \| 0 .*kept: it guards a stated rule/.test(r.out),
-  "a whole run reads the reports, the faults and the tests that open a screen, reach a real clock or start another process, and prints the table", r.out);
+  && /1 reach a real clock, 2 s of it \(20%\); 1 start another process, 2 s of it \(20%\)/.test(r.out) && /\| `test\/b-test\.mjs` \| 0 .*\| - \| .*not weighed, opening claim/.test(r.out) && !/kept|removal/.test(r.out),
+  "CLI distinguishes an unmeasured claim, sole and shared catches", r.out);
 put("large/run.xml", '<testcase file="too-long"/>');
 fs.truncateSync(path.join(dir, "large/run.xml"), 64 * (1 << 20) + 1);
 r = run(["checks/shape.json", "--junit", "large"]);
@@ -177,10 +174,10 @@ for (const [args, what] of [[["checks/shape.json", "--junit", "nowhere"], "a fol
   const rows = { "core-manifest.md": `${copied("lib/")}\n| *shape check* | \`checks/other.json\` |\n`, "AGENTS.md": "the *shape check*: `scripts/shape.mjs` with `.github/shape.json`\n" };
   const a = read(own("rows", rows)), b = read(copy("rows", rows));
   ok(/\.github\/shape\.json/u.test(a) && !/checks\/other\.json/u.test(a) && /checks\/other\.json/u.test(b), "the core's own repository's shape check is read from AGENTS.md, whatever manifest stands at its root, and a project's from its manifest", a + b);
-  // the tests said to guard a stated rule: the manifest at the core's own root is no rule file there
+  // Only a project uses its manifest as a rule source.
   const files = { "core-manifest.md": `${copied("lib/")}\n| *shape check* | \`.github/shape.json\` |\nThe rule that tests/a-test.mjs guards.\n`, "AGENTS.md": "the *shape check*: `scripts/shape.mjs` with `.github/shape.json`\n",
     ".github/shape.json": JSON.stringify({ baseline: ".github/shape-baseline.json", code: ["src", "tests"], tests: ["tests/"] }), "src/a.mjs": "export const a = 1;\n", "tests/a-test.mjs": "import '../src/a.mjs';\n" };
-  const guards = d => /it guards a stated rule/u.test(read(d));
+  const guards = d => /not weighed, rule reference/u.test(read(d));
   ok(!guards(own("guarding", files)) && guards(copy("guarding", files)), "a manifest at the core's own root is no rule file a test is said to guard, and a project's is");
 }
 
