@@ -41,7 +41,7 @@ async function batch(wire, paused) {
 
 const status = "environment/status";
 const methods = ["initialize", "initialized", "account/read", "config/read", "project/create", "project/read", "thread/start",
-  "thread/read", "mcpServerStatus/list", "hooks/list", status];
+  "mcpServerStatus/list", "hooks/list", status];
 function modify(method, change) {
   return (name, data) => {
     if (name !== method) return data;
@@ -63,7 +63,6 @@ assert.equal(ok.turns.length, 19);
 assert.equal(ok.report.counts.unjudged, 19);
 assert.equal(ok.report.counts.observed, 19);
 const ids = ok.sent.filter(r => r.id !== undefined).map(r => r.id);
-assert.equal(new Set(ids).size, 19 * 10);
 assert.equal(ok.report.effectiveModel, null);
 assert.equal(ok.report.effectiveEffort, null);
 for (const [index, row] of ok.report.rows.entries()) {
@@ -75,7 +74,7 @@ for (const [index, row] of ok.report.rows.entries()) {
   assert.deepEqual(requests[3].params, { cwd, includeLayers: false });
   const { attempt, request } = ok.turns[index];
   const environments = [{ environmentId: "synthetic-" + attempt, cwd, runtimeWorkspaceRoots: [cwd] }];
-  const [create, lookup, start, read] = requests.slice(4);
+  const [create, lookup, start, listing] = requests.slice(4);
   const { projectId, sandbox } = start.params;
   const key = create.params.idempotencyKey;
   assert.equal(create.id, key + "-create");
@@ -84,15 +83,16 @@ for (const [index, row] of ok.report.rows.entries()) {
   assert.deepEqual(lookup.params, { projectId });
   assert.equal(sandbox, "workspace-write");
   assert.deepEqual(start.params.environments, environments);
-  const { threadId } = read.params;
+  const { threadId } = listing.params;
   assert.ok(threadId);
-  assert.deepEqual(read.params, { threadId, includeTurns: true });
-  for (const request of requests.slice(8, -1)) assert.deepEqual(request.params, { threadId });
+  assert.equal(start.params.ephemeral, true);
+  for (const request of requests.slice(7, -1)) assert.deepEqual(request.params, { threadId });
   assert.deepEqual(requests.at(-1).params, { environmentId: environments[0].environmentId });
   assert.equal(ok.delivered[index], brief(caseOf(row.name), path.dirname(cwd)));
   assert.deepEqual(request, { id: attempt, method: "turn/start",
     params: { threadId, cwd, runtimeWorkspaceRoots: [cwd], environments, input: [{ type: "text", text: ok.delivered[index] }] } });
 }
+assert.equal(new Set(ids).size, 19 * (methods.length - 1));
 console.log("ok   bounded preflight, private settings and exact workspace assignment on all 19 simulations");
 
 async function withheld(wire, last) {
@@ -162,19 +162,20 @@ for (const change of [
 const reversed = await batch(modify("project/create", (_, messages) => messages.reverse()));
 assert.equal(reversed.report.counts.observed, 19);
 console.log("ok   only a matching creation, announcement and unchanged read permit thread startup");
+// The start is the only source of thread identity. No recovery or metadata substitute.
 for (const change of [
-  (r, messages) => messages.pop(), (r, messages) => { messages[1].params.thread.id = privateText; },
-  r => { r.sandbox.type = "readOnly"; }, r => { r.reasoningEffort = "low"; },
-  r => { r.sandbox.networkAccess = true; }, r => { r.instructionSources = []; },
+  (_, m) => m.pop(), (_, m) => { m[1].params.thread.id = privateText; },
+  (_, m) => m.reverse(), (_, m) => m.push(m[1]), (_, m) => m.unshift(m[0]),
+  (_, m) => m.splice(1, 0, { method: "turn/started", params: { turn: {} } }),
+  (_, m) => m.splice(1, 0, { method: "thread/settings/updated", params: {} }),
+  (_, m) => m.splice(1, 0, { method: "warning", params: { message: "Under-development features enabled: rollout_budget." } }),
+  (_, m) => { m[0] = { id: m[0].id, error: { code: -32600, message: privateText } }; },
+  (r, m) => m.splice(1, 0, { method: "thread/status/changed", params: { threadId: r.thread.id, status: r.thread.status } }),
+]) await refusedSetup(modify("thread/start", change), "thread/start");
+for (const change of [
+  (r, m) => { r.thread.projectId = m[1].params.thread.projectId = null; },
+  (r, m) => { m[0].result = { thread: r.thread }; }, r => { r.activePermissionProfile = null; },
 ]) await withheld(modify("thread/start", change));
-await withheld(modify("thread/read", r => { r.thread.turns = [{}]; }));
-// A native metadata-only reply can lose the project. A refused history
-// read must not trigger a fallback to metadata with an empty turns field.
-await withheld(modify("thread/read", r => { r.thread.projectId = null; }));
-await withheld(modify("thread/read", (_, [reply]) => {
-  delete reply.result;
-  reply.error = { code: -32600, message: privateText };
-}), "thread/read");
 for (const method of ["mcpServerStatus/list", "hooks/list"]) {
   await withheld(modify(method, r => { r.threadId = "other"; }), method);
   const listed = await batch((name, data, request) => modify(method, r => {
@@ -207,7 +208,7 @@ for (const interrupt of [() => undefined, () => { throw new Error(privateText); 
   let listed = 0, firstThread;
   await withheld((method, data) => {
     if (method === status && ++listed === 1) return interrupt();
-    if (listed >= 2 || !["thread/start", "thread/read"].includes(method)) return data;
+    if (listed >= 2 || method !== "thread/start") return data;
     const id = JSON.parse(data.split("\n")[0]).result.thread.id;
     firstThread ??= id;
     return data.replaceAll(id, firstThread);

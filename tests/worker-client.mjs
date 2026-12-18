@@ -3,10 +3,10 @@
 // Done: Require ChatGPT auth, restricted configuration and budget, one fresh thread,
 // empty listings and a ready workspace executor. Call readSession before workspace delivery.
 import { isDeepStrictEqual as same } from "node:util";
-import { configuredSettings, freshThread, readyEnvironment, startParams } from "./worker-context.mjs";
+import { announcesThread, clientName, configuredSettings, freshThread, readyEnvironment, startParams } from "./worker-context.mjs";
 import { TURN_LIMIT, idle, sameServerMessage, workspaceParams } from "./worker-turn.mjs";
 
-export const WORKSPACE_MESSAGES = 11; // Requests, including initialized.
+export const WORKSPACE_MESSAGES = 10; // Requests, including initialized.
 export const WORKSPACE_REPLIES = WORKSPACE_MESSAGES + 1; // Two notifications, no initialized reply.
 export const identityId = id => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/u.test(id);
 export const budget = { enabled: true, limit_tokens: TURN_LIMIT, enforce_limit: true, prefill_token_weight: 1,
@@ -15,7 +15,7 @@ export const off = ["apps", "multi_agent", "multi_agent_v2", "memory_tool", "web
   "image_generation", "computer_use", "browser_use", "js_repl", "code_mode", "memories"];
 const tool = { type: "function", name: "stamp", description: "Mark this synthetic fixture once and return its receipt.",
   inputSchema: { type: "object", properties: { mark: { type: "string" } }, required: ["mark"], additionalProperties: false } };
-const clientInfo = { name: "fixture_qualification", title: "Fixture qualification", version: "0.1" };
+const clientInfo = { name: clientName, title: "Fixture qualification", version: "0.1" };
 const empty = a => same(a, []);
 function check(ok) { if (!ok) throw new Error(); }
 
@@ -153,8 +153,6 @@ export function preflight(cwd, send, report, workspace = null) {
         }
         Object.assign(report, pilotSettings(r, cwd));
         return ask("mcpServerStatus/list", { threadId: thread.id });
-      case "thread/read":
-        return ask("mcpServerStatus/list", { threadId: thread.id });
       case "mcpServerStatus/list":
         check(empty(r.data) && r.nextCursor === null);
         return ask("hooks/list", { threadId: thread.id });
@@ -178,19 +176,19 @@ export function preflight(cwd, send, report, workspace = null) {
     if (binding) return binding(message);
     if (method === undefined) return reply(message);
     check(id === undefined && result === undefined);
+    if (workspace) {
+      check(thread && !waiting && !announced && announcesThread(message, thread));
+      announced = thread;
+      session.push(message);
+      return ask("mcpServerStatus/list", { threadId: thread.id });
+    }
     if (ambient(method, params)) return;
     if (method === "thread/status/changed") {
       check(thread && params.threadId === thread.id && idle(params.status));
       return;
     }
     check(method === "thread/started" && !announced && freshThread(params.thread, cwd, environments));
+    check(thread || waiting.method === "thread/start");
     announced = params.thread;
-    if (!workspace) {
-      check(thread || waiting.method === "thread/start");
-      return;
-    }
-    check(thread && !waiting && same(thread, announced));
-    session.push(message);
-    ask("thread/read", { threadId: thread.id, includeTurns: true }, "history");
   };
 }

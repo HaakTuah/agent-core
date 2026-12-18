@@ -15,7 +15,7 @@ import { CORE_ROOT, readOwn } from "../scripts/own-read.mjs";
 import { installed, readAppServer, reviewedKit } from "../scripts/qualify-local-codex.mjs";
 import { started } from "../scripts/started.mjs";
 import { ambient, budget, configuration, pilotArgs, projectBinding } from "./worker-client.mjs";
-import { configuredSettings, freshThread, readyEnvironment } from "./worker-context.mjs";
+import { announcesThread, clientName, configuredSettings, directStart, readyEnvironment } from "./worker-context.mjs";
 import { observeLauncher } from "./worker-scope.mjs";
 import { sameServerMessage, workspaceParams } from "./worker-turn.mjs";
 
@@ -68,7 +68,7 @@ export function executorProtocol(attempt, send, finish, gitInfo) {
   check(/^[0-9a-f]{40}$/u.test(gitInfo.sha) && gitInfo.branch === "main" && typeof gitInfo.originUrl === "string");
   const selection = workspaceParams(project, attempt);
   const [{ environmentId }] = selection.environments;
-  const clientInfo = { name: "fixture_qualification", version: "0.1" };
+  const clientInfo = { name: clientName, version: "0.1" };
   const notices = new Set();
   let waiting, bind, projectId, thread;
   function ask(id, method, params = { environmentId }) {
@@ -88,7 +88,7 @@ export function executorProtocol(attempt, send, finish, gitInfo) {
     if (message.method && waiting >= 2 && waiting <= 4) return startupNotice(message, notices);
     if (message.method && (waiting === 7 || waiting === 8)) return pilotNotice(message, notices, thread.id);
     if (thread && waiting === null) {
-      check(sameServerMessage(message, { method: "thread/started", params: { thread } }));
+      check(announcesThread(message, thread));
       return ask(7, "hooks/list", { threadId: thread.id });
     }
     check(waiting && id === waiting && r && same(message, { id, result: r }));
@@ -116,18 +116,9 @@ export function executorProtocol(attempt, send, finish, gitInfo) {
         // This direct start reports no profile provenance. No named profile has been verified here.
         check(r.activePermissionProfile === null);
         check(nonempty(r.model) && (r.reasoningEffort === null || nonempty(r.reasoningEffort)));
-        check(r.cwd === project && same(r.runtimeWorkspaceRoots, [project]) && r.approvalsReviewer === "user"
-          && r.approvalPolicy === "on-request" && same(r.sandbox, { type: "readOnly", networkAccess: false })
-          && same(r.instructionSources, [instructions]) && thread.projectId === projectId
-          && ![attempt, environmentId, projectId].includes(thread.id)
-          && freshThread(thread, project, selection.environments) && thread.historyMode === "legacy"
-          && (thread.gitInfo === null || same(thread.gitInfo, gitInfo)) && thread.path === null
-          && thread.originator === clientInfo.name && thread.threadSource === null && r.modelProvider === "openai"
-          && thread.agentNickname === null && thread.agentRole === null
-          && thread.sessionId === thread.id && thread.parentThreadId === null
-          && thread.forkedFromId === null && thread.attachedToThreadId === null && thread.canAcceptDirectInput === true
-          && thread.preview === "" && thread.model === r.model && thread.reasoningEffort === r.reasoningEffort
-          && ["appServer", "vscode"].includes(thread.source) && configuredSettings(r).clientVersion);
+        directStart(r, { ...selection, projectId }, attempt, instructions);
+        check(r.approvalPolicy === "on-request" && same(r.sandbox, { type: "readOnly", networkAccess: false })
+          && (thread.gitInfo === null || same(thread.gitInfo, gitInfo)) && ["appServer", "vscode"].includes(thread.source));
         waiting = null;
         return;
       case 7: {

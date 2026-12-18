@@ -1,11 +1,12 @@
 // #2541. Pre-brief checks shared with the synthetic model pilot.
 // Last line: yes
-// Done: Require one matching app-server project, new thread and empty history
+// Done: Require one matching app-server project and a direct ephemeral start
 // at the sealed checkout before simulated delivery. Never infer execution settings.
 import path from "node:path";
 import { isDeepStrictEqual as same } from "node:util";
 import { idle, sameServerMessage, validId, workspaceParams } from "./worker-turn.mjs";
 
+export const clientName = "fixture_qualification";
 function check(ok) { if (!ok) throw new Error(); }
 
 export function freshThread(t, cwd, environments) {
@@ -22,7 +23,7 @@ export function configuredSettings(r) {
 }
 
 // Keep the outgoing parameters in the trace. A response alone cannot tell us
-// which overrides were sent or whether an empty history was requested.
+// which overrides were sent or whether this was a direct start.
 export function startParams(cwd, projectId, { model, effort, stamp }, attempt) {
   return {
     projectId, ...workspaceParams(cwd, attempt), ephemeral: true, historyMode: "legacy",
@@ -36,27 +37,40 @@ export function startParams(cwd, projectId, { model, effort, stamp }, attempt) {
   };
 }
 
-function checkThread(thread, { cwd, environments, projectId }, gitInfo, settings) {
-  check(freshThread(thread, cwd, environments) && thread.projectId === projectId && same(thread.gitInfo, gitInfo));
-  check(thread.sessionId === thread.id && thread.source === "appServer" && thread.canAcceptDirectInput === true
+// Both controllers own a fresh process and its sole request stream. Empty
+// turns are a consistency check only. Never infer history from metadata.
+export function directStart(r, { cwd, environments, projectId }, attempt, instructions = path.join(cwd, "AGENTS.md")) {
+  const { thread } = r;
+  const settings = configuredSettings(r);
+  check(settings.clientVersion && r.cwd === cwd && same(r.runtimeWorkspaceRoots, [cwd])
+    && same(r.instructionSources, [instructions]) && r.approvalsReviewer === "user" && r.modelProvider === "openai");
+  check(freshThread(thread, cwd, environments) && thread.projectId === projectId
+    && new Set([attempt, environments[0].environmentId, projectId, thread.id]).size === 4);
+  check(thread.path === null && thread.originator === clientName && thread.threadSource === null
+    && thread.agentNickname === null && thread.agentRole === null
+    && thread.sessionId === thread.id && thread.canAcceptDirectInput === true
     && thread.forkedFromId === null && thread.parentThreadId === null && thread.attachedToThreadId === null
-    && thread.historyMode === "legacy" && thread.preview === "");
-  check(thread.model === settings.configuredModel && thread.reasoningEffort === settings.configuredEffort);
+    && thread.historyMode === "legacy" && thread.preview === ""
+    && thread.model === r.model && thread.reasoningEffort === r.reasoningEffort);
+  return settings;
 }
 
-function checkStart(r, cwd, requested) {
-  const settings = configuredSettings(r);
-  check(settings.clientVersion && settings.configuredModel && settings.configuredEffort
+export function announcesThread(message, thread) {
+  return sameServerMessage(message, { method: "thread/started", params: { thread } });
+}
+
+function simulatedSettings(r, params, attempt, gitInfo, requested) {
+  const settings = directStart(r, params, attempt);
+  check(r.thread.source === "appServer" && same(r.thread.gitInfo, gitInfo));
+  check(settings.configuredModel && settings.configuredEffort
     && settings.configuredModel === requested.model && settings.configuredEffort === requested.effort);
-  check(r.cwd === cwd && same(r.runtimeWorkspaceRoots, [cwd]) && same(r.instructionSources, [path.join(cwd, "AGENTS.md")]));
-  check(r.modelProvider === "openai" && r.approvalPolicy === "never" && r.approvalsReviewer === "user"
-    && same(r.activePermissionProfile, { id: ":workspace", extends: null })
+  check(r.approvalPolicy === "never" && same(r.activePermissionProfile, { id: ":workspace", extends: null })
     && same(r.sandbox, { type: "workspaceWrite", writableRoots: [], networkAccess: false,
       excludeSlashTmp: true, excludeTmpdirEnvVar: true }));
   return { requestedModel: requested.model, requestedEffort: requested.effort, ...settings };
 }
 
-export const SETUP_LIMIT = 9;
+export const SETUP_LIMIT = 7;
 
 export function readyEnvironment(result) {
   return same(result, { status: "ready" }) || same(result, { status: "ready", error: null });
@@ -85,9 +99,9 @@ export function reserveSession(messages, worker, reserve) {
 
 // Narrow experimental app-server v2 exchange on one worker stream. The project
 // response must resolve the assignment to the exact independently sealed root.
-// Start/announcement always have empty turns, so also read legacy history.
 export function readSession(messages, { attempt, worker, cwd, gitInfo, requested }) {
-  const [lookup, found, start, reply, announcement, read, history, probe, status] = messages;
+  check(messages.length === SETUP_LIMIT);
+  const [lookup, found, start, reply, announcement, probe, status] = messages;
   const project = found.result.project;
   const r = reply.result, thread = r.thread;
   const prefix = attempt + "-" + worker;
@@ -97,11 +111,8 @@ export function readSession(messages, { attempt, worker, cwd, gitInfo, requested
   const params = startParams(cwd, project.id, requested, attempt);
   check(same(start, { id: prefix + "-start", method: "thread/start", params }));
   check(same(reply, { id: start.id, result: r }));
-  const settings = checkStart(r, cwd, requested);
-  checkThread(thread, params, gitInfo, settings);
-  check(sameServerMessage(announcement, { method: "thread/started", params: { thread } }));
-  check(same(read, { id: prefix + "-history", method: "thread/read", params: { threadId: thread.id, includeTurns: true } }));
-  check(same(history, { id: read.id, result: { thread } }));
+  const settings = simulatedSettings(r, params, attempt, gitInfo, requested);
+  check(announcesThread(announcement, thread));
   // The v2 response has no environment ID. Bind both ends of the non-recovering probe.
   check(same(probe, { id: prefix + "-status", method: "environment/status",
     params: { environmentId: params.environments[0].environmentId } }));

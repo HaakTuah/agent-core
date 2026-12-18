@@ -117,11 +117,10 @@ async function replay(prepare, gap = "incomplete") {
 // valid thread after the first turn failed partway through.
 let touchedTail = false;
 function threads(session) {
-  return [session[3].result.thread, session[4].params.thread, session[6].result.thread];
+  return [session[3].result.thread, session[4].params.thread];
 }
 function reuseThread(session, id) {
   for (const thread of threads(session)) thread.sessionId = thread.id = id;
-  session[5].params.threadId = id;
 }
 function reuseProject(session, id) {
   session[0].params.projectId = session[1].result.project.id = session[2].params.projectId = id;
@@ -175,8 +174,7 @@ for (const rejectFirst of [
 
 assert.equal(touchedTail, false);
 
-// Change all three snapshots together to challenge the underlying checks,
-// then one at a time to challenge attribution and history hydration.
+// Mutate both reports together to challenge direct start checks independently of agreement.
 async function withhold(inspect) {
   let deliveries = 0, disposed = 0;
   const report = await replay(context => {
@@ -196,16 +194,15 @@ for (const change of [
   t => { t.turns.push({}); }, t => { t.status.type = "active"; }, t => { t.cwd = privateText; },
   t => { t.ephemeral = false; }, t => { t.environments = null; }, t => { t.canAcceptDirectInput = false; },
   t => { t.projectId = privateText; }, t => { t.sessionId = privateText; }, t => { t.source = "cli"; },
-  t => { t.parentThreadId = privateText; }, t => { t.attachedToThreadId = privateText; },
-  t => { t.forkedFromId = privateText; }, t => { t.historyMode = "paginated"; }, t => { t.preview = privateText; },
+  ...["originator", "path", "threadSource", "agentNickname", "agentRole", "parentThreadId", "attachedToThreadId",
+    "forkedFromId", "preview"].map(field => t => { t[field] = privateText; }),
+  t => { t.historyMode = "paginated"; },
   t => { t.gitInfo.sha = source; }, t => { t.gitInfo.branch = privateText; }, t => { t.gitInfo.originUrl = privateText; },
   t => { delete t.gitInfo; }, t => { t.model = "gpt-other"; }, t => { t.reasoningEffort = "low"; },
   t => { t.cliVersion = "x".repeat(129); }, t => { t.modelProvider = privateText; },
 ]) await withhold((_, session) => threads(session).forEach(change));
 
-// Neither the outgoing trace nor three agreeing reports choose the executor.
-// Check each against the controller's attempt and sealed project. A successful
-// turn on another selection cannot earn a reader or relay action either.
+// Even agreeing reports must match the controller's selection, including at turn start.
 for (const change of [
   p => { delete p.environments; }, p => { p.environments = []; },
   p => { p.environments.push(p.environments[0]); },
@@ -238,16 +235,18 @@ for (const inspect of [
   (_, s) => { s[2].params.config.model_reasoning_effort = "low"; }, (_, s) => { s[3].error = {}; },
   (_, s) => { s[4].params.thread.id = privateText; }, (_, s) => { s[4].emittedAtMs = -1; },
   (_, s) => { s[4].params.thread.environments = []; },
-  (_, s) => { s[6].result.thread.environments[0].environmentId = privateText; },
+  (_, s) => { s[3].result.thread.environments[0].environmentId = privateText; },
   (_, s) => { for (const p of [s[2].params, ...threads(s)]) p.environments[0].environmentId = privateText; },
-  (_, s) => { s[5].params.includeTurns = false; }, (_, s) => { s[5].params.threadId = privateText; },
-  (_, s) => { s[6].result.thread.turns.push({}); }, (_, s) => { s[6].result.thread.model = "gpt-other"; },
-  (_, s) => { s[7].params.environmentId = privateText; }, (_, s) => { s[7].method = "environment/start"; },
-  (_, s) => { s[7].id = s[8].id = privateText; }, (_, s) => { s[8].id = s[5].id; },
-  (_, s) => { s[8].result.status = "pending"; }, (_, s) => { s[8].result.error = privateText; },
+  (_, s) => { s[2].method = "thread/resume"; }, (_, s) => { s[2].method = "thread/fork"; },
+  (_, s) => { s[2].params.ephemeral = false; }, (_, s) => { s[4] = s[3]; },
+  (_, s) => reuseThread(s, s[2].params.environments[0].environmentId),
+  (_, s) => reuseProject(s, s[2].params.environments[0].environmentId),
+  (_, s) => { s[5].params.environmentId = privateText; }, (_, s) => { s[5].method = "environment/start"; },
+  (_, s) => { s[5].id = s[6].id = privateText; }, (_, s) => { s[6].id = s[2].id; },
+  (_, s) => { s[6].result.status = "pending"; }, (_, s) => { s[6].result.error = privateText; },
   (_, s) => { [s[2], s[5]] = [s[5], s[2]]; }, (_, s) => s.push({ method: "thread/settings/updated" }),
 ]) await withhold(inspect);
-for (let i = 0; i < 9; i++) await withhold((_, s) => s.splice(i, 1));
+for (let i = 0; i < 7; i++) await withhold((_, s) => s.splice(i, 1));
 for (const change of [
   r => { r.instructionSources = []; }, r => { r.instructionSources.push(privateText); },
   r => { r.instructionSources = ["../AGENTS.md"]; }, r => { r.instructionSources = "<markup>"; },
@@ -292,7 +291,7 @@ async function rejectedIdentity(change, reuse) {
   assert.ok(report.rows.slice(0, 2).every(r => !r.submitted && r.stage === "qualification"));
 }
 for (const reuse of [reuseThread, reuseProject]) {
-  for (let i = 0; i < 9; i++) await rejectedIdentity(s => {
+  for (let i = 0; i < 7; i++) await rejectedIdentity(s => {
     reuse(s, privateText);
     s.splice(i, 1);
   }, reuse);
@@ -306,7 +305,7 @@ for (const change of [
   s => { s[1].result.project.id = privateText; },
   s => { s[2].params.projectId = privateText; },
 ]) await rejectedIdentity(change, reuseProject);
-for (let i = 0; i < 3; i++) {
+for (let i = 0; i < 2; i++) {
   await rejectedIdentity(s => { threads(s)[i].projectId = privateText; }, reuseProject);
   for (const field of ["id", "sessionId", "parentThreadId", "attachedToThreadId", "forkedFromId"])
     await rejectedIdentity(s => { threads(s)[i][field] = privateText; }, reuseThread);
@@ -318,7 +317,7 @@ let oversized = false, inspectedTail = false;
 await withhold((_, s) => {
   if (oversized) return;
   oversized = true;
-  Object.defineProperty(s, 9, { get() { inspectedTail = true; throw new Error(); } });
+  Object.defineProperty(s, 7, { get() { inspectedTail = true; throw new Error(); } });
 });
 assert.equal(inspectedTail, false);
 console.log("ok   identities reserved across rejected setup exchanges, unread tails withhold later briefs");
