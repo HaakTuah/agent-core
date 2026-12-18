@@ -1,6 +1,6 @@
 // #2541: synthetic app-server v2 data must never turn hook discovery or unmatched events into a run.
 import assert from "node:assert/strict";
-import { hookDefinitions, hookObservations } from "../scripts/codex-hook-observations.mjs";
+import { hookObservations } from "../scripts/codex-hook-observations.mjs";
 import { quick } from "../scripts/hostile.mjs";
 import { coreText } from "../scripts/own-read.mjs";
 
@@ -21,17 +21,7 @@ const shell = definition("preToolUse", PreToolUse[1], 2);
 const saved = definition("stop", Stop[0], 5);
 const stop = definition("stop", Stop[0], 8, 1);
 const listed = { data: [{ cwd, errors: [], warnings: [], hooks: [stop, saved, shell, start, edit] }] };
-// A carried listing must match every path. Never infer the copy from the server.
-const carried = structuredClone(listed);
-for (const hook of carried.data[0].hooks)
-  hook.command = hook.command.replaceAll("origin/main:core/", "origin/main:lib/core/");
-assert.equal(hookDefinitions(carried, cwd), null);
-assert.equal(hookDefinitions(listed, cwd, "lib/core/"), null);
-assert.ok(hookDefinitions(carried, cwd, "lib/core/").every(h => h.script.startsWith("lib/core/")));
-carried.data[0].hooks[0] = stop;
-assert.equal(hookDefinitions(carried, cwd, "lib/core/"), null);
-
-const read = (notifications, more = {}) => hookObservations({ cwd, threadId, turnId, listed, notifications, ...more });
+const read = (notifications, more = {}, copy) => hookObservations({ cwd, threadId, turnId, listed, notifications, ...more }, copy);
 function pair({ eventName, displayOrder }, id, status = "completed") {
   const session = eventName === "sessionStart";
   const run = { ...project, eventName, displayOrder, id, startedAt: 10, executionMode: "sync",
@@ -60,6 +50,19 @@ assert.equal(report.hooks[3].script, "core/scripts/work-saved.sh");
 assert.equal(report.hooks[4].script, "core/scripts/tool-hooks.mjs");
 assert.doesNotMatch(JSON.stringify(report), /fixture|do not print|attempt|retry|bash -c/u);
 assert.deepEqual(read(stream), report);
+
+// The caller selects the sealed copy. The listing cannot select itself.
+const carried = structuredClone(listed);
+for (const hook of carried.data[0].hooks)
+  hook.command = hook.command.replaceAll("origin/main:core/", "origin/main:lib/core/");
+const relocated = structuredClone(report);
+for (const hook of relocated.hooks) hook.script = "lib/" + hook.script;
+assert.deepEqual(read(stream, { listed: carried }, "lib/core/"), relocated);
+assert.ok(read(stream, { listed: carried, copy: "lib/core/" }).issues.length);
+assert.ok(read(stream, {}, "lib/core/").issues.length);
+assert.ok(read(stream, {}, "unknown/").issues.length);
+carried.data[0].hooks[0] = stop;
+assert.ok(read(stream, { listed: carried }, "lib/core/").issues.length);
 
 const runs = result => result.hooks.flatMap(h => h.runs);
 assert.deepEqual(runs(read([])), []);

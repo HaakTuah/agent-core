@@ -119,12 +119,13 @@ function finish({ method, params }, index, prior, hook) {
 // Positions are zero-based in the hook stream. An empty runs list gives no execution evidence.
 // startEntries and entries retain the kinds at start and completion respectively.
 // Keep earlier attempts, failures and gaps. Never print a command, path, ID or hook output.
-export function hookObservations(context) {
+// Select the expected copy separately from the event record, as for discovery.
+export function hookObservations(context, copy) {
   const { cwd, threadId, turnId, listed, notifications } = context ?? {};
   if (!id(threadId) || !id(turnId) || !validRoot(cwd))
     return { issues: ["invalid thread, turn or fixture directory"], hooks: [] };
   const file = path.posix.join(cwd, ".codex/hooks.json");
-  const hooks = hookDefinitions(listed, cwd);
+  const hooks = hookDefinitions(listed, cwd, copy);
   if (!hooks) return { issues: ["invalid or ambiguous hook listing"], hooks: [] };
   if (!Array.isArray(notifications) || notifications.length > 1024) return { issues: ["invalid hook stream"], hooks };
   const issues = [], seen = new Map();
