@@ -82,18 +82,25 @@ assert.equal(disputed.runs[0].attempts[0].observedJobSeconds, null);
 assert.equal(disputed.observedJobSeconds, 9);
 
 // Exercise the CLI with synthetic REST pages. Validate the fixed route and retain a failed earlier attempt.
+const ref = "feature/a&status=success";
+const listRoute = `repos/example/project/actions/runs?event=pull_request&branch=${encodeURIComponent(ref)}&per_page=100&page=`;
 function collect(args, response, now = () => 0) {
-  const routes = [], messages = [], errors = [];
+  const calls = [], messages = [], errors = [];
   const code = main(args, {
     ask: (route, timeout) => {
-      assert.match(route, /^repos\/example\/project\/actions\/runs\/\d+\/jobs\?filter=all&per_page=100&page=\d+$/u);
-      assert.ok(timeout > 0 && timeout <= 30_000);
-      routes.push(route);
+      calls.push({ route, timeout });
       return response(route);
     },
     now, say: msg => messages.push(msg), warn: msg => errors.push(msg), input: () => assert.fail("read stdin in selected-run mode"),
   });
-  return { code, routes, errors, report: messages.length ? JSON.parse(messages[0]) : null };
+  // The reader catches transport errors. Check even failed requests outside that catch.
+  for (const { route, timeout } of calls) {
+    assert.ok(timeout > 0 && timeout <= 30_000);
+    if (args[2] === "--pr" && (route === "repos/example/project/pulls/42"
+      || route.startsWith(listRoute) && /^[1-5]$/u.test(route.slice(listRoute.length)))) continue;
+    assert.match(route, /^repos\/example\/project\/actions\/runs\/[1-9]\d*\/jobs\?filter=all&per_page=100&page=[1-5]$/u);
+  }
+  return { code, routes: calls.map(call => call.route), errors, report: messages.length ? JSON.parse(messages[0]) : null };
 }
 
 const baseArgs = ["example/project", "42", "--runs"];
@@ -104,7 +111,8 @@ const host = collect([...baseArgs, "123", "124", "123", "125"], route => {
   throw new Error("private host error");
 });
 assert.equal(host.code, 0);
-assert.equal(host.routes.length, 4, "one paginated run, one corrected head, and one unavailable run are each read once");
+assert.deepEqual(host.routes, [[123, 1], [123, 2], [124, 1], [125, 1]].map(([id, n]) =>
+  `repos/example/project/actions/runs/${id}/jobs?filter=all&per_page=100&page=${n}`));
 assert.deepEqual(host.report.runs.map(r => [r.runId, r.snapshotCoverage, r.observedJobSeconds]),
   [[123, "complete", 114], [124, "complete", 4], [125, "partial", null]]);
 assert.deepEqual(host.report.runs.map(r => r.headSha), [firstHead, correctedHead, null]);
@@ -155,12 +163,158 @@ assert.equal(late.report.unreadablePages, 2);
 
 for (const args of [[...baseArgs], [...baseArgs, "<tag>"], [...baseArgs, "../1"], [...baseArgs, "1.2"],
   [...baseArgs, "9007199254740992"], [...baseArgs, ...Array(21).fill("123")], ["example/project", "42", "--arbitrary", "123"],
-  [`${"x".repeat(133)}/project`, "42", "--runs", "123"], ["../project", "42", "--runs", "123"]]) {
+  [`${"x".repeat(133)}/project`, "42", "--runs", "123"], ["../project", "42", "--runs", "123"],
+  ["example/project", "42", "--pr", "123"]]) {
   const invalid = collect(args, () => assert.fail("read with invalid arguments"));
   assert.equal(invalid.code, 1);
   assert.match(invalid.errors[0], /^FAIL .*\. Mend: /u);
   assert.equal(invalid.report, null);
   assert.deepEqual(invalid.routes, []);
 }
+
+const prArgs = ["example/project", "42", "--pr"];
+const repo = { id: 351, full_name: "Example/Project" }, fork = { id: 849, full_name: "other/project" };
+const pull = { number: 42, base: { repo }, head: { ref, repo: fork, sha: correctedHead }, body: "private pull text" };
+const run = (id, fields = {}) => ({ id, event: "pull_request", head_branch: ref, head_sha: firstHead,
+  repository: repo, head_repository: fork, pull_requests: [pull], run_attempt: 1, status: "completed", conclusion: "failure",
+  name: "private workflow name", ...fields });
+const workflows = (workflow_runs, total_count = workflow_runs.length) => ({ workflow_runs, total_count });
+const runJobs = (id, rows) => page(rows.map(record => ({ ...record, run_id: id })));
+function discover({ pr = pull, list, jobs } = {}, now) {
+  return collect(prArgs, route => {
+    if (route.endsWith("/pulls/42")) return typeof pr === "string" ? pr : JSON.stringify(pr);
+    if (route.startsWith(listRoute)) return list(Number(route.slice(listRoute.length)));
+    const id = Number(/\/runs\/(\d+)\/jobs/u.exec(route)?.[1]);
+    assert.ok(id);
+    return jobs(id, route.endsWith("page=1"));
+  }, now);
+}
+
+const draft = run(121, { conclusion: "skipped" });
+const repeated = run(123, { run_attempt: 2, conclusion: "cancelled" });
+const corrected = run(124, { head_sha: correctedHead, conclusion: "success" });
+const running = run(125, { head_sha: correctedHead, status: "in_progress", conclusion: null });
+const missing = run(126, { run_attempt: 2 });
+const prJobs = {
+  121: runJobs(121, [{ ...skipped, id: 8 }]), 123: page([...failed, ...rerun]), 124: page(correction),
+  125: runJobs(125, [pending]), 126: runJobs(126, [job(27, 4, 5, { head_sha: firstHead })]),
+};
+const collectRuns = rows => discover({ list: () => JSON.stringify(workflows(rows)), jobs: id => JSON.stringify(prJobs[id]) });
+const prRuns = [draft, corrected, running, repeated, missing];
+const automatic = collectRuns(prRuns);
+assert.equal(automatic.code, 0);
+assert.deepEqual(automatic.routes, ["repos/example/project/pulls/42", `${listRoute}1`, ...[126, 125, 124, 123, 121]
+  .map(id => `repos/example/project/actions/runs/${id}/jobs?filter=all&per_page=100&page=1`)]);
+assert.deepEqual(automatic.report, collectRuns(prRuns.toReversed()).report);
+assert.deepEqual(automatic.report.runs.map(r => [r.runId, r.headSha, r.conclusion, r.snapshotCoverage, r.observedJobSeconds]), [
+  [121, firstHead, "skipped", "complete", 0], [123, firstHead, "cancelled", "complete", 22],
+  [124, correctedHead, "success", "complete", 4], [125, correctedHead, null, "partial", null],
+  [126, firstHead, "failure", "partial", 1],
+]);
+assert.deepEqual(automatic.report.runs[1].attempts.map(a => [a.attempt, a.conclusions.failure, a.conclusions.cancelled]),
+  [[1, 1, 1], [2, undefined, undefined]]);
+assert.equal(automatic.report.observedJobSeconds, 27);
+assert.equal(automatic.report.coverage, "partial");
+assert.equal(automatic.report.snapshotCoverage, "partial");
+assert.ok(!JSON.stringify(automatic.report).includes("private"));
+assert.ok(!JSON.stringify(automatic.report).includes(ref));
+
+const emptyDraft = discover({ list: () => JSON.stringify(workflows([draft])), jobs: () => JSON.stringify(page([])) }).report.runs[0];
+assert.equal(emptyDraft.conclusion, "skipped");
+assert.equal(emptyDraft.observedJobSeconds, null);
+
+const replacements = [
+  run(131, { pull_requests: [] }), run(132, { pull_requests: [pull, { ...pull, number: 99 }] }),
+  run(133, { pull_requests: [{ ...pull, number: 99 }] }), run(134, { head_repository: repo }),
+  run(135, { repository: fork }), run(136, { event: "push" }), run(137, { head_branch: "feature/other" }),
+  run(138, { pull_requests: [{ ...pull, head: { ...pull.head, repo } }] }),
+  run(139, { pull_requests: [{ ...pull, base: { repo: fork } }] }),
+  run(140, { pull_requests: [{ ...pull, head: { ...pull.head, ref: "feature/other" } }] }),
+  run(141, { pull_requests: [{ number: 42 }] }), run(142, { pull_requests: "../../any/file" }),
+  run(121, { head_sha: correctedHead }), run(143, { id: Number.MAX_SAFE_INTEGER + 1 }), run(144, { id: "<tag>" }), null,
+];
+const doubtful = collectRuns([draft, ...replacements, corrected, corrected]);
+assert.equal(doubtful.report.discovery.excludedRuns, 12);
+assert.deepEqual(doubtful.report.discovery.unassignedRuns, [{ runId: 131, headSha: firstHead }]);
+assert.equal(doubtful.report.discovery.malformedRows, 3);
+assert.equal(doubtful.report.discovery.inconsistentPages, 1);
+assert.deepEqual(doubtful.report.runs.map(r => r.runId), [124]);
+assert.equal(doubtful.routes.length, 3);
+assert.equal(doubtful.report.snapshotCoverage, "partial");
+assert.deepEqual(doubtful.report, collectRuns([draft, ...replacements, corrected, corrected].reverse()).report);
+
+const merged = discover({ pr: { ...pull, merged: true }, list: () => JSON.stringify(workflows([
+  run(131, { pull_requests: [] }), run(132, { pull_requests: [], head_sha: correctedHead }),
+  run(133, { pull_requests: [], head_repository: repo }), run(134, { pull_requests: [], head_branch: "different" }),
+  run(135, { pull_requests: [] }), run(135, { pull_requests: [{ ...pull, number: 99 }] }),
+  run(136, { pull_requests: [] }), run(136, { pull_requests: [pull] }),
+  run(137, { pull_requests: [{ ...pull, number: 99 }] }), run(138, { pull_requests: undefined }),
+  run(139, { pull_requests: [], head_sha: "<markup>" }),
+])), jobs: () => assert.fail("read jobs without a verified PR association") });
+assert.deepEqual(merged.report.discovery.unassignedRuns,
+  [{ runId: 139, headSha: null }, { runId: 132, headSha: correctedHead }, { runId: 131, headSha: firstHead }],
+  "even a reused branch supplies only unassigned IDs and their validated historical heads");
+assert.equal(merged.report.discovery.excludedRuns, 6);
+assert.equal(merged.routes.length, 2);
+assert.deepEqual(merged.report.runs, []);
+assert.equal(merged.report.observedJobSeconds, null);
+
+const wrongHead = collectRuns([run(123, { head_sha: correctedHead })]).report.runs[0];
+assert.equal(wrongHead.headSha, correctedHead);
+assert.equal(wrongHead.conflictingHeads, true);
+assert.equal(wrongHead.malformedRows, 2);
+assert.equal(wrongHead.observedJobSeconds, 7);
+const invalidMetadata = collectRuns([run(124, { head_sha: "../../a/file", status: "<markup>", conclusion: "private_name", run_attempt: [] })]).report.runs[0];
+assert.equal(invalidMetadata.headSha, null);
+assert.equal(invalidMetadata.observedJobSeconds, 4);
+assert.equal(invalidMetadata.snapshotCoverage, "partial");
+assert.equal(invalidMetadata.conclusion, null);
+assert.equal(invalidMetadata.status, null);
+assert.equal(invalidMetadata.latestAttempt, null);
+
+const other = Array.from({ length: 99 }, (_, i) => run(300 + i, { pull_requests: [] }));
+const halfList = discover({ list: n => n === 1 ? JSON.stringify(workflows([repeated, ...other], 101)) : "<markup>",
+  jobs: id => JSON.stringify(prJobs[id]) });
+assert.equal(halfList.routes.length, 4);
+assert.equal(halfList.report.discovery.unreadablePages, 1);
+assert.equal(halfList.report.runs[0].snapshotCoverage, "complete");
+assert.equal(halfList.report.observedJobSeconds, 22);
+assert.equal(halfList.report.snapshotCoverage, "partial");
+
+const changedList = discover({ list: n => JSON.stringify(n === 1 ? workflows([repeated, ...other], 102) : workflows([corrected], 101)),
+  jobs: id => JSON.stringify(prJobs[id]) });
+assert.equal(changedList.report.discovery.inconsistentPages, 1);
+assert.deepEqual(changedList.report.runs.map(r => r.runId), [123, 124]);
+
+const cappedList = discover({ list: n => JSON.stringify(workflows(Array.from({ length: 100 }, (_, i) => run(n * 100 + i)), 501)),
+  jobs: () => JSON.stringify(page([])) });
+assert.equal(cappedList.routes.length, 106);
+assert.equal(cappedList.report.discovery.pageLimitReached, true);
+assert.equal(cappedList.report.discovery.omittedRuns, 400);
+assert.deepEqual(cappedList.report.runs.map(r => r.runId), Array.from({ length: 100 }, (_, i) => 500 + i));
+
+for (const invalid of ["", "<markup>", "../../any/file", " ".repeat(4 << 20) + "{}", "[".repeat(201) + "]".repeat(201),
+  null, [], { ...pull, number: 99 }, { ...pull, base: { repo: fork } }, { ...pull, head: { ref } },
+  ...["", "../escape", "x".repeat(256), "é".repeat(128), "\ud800", []].map(ref => ({ ...pull, head: { ...pull.head, ref } }))]) {
+  const unread = discover({ pr: invalid, list: () => assert.fail("read runs for invalid PR") });
+  assert.equal(unread.routes.length, 1);
+  assert.equal(unread.report.discovery.pullRequestUnreadable, true);
+  assert.deepEqual(unread.report.runs, []);
+}
+
+for (const invalid of ["", "<markup>", "../../any/file", " ".repeat(4 << 20) + "{}", "[".repeat(201) + "]".repeat(201),
+  JSON.stringify({ workflow_runs: {} }), JSON.stringify(workflows(Array(101).fill(draft)))]) {
+  const unread = discover({ list: () => invalid });
+  assert.equal(unread.routes.length, 2);
+  assert.equal(unread.report.discovery.unreadablePages, 1);
+  assert.deepEqual(unread.report.runs, []);
+}
+
+const deadline = discover({ list: () => JSON.stringify(workflows([draft, corrected])) }, (() => {
+  let time = 0;
+  return () => { const current = time; time += 10_000; return current; };
+})());
+assert.equal(deadline.routes.length, 2, "PR discovery and job collection share a deadline");
+assert.deepEqual(deadline.report.runs.map(r => [r.unreadablePages, r.headSha]), [[1, firstHead], [1, correctedHead]]);
 
 console.log("CI observation tests passed");
