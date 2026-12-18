@@ -177,7 +177,7 @@ export function launchClient(source, stop, discoveryCase) {
   const key = JSON.stringify(source);
   const settings = local ? ["-c", "projects={" + key + "={trust_level='trusted'}}",
     "-c", "default_permissions='fixture'", "-c", "permissions.fixture.filesystem={" + key + "='read'}",
-    "-c", "features.view_image=false", "-c", "features.goals=false"] : [];
+    "-c", "features.view_image=false", "-c", "features.goals=false", "-c", "agents.enabled=false"] : [];
   const mounts = local ? ["--ro-bind", "/usr/bin/bwrap", "/usr/bin/bwrap", "--perms", "0700", "--tmpfs", "/tmp/" + daemon()] : [];
   return { cwd: source, ...launch(["--unshare-net", ...mounts, "--ro-bind", binary, "/client", "--setenv", "TMPDIR", home,
     "--ro-bind", source, source, "--chdir", source, "--remount-ro", "/tmp", "--remount-ro", "/",

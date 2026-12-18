@@ -7,8 +7,35 @@ import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import { mock } from "node:test";
 import { openFixture } from "./worker-fixture.mjs";
+import { requested, standIn } from "./worker-peer.mjs";
 import { daemon, observeLauncher } from "./worker-scope.mjs";
-import { localDiscovery, transport } from "./worker-transport.mjs";
+import { localDiscovery, projectOnRead, routineModel, transport } from "./worker-transport.mjs";
+
+{
+  const reply = standIn({ project: "/project", attempt: randomUUID() }, requested);
+  const { thread } = reply({ id: 2, method: "thread/start" }).messages[0].result;
+  assert.equal(projectOnRead(thread, structuredClone(thread)), "matched");
+  const current = { ...thread, projectId: null };
+  assert.equal(projectOnRead(thread, current), "unreported");
+  for (const key of ["forkedFromId", "parentThreadId", "attachedToThreadId", "sessionId", "projectId"])
+    assert.throws(() => projectOnRead(thread, { ...current, [key]: randomUUID() }), undefined, key);
+  assert.throws(() => projectOnRead(thread, { ...current, projectId: undefined }));
+  console.log("ok   direct lineage on reread even with unreported project");
+}
+
+{
+  const model = "gpt-1.2-sol";
+  const entry = { id: model, model, isDefault: true, hidden: false, supportedReasoningEfforts: [{ reasoningEffort: "high" }] };
+  const select = (...data) => routineModel({ data, nextCursor: null });
+  assert.equal(select(entry), model);
+  assert.throws(() => routineModel({ data: [entry], nextCursor: "more" }));
+  assert.throws(() => select(entry, { ...entry, isDefault: false }));
+  assert.throws(() => select(entry, { ...entry, id: "other", model: "other" }));
+  for (const change of [{ isDefault: false }, { hidden: true }, { id: "alias" }, { id: "gpt-1-luna", model: "gpt-1-luna" },
+    { supportedReasoningEfforts: [{ reasoningEffort: "medium" }] }])
+    assert.throws(() => select({ ...entry, ...change }));
+  console.log("ok   require one listed default Sol with high support");
+}
 
 if (process.platform === "linux") {
   const project = "/tmp/private/case/project", source = { project, local: true, binary: "/client" };
@@ -78,8 +105,18 @@ if (process.argv[2] === "--local-discovery") {
   try {
     for (const late of [false, true]) {
       drained = false;
+      let injected = false, abortArmed = false;
+      // The real client can take several seconds to exit after idle. Only
+      // the injected failure gets extra time to prove drain before SIGKILL.
+      function schedule(f, ms) {
+        if (injected && ms === 2000) {
+          abortArmed = true;
+          return setTimeout(f, 10000);
+        }
+        return setTimeout(f, ms);
+      }
       const worker = transport({ name: f.name, project: f.project, attempt: randomUUID() },
-        f.projectProof, new AbortController().signal, undefined, undefined, true);
+        f.projectProof, new AbortController().signal, undefined, late ? schedule : undefined, true);
       const starts = channel("child_process"), children = [];
       const record = event => children.push(event.process);
       try {
@@ -94,14 +131,18 @@ if (process.argv[2] === "--local-discovery") {
           mock.method(fs, "readdirSync", (file, ...args) => {
             const names = entries(file, ...args);
             const app = children.find(child => child.spawnargs?.includes("/client"));
-            if (app && /^\/proc\/self\/fd\/\d+$/u.test(file) && ++samples === 2) {
+            // Inject a busy sample only after real startup helpers have gone.
+            // A forced shutdown with another process present cannot prove drain.
+            if (app && /^\/proc\/self\/fd\/\d+$/u.test(file) && ++samples >= 2 && !injected
+              && names.filter(name => /^\d+$/u.test(name)).sort().join() === "1,2") {
+              injected = true;
               queueMicrotask(() => app.stdout.emit("data", Buffer.from("{}\n")));
               return [...names, "999999"];
             }
             return names;
           });
           await assert.rejects(worker.run(f.base));
-          assert.ok(samples >= 2);
+          assert.ok(samples >= 2 && injected && abortArmed);
         } else {
           await worker.run(f.base);
           const report = read();
@@ -111,6 +152,10 @@ if (process.argv[2] === "--local-discovery") {
           assert.equal(d.projectAtStart, "matched");
           assert.ok(d.instructionSource === "matched" && d.mcp === "empty");
           assert.ok(["unreported", "matched"].includes(d.projectOnRead) && d.git === "unreported");
+          assert.match(d.requestedModel, /-sol$/u);
+          assert.equal(d.configuredModel, d.requestedModel);
+          assert.equal(d.requestedEffort, "high");
+          assert.equal(d.configuredEffort, d.requestedEffort);
           assert.equal(d.effectiveModel, null);
           assert.equal(d.effectiveEffort, null);
         }

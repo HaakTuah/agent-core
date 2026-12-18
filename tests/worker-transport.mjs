@@ -10,7 +10,7 @@ import { MIB } from "../scripts/own-read.mjs";
 import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { isolatedLaunch, observeLauncher } from "./worker-envelope.mjs";
 import { configuration, projectBinding } from "./worker-client.mjs";
-import { announcesThread, clientName, directStart, freshThread } from "./worker-context.mjs";
+import { announcesThread, clientName, directStart } from "./worker-context.mjs";
 import { launchClient, pilotNotice, reviewedProject, startupNotice } from "./worker-executor.mjs";
 import { requirePipes } from "./worker-scope.mjs";
 import { TURN_MESSAGES } from "./worker-turn.mjs";
@@ -31,6 +31,27 @@ export function isolatedClient(protocol) {
   return plan;
 }
 
+// tools/codex.md assigns routine implementation to Sol at high. Use the
+// listed default only, never another generation or a provider fallback.
+export function routineModel({ data, nextCursor }) {
+  check(Array.isArray(data) && data.length <= 100 && nextCursor === null);
+  const defaults = data.filter(entry => entry.isDefault === true);
+  check(defaults.length === 1);
+  const { id, model, hidden, supportedReasoningEfforts } = defaults[0];
+  check(typeof model === "string" && /^gpt-\d+(?:\.\d+)*-sol$/u.test(model) && id === model && hidden === false
+    && data.filter(entry => entry.model === model || entry.id === id).length === 1
+    && Array.isArray(supportedReasoningEfforts) && supportedReasoningEfforts.some(e => e.reasoningEffort === "high"));
+  return model;
+}
+
+// Compare against the full directStart record. The native client can
+// return null for the project on read, even after a matched start.
+export function projectOnRead(thread, current) {
+  const unreported = current.projectId === null;
+  check(same(thread, unreported ? { ...current, projectId: thread.projectId } : current));
+  return unreported ? "unreported" : "matched";
+}
+
 // The only plan with project settings owns its complete request sequence.
 // No caller supplies commands, hook trust, an account or a turn.
 export function localDiscovery() { return isolatedClient(discover); }
@@ -38,7 +59,7 @@ export function localDiscovery() { return isolatedClient(discover); }
 function discover({ send, release, cwd, attempt }) {
   const environments = [{ environmentId: "local", cwd, runtimeWorkspaceRoots: [cwd] }];
   const notices = new Set(), early = [];
-  let waiting, binding, projectId, thread, settings;
+  let waiting, binding, projectId, thread, settings, model;
   function ask(id, method, params = { threadId: thread.id }) {
     waiting = id;
     send({ id, method, params });
@@ -46,10 +67,11 @@ function discover({ send, release, cwd, attempt }) {
   function start(id) {
     binding = null;
     projectId = id;
-    ask(2, "thread/start", { cwd, projectId, ephemeral: true, runtimeWorkspaceRoots: [cwd], historyMode: "legacy",
+    ask(2, "thread/start", { model, modelProvider: "openai", config: { model_reasoning_effort: "high" },
+      cwd, projectId, ephemeral: true, runtimeWorkspaceRoots: [cwd], historyMode: "legacy",
       selectedCapabilityRoots: [], allowProviderModelFallback: false, permissions: "fixture", approvalPolicy: "on-request" });
   }
-  ask(1, "config/read", { cwd, includeLayers: false });
+  ask(0, "model/list", { modelProvider: "openai", includeHidden: false, limit: 100 });
   function receive(message) {
     const { id, method, result: r } = message;
     if (method === "remoteControl/status/changed") return startupNotice(message, notices);
@@ -67,15 +89,20 @@ function discover({ send, release, cwd, attempt }) {
     check(id === waiting && r && same(message, { id, result: r }));
     if (waiting >= 3 && r.threadId !== undefined) check(r.threadId === thread.id);
     switch (id) {
+      case 0:
+        model = routineModel(r);
+        return ask(1, "config/read", { cwd, includeLayers: false });
       case 1:
         configuration(r.config, false);
+        check(r.config.model == null || r.config.model === model);
         check(same(r.config.projects, { [cwd]: { trust_level: "trusted" } })
-          && r.config.features.view_image === false && r.config.features.goals === false);
+          && r.config.features.view_image === false && r.config.features.goals === false && r.config.agents?.enabled === false);
         binding = projectBinding(cwd, attempt, send, start);
         return;
       case 2:
         thread = r.thread;
         settings = directStart(r, { cwd, environments, projectId }, attempt);
+        check(settings.configuredModel === model && settings.configuredEffort === "high");
         check(r.approvalPolicy === "on-request" && same(r.activePermissionProfile, { id: "fixture", extends: null })
           && same(r.sandbox, { type: "readOnly", networkAccess: false }) && thread.gitInfo === null
           && ["appServer", "vscode"].includes(thread.source));
@@ -89,15 +116,13 @@ function discover({ send, release, cwd, attempt }) {
         check(same(r.data, []) && r.nextCursor === null);
         return ask(5, "thread/read", { threadId: thread.id, includeTurns: false });
       case 5:
-        check(r.thread.id === thread.id && r.thread.sessionId === thread.id && freshThread(r.thread, cwd, environments)
-          && r.thread.gitInfo === null && r.thread.model === thread.model && r.thread.reasoningEffort === thread.reasoningEffort
-          && (r.thread.projectId === projectId || r.thread.projectId === null));
-        settings.projectOnRead = r.thread.projectId === null ? "unreported" : "matched";
+        settings.projectOnRead = projectOnRead(thread, r.thread);
         return release();
       default: throw new Error();
     }
   }
-  return { receive, finish: () => ({ ...settings, threadSource: thread.source, projectAtStart: "matched",
+  return { receive, finish: () => ({ requestedModel: model, requestedEffort: "high", ...settings,
+    threadSource: thread.source, projectAtStart: "matched",
     instructionSource: "matched", git: "unreported", hooks: "five enabled untrusted", mcp: "empty", profile: "fixture" }) };
 }
 
