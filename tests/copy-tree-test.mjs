@@ -62,7 +62,8 @@ const qualificationFixtures = ["tests/worker-client.mjs", "tests/worker-reads.mj
   "tests/worker-pilot.mjs", "tests/worker-context.mjs", "tests/worker-batch.mjs", "tests/worker-fixture.mjs",
   "tests/worker-stream.mjs", "tests/worker-access.mjs", "tests/worker-routes.mjs",
   "tests/worker-envelope.mjs", "tests/worker-transport.mjs", "tests/worker-receipt.mjs", "tests/worker-guard.mjs", "tests/worker-turn.mjs"];
-const testSupport = [...qualificationFixtures, "tests/npm-lock-access.mjs", "tests/pure-sync-fixture.mjs"];
+const testSupport = [...qualificationFixtures, "tests/npm-lock-access.mjs", "tests/pure-sync-fixture.mjs",
+  "tests/lookup-stage.mjs", "tests/comment-only-stage.mjs"];
 testSupport.push("tests/codex-exec-launcher.mjs");
 for (const file of testSupport) write(file, "core only\n");
 write("tests/one-test.mjs", "the core's own tests\n");
@@ -107,7 +108,7 @@ ok(["AGENTS.md", "CLAUDE.md"].every((p) => paths(allTree).includes(p)), "a pin w
 ok(allTree === archived(all) && !paths(allTree).some((p) => /^(reports|words|tests)\//.test(p)), "a pin with the tests line too: none of the three, exactly as git archive copies (#527)", `${allTree} against ${archived(all)}`);
 for (const file of testSupport)
   ok(paths(bothTree).includes(file) && !paths(allTree).includes(file),
-    `${file} stays out of project copies with the tests it supports (#2473, #2541, #2684)`);
+    `${file} stays out of project copies with the tests it supports (#555, #2473, #2541, #2684)`);
 const changes = commit("* -text\n/core-changes export-ignore\n");
 ok(paths(ruleTree).includes("core-changes/rules.md") && copyTree(changes, repo) === archived(changes),
   "only pins with the line leave core-changes/ out at the root (#692)");

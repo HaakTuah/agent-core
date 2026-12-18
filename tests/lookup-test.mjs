@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { lookUp, newPackages, npmPackages, nugetPackages, run, sourceFaults, YOUNG } from "../scripts/lookup.mjs";
-import { INVENTED_SUM, NOW, ago, asked, get, tgz } from "../scripts/lookup-stage.mjs";
+import { INVENTED_SUM, NOW, ago, asked, get, tgz } from "./lookup-stage.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 

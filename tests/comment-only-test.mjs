@@ -13,7 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { proof } from "../scripts/comment-only.mjs";
 import { readYaml } from "../scripts/comment-only-yaml.mjs";
-import { BASE, edit } from "../scripts/comment-only-stage.mjs";
+import { BASE, edit } from "./comment-only-stage.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200).replace(/\n/g, "\n     ")}`}`); } };
