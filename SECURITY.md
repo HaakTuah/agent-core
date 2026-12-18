@@ -436,6 +436,15 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      8192 directory entries across 8 levels below the root.
      hostile tests: `tests/worker-transport-test.mjs`, `tests/worker-tree-test.mjs`,
      `tests/worker-reads-test.mjs`, `tests/worker-guard-test.mjs`.
+   - isolated staged CLI readings (`tests/worker-program.mjs`, `tests/worker-program-child.mjs`).
+     After the controller verifies the private fixture and worker exit, run only the CLI
+     from a fresh copy of the reader's extracted source, in separate Linux namespaces.
+     No host process tree, credentials, checkout, seal or external network. Require
+     matching launcher status after namespace teardown. No verdict after forced stop,
+     missing evidence or excess output. limits: 64 MiB of working space, 20 seconds
+     per CLI plus 2 seconds for launch and teardown, 1 MiB of program output in total,
+     2 MiB launcher output bound and 2 status records within 1,024 characters.
+     hostile tests: `tests/worker-program-test.mjs`.
    - offline native executor check (`tests/worker-executor.mjs`, `tests/worker-scope.mjs`).
      Only a fixed loopback endpoint in a new network namespace. Require an exact listener
      announcement, disabled remote control, pilot restrictions and configured 20,000-token
