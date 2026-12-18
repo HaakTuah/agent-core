@@ -1,6 +1,7 @@
 {
   "about": "The core's licence audit (floor rule 10): what its own workflows and scripts use, held to the tools' list by scripts/licences.mjs with .github/licences.json, which the core's tests workflow runs. Nothing of the core ships. A project's scan leaves its copy of the core out, since this audit holds it; its own uses of the same actions are in its own audit. The scan's own script and test are left out of the scan, since they name the forms it looks for.",
   "entries": [
+    { "name": "Pulse canvas and tones", "kind": "own", "licence": "LicenseRef-Owner", "files": ["reports/2026-12-18-pulse/canvas.webm"], "used": "The original #2971 observation, recorded from the core's own canvas and oscillator in pulse.html. No external media. Retained in reports under the owner's reserved terms and excluded from project copies." },
     { "name": "actions/checkout", "kind": "action", "licence": "MIT", "used": "every workflow" },
     { "name": "actions/setup-node", "kind": "action", "licence": "MIT", "used": "the workflows that run a script, on the core's one Node" },
     { "name": "actions/download-artifact", "kind": "action", "licence": "MIT", "used": "preview.yml, the site a pull request's build uploaded" },
