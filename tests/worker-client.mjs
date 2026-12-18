@@ -64,6 +64,8 @@ export function preflight(cwd, send, report, workspace = null) {
   function reply(message) {
     const { id, result: r } = message;
     check(waiting && id === waiting.id && r && same(message, { id, result: r }));
+    if (workspace && ["mcpServerStatus/list", "hooks/list"].includes(waiting.method))
+      check(r.threadId === undefined || r.threadId === thread.id);
     if (waiting.tag) session.push(message);
     switch (waiting.method) {
       case "initialize":

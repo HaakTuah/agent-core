@@ -84,6 +84,9 @@ function turnTrace(assignment) {
   let turnId, replied = false;
   function receive(message, line) {
     if (!events.length) {
+      // A mixed reply and notification can hide a second identity from the trace.
+      check(message.method === undefined && message.params === undefined
+        && same(message.result, { turn: message.result?.turn }));
       turnId = message.result?.turn?.id;
       check(identityId(turnId));
     } else {
