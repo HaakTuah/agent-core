@@ -1,80 +1,22 @@
-// #2541, #1968. One in-memory app-server stream per attempt. No launcher or model.
+// #2541, #1968. One simulated app-server stream per attempt. No live client or model.
 // Last line: yes
 // Done: Pause after bounded preflight and require a fresh budget on the same
 // decoder for the assigned turn. Never accept a server-supplied stamp reply.
+import { fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { PassThrough } from "node:stream";
 import { finished } from "node:stream/promises";
-import path from "node:path";
 import { isDeepStrictEqual as same } from "node:util";
 import { readAppServer } from "../scripts/qualify-local-codex.mjs";
-import { URL } from "../scripts/staged/scratch.mjs";
+import { MIB } from "../scripts/own-read.mjs";
+import { guardedEnv } from "../scripts/revision.mjs";
 import { threadWireTotal } from "../scripts/usage.mjs";
-import { budget, off, preflight } from "./worker-client.mjs";
+import { preflight } from "./worker-client.mjs";
+import { requestFor, standIn } from "./worker-peer.mjs";
 import { TURN_MESSAGES, stampExchange, turnRequest } from "./worker-turn.mjs";
 
 export const identityId = id => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/u.test(id);
 function check(condition) { if (!condition) throw new Error(); }
-
-// This trace comes from the in-memory receiver. The Node child separately proves
-// transport. Neither its digest nor any flag from the receiver can stand in for events.
-function syntheticEvents({ id: attempt, method, params: { threadId, input } }, stamp) {
-  check(method === "turn/start");
-  const [{ text }] = input;
-  const turn = { id: randomUUID(), status: "inProgress", error: null, items: [] };
-  const action = stamp ? stampExchange({ attempt, threadId, turnId: turn.id, brief: text }) : null;
-  const thread = (method, fields) => ({ method, params: { threadId, ...fields } });
-  const event = (method, fields) => thread(method, { turnId: turn.id, ...fields });
-  const messages = [
-    { id: attempt, result: { turn } },
-    thread("thread/status/changed", { status: { type: "active", activeFlags: [] } }),
-    thread("turn/started", { turn: { ...turn } }),
-    event("item/completed", { item: { type: "userMessage", id: "u", content: [{ type: "text", text }] } }),
-    ...(action?.events.filter(event => !event.result) ?? []),
-    event("item/completed", { item: { type: "agentMessage", id: "a", phase: "final_answer",
-      text: action?.receipt ?? "synthetic completion" } }),
-    event("thread/tokenUsage/updated", { tokenUsage: { total: { inputTokens: 55, outputTokens: 12, totalTokens: 67 } } }),
-    thread("turn/completed", { turn: { ...turn, status: "completed" } }),
-    thread("thread/status/changed", { status: { type: "idle" } }),
-  ];
-  return { messages, expected: action?.events[2] };
-}
-
-function standIn({ project: cwd, base }, projectId, requested) {
-  const threadId = randomUUID();
-  const project = { id: projectId, roots: [{ path: cwd }], name: "fixture", metadata: {}, createdAt: 1, updatedAt: 1 };
-  const model = { model: requested.model, reasoningEffort: requested.effort, modelProvider: "openai" };
-  const thread = {
-    id: threadId, sessionId: threadId, cwd, projectId, ...model, cliVersion: "0.0.0",
-    gitInfo: { sha: base, branch: "main", originUrl: URL }, status: { type: "idle" }, turns: [], environments: [],
-    ephemeral: true, historyMode: "legacy", canAcceptDirectInput: true, source: "appServer",
-    forkedFromId: null, parentThreadId: null, attachedToThreadId: null, preview: "", createdAt: 1, updatedAt: 1,
-  };
-  const start = {
-    thread, cwd, ...model, runtimeWorkspaceRoots: [cwd], instructionSources: [path.join(cwd, "AGENTS.md")],
-    approvalPolicy: "never", approvalsReviewer: "user", activePermissionProfile: { id: ":workspace", extends: null },
-    sandbox: { type: "workspaceWrite", writableRoots: [], networkAccess: false, excludeSlashTmp: true, excludeTmpdirEnvVar: true },
-  };
-  const features = Object.fromEntries(off.map(name => [name, false]));
-  const windows = process.platform === "win32";
-  const replies = {
-    initialize: { platformOs: windows ? "windows" : "linux", platformFamily: windows ? "windows" : "unix",
-      userAgent: "fixture_qualification/0.0.0", codexHome: path.join(cwd, ".synthetic") },
-    "account/read": { account: { type: "chatgpt", email: null, planType: "unknown" }, requiresOpenaiAuth: true },
-    "config/read": { origins: {}, config: { web_search: "disabled", features: { ...features, shell_tool: true, rollout_budget: budget } } },
-    "project/read": { project }, "thread/start": start, "thread/read": { thread },
-    "mcpServerStatus/list": { data: [], nextCursor: null },
-    "hooks/list": { data: [{ cwd, errors: [], warnings: [], hooks: [] }] },
-  };
-  return request => {
-    const { id, method } = request;
-    if (method === "turn/start") return syntheticEvents(request, requested.stamp);
-    const result = replies[method];
-    const messages = id === undefined ? [] : [{ id, result }];
-    if (method === "thread/start") messages.push({ method: "thread/started", emittedAtMs: 1000, params: { thread: result.thread } });
-    return { messages };
-  };
-}
 
 // readTurn counts the controller's one reply too. A fully read but oversized
 // trace is distinct from an unread server tail that could hide identities.
@@ -111,44 +53,14 @@ function write(pipe, bytes) {
   return new Promise((resolve, reject) => pipe.write(bytes, error => error ? reject(error) : resolve()));
 }
 
-// A single stdio pair for this attempt. Both peers consume bounded NDJSON.
-// Test responders can delay or fragment output. A stalled responder cannot
-// prevent cancellation or make a partial transcript look complete.
-export function simulateClient(context, worker, requested, wire, signal) {
-  const { attempt, project: cwd } = context;
-  const projectId = randomUUID();
-  const respond = standIn(context, projectId, requested);
+// In-process fault injection lets tests split a response anywhere, or withhold
+// its last bytes even after an apparently valid reply.
+function memory(context, workspace, wire, close, lost) {
+  const respond = standIn(context, workspace.projectId, workspace.requested);
   const stdin = new PassThrough(), stdout = new PassThrough();
-  const stopped = Promise.withResolvers();
-  let failed = false, ending = false, sending = false, answering = false;
-  function close() {
-    failed = true;
-    stopped.resolve();
-    stdin.destroy();
-    stdout.destroy();
-  }
-  const lost = () => failed || (!ending && (stdin.destroyed || stdout.destroyed || stdin.writableEnded || stdout.writableEnded));
-  for (const pipe of [stdin, stdout]) {
-    pipe.on("error", close);
-    pipe.on("close", () => { if (!ending) close(); });
-  }
-  // Even an unfinished byte during the qualification pause invalidates the stream.
+  let sending = false, answering = false;
   stdin.on("data", () => { if (!sending) close(); });
   stdout.on("data", () => { if (!answering) close(); });
-  async function bounded(task) {
-    const timer = setTimeout(close, 10000);
-    signal?.addEventListener("abort", close, { once: true });
-    try {
-      signal?.throwIfAborted();
-      await Promise.race([task(), stopped.promise]);
-      check(!lost());
-    } catch { close(); }
-    finally {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", close);
-    }
-  }
-
   let command;
   const input = readAppServer(stdin, 9, message => {
     check(!command);
@@ -165,27 +77,8 @@ export function simulateClient(context, worker, requested, wire, signal) {
     return received;
   }
 
-  const requests = [];
-  const setup = preflight(cwd, message => requests.push(message), {}, {
-    prefix: attempt + "-" + worker, projectId, requested,
-  });
-  let ready, trace, sent, reply;
-  function receive(message, line) {
-    if (trace) {
-      check(!reply);
-      reply = trace.receive(message, line);
-      return;
-    }
-    check(!ready && (message.id === undefined || message.id === sent));
-    const body = message.result ?? message.params;
-    check(body.turn === undefined && body.turnId === undefined);
-    ready = setup(message);
-  }
-  const output = readAppServer(stdout, 9, receive, lost, close);
-
-  async function send(request) {
+  async function send(request, answer) {
     const { messages, expected } = respond(await transmit(request));
-    sent = request.id;
     const data = messages.map(encode).join("");
     const response = wire ? await wire(request, data, { stdin, stdout }) : data;
     const fragmented = typeof response?.[Symbol.asyncIterator] === "function";
@@ -207,21 +100,159 @@ export function simulateClient(context, worker, requested, wire, signal) {
         answering = false;
         check(!lost());
         i = end;
+        const reply = answer();
         if (reply) {
           const received = await transmit(reply);
           check(same(received, expected));
-          trace.events.push(received);
-          reply = undefined;
+          answer(received);
         }
       }
     }
   }
 
+  async function finish() {
+    await Promise.all([finished(stdin.end()), finished(stdout.end())]);
+    check(input.ended && input.complete());
+  }
+  return { stdin, stdout, send, beginTurn: () => input.beginTurn(2), finish };
+}
+
+// Only this reviewed peer can run. Never pass a caller's executable, flags,
+// environment, directory or transcript. Keep the brief out of bootstrap.
+function pipes({ project, base, attempt }, workspace, close, lost) {
+  const child = fork(new URL("./worker-peer.mjs", import.meta.url), [], {
+    execArgv: [], silent: true, windowsHide: true, cwd: import.meta.dirname,
+    env: guardedEnv({ SystemRoot: process.env.SystemRoot, NODE_V8_COVERAGE: undefined }),
+  });
+  const { stdin, stdout, stderr } = child;
+  const closed = Promise.withResolvers();
+  let exited = false, grace, wake, bytes = 0;
+  child.on("error", close);
+  stderr.on("error", close);
+  stderr.on("data", close);
+  child.on("close", (code, signal) => {
+    exited = true;
+    clearTimeout(grace);
+    if (code !== 0 || signal || !stdin.writableFinished || !stdout.readableEnded || !stderr.readableEnded) close();
+    closed.resolve(true);
+  });
+  function stop() {
+    if (!exited && !grace) {
+      grace = setTimeout(() => closed.resolve(false), 2000);
+      try { child.kill("SIGKILL"); } catch { /* only close confirms exit */ }
+    }
+    return closed.promise;
+  }
+  async function send(request) {
+    const data = encode(request);
+    bytes += Buffer.byteLength(data);
+    check(!lost() && bytes <= MIB);
+    // Preflight waits for the next request or the final reply, never for
+    // the write callback alone. "initialized" has no response.
+    const wait = request.method && request.id && request.method !== "turn/start";
+    if (wait) wake = Promise.withResolvers();
+    await write(stdin, data);
+    if (wait) await wake.promise;
+  }
+  function start() {
+    const bootstrap = { project, base, attempt, workspace };
+    check(Buffer.byteLength(encode(bootstrap)) <= MIB);
+    child.send(bootstrap, error => { if (error) close(); });
+  }
+  async function finish(call, answer) {
+    if (workspace.requested.stamp) {
+      const result = await call;
+      await send(result);
+      answer(result);
+    }
+    stdin.end();
+    check(await closed.promise);
+  }
+  return { stdin, stdout, start, send, advance: () => wake?.resolve(), beginTurn: () => { bytes = 0; },
+    finish, stop, gone: () => child.exitCode !== null || child.signalCode !== null };
+}
+
+export function simulateClient(context, worker, requested, wire, signal) {
+  return exchange(context, worker, requested, signal,
+    (context, workspace, close, lost) => memory(context, workspace, wire, close, lost));
+}
+
+export function pipedClient(context, worker, signal) {
+  return exchange(context, worker, requestFor(context.name), signal, pipes);
+}
+
+function exchange(context, worker, requested, signal, open) {
+  const { attempt, project } = context;
+  const workspace = { prefix: attempt + "-" + worker, projectId: randomUUID(), requested };
+  const stopped = Promise.withResolvers(), call = Promise.withResolvers();
+  let failed = false, ending = false, ready, trace, sent, reply;
+  const peer = open(context, workspace, close, lost);
+  const { stdin, stdout } = peer;
+  function close() {
+    failed = true;
+    stopped.resolve();
+    stdin.destroy();
+    stdout.destroy();
+    return peer.stop?.();
+  }
+  function lost() {
+    return failed || (!ending && (stdin.destroyed || stdout.destroyed || stdin.writableEnded
+      || stdout.writableEnded || stdout.readableEnded || peer.gone?.() === true));
+  }
+  for (const pipe of [stdin, stdout]) {
+    pipe.on("error", close);
+    pipe.on("close", () => { if (!ending) close(); });
+  }
+  // Even a partial line during the qualification pause invalidates delivery.
+  stdout.on("data", () => { if (ready && !trace) close(); });
+  async function bounded(task) {
+    const timer = setTimeout(close, 10000);
+    signal?.addEventListener("abort", close, { once: true });
+    try {
+      signal?.throwIfAborted();
+      check(!lost());
+      await Promise.race([task(), stopped.promise]);
+      check(!lost());
+    } catch { close(); }
+    finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", close);
+    }
+  }
+
+  const requests = [];
+  const setup = preflight(project, message => requests.push(message), {}, workspace);
+  function receive(message, line) {
+    if (trace) {
+      check(!reply);
+      reply = trace.receive(message, line);
+      if (reply) call.resolve(reply);
+      return;
+    }
+    check(!ready && (message.id === undefined || message.id === sent));
+    const body = message.result ?? message.params;
+    check(body.turn === undefined && body.turnId === undefined);
+    ready = setup(message);
+    if (ready || requests.length) peer.advance?.();
+  }
+  const output = readAppServer(stdout, 9, receive, lost, close);
+
+  function answer(received) {
+    if (!received) return reply;
+    check(!lost() && same(received, reply));
+    trace.events.push(reply);
+    reply = undefined;
+  }
   async function inspect() {
     await bounded(async () => {
-      for (const request of requests) await send(request);
+      peer.start?.();
+      while (requests.length) {
+        const request = requests.shift();
+        sent = request.id;
+        await peer.send(request, answer);
+      }
       check(ready);
-      input.beginTurn(2);
+      peer.beginTurn();
       output.beginTurn(TURN_MESSAGES);
     });
     return lost() ? null : ready.session;
@@ -232,11 +263,11 @@ export function simulateClient(context, worker, requested, wire, signal) {
     const request = turnRequest(attempt, threadId, brief);
     trace = turnTrace({ attempt, threadId, brief, stamp: requested.stamp });
     await bounded(async () => {
-      await send(request);
+      await peer.send(request, answer);
       check(!lost());
       ending = true;
-      await Promise.all([finished(stdin.end()), finished(stdout.end())]);
-      check(input.ended && input.complete() && output.ended && output.complete());
+      await peer.finish(call.promise, answer);
+      check(!reply && output.ended && output.complete());
     });
     const { events } = trace;
     return { request, events, wireComplete: !lost() && events.length > 0 };

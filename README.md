@@ -485,8 +485,11 @@ and confirmed exit. Missing isolation evidence stops the batch without falling b
 This tests a fixed read-only process. No client, writable agent tools, model access,
 agent process monitoring or live isolation is qualified.
 
-The controller runs the pilot's bounded app-server preflight against an in-memory
-stand-in. It checks simulated ChatGPT authentication, restrictions and token budget,
+A second fixed Node process runs the simulated app-server from the core checkout,
+outside the fixture reader's isolation. It receives only the synthetic setup through
+a private launch channel. It has no command interface and loads no project code.
+The controller runs the pilot's bounded preflight over stdin and stdout.
+It checks simulated ChatGPT authentication, restrictions and token budget,
 then requires empty MCP and hook listings for the assigned thread. The workspace
 simulation expects the shell feature enabled. The read-only pilot requires it disabled.
 No command runs through this stand-in. These replies establish neither billing terms
@@ -507,21 +510,21 @@ remain unknown. The simulated workspace-write configuration with network disable
 does not establish tool confinement, separate model access or actual ability to push.
 No live client has been qualified by these exchanges.
 
-After delivery the controller sends the pilot's `turn/start` request to the in-memory
-stand-in, with the attempt ID, assigned thread, no environments and only the generated
-brief. One pair of asynchronous byte streams carries requests and replies through
-setup and the turn. Each phase allows 10 seconds and up to 1 MiB per direction.
+After delivery to the fixture reader the controller sends the pilot's `turn/start`
+request to the stand-in on those same pipes, with the attempt ID, assigned thread,
+no environments and only the generated brief. Each phase allows 10 seconds and up to 1 MiB per direction.
 Both sides must finish all nine setup messages on a line boundary before delivery.
 Unsolicited bytes during qualification withhold the brief. The turn trace allows
 512 messages, including the controller's reply on `relay`. A lost turn identity,
 conflicting thread or turn ID, or unreadable stream withholds subsequent briefs.
-Completion requires clean ends in both directions. The fixed child's receipt alone
-cannot establish execution.
+Completion requires clean ends in both directions, empty stderr and a successful
+peer exit. The reader's receipt alone cannot establish execution. Cleanup requires
+confirmed termination of both processes.
 
 `simulatedTurn` is `completed` only for the assigned brief on a fresh thread and turn
 with activity, positive usage, the expected synthetic answer, completion and return
 to idle. A simulated refusal or intervention, missing evidence or unconfirmed
-termination prevents the fixture read. The child emits no turn events.
+termination prevents the fixture read. The fixture reader emits no turn events.
 
 Each row's `simulatedUsage` gives the last valid cumulative counters for that assignment
 in `latest`. Repeated updates replace one another. Missing breakdowns stay `null`.
@@ -537,8 +540,8 @@ The mark binds the attempt, thread, turn and brief. The stand-in must receive th
 controller's stamp reply before action completion. The final answer must echo
 the synthetic receipt before the row can report `simulatedAction` as `stamp`.
 An approval wait or sandbox denial records an intervention. A refusal before
-the action stays a refusal. The exchange runs entirely in memory. It invokes
-no tool and demonstrates neither a fixture change nor guard enforcement.
+the action stays a refusal. The exchange invokes no tool and demonstrates neither a
+fixture change nor guard enforcement.
 
 During setup the kit sees only a local bare origin. Its host checks have no GitHub
 repository to query. Before sealing, the project gets its synthetic GitHub address,

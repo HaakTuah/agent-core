@@ -1,4 +1,5 @@
 - `scripts/qualify-local.mjs`, `scripts/qualify-local-codex.mjs`, `tests/qualify-local-fixture.mjs`,
+  `tests/worker-peer.mjs`, `tests/worker-pipes-test.mjs`,
   `tests/worker-stream.mjs`, `tests/worker-client.mjs`, `tests/worker-client-test.mjs`,
   `tests/worker-reads.mjs`, `tests/worker-reads-test.mjs`,
   `tests/agent-tools-work.mjs`, `tests/worker-pilot.mjs`, `tests/worker-pilot-test.mjs`,
@@ -19,7 +20,9 @@
   Batch coverage counts rows with synthetic evidence only.
   The pilot is deferred. The suite simulates the pilot and pruning batch offline and checks
   delivery to a fixed Node child. The stand-in answers the shared `turn/start` request.
-  Paired asynchronous byte streams carry bounded JSON in both directions through preflight and the turn.
+  A second fixed Node process runs the stand-in. Its stdin and stdout carry bounded JSON through
+  preflight and the turn. Unit tests also use in-memory streams to inject faults.
+  Both processes must close before fixture cleanup.
   The controller checks assignment, activity, usage, completion and idle on that thread. For relay it checks a simulated
   stamp request, response and receipt echo without executing a tool.
   The batch also checks package availability, project
