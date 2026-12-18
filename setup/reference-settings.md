@@ -20,7 +20,7 @@ The [Claude Code plugin](../README.md#setting-up-the-owners-part) is optional.
   labelled `needs-owner`, of each it read as not given, with its link, and of each write GitHub refused it (#1092).
 - An adviser (`roles/adviser.md`): its session started with every repository of the owner's it is to advise on, so it
   can read them, file in them and start each one's orchestrator, reading what another account can write only through
-  that repository's orchestrator (`roles/adviser.md`); at the effort its tool's part advises (`tools/claude.md`).
+  that repository's orchestrator. Use `tasks/roles.md` for the tool, tier and effort.
 
 ## GitHub
 
@@ -92,7 +92,7 @@ The [Claude Code plugin](../README.md#setting-up-the-owners-part) is optional.
   `/codex:setup` says whether it is); or another way, which the manifest's "Tools" table names (how the tool is handed
   a task, and how it is asked for a review) and the project tells the core ("Reporting to the core"), so that the tool
   gains a part here (`tasks/tools.md`). Nothing more is asked of the owner: the sessions hand over by the first way
-  they find, and with none the tool at hand takes the role (`roles/orchestrator.md`, "The builders"; core archive 169 and
+  they find, and with none a qualified session at hand takes the role (`roles/orchestrator.md`, "The builders"; core archive 169 and
   232). A tool that pushes its own branch gets a sign-in that cannot change a workflow (as `setup/server.md`, point 5),
   or the repository's workflows wait for an approval before they run.
 - A project on a host other than GitHub: its pipeline runs the core's checks from plain git (`tasks/hosts.md`, "One

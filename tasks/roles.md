@@ -19,30 +19,25 @@ Sessions without a file here (helper, planning design, escalation) read only wha
 Reason: roles read each other's rules at every start. Held by `scripts/size.mjs` (start caps)
 and `scripts/reading.mjs --check` (missing starts). Nothing checks placement yet.
 
-**Tools are preferences** (#249). Assign the preferred eligible tool. The one condition that
-changes it is unavailability. Apps serve hosted reviews only. Combined reviews including design
-use the revision row (`tasks/reviews.md`, point 1).
+**Tools are preferences** (#249). Follow owner choices and manifest "Tools" preferences among
+eligible sessions. Otherwise assign each duty at full quality for least expected total cost.
+"Builder" breaks cost ties only, else most past builds (`scripts/tools-read.mjs`, #481).
 
-| Role | Preferred | Fallback |
-| --- | --- | --- |
-| Adviser, orchestrator, core sync | Claude | any tool the owner has |
-| Builder | "The builders" (`roles/orchestrator.md`) | next there |
-| Code reviewer | tool unable to build here (Codex's app, then Copilot's), then a builder with a tool other than the writer's | fallback reviewer |
-| Security reviewer | Codex's automatic app (floor rule 8) | fallback reviewer |
-| Revision's and fallback reviewers | fresh, independent qualified session | another qualified session, else duty stays open |
-| Design check, stand-in, auditor, planning design | Claude | the strongest tool at hand |
-
-- Manifest "Tools" rows override defaults except "Builder", which breaks expected cost ties.
-  Without it, break ties by most past builds (`scripts/tools-read.mjs`, #481).
-- Check current capability, access, authority, usage and qualifications per duty.
-  One coordinator can use several tools. Keep independent sessions distinct (`tasks/reviews.md`, points 1 and 7).
+- Check current capability, access, authority, usage and qualifications. One provider can cover
+  all duties. Keep one accountable orchestrator. Compare providers for orchestration,
+  architecture, implementation and review, reversing roles where results justify it.
+- For builders use "The builders" (`roles/orchestrator.md`). Keep required code, design and
+  security reviews by fresh independent readers and fallbacks (`tasks/reviews.md`,
+  points 1–3 and 7). Apps serve hosted reviews only. Wait for and read automatic reviews
+  that start (floor rule 8). Never request or await disabled reviews.
 - Apply equal risk criteria to incumbents and alternatives. On upgrade reassess affected
   rejections including owner decisions under "Each tool's part" (`tasks/tools.md`).
   Only owners reverse their bans. A use ban alone allows reassessment.
-- If missing, unset, disabled, out of usage or silent (point 2), switch affected duties to
-  the next eligible session. Check live ownership. Before resuming verify authority, revision,
+- The one condition that changes it is unavailability (missing, unset, disabled, exhausted
+  or silent per review point 2). Reassign affected duties to the next eligible session.
+  At every hand-off check live ownership. Before resuming verify authority, revision,
   decisions, holds, proof and next step from branch, PR and any lease. Hold only uncovered steps.
-- Reason: provider limits stalled work. Past reviews cannot prove access. Held by nothing yet.
+- Reason: past use proves neither access nor fitness. Held by nothing yet.
 
 **No session reviews its own work:** the session that reviews a change is never the session that wrote it. It does not
 mean a second tool is needed: a fresh session of the same tool serves. Reason: a reviewer that wrote the change reads
@@ -64,13 +59,19 @@ Match offered IDs and efforts exactly. Prefer suitable native family aliases and
 family models, never by version alone. The one condition that changes it: no match,
 discovery or control. Use permitted qualified fallbacks by duty, even automatic.
 
-Choose by demonstrated task quality, reliability, latency and effective subscription use.
-Count retries, rework, parallel attempts and provider quota multipliers. Before escalating,
-weigh more effort on a cheaper model. Require proportionate evidence of added benefit
-for routine costlier use. Reassess on material model, mode, capability, effort, result, price or
-quota changes. Reuse evidence. PRs and comparisons keep tool and exact IDs. Separate
-requested, inherited and verified settings (else unknown). On matched work vary model,
-effort, specialist mode or observations singly if possible. Compare quality even without costs.
+Compare demonstrated quality, reliability, time and effective subscription use on matched
+ordinary work by duty. Count quota multipliers, parallel attempts, supervision, coordination,
+retries and rework even after checks pass. Weigh work displaced, such as orchestration
+only one launcher can sustain.
+Keep quality and efficiency criteria at every quota level. Never downgrade by quota alone.
+Before escalating weigh more effort on a cheaper model. Require proportionate evidence
+of benefit for routine costlier use.
+
+Reassess on material capability, result, model, mode, effort, price or limit changes.
+PRs and comparisons keep tool and exact IDs. Separate requested, inherited and verified
+settings (else unknown). Reuse evidence. Vary provider, model, effort, specialist mode or
+observations singly if possible. Compare quality even without costs. Check which errors
+different perspectives catch or share.
 Reason: defaults age. Price, recency and rank prove no advantage.
 Held in part by `scripts/general.mjs`, `scripts/tools-offer.mjs`
 and `tests/tools-offer-test.mjs`.

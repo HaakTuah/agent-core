@@ -9,17 +9,20 @@ once.
 2. **Login by the owner's SSH key only:** password and root login off, no other port open; the system's automatic
    security updates on.
 3. **An account for the agents** (such as `agents`), not in the `sudo` group: its one `sudo` rule is the test box's
-   (point 7). Everything below is installed and signed in under it, never under the owner's own.
-4. **Its tools,** each installed as a program of its own, not through npm: Git, Claude Code, and the tool that runs the
-   agents side by side (such as Herdr). Node is installed on its own, without npm, and only behind the wrappers of point
-   7.
-5. **Its sign-ins, each with a spending limit:** Claude Code on the owner's Claude plan, and a fine-grained GitHub token
-   for the project repositories only, with Contents, Pull requests and Issues set to read and write and nothing else,
-   kept in Git's credential store or `gh`'s login.
-6. **Codex's part** (its command line or Claude Code's Codex plugin, its sign-in on the owner's ChatGPT plan under a
-   system account of its own, its effort) is written here when the machine is set up, after a test (core archive 122).
-   That account gets the same instructions, `node`, `npm` and `npx` wrappers and box rule as the agents' account.
-7. **The projects cloned** under that account, one folder each, and **the test box,** where every command that runs a
+   (point 7). Use this account and point 6's where applicable, never the owner's own.
+4. **Its tools,** each installed as a program of its own, outside npm. Install Git, the chosen
+   providers' clients and the tool that runs them side by side (`tasks/ways.md`). Before choosing
+   a launcher, verify terms, plan eligibility, sign-in and automation permissions for that use,
+   isolation, recovery and overhead. Never infer permission for hosted agents or third-party tools
+   such as Herdr from a subscription alone.
+   Install Node separately, without npm, only behind the wrappers of point 7.
+5. **Its sign-ins, each with a spending limit.** Use each provider's own client and sign-in.
+   Keep a fine-grained GitHub token for the project repositories only, with Contents, Pull requests
+   and Issues set to read and write and nothing else, in Git's credential store or `gh`'s login.
+6. **Codex, if used here,** keeps its separate system account with the same instructions,
+   `node`, `npm` and `npx` wrappers and box rule as the agents' account. After testing,
+   document its command line or plug-in, authorised sign-in method and effort here (core archive 122).
+7. **The projects cloned** under the account using them, one folder each, and **the test box,** where every command that runs a
    project's code or packages runs (the agents' instructions below list them, where the agents read them); only Git,
    `gh` and the core's sync script, which uses Node's own modules and Git alone, run outside it (floor rule 18).
    It is rootless Podman (or Docker) under a user of its own (such as `box`), which holds no sign-in
@@ -34,7 +37,8 @@ once.
    the host by mistake and the instructions are not the only guard. Written and tested when the machine is set up.
 8. **The agents' instructions** (below) copied to where each tool reads its own at the start of every session there:
    `~/.claude/CLAUDE.md` for Claude Code, and Codex's (such as `~/.codex/AGENTS.md`) once its part is written.
-9. **Each project's orchestrator** started by the owner, in the tool, from that project's folder: Claude Code at the strongest tier and its effort (`tasks/roles.md`, "The rules name tiers, never a model"; its map, `tools/claude.md`).
+9. **Each project's orchestrator** started by the owner from that project's folder.
+   Choose an eligible tool at the strongest tier and its effort (`tasks/roles.md`).
 
 ## The agents' instructions
 
@@ -45,7 +49,7 @@ Everything else the agents need is in the rules they already read; this holds on
 
 You run on the machine floor rule 18 describes: your sign-ins are on it.
 
-- Start sessions through Herdr, with its own command line and socket API: each in a pane and a clone of its own.
+- Use the chosen launcher's command line. Give each session its own pane and clone.
 - Starting Claude Code, pass its model (`--model`), and its effort where its command line takes one.
 - Run every command that runs a project's code or packages (its install, build and tests, script games and
   simulations, the smoke test, a dev server, `npx`) through the test box's wrapper, never directly, with plain `node`

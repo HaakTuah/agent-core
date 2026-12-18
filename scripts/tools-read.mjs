@@ -101,7 +101,9 @@ export function said(repo, pulls, { builders, reviewers, others = 0 }, owner = n
   const list = l => (l.length ? l.map(([name, k]) => `${logged(name)} ${k}`).join(", ") : "none");
   return [`the last ${pulls.length} merged pull requests of ${repo}${pulls.length ? ` (#${pulls.at(-1).number} to #${pulls[0].number})` : ""}, as the owner's account (${owner ? logged(owner) : "not read: bots' alone count"}) and bots wrote them${others ? `; ${others} another account opened, passed over` : ""}:`,
     `  built by: ${list(builders)}`, `  reviewed by: ${list(reviewers)}`,
-    "Follow the owner's explicit choice of tool or pace among eligible builders. Otherwise choose the least expected cost to finish at full quality, including retries. Break ties by the project's \"Builder\" row, otherwise by past builds, most first. For other roles a row written in the manifest decides the preference (core/tasks/roles.md, \"Tools are preferences\"). Past reviews do not establish current access. Check qualifications, independence and availability now. Distinct sessions may share one provider."].join("\n");
+    "Follow the owner's explicit choice of tool or pace among eligible builders. By default assign each duty for least expected cost at full quality, including supervision, coordination, retries, rework and displaced work. " +
+    "Break ties by the project's \"Builder\" row, otherwise by past builds, most first (builders only). For other roles a row written in the manifest decides the preference. " +
+    "Never downgrade on quota alone. Past reviews do not establish current access. Verify eligibility and independence now. One provider can serve in distinct sessions under one accountable orchestrator (core/tasks/roles.md, \"Tools are preferences\")."].join("\n");
 }
 
 // The owner's account of the repository read (`repo`): its manifest's row, else whose account the host says holds it,

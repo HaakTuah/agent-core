@@ -7,12 +7,14 @@ Cited issues are in agent-core. The sample PR is the project's.
 
 ## How a review passes
 
-- **Every reviewer** lists everything within the assigned scope that keeps the work from 10, each point
-  concrete (a file and line or a design section) and marked **blocking** or not, and scores the work from 1 to 10, save on a routine pull request while
-  the trial of `tasks/reviews.md`, point 3, "A routine pull request's reviews leave the score out", runs. A 10 is a
-  list with nothing blocking open: the work does all of the task's text, keeps every standing rule, leaves nothing
-  behind, its tests prove it, and a demanding expert would hand it over as it stands. Where a reviewer's tool gives
-  priorities and no score, its P0 and P1 block, and what blocks here is P1 or P0.
+- **Every reviewer** independently checks actual behaviour against requirements in scope. Check
+  regressions, lost coverage and assumptions beyond supplied tests. Separate specification, test,
+  implementation and review errors. List all gaps to 10 by file and line or design section,
+  **blocking** or not. Score 1–10. The one condition that changes it: omit routine PR scores
+  in the trial (`tasks/reviews.md`). A 10 meets task and rules, proved by tests,
+  no blockers or loose ends, ready for a demanding expert to ship. With priorities only,
+  P0/P1 block and blockers are P0/P1.
+  Reason: tests miss bugs. Held in part by `core/scripts/code-review-wait.mjs` for scores.
 - **A finding names its rule** (#254): every reviewer ends each finding that the change breaks a
   written rule with a line `Rule:` and the rule's file and bold lead (`Rule: floor/security.md: 1. Nothing secret in
   the repository`); a plain bug's has none. It does not mean one without it blocks less. Reason: what reviews find

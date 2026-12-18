@@ -1,6 +1,7 @@
 {
   "rule": "roles/orchestrator.md: The pace is the owner's",
-  "behind": [232, "#471", "#2697.2"],
+  "behind": [232, "#471", "#2697.2", "#2649.12"],
+  "moment": "start",
   "number": "correction: does not work; outcome: asked",
   "noCheck": "A session delaying to conserve usage can look identical to one with no work available."
 }
