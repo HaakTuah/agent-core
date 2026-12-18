@@ -25,7 +25,7 @@
 //   node core/scripts/twice.mjs --all                   every finding for the auditor, past the first MOST too
 //   ... --since <sha> [--fetched <dir>]                 with the copy's pin before the sync, the core fetched (into the
 //                                                       bare repository <dir> where the sync gives it), for the earlier copies
-// Updates also report which provider parts changed. A same-pin sync passes --same-pin to skip that notice.
+// Updates also report which provider parts changed, including a retry before the new pin is committed.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -205,7 +205,7 @@ if (started(import.meta.url)) {
     const p = projectOf(process.cwd(), { fetched, since });
     if (!p) console.log("No copy of the core stands here (the core's own repository, or no manifest's \"Core:\" line names a copy that stands): nothing is read.");
     else {
-      if (fetched && !tmp && !process.argv.includes("--same-pin")) {
+      if (fetched && !tmp) {
         const providers = providerChanges({ old: since, pin: p.pin, copy: p.copy }, fetched);
         if (providers) console.log(providers);
       }

@@ -275,18 +275,28 @@ fs.appendFileSync(path.join(core, "tools/kiro.md"), `\n${evidence}\n`);
 fs.appendFileSync(path.join(core, "tools/codex.md"), "\n  \n");
 fs.appendFileSync(path.join(core, "tools/other-builders.md"), "\nUnrelated builder text.\n");
 git(core, "commit", "-qam", "change provider evidence and unrelated text");
+const primaryPin = git(core, "rev-parse", "HEAD");
+const split = "tools/claude-auto-mode.md";
+fs.appendFileSync(path.join(core, split), `\n${evidence}\n`);
+git(core, "commit", "-qam", "change a split provider part only");
 const providerPin = git(core, "rev-parse", "HEAD");
 const upgrade = run(providers, sync, "--entries", providerPin);
 const notice = providerNotice(upgrade.out);
-ok(upgrade.status === 0 && notice?.includes("`core/tools/kiro.md`") && notice.includes("`core/tasks/roles.md`")
+ok(upgrade.status === 0 && notice?.includes(`\`core/${split}\``) && notice.includes("`core/tools/kiro.md`") && notice.includes("`core/tasks/roles.md`")
   && notice.includes("including rejections") && notice.includes("Owner prohibitions still apply")
   && !/codex\.md|other-builders\.md/u.test(notice) && !upgrade.out.includes(evidence),
   "a scoped upgrade reports the affected provider part and preserves the project's authority",
   () => `exit ${upgrade.status}\n${notice ?? "missing provider notice"}\nevidence printed: ${upgrade.out.includes(evidence)}`);
-const oldReader = () => run(providers, "core/scripts/twice.mjs", "--fetched", path.join(core, ".git"), "--since", target);
+const oldReader = (since = target) => run(providers, "core/scripts/twice.mjs", "--fetched", path.join(core, ".git"), "--since", since);
 const fromOldReader = oldReader();
 ok(fromOldReader.status === 0 && notice && providerNotice(fromOldReader.out) === notice,
   "the new copy gives the same notice when an older sync reader calls its report", () => fromOldReader.out.slice(-800));
+const splitOnly = oldReader(primaryPin);
+ok(splitOnly.status === 0 && providerNotice(splitOnly.out)?.startsWith(`Provider parts changed in this upgrade: \`core/${split}\`.`),
+  "a change only to a provider's split permission guidance is reported", () => splitOnly.out.slice(-800));
+const retry = run(providers, sync, providerPin);
+ok(retry.status === 0 && retry.out.includes("already at") && notice && providerNotice(retry.out) === notice,
+  "an ordinary retry after the copy moved recovers the report before the new pin is committed", () => retry.out.slice(-1800));
 git(providers, "add", "-A");
 git(providers, "commit", "-qm", "provider upgrade");
 const repeatedProvider = run(providers, sync, "--entries", providerPin);

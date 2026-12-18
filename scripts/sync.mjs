@@ -272,11 +272,11 @@ function kitsOf(pins, tmp) {
 
 // Every step not done, a standing one too, every difference from a fresh start, where the owner's inbox is and what its
 // labels and openers lack, as the new copy reads them, and then whether the core is attached (#1081); for the sync PR's description. (A copy from before these scripts has neither: nothing is said of them.)
-function report(at, dir, kits, old, unchanged = false) {
+function report(at, dir, kits, old) {
   console.log("For the sync PR's description (each a task, none in this PR; nothing waits on them):");
   if (entriesOnly) console.log("The steps' writers did not run. Review outstanding steps and integrations separately. All required checks and reviews still apply.");
   for (const [script, ...args] of REPORTS(kits, old, writersAsked())) {
-    if (!entriesOnly || !args.includes("--write")) reportOf(at, dir, script, unchanged && script === "twice.mjs" ? [...args, "--same-pin"] : args);
+    if (!entriesOnly || !args.includes("--write")) reportOf(at, dir, script, args);
   }
 }
 
@@ -379,7 +379,7 @@ function samePin({ at, dir, pin, manifest }, tmp) {
   converge(dir, kits);
   if (before) sayAsks({ at, old: before, pin }, tmp, doneHere(dir));
   else console.log(`The pin before ${pin.slice(0, 7)} could not be read from the history of ${manifest} (no commit of it names another pin of the core's main), so what the last sync asks beyond the copy is not listed: read the entries of ${at}${FOLDER}/ dated on or after the day of the project's sync before it, and every setting only the owner gives is listed below.`);
-  report(at, dir, kits, before, true);
+  report(at, dir, kits, before);
 }
 
 // What the core owns, written from the new copy's own kit by the one process (#1083; converge.mjs, beside this file),
