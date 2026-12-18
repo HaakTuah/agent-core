@@ -1,6 +1,6 @@
 // Optional observations in the existing lease hand-off (#2524). They carry no lease authority.
 import { aLogin, parseBounded } from "./guards.mjs";
-import { hostOf, PER_PAGE } from "./lease.mjs";
+import { hostOf, checkPages } from "./lease.mjs";
 import { timeOf } from "./moment.mjs";
 
 const prefix = "Builder start: ";
@@ -27,20 +27,6 @@ function observedLease(host, owner) {
   const [issue] = issues, issued = timeOf(issue.created_at);
   if (issued === null || !Number.isSafeInteger(issue.number) || !Number.isSafeInteger(issue.comments) || issue.comments < 1) return null;
   return { issue, issued };
-}
-
-// An omitted row can hide a contradictory start. Require complete pages and ordered host times before using a cutoff.
-function checkPages(count) {
-  let newer = Infinity;
-  return (rows, page) => {
-    const expected = Math.min(PER_PAGE, count - (page - 1) * PER_PAGE);
-    if (rows.length !== expected) throw new Error("incomplete lease comment page");
-    for (let i = rows.length - 1; i >= 0; i--) {
-      const at = timeOf(rows[i]?.created_at);
-      if (at === null || at > newer) throw new Error("undated or out-of-order lease comment");
-      newer = at;
-    }
-  };
 }
 
 // Read one unambiguous open lease for the whole sample. Unavailable or incomplete history gives no start evidence.

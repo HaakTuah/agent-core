@@ -49,7 +49,8 @@
 //     repeated combined or focused reading or excess paired verdicts (tasks/reviews.md, point 1).
 //   - Ideas a call of the stand-in's missed (stand-in-missed.mjs; #2544): an open idea that still lacks a verdict and
 //     had stood a day on the stand-in's list when a verdict of its was posted on another.
-//   - The orchestrator's lease (lease.mjs; #1106), where one stands: renewed by two sessions, or its holder's wakes more
+//   - The orchestrator's lease (lease.mjs; #1106), where one stands: an overdue expected wake or named claim,
+//     renewal by two sessions, or its holder's wakes more
 //     than an hour apart while builders ran; and a commit of its holder's session that changes more than the progress
 //     file (built-itself.mjs; #1118), or several open pull requests of that file alone (queue-only-look.mjs).
 //   - Weekly in the core alone, provider capability changes for review (look-capabilities.mjs; #2649).

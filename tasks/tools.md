@@ -156,45 +156,39 @@ leaves it open. Every other finding, dependency, review and approval stands.
 Reason: a hard stop can lose the next step, and a marker alone cannot prove recovery. Held, in part, by
 `scripts/stalled.mjs`, which marks a stalled lane whose newest commit that is no merge names none.
 
-**One orchestrator works a queue, by a lease, with its hand-off beside it**. By default a project's queue has
-one orchestrator, which holds its lease: one issue of the project's, labelled `orchestrator`, whose newest lease comment
-from the *owner's account* names the session that holds the queue, its tool and its builders running, its time the
-host's (`core/scripts/lease.mjs` writes and reads it). Nothing changes it.
-- At every wake, before anything else, the orchestrator runs `core/scripts/lease.mjs --session <its own> --tool
-  <its tool> --builders <how many run>`: where it prints "Stop:" (another session woke within the lease's term, three
-  hours, a first guess, or a hand-over note there names another or replaced its own lease), it deletes every wake of
-  its own and stops; else the script renews or claims the lease. It reads the *owner's account*'s issue and comments
-  alone; where gh acts as another account, it writes nothing, so the wake goes on without the lease, save where
-  another's is fresh. Where no lease can stand (issues switched off, no repository on github.com, no gh, or gh refused by
-  its sign-in), it says so and the wake goes on without one; where it fails otherwise, that wake works no lane and
-  keeps a next wake only while work is in flight and the wake is justified below.
-- The issue's current text is its hand-off, which it keeps current at each change (a builder started or stopped, a
-  merge, an order given): the lanes and their pull requests, what each waits on, the orders for now in force (a pace,
-  an order of work, a hold), including those given only by message, and what comes next. Carry forward the
-  evidence, remedies tried and reasons for waits or wakes. Follow "Owner decisions" above. Each successor
-  checks the records and continues under "One yes covers a whole job"
-  (`roles/orchestrator.md`).
-- A new orchestrator, of any tool or account, is started only where the script, read alone, says one may be: no
-  lease is fresh, or its holder handed over by a note there. Whoever starts one (the owner, the adviser, its
-  predecessor: `tasks/ways.md`) runs it first, and the new one takes up from the hand-off alone.
-- A cold orchestrator is not woken: where the script says the holder's last wake is over an hour old and it had no
-  builder running, so that its cache has lapsed, whoever resumes the work writes the hand-over note (`--hand-over any`,
-  or the fresh session's name where it is known), which stops the old one whatever it names, and starts a fresh one
-  from the hand-off, as "Hand over at once" (`roles/orchestrator.md`) does for a builder; one with builders running is never replaced, since they report to the session that started them.
-- While work is in flight, time the next wake to the change or work that warrants it ("The work never waits"
-  in `roles/shared/how-to-work.md`). Cache age alone never warrants one. With nothing in flight keep none.
-- Ready at any moment: since a session's usage can end mid-step with no chance to write a note, the hand-offs are
-  kept current, never written only at a stop: the orchestrator's at each change, each builder's at each passed gate
-  ("A change of tool loses nothing").
+**One orchestrator works a queue, by a lease, with its hand-off beside it**. By default one
+orchestrator holds the queue. Nothing changes it. The newest lease comment on the project's
+`orchestrator` issue names its session, tool and builder count at the host's time.
+- First at each wake run `node core/scripts/lease.mjs --session <id> --tool <tool> --builders <count>`.
+  On "Stop:" delete all your wakes and stop. Another session's fresh lease (three hours, a first
+  guess), or a hand-over naming another or replacing your lease, stops you. Otherwise claim or renew.
+  Only the *owner's account*'s issue and comments count. Another login writes nothing but still
+  heeds Stop. Where no lease can stand (no GitHub repository, issues off, gh absent or sign-in
+  refused), continue without one. On other failure work no lane and keep only a justified wake.
+- Time a wake only for a concrete change or necessary work in flight ("The work never waits"
+  in `roles/shared/how-to-work.md`). Cache age alone never warrants one. With nothing in flight
+  keep none. When arranging one, renew with the current count and `--expect YYYY-MM-DDTHH:MM:SSZ`.
+  Verify the record and the actual wake separately. The next lease acknowledges it. Repeat or
+  change the time if still expected, omit it on cancellation or hold. A hand-over supersedes it.
+- Keep the issue's text current at each change (builder start or stop, merge, order). Include
+  lanes, pull requests, waits, orders including holds given only by message, next steps, evidence,
+  remedies tried and reasons for waits or wakes. Follow "Owner decisions" above. Each successor
+  checks the records and continues under "One yes covers a whole job" (`roles/orchestrator.md`).
+- Whoever starts one (owner, adviser or predecessor, `tasks/ways.md`) first runs the script
+  without arguments. Start only where it permits, after checking the stop switch, holds, work
+  due and actual sessions. Never replace a holder with builders running. For a cold holder
+  (last wake over an hour ago, no builder), hand over instead of waking it. Use `--hand-over <id>`
+  for one fresh successor, `--hand-over any` to release to the next when unnamed. The old holder
+  stops. Verify the successor claims the lease and resumes from the hand-off alone. On interruption
+  check the named session before replacing it. A finding authorises no takeover.
+- Keep hand-offs ready even for a mid-step usage limit, the orchestrator's at each change and
+  each builder's at each passed gate ("A change of tool loses nothing").
 
-It does not mean that a session's word is trusted for who holds the lease beyond what the issue shows, that a builder
-needs a lease, nor that a wake runs on the owner's computer (floor rule 8). Reason: a wake can revive a second orchestrator
-on the same queue and, once its cache lapses, rewrite the whole context at many times the cost of a warm wake,
-where a fresh one writes only what it needs. Held by `scripts/lease.mjs` and its test (a fresh lease of another session
-stops the wake, a stale one is claimed, a hand-over note stops the old holder, a session signed in as another account writes
-nothing and goes on, a project whose issues cannot be read keeps its orchestrator, and read alone it says whether the holder's last
-wake is over an hour old), and by the scheduled look, which reports a lease renewed by two sessions and wakes more than
-an hour apart while builders ran; that the hand-offs are kept current, by nothing yet.
+It does not mean a builder needs a lease or a wake runs on the owner's computer (floor rule 8).
+Reason: a wake can revive a second orchestrator, reload a cold context at extra cost or never arrive.
+Held in part by `scripts/lease.mjs` and its tests. The daily look reports competing renewals,
+hour-plus gaps while builders ran, expected wakes over five minutes late and named hand-overs
+unclaimed after the term. It can miss an unrecorded wake or an outdated hand-off.
 
 **Each tool's part** (#397). By default each tool the core is used with has a part under `tools/`, which the heading of
 the tool's column in the core's own table of what it offers each tool names, and whoever adds or changes what the core

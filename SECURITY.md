@@ -179,7 +179,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      of an answer (16 MB for the inbox's own), 500 pages of 100 (a full 500th page leaves the comment history
      unread for the two records, missed ideas and `scripts/pruning-read.mjs`), for the take-out 1,048,576 characters of a text, past
      which it is left unread, and the first 100 edits of its history, and for the lease 16 MB of an answer, 10 pages of
-     30 comments from the newest, 4,000 characters of a comment's body, past which each is unread, and 60 s a call;
+     30 comments from the newest, 4,000 characters of a comment's body, past which each is unread, and 60 s a call.
+     For a pending wake or claim, `scripts/lease-wake.mjs` reads a UTC second (20 characters) on the lease
+     or the hand-over's host time and checks one matching-refs answer for the exact stop branch under those limits;
      `scripts/lease-builder-starts.mjs` reads those same bounded comments once for a `new-lane.mjs` sample, with one
      open lease with a valid owner-account login among the first 100 issues in its query. It checks page counts and
      host comment times before using the history. It takes only a matching positive safe PR
@@ -198,7 +200,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      non-merge commits outside the base. It prints only positive safe pull request numbers.
      Missing history or an incomplete list cannot close the issue;
      hostile tests: `tests/hostile-issues-test.mjs`, for the reasons `tests/reasons-said-test.mjs`, for the take-out `tests/issue-terms-test.mjs`, for the lease
-     `tests/lease-test.mjs` and `tests/lease-builder-starts-test.mjs`, for the commits `tests/built-itself-test.mjs` and `tests/queue-only-look-test.mjs`, for the ideas missed
+     `tests/lease-test.mjs`, `tests/lease-wake-test.mjs` and `tests/lease-builder-starts-test.mjs`, for the commits `tests/built-itself-test.mjs` and `tests/queue-only-look-test.mjs`, for the ideas missed
      `tests/stand-in-missed-test.mjs`, for comment pages `tests/comment-pages-test.mjs`, and for the bugs' age `tests/bug-age-test.mjs`.
    - the open Dependabot alerts' fields (never an advisory's text), the open pull requests' titles, branches, descriptions
      and authors, and the titles and authors of every issue, whatever its label, never a pull request's: read by the daily reading of the alerts (`scripts/alerts.mjs`),
