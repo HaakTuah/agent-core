@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { report } from "../scripts/outcomes-read.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { correctionEvidence, descriptionRequestGroups, descriptionRequests, requestedOf, reviewWork } from "../scripts/usage-attempts.mjs";
+import { attemptLines, correctionEvidence, descriptionRequestGroups, descriptionRequests, requestedOf, reviewWork } from "../scripts/usage-attempts.mjs";
 
 const request = "Requested `gpt-test-1` at high.";
 const builderRequest = `Codex builder. ${request}`;
@@ -180,6 +180,23 @@ checkReply = { total_count: 0, check_runs: [] };
 const noChecks = monthlyReport();
 assert.match(noChecks, /0 after a recorded check failure, 1 multi-parent commits\. Preceding check lookups with unknown results — 0\./u);
 assert.equal(routes.length, 7 * 16);
+
+// Keep competing requests distinct without exposing a private model or inferring actual settings.
+const requestGroups = descriptionRequestGroups([
+  "Builder: Antigravity, requested gemini-4-neon-xhigh at xhigh.",
+  "Builder: Antigravity, requested gemini-4-carbon-high at high.",
+  "Builder: Codex, requested gpt-6.3-astra at ultra.",
+  "Helper: Antigravity, requested gemini-4-hydrogen at medium.",
+  "Helper: Antigravity, requested gemini-4-neon-internal at high.",
+  "Helper: Codex, requested gpt-6.3-astra at persistent.",
+].join("\n"));
+const comparison = attemptLines({ merged: [{ number: 1, when: date(12), requestGroups }],
+  sample: [], correctionEvidence: { records: [], invalidOrConflicting: 0 } },
+{ from: Date.parse(date(1)), to: Date.parse(date(20)) }).join("\n");
+for (const declaration of ["gemini-4-neon-xhigh at xhigh", "gemini-4-carbon-high at high",
+  "gemini-4-hydrogen at medium", "other model at high", "gpt-6.3-astra at persistent", "gpt-6.3-astra at ultra"])
+  assert.ok(comparison.includes(declaration + " (1)"), declaration);
+assert.doesNotMatch(comparison, /internal/u);
 
 // Repeated rows may differ in metadata.
 const older = Array.from({ length: 98 }, (_, i) => ({ sha: i.toString(16).padStart(40, "0"), at: date(1), parents: [] }));

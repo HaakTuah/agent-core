@@ -12,7 +12,7 @@ import { asPosted } from "./review-writers.mjs";
 
 const MAX_BODY = 65_536;
 const MODEL = "[A-Za-z][A-Za-z0-9]*(?:[._-][A-Za-z0-9]+)*";
-const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
 const ASSIGNMENT = new RegExp(`^(?:\`(${MODEL})\`|(${MODEL})) at (${EFFORTS.join("|")})(?:\\.(?= |$)|,(?= [Ee]ffective (?:model|effort)\\b))`, "u");
 const TOOL = "[A-Z][A-Za-z0-9-]{0,23}(?: [A-Z][A-Za-z0-9-]{0,23}){0,2}";
 const REVIEWER = new RegExp(`^Reviewer: (?:${TOOL},? )?(?=[Rr]equested )`, "u");
@@ -22,7 +22,7 @@ const HELPER = roleOf("Helper", "helper");
 const MARKER = new RegExp(`\`+[^\`]*\`+|(?:^|(?<=\\. ))(?:(?<builder>${BUILDER})|(?<helper>${HELPER}))?[Rr]equested `, "gu");
 const ROLE_LINE = /^(?:Builder|Helper): /u;
 // An explicit field can hold a private label. Only display public naming families with controlled parts.
-const PUBLIC_MODEL = /^(?:Astra|Sol|Luna|Opus|Sonnet|Haiku|Gemini|gpt-\d{1,2}(?:\.\d{1,2})?(?:-(?:astra|sol|luna|codex|mini|nano|pro))?|claude-(?:opus|sonnet|haiku)-\d{1,2}(?:-\d{1,2})?|gemini-\d{1,2}(?:\.\d{1,2})?-(?:pro|flash|flash-lite)|o[134](?:-mini|-pro)?)$/u;
+const PUBLIC_MODEL = /^(?:Astra|Sol|Luna|Opus|Sonnet|Haiku|Gemini|Neon|Carbon|Hydrogen|gpt-\d{1,2}(?:\.\d{1,2})?(?:-(?:astra|sol|luna|codex|mini|nano|pro))?|claude-(?:opus|sonnet|haiku)-\d{1,2}(?:-\d{1,2})?|gemini-\d{1,2}(?:\.\d{1,2})?-(?:pro|flash|flash-lite|(?:neon|carbon|hydrogen)(?:-low|-medium|-high|-xhigh)?)|o[134](?:-mini|-pro)?)$/u;
 const ROLES = ["code", "security", "design"];
 
 const smallText = body => typeof body === "string" && body.length <= MAX_BODY;

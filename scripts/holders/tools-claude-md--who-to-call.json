@@ -1,4 +1,6 @@
 {
   "rule": "tools/claude.md: Who to call",
-  "behind": [70, 71, 73]
+  "behind": [25, 70, 71, 73, "#2649.11"],
+  "number": "findings; outcome: usable",
+  "noCheck": "Calls and session usage cannot identify who built the PR, which decisions needed judgement, who was available or what another qualified session would have done better."
 }

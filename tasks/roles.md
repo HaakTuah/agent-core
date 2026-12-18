@@ -10,15 +10,14 @@ Issue numbers refer to agent-core.
 the fallback reviewer fills a gap. Design can be part of the same reading. The stand-in and planning design
 judge or plan against the owner's words. The auditor reads what stands, changing nothing (`roles/auditor.md`).
 
-**A file for each role** (#304). By default what a role reads at its start is the floor's `security.md`, its own file
-under `roles/` and the shared files that file names on its line "Reads at its start:". Whoever writes or changes a rule
-puts one that a single role needs in that role's file, and one that several roles share in one shared file their files
-name, so that no rule stands in two files; a role's file says in a line each what the role hands each neighbouring role
-and gets back, and nothing of how the neighbour works. It does not mean a module read by task belongs to a role (a
-builder that mends a bug and one that builds a feature have one role and read different modules), nor that a session
-with no file here (a helper, planning design, escalation) reads more than its brief names. Reason: every role read every
-other role's rules at each start. Held by `scripts/size.mjs`, a cap for each role's start, and
-`scripts/reading.mjs --check`, which fails a role's file that names no start; where a rule stands, by nothing yet.
+**A file for each role** (#304). Each role starts with the floor's `security.md`, its file
+in `roles/` and shared files listed there under "Reads at its start:". Nothing changes it.
+Rule writers put rules for one role in its file, shared rules in one file those roles name.
+For each neighbour, give only what passes both ways in one line in the role's file.
+Task modules stay separate (builders read different ones for bugs and features).
+Sessions without a file here (helper, planning design, escalation) read only what their brief names.
+Reason: roles read each other's rules at every start. Held by `scripts/size.mjs` (start caps)
+and `scripts/reading.mjs --check` (missing starts). Nothing checks placement yet.
 
 **Tools are preferences** (#249). Assign the preferred eligible tool. The one condition that changes it
 is unavailability. For combined review including design use the revision and fallback row (`tasks/reviews.md`, point 1).
@@ -58,17 +57,21 @@ Support inherits no tier from a parent, path, queue label or review stance.
 | Light | search | low |
 | Scarce top | planning design, final escalation, work the owner assigns by name | high |
 
-Follow dated tool maps, qualifications, pins and project overrides.
+Keep qualifications, pins, project overrides and dated tool maps.
 Across providers use owner preference, else models passing staged cases.
 Match offered IDs and efforts exactly. Prefer suitable native family aliases and current
-family models by capability, results and cost, never number alone. Reuse evidence.
-Reassess on material model, mode, capability, price, result or effort changes.
-The one condition that changes it: no match, discovery or control. Use permitted
-qualified fallbacks by job, even automatic.
-PRs and comparisons keep tool and exact IDs. Separate requested, inherited and
-verified settings (else unknown). On matched work vary model, effort, specialist mode
-or observations singly if possible. Compare quality even without costs.
-Reason: defaults age. Held in part by `scripts/general.mjs`, `scripts/tools-offer.mjs`
+family models, never by version alone. The one condition that changes it: no match,
+discovery or control. Use permitted qualified fallbacks by duty, even automatic.
+
+Choose by demonstrated task quality, reliability, latency and effective subscription use.
+Count retries, rework, parallel attempts and provider quota multipliers. Before escalating,
+weigh more effort on a cheaper model. Require proportionate evidence of added benefit
+for routine costlier use. Reassess on material model, mode, capability, effort, result, price or
+quota changes. Reuse evidence. PRs and comparisons keep tool and exact IDs. Separate
+requested, inherited and verified settings (else unknown). On matched work vary model,
+effort, specialist mode or observations singly if possible. Compare quality even without costs.
+Reason: defaults age. Price, recency and rank prove no advantage.
+Held in part by `scripts/general.mjs`, `scripts/tools-offer.mjs`
 and `tests/tools-offer-test.mjs`.
 
 **Planning design** is asked at most once per task (its PR says when it was), when it needs a new or better plan.
