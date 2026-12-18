@@ -58,17 +58,17 @@ Support inherits no tier from a parent, path, queue label or review stance.
 | Light | search | low |
 | Scarce top | planning design, final escalation, work the owner assigns by name | high |
 
-Use the tool's dated map. Keep qualifications, pins and project overrides.
+Follow dated tool maps, qualifications, pins and project overrides.
 Across providers use owner preference, else models passing staged cases.
 Match offered IDs and efforts exactly. Prefer suitable native family aliases and current
-family models by capability, results and cost, never number alone. Reassess on material
-model, capability, price, result or effort changes. Else reuse evidence.
-The one condition that changes it is no match, discovery or control. Use a permitted qualified
-fallback by job, even automatic.
-Keep tool and exact IDs in PRs and comparisons. Separate requests and inheritance from
-verified model and effort (else unknown). On matched work vary model or effort alone
-where possible. Compare quality even without costs.
-Reason: fixed defaults age. Held in part by `scripts/general.mjs`, `scripts/tools-offer.mjs`
+family models by capability, results and cost, never number alone. Reuse evidence.
+Reassess on material model, mode, capability, price, result or effort changes.
+The one condition that changes it: no match, discovery or control. Use permitted
+qualified fallbacks by job, even automatic.
+PRs and comparisons keep tool and exact IDs. Separate requested, inherited and
+verified settings (else unknown). On matched work vary model, effort, specialist mode
+or observations singly if possible. Compare quality even without costs.
+Reason: defaults age. Held in part by `scripts/general.mjs`, `scripts/tools-offer.mjs`
 and `tests/tools-offer-test.mjs`.
 
 **Planning design** is asked at most once per task (its PR says when it was), when it needs a new or better plan.

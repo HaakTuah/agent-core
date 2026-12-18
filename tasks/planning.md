@@ -79,11 +79,12 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
   coordination, conflicts, verification, rework, maintenance and owner attention. Keep required safeguards.
   A higher hourly rate alone says nothing about total cost. Where concurrency
   costs more, weigh time saved against that cost under the owner's preferences. No benchmark is required.
-  - Before allocating workers, use the current launcher's controls, documentation and ordinary
-    assignments to establish available capacity. Distinguish observed behaviour, supported settings
-    and inference. Check whether limits apply per parent, session or hierarchy, which completed,
-    idle, blocked or waiting workers still count, and how to release or reuse them. Reuse this evidence
-    until relevant tools, versions or settings change. Keep unknowns explicit.
+  - Before allocating workers, check the launcher's controls and documentation for capacity,
+    specialist modes and ways to observe the result. Verify suitability on ordinary assignments
+    or, where the decision warrants it, a bounded, permitted trial. Distinguish observed behaviour,
+    supported settings and inference. Check whether limits apply per parent, session or hierarchy,
+    which completed, idle, blocked or waiting workers still count, and how to release or reuse them.
+    Reuse this evidence until relevant tools, versions, settings or access change. Keep unknowns explicit.
   - Return or reassign capacity promptly, preserving hand-offs and review independence. Reserve scarce
     model slots for judgment. Run independent deterministic checks and computation concurrently where
     supported, outside those slots where possible. Use supported settings and coordinate independent

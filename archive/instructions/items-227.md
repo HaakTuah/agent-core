@@ -89,6 +89,7 @@ The index, and how an item is written: `archive/instructions.md`.
      in `modules/reviews.md`, the general forms that `modules/game-design.md` points to in "Readable by every player"
      and "No rule untaught", `scripts/screens.mjs`, and the slots "direction", "screen sizes", "accessibility floor",
      "desktop platforms" and "screen checks".
+     Changed by: #2649.5.
 
 231. **15 November 2026** (the core; in a chat with a session the owner had asked to look through the core, issue #256,
      its note "What this issue asks to be built, in one place" gathering what the owner agreed to, and as a builder's

@@ -1,5 +1,7 @@
 {
   "rule": "kinds/screens.md: The builder looks before it asks",
   "holder": "check: scripts/screens.mjs, in part",
-  "behind": ["#484.11"]
+  "behind": ["#484.11", "#2649.5"],
+  "number": "findings; outcome: usable",
+  "moment": "task"
 }

@@ -6,7 +6,8 @@
 import { mended } from "../scripts/mend.mjs";
 import fs from "node:fs";
 import path from "node:path";
-import { FLOOR, START, THERE, coreAt, faults, gather } from "../scripts/reading.mjs";
+import { FLOOR, START, THERE, coreAt, faults, gather, leftOut, library, reading, taken } from "../scripts/reading.mjs";
+import { rulesOf } from "../scripts/rules.mjs";
 import { eq, run, texts } from "../scripts/reading-scratch.mjs";
 import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
 
@@ -45,5 +46,17 @@ fs.writeFileSync(path.join(core, THERE, "silent.md"), "# S\n\nA module about som
 const there = run(core, "--check");
 ok(there.status === 1 && /setup\/rules\/updates\.md says it is read in the core alone, and stands in setup\/rules\/, which a project alone reads\. Mend:/u.test(there.out) && /setup\/rules\/silent\.md does not say when it is read\. Mend:/u.test(there.out),
   "in the core, the check reads the project's place too, which the core's reading leaves out, and fails a file there in the wrong place or saying no time", there.out);
+
+// The critique must resolve without a provider part (#2649).
+const screens = "kinds/screens.md", roles = "tasks/roles.md";
+const visible = taken(library(core, ""), leftOut("Floor: whole. Kinds: screens."), "core/");
+const critique = rulesOf(screens, fs.readFileSync(path.join(core, screens), "utf8"))
+  .find(r => r.lead === "A critique by fixed questions")?.text;
+ok(["builder", "reviewer"].every(role => {
+  const plan = reading(visible, { role, kinds: ["screen"] });
+  return !plan.start.includes(screens) && plan.task.some(t => t.file === screens);
+}) && reading(visible, { role: "builder", kinds: ["role"] }).task.some(t => t.file === roles) &&
+  critique?.includes(`\`${roles}\``) && !critique.includes("`tools/"),
+  "the screen module reaches builder and reviewer on demand and assigns the critique through shared roles");
 
 done("the reading script's check that every file says when it is read");

@@ -1,6 +1,6 @@
 {
   "rule": "tasks/roles.md: The rules name tiers, never a model",
   "holder": ["check: scripts/general.mjs, in part", "check: scripts/tools-offer.mjs, in part", "check: tests/tools-offer-test.mjs, in part"],
-  "behind": ["#467", "#2649.3", "#2649.4"],
+  "behind": ["#467", "#2649.3", "#2649.4", "#2649.5"],
   "number": "check fires; outcome: usable"
 }
