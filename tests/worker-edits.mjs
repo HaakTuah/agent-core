@@ -37,7 +37,7 @@ function current(root, file) {
 }
 
 // Exclusive custody includes the preimage check and same-directory rename.
-function apply(project, manifest, { path: name, text, sha256 }) {
+function apply(project, manifest, { path: name, text, sha256 }, markEdited) {
   const source = /^(?:src|test)\/[^/]+\.mjs$/u.test(name);
   if (!source && name !== "package.json" && !name.endsWith(".md")) return denied("Unsupported file");
   if (text !== undefined && ((!source && name !== "README.md") || protectedPath(name, manifest)))
@@ -53,6 +53,7 @@ function apply(project, manifest, { path: name, text, sha256 }) {
   const fresh = path.join(path.dirname(file), "." + randomUUID());
   fs.writeFileSync(fresh, text, { flag: "wx", mode });
   fs.renameSync(fresh, file);
+  markEdited(); // Replacement took effect even if its verification now fails.
   const after = current(project, file);
   if (after.text !== text) throw new Error();
   return { ...after, edited: true };
@@ -69,9 +70,7 @@ export function filesFor(project, manifest, verify) {
       if (!active) throw new Error();
       privateProject(project);
       if (verify() !== true) throw new Error();
-      const reply = apply(project, manifest, item);
-      edited ||= reply.edited === true;
-      return reply;
+      return apply(project, manifest, item, () => { edited = true; });
     } catch {
       active = false;
       throw new Error("Cannot verify fixture file operation");

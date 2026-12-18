@@ -61,6 +61,23 @@ function fileRequests(parent) {
     assert.throws(() => missing.request(JSON.stringify(read)));
   } finally { rename.mock.restore(); }
   assert.equal(fs.readFileSync(file, "utf8"), edit.text);
+  // The rename succeeded. A failed readback must not erase the stop check's evidence.
+  const unreadable = filesFor(project, manifest, () => true);
+  const replace = fs.renameSync;
+  let failRead;
+  const landed = mock.method(fs, "renameSync", (from, to) => {
+    replace(from, to);
+    failRead = mock.method(fs, "openSync", () => { throw new Error("readback failed"); });
+  });
+  try {
+    assert.throws(() => unreadable.request(JSON.stringify({ ...read, text: "", sha256: hash(edit.text) })));
+  } finally {
+    failRead?.mock.restore();
+    landed.mock.restore();
+  }
+  assert.equal(fs.readFileSync(file, "utf8"), "");
+  assert.equal(unreadable.edited, true);
+  assert.throws(() => unreadable.request(JSON.stringify(read)));
   for (const bad of [Buffer.of(255), Buffer.of(0), Buffer.alloc(65537, 97)]) {
     fs.writeFileSync(file, bad);
     denied(send(read));
