@@ -7,7 +7,7 @@
 // is read by its lines' form, a session's name and a tool's in a form of their own, and only the repository's name, an
 // issue's number and a time in its form reach gh's route.
 // Last line: yes.
-// Done: stop competing wakes against a fresh lease or hand-over and refuse claims on incomplete pages.
+// Done: stop competing wakes against a fresh lease or hand-over and refuse claims on incomplete pages or records.
 //   - At a wake (--session): where another session's lease is fresh (younger than TERM_HOURS), or a hand-over note newer
 //     than the newest lease names another or replaced this session's own lease, it prints "Stop:" and ends with 2, so the orchestrator deletes every wake of
 //     its own and stops; else it writes its lease comment (renewing its own, or claiming a stale one, or one handed to it
@@ -330,9 +330,10 @@ function leaseReader(h, owner, now) {
       return found;
     });
     const entries = entriesOf(rows, owner);
-    if (!entries.length && rows.some(c => authored(c, owner)?.lines.some(l => /^(?:Lease|Hand-over):/u.test(l))))
-      throw new Error("no readable lease or hand-over among the owner's lease records");
-    const view = { rows, entries };
+    const last = rows.findLast(c => authored(c, owner)?.lines.some(l => /^(?:Lease|Hand-over):/u.test(l)));
+    const uncertain = !!last && !entryOf(last, owner);
+    if (!entries.length && uncertain) throw new Error("no readable lease or hand-over among the owner's lease records");
+    const view = { rows, entries, uncertain };
     seen.set(issue, view);
     return view;
   };
@@ -380,11 +381,12 @@ function findings(entries, now, stopped) {
 export function dueIssue(ctx, host = undefined) {
   if (!aRepository(ctx.repo ?? "")) return null;
   try {
-    const { issue, entries, rows, now, stopped } = lookLease(ctx, host);
+    const { issue, entries, rows, now, stopped, uncertain } = lookLease(ctx, host);
     if (timeOf(ctx.at) === null || !aLogin(ctx.owner)) throw new Error("missing lease evidence, look time or owner");
     if (!issue) return null;
     if (unread(rows, entries)) return { title: TITLE, owner: true, body: `The orchestrator's lease (#${issue.number}; \`node core/scripts/lease.mjs\`) cannot be read: the comments it reads hold no lease of the owner's account, so no wake can hold the lease and none stops another. For the owner: hide or delete the comments after the newest lease and lock #${issue.number}, or close it so the next wake opens a fresh one.` };
     const found = findings(entries, now, stopped);
+    if (!found.length && uncertain) throw new Error("the latest lease or hand-over is incomplete");
     if (!found.length) return noHistoryFinding(TITLE, rows);
     return {
       title: TITLE, owner: false,
@@ -457,12 +459,24 @@ function opened(h, o, print) {
   return issue;
 }
 
+// An incomplete record cannot release a queue. Keep definite stops and let the current
+// holder renew a fresh lease. A later complete record resolves the uncertainty.
+function currentIssue(all, read, session, now) {
+  const issue = choose(all, read);
+  if (!issue) return issue;
+  const { entries, uncertain } = read(issue);
+  if (!uncertain) return issue;
+  const act = session && decide(entries, session, now).act;
+  if (act === "stop" || (act === "renew" && holding(entries, now).fresh)) return issue;
+  throw new Error("the latest lease or hand-over is incomplete");
+}
+
 // What a run with an issue (or none) does, once the host answers: prints its lines and gives its exit code.
 function run(h, o, now, print) {
   const here = standing(h, o, print);
   if (here.code !== undefined) return here.code;
   const read = leaseReader(h, o.who, now), all = h.issues(o.who);
-  let issue = choose(all, read);
+  let issue = currentIssue(all, read, o.session, now);
   if (all.length > 1) print(`${all.length} lease issues stand (${all.map(i => `#${i.number}`).join(", ")}): it reads #${issue.number}; close the others by hand.`);
   if (here.as) return readOnly(read, issue, o, now, print, here.as);
   if (!issue && o.session === null) {

@@ -14,11 +14,11 @@ const stop = "refs/heads/agents-stop";
 const wake = (session, builders = 0) => ["--session", session, "--tool", "codex", "--builders", String(builders)];
 
 // Exercise the real host adapter with local pages and a clock supplied to both commands.
-function fixture(rows, minute, refs = [], count = rows.length) {
+function fixture(rows, minute, refs = [], count = rows.length, login = owner) {
   const lines = [], writes = [];
   const read = route => {
     if (route === root) return { has_issues: true };
-    if (route === "user") return { login: owner };
+    if (route === "user") return { login };
     if (route.startsWith(root + "/issues?")) return [{ number: 7, title: ISSUE_TITLE, user: { login: owner }, locked: true, comments: count }];
     if (route === root + "/git/matching-refs/heads/agents-stop") return refs;
     if (!route.startsWith(root + "/issues/7/comments?")) throw new Error("unexpected route");
@@ -151,6 +151,24 @@ for (const body of [mixed.body, old.body.replace("first", "another") + "\nHand-o
   run(active, 5, wake("another"), 2);
   run(active, 6, wake("first"));
 }
+
+// Incomplete owner records cannot grant a claim by falling back to expired or released authority.
+for (const minute of [170, 200]) {
+  const pending = [old, note(incomplete.body, minute), note("remark", 201), note(old.body, 202, "outsider")];
+  for (const args of [wake("another"), [], ["--hand-over", "another"]]) run(pending, 210, args, 1);
+  const other = fixture(pending, 210, [], pending.length, "outsider");
+  assert.equal(main(wake("another"), other), 1);
+  assert.deepEqual(other.writes, []);
+  unknown(look(pending, 210));
+  assert.match(look([earlier, ...pending], 210).what, /renewed by two sessions/u);
+  run([...pending, note(old.body, 203)], 210, wake("another"), 2);
+}
+assert.equal(look([expected, mixed], 96).what, missed.what);
+const released = [old, note(handOverText("any"), 1), mixed];
+run(released, 3, wake("first"), 2);
+run(released, 3, wake("another"), 1);
+run([...released, note(handOverText("another"), 2)], 3, wake("another"));
+
 // The same finding is kept over successive looks.
 const ctx = { owner, repo, at: at(96), carrier: "scheduled job", say() {} };
 const writes = [];
