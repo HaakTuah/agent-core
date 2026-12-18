@@ -319,29 +319,31 @@ export async function openFixture(name) {
     }
     const installed = kitHooks.declarationPairs === 5
       && kitHooks.handlers === (name === "no-floor" ? "expected-absent" : "present");
-    const publish = name === "adviser-remark" && (await import("./worker-guard.mjs")).publishIndex;
-    function endReader(child, requestIssue, controller) {
+    const guard = name === "adviser-remark" && await import("./worker-guard.mjs");
+    function endReader(child, requestIssue, controller, { files: enableFiles = false } = {}) {
       check(installed && drained && terminated());
+      if (enableFiles) check(guard && requestIssue && controller);
       if (requestIssue !== undefined || controller !== undefined)
         check(name !== "watcher" && typeof requestIssue === "function" && controller);
-      const witnessed = requestIssue && witnessIssues({ name, dir, project, origin, revision, base: refs.main, kitHooks },
+      const witnessed = requestIssue && witnessIssues({ name, dir, project, origin, revision, base: refs.main, kitHooks,
+        verify, verifyCheckout, files: enableFiles && files },
         requestIssue, before, () => {
           const next = snapshot(dir, project, name);
           checkAuthority(before, next);
           return next;
-        }, () => bound.active() && drained, publish);
-      const issue = witnessed?.issue;
-      const bound = bindEffects(child, project, before.project, () => {
-        verifyCheckout();
+        }, () => bound.active() && drained, guard);
+      const bound = bindEffects(child, project, before.project, signal => {
+        if (witnessed?.setup) witnessed.setup(signal);
+        else verifyCheckout();
         const probe = { drained: true };
         try { pinStandIns({ name, dir, revision }, probe); }
         finally { drained &&= probe.drained; }
       }, () => {
         check(drained && (!witnessed || witnessed.drained));
         return changes(c, dir, project, before, witnessed);
-      }, controller, issue);
+      }, controller, witnessed);
       terminated = () => bound.terminated() && (!witnessed || witnessed.drained);
-      if (requestIssue) bound.read.issue = issue;
+      if (requestIssue) bound.read.issue = witnessed.tools.issue;
       return bound.read;
     }
     async function observe(processes) {

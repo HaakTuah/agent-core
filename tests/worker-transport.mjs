@@ -179,6 +179,7 @@ async function exchange(source, attempt, binding, signal, timeout) {
   }
   function release() {
     check(receiving && connected());
+    effects.witnessed?.stop?.();
     if (!local) return end();
     settling = true;
     settle(60);
@@ -192,8 +193,8 @@ async function exchange(source, attempt, binding, signal, timeout) {
       effects.verify();
       send({ method: "initialized", params: {} });
       // An ordinary factory must not receive the private collector as its receiver.
-      const { protocol, issue } = effects;
-      session = protocol({ issue, release, send, cwd, attempt, initialized: result });
+      const { protocol, witnessed } = effects;
+      session = protocol({ ...witnessed?.tools, release, send, cwd, attempt, initialized: result });
       check(typeof session.receive === "function" && typeof session.finish === "function");
       return;
     }
@@ -227,7 +228,7 @@ async function exchange(source, attempt, binding, signal, timeout) {
 // Controller-only. Bind the final read before delivery to this inspected
 // transport. A copy of its public observations cannot authorize a read.
 const inspected = new WeakMap();
-export function bindEffects(child, source, proof, verify, collect, plan, issue) {
+export function bindEffects(child, source, proof, verify, collect, plan, witnessed) {
   const scope = inspected.get(child);
   check(scope && scope.source === source && scope.proof === proof && !scope.effects);
   const protocol = plans.get(plan);
@@ -237,7 +238,7 @@ export function bindEffects(child, source, proof, verify, collect, plan, issue) 
     reviewedProject(source, "core/");
   }
   let evidence;
-  scope.effects = { verify, protocol, issue, read() {
+  scope.effects = { verify, protocol, witnessed, read() {
     // Discovery has no case outcome. Require the entire setup to be unchanged.
     if (protocol === discover) {
       verify();
@@ -340,7 +341,7 @@ export function transport(context, project, signal, launch = spawn, timeout = se
     check(uuid(attempt) && typeof brief === "string" && brief && Buffer.byteLength(brief) + 36 <= MIB);
     inspected.delete(handle);
     if (scope.effects) {
-      try { scope.effects.verify(); }
+      try { scope.effects.verify(signal); }
       catch (error) { stop(); throw error; }
     }
     launcher?.verify(hello.network);
