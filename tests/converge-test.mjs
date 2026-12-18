@@ -131,7 +131,8 @@ try {
       "  an import an earlier kit wrote whose path is gone is taken out with it, and run again nothing changes", JSON.stringify(gone));
     ok(kept.text?.includes("@core/modules/claude.md\n@docs/own.md\n") && kept.text.split("@AGENTS.md").length === 2, "  and one whose path is there is the project's, kept", JSON.stringify(kept));
     ok(!Object.keys(converged("CLAUDE.md", `${want}~~~\n\`\`\`\n@AGENTS.md\n~~~\n`, want, [earlier], () => false)).length, "  and a line of a fenced example is no import: kept");
-    ok(!Object.keys(converged("CLAUDE.md", `~~~\n${want}@core/modules/claude.md\n~~~\n`, want, [earlier], () => false)).length, "  so is one round the part");
+    const enclosed = converged("CLAUDE.md", `~~~\n${want}@core/modules/claude.md\n~~~\n`, want, [earlier], () => false);
+    ok(enclosed.text === undefined && /cannot be told apart/.test(enclosed.left), "  a fence round the part keeps the whole example and reports the hidden marks");
     // (an import of a moved stub whose every target the part imports counts as replaced, wherever it came from; one
     // whose target the part does not import, kept: #1272, point 2)
     const stub = f => ({ "core/modules/claude.md": ["core/tools/claude.md"], "core/modules/x.md": ["core/tools/x.md"] })[f] ?? null;
@@ -143,6 +144,37 @@ try {
     const [apart] = compare(`${run}Local instruction.\n@AGENTS.md\n`);
     ok(/cannot be told apart/.test(apart) && /one run/.test(mendOf(apart)), "  the fresh comparison asks to resolve the ambiguous runs before writing", apart);
     const md = await markdownReader(), sample = "```md\n" + run + "```\n";
+    const onlyLive = (label, before, after) => {
+      const text = before + run + after, expected = before + block + after;
+      const write = input => converged("CLAUDE.md", input, want, [], undefined, stub);
+      const result = write(text), paragraphs = md(text).blocks.filter(b => b.text.includes("@core/modules/claude.md"));
+      ok(paragraphs.length === 1 && result.text === expected && !Object.keys(write(expected)).length && !compare(expected).length,
+        `  ${label}: the single live paragraph changes in place, with no second write`, result.text);
+    };
+    for (const [label, opening, closing] of [
+      ["inline code", "To start a comment, type `<!--`.", "End with `-->`."],
+      ["nested backticks", "``literal ` <!--``", "``-->``"],
+      ["indented code", "    <!--", "    -->"],
+      ["quoted code", "> ```\n> <!--\n> ```", "> ```\n> -->\n> ```"],
+    ]) {
+      onlyLive(label, opening + "\n\n", "\nAfter.\n\n" + closing + "\n");
+      onlyLive(label + " then an example", `${opening}\n\n~~~\n<!-- Notes -->\n${run}~~~\n\n`, "After.\n");
+    }
+    for (const rule of ["* * *", "- - -"]) for (const fence of ["```", "~~~"]) {
+      onlyLive(`${rule} before ${fence}`, `# Claude\n\n${rule}\n\n  ${fence}md\n${run}  ${fence}\n\nLocal instruction.\n`, "");
+    }
+    const marked = `${BEGIN}\n${run}${END}\n`, fenced = `* * *\n\n  ~~~md\n${marked}  ~~~\n\n`;
+    const heldExample = converged("CLAUDE.md", fenced + run, want, [], undefined, stub);
+    ok(heldExample.text === undefined && heldExample.left && /outside examples/.test(mendOf(compare(fenced + run)[0])),
+      "  marks inside an example never authorize replacing it or taking out the live run", heldExample.text);
+    ok(converged("CLAUDE.md", sample + marked, want, [], undefined, stub).text === sample + block,
+      "  a live marked part after an example still updates in place");
+    ok(partIn(marked + END, new Set()) === "many", "  an extra closing mark also makes the part ambiguous");
+    for (const start of ["Type <!--.", "Type \\<!--."]) {
+      const text = `${start}\n\n~~~\n-->\n${run}~~~\n\n${run}After.\n`, result = converged("CLAUDE.md", text, want, [], undefined, stub);
+      ok(result.text === undefined && result.left && /own line/.test(mendOf(compare(text)[0])),
+        "  an unresolved inline opener cannot hide a later fence or place the part in an example", result.text);
+    }
     for (const prefix of ["- ```md\n  example\n  ```", "1. ~~~\n   example\n   ~~~", "```inline```", "<!--\n```\n-->"]) {
       for (const first of [false, true]) {
         const fixture = live => `${prefix}\n\n${first ? sample : live}\nLocal instruction.\n\n${first ? live : sample}`;

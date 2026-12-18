@@ -2,7 +2,7 @@
 // marks that say a file or a part of one is the core's, the kinds of file, and, of one file, what the process makes of
 // what stands. No file is read or written here. Node's own modules only.
 import path from "node:path";
-import { openingFence } from "./guards.mjs";
+import { codeSpans, openingFence } from "./guards.mjs";
 
 // The first line of each workflow and Dependabot config the kit writes, which says the file is the core's, and the two
 // lines that hold the core's part of a rule file of the project's own (AGENTS.md, CLAUDE.md), as their templates write them.
@@ -44,19 +44,39 @@ export const partOf = t => blockOf(t) ?? lf(t).split("\n").filter(liveImports())
 // more than once or apart; null where neither stands.
 export function marksIn(text) {
   const b = text.indexOf(BEGIN), e = text.indexOf(END);
-  if (b >= 0 && e > b && text.indexOf(BEGIN, b + 1) < 0) return { at: b, end: e + END.length };
+  if (b >= 0 && e > b && text.indexOf(BEGIN, b + 1) < 0 && text.indexOf(END, e + 1) < 0) return { at: b, end: e + END.length };
   return b >= 0 || e >= 0 ? "many" : null;
 }
 
 // HTML and Markdown readers can disagree on abrupt or malformed comment endings. Null means that even
 // a later ordinary close cannot tell us which imports were live, so leave the file for repair.
 function commentAfter(line, open) {
-  for (const [token] of line.matchAll(/<!--(?:-?>)?|--!?>/gu)) {
-    if (token === "<!--") open = true;
-    else if (token === "-->") open = false;
+  if (!open && !line.includes("<!--")) return false;
+  const spans = codeSpans(line);
+  let next = 0, end = 0, block = open;
+  for (const { 0: token, index } of line.matchAll(/<!--(?:-?>)?|--!?>/gu)) {
+    // Whichever opened first wins. Backticks inside a comment cannot hide its close.
+    while (next < spans.length && spans[next].at < index) {
+      const span = spans[next++];
+      if (!open && span.at >= end) end = span.end;
+    }
+    if (index < end) continue;
+    if (token === "<!--") {
+      if (open) return null;
+      block = /^ {0,3}$/u.test(line.slice(0, index));
+      open = true;
+    } else if (token === "-->") open = false;
     else if (open || token.startsWith("<")) return null;
   }
-  return open;
+  // Only a block comment may safely hide later fences. An unresolved inline opener may be literal prose.
+  return open && !block ? null : open;
+}
+
+// A thematic break takes precedence over a list, so an indented fence below it still starts a block.
+function itemIndent(line) {
+  const item = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]{1,4}(?![ \t])|[ \t])/u.exec(line);
+  if (!item || /^(?:\*{3,}|-{3,})$/u.test(line.replace(/[ \t]/gu, ""))) return "";
+  return " ".repeat(item[0].length);
 }
 
 // Imports start in column one. An indented continuation of a list item cannot contain one, and its fences
@@ -72,9 +92,8 @@ function liveImports() {
     }
     if (indent && (!line.trim() || line.startsWith(indent))) return false;
     if (!comment) {
-      const item = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]{1,4}(?![ \t])|[ \t])/u.exec(line);
-      indent = item ? " ".repeat(item[0].length) : "";
-      if (item) return false;
+      indent = itemIndent(line);
+      if (indent || /^(?: {4}| {0,3}[\t>])/u.test(line)) return false;
       fence = openingFence(line);
       if (fence) return false;
     }
@@ -94,15 +113,16 @@ export function partIn(text, kitLines, replaced = () => false) {
   const marks = marksIn(text);
   if (marks === "many") return marks;
   const lines = text.split("\n"), runs = [], live = liveImports();
-  let offset = 0, run = null;
+  let offset = 0, run = null, visible = 0;
   lines.forEach((l, i) => {
     const bare = l.replace(/\r$/u, "");
+    if (!live.open() && [BEGIN, END].includes(bare)) visible++;
     if (live(bare) && !marks) { run ??= { at: offset, lines: [] }; run.lines.push(bare); run.end = offset + bare.length; } else if (run) { runs.push(run); run = null; }
     offset += l.length + (i < lines.length - 1 ? 1 : 0);
   });
   // Even a marked block can trigger cleanup of imports outside it.
   if (live.uncertain()) return "many";
-  if (marks) return marks;
+  if (marks) return visible === 2 ? marks : "many";
   if (run) runs.push(run);
   const core = runs.filter(r => r.lines.every(l => kitLines.has(l)) || r.lines.every(replaced));
   // Appending at EOF would put the only copy inside a comment or a code sample.
@@ -172,7 +192,7 @@ function partConverged(now, want, older, there, stub) {
   const part = blockOf(want);
   if (part === null) return {};
   const { at, replaced } = locatePart(now, want, older, there, stub);
-  if (at === "many") return { left: "its part of the core cannot be told apart (check marks, competing import runs, unclosed fences and malformed or unclosed comments): left as it is" };
+  if (at === "many") return { left: "its part of the core cannot be told apart (check marks, competing import runs, unclosed fences and unclear comment boundaries): left as it is" };
   const eol = now.includes("\r\n") ? "\r\n" : "\n", block = part.replaceAll("\n", eol), gone = [];
   const live = liveImports();
   const outside = t => t.split("\n").filter(l => {

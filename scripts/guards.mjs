@@ -507,6 +507,14 @@ export function aBranch(ref) {
   return ref.split("/").every(part => part && !part.startsWith(".") && !part.endsWith(".lock"));
 }
 
+// The runs of backticks of a line, each { at, n, end }: where a code span it opens ends, after the next run of the same
+// length, or, where none follows, the end of the run itself, which is then only text. Read once, from the line's end.
+export function codeSpans(raw) {
+  const runs = [...raw.matchAll(/`+/gu)].map(m => ({ at: m.index, n: m[0].length, end: 0 })), after = new Map();
+  for (const run of runs.toReversed()) { run.end = (after.get(run.n) ?? run.at) + run.n; after.set(run.n, run.at); }
+  return runs;
+}
+
 export function openingFence(line) {
   const open = /^ {0,3}(`{3,}|~{3,})/u.exec(line);
   if (open?.[1][0] === "`" && line.slice(open[0].length).includes("`")) return null;
