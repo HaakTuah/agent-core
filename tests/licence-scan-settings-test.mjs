@@ -30,13 +30,13 @@ for (const [key, value] of [["served", "site/"], ["tools", {}], ["tools", null],
     `step 840 gives a mend for ${field} = ${JSON.stringify(value)}`, step?.mend);
 }
 
-for (const key of ["served", "tools", "skip"]) {
-  const { steps, failures } = readBoth({ ...valid, [key]: [...valid[key], ".."] });
+for (const key of ["served", "tools", "skip"]) for (const path of ["..", "./"]) {
+  const { steps, failures } = readBoth({ ...valid, [key]: [...valid[key], path] });
   const givesPathMend = message => message.includes(`scan.${key}`) && message.includes("Mend: list each as a path from the project's root");
   const step = steps?.[0];
-  ok(failures.some(givesPathMend), `the licence check gives a path mend when scan.${key} contains ".."`, asOutput(failures));
+  ok(failures.some(givesPathMend), `the licence check gives a path mend when scan.${key} contains "${path}"`, asOutput(failures));
   ok(steps?.length === 1 && !step.unread && step.mend.includes(configPath) && givesPathMend(step.mend),
-    `step 840 gives a path mend when scan.${key} contains ".."`, step?.mend);
+    `step 840 gives a path mend when scan.${key} contains "${path}"`, step?.mend);
 }
 
 const dotted = readBoth({ ...valid, served: [...valid.served, dottedFile] });

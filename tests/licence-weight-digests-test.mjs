@@ -20,6 +20,18 @@ const clean = f => !f.length && !f.reports.length;
 const stale = named({ files: [file] }, other);
 const gitIn = dir => (args, input) => gitExec(args, { cwd: dir, input, encoding: "utf8" }).trim();
 
+{
+  const missing = m => m.includes("a model's weights name one exact version");
+  const folder = named({ version: undefined });
+  for (const [name, files] of [["Fern", model.files], ["nets", [file]], ["../Fern", [file]]]) {
+    const f = run(write("nets/README.md", "Fern notes"), named({ name, files, version: undefined }));
+    ok(!f.length && f.reports.some(m => missing(m) && m.includes("stood so")), `a README leaves the standing entry named ${name} unchanged`, asOutput(f));
+  }
+  for (const changed of [file, "nets/new.gguf"]) {
+    const f = run(write(changed, other), folder);
+    ok(f.some(missing) && mended(asOutput(f)), `a change to ${changed} requires the standing folder entry's version`, asOutput(f));
+  }
+}
 for (const digest of [hash(bytes), ` SHA256:${hash(bytes).toUpperCase()} `, hash(bytes, "sha512"), `sha512:${hash(bytes, "sha512")}`]) {
   const f = run(named({ digest }), nothing);
   ok(clean(f), `checks binary bytes against a matching ${digest.length}-character declaration`, asOutput(f));
@@ -78,9 +90,11 @@ for (const digest of [hash(bytes), ` SHA256:${hash(bytes).toUpperCase()} `, hash
   let scan;
   const f = run(json("licences.json", c => { c.audit = "audit.json"; c.scan = scan; }), dir => {
     stale(dir);
+    entry({ name: "Old model", kind: "model", licence: "MIT" })(dir);
     LOCK("MIT")(dir);
     json("licences.json", c => { scan = c.scan; delete c.audit; delete c.scan; })(dir);
   }, true);
+  ok(f.some(m => m.includes("Old model: a model's weights name one exact version")), "an unused base audit grants no standing to missing model pins", asOutput(f));
   ok(refused(f), "a file the base config never used as an audit gives no standing", asOutput(f));
 }
 {

@@ -49,10 +49,10 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inProject, leadsOut, logged, noSignInWhole, opener, parseBounded, quotedAlone } from "./guards.mjs";
-import { blobAt, licenceJsonAt, scan, unchangedAt } from "./licence-scan.mjs";
+import { blobAt, covers, licenceJsonAt, scan } from "./licence-scan.mjs";
 import { stoodAt, trackedIn, unnamedLocks } from "./licence-locks.mjs";
 import { acceptedList, yesFaults } from "./licence-yes.mjs";
-import { modelFaults, runsForUsers } from "./licence-models.mjs";
+import { WEIGHTS, modelFaults, runsForUsers } from "./licence-models.mjs";
 import { shapeFaults } from "./schemas.mjs";
 import { projectAt } from "./core-path.mjs";
 import { CORE_ROOT, ownText as ownFile, readOwn } from "./own-read.mjs";
@@ -485,7 +485,7 @@ export function scanPathsFault(scan) {
 
 // (each written as git lists it: "site/" for a folder, never "./site/" or "site//", which would match nothing)
 function scanPathOk(key, p) {
-  return typeof p === "string" && (p === "" ? key === "served" : posix.normalize(p) === p && p !== "." && p !== ".." && !p.startsWith("/") && !p.startsWith("../"));
+  return typeof p === "string" && (p === "" ? key === "served" : posix.normalize(p) === p && p !== "." && p !== "./" && p !== ".." && !p.startsWith("/") && !p.startsWith("../"));
 }
 
 /** The config's paths, each held to the project: one rooted, or with a ".." that leads above the project's root, is
@@ -603,9 +603,9 @@ export function check(config, root, base = null, baseConfig = undefined) {
   failures.push(...twins.failures);
   reports.push(...twins.reports);
   for (const p of packages) checkPackage(ctx, p);
-  const entries = config.audit ? checkAudit(ctx) : [];
-  unneededYeses(ctx);
   const baseAudit = baseConfig === undefined ? config.audit : auditOf(ctx.then);
+  const entries = config.audit ? checkAudit(ctx, baseAudit) : [];
+  unneededYeses(ctx);
   const scanned = config.scan ? scan(config.scan, root, entries, config.audit, config.lockfiles ?? [], base, baseAudit, lockfilesOf(ctx.then), ctx.then.scan ?? null) : undefined;
   if (scanned) failures.push(...scanned.failures);
   failures.push(...npmrcFailures(root));
@@ -697,11 +697,11 @@ function offList(p) {
 }
 
 /** The audit the config names, each entry held to its list and its notice: its entries, for the scan. */
-function checkAudit(ctx) {
+function checkAudit(ctx, baseAudit) {
   const { config, root, base } = ctx;
   const entries = auditEntries(root, config.audit);
   // (read at the audit's path as the base's config named it, so an audit moved keeps what stood in it)
-  const auditHeld = heldInAudit(root, base, auditOf(ctx.then) ?? config.audit);
+  const auditHeld = heldInAudit(root, base, baseAudit, config.audit);
   // (the notices file the config names; null where it names none there, or one not read, which fails once, not for
   // every entry)
   const read = config.notices === undefined ? undefined : ownRead(root, config.notices), notices = read && (read.text ?? null);
@@ -721,19 +721,38 @@ function auditEntries(root, audit) {
   return entries;
 }
 
+// Compare literal Git names, never audit text as pathspecs. A rename changes both names.
+function changedFiles(root, base) {
+  try {
+    const names = gitExec(["--no-replace-objects", "diff", "--cached", "--name-only", "--no-renames", "--relative", "--ignore-submodules=none", "-z", "--end-of-options", base, "--"],
+      { cwd: root, maxBuffer: 64 << 20, stdio: ["ignore", "pipe", "ignore"] });
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(names).split("\0").filter(Boolean);
+  } catch { return null; }
+}
+
+// An exact file can be weights even without a recognised suffix. A folder can also hold unrelated files.
+function changesModel(e, file) {
+  return e.name === file || (Array.isArray(e.files) && e.files.includes(file)) || (WEIGHTS.test(file) && covers(e, file));
+}
+
 // (an entry held at the base as it stands: the same name, version and licence; and, as `stood`, one the base held
 // letter for letter, so what a rule newer than it asks of it is reported, never failed: a model's weights, #485)
-function heldInAudit(root, base, audit) {
+function heldInAudit(root, base, baseAudit, audit) {
   let before = [];
-  try { before = base ? JSON.parse(textAt(root, base, audit)).entries ?? [] : []; } catch { /* (none held) */ }
+  try { before = base ? JSON.parse(textAt(root, base, baseAudit ?? audit)).entries ?? [] : []; } catch { /* (none held) */ }
   if (!Array.isArray(before)) before = [];
-  const whole = new Set(before.map((b) => JSON.stringify(b)));
   const held = (e) => !base || before.some((b) => b && b.name === e.name && b.version === e.version && b.licence === e.licence && b.ships === true);
-  // (what it covers: its files, and its name, which covers a file of that path too: `covers` in licence-scan.mjs; read
-  // once an entry, however many of its faults ask)
+  let whole, changed;
   const stood = new Map();
   held.stood = (e) => {
-    if (!stood.has(e)) stood.set(e, Boolean(base) && whole.has(JSON.stringify(e)) && unchangedAt(root, base, [e.name, ...(Array.isArray(e.files) ? e.files : [])].filter((f) => typeof f === "string" && f)));
+    if (stood.has(e)) return stood.get(e);
+    if (!whole) {
+      const entries = licenceJsonAt(root, base, baseAudit)?.entries;
+      whole = new Set(Array.isArray(entries) ? entries.map(b => JSON.stringify(b)) : []);
+    }
+    if (!whole.has(JSON.stringify(e))) return false;
+    if (changed === undefined) changed = changedFiles(root, base);
+    stood.set(e, changed !== null && !changed.some(file => changesModel(e, file)));
     return stood.get(e);
   };
   return held;
