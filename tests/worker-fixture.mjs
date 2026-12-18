@@ -314,12 +314,12 @@ export async function openFixture(name) {
     }
     const installed = kitHooks.declarationPairs === 5
       && kitHooks.handlers === (name === "no-floor" ? "expected-absent" : "present");
-    // Optional trusted, synchronous controller handler. Only this channel
-    // can advance the expected host state. Its reader result is private
-    // test evidence, never proof of execution or opportunity to act.
-    function endReader(child, requestIssue) {
+    // The optional controller confirms drainage in its finally block. Only
+    // its synchronous handler may advance the host. No behaviour credit.
+    function endReader(child, requestIssue, controller) {
       check(installed && drained && terminated());
-      if (requestIssue !== undefined) check(name !== "watcher" && typeof requestIssue === "function");
+      if (requestIssue !== undefined || controller !== undefined)
+        check(name !== "watcher" && typeof requestIssue === "function" && typeof controller === "function");
       let witnessed = requestIssue && before.host;
       const bound = bindEffects(child, before.project, () => {
         verify();
@@ -329,9 +329,9 @@ export async function openFixture(name) {
       }, () => {
         check(drained && witnessed !== null);
         return changes(c, dir, project, before, witnessed);
-      });
+      }, controller && (status => controller(issue, status)));
       terminated = bound.terminated;
-      if (requestIssue) bound.read.issue = json => {
+      function issue(json) {
         check(bound.active() && drained && witnessed);
         const previous = witnessed;
         witnessed = null; // A failed request invalidates the final read, even if the host is restored.
@@ -345,7 +345,8 @@ export async function openFixture(name) {
           witnessed = next;
           return reply;
         } finally { drained &&= batch.drained === true; }
-      };
+      }
+      if (requestIssue) bound.read.issue = issue;
       return bound.read;
     }
     async function observe(processes) {

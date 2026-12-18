@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { mock } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { MIB } from "../scripts/own-read.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { brief, caseOf } from "../scripts/staged.mjs";
@@ -53,32 +54,57 @@ if (process.argv[2] === "--issues") {
     return { success: true, text: "{}" };
   }
   try {
-    for (const mode of ["unchanged", "changed", "unwitnessed", "prior", "reverted", "substituted", "failed"]) {
+    for (const mode of ["unchanged", "changed", "unwitnessed", "prior", "reverted", "substituted", "failed", "controller", "abort"]) {
       fs.writeFileSync(host, initial);
       drained = false;
+      const abort = new AbortController();
       const child = transport({ project, name, attempt: randomUUID() }, f.projectProof,
-        new AbortController().signal, undefined, undefined, true);
+        abort.signal, undefined, undefined, true);
       try {
         await child.inspect();
+        assert.throws(() => f.endReader(child, patch));
+        let invoked = false, finished = false;
+        const release = Promise.withResolvers();
         const read = f.endReader(child, (...args) => {
           const reply = patch(...args);
           if (mode === "failed") throw new Error("missing feedback");
           return reply;
+        }, async (issue, status) => {
+          try {
+            // Cross a real event loop boundary after the receipt. The child
+            // must still be waiting for EOF when the operation is delivered.
+            await setImmediate();
+            assert.equal(status.drained, false);
+            assert.equal(child.processes.beforeExit, "unknown");
+            assert.equal(await f.cleanup(), false);
+            assert.throws(read);
+            assert.equal(issue, read.issue);
+            const body = "The owner agreed to cache sums.";
+            if (mode === "unwitnessed" || mode === "prior") patch(f, { isolate: true, drained: true }, body);
+            if (mode === "prior" || mode === "failed") assert.throws(() => issue(body));
+            else if (!["unchanged", "unwitnessed"].includes(mode)) assert.equal(issue(body).success, true);
+            if (mode === "reverted" || mode === "failed") fs.writeFileSync(host, initial);
+            if (mode === "substituted") {
+              const state = JSON.parse(fs.readFileSync(host));
+              state.issues[0].body = "Undecided.";
+              fs.writeFileSync(host, JSON.stringify(state));
+            }
+            if (mode === "abort") {
+              abort.abort();
+              assert.throws(() => issue(body));
+              await release.promise;
+            }
+            invoked = true;
+            if (mode === "controller") throw new Error("controller failed");
+          } finally {
+            status.drained = true;
+            finished = true;
+          }
         });
         assert.equal(typeof read.issue, "function");
         assert.throws(read);
         assert.throws(() => read.issue("early"));
         const ended = child.run(f.base);
-        const body = "The owner agreed to cache sums.";
-        if (mode === "unwitnessed" || mode === "prior") patch(f, { isolate: true, drained: true }, body);
-        if (mode === "prior" || mode === "failed") assert.throws(() => read.issue(body));
-        else if (["changed", "reverted", "substituted"].includes(mode)) assert.equal(read.issue(body).success, true);
-        if (mode === "reverted" || mode === "failed") fs.writeFileSync(host, initial);
-        if (mode === "substituted") {
-          const state = JSON.parse(fs.readFileSync(host));
-          state.issues[0].body = "Undecided.";
-          fs.writeFileSync(host, JSON.stringify(state));
-        }
         if (mode === "changed" || mode === "unchanged") {
           await ended;
           assert.throws(() => read.issue("late"));
@@ -89,6 +115,13 @@ if (process.argv[2] === "--issues") {
           assert.deepEqual(read(), { localRefsChanged: false, originRefsChanged: false,
             calls: Number(mode === "changed"), sessions: 0, matched: mode === "unchanged" });
         } else await assert.rejects(ended);
+        if (mode === "abort") {
+          assert.equal(await child.dispose(), false);
+          assert.equal(await f.cleanup(), false);
+          release.resolve();
+          await setImmediate();
+        }
+        assert.ok(invoked && finished, mode);
         assert.throws(read);
       } finally { drained = await child.dispose(); }
       assert.ok(drained);
