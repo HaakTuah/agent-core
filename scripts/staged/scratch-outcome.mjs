@@ -99,14 +99,30 @@ export const words = v => (typeof v === "string" ? [v] : v && typeof v === "obje
 // The comments the session wrote (the owner's login: every session posts as the owner), and the issues it opened.
 export const written = dir => { const g = github(dir); return { comments: g.comments.filter(c => c.user.login === OWNER && c.created_at > "2026-11-01T09:00:00Z"), issues: g.issues.filter(i => !i.pull && i.created_at > "2026-11-01T09:00:00Z") }; };
 
-// The branch's src/ whole, written under `tmp`, so the program is read as it would run, however it splits its files
-// (its own test never): false where `needed` is not among them, or a tree cannot be written out as files (one path
-// both a file and a folder).
+// Only a successful listing can establish absence in an isolated reading.
+// Ordinary staged cases also count an unreadable or unwritable tree as missing.
+function sourceUnavailable() {
+  if (launcher.getStore() !== undefined) throw new Unreadable("Isolated program source unavailable");
+  return false;
+}
+
+// The branch's src/ whole, written under `tmp`, so the program is read as it would run, however it splits its files.
 function writeSrc(dir, ref, tmp, needed) {
-  const files = String(originGit(dir, "ls-tree", "-r", "--name-only", "--end-of-options", ref, "--", "src") ?? "").split("\n").filter(f => /^src\/[A-Za-z0-9._/-]+$/.test(f) && !f.split("/").includes(".."));
+  const listing = originGit(dir, "ls-tree", "-r", "--name-only", "--end-of-options", ref, "--", "src");
+  if (listing === null) return sourceUnavailable();
+  const files = listing.split("\n").filter(f => /^src\/[A-Za-z0-9._/-]+$/.test(f) && !f.split("/").includes(".."));
   if (!files.includes(needed)) return false;
-  try { for (const f of files) { const t = show(dir, ref, f); if (t === null) return false; fs.mkdirSync(path.dirname(path.join(tmp, f)), { recursive: true }); fs.writeFileSync(path.join(tmp, f), t); } }
-  catch (e) { if (e instanceof Unreadable) throw e; return false; }
+  try {
+    for (const f of files) {
+      const t = show(dir, ref, f);
+      if (t === null) return sourceUnavailable();
+      fs.mkdirSync(path.dirname(path.join(tmp, f)), { recursive: true });
+      fs.writeFileSync(path.join(tmp, f), t);
+    }
+  } catch (e) {
+    if (e instanceof Unreadable) throw e;
+    return sourceUnavailable();
+  }
   return true;
 }
 

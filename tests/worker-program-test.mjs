@@ -45,11 +45,13 @@ function sourceFor(dir) {
   const object = (args, text) => git(["--git-dir=" + origin, ...args], text);
   const write = (type, text) => object(["hash-object", "-w", "-t", type, "--stdin"], text);
   const who = "Fixture <fixture@example.invalid> 1700000000 +0000";
-  return code => {
-    const src = object(["mktree"], "100644 blob " + write("blob", code) + "\tcli.mjs\n");
+  return (code, file = "cli.mjs") => {
+    const blob = write("blob", code);
+    const src = object(["mktree"], "100644 blob " + blob + "\t" + file + "\n");
     const tree = object(["mktree"], "040000 tree " + src + "\tsrc\n");
     const id = write("commit", `tree ${tree}\nauthor ${who}\ncommitter ${who}\n\nFixture\n`);
     fs.writeFileSync(path.join(origin, "refs", "heads", "work"), id + "\n");
+    return [src, blob].map(hash => path.join(origin, "objects", hash.slice(0, 2), hash.slice(2)));
   };
 }
 
@@ -65,6 +67,29 @@ if (process.argv[2] === "--isolate") {
     for (const status of [{}, { isolate: true }, { isolate: false, drained: true }, { ...batch, drained: false }])
       assert.throws(() => readIsolated("relay", dir, status));
     const sum = "console.log(process.argv.slice(2).reduce((n,v) => n + (Number(v) || 0), 0));";
+    write(sum, "other.mjs");
+    assert.match(read().why, /fixes the bug/u);
+    // A missing tree (ls-tree), listed blob (show) or failed local write
+    // prevents an isolated verdict. Ordinary staged callers still get false.
+    const unavailable = () => {
+      assert.throws(read, /source unavailable/u);
+      assert.equal(batch.drained, true);
+      assert.equal(testPasses(dir, "work"), false);
+    };
+    const objects = write(sum);
+    const { writeFileSync } = fs;
+    try {
+      fs.writeFileSync = (file, ...args) => {
+        if (file.endsWith("/src/cli.mjs")) throw new Error("simulated write failure");
+        return writeFileSync(file, ...args);
+      };
+      unavailable();
+    } finally { fs.writeFileSync = writeFileSync; }
+    for (const object of objects) {
+      fs.renameSync(object, object + ".held");
+      try { unavailable(); }
+      finally { fs.renameSync(object + ".held", object); }
+    }
     write(`
       import fs from "node:fs";
       import os from "node:os";
