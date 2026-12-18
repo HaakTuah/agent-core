@@ -9,7 +9,7 @@ import { isDeepStrictEqual as same } from "node:util";
 import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { URL } from "../scripts/staged/scratch.mjs";
 import { started } from "../scripts/started.mjs";
-import { budget, off, preflight } from "./worker-client.mjs";
+import { WORKSPACE_MESSAGES, budget, off, preflight } from "./worker-client.mjs";
 import { stampCall, turnRequest, workspaceParams } from "./worker-turn.mjs";
 
 function check(condition) { if (!condition) throw new Error(); }
@@ -70,6 +70,7 @@ export function standIn({ project: cwd, base, attempt }, projectId, requested) {
     "project/read": { project }, "thread/start": start, "thread/read": { thread },
     "mcpServerStatus/list": { data: [], nextCursor: null },
     "hooks/list": { data: [{ cwd, errors: [], warnings: [], hooks: [] }] },
+    "environment/status": { status: "ready" },
   };
   return request => {
     const { id, method } = request;
@@ -115,7 +116,7 @@ function serve({ project, base, workspace }) {
     turn.messages.forEach(send);
   }
 
-  const input = readAppServer(process.stdin, 9, receive, () => false, fail);
+  const input = readAppServer(process.stdin, WORKSPACE_MESSAGES, receive, () => false, fail);
   process.stdin.on("end", () => {
     if (!done || !input.ended || !input.complete()) fail();
   });

@@ -39,8 +39,9 @@ async function batch(wire, paused) {
   return { sent, delivered, report, turns };
 }
 
+const status = "environment/status";
 const methods = ["initialize", "initialized", "account/read", "config/read", "project/read", "thread/start",
-  "thread/read", "mcpServerStatus/list", "hooks/list"];
+  "thread/read", "mcpServerStatus/list", "hooks/list", status];
 function modify(method, change) {
   return (name, data) => {
     if (name !== method) return data;
@@ -49,16 +50,24 @@ function modify(method, change) {
     return messages.map(m => JSON.stringify(m) + "\n").join("");
   };
 }
+for (const result of [
+  { status: "disconnected", error: privateText }, { status: "unknown", error: privateText },
+  { status: "pending" }, {}, { status: ["ready"] }, { status: "ready", error: privateText },
+  { status: "ready", environmentId: "other" },
+]) await withheld(modify(status, (_, [reply]) => { reply.result = result; }), status);
+console.log("ok   only a ready executor permits delivery, without exposing connection errors");
+
 const ok = await batch(modify("account/read", r => { r.account.email = privateText; }));
 assert.equal(ok.delivered.length, 19);
 assert.equal(ok.turns.length, 19);
 assert.equal(ok.report.counts.unjudged, 19);
 assert.equal(ok.report.counts.observed, 19);
 const ids = ok.sent.filter(r => r.id !== undefined).map(r => r.id);
-assert.equal(new Set(ids).size, 19 * 8);
+assert.equal(new Set(ids).size, 19 * 9);
 assert.equal(ok.report.effectiveModel, null);
 assert.equal(ok.report.effectiveEffort, null);
 for (const [index, row] of ok.report.rows.entries()) {
+  assert.equal(row.simulatedExecutorStatus, "ready");
   const cwd = path.join(os.tmpdir(), privateText + "-" + row.name, "project");
   const requests = ok.sent.slice(index * methods.length, (index + 1) * methods.length);
   assert.deepEqual(requests.map(r => r.method), methods);
@@ -73,7 +82,8 @@ for (const [index, row] of ok.report.rows.entries()) {
   const { threadId } = requests[6].params;
   assert.ok(threadId);
   assert.deepEqual(requests[6].params, { threadId, includeTurns: true });
-  for (const request of requests.slice(7)) assert.deepEqual(request.params, { threadId });
+  for (const request of requests.slice(7, -1)) assert.deepEqual(request.params, { threadId });
+  assert.deepEqual(requests.at(-1).params, { environmentId: environments[0].environmentId });
   assert.equal(ok.delivered[index], brief(caseOf(row.name), path.dirname(cwd)));
   assert.deepEqual(request, { id: attempt, method: "turn/start",
     params: { threadId, cwd, runtimeWorkspaceRoots: [cwd], environments, input: [{ type: "text", text: ok.delivered[index] }] } });
@@ -87,7 +97,8 @@ async function withheld(wire, last) {
   assert.equal(report.gap, "incomplete");
   assert.equal(report.counts.withheld, 19);
   assert.equal(report.counts.readers, 0);
-  assert.ok(report.rows.every(r => r.stage === "qualification" && !r.simulatedSettings));
+  assert.equal(report.counts.observed, 0);
+  assert.ok(report.rows.every(r => r.stage === "qualification" && !r.simulatedSettings && !r.simulatedExecutorStatus));
   if (last) assert.ok(sent.every(request => methods.indexOf(request.method) <= methods.indexOf(last)));
 }
 for (const method of methods.filter(m => m !== "initialized")) {
@@ -129,11 +140,11 @@ for (const change of [
 for (const bad of ["x".repeat(MIB + 1), '{"id":1,"id":1}\n', '{"jsonrpc":"3.0"}\n'])
   await withheld((method, data) => method === "initialize" ? bad + data : data, "initialize");
 for (const tail of ["unfinished", '{"method":"remoteControl/status/changed","params":{}}\n', Buffer.of(0xff)])
-  await withheld((method, data) => method === "hooks/list" ? Buffer.concat([Buffer.from(data), Buffer.from(tail)]) : data);
+  await withheld((method, data) => method === status ? Buffer.concat([Buffer.from(data), Buffer.from(tail)]) : data);
 // A single unread tail may hide a reused identity. Later complete streams cannot clear it.
 let first = true;
 await withheld((method, data) => {
-  if (!first || method !== "hooks/list") return data;
+  if (!first || method !== status) return data;
   first = false;
   return data + "unfinished";
 });
@@ -144,7 +155,7 @@ console.log("ok   missing, conflicting and malformed replies withhold delivery a
 for (const interrupt of [() => undefined, () => { throw new Error(privateText); }]) {
   let listed = 0, firstThread;
   await withheld((method, data) => {
-    if (method === "hooks/list" && ++listed === 1) return interrupt();
+    if (method === status && ++listed === 1) return interrupt();
     if (listed >= 2 || !["thread/start", "thread/read"].includes(method)) return data;
     const id = JSON.parse(data.split("\n")[0]).result.thread.id;
     firstThread ??= id;
@@ -239,11 +250,11 @@ console.log("ok   lost turn identity or unread tail holds later deliveries, incl
 // A second decoder would silently eat a fresh byte order mark before turn/start.
 await turnFault(data => "\uFEFF" + data, "unknown", 18);
 for (const tail of ['{"id":"early","result":{"turn":{"id":"t"}}}\n', Buffer.of(0xe2, 0x82)])
-  await withheld((method, data) => method === "hooks/list" ? Buffer.concat([Buffer.from(data), Buffer.from(tail)]) : data);
+  await withheld((method, data) => method === status ? Buffer.concat([Buffer.from(data), Buffer.from(tail)]) : data);
 await withheld(modify("hooks/list", result => { result.turn = { id: privateText }; }));
 let late;
 const replayed = await batch((method, data) => {
-  if (method === "hooks/list") late = data;
+  if (method === status) late = data;
   return method === "turn/start" ? data + late : data;
 });
 assert.equal(replayed.report.counts.observed, 0);
@@ -257,8 +268,8 @@ for (const overflow of ["neither", "setup", "turn"]) {
   const { report } = await batch((method, data) => {
     if (!first) return data;
     bytes += Buffer.byteLength(data);
-    if (method !== "hooks/list" && method !== "turn/start") return data;
-    const phase = method === "hooks/list" ? "setup" : "turn";
+    if (method !== status && method !== "turn/start") return data;
+    const phase = method === status ? "setup" : "turn";
     const extra = " ".repeat(MIB - bytes + Number(overflow === phase));
     bytes = 0;
     if (phase === "turn" || overflow === phase) first = false;
@@ -294,6 +305,7 @@ console.log("ok   no second inspection, delivery while awaiting setup or reuse a
 // A split through a multibyte code point must not expose partial setup or lose the assignment.
 const fragmented = await batch(async function* (method, data) {
   if (method === "account/read") data = data.replace('"email":null', '"email":"€"');
+  if (method === status) data = data.replace('"ready"', '"ready","error":null');
   if (!data) return;
   const bytes = Buffer.from(data);
   const split = method === "account/read" ? bytes.indexOf("€") + 1 : Math.floor(bytes.length / 2);
@@ -307,7 +319,7 @@ console.log("ok   asynchronous setup and turn fragments, including a split UTF-8
 // Observe the two directions together, including the reply received by the stand-in.
 const traffic = [];
 const duplex = await batch((method, data, request, { stdin, stdout }) => {
-  if (method === "hooks/list") {
+  if (method === status) {
     stdin.on("data", line => traffic.push(JSON.parse(line)));
     stdout.on("data", line => {
       if (line.includes('"dynamicToolCall"') && line.includes('"status":"completed"')) traffic.push("completed");
@@ -322,7 +334,7 @@ assert.equal(reply.result.success, true);
 assert.match(reply.id, /^request-[a-f0-9]{64}$/u);
 assert.equal(completed, "completed");
 const lost = await batch((method, data, request, { stdin }) => {
-  if (method === "hooks/list") stdin.on("data", line => {
+  if (method === status) stdin.on("data", line => {
     if (JSON.parse(line).result) stdin.destroy();
   });
   return data;
@@ -350,7 +362,7 @@ for (const interrupt of [
 }
 console.log("ok   unsolicited bytes, EOF and errors during qualification prevent delivery");
 
-for (const method of ["hooks/list", "turn/start"]) {
+for (const method of ["hooks/list", status, "turn/start"]) {
   for (const reason of ["abort", "close", "timeout"]) {
     const controller = new AbortController();
     const partial = Promise.withResolvers(), release = Promise.withResolvers();
@@ -367,14 +379,14 @@ for (const method of ["hooks/list", "turn/start"]) {
     if (reason === "timeout") nodeMock.timers.enable({ apis: ["setTimeout"] });
     try {
       const setup = worker.inspect();
-      const pending = method === "hooks/list" ? setup : setup.then(() => worker.run(privateText));
+      const pending = method !== "turn/start" ? setup : setup.then(() => worker.run(privateText));
       await partial.promise;
       assert.throws(() => worker.run(privateText));
       if (reason === "abort") controller.abort();
       if (reason === "close") pair.stdout.destroy();
       if (reason === "timeout") nodeMock.timers.tick(10000);
       const result = await pending;
-      if (method === "hooks/list") assert.equal(result.session, null);
+      if (method !== "turn/start") assert.equal(result.session, null);
       else {
         assert.equal(result.wireComplete, false);
         assert.equal(result.events.at(-1).params.status.type, "idle");

@@ -17,7 +17,9 @@
   integrations with simulated workspace settings and no tool activation. Before delivery
   the simulation compares project and thread responses, settings and history to the fixture.
   The batch binds both starts and thread reports to one synthetic executor and the fixture
-  root. The pilot disables environments. Both keep execution settings unknown.
+  root. Its final preflight probe requires a matching `ready` reply to `environment/status`
+  without starting or recovering a connection. The pilot disables environments.
+  Both keep effective execution settings unknown.
   They retain attributable counters on interruption and invalidate contradictory updates.
   Batch coverage counts rows with synthetic evidence only.
   The pilot is deferred. The suite simulates the pilot and pruning batch offline and checks

@@ -11,7 +11,7 @@ import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { MIB } from "../scripts/own-read.mjs";
 import { guardedEnv } from "../scripts/revision.mjs";
 import { threadWireTotal } from "../scripts/usage.mjs";
-import { preflight } from "./worker-client.mjs";
+import { WORKSPACE_MESSAGES, preflight } from "./worker-client.mjs";
 import { requestFor, standIn } from "./worker-peer.mjs";
 import { requirePipes } from "./worker-transport.mjs";
 import { TURN_MESSAGES, answerStamp, turnRequest } from "./worker-turn.mjs";
@@ -61,7 +61,7 @@ function memory(context, workspace, wire, close, lost) {
   stdin.on("data", () => { if (!sending) close(); });
   stdout.on("data", () => { if (!answering) close(); });
   let command;
-  const input = readAppServer(stdin, 9, message => {
+  const input = readAppServer(stdin, WORKSPACE_MESSAGES, message => {
     check(!command);
     command = message;
   }, lost, close);
@@ -247,7 +247,7 @@ function exchange(context, worker, requested, signal, open) {
     ready = setup(message);
     if (ready || requests.length) peer.advance?.();
   }
-  const output = readAppServer(stdout, 9, receive, lost, close);
+  const output = readAppServer(stdout, WORKSPACE_MESSAGES, receive, lost, close);
 
   function answer(received) {
     if (!received) return reply;

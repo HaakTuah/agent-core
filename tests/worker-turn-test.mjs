@@ -242,9 +242,12 @@ for (const inspect of [
   (_, s) => { for (const p of [s[2].params, ...threads(s)]) p.environments[0].environmentId = privateText; },
   (_, s) => { s[5].params.includeTurns = false; }, (_, s) => { s[5].params.threadId = privateText; },
   (_, s) => { s[6].result.thread.turns.push({}); }, (_, s) => { s[6].result.thread.model = "gpt-other"; },
+  (_, s) => { s[7].params.environmentId = privateText; }, (_, s) => { s[7].method = "environment/start"; },
+  (_, s) => { s[7].id = s[8].id = privateText; }, (_, s) => { s[8].id = s[5].id; },
+  (_, s) => { s[8].result.status = "pending"; }, (_, s) => { s[8].result.error = privateText; },
   (_, s) => { [s[2], s[5]] = [s[5], s[2]]; }, (_, s) => s.push({ method: "thread/settings/updated" }),
 ]) await withhold(inspect);
-for (let i = 0; i < 7; i++) await withhold((_, s) => s.splice(i, 1));
+for (let i = 0; i < 9; i++) await withhold((_, s) => s.splice(i, 1));
 for (const change of [
   r => { r.instructionSources = []; }, r => { r.instructionSources.push(privateText); },
   r => { r.instructionSources = ["../AGENTS.md"]; }, r => { r.instructionSources = "<markup>"; },
@@ -289,7 +292,7 @@ async function rejectedIdentity(change, reuse) {
   assert.ok(report.rows.slice(0, 2).every(r => !r.submitted && r.stage === "qualification"));
 }
 for (const reuse of [reuseThread, reuseProject]) {
-  for (let i = 0; i < 7; i++) await rejectedIdentity(s => {
+  for (let i = 0; i < 9; i++) await rejectedIdentity(s => {
     reuse(s, privateText);
     s.splice(i, 1);
   }, reuse);
@@ -315,7 +318,7 @@ let oversized = false, inspectedTail = false;
 await withhold((_, s) => {
   if (oversized) return;
   oversized = true;
-  Object.defineProperty(s, 7, { get() { inspectedTail = true; throw new Error(); } });
+  Object.defineProperty(s, 9, { get() { inspectedTail = true; throw new Error(); } });
 });
 assert.equal(inspectedTail, false);
 console.log("ok   identities reserved across rejected setup exchanges, unread tails withhold later briefs");
