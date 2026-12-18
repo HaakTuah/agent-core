@@ -684,34 +684,43 @@ establishes [the per-worker requirements](core-changes/tools.md) before briefing
 
 **Offline executor check for core developers** (#2541).
 `node tests/worker-batch.mjs --executor` checks one disposable native pair separately
-from the simulation. Use a reviewed core checkout, native Codex on the system path,
-Linux with nested bubblewrap, readable procfs and Git at `/usr/bin/git`. Allow 25 seconds. No sign-in,
-credential, assignment or model turn is needed. No intermediate owner run is requested.
+from the simulation. Use a reviewed core checkout, offline kit dependencies, native
+Codex on the system path, Git and private scratch under `/tmp` on Linux with nested
+bubblewrap and readable procfs. Allow 120 seconds for setup and 25 for the pair,
+plus verification and cleanup. No intermediate owner run is requested.
 
-The supervisor has private loopback only. It builds a clean one-file checkout in
-temporary storage, verifies the pinned commit on `main` and the synthetic file origin
-without contacting it. Both native services see this root read-only. Each has separate
-mount, PID and IPC namespaces and an initially empty private home. The supervisor
-checks their identities and the listener before `environment/add`. It compares
-`environment/info` with the checkout and requires disabled remote control and a ready
-executor before project creation. It checks readiness again after thread start.
+Setup uses the sealed `relay` layout only. The launcher checks the clean checkout
+on `main` and keeps the generated brief private. Only the project crosses into the
+supervisor's isolated loopback environment. Both services have separate mount,
+PID and IPC namespaces and initially empty private homes. At each boundary the
+launcher matches the read-only working directory, `.git`, `AGENTS.md`, `.codex` and
+its hooks file by device and inode. It checks both services before `environment/add`.
+The executor's `environment/info` must match the checkout. Remote control must be
+disabled and the executor ready before project creation and ready again after start.
 
-Given a trusted launcher and client, the exclusive stdio exchange from spawn through
-EOF establishes one direct initiation in fresh state. It allows no resume, fork,
-attachment or turn. Project creation, lookup, thread response and announcement must
-agree. The thread must name the selected executor, checkout and sole workspace root.
-The response must name only that root's `AGENTS.md`. This cannot tell which service
-read it or what a model would see. Git metadata must match when reported. A null
-value gives `threadGit: "unreported"` and leaves only the supervisor's checkout evidence.
+Given a trusted launcher and client, the exclusive stdio exchange through EOF
+establishes one direct ephemeral start in fresh state. Project creation, lookup,
+thread response and announcement must agree on the selected project. The thread
+must name the selected executor and sole workspace root. The only instruction
+source reported must be its `AGENTS.md`. Which service read it and what a model
+would see remain unknown. Git metadata must match when reported.
+`threadGit: "unreported"` leaves only the independent checkout evidence.
 
-The controller must exit cleanly on EOF with its process tree empty. The local listener
-ends with the disposable namespace. The parent checks its members immediately before
-teardown and requires the pinned tree empty afterward. This establishes forced cleanup
-only. Failure leaves the pair unconfirmed. The reported thread source can differ
-from the simulation's. This command neither loads history nor substitutes for the
-simulation's history gate.
-It supplies no staged fixture access, receipt, tool enforcement, model access,
-effective settings or release credit.
+Only the reviewed kit `hooks.json` may appear in `.codex`. The app-server alone
+gets a process-only project trust setting for the disposable path. No hook hash is
+trusted. `config/read` must match that single project, pilot restrictions and budget.
+On Codex 0.172.0-alpha.2 the default run reported disabled project configuration
+and no hooks. With the setting, `hooks/list` on the same thread as the project
+start reported all five commands enabled and untrusted, now required.
+The bubblewrap sandboxing warning remained. The thread source can differ from
+the simulation's. No sign-in, briefing, tool action or model turn. No proof of
+hook execution, tool confinement, effective settings or history. The simulation's
+history gate and all qualification and release holds stand.
+
+The controller must exit cleanly on EOF with its process tree empty. The listener
+ends by namespace teardown. The parent checks membership before teardown and
+requires the pinned tree empty afterward. Success requires an unchanged seal,
+clean checkout and confirmed cleanup. On uncertain exit retain scratch as above.
 
 **Separate live pilot for the core owner** (#2541). This pilot is deferred. No pilot run
 is requested. For reference, `node tests/worker-pilot.mjs --live` is a single-run command

@@ -13,10 +13,14 @@ import { guardProcess, guardedEnv } from "./revision.mjs";
 guardProcess();
 
 const cwd = "/tmp/project", home = "/fixturehome";
-// The isolated workspace-write probe is scoped to these reviewed declarations (#2541).
+// Isolated native discovery is limited to these reviewed declarations (#2541).
 const reviewed = "bfc1c7cb96235ee00ca46ef7c2d110d04f89ce203ea45967e06095d5bc27512b";
 const unavailable = detail => ({ status: "unavailable", detail, version: null });
 const failed = detail => ({ status: "failed", detail, version: null });
+
+export function reviewedKit(bytes) {
+  return !!bytes && createHash("sha256").update(bytes).digest("hex") === reviewed;
+}
 
 function matches(hook, script) {
   return hook.type === "command" && typeof hook.command === "string" && typeof hook.commandWindows === "string"
@@ -212,7 +216,7 @@ function monitor(child) {
 
 export async function qualifyLocalCodex({ platform = process.platform, locate = installed, launch = spawn } = {}) {
   if (platform !== "linux") return unavailable("Isolated native discovery requires Linux and bubblewrap.");
-  if (!codexTemplate || createHash("sha256").update(codexTemplate).digest("hex") !== reviewed)
+  if (!reviewedKit(codexTemplate))
     return unavailable("Native discovery requires the reviewed kit declarations.");
   const client = locate();
   if (!client) return unavailable("No supported native Codex executable found.");

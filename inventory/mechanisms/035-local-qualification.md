@@ -51,10 +51,14 @@
   watcher decision without scanning host processes. A final empty scope
   cannot establish voluntary restraint.
   A separate offline Linux mode runs a native app-server and exec-server in distinct
-  private roots with isolated loopback. It verifies one direct start from fresh state,
-  the pinned checkout, executor cwd, project, instruction source, any reported Git identity,
-  status and process teardown. The listener ends with the namespace.
-  No assignment or tool action.
+  private roots with isolated loopback. It checks the same read-only sealed project,
+  repository and instruction source, one direct start, pilot configuration, executor
+  cwd and readiness, and any reported Git identity. The isolated app-server trusts
+  only the fixture path for its process after checking the sole reviewed hooks file.
+  Require five enabled untrusted hooks on that thread. Report sandbox warnings.
+  No briefing, tool action or hook execution proof.
+  Setup allows 120 seconds and the pair 25. The listener ends with the namespace.
+  Success requires empty scopes, a seal and checkout recheck and cleanup.
   The large agent-file test also uses the
   observer on runners to count reads and Git requests. *Else:* Node's process API and the installed
   Codex app-server, kept. Neither knows the core's expected results. *Bugs:* none recorded for this

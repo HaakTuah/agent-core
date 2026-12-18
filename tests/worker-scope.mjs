@@ -16,7 +16,7 @@ function sameFile(a, b) {
 
 // Read only the one process named on bubblewrap's private status pipe, while
 // the child is running. Its PID within the new namespace is 1.
-function verify(launcher, start, project, network, role) {
+function verify(launcher, start, project, network, role, source) {
   const native = role === "native";
   const pid = start["child-pid"];
   const proc = "/proc/" + pid;
@@ -40,7 +40,14 @@ function verify(launcher, start, project, network, role) {
   if (native || role === "supervisor") {
     const extra = native ? [] : ["node", "reader"];
     assert.deepEqual(fs.readdirSync(root).sort(), ["client", "dev", "fixturehome", "lib", "lib64", ...extra, "proc", "tmp", "usr"].sort());
-    if (native) sameFile(project, proc + "/cwd");
+    if (!native) assert.deepEqual(fs.readdirSync(root + "/tmp"), [path.basename(project)]);
+    // The outer mount is renamed. Follow the actual cwd across both
+    // boundaries and require a read-only view of the same checkout.
+    for (const file of ["", "/AGENTS.md", "/.git", "/.codex", "/.codex/hooks.json"]) {
+      const at = proc + "/cwd" + file;
+      sameFile(source + file, at);
+      assert.throws(() => fs.accessSync(at, fs.constants.W_OK), { code: "EROFS" });
+    }
     return;
   }
   assert.deepEqual(fs.readdirSync(root).sort(), [...role ? ["bin"] : [], "dev", "fixturehome", "lib", "lib64", "node", "proc", "reader", "tmp", "usr"]);
@@ -78,7 +85,7 @@ function pinTree(start) {
   }
 }
 
-export function observeLauncher(child, project, stop, role = false) {
+export function observeLauncher(child, project, stop, role = false, source = project) {
   const ready = Promise.withResolvers();
   const processes = { before: "unknown", beforeExit: "unknown", afterExit: "unknown" };
   let start, exit, tree, invalid = false;
@@ -104,7 +111,7 @@ export function observeLauncher(child, project, stop, role = false) {
     verify(network, phase = "before", expected) {
       processes[phase] = "unknown";
       assert.ok(!invalid && !output.ended && exit === undefined);
-      verify(child.pid, start, project, network, role);
+      verify(child.pid, start, project, network, role, source);
       tree ??= pinTree(start);
       if (expected) assert.ok(role === "supervisor" && phase === "beforeExit");
       processes[phase] = tree.sample(false, expected);
