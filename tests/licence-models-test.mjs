@@ -74,14 +74,15 @@ const asData = (dir) => { write(WEIGHTS, "GGUF\u0000\u0001moss")(dir); entry({ n
   const f = run(write(WEIGHTS, "GGUF\u0000\u0002moss, retrained"), asData);
   ok(f.some((m) => /moss\.gguf holds a model's weights, and no entry of "kind": "model"/u.test(m)) && mended(asOutput(f)), "fails on weights changed in place at a path the base held without an entry of kind model, saying its mend", f.join("\n") || "(it passed)");
 }
-{
-  // Only the Git index and base need the colon path, which a Windows checkout cannot represent as a filename.
+if (process.platform === "win32") console.log("not run: standing uncovered weights at 0:moss.gguf: Git for Windows rejects the colon in that index path");
+else {
+  // Only the Git index and base need the colon path.
   const file = "0:moss.gguf";
   let result;
   const f = run(dir => {
     const git = (args, input) => gitExec(args, { cwd: dir, input, encoding: "utf8" }).trim();
     const blob = git(["hash-object", "-w", "--stdin"], "moss weights\n");
-    git(["-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", "100644", blob, file]);
+    git(["update-index", "--add", "--cacheinfo", "100644", blob, file]);
     const base = git(["write-tree"]);
     result = scan({}, dir, [{ name: file, kind: "data" }], "audit.json", [], base);
     git(["update-index", "--force-remove", "--", file]);
