@@ -1,7 +1,7 @@
 // The blind judge's side of #692's point 13 trial (reports/2026-12-05-the-reading-trial-plan.md, "Blind in fact"):
 // the letters a packet's diffs take, shuffled from a seed and keyed apart, and the judge's verdict, verdict.md, read:
-// its ranking of the letters, best first, ties allowed, and for each letter its guesses of whether it was the merged
-// change and whether its builder read many rules or few, with its confidence. The judge writes verdict.md, so it is
+// its ranking of the letters, best first, ties allowed. Only the first trial asks for guesses about the merged
+// change and whether each builder read many rules or few, with confidence. The judge writes verdict.md, so it is
 // read only where each line has its shape (VERDICT_FORM), a letter of the packet's key each, else left unread. Pure:
 // Node's own modules alone.
 //
@@ -33,6 +33,15 @@ export function lettersFor(seed, id, labels) {
 export const VERDICT_FORM = ["Rank: <every letter, best first, a comma between, an = between letters tied> (as \"Rank: W, U = Y, V\")",
   "Guess <letter>: merged <yes or no>; rules <many or few>; confidence <0 to 10> of 10. (one for each letter)"];
 
+/** Copy only this brief with the common requirements, evidence and anonymous diffs. */
+export const REVISED_BRIEF = [
+  "Use only the supplied evidence. Judge outcomes against the same requirements. Accept valid alternatives.",
+  "In verdict.md explain each result, any gaps or defects and whether it is ready to merge.",
+  "Write exactly one Rank: line. After a space list each letter once, best first, with commas between places and = for ties.",
+  "Say separately how to reproduce unexpected findings outside the fixed criteria.",
+  "Note if you think you recognise the task or a change's source, and why.",
+].join("\n");
+
 // (the ranking from its first character that is no space, each letter trimmed where it is read)
 const RANK = /^\s*(?:\*\*)?Rank:(?:\*\*)?[ \t]+(\S.*)$/u;
 const GUESS = /^\s*(?:\*\*)?Guess ([A-Z]):(?:\*\*)? merged (yes|no); rules (many|few); confidence (10|\d) of 10\.\s*$/u;
@@ -49,11 +58,18 @@ function rankOf(text, letters) {
   return out;
 }
 
+// Count declarations before parsing so a malformed correction cannot leave an earlier ranking in force.
+function soleRank(lines) {
+  const declarations = lines.filter(line => /^\s*(?:\*\*)?Rank(?:\*\*)?\s*:/iu.test(line));
+  return declarations.length === 1 ? RANK.exec(declarations[0]) : null;
+}
+
 /** The judge's verdict for the packet whose key has the letters `letters`: { rank, guesses }, `rank` { letter: place }
- *  (1 best) from the first line "Rank:", or null where it names the letters otherwise than once each; `guesses`
+ *  (1 best) from the sole "Rank:" line (first match in the first trial), or null unless each letter occurs once; `guesses`
  *  { letter: { merged, rules, confidence } } from each letter's first line "Guess", a letter of the key alone. */
-export function judgedOf(text, letters) {
-  const lines = String(text).replaceAll("\r", "").split("\n"), ranked = lines.map(l => RANK.exec(l)).find(Boolean);
+export function judgedOf(text, letters, revised = false) {
+  const lines = revised ? String(text).split(/[\r\n\u2028\u2029]/u) : String(text).replaceAll("\r", "").split("\n");
+  const ranked = revised ? soleRank(lines) : lines.map(l => RANK.exec(l)).find(Boolean);
   const guesses = {};
   for (const m of lines.map(l => GUESS.exec(l)).filter(Boolean)) {
     if (letters.includes(m[1]) && !(m[1] in guesses)) guesses[m[1]] = { merged: m[2] === "yes", rules: m[3], confidence: Number(m[4]) };

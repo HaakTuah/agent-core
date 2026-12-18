@@ -44,7 +44,7 @@ import { blockingOf, otherOf, postedKind, scoreOf } from "./review-comments.mjs"
 import { leadsOut, parseBounded } from "./guards.mjs";
 import { duplicateKeys } from "./json-keys.mjs";
 import { ID, branchOf, idOf, keyFrom, recordFrom, sha256 } from "./replay-record.mjs";
-import { LETTERS, VERDICT_FORM, judgedOf, lettersFor } from "./replay-judge.mjs";
+import { LETTERS, REVISED_BRIEF, VERDICT_FORM, judgedOf, lettersFor } from "./replay-judge.mjs";
 import { assignmentGaps, decide, linesOf } from "./replay-decide.mjs";
 import { listsOnMain, remadeStart } from "./replay-start.mjs";
 import { faultsFrom, measurements, openedIn, pricesFrom, readBytes, recordsIn, stagedFrom, startReading } from "./replay-results.mjs";
@@ -391,7 +391,7 @@ export function blindIn(folder, revised = false) {
     if (!fs.existsSync(said)) continue;
     try {
       const key = keyFrom(trialJson(path.join(keys, f), folder), id, revised);
-      if (key) out[id] = { key, ...judgedOf(readOwn(said, { root: folder }), Object.keys(key)) };
+      if (key) out[id] = { key, ...judgedOf(readOwn(said, { root: folder }), Object.keys(key), revised) };
     } catch { /* (a key that does not read: no verdict) */ }
   }
   return out;
@@ -700,7 +700,10 @@ function blindMode(folder, { seed, source, waves, frozen }, fail) {
     return fail(own`a blind packet could not be written (${reason}). Mend: run it in the core's clone that holds the merges replayed, \`git fetch --unshallow\` if it is shallow`);
   }
   if (waves && frozen === null) console.log("No frozen assignment check. Withhold these packets from the feasibility trial.");
+  const instructions = waves
+    ? `Give each judge the common requirements and evidence with only the brief below. Return the full verdict.md to its packet here.\n\nFor the judge:\n${REVISED_BRIEF}`
+    : `The judge writes its verdict in verdict.md in its copy, these lines: ${VERDICT_FORM.join("; ")}; put that verdict.md back in the packet's folder here, where the reading takes it.`;
   console.log([`Blind packets written, one a pull request or queue line, each diff under a letter (${LETTERS.join(", ")}), the key apart.`,
     ...ids.map(id => `Copy to a folder of its own, outside this one, and hand the judge that copy: ${path.join(folder, "blind", id)}`),
-    `Keep from the judge: ${path.join(folder, "blind-key")}, and this folder with it, since the key stands beside the packets. The judge writes its verdict in verdict.md in its copy, these lines: ${waves ? VERDICT_FORM[0] : VERDICT_FORM.join("; ")}; put that verdict.md back in the packet's folder here, where the reading takes it.`].join("\n"));
+    `Keep from the judge: ${path.join(folder, "blind-key")}, and this folder with it, since the key stands beside the packets. ${instructions}`].join("\n"));
 }
