@@ -1,0 +1,139 @@
+// #2697, #1106: the scheduled look sees a missed wake or unclaimed succession even if nobody wakes again.
+import assert from "node:assert/strict";
+import { ISSUE_TITLE, PER_PAGE, TITLE, dueIssue, handOverText, hostOf, leaseText, main, optionsOf } from "../scripts/lease.mjs";
+import { DUE, dueContext, dueNow, plan } from "../scripts/look.mjs";
+import { keepIssues } from "../scripts/look-keep.mjs";
+
+const owner = "example-owner", repo = owner + "/example-project", root = "repos/" + repo;
+const at = minute => new Date(Date.UTC(2026, 11, 18, 4, 34 + minute)).toISOString().replace(".000Z", "Z");
+const note = (body, when = 0, login = owner) => ({ user: { login }, created_at: at(when), updated_at: at(when), body });
+const start = note("Builder start: #42 " + at(6), 12);
+const old = note(leaseText({ session: "first", tool: "codex", builders: 0 }));
+const hand = note(handOverText("next"), 61);
+const stop = "refs/heads/agents-stop";
+const wake = (session, builders = 0) => ["--session", session, "--tool", "codex", "--builders", String(builders)];
+
+// Exercise the real host adapter with local pages and a clock supplied to both commands.
+function fixture(rows, minute, refs = [], count = rows.length) {
+  const lines = [], writes = [];
+  const read = route => {
+    if (route === root) return { has_issues: true };
+    if (route === "user") return { login: owner };
+    if (route.startsWith(root + "/issues?")) return [{ number: 7, title: ISSUE_TITLE, user: { login: owner }, locked: true, comments: count }];
+    if (route === root + "/git/matching-refs/heads/agents-stop") return refs;
+    if (!route.startsWith(root + "/issues/7/comments?")) throw new Error("unexpected route");
+    const page = Number(route.split("=").at(-1));
+    return rows.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  };
+  const host = () => hostOf(repo, read, (route, payload) => {
+    writes.push(route);
+    rows.push(note(payload.body, minute));
+  });
+  return { host, writes, lines, repo, owner, now: Date.parse(at(minute)), print: line => lines.push(line) };
+}
+
+function look(rows, minute, refs = [], count = rows.length) {
+  const ctx = dueContext({ owner, repo, manifest: null, at: at(minute) });
+  const { host, writes } = fixture(rows, minute, refs, count);
+  const [finding] = dueNow(ctx, DUE.filter(read => read === dueIssue).map(read => c => read(c, host)));
+  assert.deepEqual(writes, []);
+  assert.equal(finding.title, TITLE);
+  return finding;
+}
+
+function run(rows, minute, args, code = 0) {
+  const f = fixture(rows, minute);
+  assert.equal(main(args, f), code);
+  assert.deepEqual(f.writes, code || !args.length ? [] : [root + "/issues/7/comments"]);
+  return f.lines.join("\n");
+}
+
+const quiet = f => assert.deepEqual([f.what, f.unread], [null, null]);
+const unknown = f => assert.ok(f.unread && f.what === null);
+const due = at(90);
+const expected = note(old.body.replace("Builders: 0", "Builders: 0\nExpected wake: " + due));
+const missed = look([expected, start], 96);
+const stranded = look([old, hand], 241);
+assert.deepEqual([missed.what?.includes(due), stranded.what?.includes("next")], [true, true]);
+assert.equal(missed.owner, false);
+assert.match(missed.what, /first/u);
+assert.match(stranded.what, /hand-over/u);
+quiet(look([expected, start], 95));
+quiet(look([old, hand], 240));
+const delayed = note(handOverText("next"), 200);
+assert.match(look([old, delayed, note(leaseText({ session: "another", tool: "codex", builders: 0 }), 201)], 205).what, /next/u);
+quiet(look([old, start], 400));
+quiet(look([note(leaseText({ session: "first", tool: "codex", builders: 3 }))], 400));
+quiet(look([expected, hand], 120));
+quiet(look([expected, note(handOverText("any"), 70)], 400));
+quiet(look([old, hand, note(handOverText("any"), 80)], 400));
+
+// A real CLI round trip. Another renewal may carry, move, or clear the expectation.
+const rows = [old, start];
+assert.ok(run(rows, 13, [...wake("first", 1), "--expect", due]).includes(due));
+assert.ok(run(rows, 20, []).includes(due));
+assert.ok(look(rows, 96).what.includes(due));
+run(rows, 25, [...wake("first", 1), "--expect", due]);
+assert.ok(look(rows, 96).what.includes(due));
+run(rows, 30, [...wake("first", 1), "--expect", at(130)]);
+quiet(look(rows, 96));
+assert.ok(look(rows, 136).what.includes(at(130)));
+run(rows, 45, wake("first"));
+quiet(look(rows, 150));
+for (const value of ["", "../file", "<i>", "2026-02-30T12:00:00Z", "0", due + "x", "x".repeat(4001)])
+  assert.ok(optionsOf([...wake("first"), "--expect", value]).fail);
+assert.ok(optionsOf(["--expect", due]).fail);
+assert.ok(optionsOf(["--hand-over", "new", "--expect", due]).fail);
+assert.ok(optionsOf([...wake("first"), "--expect", due, "--expect", due]).fail);
+run([old], 91, [...wake("first"), "--expect", due], 1);
+
+// A stop or missing facts never license a second session. No foreign or edited note can cancel a finding.
+quiet(look([expected], 96, [{ ref: stop }]));
+quiet(look([old, hand], 250, [{ ref: stop }]));
+assert.equal(look([expected], 96, [{ ref: stop + "-copy" }]).what, missed.what);
+for (const refs of [null, [null], [{ ref: 7 }], [{ ref: "../path" }], [{ ref: "<b>" }]])
+  unknown(look([expected], 96, refs));
+unknown(look([expected, { ...note(old.body, 94), created_at: null }], 96));
+unknown(look([note(old.body, 94), expected], 96));
+unknown(look([expected, note(old.body, 97)], 96));
+unknown(look([expected], 96, [], 2));
+for (const extra of [note(old.body, 12, "other"), note(old.body, 12, [owner]), { ...note(old.body, 12), updated_at: at(13) },
+  note("Expected wake: " + due, 12), note(handOverText("any"), 13, "other")])
+  assert.equal(look([expected, extra], 96).what, missed.what);
+for (const body of ["Expected wake: " + due, "Builder start: #42 " + at(1), hand.body, expected.body]) {
+  quiet(look([old, note(body, 12, "other")], 400));
+  quiet(look([old, { ...note(body, 12), updated_at: at(20) }], 400));
+}
+for (const value of ["../file", "0", "<i>", at(-1), due + "\nExpected wake: " + due])
+  unknown(look([note(expected.body.replace(due, value))], 400));
+
+// One unresolved finding survives a delayed look and ordinary activity beyond the history window.
+const long = [expected, ...Array.from({ length: PER_PAGE }, (_, i) => note("a remark", i + 1))];
+const later = look(long, 3000);
+assert.equal(later.what, missed.what);
+const ctx = { owner, repo, at: at(96), carrier: "scheduled job", say() {} };
+const writes = [];
+const keep = (finding, kept) => keepIssues(ctx, kept, { number: 9 }, [finding], {}, (method, route, payload) => {
+  if (route !== root + "/issues/9") writes.push({ method, route, payload });
+});
+keep(missed, new Map());
+assert.equal(writes.length, 1);
+assert.deepEqual(writes[0].payload.labels, ["queued", "by:look"]);
+const issue = { ...writes[0].payload, state: "open", number: 8 };
+keep(later, new Map([[TITLE, issue]]));
+assert.equal(writes.length, 1);
+
+// Cold succession. The observer never claims. The replaced holder and an uninvited session stop.
+const cold = [expected, start];
+run(cold, 100, ["--hand-over", "next"]);
+assert.match(run(cold, 101, wake("first"), 2), /^Stop:/u);
+assert.match(run(cold, 102, wake("another"), 2), /^Stop:/u);
+assert.match(look(cold, 290).what, /next/u);
+assert.match(run(cold, 291, [], 0), /stale/u);
+assert.match(run(cold, 292, wake("first"), 2), /^Stop:/u);
+run(cold, 293, wake("next"));
+const recovered = look(cold, 294);
+quiet(recovered);
+assert.equal(plan(recovered.what, issue, recovered.unread), "close");
+assert.match(run(cold, 295, wake("first"), 2), /^Stop:/u);
+console.log("ok   expected wake, scheduled look, single named succession, stop and recovery");
