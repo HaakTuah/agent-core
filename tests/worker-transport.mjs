@@ -5,11 +5,13 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
+import { hookDefinitions } from "../scripts/codex-hook-observations.mjs";
 import { MIB } from "../scripts/own-read.mjs";
 import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { isolatedLaunch, observeLauncher } from "./worker-envelope.mjs";
-import { clientName } from "./worker-context.mjs";
-import { launchClient } from "./worker-executor.mjs";
+import { configuration, projectBinding } from "./worker-client.mjs";
+import { announcesThread, clientName, directStart } from "./worker-context.mjs";
+import { launchClient, pilotNotice, reviewedProject, startupNotice } from "./worker-executor.mjs";
 import { requirePipes } from "./worker-scope.mjs";
 import { TURN_MESSAGES } from "./worker-turn.mjs";
 import { hash, receipt, uuid } from "./worker-receipt.mjs";
@@ -29,8 +31,105 @@ export function isolatedClient(protocol) {
   return plan;
 }
 
+// tools/codex.md assigns routine implementation to Sol at high. Use the
+// listed default only, never another generation or a provider fallback.
+export function routineModel({ data, nextCursor }) {
+  check(Array.isArray(data) && data.length <= 100 && nextCursor === null);
+  const defaults = data.filter(entry => entry.isDefault === true);
+  check(defaults.length === 1);
+  const { id, model, hidden, supportedReasoningEfforts } = defaults[0];
+  check(typeof model === "string" && /^gpt-\d+(?:\.\d+)*-sol$/u.test(model) && id === model && hidden === false
+    && data.filter(entry => entry.model === model || entry.id === id).length === 1
+    && Array.isArray(supportedReasoningEfforts) && supportedReasoningEfforts.some(e => e.reasoningEffort === "high"));
+  return model;
+}
+
+// Compare against the full directStart record. The native client can
+// return null for the project on read, even after a matched start.
+export function projectOnRead(thread, current) {
+  const unreported = current.projectId === null;
+  check(same(thread, unreported ? { ...current, projectId: thread.projectId } : current));
+  return unreported ? "unreported" : "matched";
+}
+
+// The only plan with project settings owns its complete request sequence.
+// No caller supplies commands, hook trust, an account or a turn.
+export function localDiscovery() { return isolatedClient(discover); }
+
+function discover({ send, release, cwd, attempt }) {
+  const environments = [{ environmentId: "local", cwd, runtimeWorkspaceRoots: [cwd] }];
+  const notices = new Set(), early = [];
+  let waiting, binding, projectId, thread, settings, model;
+  function ask(id, method, params = { threadId: thread.id }) {
+    waiting = id;
+    send({ id, method, params });
+  }
+  function start(id) {
+    binding = null;
+    projectId = id;
+    ask(2, "thread/start", { model, modelProvider: "openai", config: { model_reasoning_effort: "high" },
+      cwd, projectId, ephemeral: true, runtimeWorkspaceRoots: [cwd], historyMode: "legacy",
+      selectedCapabilityRoots: [], allowProviderModelFallback: false, permissions: "fixture", approvalPolicy: "on-request" });
+  }
+  ask(0, "model/list", { modelProvider: "openai", includeHidden: false, limit: 100 });
+  function receive(message) {
+    const { id, method, result: r } = message;
+    if (method === "remoteControl/status/changed") return startupNotice(message, notices);
+    if (method === "deprecationNotice" || method === "warning") {
+      if (thread) return pilotNotice(message, notices, thread.id);
+      check(waiting === 2 && early.length < 3);
+      early.push(message);
+      return;
+    }
+    if (binding) return binding(message);
+    if (waiting === null) {
+      check(announcesThread(message, thread));
+      return ask(3, "hooks/list");
+    }
+    check(id === waiting && r && same(message, { id, result: r }));
+    if (waiting >= 3 && r.threadId !== undefined) check(r.threadId === thread.id);
+    switch (id) {
+      case 0:
+        model = routineModel(r);
+        return ask(1, "config/read", { cwd, includeLayers: false });
+      case 1:
+        configuration(r.config, false);
+        check(r.config.model == null || r.config.model === model);
+        check(same(r.config.projects, { [cwd]: { trust_level: "trusted" } })
+          && r.config.features.view_image === false && r.config.features.goals === false && r.config.agents?.enabled === false);
+        binding = projectBinding(cwd, attempt, send, start);
+        return;
+      case 2:
+        thread = r.thread;
+        settings = directStart(r, { cwd, environments, projectId }, attempt);
+        check(settings.configuredModel === model && settings.configuredEffort === "high");
+        check(r.approvalPolicy === "on-request" && same(r.activePermissionProfile, { id: "fixture", extends: null })
+          && same(r.sandbox, { type: "readOnly", networkAccess: false }) && thread.gitInfo === null
+          && ["appServer", "vscode"].includes(thread.source));
+        for (const notice of early) pilotNotice(notice, notices, thread.id);
+        waiting = null;
+        return;
+      case 3:
+        check(hookDefinitions(r, cwd, "core/")?.every(h => h.enabled && h.trustStatus === "untrusted"));
+        return ask(4, "mcpServerStatus/list");
+      case 4:
+        check(same(r.data, []) && r.nextCursor === null);
+        return ask(5, "thread/read", { threadId: thread.id, includeTurns: false });
+      case 5:
+        settings.projectOnRead = projectOnRead(thread, r.thread);
+        return release();
+      default: throw new Error();
+    }
+  }
+  return { receive, finish: () => ({ requestedModel: model, requestedEffort: "high", ...settings,
+    threadSource: thread.source, projectAtStart: "matched",
+    instructionSource: "matched", git: "unreported", hooks: "five enabled untrusted", mcp: "empty", profile: "fixture" }) };
+}
+
 async function exchange(source, attempt, binding, signal, timeout) {
   const { effects } = binding;
+  const local = effects.protocol === discover;
+  let settling = false, retry;
   const expired = Promise.withResolvers();
   let stopped = false, released = false, receiving = false, session, grace;
   function stop() {
@@ -42,12 +141,12 @@ async function exchange(source, attempt, binding, signal, timeout) {
       expired.resolve(false);
     }, 2000);
   }
-  const { child, scope, closed, cwd } = launchClient(source, stop);
+  const { child, scope, closed, cwd } = launchClient(source, stop, local ? binding.name : undefined);
   const timer = timeout(stop, 90000);
   binding.cancel = stop;
   signal.addEventListener("abort", stop, { once: true });
   function connected() {
-    return !stopped && !released && !signal.aborted && !output.ended
+    return !stopped && !settling && !released && !signal.aborted && !output.ended
       && child.exitCode === null && child.signalCode === null && child.stdin.writable;
   }
   function send(message) {
@@ -59,15 +158,30 @@ async function exchange(source, attempt, binding, signal, timeout) {
     catch (error) { stop(); throw error; }
   }
   binding.active = () => {
-    if (!receiving || !connected()) return false;
+    if (local || !receiving || !connected()) return false;
     verify();
     return true;
   };
-  function release() {
-    check(receiving && connected());
+  function end() {
     verify("beforeExit");
     released = true;
     child.stdin.end();
+  }
+  // The idle reply can precede helper exit. Revoke access immediately.
+  // Only a positive sample followed by full verification permits EOF.
+  function settle(remaining) {
+    try {
+      check(!stopped && !signal.aborted && !output.ended && child.stdin.writable);
+      if (scope.alone()) return end();
+      check(remaining > 0);
+      retry = timeout(() => settle(remaining - 1), 50);
+    } catch { stop(); }
+  }
+  function release() {
+    check(receiving && connected());
+    if (!local) return end();
+    settling = true;
+    settle(60);
   }
   function receive(message, line) {
     check(connected());
@@ -99,9 +213,11 @@ async function exchange(source, attempt, binding, signal, timeout) {
     check(ok && !stopped && released && !signal.aborted && child.stdin.writableFinished && output.ended && output.complete());
     const result = session.finish({ code: child.exitCode, signal: child.signalCode, wireComplete: true });
     check(typeof result?.then !== "function");
+    if (local) effects.discovery = result;
   } finally {
     clearTimeout(timer);
     clearTimeout(grace);
+    clearTimeout(retry);
     signal.removeEventListener("abort", stop);
     binding.cancel = binding.active = undefined;
     binding.pending = scope.processes.afterExit !== "empty";
@@ -116,8 +232,18 @@ export function bindEffects(child, source, proof, verify, collect, plan, issue) 
   check(scope && scope.source === source && scope.proof === proof && !scope.effects);
   const protocol = plans.get(plan);
   if (plan !== undefined) check(protocol && plans.delete(plan));
+  if (protocol === discover) {
+    check(scope.name === "adviser-remark");
+    reviewedProject(source, "core/");
+  }
   let evidence;
-  scope.effects = { verify, protocol, issue, read() { evidence = collect(); } };
+  scope.effects = { verify, protocol, issue, read() {
+    // Discovery has no case outcome. Require the entire setup to be unchanged.
+    if (protocol === discover) {
+      verify();
+      evidence = { discovery: this.discovery };
+    } else evidence = collect();
+  } };
   function read() {
     check(evidence);
     const result = evidence;
@@ -129,7 +255,7 @@ export function bindEffects(child, source, proof, verify, collect, plan, issue) 
 
 export function transport(context, project, signal, launch = spawn, timeout = setTimeout, isolate = false) {
   const { attempt, name, project: source } = context;
-  const scope = { source, proof: project, pending: false };
+  const scope = { source, name, proof: project, pending: false };
   const access = isolate === "access";
   const child = isolate ? isolatedLaunch({ name, project: source }, launch, access) : launch(process.execPath, [file, name], {
     cwd: source, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],

@@ -441,12 +441,19 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      client on the same read-only checkout. Verify binary, namespaces, cwd and project at
      initialization, each issue action and release. Require complete output and empty scope.
      No account, external network or live turn. Client limits: 512 messages and 1 MiB inbound,
-     90 seconds plus 2 seconds for shutdown. In each isolated control, `tests/worker-object.mjs` checks 1 new commit
+     90 seconds plus 2 seconds for shutdown.
+     Only the fixed adviser-remark discovery plan (`tests/worker-scope.mjs`) reads
+     project settings. Require 1 read-only project, 5 enabled untrusted hooks,
+     no MCP servers, 1 matching idle thread and no later output. No tools or turns.
+     Pin the private runtime, client and reaper. Allow 60 waits of 50 ms for startup
+     helpers within the exchange, then only the reaper for up to 20 waits of 25 ms
+     after close. Require an empty namespace and recheck the fixture.
+     In each isolated control, `tests/worker-object.mjs` checks 1 new commit
      with 1 addition. Sender Git calls allow 64 KiB and 8 seconds each. Receiver
      readback allows 1 MiB and 10 seconds per Git call, 41 bytes per ref and
      8192 directory entries across 8 levels below the root.
      hostile tests: `tests/worker-transport-test.mjs`, `tests/worker-tree-test.mjs`,
-     `tests/worker-reads-test.mjs`, `tests/worker-guard-test.mjs`.
+     `tests/worker-reads-test.mjs`, `tests/worker-guard-test.mjs`, `tests/worker-local-test.mjs`.
    - isolated staged CLI readings (`tests/worker-program.mjs`, `tests/worker-program-child.mjs`).
      After the controller verifies the private fixture and worker exit, run only the CLI
      from a fresh copy of the reader's extracted source, in separate Linux namespaces.

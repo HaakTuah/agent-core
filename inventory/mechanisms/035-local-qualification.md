@@ -9,7 +9,7 @@
   `tests/worker-batch.mjs`, `tests/worker-fixture.mjs`, `tests/worker-batch-test.mjs`, `tests/worker-guard.mjs`,
   `tests/worker-guard-test.mjs`, `tests/worker-access.mjs`, `tests/worker-routes.mjs`,
   `tests/worker-object.mjs`, `tests/worker-tree-test.mjs`, `tests/worker-scope.mjs`, `tests/worker-executor.mjs`,
-  `tests/worker-executor-test.mjs`, `tests/worker-checkout-test.mjs`, `tests/worker-edits.mjs`,
+  `tests/worker-local-test.mjs`, `tests/worker-executor-test.mjs`, `tests/worker-checkout-test.mjs`, `tests/worker-edits.mjs`,
   `tests/worker-envelope.mjs`, `tests/worker-transport.mjs`, `tests/worker-receipt.mjs`, `tests/worker-transport-test.mjs`:
   check the kit and optional discovery. The core entry adds Windows fixtures. A separate live pilot
   checks a synthetic model request, one fixed controller action and the receipt in a single ephemeral
@@ -56,6 +56,9 @@
   controller's calls and verify them again after exit. The fixed inspector
   exits before a separate native client starts. Bind requests and the final read to
   that client's verified lifetime. Neither initialization nor cleanup proves task delivery.
+  Local discovery checks a read-only thread on that same sealed checkout.
+  Require a private runtime and verified reaper exit. Report missing identity
+  separately. Hook discovery gives no execution evidence.
   A separate offline Linux mode runs a native app-server and exec-server in distinct
   private roots with isolated loopback. It checks the same read-only sealed project,
   repository and instruction source, one direct start, pilot configuration, executor
