@@ -19,9 +19,22 @@ const clientInfo = { name: "fixture_qualification", title: "Fixture qualificatio
 const empty = a => same(a, []);
 function check(ok) { if (!ok) throw new Error(); }
 
-function configuration(c, workspace) {
+export function pilotArgs() {
+  const limit = Object.entries(budget).map(([key, value]) => key + "=" + (key.endsWith("_weight") ? "1.0" : JSON.stringify(value))).join(",");
+  return ["app-server", "--listen", "stdio://", "-c", "features.rollout_budget={" + limit + "}",
+    "-c", 'web_search="disabled"', "-c", 'shell_environment_policy.inherit="none"',
+    ...["shell_tool", ...off].flatMap(name => ["-c", "features." + name + "=false"])];
+}
+
+export function configuration(c, workspace) {
   check(c.web_search === "disabled" && same(c.features?.rollout_budget, budget)
     && c.features.shell_tool === workspace && off.every(name => c.features[name] === false));
+  if (!workspace) {
+    // The native client expands unset fields to null.
+    const { inherit, ...rest } = c.shell_environment_policy;
+    const defaults = ["exclude", "experimental_use_profile", "filters", "ignore_default_excludes", "include_only", "set"];
+    check(inherit === "none" && Object.entries(rest).every(([key, value]) => defaults.includes(key) && value === null));
+  }
   check(c.chatgpt_base_url == null || ["https://chatgpt.com/backend-api", "https://chatgpt.com/backend-api/"].includes(c.chatgpt_base_url));
   check(c.model_provider == null || c.model_provider === "openai");
   check(c.forced_login_method == null || c.forced_login_method === "chatgpt");

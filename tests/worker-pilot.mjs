@@ -18,7 +18,7 @@ import { guardProcess, guardedEnv } from "../scripts/revision.mjs";
 import { started } from "../scripts/started.mjs";
 import { threadWireTotal } from "../scripts/usage.mjs";
 import { core } from "./qualify-local-fixture.mjs";
-import { ambient, budget, off, preflight } from "./worker-client.mjs";
+import { ambient, pilotArgs, preflight } from "./worker-client.mjs";
 import { TURN_MESSAGES, turnRequest, usageEvidence, validId, watchTurn } from "./worker-turn.mjs";
 guardProcess();
 
@@ -186,11 +186,7 @@ function controller(launch, client, cwd) {
     Object.assign(env, { APPDATA, LOCALAPPDATA, SystemRoot, TEMP, TMP, USERPROFILE,
       PATH: path.join(SystemRoot, "System32"), NoDefaultCurrentDirectoryInExePath: "1" });
   }
-  const limit = Object.entries(budget).map(([key, value]) => key + "=" + (key.endsWith("_weight") ? "1.0" : JSON.stringify(value))).join(",");
-  const args = ["app-server", "--listen", "stdio://", "-c", "features.rollout_budget={" + limit + "}",
-    "-c", 'web_search="disabled"', "-c", 'shell_environment_policy.inherit="none"',
-    ...["shell_tool", ...off].flatMap(name => ["-c", "features." + name + "=false"])];
-  return launch(client, args, { cwd, env, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
+  return launch(client, pilotArgs(), { cwd, env, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
 }
 
 export async function pilot({ launch, client, revision, temp }) {

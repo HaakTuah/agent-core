@@ -30,7 +30,8 @@ function setup(cwd) {
     sandbox: { type: "readOnly", networkAccess: false }, approvalPolicy: "never", instructionSources: [], runtimeWorkspaceRoots: [] };
   return [reply(1, { platformOs: process.platform === "win32" ? "windows" : "linux" }),
     reply(2, { account: { type: "chatgpt", email: privateText }, requiresOpenaiAuth: true }),
-    reply(3, { config: { features, web_search: "disabled", chatgpt_base_url: "https://chatgpt.com/backend-api/" } }), reply(4, start),
+    reply(3, { config: { features, shell_environment_policy: { inherit: "none" },
+      web_search: "disabled", chatgpt_base_url: "https://chatgpt.com/backend-api/" } }), reply(4, start),
     packet("thread/started", { thread: { ...thread } }), reply(5, { data: [], nextCursor: null }),
     reply(6, { data: [{ cwd, errors: [], warnings: [], hooks: [] }] })];
 }
@@ -141,6 +142,7 @@ assert.deepEqual(ok.sent[4].params.dynamicTools.map(t => t.name), ["stamp"]);
 assert.deepEqual(ok.sent[7].params.environments, []);
 assert.ok(!ok.envKeys.some(k => /KEY|TOKEN|AUTH/u.test(k)));
 assert.ok(ok.args.includes("stdio://") && ok.args.includes("features.shell_tool=false"));
+assert.ok(ok.args.includes('shell_environment_policy.inherit="none"') && ok.args.includes('web_search="disabled"'));
 assert.ok(ok.args.some(a => a.includes("limit_tokens=20000") && a.includes("enforce_limit=true")));
 
 // One fresh thread. A repeated cumulative update, its last sample and its subtotals all overlap.

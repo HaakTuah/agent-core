@@ -353,8 +353,14 @@ export async function simulate({ open = openFixture, prepare, launch, guards, ob
 
 if (started(import.meta.url)) {
   const isolate = process.argv[3] === "--isolate";
-  if (process.argv.length !== (isolate ? 4 : 3) || process.argv[2] !== "--simulate") {
-    console.error("Use node tests/worker-batch.mjs --simulate [--isolate] in a reviewed core checkout. Offline only.");
+  if (process.argv.length === 3 && process.argv[2] === "--executor") {
+    const { qualifyExecutor } = await import("./worker-executor.mjs");
+    const result = await qualifyExecutor();
+    console.log(JSON.stringify({ mode: "executor", ...result, submitted: false, effectiveModel: null, effectiveEffort: null,
+      scope: "Disposable offline pair only. No history proof, case, model turn, tool action, standing or release credit." }));
+    if (result.status !== "passed") process.exitCode = 2;
+  } else if (process.argv.length !== (isolate ? 4 : 3) || process.argv[2] !== "--simulate") {
+    console.error("Use node tests/worker-batch.mjs --simulate [--isolate] or --executor in a reviewed core checkout. Offline only.");
     process.exitCode = 1;
   } else {
     const controller = new AbortController();

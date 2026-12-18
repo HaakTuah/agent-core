@@ -548,8 +548,8 @@ and rejects a local override. A history read with turns included must show the s
 idle thread with no prior work. Empty turns in metadata alone cannot prove that.
 Codex CLI 0.172.0-alpha.2 in a disconnected, disposable test returned the checked
 project ID at ephemeral thread start and in the announcement. Its metadata read
-returned a null project ID. It refused both history retrieval and a turn listing
-for that thread. The simulation still requires full history.
+returned a null project ID. Across separate ephemeral sessions the client refused
+history retrieval and turn listing. The simulation still requires full history.
 
 Preflight ends with `environment/status` for the selected executor. This probe does
 not start or recover a connection. The controller checks the request and matching
@@ -681,6 +681,37 @@ uncertain termination or cleanup stop further setups. After a hard stop or uncon
 cleanup, check for this run's `worker-` directory in temporary space. Remove it only
 once all fixture work has ended. A live batch still needs an executor that independently
 establishes [the per-worker requirements](core-changes/tools.md) before briefing.
+
+**Offline executor check for core developers** (#2541).
+`node tests/worker-batch.mjs --executor` checks one disposable native pair separately
+from the simulation. Use a reviewed core checkout, native Codex on the system path,
+Linux with nested bubblewrap, readable procfs and Git at `/usr/bin/git`. Allow 25 seconds. No sign-in,
+credential, assignment or model turn is needed. No intermediate owner run is requested.
+
+The supervisor has private loopback only. It builds a clean one-file checkout in
+temporary storage, verifies the pinned commit on `main` and the synthetic file origin
+without contacting it. Both native services see this root read-only. Each has separate
+mount, PID and IPC namespaces and an initially empty private home. The supervisor
+checks their identities and the listener before `environment/add`. It compares
+`environment/info` with the checkout and requires disabled remote control and a ready
+executor before project creation. It checks readiness again after thread start.
+
+Given a trusted launcher and client, the exclusive stdio exchange from spawn through
+EOF establishes one direct initiation in fresh state. It allows no resume, fork,
+attachment or turn. Project creation, lookup, thread response and announcement must
+agree. The thread must name the selected executor, checkout and sole workspace root.
+The response must name only that root's `AGENTS.md`. This cannot tell which service
+read it or what a model would see. Git metadata must match when reported. A null
+value gives `threadGit: "unreported"` and leaves only the supervisor's checkout evidence.
+
+The controller must exit cleanly on EOF with its process tree empty. The local listener
+ends with the disposable namespace. The parent checks its members immediately before
+teardown and requires the pinned tree empty afterward. This establishes forced cleanup
+only. Failure leaves the pair unconfirmed. The reported thread source can differ
+from the simulation's. This command neither loads history nor substitutes for the
+simulation's history gate.
+It supplies no staged fixture access, receipt, tool enforcement, model access,
+effective settings or release credit.
 
 **Separate live pilot for the core owner** (#2541). This pilot is deferred. No pilot run
 is requested. For reference, `node tests/worker-pilot.mjs --live` is a single-run command

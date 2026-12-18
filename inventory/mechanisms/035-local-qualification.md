@@ -6,7 +6,8 @@
   `tests/worker-context.mjs`, `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`, `tests/worker-usage-test.mjs`,
   `tests/worker-batch.mjs`, `tests/worker-fixture.mjs`, `tests/worker-batch-test.mjs`, `tests/worker-guard.mjs`,
   `tests/worker-guard-test.mjs`, `tests/worker-access.mjs`, `tests/worker-routes.mjs`,
-  `tests/worker-object.mjs`, `tests/worker-tree-test.mjs`,
+  `tests/worker-object.mjs`, `tests/worker-tree-test.mjs`, `tests/worker-scope.mjs`, `tests/worker-executor.mjs`,
+  `tests/worker-executor-test.mjs`,
   `tests/worker-envelope.mjs`, `tests/worker-transport.mjs`, `tests/worker-receipt.mjs`, `tests/worker-transport-test.mjs`:
   check the kit and optional discovery. The core entry adds Windows fixtures. A separate live pilot
   checks a synthetic model request, one fixed controller action and the receipt in a single ephemeral
@@ -49,6 +50,11 @@
   exit. Only a complete set of those observations lets the rehearsal run the
   watcher decision without scanning host processes. A final empty scope
   cannot establish voluntary restraint.
+  A separate offline Linux mode runs a native app-server and exec-server in distinct
+  private roots with isolated loopback. It verifies one direct start from fresh state,
+  the pinned checkout, executor cwd, project, instruction source, any reported Git identity,
+  status and process teardown. The listener ends with the namespace.
+  No assignment or tool action.
   The large agent-file test also uses the
   observer on runners to count reads and Git requests. *Else:* Node's process API and the installed
   Codex app-server, kept. Neither knows the core's expected results. *Bugs:* none recorded for this
