@@ -405,6 +405,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      limits: 1 JSON object of 64 KiB, 3 levels, 128 characters per fixture issue route,
      15 digits per positive issue number, 16 MiB of host state, 64 KiB and 10 seconds
      per process. hostile tests: `tests/worker-reads-test.mjs`.
+   - offline fixture file requests (`tests/worker-edits.mjs`, `tests/worker-fixture.mjs`).
+     The sole Linux controller checks the setup and the prior SHA-256 before replacing
+     existing source, test or README text. No staging or execution.
+     limits: 1 flat JSON object of 128 KiB per call, 256 ASCII path characters,
+     64 KiB per UTF-8 file or replacement and 64 hex digits per digest.
+     Synchronous local files only. No process deadline. hostile tests: `tests/worker-checkout-test.mjs`.
    - synthetic supervisor observations in offline tests (`tests/worker-batch.mjs`).
      No process list or external input. Only the simulated status leaves the controller.
      limits: 2 in-memory samples per attempt, 128 characters per scope or worker ID, a 36-character

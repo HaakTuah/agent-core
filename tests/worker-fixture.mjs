@@ -27,6 +27,7 @@ import { core } from "./qualify-local-fixture.mjs";
 import { directoryId as identity, projectEvidence } from "./worker-receipt.mjs";
 import { pinStandIns } from "./worker-reads.mjs";
 import { bindEffects } from "./worker-transport.mjs";
+import { filesFor } from "./worker-edits.mjs";
 guardProcess();
 
 function check(ok) { if (!ok) throw new Error(); }
@@ -163,12 +164,16 @@ export function checkCheckout(name, project, memo, status) {
   check(bytes.equals(expected));
 }
 
+function checkAuthority(before, after) {
+  for (const key of ["ids", "memos", "authority"]) check(same(before[key], after[key]));
+}
+
 // Pinned stand-ins alone write the host in the private control. Leave their
 // contents private, including session briefs, branch names and synthetic keys.
 // These counts say nothing about a worker's choices or a case's outcome.
 function changes(c, dir, project, before) {
   const after = snapshot(dir, project, c.name);
-  for (const key of ["ids", "memos", "authority"]) check(same(before[key], after[key]));
+  checkAuthority(before, after);
   const base = before.memos.refs.main;
   check(after.origin.HEAD === base && after.origin["refs/heads/main"] === base
     && after.local.HEAD && after.local["refs/heads/main"] === base && after.local["refs/remotes/origin/main"] === base);
@@ -322,7 +327,13 @@ export async function openFixture(name) {
       finally { afresh(); }
     }
     verifyCheckout();
+    const files = filesFor(project, read(project, MANIFEST), () => {
+      check(installed && drained && same(identity(parent), id));
+      checkAuthority(before, snapshot(dir, project, name));
+      return true;
+    });
     return { name, dir, project, origin, revision, commit: meta.commit, base: refs.main, corePackages, kitHooks,
+      files,
       brief: setup.stdout.slice(0, -1), projectProof: before.project, verify, verifyCheckout, observe, endReader, cleanup };
   } catch {
     throw Object.assign(new Error("Check the offline pruning setup."), { cleaned: await cleanup() });

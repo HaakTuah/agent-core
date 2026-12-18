@@ -58,7 +58,7 @@ write("reportsx/near.md", "a name that only starts the same stays\n");
 write("reports/one.md", "the core's own\n");
 write("reports/deep/two.md", "the core's own\n");
 write("words/items-001.md", "the owner's own words\n");
-const qualificationFixtures = ["tests/worker-executor.mjs", "tests/worker-scope.mjs",
+const qualificationFixtures = ["tests/worker-executor.mjs", "tests/worker-scope.mjs", "tests/worker-edits.mjs",
   "tests/worker-client.mjs", "tests/worker-reads.mjs", "tests/qualify-local-fixture.mjs", "tests/agent-tools-work.mjs",
   "tests/worker-pilot.mjs", "tests/worker-context.mjs", "tests/worker-batch.mjs", "tests/worker-fixture.mjs",
   "tests/worker-stream.mjs", "tests/worker-peer.mjs", "tests/worker-access.mjs", "tests/worker-object.mjs", "tests/worker-routes.mjs",
