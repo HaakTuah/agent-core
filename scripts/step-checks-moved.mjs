@@ -7,7 +7,7 @@ import { BEGIN, BLOCKS, END } from "./core-owned.mjs";
 import { atCopy } from "./core-path.mjs";
 import { linksIn, ruleFiles } from "./rule-files.mjs";
 import { copyAt } from "./workflow-calls.mjs";
-import { moved } from "./moved.mjs";
+import { movedMap, splitMove } from "./moved.mjs";
 import { shown } from "./step-checks.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
@@ -90,7 +90,8 @@ const SEP = String.raw`(?:/|\\{1,2})`;
 function namedStill(p, map) {
   // (a path spelled with "\\", as a Windows project writes one, is the same path, and so is one inside a string with each
   // backslash doubled, as C#, JSON or Python write it; #2265, point 4)
-  const found = new Map(), old = new RegExp(`core${SEP}(${Object.keys(map).map(f => f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replaceAll("/", SEP)).join("|")})(?![\\w/\\\\-])`, "gu");
+  const pattern = f => f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replaceAll("/", SEP);
+  const found = new Map(), old = new RegExp(`${pattern(copyAt(p))}(${Object.keys(map).map(pattern).join("|")})(?![\\w/\\\\-])`, "gu");
   for (const f of namers(p)) for (const m of ownText(f, p.read(f) ?? "").matchAll(old)) { const key = m[1].replace(/\\{1,2}/gu, "/"); found.set(key, [...new Set([...(found.get(key) ?? []), f])]); }
   return found;
 }
@@ -106,7 +107,7 @@ export const readsOldAlone = (p, f, copy) => f.endsWith(".json") && (p.read(f) ?
 // Where two old paths now lead to one file, the word that it is named once; and, where a file a tool takes its
 // instructions from by pulling files in (Kiro's steering, Antigravity's rules) still names an old path, that the step
 // comes before any other task, since such a session reads each rule on one line's word until then.
-const once = (found, map) => [...found.keys()].filter(a => [...found.keys()].some(b => b < a && map[b] === map[a])).map(a => `a file that named \`core/${a}\` beside the other path that now leads to \`core/${map[a]}\` names that file once`);
+const once = (found, map) => [...found.keys()].filter(a => [...found.keys()].some(b => b < a && !splitMove(map[a]) && !splitMove(map[b]) && map[b].to === map[a].to)).map(a => `a file that named \`core/${a}\` beside the other path that now leads to \`core/${map[a].to}\` names that file once`);
 
 const first = found => ([...found.values()].flat().some(f => /^\.(kiro|agents?)\//u.test(f)) ? "Before any other task, since a tool whose entry file pulls the core's files in follows no further import, and its sessions read each rule on one line's word until this is done: in" : "In");
 
@@ -114,9 +115,11 @@ const first = found => ([...found.values()].flat().some(f => /^\.(kiro|agents?)\
 // alone, and its manifest's "Paths:" line the old folders: the mend, naming each file and each path's new one; null
 // where none does.
 export function movedPaths(p) {
-  const map = moved(), found = Object.keys(map).length > 0 ? namedStill(p, map) : new Map(), said = files => files.map(f => `\`${shown(f)}\``).join(", ");
-  const apart = from => (moved.apart()[from] ?? []).map(a => `, but its "${a.lead}" is now in \`core/${a.to}\``).join("");
-  const wrong = [...found].map(([from, files]) => `\`core/${from}\` is now \`core/${map[from]}\`${map[from].endsWith("/") ? ", a file a topic: name the topic's own file" : ""}${apart(from)} (in ${said(files)})`).concat(once(found, map));
+  const map = movedMap(), found = Object.keys(map).length > 0 ? namedStill(p, map) : new Map(), said = files => files.map(f => `\`${shown(f)}\``).join(", ");
+  const split = from => map[from].also.map(to => `, also in \`core/${to}\``).join("") + map[from].apart.map(a => `, but its "${a.lead}" is now in \`core/${a.to}\``).join("");
+  const wrong = [...found].map(([from, files]) => `\`core/${from}\` is now \`core/${map[from].to}\`${map[from].to.endsWith("/") ? ", a file a topic: name the topic's own file" : ""}${split(from)} (in ${said(files)})`).concat(once(found, map));
+  if ([...found.keys()].some(f => splitMove(map[f])))
+    wrong.push('no one path replaces a split file: point each citation at the file holding its rule, keep every part of a whole reading, and under "read" give each file read at every start its own mark');
   // (the folder named alone, `core/modules` or `core/modules/`, which the move split among several: no one path is its new one)
   const folder = Object.keys(map).length > 0 ? namers(p).filter(f => FOLDER_NAMED.test(ownText(f, p.read(f) ?? ""))) : [];
   if (folder.length) wrong.push(`\`core/modules\`, the folder, is gone, its files now in \`core/roles/\`, \`core/tasks/\`, \`core/tools/\` and \`core/floor/topics/\`: name the file or the folder each mention means (in ${said(folder)})`);

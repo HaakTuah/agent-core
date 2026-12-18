@@ -10,7 +10,9 @@ import { CORE } from "./core-address.mjs";
 import { coreBeside, differences, fresh, kind, report as freshReport } from "./fresh.mjs";
 import { notes as manifestNotes } from "./manifest-reads.mjs";
 import { STEPS, configs, notDone, project, report } from "./steps.mjs";
-import { moved } from "./moved.mjs";
+import { movedMap, leadsFrom, splitMove } from "./moved.mjs";
+import { ENTRY } from "./entry-files.mjs";
+import { splitReferences } from "./leads-alone.mjs";
 import { MODULES } from "./reading.mjs";
 import { hooksAt, readCore } from "./core-path.mjs";
 import { SKILLS } from "./core-owned.mjs";
@@ -173,9 +175,23 @@ export const wordsKept = (before, after) => {
   // (a pointer's path read as one word; and a pull-in of the core's files read once where one above pulls in the same
   // file, each old path read as the file it now is, since the rules' move makes two that lead to one file one: #1248,
   // point 5. A pull-in of another file, dropped or added, still reads as words changed)
-  const map = moved(), apart = moved.apart(), now = old => map[old] && !map[old].endsWith("/") && !(apart[old]?.length) ? map[old] : old;
-  const once = text => text.split("\n").map(l => l.replace(/^(\s*(?:@|#\[\[file:)core\/)([\w./-]+)/u, (_, lead, f) => `${lead}${now(f)}`))
+  const moves = movedMap(), cache = new Map(), copy = readCore(before["core-manifest.md"]).path ?? "core/";
+  // Compare the files actually pulled in by each tool, independently of the writer and of the
+  // wording below. A target in an example supplies none of a live import's reading.
+  const pulls = (text, f) => ENTRY.map(entry => [...new Set(entry.pulls(text).flatMap(p => {
+    const name = path.posix.join(entry === ENTRY[0] ? path.posix.dirname(f) : ".", p);
+    if (!name.startsWith(copy)) return [];
+    const key = name.slice(copy.length), paths = leadsFrom(key, moves);
+    return paths.length && !moves[key].apart.length && !paths[0].endsWith("/") ? paths : [key];
+  }))].sort());
+  const once = text => text.replace(/core\/([\w./-]+)/gu, (all, key) =>
+    Object.hasOwn(moves, key) && !splitMove(moves[key]) ? "core/" + moves[key].to : all).split("\n")
     .filter((l, i, all) => !(/^\s*(?:@|#\[\[file:)core\//u.test(l) && all.indexOf(l) < i)).join("\n");
-  const words = (text, f) => (text === null || text === undefined ? null : (f === "core-manifest.md" ? modules : t => t)(once(text).replace(/core\/[\w./-]+/gu, "core/-").replace(/^Paths: .*$/mu, "Paths: -")));
-  return Object.keys({ ...before, ...after }).every(f => words(before[f], f) === words(after[f], f));
+  const words = (text, f) => (f === "core-manifest.md" ? modules : t => t)(once(text).replace(/^Paths: .*$/mu, "Paths: -"));
+  return Object.keys({ ...before, ...after }).every(f => {
+    const a = before[f], b = after[f];
+    if (a === b) return true;
+    if (a == null || b == null || JSON.stringify(pulls(a, f)) !== JSON.stringify(pulls(b, f))) return false;
+    return words(splitReferences(f, a, copy, moves, cache)(a), f) === words(b, f);
+  });
 };
