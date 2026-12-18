@@ -5,11 +5,11 @@
 // check that did not run to its end), it throws `Unwritten` before it writes anything. It never writes a word of a
 // project's rule text but a pointer's path and the manifest's module lines, nor a file with changes not yet committed
 // (`held`), nor through a link. The writers that run a check's own writer run the project's copy of it, as the steps
-// read them. Git and Node's own modules only.
+// read them. Git, Node and the installed Markdown reader for a split file's headings.
 import fs from "node:fs";
 import path from "node:path";
 import { leadsOut } from "./guards.mjs";
-import { leadsAlone } from "./leads-alone.mjs";
+import { leadsAlone, splitReferences } from "./leads-alone.mjs";
 import { OWN as OWN_HOLDERS } from "./holders-own.mjs";
 import { READ_MOST } from "./own-files.mjs";
 import { parseConfig, where as shapeAt } from "./shape.mjs";
@@ -18,7 +18,7 @@ import { NOTED } from "./copies-kit.mjs";
 import { atCopy } from "./core-path.mjs";
 import { runCopy } from "./copy-runs.mjs";
 import { MOVED_GLOB, MOVED_GLOBS, namers, partCut, readsOldAlone, sure } from "./step-checks-moved.mjs";
-import { moved, movedFiles } from "./moved.mjs";
+import { movedMap, movedFiles, splitMove } from "./moved.mjs";
 import { rewritten } from "./step-checks-modules.mjs";
 import { MANIFEST, pinsOnly } from "./sync-pins.mjs";
 import { plain, shown } from "./step-checks.mjs";
@@ -223,7 +223,7 @@ export function writeBreaks(p, busy) {
 // config that reads the old folder alone given the new folders' patterns beside it; the size marks' "read"
 // (marksMoved); and the manifest's "Paths:" line, where it is word for word the one the starter kit of releases 1 to 5
 // wrote, written as the kit writes it now. Each path is written on its own (#1248, point 5): one whose move is no exact
-// one (a rule of its file stands elsewhere since and the line does not name that rule by its lead) is left as it stands
+// one (a split without a definite title or whole-file import, see leads-alone.mjs) is left as it stands
 // for the step's mend, and so is a "Paths:" line of the project's own words. Never written: the core's part, the one
 // process's, or a file whose part cannot be told apart; nor a file the writer cannot tell is the project's own (sure).
 export const OLD_PATHS = "Paths: in the core's files, one into floor/, modules/, scripts/, setup/ or archive/ is under core/; any other is ours.";
@@ -231,13 +231,16 @@ const quoted = f => f.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 // The old paths of `map` as a pattern: `core/<old>` alone, never inside a longer name (`hardcore/`, `<old>.bak`).
 export const oldPathsIn = (map, sep = "/") => Object.keys(map).length ? new RegExp(`(?<![\\w-])core${quoted(sep)}(${Object.keys(map).map(k => quoted(k).replaceAll("/", quoted(sep))).join("|")})(?![\\w${quoted(sep)}-]|\\.\\w)`, "gu") : null;
 export function writeMoved(p, busy) {
-  const map = moved(), copy = copyAt(p), writes = [];
+  const moves = movedMap(), copy = copyAt(p), writes = [], cache = new Map();
+  const map = Object.fromEntries(Object.entries(moves).filter(([, e]) => !splitMove(e)).map(([k, e]) => [k, e.to]));
   const oldPath = oldPathsIn(map);
   let marks = null;
   try { marks = marksConfig(p); } catch { /* (marks whose path cannot be read are read as any other file) */ }
   for (const f of sure(p, namers(p))) {
-    const text = p.read(f) ?? "", c = partCut(f, text), own = t => movedIn(f === marks ? marksMoved(t) : t, map, oldPath, c?.[1]?.split("\n").map(l => l.replace(/\r$/u, "")), f);
+    const text = p.read(f) ?? "", c = partCut(f, text);
     if (!c) continue;
+    const split = splitReferences(f, text, copy, moves, cache);
+    const own = t => movedIn(f === marks ? marksMoved(t) : split(t), map, oldPath, c[1]?.split("\n").map(l => l.replace(/\r$/u, "")), f);
     let next = c.length === 3 ? `${own(c[0])}${c[1]}${own(c[2])}` : own(text);
     if (oldPath && readsOldAlone(p, f, copy)) next = next.split(atCopy(MOVED_GLOB, copy)).join(atCopy(`${MOVED_GLOB}, ${MOVED_GLOBS}`, copy));
     if (next !== text) writes.push([f, next]);
@@ -249,20 +252,17 @@ export function writeMoved(p, busy) {
 }
 
 // A file's text with each old path it names written as the file it now is (or its folder), where its move is an exact
-// one; a rule that left its file named with its lead, `core/<old>`, "<lead>", as the step words it, named where it
-// stands now; and a pull-in (an import, Kiro's `#[[file:`) this writes into one that a line above, or the core's part
+// one, and a pull-in (an import, Kiro's `#[[file:`) this writes into one that a line above, or the core's part
 // (`part`, its lines), already makes left out.
 function movedIn(text, map, oldPath, part = [], f = "") {
   if (!oldPath) return text;
-  const apart = moved.apart(), exact = old => !(apart[old]?.length);
-  const led = Object.entries(apart).reduce((t, [old, parts]) => parts.reduce((u, a) => u.split(`\`core/${old}\`, "${a.lead}"`).join(`\`core/${a.to}\`, "${a.lead}"`), t), text);
   const write = sep => (all, old, at, whole) => {
     const key = old.split(sep).join("/");
-    return exact(key) && (sep === "/" ? !map[key].endsWith("/") || leadsAlone(f, whole, at, all.length) : !map[key].endsWith("/")) ? `core${sep}${map[key].replaceAll("/", sep)}` : all;
+    return !map[key].endsWith("/") || (sep === "/" && leadsAlone(f, whole, at, all.length)) ? `core${sep}${map[key].replaceAll("/", sep)}` : all;
   };
   // (a path spelled with "\\", as a Windows project writes one, is written with "\\", and one inside a string with each
   // backslash doubled, as C#, JSON or Python write it, with each doubled; #2265, point 4)
-  const next = led.replace(oldPath, write("/")).replace(oldPathsIn(map, "\\\\"), write("\\\\")).replace(oldPathsIn(map, "\\"), write("\\"));
+  const next = text.replace(oldPath, write("/")).replace(oldPathsIn(map, "\\\\"), write("\\\\")).replace(oldPathsIn(map, "\\"), write("\\"));
   if (next === text) return text;
   const was = text.split("\n"), now = next.split("\n").map((l, i) => (was[i] === l ? l : onceInLine(l)));
   const twice = (l, i) => (now.indexOf(l) < i && !(was[i] === l && was.indexOf(l) < i)) || (was[i] !== l && part.includes(l.replace(/\r$/u, "")));

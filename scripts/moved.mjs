@@ -29,11 +29,13 @@ export function movedOf(text) {
     also: list(e.also).filter(isPath),
   }]));
 }
+// A single destination can replace the old path. A split needs the particular reference.
+export const splitMove = move => move.apart.length > 0 || move.also.length > 0;
 // Old path to new: { "<old>": "<new>" }.
 export const moved = (core = HERE) => Object.fromEntries(Object.entries(movedMap(core)).map(([old, e]) => [old, e.to]));
-// Each old path to the file the sync can name under the size marks' "read", or null where a folder or a rule
-// standing apart leaves the choice of files to the project (#2566).
-export const movedFiles = (core = HERE) => new Map(Object.entries(movedMap(core)).map(([old, { to, apart }]) => [old, to.endsWith("/") || apart.length ? null : to]));
+// Each old path to the file the sync can name under the size marks' "read", or null where a folder or a split
+// across files leaves the choice of files to the project (#2566).
+export const movedFiles = (core = HERE) => new Map(Object.entries(movedMap(core)).map(([old, move]) => [old, move.to.endsWith("/") || splitMove(move) ? null : move.to]));
 // What stands elsewhere than the rest of an old path's file, by its lead: { old path: [{ lead, to }] }.
 moved.apart = (core = HERE) => Object.fromEntries(Object.entries(movedMap(core)).map(([old, e]) => [old, e.apart]).filter(([, parts]) => parts.length));
 // The modules that left modules/, by their old name, each to the path its text went to: { "<name>.md": path }, which

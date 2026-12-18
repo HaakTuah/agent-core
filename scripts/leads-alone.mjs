@@ -6,6 +6,15 @@
 // to its every file, so each is left for the step's mend (#1361, point 8). The test is the writer's own and wider than
 // the pointers check's joining (scripts/pointers.mjs): where it errs, a path is left for the mend. The size marks keep
 // their own guard: a mark of a folder means nothing (marksMoved).
+import path from "node:path";
+import { anchorsOf, markdownNow, plain, pointersIn, sectionIn } from "./markdown.mjs";
+import { MIB } from "./own-read.mjs";
+import { installed } from "./packages.mjs";
+import { withHidden } from "./hidden.mjs";
+import { HERE } from "./step-checks.mjs";
+import { leadsFrom, splitMove } from "./moved.mjs";
+import { ENTRY } from "./entry-files.mjs";
+
 const CITES = /["“”]|\b(?:rules?|points?|sections?|steps?|parts?)\s+\d|^['’]s\b/iu;
 const FENCE = /^ {0,3}(?:```|~~~)/gmu, BREAK = /\n\s*\n|\n\s*(?:[-*+]|\d+[.)])\s|[.!?;](?=\s)/gu;
 export function leadsAlone(file, text, at, length) {
@@ -14,4 +23,70 @@ export function leadsAlone(file, text, at, length) {
   const before = text.slice(Math.max(0, at - 201), at - 1), after = text.slice(at + length + 1, at + length + 201);
   const from = [...before.matchAll(BREAK)].at(-1), to = after.search(BREAK);
   return !CITES.test(from ? before.slice(from.index + from[0].length) : before) && !CITES.test(to < 0 ? after : after.slice(0, to));
+}
+
+// A split file has no single replacement. Match titles as the pointer check does, consulting only the
+// copy's own files. An explicit exception in moved.json settles its title even without the Markdown package.
+// Where two files could hold a title, or one of the candidates cannot be read, leave it for the step's mend.
+function titled(move, title, cache) {
+  const apart = move.apart.filter(a => plain(a.lead) === title);
+  if (apart.length) return apart.length === 1 ? apart[0].to : null;
+  const found = [];
+  for (const file of [move.to, ...move.also]) {
+    if (!cache.has(file)) {
+      const text = withHidden(HERE, file);
+      cache.set(file, text === null || !installed("marked") ? null : anchorsOf(markdownNow(text)));
+    }
+    const anchors = cache.get(file);
+    if (!anchors) return null;
+    if (sectionIn(anchors, title)) found.push(file);
+  }
+  return found.length === 1 ? found[0] : null;
+}
+
+// Only a stand-alone whole-file import takes in every part. A line range, link, script argument or
+// bare path needs a choice. Never turn a single rule standing apart into a whole new role's reading.
+export function splitReferences(file, text, copy, moves, cache) {
+  // Keep to the entry and pointer readers' own limit when matching an entire file.
+  if (text.length > MIB) return t => t;
+  const old = Object.keys(moves).filter(k => splitMove(moves[k]) && text.includes(copy + k));
+  if (!old.length || Buffer.byteLength(text) > MIB) return t => t;
+  const imports = new Map(), lines = new Set();
+  for (const entry of /\.(?:md|mdc|markdown)$/iu.test(file) ? ENTRY : []) {
+    // Only live imports count. A target in a fenced example or an HTML comment is no substitute.
+    const pulled = entry.pulls(text);
+    for (const target of pulled) lines.add(entry.line(target));
+    const name = f => entry === ENTRY[0] ? path.posix.relative(path.posix.dirname(file), copy + f) : copy + f;
+    for (const k of old) {
+      if (moves[k].apart.length) continue;
+      const before = name(k), line = entry.line(before);
+      const count = pulled.filter(p => p === before).length;
+      // If an example and a live import have the same spelling, leave both to the mend.
+      if (count && text.split("\n").filter(t => t === line).length === count)
+        imports.set(line, leadsFrom(k, moves).map(f => entry.line(name(f))));
+    }
+  }
+  return part => {
+    const pieces = [];
+    let at = 0;
+    for (const group of pointersIn(part)) {
+      const ref = group.find(a => a.file), titles = group.filter(a => a.title);
+      if (!ref || titles.length !== 1 || !ref.file.startsWith(copy)) continue;
+      if (group.some((a, i) => a.points && group[i - 1] !== titles[0])) continue;
+      const k = ref.file.slice(copy.length);
+      if (!old.includes(k)) continue;
+      const to = titled(moves[k], titles[0].title, cache);
+      if (!to) continue;
+      pieces.push(part.slice(at, ref.start + 1), copy + to);
+      at = ref.end - 1;
+    }
+    pieces.push(part.slice(at));
+    return pieces.join("").split("\n").flatMap(line => {
+      const targets = imports.get(line);
+      if (!targets) return [line];
+      const add = targets.filter(t => !lines.has(t));
+      for (const t of add) lines.add(t);
+      return add;
+    }).join("\n");
+  };
 }

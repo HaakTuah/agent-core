@@ -15,7 +15,7 @@
 //                                                       readMarkdown(text) -> { heads: [{ level, i, text }],
 //                                                       bolds: [{ i, text }], blocks: [{ i, text }],
 //                                                       codes: [{ i, n }], tables: [{ i, n }] }
-import { load } from "./packages.mjs";
+import { load, loadSync } from "./packages.mjs";
 
 // The reader, once the package is loaded: where it is used, never on import (packages.mjs).
 export async function markdownReader() {
@@ -140,4 +140,57 @@ function bolds(out, block, line) {
     }
   };
   go(block.tokens);
+}
+
+// The pointer check and the sync writer use the same titles, title prefixes and groups of references.
+// The synchronous writer reads only the destinations of a split and only when a title needs resolving.
+export const markdownNow = text => read(text, loadSync("marked").Lexer);
+export const plain = s => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
+export const anchorsOf = md => [...md.heads.map(h => ({ title: plain(h.text), level: h.level, from: h.i })), ...md.bolds.map(b => ({ title: plain(b.text.replace(/[.:,]$/u, "")), level: 9, from: b.i }))]
+  .sort((a, b) => a.from - b.from || a.level - b.level);
+// "Reviews" leads to "Reviews: only a 10 passes", "Status" to "Status (3 November 2026): ...".
+export const sectionIn = (anchors, title) => anchors.find(a => a.title === title || /^[:,( ]/.test(a.title.slice(title.length)) && a.title.startsWith(title));
+
+// The atoms of a block (a paragraph or a list item, its lines joined): files, quoted titles and numbered points.
+// (a range written backwards is kept as written, so it leads nowhere and is named)
+// (an archive item keyed by its issue, "#744" or "#733.1", and a range with one in it, are kept as written, as is a range
+// wider than WIDEST, so each leads nowhere and is named, never read as nothing or built whole)
+const WIDEST = 1000;
+const numbers = text => text.split(/, | and | or /).flatMap(s => s.includes('#') ? [s] : s.includes(' to ') ? (([a, b]) => b < a || b - a >= WIDEST ? [s] : Array.from({ length: b - a + 1 }, (_, k) => a + k))(s.split(' to ').map(Number)) : [Number(s)]);
+export const pathForm = n => /^[\w.@-]*[\w-]\/|^[\w./-]+\.(md|js|json|sh|css|html|yml|txt)$|\/$/.test(n) && !/[<>*]/.test(n) && !n.startsWith('@');
+export function atoms(text) {
+  const out = [];
+  const re = /\b[Ff]loor (rules?) (\d+(?:(?:, | and | to | or )\d+)*)\b|\b[Cc]ore archive ((?:#\d+(?:\.\d+)?|\d+)(?:(?:, | and | to | or )(?:#\d+(?:\.\d+)?|\d+))*)\b|`([^`\s]+)`|"([A-Z][^"]{1,60})"|“([A-Z][^”]{1,60})”|\b(rules?|points?) (\d+(?:(?:, | and | to | or )\d+)*)\b/g;
+  for (const m0 of text.matchAll(re)) {
+    const at = { start: m0.index, end: m0.index + m0[0].length };
+    if (m0[2] !== undefined) { out.push({ ...at, floor: numbers(m0[2]), word: `floor ${m0[1]}` }); continue; }
+    if (m0[3] !== undefined) { out.push({ ...at, archive: numbers(m0[3]) }); continue; }
+    const m = [m0[0], m0[4], m0[5], m0[6], m0[7], m0[8]];
+    if (m[1] !== undefined) {
+      // a package's name, such as `@types/node`, is no path
+      if (!pathForm(m[1])) continue;
+      out.push({ ...at, file: m[1] });
+    } else if (m[2] || m[3]) out.push({ ...at, title: plain(m[2] || m[3]) });
+    else {
+      out.push({ ...at, points: numbers(m[5]), word: m[4] });
+    }
+  }
+  return out;
+}
+const GLUE = /^(\s*,\s*|,?\s+and\s+|,?\s+in\s+|\s+of\s+|\s*\(\s*|\s*,\s*in\s+)$/;
+
+export function pointersIn(text, all = atoms(text)) {
+  const list = all.filter(x => !x.floor && !x.archive);
+  // join atoms into pointers
+  const groups = [];
+  list.forEach((a, k) => {
+    const prev = list[k - 1], next = list[k + 1];
+    // "A" in `x` and "B" in `y`: a title followed by its own file starts a pointer of its own once the one before
+    // has a file ("A", point 4, and "B" in `x` names both in `x`)
+    const ownFile = a.title && next && next.file && /^,?\s+in\s+$/.test(text.slice(a.end, next.start))
+      && groups.length && groups[groups.length - 1].some(x => x.file);
+    if (prev && !ownFile && GLUE.test(text.slice(prev.end, a.start)) && !(a.file && groups[groups.length - 1].some(x => x.file))) groups[groups.length - 1].push(a);
+    else groups.push([a]);
+  });
+  return groups;
 }

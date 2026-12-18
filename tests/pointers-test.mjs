@@ -145,6 +145,9 @@ r = run(left({ ...cites("As `core/modules/git.md`, \"Push after every commit\", 
 const said = r.out.split("\n").filter(l => /path the core's rules left/.test(l));
 ok(r.code === 0 && said.some(l => /^note AGENTS\.md:\d+: `core\/modules\/git\.md` leads to a path the core's rules left, now core\/roles\/shared\/work-flow\.md \(the sync's step writes it so, so it fails nothing/.test(l)) && said.some(l => /`core\/floor\/topics\.md` .* now core\/floor\/topics\//.test(l)),
   "a pointer to a path the rules left leads to the section or the point where it now stands, in the file the map names, a folder's own files or one that took a part of it, and a rule it says went elsewhere is found there, its numbered points too, each noted with its new path and failing nothing", r.out);
+ok(said.some(l => l.includes("core/modules/choices.md") && l.includes("core/tasks/moves.md") && !l.includes("writes it so"))
+  && said.some(l => l.includes("core/modules/roles.md") && l.includes("core/roles/orchestrator.md")),
+  "a split names the alternatives without promising an automatic rename", said.join("\n"));
 r = run({ ...cites("As `core/modules/git.md`, \"Push once\", says, with `core/modules/git.md`, point 3, and `core/modules/roles.md`, point 9."), ...MOVED });
 ok(r.code === 1 && /"push once" is no heading or bold lead-in/i.test(r.out) && /point 3: no such numbered point/.test(r.out) && /point 9: no such numbered point/.test(r.out), "and one that stands in neither place still fails, named");
 r = run({ ...FILES, ...MOVED, "AGENTS.md": `${FILES["AGENTS.md"]}\nAs [the flow](core/modules/git.md) says.\n`, "CLAUDE.md": "# Claude\n\n@AGENTS.md\n@core/modules/claude.md\n", "README.md": "# A project\n\nIts flow: `core/modules/git.md`.\n" });

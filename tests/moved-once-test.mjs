@@ -6,9 +6,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { gitSync } from "../scripts/git-entry.mjs";
-import { kitIn } from "../scripts/steps-kit.mjs";
+import { kitIn, wordsKept } from "../scripts/steps-kit.mjs";
 import { project } from "../scripts/steps.mjs";
 import { writeMoved } from "../scripts/step-writers.mjs";
+import { startCounted } from "../scripts/step-marks-start.mjs";
 import { movedPaths } from "../scripts/step-checks-moved.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
@@ -46,6 +47,52 @@ ok(read("scripts/read.ps1") === "Get-Content core\\roles\\shared\\work-flow.md, 
   "a path spelled with a backslash is written with one, and named once where two became one", read("scripts/read.ps1"));
 const after = movedPaths(project(dir)) ?? "";
 ok(!/core[/\\]modules[/\\]\w/u.test(after) && !after.includes("the folder, is gone"), "no old module path is left named after the write", after);
+// The old tests module held rules now in each of these three files.
+const oldTests = "core/modules/tests.md", destinations = ["core/tasks/tests.md", "core/tasks/test-runs.md", "core/tasks/test-writing.md"];
+const titles = [
+  'See "A new test says what it guards" in `core/modules/tests.md`.',
+  'See `core/modules/tests.md`, "Each test is measured".',
+  'See `core/modules/tests.md` ("A pull request runs the tests its change can reach").',
+  'See "The builders" in `core/modules/roles.md`.', "",
+];
+put("notes/split.md", titles.join("\n"));
+put("notes/reference.txt", 'See `core/modules/roles.md`, "The builders".\n');
+const agents = read("AGENTS.md"), imports = { "AGENTS.md": `@${oldTests}\n@${oldTests}\n`, ".kiro/steering/own.md": `#[[file:${oldTests}]]\n` };
+for (const [file, text] of Object.entries(imports)) put(file, text);
+writeMoved(project(dir), new Set());
+const expected = { "AGENTS.md": destinations.map(f => `@${f}\n`).join(""), ".kiro/steering/own.md": destinations.map(f => `#[[file:${f}]]\n`).join("") };
+const cited = [...destinations].reverse().map((f, i) => titles[i].replace(oldTests, f));
+ok(read("notes/split.md") === [...cited, 'See "The builders" in `core/roles/orchestrator.md`.', ""].join("\n")
+  && read("notes/reference.txt") === 'See `core/roles/orchestrator.md`, "The builders".\n',
+  "an unambiguous title names the file that holds it, on either side of the path and in the original or a split file", read("notes/split.md"));
+ok(Object.keys(expected).every(f => read(f) === expected[f]) && !movedPaths(project(dir)) && !writeMoved(project(dir), new Set()).length,
+  "whole imports cover all parts once, the step is done and a repeat writes nothing", read("AGENTS.md"));
+ok(wordsKept(imports, expected) && !wordsKept(imports, { ...expected, "AGENTS.md": "@core/tasks/tests.md\n" }),
+  "a writer that imports only the primary file has lost part of the reading");
+const sample = "\n~~~\n@core/tasks/test-writing.md\n~~~\n";
+put("AGENTS.md", `@${oldTests}\n${sample}` + agents.replace("@core/floor/security.md", "@core/tasks/tests.md"));
+writeMoved(project(dir), new Set());
+ok(read("AGENTS.md") === "@core/tasks/test-runs.md\n@core/tasks/test-writing.md\n" + sample + agents.replace("@core/floor/security.md", "@core/tasks/tests.md"),
+  "the core's part supplies one destination, a fenced example supplies none", read("AGENTS.md"));
+const unsure = [
+  "Read `core/modules/tests.md` when needed.", 'See `core/modules/tests.md`, "A test".',
+  'See `core/modules/tests.md`, "Each test is measured" and "A new test says what it guards".',
+  'See `core/modules/tests.md`, "Unknown title".', "@core/modules/roles.md", "#[[file:core/modules/tests.md:1-2]]", "",
+].join("\n");
+put("AGENTS.md", agents + unsure);
+const marks = read("checks/sizes.json");
+put("checks/sizes.json", JSON.stringify({ ...JSON.parse(marks), read: { [oldTests]: 111, [destinations[0]]: 222 } }));
+writeMoved(project(dir), new Set());
+const left = movedPaths(project(dir)) ?? "", kept = JSON.parse(read("checks/sizes.json")).read;
+ok(read("AGENTS.md") === agents + unsure && destinations.every(f => left.includes(f)) && left.includes("core/roles/orchestrator.md"),
+  "unresolved references remain open and the mend names every destination", left);
+ok(kept[oldTests] === 111 && kept[destinations[0]] === 222 && left.includes("checks/sizes.json"),
+  "a split mark cannot be merged into the primary file's mark", JSON.stringify(kept));
+put("AGENTS.md", agents.replace("@core/floor/security.md", "@core/tasks/tests.md"));
+put("checks/sizes.json", JSON.stringify({ ...JSON.parse(marks), read: { ...JSON.parse(marks).read, [oldTests]: 111 } }));
+ok(startCounted(project(dir))?.includes(destinations[0]), "the start's check cannot count a split mark towards a specific import");
+put("AGENTS.md", agents);
+put("checks/sizes.json", marks);
 put("notes/folder.md", "The files of `core/modules/` and of \"core/modules\" hold rules; `core/modules/*.md` is a glob.\n");
 gitSync(["add", "-A"], { cwd: dir });
 ok(movedPaths(project(dir))?.includes("`core/modules`, the folder, is gone") && movedPaths(project(dir)).includes("`notes/folder.md`"), "the folder named alone, which no one path replaces, is named in the mend and left as it stands", movedPaths(project(dir)) ?? "");

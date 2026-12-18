@@ -6,7 +6,7 @@ import { marksConfig } from "./check-configs.mjs";
 import { BLOCKS } from "./core-owned.mjs";
 import { pulledIn } from "./kit-files.mjs";
 import { cut } from "./step-checks-moved.mjs";
-import { moved } from "./moved.mjs";
+import { movedFiles } from "./moved.mjs";
 import { copyAt } from "./workflow-calls.mjs";
 import { marksWritten } from "./step-writers.mjs";
 import { shown } from "./step-checks.mjs";
@@ -20,8 +20,11 @@ function uncounted(p) {
   let json = null;
   try { json = JSON.parse(text ?? "null"); } catch { /* (read below as not in the check's form) */ }
   if (!json?.read || typeof json.read !== "object" || Array.isArray(json.read) || !Number.isInteger(json.each)) throw new Error(`\`${shown(marks)}\` is no regular file the reading-size check reads, holding "each" and "read"`);
-  const files = new Set(p.files), map = moved(), copy = copyAt(p), parts = BLOCKS.map(f => partOf(p.read(f) ?? "", copy, f));
-  const named = new Set(Object.keys(json.read).flatMap(f => [f, ...(f.startsWith(copy) && map[f.slice(copy.length)] ? [`${copy}${map[f.slice(copy.length)]}`] : [])]));
+  const files = new Set(p.files), map = movedFiles(), copy = copyAt(p), parts = BLOCKS.map(f => partOf(p.read(f) ?? "", copy, f));
+  const named = new Set(Object.keys(json.read).flatMap(f => {
+    const to = f.startsWith(copy) && map.get(f.slice(copy.length));
+    return to ? [f, copy + to] : [f];
+  }));
   return { marks, json, missing: [...new Set(pulledIn(parts))].filter(f => files.has(f) && p.safe(f) && !named.has(f)) };
 }
 

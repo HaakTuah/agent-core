@@ -47,7 +47,7 @@ import { corePath, projectAt } from "./core-path.mjs";
 import { ownText } from "./own-read.mjs";
 import { logged, loggedAlone, opener } from "./guards.mjs";
 import { checkRules, trackedFolders } from "./links.mjs";
-import { markdownReader } from "./markdown.mjs";
+import { anchorsOf, atoms, markdownReader, pathForm, plain, pointersIn, sectionIn } from "./markdown.mjs";
 import { DEEPEST, LIST, SEARCHED, brokenNames, listOf, nameKey } from "./names.mjs";
 import { didNotRun, installed } from "./packages.mjs";
 import { placeAt, readAt, ruleFiles, toolFiles } from "./rule-files.mjs";
@@ -144,7 +144,6 @@ for (const rf of RULES.filter(f => !AT && tracked.includes(f) && !ALONE.has(f) &
 }
 if (process.exitCode) process.exit(1);
 const files = new Set(tracked), dirs = trackedFolders(files);
-const plain = s => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
 const FLOOR = tracked.filter(f => f.startsWith(`${HOME}floor/`) && f.endsWith(".md"));
 const ITEMS = tracked.filter(f => new RegExp(`^${HOME}archive/instructions/(?:items-\\d+|issue-\\d+(?:\\.\\d+)?)\\.md$`).test(f));
 
@@ -162,15 +161,12 @@ function parse(file) {
   // (a file nested deeper than the lexer can follow, thousands of quotes or lists, fails, saying so, never in silence)
   try { md = readMarkdown(whole); } catch (e) { console.error(ownMend`FAIL: ${logged(`${file} could not be read as Markdown (${e.message})`)}. Mend: nest its quotes and lists less deep`); process.exit(1); }
   const heads = md.heads.map(h => ({ level: h.level, i: h.i }));
-  const anchors = [...md.heads.map(h => ({ title: plain(h.text), level: h.level, from: h.i })), ...md.bolds.map(b => ({ title: plain(b.text.replace(/[.:,]$/u, "")), level: 9, from: b.i }))]
-    .sort((a, b) => a.from - b.from || a.level - b.level);
+  const anchors = anchorsOf(md);
   for (const a of anchors) a.to = (heads.find(h => h.i > a.from && h.level <= a.level) || { i: lines.length }).i;
   const p = { lines, anchors, heads, blocks: md.blocks };
   parsed.set(file, p);
   return p;
 }
-// "Reviews" leads to "Reviews: only a 10 passes", "Status" to "Status (3 November 2026): ...".
-const sectionIn = (file, title) => parse(file).anchors.find(a => a.title === title || /^[:,( ]/.test(a.title.slice(title.length)) && a.title.startsWith(title));
 // A path the core's rules left (moved.mjs; no file stands there since release 10, #2472), as the key of its map: one
 // in the copy, or, alone, the own name of only one such path. A pointer to one leads where the map says its rules
 // went: for a rule it names apart, the file that rule went to; for any other, the file the rest went to and those that
@@ -184,7 +180,7 @@ function leftKey(n) {
   const alike = p.includes("/") ? [] : Object.keys(MOVED).filter(o => posix.basename(o) === p);
   return alike.length === 1 ? alike[0] : null;
 }
-const leftTo = n => { const k = leftKey(n); return k === null ? null : `${HOME}${MOVED[k].to}`; };
+const leftTo = n => { const k = leftKey(n); return k === null ? null : leadsFrom(k, MOVED).map(f => HOME + f); };
 function standsIn(file, title) {
   const k = leftKey(file);
   if (k === null) return [file];
@@ -192,39 +188,20 @@ function standsIn(file, title) {
   const to = apart.length ? apart : title === undefined ? leadsFrom(k, MOVED) : [e.to, ...e.also];
   return to.flatMap(t => (t.endsWith("/") ? tracked.filter(f => f.startsWith(HOME + t) && f.endsWith(".md") && !f.slice((HOME + t).length).includes("/")) : tracked.filter(f => f === HOME + t)));
 }
-const section = (file, title) => { for (const at of standsIn(file, title)) { const a = sectionIn(at, title); if (a) return { ...a, file: at }; } return undefined; };
-const left = [], leftFound = (said, to) => (CORE ? broken : left).push(CORE ? ownMend`${said} leads to a path the core's rules left. Mend: point it at ${to}` : `${said} leads to a path the core's rules left, now ${to}`);
+const section = (file, title) => { for (const at of standsIn(file, title)) { const a = sectionIn(parse(at).anchors, title); if (a) return { ...a, file: at }; } return undefined; };
+const left = [], split = [];
+function leftFound(said, paths) {
+  const to = paths.join(", ");
+  if (paths.length > 1) {
+    const note = `${said} leads to a path the core's rules left, now split among ${to}`;
+    (CORE ? broken : split).push(ownMend`${note}. Mend: name the file holding each rule and keep every part of a whole reading`);
+    return;
+  }
+  (CORE ? broken : left).push(CORE ? ownMend`${said} leads to a path the core's rules left. Mend: point it at ${to}` : `${said} leads to a path the core's rules left, now ${to}`);
+}
 // (a floor rule is found by its bold number at a line's start, "**3.", in any of the floor's files; a list item is none)
 const hasRule = n => FLOOR.some(f => parse(f).lines.some(l => l.startsWith(`**${n}. `)));
 const hasPoint = (file, from, to, n) => parse(file).lines.slice(from, to).some(l => new RegExp(`^\\s*(\\*\\*)?${n}\\.\\s`).test(l));
-
-// The atoms of a block (a paragraph or a list item, its lines joined): files, quoted titles and numbered points.
-// (a range written backwards is kept as written, so it leads nowhere and is named)
-// (an archive item keyed by its issue, "#744" or "#733.1", and a range with one in it, are kept as written, as is a range
-// wider than WIDEST, so each leads nowhere and is named, never read as nothing or built whole)
-const WIDEST = 1000;
-const numbers = text => text.split(/, | and | or /).flatMap(s => s.includes('#') ? [s] : s.includes(' to ') ? (([a, b]) => b < a || b - a >= WIDEST ? [s] : Array.from({ length: b - a + 1 }, (_, k) => a + k))(s.split(' to ').map(Number)) : [Number(s)]);
-const pathForm = n => /^[\w.@-]*[\w-]\/|^[\w./-]+\.(md|js|json|sh|css|html|yml|txt)$|\/$/.test(n) && !/[<>*]/.test(n) && !n.startsWith('@');
-function atoms(text) {
-  const out = [];
-  const re = /\b[Ff]loor (rules?) (\d+(?:(?:, | and | to | or )\d+)*)\b|\b[Cc]ore archive ((?:#\d+(?:\.\d+)?|\d+)(?:(?:, | and | to | or )(?:#\d+(?:\.\d+)?|\d+))*)\b|`([^`\s]+)`|"([A-Z][^"]{1,60})"|“([A-Z][^”]{1,60})”|\b(rules?|points?) (\d+(?:(?:, | and | to | or )\d+)*)\b/g;
-  for (const m0 of text.matchAll(re)) {
-    const at = { start: m0.index, end: m0.index + m0[0].length };
-    if (m0[2] !== undefined) { out.push({ ...at, floor: numbers(m0[2]), word: `floor ${m0[1]}` }); continue; }
-    if (m0[3] !== undefined) { out.push({ ...at, archive: numbers(m0[3]) }); continue; }
-    const m = [m0[0], m0[4], m0[5], m0[6], m0[7], m0[8]];
-    if (m[1] !== undefined) {
-      // a package's name, such as `@types/node`, is no path
-      if (!pathForm(m[1])) continue;
-      out.push({ ...at, file: m[1] });
-    } else if (m[2] || m[3]) out.push({ ...at, title: plain(m[2] || m[3]) });
-    else {
-      out.push({ ...at, points: numbers(m[5]), word: m[4] });
-    }
-  }
-  return out;
-}
-const GLUE = /^(\s*,\s*|,?\s+and\s+|,?\s+in\s+|\s+of\s+|\s*\(\s*|\s*,\s*in\s+)$/;
 
 const broken = [], unread = [], notFound = [], quotes = [];
 // the Markdown files the rule files name, where a quote with no file named is looked for
@@ -239,7 +216,7 @@ let tool = null;
 if (LYCHEE) {
   // (the pull request's base, whose tree links.mjs reads only where lychee finds a broken link)
   const base = CORE ? "" : baseCommit();
-  tool = checkRules({ program: LYCHEE, rules: RULES, tracked: files, folders: dirs, text, base, left: leftTo });
+  tool = checkRules({ program: LYCHEE, rules: RULES, tracked: files, folders: dirs, text, base, left: n => leftTo(n)?.join(", ") ?? null });
   if (tool.unread) console.log(`${opener("warning")}${logged(ownMend`The pointer check could not run lychee on the rule files (${tool.unread}), so their links were read by the core's own reading alone. Mend: run this job again; if it fails again, file it as a fault`)}`);
   else { for (const f of tool.read) byTool.add(f); count += tool.count; }
 } else if (!AT) console.log(opener("warning") + ownMend`The pointer check did not run lychee: it was not fetched here, which only the job's set-up step does (core/scripts/lychee.sh), so the rule files' links were read by the core's own reading alone, which reads no heading after \"#\". Mend: none in a session; the pull request's checks run it`);
@@ -284,19 +261,7 @@ for (const rf of RULES) {
         else if (missing.length) (CORE ? broken : notFound).push(`${where}: core archive ${missing.join(', ')}: no such item in the archive`);
       }
     }
-    const list = all.filter(x => !x.floor && !x.archive);
-    // join atoms into pointers
-    const groups = [];
-    list.forEach((a, k) => {
-      const prev = list[k - 1], next = list[k + 1];
-      // "A" in `x` and "B" in `y`: a title followed by its own file starts a pointer of its own once the one before
-      // has a file ("A", point 4, and "B" in `x` names both in `x`)
-      const ownFile = a.title && next && next.file && /^,?\s+in\s+$/.test(b.text.slice(a.end, next.start))
-        && groups.length && groups[groups.length - 1].some(x => x.file);
-      if (prev && !ownFile && GLUE.test(b.text.slice(prev.end, a.start)) && !(a.file && groups[groups.length - 1].some(x => x.file))) groups[groups.length - 1].push(a);
-      else groups.push([a]);
-    });
-    for (const g of groups) {
+    for (const g of pointersIn(b.text, all)) {
       const where = `${rf}:${b.i + 1}`, f = g.find(a => a.file);
       const titles = g.filter(a => a.title), nums = g.filter(a => a.points);
       let file = rf;
@@ -313,7 +278,7 @@ for (const rf of RULES) {
         const same = files.has(p) || dirs.has(p + '/') || p.includes('/') ? [] : tracked.filter(t => t.endsWith('/' + p)), gone = leftKey(p);
         // (a bare name that tracked files share is unread, as before, never taken for an old path of that name)
         if (!files.has(p) && !dirs.has(p + '/') && !same.length && gone !== null) {
-          leftFound(`${where}: \`${f.file}\``, `${HOME}${MOVED[gone].to}`);
+          leftFound(`${where}: \`${f.file}\``, leftTo(p));
           if (CORE || (!titles.length && !nums.length)) continue;
           file = `${HOME}${gone}`;
         } else {
@@ -424,6 +389,7 @@ broken.push(...(tool?.fails ?? []));
 for (const u of new Set(unread)) console.log(`note ${logged(u)}`);
 // (in a project, a floor rule or an archive item that is not there is listed apart, read but found nowhere)
 for (const u of new Set(notFound)) console.log(`note ${logged(u)} (read, and not found: listed, not failed, in a project)`);
+for (const x of new Set(split)) console.log(`note ${logged(x)}`);
 for (const x of new Set(left)) console.log(`note ${logged(x)} (the sync's step writes it so, so it fails nothing: node ${HOME}scripts/steps.mjs --write)`);
 for (const x of new Set(old.reverse())) console.log(`note ${logged(`a broken pointer in an agent tool's file: ${x}`)} (${process.env.POINTERS_BASE ? "the pull request's base held it" : "with no base to read against"}, so it fails nothing: point it at what holds what it means, or take it out)`);
 if (quotes.length) console.log(logged(`note ${new Set(quotes).size} quotes are no section of any file the rule files name, so read as quotes: ${[...new Set(quotes)].map(q => `"${q}"`).join(', ')}`));

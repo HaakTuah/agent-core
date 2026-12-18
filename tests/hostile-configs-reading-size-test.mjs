@@ -28,7 +28,7 @@ for (const f of ["../outside/x", "/etc/passwd", "C:\\x", "<script>x</script>"]) 
 r = sizes(marks({ read: { "a.md": 20000, "core/modules/how-to-work.md": 20000 } }));
 ok(r.status === 0 && r.out.includes('note core/modules/how-to-work.md is listed under "read"') && r.out.includes("now core/roles/shared/how-to-work.md"), "reading-size.mjs: a path the core's rules left, under \"read\", is noted with its new one and fails nothing", r.out);
 ok(r.out.includes("read by every session: a.md 0.0 KB;"), "reading-size.mjs: the summary leaves out a noted path", r.out);
-for (const [old, wrong] of [["core/floor/topics.md", "core/floor/topics/"], ["core/modules/roles.md", "core/tasks/roles.md"]]) {
+for (const [old, wrong] of [["core/floor/topics.md", "core/floor/topics/"], ["core/modules/roles.md", "core/tasks/roles.md"], ["core/modules/tests.md", "core/tasks/tests.md"]]) {
   r = sizes(marks({ read: { [old]: 20000 } }));
   ok(r.status === 0 && r.out.includes(`note ${old} is listed under "read"`) && r.out.includes("Mend: name the files") && !r.out.includes(wrong), `reading-size.mjs: a move in parts asks for the files without sending the reader to ${wrong}`, r.out);
 }
