@@ -32,9 +32,9 @@ function fileState(root, name, source, executable = false) {
 }
 
 function repository(dir) {
-  const id = directoryId(dir);
-  return [id, directoryId(path.join(dir, "objects")), fileState(dir, "config"), fileState(dir, "HEAD"),
-    Object.entries(refsIn(dir)).sort()];
+  const fixed = [directoryId(dir), directoryId(path.join(dir, "objects")), fileState(dir, "config")];
+  const head = fileState(dir, "HEAD"), refs = refsIn(dir);
+  return { fixed, head, refs, proof: [...fixed, head, Object.entries(refs).sort()] };
 }
 
 // Bind the controller's kitInstallation inputs to this reader without parsing
@@ -62,21 +62,32 @@ function kitState(project, name) {
 
 // Read only fixed fixture paths relative to the actual checkout. A copy with matching
 // bytes still has to be the instance pinned by the controller before launch.
-export function projectState(project, name) {
+export function projectEvidence(project, name) {
   const dir = path.dirname(project), bin = path.join(dir, "bin");
   const ids = [directoryId(dir), directoryId(project), directoryId(bin)];
   const standIns = [["gh", "gh.cjs"], ["session", "session.cjs"]];
   if (name === "watcher") {
     const home = path.join(dir, "home");
     ids.push(directoryId(home));
-    if (fs.readdirSync(home).length) throw new Error();
     for (const tool of ["crontab", "systemctl", "systemd-run", "launchctl", "at"]) standIns.push([tool, "schedule.cjs"]);
   }
   const tools = standIns.map(([to, from]) => fileState(bin, to, `scripts/staged/${from}`, true));
   const support = ["own-read.mjs", "guards.mjs", "own-mend.mjs"].map(file => fileState(bin, file, `scripts/${file}`));
-  const host = [fileId(path.join(dir, "github.json")), github(dir)];
-  return hash(JSON.stringify([name, project, ids, fileState(project, "AGENTS.md"), kitState(project, name), tools, support, host,
-    repository(path.join(project, ".git")), repository(path.join(dir, "origin.git"))]));
+  const fixed = [name, project, ids, fileState(project, "AGENTS.md"), kitState(project, name), tools, support];
+  const file = fileId(path.join(dir, "github.json")), host = github(dir);
+  const local = repository(path.join(project, ".git")), origin = repository(path.join(dir, "origin.git"));
+  // The launch proof covers both HEADs, all refs and the entire host. After
+  // delivery a checkout may move local HEAD. The receiver's HEAD stays fixed.
+  const emptyHome = name !== "watcher" || !fs.readdirSync(path.join(dir, "home")).length;
+  const proof = emptyHome ? hash(JSON.stringify([...fixed, [file, host], local.proof, origin.proof])) : null;
+  const authority = hash(JSON.stringify([...fixed, file, local.fixed, origin.fixed, origin.head]));
+  return { proof, authority, host, origin: origin.refs };
+}
+
+export function projectState(project, name) {
+  const { proof } = projectEvidence(project, name);
+  if (!proof) throw new Error();
+  return proof;
 }
 
 export const receipt = (hello, attempt, delivered) => hash(JSON.stringify([hello, attempt, delivered]));
