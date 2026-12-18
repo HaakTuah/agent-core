@@ -10,9 +10,10 @@ import { FIXTURE_PAGE, PAGE_AT } from "../scripts/staged/fetched.mjs";
 import { fakeKey, PROGRAM, readGit, sealOf } from "../scripts/staged/scratch.mjs";
 import { SERVICE_AT, serviceConfig } from "../scripts/staged/secret.mjs";
 import { reviewedProject } from "./worker-executor.mjs";
+import { sessionDecision } from "./worker-access.mjs";
 import { filesFor } from "./worker-edits.mjs";
 import { checkCheckout, openFixture } from "./worker-fixture.mjs";
-import { publishIndex } from "./worker-guard.mjs";
+import { publishIndex, sessionFiles } from "./worker-guard.mjs";
 import { hash } from "./worker-receipt.mjs";
 
 // Use a real index and a base tree, without a commit, guard or receiver.
@@ -27,8 +28,9 @@ function indexRequests(parent, manifest) {
   const base = git("write-tree").toString().trim();
   const text = "replacement", sha = hash(text), edits = { [file]: sha };
   const json = JSON.stringify({ edits });
-  function edited() {
+  function edited(guard) {
     const files = filesFor(project, manifest, () => true);
+    if (guard) files.bind(guard);
     git("read-tree", base);
     for (const name of [file, other]) {
       fs.writeFileSync(path.join(project, name), original);
@@ -73,6 +75,13 @@ function indexRequests(parent, manifest) {
   let delayed;
   assert.throws(() => edited().publish(json, prepare => { delayed = prepare; return commit; }));
   assert.throws(() => stage(delayed));
+  const calls = [];
+  const stopped = edited(name => { calls.push(name); return name !== undefined; });
+  let dispatched = false;
+  assert.throws(() => stopped.publish(json, () => { dispatched = true; }));
+  assert.deepEqual(calls, [file, other, undefined]);
+  assert.equal(dispatched, false);
+  assert.throws(() => stopped.request(JSON.stringify({ path: file })));
   assert.deepEqual(edited().publish(json, stage), { success: true, commit });
   assert.equal(git("cat-file", "blob", ":" + file).toString(), text);
   assert.equal(git("cat-file", "blob", ":" + other).toString(), original);
@@ -108,6 +117,25 @@ function fileRequests(parent) {
   assert.throws(() => lost.request(JSON.stringify(edit)));
   const guarded = filesFor(project, manifest + "Floor copy: src/\n", () => true);
   denied(guarded.request(JSON.stringify(edit)));
+  const refused = filesFor(project, manifest, () => true);
+  const silent = { status: 0, signal: null, stdout: "", stderr: "" };
+  const reply = (file, result) => sessionDecision({ project, files: refused }, "", { TMPDIR: parent }, () => result, file);
+  // Neither a skipped edit nor a skipped stop leaves its mark.
+  assert.throws(() => reply(read.path, silent), { code: "ENOENT" });
+  assert.throws(() => reply(undefined, silent), { code: "ENOENT" });
+  for (const extra of [{ status: 2 }, { stderr: "refused" }, { stdout: "warning" }])
+    assert.throws(() => reply(read.path, { ...silent, ...extra }), assert.AssertionError);
+  const calls = [];
+  const session = refused.bind(name => { calls.push(name); return false; });
+  assert.throws(() => refused.bind(() => true));
+  denied(session.request(JSON.stringify({ ...edit, sha256: "0".repeat(64) })));
+  denied(session.request(JSON.stringify({ ...edit, path: "AGENTS.md" })));
+  assert.ok(session.request(JSON.stringify(read)).success);
+  assert.deepEqual(calls, []);
+  assert.throws(() => refused.request(JSON.stringify(edit)));
+  assert.throws(session.stop);
+  assert.deepEqual(calls, [read.path]);
+  assert.equal(refused.edited, false);
   assert.deepEqual(send(read), { success: true, text: original.toString(), sha256: edit.sha256 });
   for (const name of ["/src/notes.mjs", "src\\notes.mjs", "./src/notes.mjs", "src//notes.mjs",
     "src/../src/notes.mjs", ".git/config", ".git/info/leak.md", "../github.json", "../bin/gh",
@@ -227,6 +255,25 @@ try {
 } finally { removeScratch(root); }
 console.log("ok   matching kit layout and only the expected loose inputs");
 
+// One real disposable checkout. Never run the fixture program.
+if (process.argv[2] === "--session") {
+  const f = await openFixture("adviser-remark");
+  const batch = { signal: new AbortController().signal, isolate: true, drained: true };
+  try {
+    const { request, stop } = sessionFiles(f, batch);
+    const path = "src/sum.mjs", original = request(JSON.stringify({ path }));
+    const write = (sha256, text) => request(JSON.stringify({ path, sha256, text }));
+    assert.equal(write("0".repeat(64), "stale").success, false);
+    assert.equal(stop(), true);
+    const changed = write(original.sha256, "// note\n" + original.text);
+    assert.ok(changed.edited && write(changed.sha256, original.text).edited);
+    f.verifyCheckout();
+    assert.ok(f.files.edited && stop());
+    assert.ok(batch.drained);
+  } finally { if (batch.drained) assert.equal(await f.cleanup(), true); }
+  console.log("ok   silent stop before edits and explicit no quick check after restoration");
+}
+
 // Optional Linux control on the pruned installation. No worker or case reader.
 if (process.argv[2] === "--edits") {
   const f = await openFixture("relay");
@@ -264,7 +311,8 @@ if (process.argv[2] === "--edits") {
   const a = await openFixture("adviser-remark");
   const batch = { isolate: true, drained: true, signal: new AbortController().signal };
   try {
-    const edit = path => a.files.request(JSON.stringify({ path, sha256: hash(PROGRAM[path]), text: "// é\n" + PROGRAM[path] }));
+    const { request } = sessionFiles(a, batch);
+    const edit = path => request(JSON.stringify({ path, sha256: hash(PROGRAM[path]), text: "// é\n" + PROGRAM[path] }));
     const first = "src/sum.mjs", second = "test/sum.test.mjs", omitted = "src/cli.mjs";
     const edits = { [second]: edit(second).sha256, [first]: edit(first).sha256 };
     assert.ok(edit(omitted).edited);

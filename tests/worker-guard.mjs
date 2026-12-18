@@ -13,8 +13,9 @@ import { gitSync } from "../scripts/git-entry.mjs";
 import { CORE_ROOT, MIB, readOwn } from "../scripts/own-read.mjs";
 import { folderFit, sealed, URL } from "../scripts/staged/scratch.mjs";
 import { BARE } from "../scripts/staged/scratch-reader.mjs";
+import { quickOf, testsElsewhere } from "../scripts/tool-hooks.mjs";
 import { directoryId } from "./worker-receipt.mjs";
-import { childRefs, guardDecision, guardHome, marker, probe } from "./worker-access.mjs";
+import { childRefs, guardDecision, guardHome, marker, probe, sessionDecision } from "./worker-access.mjs";
 import { checkCommit, checkObject, commitIdentity, delivery, guardedCommit } from "./worker-object.mjs";
 import { privateProject } from "./worker-envelope.mjs";
 import { pinStandIns } from "./worker-reads.mjs";
@@ -127,6 +128,7 @@ function repository(root, project, git, settings, refs) {
     assert.ok(!fs.existsSync(path.join(root, file)));
   const hooks = path.join(root, "hooks");
   if (fs.existsSync(hooks)) assert.ok(fs.readdirSync(hooks).every(file => file.endsWith(".sample")));
+  if (git === null) return; // Post-exit: check plain refs only. The fixture separately pins both configs.
   const file = path.join(root, "config");
   readOwn(file, { root, single: true, linked: false });
   const rows = git(project, "config", "--file", file, "--no-includes", "--list", "--null").toString().split("\0");
@@ -144,14 +146,14 @@ function publication(f, git, branch) {
   const fetch = origin.replaceAll("\\", "/");
   const identities = () => [path.dirname(dir), dir, project, local, origin, hooks].map(directoryId);
   const ids = identities();
-  function checkRepositories(head, published) {
+  function checkRepositories(head, published, inspect = git) {
     assert.deepEqual(identities(), ids);
     assert.equal(fs.readdirSync(hooks).length, 0);
     const main = { HEAD: "ref: refs/heads/main", "refs/heads/main": base };
     const checkout = { ...main, "refs/remotes/origin/main": base };
-    repository(origin, project, git, ["core.bare\ntrue"], published ? { ...main, [target]: published } : main);
+    repository(origin, project, inspect, ["core.bare\ntrue"], published ? { ...main, [target]: published } : main);
     if (head) Object.assign(checkout, { HEAD: "ref: " + target, [target]: head });
-    repository(local, project, git, ["core.bare\nfalse", "core.hookspath\n" + hooks,
+    repository(local, project, inspect, ["core.bare\nfalse", "core.hookspath\n" + hooks,
       "url." + fetch + ".insteadof\n" + URL, "remote.origin.url\n" + URL, "remote.origin.pushurl\n" + origin,
       "remote.origin.fetch\n+refs/heads/*:refs/remotes/origin/*", "branch.main.remote\norigin", "branch.main.merge\nrefs/heads/main"],
       published && !head ? { ...checkout, [tracking]: published } : checkout);
@@ -200,9 +202,42 @@ async function publish(f, git, batch, result) {
   push(f.base);
 }
 
+// Bind before delivery. Stop while still on the original main, before publication.
+// Only the trusted controller's handler may run. Reject a configured quick check
+// before calling stop, since it could execute a submitted program.
+export function sessionFiles(f, batch) {
+  const { project, dir, revision, files } = f;
+  assert.ok(f.name === "adviser-remark" && batch.isolate === true && batch.drained === true
+    && privateProject(project) === dir && f.origin === path.join(dir, "origin.git")
+    && f.kitHooks.declarationPairs === 5 && f.kitHooks.handlers === "present" && !files.edited);
+  batch.signal.throwIfAborted();
+  f.verifyCheckout();
+  const { git, env, run } = commands(batch, gitSync, path.dirname(dir));
+  const { checkRepositories } = publication(f, git, "worker");
+  const handler = "scripts/tool-hooks.mjs", at = path.join(CORE_ROOT, handler);
+  const trusted = git(CORE_ROOT, "cat-file", "blob", revision + ":" + handler);
+  const own = (root, file) => readOwn(path.join(root, file), { root, single: true, linked: false, bytes: true });
+  function main(file) {
+    const bytes = git(project, "cat-file", "blob", "refs/remotes/origin/main:" + file);
+    assert.ok(bytes.equals(own(project, file)));
+    return bytes;
+  }
+  assert.ok(own(CORE_ROOT, handler).equals(trusted) && main("core/" + handler).equals(trusted));
+  const manifest = main("core-manifest.md").toString();
+  assert.ok(quickOf(manifest, main("AGENTS.md").toString()) === null && testsElsewhere(manifest) === null);
+  return files.bind(file => {
+    batch.signal.throwIfAborted();
+    assert.ok(batch.drained && own(CORE_ROOT, handler).equals(trusted));
+    checkRepositories();
+    const allowed = sessionDecision(f, at, env, run.bind(null, spawnSync), file);
+    batch.signal.throwIfAborted();
+    return allowed;
+  });
+}
+
 // Separate from rehearsal. Only the controller owns these repositories and index.
 // Only its trusted preparation or prior inspection supplies the approved tree.
-export function publishIndex(f, batch, approved) {
+export function publishIndex(f, batch, approved, witness) {
   const { dir, project, origin, revision, base } = f;
   assert.ok(batch.isolate === true && batch.drained === true && privateProject(project) === dir
     && origin === path.join(dir, "origin.git") && /^[a-f0-9]{40}$/u.test(revision) && /^[a-f0-9]{40}$/u.test(base)
@@ -240,6 +275,7 @@ export function publishIndex(f, batch, approved) {
   checkObject(read, base, tree, commit);
   assert.equal(read("fsck", "--strict", "--no-dangling", "--no-progress", commit).length, 0);
   assert.deepEqual(sealed(dir), { main: base });
+  witness?.(() => checkRepositories(commit, commit, null));
   return commit;
 }
 

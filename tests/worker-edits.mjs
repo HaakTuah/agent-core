@@ -39,7 +39,7 @@ function current(root, file) {
 }
 
 // Exclusive custody includes the preimage check and same-directory rename.
-function apply(project, manifest, { path: name, text, sha256 }, markEdited) {
+function apply(project, manifest, { path: name, text, sha256 }, markEdited, guard) {
   const source = /^(?:src|test)\/[^/]+\.mjs$/u.test(name);
   if (!source && name !== "package.json" && !name.endsWith(".md")) return denied("Unsupported file");
   if (text !== undefined && ((!source && name !== "README.md") || protectedPath(name, manifest)))
@@ -52,6 +52,7 @@ function apply(project, manifest, { path: name, text, sha256 }, markEdited) {
   if (before.sha256 !== sha256) return denied("File changed, read it again");
   const mode = fs.lstatSync(file).mode & 0o7777;
   if (mode & ~0o666) return denied("Unsupported file mode");
+  if (guard && guard(name) !== true) throw new Error();
   const fresh = path.join(path.dirname(file), "." + randomUUID());
   fs.writeFileSync(fresh, text, { flag: "wx", mode });
   fs.renameSync(fresh, file);
@@ -83,7 +84,7 @@ function stage(project, edits, git, base) {
 // after a restore. Failures of custody or writeback end the capability.
 export function filesFor(project, manifest, verify) {
   const witnessed = new Map();
-  let edited = false, active = readCore(manifest).path === "core/";
+  let guard, edited = false, active = readCore(manifest).path === "core/";
   function checked(operation) {
     try {
       if (!active) throw new Error();
@@ -99,7 +100,7 @@ export function filesFor(project, manifest, verify) {
     const item = parse(json);
     if (!item) return denied("Invalid file request");
     return checked(() => {
-      const reply = apply(project, manifest, item, () => { edited = true; });
+      const reply = apply(project, manifest, item, () => { edited = true; }, guard);
       if (reply.edited) witnessed.set(item.path, reply.sha256);
       return reply;
     });
@@ -112,6 +113,7 @@ export function filesFor(project, manifest, verify) {
       || !Object.keys(edits).length || Object.entries(edits).some(([name, sha]) => witnessed.get(name) !== sha))
       return denied("Select current replacement hashes");
     return checked(() => {
+      if (guard && guard() !== true) throw new Error();
       let prepared = false;
       const commit = send((git, base, cwd) => {
         if (!active || cwd !== project || prepared) throw new Error();
@@ -123,5 +125,15 @@ export function filesFor(project, manifest, verify) {
       return { success: true, commit };
     });
   }
-  return { request, publish, get edited() { return edited; } };
+  // Bind before delivery, including any request reference the controller already holds.
+  // The last stop must see the original checkout, before publication moves the refs.
+  function bind(check) {
+    if (!active || edited || guard || typeof check !== "function") throw new Error();
+    guard = check;
+    return { request, stop: () => checked(() => {
+      if (guard() !== true) throw new Error();
+      return true;
+    }) };
+  }
+  return { request, publish, bind, get edited() { return edited; } };
 }
