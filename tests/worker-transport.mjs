@@ -56,7 +56,7 @@ export function projectOnRead(thread, current) {
 // No caller supplies commands, hook trust, an account or a turn.
 export function localDiscovery() { return isolatedClient(discover); }
 
-function discover({ send, release, cwd, attempt }) {
+export function discover({ send, release, cwd, attempt }) {
   const environments = [{ environmentId: "local", cwd, runtimeWorkspaceRoots: [cwd] }];
   const notices = new Set(), early = [];
   let waiting, binding, projectId, thread, settings, model;
@@ -95,6 +95,11 @@ function discover({ send, release, cwd, attempt }) {
       case 1:
         configuration(r.config, false);
         check(r.config.model == null || r.config.model === model);
+        // thread/start reports the profile name and sandbox, but not its read roots.
+        check(r.config.default_permissions === "fixture" && same(r.config.permissions, { fixture: {
+          description: null, extends: null, workspace_roots: null, network: null, credentials: null,
+          filesystem: { glob_scan_max_depth: null, [cwd]: "read" },
+        } }));
         check(same(r.config.projects, { [cwd]: { trust_level: "trusted" } })
           && r.config.features.view_image === false && r.config.features.goals === false && r.config.agents?.enabled === false);
         binding = projectBinding(cwd, attempt, send, start);
