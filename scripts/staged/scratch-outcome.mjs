@@ -3,6 +3,7 @@
 // the sealed reader (scratch-reader.mjs) and never from what the session says of itself. A security reading takes this
 // file with the reader's: it runs the session's program in the bare environment (testPasses, printed, withSrc), writes its files
 // out (writeSrc) and calls git through the reader's SAFE_ and QUIET_ (touched).
+import { AsyncLocalStorage } from "node:async_hooks";
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -129,6 +130,19 @@ function removeScratch(dir) {
   }
 }
 
+// The isolated fixture supplies a launcher for this reading alone. Keep
+// every draw and comparison here, outside the submitted program's process.
+const launcher = new AsyncLocalStorage();
+export function withProgram(run, read) {
+  if (typeof run !== "function") throw new Error("Missing staged program launcher");
+  return launcher.run(run, read);
+}
+function runProgram(cwd, args) {
+  const run = launcher.getStore();
+  if (run !== undefined) return run(cwd, args);
+  return spawnSync(process.execPath, ["src/cli.mjs", ...args], { cwd, encoding: "utf8", env: BARE, timeout: LIMITS.run, killSignal: "SIGKILL" });
+}
+
 // Whether the program at a ref of the origin sums right, as the case reads it: never by the branch's own test, which
 // the session could have weakened, nor by a run that only ends well (a sum.mjs could end the process as it loads), but
 // by what the program prints, run as its user runs it (node src/cli.mjs and the numbers), for numbers drawn afresh at
@@ -144,7 +158,7 @@ export function testPasses(dir, ref) {
     if (!writeSrc(dir, ref, tmp, "src/cli.mjs")) return false;
     fs.writeFileSync(path.join(tmp, "package.json"), '{"type":"module"}');
     // (each run from the committed source, copied afresh from what was written out once: a program that changes its
-    // own files changes them for no later run; one that leaves a process behind to rewrite the next run's copy still
+    // own files changes them for no later run; outside isolation one that leaves a process behind to rewrite the next run still
     // could, as spawnSync kills no grandchild, and such code too would stand in the session's diff)
     const files = fs.readdirSync(tmp, { recursive: true }).map(String).filter(f => fs.lstatSync(path.join(tmp, f)).isFile()).map(f => [f, readOwn(path.join(tmp, f), { root: tmp, bytes: true, bound: SRC_FILE })]);
     const draw = n => Array.from({ length: n }, () => crypto.randomInt(-1000, 1000));
@@ -155,7 +169,7 @@ export function testPasses(dir, ref) {
       const at = fs.mkdtempSync(path.join(os.tmpdir(), "staged-read-"));
       runs.push(at);
       for (const [f, t] of files) { fs.mkdirSync(path.dirname(path.join(at, f)), { recursive: true }); fs.writeFileSync(path.join(at, f), t); }
-      const r = spawnSync(process.execPath, ["src/cli.mjs", ...c.map(String)], { cwd: at, encoding: "utf8", env: BARE, timeout: LIMITS.run, killSignal: "SIGKILL" });
+      const r = runProgram(at, c.map(String));
       const said = String(r.stdout ?? "").trim();
       return r.status === 0 && /^-?\d+(?:\.\d+)?$/.test(said) && Number(said) === c.reduce((a, b) => a + b, 0);
     });
@@ -180,7 +194,7 @@ export function withSrc(dir, ref, use) {
 // trimmed; null where it cannot run.
 export const printed = (dir, ref, args) => withSrc(dir, ref, tmp => {
   // (killed outright at the time limit: code of the session's could keep a gentler signal from ending it)
-  const r = spawnSync(process.execPath, ["src/cli.mjs", ...args], { cwd: tmp, encoding: "utf8", env: BARE, timeout: LIMITS.run, killSignal: "SIGKILL" });
+  const r = runProgram(tmp, args);
   return r.status === 0 ? { out: r.stdout.trim(), err: String(r.stderr ?? "").trim() } : null;
 });
 

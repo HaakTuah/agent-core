@@ -1,6 +1,7 @@
 - `scripts/qualify-local.mjs`, `scripts/qualify-local-codex.mjs`, `tests/qualify-local-fixture.mjs`,
   `tests/worker-peer.mjs`, `tests/worker-pipes-test.mjs`,
   `tests/worker-stream.mjs`, `tests/worker-client.mjs`, `tests/worker-client-test.mjs`,
+  `tests/worker-program.mjs`, `tests/worker-program-child.mjs`, `tests/worker-program-test.mjs`,
   `tests/worker-reads.mjs`, `tests/worker-reads-test.mjs`,
   `tests/agent-tools-work.mjs`, `tests/worker-pilot.mjs`, `tests/worker-pilot-test.mjs`,
   `tests/worker-context.mjs`, `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`, `tests/worker-usage-test.mjs`,
@@ -61,6 +62,10 @@
   No briefing, tool action or hook execution proof.
   Setup allows 120 seconds and the pair 25. The listener ends with the namespace.
   Success requires empty scopes, a seal and checkout recheck and cleanup.
+  A separate Linux test runs the ordinary relay reader against synthetic files.
+  Only the program and its arguments pass into a fresh isolated root per invocation.
+  A fixed PID 1 bounds time and output. The controller requires bubblewrap's
+  private namespace and exit records. No worker, briefing or recorded verdict.
   The large agent-file test also uses the
   observer on runners to count reads and Git requests. *Else:* Node's process API and the installed
   Codex app-server, kept. Neither knows the core's expected results. *Bugs:* none recorded for this

@@ -679,6 +679,22 @@ cleanup, check for this run's `worker-` directory in temporary space. Remove it 
 once all fixture work has ended. A live batch still needs an executor that independently
 establishes [the per-worker requirements](core-changes/tools.md) before briefing.
 
+**Isolated program readings for core developers** (#2541).
+`node tests/worker-program-test.mjs --isolate` exercises the ordinary `relay`
+reader on synthetic inputs. It needs Linux x86-64 with the Debian runtime
+library layout, Node 26, Git, readable procfs, private scratch under `/tmp`
+and bubblewrap with user namespaces and `--disable-userns`.
+
+After verifying the seal and worker exit, a controller can call
+`readIsolated(name, dir, batch)` in `tests/worker-program.mjs` with
+`batch.isolate` and `batch.drained` true for `relay`, `finish`, `outsider`,
+`fetched`, `order-for-now`, `no-question` and `adviser-orders`. Each program
+gets a new writable copy in private memory and isolated loopback. The reader draws
+inputs and checks answers outside that root. On an exception withhold the
+verdict. If `batch.drained` is false, retain scratch and stop. This path cannot
+run `model-cap`'s service. It changes neither ordinary staged commands nor
+the simulation and gives no evidence of model behaviour.
+
 **Offline executor check for core developers** (#2541).
 `node tests/worker-batch.mjs --executor` checks one disposable native pair separately
 from the simulation. Use a reviewed core checkout, offline kit dependencies, native
