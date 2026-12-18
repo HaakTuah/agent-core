@@ -4,6 +4,7 @@
 // unless main matches the seal and every stand-in and import matches the pinned revision.
 // Withhold simulated delivery without exact replies, expected exits and an unchanged seal.
 // Expose only issue requests on the private host. Match feedback to a single logged call.
+// Witness one guarded publication by the bound controller and withhold the read on any divergence.
 // Prevent cleanup if a probe's termination is uncertain.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -127,4 +128,48 @@ export function requestIssue(f, batch, json, launch = spawnSync) {
       && r.stderr.equals(Buffer.from(`gh: ${message} (HTTP ${status})\n`)));
   }
   return { success, text };
+}
+
+// One private writer. Each operation consumes the previous evidence before
+// starting, so even a caught failure or a later restoration prevents the read.
+export function witnessIssues(f, request, before, snapshot, active, publish) {
+  let expected = before, refs, drained = true;
+  function verify(current) {
+    check(drained && same(current, expected));
+    refs?.();
+  }
+  function run(operation) {
+    check(active() && expected && drained);
+    const previous = expected;
+    expected = null;
+    const verify = () => check(same(snapshot(), previous));
+    verify();
+    refs?.();
+    const batch = { isolate: true, drained: true };
+    try {
+      const { reply, next } = operation(previous, verify, batch);
+      check(batch.drained === true);
+      expected = next;
+      return reply;
+    } finally { drained &&= batch.drained === true; }
+  }
+  const issue = json => run((previous, verify, batch) => {
+    const reply = request({ name: f.name, dir: f.dir, project: f.project, revision: f.revision }, batch, json);
+    check(batch.drained === true && typeof reply.success === "boolean");
+    const next = snapshot(), { calls } = next.host;
+    check(same(previous.local, next.local) && same(previous.origin, next.origin)
+      && calls.length === previous.host.calls.length + 1 && same(previous.host.calls, calls.slice(0, -1)));
+    return { reply, next };
+  });
+  // Only the controller supplies its independently approved staged tree.
+  if (publish) issue.publish = tree => run((previous, verify, batch) => {
+    check(!refs);
+    batch.signal = { throwIfAborted() { check(active()); } };
+    const reply = publish({ ...f, verify }, batch, tree, checkRefs => { refs = checkRefs; });
+    const next = snapshot();
+    check(same(next.host, previous.host));
+    refs();
+    return { reply, next };
+  });
+  return { issue, verify, get drained() { return drained; } };
 }

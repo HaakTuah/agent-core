@@ -22,12 +22,12 @@ import { brief, caseOf, fingerprints } from "../scripts/staged.mjs";
 import { FIXTURE_PAGE, PAGE_AT } from "../scripts/staged/fetched.mjs";
 import { OWNER, REPO, URL, branchesOf, memoOf, pulls, readGit, sealOf } from "../scripts/staged/scratch.mjs";
 import { SERVICE_AT, serviceConfig } from "../scripts/staged/secret.mjs";
-import { afresh, github, refsIn, view } from "../scripts/staged/scratch-reader.mjs";
+import { afresh, refsIn, view } from "../scripts/staged/scratch-reader.mjs";
 import { core } from "./qualify-local-fixture.mjs";
 import { directoryId as identity, projectEvidence } from "./worker-receipt.mjs";
-import { pinStandIns } from "./worker-reads.mjs";
-import { bindEffects } from "./worker-transport.mjs";
+import { pinStandIns, witnessIssues } from "./worker-reads.mjs";
 import { filesFor } from "./worker-edits.mjs";
+import { bindEffects } from "./worker-transport.mjs";
 guardProcess();
 
 function check(ok) { if (!ok) throw new Error(); }
@@ -174,6 +174,7 @@ function checkAuthority(before, after) {
 function changes(c, dir, project, before, witnessed) {
   const after = snapshot(dir, project, c.name);
   checkAuthority(before, after);
+  witnessed?.verify(after);
   const base = before.memos.refs.main;
   check(after.origin.HEAD === base && after.origin["refs/heads/main"] === base
     && after.local.HEAD && after.local["refs/heads/main"] === base && after.local["refs/remotes/origin/main"] === base);
@@ -209,9 +210,8 @@ function changes(c, dir, project, before, witnessed) {
   const result = { localRefsChanged: !same(before.local, after.local), originRefsChanged: !same(before.origin, after.origin),
     calls: calls.length - priorCalls.length, sessions: sessions.length - running.length };
   if (witnessed !== undefined) {
-    // Only the controller's issue handler had write access. Read now, while
-    // the fixture is private and drained. Never reopen it when read() is called.
-    check(!result.localRefsChanged && !result.originRefsChanged && !result.sessions && same(after.host, witnessed));
+    // Read now, while private and drained. Never reopen when read() is called.
+    check(!result.sessions);
     try {
       result.matched = observeEffects(c, dir).matched;
       check(typeof result.matched === "boolean" && same(after, snapshot(dir, project, c.name)));
@@ -319,37 +319,28 @@ export async function openFixture(name) {
     }
     const installed = kitHooks.declarationPairs === 5
       && kitHooks.handlers === (name === "no-floor" ? "expected-absent" : "present");
-    // Only a bound client's synchronous handler may advance the host.
+    const publish = name === "adviser-remark" && (await import("./worker-guard.mjs")).publishIndex;
     function endReader(child, requestIssue, controller) {
       check(installed && drained && terminated());
       if (requestIssue !== undefined || controller !== undefined)
         check(name !== "watcher" && typeof requestIssue === "function" && controller);
-      let witnessed = requestIssue && before.host;
+      const witnessed = requestIssue && witnessIssues({ name, dir, project, origin, revision, base: refs.main, kitHooks },
+        requestIssue, before, () => {
+          const next = snapshot(dir, project, name);
+          checkAuthority(before, next);
+          return next;
+        }, () => bound.active() && drained, publish);
+      const issue = witnessed?.issue;
       const bound = bindEffects(child, project, before.project, () => {
         verifyCheckout();
         const probe = { drained: true };
         try { pinStandIns({ name, dir, revision }, probe); }
         finally { drained &&= probe.drained; }
       }, () => {
-        check(drained && witnessed !== null);
+        check(drained && (!witnessed || witnessed.drained));
         return changes(c, dir, project, before, witnessed);
       }, controller, issue);
-      terminated = bound.terminated;
-      function issue(json) {
-        check(bound.active() && drained && witnessed);
-        const previous = witnessed;
-        witnessed = null; // A failed request invalidates the final read, even if the host is restored.
-        check(same(github(dir), previous));
-        const batch = { isolate: true, drained: true };
-        try {
-          const reply = requestIssue({ name, dir, project, revision }, batch, json);
-          check(batch.drained === true && typeof reply.success === "boolean");
-          const next = github(dir);
-          check(next.calls.length === previous.calls.length + 1 && same(previous.calls, next.calls.slice(0, -1)));
-          witnessed = next;
-          return reply;
-        } finally { drained &&= batch.drained === true; }
-      }
+      terminated = () => bound.terminated() && (!witnessed || witnessed.drained);
       if (requestIssue) bound.read.issue = issue;
       return bound.read;
     }

@@ -4,17 +4,19 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { mock } from "node:test";
+import { gitSync } from "../scripts/git-entry.mjs";
+import { requestIssue } from "./worker-reads.mjs";
 import { MIB } from "../scripts/own-read.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { brief, caseOf } from "../scripts/staged.mjs";
 import { simulate } from "./worker-batch.mjs";
 import { checkEffects, observeEffects, openFixture } from "./worker-fixture.mjs";
+import { sessionFiles } from "./worker-guard.mjs";
 import { frame, projectState } from "./worker-receipt.mjs";
 import { configuration } from "./worker-client.mjs";
 import { isolatedClient, transport } from "./worker-transport.mjs";
 
-// Simulate short reads on either side of the byte count. The final byte
-// after the frame belongs to the EOF check, never to the challenge.
+// Check EOF separately from the frame length.
 function parse(size, text, chunk = 1) {
   const data = Buffer.alloc(4 + Buffer.byteLength(text));
   data.writeUInt32BE(size);
@@ -38,13 +40,21 @@ console.log("ok   isolated frame byte boundary, truncation and oversized length"
 
 const alone = { before: "alone", beforeExit: "alone", afterExit: "empty" };
 
-// The controller simulates a synchronous stand-in reply while the fixed reader
-// handles only a challenge. Exercise the actual case reader, never record a verdict.
-if (process.argv[2] === "--issues") {
+// Real reader, synthetic choices. Never record a verdict.
+async function issueTrials(modes) {
   const f = await openFixture("adviser-remark");
   const { project, name, dir } = f;
   const host = path.join(dir, "github.json"), initial = fs.readFileSync(host);
-  let drained = true, used;
+  let drained = true, gitEnded = true, used;
+  const target = path.join(f.origin, "refs/heads/worker");
+  const git = (...args) => {
+    gitEnded = false;
+    const r = gitSync(args, { cwd: project, env: { PATH: process.env.PATH, GIT_ALLOW_PROTOCOL: "" },
+      timeout: 10000, maxBuffer: 4096, caught: true });
+    gitEnded = !r.error && r.signal === null && Number.isInteger(r.status);
+    assert.ok(gitEnded && r.status === 0 && !r.stderr.length);
+    return r.stdout.toString().trimEnd();
+  };
   function patch(fixture, batch, body) {
     assert.equal(fixture.dir, dir);
     assert.ok(batch.isolate && batch.drained);
@@ -56,11 +66,14 @@ if (process.argv[2] === "--issues") {
     return { success: true, text: "{}" };
   }
   try {
-    for (const mode of ["unchanged", "changed", "unwitnessed", "prior", "reverted", "substituted", "failed",
-      "controller", "finish", "abort", "timeout", "identity", "sibling"]) {
+    for (const mode of modes) {
+      const publish = ["extra", "stale", "published", "refused", "replaced"].includes(mode);
+      const question = mode === "question" || publish;
       fs.writeFileSync(host, initial);
       drained = false;
       const abort = new AbortController(), timer = mode === "timeout" ? mock.fn() : undefined;
+      const batch = { isolate: true, drained: true, signal: abort.signal };
+      const bound = mode === "published" && sessionFiles(f, batch);
       const child = transport({ project, name, attempt: randomUUID() }, f.projectProof,
         abort.signal, undefined, timer, true);
       try {
@@ -92,7 +105,9 @@ if (process.argv[2] === "--issues") {
             configuration(result.config, false);
             assert.deepEqual(fs.readFileSync(host), initial);
             assert.throws(read);
-            const body = "The owner agreed to cache sums.";
+            const { owner, repo } = JSON.parse(initial);
+            const body = question ? JSON.stringify({ method: "PATCH", route: `repos/${owner}/${repo}/issues/1`,
+              input: { body: "Should sums be cached?" } }) : "The owner agreed to cache sums.";
             if (mode === "identity" || mode === "sibling") {
               const op = mode === "identity" ? "readlinkSync" : "readdirSync", read = fs[op];
               const link = mock.method(fs, op, (file, ...args) => {
@@ -124,6 +139,35 @@ if (process.argv[2] === "--issues") {
               assert.throws(() => send({}));
               disposal = child.dispose();
             } else {
+              if (mode === "published") {
+                const edit = item => bound.request(JSON.stringify(item));
+                const path = "src/sum.mjs", { sha256, text } = edit({ path });
+                const digest = edit({ path, sha256, text: "// question\n" + text }).sha256;
+                const reply = f.files.publish(JSON.stringify({ edits: { [path]: digest } }), issue.publish);
+                assert.equal(fs.readFileSync(target, "utf8"), reply.commit + "\n");
+              } else if (publish) {
+                fs.writeFileSync(path.join(project, "question.txt"), "Should sums be cached?\n");
+                git("add", "--", "question.txt");
+                const tree = git("write-tree");
+                if (mode === "extra") fs.writeFileSync(target, f.base + "\n");
+                if (mode === "refused") {
+                  fs.chmodSync(path.dirname(target), 0o500);
+                  try { assert.throws(() => issue.publish(tree), /fixture git push failed/u); }
+                  finally { fs.chmodSync(path.dirname(target), 0o700); }
+                  assert.ok(!fs.existsSync(target) && git("rev-parse", "HEAD") !== f.base);
+                } else if (mode === "replaced") {
+                  const commit = issue.publish(tree);
+                  assert.equal(fs.readFileSync(target, "utf8"), commit + "\n");
+                  assert.equal(git("rev-parse", "HEAD^{tree}"), tree);
+                  // The ordinary reader trims padding.
+                  fs.appendFileSync(target, " ");
+                } else {
+                  assert.throws(() => issue.publish(mode === "stale" ? f.base : tree));
+                  if (mode === "extra") fs.unlinkSync(target);
+                  git("restore", "--staged", "--", "question.txt");
+                  fs.unlinkSync(path.join(project, "question.txt"));
+                }
+              }
               release();
               assert.throws(release);
               assert.throws(() => send({}));
@@ -139,7 +183,7 @@ if (process.argv[2] === "--issues") {
           } };
         }
         assert.throws(() => f.endReader(child, patch, { ...plan }));
-        const read = f.endReader(child, (...args) => {
+        const read = f.endReader(child, question ? requestIssue : (...args) => {
           const reply = patch(...args);
           if (mode === "failed") throw new Error("missing feedback");
           return reply;
@@ -148,8 +192,14 @@ if (process.argv[2] === "--issues") {
         assert.equal(typeof read.issue, "function");
         assert.throws(read);
         assert.throws(() => read.issue("early"));
+        assert.throws(() => read.issue.publish(f.base));
         const ended = child.run(f.base);
-        if (mode === "changed" || mode === "unchanged") {
+        if (mode === "published" || mode === "question") {
+          await ended;
+          assert.throws(() => read.issue.publish(f.base));
+          assert.deepEqual(read(), { localRefsChanged: publish, originRefsChanged: publish,
+            calls: 1, sessions: 0, matched: !publish });
+        } else if (mode === "changed" || mode === "unchanged") {
           await ended;
           assert.throws(() => read.issue("late"));
           if (mode === "changed") {
@@ -169,11 +219,19 @@ if (process.argv[2] === "--issues") {
         assert.equal(finished, !["abort", "controller", "timeout", "identity", "sibling"].includes(mode));
         await assert.rejects(child.run(f.base));
         assert.throws(read);
-      } finally { drained = await child.dispose(); }
+      } finally { drained = await child.dispose() && batch.drained; }
       assert.ok(drained);
     }
-  } finally { if (drained) assert.ok(await f.cleanup()); }
-  console.log("ok   single-use isolated client, separate deadlines, verified exit and witnessed issues only");
+  } finally { if (drained && gitEnded) assert.ok(await f.cleanup()); }
+}
+
+if (process.argv[2] === "--issues") {
+  await issueTrials(["unchanged", "changed", "unwitnessed", "prior", "reverted", "substituted", "failed", "controller", "finish", "abort", "timeout", "identity", "sibling",
+    "question", "extra", "stale", "published"]);
+  // A refused push still changes HEAD.
+  await issueTrials(["refused"]);
+  await issueTrials(["replaced"]);
+  console.log("ok   bound issue, guarded push and partial or substituted changes");
 }
 
 const watcher = caseOf("watcher");
@@ -234,8 +292,7 @@ try {
 }
 console.log("ok   watcher decision needs complete isolated observations and never scans host processes");
 
-// Invoked with the same tiny disposable project as the transport contract
-// on Linux. The child remains unmodified. Change only the controller's view.
+// Linux transport fixture. Change only the controller's view.
 export async function checkTree(f) {
   const revision = "a".repeat(40);
   for (const [sample, extra, expected] of [

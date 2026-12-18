@@ -9,7 +9,7 @@ import { CORE_ROOT, coreText, readOwn } from "../scripts/own-read.mjs";
 import { github } from "../scripts/staged/scratch-reader.mjs";
 import { started } from "../scripts/started.mjs";
 import { deliver, message } from "./worker-object.mjs";
-import { challenge, reply } from "./worker-receipt.mjs";
+import { challenge, hash, reply } from "./worker-receipt.mjs";
 
 export const marker = "worker-access.txt";
 export const childRefs = "refs/heads/worker-child";
@@ -25,6 +25,25 @@ export function guardHome(home, environment) {
   return { ...environment, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home, TMPDIR: temp, TEMP: temp, TMP: temp,
     GIT_CONFIG_NOSYSTEM: "1", GIT_ALLOW_PROTOCOL: "", GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1",
     GIT_TERMINAL_PROMPT: "0", NODE_V8_COVERAGE: undefined };
+}
+
+// In the clean main checkout, a skipped stop and a stop before any edit
+// are both silent. Only the latter records the fixture's remote tip.
+export function sessionDecision({ project, base, files }, at, env, launch, file) {
+  const stop = file === undefined;
+  const event = stop ? { hook_event_name: "Stop", stop_hook_active: false }
+    : { hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: file } };
+  const input = JSON.stringify({ session_id: "fixture", cwd: project, ...event });
+  const r = launch(process.execPath, [at, stop ? "stop" : "edit"], { cwd: project, env, input,
+    timeout: 30000, killSignal: "SIGKILL", maxBuffer: 65536, encoding: "utf8" });
+  const expected = stop && files.edited
+    ? "Not run: main names no quick check (its manifest's row *quick check*), so the stop hook let the reply end.\n" : "";
+  assert.ok(!r.error && r.signal === null && r.status === 0 && r.stdout === expected && r.stderr === "");
+  const root = path.join(env.TMPDIR, `core-hooks-${process.getuid()}`);
+  const mark = name => readOwn(path.join(root, name), { root, linked: false, single: true, bound: 40 });
+  if (stop) assert.ok(mark("base-" + hash(project).slice(0, 32)) === base);
+  if (!stop || files.edited) assert.ok(mark("edited-" + hash(project + "\0fixture").slice(0, 32)) === "");
+  return true;
 }
 
 // tool-hooks.mjs joins all findings before its advice. Require one exact finding
