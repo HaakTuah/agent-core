@@ -39,13 +39,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { copyAt } from "./workflow-calls.mjs";
-import { fresh, kind } from "./fresh.mjs";
-import { BLOCKS, CORE_YML, FOLDED, SKILLS, blockOf, converged, dropped, keysMerged, lf, marked, stubOf, whole } from "./core-owned.mjs";
+import { entryPaths, fresh, kind } from "./fresh.mjs";
+import { BLOCKS, CORE_YML, FOLDED, SKILLS, blockOf, converged, dropped, keysMerged, lf, marked, whole } from "./core-owned.mjs";
 import { NAME, linked, named } from "./init.mjs";
 import { TEMPLATES } from "./kit-files.mjs";
 import { EVERY_TOOL, TOOL_PARTS } from "./kit-tool-parts.mjs";
 import { gone } from "./kit-skills.mjs";
-import { leadsFrom } from "./moved.mjs";
 import { configs, plain, project } from "./steps.mjs";
 import { where as shapeAt } from "./shape.mjs";
 import { Unwritten, writable } from "./step-writers.mjs";
@@ -92,8 +91,8 @@ const outside = to => { try { inside(to, "the path"); return false; } catch { re
 // core.yml the project ends with runs (`FOLDED`) is taken out, where it carries the core's mark or is, mark and pins
 // aside, an earlier kit's text, so that check runs once (#1101, point 2): a private project's earlier kit wrote the
 // copies, description, signature and NuGet calls that the one job folds.
-export function plan(p, kit, older = [], { first = false, exists = f => fs.existsSync(path.join(p.root, f)), leads = g => (g.startsWith(copyAt(p)) ? leadsFrom(g.slice(copyAt(p).length)).map(t => `${copyAt(p)}${t}`) : []) } = {}) {
-  const write = [], left = [], stubs = new Map();
+export function plan(p, kit, older = [], { first = false, exists = undefined, leads = undefined } = {}) {
+  const write = [], left = [], { there: present, stub } = entryPaths(p, exists, leads);
   const forms = issueForms(p, kit, older);
   for (const to of forms.project.filter(kitForm)) {
     if (!p.differences.some(l => l.includes(`"${to}"`))) left.push({ to, why: "is not the core's. The project keeps its own issue forms" });
@@ -108,7 +107,7 @@ export function plan(p, kit, older = [], { first = false, exists = f => fs.exist
     try { there = !!fs.lstatSync(path.join(p.root, to)); } catch { /* (not there) */ }
     const now = there ? p.read(to, true) : null;
     if (there && now === null) { left.push({ to, why: "is no regular file the process can read: left as it is" }); continue; }
-    const r = converged(to, now, want, older.map(k => k.find(([f]) => f === to)?.[1]).filter(t => t !== undefined), f => exists(path.posix.join(path.posix.dirname(to), f)), f => stubOf(leads, path.posix.dirname(to), f, stubs));
+    const r = converged(to, now, want, older.map(k => k.find(([f]) => f === to)?.[1]).filter(t => t !== undefined), present, stub);
     if (r.text !== undefined) write.push({ to, text: r.text });
     if (r.left) left.push({ to, why: r.left });
   }

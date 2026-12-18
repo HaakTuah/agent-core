@@ -507,7 +507,7 @@ export function aBranch(ref) {
   return ref.split("/").every(part => part && !part.startsWith(".") && !part.endsWith(".lock"));
 }
 
-function openingFence(line) {
+export function openingFence(line) {
   const open = /^ {0,3}(`{3,}|~{3,})/u.exec(line);
   if (open?.[1][0] === "`" && line.slice(open[0].length).includes("`")) return null;
   return open?.[1] ?? null;
