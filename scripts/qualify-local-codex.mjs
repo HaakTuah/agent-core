@@ -1,4 +1,6 @@
 // Codex discovery only (#2541). No turn, approval response, trust configuration or fallback outside the sandbox.
+// Last line: yes
+// Done: Refuse a second offline message budget after incomplete, failed, ended or already advanced setup.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
