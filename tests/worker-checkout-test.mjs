@@ -40,6 +40,7 @@ function indexRequests(parent, manifest) {
   const refuse = raw => assert.equal(files.publish(raw, assert.fail).success, false);
   assert.equal(filesFor(project, manifest, () => true).publish(json, assert.fail).success, false);
   for (const raw of [null, "", "{}", "[]", '{"edits":{}}', json.padEnd(4097),
+    ...["<b>edit</b>", 1e100, true, [sha]].map(value => JSON.stringify({ edits: { [file]: value } })),
     `{"edits":{"${file}":"bad","${file}":"${sha}"}}`, JSON.stringify({ edits, tree: base }),
     JSON.stringify({ edits: { ...edits, "src/unseen.mjs": sha } }), JSON.stringify({ edits: { [file]: hash("old") } }),
     JSON.stringify({ edits: { "../notes.mjs": sha } })]) refuse(raw);
