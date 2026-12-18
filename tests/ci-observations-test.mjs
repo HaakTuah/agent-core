@@ -82,18 +82,25 @@ assert.equal(disputed.runs[0].attempts[0].observedJobSeconds, null);
 assert.equal(disputed.observedJobSeconds, 9);
 
 // Exercise the CLI with synthetic REST pages. Validate the fixed route and retain a failed earlier attempt.
+const ref = "feature/a&status=success";
+const listRoute = `repos/example/project/actions/runs?event=pull_request&branch=${encodeURIComponent(ref)}&per_page=100&page=`;
 function collect(args, response, now = () => 0) {
-  const routes = [], messages = [], errors = [];
+  const calls = [], messages = [], errors = [];
   const code = main(args, {
     ask: (route, timeout) => {
-      assert.match(route, /^repos\/example\/project\/(?:pulls\/42|actions\/runs(?:\/\d+\/jobs\?filter=all|\?event=pull_request&branch=[^&]+)&per_page=100&page=\d+)$/u);
-      assert.ok(timeout > 0 && timeout <= 30_000);
-      routes.push(route);
+      calls.push({ route, timeout });
       return response(route);
     },
     now, say: msg => messages.push(msg), warn: msg => errors.push(msg), input: () => assert.fail("read stdin in selected-run mode"),
   });
-  return { code, routes, errors, report: messages.length ? JSON.parse(messages[0]) : null };
+  // The reader catches transport errors. Check even failed requests outside that catch.
+  for (const { route, timeout } of calls) {
+    assert.ok(timeout > 0 && timeout <= 30_000);
+    if (args[2] === "--pr" && (route === "repos/example/project/pulls/42"
+      || route.startsWith(listRoute) && /^[1-5]$/u.test(route.slice(listRoute.length)))) continue;
+    assert.match(route, /^repos\/example\/project\/actions\/runs\/[1-9]\d*\/jobs\?filter=all&per_page=100&page=[1-5]$/u);
+  }
+  return { code, routes: calls.map(call => call.route), errors, report: messages.length ? JSON.parse(messages[0]) : null };
 }
 
 const baseArgs = ["example/project", "42", "--runs"];
@@ -104,7 +111,8 @@ const host = collect([...baseArgs, "123", "124", "123", "125"], route => {
   throw new Error("private host error");
 });
 assert.equal(host.code, 0);
-assert.equal(host.routes.length, 4, "one paginated run, one corrected head, and one unavailable run are each read once");
+assert.deepEqual(host.routes, [[123, 1], [123, 2], [124, 1], [125, 1]].map(([id, n]) =>
+  `repos/example/project/actions/runs/${id}/jobs?filter=all&per_page=100&page=${n}`));
 assert.deepEqual(host.report.runs.map(r => [r.runId, r.snapshotCoverage, r.observedJobSeconds]),
   [[123, "complete", 114], [124, "complete", 4], [125, "partial", null]]);
 assert.deepEqual(host.report.runs.map(r => r.headSha), [firstHead, correctedHead, null]);
@@ -165,10 +173,8 @@ for (const args of [[...baseArgs], [...baseArgs, "<tag>"], [...baseArgs, "../1"]
 }
 
 const prArgs = ["example/project", "42", "--pr"];
-const ref = "feature/a&status=success";
 const repo = { id: 351, full_name: "Example/Project" }, fork = { id: 849, full_name: "other/project" };
 const pull = { number: 42, base: { repo }, head: { ref, repo: fork, sha: correctedHead }, body: "private pull text" };
-const listRoute = `repos/example/project/actions/runs?event=pull_request&branch=${encodeURIComponent(ref)}&per_page=100&page=`;
 const run = (id, fields = {}) => ({ id, event: "pull_request", head_branch: ref, head_sha: firstHead,
   repository: repo, head_repository: fork, pull_requests: [pull], run_attempt: 1, status: "completed", conclusion: "failure",
   name: "private workflow name", ...fields });
