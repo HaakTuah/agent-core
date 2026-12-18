@@ -1,9 +1,9 @@
 // #2541. Common app-server turn checks. Callers bind the stream to one worker and thread.
 // Last line: yes
-// Done: Require a matching start, unflagged activity, positive bounded usage, completion
-// and return to idle. Require the exact assignment and synthetic answer (including any stamp)
-// in the offline batch. For fixtures require verified startup and assignment before dispatch,
-// exact registered calls and feedback, usage through the final answer and clean exit.
+// Done: Match start, assignment, unflagged activity, positive bounded usage,
+// completion and idle. Check synthetic answers and stamps offline. In fixtures
+// require verified startup before dispatch, exact calls and feedback, usage
+// through the final answer and clean exit.
 import { createHmac, hash, randomBytes } from "node:crypto";
 import { isDeepStrictEqual as same, types } from "node:util";
 import { threadWireTotal, validTokenCounts } from "../scripts/usage.mjs";
@@ -261,12 +261,18 @@ function inspectTurn(events, assignment, evidence, pending) {
   return answer === "synthetic refusal" ? "refused" : "completed";
 }
 
-// One direct app-server v2 fixture turn. The controller owns preflight, ID
-// reservation, pinned SessionStart verification, bounded readAppServer input
-// and clean shutdown. A scripted peer tests this protocol only, never behaviour.
-// Only the caller's registered tools can act. Each validates its own argument
-// schema and returns the exact host feedback synchronously or throws.
-export function fixtureTurn({ attempt, threadId, brief, tools, startup, reserve }, evidence = usageEvidence(true)) {
+// The controller owns preflight, pinned startup, ID reservation, tool schemas,
+// bounded readAppServer input and shutdown. Native startup requires both events.
+export function fixtureTurn(options, evidence) {
+  return fixtureReader(options, evidence);
+}
+
+// After verifying all hooks untrusted, use the controller's bound advice.
+export function startFixtureTurn({ advice, send, ...options }, evidence) {
+  return fixtureReader(options, evidence, { advice, send });
+}
+
+function fixtureReader({ attempt, threadId, brief, tools, startup, reserve }, evidence = usageEvidence(true), delivery) {
   check(validId(attempt) && validId(threadId) && attempt !== threadId && typeof brief === "string" && brief);
   const watch = watchTurn(evidence, brief);
   const ids = new Set([attempt, threadId]), exchanges = [], actions = new Map(tools);
@@ -275,6 +281,19 @@ export function fixtureTurn({ attempt, threadId, brief, tools, startup, reserve 
     if (!types.isPromise(value)) return value;
     value.catch(() => {}); // Keep any private rejection out of the process log.
     throw new Error();
+  }
+  let request;
+  if (delivery) {
+    try {
+      check(startup === undefined && typeof reserve === "function" && typeof delivery.send === "function");
+      const value = synchronous(delivery.advice());
+      check(typeof value === "string" && value.trim() && value.isWellFormed() && !value.includes("\0"));
+      request = { method: "turn/start", id: attempt, params: { threadId, input: [{ type: "text", text: brief }],
+        additionalContext: { startup: { kind: "untrusted", name: "project_startup", value } } } };
+      const copy = structuredClone(request);
+      check(synchronous(delivery.send(copy)) === true && same(copy, request));
+      ready = true;
+    } catch { throw new Error(); }
   }
   function begin(message) {
     const { turn } = message.result;
@@ -373,8 +392,7 @@ export function fixtureTurn({ attempt, threadId, brief, tools, startup, reserve 
       check(user && same(JSON.parse(line), message));
       return watch.count(threadWireTotal(line));
     }
-    // Accept only canonical safe integers in tool messages. Check their
-    // source on all three legs, including nested arguments.
+    // Require canonical safe integers on all three legs, even in nested arguments.
     if (method === "item/tool/call" || params.item?.type === "dynamicToolCall") {
       check(same(message, JSON.parse(line, (_, value, context) => {
         if (typeof value === "number") check(Number.isSafeInteger(value) && String(value) === context.source);
@@ -404,10 +422,12 @@ export function fixtureTurn({ attempt, threadId, brief, tools, startup, reserve 
     closed = true;
     check(code === 0 && signal === null && wireComplete === true);
     const { usage } = watch.finish();
-    const runSha256 = hash("sha256", JSON.stringify([attempt, threadId, turnId, brief, exchanges, final, usage]));
+    const runSha256 = hash("sha256", JSON.stringify([attempt, threadId, turnId, request ?? brief, exchanges, final, usage]));
     const refusals = exchanges.filter(([, response]) => !response.result.success).length;
     evidence.state = "complete";
-    return { private: { turnId, final: final.text }, evidence: { calls: exchanges.length, refusals, usage, runSha256 } };
+    const proof = { calls: exchanges.length, refusals, usage, runSha256 };
+    if (request) proof.startup = "additionalContext";
+    return { private: { turnId, final: final.text }, evidence: proof };
   }
   return { receive, finish };
 }
