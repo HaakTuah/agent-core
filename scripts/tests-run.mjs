@@ -155,6 +155,16 @@ function runOne(file, root) {
   });
 }
 
+// The terms fixture can report several failed assertions at exit (#3028). Only these fixed
+// labels reach the annotation. Child output stays unmarked text and the report proves no cause.
+export const TERMS_EXIT = 64;
+export const TERMS_CHECKS = { "5 s limit": 1, "malformed answer refusal": 2, "malformed answer redaction": 4, "fresh-store fetch and path": 8, "other assertions": 16 };
+function termsReport(file, status) {
+  if (file !== "tests/personal-terms-test.mjs" || !(status > TERMS_EXIT && status < TERMS_EXIT + 32)) return "";
+  const failed = Object.keys(TERMS_CHECKS).filter(name => status & TERMS_CHECKS[name]);
+  return ` Fixture reports failed checks for ${failed.join(", ")}.`;
+}
+
 async function main(argv) {
   const list = argv.includes("--list"), rest = argv.filter(a => a !== "--list");
   if (rest.length !== 1 || !rest[0].trim()) { console.error(ownMend`FAIL: give the job's parts as one argument. Mend: run node scripts/tests-run.mjs "<parts>" [--list], as ${WORKFLOW} does with the job's parts`); return 1; }
@@ -169,12 +179,12 @@ async function main(argv) {
     const start = Date.now();
     const r = await runOne(file, root);
     const seconds = ((Date.now() - start) / 1000).toFixed(1);
-    if (r.status !== 0) { failed.push(file); say(`---- ${file} failed in ${seconds} s (${r.error ? r.error.message : r.signal ? `ended by ${r.signal}` : `exit ${r.status}`})`); }
+    if (r.status !== 0) { failed.push({ file, status: r.status }); say(`---- ${file} failed in ${seconds} s (${r.error ? r.error.message : r.signal ? `ended by ${r.signal}` : `exit ${r.status}`})`); }
     else if (r.notRun) { notWhole++; say(`---- ${file} ran in ${seconds} s, but not whole: ${r.notRun} line${r.notRun === 1 ? "" : "s"} "${NOT_RUN}"`); }
     else say(`---- ${file} passed in ${seconds} s`);
   }
   say(`ran ${got.tests.length} test${got.tests.length === 1 ? "" : "s"} of the parts ${rest[0].trim()}: ${got.tests.length - failed.length - notWhole} passed, ${failed.length} failed, ${notWhole} not run whole`);
-  for (const f of failed) console.error(`${opener("error")}${asText(ownMend`FAIL: ${f} failed, its own lines above. Mend: read its FAIL lines under "---- ${f}", each with its mend, fix that, and run it alone with node ${f}`)}`);
+  for (const { file: f, status } of failed) console.error(`${opener("error")}${asText(ownMend`FAIL: ${f} failed, its own lines above.${termsReport(f, status)} Mend: read its FAIL lines under "---- ${f}", each with its mend, fix that, and run it alone with node ${f}`)}`);
   return failed.length ? 1 : 0;
 }
 
