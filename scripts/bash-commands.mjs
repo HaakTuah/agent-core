@@ -18,11 +18,16 @@ import { own, ownParts } from "./own-mend.mjs";
 /** The commands of `run` (read in the parser's thread: read, below). Where the parser could not be loaded, it throws,
  *  saying so with the install's mend. */
 export function bashCommands(run) {
+  return locatedCommands(run).map(c => c.words);
+}
+
+// Keep each command's starting row and count of leading assignments for readers that need their scope.
+export function locatedCommands(run) {
   const text = String(run);
   // (each text read once: a step that stands thousands of times, or an action called as often, costs one reading)
   if (!READ.has(text)) {
     let found;
-    try { found = inParser(import.meta.url, "read", text); } catch (e) {
+    try { found = inParser(import.meta.url, "read", text, true); } catch (e) {
       // (the load's own mend where it gives one, packages.mjs's, which in a job names the install step: told by the record of the check's own mend, never by a marker in the words, which a value they show may hold; #2449)
       const mended = ownParts(e?.message).mend !== null;
       if (e?.kind === "load") throw new Error(`The parser or the grammar of bash could not be loaded: ${mended ? e.message : own`${e.message}. Mend: run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs parser; fi\` (in PowerShell, \`if (Test-Path core/scripts/install.mjs) { node core/scripts/install.mjs parser }\`; in the core, node scripts/install.mjs parser), which installs the parser's packages from its lock file, then run this again`}`);
@@ -56,7 +61,7 @@ const WHOLE = Number(process.env.CORE_BASH_PARSE_MS) > 0 ? Number(process.env.CO
 
 /** The commands of `run`, read with the parser's `parse` (in its thread: bashCommands, above); null where the grammar
  *  cannot read it within its time. */
-export function read(parse, run) {
+export function read(parse, run, located = false) {
   const filled = [], until = performance.now() + WHOLE;
   const text = run.replace(EXPRESSION, m => { const k = mark("EXPR", filled.length, m.length); filled.push([k, m]); return k; });
   const back = s => filled.reduceRight((acc, [k, m]) => acc.split(k).join(m), s);
@@ -66,13 +71,13 @@ export function read(parse, run) {
   const ctx = { back, out: [], time: { until, late: false, negated: false } };
   commandsIn(parse, whole, 0, ctx);
   if (ctx.time.late) return null;
-  const found = ctx.out.sort((a, b) => a.at - b.at).map(c => c.words).filter(w => w.length);
+  const found = ctx.out.sort((a, b) => a.at - b.at).filter(c => c.words.length);
   // (a "!" anywhere in the step leads each of its commands: it turns a command's status over, a pipeline's and a group's
   // too, which the grammar binds otherwise than bash, so a reader that took a command under it for a plain run would
   // take a check that cannot fail for one that runs; every command led so is no run, and the step is said not read.
   // Codex's security review of 76119ae, and the fallback reviewer's checks after it)
-  if (ctx.time.negated) for (const words of found) if (words[0]?.text !== "!") words.unshift({ text: "!", dynamic: false });
-  return found;
+  if (ctx.time.negated) for (const { words } of found) if (words[0]?.text !== "!") words.unshift({ text: "!", dynamic: false });
+  return located ? found : found.map(c => c.words);
 }
 // (what is left of the time until `until`, at least a millisecond, so that a parse past it stops at once)
 const left = until => Math.max(1, until - performance.now());
@@ -117,6 +122,7 @@ function commandsIn(parse, text, offset, ctx) {
       for (const r of rows) if (!covered.has(r) && !data.has(r) && lines[r]?.trim()) commandsIn(parse, lines[r], offset + starts[r], { ...ctx, out: found });
     }
     if (data.size) found.splice(0, found.length, ...found.filter(c => !data.has(rowOf(c.at))));
+    if (!offset) for (const c of found) c.row = rowOf(c.at);
     ctx.out.push(...found);
   } finally { tree.delete(); }
 }
@@ -185,13 +191,13 @@ function redirected(node, body, ctx) {
 function assignments(node, ctx) {
   if ((node.type !== "variable_assignment" && node.type !== "variable_assignments") || !STATEMENTS.has(node.parent?.type)) return;
   const list = node.type === "variable_assignment" ? [node] : node.namedChildren.filter(c => c.type === "variable_assignment");
-  for (const line of byLine(list)) ctx.out.push({ at: ctx.offset + line[0].startIndex, words: line.map(c => wordOf(c, ctx.back)) });
+  assignmentLines(list, ctx);
 }
 // Assignments in runs on one line each: the grammar joins those of two lines (below).
-function byLine(list) {
+function assignmentLines(list, { out, offset, back }) {
   const lines = [];
   for (const c of list) { if (lines.length && lines.at(-1).at(-1).endPosition.row === c.startPosition.row) lines.at(-1).push(c); else lines.push([c]); }
-  return lines;
+  for (const line of lines) out.push({ at: offset + line[0].startIndex, prefix: line.length, words: line.map(c => wordOf(c, back)) });
 }
 // (where a statement stands: assignments there are no command's prefix)
 const STATEMENTS = new Set(["program", "list", "pipeline", "subshell", "compound_statement", "if_statement", "elif_clause", "else_clause",
@@ -212,14 +218,14 @@ function commandWords(node, ctx, redirected = null) {
   const name = kids.find(c => c.type === "command_name");
   const before = name ? kids.filter(c => c.type === "variable_assignment" && c.endIndex <= name.startIndex) : [];
   const apart = before.length && before.at(-1).endPosition.row < name.startPosition.row;
-  if (apart) for (const line of byLine(before)) out.push({ at: offset + line[0].startIndex, words: line.map(c => wordOf(c, back)) });
+  if (apart) assignmentLines(before, ctx);
   const words = [];
   for (const child of kids) {
     if (apart && before.includes(child)) continue;
     words.push(wordOf(child.type === "command_name" ? child.namedChildren[0] ?? child : child, back));
   }
   for (const r of redirects) for (const d of r.childrenForFieldName("destination").slice(1)) words.push(wordOf(d, back));
-  out.push({ at: offset + (apart ? name.startIndex : node.startIndex), words });
+  out.push({ at: offset + (apart ? name.startIndex : node.startIndex), prefix: apart ? 0 : before.length, words });
 }
 
 // A test's or a declaration's words, each leaf or word as written, its brackets and its keyword among them.

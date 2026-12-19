@@ -1,7 +1,8 @@
 // What the steps of the tests read: the strength check's run, the selection of the tests a change can reach and the
 // run of a tree that passed (steps.mjs, beside this file, holds the steps, and step-checks.mjs the words they share).
 // Each piece takes the project as steps.mjs's `project` reads it and returns the mend, or null where the step is done;
-// a step names the ones it needs, none runs by itself. It reads only. Node's own modules and git only.
+// a step names the ones it needs, none runs by itself. It reads only.
+import { locatedCommands } from "./bash-commands.mjs";
 import { inCopy } from "./core-path.mjs";
 import { parseConfig } from "./shape.mjs";
 import { folderOf } from "./mutation-tools.mjs";
@@ -26,22 +27,39 @@ function testsStand(p) {
   return gitExec(["ls-files", "-z", "--", ...config.tests], { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").some(f => f && !f.startsWith(copy));
 }
 
-// Whether a workflow that runs on pull requests has a step that runs the strength check, with STRENGTH_BASE set on the
-// step, its job or the workflow, or inline in its script: a mention in a comment, or a step with no base, which measures nothing, is none.
-// (at the copy's own path, which the manifest names: #628)
-const strengthRunOf = copy => new RegExp(`(^|[\\s;&|])node\\s+${inCopy(copy)}scripts/strength\\.mjs(?=\\s*($|[;&|]))`, "mu");
-
+// The pull request step must run the check at the manifest's copy path with a base from env or its own script.
 const based = (...envs) => envs.some(e => typeof e?.STRENGTH_BASE === "string" && e.STRENGTH_BASE.trim() !== "");
 
-// (a base set in the step's own script, `STRENGTH_BASE=origin/main node …` or `export STRENGTH_BASE=…`, on a line that is
-// no comment, is as good as one under `env:`)
-const inlineBase = run => run.split(/\r?\n/u).some(line => !/^\s*#/u.test(line) && /(^|[\s;&|])STRENGTH_BASE=(?!""|''|["']?(\s|$|[;&|]))/u.test(line));
+// A nonempty prefix supplies this command only. A bare assignment or export applies on later lines.
+// The grammar keeps comments and quoted data out of commands and joins adjacent text, even after empty quotes.
+function runsWithBase(run, check, earlier) {
+  if (!run.includes("strength.mjs")) return false;
+  let next = earlier, lastRow;
+  for (const { row, words, prefix = 0 } of locatedCommands(run)) {
+    if (row !== lastRow) earlier = next;
+    lastRow = row;
+    const args = words.map(w => w.text);
+    const exported = args[0] === "export";
+    let at = prefix;
+    if (args[at] === "env") {
+      at++;
+      while (at < args.length && /^[a-zA-Z_]\w*=/u.test(args[at])) at++;
+    }
+    const assignments = exported ? args.slice(1) : args.slice(0, at);
+    const base = assignments.findLast(arg => arg.startsWith("STRENGTH_BASE="));
+    if (exported || prefix === args.length) {
+      if (base !== undefined) next = base !== "STRENGTH_BASE=";
+    } else if (args.length === at + 2 && args.slice(at).join(" ") === check
+      && (base === undefined ? earlier : base !== "STRENGTH_BASE=")) return true;
+  }
+  return false;
+}
 
-function strengthRuns(p) {
+function strengthRuns(p, check) {
   readable(p, text => text.includes("strength.mjs"));
-  const STRENGTH_RUN = strengthRunOf(copyAt(p));
   return Object.values(p.workflows).some(({ yaml }) => onPullRequests(yaml?.on) && Object.values(yaml.jobs ?? {})
-    .some(job => (job?.steps ?? []).some(step => typeof step?.run === "string" && STRENGTH_RUN.test(step.run) && (based(step.env, job.env, yaml.env) || inlineBase(step.run)))));
+    .some(job => stepsOf(job).some(step => typeof step?.run === "string"
+      && runsWithBase(step.run, check, based(step.env, job.env, yaml.env)))));
 }
 
 // Whether the project names its mutation tool, or none with its reason, and where it names one, a workflow runs the
@@ -53,9 +71,10 @@ export function strengthNamed(p) {
   if (!tool) return `The manifest has no row *mutation tool*: ${row}. Until then the measure does not run, and nothing fails for it.`;
   if (tool.none !== undefined && !tool.none) return `The manifest's row *mutation tool* says \`none\` with no reason: ${row}; where the owner turns the measure off, the owner gives the reason after \`none\` instead.`;
   if (tool.none !== undefined) return tool.none.startsWith("no tests yet") && testsStand(p) ? `The manifest's row *mutation tool* says \`none\`: no tests yet, and the project has tests now: ${row}.` : null;
-  if (strengthRuns(p)) return null;
+  const check = `node ${copy}scripts/strength.mjs`;
+  if (strengthRuns(p, check)) return null;
   const folder = folderOf(tool.command), install = folder ? `the install of the tool, \`${installIn(folder)}\`, then ` : "";
-  return `The manifest names a mutation tool and no workflow runs it: in the job that runs the tests on a pull request, after them, add ${install}a step \`node ${copy}scripts/strength.mjs\` with \`STRENGTH_BASE\` set to the pull request's base (\`origin/<its base branch>\`, fetched first). A change to a workflow, it passes two security reviews (floor rule 3).`;
+  return `The manifest names a mutation tool and no workflow runs it: in the job that runs the tests on a pull request, after them, add ${install}a step \`${check}\` with \`STRENGTH_BASE\` set to the pull request's base (\`origin/<its base branch>\`, fetched first). A change to a workflow, it passes two security reviews (floor rule 3).`;
 }
 
 // The project's tracked test files, as the shape check's config names them, else as the starter kit's does, so that a
