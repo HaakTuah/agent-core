@@ -25,6 +25,7 @@ guardProcess();
 const windows = process.platform === "win32";
 const scope = "Synthetic controller stamp only. No shell, hooks, project behaviour, staged verdict or release credit.";
 const empty = a => same(a, []);
+const passive = ({ items }) => Array.isArray(items) && items.every(item => item.type === "userMessage");
 const nonce = () => randomBytes(12).toString("hex");
 function requireThat(ok) { if (!ok) throw new Error(); }
 
@@ -49,6 +50,7 @@ function fixture(cwd) {
 function session(cwd, send, end, report) {
   const job = fixture(cwd);
   const turn = watchTurn(report.usageEvidence, job.brief);
+  const pending = [];
   let threadId, requestId, user, callId, result, answered;
   const setup = preflight(cwd, send, report);
   function prepare(message) {
@@ -113,8 +115,11 @@ function session(cwd, send, end, report) {
     requireThat(jsonrpc === undefined && error === undefined);
     if (method === undefined) {
       requireThat(id === requestId && report.stage === "turn/start");
+      if (pending.length) requireThat(passive(response.turn));
       turn.start(response.turn);
       report.stage = "assignment";
+      for (const notification of pending) receive(notification);
+      pending.length = 0;
       return;
     }
     requireThat(response === undefined && (id === undefined || method === "item/tool/call"));
@@ -122,6 +127,15 @@ function session(cwd, send, end, report) {
     requireThat(threadId && params.threadId === threadId);
     if (method === "thread/status/changed") return turn.status(params.status, report.submitted, answered);
     if (method === "serverRequest/resolved") return;
+    // #3048. Only these two starts can race the reply. Require activity at
+    // arrival, then apply the normal checks against the actual turn in order.
+    if (report.stage === "turn/start") {
+      requireThat(turn.active);
+      if (!pending.length) requireThat(method === "turn/started" && passive(params.turn));
+      else requireThat(pending.length === 1 && method === "item/started" && params.item.type === "userMessage");
+      pending.push(message);
+      return;
+    }
     turn.attribute(method, params);
     if (method === "turn/started") return;
     if (method === "thread/tokenUsage/updated") {
