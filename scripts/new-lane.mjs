@@ -19,6 +19,7 @@
 // earlier merge clears at 40. Count all active work across bases for review and CI, only default-branch
 // work for a serial merge turn. Cover repeated use with one interval. Merge bookings cannot overlap.
 // Each unplaced turn needs one uninterrupted gap.
+// With an unknown review or CI window, allow for the peak across all known bookings at that stage.
 // Omitted commitments count conservatively. Merge after known checks and reviews finish.
 // Give --reviews and --ci as simultaneous slots if using windows for that stage anywhere in the call,
 // otherwise the number it can serve through readiness and the next turn. Allow for outside users.
@@ -137,13 +138,12 @@ function windows(value, stage) {
 }
 
 // Count the peak jointly occupied, not the number of jobs touching the interval.
-function forecast(name, capacity, total, window) {
-  if (!window) return { demand: total, unknown: total, peak: 0, text: `${name} ${capacity ?? "unknown"}` };
-  const { start, end, jobs } = window;
+function forecast(name, capacity, total, window, jobs = window?.jobs) {
+  if (!window && !jobs?.length) return { demand: total, unknown: total, peak: 0, text: `${name} ${capacity ?? "unknown"}` };
   if (capacity === undefined || jobs.length > total) refuse(`${name} needs capacity and at most one window per active commitment`, usage);
   const events = [];
   for (const job of jobs) {
-    if (job.start < end && job.end > start) events.push([job.start, 1], [job.end, -1]);
+    if (window ? job.start < window.end && job.end > window.start : job.end > 0) events.push([job.start, 1], [job.end, -1]);
   }
   let busy = 0, peak = 0;
   for (const [, change] of events.sort(([a, x], [b, y]) => a - b || x - y)) {
@@ -152,7 +152,8 @@ function forecast(name, capacity, total, window) {
   }
   const unknown = total - jobs.length, demand = unknown + peak;
   const load = name === "Merge" ? `${peak} overlap` : `${demand}/${capacity}`;
-  return { demand, unknown, peak, text: `${name} ${load} at ${start}-${end} min (${unknown} unplaced)` };
+  const when = window ? `${window.start}-${window.end} min` : "peak";
+  return { demand, unknown, peak, text: `${name} ${load} at ${when} (${unknown} unplaced)` };
 }
 
 function deliveryPlan(v, open, branch) {
@@ -176,8 +177,8 @@ function workload(v, open, branch) {
   }
   const active = ready + drafts + v.building + other;
   const observed = v.reviews !== undefined && v.ci !== undefined;
-  const review = forecast("Review", v.reviews, active, v.reviewWindow);
-  const ci = forecast("CI", v.ci, active, v.ciWindow);
+  const review = forecast("Review", v.reviews, active, v.reviewWindow, v.jobs.reviewWindow);
+  const ci = forecast("CI", v.ci, active, v.ciWindow, v.jobs.ciWindow);
   // With a missing stage estimate, keep shared work in the measured throughput fallback only.
   const shared = other + plan.assigned;
   const merge = forecast("Merge", 1, active - shared, v.mergeWindow);
@@ -285,8 +286,8 @@ export function main(argv, { gh = ghApi, say = console.log } = {}) {
   const history = () => (sample ??= measure({ repo: v.repo, gh, timingOnly: true, readStarts }));
   const jobs = Object.fromEntries(stages.map(key => [key, v[key]?.jobs ?? []]));
   const results = candidates.map(c => {
-    for (const key of stages) if (c[key]) c[key].jobs = jobs[key];
-    const result = verdict({ ...c, building }, open, history);
+    if (c.mergeWindow) c.mergeWindow.jobs = jobs.mergeWindow;
+    const result = verdict({ ...c, building, jobs }, open, history);
     if (result.start && c.exempt !== "open-pr") {
       building++;
       for (const key of stages) if (c[key]) jobs[key].push({ start: c[key].start, end: c[key].end });
