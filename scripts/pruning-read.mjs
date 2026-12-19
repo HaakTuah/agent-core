@@ -7,7 +7,7 @@ import { KINDS, NUMBER } from "./outcomes.mjs";
 import { sinceIncluding, timeOf } from "./moment.mjs";
 import { DIRECT } from "./pruning-record.mjs";
 import { ROOT } from "./rules.mjs";
-import { parseBounded } from "./guards.mjs";
+import { jobsOf, runsOf } from "./pruning-pages.mjs";
 import { dayOf, shallowGap } from "./shallow.mjs";
 import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -152,18 +152,6 @@ async function outcomesOf({ repo, from, to, owner, gh }) {
   return { heads: data.heads, direct: Object.fromEntries(DIRECT.map(m => [m.key, m.of(data, w).n])), corrections };
 }
 
-// Every page of a list GitHub gives under `key` (an object's list, as the Actions routes give them), through `gh`.
-function pagedOf(route, key, gh) {
-  const out = [];
-  for (let page = 1; page <= 50; page++) {
-    const got = parseBounded(gh(`${route}&per_page=100&page=${page}`) || "{}")[key];
-    if (!Array.isArray(got)) throw new Error(`GitHub gave no ${key} list for ${route}`);
-    out.push(...got);
-    if (got.length < 100) break;
-  }
-  return out;
-}
-
 // The steps that failed on a pull request from `from` to `to`, each "<workflow>#<step's name>": { step: count }, read
 // from the jobs of every attempt (filter=all), page by page, of each run that did not succeed (a failure, or one cancelled after a step
 // failed, as a newer push cancels one) or was run again, so that no failure a later attempt or push hid is lost; only those of `known` (the core's own steps), so that no name a fork's own workflow gives its
@@ -177,8 +165,8 @@ function requireFinal(run, row, what) {
   if (active(row) || !row.conclusion) throw new Error(`run ${run.id} has no final ${what} result. Retry --record once the run and its jobs finish`);
 }
 
-function stepsIn(run, gh, repo) {
-  const jobs = pagedOf(`repos/${repo}/actions/runs/${run.id}/jobs?filter=all`, "jobs", gh);
+function stepsIn(run, gh, repo, requireTotals) {
+  const jobs = jobsOf(repo, run, gh, requireTotals);
   return jobs.flatMap(job => {
     // With no job metadata, only a finished run with final step results supplies evidence.
     if ("status" in job || "conclusion" in job || "completed_at" in job || !job.steps?.length) requireFinal(run, job, "job");
@@ -190,14 +178,14 @@ function stepsIn(run, gh, repo) {
 // keys were assigned, plus the workflows with failures whose attribution remains unknown. Keep `ran` by step,
 // for each step of `known` the run read: the heads and the pull requests it failed on, and how long it ran each time
 // it passed or failed (a step skipped after a failure ran no time).
-export function runsRead({ repo, from, to, gh, known, steps }) {
+export function runsRead({ repo, from, to, gh, known, steps, requireTotals }) {
   const start = Date.parse(from), end = Date.parse(to);
   const fireRevisions = {}, unreadFires = new Set();
   const fired = {}, ran = {};
   const read = x => typeof x.path === "string" && x.path.length && Number.isInteger(x.id)
     && (active(x) || !["success", "skipped"].includes(x.conclusion) || x.run_attempt > 1);
-  const runs = pagedOf(`repos/${repo}/actions/runs?event=pull_request&created=${from.slice(0, 10)}..${to.slice(0, 10)}`, "workflow_runs", gh).filter(read).filter(run => {
-    // GitHub returns both calendar days. Assign all attempts by the run's creation time.
+  const runs = runsOf(repo, start, end, gh, requireTotals).filter(read).filter(run => {
+    // GitHub's query has whole-second precision. Assign all attempts by the run's creation time.
     const created = timeOf(run.created_at);
     if (created === null) throw new Error(`run ${run.id} has no readable created_at`);
     if (!(created >= start && created < end)) return false;
@@ -206,7 +194,7 @@ export function runsRead({ repo, from, to, gh, known, steps }) {
   });
   const blobs = steps?.[blobsOf]?.(runs);
   for (const run of runs) {
-    for (const x of stepsIn(run, gh, repo)) {
+    for (const x of stepsIn(run, gh, repo, requireTotals)) {
       requireFinal(run, x, "step");
       const match = runStep(steps, run, x?.name, blobs);
       if (x?.conclusion === "failure") {
@@ -259,9 +247,9 @@ async function citedOf({ repo, from, to, gh, all }) {
 // corrections, fired, fireRevisions, unreadFires, cited, checks, merged, picked, bugs, rounds, prevented }, the last five questionsOf's, `bugs` by
 // each path of `files`; `checks` each check's cost (check-cost.mjs's costs, from the workflows' `steps`), each rule's number as `numbers` (an entry's) names it: its findings, its check's
 // fires (of the steps `stepsOfRule(key)` gives), or the corrections of a kind; the failed steps only of `known`.
-export async function counts({ repo, from, to, owner, gh, all, numbers, stepsOfRule, known, steps = {}, files = [], root = ROOT }) {
+export async function counts({ repo, from, to, owner, gh, all, numbers, stepsOfRule, known, steps = {}, files = [], root = ROOT, requireTotals }) {
   const span = { repo, from, to, owner, gh }, { ruleOf } = await import("./review-record.mjs"), cost = await import("./check-cost.mjs"), { pagesOf } = await import("./labels.mjs");
-  const { fired, ran, fireRevisions, unreadFires } = runsRead({ ...span, known, steps });
+  const { fired, ran, fireRevisions, unreadFires } = runsRead({ ...span, known, steps, requireTotals });
   const { checkFindings } = await import("./check-findings.mjs"), { direct, corrections, heads } = await outcomesOf(span);
   const posted = checkFindings({ ...span, heads, steps, root });
   const { findings, inline, merged } = await findingsOf({ ...span, directReview: posted.read });
