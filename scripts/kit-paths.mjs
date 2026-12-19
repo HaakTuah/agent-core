@@ -60,15 +60,35 @@ export function workflowPaths(p, older = []) {
   return (to, text) => /^\.github\/workflows\/(?:core|copies|licences|nuget)\.yml$/u.test(to) ? render(to, text) : text;
 }
 
-// A bare verifier can still prove unchanged calls by kit identity. To fold a
-// public kit into one job, require the whole set of workflows to match one kit,
-// so no custom call can disappear behind a default when YAML is unavailable.
+// A bare verifier can still prove unchanged calls by kit identity. Only
+// the one job can take inputs from calls in other files.
 function withoutParser(p, older) {
   const held = new Map(Object.entries(p.workflows).map(([name, w]) => [`.github/workflows/${name}`, plainOf(w.text ?? "")]));
-  const stock = older.some(kit => {
-    const calls = kit.filter(([f]) => f.startsWith(".github/workflows/"));
-    return calls.length === held.size && calls.some(([f]) => f === ".github/workflows/copies.yml")
-      && calls.every(([f, text]) => held.get(f) === plainOf(text));
-  });
-  return (to, text) => held.get(to) === plainOf(text) || (to === CORE_YML && stock) ? text : null;
+  return (to, text) => {
+    const same = held.get(to) === plainOf(text);
+    if (to !== CORE_YML || !/^ {6}copies: /mu.test(text)) return same ? text : null;
+    // Even a matching one-job call could remove a separate call with another path.
+    if (same && !held.has(".github/workflows/copies.yml") && !held.has(".github/workflows/nuget.yml")) return text;
+    return older.some(kit => stockFold(p, held, kit, text)) ? text : null;
+  };
+}
+
+// Before the one job, a private kit wrote the separate calls but left out
+// CodeQL and licences. Match the calls against one kit, including every
+// source of a folded config. A workflow beside it may run an unrelated
+// script, but a possible call or an unread config needs the YAML reader.
+function stockFold(p, held, kit, text) {
+  const folder = ".github/workflows/", calls = new Map(kit.filter(([f]) => f.startsWith(folder)));
+  if (!calls.has(CORE_YML) || !calls.has(folder + "copies.yml") || calls.has(folder + "nuget.yml") !== /^ {6}nuget: /mu.test(text)) return false;
+  if (!held.has(folder + "codeql.yml") && !held.has(folder + "licences.yml")) {
+    calls.delete(folder + "codeql.yml");
+    calls.delete(folder + "licences.yml");
+  }
+  for (const [file, expected] of calls) if (held.get(file) !== plainOf(expected)) return false;
+  const extra = Object.entries(p.workflows).filter(([name]) => !calls.has(folder + name));
+  if (!extra.length) return true;
+  // The reader notices literal calls and script names in an unread
+  // workflow. Escapes, expressions and local actions could hide one.
+  if (extra.some(([, w]) => !w.text || /\.\/|\\|\$\{/u.test(w.text))) return false;
+  return !configs({ ...p, workflows: Object.fromEntries(extra) }).unread.length;
 }
