@@ -4,6 +4,7 @@
   `tests/worker-program.mjs`, `tests/worker-program-child.mjs`, `tests/worker-program-test.mjs`,
   `tests/worker-reads.mjs`, `tests/worker-reads-test.mjs`,
   `tests/agent-tools-work.mjs`, `tests/worker-pilot.mjs`, `tests/worker-pilot-test.mjs`,
+  `tests/worker-pilot-start-test.mjs`,
   `tests/worker-context.mjs`, `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`, `tests/worker-usage-test.mjs`,
   `tests/worker-fixture-turn-test.mjs`, `tests/worker-setup.mjs`, `tests/worker-setup-test.mjs`,
   `tests/worker-batch.mjs`, `tests/worker-fixture.mjs`, `tests/worker-batch-test.mjs`, `tests/worker-guard.mjs`,
