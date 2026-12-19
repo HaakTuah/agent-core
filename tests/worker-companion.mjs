@@ -3,6 +3,7 @@
 // Done: Verify the installed pair, disabled fallback, private endpoint and bare host,
 // HTTP/2 transport and complete teardown. No model, thread, assignment or tool invocation.
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs";
 import { connect } from "node:http2";
@@ -43,6 +44,22 @@ export function companionLimit(stop) {
   return chunk => {
     if (!Buffer.isBuffer(chunk) || (left -= chunk.length) < 0) stop();
   };
+}
+
+export async function companionProbe(probe) {
+  const closed = once(probe, "close");
+  try {
+    const [settings] = await Promise.race([once(probe, "remoteSettings"), closed]);
+    assert.ok(settings);
+    // The host sends settings at startup. Only an echoed PING answers this probe.
+    const payload = randomBytes(8);
+    const reply = await new Promise((resolve, reject) => {
+      probe.ping(payload, (error, duration, data) => error ? reject(error) : resolve(data));
+    });
+    assert.ok(payload.equals(reply), "mismatched HTTP/2 PING reply");
+    probe.close();
+    await closed;
+  } finally { probe.destroy(); }
 }
 
 function alone() {
@@ -86,9 +103,7 @@ async function bind() {
       assert.ok(!accepted);
       const probe = connect(endpoint);
       probe.on("error", fail);
-      await once(probe, "remoteSettings");
-      probe.close();
-      await once(probe, "close");
+      await companionProbe(probe);
       assert.ok(await host.closed && accepted && ended && stdin.writableFinished && stdout.readableEnded);
     },
   };

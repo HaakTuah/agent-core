@@ -2,10 +2,12 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
+import { connect, performServerHandshake } from "node:http2";
+import { duplexPair } from "node:stream";
 import { mock } from "node:test";
 import { MIB } from "../scripts/own-read.mjs";
 import { budget, off } from "./worker-client.mjs";
-import { companionConfiguration, companionLimit, qualifyCompanion } from "./worker-companion.mjs";
+import { companionConfiguration, companionLimit, companionProbe, qualifyCompanion } from "./worker-companion.mjs";
 import { observeLauncher } from "./worker-scope.mjs";
 
 {
@@ -15,6 +17,42 @@ import { observeLauncher } from "./worker-scope.mjs";
   assert.throws(() => limit(Buffer.of(1)));
   assert.throws(() => companionLimit(assert.fail)("bad"));
   console.log("ok   bounded opaque companion traffic");
+}
+
+{
+  function connection() {
+    const [socket, peer] = duplexPair();
+    return { peer, probe: connect("http://fixture.invalid", { createConnection: () => socket }) };
+  }
+  const settings = Buffer.of(0, 0, 0, 4, 0, 0, 0, 0, 0); // Empty HTTP/2 SETTINGS.
+  for (const opening of [settings, undefined, Buffer.from("bad frame")]) {
+    const { peer, probe } = connection();
+    peer.resume();
+    peer.end(opening);
+    await assert.rejects(companionProbe(probe), "no reply to the probe");
+    assert.ok(probe.destroyed);
+  }
+  for (const different of [false, true]) {
+    const { peer, probe } = connection();
+    const server = performServerHandshake(peer);
+    let pings = 0;
+    server.on("ping", () => { pings++; });
+    try {
+      if (different) {
+        // Have the real peer acknowledge a different payload.
+        const ping = probe.ping.bind(probe);
+        mock.method(probe, "ping", (payload, callback) => {
+          const other = Buffer.from(payload);
+          other[0] ^= 1;
+          return ping(other, callback);
+        });
+        await assert.rejects(companionProbe(probe), /mismatched/u);
+      } else await companionProbe(probe);
+      assert.equal(pings, 1);
+      assert.ok(probe.destroyed);
+    } finally { mock.restoreAll(); server.destroy(); }
+  }
+  console.log("ok   only a matching supervisor HTTP/2 reply qualifies");
 }
 
 {
