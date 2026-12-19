@@ -341,7 +341,7 @@ function leaseReader(h, owner, now, look = false) {
   const from = now - LOOK_HOURS * HOUR, since = iso(from - TERM_HOURS * HOUR), seen = new Map();
   return issue => {
     if (seen.has(issue)) return seen.get(issue);
-    let found = false, predecessor = false, readCount = 0, originalCutoff = null;
+    let found = false, predecessor = false, readCount = 0, originalCutoff = 0;
     const check = checkPages(issue.comments);
     const historyRows = h.comments(issue, since, (page, number) => {
       check(page, number);
@@ -349,12 +349,12 @@ function leaseReader(h, owner, now, look = false) {
       if (!look) return found;
       // The advisory reader also needs the record before its first possible finding. Remarks can cross the cutoff first.
       readCount += page.length;
-      if (originalCutoff === null && found && page.length && timeOf(page[0].created_at) < timeOf(since)) originalCutoff = readCount;
+      if (originalCutoff === 0 && found && page.length && timeOf(page[0].created_at) < timeOf(since)) originalCutoff = readCount;
       predecessor ||= page.some(c => timeOf(c.created_at) < from && entryOf(c, owner));
       return found && predecessor;
     });
     // Keep the original snapshot for readers of the current lease and session activity.
-    const rows = originalCutoff !== null && (historyRows.short || historyRows.length > originalCutoff)
+    const rows = originalCutoff > 0 && (historyRows.short || historyRows.length > originalCutoff)
       ? Object.assign(historyRows.slice(-originalCutoff), { short: false }) : historyRows;
     const entries = entriesOf(rows, owner);
     const last = rows.findLast(c => hasLeaseLine(authored(c, owner)));
