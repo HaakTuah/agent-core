@@ -382,7 +382,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      can act. Each handler checks its own inputs. No live launcher for fixture turns.
      The optional synthetic model pilot (`tests/worker-pilot.mjs`, `tests/worker-client.mjs`,
      `tests/worker-context.mjs`) accepts one matching stamp call and checks the returned receipt.
-     It runs no worker command. Only the pilot and offline adviser-remark discovery
+     Before sending the challenge the pilot requires the server to acknowledge
+     `isolatedDynamicTools: true` for the standalone stamp function. It runs no worker command.
+     Only the pilot and offline adviser-remark discovery
      require the base restrictions plus explicit false values for delegation, image
      viewing and goals before thread creation. Git HEAD uses the local fixture reader above.
      Keep credentials, messages, paths and session identifiers private, including requests,
