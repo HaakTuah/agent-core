@@ -56,6 +56,8 @@ export function configuration(c, workspace) {
 
 function pilotSettings(r, cwd) {
   const t = r.thread;
+  // Older servers can silently ignore the request. Require the server's acknowledgment.
+  check(r.isolatedDynamicTools === true);
   check(t.gitInfo == null && r.cwd === cwd && r.modelProvider === "openai"
     && r.approvalPolicy === "never" && r.sandbox.type === "readOnly" && r.sandbox.networkAccess === false
     && empty(r.instructionSources) && (empty(r.runtimeWorkspaceRoots) || same(r.runtimeWorkspaceRoots, [cwd])));
@@ -154,7 +156,8 @@ export function preflight(cwd, send, report, workspace = null) {
           return;
         }
         restrictedConfiguration(r.config);
-        return ask("thread/start", { cwd, ephemeral: true, runtimeWorkspaceRoots: [cwd], selectedCapabilityRoots: [],
+        return ask("thread/start", { cwd, ephemeral: true, runtimeWorkspaceRoots: [cwd], isolatedDynamicTools: true,
+          baseInstructions: "This is a synthetic test.", developerInstructions: "Follow the user request within the supplied tools.",
           approvalPolicy: "never", sandbox: "read-only", modelProvider: "openai", dynamicTools: [tool], environments: [] });
       case "thread/start":
         thread = r.thread;

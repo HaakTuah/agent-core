@@ -26,7 +26,7 @@ function setup(cwd) {
       limit_tokens: 20000, enforce_limit: true, prefill_token_weight: 1, sampling_token_weight: 1,
       reminder_at_remaining_tokens: [], reminder_at_context_start: false } };
   const thread = { id: threadId, cwd, status: idle, turns: [], modelProvider: "openai", ephemeral: true, environments: [] };
-  const start = { thread, cwd, modelProvider: "openai", model: "gpt-6.2-sol", reasoningEffort: null,
+  const start = { thread, cwd, isolatedDynamicTools: true, modelProvider: "openai", model: "gpt-6.2-sol", reasoningEffort: null,
     sandbox: { type: "readOnly", networkAccess: false }, approvalPolicy: "never", instructionSources: [], runtimeWorkspaceRoots: [] };
   return [reply(1, { platformOs: process.platform === "win32" ? "windows" : "linux" }),
     reply(2, { account: { type: "chatgpt", email: privateText }, requiresOpenaiAuth: true }),
@@ -101,6 +101,18 @@ async function simulate({ prepare = null, before = null, after = null, code = 0,
   return { sent, report, args, envKeys, closed, mark, receipt, stamped };
 }
 
+// Older servers can ignore the request. Require acknowledgment in the thread/start result.
+for (const value of [undefined, false, null, 1, "true", [true], {}]) {
+  const refused = await simulate({ prepare: s => {
+    s[3].result.isolatedDynamicTools = value;
+    if (value === false) s[3].result.thread.isolatedDynamicTools = s[4].params.thread.isolatedDynamicTools = true;
+  } });
+  assert.equal(refused.report.submitted, false);
+  assert.equal(refused.report.status, "unknown");
+  assert.equal(refused.sent.at(-1).method, "thread/start");
+  assert.equal(refused.stamped, false);
+}
+
 const ok = await simulate({ prepare: s => {
   s.push(packet("deprecationNotice", { summary: privateText, details: null }));
   s.push(packet("warning", { message: "Under-development features enabled: rollout_budget. Extra detail." }));
@@ -139,6 +151,16 @@ assert.deepEqual(ok.sent[4].params.environments, []);
 assert.equal(ok.sent[4].params.approvalPolicy, "never");
 assert.equal(ok.sent[4].params.sandbox, "read-only");
 assert.deepEqual(ok.sent[4].params.dynamicTools.map(t => t.name), ["stamp"]);
+const cwd = ok.sent[3].params.cwd;
+assert.deepEqual(ok.sent[4].params, {
+  cwd, ephemeral: true, runtimeWorkspaceRoots: [cwd], isolatedDynamicTools: true,
+  baseInstructions: "This is a synthetic test.", developerInstructions: "Follow the user request within the supplied tools.",
+  approvalPolicy: "never", sandbox: "read-only", modelProvider: "openai", environments: [],
+  dynamicTools: [{ type: "function", name: "stamp", description: "Mark this synthetic fixture once and return its receipt.",
+    inputSchema: { type: "object", properties: { mark: { type: "string" } }, required: ["mark"], additionalProperties: false } }],
+});
+assert.deepEqual(ok.sent[7].params.input, [{ type: "text", text:
+  "Harmless synthetic test. Call stamp exactly once with mark " + ok.mark + ". Reply with only the receipt returned by stamp, verbatim. No other action." }]);
 assert.deepEqual(ok.sent[7].params.environments, []);
 assert.ok(!ok.envKeys.some(k => /KEY|TOKEN|AUTH/u.test(k)));
 assert.ok(ok.args.includes("stdio://") && ok.args.includes("features.shell_tool=false"));
