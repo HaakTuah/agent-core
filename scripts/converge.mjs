@@ -45,6 +45,7 @@ import { copyAt } from "./workflow-calls.mjs";
 import { entryPaths, fresh, kind } from "./fresh.mjs";
 import { BLOCKS, CORE_YML, FOLDED, SKILLS, blockOf, converged, dropped, keysMerged, lf, marked, whole } from "./core-owned.mjs";
 import { NAME, linked, named } from "./init.mjs";
+import { workflowPaths } from "./kit-paths.mjs";
 import { TEMPLATES } from "./kit-files.mjs";
 import { EVERY_TOOL, TOOL_PARTS } from "./kit-tool-parts.mjs";
 import { gone } from "./kit-skills.mjs";
@@ -96,25 +97,41 @@ const outside = to => { try { inside(to, "the path"); return false; } catch { re
 // copies, description, signature and NuGet calls that the one job folds.
 export function plan(p, kit, older = [], { first = false, exists = undefined, leads = undefined } = {}) {
   const write = [], left = [], { there: present, stub } = entryPaths(p, exists, leads);
-  const forms = issueForms(p, kit, older);
-  for (const to of forms.project.filter(kitForm)) {
-    if (!p.differences.some(l => l.includes(`"${to}"`))) left.push({ to, why: "is not the core's. The project keeps its own issue forms" });
+  const forms = issueForms(p, kit, older), render = workflowPaths(p, older);
+  let core;
+  const declared = to => p.differences.some(l => l.includes(`"${to}"`));
+  for (const to of forms.project.filter(kitForm).filter(f => !declared(f))) {
+    left.push({ to, why: "is not the core's. The project keeps its own issue forms" });
   }
   for (const [to, want] of forms.write) {
-    if (p.differences.some(l => l.includes(`"${to}"`))) continue;
+    if (declared(to)) continue;
     if (!first && !whole(to) && !BLOCKS.includes(to)) continue;
-    if (outside(to)) { left.push({ to, why: "lies outside the project, where the manifest places it: never written" }); continue; }
-    const link = linked(p.root, to);
-    if (link) { left.push({ to, why: `stands under the link ${link}, which the process never writes through` }); continue; }
-    let there = false;
-    try { there = !!fs.lstatSync(path.join(p.root, to)); } catch { /* (not there) */ }
-    const now = there ? p.read(to, true) : null;
-    if (there && now === null) { left.push({ to, why: "is no regular file the process can read: left as it is" }); continue; }
+    const { now, why } = target(p, to);
+    if (why) { left.push({ to, why }); continue; }
     const r = converged(to, now, want, older.map(k => k.find(([f]) => f === to)?.[1]).filter(t => t !== undefined), present, stub);
-    if (r.text !== undefined) write.push({ to, text: r.text, existingPart: r.existingPart });
-    if (r.left) left.push({ to, why: r.left });
+    if (r.left) {
+      left.push({ to, why: r.left });
+      if (r.text === undefined) continue;
+    }
+    // Test ownership against the unmodified kit first: substituting paths there could
+    // reclaim an unmarked workflow whose only customisation was its config.
+    const text = render(to, r.text ?? want);
+    if (text === null) return { write: [], remove: [], left, forms, bad: own`${to} needs a check path that cannot be written safely. Mend: give each check one literal, plain file path inside the project in all its calls and run the process again` };
+    if (to === CORE_YML) core = text;
+    if (r.text !== undefined && (now === null || lf(now) !== lf(text))) write.push({ to, text, existingPart: r.existingPart });
   }
-  return { write, forms, remove: [...dropping(p, kit, older, write, left), ...gone(p, kit, older, linked), ...unused(p, kit, older, left)], left };
+  return { write, forms, remove: [...dropping(p, kit, older, write, left, core), ...gone(p, kit, older, linked), ...unused(p, kit, older, left)], left };
+}
+
+// Missing files can be written. Unreadable files and paths that could lead
+// outside the project are left alone, even when the kit owns the path.
+function target(p, to) {
+  if (outside(to)) return { why: "lies outside the project, where the manifest places it: never written" };
+  const link = linked(p.root, to);
+  if (link) return { why: `stands under the link ${link}, which the process never writes through` };
+  try { fs.lstatSync(path.join(p.root, to)); } catch { return { now: null }; }
+  const now = p.read(to, true);
+  return now === null ? { why: "is no regular file the process can read: left as it is" } : { now };
 }
 
 // The text of an existing plain file considered for removal, or null where it is missing or unreadable.
@@ -145,8 +162,7 @@ function unused(p, kit, older, left) {
 // only where the process ends with the kit's core.yml (written now, or standing as the kit writes it), each check its
 // one job folds by a key of its `with:`, and never one this kit writes, nor one named in "Differences". A workflow of
 // the project's at a path an earlier kit wrote is named in `left`.
-function dropping(p, kit, older, write, left) {
-  const want = kit.find(([to]) => to === CORE_YML)?.[1];
+function dropping(p, kit, older, write, left, want) {
   const ends = want !== undefined && !left.some(l => l.to === CORE_YML) && !p.differences.some(l => l.includes(`"${CORE_YML}"`))
     && (write.some(w => w.to === CORE_YML) || lf(p.read(CORE_YML, true) ?? "") === lf(want));
   if (!ends) return [];
@@ -234,6 +250,7 @@ function run(argv) {
   const out = kit.map(([to]) => to).filter(outside);
   if (out.length) { for (const to of out) console.error(own`FAIL ${to}, where core-manifest.md places a file the kit writes, lies outside the project. Mend: name a path inside the project in that row; the process wrote nothing.`); process.exitCode = 1; return; }
   const proposal = plan(p, kit, before, { first: argv.includes("--first") });
+  if (proposal.bad) { console.error(`FAIL the process wrote nothing, since ${proposal.bad}`); process.exitCode = 1; return; }
   const scope = argv.includes("--write-entries");
   if (scope) {
     const entries = proposal.write.filter(w => w.existingPart);
@@ -288,8 +305,8 @@ function check(p, base) {
   const changed = gitExec(["diff", "--name-only", "--no-renames", `${base}...HEAD`], { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\n").filter(Boolean);
   const k = kind(p), bad = unformed(p, k);
   if (bad.length) { console.log(`the core's files and parts could not be read against the kit: ${bad.join("; ")}`); return; }
-  const { kit } = kits(p, null, k);
-  const read = kit.filter(([to]) => changed.includes(to) && !p.differences.some(l => l.includes(`"${to}"`))).map(([to, want]) => [to, judged(p, base, to, want)]);
+  const { kit } = kits(p, null, k), render = workflowPaths(p);
+  const read = kit.filter(([to]) => changed.includes(to) && !p.differences.some(l => l.includes(`"${to}"`))).map(([to, want]) => [to, judged(p, base, to, want, render)]);
   const wrong = read.filter(([, j]) => j === "wrong").map(([to]) => to);
   // (each path as text alone, where the manifest places it; #1348)
   for (const [to] of read.filter(([, j]) => j === "stale")) console.log(`${asText(to)}: ${BLOCKS.includes(to) ? "the core's part of it" : "the core's file"} stood otherwise than the core writes it before this pull request, which ${BLOCKS.includes(to) ? "left that part as it was" : "did not bring it nearer"}: reported, not failed. Mend, in a task: run \`node ${copyAt(p)}scripts/converge.mjs --write\` and commit what it writes.`);
@@ -301,13 +318,16 @@ function check(p, base) {
 // Of one file the pull request changed, `to`, the kit writing `want`: null where it is no file or part the core
 // marks or is as the core writes it; "stale" where it stood otherwise on the base and the pull request left the part
 // as it was, or did not bring the file back (reported, never failed); else "wrong".
-function judged(p, base, to, want) {
+function judged(p, base, to, want, render) {
   const now = p.read(to, true), block = BLOCKS.includes(to), ours = t => block ? blockOf(t) !== null : SKILLS.test(to) || (marked(to) && /^# The core's file:/u.test(t));
   if (now === null || !ours(now)) return null;
-  if (block ? lf(blockOf(now)) === blockOf(want) : lf(now) === lf(want)) return null;
+  const expected = render(to, want);
+  if (block ? lf(blockOf(now)) === blockOf(want) : expected !== null && lf(now) === lf(expected)) return null;
   const was = atBase(p, base, to), part = t => lf(blockOf(t) ?? "");
   if (was === null) return "wrong";
-  return (block ? part(was) === part(now) : lf(was) !== lf(want) && ours(was)) ? "stale" : "wrong";
+  // A base that matches either the stock kit or its own paths is not stale.
+  const stale = block ? part(was) === part(now) : ours(was) && [want, expected].every(t => t === null || lf(was) !== lf(t));
+  return stale ? "stale" : "wrong";
 }
 
 // The file `to` as the base holds it, or null where it holds none.
