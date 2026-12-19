@@ -33,8 +33,17 @@ PR and pushed branch, the lease for the queue and the release record where each 
 procedure in `tasks/tools.md` settles who runs the queue. Extra machines or sessions add capacity under the
 existing assignments and authority. Check actual waits and running work before restarting.
 
-- At each hand-off, point to the evidence. Keep only what it leaves out, including holds, failed attempts and
-  the next safe step. Unpublished work stays at risk until read back from an authorized checkpoint.
+- At hand-off, point to the authorized sources the recipient can use. For files give the pushed branch
+  and paths (`tasks/tools.md`). Add only missing context safe to share, including holds, failed attempts,
+  work still local and the next safe step.
+- On resuming, establish the project, assignment, expected revision and required changes from the current
+  records. In the receiving workspace, reconstruct what the task needs from an authorized checkpoint.
+  For example, fetch the branch from the verified repository, compare the fetched commit with the PR's
+  current head and check the diff and file contents against the task. Even a matching head can lack a fix
+  or its test.
+- Keep unfinished work and evidence safe from overwrite or cleanup. Say what was recovered. Treat work
+  the recipient could not read back as still at risk, even if the sender could. Reconcile gaps with the
+  originals or redo missing work and affected verification within scope. Hold only what depends on the gap.
 - Read individual results behind a summary and keep their attribution. Count only what they prove for the
   current base, head, inputs and scope. Reuse them across sessions or machines where the environment meets the
   check or review's requirements. Keep conflicting results with their sources and leave disputed coverage
