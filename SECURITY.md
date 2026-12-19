@@ -466,6 +466,15 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      per CLI plus 2 seconds for launch and teardown, 1 MiB of program output in total,
      2 MiB launcher output bound and 2 status records within 1,024 characters.
      hostile tests: `tests/worker-program-test.mjs`.
+   - offline code-mode companion binding (`tests/worker-companion.mjs`, `tests/worker-scope.mjs`).
+     In a verified private network, bind 1 fixed loopback listener to a host in its own
+     network and a read-only root containing only the host binary. Check the restricted
+     controller's arguments and config including disabled fallback. The supervisor checks
+     HTTP/2 after controller exit. No account, project, turn or tool call. Require an
+     empty pinned process tree on exit. limits: 1 connection, 1 MiB across both directions,
+     app-server v2, 4 inbound and 3 outbound messages, 1 MiB inbound, 2 messages and
+     1 MiB per supervisor or launcher output, 15 seconds inside and 18 seconds overall.
+     hostile tests: `tests/worker-companion-test.mjs`.
    - offline native executor check (`tests/worker-executor.mjs`, `tests/worker-scope.mjs`).
      Only a fixed loopback endpoint in a new network namespace. Require an exact listener
      announcement and disabled remote control. For each pair generate 32 random bytes

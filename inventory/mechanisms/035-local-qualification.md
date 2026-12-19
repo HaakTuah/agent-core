@@ -9,6 +9,7 @@
   `tests/worker-batch.mjs`, `tests/worker-fixture.mjs`, `tests/worker-batch-test.mjs`, `tests/worker-guard.mjs`,
   `tests/worker-guard-test.mjs`, `tests/worker-startup.mjs`, `tests/worker-access.mjs`, `tests/worker-routes.mjs`,
   `tests/worker-object.mjs`, `tests/worker-tree-test.mjs`, `tests/worker-scope.mjs`, `tests/worker-executor.mjs`,
+  `tests/worker-companion.mjs`, `tests/worker-companion-test.mjs`,
   `tests/worker-local-test.mjs`, `tests/worker-executor-test.mjs`, `tests/worker-checkout-test.mjs`, `tests/worker-edits.mjs`,
   `tests/worker-envelope.mjs`, `tests/worker-transport.mjs`, `tests/worker-receipt.mjs`, `tests/worker-transport-test.mjs`:
   check the kit and optional discovery. The core entry adds Windows fixtures. A separate live pilot

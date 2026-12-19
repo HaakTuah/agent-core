@@ -1,7 +1,6 @@
 // #2541. Offline pair. No sign-in, turn or command.
 // Last line: yes
 // Done: One direct start on the sealed checkout, restricted config, ready executor.
-import { spawn } from "node:child_process";
 import { hash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs";
@@ -14,7 +13,7 @@ import { installed, readAppServer, reviewedKit } from "../scripts/qualify-local-
 import { started } from "../scripts/started.mjs";
 import { ambient, baseArgs, budget, configuration, projectBinding, restrictedArgs } from "./worker-client.mjs";
 import { announcesThread, clientName, configuredSettings, directStart, readyEnvironment } from "./worker-context.mjs";
-import { daemon, observeLauncher, requirePipes } from "./worker-scope.mjs";
+import { daemon, launch } from "./worker-scope.mjs";
 import { sameServerMessage, workspaceParams } from "./worker-turn.mjs";
 
 const endpoint = "ws://127.0.0.1:36741";
@@ -144,26 +143,6 @@ export function executorProtocol(attempt, send, finish, gitInfo, copy) {
   }
 }
 
-const isolated = ["--json-status-fd", "3", "--unshare-pid", "--as-pid-1", "--unshare-ipc",
-  "--die-with-parent", "--new-session", "--cap-drop", "ALL",
-  "--ro-bind", "/usr/lib", "/usr/lib", "--ro-bind-try", "/usr/lib64", "/usr/lib64",
-  "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
-  "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", home];
-
-function launch(args, role, stop, source) {
-  const env = { PATH: "/usr/bin", GIT_ALLOW_PROTOCOL: "", HOME: home, CODEX_HOME: home, LANG: "C.UTF-8", NODE_V8_COVERAGE: undefined };
-  const flags = role === "client" && source.local ? isolated.filter(arg => arg !== "--as-pid-1") : isolated;
-  const child = spawn("/usr/bin/bwrap", [...flags, ...args], { cwd: "/", env, stdio: ["pipe", "pipe", "ignore", "pipe"] });
-  requirePipes(child, true, false);
-  for (const stream of [child, ...child.stdio.filter(Boolean)]) stream.on("error", stop);
-  const scope = observeLauncher(child, role === "client" ? source.project : project, stop, role, source);
-  const closed = new Promise(resolve => child.on("close", async (code, signal) => {
-    if (role === "client" && source.local) await scope.reaped();
-    resolve(scope.close(code, signal) && code === 0 && scope.processes.afterExit === "empty");
-  }));
-  return { child, scope, closed };
-}
-
 function service(args) {
   return launch(["--ro-bind", "/client", "/client", "--ro-bind", project, project,
     "--chdir", project, "--remount-ro", "/", "/client", "-c", "analytics.enabled=false", ...args],
@@ -279,13 +258,13 @@ async function supervise() {
 }
 
 // Supervisor only. Never mount the seal or checkout siblings.
-const modules = [
+export const modules = Object.freeze([
   "tests/worker-executor", "tests/worker-scope", "tests/worker-client", "tests/worker-context", "tests/worker-turn",
   "scripts/core-path", "scripts/core-address", "scripts/own-read",
   "scripts/own-mend", "scripts/guards", "scripts/qualify-local-codex", "scripts/codex-hook-observations",
   "scripts/hook-source", "scripts/revision", "scripts/started", "scripts/tool-hooks", "scripts/git-entry", "scripts/json-keys",
   "scripts/json-keys-read", "scripts/usage",
-];
+]);
 const entry = "/reader/tests/worker-executor.mjs";
 const template = "setup/template/codex-hooks.json.tmpl";
 
