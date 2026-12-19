@@ -18,12 +18,14 @@ function run(flags, open = [], merged = []) {
   return { code, lines, reads };
 }
 
-test("four lines can start while two ready PRs use CI, with the same verdicts as separate updated forecasts", () => {
+for (const unplaced of [false, true]) test(`four starts match separate forecasts with ${Number(unplaced)} unplaced merges`, () => {
   const open = [ready(101), ready(102)];
+  if (unplaced) open.push(ready(103));
   const merged = Array.from({ length: 30 }, (_, i) => ({ ...ready(i + 1), head: { ref: "branch" },
     created_at: "2026-12-01T09:00:00Z", merged_at: `2026-12-01T10:${String(i).padStart(2, "0")}:00Z` }));
   const jobs = ["30,44-58,30-44,58-64", "26,40-52,26-40,52-58", "43,59-72,43-59,72-79", "37,55-66,40-55,66-72"];
   const review = ["12-20", "14-28"], ci = ["0-14", "0-15"], merge = ["20-26", "28-34"];
+  if (unplaced) { review.push("0-0"); ci.push("0-0"); }
   const separate = jobs.map((job, i) => {
     const [minutes, r, c, m] = job.split(",");
     const flags = `--reviews 3 --ci 3 --building ${i} --lane ${minutes} --review-window ${r},${review} --ci-window ${c},${ci} --merge-window ${m},${merge}`;
@@ -33,9 +35,31 @@ test("four lines can start while two ready PRs use CI, with the same verdicts as
   const batch = run([separate[0].flags, ...jobs.slice(1)].join(" --next "), open, merged);
   assert.equal(batch.code, 0);
   assert.deepEqual(batch.lines, separate.flatMap(x => x.lines));
-  assert.equal(batch.reads.length, 33);
+  assert.equal(batch.reads.length, unplaced ? 33 : 2);
   assert.deepEqual(batch.reads, separate[0].reads);
-  assert.equal(separate.flatMap(x => x.reads).length, 132);
+  assert.equal(separate.flatMap(x => x.reads).length, unplaced ? 132 : 8);
+  if (unplaced) assert.match(batch.lines[0], /1 × 1 min a merge \(median of 30\)/);
+  else assert.deepEqual(batch.reads, ["repos/o/n/pulls?state=open&per_page=100&page=1", "repos/o/n"]);
+});
+
+test("a mixed batch measures once and keeps only accepted bookings", () => {
+  const first = "--reviews 2 --ci 2 --lane 5 --review-window 5-10 --ci-window 5-10 --merge-window 10-15";
+  const held = first + " --next 5,5-10,5-10,14-20";
+  const merged = [{ ...ready(3), head: { ref: "work" },
+    created_at: "2026-12-01T09:00:00Z", merged_at: "2026-12-01T09:10:00Z" }];
+  const complete = run(held, [], merged);
+  assert.equal(complete.reads.length, 2);
+  assert.match(complete.lines[1], /^hold: merge turn committed/);
+  const mixed = run(held + " --next 5,5-10,5-10,? --next 15,15-20,15-20,20-25", [], merged);
+  assert.equal(mixed.reads.length, 4);
+  assert.deepEqual(mixed.lines.slice(0, 2), complete.lines);
+  assert.match(mixed.lines[2], /^hold: merge turn committed.*median of 1/);
+  const changed = "--reviews 2 --ci 2 --building 1 --lane 15 --review-window 15-20,5-10 --ci-window 15-20,5-10 --merge-window 20-25,10-15";
+  assert.match(mixed.lines[3], /^start:/);
+  assert.equal(mixed.lines[3], run(changed, [], merged).lines[0]);
+  for (const gap of ["--lane 15 ", ",5-10", ",10-15"]) {
+    assert.equal(run(changed.replace(gap, ""), [], merged).reads.length, 4, gap);
+  }
 });
 
 test("a held line spends no capacity, later starts reserve review, CI and merge in turn", () => {

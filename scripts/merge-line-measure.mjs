@@ -59,9 +59,9 @@ function pushesRun(repo, p, gh) {
 
 // The measure of the last `count` merged pull requests into the default branch: { branch, read, pushes (counts, null for timingOnly),
 // minutes (from its turn to its merge), built (from start or opening to first ready), starts (lease evidence where read) }.
-export function measure({ repo, count = COUNT, gh = ghApi, timingOnly = false, readStarts = null }) {
+export function measure({ repo, count = COUNT, gh = ghApi, timingOnly = false, readStarts = null, readRepository = pullRepository }) {
   if (!aRepository(repo)) refuse(`${JSON.stringify(String(repo)).slice(0, 80)} names no repository`, "name it as <owner>/<name>");
-  const repository = pullRepository(repo, gh), branch = repository.default_branch;
+  const repository = readRepository(repo, gh), branch = repository.default_branch;
   // (those into the default branch are kept before the sample is cut, so the merge before the oldest is one of them)
   const into = p => Number.isSafeInteger(p.number) && p.base?.ref === branch && timeOf(p.merged_at) !== null && typeof p.head?.ref === "string";
   const merged = lastMerged(repo, count + 1, gh, into)
