@@ -43,6 +43,9 @@
 # text, saying "this tag". Both only where the repository is public, as the event says as the run starts: a private
 # one keeps the pull request's run and the default branch's. It checks this repository, and every project that takes the core calls it (workflow_call), pinned to a full
 # commit SHA (README.md, point 5), passing only that secret: the caller's event, checkout and token are the caller's own.
+# Last line: yes
+# Done: fail on disallowed commit addresses and, when terms are set, on a match or an incomplete check
+# of the material described above. Never print a term.
 name: Personal terms
 
 on:
@@ -521,7 +524,7 @@ jobs:
           of() {
             [[ $'\n'$hits == *$'\n'"$1"$'\t'* ]] || return 0
             printf '%s\n' "$hits" | awk -F'\t' -v k="$1" '$1 == k && !seen[$2]++ { printf " %s", $2 }'
-          }
+          } 2> /dev/null
           # (where a term was found in a file, said only as far as the pull request wrote it, never by a line's number nor
           # a count. A file whose term stands in what the pull request wrote: under folders the side it merges into holds,
           # each as a folder, by its name alone; under a folder the side does not hold as one, by the outermost such folder
@@ -602,8 +605,12 @@ jobs:
             echo "FAIL A personal term is in a file, or in a file's name, where $this did not write it: in what main held before it, or, on a push to the default branch, anywhere. No place is printed, neither a name, a folder nor a count, since none of it was written here and a search finds it. Mend: the owner, or a session that knows the terms, finds it with a search on their own machine (git grep -i -I -F -f <a file of the terms, kept out of the repository>, and for the files' names git ls-files | grep -i -F -f <that file>) and takes it out in a pull request of its own, a file whose name holds it renamed or deleted, LICENSE and NOTICE brought back to a known licence's text and copyright lines alone; any other session files an issue labelled needs-owner saying that a term stands on main, since the owner knows the terms."
             found=1
           fi
-          bad=$(of message); people=$(of people); added=$(of added); written=$(of written)
-          text_hit=$(of text)
+          bad=$(of message) && people=$(of people) && added=$(of added) && written=$(of written) && text_hit=$(of text) || {
+            status=$?
+            echo "FAIL The personal terms check could not format its results. Mend: run the check again. If it fails again, report the formatting failure to the core without including any terms."
+            rm -rf "$work" 2> /dev/null
+            exit "$status"
+          }
           if [ -n "$bad" ]; then echo "FAIL A personal term is in these commits' messages (below). $rewrite"; echo "$bad"; found=1; fi
           if [ -n "$people" ]; then
             echo "FAIL A personal term is in these commits' author or committer (name or address), below. Mend: on the machine that made them, set git's name and address in this repository to the account's login and its no-reply address (git config user.name <login>; git config user.email <the no-reply address under Settings, Emails>), rewrite ${this}'s commits with them (git rebase --exec 'git commit --amend --no-edit --reset-author' origin/main) and ${again}. main is never rewritten."

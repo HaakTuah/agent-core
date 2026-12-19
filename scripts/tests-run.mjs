@@ -17,6 +17,9 @@
 // counted not run whole, never passed (#457, point 3). It fails where one failed, naming each and its mend, and where
 // the map cannot be read or gives the part network. This repository only; no project runs it. Node's own modules.
 //
+// Last line: yes
+// Done: fail on an unreadable or malformed map, a network assignment or a selected test that cannot start or fails.
+//
 //   node scripts/tests-run.mjs "<parts>" [--list]
 //       --list prints the files it would run, one a line, and runs none.
 import { spawn } from "node:child_process";
@@ -144,6 +147,7 @@ function runOne(file, root) {
       clearTimeout(timer);
       // Keep the runner's own result on a line of its own even after unterminated output (#1615).
       if (lines[0].head) process.stdout.write("\n");
+      if (lines[1].head) process.stderr.write("\n");
       done({ status: error ? null : status, signal, error, notRun: notRun + lines.filter(l => l.head.startsWith(NOT_RUN)).length });
     };
     // (counted on the test's exit, its streams given DRAIN ms to end: a child it left holding them does not hold the
