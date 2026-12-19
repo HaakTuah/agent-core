@@ -1,7 +1,6 @@
-// #2541. One offline controller and executor in separate disposable roots.
+// #2541. Offline pair. No sign-in, turn or command.
 // Last line: yes
-// Done: Require the private executor's own cwd, one direct start at a
-// sealed read-only checkout, base configuration and a ready connection. No sign-in, turn or command.
+// Done: One direct start on the sealed checkout, restricted config, ready executor.
 import { spawn } from "node:child_process";
 import { hash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -18,16 +17,13 @@ import { announcesThread, clientName, configuredSettings, directStart, readyEnvi
 import { daemon, observeLauncher, requirePipes } from "./worker-scope.mjs";
 import { sameServerMessage, workspaceParams } from "./worker-turn.mjs";
 
-// Only one pair can use this loopback. No URL or path supplied by a caller or a server.
 const endpoint = "ws://127.0.0.1:36741";
 const project = "/tmp/project";
 const home = "/fixturehome";
-const instructions = project + "/AGENTS.md";
 const discovery = { projectConfig: "fixture path only", projectHooks: "five enabled untrusted" };
 const nonempty = value => typeof value === "string" && value.length > 0;
 function check(ok) { if (!ok) throw new Error(); }
 
-// Classify each expected startup warning once. No raw text leaves the supervisor.
 export function startupNotice(message, seen) {
   const { method, params } = message;
   check(!seen.has(method));
@@ -36,7 +32,7 @@ export function startupNotice(message, seen) {
     check(typeof installationId === "string" && typeof serverName === "string"
       && sameServerMessage(message, { method, params: { installationId, serverName, status: "disabled", environmentId: null } }));
   } else {
-    // Only the observed fallback notice. A broader match could hide disabled project settings.
+    // A broader match could hide disabled project settings.
     const summary = "Codex could not find bubblewrap on PATH. Install bubblewrap with your OS package manager. "
       + "See the sandbox prerequisites: https://developers.openai.com/codex/concepts/sandboxing#prerequisites. "
       + "Codex will use the bundled bubblewrap in the meantime.";
@@ -45,7 +41,6 @@ export function startupNotice(message, seen) {
   seen.add(method);
 }
 
-// With the base flags these can race thread startup. Validate each once.
 export function pilotNotice(message, seen, threadId) {
   const { method, params } = message;
   check(ambient(method, params));
@@ -66,11 +61,11 @@ export function executorProtocol(attempt, send, finish, gitInfo, copy) {
   check(/^[0-9a-f]{40}$/u.test(gitInfo.sha) && gitInfo.branch === "main" && typeof gitInfo.originUrl === "string");
   const selection = workspaceParams(project, attempt);
   const [{ environmentId }] = selection.environments;
-  const clientInfo = { name: clientName, version: "0.1" };
   const notices = new Set();
   let waiting = 0, bind, projectId, thread;
   function ask(id, method, params = { environmentId }) {
     waiting = id;
+    pair.phase = phases[id];
     send({ id, method, params });
   }
   function start(id) {
@@ -79,14 +74,15 @@ export function executorProtocol(attempt, send, finish, gitInfo, copy) {
     bind = null;
     ask(6, "thread/start", { ...selection, projectId, ephemeral: true, historyMode: "legacy", sandbox: "read-only", approvalPolicy: "on-request" });
   }
-  // Only the digest goes on the command line. Deliver the capability once over private stdin.
+  // Digest in argv, capability once over private stdin.
   const authBearerToken = randomBytes(32).toString("hex");
   const args = ["exec-server", "--listen", endpoint, "--ws-auth", "capability-token",
     "--ws-token-sha256", hash("sha256", authBearerToken)];
-  return { args, begin };
+  const pair = { args, begin, phase: "listener", get code() { return firstCode + phases.indexOf(this.phase); } };
+  return pair;
   function begin() {
     check(waiting === 0);
-    ask(1, "initialize", { clientInfo, capabilities: { experimentalApi: true } });
+    ask(1, "initialize", { clientInfo: { name: clientName, version: "0.1" }, capabilities: { experimentalApi: true } });
     return receive;
   }
   function receive(message) {
@@ -116,16 +112,18 @@ export function executorProtocol(attempt, send, finish, gitInfo, copy) {
       case 5:
         configuration(r.config, false);
         check(same(r.config.projects, { [project]: { trust_level: "trusted" } }));
+        pair.phase = "project";
         bind = projectBinding(project, attempt, send, start);
         return;
       case 6:
         thread = r.thread;
-        // This direct start reports no profile provenance. No named profile has been verified here.
+        // No named profile verified.
         check(r.activePermissionProfile === null);
         check(nonempty(r.model) && (r.reasoningEffort === null || nonempty(r.reasoningEffort)));
-        directStart(r, { ...selection, projectId }, attempt, instructions);
+        directStart(r, { ...selection, projectId }, attempt, project + "/AGENTS.md");
         check(r.approvalPolicy === "on-request" && same(r.sandbox, { type: "readOnly", networkAccess: false })
           && (thread.gitInfo === null || same(thread.gitInfo, gitInfo)) && ["appServer", "vscode"].includes(thread.source));
+        pair.phase = "announcement";
         waiting = null;
         return;
       case 7: {
@@ -136,6 +134,7 @@ export function executorProtocol(attempt, send, finish, gitInfo, copy) {
       }
       case 8:
         check(readyEnvironment(r));
+        pair.phase = "controller-exit";
         waiting = undefined;
         return finish({ ...discovery, clientVersion: thread.cliVersion, threadSource: thread.source,
           sandboxWarning: notices.has("configWarning") ? "bubblewrap" : "unknown",
@@ -166,15 +165,12 @@ function launch(args, role, stop, source) {
 }
 
 function service(args) {
-  // PID 1 exiting on a fault tears down the whole private scope. Never publish
-  // a positive drain observation on that path.
   return launch(["--ro-bind", "/client", "/client", "--ro-bind", project, project,
     "--chdir", project, "--remount-ro", "/", "/client", "-c", "analytics.enabled=false", ...args],
   "native", fail);
 }
 
-// Standalone offline app-server. Only the local discovery profile reads project settings.
-// The launcher verifies the actual binary, private network and read-only project.
+// Only local discovery reads project settings.
 export function launchClient(source, stop, discoveryCase) {
   const binary = installed();
   check(process.platform === "linux" && binary && source.startsWith("/tmp/") && path.resolve(source) === source);
@@ -192,11 +188,15 @@ export function launchClient(source, stop, discoveryCase) {
     "/client", "-c", "analytics.enabled=false", ...settings], "client", stop, { project: source, binary, local }) };
 }
 
-function fail() { process.exit(1); }
+// PID 1 reports only a fixed phase by exit code. Entries 1–8 match the request IDs.
+const firstCode = 32;
+const phases = ["listener", "initialize", "registration", "info", "ready", "config", "thread", "hooks",
+  "final-ready", "project", "announcement", "controller-exit", "executor-scope", "controller-launch"];
+let native;
+function fail() { process.exit(native?.code ?? 1); }
 const drained = { before: "alone", beforeExit: "alone", afterExit: "empty" };
 
-// Do not connect to anything the server names. Require its complete
-// listener announcement to equal the one endpoint we chose at launch.
+// Match our own endpoint exactly. Never connect to a reported URL.
 export function listenerReady(stdout, fail) {
   const expected = Buffer.from(endpoint + "\n");
   const ready = Promise.withResolvers();
@@ -211,16 +211,14 @@ export function listenerReady(stdout, fail) {
   return ready.promise;
 }
 
-// Each --tmpfs is created empty at launch. Check that both clients actually
-// have their own backing filesystems, apart from the supervisor's.
+// Require three distinct tmpfs mounts.
 function privateHome(peer) {
   const dir = "/proc/" + peer["child-pid"] + "/root" + home;
   check(fs.statfsSync(dir).type === 0x01021994);
   return fs.statSync(dir).dev;
 }
 
-// Project settings apply only to this one private root. Refuse even an
-// ignored config.toml or a changed declaration before starting either service.
+// Refuse even an ignored config.toml.
 export function reviewedProject(root, copy) {
   const dir = path.join(root, ".codex");
   check(fs.lstatSync(dir).isDirectory() && same(fs.readdirSync(dir), ["hooks.json"]));
@@ -230,16 +228,17 @@ export function reviewedProject(root, copy) {
 
 async function runPair(network, gitInfo, copy) {
   reviewedProject(project, copy);
-  const { args, begin } = executorProtocol(randomUUID(), send, finish, gitInfo, copy);
-  const executor = service(args);
+  native = executorProtocol(randomUUID(), send, finish, gitInfo, copy);
+  const executor = service(native.args);
   await listenerReady(executor.child.stdout, fail);
   check(await executor.scope.ready);
   const worker = executor.scope.verify(network);
+  native.phase = "controller-launch";
   const app = service([...baseArgs(), "-c", `projects={"${project}"={trust_level="trusted"}}`]);
   const { stdin, stdout } = app.child;
   check(await app.scope.ready);
   function send(message) {
-    // initialize proves exec has happened. Compare identities before adding the executor.
+    // Compare identities after exec, before registration.
     if (message.method === "environment/add") {
       const controller = app.scope.verify(network);
       check(new Set([privateHome(worker), privateHome(controller), fs.statSync(home).dev]).size === 3);
@@ -254,8 +253,9 @@ async function runPair(network, gitInfo, copy) {
     stdin.end();
     result = observed;
   }
-  const output = readAppServer(stdout, 17, begin(), () => false, fail);
+  const output = readAppServer(stdout, 17, native.begin(), () => false, fail);
   check(await app.closed && result && stdin.writableFinished && output.ended && output.complete());
+  native.phase = "executor-scope";
   const peer = executor.scope.verify(network, "beforeExit");
   return { ...result, controller: app.scope.processes, launched: executor.child.pid, worker: peer["child-pid"] };
 }
@@ -274,13 +274,11 @@ async function supervise() {
   process.stdin.removeListener("end", fail);
   console.log(JSON.stringify(result));
   await once(process.stdin, "end");
-  // The local WebSocket listener has no stdin shutdown contract. End the
-  // disposable PID namespace. Its parent checks the same pinned tree for emptiness.
+  // Listener has no stdin shutdown. Parent verifies namespace teardown.
   process.exit(0);
 }
 
-// Only the supervisor sees Node, bubblewrap and the fixed reader modules.
-// Neither the seal nor any sibling of the checkout crosses the outer mount.
+// Supervisor only. Never mount the seal or checkout siblings.
 const modules = [
   "tests/worker-executor", "tests/worker-scope", "tests/worker-client", "tests/worker-context", "tests/worker-turn",
   "scripts/core-path", "scripts/core-address", "scripts/own-read",
@@ -303,26 +301,36 @@ export function executorEvidence(message) {
   return { ...evidence, executor: "namespace teardown" };
 }
 
-const failure = cleaned => ({ status: "failed", cleaned, detail: "Check offline kit setup, nested bubblewrap, procfs, Git and Codex v2." });
+const failure = (cleaned, phase = "setup") => ({ status: "failed", cleaned, phase,
+  detail: "Check offline kit setup, nested bubblewrap, procfs, Git and Codex v2." });
 
-// Never drop the setup on an unconfirmed exit. Recheck its seal and
-// repository only after the supervisor's pinned process tree is empty.
+function failedPhase({ phase, code }, safe) {
+  if (["launch", "supervisor", "validation", "scope", "exit", "timeout"].includes(phase)) return phase;
+  if (!safe) return "exit";
+  return (Number.isInteger(code) && phases[code - firstCode]) || "protocol";
+}
+
+// Retain on uncertain exit. Recheck only after the pinned tree drains.
 export async function sealedPair(f, run) {
-  let safe = true, evidence, cleaned = false;
+  let safe = true, evidence, cleaned = false, phase = "before";
   try {
     f.verify();
+    phase = "launch";
     safe = false;
     const result = await run();
     safe = result.drained === true;
+    phase = failedPhase(result, safe);
     check(safe && result.evidence);
+    phase = "after";
     f.verify();
     evidence = result.evidence;
+    phase = "cleanup";
   } catch { /* No partial observations. */ }
   if (safe) {
-    try { cleaned = await f.cleanup(); } catch { /* Retain on doubt. */ }
+    try { cleaned = await f.cleanup() === true; } catch { /* Retain on doubt. */ }
   }
   return evidence && cleaned ? { status: "passed", projectVerified: true, checkout: "sealed", cleaned, briefing: "withheld",
-    revision: f.revision, commit: f.commit, base: f.base, ...evidence } : failure(cleaned);
+    revision: f.revision, commit: f.commit, base: f.base, ...evidence } : failure(cleaned, phase);
 }
 
 export async function qualifyExecutor(name = "relay") {
@@ -346,11 +354,11 @@ export async function qualifyExecutor(name = "relay") {
     const result = await sealedPair({ ...f, verify }, () => supervisePair(client, f.project, f.base, URL, copy));
     if (result.status === "passed") result.handlers = f.kitHooks.handlers;
     return result;
-  } catch (error) { return failure(error.cleaned === true); }
+  } catch (error) { return failure(error?.cleaned === true); }
 }
 
 async function supervisePair(client, source, base, origin, copy) {
-  let child, stopped = false;
+  let child, stopped = false, phase = "launch";
   function stop() {
     if (stopped) return;
     stopped = true;
@@ -359,6 +367,7 @@ async function supervisePair(client, source, base, origin, copy) {
   const timeout = Promise.withResolvers();
   const timer = setTimeout(() => {
     stop();
+    phase = "timeout";
     timeout.resolve(false);
     child?.unref();
     for (const stream of child?.stdio ?? []) stream?.destroy();
@@ -369,6 +378,7 @@ async function supervisePair(client, source, base, origin, copy) {
       "--ro-bind", path.join(CORE_ROOT, template), "/reader/" + template,
       ...modules.flatMap(file => ["--ro-bind", path.join(CORE_ROOT, file + ".mjs"), "/reader/" + file + ".mjs"]),
       "--chdir", project, "--remount-ro", "/", "/node", entry, base, origin, copy], "supervisor", stop, source);
+    phase = "supervisor";
     child = supervisor.child;
     const { scope, closed } = supervisor;
     check(await Promise.race([scope.ready, timeout.promise]));
@@ -378,22 +388,27 @@ async function supervisePair(client, source, base, origin, copy) {
         network = message.network;
         check(typeof network === "string" && same(message, { network }) && /^net:\[\d+\]$/u.test(network));
         scope.verify(network);
+        phase = "protocol";
         child.stdin.write(Buffer.from([1]));
       } else {
+        phase = "validation";
         result = executorEvidence(message);
+        phase = "scope";
         scope.verify(network, "beforeExit", [message.launched, message.worker]);
+        phase = "exit";
         child.stdin.end();
       }
     };
     const output = readAppServer(child.stdout, 2, receive, () => stopped, stop);
     const ok = await Promise.race([closed, timeout.promise]);
     const drained = scope.processes.afterExit === "empty";
-    if (ok && !stopped && result && output.ended && output.complete() && child.stdin.writableFinished)
+    const complete = !stopped && output.ended && output.complete();
+    if (ok && result && complete && child.stdin.writableFinished)
       return { drained, evidence: { executorStatus: "ready", instructionSource: "matched",
         pilotConfigRead: { shellTool: false, tokenLimit: budget.limit_tokens, enforceLimit: true },
         initiation: "single direct start in fresh private state", ...result, supervisor: scope.processes } };
-    return { drained };
-  } catch { stop(); return {}; }
+    return { drained, phase, code: complete && phase === "protocol" && child.exitCode };
+  } catch { stop(); return { phase }; }
   finally { clearTimeout(timer); }
 }
 

@@ -1,5 +1,5 @@
 // #2541. Verify the executor binding, project and teardown.
-import assert from "node:assert/strict";
+import { deepEqual, equal, fail, ok, throws } from "node:assert/strict";
 import { hash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
@@ -19,32 +19,33 @@ import { observeLauncher } from "./worker-scope.mjs";
   try {
     const dir = path.join(root, ".codex"), hooks = path.join(dir, "hooks.json");
     fs.mkdirSync(dir);
-    assert.throws(() => reviewedProject(root));
+    throws(() => reviewedProject(root));
     fs.writeFileSync(hooks, codexTemplate + " ");
-    assert.throws(() => reviewedProject(root));
+    throws(() => reviewedProject(root));
     fs.writeFileSync(hooks, codexTemplate);
     reviewedProject(root);
     fs.writeFileSync(path.join(dir, "config.toml"), "");
-    assert.throws(() => reviewedProject(root));
+    throws(() => reviewedProject(root));
   } finally { removeScratch(root); }
 }
 
 const url = "ws://127.0.0.1:36741";
 const line = Buffer.from(url + "\n");
+const hostile = ["<tag>", "../private", "x".repeat(MIB + 1)];
 for (const bytes of ["", "<tag>", "../private", "ws://127.0.0.1:0\n", "x".repeat(line.length + 1), url + "\n!"]) {
   const stdout = new EventEmitter();
   let failed = false;
   listenerReady(stdout, () => { failed = true; });
   stdout.emit("data", Buffer.from(bytes));
   if (!bytes) stdout.emit("end");
-  assert.ok(failed);
+  ok(failed);
 }
 {
   const stdout = new EventEmitter();
-  const ready = listenerReady(stdout, () => { throw new Error(); });
+  const ready = listenerReady(stdout, fail);
   for (const byte of line) stdout.emit("data", Buffer.of(byte));
   await ready;
-  assert.throws(() => stdout.emit("data", line));
+  throws(() => stdout.emit("data", line));
 }
 console.log("ok   exact fragmented endpoint announcement");
 
@@ -70,8 +71,9 @@ for (const [event, groups] of Object.entries(JSON.parse(codexTemplate).hooks))
       currentHash: "a".repeat(64), isManaged: false });
 const messages = [], requests = [];
 let done;
-const { args, begin } = executorProtocol(attempt, m => requests.push(m), r => { done = r; }, gitInfo);
-const receive = begin();
+const pair = executorProtocol(attempt, m => requests.push(m), r => { done = r; }, gitInfo);
+const { args, begin } = pair;
+const codes = [pair.code], receive = begin();
 for (const request of requests) {
   const { method, id } = request;
   const replies = respond(request).messages;
@@ -94,56 +96,60 @@ for (const request of requests) {
       break;
   }
   for (const response of replies) {
-    assert.ok(!done);
-    if (!response.method) assert.equal(response.id, id);
+    ok(!done);
+    if (!response.method) equal(response.id, id);
     if (method === "environment/add") {
       receive(warning);
       receive(disabled);
     }
     messages.push(structuredClone(response));
+    codes.push(pair.code);
     receive(response);
   }
 }
+codes.push(pair.code);
 const { authBearerToken: token, ...params } = requests[2].params;
-assert.ok(/^[a-f0-9]{64}$/u.test(token));
-assert.ok(same(args, ["exec-server", "--listen", url, "--ws-auth", "capability-token", "--ws-token-sha256", hash("sha256", token)]));
-assert.equal(JSON.stringify([requests, done]).split(token).length, 2);
-assert.deepEqual(done, { clientVersion: "0.0.0", threadSource: "vscode", threadGit: "unreported",
+ok(/^[a-f0-9]{64}$/u.test(token));
+ok(same(args, ["exec-server", "--listen", url, "--ws-auth", "capability-token", "--ws-token-sha256", hash("sha256", token)]));
+equal(JSON.stringify([requests, done]).split(token).length, 2);
+deepEqual(done, { clientVersion: "0.0.0", threadSource: "vscode", threadGit: "unreported",
   sandboxWarning: "bubblewrap", projectConfig: "fixture path only", projectHooks: "five enabled untrusted" });
-assert.deepEqual(requests.map(r => r.method), ["initialize", "initialized", "environment/add", "environment/info",
+deepEqual(requests.map(r => r.method), ["initialize", "initialized", "environment/add", "environment/info",
   "environment/status", "config/read", "project/create", "project/read", "thread/start", "hooks/list", "environment/status"]);
-assert.deepEqual(params, { environmentId, execServerUrl: url, connectTimeoutMs: 2000 });
-assert.deepEqual(requests[5].params, { includeLayers: false, cwd: project });
-assert.deepEqual(requests[9].params, { threadId: messages[8].result.thread.id });
-for (const i of [3, 4, 10]) assert.deepEqual(requests[i].params, { environmentId });
-assert.deepEqual(requests[8].params, { projectId: messages[7].result.project.id, cwd: project,
+deepEqual(params, { environmentId, execServerUrl: url, connectTimeoutMs: 2000 });
+deepEqual(requests[5].params, { includeLayers: false, cwd: project });
+deepEqual(requests[9].params, { threadId: messages[8].result.thread.id });
+for (const i of [3, 4, 10]) deepEqual(requests[i].params, { environmentId });
+deepEqual(requests[8].params, { projectId: messages[7].result.project.id, cwd: project,
   runtimeWorkspaceRoots: [project], environments: [{ environmentId, cwd: project, runtimeWorkspaceRoots: [project] }],
   ephemeral: true, historyMode: "legacy", sandbox: "read-only", approvalPolicy: "on-request" });
-assert.throws(() => receive(messages.at(-1)));
-assert.throws(begin);
+throws(() => receive(messages.at(-1)));
+throws(begin);
 
-function startReplay(finish, notice = disabled, send = () => {}, copy) {
+function startReplay(finish = fail, notice = disabled, send = () => {}, copy) {
   const pair = executorProtocol(attempt, send, finish, gitInfo, copy);
-  assert.ok(!same(pair.args, args));
+  ok(!same(pair.args, args));
   const receiver = pair.begin();
   receiver(messages[0]);
   if (notice) receiver(notice);
   return receiver;
 }
 
+function succeeds(inputs, threadGit = "unreported") {
+  let result;
+  inputs.slice(1).forEach(startReplay(value => { result = value; }));
+  deepEqual(result, { ...done, threadGit, sandboxWarning: "unknown" });
+}
 {
-  let observed;
-  const carried = startReplay(assert.fail, disabled, undefined, "lib/core/");
+  const carried = startReplay(fail, disabled, undefined, "lib/core/");
   messages.slice(1, 10).forEach(carried);
-  assert.throws(() => carried(messages[10]));
-  const quiet = startReplay(result => { observed = result; });
-  messages.slice(1).forEach(quiet);
-  assert.deepEqual(observed, { ...done, sandboxWarning: "unknown" });
-  assert.throws(() => startReplay(assert.fail, warning)(warning));
+  throws(() => carried(messages[10]));
+  succeeds(messages);
+  throws(() => startReplay(fail, warning)(warning));
   for (const summary of ["<tag>", "../private", "Hooks disabled for this project", "unknown",
     "Project configuration disabled because bubblewrap could not provide sandboxing.",
     warning.params.summary + " Project configuration disabled."])
-    assert.throws(() => startReplay(assert.fail, { ...warning, params: { summary, details: null } }));
+    throws(() => startReplay(fail, { ...warning, params: { summary, details: null } }));
 }
 
 function reject(index, change) {
@@ -152,17 +158,17 @@ function reject(index, change) {
   const replay = startReplay(() => { completed = true; }, disabled, request => sent.push(request.method));
   messages.slice(1, index).forEach(replay);
   const input = change(structuredClone(messages[index]));
-  assert.throws(() => replay(input));
-  assert.ok(!completed);
-  if (index === 1) assert.equal(sent.length, 3); // No retry.
-  if (index === 4) assert.equal(sent.at(-1), "config/read");
-  if (index === 10) assert.equal(sent.at(-1), "hooks/list");
+  throws(() => replay(input));
+  ok(!completed);
+  if (index === 1) equal(sent.length, 3); // No retry.
+  if (index === 4) equal(sent.at(-1), "config/read");
+  if (index === 10) equal(sent.at(-1), "hooks/list");
 }
-for (const value of [undefined, null, 7, [], "<tag>", "../private", "x".repeat(MIB + 1)])
+for (const value of [undefined, null, 7, [], ...hostile])
   reject(2, m => ({ ...m, result: { cwd: value } }));
 for (const change of [{ cwd: "/else" }, { errors: [{}] }, { warnings: ["warning"] }, { extra: true }])
   reject(10, m => { Object.assign(m.result.data[0], change); return m; });
-for (const hooks of [undefined, null, -1, [], [{}], "<tag>", "../private", "x".repeat(MIB + 1)])
+for (const hooks of [undefined, null, -1, [], [{}], ...hostile])
   reject(10, m => { m.result.data[0].hooks = hooks; return m; });
 for (const change of [{ enabled: false }, { trustStatus: "trusted" }, { command: "other" }])
   reject(10, m => { Object.assign(m.result.data[0].hooks[0], change); return m; });
@@ -183,7 +189,7 @@ for (const change of [
   c => { c.shell_environment_policy.set = {}; }, c => { c.shell_environment_policy.unknown = null; },
   c => { c.shell_environment_policy.inherit = "all"; }, c => { delete c.shell_environment_policy; },
 ]) reject(4, m => { change(m.result.config); return m; });
-for (const value of [null, [], "<tag>", "../private", -1, "x".repeat(MIB + 1)])
+for (const value of [null, [], -1, ...hostile])
   reject(4, m => { m.result.config.features.rollout_budget = value; return m; });
 reject(1, m => ({ ...m, result: { status: "ready" } }));
 reject(11, m => ({ ...m, result: { status: "ready", error: "private" } }));
@@ -203,9 +209,7 @@ reject(8, m => { m.result.model = m.result.thread.model = null; return m; });
 for (const effort of [null, "future-effort"]) {
   const inputs = structuredClone(messages);
   inputs[8].result.reasoningEffort = inputs[8].result.thread.reasoningEffort = inputs[9].params.thread.reasoningEffort = effort;
-  let result;
-  inputs.slice(1).forEach(startReplay(value => { result = value; }));
-  assert.deepEqual(result, { ...done, sandboxWarning: "unknown" });
+  succeeds(inputs);
 }
 for (const change of [{ projectId: "else" }, { cwd: "/else" }, { turns: [{}] }, { historyMode: "other" },
   { source: "<tag>" }, { cliVersion: "../private" }, { environments: [] }, { sessionId: "else" }])
@@ -220,17 +224,13 @@ for (const change of [{ projectId: "else" }, { cwd: "/else" }, { turns: [{}] }, 
   const allowed = [notice("web_search_request"), notice("memory_tool"), budgetWarning];
   const inputs = structuredClone(messages);
   inputs[4].result.config.shell_environment_policy.set = null;
-  let completed;
-  const replay = startReplay(result => { completed = result; });
-  inputs.slice(1, -1).forEach(replay);
-  allowed.forEach(replay);
-  replay(inputs.at(-1));
-  assert.deepEqual(completed, { ...done, sandboxWarning: "unknown" });
+  inputs.splice(-1, 0, ...allowed);
+  succeeds(inputs);
   for (const extra of allowed) {
-    const repeated = startReplay(assert.fail);
+    const repeated = startReplay();
     messages.slice(1, -1).forEach(repeated);
     repeated(extra);
-    assert.throws(() => repeated(extra));
+    throws(() => repeated(extra));
     reject(8, () => extra);
   }
   for (const extra of [notice("other"), { ...notice("memory_tool"), id: 7 }, { ...budgetWarning, result: {} },
@@ -245,42 +245,39 @@ for (const change of [{ id: attempt, sessionId: attempt }, { id: environmentId, 
   reject(8, m => { Object.assign(m.result.thread, change); return m; });
 reject(8, m => { m.result.instructionSources = []; return m; });
 for (const status of ["connected", "connecting", "errored", undefined])
-  assert.throws(() => startReplay(assert.fail, { ...disabled, params: { ...disabled.params, status } }));
-for (const notice of [null, warning]) assert.throws(() => messages.slice(1, 8).forEach(startReplay(assert.fail, notice)));
+  throws(() => startReplay(fail, { ...disabled, params: { ...disabled.params, status } }));
+for (const notice of [null, warning]) throws(() => messages.slice(1, 8).forEach(startReplay(fail, notice)));
 for (const notice of [disabled, { ...warning, params: { ...warning.params, threadId: "other" } },
   { ...disabled, params: { ...disabled.params, environmentId } }])
-  assert.throws(() => startReplay(assert.fail)(notice));
+  throws(() => startReplay()(notice));
 for (const conflict of [attempt, environmentId]) {
   const inputs = structuredClone(messages.slice(1, 8));
   inputs[4].params.projectId = inputs[5].result.project.id = inputs[6].result.project.id = conflict;
-  const replay = startReplay(assert.fail);
+  const replay = startReplay();
   inputs.slice(0, -1).forEach(replay);
-  assert.throws(() => replay(inputs.at(-1)));
+  throws(() => replay(inputs.at(-1)));
 }
 for (const message of [warning, disabled, messages[9], { method: "turn/started", params: {} }])
-  assert.throws(() => receive(message));
+  throws(() => receive(message));
 for (const message of [disabled, { ...warning, params: { ...warning.params, threadId: "else" } },
   { method: "thread/started", params: {} }, { id: 6, error: { code: -32600 } }]) reject(8, () => message);
 {
-  let result;
-  const replay = startReplay(value => { result = value; });
   const inputs = structuredClone(messages);
   inputs[8].result.thread.gitInfo = inputs[9].params.thread.gitInfo = gitInfo;
-  inputs.slice(1).forEach(replay);
-  assert.deepEqual(result, { ...done, threadGit: "matched", sandboxWarning: "unknown" });
+  succeeds(inputs, "matched");
 }
 console.log("ok   fresh pair capability and strict preflight");
 
 const controller = { before: "alone", beforeExit: "alone", afterExit: "empty" };
 const evidence = { ...done, controller, launched: 2, worker: 3 };
-assert.deepEqual(executorEvidence(evidence), { ...done, controller, executor: "namespace teardown" });
-for (const value of [null, undefined, {}, [], "<tag>", "../private", "x".repeat(MIB + 1), { ...evidence, extra: 1 },
+deepEqual(executorEvidence(evidence), { ...done, controller, executor: "namespace teardown" });
+for (const value of [null, undefined, {}, [], ...hostile, { ...evidence, extra: 1 },
   { ...evidence, projectHooks: "active" }, { ...evidence, projectConfig: "trusted" }, { ...evidence, sandboxWarning: undefined },
   { ...evidence, clientVersion: "1" }, { ...evidence, threadSource: "other" }, { ...evidence, threadGit: "unknown" }])
-  assert.throws(() => executorEvidence(value));
-for (const worker of [null, true, -1, 1, 2, 4194305, "3", 3.1]) assert.throws(() => executorEvidence({ ...evidence, worker }));
+  throws(() => executorEvidence(value));
+for (const worker of [null, true, -1, 1, 2, 4194305, "3", 3.1]) throws(() => executorEvidence({ ...evidence, worker }));
 for (const key of Object.keys(controller))
-  assert.throws(() => executorEvidence({ ...evidence, controller: { ...controller, [key]: "unknown" } }));
+  throws(() => executorEvidence({ ...evidence, controller: { ...controller, [key]: "unknown" } }));
 console.log("ok   controller exit, private process IDs");
 
 // Pin the two listener processes and PID 1 across teardown.
@@ -289,7 +286,7 @@ for (const [live, after] of [[["1", "2", "3"], []], [["1", "2", "3"], ["3"]],
   const pipe = new EventEmitter();
   const child = { pid: 100, stdio: { 3: pipe } };
   const source = "/tmp/sealed/case/project";
-  const scope = observeLauncher(child, project, () => assert.fail(), "supervisor", source);
+  const scope = observeLauncher(child, project, fail, "supervisor", source);
   const start = { "child-pid": 101, "net-namespace": 10, "mnt-namespace": 11, "pid-namespace": 12, "ipc-namespace": 13 };
   const root = "/proc/101/root", fd = 123;
   let members = ["1"], changed, writable, mounted = ["project", "origin.git"];
@@ -302,46 +299,46 @@ for (const [live, after] of [[["1", "2", "3"], []], [["1", "2", "3"], ["3"]],
     },
     statSync(file) { return { dev: 1, ino: file === changed ? 10 : 9 }; },
     accessSync(file, mode) {
-      assert.equal(mode, fs.constants.W_OK);
+      equal(mode, fs.constants.W_OK);
       if (file !== writable) throw Object.assign(new Error(), { code: "EROFS" });
     },
-    openSync: file => { assert.equal(file, root + "/proc"); return fd; },
+    openSync: file => { equal(file, root + "/proc"); return fd; },
     statfsSync: () => ({ type: 0x9fa0 }), fstatSync: () => ({ dev: 2 }),
     readdirSync(file) {
       if (file === root + "/tmp") return mounted;
       if (file === root) return ["client", "dev", "fixturehome", "lib", "lib64", "node", "proc", "reader", "tmp", "usr"];
-      assert.equal(file, "/proc/self/fd/" + fd);
+      equal(file, "/proc/self/fd/" + fd);
       return members;
     },
-    closeSync: file => assert.equal(file, fd),
+    closeSync: file => equal(file, fd),
   };
   try {
     for (const [method, read] of Object.entries(reads)) mock.method(fs, method, read);
     pipe.emit("data", Buffer.from(JSON.stringify(start) + "\n"));
-    assert.throws(() => scope.verify("net:[10]"));
+    throws(() => scope.verify("net:[10]"));
     mounted = ["project"];
     for (const file of ["", "/AGENTS.md", "/.git", "/.codex", "/.codex/hooks.json"]) {
       changed = source + file;
-      assert.throws(() => scope.verify("net:[10]"));
+      throws(() => scope.verify("net:[10]"));
     }
     changed = undefined;
     writable = "/proc/101/cwd";
-    assert.throws(() => scope.verify("net:[10]"));
+    throws(() => scope.verify("net:[10]"));
     writable = undefined;
     scope.verify("net:[10]");
     members = live;
     const verify = () => scope.verify("net:[10]", "beforeExit", [2, 3]);
     if (live.join() === "1,2,3") verify();
-    else assert.throws(verify);
+    else throws(verify);
     members = after;
     pipe.emit("data", Buffer.from('{"exit-code":0}\n'));
     pipe.emit("end");
-    assert.equal(scope.close(0, null), !after.length);
+    equal(scope.close(0, null), !after.length);
   } finally { mock.restoreAll(); }
 }
 console.log("ok   exact live members, empty after exit");
 
-// No reader, verdict or brief can be carried through the sealed preflight.
+// No private failure data.
 for (const fault of ["before", "launch", "exit", "protocol", "after", "cleanup", "retained", null]) {
   const steps = [];
   function step(name) {
@@ -352,17 +349,34 @@ for (const fault of ["before", "launch", "exit", "protocol", "after", "cleanup",
     async cleanup() { step("cleanup"); return fault !== "retained"; },
     brief: "private", revision: "core", commit: "copy", base: "checkout" };
   const result = await sealedPair(fixture, async (...args) => {
-    assert.deepEqual(args, []);
+    deepEqual(args, []);
     step("launch");
     return { drained: fault !== "exit", evidence: fault === "protocol" ? undefined : done };
   });
-  assert.deepEqual(steps, fault === "before" ? ["before", "cleanup"] : ["launch", "exit"].includes(fault)
+  deepEqual(steps, fault === "before" ? ["before", "cleanup"] : ["launch", "exit"].includes(fault)
     ? ["before", "launch"] : ["before", "launch", ...fault === "protocol" ? [] : ["after"], "cleanup"]);
-  assert.equal(result.status, fault ? "failed" : "passed");
-  assert.equal(result.cleaned, !["launch", "exit", "cleanup", "retained"].includes(fault));
-  assert.ok(!JSON.stringify(result).includes("private"));
-  if (fault) assert.ok(!result.projectVerified && !result.clientVersion);
-  else assert.deepEqual(result, { ...done, status: "passed", projectVerified: true, checkout: "sealed", cleaned: true, briefing: "withheld",
+  equal(result.status, fault ? "failed" : "passed");
+  equal(result.cleaned, !["launch", "exit", "cleanup", "retained"].includes(fault));
+  ok(!JSON.stringify(result).includes("private"));
+  if (fault) {
+    ok(!result.projectVerified && !result.clientVersion);
+    equal(result.phase, fault === "retained" ? "cleanup" : fault);
+  } else deepEqual(result, { ...done, status: "passed", projectVerified: true, checkout: "sealed", cleaned: true, briefing: "withheld",
     revision: "core", commit: "copy", base: "checkout" });
 }
-console.log("ok   sealed preflight requires both snapshots, exit and cleanup");
+
+const phases = ["listener", "initialize", "registration", "info", "ready", "config", "project", "project", "project",
+  "thread", "announcement", "hooks", "final-ready", "controller-exit"];
+
+async function failure(code, drained = true, phase = "private") {
+  const r = await sealedPair({ verify() {}, cleanup: () => true }, () => ({ code, drained, phase }));
+  equal(r.status, "failed");
+  equal(r.cleaned, drained);
+  ok(!JSON.stringify(r).includes("private"));
+  return r.phase;
+}
+for (const [i, code] of codes.entries()) equal(await failure(code), phases[i]);
+for (const code of [0, 1, 255, null, ...hostile, [codes[0]], String(codes[0])]) equal(await failure(code), "protocol");
+equal(await failure(codes[0], false), "exit");
+for (const stage of ["supervisor", "validation", "scope", "timeout"]) equal(await failure(codes[0], false, stage), stage);
+console.log("ok   sealed pair failure phases and cleanup");
