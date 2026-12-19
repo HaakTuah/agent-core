@@ -4,10 +4,22 @@ See [workflow calls](reference-workflows.md) for scheduling and packages.
 
 ## Draft checks
 
-At readiness use [review point 10](../tasks/reviews.md). Check the authorisation at its source
-and the current PR, holds and requirements. Give the evidence with the action, including any
-platform permission request. Use existing records and safe references. For example, an approved
-fix covers starting its checks within the agreed scope. A hold on readiness still applies.
+Use [review points 10 and 12](../tasks/reviews.md). In the action or permission request,
+connect the verified authority and results to the specific change and step. Link existing
+evidence safe for the audience. This requires no additional post.
+
+- **Hand-off.** If the builder's assignment ends at draft, say who takes the next step and
+  when. For example, “The coordinator marks ready once the draft prerequisites hold.” An explicit
+  draft-only restriction remains binding. If an earlier note says to keep the draft, verify its
+  source and scope. Hold readiness while unclear. Replace superseded directions and
+  `Waits on:` in the same update. Keep the history, including refusals and remedies.
+- **Readiness.** Identify what passed locally and on the draft, what readiness starts and
+  what remains for merge. Keep required draft reviews and address blocking findings.
+  Where readiness starts testing, verify the new run on the intended revision.
+- **Merge.** Cite current review and approval evidence and the applicable post-ready run.
+  Check the actual base tested. Explain any unfinished default-branch jobs separately under
+  the [project's merge and publication rules](../tasks/hosts.md). A running job proves
+  neither success nor failure. Publication still needs its own authority and proof.
 
 Prefer leaving the required check expected until readiness. In agent-core the draft workflow
 skips the suites and uses a separate, nonrequired job name, `draft, tests expected`. Skipping
