@@ -23,7 +23,6 @@ import { parseToml } from "../scripts/toml.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { check, duplicateKeys, failuresOf, toRead, trackedJson } from "../scripts/json-keys.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { ownMendOf } from "../scripts/own-mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -259,24 +258,14 @@ for (const [text, lines, what] of [
   fs.writeFileSync(path.join(dir, "repo", "..d", "twice.json"), '{"a": 1, "a": 2}');
   const dotted = check(path.join(dir, "repo"), ["..d/twice.json"]);
   ok(dotted.failures.length === 1 && dotted.failures[0].includes("FAIL ..d/twice.json "), "a file in a folder named with two dots is named from the root", JSON.stringify(dotted));
-  const longName = `${"é".repeat(60)}${"x".repeat(40)}-full.json`;
-  fs.mkdirSync(path.join(dir, "away"));
-  fs.writeFileSync(path.join(dir, longName), '{"outside": 1, "outside": 2}');
-  fs.writeFileSync(path.join(dir, "away", longName), '{"other": 1, "other": 2}');
-  const sameName = check(path.join(dir, "repo"), [path.join(dir, longName), "sub/kept.json", path.join(dir, "away", longName)]);
-  ok(sameName.read === 3 && sameName.failures.length === 2 &&
-    sameName.failures[0].startsWith(`FAIL ${longName} (argument 1) holds the key "outside" twice`) &&
-    sameName.failures[1].startsWith(`FAIL ${longName} (argument 3) holds the key "other" twice`) &&
-    sameName.failures.every(line =>
-      !line.includes(dir) && !line.includes("away") && ownMendOf(line)?.startsWith("keep the key once")),
-    "same-named outside files use full basenames and distinguish their arguments without exposing folders", sameName.failures.join("\n"));
-
   const isolated = path.join(fs.realpathSync(dir), "outside-work");
   fs.mkdirSync(isolated);
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/iu.test(name)));
-  const run = (...args) => spawnSync(process.execPath, [path.join(root, "scripts", "json-keys.mjs"), ...args], {
-    cwd: isolated, env: { ...env, GIT_CEILING_DIRECTORIES: path.dirname(isolated) }, encoding: "utf8", timeout: 30_000,
+  const script = path.join(root, "scripts", "json-keys.mjs");
+  const invoke = (args, extraEnv) => spawnSync(process.execPath, args, {
+    cwd: isolated, env: { ...env, GIT_CEILING_DIRECTORIES: path.dirname(isolated), ...extraEnv }, encoding: "utf8", timeout: 30_000,
   });
+  const run = (...args) => invoke([script, ...args]);
   const noRepo = run();
   ok(noRepo.status === 1 && noRepo.stdout === "" && noRepo.stderr.startsWith("FAIL outside-work is in no git repository") &&
     noRepo.stderr.includes("Mend: run the check from inside the repository, or name the files to read") &&
@@ -285,6 +274,31 @@ for (const [text, lines, what] of [
   const given = run(path.join(dir, "repo", "sub", "kept.json"));
   ok(given.status === 0 && given.stderr === "" && given.stdout.trim() === "ok   1 JSON files hold no key twice in one object",
     "the CLI outside a repository reads a named file", `${given.status} ${given.stdout}${given.stderr}`);
+
+  const longName = `${"é".repeat(60)}${"x".repeat(40)}-full.json`;
+  const encodedMarker = "Ｍｅｎｄ： sample.json";
+  const suffixed = "twice.json (argument 1)";
+  fs.mkdirSync(path.join(dir, "away"));
+  for (const file of [longName, "away/twice.json", suffixed]) fs.writeFileSync(path.join(dir, file), '{"a": 1, "a": 2}');
+  fs.writeFileSync(path.join(isolated, encodedMarker), '{"Mend: sample": 1, "Mend: sample": 2}');
+  const plain = run(path.join(dir, longName), encodedMarker);
+  const plainLines = plain.stderr.trimEnd().split(/\r?\n/u);
+  ok(plain.status === 1 && plain.stdout === "" && mended(plain.stderr) && plainLines.length === 4 &&
+    plainLines[1] === `  Path: ${longName}` && plainLines[3] === `  Path: ${encodedMarker}` && !plain.stderr.includes(dir),
+    "the plain CLI preserves long and marker-like filenames and each repair remains readable", plain.stderr);
+  const sameName = run(path.join(dir, "twice.json"), path.join(dir, "away", "twice.json"), path.join(dir, suffixed));
+  const sameLines = sameName.stderr.trimEnd().split(/\r?\n/u);
+  ok(sameName.status === 1 && sameName.stdout === "" && mended(sameName.stderr) && sameLines.length === 5 &&
+    sameLines[0].startsWith("FAIL: argument 1 ") && sameLines[2].startsWith("FAIL: argument 2 ") &&
+    sameLines[1] === "  Path: twice.json" && sameLines[3] === "  Path: twice.json" &&
+    sameLines[4].startsWith(`FAIL ${suffixed} `) && !sameName.stderr.includes(dir) && !sameName.stderr.includes("away"),
+    "the CLI distinguishes outside files even when a literal name matches a numbered label", sameName.stderr);
+  const fields = path.join(dir, "mends.jsonl");
+  const marked = invoke([path.join(root, "scripts", "printer.mjs"), process.execPath, script, path.join(dir, longName), encodedMarker], { CORE_MENDS: fields });
+  const recorded = fs.existsSync(fields) ? fs.readFileSync(fields, "utf8").trim().split("\n").map(line => JSON.parse(line)) : [];
+  ok(marked.status === 1 && recorded.length === 2 && recorded.every(record => record.mend.startsWith("keep the key once")) &&
+    marked.stderr.includes(longName) && marked.stderr.includes(encodedMarker) && !marked.stderr.includes(dir),
+    "the printer keeps both authored repair fields and the whole safe filenames", marked.stderr);
 }
 {
   const said = trackedJson(root).flatMap(f => failuresOf(f, fs.readFileSync(path.join(root, f), "utf8")));
