@@ -1,7 +1,8 @@
 // What the steps of the tests read: the strength check's run, the selection of the tests a change can reach and the
 // run of a tree that passed (steps.mjs, beside this file, holds the steps, and step-checks.mjs the words they share).
 // Each piece takes the project as steps.mjs's `project` reads it and returns the mend, or null where the step is done;
-// a step names the ones it needs, none runs by itself. It reads only. Node's own modules and git only.
+// a step names the ones it needs, none runs by itself. It reads only.
+import { locatedCommands } from "./bash-commands.mjs";
 import { inCopy } from "./core-path.mjs";
 import { parseConfig } from "./shape.mjs";
 import { folderOf } from "./mutation-tools.mjs";
@@ -29,36 +30,34 @@ function testsStand(p) {
 // The pull request step must run the check at the manifest's copy path with a base from env or its own script.
 const based = (...envs) => envs.some(e => typeof e?.STRENGTH_BASE === "string" && e.STRENGTH_BASE.trim() !== "");
 
-// Keep quoted text, escapes and workflow expressions inside their word before dropping shell comments.
-const literal = /\$\{\{.*?(?:\}\}|$)|'[^']*'|"(?:[^"\\]|\\.)*"|\\./gsu;
-const masked = word => word === "''" || word === '""' ? word : "@";
-
-// Only assignments before node in this command, or bare or exported on an earlier line, supply the base.
-// An empty value (even quoted) supplies none. Empty quotes joined to text leave that text in the word.
-function runsWithBase(run, check, earlier) {
+// A nonempty prefix supplies this command only. A bare assignment or export applies on later lines.
+// The grammar keeps comments and quoted data out of commands and joins adjacent text, even after empty quotes.
+function runsWithBase(run, script, earlier) {
   if (!run.includes("strength.mjs")) return false;
-  for (const line of run.split(/\r?\n/u)) {
-    let next = earlier;
-    const text = line.replace(literal, masked).replace(/(^|[\s;&|])#.*/su, "");
-    for (const command of text.split(/[;&|]/u)) {
-      const words = command.trim().split(/\s+/u);
-      const first = words[0];
-      let at = first === "export" || first === "env" ? 1 : 0, base;
-      while (at < words.length && /^[a-zA-Z_]\w*=/u.test(words[at])) {
-        const word = words[at++];
-        if (word.startsWith("STRENGTH_BASE=")) base = !/^STRENGTH_BASE=(?:""|'')*$/u.test(word);
-      }
-      if (at === words.length && first !== "env") next = base ?? next;
-      if (first !== "export" && words.slice(at).join(" ") === check && (base ?? earlier)) return true;
+  let next = earlier, lastRow;
+  for (const { row, words, prefix = 0 } of locatedCommands(run)) {
+    if (row !== lastRow) earlier = next;
+    lastRow = row;
+    const args = words.map(w => w.text);
+    const exported = args[0] === "export";
+    let at = prefix;
+    if (args[at] === "env") {
+      at++;
+      while (at < args.length && /^[a-zA-Z_]\w*=/u.test(args[at])) at++;
     }
-    earlier = next;
+    const assignments = exported ? args.slice(1) : args.slice(0, at);
+    const base = assignments.findLast(arg => arg.startsWith("STRENGTH_BASE="));
+    if (exported || prefix === args.length) {
+      if (base !== undefined) next = base !== "STRENGTH_BASE=";
+    } else if (args.length === at + 2 && args[at] === "node" && args[at + 1] === script
+      && (base === undefined ? earlier : base !== "STRENGTH_BASE=")) return true;
   }
   return false;
 }
 
 function strengthRuns(p) {
   readable(p, text => text.includes("strength.mjs"));
-  const check = `node ${copyAt(p)}scripts/strength.mjs`;
+  const check = `${copyAt(p)}scripts/strength.mjs`;
   return Object.values(p.workflows).some(({ yaml }) => onPullRequests(yaml?.on) && Object.values(yaml.jobs ?? {})
     .some(job => stepsOf(job).some(step => typeof step?.run === "string"
       && runsWithBase(step.run, check, based(step.env, job.env, yaml.env)))));
