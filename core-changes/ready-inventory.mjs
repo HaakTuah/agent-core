@@ -1,4 +1,6 @@
 // Core-only part of before-ready (#2697). Neither this entry nor tests/ travels in a project copy.
+// Last line: yes
+// Done: refuse the selected local inventory check if the inventory test is missing, unsafe, or fails on the committed merge.
 // Run from the builder's committed merge, before any workflow step can change the checkout.
 import { spawnSync } from "node:child_process";
 import { gitSync } from "../scripts/git-entry.mjs";

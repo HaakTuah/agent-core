@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Last line: yes
+// Done: refuse local core preflight if the inventory check is missing, unsafe, or fails on the committed merge.
 // The description and size checks, run by a builder on its own machine before it marks its pull request ready
 // (roles/shared/work-flow.md, "A description is written in as few edits as the work allows"; #1413, point 6), on the
 // description it is about to write, so that a failure is mended before the host runs them. It makes the merge the
