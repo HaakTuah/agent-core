@@ -26,22 +26,42 @@ function testsStand(p) {
   return gitExec(["ls-files", "-z", "--", ...config.tests], { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").some(f => f && !f.startsWith(copy));
 }
 
-// Whether a workflow that runs on pull requests has a step that runs the strength check, with STRENGTH_BASE set on the
-// step, its job or the workflow, or inline in its script: a mention in a comment, or a step with no base, which measures nothing, is none.
-// (at the copy's own path, which the manifest names: #628)
-const strengthRunOf = copy => new RegExp(`(^|[\\s;&|])node\\s+${inCopy(copy)}scripts/strength\\.mjs(?=\\s*($|[;&|]))`, "mu");
-
+// The pull request step must run the check at the manifest's copy path with a base from env or its own script.
 const based = (...envs) => envs.some(e => typeof e?.STRENGTH_BASE === "string" && e.STRENGTH_BASE.trim() !== "");
 
-// (a base set in the step's own script, `STRENGTH_BASE=origin/main node …` or `export STRENGTH_BASE=…`, on a line that is
-// no comment, is as good as one under `env:`)
-const inlineBase = run => run.split(/\r?\n/u).some(line => !/^\s*#/u.test(line) && /(^|[\s;&|])STRENGTH_BASE=(?!""|''|["']?(\s|$|[;&|]))/u.test(line));
+// Keep quoted text, escapes and workflow expressions inside their word before dropping shell comments.
+const literal = /\$\{\{.*?(?:\}\}|$)|'[^']*'|"(?:[^"\\]|\\.)*"|\\./gsu;
+const masked = word => word === "''" || word === '""' ? word : "@";
+
+// Only assignments before node in this command, or bare or exported on an earlier line, supply the base.
+// An empty value (even quoted) supplies none. Empty quotes joined to text leave that text in the word.
+function runsWithBase(run, check, earlier) {
+  if (!run.includes("strength.mjs")) return false;
+  for (const line of run.split(/\r?\n/u)) {
+    let next = earlier;
+    const text = line.replace(literal, masked).replace(/(^|[\s;&|])#.*/su, "");
+    for (const command of text.split(/[;&|]/u)) {
+      const words = command.trim().split(/\s+/u);
+      const first = words[0];
+      let at = first === "export" || first === "env" ? 1 : 0, base;
+      while (at < words.length && /^[a-zA-Z_]\w*=/u.test(words[at])) {
+        const word = words[at++];
+        if (word.startsWith("STRENGTH_BASE=")) base = !/^STRENGTH_BASE=(?:""|'')*$/u.test(word);
+      }
+      if (at === words.length && first !== "env") next = base ?? next;
+      if (first !== "export" && words.slice(at).join(" ") === check && (base ?? earlier)) return true;
+    }
+    earlier = next;
+  }
+  return false;
+}
 
 function strengthRuns(p) {
   readable(p, text => text.includes("strength.mjs"));
-  const STRENGTH_RUN = strengthRunOf(copyAt(p));
+  const check = `node ${copyAt(p)}scripts/strength.mjs`;
   return Object.values(p.workflows).some(({ yaml }) => onPullRequests(yaml?.on) && Object.values(yaml.jobs ?? {})
-    .some(job => (job?.steps ?? []).some(step => typeof step?.run === "string" && STRENGTH_RUN.test(step.run) && (based(step.env, job.env, yaml.env) || inlineBase(step.run)))));
+    .some(job => stepsOf(job).some(step => typeof step?.run === "string"
+      && runsWithBase(step.run, check, based(step.env, job.env, yaml.env)))));
 }
 
 // Whether the project names its mutation tool, or none with its reason, and where it names one, a workflow runs the
