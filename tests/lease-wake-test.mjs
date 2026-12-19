@@ -1,6 +1,6 @@
 // #2697, #1106: the scheduled look sees late expected wakes before and after another record, and unclaimed succession.
 import assert from "node:assert/strict";
-import { ISSUE_TITLE, PER_PAGE, TITLE, dueIssue, handOverText, hostOf, leaseText, main, optionsOf } from "../scripts/lease.mjs";
+import { ISSUE_TITLE, PAGES, PER_PAGE, TITLE, dueIssue, handOverText, hostOf, leaseText, main, optionsOf } from "../scripts/lease.mjs";
 import { DUE, dueContext, dueNow, plan } from "../scripts/look.mjs";
 import { keepIssues } from "../scripts/look-keep.mjs";
 
@@ -104,6 +104,18 @@ unknown(look([recorded, resumed], lookAfter, [], 3));
 for (const ignored of [{ ...ambiguous, user: { login: "other" } }, { ...ambiguous, updated_at: after }]) {
   assert.equal(look([recorded, ignored, resumed], lookAfter).what, closedGap.what);
 }
+
+// A remark crossing the page cutoff proves neither the previous wake nor its absence.
+const longResumed = note(old.body, 31 * 60);
+const remark = note("a remark", 1);
+const filler = Array.from({ length: PER_PAGE - 1 }, () => note("an older remark"));
+const crossing = look([...filler, expected, remark, longResumed], 31 * 60 + 1);
+assert.match(crossing.what, /first expected a wake at/u);
+assert.equal(crossing.what, look([expected, remark, longResumed], 31 * 60 + 1).what);
+unknown(look([expected, ...Array(PER_PAGE * PAGES - 1).fill(remark), longResumed], 31 * 60 + 1));
+const unclearCrossing = look([expected, note("Hand-over:", 10), note(old.body, 26 * 60 + 19)], 26 * 60 + 20);
+unknown(unclearCrossing);
+assert.equal(plan(unclearCrossing.what, { state: "open", body: missed.what }, unclearCrossing.unread), "nothing");
 
 // A real CLI round trip. Another renewal may carry, move, or clear the expectation.
 const rows = [old, start];
@@ -218,6 +230,16 @@ assert.deepEqual(writes[0].payload.labels, ["queued", "by:look"]);
 const issue = { ...writes[0].payload, state: "open", number: 8 };
 keep(later, new Map([[TITLE, issue]]));
 assert.equal(writes.length, 1);
+
+// The kept issue has room for its signature and points to the full lease history.
+const manyLeases = Array.from({ length: 240 }, (_, i) => note(leaseText({
+  session: "z".repeat(100), tool: "codex", builders: 0, expect: at(i * 6).replace(":00Z", ":30Z"),
+}), i * 6));
+keep(look(manyLeases, 239 * 6), new Map());
+const longBody = writes.at(-1).payload.body;
+assert.ok(Buffer.byteLength(longBody) <= 65536);
+assert.match(longBody, /Showing the latest \d+ of 239 findings\. See lease issue #7/u);
+assert.ok(longBody.includes(at(239 * 6)) && longBody.includes("This report grants no authority."));
 
 // Cold succession. The observer never claims. The replaced holder and an uninvited session stop.
 const cold = [expected, start];

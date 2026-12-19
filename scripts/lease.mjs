@@ -64,6 +64,7 @@ export const TITLE = "The orchestrator's lease shows two holders or a late wake"
 // A lease is fresh this long after its holder's last wake (a few hours, a first guess); a holder's cache lapses an
 // hour after its last step; the look reads this far back; the most comments read.
 export const TERM_HOURS = 3, COLD_MINUTES = 60, LOOK_HOURS = 26, PAGES = 10, PER_PAGE = 30;
+const MAX_LOOK_FINDINGS = 100; // Leave room for long session IDs and the issue's attribution.
 export const SENDER = "by:orchestrator";
 const HOUR = 3600000, MINUTE = 60000;
 const SESSION = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}$/u, TOOL = /^[a-z][a-z0-9-]{0,39}$/u;
@@ -336,22 +337,30 @@ const hasLeaseLine = record => record?.lines.some(line => /^(?:Lease|Hand-over):
 
 // Use the same bounded history to choose an issue, read it and decide a claim. Continue
 // past ordinary remarks and hand-overs to the last holder, even outside the look window.
-function leaseReader(h, owner, now) {
-  const since = iso(now - (LOOK_HOURS + TERM_HOURS) * HOUR), seen = new Map();
+function leaseReader(h, owner, now, look = false) {
+  const from = now - LOOK_HOURS * HOUR, since = iso(from - TERM_HOURS * HOUR), seen = new Map();
   return issue => {
     if (seen.has(issue)) return seen.get(issue);
-    let found = false;
+    let found = false, predecessor = false, readCount = 0, originalCutoff = null;
     const check = checkPages(issue.comments);
-    const rows = h.comments(issue, since, (page, number) => {
+    const historyRows = h.comments(issue, since, (page, number) => {
       check(page, number);
       found ||= page.some(c => entryOf(c, owner)?.kind === "lease");
-      return found;
+      if (!look) return found;
+      // The advisory reader also needs the record before its first possible finding. Remarks can cross the cutoff first.
+      readCount += page.length;
+      if (originalCutoff === null && found && page.length && timeOf(page[0].created_at) < timeOf(since)) originalCutoff = readCount;
+      predecessor ||= page.some(c => timeOf(c.created_at) < from && entryOf(c, owner));
+      return found && predecessor;
     });
+    // Keep the original snapshot for readers of the current lease and session activity.
+    const rows = originalCutoff !== null && (historyRows.short || historyRows.length > originalCutoff)
+      ? Object.assign(historyRows.slice(-originalCutoff), { short: false }) : historyRows;
     const entries = entriesOf(rows, owner);
     const last = rows.findLast(c => hasLeaseLine(authored(c, owner)));
     const uncertain = !!last && !entryOf(last, owner);
     if (!entries.length && uncertain) throw new Error("no readable lease or hand-over among the owner's lease records");
-    const view = { rows, entries, uncertain };
+    const view = { rows, entries, uncertain, historyRows };
     seen.set(issue, view);
     return view;
   };
@@ -371,7 +380,7 @@ export function lookLease(ctx, host = undefined) {
 
 function leaseView({ repo, owner, at }, host = () => hostOf(repo)) {
   const now = timeOf(at) ?? Date.now(), h = host();
-  const read = leaseReader(h, owner, now), issue = choose(h.issues(owner), read);
+  const read = leaseReader(h, owner, now, true), issue = choose(h.issues(owner), read);
   return { now, issue, stopped: h.stopped, ...(issue && read(issue)) };
 }
 
@@ -392,8 +401,8 @@ function historyOf(rows, owner, now) {
 }
 
 // Historical failures stand independently of the latest expectation and stop switch.
-function findings(entries, history, now, stopped) {
-  const found = faults(history, now - LOOK_HOURS * HOUR);
+function findings(entries, history, from, now, stopped) {
+  const found = faults(history, from);
   try {
     const pending = overdue(holding(entries, now), now);
     if (pending && !stopped()) found.push(pending);
@@ -409,22 +418,28 @@ function findings(entries, history, now, stopped) {
 export function dueIssue(ctx, host = undefined) {
   if (!aRepository(ctx.repo ?? "")) return null;
   try {
-    const { issue, entries, rows, now, stopped, uncertain } = lookLease(ctx, host);
+    const { issue, entries, rows, historyRows, now, stopped, uncertain } = lookLease(ctx, host);
     if (timeOf(ctx.at) === null || !aLogin(ctx.owner)) throw new Error("missing lease evidence, look time or owner");
     if (!issue) return null;
     if (unread(rows, entries)) return { title: TITLE, owner: true, body: `The orchestrator's lease (#${issue.number}; \`node core/scripts/lease.mjs\`) cannot be read: the comments it reads hold no lease of the owner's account, so no wake can hold the lease and none stops another. For the owner: hide or delete the comments after the newest lease and lock #${issue.number}, or close it so the next wake opens a fresh one.` };
-    const history = historyOf(rows, ctx.owner, now);
-    const found = findings(entries, history, now, stopped);
+    const from = now - LOOK_HOURS * HOUR, history = historyOf(historyRows, ctx.owner, now);
+    const found = findings(entries, history, from, now, stopped);
     if (!found.length && uncertain) throw new Error("the latest lease or hand-over is incomplete");
-    if (!found.length && history.some(record => record.kind === "incomplete" && record.at >= now - LOOK_HOURS * HOUR))
-      throw new Error("lease or hand-over history is incomplete");
-    if (!found.length) return noHistoryFinding(TITLE, rows);
+    if (!found.length) {
+      const first = history.findIndex(record => record.at >= from);
+      if (first >= 0 && history.slice(Math.max(0, first - 1)).some(record => record.kind === "incomplete"))
+        throw new Error("lease or hand-over history is incomplete");
+      return noHistoryFinding(TITLE, historyRows);
+    }
+    const shown = found.slice(-MAX_LOOK_FINDINGS);
     return {
       title: TITLE, owner: false,
       body: [
         `The orchestrator's lease (#${issue.number}; \`node core/scripts/lease.mjs\`; core/tasks/tools.md, "One orchestrator works a queue") shows these outstanding or recent findings (history over ${LOOK_HOURS} hours):`,
         "",
-        ...found.map(f => `- ${f}`),
+        ...shown.map(f => `- ${f}`),
+        ...(shown.length < found.length ? ["", `Showing the latest ${shown.length} of ${found.length} findings. See lease issue #${issue.number} for the recorded comments.`] : []),
+        ...(historyRows.short ? ["", "The lease comments stopped short of the look's reach."] : []),
         "",
         "Check the lease, hand-off, stop switch, holds and actual sessions and builders. The session without the lease deletes its wakes and stops. Check gaps for missed work. Cache age alone calls for no wake.",
         "This report grants no authority. Before cold succession verify nobody is still running, including any named successor. If work is still due, name one eligible successor and confirm its claim.",
