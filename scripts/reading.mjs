@@ -550,7 +550,7 @@ const lone = tools => tools.length === 1 && tools[0] === "claude";
 // `loaded`: files the tool's session already holds (Claude's imports, `importedBy`); the start leaves them out and names them.
 export function reading(lib, { role, tools = [], kinds = [], paths = [], named = [], own = [], within = undefined, isTest = usualTest, loaded = [] }) {
   const file = Object.keys(lib.roles).find(f => lib.roles[f].name === role);
-  if (!file) return { error: ownMend`"${role}" is no role the core has a file for. Mend: give one of ${Object.values(lib.roles).map(r => r.name).join(", ")} (the builder, where your brief names none)` };
+  if (!file) return { error: ownMend`"${role}" is no role the core has a file for. Mend: give one of ${Object.values(lib.roles).map(r => writtenOut(r.name)).join(", ")} (the builder, where your brief names none)` };
   const start = [FLOOR], task = new Map(), parts = toolParts(lib, tools);
   // (a role's file named on another's line brings what it names too)
   const take = f => { if (start.includes(f)) return; start.push(f); for (const g of lib.roles[f]?.start ?? []) take(g); };
@@ -648,7 +648,7 @@ export function listed(body) {
 export function lineMend(body, called, command) {
   const has = listed(body) ?? [], lacks = called.filter(c => !has.includes(c.file));
   if (!lacks.length) return null;
-  return ownMend`the description's line "${READ_LINE}" ${listed(body) ? "does not list" : "is missing; it must list"} ${lacks.map(c => `\`${c.file}\` (${c.why})`).join(", ")}, which the changed paths call for. Mend: read each of those files whole, check the change against it, then add it in backticks to a line "${READ_LINE} ..." of the description (${command} prints the line)`;
+  return ownMend`the description's line "${READ_LINE}" ${listed(body) ? "does not list" : "is missing; it must list"} ${lacks.map(c => `\`${displayedPath(c.file)}\` (${c.why})`).join(", ")}, which the changed paths call for. Mend: read each of those files whole, check the change against it, then add it in backticks to a line "${READ_LINE} ..." of the description (${command} prints the line)`;
 }
 
 // git, read only: its output, or null where it fails. The settings that run commands (fsmonitor, hooks) are turned
