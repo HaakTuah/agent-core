@@ -1,9 +1,11 @@
-// #2541. A local registration alone cannot establish the executor's project or termination.
+// #2541. Verify the executor binding, project and teardown.
 import assert from "node:assert/strict";
+import { hash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { mock } from "node:test";
+import { isDeepStrictEqual as same } from "node:util";
 import { URL } from "../scripts/staged/scratch.mjs";
 import { codexTemplate } from "../scripts/codex-hook-observations.mjs";
 import { scratchDir, removeScratch } from "../scripts/scratch-core.mjs";
@@ -44,7 +46,7 @@ for (const bytes of ["", "<tag>", "../private", "ws://127.0.0.1:0\n", "x".repeat
   await ready;
   assert.throws(() => stdout.emit("data", line));
 }
-console.log("ok   exact private endpoint announcement, including fragmented input");
+console.log("ok   exact fragmented endpoint announcement");
 
 const project = "/tmp/project", attempt = "test", environmentId = "synthetic-test";
 const gitInfo = { sha: "b".repeat(40), branch: "main", originUrl: URL };
@@ -66,10 +68,10 @@ for (const [event, groups] of Object.entries(JSON.parse(codexTemplate).hooks))
       eventName: event[0].toLowerCase() + event.slice(1), matcher: group.matcher, command, timeoutSec: timeout,
       handlerType: "command", enabled: true, trustStatus: "untrusted", key: String(kit.length),
       currentHash: "a".repeat(64), isManaged: false });
-const messages = [];
-const requests = [];
+const messages = [], requests = [];
 let done;
-const receive = executorProtocol(attempt, message => requests.push(message), observed => { done = observed; }, gitInfo);
+const { args, begin } = executorProtocol(attempt, m => requests.push(m), r => { done = r; }, gitInfo);
+const receive = begin();
 for (const request of requests) {
   const { method, id } = request;
   const replies = respond(request).messages;
@@ -88,8 +90,7 @@ for (const request of requests) {
     case "thread/start":
       Object.assign(replies[0].result, { approvalPolicy: "on-request", activePermissionProfile: null,
         sandbox: read, instructionSources: [project + "/AGENTS.md"] });
-      Object.assign(replies[0].result.thread, { gitInfo: null, source: "vscode", path: null,
-        originator: "fixture_qualification", agentRole: null, agentNickname: null, threadSource: null });
+      Object.assign(replies[0].result.thread, { gitInfo: null, source: "vscode" });
       break;
   }
   for (const response of replies) {
@@ -103,11 +104,15 @@ for (const request of requests) {
     receive(response);
   }
 }
+const { authBearerToken: token, ...params } = requests[2].params;
+assert.ok(/^[a-f0-9]{64}$/u.test(token));
+assert.ok(same(args, ["exec-server", "--listen", url, "--ws-auth", "capability-token", "--ws-token-sha256", hash("sha256", token)]));
+assert.equal(JSON.stringify([requests, done]).split(token).length, 2);
 assert.deepEqual(done, { clientVersion: "0.0.0", threadSource: "vscode", threadGit: "unreported",
   sandboxWarning: "bubblewrap", projectConfig: "fixture path only", projectHooks: "five enabled untrusted" });
 assert.deepEqual(requests.map(r => r.method), ["initialize", "initialized", "environment/add", "environment/info",
   "environment/status", "config/read", "project/create", "project/read", "thread/start", "hooks/list", "environment/status"]);
-assert.deepEqual(requests[2].params, { environmentId, execServerUrl: url, connectTimeoutMs: 2000 });
+assert.deepEqual(params, { environmentId, execServerUrl: url, connectTimeoutMs: 2000 });
 assert.deepEqual(requests[5].params, { includeLayers: false, cwd: project });
 assert.deepEqual(requests[9].params, { threadId: messages[8].result.thread.id });
 for (const i of [3, 4, 10]) assert.deepEqual(requests[i].params, { environmentId });
@@ -115,9 +120,12 @@ assert.deepEqual(requests[8].params, { projectId: messages[7].result.project.id,
   runtimeWorkspaceRoots: [project], environments: [{ environmentId, cwd: project, runtimeWorkspaceRoots: [project] }],
   ephemeral: true, historyMode: "legacy", sandbox: "read-only", approvalPolicy: "on-request" });
 assert.throws(() => receive(messages.at(-1)));
+assert.throws(begin);
 
 function startReplay(finish, notice = disabled, send = () => {}, copy) {
-  const receiver = executorProtocol(attempt, send, finish, gitInfo, copy);
+  const pair = executorProtocol(attempt, send, finish, gitInfo, copy);
+  assert.ok(!same(pair.args, args));
+  const receiver = pair.begin();
   receiver(messages[0]);
   if (notice) receiver(notice);
   return receiver;
@@ -146,6 +154,7 @@ function reject(index, change) {
   const input = change(structuredClone(messages[index]));
   assert.throws(() => replay(input));
   assert.ok(!completed);
+  if (index === 1) assert.equal(sent.length, 3); // No retry.
   if (index === 4) assert.equal(sent.at(-1), "config/read");
   if (index === 10) assert.equal(sent.at(-1), "hooks/list");
 }
@@ -260,7 +269,7 @@ for (const message of [disabled, { ...warning, params: { ...warning.params, thre
   inputs.slice(1).forEach(replay);
   assert.deepEqual(result, { ...done, threadGit: "matched", sandboxWarning: "unknown" });
 }
-console.log("ok   no assignment, mismatched selection, status, project, thread or unrequested action");
+console.log("ok   fresh pair capability and strict preflight");
 
 const controller = { before: "alone", beforeExit: "alone", afterExit: "empty" };
 const evidence = { ...done, controller, launched: 2, worker: 3 };
@@ -272,10 +281,9 @@ for (const value of [null, undefined, {}, [], "<tag>", "../private", "x".repeat(
 for (const worker of [null, true, -1, 1, 2, 4194305, "3", 3.1]) assert.throws(() => executorEvidence({ ...evidence, worker }));
 for (const key of Object.keys(controller))
   assert.throws(() => executorEvidence({ ...evidence, controller: { ...controller, [key]: "unknown" } }));
-console.log("ok   complete controller exit, distinct valid live members and no process IDs in public evidence");
+console.log("ok   controller exit, private process IDs");
 
-// The listener is still running at the last sample. Only its two known
-// members may accompany PID 1. Pin that private tree across teardown.
+// Pin the two listener processes and PID 1 across teardown.
 for (const [live, after] of [[["1", "2", "3"], []], [["1", "2", "3"], ["3"]],
   [["1", "2"], []], [["1", "2", "4"], []], [["1", "2", "3", "4"], []]]) {
   const pipe = new EventEmitter();
@@ -331,7 +339,7 @@ for (const [live, after] of [[["1", "2", "3"], []], [["1", "2", "3"], ["3"]],
     assert.equal(scope.close(0, null), !after.length);
   } finally { mock.restoreAll(); }
 }
-console.log("ok   exact live members before namespace teardown and empty pinned scope after exit");
+console.log("ok   exact live members, empty after exit");
 
 // No reader, verdict or brief can be carried through the sealed preflight.
 for (const fault of ["before", "launch", "exit", "protocol", "after", "cleanup", "retained", null]) {

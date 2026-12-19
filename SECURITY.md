@@ -468,7 +468,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      hostile tests: `tests/worker-program-test.mjs`.
    - offline native executor check (`tests/worker-executor.mjs`, `tests/worker-scope.mjs`).
      Only a fixed loopback endpoint in a new network namespace. Require an exact listener
-     announcement and disabled remote control. Verify the base restrictions including
+     announcement and disabled remote control. For each pair generate 32 random bytes
+     as hex. Pass only the SHA-256 of this text in executor arguments. Send the text
+     once in private app-server registration. No unauthenticated fallback or token
+     in reports. Verify the base restrictions including
      disabled shell tool, disabled web search and a 20,000-token budget via config/read.
      Require one direct ephemeral start, ready status and empty final scope.
      Bind both native processes to the same read-only project, repository and instruction

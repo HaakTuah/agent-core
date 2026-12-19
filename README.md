@@ -698,7 +698,7 @@ the simulation and gives no evidence of model behaviour.
 **Offline executor check for core developers** (#2541).
 `node tests/worker-batch.mjs --executor` checks one disposable native pair separately
 from the simulation. Use a reviewed core checkout, offline kit dependencies, native
-Codex on the system path, Git and private scratch under `/tmp` on Linux with nested
+Codex with executor capability tokens on the system path, Git and private scratch under `/tmp` on Linux with nested
 bubblewrap and readable procfs. Allow 120 seconds for setup and 25 for the pair,
 plus verification and cleanup. No intermediate owner run is requested.
 
@@ -714,7 +714,10 @@ untracked input, which must match the seal exactly. Only the project crosses int
 supervisor's isolated loopback environment. Both services have separate mount,
 PID and IPC namespaces and initially empty private homes. At each boundary the
 launcher matches the read-only working directory, `.git`, `AGENTS.md`, `.codex` and
-its hooks file by device and inode. It checks both services before `environment/add`.
+its hooks file by device and inode. It checks both services before `environment/add`
+supplies the app-server with a fresh capability over private stdin. The executor's
+launch arguments contain only its SHA-256 digest. The capability authenticates
+the connecting client only.
 The executor's `environment/info` must match the checkout. Remote control must be
 disabled and the executor ready before project creation and ready again after start.
 
