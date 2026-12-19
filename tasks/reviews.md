@@ -319,11 +319,15 @@ point 18). Each has its own purpose. A status can require a reading even on docs
       for merge (`tasks/test-runs.md`, "No test run on a draft"). Reason: costs vary by setup.
       Held in part by `core/scripts/stage-order.mjs` and its test for inputs and order. Compliance
       goes unchecked. The core reviews blockers by review and rounds per PR.
-    - **Readiness starts verification** (#2697). At the action the builder cites standing authority
-      verified at source (`tasks/tools.md`, "Owner decisions"), repository, PR, current base and head,
-      local results, draft evidence and outstanding checks. Keep project and platform controls,
-      holds and reserved decisions. Once authorised and prerequisites met, mark ready without
-      asking again or waiting for checks it starts. Confirm they start on that revision.
+    - **Readiness starts verification** (#2697). At readiness and merge (point 12),
+      whoever acts cites the step and its effect, repository, PR, current base and head,
+      standing authority and applicable evidence verified at source. Include these in any
+      permission request. Reuse safe references (`tasks/tools.md`, "Owner decisions").
+      Resolve conflicts for that step from current sources, never from a hand-off alone.
+      Keep project and platform controls, holds and reserved decisions. Never reroute a refusal.
+      - For readiness give local results, draft evidence and outstanding checks and reviews.
+        Once authorised and draft prerequisites met, mark ready without asking again or
+        waiting for checks or reviews it starts. Confirm they start on that revision.
       - Fix applicable failures or record the blocker. The one condition that changes it is proof
         from the trusted workflow and host that draft status alone withheld tests, even where
         a gate reports failure. Count them as unexecuted. Absence alone proves nothing.
@@ -359,10 +363,12 @@ point 18). Each has its own purpose. A status can require a reading even on docs
       the wait (20 minutes for code, 30 for security).
       Preserve the checks of fixes and late findings. Nothing changes it. Reason: the status alone
       proves no independence. Held in part by `core/scripts/review-every.mjs`.
-    - Before merging verify the current base, head, evidence, approvals and passing checks, even
-      where the host does not require the review status. Check changes and refresh affected evidence.
-      Merge only the verified head. Keep auto-merge off if the host could merge before a requirement
-      is met. For combined review this includes a change of base or head without fresh proof.
+    - Before merging verify the current base, head, reviews, approvals and passing checks
+      (point 10), even where the host does not require the review status. Refresh affected
+      proof on change. Apply `tasks/hosts.md` to default-branch checks separately from
+      PR results. Identify any still running. Merge only the verified head. This grants no
+      release authority. Keep auto-merge off if the host could merge before a requirement
+      is met, including in combined mode on a changed base or head without fresh proof.
     - Once every required review or allowed replacement stands on the head with no blocker,
       turn on auto-merge where allowed.
       Merge by hand for a sync or pure revert, where auto-merge must stay off or where the host
