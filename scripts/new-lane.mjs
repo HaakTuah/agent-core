@@ -45,7 +45,7 @@ import { aLogin, aRepository, oneLine } from "./guards.mjs";
 import { ghApi } from "./labels.mjs";
 import { builderStarts } from "./lease-builder-starts.mjs";
 import { Refused, measure, refuse } from "./merge-line-measure.mjs";
-import { integrations, listPage } from "./pull-pages.mjs";
+import { integrations, listPage, pullRepository } from "./pull-pages.mjs";
 import { medianOf } from "./merge-wait.mjs";
 import { started } from "./started.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -230,12 +230,19 @@ function finishAhead(jobs, arrival, remaining, turn) {
 const lowerTenth = n => Math.floor(n * 10) / 10;
 const hasDraftFloor = ({ built, starts }) => built.length > (starts?.times.size ?? 0);
 
-function timing(v, work, m) {
+function timing(v, work, history) {
+  const total = work.active - work.shared;
+  // With every turn booked, earlier merges either clear by arrival or overlap. No gap needs a median.
+  if (v.lane && stages.every(key => v[key] && v.jobs[key].length === (key === "mergeWindow" ? total : work.active))) {
+    const arrival = v.mergeWindow.start, merge = mergeForecast(v, total, arrival, null);
+    return { arrival, ahead: null, merge, text: `all merges booked, ${v.lane} min to ready (--lane)${merge.text}` };
+  }
+  const m = history();
   const floor = hasDraftFloor(m), turn = medianOf(m.minutes);
   const lane = v.lane ?? medianOf(m.built, floor ? lowerTenth : undefined);
   const earliest = earliestMerge(v, lane);
   const arrival = v.mergeWindow?.start ?? (earliest > 0 ? earliest : lane);
-  const merge = mergeForecast(v, work.active - work.shared, arrival, turn);
+  const merge = mergeForecast(v, total, arrival, turn);
   const remaining = merge.unknown + (work.observed ? 0 : work.shared);
   const ahead = turn > 0 ? finishAhead(v.jobs.mergeWindow, arrival, remaining, turn) : null;
   const wait = turn > 0 ? `${remaining} × ${turn} min a merge (median of ${m.read})${merge.text ? " around existing bookings" : ""} = ${ahead} min ahead` : "merge time unknown";
@@ -254,12 +261,11 @@ function measuredDuration(lane, floor, starts) {
   return `${duration} (${sources.join(", ")})`;
 }
 
-function verdict(v, open, history) {
+function verdict(v, open, readRepository, history) {
   if (v.blocked) return { start: false, line: "hold: candidate blocked." };
   if (v.exempt === "open-pr") return { start: true, line: `start: continue active work (open-pr #${v.pr}).` };
-  const m = history();
-  const work = workload(v, open, m.branch);
-  const time = timing(v, work, m);
+  const work = workload(v, open, readRepository().default_branch);
+  const time = timing(v, work, history);
   const reason = decision(v, work, time);
   const evidence = `${work.text}. ${time.text}. ${work.review.text}, ${work.ci.text}`;
   const priority = v.exempt ? ` (${v.exempt} #${v.urgent ?? v.pr})` : "";
@@ -293,12 +299,13 @@ export function main(argv, { gh = ghApi, say = console.log } = {}) {
   for (const n of v.parked) if (!open.has(n)) refuse("only open pull requests can be parked", usage);
   if (v.pr && !open.has(v.pr)) refuse("--pr needs an open pull request", usage);
 
-  let sample, building = v.building;
+  let repository, sample, building = v.building;
+  const readRepository = () => (repository ??= pullRepository(v.repo, gh));
   const readStarts = startReader(candidates, v, gh);
-  const history = () => (sample ??= measure({ repo: v.repo, gh, timingOnly: true, readStarts }));
+  const history = () => (sample ??= measure({ repo: v.repo, gh, timingOnly: true, readRepository, readStarts }));
   const jobs = Object.fromEntries(stages.map(key => [key, v[key]?.jobs ?? []]));
   const results = candidates.map(c => {
-    const result = verdict({ ...c, building, jobs }, open, history);
+    const result = verdict({ ...c, building, jobs }, open, readRepository, history);
     if (result.start && c.exempt !== "open-pr") {
       building++;
       for (const key of stages) if (c[key]) jobs[key].push({ start: c[key].start, end: c[key].end });
