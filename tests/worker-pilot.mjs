@@ -2,9 +2,10 @@
 // Last line: yes
 // Done: Withhold the assignment unless the client reports ChatGPT, the required restrictions and budget,
 // and an idle, fresh read-only fixture thread with no selected environment, tool network, hook or MCP server.
-// Refuse any controller action except one matching stamp. Reject success unless the same thread and turn
-// show unflagged activity, assignment, stamp, returned receipt, positive usage, completion and return to idle,
-// with a clean client exit, verified fixture and successful cleanup.
+// Bind every reply and turn snapshot to the fresh assignment. Refuse any controller action except one
+// matching stamp. Reject success unless the same thread and turn show unflagged activity, assignment,
+// stamp, returned receipt, positive usage, completion and return to idle, with a clean client exit,
+// verified fixture and successful cleanup.
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -25,9 +26,16 @@ guardProcess();
 const windows = process.platform === "win32";
 const scope = "Synthetic controller stamp only. No shell, hooks, project behaviour, staged verdict or release credit.";
 const empty = a => same(a, []);
-const passive = ({ items }) => Array.isArray(items) && items.every(item => item.type === "userMessage");
 const nonce = () => randomBytes(12).toString("hex");
 function requireThat(ok) { if (!ok) throw new Error(); }
+
+// RequestId is a string or integer. Check only the envelope's number, before
+// dispatch, without changing any payload (including separately read usage).
+function checkWireId(id, line) {
+  if (typeof id !== "number") return;
+  const wire = JSON.parse(line, (key, value, context) => key === "id" ? context.source : value);
+  requireThat(Number.isSafeInteger(id) && wire.id === String(id));
+}
 
 // No string from the worker becomes a filename, file content, command or environment variable.
 // The second nonce exists only after the exact challenge has come back through the tool request.
@@ -51,6 +59,7 @@ function session(cwd, send, end, report) {
   const job = fixture(cwd);
   const turn = watchTurn(report.usageEvidence, job.brief);
   const pending = [];
+  const completed = new Map();
   let threadId, requestId, user, callId, result, answered;
   const setup = preflight(cwd, send, report);
   function prepare(message) {
@@ -65,11 +74,31 @@ function session(cwd, send, end, report) {
     send(turnRequest(requestId, threadId, job.brief));
   }
 
+  // This direct request supplies no client IDs or parent. A snapshot may
+  // omit items. Any non-user items it does report must echo completed work.
+  function snapshot(value, atEnd) {
+    try {
+      requireThat(Array.isArray(value.items) && value.clientTurnId == null
+        && (value.rootTurnId === undefined || value.rootTurnId === value.id));
+      if (atEnd && value.itemsView === "summary") requireThat(same(value.items, [answered]));
+      const seen = new Set();
+      for (const item of value.items) {
+        if (item.type === "userMessage") requireThat(item.clientId == null);
+        else requireThat(atEnd && !seen.has(item.id) && same(completed.get(item.id), item));
+        seen.add(item.id);
+      }
+    } catch (error) {
+      Object.assign(report.usageEvidence, usageEvidence(true));
+      throw error;
+    }
+  }
+
   function itemEvent(item, complete) {
-    requireThat(validId(item.id));
+    requireThat(validId(item.id) && !completed.has(item.id));
+    if (complete) completed.set(item.id, item);
     if (item.type === "reasoning") return;
     if (item.type === "userMessage") {
-      requireThat(!user);
+      requireThat(!user && item.clientId == null);
       if (complete) { user = true; report.stage = "stamp request"; }
     } else if (item.type === "dynamicToolCall") {
       requireThat(user && job.matches(item));
@@ -85,7 +114,7 @@ function session(cwd, send, end, report) {
       requireThat(item.type === "agentMessage" && user && !answered);
       if (!complete || item.phase === "commentary") return;
       requireThat(report.stage === "receipt" && item.phase === "final_answer" && item.text === result[0].text);
-      answered = true;
+      answered = item;
       report.stage = "completion";
     }
   }
@@ -110,12 +139,14 @@ function session(cwd, send, end, report) {
   }
 
   function receive(message, line) {
+    checkWireId(message.id, line);
     if (!report.submitted) return prepare(message);
     const { id, method, result: response, params, error, jsonrpc } = message;
     requireThat(jsonrpc === undefined && error === undefined);
     if (method === undefined) {
-      requireThat(id === requestId && report.stage === "turn/start");
-      if (pending.length) requireThat(passive(response.turn));
+      requireThat(id === requestId && report.stage === "turn/start"
+        && same(message, { id, result: { turn: response.turn } }));
+      snapshot(response.turn, false);
       turn.start(response.turn);
       report.stage = "assignment";
       for (const notification of pending) receive(notification);
@@ -127,11 +158,15 @@ function session(cwd, send, end, report) {
     requireThat(threadId && params.threadId === threadId);
     if (method === "thread/status/changed") return turn.status(params.status, report.submitted, answered);
     if (method === "serverRequest/resolved") return;
+    if (method === "turn/started" || method === "turn/completed") {
+      requireThat(same(params, { threadId, turn: params.turn }));
+      snapshot(params.turn, method === "turn/completed");
+    }
     // #3048. Only these two starts can race the reply. Require activity at
     // arrival, then apply the normal checks against the actual turn in order.
     if (report.stage === "turn/start") {
       requireThat(turn.active);
-      if (!pending.length) requireThat(method === "turn/started" && passive(params.turn));
+      if (!pending.length) requireThat(method === "turn/started");
       else requireThat(pending.length === 1 && method === "item/started" && params.item.type === "userMessage");
       pending.push(message);
       return;

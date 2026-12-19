@@ -32,7 +32,7 @@ function setup(cwd) {
   ];
 }
 
-async function exchange(order, success = false) {
+async function exchange(order, success = false, snapshot = null) {
   const sent = [];
   let folder, stopped = 0;
   function launch(_file, _argv, { cwd }) {
@@ -62,13 +62,20 @@ async function exchange(order, success = false) {
       if (!prefix.includes(done)) emit(done);
       emit(item("started", { ...call, status: "inProgress" }), request);
       const response = sent.find(m => m.id === request.id);
-      assert.deepEqual(fs.readdirSync(cwd), success ? ["stamp"] : []);
-      assert.equal(Boolean(response), success);
+      const stamped = success || Boolean(snapshot);
+      assert.deepEqual(fs.readdirSync(cwd), stamped ? ["stamp"] : []);
+      assert.equal(Boolean(response), stamped);
       if (response) {
         const { contentItems } = response.result;
-        emit(item("completed", { ...call, status: "completed", success: true, contentItems }),
-          item("completed", { id: "answer", type: "agentMessage", phase: "final_answer", text: contentItems[0].text }),
-          usage, status(idle), event("turn/completed", { turn: { ...turn, status: "completed" } }));
+        const stamp = { ...call, status: "completed", success: true, contentItems };
+        const answer = { id: "answer", type: "agentMessage", phase: "final_answer", text: contentItems[0].text };
+        const completed = { ...turn, status: "completed" };
+        if (snapshot) {
+          completed.items = structuredClone([user, stamp, answer]);
+          snapshot(completed);
+        }
+        emit(item("completed", stamp), item("completed", answer), usage, status(idle),
+          event("turn/completed", { turn: completed }));
       }
       child.stdout.emit("end");
       child.emit("close", 0);
@@ -129,3 +136,36 @@ for (const change of [
 for (const id of [null, "", 7, "<tag>", "/path", "a".repeat(257)])
   await exchange((s, u, r) => { u.params.item.id = id; return [active, s, u, r]; });
 console.log("ok   only matching passive pilot starts can precede the turn reply");
+
+// Check the same wire contract in each supported position of the reply.
+const early = (s, u, r) => [active, s, u, r];
+for (const order of [early, (s, u, r) => [active, s, r, u], (s, u, r) => [r, active, s, u]]) {
+  await exchange((s, u, r) => {
+    for (const t of [s.params.turn, r.result.turn]) Object.assign(t, { rootTurnId: turnId, clientTurnId: null });
+    return order(s, u, r);
+  }, true);
+  for (const change of [
+    (s, u, r) => { r.id = JSON.rawJSON(String(r.id) + ".0"); },
+    (s, u, r) => { r.result.turn.rootTurnId = "other"; },
+    s => { s.params.turn.rootTurnId = "other"; },
+    s => { s.params.turn.rootTurnId = null; },
+    (s, u, r) => { r.result.turn.clientTurnId = "other"; },
+    s => { s.params.turn.clientTurnId = "other"; },
+    (s, u) => { u.params.item.clientId = "other"; },
+    (s, u, r) => { r.result.turn.items = [{ type: "dynamicToolCall", id: "tool" }]; },
+    s => { s.params.turn.items = [{ type: "commandExecution", id: "cmd" }]; },
+  ]) await exchange((s, u, r) => { change(s, u, r); return order(s, u, r); });
+}
+await exchange(early, true, t => { t.itemsView = "summary"; t.items = [t.items[2]]; });
+await exchange(early, true, t => { t.itemsView = "full"; });
+for (const dispute of [
+  t => { t.rootTurnId = "other"; },
+  t => { t.clientTurnId = "other"; },
+  t => { t.items[0].clientId = "other"; },
+  t => { t.items[1].success = false; },
+  t => { t.items[2].text = "different"; },
+  t => { t.itemsView = "summary"; t.items = [t.items[0]]; },
+  t => { t.items.push(t.items[1]); },
+  t => { t.items.push({ type: "commandExecution", id: "cmd" }); },
+]) await exchange(early, false, dispute);
+console.log("ok   pilot reply and snapshots agree with one fresh assignment");
